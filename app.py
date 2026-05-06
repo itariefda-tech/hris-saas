@@ -764,6 +764,7 @@ def create_app() -> Flask:
             active_site=site,
             active_client=client,
             employee_access_summary=employee_access_summary,
+            employee_role_options=_employee_chat_role_options(user),
             theme=_normalize_enabled_theme(_row_get(client, "client_theme", user.theme) if client else user.theme),
         )
 
@@ -1225,6 +1226,7 @@ def create_app() -> Flask:
         )
         return jsonify(ok=True, data=data), 200
 
+    @app.route("/api/patrol_ops/create", methods=["POST"])
     @app.route("/api/patrol/ops/create", methods=["POST"])
     def patrol_ops_create():
         user = _current_user()
@@ -1275,7 +1277,7 @@ def create_app() -> Flask:
             return jsonify(ok=False, message="Handover wajib berisi checklist, catatan, atau foto."), 400
 
         try:
-            event_id = _insert_patrol_ops_event(
+            event_id, report_id = _create_patrol_ops_event_with_report(
                 category=category,
                 event_type=event_type or category,
                 severity=severity,
@@ -1294,21 +1296,25 @@ def create_app() -> Flask:
             )
         except DuplicateSubmissionError as err:
             return jsonify(ok=False, message=str(err)), 409
-        report_id = _create_patrol_report_from_event(
-            event_id=event_id,
-            user=user,
-            employee=employee,
-            assignment=assignment,
-            site=site,
-            category=category,
-            severity=severity,
-            note=note,
-            photo_path=photo_path,
+        _log_patrol_ops_audit(
+            "CREATE",
+            user,
+            event_id,
+            "Patroli Ops event dibuat.",
+            {
+                "report_id": report_id,
+                "client_id": int(_row_get(site, "client_id") or 0),
+                "site_id": int(_row_get(site, "id") or 0),
+                "category": category,
+                "severity": severity,
+                "status": "open",
+            },
         )
         if category == "incident" and severity == "critical":
             _notify_patrol_ops_critical_incident(event_id, user, site, note)
         return jsonify(ok=True, message="Aktivitas patroli tersimpan.", data={"id": event_id, "report_id": report_id}), 200
 
+    @app.route("/api/patrol_ops/timeline", methods=["GET"])
     @app.route("/api/patrol/ops/timeline", methods=["GET"])
     def patrol_ops_timeline():
         user = _current_user()
@@ -1343,30 +1349,67 @@ def create_app() -> Flask:
             return addon_block
         if not _get_site_by_id(site_id):
             return jsonify(ok=False, message="Site tidak ditemukan."), 404
+        allowed_site_ids = _patrol_ops_allowed_site_ids(user)
+        if allowed_site_ids is not None and site_id not in allowed_site_ids:
+            return jsonify(ok=False, message="Anda tidak memiliki akses ke site Patroli Ops ini."), 403
         date_from = _normalize_date_input(request.args.get("date_start") or "") or None
         date_to = _normalize_date_input(request.args.get("date_end") or "") or None
         category = _normalize_patrol_ops_category(request.args.get("category"))
         output_format = (request.args.get("format") or "json").strip().lower()
+        if output_format == "csv":
+            rows = _patrol_ops_events(
+                client_id=get_current_client_scope(user),
+                site_id=site_id,
+                date_from=date_from,
+                date_to=date_to,
+                category=category,
+                limit=None,
+            )
+            payload_rows = [_patrol_ops_event_payload(row) for row in rows]
+            out = io.StringIO()
+            writer = csv.writer(out)
+            writer.writerow(["id", "created_at", "category", "severity", "status", "employee_name", "employee_email", "site_name", "event_type", "direction", "vehicle_plate", "vehicle_type", "note", "supervisor_note"])
+            for row in payload_rows:
+                writer.writerow([row["id"], row["created_at"], row["category"], row["severity"], row["status"], row["employee_name"], row["employee_email"], row["site_name"], row["event_type"], row["direction"], row["vehicle_plate"], row["vehicle_type"], row["note"], row["supervisor_note"]])
+            _log_patrol_ops_audit(
+                "EXPORT",
+                user,
+                None,
+                "Patroli Ops CSV diexport oleh admin.",
+                {
+                    "client_id": get_current_client_scope(user),
+                    "site_id": site_id,
+                    "date_from": date_from,
+                    "date_to": date_to,
+                    "category": category,
+                    "row_count": len(payload_rows),
+                    "format": "csv",
+                },
+            )
+            filename = f"patrol-ops-site-{site_id}-{datetime.now().strftime('%Y%m%d%H%M%S')}.csv"
+            response = Response(out.getvalue(), mimetype="text/csv; charset=utf-8")
+            response.headers["Content-Disposition"] = f'attachment; filename="{filename}"'
+            return response
+        limit = _patrol_ops_requested_limit()
+        offset = _patrol_ops_requested_offset()
         rows = _patrol_ops_events(
             client_id=get_current_client_scope(user),
             site_id=site_id,
             date_from=date_from,
             date_to=date_to,
             category=category,
-            limit=1000,
+            limit=limit,
+            offset=offset,
         )
         payload_rows = [_patrol_ops_event_payload(row) for row in rows]
-        if output_format == "csv":
-            out = io.StringIO()
-            writer = csv.writer(out)
-            writer.writerow(["id", "created_at", "category", "severity", "status", "employee_name", "employee_email", "site_name", "event_type", "direction", "vehicle_plate", "vehicle_type", "note", "supervisor_note"])
-            for row in payload_rows:
-                writer.writerow([row["id"], row["created_at"], row["category"], row["severity"], row["status"], row["employee_name"], row["employee_email"], row["site_name"], row["event_type"], row["direction"], row["vehicle_plate"], row["vehicle_type"], row["note"], row["supervisor_note"]])
-            filename = f"patrol-ops-site-{site_id}-{datetime.now().strftime('%Y%m%d%H%M%S')}.csv"
-            response = Response(out.getvalue(), mimetype="text/csv; charset=utf-8")
-            response.headers["Content-Disposition"] = f'attachment; filename="{filename}"'
-            return response
-        return jsonify(ok=True, data=payload_rows, summary=_patrol_ops_summary(payload_rows)), 200
+        summary = _patrol_ops_summary_from_db(
+            client_id=get_current_client_scope(user),
+            site_id=site_id,
+            date_from=date_from,
+            date_to=date_to,
+            category=category,
+        )
+        return jsonify(ok=True, data=payload_rows, summary=summary, meta=_patrol_ops_meta(summary, payload_rows, limit=limit, offset=offset)), 200
 
     @app.route("/api/admin/patrol_ops/events/update", methods=["POST"])
     def api_admin_patrol_ops_events_update():
@@ -1389,11 +1432,27 @@ def create_app() -> Flask:
         row = _patrol_ops_event_by_id(event_id)
         if not row:
             return jsonify(ok=False, message="Aktivitas tidak ditemukan."), 404
+        if not user_can_access_patrol_ops_event(user, row):
+            return jsonify(ok=False, message="Anda tidak memiliki akses ke aktivitas Patroli Ops ini."), 403
         if not _patrol_ops_status_transition_allowed(_row_get(row, "status"), status):
             return jsonify(ok=False, message="Status aktivitas sudah final atau transisi tidak valid."), 409
         if not _update_patrol_ops_event_status(event_id, status, supervisor_note, user, _row_get(row, "status")):
             return jsonify(ok=False, message="Aktivitas sudah diproses."), 409
         updated = _patrol_ops_event_by_id(event_id)
+        action = "RESOLVE" if status == "resolved" else "REVIEW" if status == "reviewed" else "UPDATE"
+        _log_patrol_ops_audit(
+            action,
+            user,
+            event_id,
+            f"Patroli Ops event diubah ke status {status}.",
+            {
+                "client_id": int(_row_get(row, "client_id") or 0),
+                "site_id": int(_row_get(row, "site_id") or 0),
+                "before_status": _row_get(row, "status") or "open",
+                "status": status,
+                "has_supervisor_note": bool(supervisor_note),
+            },
+        )
         return jsonify(ok=True, message="Status aktivitas diperbarui.", data=_patrol_ops_event_payload(updated)), 200
 
     @app.route("/api/client/patrol_ops/events", methods=["GET"])
@@ -1408,26 +1467,61 @@ def create_app() -> Flask:
         date_to = _normalize_date_input(request.args.get("date_end") or "") or None
         category = _normalize_patrol_ops_category(request.args.get("category"))
         output_format = (request.args.get("format") or "json").strip().lower()
+        if output_format == "csv":
+            rows = _patrol_ops_events(
+                client_id=client_id,
+                site_id=site_id,
+                date_from=date_from,
+                date_to=date_to,
+                category=category,
+                limit=None,
+            )
+            payload_rows = [_patrol_ops_event_payload(row) for row in rows]
+            out = io.StringIO()
+            writer = csv.writer(out)
+            writer.writerow(["id", "created_at", "category", "severity", "status", "employee_name", "employee_email", "site_name", "event_type", "direction", "vehicle_plate", "vehicle_type", "note", "supervisor_note"])
+            for row in payload_rows:
+                writer.writerow([row["id"], row["created_at"], row["category"], row["severity"], row["status"], row["employee_name"], row["employee_email"], row["site_name"], row["event_type"], row["direction"], row["vehicle_plate"], row["vehicle_type"], row["note"], row["supervisor_note"]])
+            _log_patrol_ops_audit(
+                "EXPORT",
+                user,
+                None,
+                "Patroli Ops CSV diexport oleh client.",
+                {
+                    "client_id": client_id,
+                    "site_id": site_id,
+                    "date_from": date_from,
+                    "date_to": date_to,
+                    "category": category,
+                    "row_count": len(payload_rows),
+                    "format": "csv",
+                    "view_only": True,
+                },
+            )
+            filename = f"client-patrol-ops-site-{site_id}-{datetime.now().strftime('%Y%m%d%H%M%S')}.csv"
+            response = Response(out.getvalue(), mimetype="text/csv; charset=utf-8")
+            response.headers["Content-Disposition"] = f'attachment; filename="{filename}"'
+            return response
+        limit = _patrol_ops_requested_limit()
+        offset = _patrol_ops_requested_offset()
         rows = _patrol_ops_events(
             client_id=client_id,
             site_id=site_id,
             date_from=date_from,
             date_to=date_to,
             category=category,
-            limit=1000,
+            limit=limit,
+            offset=offset,
         )
         payload_rows = [_patrol_ops_event_payload(row) for row in rows]
-        if output_format == "csv":
-            out = io.StringIO()
-            writer = csv.writer(out)
-            writer.writerow(["id", "created_at", "category", "severity", "status", "employee_name", "employee_email", "site_name", "event_type", "direction", "vehicle_plate", "vehicle_type", "note", "supervisor_note"])
-            for row in payload_rows:
-                writer.writerow([row["id"], row["created_at"], row["category"], row["severity"], row["status"], row["employee_name"], row["employee_email"], row["site_name"], row["event_type"], row["direction"], row["vehicle_plate"], row["vehicle_type"], row["note"], row["supervisor_note"]])
-            filename = f"client-patrol-ops-site-{site_id}-{datetime.now().strftime('%Y%m%d%H%M%S')}.csv"
-            response = Response(out.getvalue(), mimetype="text/csv; charset=utf-8")
-            response.headers["Content-Disposition"] = f'attachment; filename="{filename}"'
-            return response
-        return jsonify(ok=True, data=payload_rows, summary=_patrol_ops_summary(payload_rows)), 200
+        summary = _patrol_ops_summary_from_db(
+            client_id=client_id,
+            site_id=site_id,
+            date_from=date_from,
+            date_to=date_to,
+            category=category,
+        )
+        return jsonify(ok=True, data=payload_rows, summary=summary, meta=_patrol_ops_meta(summary, payload_rows, limit=limit, offset=offset)), 200
 
     @app.route("/api/client/patrol_ops/events/update", methods=["POST"])
     def client_patrol_ops_events_update():
@@ -1437,24 +1531,7 @@ def create_app() -> Flask:
         addon_block = _require_client_addon(user, ADDON_PATROL_OPS, "Patroli Notes & Report", client_id)
         if addon_block:
             return addon_block
-        data = _get_json()
-        try:
-            event_id = int(data.get("id") or 0)
-        except (TypeError, ValueError):
-            return jsonify(ok=False, message="ID aktivitas tidak valid."), 400
-        status = _normalize_patrol_ops_status(data.get("status"))
-        supervisor_note = (data.get("supervisor_note") or "").strip()
-        if not status:
-            return jsonify(ok=False, message="Status validasi tidak valid."), 400
-        row = _patrol_ops_event_by_id(event_id)
-        if not row or int(_row_get(row, "site_id") or 0) != site_id:
-            return jsonify(ok=False, message="Aktivitas tidak ditemukan untuk site ini."), 404
-        if not _patrol_ops_status_transition_allowed(_row_get(row, "status"), status):
-            return jsonify(ok=False, message="Status aktivitas sudah final atau transisi tidak valid."), 409
-        if not _update_patrol_ops_event_status(event_id, status, supervisor_note, user, _row_get(row, "status")):
-            return jsonify(ok=False, message="Aktivitas sudah diproses."), 409
-        updated = _patrol_ops_event_by_id(event_id)
-        return jsonify(ok=True, message="Status aktivitas diperbarui.", data=_patrol_ops_event_payload(updated)), 200
+        return jsonify(ok=False, message="Client hanya dapat melihat report Patroli Ops."), 403
 
     @app.route("/api/client/patrol/route", methods=["POST"])
     def client_patrol_route_save():
@@ -8485,6 +8562,46 @@ def _communication_role_room_name(role_name: str) -> str:
     return f"Role: {role_name.replace('_', ' ').title()}"
 
 
+def _chat_role_label(role_name: str) -> str:
+    role_name = (role_name or "").strip().lower()
+    label_source = role_name.removeprefix("client_") if role_name in CLIENT_ROLES else role_name
+    return label_source.replace("_", " ").title()
+
+
+def _employee_chat_role_options(user: User | None) -> list[dict]:
+    if not user or user.role not in EMPLOYEE_ROLES:
+        return []
+    client_id = _communication_client_id_for_user(user)
+    site_id = _communication_site_id_for_user(user)
+    existing_hr_roles = {
+        (item.get("role") or "").strip().lower()
+        for item in _list_users()
+        if (item.get("role") or "").strip().lower() in ADMIN_ROLES
+    }
+    existing_client_roles = {
+        (item.get("role") or "").strip().lower()
+        for item in _client_users_for_site(int(client_id or 0), int(site_id or 0))
+        if (item.get("role") or "").strip().lower() in CLIENT_ROLES
+    }
+    options: list[dict] = []
+    for role_name in ADMIN_ROLE_OPTIONS:
+        if role_name in existing_hr_roles:
+            options.append({"role": role_name, "label": f"HO - {_chat_role_label(role_name)}"})
+    for role_name in CLIENT_ROLE_OPTIONS:
+        if role_name in existing_client_roles:
+            options.append({"role": role_name, "label": f"Client - {_chat_role_label(role_name)}"})
+    return options
+
+
+def _employee_chat_role_room_name(role_name: str) -> str:
+    role_name = (role_name or "").strip().lower()
+    if role_name in ADMIN_ROLES:
+        return f"HO: {_chat_role_label(role_name)}"
+    if role_name in CLIENT_ROLES:
+        return f"Client: {_chat_role_label(role_name)}"
+    return _communication_role_room_name(role_name)
+
+
 def _communication_site_room_name(site_id: int | None) -> str:
     site = _get_site_by_id(site_id) if site_id else None
     return f"Site: {_row_get(site, 'name', f'Site {site_id}')}"
@@ -8555,11 +8672,16 @@ def _ensure_chat_room(
                 return int(row["id"])
         elif room_type == "role":
             row = conn.execute(
-                "SELECT id FROM chat_rooms WHERE type = 'role' AND role_name = ? LIMIT 1",
-                ((role_name or "").strip(),),
+                "SELECT id FROM chat_rooms WHERE type = 'role' AND role_name = ? AND COALESCE(site_id, 0) = ? LIMIT 1",
+                ((role_name or "").strip(), int(site_id or 0)),
             ).fetchone()
             if row:
-                return int(row["id"])
+                room_id = int(row["id"])
+                conn.execute(
+                    "UPDATE chat_rooms SET name = ?, client_id = ?, updated_at = ? WHERE id = ?",
+                    (name, client_id, _now_ts(), room_id),
+                )
+                return room_id
         cur = conn.execute(
             """
             INSERT INTO chat_rooms (
@@ -8707,31 +8829,29 @@ def _ensure_default_chat_rooms_for_user(user: User | None) -> list[int]:
                 shift_id=shift_id,
             )
         )
-    role_name = (user.role or "").strip().lower()
-    if role_name:
+    role_names = (
+        [item["role"] for item in _employee_chat_role_options(user)]
+        if user.role in EMPLOYEE_ROLES
+        else [(user.role or "").strip().lower()]
+    )
+    for role_name in role_names:
+        role_name = (role_name or "").strip().lower()
+        if not role_name:
+            continue
+        role_room_name = (
+            _employee_chat_role_room_name(role_name)
+            if user.role in EMPLOYEE_ROLES
+            else _communication_role_room_name(role_name)
+        )
         room_ids.append(
             _ensure_chat_room(
                 "role",
-                name=_communication_role_room_name(role_name),
+                name=role_room_name,
                 client_id=client_id,
+                site_id=site_id if user.role in EMPLOYEE_ROLES else None,
                 role_name=role_name,
             )
         )
-    if user.role in EMPLOYEE_ROLES:
-        for target in _chat_private_supervisor_targets(user):
-            target_email = (_row_get(target, "email") or "").strip().lower()
-            if not target_email:
-                continue
-            room_ids.append(
-                _ensure_chat_room(
-                    "private",
-                    name=f"Private: {_row_get(target, 'name', target_email) or target_email}",
-                    client_id=client_id,
-                    site_id=site_id,
-                    participant_a=user.email,
-                    participant_b=target_email,
-                )
-            )
     if user.role == "supervisor":
         for supervisor_shift_id, supervisor_site_id in sorted(_get_supervisor_shift_ids(user.id)):
             room_ids.append(
@@ -8769,6 +8889,8 @@ def _user_can_access_chat_room(user: User | None, room: sqlite3.Row | dict | Non
     token_scoped_client = user.role in CLIENT_ROLES and auth_context.get("auth_type") in {"token", "legacy_token"} and int(user.client_id or 0) > 0
     room_type = (_row_get(room, "type") or "").strip().lower()
     if room_type == "private":
+        if user.role in EMPLOYEE_ROLES:
+            return False
         email = (user.email or "").strip().lower()
         return email in {
             (_row_get(room, "participant_a") or "").strip().lower(),
@@ -8804,7 +8926,22 @@ def _user_can_access_chat_room(user: User | None, room: sqlite3.Row | dict | Non
     if room_type == "role":
         if token_scoped_client:
             return int(_row_get(room, "client_id") or 0) == int(user.client_id or 0)
-        return (_row_get(room, "role_name") or "").strip().lower() == (user.role or "").strip().lower()
+        room_role = (_row_get(room, "role_name") or "").strip().lower()
+        room_site_id = int(_row_get(room, "site_id") or 0)
+        if user.role in EMPLOYEE_ROLES:
+            employee_role_names = {item["role"] for item in _employee_chat_role_options(user)}
+            return (
+                room_role in employee_role_names
+                and room_site_id == int(_communication_site_id_for_user(user) or 0)
+            )
+        if user.role in CLIENT_ROLES and room_site_id:
+            return (
+                room_role == (user.role or "").strip().lower()
+                and room_site_id == int(_communication_site_id_for_user(user) or 0)
+            )
+        if user.role == "supervisor" and room_role == "supervisor":
+            return not room_site_id or room_site_id in _get_supervisor_site_ids(user.id)
+        return room_role == (user.role or "").strip().lower()
     if room_type == "incident":
         creator_email = (_row_get(room, "participant_a") or "").strip().lower()
         email_key = (user.email or "").strip().lower()
@@ -21979,6 +22116,169 @@ def _parse_patrol_ops_checklist(value: object) -> list[str]:
     return [str(item).strip() for item in parsed if str(item).strip()]
 
 
+def _parse_optional_float(value: object) -> float | None:
+    raw = str(value or "").strip()
+    if not raw:
+        return None
+    try:
+        return float(raw)
+    except (TypeError, ValueError):
+        return None
+
+
+def _patrol_ops_allowed_site_ids(user: User | None) -> set[int] | None:
+    if not user:
+        return set()
+    if user.role == "hr_superadmin":
+        return None
+    if user.role == "manager_operational":
+        if isinstance(user.client_id, int) and user.client_id > 0:
+            return {int(_row_get(site, "id") or 0) for site in _list_sites_by_client(user.client_id)}
+        return None
+    if user.role in {"supervisor", "admin_asistent"}:
+        site_ids = set(_get_supervisor_site_ids(user.id))
+        if isinstance(user.site_id, int) and user.site_id > 0:
+            site_ids.add(user.site_id)
+        return {site_id for site_id in site_ids if site_id}
+    if user.role in CLIENT_ROLES:
+        return {int(user.site_id or 0)} if isinstance(user.site_id, int) and user.site_id > 0 else set()
+    return set()
+
+
+def user_can_access_patrol_ops_event(user: User | None, event: dict | sqlite3.Row | None) -> bool:
+    if not user or not event:
+        return False
+    allowed_site_ids = _patrol_ops_allowed_site_ids(user)
+    if allowed_site_ids is None:
+        return True
+    event_site_id = int(_row_get(event, "site_id") or 0)
+    return event_site_id in allowed_site_ids
+
+
+def _patrol_ops_requested_limit(default: int = 100) -> int:
+    raw = request.args.get("limit") if has_request_context() else None
+    try:
+        value = int(raw or default)
+    except (TypeError, ValueError):
+        value = default
+    return max(1, min(value, 100))
+
+
+def _patrol_ops_requested_offset() -> int:
+    raw = request.args.get("offset") if has_request_context() else None
+    try:
+        value = int(raw or 0)
+    except (TypeError, ValueError):
+        value = 0
+    return max(0, value)
+
+
+def _log_patrol_ops_audit(
+    action: str,
+    user: User | None,
+    event_id: int | None,
+    summary: str,
+    details: dict | None = None,
+) -> None:
+    details_payload = details.copy() if isinstance(details, dict) else {}
+    details_payload["source_of_truth"] = "patrol_operational_events"
+    _log_audit_event(
+        entity_type="patrol_operational_event",
+        entity_id=event_id,
+        action=action,
+        actor=user,
+        summary=summary,
+        details=details_payload,
+    )
+
+
+def _insert_patrol_ops_event_with_conn(
+    conn: sqlite3.Connection,
+    *,
+    category: str,
+    event_type: str,
+    severity: str,
+    direction: str,
+    vehicle_plate: str,
+    vehicle_type: str,
+    note: str,
+    checklist: list[str],
+    photo_path: str,
+    lat: float | None,
+    lng: float | None,
+    user: User,
+    employee: dict,
+    assignment: dict,
+    site: dict,
+    now_ts: str | None = None,
+) -> int:
+    now_ts = now_ts or _now_ts()
+    since_ts = (datetime.now() - timedelta(seconds=60)).strftime("%Y-%m-%d %H:%M:%S")
+    duplicate = conn.execute(
+        """
+        SELECT id
+        FROM patrol_operational_events
+        WHERE assignment_id = ?
+          AND employee_user_id = ?
+          AND site_id = ?
+          AND category = ?
+          AND COALESCE(event_type, '') = COALESCE(?, '')
+          AND COALESCE(vehicle_plate, '') = COALESCE(?, '')
+          AND COALESCE(direction, '') = COALESCE(?, '')
+          AND COALESCE(note, '') = COALESCE(?, '')
+          AND created_at >= ?
+        ORDER BY id DESC
+        LIMIT 1
+        """,
+        (
+            _row_get(assignment, "id"),
+            user.id,
+            _row_get(site, "id"),
+            category,
+            event_type,
+            vehicle_plate,
+            direction,
+            note,
+            since_ts,
+        ),
+    ).fetchone()
+    if duplicate:
+        raise DuplicateSubmissionError("Aktivitas patroli duplikat terdeteksi.")
+    cur = conn.execute(
+        """
+        INSERT INTO patrol_operational_events (
+            client_id, site_id, assignment_id, employee_user_id, employee_id,
+            employee_email, employee_name, category, event_type, severity,
+            direction, vehicle_plate, vehicle_type, note, checklist_json,
+            photo_path, lat, lng, status, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?)
+        """,
+        (
+            _row_get(site, "client_id"),
+            _row_get(site, "id"),
+            _row_get(assignment, "id"),
+            user.id,
+            _row_get(employee, "id"),
+            user.email,
+            _row_get(employee, "name") or user.email,
+            category,
+            event_type,
+            severity,
+            direction,
+            vehicle_plate,
+            vehicle_type,
+            note,
+            json.dumps(checklist or [], ensure_ascii=True),
+            photo_path,
+            lat,
+            lng,
+            now_ts,
+            now_ts,
+        ),
+    )
+    return int(cur.lastrowid)
+
+
 def _insert_patrol_ops_event(
     *,
     category: str,
@@ -21997,71 +22297,27 @@ def _insert_patrol_ops_event(
     assignment: dict,
     site: dict,
 ) -> int:
-    now_ts = _now_ts()
-    since_ts = (datetime.now() - timedelta(seconds=60)).strftime("%Y-%m-%d %H:%M:%S")
     conn = _db_connect()
     try:
         conn.execute("BEGIN IMMEDIATE")
-        duplicate = conn.execute(
-            """
-            SELECT id
-            FROM patrol_operational_events
-            WHERE assignment_id = ?
-              AND employee_user_id = ?
-              AND site_id = ?
-              AND category = ?
-              AND COALESCE(event_type, '') = COALESCE(?, '')
-              AND COALESCE(note, '') = COALESCE(?, '')
-              AND created_at >= ?
-            ORDER BY id DESC
-            LIMIT 1
-            """,
-            (
-                _row_get(assignment, "id"),
-                user.id,
-                _row_get(site, "id"),
-                category,
-                event_type,
-                note,
-                since_ts,
-            ),
-        ).fetchone()
-        if duplicate:
-            conn.rollback()
-            raise DuplicateSubmissionError("Aktivitas patroli duplikat terdeteksi.")
-        cur = conn.execute(
-            """
-            INSERT INTO patrol_operational_events (
-                client_id, site_id, assignment_id, employee_user_id, employee_id,
-                employee_email, employee_name, category, event_type, severity,
-                direction, vehicle_plate, vehicle_type, note, checklist_json,
-                photo_path, lat, lng, status, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?)
-            """,
-            (
-                _row_get(site, "client_id"),
-                _row_get(site, "id"),
-                _row_get(assignment, "id"),
-                user.id,
-                _row_get(employee, "id"),
-                user.email,
-                _row_get(employee, "name") or user.email,
-                category,
-                event_type,
-                severity,
-                direction,
-                vehicle_plate,
-                vehicle_type,
-                note,
-                json.dumps(checklist or [], ensure_ascii=True),
-                photo_path,
-                lat,
-                lng,
-                now_ts,
-                now_ts,
-            ),
+        event_id = _insert_patrol_ops_event_with_conn(
+            conn,
+            category=category,
+            event_type=event_type,
+            severity=severity,
+            direction=direction,
+            vehicle_plate=vehicle_plate,
+            vehicle_type=vehicle_type,
+            note=note,
+            checklist=checklist,
+            photo_path=photo_path,
+            lat=lat,
+            lng=lng,
+            user=user,
+            employee=employee,
+            assignment=assignment,
+            site=site,
         )
-        event_id = int(cur.lastrowid)
         conn.commit()
         return event_id
     except sqlite3.IntegrityError as exc:
@@ -22072,6 +22328,50 @@ def _insert_patrol_ops_event(
         raise
     finally:
         conn.close()
+
+
+def _create_patrol_report_from_event_with_conn(
+    conn: sqlite3.Connection,
+    *,
+    event_id: int,
+    user: User,
+    employee: dict,
+    assignment: dict,
+    site: dict,
+    category: str,
+    severity: str,
+    note: str,
+    photo_path: str,
+    report_time: str | None = None,
+) -> int:
+    report_time = report_time or _now_ts()
+    report_type = "incident" if category == "incident" else "note"
+    priority = "critical" if severity == "critical" else ("medium" if severity in {"medium", "high"} else "low")
+    cur = conn.execute(
+        """
+        INSERT INTO patrol_reports (
+            source_event_id, employee_id, employee_user_id, assignment_id,
+            site_id, client_id, report_time, type, priority, description,
+            attachment_path, status, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'submitted', ?, ?)
+        """,
+        (
+            event_id,
+            int(_row_get(employee, "id") or 0),
+            user.id,
+            int(_row_get(assignment, "id") or 0),
+            int(_row_get(site, "id") or 0),
+            int(_row_get(site, "client_id") or 0),
+            report_time,
+            report_type,
+            priority,
+            note or category,
+            photo_path or None,
+            report_time,
+            report_time,
+        ),
+    )
+    return int(cur.lastrowid or 0)
 
 
 def _create_patrol_report_from_event(
@@ -22086,38 +22386,93 @@ def _create_patrol_report_from_event(
     note: str,
     photo_path: str,
 ) -> int:
-    report_time = _now_ts()
-    report_type = "incident" if category == "incident" else "note"
-    priority = "critical" if severity == "critical" else ("medium" if severity in {"medium", "high"} else "low")
     conn = _db_connect()
     try:
-        cur = conn.execute(
-            """
-            INSERT INTO patrol_reports (
-                source_event_id, employee_id, employee_user_id, assignment_id,
-                site_id, client_id, report_time, type, priority, description,
-                attachment_path, status, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'submitted', ?, ?)
-            """,
-            (
-                event_id,
-                int(_row_get(employee, "id") or 0),
-                user.id,
-                int(_row_get(assignment, "id") or 0),
-                int(_row_get(site, "id") or 0),
-                int(_row_get(site, "client_id") or 0),
-                report_time,
-                report_type,
-                priority,
-                note or category,
-                photo_path or None,
-                report_time,
-                report_time,
-            ),
+        conn.execute("BEGIN IMMEDIATE")
+        report_id = _create_patrol_report_from_event_with_conn(
+            conn,
+            event_id=event_id,
+            user=user,
+            employee=employee,
+            assignment=assignment,
+            site=site,
+            category=category,
+            severity=severity,
+            note=note,
+            photo_path=photo_path,
         )
-        return int(cur.lastrowid or 0)
-    finally:
         conn.commit()
+        return report_id
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def _create_patrol_ops_event_with_report(
+    *,
+    category: str,
+    event_type: str,
+    severity: str,
+    direction: str,
+    vehicle_plate: str,
+    vehicle_type: str,
+    note: str,
+    checklist: list[str],
+    photo_path: str,
+    lat: float | None,
+    lng: float | None,
+    user: User,
+    employee: dict,
+    assignment: dict,
+    site: dict,
+) -> tuple[int, int]:
+    now_ts = _now_ts()
+    conn = _db_connect()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        event_id = _insert_patrol_ops_event_with_conn(
+            conn,
+            category=category,
+            event_type=event_type,
+            severity=severity,
+            direction=direction,
+            vehicle_plate=vehicle_plate,
+            vehicle_type=vehicle_type,
+            note=note,
+            checklist=checklist,
+            photo_path=photo_path,
+            lat=lat,
+            lng=lng,
+            user=user,
+            employee=employee,
+            assignment=assignment,
+            site=site,
+            now_ts=now_ts,
+        )
+        report_id = _create_patrol_report_from_event_with_conn(
+            conn,
+            event_id=event_id,
+            user=user,
+            employee=employee,
+            assignment=assignment,
+            site=site,
+            category=category,
+            severity=severity,
+            note=note,
+            photo_path=photo_path,
+            report_time=now_ts,
+        )
+        conn.commit()
+        return event_id, report_id
+    except sqlite3.IntegrityError as exc:
+        conn.rollback()
+        raise DuplicateSubmissionError("Aktivitas patroli duplikat terdeteksi.") from exc
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
         conn.close()
 
 
@@ -22151,38 +22506,32 @@ def _patrol_ops_events(
     *,
     client_id: int | None = None,
     site_id: int | None = None,
+    site_ids: set[int] | list[int] | tuple[int, ...] | None = None,
     employee_email: str | None = None,
     date_from: str | None = None,
     date_to: str | None = None,
     category: str | None = None,
-    limit: int = 300,
+    limit: int | None = 300,
+    offset: int = 0,
 ) -> list[dict]:
     conn = _db_connect()
     try:
         if not _table_exists(conn, "patrol_operational_events"):
             return []
-        clauses: list[str] = []
-        params: list = []
-        if client_id:
-            clauses.append("e.client_id = ?")
-            params.append(client_id)
-        if site_id:
-            clauses.append("e.site_id = ?")
-            params.append(site_id)
-        if employee_email:
-            clauses.append("lower(e.employee_email) = ?")
-            params.append(employee_email.strip().lower())
-        if date_from:
-            clauses.append("date(e.created_at) >= ?")
-            params.append(date_from)
-        if date_to:
-            clauses.append("date(e.created_at) <= ?")
-            params.append(date_to)
-        if category:
-            clauses.append("e.category = ?")
-            params.append(category)
-        where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
-        params.append(max(1, min(int(limit or 300), 1000)))
+        where_sql, params = _patrol_ops_where_sql(
+            client_id=client_id,
+            site_id=site_id,
+            site_ids=site_ids,
+            employee_email=employee_email,
+            date_from=date_from,
+            date_to=date_to,
+            category=category,
+        )
+        limit_sql = ""
+        if limit is not None:
+            params.append(max(1, min(int(limit or 300), 1000)))
+            params.append(max(0, int(offset or 0)))
+            limit_sql = "LIMIT ? OFFSET ?"
         cur = conn.execute(
             f"""
             SELECT e.*, s.name AS site_name
@@ -22190,13 +22539,175 @@ def _patrol_ops_events(
             LEFT JOIN sites s ON s.id = e.site_id
             {where_sql}
             ORDER BY e.created_at DESC, e.id DESC
-            LIMIT ?
+            {limit_sql}
             """,
             tuple(params),
         )
         return [dict(row) for row in cur.fetchall()]
     finally:
         conn.close()
+
+
+def _patrol_ops_where_sql(
+    *,
+    client_id: int | None = None,
+    site_id: int | None = None,
+    site_ids: set[int] | list[int] | tuple[int, ...] | None = None,
+    employee_email: str | None = None,
+    date_from: str | None = None,
+    date_to: str | None = None,
+    category: str | None = None,
+) -> tuple[str, list]:
+    clauses: list[str] = []
+    params: list = []
+    if client_id:
+        clauses.append("e.client_id = ?")
+        params.append(client_id)
+    if site_id:
+        clauses.append("e.site_id = ?")
+        params.append(site_id)
+    normalized_site_ids = sorted({int(value) for value in (site_ids or []) if int(value or 0) > 0})
+    if normalized_site_ids:
+        placeholders = ",".join("?" for _ in normalized_site_ids)
+        clauses.append(f"e.site_id IN ({placeholders})")
+        params.extend(normalized_site_ids)
+    elif site_ids is not None:
+        clauses.append("1 = 0")
+    if employee_email:
+        clauses.append("lower(e.employee_email) = ?")
+        params.append(employee_email.strip().lower())
+    if date_from:
+        clauses.append("e.created_at >= ?")
+        params.append(f"{date_from} 00:00:00")
+    if date_to:
+        clauses.append("e.created_at <= ?")
+        params.append(f"{date_to} 23:59:59")
+    if category:
+        clauses.append("e.category = ?")
+        params.append(category)
+    where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    return where_sql, params
+
+
+def _patrol_ops_summary_from_db(
+    *,
+    client_id: int | None = None,
+    site_id: int | None = None,
+    site_ids: set[int] | list[int] | tuple[int, ...] | None = None,
+    date_from: str | None = None,
+    date_to: str | None = None,
+    category: str | None = None,
+) -> dict:
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "patrol_operational_events"):
+            return _patrol_ops_summary([])
+        where_sql, params = _patrol_ops_where_sql(
+            client_id=client_id,
+            site_id=site_id,
+            site_ids=site_ids,
+            date_from=date_from,
+            date_to=date_to,
+            category=category,
+        )
+        total_row = conn.execute(
+            f"""
+            SELECT
+                COUNT(*) AS total,
+                SUM(CASE WHEN severity = 'critical' THEN 1 ELSE 0 END) AS critical,
+                SUM(CASE WHEN status = 'open' THEN 1 ELSE 0 END) AS open,
+                SUM(CASE WHEN status = 'reviewed' THEN 1 ELSE 0 END) AS reviewed,
+                SUM(CASE WHEN status = 'resolved' THEN 1 ELSE 0 END) AS resolved,
+                SUM(CASE WHEN category = 'gate' THEN 1 ELSE 0 END) AS gate,
+                SUM(CASE WHEN category = 'incident' THEN 1 ELSE 0 END) AS incident
+            FROM patrol_operational_events e
+            {where_sql}
+            """,
+            tuple(params),
+        ).fetchone()
+        category_counts = {key: 0 for key in ["activity", "gate", "incident", "handover"]}
+        for row in conn.execute(
+            f"""
+            SELECT category, COUNT(*) AS total
+            FROM patrol_operational_events e
+            {where_sql}
+            GROUP BY category
+            """,
+            tuple(params),
+        ).fetchall():
+            key = _row_get(row, "category") or "activity"
+            category_counts[key] = int(_row_get(row, "total", 0) or 0)
+        performance = []
+        for row in conn.execute(
+            f"""
+            SELECT
+                employee_email,
+                COALESCE(employee_name, employee_email) AS employee_name,
+                COUNT(*) AS total,
+                SUM(CASE WHEN category = 'incident' THEN 1 ELSE 0 END) AS incident,
+                SUM(CASE WHEN severity = 'critical' THEN 1 ELSE 0 END) AS critical,
+                SUM(CASE WHEN status = 'open' THEN 1 ELSE 0 END) AS open,
+                SUM(CASE WHEN status = 'resolved' THEN 1 ELSE 0 END) AS resolved
+            FROM patrol_operational_events e
+            {where_sql}
+            GROUP BY employee_email, employee_name
+            """,
+            tuple(params),
+        ).fetchall():
+            item = dict(row)
+            critical = int(item.get("critical") or 0)
+            incident = int(item.get("incident") or 0)
+            open_total = int(item.get("open") or 0)
+            resolved = int(item.get("resolved") or 0)
+            score = 100 - (critical * 12) - (incident * 5) - (open_total * 6) + min(resolved * 2, 10)
+            item["score"] = max(0, min(100, score))
+            performance.append(item)
+        performance.sort(key=lambda item: (-int(item.get("score") or 0), -int(item.get("total") or 0), item.get("employee_name") or ""))
+        daily = [
+            dict(row)
+            for row in conn.execute(
+                f"""
+                SELECT
+                    substr(created_at, 1, 10) AS date,
+                    COUNT(*) AS total,
+                    SUM(CASE WHEN severity = 'critical' THEN 1 ELSE 0 END) AS critical,
+                    SUM(CASE WHEN status = 'open' THEN 1 ELSE 0 END) AS open,
+                    SUM(CASE WHEN status = 'resolved' THEN 1 ELSE 0 END) AS resolved
+                FROM patrol_operational_events e
+                {where_sql}
+                GROUP BY substr(created_at, 1, 10)
+                ORDER BY date DESC
+                LIMIT 14
+                """,
+                tuple(params),
+            ).fetchall()
+        ]
+        return {
+            "total": int(_row_get(total_row, "total", 0) or 0),
+            "critical": int(_row_get(total_row, "critical", 0) or 0),
+            "open": int(_row_get(total_row, "open", 0) or 0),
+            "reviewed": int(_row_get(total_row, "reviewed", 0) or 0),
+            "resolved": int(_row_get(total_row, "resolved", 0) or 0),
+            "gate": int(_row_get(total_row, "gate", 0) or 0),
+            "incident": int(_row_get(total_row, "incident", 0) or 0),
+            "category_counts": category_counts,
+            "performance": performance[:10],
+            "daily": daily,
+        }
+    finally:
+        conn.close()
+
+
+def _patrol_ops_meta(summary: dict, rows: list[dict], *, limit: int, offset: int) -> dict:
+    total = int(summary.get("total") or 0)
+    displayed = len(rows)
+    return {
+        "total": total,
+        "displayed": displayed,
+        "limit": limit,
+        "offset": offset,
+        "has_more": offset + displayed < total,
+    }
 
 
 def _patrol_ops_event_by_id(event_id: int) -> dict | None:

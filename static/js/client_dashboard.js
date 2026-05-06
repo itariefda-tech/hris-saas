@@ -1303,7 +1303,12 @@
     const criticalEl = document.getElementById("clientPatrolOpsCritical");
     const openEl = document.getElementById("clientPatrolOpsOpen");
     const resolvedEl = document.getElementById("clientPatrolOpsResolved");
-    if (countEl) countEl.textContent = `${rows.length} aktivitas`;
+    const meta = payload?.meta || {};
+    if (countEl) {
+      const total = Number(meta.total || summary.total || rows.length || 0);
+      const displayed = Number(meta.displayed || rows.length || 0);
+      countEl.textContent = `Menampilkan ${displayed} dari ${total} data`;
+    }
     if (totalEl) totalEl.textContent = String(Number(summary.total || 0));
     if (criticalEl) criticalEl.textContent = String(Number(summary.critical || 0));
     if (openEl) openEl.textContent = String(Number(summary.open || 0));
@@ -1340,9 +1345,8 @@
           <div class="patrol-ops-body">${escapeHtml(note)}</div>
           ${evidence ? `<div class="patrol-ops-evidence">${evidence}</div>` : ""}
           <div class="patrol-ops-actions">
-            <input class="input" type="text" placeholder="Supervisor note" data-client-patrol-ops-input="${id}" value="${escapeHtml(row.supervisor_note || "")}" />
-            <button class="btn secondary" type="button" data-client-patrol-ops-action="reviewed" data-id="${id}">Review</button>
-            <button class="btn primary" type="button" data-client-patrol-ops-action="resolved" data-id="${id}">Resolve</button>
+            <span class="panel-badge muted">Status: View Only (Official Report)</span>
+            ${row.supervisor_note ? `<span class="patrol-ops-meta">${escapeHtml(row.supervisor_note)}</span>` : ""}
           </div>
         </article>
       `;
@@ -1357,29 +1361,11 @@
       const suffix = params.toString() ? `?${params.toString()}` : "";
       const response = await patrolApi(`/api/client/patrol_ops/events${suffix}`);
       patrolOpsRender(response || {});
-      if (!silent) patrolOpsSetFeedback(`${(response.data || []).length} aktivitas ditampilkan.`, "success");
+      const meta = response.meta || {};
+      if (!silent) patrolOpsSetFeedback(`Menampilkan ${Number(meta.displayed || (response.data || []).length)} dari ${Number(meta.total || response.summary?.total || 0)} data.`, "success");
     } catch (error) {
       patrolOpsSetFeedback(error.message || "Gagal memuat Patroli Ops.", "error");
       patrolOpsRender({ data: [], summary: {} });
-    }
-  }
-
-  async function patrolOpsUpdate(eventId, status){
-    const input = document.querySelector(`[data-client-patrol-ops-input="${eventId}"]`);
-    patrolOpsSetFeedback("Memperbarui aktivitas...", "muted");
-    try {
-      await patrolApi("/api/client/patrol_ops/events/update", {
-        method: "POST",
-        body: {
-          id: eventId,
-          status,
-          supervisor_note: input?.value || "",
-        },
-      });
-      await patrolOpsLoad({ silent: true });
-      patrolOpsSetFeedback("Status aktivitas diperbarui.", "success");
-    } catch (error) {
-      patrolOpsSetFeedback(error.message || "Gagal memperbarui aktivitas.", "error");
     }
   }
 
@@ -1680,13 +1666,6 @@
 
     opsApplyBtn?.addEventListener("click", () => patrolOpsLoad({ silent: false }));
     opsExportBtn?.addEventListener("click", patrolOpsExportCsv);
-    opsList?.addEventListener("click", (event) => {
-      const button = event.target.closest("button[data-client-patrol-ops-action]");
-      if (!button) return;
-      const id = Number(button.dataset.id || 0);
-      if (!id) return;
-      patrolOpsUpdate(id, button.dataset.clientPatrolOpsAction || "reviewed");
-    });
 
     if (checkpointPager) {
       const prevBtn = checkpointPager.querySelector("[data-page='prev']");

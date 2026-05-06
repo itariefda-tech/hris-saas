@@ -197,6 +197,8 @@ let patrolOpsLoading = false;
 let patrolAutoRefreshTimer = null;
 let patrolCheckpointPage = 1;
 const PATROL_CHECKPOINT_PAGE_SIZE = 5;
+const PATROL_OPS_DRAFT_KEY = "gmi_patrol_ops_draft_v1";
+let patrolOpsRestoringDraft = false;
 const attendanceModeStorage = {
   gps_selfie: "gmi_att_mode_gps_selfie",
   gps: "gmi_att_mode_gps",
@@ -622,6 +624,146 @@ function showPatrolOpsToast(type, message, opts = {}){
   showToast(type, message, { target: patrolOpsToast, ...opts });
 }
 
+function getPatrolOpsChecklistValues(){
+  return Array.from(patrolOpsHandoverChecklist?.querySelectorAll("input:checked") || [])
+    .map((input) => input.value);
+}
+
+function getPatrolOpsDraftPayload(){
+  return {
+    category: patrolOpsCategory?.value || "activity",
+    event_type: patrolOpsEventType?.value || "",
+    direction: patrolOpsGateDirection?.value || "",
+    vehicle_plate: patrolOpsVehiclePlate?.value || "",
+    vehicle_type: patrolOpsVehicleType?.value || "",
+    severity: patrolOpsIncidentSeverity?.value || "",
+    note: patrolOpsNote?.value || "",
+    checklist: getPatrolOpsChecklistValues(),
+    saved_at: new Date().toISOString(),
+  };
+}
+
+function hasPatrolOpsDraftValue(draft){
+  if (!draft) return false;
+  return Boolean(
+    draft.category !== "activity" ||
+    draft.event_type ||
+    draft.direction ||
+    draft.vehicle_plate ||
+    draft.vehicle_type ||
+    draft.severity ||
+    draft.note ||
+    (Array.isArray(draft.checklist) && draft.checklist.length)
+  );
+}
+
+function savePatrolOpsDraft(){
+  if (!patrolOpsForm || patrolOpsRestoringDraft) return;
+  const draft = getPatrolOpsDraftPayload();
+  try {
+    if (hasPatrolOpsDraftValue(draft)) {
+      localStorage.setItem(PATROL_OPS_DRAFT_KEY, JSON.stringify(draft));
+    } else {
+      localStorage.removeItem(PATROL_OPS_DRAFT_KEY);
+    }
+  } catch (err) {
+    console.warn("Patroli Ops draft gagal disimpan.", err);
+  }
+}
+
+function clearPatrolOpsDraft(){
+  try {
+    localStorage.removeItem(PATROL_OPS_DRAFT_KEY);
+  } catch (err) {
+    console.warn("Patroli Ops draft gagal dibersihkan.", err);
+  }
+}
+
+function restorePatrolOpsDraft(){
+  if (!patrolOpsForm) return;
+  let draft = null;
+  try {
+    draft = JSON.parse(localStorage.getItem(PATROL_OPS_DRAFT_KEY) || "null");
+  } catch (err) {
+    draft = null;
+  }
+  if (!draft || !hasPatrolOpsDraftValue(draft)) return;
+  patrolOpsRestoringDraft = true;
+  setPatrolOpsCategory(draft.category || "activity");
+  if (patrolOpsEventType) patrolOpsEventType.value = draft.event_type || "";
+  if (patrolOpsGateDirection) patrolOpsGateDirection.value = draft.direction || "";
+  if (patrolOpsVehiclePlate) patrolOpsVehiclePlate.value = draft.vehicle_plate || "";
+  if (patrolOpsVehicleType) patrolOpsVehicleType.value = draft.vehicle_type || "";
+  if (patrolOpsIncidentSeverity) patrolOpsIncidentSeverity.value = draft.severity || "";
+  if (patrolOpsNote) patrolOpsNote.value = draft.note || "";
+  const checklist = new Set(Array.isArray(draft.checklist) ? draft.checklist : []);
+  patrolOpsHandoverChecklist?.querySelectorAll("input").forEach((input) => {
+    input.checked = checklist.has(input.value);
+  });
+  patrolOpsRestoringDraft = false;
+  showPatrolOpsToast("info", "Draft Patroli Ops dipulihkan.", { timeoutMs: 2600 });
+}
+
+function compressPatrolOpsPhoto(file){
+  if (!file || !file.type || !file.type.startsWith("image/")) return Promise.resolve(file);
+  if (file.type === "image/gif" || file.size < 750 * 1024) return Promise.resolve(file);
+  return new Promise((resolve) => {
+    const reader = new FileReader();
+    const image = new Image();
+    reader.onerror = () => resolve(file);
+    image.onerror = () => resolve(file);
+    image.onload = () => {
+      const maxSide = 1600;
+      const scale = Math.min(1, maxSide / Math.max(image.width || maxSide, image.height || maxSide));
+      const width = Math.max(1, Math.round((image.width || maxSide) * scale));
+      const height = Math.max(1, Math.round((image.height || maxSide) * scale));
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext("2d");
+      if (!ctx || !canvas.toBlob) {
+        resolve(file);
+        return;
+      }
+      ctx.drawImage(image, 0, 0, width, height);
+      canvas.toBlob((blob) => {
+        if (!blob || blob.size >= file.size) {
+          resolve(file);
+          return;
+        }
+        try {
+          const baseName = (file.name || "patrol-ops.jpg").replace(/\.[^.]+$/, "");
+          resolve(new File([blob], `${baseName}.jpg`, { type: "image/jpeg", lastModified: Date.now() }));
+        } catch (err) {
+          blob.name = file.name || "patrol-ops.jpg";
+          resolve(blob);
+        }
+      }, "image/jpeg", 0.72);
+    };
+    reader.onload = () => {
+      image.src = String(reader.result || "");
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+function wait(ms){
+  return new Promise((resolve) => window.setTimeout(resolve, ms));
+}
+
+async function submitPatrolOpsFormData(formData){
+  const result = await safeFetch("/api/patrol_ops/create", {
+    method: "POST",
+    body: formData,
+  });
+  if (result.ok || result.status) return result;
+  await wait(900);
+  return safeFetch("/api/patrol_ops/create", {
+    method: "POST",
+    body: formData,
+  });
+}
+
 function patrolOpsCategoryLabel(category){
   const normalized = String(category || "").toLowerCase();
   if (normalized === "gate") return "Gate Log";
@@ -719,7 +861,7 @@ function renderPatrolOpsTimeline(rows){
 async function loadPatrolOpsTimeline(){
   if (!patrolOpsTimeline || patrolOpsLoading) return;
   patrolOpsLoading = true;
-  const result = await safeFetch("/api/patrol/ops/timeline");
+  const result = await safeFetch("/api/patrol_ops/timeline");
   patrolOpsLoading = false;
   if (!result.ok) return;
   renderPatrolOpsTimeline(result.data?.data || []);
@@ -746,22 +888,28 @@ async function submitPatrolOps(event){
     formData.append("lng", lonEl.value);
   }
   if (category === "handover") {
-    const checked = Array.from(patrolOpsHandoverChecklist?.querySelectorAll("input:checked") || [])
-      .map((input) => input.value);
-    formData.append("checklist", JSON.stringify(checked));
+    formData.append("checklist", JSON.stringify(getPatrolOpsChecklistValues()));
   }
   const photo = patrolOpsPhoto?.files?.[0];
-  if (photo) formData.append("photo", photo);
   if (btnPatrolOpsSubmit) btnPatrolOpsSubmit.disabled = true;
-  const result = await safeFetch("/api/patrol/ops/create", {
-    method: "POST",
-    body: formData,
-  });
-  showPatrolOpsToast(result.ok ? "success" : "error", result.message || "Aktivitas diproses.");
+  if (photo) {
+    const uploadPhoto = await compressPatrolOpsPhoto(photo);
+    formData.append("photo", uploadPhoto, uploadPhoto.name || photo.name || "patrol-ops.jpg");
+  }
+  const result = await submitPatrolOpsFormData(formData);
+  const fallbackMessage = result.ok
+    ? "Aktivitas diproses."
+    : result.status
+      ? "Data belum valid. Periksa kembali input Patroli Ops."
+      : "Koneksi bermasalah. Draft disimpan, coba kirim ulang saat sinyal stabil.";
+  showPatrolOpsToast(result.ok ? "success" : "error", result.message || fallbackMessage);
   if (result.ok) {
+    clearPatrolOpsDraft();
     patrolOpsForm.reset();
     setPatrolOpsCategory("activity");
     await loadPatrolOpsTimeline();
+  } else {
+    savePatrolOpsDraft();
   }
   if (btnPatrolOpsSubmit) btnPatrolOpsSubmit.disabled = false;
 }
@@ -1313,6 +1461,7 @@ function initPatrolOps(){
   patrolOpsQuickButtons.forEach((button) => {
     button.addEventListener("click", () => {
       setPatrolOpsCategory(button.dataset.patrolOpsQuick || "activity");
+      savePatrolOpsDraft();
       focusPatrolOpsNote();
     });
   });
@@ -1323,10 +1472,14 @@ function initPatrolOps(){
     if (patrolOpsNote && !patrolOpsNote.value.trim()) {
       patrolOpsNote.value = "Emergency: ";
     }
+    savePatrolOpsDraft();
     focusPatrolOpsNote();
   });
   patrolOpsForm?.addEventListener("submit", submitPatrolOps);
+  patrolOpsForm?.addEventListener("input", savePatrolOpsDraft);
+  patrolOpsForm?.addEventListener("change", savePatrolOpsDraft);
   setPatrolOpsCategory(patrolOpsCategory?.value || "activity");
+  restorePatrolOpsDraft();
   loadPatrolOpsTimeline();
 }
 

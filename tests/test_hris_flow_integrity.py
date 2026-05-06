@@ -13,6 +13,7 @@ import app as presensi
 def flow_db(tmp_path, monkeypatch):
     db_path = tmp_path / "flow.db"
     monkeypatch.setattr(presensi, "DB_PATH", str(db_path))
+    monkeypatch.setenv("FLASK_SECRET", "test-secret-flow")
     presensi._init_db()
     conn = sqlite3.connect(db_path)
     try:
@@ -279,6 +280,71 @@ def test_duplicate_patrol_ops_report_is_rejected(flow_db):
         presensi._insert_patrol_ops_event(**payload)
 
 
+def test_gate_patrol_ops_duplicate_key_keeps_vehicle_context(flow_db):
+    user = presensi.User(id=100, email="emp@test.local", role="employee")
+    base_payload = dict(
+        category="gate",
+        event_type="gate",
+        severity="low",
+        direction="in",
+        vehicle_type="Mobil",
+        note="Gate masuk cepat",
+        checklist=[],
+        photo_path="",
+        lat=None,
+        lng=None,
+        user=user,
+        employee={"id": 300, "name": "Employee"},
+        assignment={"id": 400, "site_id": 10},
+        site={"id": 10, "client_id": 1, "name": "Site A"},
+    )
+    first_id = presensi._insert_patrol_ops_event(vehicle_plate="B1234AA", **base_payload)
+    second_id = presensi._insert_patrol_ops_event(vehicle_plate="B5678BB", **base_payload)
+    assert first_id != second_id
+
+
+def test_patrol_ops_event_and_report_create_in_single_transaction(flow_db, monkeypatch):
+    user = presensi.User(id=100, email="emp@test.local", role="employee")
+
+    def fail_report(*args, **kwargs):
+        raise RuntimeError("report insert failed")
+
+    monkeypatch.setattr(presensi, "_create_patrol_report_from_event_with_conn", fail_report)
+    with pytest.raises(RuntimeError):
+        presensi._create_patrol_ops_event_with_report(
+            category="activity",
+            event_type="round",
+            severity="low",
+            direction="",
+            vehicle_plate="",
+            vehicle_type="",
+            note="Rollback event",
+            checklist=[],
+            photo_path="",
+            lat=None,
+            lng=None,
+            user=user,
+            employee={"id": 300, "name": "Employee"},
+            assignment={"id": 400, "site_id": 10},
+            site={"id": 10, "client_id": 1, "name": "Site A"},
+        )
+
+    conn = sqlite3.connect(flow_db)
+    try:
+        event_count = conn.execute(
+            "SELECT COUNT(*) FROM patrol_operational_events WHERE note = ?",
+            ("Rollback event",),
+        ).fetchone()[0]
+        report_count = conn.execute(
+            "SELECT COUNT(*) FROM patrol_reports WHERE description = ?",
+            ("Rollback event",),
+        ).fetchone()[0]
+        assert event_count == 0
+        assert report_count == 0
+    finally:
+        conn.close()
+
+
 def test_patrol_ops_query_respects_client_scope(flow_db):
     user = presensi.User(id=100, email="emp@test.local", role="employee")
     presensi._insert_patrol_ops_event(
@@ -317,6 +383,231 @@ def test_patrol_ops_query_respects_client_scope(flow_db):
     )
     rows = presensi._patrol_ops_events(client_id=1)
     assert {row["client_id"] for row in rows} == {1}
+
+
+def _enable_patrol_ops_for_tests() -> None:
+    presensi._set_global_addons([presensi.ADDON_PATROL_OPS])
+    presensi._set_client_addons(1, [presensi.ADDON_PATROL_OPS])
+
+
+def _session_for(client, *, user_id: int, email: str, role: str, csrf: str = "csrf-test-token") -> None:
+    with client.session_transaction() as sess:
+        sess["user"] = {
+            "id": user_id,
+            "email": email,
+            "role": role,
+            "name": email.split("@")[0],
+            "tier": "enterprise",
+        }
+        sess["csrf_token"] = csrf
+
+
+def test_patrol_ops_scope_blocks_cross_site_read_and_update(flow_db):
+    conn = sqlite3.connect(flow_db)
+    try:
+        conn.execute(
+            """
+            INSERT INTO users (id, email, name, role, password_hash, is_active, tier, created_at)
+            VALUES (201, 'supervisor@test.local', 'Supervisor', 'supervisor', 'x', 1, 'enterprise', '2026-05-01 08:00:00')
+            """
+        )
+        conn.execute("INSERT INTO supervisor_sites (supervisor_user_id, site_id) VALUES (201, 10)")
+        conn.commit()
+    finally:
+        conn.close()
+    user = presensi.User(id=100, email="emp@test.local", role="employee")
+    event_a = presensi._insert_patrol_ops_event(
+        category="activity",
+        event_type="round-a",
+        severity="low",
+        direction="",
+        vehicle_plate="",
+        vehicle_type="",
+        note="Site A event",
+        checklist=[],
+        photo_path="",
+        lat=None,
+        lng=None,
+        user=user,
+        employee={"id": 300, "name": "Employee"},
+        assignment={"id": 400, "site_id": 10},
+        site={"id": 10, "client_id": 1, "name": "Site A"},
+    )
+    event_b = presensi._insert_patrol_ops_event(
+        category="activity",
+        event_type="round-b",
+        severity="low",
+        direction="",
+        vehicle_plate="",
+        vehicle_type="",
+        note="Site B event",
+        checklist=[],
+        photo_path="",
+        lat=None,
+        lng=None,
+        user=user,
+        employee={"id": 300, "name": "Employee"},
+        assignment={"id": 401, "site_id": 20},
+        site={"id": 20, "client_id": 2, "name": "Site B"},
+    )
+    _enable_patrol_ops_for_tests()
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+
+    with flask_app.test_client() as client:
+        _session_for(client, user_id=201, email="supervisor@test.local", role="supervisor")
+        allowed = client.get("/api/admin/patrol_ops/events?site_id=10")
+        assert allowed.status_code == 200
+        blocked_read = client.get("/api/admin/patrol_ops/events?site_id=20")
+        assert blocked_read.status_code == 403
+        blocked_update = client.post(
+            "/api/admin/patrol_ops/events/update",
+            json={"id": event_b, "status": "reviewed", "csrf_token": "csrf-test-token"},
+            headers={"X-CSRF-Token": "csrf-test-token"},
+        )
+        assert blocked_update.status_code == 403
+        allowed_update = client.post(
+            "/api/admin/patrol_ops/events/update",
+            json={"id": event_a, "status": "reviewed", "csrf_token": "csrf-test-token"},
+            headers={"X-CSRF-Token": "csrf-test-token"},
+        )
+        assert allowed_update.status_code == 200
+
+
+def test_client_patrol_ops_is_read_only(flow_db):
+    conn = sqlite3.connect(flow_db)
+    try:
+        conn.execute(
+            """
+            INSERT INTO users (id, email, name, role, password_hash, is_active, tier, client_id, site_id, created_at)
+            VALUES (202, 'client@test.local', 'Client Admin', 'client_admin', 'x', 1, 'enterprise', 1, 10, '2026-05-01 08:00:00')
+            """
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    user = presensi.User(id=100, email="emp@test.local", role="employee")
+    event_id = presensi._insert_patrol_ops_event(
+        category="activity",
+        event_type="round",
+        severity="low",
+        direction="",
+        vehicle_plate="",
+        vehicle_type="",
+        note="Client readonly event",
+        checklist=[],
+        photo_path="",
+        lat=None,
+        lng=None,
+        user=user,
+        employee={"id": 300, "name": "Employee"},
+        assignment={"id": 400, "site_id": 10},
+        site={"id": 10, "client_id": 1, "name": "Site A"},
+    )
+    _enable_patrol_ops_for_tests()
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+
+    with flask_app.test_client() as client:
+        _session_for(client, user_id=202, email="client@test.local", role="client_admin")
+        response = client.post(
+            "/api/client/patrol_ops/events/update",
+            json={"id": event_id, "status": "resolved", "csrf_token": "csrf-test-token"},
+            headers={"X-CSRF-Token": "csrf-test-token"},
+        )
+        assert response.status_code == 403
+        payload = response.get_json()
+        assert payload["ok"] is False
+        assert "hanya dapat melihat" in payload["message"]
+
+
+def test_patrol_ops_list_is_limited_but_summary_uses_full_data(flow_db):
+    user = presensi.User(id=100, email="emp@test.local", role="employee")
+    for index in range(105):
+        presensi._insert_patrol_ops_event(
+            category="activity",
+            event_type=f"bulk-{index}",
+            severity="low",
+            direction="",
+            vehicle_plate="",
+            vehicle_type="",
+            note=f"Bulk event {index}",
+            checklist=[],
+            photo_path="",
+            lat=None,
+            lng=None,
+            user=user,
+            employee={"id": 300, "name": "Employee"},
+            assignment={"id": 400, "site_id": 10},
+            site={"id": 10, "client_id": 1, "name": "Site A"},
+        )
+    _enable_patrol_ops_for_tests()
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+
+    with flask_app.test_client() as client:
+        _session_for(client, user_id=200, email="admin@test.local", role="hr_superadmin")
+        response = client.get("/api/admin/patrol_ops/events?site_id=10")
+        assert response.status_code == 200
+        payload = response.get_json()
+        assert len(payload["data"]) == 100
+        assert payload["summary"]["total"] == 105
+        assert payload["meta"]["displayed"] == 100
+        assert payload["meta"]["total"] == 105
+        assert payload["meta"]["has_more"] is True
+
+
+def test_patrol_ops_audit_create_review_and_export(flow_db):
+    _enable_patrol_ops_for_tests()
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+
+    with flask_app.test_client() as client:
+        _session_for(client, user_id=100, email="emp@test.local", role="employee")
+        create_response = client.post(
+            "/api/patrol_ops/create",
+            data={
+                "csrf_token": "csrf-test-token",
+                "category": "activity",
+                "event_type": "round",
+                "note": "Audit trail event",
+            },
+            headers={"X-CSRF-Token": "csrf-test-token"},
+        )
+        assert create_response.status_code == 200
+        event_id = create_response.get_json()["data"]["id"]
+
+        _session_for(client, user_id=200, email="admin@test.local", role="hr_superadmin")
+        update_response = client.post(
+            "/api/admin/patrol_ops/events/update",
+            json={"id": event_id, "status": "reviewed", "csrf_token": "csrf-test-token"},
+            headers={"X-CSRF-Token": "csrf-test-token"},
+        )
+        assert update_response.status_code == 200
+        export_response = client.get("/api/admin/patrol_ops/events?site_id=10&format=csv")
+        assert export_response.status_code == 200
+
+    conn = sqlite3.connect(flow_db)
+    try:
+        rows = conn.execute(
+            """
+            SELECT action, entity_id, details_json
+            FROM audit_logs
+            WHERE entity_type = 'patrol_operational_event'
+            ORDER BY id ASC
+            """
+        ).fetchall()
+        actions = [row[0] for row in rows]
+        assert "CREATE" in actions
+        assert "REVIEW" in actions
+        assert "EXPORT" in actions
+        create_row = next(row for row in rows if row[0] == "CREATE")
+        assert create_row[1] == event_id
+        assert '"source_of_truth": "patrol_operational_events"' in create_row[2]
+        report = conn.execute("SELECT source_event_id FROM patrol_reports WHERE source_event_id = ?", (event_id,)).fetchone()
+        assert report == (event_id,)
+    finally:
+        conn.close()
 
 
 def test_attendance_stores_policy_snapshot(flow_db):

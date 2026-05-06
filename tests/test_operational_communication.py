@@ -28,7 +28,10 @@ def _seed_communication_data(db_path: Path) -> None:
                 (1, 'employee@test.local', 'Employee', 'employee', 'hash', 1, 'basic', '2026-01-01 00:00:00'),
                 (2, 'supervisor@test.local', 'Supervisor', 'supervisor', 'hash', 1, 'pro', '2026-01-01 00:00:00'),
                 (3, 'admin@test.local', 'Admin', 'hr_superadmin', 'hash', 1, 'enterprise', '2026-01-01 00:00:00'),
-                (4, 'employee2@test.local', 'Employee Two', 'employee', 'hash', 1, 'basic', '2026-01-01 00:00:00')
+                (4, 'employee2@test.local', 'Employee Two', 'employee', 'hash', 1, 'basic', '2026-01-01 00:00:00'),
+                (5, 'client@test.local', 'Client Admin', 'client_admin', 'hash', 1, 'pro', '2026-01-01 00:00:00'),
+                (6, 'client.supervisor@test.local', 'Client Supervisor', 'client_supervisor', 'hash', 1, 'pro', '2026-01-01 00:00:00'),
+                (7, 'client.ops.siteb@test.local', 'Client Ops Site B', 'client_operational', 'hash', 1, 'pro', '2026-01-01 00:00:00')
             """
         )
         conn.execute(
@@ -64,6 +67,14 @@ def _seed_communication_data(db_path: Path) -> None:
         )
         conn.execute(
             "INSERT INTO supervisor_sites (supervisor_user_id, site_id) VALUES (2, 1)"
+        )
+        conn.execute(
+            """
+            UPDATE users
+            SET client_id = 1,
+                site_id = CASE id WHEN 7 THEN 2 ELSE 1 END
+            WHERE id IN (5, 6, 7)
+            """
         )
         conn.commit()
     finally:
@@ -134,7 +145,16 @@ def test_chat_rooms_auto_created_and_message_flow_works(communication_db):
         assert rooms_response.status_code == 200
         rooms = rooms_response.get_json()["data"]
         room_types = {room["type"] for room in rooms}
-        assert {"site", "shift", "role", "private"} <= room_types
+        assert {"site", "shift", "role"} <= room_types
+        assert "private" not in room_types
+        role_rooms = [room for room in rooms if room["type"] == "role"]
+        role_names = {room["role_name"] for room in role_rooms}
+        assert role_names == {"hr_superadmin", "supervisor", "client_admin", "client_supervisor"}
+        assert "employee" not in role_names
+        assert "client_operational" not in role_names
+        assert all(room["site_id"] == 1 for room in role_rooms)
+        assert any(room["name"] == "HO: Hr Superadmin" for room in role_rooms)
+        assert all("Site A" not in room["name"] for room in role_rooms)
 
         site_room = next(room for room in rooms if room["type"] == "site")
         send_response = client.post(
@@ -397,6 +417,23 @@ def test_employee_dashboard_communication_section_renders(communication_db):
     assert "Komunikasi" in html
     assert "Laporkan Kejadian" in html
     assert "Incident Aktif" in html
+    assert 'data-room-filter="all"' not in html
+    assert 'data-room-filter="private"' not in html
+    assert 'data-room-filter="site"' in html
+    assert 'data-room-filter="shift"' in html
+    assert 'data-room-filter="role"' in html
+    assert 'data-room-filter="incident"' in html
+    assert 'id="employeeChatRoleSelect"' in html
+    assert 'value="employee"' not in html
+    assert 'value="hr_superadmin"' in html
+    assert 'value="supervisor"' in html
+    assert 'value="client_admin"' in html
+    assert 'value="client_supervisor"' in html
+    assert 'value="client_operational"' not in html
+    assert "HO - Hr Superadmin" in html
+    assert "Client - Supervisor" in html
+    for role_name in {"manager_operational", "admin_asistent", "client_assistant"}:
+        assert f'value="{role_name}"' not in html
 
 
 def test_communication_site_disable_blocks_incident(communication_db):

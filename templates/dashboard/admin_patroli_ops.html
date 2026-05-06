@@ -394,11 +394,12 @@ html[data-theme="light"] .patrol-ops-kpi strong {
     function render(payload) {
       const rows = Array.isArray(payload.data) ? payload.data : [];
       const summary = payload.summary || {};
+      const meta = payload.meta || {};
       document.getElementById("patrolOpsTotal").textContent = String(summary.total || 0);
       document.getElementById("patrolOpsCritical").textContent = String(summary.critical || 0);
       document.getElementById("patrolOpsOpen").textContent = String(summary.open || 0);
       document.getElementById("patrolOpsResolved").textContent = String(summary.resolved || 0);
-      document.getElementById("patrolOpsCount").textContent = `${rows.length} aktivitas`;
+      document.getElementById("patrolOpsCount").textContent = `Menampilkan ${Number(meta.displayed || rows.length || 0)} dari ${Number(meta.total || summary.total || rows.length || 0)} data`;
       renderReports(summary);
       if (!rows.length) {
         listEl.innerHTML = "";
@@ -481,7 +482,8 @@ html[data-theme="light"] .patrol-ops-kpi strong {
         const payload = await response.json().catch(() => ({}));
         if (!response.ok || payload.ok === false) throw new Error(payload.message || "Gagal memuat aktivitas.");
         render(payload);
-        setAlert(`${(payload.data || []).length} aktivitas ditampilkan.`);
+        const meta = payload.meta || {};
+        setAlert(`Menampilkan ${Number(meta.displayed || (payload.data || []).length)} dari ${Number(meta.total || payload.summary?.total || 0)} data.`);
       } catch (error) {
         setAlert(error.message || "Gagal memuat aktivitas.");
       }

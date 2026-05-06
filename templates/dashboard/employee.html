@@ -570,12 +570,18 @@
                   <div class="employee-comm-title">Room</div>
                 </div>
                 <div class="mode-chips employee-comm-tabs" id="employeeChatRoomTabs" role="tablist" aria-label="Kategori room chat">
-                  <button class="chip active" type="button" data-room-filter="all" aria-pressed="true">Semua</button>
-                  <button class="chip" type="button" data-room-filter="private" aria-pressed="false">Private</button>
-                  <button class="chip" type="button" data-room-filter="site" aria-pressed="false">Site</button>
-                  <button class="chip" type="button" data-room-filter="shift" aria-pressed="false">Shift</button>
+                  <button class="chip active" type="button" data-room-filter="site" aria-pressed="true">Group Site</button>
+                  <button class="chip" type="button" data-room-filter="shift" aria-pressed="false">Group Shift</button>
                   <button class="chip" type="button" data-room-filter="role" aria-pressed="false">Role</button>
-                  <button class="chip" type="button" data-room-filter="incident" aria-pressed="false">Incident</button>
+                  <button class="chip" type="button" data-room-filter="incident" aria-pressed="false">Kejadian</button>
+                </div>
+                <div class="employee-chat-role-dropdown is-hidden" id="employeeChatRoleDropdown">
+                  <select class="input" id="employeeChatRoleSelect" aria-label="Pilih role room chat">
+                    <option value="">Pilih Role</option>
+                    {% for role_item in employee_role_options %}
+                    <option value="{{ role_item.role }}">{{ role_item.label }}</option>
+                    {% endfor %}
+                  </select>
                 </div>
                 <div class="story-list employee-chat-room-list" id="employeeChatRoomList">
                   <div class="muted">Memuat room chat...</div>
@@ -831,6 +837,8 @@
       const messageList = document.getElementById("employeeChatMessageList");
       const roomTitle = document.getElementById("employeeChatRoomTitle");
       const roomTabs = document.getElementById("employeeChatRoomTabs");
+      const roleDropdown = document.getElementById("employeeChatRoleDropdown");
+      const roleSelect = document.getElementById("employeeChatRoleSelect");
       const threadList = document.getElementById("employeeThreadList");
       const threadBadge = document.getElementById("employeeThreadBadge");
       const threadCreateForm = document.getElementById("employeeThreadCreateForm");
@@ -849,7 +857,8 @@
       const incidentStatus = document.getElementById("employeeIncidentStatus");
       const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
       let selectedRoomId = 0;
-      let selectedRoomFilter = "all";
+      let selectedRoomFilter = "site";
+      let selectedRoleName = "";
       let selectedThreadId = 0;
       let roomsCache = [];
       let threadsCache = [];
@@ -934,24 +943,27 @@
       }
 
       function filteredRooms() {
-        if (selectedRoomFilter === "all") return roomsCache;
-        return roomsCache.filter((room) => String(room.type || "").toLowerCase() === selectedRoomFilter);
+        return roomsCache.filter((room) => {
+          const type = String(room.type || "").toLowerCase();
+          if (type !== selectedRoomFilter) return false;
+          if (selectedRoomFilter !== "role" || !selectedRoleName) return true;
+          return String(room.role_name || "").toLowerCase() === selectedRoleName;
+        });
       }
 
       function roomTypeLabel(type) {
         const normalized = String(type || "").toLowerCase();
         return {
-          private: "Private",
-          site: "Site",
-          shift: "Shift",
+          site: "Group Site",
+          shift: "Group Shift",
           role: "Role",
-          incident: "Incident",
+          incident: "Kejadian",
         }[normalized] || "Room";
       }
 
       function roomAvatarClass(type) {
         const normalized = String(type || "").toLowerCase();
-        return ["private", "site", "shift", "role", "incident"].includes(normalized) ? normalized : "other";
+        return ["site", "shift", "role", "incident"].includes(normalized) ? normalized : "other";
       }
 
       function roomAvatarText(room) {
@@ -1134,6 +1146,7 @@
           button.classList.toggle("active", active);
           button.setAttribute("aria-pressed", active ? "true" : "false");
         });
+        roleDropdown?.classList.toggle("is-hidden", selectedRoomFilter !== "role");
       }
 
       async function loadRooms(options = {}) {
@@ -1141,20 +1154,23 @@
         const refreshSelection = Boolean(options.refreshSelection);
         try {
           const payload = await requestJson("/api/chat/list", { method: "GET", headers: {} });
-          roomsCache = Array.isArray(payload.data) ? payload.data : [];
+          roomsCache = Array.isArray(payload.data)
+            ? payload.data.filter((room) => ["site", "shift", "role", "incident"].includes(String(room.type || "").toLowerCase()))
+            : [];
           const unreadTotal = roomsCache.reduce((total, room) => total + Number(room.unread_count || 0), 0);
           if (!silent && unreadTotal > unreadRoomCount) {
             notifyActivity("Ada pesan baru masuk.");
           }
           unreadRoomCount = unreadTotal;
           if (unreadBadge) unreadBadge.textContent = `${unreadTotal} unread`;
-          if (!selectedRoomId && roomsCache.length) {
-            selectedRoomId = Number(roomsCache[0].id || 0);
+          const visibleRooms = filteredRooms();
+          if (!selectedRoomId && visibleRooms.length) {
+            selectedRoomId = Number(visibleRooms[0].id || 0);
           }
-          if (selectedRoomId && !roomsCache.some((room) => Number(room.id) === Number(selectedRoomId))) {
-            selectedRoomId = Number(roomsCache[0]?.id || 0);
+          if (selectedRoomId && !visibleRooms.some((room) => Number(room.id) === Number(selectedRoomId))) {
+            selectedRoomId = Number(visibleRooms[0]?.id || 0);
           }
-          renderRooms(filteredRooms());
+          renderRooms(visibleRooms);
           if (refreshSelection && selectedRoomId) {
             await loadThreads(selectedRoomId);
             await loadMessages(selectedRoomId, { refreshRooms: false });
@@ -1348,7 +1364,7 @@
 
       roomTabs?.querySelectorAll("[data-room-filter]").forEach((button) => {
         button.addEventListener("click", async () => {
-          selectedRoomFilter = button.dataset.roomFilter || "all";
+          selectedRoomFilter = button.dataset.roomFilter || "site";
           applyRoomTabs();
           const visibleRooms = filteredRooms();
           if (!visibleRooms.some((room) => Number(room.id) === Number(selectedRoomId))) {
@@ -1363,6 +1379,24 @@
             messageList.innerHTML = '<div class="muted">Belum ada room pada kategori ini.</div>';
           }
         });
+      });
+
+      roleSelect?.addEventListener("change", async () => {
+        selectedRoleName = String(roleSelect.value || "").toLowerCase();
+        selectedRoomFilter = "role";
+        applyRoomTabs();
+        const visibleRooms = filteredRooms();
+        if (!visibleRooms.some((room) => Number(room.id) === Number(selectedRoomId))) {
+          selectedRoomId = Number(visibleRooms[0]?.id || 0);
+        }
+        renderRooms(visibleRooms);
+        if (selectedRoomId) {
+          selectedThreadId = 0;
+          await loadThreads(selectedRoomId);
+          await loadMessages(selectedRoomId, { refreshRooms: false });
+        } else if (messageList) {
+          messageList.innerHTML = '<div class="muted">Belum ada room untuk role ini.</div>';
+        }
       });
 
       document.addEventListener("DOMContentLoaded", () => {
