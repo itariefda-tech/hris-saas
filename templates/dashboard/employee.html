@@ -20,7 +20,7 @@
   </script>
   <title>{{ (active_client.name.split(',')[0] if active_client and active_client.name else "Pegawai") }}</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}" />
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_mobile.css') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_mobile.css', v='patrolops-alert-20260507') }}" />
 </head>
 <body class="employee-body" data-email="{{ user.email }}" data-dashboard-home="{{ url_for('dashboard_employee') }}">
   <div class="employee-shell">
@@ -504,6 +504,9 @@
                 <button class="btn secondary" type="button" data-patrol-ops-quick="incident">Insiden</button>
                 <button class="btn secondary" type="button" data-patrol-ops-quick="handover">Handover</button>
                 <button class="btn danger" type="button" id="btnPatrolOpsEmergency">Emergency</button>
+              </div>
+              <div class="patrol-ops-alert warning" id="patrolOpsAlert" role="alert" aria-live="assertive">
+                Modul Patroli Ops sedang memuat. Jika pesan ini tidak berubah, refresh halaman.
               </div>
               <input type="hidden" id="patrolOpsCategory" name="category" value="activity" />
               <div class="patrol-note-grid">
@@ -1414,7 +1417,7 @@
   </script>
 
   <script src="{{ url_for('static', filename='js/i18n.js') }}"></script>
-  <script src="{{ url_for('static', filename='js/dashboard_employee_mobile.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/dashboard_employee_mobile.js', v='patrolops-alert-20260507') }}"></script>
   <script src="{{ url_for('static', filename='js/change_password.js') }}"></script>
   <script src="{{ url_for('static', filename='js/dashboard_back_guard.js') }}"></script>
   <script>

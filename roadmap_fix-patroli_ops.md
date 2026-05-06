@@ -447,3 +447,172 @@ Production Ready (Controlled)
 ## Pending
 
 - Tidak ada item blocking pada roadmap Prioritas 1 sampai 7.
+
+---
+
+# Audit Lanjutan - Critical User Action Failure Patroli Ops
+
+Tanggal audit: 2026-05-07
+
+Scope audit ini hanya submit aktivitas Patroli Ops dari dashboard pegawai:
+
+- Submit aktivitas patroli/catatan.
+- Submit gate log.
+- Submit incident.
+- Submit handover.
+
+Alur yang dicek:
+
+1. Tombol UI.
+2. Event listener.
+3. Function handler.
+4. Validation.
+5. Fetch/API call.
+6. Backend response.
+7. Frontend response handling.
+8. Success/error alert.
+9. UI reset/state update.
+
+## 🔴 CRITICAL SUBMIT FAILURE
+
+- **Event listener Patroli Ops bisa tidak pernah terpasang jika initializer lain error lebih dulu**
+  - File: `static/js/dashboard_employee_mobile.js:2520-2534`
+  - Root cause: `initPatrolOps()` dipanggil paling akhir dalam satu blok `DOMContentLoaded` yang juga menjalankan banyak initializer lain: `checkLocationStatus()`, `restoreAttendanceState()`, `updatePresenceReadiness()`, `initLeaveActions()`, `initPatrol()`, dan lain-lain. Tidak ada isolasi `try/catch` per initializer. Jika salah satu fungsi sebelum `initPatrolOps()` throw exception, eksekusi berhenti sebelum event listener di `static/js/dashboard_employee_mobile.js:1546-1552` dipasang.
+  - Impact ke user lapangan: tombol `Kirim Aktivitas` terlihat normal tetapi klik tidak menghasilkan apa-apa, request tidak terkirim, alert inline tidak berubah dari status loading, dan tidak ada feedback jelas.
+  - Evidence:
+    - Tombol UI ada di `templates/dashboard/employee.html:541`.
+    - Listener submit/click baru dipasang di `static/js/dashboard_employee_mobile.js:1546-1552`.
+    - Pemanggilan `initPatrolOps()` baru terjadi di `static/js/dashboard_employee_mobile.js:2534`.
+  - Rekomendasi exact:
+    - Panggil `initPatrolOps()` lebih awal dan terisolasi.
+    - Bungkus setiap initializer dashboard dengan helper aman, contoh `safeInit("Patroli Ops", initPatrolOps)`.
+    - Jika init gagal, tulis alert inline ke `#patrolOpsAlert`, bukan hanya `console.error`.
+
+- **Alert submit masih bergantung pada JS berhasil load dan init sukses**
+  - File: `templates/dashboard/employee.html:508-510`, `static/js/dashboard_employee_mobile.js:629-650`
+  - Root cause: fallback HTML hanya menampilkan pesan "Modul Patroli Ops sedang memuat". Alert validasi nyata baru aktif setelah file JS load dan `initPatrolOps()` sukses. Jika JS gagal sebelum bind, user tetap melihat form dan tombol, tetapi tidak mendapat alasan teknis kenapa tombol tidak bekerja.
+  - Impact ke user lapangan: submit bisa diam total pada perangkat/browser tertentu, terutama jika ada error JS dari modul lain sebelum init Patroli Ops.
+  - Rekomendasi exact:
+    - Tambahkan listener minimal inline/deferred khusus tombol Patroli Ops atau jalankan bootstrap Patroli Ops sebelum modul lain.
+    - Tambahkan health marker, misalnya `document.body.dataset.patrolOpsReady = "true"` setelah binding sukses.
+    - Ubah pesan default alert menjadi instruksi operasional: "Modul belum siap. Refresh atau hubungi admin jika tombol tidak merespon."
+
+## 🟠 MAJOR UX FAILURE
+
+- **Retry memakai FormData yang sama dan bisa membuat state user tidak sinkron**
+  - File: `static/js/dashboard_employee_mobile.js:779-789`
+  - Root cause: retry dilakukan otomatis setelah `safeFetch()` gagal koneksi, tetapi memakai objek `FormData` yang sama dan tidak memakai idempotency key. Jika request pertama sebenarnya sudah sampai server namun response putus, retry kedua bisa menghasilkan `409 DuplicateSubmissionError`.
+  - Impact ke user lapangan: user melihat error/duplicate padahal aktivitas mungkin sudah tersimpan. Ini membuat user mengira submit gagal lalu mencoba berulang.
+  - Rekomendasi exact:
+    - Tambahkan `client_request_id`/idempotency key pada payload.
+    - Simpan `client_request_id` di draft sampai backend mengembalikan sukses.
+    - Backend harus return existing event untuk idempotency key yang sama, bukan `409`.
+
+- **Upload foto bisa membuat tombol terlihat loading lama tanpa timeout**
+  - File: `static/js/dashboard_employee_mobile.js:732-772`, `static/js/dashboard_employee_mobile.js:951-956`
+  - Root cause: kompres foto memakai `FileReader`, `Image`, canvas, dan `toBlob()` tanpa batas waktu. Jika browser mobile gagal decode image besar/format tertentu atau `toBlob()` lambat, proses submit menunggu Promise selesai.
+  - Impact ke user lapangan: tombol disabled, status berhenti di "Foto sedang dikompres...", request belum terkirim.
+  - Rekomendasi exact:
+    - Tambahkan timeout kompres, misalnya 8-10 detik, lalu fallback upload file asli.
+    - Tampilkan progress/status "foto gagal dikompres, mengirim file asli".
+
+- **Backend upload error belum ditangkap sebagai response JSON yang jelas**
+  - File: `app.py:1262-1263`
+  - Root cause: `_save_upload()` bisa raise `ValueError` dari validasi file. Endpoint `patrol_ops_create()` belum membungkus upload dengan `try/except ValueError`.
+  - Impact ke user lapangan: file terlalu besar/invalid bisa berubah menjadi response error umum. Frontend hanya menampilkan "Permintaan gagal" atau pesan generik, bukan alasan operasional.
+  - Rekomendasi exact:
+    - Bungkus `_save_upload()`:
+      ```python
+      try:
+          photo_path = _save_upload(...)
+      except ValueError as err:
+          return jsonify(ok=False, message=str(err)), 400
+      ```
+
+- **Timeline loading flag tidak memakai `finally`**
+  - File: `static/js/dashboard_employee_mobile.js:888-894`
+  - Root cause: `patrolOpsLoading = false` dilakukan setelah `safeFetch()`, tetapi bukan dalam `finally`. Saat ini `safeFetch()` menangkap error network, namun jika ada exception tak terduga sebelum reset, timeline bisa tidak load lagi.
+  - Impact ke user lapangan: setelah submit sukses, timeline bisa tidak refresh dan user mengira aktivitas tidak masuk.
+  - Rekomendasi exact:
+    - Ubah `loadPatrolOpsTimeline()` memakai `try/finally`.
+    - Tampilkan alert jika timeline gagal refresh setelah submit sukses.
+
+## 🟡 MINOR
+
+- **Ada dua jalur listener untuk submit**
+  - File: `static/js/dashboard_employee_mobile.js:1546-1550`
+  - Root cause: form memakai listener `submit`, tombol juga memakai listener `click` dengan `preventDefault()` lalu memanggil handler yang sama. Ini memperkuat mobile tap, tetapi jika `initPatrolOps()` dipanggil ulang, listener bisa dobel karena belum ada guard `patrolOpsBound`.
+  - Impact ke user lapangan: risiko submit dobel/race jika halaman melakukan re-init di masa depan.
+  - Rekomendasi exact:
+    - Tambahkan guard module-level `let patrolOpsBound = false`.
+    - Jika sudah bound, jangan pasang listener lagi.
+
+- **Severity tersembunyi tetap terkirim untuk kategori non-incident**
+  - File: `templates/dashboard/employee.html:528-531`, `static/js/dashboard_employee_mobile.js:935`
+  - Root cause: select severity default `warning` selalu dikirim walau kategori `activity`, `gate`, atau `handover`.
+  - Impact ke user lapangan/admin: aktivitas biasa bisa terlihat sebagai warning di dashboard, membuat monitoring noisy.
+  - Rekomendasi exact:
+    - Kirim severity hanya saat kategori `incident`, atau set `low` untuk kategori selain incident.
+
+- **Handover bisa membawa `event_type` lama dari kategori sebelumnya**
+  - File: `static/js/dashboard_employee_mobile.js:830`, `static/js/dashboard_employee_mobile.js:930-931`
+  - Root cause: field `event_type` hanya disembunyikan saat handover, nilainya tidak dikosongkan sebelum submit.
+  - Impact ke user lapangan/admin: payload handover bisa tercatat dengan event type lama seperti `area_check`.
+  - Rekomendasi exact:
+    - Saat `setPatrolOpsCategory("handover")`, kosongkan `patrolOpsEventType.value`.
+    - Saat submit, pakai `event_type = category === "handover" ? "" : eventTypeValue`.
+
+## 💡 RECOMMENDATION
+
+- **Fix pertama yang paling penting**
+  - Buat bootstrap khusus Patroli Ops yang tidak tergantung modul lain:
+    ```js
+    function safeInit(name, fn){
+      try {
+        fn();
+      } catch (err) {
+        console.error(`${name} init gagal`, err);
+        if (name === "Patroli Ops") {
+          showPatrolOpsAlert("error", "Modul Patroli Ops gagal siap. Refresh halaman atau hubungi admin.");
+        }
+      }
+    }
+
+    document.addEventListener("DOMContentLoaded", () => {
+      safeInit("Patroli Ops", initPatrolOps);
+      safeInit("Theme", initTheme);
+      safeInit("Profile", initProfile);
+      // modul lain...
+    });
+    ```
+
+- **Tambahkan guard listener**
+  - File target: `static/js/dashboard_employee_mobile.js`
+  - Tambahkan:
+    ```js
+    let patrolOpsBound = false;
+
+    function initPatrolOps(){
+      if (!patrolOpsForm || patrolOpsBound) return;
+      patrolOpsBound = true;
+      ...
+    }
+    ```
+
+- **Tambahkan idempotency submit**
+  - File target frontend: `static/js/dashboard_employee_mobile.js`
+  - File target backend: `app.py`
+  - Payload: `client_request_id`.
+  - Backend simpan field atau audit/dedupe key agar retry tidak membuat user melihat error palsu.
+
+- **Tangkap error upload sebagai JSON**
+  - File target: `app.py:1262-1263`
+  - Return `400` dengan `message` yang bisa langsung ditampilkan alert frontend.
+
+- **Timeout kompres foto**
+  - File target: `static/js/dashboard_employee_mobile.js:732-772`
+  - Jika kompres lewat batas waktu, upload file asli dan tampilkan alert info.
+
+## Kesimpulan Audit Submit
+
+Masih ada potensi **Critical User Action Failure** walaupun handler submit dan alert sudah ada, karena akar risiko terbesar ada pada **urutan bootstrap JavaScript**: listener Patroli Ops dipasang terlalu akhir dan tidak diisolasi dari error modul lain. Ini bisa menjelaskan gejala lapangan: tombol terlihat, browser sudah refresh, tetapi klik tetap tidak menghasilkan request ataupun alert.

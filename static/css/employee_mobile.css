@@ -2728,6 +2728,37 @@ html[data-theme="light"] .nav-btn.nav-logout{
   display: grid;
   gap: 10px;
 }
+.patrol-ops-alert{
+  display: block;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(148,163,184,.36);
+  background: rgba(15,23,42,.55);
+  color: #e5e7eb;
+  font-size: 13px;
+  font-weight: 750;
+  line-height: 1.35;
+}
+.patrol-ops-alert.info{
+  border-color: rgba(56,189,248,.45);
+  background: rgba(8,47,73,.42);
+  color: #bae6fd;
+}
+.patrol-ops-alert.warning{
+  border-color: rgba(245,158,11,.5);
+  background: rgba(120,53,15,.36);
+  color: #fde68a;
+}
+.patrol-ops-alert.error{
+  border-color: rgba(248,113,113,.55);
+  background: rgba(127,29,29,.36);
+  color: #fecaca;
+}
+.patrol-ops-alert.success{
+  border-color: rgba(34,197,94,.5);
+  background: rgba(20,83,45,.36);
+  color: #bbf7d0;
+}
 .patrol-ops-quick-actions{
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
