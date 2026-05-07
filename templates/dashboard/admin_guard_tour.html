@@ -526,9 +526,10 @@ html[data-theme="light"] .patrol-hero-meta {
       return '<span class="patrol-state-badge is-ongoing">Pending</span>';
     }
 
-    function renderReport(records) {
+    function renderReport(records, meta = {}) {
       const rows = Array.isArray(records) ? records : [];
-      if (reportTotalEl) reportTotalEl.textContent = `${rows.length} scan`;
+      const total = Number(meta.records_total ?? rows.length);
+      if (reportTotalEl) reportTotalEl.textContent = `${rows.length}/${total} scan`;
       if (!rows.length) {
         reportRowsEl.innerHTML = '<tr><td colspan="5" class="muted">Tidak ada scan checkpoint untuk filter ini.</td></tr>';
         return;
@@ -600,8 +601,12 @@ html[data-theme="light"] .patrol-hero-meta {
         if (!dashboardResponse.ok || dashboardPayload.ok === false) throw new Error(dashboardPayload.message || "Gagal memuat dashboard Guard Tour.");
         if (!reportResponse.ok || reportPayload.ok === false) throw new Error(reportPayload.message || "Gagal memuat report Guard Tour.");
         renderPayload(dashboardPayload.data || {});
-        renderReport(reportPayload.records || []);
-        setAlert(`${(reportPayload.records || []).length} scan checkpoint ditampilkan.`);
+        const reportRows = reportPayload.records || [];
+        const reportMeta = reportPayload.meta || {};
+        renderReport(reportRows, reportMeta);
+        const totalRecords = Number(reportMeta.records_total ?? reportRows.length);
+        const suffix = reportMeta.truncated ? " Gunakan Export CSV untuk data penuh." : "";
+        setAlert(`Menampilkan ${reportRows.length} dari ${totalRecords} scan checkpoint.${suffix}`);
       } catch (error) {
         setAlert(error.message || "Gagal memuat Guard Tour.");
       }

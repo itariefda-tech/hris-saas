@@ -197,7 +197,14 @@ let patrolOpsToastTimer = null;
 let patrolOpsLoading = false;
 let patrolAutoRefreshTimer = null;
 let patrolCheckpointPage = 1;
+let patrolBound = false;
+let patrolStarting = false;
+let patrolSubmitting = false;
+let patrolScanClientRequestId = "";
+let patrolScanDraftAnnounced = false;
 const PATROL_CHECKPOINT_PAGE_SIZE = 5;
+const PATROL_SCAN_DRAFT_KEY = "gmi_patrol_scan_draft_v1";
+const PATROL_SUBMIT_IDLE_LABEL = btnPatrolSubmit?.textContent?.trim() || "Kirim Checkpoint";
 const PATROL_OPS_DRAFT_KEY = "gmi_patrol_ops_draft_v1";
 const PATROL_OPS_PHOTO_COMPRESS_TIMEOUT_MS = 9000;
 let patrolOpsRestoringDraft = false;
@@ -1296,6 +1303,89 @@ function renderPatrolHistory(rows){
   });
 }
 
+function makePatrolClientRequestId(prefix = "patrol-scan"){
+  if (window.crypto?.randomUUID) {
+    return `${prefix}:${window.crypto.randomUUID()}`;
+  }
+  return `${prefix}:${Date.now()}:${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function getPatrolScanClientRequestId(){
+  if (!patrolScanClientRequestId) {
+    patrolScanClientRequestId = makePatrolClientRequestId();
+  }
+  return patrolScanClientRequestId;
+}
+
+function clearPatrolScanDraft(){
+  patrolScanClientRequestId = "";
+  patrolScanDraftAnnounced = false;
+  try {
+    window.localStorage.removeItem(PATROL_SCAN_DRAFT_KEY);
+  } catch (err) {
+    // Storage may be blocked on some hardened mobile browsers.
+  }
+}
+
+function savePatrolScanDraft(){
+  if (!patrolState?.tour?.id) return;
+  const scanValue = (patrolScanData?.value || "").trim();
+  if (!scanValue) return;
+  const draft = {
+    tour_id: patrolState.tour.id,
+    method: patrolMode,
+    scan_data: scanValue,
+    lat: patrolGpsLat || "",
+    lng: patrolGpsLng || "",
+    accuracy: patrolGpsAccuracy || "",
+    device_time: patrolGpsDeviceTime || "",
+    client_request_id: getPatrolScanClientRequestId(),
+    saved_at: new Date().toISOString(),
+  };
+  try {
+    window.localStorage.setItem(PATROL_SCAN_DRAFT_KEY, JSON.stringify(draft));
+  } catch (err) {
+    showPatrolToast("error", "Scan belum terkirim dan draft lokal gagal disimpan.");
+  }
+}
+
+function restorePatrolScanDraft(){
+  if (!patrolState?.tour?.id) return;
+  let draft = null;
+  try {
+    draft = JSON.parse(window.localStorage.getItem(PATROL_SCAN_DRAFT_KEY) || "null");
+  } catch (err) {
+    draft = null;
+  }
+  if (!draft || String(draft.tour_id || "") !== String(patrolState.tour.id || "")) return;
+  if (patrolScanData && draft.scan_data) {
+    patrolScanData.value = draft.scan_data;
+  }
+  patrolScanClientRequestId = draft.client_request_id || patrolScanClientRequestId;
+  patrolGpsLat = draft.lat || patrolGpsLat;
+  patrolGpsLng = draft.lng || patrolGpsLng;
+  patrolGpsAccuracy = draft.accuracy || patrolGpsAccuracy;
+  patrolGpsDeviceTime = draft.device_time || patrolGpsDeviceTime;
+  if (draft.lat && draft.lng) updatePatrolGpsView(true);
+  if (!patrolScanDraftAnnounced) {
+    patrolScanDraftAnnounced = true;
+    showPatrolToast("error", "Ada scan checkpoint tertunda. Tekan kirim lagi saat koneksi stabil.");
+  }
+}
+
+function updatePatrolSubmitLabel(nextCheckpoint, canScan){
+  if (!btnPatrolSubmit) return;
+  if (patrolSubmitting) {
+    btnPatrolSubmit.textContent = "Mengirim checkpoint...";
+    return;
+  }
+  if (canScan && nextCheckpoint) {
+    btnPatrolSubmit.textContent = `Kirim Checkpoint #${nextCheckpoint.sequence_no || "-"}`;
+    return;
+  }
+  btnPatrolSubmit.textContent = PATROL_SUBMIT_IDLE_LABEL;
+}
+
 function renderPatrolState(data){
   patrolState = data || null;
   const route = data?.route || null;
@@ -1356,18 +1446,22 @@ function renderPatrolState(data){
   if (patrolNextCheckpoint) {
     patrolNextCheckpoint.textContent = nextText;
   }
+  if (patrolScanStatus && allowed.can_scan && nextCp) {
+    patrolScanStatus.textContent = `Siap scan checkpoint #${nextCp.sequence_no || "-"} ${nextCp.name || ""}.`;
+  }
+  updatePatrolSubmitLabel(nextCp, Boolean(allowed.can_scan));
 
   if (btnPatrolStart) {
-    btnPatrolStart.disabled = !Boolean(allowed.can_start);
+    btnPatrolStart.disabled = patrolStarting || !Boolean(allowed.can_start);
   }
   if (btnPatrolSubmit) {
-    btnPatrolSubmit.disabled = !Boolean(allowed.can_scan);
+    btnPatrolSubmit.disabled = patrolSubmitting || !Boolean(allowed.can_scan);
   }
   if (btnPatrolScan) {
-    btnPatrolScan.disabled = !Boolean(allowed.can_scan) || patrolMode !== "qr";
+    btnPatrolScan.disabled = patrolSubmitting || !Boolean(allowed.can_scan) || patrolMode !== "qr";
   }
   if (btnPatrolNfc) {
-    btnPatrolNfc.disabled = !Boolean(allowed.can_scan) || patrolMode !== "nfc";
+    btnPatrolNfc.disabled = patrolSubmitting || !Boolean(allowed.can_scan) || patrolMode !== "nfc";
   }
   if (!allowed.can_scan) {
     stopPatrolQrScan();
@@ -1380,33 +1474,52 @@ function renderPatrolState(data){
 async function loadPatrolStatus(opts = {}){
   if (!patrolRouteLabel) return;
   const silent = Boolean(opts.silent);
-  const result = await safeFetch("/api/patrol/status");
-  if (!result.ok) {
-    if (!silent) {
-      showPatrolToast("error", result.message || "Gagal memuat status guard tour.");
+  try {
+    const result = await safeFetch("/api/patrol/status");
+    if (!result.ok) {
+      if (!silent) {
+        showPatrolToast("error", result.message || "Gagal memuat status guard tour.");
+      }
+      return false;
     }
-    return;
+    const payload = result.data?.data || null;
+    renderPatrolState(payload);
+    restorePatrolScanDraft();
+    return true;
+  } catch (err) {
+    if (!silent) {
+      showPatrolToast("error", "Status Guard Tour gagal dimuat. Refresh halaman atau coba lagi.");
+    }
+    return false;
   }
-  const payload = result.data?.data || null;
-  renderPatrolState(payload);
 }
 
 async function startPatrolTour(){
-  if (!btnPatrolStart) return;
+  if (!btnPatrolStart || patrolStarting) return;
+  patrolStarting = true;
   btnPatrolStart.disabled = true;
-  const formData = new FormData();
-  appendCsrf(formData);
-  const result = await safeFetch("/api/patrol/start", {
-    method: "POST",
-    body: formData,
-  });
-  showPatrolToast(result.ok ? "success" : "error", result.message || "Selesai.");
-  if (result.data?.data) {
-    renderPatrolState(result.data.data);
-  } else {
-    await loadPatrolStatus({ silent: true });
+  try {
+    const formData = new FormData();
+    appendCsrf(formData);
+    formData.append("client_request_id", makePatrolClientRequestId("patrol-start"));
+    const result = await safeFetch("/api/patrol/start", {
+      method: "POST",
+      body: formData,
+    });
+    showPatrolToast(result.ok ? "success" : "error", result.message || "Selesai.");
+    if (result.data?.data) {
+      renderPatrolState(result.data.data);
+    } else {
+      await loadPatrolStatus({ silent: true });
+    }
+  } catch (err) {
+    showPatrolToast("error", "Guard Tour gagal dimulai. Cek koneksi lalu coba lagi.");
+  } finally {
+    patrolStarting = false;
+    if (btnPatrolStart) {
+      btnPatrolStart.disabled = !Boolean(patrolState?.allowed?.can_start);
+    }
   }
-  btnPatrolStart.disabled = false;
 }
 
 async function startPatrolQrScan(){
@@ -1420,7 +1533,11 @@ async function startPatrolQrScan(){
     return;
   }
   if (!("BarcodeDetector" in window)) {
-    if (patrolScanStatus) patrolScanStatus.textContent = "Browser tidak mendukung scan QR.";
+    if (patrolScanStatus) patrolScanStatus.textContent = "Browser tidak mendukung scan QR. Ketik kode marker checkpoint dari supervisor.";
+    if (patrolScanData) {
+      patrolScanData.readOnly = false;
+      patrolScanData.focus();
+    }
     return;
   }
   try {
@@ -1503,6 +1620,7 @@ async function startPatrolNfcScan(){
 }
 
 async function submitPatrolCheckpoint(){
+  if (patrolSubmitting) return;
   if (!patrolState?.tour?.id) {
     showPatrolToast("error", "Mulai guard tour terlebih dahulu.");
     return;
@@ -1541,6 +1659,10 @@ async function submitPatrolCheckpoint(){
   formData.append("tour_id", String(patrolState.tour.id));
   formData.append("method", activeMode);
   formData.append("scan_data", scanValue);
+  formData.append("client_request_id", getPatrolScanClientRequestId());
+  if (patrolState?.scan_proof?.value) {
+    formData.append("scan_proof", patrolState.scan_proof.value);
+  }
   if (patrolGpsLat && patrolGpsLng) {
     formData.append("lat", patrolGpsLat);
     formData.append("lng", patrolGpsLng);
@@ -1551,26 +1673,48 @@ async function submitPatrolCheckpoint(){
     formData.append("selfie", selfie);
   }
 
+  patrolSubmitting = true;
   if (btnPatrolSubmit) btnPatrolSubmit.disabled = true;
-  const result = await safeFetch("/api/patrol/scan", {
-    method: "POST",
-    body: formData,
-  });
-  showPatrolToast(result.ok ? "success" : "error", result.message || "Scan selesai.");
-  if (result.data?.data) {
-    renderPatrolState(result.data.data);
-  } else {
-    await loadPatrolStatus({ silent: true });
-  }
-  if (result.ok) {
-    clearPatrolScanValue();
-    if (patrolSelfieFile) patrolSelfieFile.value = "";
-    if (patrolSelfiePreview) {
-      patrolSelfiePreview.src = "";
-      patrolSelfiePreview.style.display = "none";
+  updatePatrolSubmitLabel(null, false);
+  if (btnPatrolScan) btnPatrolScan.disabled = true;
+  if (btnPatrolNfc) btnPatrolNfc.disabled = true;
+  try {
+    const result = await safeFetch("/api/patrol/scan", {
+      method: "POST",
+      body: formData,
+    });
+    showPatrolToast(result.ok ? "success" : "error", result.message || "Scan selesai.");
+    if (result.data?.data) {
+      renderPatrolState(result.data.data);
+    } else {
+      await loadPatrolStatus({ silent: true });
     }
+    if (result.ok) {
+      clearPatrolScanValue();
+      clearPatrolScanDraft();
+      if (patrolSelfieFile) patrolSelfieFile.value = "";
+      if (patrolSelfiePreview) {
+        patrolSelfiePreview.src = "";
+        patrolSelfiePreview.style.display = "none";
+      }
+    } else if (result.status) {
+      clearPatrolScanDraft();
+    } else {
+      savePatrolScanDraft();
+    }
+  } catch (err) {
+    savePatrolScanDraft();
+    showPatrolToast("error", "Scan belum terkirim. Draft disimpan untuk dicoba ulang.");
+  } finally {
+    patrolSubmitting = false;
+    updatePatrolSubmitLabel(
+      patrolState?.checkpoints?.find((cp) => (cp.status || "").toLowerCase() === "next"),
+      Boolean(patrolState?.allowed?.can_scan),
+    );
+    if (btnPatrolSubmit) btnPatrolSubmit.disabled = !Boolean(patrolState?.allowed?.can_scan);
+    if (btnPatrolScan) btnPatrolScan.disabled = !Boolean(patrolState?.allowed?.can_scan) || patrolMode !== "qr";
+    if (btnPatrolNfc) btnPatrolNfc.disabled = !Boolean(patrolState?.allowed?.can_scan) || patrolMode !== "nfc";
   }
-  if (btnPatrolSubmit) btnPatrolSubmit.disabled = false;
 }
 
 function initPatrolSelfie(){
@@ -1596,6 +1740,8 @@ function initPatrolSelfie(){
 
 function initPatrol(){
   if (!patrolRouteLabel) return;
+  if (patrolBound) return;
+  patrolBound = true;
   setPatrolAllowedModes(["qr", "nfc"]);
   setPatrolMode("qr");
   if (patrolCheckpointPagination) {
@@ -1631,7 +1777,9 @@ function initPatrol(){
     }
   });
   initPatrolSelfie();
-  loadPatrolStatus({ silent: true });
+  loadPatrolStatus({ silent: true }).catch(() => {
+    showPatrolToast("error", "Guard Tour gagal siap. Refresh halaman atau hubungi admin.");
+  });
   if (patrolAutoRefreshTimer) window.clearInterval(patrolAutoRefreshTimer);
   patrolAutoRefreshTimer = window.setInterval(() => {
     if (!document.hidden) {
@@ -2648,6 +2796,11 @@ document.addEventListener("DOMContentLoaded", () => {
       showPatrolOpsAlert("error", "Modul Patroli Ops gagal siap. Refresh halaman atau hubungi admin.");
     },
   });
+  safeInit("Guard Tour", initPatrol, {
+    onError: () => {
+      showPatrolToast("error", "Modul Guard Tour gagal siap. Refresh halaman atau hubungi admin.");
+    },
+  });
   initTheme();
   initProfile();
   startClock();
@@ -2672,7 +2825,6 @@ document.addEventListener("DOMContentLoaded", () => {
   loadLeaveStory();
   loadMonthlySummary();
   loadDailyReport();
-  initPatrol();
 
   go(0);
   refreshLocationKpi();

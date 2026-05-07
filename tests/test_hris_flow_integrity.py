@@ -789,7 +789,9 @@ def test_guard_tour_rejects_skip_sequence(flow_db, monkeypatch):
             }
         start = client.post("/api/patrol/start", data={"csrf_token": "csrf-test-token"})
         assert start.status_code == 200
-        tour_id = start.get_json()["data"]["tour"]["id"]
+        start_payload = start.get_json()["data"]
+        tour_id = start_payload["tour"]["id"]
+        scan_proof = start_payload["scan_proof"]["value"]
         skipped = client.post(
             "/api/patrol/scan",
             data={
@@ -797,9 +799,171 @@ def test_guard_tour_rejects_skip_sequence(flow_db, monkeypatch):
                 "tour_id": str(tour_id),
                 "method": "nfc",
                 "scan_data": "CP2",
+                "client_request_id": "guard-scan-skip-1",
+                "scan_proof": scan_proof,
                 "lat": "0",
                 "lng": "0",
             },
         )
         assert skipped.status_code == 400
         assert "Urutan checkpoint salah" in skipped.get_json()["message"]
+        assert skipped.get_json()["data"]["tour"]["status"] == presensi.PATROL_STATUS_ONGOING
+        assert skipped.get_json()["data"]["allowed"]["can_scan"] is True
+
+    conn = sqlite3.connect(flow_db)
+    try:
+        status = conn.execute("SELECT status FROM patrol_tours WHERE id = ?", (tour_id,)).fetchone()[0]
+        rejected = conn.execute(
+            "SELECT validation_status FROM patrol_scans WHERE tour_id = ? AND client_request_id = ?",
+            (tour_id, "guard-scan-skip-1"),
+        ).fetchone()[0]
+        rejected_audit = conn.execute(
+            "SELECT action FROM audit_logs WHERE entity_type = 'patrol_tour' AND entity_id = ? AND action = 'PATROL_SCAN_REJECTED'",
+            (tour_id,),
+        ).fetchone()
+        assert status == presensi.PATROL_STATUS_ONGOING
+        assert rejected == "wrong_sequence"
+        assert rejected_audit is not None
+    finally:
+        conn.close()
+
+
+def test_guard_tour_scan_is_idempotent_by_client_request_id(flow_db, monkeypatch):
+    monkeypatch.setenv("FLASK_SECRET", "test-secret-flow")
+    presensi._set_global_addons([presensi.ADDON_PATROL])
+    conn = sqlite3.connect(flow_db)
+    try:
+        conn.execute(
+            """
+            INSERT INTO attendance (
+                employee_id, client_id, branch_id, employee_name, employee_email,
+                date, time, action, method, source, created_at
+            ) VALUES (300, 1, 10, 'Employee', 'emp@test.local', ?, '08:00',
+                'checkin', 'gps', 'test', '2026-05-01 08:00:00')
+            """,
+            (presensi._today_key(),),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        with client.session_transaction() as sess:
+            sess["csrf_token"] = "csrf-test-token"
+            sess["user"] = {
+                "id": 100,
+                "email": "emp@test.local",
+                "role": "employee",
+                "name": "Employee",
+                "tier": "enterprise",
+                "client_id": 1,
+                "site_id": 10,
+            }
+        start = client.post("/api/patrol/start", data={"csrf_token": "csrf-test-token"})
+        assert start.status_code == 200
+        start_payload = start.get_json()["data"]
+        tour_id = start_payload["tour"]["id"]
+        scan_proof = start_payload["scan_proof"]["value"]
+        scan_data = {
+            "csrf_token": "csrf-test-token",
+            "tour_id": str(tour_id),
+            "method": "nfc",
+            "scan_data": "CP1",
+            "client_request_id": "guard-scan-ok-1",
+            "scan_proof": scan_proof,
+        }
+        first = client.post("/api/patrol/scan", data=scan_data)
+        second = client.post("/api/patrol/scan", data=scan_data)
+        assert first.status_code == 200
+        assert second.status_code == 200
+
+    conn = sqlite3.connect(flow_db)
+    try:
+        count = conn.execute(
+            "SELECT COUNT(*) FROM patrol_scans WHERE tour_id = ? AND client_request_id = ?",
+            (tour_id, "guard-scan-ok-1"),
+        ).fetchone()[0]
+        audit_count = conn.execute(
+            "SELECT COUNT(*) FROM audit_logs WHERE entity_type = 'patrol_scan' AND action = 'PATROL_SCAN_VALID'",
+        ).fetchone()[0]
+        assert count == 1
+        assert audit_count >= 1
+    finally:
+        conn.close()
+
+
+def test_admin_guard_tour_report_returns_total_and_full_csv(flow_db, monkeypatch):
+    monkeypatch.setenv("FLASK_SECRET", "test-secret-flow")
+    presensi._set_global_addons([presensi.ADDON_PATROL])
+    user = presensi.User(id=100, email="emp@test.local", role="employee")
+    route = {"id": 500, "client_id": 1, "scan_mode": "nfc", "strict_mode": 1}
+    assignment = {"id": 400, "site_id": 10, "client_id": 1, "shift_id": None}
+    employee = {"id": 300}
+    tour_ids = []
+    for idx in range(3):
+        tour = presensi._create_patrol_tour(
+            route=route,
+            assignment=assignment,
+            employee=employee,
+            user=user,
+            total_checkpoints=2,
+        )
+        tour_id = int(tour["id"])
+        tour_ids.append(tour_id)
+        presensi._insert_patrol_scan(
+            tour_id=tour_id,
+            route_id=500,
+            employee_email="emp@test.local",
+            checkpoint_id=501,
+            checkpoint_sequence=1,
+            expected_sequence=1,
+            is_expected_sequence=True,
+            method="nfc",
+            scan_payload=f"CP1-{idx}",
+            timestamp_value=f"2026-05-01 09:0{idx}:00",
+            lat=None,
+            lng=None,
+            gps_distance_m=None,
+            gps_valid=True,
+            selfie_path=None,
+            selfie_required=False,
+            selfie_valid=True,
+            interval_seconds=None,
+            validation_status=presensi.PATROL_SCAN_VALID,
+            validation_note="Checkpoint tervalidasi.",
+            client_request_id=f"report-scan-{idx}",
+        )
+
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        with client.session_transaction() as sess:
+            sess["user"] = {
+                "id": 200,
+                "email": "admin@test.local",
+                "role": "hr_superadmin",
+                "name": "Admin",
+                "tier": "enterprise",
+            }
+        payload = client.get("/api/admin/guard_tour/report?site_id=10&limit=2").get_json()
+        assert payload["ok"] is True
+        assert len(payload["records"]) == 2
+        assert payload["meta"]["records_total"] == 3
+        assert payload["meta"]["truncated"] is True
+
+        csv_response = client.get("/api/admin/guard_tour/report?site_id=10&format=csv")
+        assert csv_response.status_code == 200
+        csv_text = csv_response.get_data(as_text=True)
+        assert csv_text.count("\n") >= 4
+        assert "gps_accuracy,device_time,selfie_sha256" in csv_text.splitlines()[0]
+
+    conn = sqlite3.connect(flow_db)
+    try:
+        export_audit = conn.execute(
+            "SELECT action FROM audit_logs WHERE entity_type = 'patrol_report' AND action = 'PATROL_REPORT_EXPORT'"
+        ).fetchone()
+        assert export_audit is not None
+    finally:
+        conn.close()

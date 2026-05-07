@@ -2691,10 +2691,38 @@ def create_app() -> Flask:
         date_start = (request.args.get("date_start") or "").strip()
         date_end = (request.args.get("date_end") or "").strip()
         output_format = (request.args.get("format") or "json").lower()
+        is_csv_export = output_format == "csv"
+        try:
+            report_limit = int((request.args.get("limit") or "500").strip())
+        except ValueError:
+            report_limit = 500
+        report_limit = max(1, min(report_limit, 1000))
+        session_limit = 500
 
         conn = _db_connect()
         try:
-            # Build base query joining tours and checkpoints to get site and checkpoint names
+            scan_filters = ["t.site_id = ?"]
+            params = [site_id]
+            if date_start:
+                scan_filters.append("date(t.date) >= date(?)")
+                params.append(date_start)
+            if date_end:
+                scan_filters.append("date(t.date) <= date(?)")
+                params.append(date_end)
+            scan_where = " AND ".join(scan_filters)
+            scan_total = int(
+                conn.execute(
+                    f"""
+                    SELECT COUNT(*)
+                    FROM patrol_scans s
+                    JOIN patrol_tours t ON t.id = s.tour_id
+                    WHERE {scan_where}
+                    """,
+                    tuple(params),
+                ).fetchone()[0]
+                or 0
+            )
+
             sql = """
             SELECT
                 s.id as scan_id,
@@ -2706,7 +2734,10 @@ def create_app() -> Flask:
                 s.validation_status,
                 s.validation_note,
                 s.gps_valid,
+                s.gps_accuracy,
+                s.device_time,
                 s.selfie_valid,
+                s.selfie_sha256,
                 t.date as tour_date,
                 t.started_at,
                 t.ended_at,
@@ -2722,19 +2753,38 @@ def create_app() -> Flask:
             LEFT JOIN sites site ON site.id = t.site_id
             LEFT JOIN employees e ON lower(e.email) = lower(s.employee_email)
             LEFT JOIN users u ON lower(u.email) = lower(s.employee_email)
-            WHERE t.site_id = ?
+            WHERE {scan_where}
             """
-            params = [site_id]
-            if date_start:
-                sql += " AND date(t.date) >= date(?)"
-                params.append(date_start)
-            if date_end:
-                sql += " AND date(t.date) <= date(?)"
-                params.append(date_end)
-            sql += " ORDER BY s.id DESC LIMIT 5000"
+            sql = sql.format(scan_where=scan_where)
+            sql += " ORDER BY s.id DESC"
+            query_params = list(params)
+            if not is_csv_export:
+                sql += " LIMIT ?"
+                query_params.append(report_limit)
 
-            cur = conn.execute(sql, tuple(params))
+            cur = conn.execute(sql, tuple(query_params))
             rows = [dict(r) for r in cur.fetchall()]
+
+            session_filters = ["t.site_id = ?"]
+            session_params = [site_id]
+            if date_start:
+                session_filters.append("date(t.date) >= date(?)")
+                session_params.append(date_start)
+            if date_end:
+                session_filters.append("date(t.date) <= date(?)")
+                session_params.append(date_end)
+            session_where = " AND ".join(session_filters)
+            session_total = int(
+                conn.execute(
+                    f"""
+                    SELECT COUNT(*)
+                    FROM patrol_tours t
+                    WHERE {session_where}
+                    """,
+                    tuple(session_params),
+                ).fetchone()[0]
+                or 0
+            )
 
             session_sql = """
             SELECT
@@ -2755,17 +2805,15 @@ def create_app() -> Flask:
             LEFT JOIN sites site ON site.id = t.site_id
             LEFT JOIN employees e ON lower(e.email) = lower(t.employee_email)
             LEFT JOIN users u ON lower(u.email) = lower(t.employee_email)
-            WHERE t.site_id = ?
+            WHERE {session_where}
             """
-            session_params = [site_id]
-            if date_start:
-                session_sql += " AND date(t.date) >= date(?)"
-                session_params.append(date_start)
-            if date_end:
-                session_sql += " AND date(t.date) <= date(?)"
-                session_params.append(date_end)
-            session_sql += " ORDER BY t.id DESC LIMIT 500"
-            session_rows = [dict(r) for r in conn.execute(session_sql, tuple(session_params)).fetchall()]
+            session_sql = session_sql.format(session_where=session_where)
+            session_sql += " ORDER BY t.id DESC"
+            session_query_params = list(session_params)
+            if not is_csv_export:
+                session_sql += " LIMIT ?"
+                session_query_params.append(session_limit)
+            session_rows = [dict(r) for r in conn.execute(session_sql, tuple(session_query_params)).fetchall()]
         finally:
             conn.close()
 
@@ -2793,7 +2841,10 @@ def create_app() -> Flask:
                     "tour_status": r.get("tour_status") or "",
                     "progress": f"{int(r.get('completed_checkpoints') or 0)}/{int(r.get('total_checkpoints') or 0)}",
                     "gps_valid": bool(r.get("gps_valid")),
+                    "gps_accuracy": r.get("gps_accuracy") or "",
+                    "device_time": r.get("device_time") or "",
                     "selfie_valid": bool(r.get("selfie_valid")),
+                    "selfie_sha256": r.get("selfie_sha256") or "",
                     "status": mapped,
                     "notes": r.get("validation_note") or "",
                 }
@@ -2829,7 +2880,7 @@ def create_app() -> Flask:
 
             out = io.StringIO()
             writer = csv.writer(out)
-            writer.writerow(["scan_id", "tour_id", "date", "guard_name", "site_name", "checkpoint", "check_time", "method", "tour_status", "progress", "status", "notes"])
+            writer.writerow(["scan_id", "tour_id", "date", "guard_name", "site_name", "checkpoint", "check_time", "method", "tour_status", "progress", "status", "gps_accuracy", "device_time", "selfie_sha256", "notes"])
             for rec in records:
                 writer.writerow([
                     rec["scan_id"],
@@ -2843,6 +2894,9 @@ def create_app() -> Flask:
                     rec["tour_status"],
                     rec["progress"],
                     rec["status"],
+                    rec["gps_accuracy"],
+                    rec["device_time"],
+                    rec["selfie_sha256"],
                     rec["notes"],
                 ])
             csv_data = out.getvalue()
@@ -2850,9 +2904,35 @@ def create_app() -> Flask:
                 "Content-Type": "text/csv; charset=utf-8",
                 "Content-Disposition": f'attachment; filename="guard_tour_site_{site_id}.csv"',
             }
+            _log_audit_event(
+                entity_type="patrol_report",
+                entity_id=site_id,
+                action="PATROL_REPORT_EXPORT",
+                actor=user,
+                summary="Export CSV Guard Tour.",
+                details={
+                    "client_id": _row_get(site, "client_id"),
+                    "site_id": site_id,
+                    "date_start": date_start,
+                    "date_end": date_end,
+                    "records_exported": len(records),
+                    "sessions_exported": len(sessions),
+                },
+            )
             return Response(csv_data, headers=headers)
 
-        return jsonify(ok=True, records=records, sessions=sessions), 200
+        meta = {
+            "records_displayed": len(records),
+            "records_total": scan_total,
+            "sessions_displayed": len(sessions),
+            "sessions_total": session_total,
+            "limit": None if is_csv_export else report_limit,
+            "sessions_limit": None if is_csv_export else session_limit,
+            "truncated": (not is_csv_export) and (len(records) < scan_total or len(sessions) < session_total),
+            "export_full_data": is_csv_export,
+        }
+
+        return jsonify(ok=True, records=records, sessions=sessions, meta=meta), 200
 
     @app.route("/api/admin/calendar/schedule/<int:schedule_id>/attendance", methods=["GET"])
     def api_calendar_schedule_attendance(schedule_id: int):
@@ -4832,11 +4912,17 @@ def create_app() -> Flask:
         tour_raw = (data.get("tour_id") or "").strip()
         lat_raw = (data.get("lat") or "").strip()
         lng_raw = (data.get("lng") or data.get("lon") or "").strip()
+        accuracy_raw = (data.get("accuracy") or "").strip()[:40]
+        device_time_raw = (data.get("device_time") or "").strip()[:80]
+        client_request_id = _normalize_patrol_ops_client_request_id(data.get("client_request_id"))
+        scan_proof = (data.get("scan_proof") or "").strip()
         selfie_file = request.files.get("selfie")
         if method not in PATROL_SCAN_METHODS:
             return jsonify(ok=False, message="Metode scan tidak valid."), 400
         if not scan_payload:
             return jsonify(ok=False, message="Data scan wajib diisi dari scanner."), 400
+        if not client_request_id:
+            return jsonify(ok=False, message="ID request scan tidak valid. Refresh halaman lalu coba lagi."), 400
         try:
             tour_id = int(tour_raw)
         except (TypeError, ValueError):
@@ -4851,6 +4937,33 @@ def create_app() -> Flask:
             return jsonify(ok=False, message="Guard tour tidak sesuai Assignment aktif."), 403
         if _row_get(tour, "date") != today:
             return jsonify(ok=False, message="Guard tour ini bukan untuk shift hari ini."), 400
+        existing_request = _patrol_scan_by_client_request_id(tour_id, client_request_id)
+        if existing_request:
+            existing_status = (_row_get(existing_request, "validation_status", "") or "").lower()
+            existing_ok = existing_status == PATROL_SCAN_VALID
+            _log_audit_event(
+                entity_type="patrol_scan",
+                entity_id=int(_row_get(existing_request, "id", 0) or 0),
+                action="PATROL_SCAN_RETRY",
+                actor=user,
+                summary="Retry scan checkpoint memakai request id yang sama.",
+                details={
+                    "tour_id": tour_id,
+                    "route_id": _row_get(tour, "route_id"),
+                    "client_id": _row_get(tour, "client_id"),
+                    "site_id": _row_get(tour, "site_id"),
+                    "client_request_id": client_request_id,
+                    "validation_status": existing_status,
+                },
+            )
+            return jsonify(
+                ok=existing_ok,
+                message=(
+                    _row_get(existing_request, "validation_note")
+                    or ("Checkpoint sudah tersimpan." if existing_ok else "Scan sebelumnya sudah diproses.")
+                ),
+                data=_patrol_status_payload(user),
+            ), 200 if existing_ok else 400
         if (_row_get(tour, "status", "") or "").lower() != PATROL_STATUS_ONGOING:
             return jsonify(ok=False, message="Guard tour tidak dalam status ongoing."), 400
 
@@ -4906,6 +5019,16 @@ def create_app() -> Flask:
         is_expected_sequence = bool(matched_checkpoint and checkpoint_sequence == expected_sequence)
         scan_ts = _now_ts()
 
+        proof_ok, proof_message = _validate_patrol_scan_proof(
+            scan_proof,
+            tour_id=tour_id,
+            route_id=int(_row_get(route, "id", 0) or 0),
+            checkpoint_sequence=int(expected_sequence or 0),
+            employee_email=user.email,
+        )
+        if not proof_ok:
+            return jsonify(ok=False, message=proof_message, data=_patrol_status_payload(user)), 400
+
         lat_value = None
         lng_value = None
         gps_distance_m = None
@@ -4955,9 +5078,11 @@ def create_app() -> Flask:
 
         selfie_required = flags["require_selfie"]
         selfie_path = None
+        selfie_sha256 = ""
         selfie_valid = not selfie_required
         if selfie_file and selfie_file.filename:
             try:
+                selfie_sha256 = _upload_sha256(selfie_file)
                 selfie_path = _save_upload(selfie_file, "uploads/patrol", 10 * 1024 * 1024)
                 selfie_valid = True if selfie_required else True
             except ValueError as err:
@@ -5029,7 +5154,7 @@ def create_app() -> Flask:
             failure_reason = "selfie_missing"
 
         try:
-            _insert_patrol_scan(
+            scan_id = _insert_patrol_scan(
                 tour_id=tour_id,
                 route_id=int(_row_get(route, "id", 0) or 0),
                 employee_email=user.email,
@@ -5044,33 +5169,51 @@ def create_app() -> Flask:
                 lng=lng_value,
                 gps_distance_m=gps_distance_m,
                 gps_valid=gps_valid,
+                gps_accuracy=accuracy_raw,
+                device_time=device_time_raw,
                 selfie_path=selfie_path,
+                selfie_sha256=selfie_sha256,
                 selfie_required=selfie_required,
                 selfie_valid=selfie_valid,
                 interval_seconds=interval_seconds,
                 validation_status=validation_status,
                 validation_note=validation_note,
+                client_request_id=client_request_id,
             )
         except sqlite3.IntegrityError:
             return jsonify(ok=False, message="Checkpoint sudah diproses."), 409
 
         if failure_reason:
-            _update_patrol_tour_state(
-                tour_id,
-                status=PATROL_STATUS_INVALID,
-                ended_at=scan_ts,
-                append_reason=failure_reason,
-            )
+            fatal_failure = failure_reason in PATROL_FATAL_SCAN_FAILURES
+            if fatal_failure:
+                _update_patrol_tour_state(
+                    tour_id,
+                    status=PATROL_STATUS_INVALID,
+                    ended_at=scan_ts,
+                    append_reason=failure_reason,
+                )
             _log_audit_event(
                 entity_type="patrol_tour",
                 entity_id=tour_id,
-                action="PATROL_INVALID",
+                action="PATROL_INVALID" if fatal_failure else "PATROL_SCAN_REJECTED",
                 actor=user,
-                summary="Guard tour tidak valid.",
+                summary="Guard tour tidak valid." if fatal_failure else "Scan checkpoint ditolak.",
                 details={
+                    "scan_id": scan_id,
+                    "tour_id": tour_id,
+                    "route_id": int(_row_get(route, "id", 0) or 0),
+                    "client_id": tour_client_id,
+                    "site_id": _row_get(tour, "site_id"),
                     "reason": failure_reason,
                     "checkpoint_id": checkpoint_id,
+                    "checkpoint_sequence": checkpoint_sequence,
+                    "expected_sequence": expected_sequence,
                     "method": method,
+                    "fatal": fatal_failure,
+                    "client_request_id": client_request_id,
+                    "gps_accuracy": accuracy_raw,
+                    "device_time": device_time_raw,
+                    "selfie_sha256": selfie_sha256,
                 },
             )
             return jsonify(
@@ -5083,6 +5226,31 @@ def create_app() -> Flask:
         if checkpoint_sequence and checkpoint_sequence > 0:
             done_sequences_after.add(checkpoint_sequence)
         completed_count = len(done_sequences_after)
+        _log_audit_event(
+            entity_type="patrol_scan",
+            entity_id=scan_id,
+            action="PATROL_SCAN_VALID",
+            actor=user,
+            summary="Checkpoint guard tour tervalidasi.",
+            details={
+                "tour_id": tour_id,
+                "route_id": int(_row_get(route, "id", 0) or 0),
+                "client_id": tour_client_id,
+                "site_id": _row_get(tour, "site_id"),
+                "checkpoint_id": checkpoint_id,
+                "checkpoint_sequence": checkpoint_sequence,
+                "expected_sequence": expected_sequence,
+                "method": method,
+                "client_request_id": client_request_id,
+                "gps_distance_m": gps_distance_m,
+                "gps_accuracy": accuracy_raw,
+                "gps_valid": gps_valid,
+                "device_time": device_time_raw,
+                "selfie_required": selfie_required,
+                "selfie_valid": selfie_valid,
+                "selfie_sha256": selfie_sha256,
+            },
+        )
         if completed_count >= len(checkpoints):
             _update_patrol_tour_state(
                 tour_id,
@@ -5096,7 +5264,13 @@ def create_app() -> Flask:
                 action="PATROL_COMPLETED",
                 actor=user,
                 summary="Guard tour selesai.",
-                details={"route_id": _row_get(route, "id"), "checkpoints": len(checkpoints)},
+                details={
+                    "route_id": _row_get(route, "id"),
+                    "client_id": tour_client_id,
+                    "site_id": _row_get(tour, "site_id"),
+                    "checkpoints": len(checkpoints),
+                    "last_scan_id": scan_id,
+                },
             )
             return jsonify(
                 ok=True,
@@ -5758,6 +5932,9 @@ PATROL_DEFAULT_CHECKPOINT_RADIUS_METERS = 35
 PATROL_IMPOSSIBLE_JUMP_MPS = 12.0
 PATROL_MARKER_CODE_LENGTH = 10
 PATROL_MARKER_SYMBOLS = "!@#$%&*+-="
+PATROL_SCAN_PROOF_PREFIX = "PTSCAN"
+PATROL_SCAN_PROOF_WINDOW_SECONDS = 600
+PATROL_FATAL_SCAN_FAILURES = {"impossible_jump"}
 
 
 @dataclass
@@ -7629,6 +7806,22 @@ def _validate_upload(file_obj, max_size: int) -> None:
         size = 0
     if size and size > max_size:
         raise ValueError("Ukuran file maksimal 10MB.")
+
+
+def _upload_sha256(file_obj) -> str:
+    if not file_obj:
+        return ""
+    try:
+        file_obj.stream.seek(0)
+        digest = hashlib.sha256(file_obj.stream.read()).hexdigest()
+        file_obj.stream.seek(0)
+        return digest
+    except Exception:
+        try:
+            file_obj.stream.seek(0)
+        except Exception:
+            pass
+        return ""
 
 
 def _save_upload(file_obj, subdir: str, max_size: int) -> str:
@@ -14701,10 +14894,14 @@ def _init_db() -> None:
                 lng REAL,
                 gps_distance_m REAL,
                 gps_valid INTEGER DEFAULT 0,
+                gps_accuracy TEXT,
+                device_time TEXT,
                 selfie_path TEXT,
+                selfie_sha256 TEXT,
                 selfie_required INTEGER DEFAULT 0,
                 selfie_valid INTEGER DEFAULT 0,
                 interval_seconds INTEGER,
+                client_request_id TEXT,
                 validation_status TEXT NOT NULL,
                 validation_note TEXT,
                 created_at TEXT NOT NULL,
@@ -15366,7 +15563,10 @@ def _init_db() -> None:
             _ensure_column(conn, "patrol_scans", "lng", "lng REAL")
             _ensure_column(conn, "patrol_scans", "gps_distance_m", "gps_distance_m REAL")
             _ensure_column(conn, "patrol_scans", "gps_valid", "gps_valid INTEGER DEFAULT 0")
+            _ensure_column(conn, "patrol_scans", "gps_accuracy", "gps_accuracy TEXT")
+            _ensure_column(conn, "patrol_scans", "device_time", "device_time TEXT")
             _ensure_column(conn, "patrol_scans", "selfie_path", "selfie_path TEXT")
+            _ensure_column(conn, "patrol_scans", "selfie_sha256", "selfie_sha256 TEXT")
             _ensure_column(
                 conn,
                 "patrol_scans",
@@ -15375,6 +15575,7 @@ def _init_db() -> None:
             )
             _ensure_column(conn, "patrol_scans", "selfie_valid", "selfie_valid INTEGER DEFAULT 0")
             _ensure_column(conn, "patrol_scans", "interval_seconds", "interval_seconds INTEGER")
+            _ensure_column(conn, "patrol_scans", "client_request_id", "client_request_id TEXT")
             _ensure_column(conn, "patrol_scans", "validation_status", "validation_status TEXT")
             _ensure_column(conn, "patrol_scans", "validation_note", "validation_note TEXT")
             _ensure_column(conn, "patrol_scans", "created_at", "created_at TEXT")
@@ -15391,6 +15592,17 @@ def _init_db() -> None:
                     ON patrol_scans(tour_id, checkpoint_sequence)
                     WHERE validation_status = 'valid'
                       AND checkpoint_sequence IS NOT NULL
+                    """
+                )
+            except sqlite3.IntegrityError:
+                pass
+            try:
+                conn.execute(
+                    """
+                    CREATE UNIQUE INDEX IF NOT EXISTS idx_patrol_scan_request_unique
+                    ON patrol_scans(tour_id, client_request_id)
+                    WHERE client_request_id IS NOT NULL
+                      AND client_request_id <> ''
                     """
                 )
             except sqlite3.IntegrityError:
@@ -22080,6 +22292,143 @@ def _patrol_checkpoint_match(
     return None
 
 
+def _patrol_scan_proof_secret() -> str:
+    return (
+        os.environ.get("FLASK_SECRET")
+        or os.environ.get("QR_SECRET")
+        or os.environ.get("SECRET_KEY")
+        or "presensi-patrol-scan-proof"
+    )
+
+
+def _patrol_scan_proof_window(ts: int | None = None) -> int:
+    raw_ts = int(ts if ts is not None else time.time())
+    return (raw_ts // PATROL_SCAN_PROOF_WINDOW_SECONDS) * PATROL_SCAN_PROOF_WINDOW_SECONDS
+
+
+def _patrol_scan_proof_signature(
+    *,
+    tour_id: int,
+    route_id: int,
+    checkpoint_sequence: int,
+    employee_email: str,
+    window_ts: int,
+) -> str:
+    message = "|".join(
+        [
+            PATROL_SCAN_PROOF_PREFIX,
+            str(window_ts),
+            str(int(tour_id or 0)),
+            str(int(route_id or 0)),
+            str(int(checkpoint_sequence or 0)),
+            (employee_email or "").strip().lower(),
+        ]
+    )
+    return hmac.new(
+        _patrol_scan_proof_secret().encode("utf-8"),
+        message.encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()
+
+
+def _build_patrol_scan_proof(
+    *,
+    tour_id: int | None,
+    route_id: int | None,
+    checkpoint_sequence: int | None,
+    employee_email: str,
+) -> dict:
+    if not tour_id or not route_id or not checkpoint_sequence:
+        return {"value": "", "expires_at": None, "sequence": None}
+    window_ts = _patrol_scan_proof_window()
+    signature = _patrol_scan_proof_signature(
+        tour_id=int(tour_id),
+        route_id=int(route_id),
+        checkpoint_sequence=int(checkpoint_sequence),
+        employee_email=employee_email,
+        window_ts=window_ts,
+    )
+    value = "|".join(
+        [
+            PATROL_SCAN_PROOF_PREFIX,
+            str(window_ts),
+            str(int(tour_id)),
+            str(int(route_id)),
+            str(int(checkpoint_sequence)),
+            signature,
+        ]
+    )
+    expires_at = datetime.fromtimestamp(
+        window_ts + PATROL_SCAN_PROOF_WINDOW_SECONDS,
+        tz=timezone.utc,
+    ).isoformat()
+    return {"value": value, "expires_at": expires_at, "sequence": int(checkpoint_sequence)}
+
+
+def _validate_patrol_scan_proof(
+    proof: object,
+    *,
+    tour_id: int,
+    route_id: int,
+    checkpoint_sequence: int,
+    employee_email: str,
+) -> tuple[bool, str]:
+    raw = str(proof or "").strip()
+    if not raw:
+        return False, "Bukti scan checkpoint kedaluwarsa. Refresh status Guard Tour lalu scan ulang."
+    parts = raw.split("|")
+    if len(parts) != 6:
+        return False, "Bukti scan checkpoint tidak valid."
+    prefix, window_raw, tour_raw, route_raw, sequence_raw, signature = parts
+    if prefix != PATROL_SCAN_PROOF_PREFIX:
+        return False, "Bukti scan checkpoint tidak dikenali."
+    if not (window_raw.isdigit() and tour_raw.isdigit() and route_raw.isdigit() and sequence_raw.isdigit()):
+        return False, "Bukti scan checkpoint tidak valid."
+    proof_window = int(window_raw)
+    if int(tour_raw) != int(tour_id or 0) or int(route_raw) != int(route_id or 0):
+        return False, "Bukti scan checkpoint tidak sesuai sesi."
+    if int(sequence_raw) != int(checkpoint_sequence or 0):
+        return False, "Bukti scan checkpoint tidak sesuai urutan."
+    now_window = _patrol_scan_proof_window()
+    allowed_windows = {now_window, now_window - PATROL_SCAN_PROOF_WINDOW_SECONDS}
+    if proof_window not in allowed_windows:
+        return False, "Bukti scan checkpoint kedaluwarsa. Refresh status Guard Tour lalu scan ulang."
+    expected = _patrol_scan_proof_signature(
+        tour_id=tour_id,
+        route_id=route_id,
+        checkpoint_sequence=checkpoint_sequence,
+        employee_email=employee_email,
+        window_ts=proof_window,
+    )
+    if not hmac.compare_digest(expected, signature):
+        return False, "Bukti scan checkpoint tidak valid."
+    return True, ""
+
+
+def _patrol_scan_by_client_request_id(tour_id: int, client_request_id: str) -> dict | None:
+    client_request_id = _normalize_patrol_ops_client_request_id(client_request_id)
+    if not tour_id or not client_request_id:
+        return None
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "patrol_scans"):
+            return None
+        row = conn.execute(
+            """
+            SELECT *
+            FROM patrol_scans
+            WHERE tour_id = ?
+              AND client_request_id = ?
+            ORDER BY id DESC
+            LIMIT 1
+            """,
+            (tour_id, client_request_id),
+        ).fetchone()
+        return dict(row) if row else None
+    finally:
+        conn.close()
+
+
 def _normalize_patrol_ops_category(value: object) -> str:
     normalized = (str(value or "").strip().lower())
     return normalized if normalized in {"activity", "gate", "incident", "handover"} else ""
@@ -23361,13 +23710,21 @@ def _insert_patrol_scan(
     lng: float | None,
     gps_distance_m: float | None,
     gps_valid: bool,
-    selfie_path: str | None,
-    selfie_required: bool,
-    selfie_valid: bool,
-    interval_seconds: int | None,
-    validation_status: str,
-    validation_note: str | None,
+    gps_accuracy: str = "",
+    device_time: str = "",
+    selfie_path: str | None = None,
+    selfie_sha256: str = "",
+    selfie_required: bool = False,
+    selfie_valid: bool = True,
+    interval_seconds: int | None = None,
+    validation_status: str = PATROL_SCAN_VALID,
+    validation_note: str | None = None,
+    client_request_id: str = "",
 ) -> int:
+    client_request_id = _normalize_patrol_ops_client_request_id(client_request_id)
+    gps_accuracy = str(gps_accuracy or "").strip()[:40]
+    device_time = str(device_time or "").strip()[:80]
+    selfie_sha256 = str(selfie_sha256 or "").strip()[:128]
     conn = _db_connect()
     scan_id = 0
     try:
@@ -23380,10 +23737,11 @@ def _insert_patrol_scan(
                 checkpoint_id, checkpoint_sequence, expected_sequence, is_expected_sequence,
                 method, scan_payload, timestamp,
                 lat, lng, gps_distance_m, gps_valid,
-                selfie_path, selfie_required, selfie_valid,
-                interval_seconds, validation_status, validation_note,
+                gps_accuracy, device_time,
+                selfie_path, selfie_sha256, selfie_required, selfie_valid,
+                interval_seconds, client_request_id, validation_status, validation_note,
                 created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 tour_id,
@@ -23400,10 +23758,14 @@ def _insert_patrol_scan(
                 lng,
                 gps_distance_m,
                 1 if gps_valid else 0,
+                gps_accuracy,
+                device_time,
                 selfie_path,
+                selfie_sha256,
                 1 if selfie_required else 0,
                 1 if selfie_valid else 0,
                 interval_seconds,
+                client_request_id,
                 validation_status,
                 validation_note,
                 _now_ts(),
@@ -23608,6 +23970,16 @@ def _patrol_status_payload(user: User) -> dict:
         and checkin_exists
         and not checkout_exists
     )
+    scan_proof = (
+        _build_patrol_scan_proof(
+            tour_id=int(_row_get(tour, "id", 0) or 0),
+            route_id=int(_row_get(route, "id", 0) or 0),
+            checkpoint_sequence=int(next_sequence or 0),
+            employee_email=user.email,
+        )
+        if can_scan and next_sequence
+        else {"value": "", "expires_at": None, "sequence": None}
+    )
     progress_percent = 0
     if total_checkpoint_count > 0:
         progress_percent = int(round((completed_count / total_checkpoint_count) * 100))
@@ -23696,6 +24068,7 @@ def _patrol_status_payload(user: User) -> dict:
             "can_start": can_start,
             "can_scan": can_scan,
         },
+        "scan_proof": scan_proof,
         "scan_modes": [flags["scan_mode"]],
         "checkpoints": checkpoint_rows,
         "history": history,
