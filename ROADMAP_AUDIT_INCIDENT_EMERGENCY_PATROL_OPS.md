@@ -151,11 +151,11 @@ Target files:
 
 Actions:
 
-- [ ] Tambahkan mode `is_emergency` atau `event_type=emergency` yang benar-benar disimpan.
-- [ ] Saat tombol Emergency ditekan, tampilkan confirm singkat/non-blocking yang cocok mobile.
-- [ ] Kirim minimal payload emergency otomatis jika user konfirmasi.
-- [ ] Jika note kosong, backend tetap menerima emergency dengan default note seperti `Emergency signal from field`.
-- [ ] Pastikan success/error alert sangat jelas.
+- [x] Tambahkan mode `is_emergency` atau `event_type=emergency` yang benar-benar disimpan.
+- [x] Saat tombol Emergency ditekan, tampilkan confirm singkat/non-blocking yang cocok mobile.
+- [x] Kirim minimal payload emergency otomatis jika user konfirmasi.
+- [x] Jika note kosong, backend tetap menerima emergency dengan default note seperti `Emergency signal from field`.
+- [x] Pastikan success/error alert sangat jelas.
 
 Expected outcome:
 
@@ -178,10 +178,10 @@ Target files:
 
 Actions:
 
-- [ ] Untuk emergency/critical, frontend otomatis capture GPS sebelum submit.
-- [ ] Backend wajib menerima minimal GPS atau mencatat alasan `gps_unavailable`.
-- [ ] Foto tetap boleh optional untuk kondisi darurat, tetapi UI harus mendorong upload setelah event terkirim.
-- [ ] Simpan `gps_accuracy`, `device_time`, dan `photo_sha256`.
+- [x] Untuk emergency/critical, frontend otomatis capture GPS sebelum submit.
+- [x] Backend wajib menerima minimal GPS atau mencatat alasan `gps_unavailable`.
+- [x] Foto tetap boleh optional untuk kondisi darurat, tetapi UI harus mendorong upload setelah event terkirim.
+- [x] Simpan `gps_accuracy`, `device_time`, dan `photo_sha256`.
 
 Expected outcome:
 
@@ -205,11 +205,11 @@ Target files:
 
 Actions:
 
-- [ ] Tambahkan field `acknowledged_at`, `acknowledged_by`, `resolved_at`, `response_due_at`, `escalation_level`.
-- [ ] Tambahkan action status `acknowledged`.
-- [ ] Critical incident tidak boleh langsung `resolved` tanpa ack dan supervisor note.
-- [ ] Hitung SLA status: `waiting_ack`, `ack_late`, `resolved_on_time`, `resolved_late`.
-- [ ] Log audit untuk ack dan SLA breach.
+- [x] Tambahkan field `acknowledged_at`, `acknowledged_by`, `resolved_at`, `response_due_at`, `escalation_level`.
+- [x] Tambahkan action status `acknowledged`.
+- [x] Critical incident tidak boleh langsung `resolved` tanpa ack dan supervisor note.
+- [x] Hitung SLA status: `waiting_ack`, `ack_late`, `resolved_on_time`, `resolved_late`.
+- [x] Log audit untuk ack dan SLA breach.
 
 Expected outcome:
 
@@ -232,10 +232,10 @@ Target files:
 
 Actions:
 
-- [ ] Tambahkan polling 10-15 detik khusus jika filter site aktif.
-- [ ] Critical incident baru tampil dengan highlight dan alert suara/visual yang bisa dimatikan.
-- [ ] Backend return `latest_critical_id`/`unacknowledged_critical_count`.
-- [ ] Audit delivery target count; jika target kosong, log `ESCALATION_NO_TARGET`.
+- [x] Tambahkan polling 10-15 detik khusus jika filter site aktif.
+- [x] Critical incident baru tampil dengan highlight dan alert suara/visual yang bisa dimatikan.
+- [x] Backend return `latest_critical_id`/`unacknowledged_critical_count`.
+- [x] Audit delivery target count; jika target kosong, log `ESCALATION_NO_TARGET`.
 
 Expected outcome:
 
@@ -293,20 +293,51 @@ Expected outcome:
 
 - Client melihat value, bukan hanya daftar kejadian.
 
+## Progress Implementasi
+
+### Selesai — Phase 1, Phase 2, Phase 3
+
+- Phase 1: tombol Emergency sudah menjadi panic action dengan confirm singkat dan auto-submit ke `/api/patrol_ops/create`.
+- Phase 1: backend menyimpan marker emergency eksplisit melalui `is_emergency` dan `event_type=emergency`.
+- Phase 1: emergency tanpa note tetap diterima dengan default `Emergency signal from field`.
+- Phase 2: emergency/critical otomatis mencoba capture GPS sebelum submit.
+- Phase 2: jika GPS tidak tersedia, request tetap diterima dan menyimpan `gps_unavailable_reason`.
+- Phase 2: evidence metadata sudah menyimpan `gps_accuracy`, `device_time`, dan `photo_sha256`.
+- Phase 3: field SLA/ack sudah tersedia: `acknowledged_at`, `acknowledged_by`, `resolved_at`, `response_due_at`, `escalation_level`, dan `sla_status`.
+- Phase 3: admin memiliki action `acknowledged`; resolve critical wajib sudah ack dan wajib `supervisor_note`.
+- Phase 3: audit sudah mencatat ack/review/resolve dan SLA breach.
+- Phase 3: admin/client view dan CSV sudah membawa metadata emergency, SLA, dan evidence.
+
+### Selesai — Phase 4
+
+- Phase 4: admin Patroli Ops sekarang melakukan polling setiap 12 detik setelah filter site aktif.
+- Phase 4: backend API admin mengembalikan `latest_critical_id` dan `unacknowledged_critical_count` di `summary` dan `meta`.
+- Phase 4: critical incident terbaru yang belum ack diberi highlight di list admin.
+- Phase 4: critical incident baru memicu alert visual dan suara; admin dapat mematikan/mengaktifkan alert dari tombol `Alert ON/OFF`.
+- Phase 4: audit delivery notification mencatat `target_count`; jika target kosong, sistem mencatat `ESCALATION_NO_TARGET`.
+
+### Validasi
+
+- `python -m py_compile app.py` PASS.
+- `node --check static/js/dashboard_employee_mobile.js` PASS.
+- `node --check static/js/client_dashboard.js` PASS.
+- `node --check` script inline `admin_patroli_ops.html` PASS.
+- `python -m pytest tests/test_hris_flow_integrity.py -q --basetemp .pytest_tmp_phase4` PASS.
+
 ## 🚨 FINAL VERDICT
 
-Status sub-scope **Incident & Emergency Response dalam Patroli Ops** saat ini: **LIMITED PRODUCTION**.
+Status sub-scope **Incident & Emergency Response dalam Patroli Ops** saat ini: **CONTROLLED PRODUCTION** untuk core emergency response.
 
 Alasan:
 
 - Incident biasa sudah bisa dibuat, masuk report, ditinjau admin, dan dibaca client.
-- Critical incident sudah memicu notification dan audit event.
-- Namun tombol Emergency belum menjadi panic submit yang benar-benar otomatis.
-- Critical incident belum punya SLA acknowledgement, bukti wajib, dan realtime monitoring.
-- Resolve critical masih terlalu mudah tanpa catatan wajib.
+- Emergency sudah menjadi panic submit otomatis dengan marker emergency eksplisit.
+- Critical incident sudah memicu notification, audit event, ack/SLA, dan realtime polling admin.
+- Evidence critical sudah menyimpan metadata GPS/device/foto hash, termasuk alasan saat GPS tidak tersedia.
+- Resolve critical sudah wajib ack dan supervisor note.
+- Sisa gap produksi penuh ada di Phase 5 dan Phase 6: room koordinasi incident dan KPI/filter reporting client yang lebih lengkap.
 
-Prioritas fix pertama:
+Prioritas fix berikutnya:
 
-1. Phase 1 — Emergency Button Must Submit Safely.
-2. Phase 3 — Escalation, Ack, and SLA.
-3. Phase 4 — Realtime Monitoring and Alert Delivery.
+1. Phase 5 — Incident Coordination Channel.
+2. Phase 6 — Reporting and Client Value.

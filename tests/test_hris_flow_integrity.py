@@ -558,6 +558,51 @@ def test_patrol_ops_list_is_limited_but_summary_uses_full_data(flow_db):
         assert payload["meta"]["has_more"] is True
 
 
+def test_patrol_ops_realtime_meta_tracks_latest_unacknowledged_critical(flow_db):
+    user = presensi.User(id=100, email="emp@test.local", role="employee")
+    event_id = presensi._insert_patrol_ops_event(
+        category="incident",
+        event_type="emergency",
+        severity="critical",
+        direction="",
+        vehicle_plate="",
+        vehicle_type="",
+        note="Realtime emergency",
+        checklist=[],
+        photo_path="",
+        lat=None,
+        lng=None,
+        is_emergency=True,
+        user=user,
+        employee={"id": 300, "name": "Employee"},
+        assignment={"id": 400, "site_id": 10},
+        site={"id": 10, "client_id": 1, "name": "Site A"},
+    )
+    _enable_patrol_ops_for_tests()
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+
+    with flask_app.test_client() as client:
+        _session_for(client, user_id=200, email="admin@test.local", role="hr_superadmin")
+        response = client.get("/api/admin/patrol_ops/events?site_id=10")
+        assert response.status_code == 200
+        payload = response.get_json()
+        assert payload["meta"]["latest_critical_id"] == event_id
+        assert payload["meta"]["unacknowledged_critical_count"] == 1
+        assert payload["summary"]["latest_critical_id"] == event_id
+        assert payload["summary"]["unacknowledged_critical_count"] == 1
+
+        ack_response = client.post(
+            "/api/admin/patrol_ops/events/update",
+            json={"id": event_id, "status": "acknowledged", "csrf_token": "csrf-test-token"},
+            headers={"X-CSRF-Token": "csrf-test-token"},
+        )
+        assert ack_response.status_code == 200
+        refreshed = client.get("/api/admin/patrol_ops/events?site_id=10").get_json()
+        assert refreshed["meta"]["latest_critical_id"] == event_id
+        assert refreshed["meta"]["unacknowledged_critical_count"] == 0
+
+
 def test_patrol_ops_audit_create_review_and_export(flow_db):
     _enable_patrol_ops_for_tests()
     flask_app = presensi.create_app()

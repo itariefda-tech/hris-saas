@@ -23164,7 +23164,7 @@ def _patrol_ops_summary_from_db(
             f"""
             SELECT
                 COUNT(*) AS total,
-                SUM(CASE WHEN severity = 'critical' THEN 1 ELSE 0 END) AS critical,
+                SUM(CASE WHEN severity = 'critical' OR is_emergency = 1 OR lower(COALESCE(event_type, '')) = 'emergency' THEN 1 ELSE 0 END) AS critical,
                 SUM(CASE WHEN status = 'open' THEN 1 ELSE 0 END) AS open,
                 SUM(CASE WHEN status = 'reviewed' THEN 1 ELSE 0 END) AS reviewed,
                 SUM(CASE WHEN status = 'resolved' THEN 1 ELSE 0 END) AS resolved,
@@ -23172,6 +23172,29 @@ def _patrol_ops_summary_from_db(
                 SUM(CASE WHEN category = 'incident' THEN 1 ELSE 0 END) AS incident
             FROM patrol_operational_events e
             {where_sql}
+            """,
+            tuple(params),
+        ).fetchone()
+        critical_condition = "(e.severity = 'critical' OR e.is_emergency = 1 OR lower(COALESCE(e.event_type, '')) = 'emergency')"
+        latest_critical_row = conn.execute(
+            f"""
+            SELECT e.id
+            FROM patrol_operational_events e
+            {where_sql}
+            {"AND" if where_sql else "WHERE"} {critical_condition}
+            ORDER BY e.created_at DESC, e.id DESC
+            LIMIT 1
+            """,
+            tuple(params),
+        ).fetchone()
+        unacknowledged_critical_row = conn.execute(
+            f"""
+            SELECT COUNT(*) AS total
+            FROM patrol_operational_events e
+            {where_sql}
+            {"AND" if where_sql else "WHERE"} {critical_condition}
+              AND COALESCE(e.acknowledged_at, '') = ''
+              AND COALESCE(e.status, 'open') NOT IN ('acknowledged', 'reviewed', 'resolved')
             """,
             tuple(params),
         ).fetchone()
@@ -23220,7 +23243,7 @@ def _patrol_ops_summary_from_db(
                 SELECT
                     substr(created_at, 1, 10) AS date,
                     COUNT(*) AS total,
-                    SUM(CASE WHEN severity = 'critical' THEN 1 ELSE 0 END) AS critical,
+                    SUM(CASE WHEN severity = 'critical' OR is_emergency = 1 OR lower(COALESCE(event_type, '')) = 'emergency' THEN 1 ELSE 0 END) AS critical,
                     SUM(CASE WHEN status = 'open' THEN 1 ELSE 0 END) AS open,
                     SUM(CASE WHEN status = 'resolved' THEN 1 ELSE 0 END) AS resolved
                 FROM patrol_operational_events e
@@ -23240,6 +23263,8 @@ def _patrol_ops_summary_from_db(
             "resolved": int(_row_get(total_row, "resolved", 0) or 0),
             "gate": int(_row_get(total_row, "gate", 0) or 0),
             "incident": int(_row_get(total_row, "incident", 0) or 0),
+            "latest_critical_id": int(_row_get(latest_critical_row, "id") or 0) if latest_critical_row else 0,
+            "unacknowledged_critical_count": int(_row_get(unacknowledged_critical_row, "total", 0) or 0),
             "category_counts": category_counts,
             "performance": performance[:10],
             "daily": daily,
@@ -23257,6 +23282,8 @@ def _patrol_ops_meta(summary: dict, rows: list[dict], *, limit: int, offset: int
         "limit": limit,
         "offset": offset,
         "has_more": offset + displayed < total,
+        "latest_critical_id": int(summary.get("latest_critical_id") or 0),
+        "unacknowledged_critical_count": int(summary.get("unacknowledged_critical_count") or 0),
     }
 
 
@@ -23449,22 +23476,20 @@ def _notify_patrol_ops_critical_incident(event_id: int, user: User, site: dict, 
     for target_id in sorted(set(targets)):
         _send_notification(target_id, title, message, "critical")
     target_count = len(set(targets))
-    _log_audit_event(
-        entity_type="patrol_operational_event",
-        entity_id=event_id,
-        action="CRITICAL_INCIDENT",
-        actor=user,
-        summary="Critical incident patroli dilaporkan.",
-        details={"site_id": site_id, "site_name": site_name, "target_count": target_count},
+    _log_patrol_ops_audit(
+        "CRITICAL_INCIDENT",
+        user,
+        event_id,
+        "Critical incident patroli dilaporkan.",
+        {"site_id": site_id, "site_name": site_name, "target_count": target_count},
     )
     if target_count == 0:
-        _log_audit_event(
-            entity_type="patrol_operational_event",
-            entity_id=event_id,
-            action="ESCALATION_NO_TARGET",
-            actor=user,
-            summary="Critical incident patroli tidak memiliki target notifikasi aktif.",
-            details={"site_id": site_id, "site_name": site_name},
+        _log_patrol_ops_audit(
+            "ESCALATION_NO_TARGET",
+            user,
+            event_id,
+            "Critical incident patroli tidak memiliki target notifikasi aktif.",
+            {"site_id": site_id, "site_name": site_name, "target_count": 0},
         )
 
 

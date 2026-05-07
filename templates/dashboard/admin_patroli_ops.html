@@ -88,7 +88,12 @@
         <h3>Live Activity</h3>
         <div class="panel-sub">Validasi status tanpa masuk ke halaman Guard Tour.</div>
       </div>
-      <span class="panel-badge muted" id="patrolOpsCount">0 aktivitas</span>
+      <div class="patrol-ops-live-tools">
+        <span class="panel-badge muted" id="patrolOpsLiveState"><span class="patrol-ops-live-dot"></span>Manual</span>
+        <span class="panel-badge muted" id="patrolOpsUnackCritical">0 unack critical</span>
+        <button class="btn secondary patrol-ops-alert-toggle" type="button" id="patrolOpsMuteAlert" aria-pressed="false">Alert ON</button>
+        <span class="panel-badge muted" id="patrolOpsCount">0 aktivitas</span>
+      </div>
     </div>
     <div class="patrol-ops-list" id="patrolOpsList"></div>
     <div class="empty-state patrol-empty-state" id="patrolOpsEmpty">Pilih site untuk menampilkan aktivitas patroli.</div>
@@ -123,6 +128,27 @@
 .patrol-ops-list {
   display: grid;
   gap: 1rem;
+}
+.patrol-ops-live-tools {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.patrol-ops-live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: currentColor;
+  box-shadow: 0 0 0 0 rgba(22, 163, 74, 0.28);
+}
+.panel-badge.is-live .patrol-ops-live-dot {
+  color: #16a34a;
+  animation: patrolOpsLivePulse 1.8s ease-out infinite;
+}
+.patrol-ops-alert-toggle[aria-pressed="true"] {
+  opacity: 0.72;
 }
 .card-header-actions,
 .header-actions,
@@ -295,6 +321,11 @@ html[data-theme="light"] .patrol-ops-kpi strong {
   padding: 1rem;
   background: rgba(255, 255, 255, 0.04);
 }
+.patrol-ops-item.is-critical-new {
+  border-color: rgba(220, 38, 38, 0.72);
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.16);
+  animation: patrolOpsCriticalPulse 1.6s ease-in-out 3;
+}
 .patrol-ops-title {
   font-weight: 900;
 }
@@ -327,6 +358,20 @@ html[data-theme="light"] .patrol-ops-kpi strong {
   color: #16a34a;
   background: rgba(22, 163, 74, 0.14);
 }
+@keyframes patrolOpsLivePulse {
+  70% {
+    box-shadow: 0 0 0 8px rgba(22, 163, 74, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(22, 163, 74, 0);
+  }
+}
+@keyframes patrolOpsCriticalPulse {
+  50% {
+    border-color: rgba(220, 38, 38, 1);
+    box-shadow: 0 0 0 5px rgba(220, 38, 38, 0.24);
+  }
+}
 </style>
 
 <script>
@@ -340,10 +385,24 @@ html[data-theme="light"] .patrol-ops-kpi strong {
     const alertEl = document.getElementById("patrolOpsAlert");
     const listEl = document.getElementById("patrolOpsList");
     const emptyEl = document.getElementById("patrolOpsEmpty");
+    const liveStateEl = document.getElementById("patrolOpsLiveState");
+    const unackCriticalEl = document.getElementById("patrolOpsUnackCritical");
+    const muteAlertButton = document.getElementById("patrolOpsMuteAlert");
     const categoryReport = document.getElementById("patrolOpsCategoryReport");
     const performanceReport = document.getElementById("patrolOpsPerformanceReport");
     const dailyReport = document.getElementById("patrolOpsDailyReport");
     const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || "";
+    const POLL_INTERVAL_MS = 12000;
+    let pollTimer = 0;
+    let lastCriticalId = 0;
+    let hasLoadedEvents = false;
+    let alertMuted = false;
+
+    try {
+      alertMuted = localStorage.getItem("patrolOpsCriticalAlertMuted") === "1";
+    } catch (error) {
+      alertMuted = false;
+    }
 
     function escapeHtml(value) {
       return String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));
@@ -351,6 +410,67 @@ html[data-theme="light"] .patrol-ops-kpi strong {
     function setAlert(message) {
       alertEl.textContent = message || "";
       alertEl.style.display = message ? "block" : "none";
+    }
+    function setLiveState(message, active) {
+      liveStateEl.innerHTML = `<span class="patrol-ops-live-dot"></span>${escapeHtml(message || "Manual")}`;
+      liveStateEl.classList.toggle("is-live", Boolean(active));
+    }
+    function setMuteButton() {
+      muteAlertButton.textContent = alertMuted ? "Alert OFF" : "Alert ON";
+      muteAlertButton.setAttribute("aria-pressed", alertMuted ? "true" : "false");
+    }
+    function clearPolling() {
+      if (pollTimer) {
+        clearTimeout(pollTimer);
+        pollTimer = 0;
+      }
+    }
+    function schedulePolling() {
+      clearPolling();
+      if (!siteSelect.value) {
+        setLiveState("Manual", false);
+        return;
+      }
+      setLiveState("Live 12 detik", true);
+      pollTimer = window.setTimeout(() => loadEvents({ silent: true, poll: true }), POLL_INTERVAL_MS);
+    }
+    function playCriticalAlert() {
+      if (alertMuted) return;
+      try {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContext) return;
+        const context = new AudioContext();
+        const oscillator = context.createOscillator();
+        const gain = context.createGain();
+        oscillator.type = "sine";
+        oscillator.frequency.value = 880;
+        gain.gain.setValueAtTime(0.0001, context.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.16, context.currentTime + 0.03);
+        gain.gain.exponentialRampToValueAtTime(0.0001, context.currentTime + 0.42);
+        oscillator.connect(gain);
+        gain.connect(context.destination);
+        oscillator.start();
+        oscillator.stop(context.currentTime + 0.45);
+      } catch (error) {
+        // Browser can block audio until the page has user interaction.
+      }
+    }
+    function updateCriticalMonitor(payload) {
+      const meta = payload.meta || {};
+      const rows = Array.isArray(payload.data) ? payload.data : [];
+      const latestCriticalId = Number(meta.latest_critical_id || payload.summary?.latest_critical_id || 0);
+      const unackCount = Number(meta.unacknowledged_critical_count || payload.summary?.unacknowledged_critical_count || 0);
+      unackCriticalEl.textContent = `${unackCount} unack critical`;
+      if (latestCriticalId && hasLoadedEvents && latestCriticalId > lastCriticalId) {
+        const latestRow = rows.find((row) => Number(row.id || 0) === latestCriticalId);
+        const siteName = latestRow?.site_name ? ` di ${latestRow.site_name}` : "";
+        if (!alertMuted) {
+          setAlert(`Critical incident baru${siteName}. Total belum ack: ${unackCount}.`);
+          playCriticalAlert();
+        }
+      }
+      if (latestCriticalId > lastCriticalId) lastCriticalId = latestCriticalId;
+      hasLoadedEvents = true;
     }
     function formatDateTime(value) {
       if (!value) return "-";
@@ -411,6 +531,7 @@ html[data-theme="light"] .patrol-ops-kpi strong {
       const rows = Array.isArray(payload.data) ? payload.data : [];
       const summary = payload.summary || {};
       const meta = payload.meta || {};
+      const latestCriticalId = Number(meta.latest_critical_id || summary.latest_critical_id || 0);
       document.getElementById("patrolOpsTotal").textContent = String(summary.total || 0);
       document.getElementById("patrolOpsCritical").textContent = String(summary.critical || 0);
       document.getElementById("patrolOpsOpen").textContent = String(summary.open || 0);
@@ -435,6 +556,7 @@ html[data-theme="light"] .patrol-ops-kpi strong {
         const isResolved = String(row.status || "") === "resolved";
         const emergency = row.is_emergency ? " - EMERGENCY" : "";
         const sla = slaLabel(row.sla_status);
+        const itemClass = isCritical && !hasAck && Number(row.id || 0) === latestCriticalId ? "patrol-ops-item is-critical-new" : "patrol-ops-item";
         const evidence = [
           photoPath ? `<a class="btn secondary" href="${escapeHtml(photoPath)}" target="_blank" rel="noopener">Foto</a>` : "",
           mapUrl ? `<a class="btn secondary" href="${escapeHtml(mapUrl)}" target="_blank" rel="noopener">Map</a>` : "",
@@ -443,7 +565,7 @@ html[data-theme="light"] .patrol-ops-kpi strong {
           row.photo_sha256 ? `<span class="panel-badge muted">SHA256 ${escapeHtml(String(row.photo_sha256).slice(0, 12))}</span>` : "",
         ].filter(Boolean).join("");
         return `
-          <article class="patrol-ops-item">
+          <article class="${itemClass}">
             <div class="patrol-ops-top">
               <div>
                 <div class="patrol-ops-title">${escapeHtml(categoryLabel(row.category))}${escapeHtml(emergency)}${escapeHtml(plate)}${escapeHtml(severity)}</div>
@@ -499,20 +621,30 @@ html[data-theme="light"] .patrol-ops-kpi strong {
         </div>
       `).join("") : '<div class="empty-state">Belum ada tren harian.</div>';
     }
-    async function loadEvents() {
+    async function loadEvents(options = {}) {
       const params = buildParams("");
       if (!params) return;
-      setAlert("Memuat aktivitas patroli...");
+      if (!options.silent) setAlert("Memuat aktivitas patroli...");
       try {
         const response = await fetch(`/api/admin/patrol_ops/events?${params.toString()}`, { credentials: "same-origin" });
         const payload = await response.json().catch(() => ({}));
         if (!response.ok || payload.ok === false) throw new Error(payload.message || "Gagal memuat aktivitas.");
         render(payload);
+        updateCriticalMonitor(payload);
+        schedulePolling();
         const meta = payload.meta || {};
-        setAlert(`Menampilkan ${Number(meta.displayed || (payload.data || []).length)} dari ${Number(meta.total || payload.summary?.total || 0)} data.`);
+        if (!options.silent) {
+          setAlert(`Menampilkan ${Number(meta.displayed || (payload.data || []).length)} dari ${Number(meta.total || payload.summary?.total || 0)} data.`);
+        }
       } catch (error) {
+        schedulePolling();
         setAlert(error.message || "Gagal memuat aktivitas.");
       }
+    }
+    function loadEventsManually() {
+      lastCriticalId = 0;
+      hasLoadedEvents = false;
+      return loadEvents();
     }
     function exportCsv() {
       const params = buildParams("csv");
@@ -537,9 +669,26 @@ html[data-theme="light"] .patrol-ops-kpi strong {
         button.textContent = previousText;
       }
     });
+    setMuteButton();
+    setLiveState("Manual", false);
     loadSites().catch((error) => setAlert(error.message));
-    applyButton.addEventListener("click", loadEvents);
+    applyButton.addEventListener("click", loadEventsManually);
     exportButton.addEventListener("click", exportCsv);
+    muteAlertButton.addEventListener("click", () => {
+      alertMuted = !alertMuted;
+      try {
+        localStorage.setItem("patrolOpsCriticalAlertMuted", alertMuted ? "1" : "0");
+      } catch (error) {}
+      setMuteButton();
+      setAlert(alertMuted ? "Alert critical dimatikan." : "Alert critical aktif.");
+    });
+    siteSelect.addEventListener("change", () => {
+      clearPolling();
+      lastCriticalId = 0;
+      hasLoadedEvents = false;
+      setLiveState(siteSelect.value ? "Siap live" : "Manual", false);
+    });
+    window.addEventListener("beforeunload", clearPolling);
   })();
 </script>
 {% endblock %}
