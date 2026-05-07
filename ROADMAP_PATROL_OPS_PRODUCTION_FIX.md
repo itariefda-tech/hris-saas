@@ -196,14 +196,14 @@ Loading timeline belum sepenuhnya memakai `finally` dan gagal refresh setelah su
 
 ## 🛠 Actions
 
-- [ ] Bungkus timeline loading dengan `try/finally`.
-- [ ] Tampilkan alert jika refresh timeline gagal setelah submit sukses.
-- [ ] Pastikan `patrolOpsLoading` selalu reset.
+- [x] Bungkus timeline loading dengan `try/finally`.
+- [x] Tampilkan alert jika refresh timeline gagal setelah submit sukses.
+- [x] Pastikan `patrolOpsLoading` selalu reset.
 
 ## 🧪 Validation
 
-- [ ] Timeline gagal fetch tidak stuck.
-- [ ] Submit sukses tapi refresh gagal tetap memberi info yang benar.
+- [x] Timeline gagal fetch tidak stuck.
+- [x] Submit sukses tapi refresh gagal tetap memberi info yang benar.
 
 ## ✅ Expected Outcome
 
@@ -229,16 +229,16 @@ User lapangan butuh pesan singkat yang operasional, bukan pesan teknis/generik.
 
 ## 🛠 Actions
 
-- [ ] Review wording alert.
-- [ ] Bedakan validasi kosong, koneksi, upload, dan sukses.
-- [ ] Pastikan loading clarity terlihat.
-- [ ] Pastikan success clarity menyebut data tersimpan.
+- [x] Review wording alert.
+- [x] Bedakan validasi kosong, koneksi, upload, dan sukses.
+- [x] Pastikan loading clarity terlihat.
+- [x] Pastikan success clarity menyebut data tersimpan.
 
 ## 🧪 Validation
 
-- [ ] User tahu harus isi apa saat kosong.
-- [ ] User tahu kapan sedang mengirim.
-- [ ] User tahu kapan data berhasil tersimpan.
+- [x] User tahu harus isi apa saat kosong.
+- [x] User tahu kapan sedang mengirim.
+- [x] User tahu kapan data berhasil tersimpan.
 
 ## ✅ Expected Outcome
 
@@ -250,7 +250,7 @@ Submit Patroli Ops terasa jelas, dapat dipercaya, dan siap dipakai dalam kondisi
 
 ## Active Phase
 
-- Phase 6 — Timeline State Reliability.
+- Semua phase production hardening selesai.
 
 ## Completed
 
@@ -259,7 +259,9 @@ Submit Patroli Ops terasa jelas, dapat dipercaya, dan siap dipakai dalam kondisi
 - Phase 3 — Submit Reliability.
 - Phase 4 — Idempotency & Retry Safety.
 - Phase 5 — Photo Pipeline Hardening.
+- Phase 6 — Timeline State Reliability.
+- Phase 7 — Final UX Hardening.
 
 ## Pending
 
-- Phase 6 sampai Phase 7.
+- Tidak ada phase pending.

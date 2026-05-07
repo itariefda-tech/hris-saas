@@ -666,6 +666,28 @@ function reportPatrolOpsValidation(message, focusTarget = null){
   }
 }
 
+function patrolOpsOperationalMessage(kind){
+  const messages = {
+    activity_empty: "Belum ada isi laporan. Pilih jenis aktivitas, tulis catatan singkat, atau lampirkan foto.",
+    gate_empty: "Gate log belum lengkap. Pilih arah masuk/keluar dan isi plat nomor kendaraan.",
+    incident_empty: "Deskripsi insiden wajib diisi agar atasan tahu kondisi lapangan.",
+    handover_empty: "Serah terima belum lengkap. Pilih checklist, isi catatan, atau lampirkan foto.",
+    duplicate_submit: "Aktivitas masih diproses. Tunggu sampai status kirim selesai.",
+    validating: "Memeriksa data Patroli Ops...",
+    preparing_photo: "Menyiapkan foto sebelum dikirim...",
+    compressing_photo: "Mengompres foto agar upload lebih ringan...",
+    sending: "Mengirim aktivitas ke server...",
+    saved: "Aktivitas Patroli Ops tersimpan. Data sudah masuk ke laporan.",
+    saved_known: "Aktivitas Patroli Ops sudah tersimpan sebelumnya. Data aman.",
+    saved_timeline_pending: "Aktivitas tersimpan. Timeline belum bisa diperbarui, tarik ulang halaman saat sinyal stabil.",
+    connection_error: "Koneksi bermasalah. Draft disimpan, coba kirim ulang saat sinyal stabil.",
+    server_validation: "Data belum valid. Periksa lagi isian Patroli Ops.",
+    submit_failed: "Gagal mengirim aktivitas. Draft disimpan, coba lagi.",
+    timeline_failed: "Timeline belum bisa dimuat. Data submit tetap aman jika sudah ada pesan tersimpan.",
+  };
+  return messages[kind] || "";
+}
+
 function setPatrolOpsSubmitState(isSubmitting, label = ""){
   patrolOpsSubmitting = Boolean(isSubmitting);
   if (!btnPatrolOpsSubmit) return;
@@ -902,7 +924,7 @@ function setPatrolOpsCategory(category, options = {}){
     patrolOpsNote.placeholder = placeholders[normalized] || placeholders.activity;
   }
   const label = patrolOpsCategoryLabel(normalized);
-  showPatrolOpsAlert("info", `${label} dipilih. Lengkapi data lalu tekan Kirim Aktivitas.`);
+  showPatrolOpsAlert("info", `${label} dipilih. Lengkapi data utama lalu tekan Kirim Aktivitas.`);
 }
 
 function focusPatrolOpsNote(){
@@ -948,23 +970,40 @@ function renderPatrolOpsTimeline(rows){
   });
 }
 
-async function loadPatrolOpsTimeline(){
-  if (!patrolOpsTimeline || patrolOpsLoading) return;
+async function loadPatrolOpsTimeline(options = {}){
+  const showFailureAlert = Boolean(options.showFailureAlert);
+  if (!patrolOpsTimeline) return false;
+  if (patrolOpsLoading) return false;
   patrolOpsLoading = true;
-  const result = await safeFetch("/api/patrol_ops/timeline");
-  patrolOpsLoading = false;
-  if (!result.ok) return;
-  renderPatrolOpsTimeline(result.data?.data || []);
+  try {
+    const result = await safeFetch("/api/patrol_ops/timeline");
+    if (!result.ok) {
+      if (showFailureAlert) {
+        showPatrolOpsAlert("warning", result.message || patrolOpsOperationalMessage("timeline_failed"));
+      }
+      return false;
+    }
+    renderPatrolOpsTimeline(result.data?.data || []);
+    return true;
+  } catch (err) {
+    console.error("Timeline Patroli Ops gagal dimuat.", err);
+    if (showFailureAlert) {
+      showPatrolOpsAlert("warning", patrolOpsOperationalMessage("timeline_failed"));
+    }
+    return false;
+  } finally {
+    patrolOpsLoading = false;
+  }
 }
 
 async function submitPatrolOps(event){
   event?.preventDefault();
   if (!patrolOpsForm) return;
   if (patrolOpsSubmitting) {
-    showPatrolOpsAlert("warning", "Aktivitas sedang dikirim. Tunggu proses sebelumnya selesai.");
+    showPatrolOpsAlert("warning", patrolOpsOperationalMessage("duplicate_submit"));
     return;
   }
-  showPatrolOpsAlert("info", "Tombol Kirim Aktivitas terdeteksi. Memvalidasi input...");
+  showPatrolOpsAlert("info", patrolOpsOperationalMessage("validating"));
   const category = patrolOpsCategory?.value || "activity";
   const photo = patrolOpsPhoto?.files?.[0];
   const noteValue = patrolOpsNote?.value?.trim() || "";
@@ -973,24 +1012,24 @@ async function submitPatrolOps(event){
   const vehiclePlateValue = patrolOpsVehiclePlate?.value?.trim() || "";
   const checklistValues = getPatrolOpsChecklistValues();
   if (category === "activity" && !eventTypeValue && !noteValue && !photo) {
-    reportPatrolOpsValidation("Catatan kosong. Isi jenis aktivitas, catatan, atau foto terlebih dahulu.", patrolOpsEventType || patrolOpsNote);
+    reportPatrolOpsValidation(patrolOpsOperationalMessage("activity_empty"), patrolOpsEventType || patrolOpsNote);
     return;
   }
   if (category === "gate" && (!directionValue || !vehiclePlateValue)) {
-    reportPatrolOpsValidation("Gate log belum lengkap. Pilih arah gate dan isi plat nomor.", !directionValue ? patrolOpsGateDirection : patrolOpsVehiclePlate);
+    reportPatrolOpsValidation(patrolOpsOperationalMessage("gate_empty"), !directionValue ? patrolOpsGateDirection : patrolOpsVehiclePlate);
     return;
   }
   if (category === "incident" && !noteValue) {
-    reportPatrolOpsValidation("Insiden belum lengkap. Deskripsi insiden wajib diisi.", patrolOpsNote);
+    reportPatrolOpsValidation(patrolOpsOperationalMessage("incident_empty"), patrolOpsNote);
     return;
   }
   if (category === "handover" && !checklistValues.length && !noteValue && !photo) {
-    reportPatrolOpsValidation("Handover kosong. Pilih checklist, isi catatan, atau lampirkan foto.", patrolOpsNote);
+    reportPatrolOpsValidation(patrolOpsOperationalMessage("handover_empty"), patrolOpsNote);
     return;
   }
   setPatrolOpsSubmitState(true, photo ? "Menyiapkan foto..." : "Mengirim...");
-  showPatrolOpsAlert("info", photo ? "Foto sedang dikompres, lalu aktivitas dikirim..." : "Aktivitas sedang dikirim ke server...");
-  showPatrolOpsToast("info", photo ? "Mengompres foto dan mengirim aktivitas..." : "Mengirim aktivitas...", { persist: true });
+  showPatrolOpsAlert("info", photo ? patrolOpsOperationalMessage("preparing_photo") : patrolOpsOperationalMessage("sending"));
+  showPatrolOpsToast("info", photo ? patrolOpsOperationalMessage("compressing_photo") : patrolOpsOperationalMessage("sending"), { persist: true });
   try {
     const clientRequestId = ensurePatrolOpsClientRequestId();
     const formData = new FormData();
@@ -1015,6 +1054,7 @@ async function submitPatrolOps(event){
     }
     if (photo) {
       setPatrolOpsSubmitState(true, "Mengompres foto...");
+      showPatrolOpsAlert("info", patrolOpsOperationalMessage("compressing_photo"));
       const uploadPhotoResult = await compressPatrolOpsPhoto(photo);
       if (uploadPhotoResult.fallback && uploadPhotoResult.reason) {
         showPatrolOpsAlert("info", uploadPhotoResult.reason);
@@ -1023,22 +1063,26 @@ async function submitPatrolOps(event){
       formData.append("photo", uploadPhoto, uploadPhoto.name || photo.name || "patrol-ops.jpg");
     }
     setPatrolOpsSubmitState(true, "Mengirim...");
+    showPatrolOpsAlert("info", patrolOpsOperationalMessage("sending"));
     const result = await submitPatrolOpsFormData(formData);
     const fallbackMessage = result.ok
       ? "Aktivitas diproses."
       : result.status
-        ? "Data belum valid. Periksa kembali input Patroli Ops."
-        : "Koneksi bermasalah. Draft disimpan, coba kirim ulang saat sinyal stabil.";
+        ? patrolOpsOperationalMessage("server_validation")
+        : patrolOpsOperationalMessage("connection_error");
     showPatrolOpsToast(result.ok ? "success" : "error", result.message || fallbackMessage);
     if (result.ok) {
       clearPatrolOpsDraft();
       patrolOpsForm.reset();
       setPatrolOpsCategory("activity");
       const successMessage = result.data?.data?.idempotent
-        ? "Aktivitas Patroli Ops sudah tersimpan sebelumnya. Data aman."
-        : (result.message || "Aktivitas Patroli Ops berhasil tersimpan.");
+        ? patrolOpsOperationalMessage("saved_known")
+        : patrolOpsOperationalMessage("saved");
       showPatrolOpsAlert("success", successMessage);
-      await loadPatrolOpsTimeline();
+      const timelineUpdated = await loadPatrolOpsTimeline({ showFailureAlert: true });
+      if (!timelineUpdated) {
+        showPatrolOpsAlert("warning", patrolOpsOperationalMessage("saved_timeline_pending"));
+      }
     } else {
       showPatrolOpsAlert("error", result.message || fallbackMessage);
       savePatrolOpsDraft();
@@ -1046,8 +1090,8 @@ async function submitPatrolOps(event){
   } catch (err) {
     console.error("Patroli Ops submit gagal.", err);
     savePatrolOpsDraft();
-    showPatrolOpsAlert("error", "Gagal mengirim aktivitas. Draft disimpan, coba lagi.");
-    showPatrolOpsToast("error", "Gagal mengirim aktivitas. Draft disimpan, coba lagi.");
+    showPatrolOpsAlert("error", patrolOpsOperationalMessage("submit_failed"));
+    showPatrolOpsToast("error", patrolOpsOperationalMessage("submit_failed"));
   } finally {
     setPatrolOpsSubmitState(false);
   }
@@ -1620,7 +1664,7 @@ function handlePatrolOpsSubmitClick(event){
 }
 
 function handlePatrolOpsSubmitPointerDown(){
-  showPatrolOpsAlert("info", "Tombol Kirim Aktivitas disentuh. Menunggu validasi...");
+  showPatrolOpsAlert("info", patrolOpsOperationalMessage("validating"));
 }
 
 function addPatrolOpsListener(target, type, handler){
