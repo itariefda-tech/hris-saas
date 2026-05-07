@@ -319,6 +319,10 @@ html[data-theme="light"] .patrol-ops-kpi strong {
   color: #b45309;
   background: rgba(180, 83, 9, 0.14);
 }
+.patrol-ops-status.is-acknowledged {
+  color: #0284c7;
+  background: rgba(2, 132, 199, 0.14);
+}
 .patrol-ops-status.is-resolved {
   color: #16a34a;
   background: rgba(22, 163, 74, 0.14);
@@ -355,6 +359,18 @@ html[data-theme="light"] .patrol-ops-kpi strong {
     }
     function categoryLabel(value) {
       return { activity: "Catatan", gate: "Gate Log", incident: "Insiden", handover: "Handover" }[value] || "Catatan";
+    }
+    function statusLabel(value) {
+      return { open: "Open", acknowledged: "Acknowledged", reviewed: "Reviewed", resolved: "Resolved" }[value] || (value || "open");
+    }
+    function slaLabel(value) {
+      return {
+        waiting_ack: "SLA: Menunggu ack",
+        ack_late: "SLA: Ack terlambat",
+        waiting_resolution: "SLA: Ack on time",
+        resolved_on_time: "SLA: Resolved on time",
+        resolved_late: "SLA: Resolved late",
+      }[value] || "";
     }
     function buildParams(format) {
       if (!siteSelect.value) {
@@ -414,25 +430,35 @@ html[data-theme="light"] .patrol-ops-kpi strong {
         const note = row.note || row.event_type || (Array.isArray(row.checklist) ? row.checklist.join(", ") : "") || "-";
         const plate = row.vehicle_plate ? ` - ${row.vehicle_plate}` : "";
         const severity = row.category === "incident" ? ` - ${String(row.severity || "warning").toUpperCase()}` : "";
+        const isCritical = row.category === "incident" && String(row.severity || "").toLowerCase() === "critical";
+        const hasAck = Boolean(row.acknowledged_at) || ["acknowledged", "reviewed", "resolved"].includes(String(row.status || ""));
+        const isResolved = String(row.status || "") === "resolved";
+        const emergency = row.is_emergency ? " - EMERGENCY" : "";
+        const sla = slaLabel(row.sla_status);
         const evidence = [
           photoPath ? `<a class="btn secondary" href="${escapeHtml(photoPath)}" target="_blank" rel="noopener">Foto</a>` : "",
           mapUrl ? `<a class="btn secondary" href="${escapeHtml(mapUrl)}" target="_blank" rel="noopener">Map</a>` : "",
+          row.gps_accuracy ? `<span class="panel-badge muted">GPS ±${escapeHtml(row.gps_accuracy)}m</span>` : "",
+          row.gps_unavailable_reason ? `<span class="panel-badge muted">GPS: ${escapeHtml(row.gps_unavailable_reason)}</span>` : "",
+          row.photo_sha256 ? `<span class="panel-badge muted">SHA256 ${escapeHtml(String(row.photo_sha256).slice(0, 12))}</span>` : "",
         ].filter(Boolean).join("");
         return `
           <article class="patrol-ops-item">
             <div class="patrol-ops-top">
               <div>
-                <div class="patrol-ops-title">${escapeHtml(categoryLabel(row.category))}${escapeHtml(plate)}${escapeHtml(severity)}</div>
+                <div class="patrol-ops-title">${escapeHtml(categoryLabel(row.category))}${escapeHtml(emergency)}${escapeHtml(plate)}${escapeHtml(severity)}</div>
                 <div class="patrol-ops-meta">${escapeHtml(row.employee_name || row.employee_email || "-")} - ${formatDateTime(row.created_at)}</div>
+                ${sla ? `<div class="patrol-ops-meta">${escapeHtml(sla)}${row.response_due_at ? ` - Due ${formatDateTime(row.response_due_at)}` : ""}${row.acknowledged_at ? ` - Ack ${formatDateTime(row.acknowledged_at)}` : ""}${row.resolved_at ? ` - Resolved ${formatDateTime(row.resolved_at)}` : ""}</div>` : ""}
               </div>
-              <span class="patrol-ops-status is-${escapeHtml(row.status || "open")}">${escapeHtml(row.status || "open")}</span>
+              <span class="patrol-ops-status is-${escapeHtml(row.status || "open")}">${escapeHtml(statusLabel(row.status || "open"))}</span>
             </div>
             <div class="patrol-ops-body">${escapeHtml(note)}</div>
             ${evidence ? `<div class="patrol-ops-evidence">${evidence}</div>` : ""}
             <div class="patrol-ops-actions">
-              <input class="input" type="text" placeholder="Supervisor note" data-note-input="${Number(row.id || 0)}" value="${escapeHtml(row.supervisor_note || "")}" />
-              <button class="btn secondary" type="button" data-action="reviewed" data-id="${Number(row.id || 0)}">Review</button>
-              <button class="btn primary" type="button" data-action="resolved" data-id="${Number(row.id || 0)}">Resolve</button>
+              <input class="input" type="text" placeholder="${isCritical ? "Supervisor note wajib sebelum resolve" : "Supervisor note"}" data-note-input="${Number(row.id || 0)}" value="${escapeHtml(row.supervisor_note || "")}" ${isResolved ? "disabled" : ""} />
+              ${!hasAck ? `<button class="btn secondary" type="button" data-action="acknowledged" data-id="${Number(row.id || 0)}">Ack</button>` : ""}
+              ${!isResolved ? `<button class="btn secondary" type="button" data-action="reviewed" data-id="${Number(row.id || 0)}">Review</button>` : ""}
+              ${!isResolved ? `<button class="btn primary" type="button" data-action="resolved" data-id="${Number(row.id || 0)}" ${isCritical && !hasAck ? "disabled" : ""}>Resolve</button>` : ""}
             </div>
           </article>
         `;
@@ -497,11 +523,18 @@ html[data-theme="light"] .patrol-ops-kpi strong {
       if (!button) return;
       const id = Number(button.dataset.id || 0);
       const input = listEl.querySelector(`[data-note-input="${id}"]`);
+      const previousText = button.textContent;
+      button.disabled = true;
+      button.setAttribute("aria-busy", "true");
+      button.textContent = "Memproses...";
       try {
         await postJson("/api/admin/patrol_ops/events/update", { id, status: button.dataset.action, supervisor_note: input?.value || "" });
         await loadEvents();
       } catch (error) {
         setAlert(error.message || "Gagal memperbarui aktivitas.");
+        button.disabled = false;
+        button.removeAttribute("aria-busy");
+        button.textContent = previousText;
       }
     });
     loadSites().catch((error) => setAlert(error.message));

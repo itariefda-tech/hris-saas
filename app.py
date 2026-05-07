@@ -1259,18 +1259,32 @@ def create_app() -> Flask:
             ), 200
         note = (data.get("note") or data.get("description") or "").strip()
         event_type = (data.get("event_type") or data.get("type") or "").strip()
+        is_emergency = _parse_patrol_ops_bool(data.get("is_emergency")) or event_type.strip().lower() == "emergency"
+        if is_emergency:
+            category = "incident"
+            event_type = "emergency"
         direction = (data.get("direction") or "").strip().lower()
         vehicle_plate = (data.get("vehicle_plate") or "").strip().upper()
         vehicle_type = (data.get("vehicle_type") or "").strip()
         severity = _normalize_patrol_ops_severity(data.get("severity"), category)
+        if is_emergency:
+            severity = "critical"
         checklist = _parse_patrol_ops_checklist(data.get("checklist"))
         lat = _parse_optional_float(data.get("lat") or data.get("latitude"))
         lng = _parse_optional_float(data.get("lng") or data.get("longitude"))
+        gps_accuracy = (data.get("gps_accuracy") or data.get("accuracy") or "").strip()[:80]
+        gps_unavailable_reason = (data.get("gps_unavailable_reason") or "").strip()[:200]
+        device_time = (data.get("device_time") or "").strip()[:80]
+        if is_emergency and not note:
+            note = "Emergency signal from field"
         report_time = _now_ts()
         photo_path = ""
+        photo_sha256 = ""
         if "photo" in request.files and request.files["photo"].filename:
             try:
-                photo_path = _save_upload(request.files["photo"], "uploads/patrol_ops", 10 * 1024 * 1024)
+                photo_file = request.files["photo"]
+                photo_sha256 = _upload_sha256(photo_file)
+                photo_path = _save_upload(photo_file, "uploads/patrol_ops", 10 * 1024 * 1024)
             except ValueError as err:
                 return jsonify(ok=False, message=str(err)), 400
 
@@ -1285,6 +1299,8 @@ def create_app() -> Flask:
                 return jsonify(ok=False, message="Plat nomor wajib diisi."), 400
         if category == "incident" and not note:
             return jsonify(ok=False, message="Deskripsi insiden wajib diisi."), 400
+        if category == "incident" and severity == "critical" and not (lat is not None and lng is not None):
+            gps_unavailable_reason = gps_unavailable_reason or "gps_unavailable"
         if category == "handover" and not (checklist or note or photo_path):
             return jsonify(ok=False, message="Handover wajib berisi checklist, catatan, atau foto."), 400
 
@@ -1299,8 +1315,13 @@ def create_app() -> Flask:
                 note=note,
                 checklist=checklist,
                 photo_path=photo_path,
+                photo_sha256=photo_sha256,
                 lat=lat,
                 lng=lng,
+                gps_accuracy=gps_accuracy,
+                gps_unavailable_reason=gps_unavailable_reason,
+                device_time=device_time,
+                is_emergency=is_emergency,
                 user=user,
                 employee=employee,
                 assignment=assignment,
@@ -1321,6 +1342,10 @@ def create_app() -> Flask:
                 "category": category,
                 "severity": severity,
                 "status": "open",
+                "is_emergency": is_emergency,
+                "has_location": lat is not None and lng is not None,
+                "gps_unavailable_reason": gps_unavailable_reason,
+                "has_photo_sha256": bool(photo_sha256),
                 "client_request_id": client_request_id,
             },
         )
@@ -1382,9 +1407,9 @@ def create_app() -> Flask:
             payload_rows = [_patrol_ops_event_payload(row) for row in rows]
             out = io.StringIO()
             writer = csv.writer(out)
-            writer.writerow(["id", "created_at", "category", "severity", "status", "employee_name", "employee_email", "site_name", "event_type", "direction", "vehicle_plate", "vehicle_type", "note", "supervisor_note"])
+            writer.writerow(["id", "created_at", "category", "severity", "status", "is_emergency", "sla_status", "acknowledged_at", "resolved_at", "response_due_at", "response_minutes", "resolution_minutes", "employee_name", "employee_email", "site_name", "event_type", "direction", "vehicle_plate", "vehicle_type", "gps_accuracy", "gps_unavailable_reason", "photo_sha256", "note", "supervisor_note"])
             for row in payload_rows:
-                writer.writerow([row["id"], row["created_at"], row["category"], row["severity"], row["status"], row["employee_name"], row["employee_email"], row["site_name"], row["event_type"], row["direction"], row["vehicle_plate"], row["vehicle_type"], row["note"], row["supervisor_note"]])
+                writer.writerow([row["id"], row["created_at"], row["category"], row["severity"], row["status"], row["is_emergency"], row["sla_status"], row["acknowledged_at"], row["resolved_at"], row["response_due_at"], row["response_minutes"], row["resolution_minutes"], row["employee_name"], row["employee_email"], row["site_name"], row["event_type"], row["direction"], row["vehicle_plate"], row["vehicle_type"], row["gps_accuracy"], row["gps_unavailable_reason"], row["photo_sha256"], row["note"], row["supervisor_note"]])
             _log_patrol_ops_audit(
                 "EXPORT",
                 user,
@@ -1450,10 +1475,17 @@ def create_app() -> Flask:
             return jsonify(ok=False, message="Anda tidak memiliki akses ke aktivitas Patroli Ops ini."), 403
         if not _patrol_ops_status_transition_allowed(_row_get(row, "status"), status):
             return jsonify(ok=False, message="Status aktivitas sudah final atau transisi tidak valid."), 409
-        if not _update_patrol_ops_event_status(event_id, status, supervisor_note, user, _row_get(row, "status")):
+        is_critical = _patrol_ops_is_critical(row)
+        if is_critical and status == "resolved":
+            if not supervisor_note:
+                return jsonify(ok=False, message="Critical incident wajib memiliki supervisor note sebelum resolve."), 400
+            has_ack = bool(_row_get(row, "acknowledged_at")) or (_row_get(row, "status") or "") in {"acknowledged", "reviewed"}
+            if not has_ack:
+                return jsonify(ok=False, message="Critical incident wajib di-acknowledge sebelum resolve."), 409
+        if not _update_patrol_ops_event_status(event_id, status, supervisor_note, user, _row_get(row, "status"), is_critical=is_critical):
             return jsonify(ok=False, message="Aktivitas sudah diproses."), 409
         updated = _patrol_ops_event_by_id(event_id)
-        action = "RESOLVE" if status == "resolved" else "REVIEW" if status == "reviewed" else "UPDATE"
+        action = "RESOLVE" if status == "resolved" else "ACKNOWLEDGE" if status == "acknowledged" else "REVIEW" if status == "reviewed" else "UPDATE"
         _log_patrol_ops_audit(
             action,
             user,
@@ -1465,8 +1497,22 @@ def create_app() -> Flask:
                 "before_status": _row_get(row, "status") or "open",
                 "status": status,
                 "has_supervisor_note": bool(supervisor_note),
+                "sla_status": _patrol_ops_sla_status(updated),
             },
         )
+        if is_critical and _patrol_ops_sla_status(updated) in {"ack_late", "resolved_late"}:
+            _log_patrol_ops_audit(
+                "SLA_BREACH",
+                user,
+                event_id,
+                "Patroli Ops critical incident melewati SLA response.",
+                {
+                    "site_id": int(_row_get(row, "site_id") or 0),
+                    "status": status,
+                    "sla_status": _patrol_ops_sla_status(updated),
+                    "response_due_at": _row_get(updated, "response_due_at") or "",
+                },
+            )
         return jsonify(ok=True, message="Status aktivitas diperbarui.", data=_patrol_ops_event_payload(updated)), 200
 
     @app.route("/api/client/patrol_ops/events", methods=["GET"])
@@ -1493,9 +1539,9 @@ def create_app() -> Flask:
             payload_rows = [_patrol_ops_event_payload(row) for row in rows]
             out = io.StringIO()
             writer = csv.writer(out)
-            writer.writerow(["id", "created_at", "category", "severity", "status", "employee_name", "employee_email", "site_name", "event_type", "direction", "vehicle_plate", "vehicle_type", "note", "supervisor_note"])
+            writer.writerow(["id", "created_at", "category", "severity", "status", "is_emergency", "sla_status", "acknowledged_at", "resolved_at", "response_due_at", "response_minutes", "resolution_minutes", "employee_name", "employee_email", "site_name", "event_type", "direction", "vehicle_plate", "vehicle_type", "gps_accuracy", "gps_unavailable_reason", "photo_sha256", "note", "supervisor_note"])
             for row in payload_rows:
-                writer.writerow([row["id"], row["created_at"], row["category"], row["severity"], row["status"], row["employee_name"], row["employee_email"], row["site_name"], row["event_type"], row["direction"], row["vehicle_plate"], row["vehicle_type"], row["note"], row["supervisor_note"]])
+                writer.writerow([row["id"], row["created_at"], row["category"], row["severity"], row["status"], row["is_emergency"], row["sla_status"], row["acknowledged_at"], row["resolved_at"], row["response_due_at"], row["response_minutes"], row["resolution_minutes"], row["employee_name"], row["employee_email"], row["site_name"], row["event_type"], row["direction"], row["vehicle_plate"], row["vehicle_type"], row["gps_accuracy"], row["gps_unavailable_reason"], row["photo_sha256"], row["note"], row["supervisor_note"]])
             _log_patrol_ops_audit(
                 "EXPORT",
                 user,
@@ -14932,13 +14978,24 @@ def _init_db() -> None:
                 checklist_json TEXT,
                 client_request_id TEXT,
                 photo_path TEXT,
+                photo_sha256 TEXT,
                 lat REAL,
                 lng REAL,
+                gps_accuracy TEXT,
+                gps_unavailable_reason TEXT,
+                device_time TEXT,
+                is_emergency INTEGER DEFAULT 0,
                 status TEXT NOT NULL DEFAULT 'open',
                 supervisor_note TEXT,
                 reviewed_by_user_id INTEGER,
                 reviewed_by_email TEXT,
                 reviewed_at TEXT,
+                acknowledged_at TEXT,
+                acknowledged_by_user_id INTEGER,
+                acknowledged_by_email TEXT,
+                resolved_at TEXT,
+                response_due_at TEXT,
+                escalation_level INTEGER DEFAULT 0,
                 created_at TEXT NOT NULL,
                 updated_at TEXT,
                 FOREIGN KEY (site_id) REFERENCES sites(id) ON DELETE CASCADE,
@@ -15625,13 +15682,24 @@ def _init_db() -> None:
             _ensure_column(conn, "patrol_operational_events", "checklist_json", "checklist_json TEXT")
             _ensure_column(conn, "patrol_operational_events", "client_request_id", "client_request_id TEXT")
             _ensure_column(conn, "patrol_operational_events", "photo_path", "photo_path TEXT")
+            _ensure_column(conn, "patrol_operational_events", "photo_sha256", "photo_sha256 TEXT")
             _ensure_column(conn, "patrol_operational_events", "lat", "lat REAL")
             _ensure_column(conn, "patrol_operational_events", "lng", "lng REAL")
+            _ensure_column(conn, "patrol_operational_events", "gps_accuracy", "gps_accuracy TEXT")
+            _ensure_column(conn, "patrol_operational_events", "gps_unavailable_reason", "gps_unavailable_reason TEXT")
+            _ensure_column(conn, "patrol_operational_events", "device_time", "device_time TEXT")
+            _ensure_column(conn, "patrol_operational_events", "is_emergency", "is_emergency INTEGER DEFAULT 0")
             _ensure_column(conn, "patrol_operational_events", "status", "status TEXT NOT NULL DEFAULT 'open'")
             _ensure_column(conn, "patrol_operational_events", "supervisor_note", "supervisor_note TEXT")
             _ensure_column(conn, "patrol_operational_events", "reviewed_by_user_id", "reviewed_by_user_id INTEGER")
             _ensure_column(conn, "patrol_operational_events", "reviewed_by_email", "reviewed_by_email TEXT")
             _ensure_column(conn, "patrol_operational_events", "reviewed_at", "reviewed_at TEXT")
+            _ensure_column(conn, "patrol_operational_events", "acknowledged_at", "acknowledged_at TEXT")
+            _ensure_column(conn, "patrol_operational_events", "acknowledged_by_user_id", "acknowledged_by_user_id INTEGER")
+            _ensure_column(conn, "patrol_operational_events", "acknowledged_by_email", "acknowledged_by_email TEXT")
+            _ensure_column(conn, "patrol_operational_events", "resolved_at", "resolved_at TEXT")
+            _ensure_column(conn, "patrol_operational_events", "response_due_at", "response_due_at TEXT")
+            _ensure_column(conn, "patrol_operational_events", "escalation_level", "escalation_level INTEGER DEFAULT 0")
             _ensure_column(conn, "patrol_operational_events", "created_at", "created_at TEXT")
             _ensure_column(conn, "patrol_operational_events", "updated_at", "updated_at TEXT")
             conn.execute(
@@ -22443,12 +22511,13 @@ def _normalize_patrol_ops_severity(value: object, category: str = "activity") ->
 
 def _normalize_patrol_ops_status(value: object) -> str:
     normalized = (str(value or "").strip().lower())
-    return normalized if normalized in {"open", "reviewed", "resolved"} else ""
+    return normalized if normalized in {"open", "acknowledged", "reviewed", "resolved"} else ""
 
 
 def _patrol_report_status_from_event(status: str) -> str:
     return {
         "open": "submitted",
+        "acknowledged": "reviewed",
         "reviewed": "reviewed",
         "resolved": "closed",
     }.get((status or "").strip().lower(), "submitted")
@@ -22460,11 +22529,70 @@ def _patrol_ops_status_transition_allowed(current: str, target: str) -> bool:
     if current == target:
         return True
     allowed = {
-        "open": {"reviewed", "resolved"},
+        "open": {"acknowledged", "reviewed", "resolved"},
+        "acknowledged": {"reviewed", "resolved"},
         "reviewed": {"resolved"},
         "resolved": set(),
     }
     return target in allowed.get(current, set())
+
+
+def _parse_patrol_ops_bool(value: object) -> bool:
+    return str(value or "").strip().lower() in {"1", "true", "yes", "y", "on"}
+
+
+def _patrol_ops_is_critical(row: dict | sqlite3.Row | None) -> bool:
+    if not row:
+        return False
+    return (
+        (_row_get(row, "category") or "") == "incident"
+        and (_row_get(row, "severity") or "") == "critical"
+    ) or _patrol_ops_is_emergency(row)
+
+
+def _patrol_ops_is_emergency(row: dict | sqlite3.Row | None) -> bool:
+    if not row:
+        return False
+    return (
+        str(_row_get(row, "event_type") or "").strip().lower() == "emergency"
+        or int(_row_get(row, "is_emergency") or 0) == 1
+    )
+
+
+def _patrol_ops_response_due_at(created_at: str | None = None, minutes: int = 5) -> str:
+    base = None
+    if created_at:
+        try:
+            base = datetime.strptime(created_at, "%Y-%m-%d %H:%M:%S")
+        except (TypeError, ValueError):
+            base = None
+    base = base or datetime.now()
+    return (base + timedelta(minutes=minutes)).strftime("%Y-%m-%d %H:%M:%S")
+
+
+def _patrol_ops_minutes_between(start_value: str | None, end_value: str | None) -> float | None:
+    if not start_value or not end_value:
+        return None
+    try:
+        start_dt = datetime.strptime(start_value, "%Y-%m-%d %H:%M:%S")
+        end_dt = datetime.strptime(end_value, "%Y-%m-%d %H:%M:%S")
+    except (TypeError, ValueError):
+        return None
+    return round(max(0.0, (end_dt - start_dt).total_seconds() / 60.0), 2)
+
+
+def _patrol_ops_sla_status(row: dict | sqlite3.Row | None) -> str:
+    if not _patrol_ops_is_critical(row):
+        return ""
+    due_at = _row_get(row, "response_due_at") or _patrol_ops_response_due_at(_row_get(row, "created_at"))
+    acknowledged_at = _row_get(row, "acknowledged_at") or ""
+    resolved_at = _row_get(row, "resolved_at") or ""
+    compare_at = acknowledged_at or resolved_at
+    if resolved_at:
+        return "resolved_on_time" if compare_at and compare_at <= due_at else "resolved_late"
+    if acknowledged_at:
+        return "ack_late" if acknowledged_at > due_at else "waiting_resolution"
+    return "ack_late" if _now_ts() > due_at else "waiting_ack"
 
 
 def _parse_patrol_ops_checklist(value: object) -> list[str]:
@@ -22581,6 +22709,11 @@ def _insert_patrol_ops_event_with_conn(
     photo_path: str,
     lat: float | None,
     lng: float | None,
+    photo_sha256: str = "",
+    gps_accuracy: str = "",
+    gps_unavailable_reason: str = "",
+    device_time: str = "",
+    is_emergency: bool = False,
     user: User,
     employee: dict,
     assignment: dict,
@@ -22627,8 +22760,10 @@ def _insert_patrol_ops_event_with_conn(
             client_id, site_id, assignment_id, employee_user_id, employee_id,
             employee_email, employee_name, category, event_type, severity,
             direction, vehicle_plate, vehicle_type, note, checklist_json,
-            client_request_id, photo_path, lat, lng, status, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?)
+            client_request_id, photo_path, photo_sha256, lat, lng, gps_accuracy,
+            gps_unavailable_reason, device_time, is_emergency, status,
+            response_due_at, escalation_level, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?)
         """,
         (
             _row_get(site, "client_id"),
@@ -22648,8 +22783,15 @@ def _insert_patrol_ops_event_with_conn(
             json.dumps(checklist or [], ensure_ascii=True),
             client_request_id,
             photo_path,
+            photo_sha256,
             lat,
             lng,
+            gps_accuracy,
+            gps_unavailable_reason,
+            device_time,
+            1 if is_emergency else 0,
+            _patrol_ops_response_due_at(now_ts) if category == "incident" and severity == "critical" else None,
+            1 if category == "incident" and severity == "critical" else 0,
             now_ts,
             now_ts,
         ),
@@ -22668,8 +22810,13 @@ def _insert_patrol_ops_event(
     note: str,
     checklist: list[str],
     photo_path: str,
+    photo_sha256: str = "",
     lat: float | None,
     lng: float | None,
+    gps_accuracy: str = "",
+    gps_unavailable_reason: str = "",
+    device_time: str = "",
+    is_emergency: bool = False,
     user: User,
     employee: dict,
     assignment: dict,
@@ -22690,8 +22837,13 @@ def _insert_patrol_ops_event(
             note=note,
             checklist=checklist,
             photo_path=photo_path,
+            photo_sha256=photo_sha256,
             lat=lat,
             lng=lng,
+            gps_accuracy=gps_accuracy,
+            gps_unavailable_reason=gps_unavailable_reason,
+            device_time=device_time,
+            is_emergency=is_emergency,
             user=user,
             employee=employee,
             assignment=assignment,
@@ -22801,8 +22953,13 @@ def _create_patrol_ops_event_with_report(
     note: str,
     checklist: list[str],
     photo_path: str,
+    photo_sha256: str = "",
     lat: float | None,
     lng: float | None,
+    gps_accuracy: str = "",
+    gps_unavailable_reason: str = "",
+    device_time: str = "",
+    is_emergency: bool = False,
     user: User,
     employee: dict,
     assignment: dict,
@@ -22830,8 +22987,13 @@ def _create_patrol_ops_event_with_report(
             note=note,
             checklist=checklist,
             photo_path=photo_path,
+            photo_sha256=photo_sha256,
             lat=lat,
             lng=lng,
+            gps_accuracy=gps_accuracy,
+            gps_unavailable_reason=gps_unavailable_reason,
+            device_time=device_time,
+            is_emergency=is_emergency,
             user=user,
             employee=employee,
             assignment=assignment,
@@ -23179,20 +23341,61 @@ def _update_patrol_ops_event_status(
     supervisor_note: str,
     user: User,
     expected_status: str | None = None,
+    is_critical: bool = False,
 ) -> bool:
     conn = _db_connect()
     try:
         conn.execute("BEGIN IMMEDIATE")
-        params: list = [status, supervisor_note, user.id, user.email, _now_ts(), _now_ts(), event_id]
+        now_ts = _now_ts()
+        set_parts = [
+            "status = ?",
+            "supervisor_note = ?",
+            "reviewed_by_user_id = ?",
+            "reviewed_by_email = ?",
+            "updated_at = ?",
+        ]
+        params: list = [status, supervisor_note, user.id, user.email, now_ts]
+        if status == "acknowledged":
+            set_parts.extend(
+                [
+                    "acknowledged_at = COALESCE(acknowledged_at, ?)",
+                    "acknowledged_by_user_id = COALESCE(acknowledged_by_user_id, ?)",
+                    "acknowledged_by_email = COALESCE(acknowledged_by_email, ?)",
+                ]
+            )
+            params.extend([now_ts, user.id, user.email])
+        elif status == "reviewed":
+            set_parts.append("reviewed_at = ?")
+            params.append(now_ts)
+            if is_critical:
+                set_parts.extend(
+                    [
+                        "acknowledged_at = COALESCE(acknowledged_at, ?)",
+                        "acknowledged_by_user_id = COALESCE(acknowledged_by_user_id, ?)",
+                        "acknowledged_by_email = COALESCE(acknowledged_by_email, ?)",
+                    ]
+                )
+                params.extend([now_ts, user.id, user.email])
+        elif status == "resolved":
+            set_parts.extend(
+                [
+                    "reviewed_at = COALESCE(reviewed_at, ?)",
+                    "resolved_at = COALESCE(resolved_at, ?)",
+                ]
+            )
+            params.extend([now_ts, now_ts])
+        else:
+            set_parts.append("reviewed_at = ?")
+            params.append(now_ts)
+        params.append(event_id)
         status_guard = ""
         if expected_status:
             status_guard = " AND status = ?"
             params.append(expected_status)
         cur = conn.execute(
-            """
+            f"""
             UPDATE patrol_operational_events
-            SET status = ?, supervisor_note = ?, reviewed_by_user_id = ?,
-                reviewed_by_email = ?, reviewed_at = ?, updated_at = ?
+            SET {", ".join(set_parts)}
             WHERE id = ?
             """ + status_guard,
             tuple(params),
@@ -23201,7 +23404,6 @@ def _update_patrol_ops_event_status(
             conn.rollback()
             return False
         if _table_exists(conn, "patrol_reports"):
-            now_ts = _now_ts()
             conn.execute(
                 """
                 UPDATE patrol_reports
@@ -23246,14 +23448,24 @@ def _notify_patrol_ops_critical_incident(event_id: int, user: User, site: dict, 
                 targets.append(int(row["id"]))
     for target_id in sorted(set(targets)):
         _send_notification(target_id, title, message, "critical")
+    target_count = len(set(targets))
     _log_audit_event(
         entity_type="patrol_operational_event",
         entity_id=event_id,
         action="CRITICAL_INCIDENT",
         actor=user,
         summary="Critical incident patroli dilaporkan.",
-        details={"site_id": site_id, "site_name": site_name},
+        details={"site_id": site_id, "site_name": site_name, "target_count": target_count},
     )
+    if target_count == 0:
+        _log_audit_event(
+            entity_type="patrol_operational_event",
+            entity_id=event_id,
+            action="ESCALATION_NO_TARGET",
+            actor=user,
+            summary="Critical incident patroli tidak memiliki target notifikasi aktif.",
+            details={"site_id": site_id, "site_name": site_name},
+        )
 
 
 def _patrol_ops_event_payload(row: dict | None) -> dict:
@@ -23273,10 +23485,24 @@ def _patrol_ops_event_payload(row: dict | None) -> dict:
         "checklist": checklist,
         "client_request_id": _row_get(row, "client_request_id") or "",
         "photo_path": _row_get(row, "photo_path") or "",
+        "photo_sha256": _row_get(row, "photo_sha256") or "",
         "lat": _row_get(row, "lat"),
         "lng": _row_get(row, "lng"),
+        "gps_accuracy": _row_get(row, "gps_accuracy") or "",
+        "gps_unavailable_reason": _row_get(row, "gps_unavailable_reason") or "",
+        "device_time": _row_get(row, "device_time") or "",
+        "is_emergency": bool(int(_row_get(row, "is_emergency") or 0)) or str(_row_get(row, "event_type") or "").lower() == "emergency",
         "status": _row_get(row, "status") or "open",
         "supervisor_note": _row_get(row, "supervisor_note") or "",
+        "acknowledged_at": _row_get(row, "acknowledged_at") or "",
+        "acknowledged_by": _row_get(row, "acknowledged_by_email") or "",
+        "acknowledged_by_user_id": int(_row_get(row, "acknowledged_by_user_id") or 0),
+        "resolved_at": _row_get(row, "resolved_at") or "",
+        "response_due_at": _row_get(row, "response_due_at") or "",
+        "escalation_level": int(_row_get(row, "escalation_level") or 0),
+        "sla_status": _patrol_ops_sla_status(row),
+        "response_minutes": _patrol_ops_minutes_between(_row_get(row, "created_at"), _row_get(row, "acknowledged_at")),
+        "resolution_minutes": _patrol_ops_minutes_between(_row_get(row, "created_at"), _row_get(row, "resolved_at")),
         "employee_name": _row_get(row, "employee_name") or _row_get(row, "employee_email") or "-",
         "employee_email": _row_get(row, "employee_email") or "",
         "site_name": _row_get(row, "site_name") or "",

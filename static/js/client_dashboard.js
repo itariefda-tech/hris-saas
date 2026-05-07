@@ -1228,6 +1228,24 @@
     return "Catatan";
   }
 
+  function patrolOpsStatusLabel(value){
+    const normalized = String(value || "").toLowerCase();
+    if (normalized === "acknowledged") return "Acknowledged";
+    if (normalized === "reviewed") return "Reviewed";
+    if (normalized === "resolved") return "Resolved";
+    return "Open";
+  }
+
+  function patrolOpsSlaLabel(value){
+    return {
+      waiting_ack: "SLA: Menunggu ack",
+      ack_late: "SLA: Ack terlambat",
+      waiting_resolution: "SLA: Ack on time",
+      resolved_on_time: "SLA: Resolved on time",
+      resolved_late: "SLA: Resolved late",
+    }[String(value || "")] || "";
+  }
+
   function patrolOpsBuildParams(format){
     const params = new URLSearchParams();
     const startInput = document.getElementById("clientPatrolOpsStart");
@@ -1328,19 +1346,27 @@
       const note = row.note || row.event_type || (Array.isArray(row.checklist) ? row.checklist.join(", ") : "") || "-";
       const plate = row.vehicle_plate ? ` - ${row.vehicle_plate}` : "";
       const severity = row.category === "incident" ? ` - ${String(row.severity || "warning").toUpperCase()}` : "";
+      const emergency = row.is_emergency ? " - EMERGENCY" : "";
+      const sla = patrolOpsSlaLabel(row.sla_status);
+      const response = row.response_minutes !== null && row.response_minutes !== undefined ? `Response ${Number(row.response_minutes).toFixed(2)} menit` : "";
+      const resolution = row.resolution_minutes !== null && row.resolution_minutes !== undefined ? `Resolve ${Number(row.resolution_minutes).toFixed(2)} menit` : "";
       const evidence = [
         photoPath ? `<a class="btn secondary" href="${escapeHtml(photoPath)}" target="_blank" rel="noopener">Foto</a>` : "",
         mapUrl ? `<a class="btn secondary" href="${escapeHtml(mapUrl)}" target="_blank" rel="noopener">Map</a>` : "",
+        sla ? `<span class="panel-badge muted">${escapeHtml(sla)}</span>` : "",
+        response ? `<span class="panel-badge muted">${escapeHtml(response)}</span>` : "",
+        resolution ? `<span class="panel-badge muted">${escapeHtml(resolution)}</span>` : "",
       ].filter(Boolean).join("");
       const id = Number(row.id || 0);
       return `
         <article class="patrol-ops-item">
           <div class="patrol-ops-top">
             <div>
-              <div class="patrol-ops-title">${escapeHtml(patrolOpsCategoryLabel(row.category))}${escapeHtml(plate)}${escapeHtml(severity)}</div>
+              <div class="patrol-ops-title">${escapeHtml(patrolOpsCategoryLabel(row.category))}${escapeHtml(emergency)}${escapeHtml(plate)}${escapeHtml(severity)}</div>
               <div class="patrol-ops-meta">${escapeHtml(row.employee_name || row.employee_email || "-")} - ${patrolFormatDateTime(row.created_at)}</div>
+              ${row.acknowledged_at ? `<div class="patrol-ops-meta">Ack ${patrolFormatDateTime(row.acknowledged_at)}${row.resolved_at ? ` - Resolved ${patrolFormatDateTime(row.resolved_at)}` : ""}</div>` : ""}
             </div>
-            <span class="patrol-ops-status is-${escapeHtml(row.status || "open")}">${escapeHtml(row.status || "open")}</span>
+            <span class="patrol-ops-status is-${escapeHtml(row.status || "open")}">${escapeHtml(patrolOpsStatusLabel(row.status || "open"))}</span>
           </div>
           <div class="patrol-ops-body">${escapeHtml(note)}</div>
           ${evidence ? `<div class="patrol-ops-evidence">${evidence}</div>` : ""}
