@@ -1248,6 +1248,15 @@ def create_app() -> Flask:
         category = _normalize_patrol_ops_category(data.get("category"))
         if not category:
             return jsonify(ok=False, message="Kategori patroli tidak valid."), 400
+        client_request_id = _normalize_patrol_ops_client_request_id(data.get("client_request_id"))
+        existing_request = _patrol_ops_event_by_client_request_id(user.id, client_request_id) if client_request_id else None
+        if existing_request:
+            report_id = _patrol_ops_report_id_for_event(int(_row_get(existing_request, "id") or 0))
+            return jsonify(
+                ok=True,
+                message="Aktivitas patroli sudah tersimpan.",
+                data={"id": int(_row_get(existing_request, "id") or 0), "report_id": report_id, "idempotent": True},
+            ), 200
         note = (data.get("note") or data.get("description") or "").strip()
         event_type = (data.get("event_type") or data.get("type") or "").strip()
         direction = (data.get("direction") or "").strip().lower()
@@ -1260,7 +1269,10 @@ def create_app() -> Flask:
         report_time = _now_ts()
         photo_path = ""
         if "photo" in request.files and request.files["photo"].filename:
-            photo_path = _save_upload(request.files["photo"], "uploads/patrol_ops", 10 * 1024 * 1024)
+            try:
+                photo_path = _save_upload(request.files["photo"], "uploads/patrol_ops", 10 * 1024 * 1024)
+            except ValueError as err:
+                return jsonify(ok=False, message=str(err)), 400
 
         if not _assignment_working_period_contains(assignment, report_time):
             return jsonify(ok=False, message="Waktu report tidak sesuai periode kerja assignment."), 400
@@ -1293,6 +1305,7 @@ def create_app() -> Flask:
                 employee=employee,
                 assignment=assignment,
                 site=site,
+                client_request_id=client_request_id,
             )
         except DuplicateSubmissionError as err:
             return jsonify(ok=False, message=str(err)), 409
@@ -1308,6 +1321,7 @@ def create_app() -> Flask:
                 "category": category,
                 "severity": severity,
                 "status": "open",
+                "client_request_id": client_request_id,
             },
         )
         if category == "incident" and severity == "critical":
@@ -14719,6 +14733,7 @@ def _init_db() -> None:
                 vehicle_type TEXT,
                 note TEXT,
                 checklist_json TEXT,
+                client_request_id TEXT,
                 photo_path TEXT,
                 lat REAL,
                 lng REAL,
@@ -15396,6 +15411,7 @@ def _init_db() -> None:
             _ensure_column(conn, "patrol_operational_events", "vehicle_type", "vehicle_type TEXT")
             _ensure_column(conn, "patrol_operational_events", "note", "note TEXT")
             _ensure_column(conn, "patrol_operational_events", "checklist_json", "checklist_json TEXT")
+            _ensure_column(conn, "patrol_operational_events", "client_request_id", "client_request_id TEXT")
             _ensure_column(conn, "patrol_operational_events", "photo_path", "photo_path TEXT")
             _ensure_column(conn, "patrol_operational_events", "lat", "lat REAL")
             _ensure_column(conn, "patrol_operational_events", "lng", "lng REAL")
@@ -15414,6 +15430,9 @@ def _init_db() -> None:
             )
             conn.execute(
                 "CREATE INDEX IF NOT EXISTS idx_patrol_ops_client_created ON patrol_operational_events(client_id, created_at)"
+            )
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_patrol_ops_user_request ON patrol_operational_events(employee_user_id, client_request_id)"
             )
         if _table_exists(conn, "patrol_reports"):
             _ensure_column(conn, "patrol_reports", "source_event_id", "source_event_id INTEGER")
@@ -22126,6 +22145,13 @@ def _parse_optional_float(value: object) -> float | None:
         return None
 
 
+def _normalize_patrol_ops_client_request_id(value: object) -> str:
+    raw = str(value or "").strip()
+    if not raw:
+        return ""
+    return re.sub(r"[^A-Za-z0-9_.:-]", "", raw)[:80]
+
+
 def _patrol_ops_allowed_site_ids(user: User | None) -> set[int] | None:
     if not user:
         return set()
@@ -22211,6 +22237,7 @@ def _insert_patrol_ops_event_with_conn(
     assignment: dict,
     site: dict,
     now_ts: str | None = None,
+    client_request_id: str = "",
 ) -> int:
     now_ts = now_ts or _now_ts()
     since_ts = (datetime.now() - timedelta(seconds=60)).strftime("%Y-%m-%d %H:%M:%S")
@@ -22244,14 +22271,15 @@ def _insert_patrol_ops_event_with_conn(
     ).fetchone()
     if duplicate:
         raise DuplicateSubmissionError("Aktivitas patroli duplikat terdeteksi.")
+    client_request_id = _normalize_patrol_ops_client_request_id(client_request_id)
     cur = conn.execute(
         """
         INSERT INTO patrol_operational_events (
             client_id, site_id, assignment_id, employee_user_id, employee_id,
             employee_email, employee_name, category, event_type, severity,
             direction, vehicle_plate, vehicle_type, note, checklist_json,
-            photo_path, lat, lng, status, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?)
+            client_request_id, photo_path, lat, lng, status, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?)
         """,
         (
             _row_get(site, "client_id"),
@@ -22269,6 +22297,7 @@ def _insert_patrol_ops_event_with_conn(
             vehicle_type,
             note,
             json.dumps(checklist or [], ensure_ascii=True),
+            client_request_id,
             photo_path,
             lat,
             lng,
@@ -22296,6 +22325,7 @@ def _insert_patrol_ops_event(
     employee: dict,
     assignment: dict,
     site: dict,
+    client_request_id: str = "",
 ) -> int:
     conn = _db_connect()
     try:
@@ -22317,6 +22347,7 @@ def _insert_patrol_ops_event(
             employee=employee,
             assignment=assignment,
             site=site,
+            client_request_id=client_request_id,
         )
         conn.commit()
         return event_id
@@ -22427,11 +22458,18 @@ def _create_patrol_ops_event_with_report(
     employee: dict,
     assignment: dict,
     site: dict,
+    client_request_id: str = "",
 ) -> tuple[int, int]:
     now_ts = _now_ts()
+    client_request_id = _normalize_patrol_ops_client_request_id(client_request_id)
     conn = _db_connect()
     try:
         conn.execute("BEGIN IMMEDIATE")
+        if client_request_id:
+            existing = _patrol_ops_event_by_client_request_id_with_conn(conn, user.id, client_request_id)
+            if existing:
+                event_id = int(_row_get(existing, "id") or 0)
+                return event_id, _patrol_ops_report_id_for_event_with_conn(conn, event_id)
         event_id = _insert_patrol_ops_event_with_conn(
             conn,
             category=category,
@@ -22450,6 +22488,7 @@ def _create_patrol_ops_event_with_report(
             assignment=assignment,
             site=site,
             now_ts=now_ts,
+            client_request_id=client_request_id,
         )
         report_id = _create_patrol_report_from_event_with_conn(
             conn,
@@ -22730,6 +22769,61 @@ def _patrol_ops_event_by_id(event_id: int) -> dict | None:
         conn.close()
 
 
+def _patrol_ops_event_by_client_request_id_with_conn(
+    conn: sqlite3.Connection,
+    employee_user_id: int,
+    client_request_id: str,
+) -> dict | None:
+    client_request_id = _normalize_patrol_ops_client_request_id(client_request_id)
+    if not client_request_id or not _table_exists(conn, "patrol_operational_events"):
+        return None
+    row = conn.execute(
+        """
+        SELECT e.*, s.name AS site_name
+        FROM patrol_operational_events e
+        LEFT JOIN sites s ON s.id = e.site_id
+        WHERE e.employee_user_id = ?
+          AND e.client_request_id = ?
+        ORDER BY e.id DESC
+        LIMIT 1
+        """,
+        (employee_user_id, client_request_id),
+    ).fetchone()
+    return dict(row) if row else None
+
+
+def _patrol_ops_event_by_client_request_id(employee_user_id: int, client_request_id: str) -> dict | None:
+    conn = _db_connect()
+    try:
+        return _patrol_ops_event_by_client_request_id_with_conn(conn, employee_user_id, client_request_id)
+    finally:
+        conn.close()
+
+
+def _patrol_ops_report_id_for_event_with_conn(conn: sqlite3.Connection, event_id: int) -> int:
+    if not event_id or not _table_exists(conn, "patrol_reports"):
+        return 0
+    row = conn.execute(
+        """
+        SELECT id
+        FROM patrol_reports
+        WHERE source_event_id = ?
+        ORDER BY id DESC
+        LIMIT 1
+        """,
+        (event_id,),
+    ).fetchone()
+    return int(_row_get(row, "id") or 0) if row else 0
+
+
+def _patrol_ops_report_id_for_event(event_id: int) -> int:
+    conn = _db_connect()
+    try:
+        return _patrol_ops_report_id_for_event_with_conn(conn, event_id)
+    finally:
+        conn.close()
+
+
 def _update_patrol_ops_event_status(
     event_id: int,
     status: str,
@@ -22828,6 +22922,7 @@ def _patrol_ops_event_payload(row: dict | None) -> dict:
         "vehicle_type": _row_get(row, "vehicle_type") or "",
         "note": _row_get(row, "note") or "",
         "checklist": checklist,
+        "client_request_id": _row_get(row, "client_request_id") or "",
         "photo_path": _row_get(row, "photo_path") or "",
         "lat": _row_get(row, "lat"),
         "lng": _row_get(row, "lng"),

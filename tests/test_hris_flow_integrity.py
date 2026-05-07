@@ -1,3 +1,4 @@
+import io
 import sqlite3
 import sys
 from pathlib import Path
@@ -608,6 +609,76 @@ def test_patrol_ops_audit_create_review_and_export(flow_db):
         assert report == (event_id,)
     finally:
         conn.close()
+
+
+def test_patrol_ops_create_is_idempotent_by_client_request_id(flow_db):
+    _enable_patrol_ops_for_tests()
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+
+    payload = {
+        "csrf_token": "csrf-test-token",
+        "client_request_id": "req-patrol-ops-1",
+        "category": "activity",
+        "event_type": "round",
+        "note": "Idempotent event",
+    }
+    with flask_app.test_client() as client:
+        _session_for(client, user_id=100, email="emp@test.local", role="employee")
+        first = client.post("/api/patrol_ops/create", data=payload, headers={"X-CSRF-Token": "csrf-test-token"})
+        second = client.post("/api/patrol_ops/create", data=payload, headers={"X-CSRF-Token": "csrf-test-token"})
+        assert first.status_code == 200
+        assert second.status_code == 200
+        first_data = first.get_json()["data"]
+        second_data = second.get_json()["data"]
+        assert second_data["id"] == first_data["id"]
+        assert second_data["report_id"] == first_data["report_id"]
+        assert second_data["idempotent"] is True
+
+    conn = sqlite3.connect(flow_db)
+    try:
+        event_count = conn.execute(
+            "SELECT COUNT(*) FROM patrol_operational_events WHERE client_request_id = ?",
+            ("req-patrol-ops-1",),
+        ).fetchone()[0]
+        report_count = conn.execute(
+            """
+            SELECT COUNT(*)
+            FROM patrol_reports r
+            JOIN patrol_operational_events e ON e.id = r.source_event_id
+            WHERE e.client_request_id = ?
+            """,
+            ("req-patrol-ops-1",),
+        ).fetchone()[0]
+        assert event_count == 1
+        assert report_count == 1
+    finally:
+        conn.close()
+
+
+def test_patrol_ops_upload_validation_returns_json(flow_db):
+    _enable_patrol_ops_for_tests()
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+
+    with flask_app.test_client() as client:
+        _session_for(client, user_id=100, email="emp@test.local", role="employee")
+        response = client.post(
+            "/api/patrol_ops/create",
+            data={
+                "csrf_token": "csrf-test-token",
+                "category": "activity",
+                "event_type": "",
+                "note": "",
+                "photo": (io.BytesIO(b"not an image"), "patrol.txt"),
+            },
+            content_type="multipart/form-data",
+            headers={"X-CSRF-Token": "csrf-test-token"},
+        )
+        assert response.status_code == 400
+        payload = response.get_json()
+        assert payload["ok"] is False
+        assert "gambar" in payload["message"].lower()
 
 
 def test_attendance_stores_policy_snapshot(flow_db):
