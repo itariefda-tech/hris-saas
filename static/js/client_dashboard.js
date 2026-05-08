@@ -1251,9 +1251,11 @@
     const startInput = document.getElementById("clientPatrolOpsStart");
     const endInput = document.getElementById("clientPatrolOpsEnd");
     const categoryInput = document.getElementById("clientPatrolOpsCategory");
+    const scopeInput = document.getElementById("clientPatrolOpsScope");
     if (startInput?.value) params.set("date_start", startInput.value);
     if (endInput?.value) params.set("date_end", endInput.value);
     if (categoryInput?.value) params.set("category", categoryInput.value);
+    if (scopeInput?.value) params.set("scope", scopeInput.value);
     if (format) params.set("format", format);
     return params;
   }
@@ -1321,6 +1323,9 @@
     const criticalEl = document.getElementById("clientPatrolOpsCritical");
     const openEl = document.getElementById("clientPatrolOpsOpen");
     const resolvedEl = document.getElementById("clientPatrolOpsResolved");
+    const criticalOpenEl = document.getElementById("clientPatrolOpsCriticalOpen");
+    const avgResponseEl = document.getElementById("clientPatrolOpsAvgResponse");
+    const lateSlaEl = document.getElementById("clientPatrolOpsLateSla");
     const meta = payload?.meta || {};
     if (countEl) {
       const total = Number(meta.total || summary.total || rows.length || 0);
@@ -1331,6 +1336,9 @@
     if (criticalEl) criticalEl.textContent = String(Number(summary.critical || 0));
     if (openEl) openEl.textContent = String(Number(summary.open || 0));
     if (resolvedEl) resolvedEl.textContent = String(Number(summary.resolved || 0));
+    if (criticalOpenEl) criticalOpenEl.textContent = String(Number(summary.critical_open || 0));
+    if (avgResponseEl) avgResponseEl.textContent = `${Number(summary.average_response_minutes || 0).toFixed(1)}m`;
+    if (lateSlaEl) lateSlaEl.textContent = String(Number(summary.late_sla_count || 0));
     patrolOpsRenderReports(summary);
     if (!list || !empty) return;
     if (!rows.length) {

@@ -163,6 +163,7 @@ def create_app() -> Flask:
             return None
         if request.path in {
             "/api/auth/login",
+            "/api/auth/signup",
             "/api/auth/forgot",
             "/api/auth/reset",
         }:
@@ -1252,6 +1253,23 @@ def create_app() -> Flask:
         existing_request = _patrol_ops_event_by_client_request_id(user.id, client_request_id) if client_request_id else None
         if existing_request:
             report_id = _patrol_ops_report_id_for_event(int(_row_get(existing_request, "id") or 0))
+            if _patrol_ops_is_critical(existing_request) and not int(_row_get(existing_request, "chat_room_id") or 0):
+                try:
+                    _ensure_patrol_ops_incident_room(
+                        int(_row_get(existing_request, "id") or 0),
+                        actor=user,
+                        site=site,
+                        note=_row_get(existing_request, "note") or "",
+                        photo_path=_row_get(existing_request, "photo_path") or "",
+                    )
+                except Exception as exc:
+                    _log_patrol_ops_audit(
+                        "INCIDENT_ROOM_FAILED",
+                        user,
+                        int(_row_get(existing_request, "id") or 0),
+                        "Gagal membuat room koordinasi untuk request Patrol Ops idempotent.",
+                        {"error": str(exc)},
+                    )
             return jsonify(
                 ok=True,
                 message="Aktivitas patroli sudah tersimpan.",
@@ -1350,6 +1368,16 @@ def create_app() -> Flask:
             },
         )
         if category == "incident" and severity == "critical":
+            try:
+                _ensure_patrol_ops_incident_room(event_id, actor=user, site=site, note=note, photo_path=photo_path)
+            except Exception as exc:
+                _log_patrol_ops_audit(
+                    "INCIDENT_ROOM_FAILED",
+                    user,
+                    event_id,
+                    "Gagal membuat room koordinasi untuk Patrol Ops critical incident.",
+                    {"error": str(exc)},
+                )
             _notify_patrol_ops_critical_incident(event_id, user, site, note)
         return jsonify(ok=True, message="Aktivitas patroli tersimpan.", data={"id": event_id, "report_id": report_id}), 200
 
@@ -1394,6 +1422,7 @@ def create_app() -> Flask:
         date_from = _normalize_date_input(request.args.get("date_start") or "") or None
         date_to = _normalize_date_input(request.args.get("date_end") or "") or None
         category = _normalize_patrol_ops_category(request.args.get("category"))
+        scope = _normalize_patrol_ops_scope(request.args.get("scope"))
         output_format = (request.args.get("format") or "json").strip().lower()
         if output_format == "csv":
             rows = _patrol_ops_events(
@@ -1402,14 +1431,15 @@ def create_app() -> Flask:
                 date_from=date_from,
                 date_to=date_to,
                 category=category,
+                scope=scope,
                 limit=None,
             )
             payload_rows = [_patrol_ops_event_payload(row) for row in rows]
             out = io.StringIO()
             writer = csv.writer(out)
-            writer.writerow(["id", "created_at", "category", "severity", "status", "is_emergency", "sla_status", "acknowledged_at", "resolved_at", "response_due_at", "response_minutes", "resolution_minutes", "employee_name", "employee_email", "site_name", "event_type", "direction", "vehicle_plate", "vehicle_type", "gps_accuracy", "gps_unavailable_reason", "photo_sha256", "note", "supervisor_note"])
+            writer.writerow(["id", "created_at", "category", "severity", "status", "is_emergency", "sla_status", "acknowledged_at", "resolved_at", "response_due_at", "response_minutes", "resolution_minutes", "employee_name", "employee_email", "site_name", "event_type", "direction", "vehicle_plate", "vehicle_type", "gps_accuracy", "gps_unavailable_reason", "photo_sha256", "chat_room_id", "communication_incident_id", "note", "supervisor_note"])
             for row in payload_rows:
-                writer.writerow([row["id"], row["created_at"], row["category"], row["severity"], row["status"], row["is_emergency"], row["sla_status"], row["acknowledged_at"], row["resolved_at"], row["response_due_at"], row["response_minutes"], row["resolution_minutes"], row["employee_name"], row["employee_email"], row["site_name"], row["event_type"], row["direction"], row["vehicle_plate"], row["vehicle_type"], row["gps_accuracy"], row["gps_unavailable_reason"], row["photo_sha256"], row["note"], row["supervisor_note"]])
+                writer.writerow([row["id"], row["created_at"], row["category"], row["severity"], row["status"], row["is_emergency"], row["sla_status"], row["acknowledged_at"], row["resolved_at"], row["response_due_at"], row["response_minutes"], row["resolution_minutes"], row["employee_name"], row["employee_email"], row["site_name"], row["event_type"], row["direction"], row["vehicle_plate"], row["vehicle_type"], row["gps_accuracy"], row["gps_unavailable_reason"], row["photo_sha256"], row["chat_room_id"], row["communication_incident_id"], row["note"], row["supervisor_note"]])
             _log_patrol_ops_audit(
                 "EXPORT",
                 user,
@@ -1421,6 +1451,7 @@ def create_app() -> Flask:
                     "date_from": date_from,
                     "date_to": date_to,
                     "category": category,
+                    "scope": scope,
                     "row_count": len(payload_rows),
                     "format": "csv",
                 },
@@ -1437,6 +1468,7 @@ def create_app() -> Flask:
             date_from=date_from,
             date_to=date_to,
             category=category,
+            scope=scope,
             limit=limit,
             offset=offset,
         )
@@ -1447,6 +1479,7 @@ def create_app() -> Flask:
             date_from=date_from,
             date_to=date_to,
             category=category,
+            scope=scope,
         )
         return jsonify(ok=True, data=payload_rows, summary=summary, meta=_patrol_ops_meta(summary, payload_rows, limit=limit, offset=offset)), 200
 
@@ -1526,6 +1559,7 @@ def create_app() -> Flask:
         date_from = _normalize_date_input(request.args.get("date_start") or "") or None
         date_to = _normalize_date_input(request.args.get("date_end") or "") or None
         category = _normalize_patrol_ops_category(request.args.get("category"))
+        scope = _normalize_patrol_ops_scope(request.args.get("scope"))
         output_format = (request.args.get("format") or "json").strip().lower()
         if output_format == "csv":
             rows = _patrol_ops_events(
@@ -1534,14 +1568,15 @@ def create_app() -> Flask:
                 date_from=date_from,
                 date_to=date_to,
                 category=category,
+                scope=scope,
                 limit=None,
             )
             payload_rows = [_patrol_ops_event_payload(row) for row in rows]
             out = io.StringIO()
             writer = csv.writer(out)
-            writer.writerow(["id", "created_at", "category", "severity", "status", "is_emergency", "sla_status", "acknowledged_at", "resolved_at", "response_due_at", "response_minutes", "resolution_minutes", "employee_name", "employee_email", "site_name", "event_type", "direction", "vehicle_plate", "vehicle_type", "gps_accuracy", "gps_unavailable_reason", "photo_sha256", "note", "supervisor_note"])
+            writer.writerow(["id", "created_at", "category", "severity", "status", "is_emergency", "sla_status", "acknowledged_at", "resolved_at", "response_due_at", "response_minutes", "resolution_minutes", "employee_name", "employee_email", "site_name", "event_type", "direction", "vehicle_plate", "vehicle_type", "gps_accuracy", "gps_unavailable_reason", "photo_sha256", "chat_room_id", "communication_incident_id", "note", "supervisor_note"])
             for row in payload_rows:
-                writer.writerow([row["id"], row["created_at"], row["category"], row["severity"], row["status"], row["is_emergency"], row["sla_status"], row["acknowledged_at"], row["resolved_at"], row["response_due_at"], row["response_minutes"], row["resolution_minutes"], row["employee_name"], row["employee_email"], row["site_name"], row["event_type"], row["direction"], row["vehicle_plate"], row["vehicle_type"], row["gps_accuracy"], row["gps_unavailable_reason"], row["photo_sha256"], row["note"], row["supervisor_note"]])
+                writer.writerow([row["id"], row["created_at"], row["category"], row["severity"], row["status"], row["is_emergency"], row["sla_status"], row["acknowledged_at"], row["resolved_at"], row["response_due_at"], row["response_minutes"], row["resolution_minutes"], row["employee_name"], row["employee_email"], row["site_name"], row["event_type"], row["direction"], row["vehicle_plate"], row["vehicle_type"], row["gps_accuracy"], row["gps_unavailable_reason"], row["photo_sha256"], row["chat_room_id"], row["communication_incident_id"], row["note"], row["supervisor_note"]])
             _log_patrol_ops_audit(
                 "EXPORT",
                 user,
@@ -1553,6 +1588,7 @@ def create_app() -> Flask:
                     "date_from": date_from,
                     "date_to": date_to,
                     "category": category,
+                    "scope": scope,
                     "row_count": len(payload_rows),
                     "format": "csv",
                     "view_only": True,
@@ -1570,6 +1606,7 @@ def create_app() -> Flask:
             date_from=date_from,
             date_to=date_to,
             category=category,
+            scope=scope,
             limit=limit,
             offset=offset,
         )
@@ -1580,6 +1617,7 @@ def create_app() -> Flask:
             date_from=date_from,
             date_to=date_to,
             category=category,
+            scope=scope,
         )
         return jsonify(ok=True, data=payload_rows, summary=summary, meta=_patrol_ops_meta(summary, payload_rows, limit=limit, offset=offset)), 200
 
@@ -14985,6 +15023,8 @@ def _init_db() -> None:
                 gps_unavailable_reason TEXT,
                 device_time TEXT,
                 is_emergency INTEGER DEFAULT 0,
+                chat_room_id INTEGER,
+                communication_incident_id INTEGER,
                 status TEXT NOT NULL DEFAULT 'open',
                 supervisor_note TEXT,
                 reviewed_by_user_id INTEGER,
@@ -15026,6 +15066,7 @@ def _init_db() -> None:
                 reviewed_at TEXT,
                 created_at TEXT NOT NULL,
                 updated_at TEXT,
+                chat_room_id INTEGER,
                 FOREIGN KEY (source_event_id) REFERENCES patrol_operational_events(id) ON DELETE SET NULL,
                 FOREIGN KEY (employee_id) REFERENCES employees(id) ON DELETE RESTRICT,
                 FOREIGN KEY (employee_user_id) REFERENCES users(id) ON DELETE SET NULL,
@@ -15689,6 +15730,8 @@ def _init_db() -> None:
             _ensure_column(conn, "patrol_operational_events", "gps_unavailable_reason", "gps_unavailable_reason TEXT")
             _ensure_column(conn, "patrol_operational_events", "device_time", "device_time TEXT")
             _ensure_column(conn, "patrol_operational_events", "is_emergency", "is_emergency INTEGER DEFAULT 0")
+            _ensure_column(conn, "patrol_operational_events", "chat_room_id", "chat_room_id INTEGER")
+            _ensure_column(conn, "patrol_operational_events", "communication_incident_id", "communication_incident_id INTEGER")
             _ensure_column(conn, "patrol_operational_events", "status", "status TEXT NOT NULL DEFAULT 'open'")
             _ensure_column(conn, "patrol_operational_events", "supervisor_note", "supervisor_note TEXT")
             _ensure_column(conn, "patrol_operational_events", "reviewed_by_user_id", "reviewed_by_user_id INTEGER")
@@ -15726,6 +15769,7 @@ def _init_db() -> None:
             _ensure_column(conn, "patrol_reports", "priority", "priority TEXT DEFAULT 'low'")
             _ensure_column(conn, "patrol_reports", "description", "description TEXT")
             _ensure_column(conn, "patrol_reports", "attachment_path", "attachment_path TEXT")
+            _ensure_column(conn, "patrol_reports", "chat_room_id", "chat_room_id INTEGER")
             _ensure_column(conn, "patrol_reports", "status", "status TEXT DEFAULT 'submitted'")
             _ensure_column(conn, "patrol_reports", "reviewed_by_user_id", "reviewed_by_user_id INTEGER")
             _ensure_column(conn, "patrol_reports", "reviewed_by_role", "reviewed_by_role TEXT")
@@ -22502,6 +22546,11 @@ def _normalize_patrol_ops_category(value: object) -> str:
     return normalized if normalized in {"activity", "gate", "incident", "handover"} else ""
 
 
+def _normalize_patrol_ops_scope(value: object) -> str:
+    normalized = (str(value or "").strip().lower())
+    return normalized if normalized in {"incident_only", "emergency_only"} else ""
+
+
 def _normalize_patrol_ops_severity(value: object, category: str = "activity") -> str:
     normalized = (str(value or "").strip().lower())
     if normalized in {"low", "warning", "critical"}:
@@ -23026,6 +23075,114 @@ def _create_patrol_ops_event_with_report(
         conn.close()
 
 
+def _ensure_patrol_ops_incident_room(
+    event_id: int,
+    *,
+    actor: User,
+    site: dict,
+    note: str,
+    photo_path: str = "",
+) -> tuple[int, int]:
+    event = _patrol_ops_event_by_id(event_id)
+    if not event:
+        return 0, 0
+    existing_room_id = int(_row_get(event, "chat_room_id") or 0)
+    existing_incident_id = int(_row_get(event, "communication_incident_id") or 0)
+    if existing_room_id:
+        return existing_room_id, existing_incident_id
+
+    client_id = int(_row_get(event, "client_id") or _row_get(site, "client_id") or 0) or None
+    site_id = int(_row_get(event, "site_id") or _row_get(site, "id") or 0) or None
+    title = f"Patrol Ops Emergency #{event_id}" if _patrol_ops_is_emergency(event) else f"Patrol Ops Critical Incident #{event_id}"
+    description = _sanitize_communication_text(
+        note or _row_get(event, "note") or "Critical incident patroli membutuhkan follow-up.",
+        max_length=3000,
+    )
+    created_by = (actor.email or "").strip().lower()
+    created_at = _row_get(event, "created_at") or _now_ts()
+    incident_id = 0
+
+    conn = _db_connect()
+    try:
+        if _table_exists(conn, "incidents"):
+            cur = conn.execute(
+                """
+                INSERT INTO incidents (
+                    title, description, photo_path, client_id, site_id,
+                    created_by, created_at, status, chat_room_id
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, 'open', NULL)
+                """,
+                (title, description, photo_path or _row_get(event, "photo_path") or None, client_id, site_id, created_by, created_at),
+            )
+            incident_id = int(cur.lastrowid or 0)
+    finally:
+        conn.commit()
+        conn.close()
+
+    room_id = _ensure_chat_room(
+        "incident",
+        name=_communication_incident_room_name(incident_id or event_id, title),
+        client_id=client_id,
+        site_id=site_id,
+        participant_a=created_by,
+    )
+    conn = _db_connect()
+    try:
+        if incident_id and _table_exists(conn, "incidents"):
+            conn.execute("UPDATE incidents SET chat_room_id = ? WHERE id = ?", (room_id, incident_id))
+        conn.execute(
+            """
+            UPDATE patrol_operational_events
+            SET chat_room_id = ?, communication_incident_id = ?, updated_at = ?
+            WHERE id = ?
+            """,
+            (room_id, incident_id or None, _now_ts(), event_id),
+        )
+        if _table_exists(conn, "patrol_reports"):
+            conn.execute(
+                "UPDATE patrol_reports SET chat_room_id = ?, updated_at = ? WHERE source_event_id = ?",
+                (room_id, _now_ts(), event_id),
+            )
+    finally:
+        conn.commit()
+        conn.close()
+
+    thread_id = 0
+    message_id = 0
+    try:
+        thread_id = _create_thread(room_id=room_id, title=title, actor=actor, incident_id=incident_id or None)
+        message = _send_chat_message(
+            actor,
+            room_id,
+            f"[Patrol Ops Critical] {title} - {description}",
+            thread_id=thread_id,
+            skip_rate_limit=True,
+        )
+        message_id = int(message.get("id") or 0)
+    except ValueError as exc:
+        _log_patrol_ops_audit(
+            "INCIDENT_ROOM_MESSAGE_FAILED",
+            actor,
+            event_id,
+            "Room incident Patrol Ops dibuat, tetapi pesan awal gagal dikirim.",
+            {"chat_room_id": room_id, "communication_incident_id": incident_id, "error": str(exc)},
+        )
+
+    _log_patrol_ops_audit(
+        "INCIDENT_ROOM_LINK",
+        actor,
+        event_id,
+        "Patrol Ops critical incident ditautkan ke room koordinasi.",
+        {
+            "chat_room_id": room_id,
+            "communication_incident_id": incident_id,
+            "thread_id": thread_id,
+            "initial_message_id": message_id,
+        },
+    )
+    return room_id, incident_id
+
+
 def _sync_patrol_report_status_from_event(event_id: int, event_status: str, reviewer: User) -> None:
     conn = _db_connect()
     try:
@@ -23061,6 +23218,7 @@ def _patrol_ops_events(
     date_from: str | None = None,
     date_to: str | None = None,
     category: str | None = None,
+    scope: str | None = None,
     limit: int | None = 300,
     offset: int = 0,
 ) -> list[dict]:
@@ -23076,6 +23234,7 @@ def _patrol_ops_events(
             date_from=date_from,
             date_to=date_to,
             category=category,
+            scope=scope,
         )
         limit_sql = ""
         if limit is not None:
@@ -23107,6 +23266,7 @@ def _patrol_ops_where_sql(
     date_from: str | None = None,
     date_to: str | None = None,
     category: str | None = None,
+    scope: str | None = None,
 ) -> tuple[str, list]:
     clauses: list[str] = []
     params: list = []
@@ -23135,6 +23295,10 @@ def _patrol_ops_where_sql(
     if category:
         clauses.append("e.category = ?")
         params.append(category)
+    if scope == "incident_only":
+        clauses.append("e.category = 'incident'")
+    elif scope == "emergency_only":
+        clauses.append("(e.is_emergency = 1 OR lower(COALESCE(e.event_type, '')) = 'emergency')")
     where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
     return where_sql, params
 
@@ -23147,6 +23311,7 @@ def _patrol_ops_summary_from_db(
     date_from: str | None = None,
     date_to: str | None = None,
     category: str | None = None,
+    scope: str | None = None,
 ) -> dict:
     conn = _db_connect()
     try:
@@ -23159,12 +23324,27 @@ def _patrol_ops_summary_from_db(
             date_from=date_from,
             date_to=date_to,
             category=category,
+            scope=scope,
         )
+        critical_sql = "(severity = 'critical' OR is_emergency = 1 OR lower(COALESCE(event_type, '')) = 'emergency')"
+        due_sql = "COALESCE(response_due_at, datetime(created_at, '+5 minutes'))"
         total_row = conn.execute(
             f"""
             SELECT
                 COUNT(*) AS total,
-                SUM(CASE WHEN severity = 'critical' OR is_emergency = 1 OR lower(COALESCE(event_type, '')) = 'emergency' THEN 1 ELSE 0 END) AS critical,
+                SUM(CASE WHEN {critical_sql} THEN 1 ELSE 0 END) AS critical,
+                SUM(CASE WHEN is_emergency = 1 OR lower(COALESCE(event_type, '')) = 'emergency' THEN 1 ELSE 0 END) AS emergency,
+                SUM(CASE WHEN {critical_sql} AND COALESCE(status, 'open') != 'resolved' THEN 1 ELSE 0 END) AS critical_open,
+                SUM(CASE WHEN {critical_sql} AND (
+                    (COALESCE(acknowledged_at, '') != '' AND acknowledged_at > {due_sql})
+                    OR (COALESCE(acknowledged_at, '') = '' AND ? > {due_sql})
+                ) THEN 1 ELSE 0 END) AS late_sla,
+                AVG(CASE WHEN {critical_sql} AND COALESCE(acknowledged_at, '') != ''
+                    THEN (julianday(acknowledged_at) - julianday(created_at)) * 1440.0
+                END) AS average_response_minutes,
+                AVG(CASE WHEN {critical_sql} AND COALESCE(resolved_at, '') != ''
+                    THEN (julianday(resolved_at) - julianday(created_at)) * 1440.0
+                END) AS average_resolution_minutes,
                 SUM(CASE WHEN status = 'open' THEN 1 ELSE 0 END) AS open,
                 SUM(CASE WHEN status = 'reviewed' THEN 1 ELSE 0 END) AS reviewed,
                 SUM(CASE WHEN status = 'resolved' THEN 1 ELSE 0 END) AS resolved,
@@ -23173,7 +23353,7 @@ def _patrol_ops_summary_from_db(
             FROM patrol_operational_events e
             {where_sql}
             """,
-            tuple(params),
+            tuple([_now_ts()] + params),
         ).fetchone()
         critical_condition = "(e.severity = 'critical' OR e.is_emergency = 1 OR lower(COALESCE(e.event_type, '')) = 'emergency')"
         latest_critical_row = conn.execute(
@@ -23218,7 +23398,7 @@ def _patrol_ops_summary_from_db(
                 COALESCE(employee_name, employee_email) AS employee_name,
                 COUNT(*) AS total,
                 SUM(CASE WHEN category = 'incident' THEN 1 ELSE 0 END) AS incident,
-                SUM(CASE WHEN severity = 'critical' THEN 1 ELSE 0 END) AS critical,
+                SUM(CASE WHEN severity = 'critical' OR is_emergency = 1 OR lower(COALESCE(event_type, '')) = 'emergency' THEN 1 ELSE 0 END) AS critical,
                 SUM(CASE WHEN status = 'open' THEN 1 ELSE 0 END) AS open,
                 SUM(CASE WHEN status = 'resolved' THEN 1 ELSE 0 END) AS resolved
             FROM patrol_operational_events e
@@ -23258,6 +23438,11 @@ def _patrol_ops_summary_from_db(
         return {
             "total": int(_row_get(total_row, "total", 0) or 0),
             "critical": int(_row_get(total_row, "critical", 0) or 0),
+            "emergency": int(_row_get(total_row, "emergency", 0) or 0),
+            "critical_open": int(_row_get(total_row, "critical_open", 0) or 0),
+            "late_sla_count": int(_row_get(total_row, "late_sla", 0) or 0),
+            "average_response_minutes": round(float(_row_get(total_row, "average_response_minutes", 0) or 0), 2),
+            "average_resolution_minutes": round(float(_row_get(total_row, "average_resolution_minutes", 0) or 0), 2),
             "open": int(_row_get(total_row, "open", 0) or 0),
             "reviewed": int(_row_get(total_row, "reviewed", 0) or 0),
             "resolved": int(_row_get(total_row, "resolved", 0) or 0),
@@ -23525,6 +23710,8 @@ def _patrol_ops_event_payload(row: dict | None) -> dict:
         "resolved_at": _row_get(row, "resolved_at") or "",
         "response_due_at": _row_get(row, "response_due_at") or "",
         "escalation_level": int(_row_get(row, "escalation_level") or 0),
+        "chat_room_id": int(_row_get(row, "chat_room_id") or 0),
+        "communication_incident_id": int(_row_get(row, "communication_incident_id") or 0),
         "sla_status": _patrol_ops_sla_status(row),
         "response_minutes": _patrol_ops_minutes_between(_row_get(row, "created_at"), _row_get(row, "acknowledged_at")),
         "resolution_minutes": _patrol_ops_minutes_between(_row_get(row, "created_at"), _row_get(row, "resolved_at")),
@@ -23539,10 +23726,25 @@ def _patrol_ops_summary(rows: list[dict]) -> dict:
     category_counts = {key: 0 for key in ["activity", "gate", "incident", "handover"]}
     daily: dict[str, dict] = {}
     employees: dict[str, dict] = {}
+    critical_rows: list[dict] = []
+    response_minutes: list[float] = []
+    resolution_minutes: list[float] = []
+    late_sla_count = 0
     for row in rows:
         category = row.get("category") or "activity"
         status = row.get("status") or "open"
         severity = row.get("severity") or "low"
+        is_critical = severity == "critical" or bool(row.get("is_emergency")) or str(row.get("event_type") or "").lower() == "emergency"
+        if is_critical:
+            critical_rows.append(row)
+            if _patrol_ops_sla_status(row) in {"ack_late", "resolved_late"}:
+                late_sla_count += 1
+            response_value = _patrol_ops_minutes_between(row.get("created_at"), row.get("acknowledged_at"))
+            resolution_value = _patrol_ops_minutes_between(row.get("created_at"), row.get("resolved_at"))
+            if response_value is not None:
+                response_minutes.append(float(response_value))
+            if resolution_value is not None:
+                resolution_minutes.append(float(resolution_value))
         category_counts[category] = category_counts.get(category, 0) + 1
         created_at = row.get("created_at") or ""
         day = created_at[:10] if len(created_at) >= 10 else "-"
@@ -23551,7 +23753,7 @@ def _patrol_ops_summary(rows: list[dict]) -> dict:
             {"date": day, "total": 0, "critical": 0, "open": 0, "resolved": 0},
         )
         day_item["total"] += 1
-        if severity == "critical":
+        if is_critical:
             day_item["critical"] += 1
         if status == "open":
             day_item["open"] += 1
@@ -23574,7 +23776,7 @@ def _patrol_ops_summary(rows: list[dict]) -> dict:
         employee_item["total"] += 1
         if category == "incident":
             employee_item["incident"] += 1
-        if severity == "critical":
+        if is_critical:
             employee_item["critical"] += 1
         if status == "open":
             employee_item["open"] += 1
@@ -23589,7 +23791,12 @@ def _patrol_ops_summary(rows: list[dict]) -> dict:
     daily_rows = sorted(daily.values(), key=lambda item: item["date"], reverse=True)
     return {
         "total": total,
-        "critical": len([row for row in rows if row.get("severity") == "critical"]),
+        "critical": len(critical_rows),
+        "emergency": len([row for row in rows if bool(row.get("is_emergency")) or str(row.get("event_type") or "").lower() == "emergency"]),
+        "critical_open": len([row for row in critical_rows if (row.get("status") or "open") != "resolved"]),
+        "late_sla_count": late_sla_count,
+        "average_response_minutes": round(sum(response_minutes) / len(response_minutes), 2) if response_minutes else 0,
+        "average_resolution_minutes": round(sum(resolution_minutes) / len(resolution_minutes), 2) if resolution_minutes else 0,
         "open": len([row for row in rows if row.get("status") == "open"]),
         "reviewed": len([row for row in rows if row.get("status") == "reviewed"]),
         "resolved": len([row for row in rows if row.get("status") == "resolved"]),

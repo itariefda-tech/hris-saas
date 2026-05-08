@@ -834,9 +834,10 @@
     const initialRooms = {{ communication_live_rooms|tojson }};
     const initialMessages = {{ communication_live_messages|tojson }};
     const roomMessageCache = Object.create(null);
+    const requestedRoomId = Number(new URLSearchParams(window.location.search).get("room_id") || 0);
 
     let currentFilter = "all";
-    let selectedRoomId = 0;
+    let selectedRoomId = initialRooms.some((room) => Number(room.id || 0) === requestedRoomId) ? requestedRoomId : 0;
     let roomListEl = null;
     let roomHeaderEl = null;
     let roomMessagesEl = null;

@@ -403,6 +403,62 @@ def _session_for(client, *, user_id: int, email: str, role: str, csrf: str = "cs
         sess["csrf_token"] = csrf
 
 
+def test_signup_with_existing_admin_session_is_not_blocked_by_csrf(flow_db):
+    presensi._create_employee(
+        nik="NIK-SIGNUP-1",
+        name="Signup Employee",
+        email="signup.employee@test.local",
+        no_hp="08129990001",
+        address="Jakarta",
+        gender="L",
+        status_nikah="single",
+        notes=None,
+        is_active=0,
+    )
+    flask_app = presensi.create_app()
+    client = flask_app.test_client()
+    _session_for(client, user_id=200, email="admin@test.local", role="hr_superadmin")
+
+    response = client.post(
+        "/api/auth/signup",
+        data={
+            "invite_code": "SUDAHBYADMIN",
+            "login_type": "email",
+            "identifier": "signup.employee@test.local",
+            "email": "signup.employee@test.local",
+            "password": "secret123",
+            "password2": "secret123",
+            "selfie": (io.BytesIO(b"\xff\xd8\xff\xe0testjpeg\xff\xd9"), "selfie.jpg"),
+        },
+        content_type="multipart/form-data",
+    )
+
+    assert response.status_code == 200
+    assert response.get_json()["ok"] is True
+
+    conn = sqlite3.connect(flow_db)
+    conn.row_factory = sqlite3.Row
+    try:
+        user = conn.execute(
+            "SELECT selfie_path FROM users WHERE lower(email) = ?",
+            ("signup.employee@test.local",),
+        ).fetchone()
+        employee = conn.execute(
+            "SELECT is_active FROM employees WHERE lower(email) = ?",
+            ("signup.employee@test.local",),
+        ).fetchone()
+    finally:
+        conn.close()
+    assert user is not None
+    assert user["selfie_path"]
+    assert employee is not None
+    assert employee["is_active"] == 1
+
+    selfie_file = Path(presensi.__file__).resolve().parent / "static" / user["selfie_path"]
+    if selfie_file.exists():
+        selfie_file.unlink()
+
+
 def test_patrol_ops_scope_blocks_cross_site_read_and_update(flow_db):
     conn = sqlite3.connect(flow_db)
     try:

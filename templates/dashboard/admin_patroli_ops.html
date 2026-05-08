@@ -24,6 +24,11 @@
           <option value="incident">Insiden</option>
           <option value="handover">Handover</option>
         </select>
+        <select id="patrolOpsScope" class="input" aria-label="Scope insiden">
+          <option value="">Semua scope</option>
+          <option value="incident_only">Incident only</option>
+          <option value="emergency_only">Emergency only</option>
+        </select>
         <button class="btn primary" type="button" id="patrolOpsApply">Apply</button>
         <button class="btn secondary" type="button" id="patrolOpsExport">Export CSV</button>
       </div>
@@ -79,6 +84,54 @@
         </div>
       </div>
       <small class="patrol-ops-kpi-note">Laporan yang sudah selesai ditindaklanjuti.</small>
+    </article>
+    <article class="card patrol-ops-kpi">
+      <div class="patrol-ops-kpi-body">
+        <div class="patrol-ops-kpi-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M12 3v10M8 7l4-4 4 4M5 14a7 7 0 0 0 14 0" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+        <div class="patrol-ops-kpi-copy">
+          <span>Emergency</span>
+          <strong id="patrolOpsEmergency">0</strong>
+        </div>
+      </div>
+      <small class="patrol-ops-kpi-note">Panic action yang masuk sebagai emergency eksplisit.</small>
+    </article>
+    <article class="card patrol-ops-kpi">
+      <div class="patrol-ops-kpi-body">
+        <div class="patrol-ops-kpi-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M12 6v6l4 2M4 12a8 8 0 1 0 16 0 8 8 0 0 0-16 0Z" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+        <div class="patrol-ops-kpi-copy">
+          <span>Critical Open</span>
+          <strong id="patrolOpsCriticalOpen">0</strong>
+        </div>
+      </div>
+      <small class="patrol-ops-kpi-note">Critical incident yang masih butuh tindak lanjut.</small>
+    </article>
+    <article class="card patrol-ops-kpi">
+      <div class="patrol-ops-kpi-body">
+        <div class="patrol-ops-kpi-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M4 19V5M4 19h16M8 15l3-3 3 2 5-7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+        <div class="patrol-ops-kpi-copy">
+          <span>Avg Response</span>
+          <strong id="patrolOpsAvgResponse">0</strong>
+        </div>
+      </div>
+      <small class="patrol-ops-kpi-note">Rata-rata menit sampai acknowledgement.</small>
+    </article>
+    <article class="card patrol-ops-kpi">
+      <div class="patrol-ops-kpi-body">
+        <div class="patrol-ops-kpi-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M12 8v4M12 16h.01M4 20h16L12 4 4 20Z" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+        <div class="patrol-ops-kpi-copy">
+          <span>Late SLA</span>
+          <strong id="patrolOpsLateSla">0</strong>
+        </div>
+      </div>
+      <small class="patrol-ops-kpi-note">Critical incident yang melewati SLA response.</small>
     </article>
   </div>
 
@@ -380,6 +433,7 @@ html[data-theme="light"] .patrol-ops-kpi strong {
     const startInput = document.getElementById("patrolOpsStart");
     const endInput = document.getElementById("patrolOpsEnd");
     const categoryInput = document.getElementById("patrolOpsCategory");
+    const scopeInput = document.getElementById("patrolOpsScope");
     const applyButton = document.getElementById("patrolOpsApply");
     const exportButton = document.getElementById("patrolOpsExport");
     const alertEl = document.getElementById("patrolOpsAlert");
@@ -392,6 +446,7 @@ html[data-theme="light"] .patrol-ops-kpi strong {
     const performanceReport = document.getElementById("patrolOpsPerformanceReport");
     const dailyReport = document.getElementById("patrolOpsDailyReport");
     const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || "";
+    const communicationUrl = {{ url_for("admin.communication")|tojson }};
     const POLL_INTERVAL_MS = 12000;
     let pollTimer = 0;
     let lastCriticalId = 0;
@@ -501,6 +556,7 @@ html[data-theme="light"] .patrol-ops-kpi strong {
       if (startInput.value) params.set("date_start", startInput.value);
       if (endInput.value) params.set("date_end", endInput.value);
       if (categoryInput.value) params.set("category", categoryInput.value);
+      if (scopeInput.value) params.set("scope", scopeInput.value);
       if (format) params.set("format", format);
       return params;
     }
@@ -536,6 +592,10 @@ html[data-theme="light"] .patrol-ops-kpi strong {
       document.getElementById("patrolOpsCritical").textContent = String(summary.critical || 0);
       document.getElementById("patrolOpsOpen").textContent = String(summary.open || 0);
       document.getElementById("patrolOpsResolved").textContent = String(summary.resolved || 0);
+      document.getElementById("patrolOpsEmergency").textContent = String(summary.emergency || 0);
+      document.getElementById("patrolOpsCriticalOpen").textContent = String(summary.critical_open || 0);
+      document.getElementById("patrolOpsAvgResponse").textContent = `${Number(summary.average_response_minutes || 0).toFixed(1)}m`;
+      document.getElementById("patrolOpsLateSla").textContent = String(summary.late_sla_count || 0);
       document.getElementById("patrolOpsCount").textContent = `Menampilkan ${Number(meta.displayed || rows.length || 0)} dari ${Number(meta.total || summary.total || rows.length || 0)} data`;
       renderReports(summary);
       if (!rows.length) {
@@ -556,6 +616,7 @@ html[data-theme="light"] .patrol-ops-kpi strong {
         const isResolved = String(row.status || "") === "resolved";
         const emergency = row.is_emergency ? " - EMERGENCY" : "";
         const sla = slaLabel(row.sla_status);
+        const roomUrl = row.chat_room_id ? `${communicationUrl}?room_id=${encodeURIComponent(row.chat_room_id)}` : "";
         const itemClass = isCritical && !hasAck && Number(row.id || 0) === latestCriticalId ? "patrol-ops-item is-critical-new" : "patrol-ops-item";
         const evidence = [
           photoPath ? `<a class="btn secondary" href="${escapeHtml(photoPath)}" target="_blank" rel="noopener">Foto</a>` : "",
@@ -581,6 +642,7 @@ html[data-theme="light"] .patrol-ops-kpi strong {
               ${!hasAck ? `<button class="btn secondary" type="button" data-action="acknowledged" data-id="${Number(row.id || 0)}">Ack</button>` : ""}
               ${!isResolved ? `<button class="btn secondary" type="button" data-action="reviewed" data-id="${Number(row.id || 0)}">Review</button>` : ""}
               ${!isResolved ? `<button class="btn primary" type="button" data-action="resolved" data-id="${Number(row.id || 0)}" ${isCritical && !hasAck ? "disabled" : ""}>Resolve</button>` : ""}
+              ${roomUrl ? `<a class="btn secondary" href="${escapeHtml(roomUrl)}">Buka Room Incident</a>` : ""}
             </div>
           </article>
         `;

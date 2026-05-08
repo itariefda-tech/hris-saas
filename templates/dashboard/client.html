@@ -1065,6 +1065,11 @@
                   <option value="incident">Insiden</option>
                   <option value="handover">Handover</option>
                 </select>
+                <select class="input" id="clientPatrolOpsScope" aria-label="Scope insiden">
+                  <option value="">Semua scope</option>
+                  <option value="incident_only">Incident only</option>
+                  <option value="emergency_only">Emergency only</option>
+                </select>
                 <button class="btn primary" type="button" id="clientPatrolOpsApply">Filter</button>
                 <button class="btn secondary" type="button" id="clientPatrolOpsExport">Export CSV</button>
               </div>
@@ -1073,6 +1078,9 @@
                 <div class="patrol-ops-kpi"><span>Critical</span><strong id="clientPatrolOpsCritical">0</strong></div>
                 <div class="patrol-ops-kpi"><span>Open</span><strong id="clientPatrolOpsOpen">0</strong></div>
                 <div class="patrol-ops-kpi"><span>Resolved</span><strong id="clientPatrolOpsResolved">0</strong></div>
+                <div class="patrol-ops-kpi"><span>Critical Open</span><strong id="clientPatrolOpsCriticalOpen">0</strong></div>
+                <div class="patrol-ops-kpi"><span>Avg Response</span><strong id="clientPatrolOpsAvgResponse">0m</strong></div>
+                <div class="patrol-ops-kpi"><span>Late SLA</span><strong id="clientPatrolOpsLateSla">0</strong></div>
               </div>
               <div class="patrol-ops-report-grid">
                 <section>

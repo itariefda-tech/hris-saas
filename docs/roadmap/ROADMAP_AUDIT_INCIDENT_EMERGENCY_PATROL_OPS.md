@@ -258,10 +258,10 @@ Target files:
 
 Actions:
 
-- [ ] Saat emergency dibuat, auto-create atau link incident room khusus site/incident.
-- [ ] Simpan `chat_room_id` pada event/report.
-- [ ] Admin melihat tombol `Buka Room Incident`.
-- [ ] Client tetap view-only untuk report, bukan room internal jika SOP tidak mengizinkan.
+- [x] Saat emergency dibuat, auto-create atau link incident room khusus site/incident.
+- [x] Simpan `chat_room_id` pada event/report.
+- [x] Admin melihat tombol `Buka Room Incident`.
+- [x] Client tetap view-only untuk report, bukan room internal jika SOP tidak mengizinkan.
 
 Expected outcome:
 
@@ -285,9 +285,9 @@ Target files:
 
 Actions:
 
-- [ ] Tambahkan kolom CSV: `is_emergency`, `acknowledged_at`, `resolved_at`, `sla_status`, `response_minutes`, `resolution_minutes`.
-- [ ] Tambahkan KPI client: critical open, average response, late SLA.
-- [ ] Tambahkan filter incident-only/emergency-only.
+- [x] Tambahkan kolom CSV: `is_emergency`, `acknowledged_at`, `resolved_at`, `sla_status`, `response_minutes`, `resolution_minutes`.
+- [x] Tambahkan KPI client: critical open, average response, late SLA.
+- [x] Tambahkan filter incident-only/emergency-only.
 
 Expected outcome:
 
@@ -316,17 +316,35 @@ Expected outcome:
 - Phase 4: critical incident baru memicu alert visual dan suara; admin dapat mematikan/mengaktifkan alert dari tombol `Alert ON/OFF`.
 - Phase 4: audit delivery notification mencatat `target_count`; jika target kosong, sistem mencatat `ESCALATION_NO_TARGET`.
 
+### Selesai — Phase 5
+
+- Phase 5: emergency/critical Patrol Ops sekarang otomatis membuat atau menautkan room koordinasi bertipe `incident`.
+- Phase 5: sistem membuat record incident komunikasi, thread awal, dan pesan awal `[Patrol Ops Critical]` sebagai jalur follow-up internal.
+- Phase 5: `patrol_operational_events` menyimpan `chat_room_id` dan `communication_incident_id`; `patrol_reports` menyimpan `chat_room_id`.
+- Phase 5: admin melihat tombol `Buka Room Incident` pada event yang sudah punya room, lalu halaman Communication otomatis membuka room terkait via `room_id`.
+- Phase 5: client tetap view-only di report Patroli Ops dan tidak diberi akses tombol room internal.
+
+### Selesai — Phase 6
+
+- Phase 6: CSV admin/client memuat kolom emergency/SLA/evidence dan sekarang juga memuat `chat_room_id` serta `communication_incident_id`.
+- Phase 6: API summary menambahkan KPI `emergency`, `critical_open`, `late_sla_count`, `average_response_minutes`, dan `average_resolution_minutes`.
+- Phase 6: dashboard client menampilkan KPI `Critical Open`, `Avg Response`, dan `Late SLA`.
+- Phase 6: dashboard admin menampilkan KPI tambahan untuk emergency, critical open, average response, dan late SLA.
+- Phase 6: filter `incident_only` dan `emergency_only` tersedia untuk admin dan client report.
+
 ### Validasi
 
 - `python -m py_compile app.py` PASS.
 - `node --check static/js/dashboard_employee_mobile.js` PASS.
 - `node --check static/js/client_dashboard.js` PASS.
-- `node --check` script inline `admin_patroli_ops.html` PASS.
-- `python -m pytest tests/test_hris_flow_integrity.py -q --basetemp .pytest_tmp_phase4` PASS.
+- `node --check` script inline `admin_patroli_ops.html` PASS setelah substitusi Jinja.
+- `node --check` script inline `communication.html` PASS setelah substitusi Jinja.
+- Smoke test Phase 5/6 untuk auto incident room + summary emergency filter PASS.
+- `python -m pytest tests/test_hris_flow_integrity.py -q --basetemp .pytest_tmp_phase56` PASS.
 
 ## 🚨 FINAL VERDICT
 
-Status sub-scope **Incident & Emergency Response dalam Patroli Ops** saat ini: **CONTROLLED PRODUCTION** untuk core emergency response.
+Status sub-scope **Incident & Emergency Response dalam Patroli Ops** saat ini: **FULL PRODUCTION READY** untuk scope audit ini.
 
 Alasan:
 
@@ -335,9 +353,11 @@ Alasan:
 - Critical incident sudah memicu notification, audit event, ack/SLA, dan realtime polling admin.
 - Evidence critical sudah menyimpan metadata GPS/device/foto hash, termasuk alasan saat GPS tidak tersedia.
 - Resolve critical sudah wajib ack dan supervisor note.
-- Sisa gap produksi penuh ada di Phase 5 dan Phase 6: room koordinasi incident dan KPI/filter reporting client yang lebih lengkap.
+- Emergency/critical Patrol Ops sudah punya room koordinasi internal yang tertaut ke report resmi.
+- Admin/client report sudah punya filter incident/emergency, CSV SLA, dan KPI kualitas response.
 
-Prioritas fix berikutnya:
+Prioritas audit berikutnya:
 
-1. Phase 5 — Incident Coordination Channel.
-2. Phase 6 — Reporting and Client Value.
+1. Audit **Communication Incident Room & Chat Governance**: akses room, retensi pesan, locking thread, export bukti koordinasi, dan batasan client visibility.
+2. Audit **Notification Delivery & Escalation Reliability**: target penerima, retry, fallback channel, delivery/read receipt, dan SLA breach escalation.
+3. Audit **Patrol Ops Evidence Forensics**: integritas upload, chain-of-custody, EXIF/device metadata, anti-tamper, dan retention policy.
