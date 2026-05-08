@@ -917,6 +917,26 @@ heroGo(0);
 /* =========================
    LOGIN METHOD TOGGLE
 ========================= */
+function setAssistAlert(id, message, state = ""){
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.textContent = message || "";
+  if (state){
+    el.dataset.state = state;
+  } else {
+    delete el.dataset.state;
+  }
+}
+
+function syncLoginAssistAlert(method){
+  setAssistAlert(
+    "loginAssistAlert",
+    method === "phone"
+      ? "Siap masuk dengan no telp akun."
+      : "Siap masuk dengan email akun."
+  );
+}
+
 function initLoginToggles(){
   const scopes = Array.from(document.querySelectorAll("[data-login-scope]"));
   scopes.forEach(scope => {
@@ -948,6 +968,9 @@ function initLoginToggles(){
           input.required = show;
         });
       });
+      if (scope.id === "form-emp"){
+        syncLoginAssistAlert(nextMethod);
+      }
     }
 
     buttons.forEach(btn => {
@@ -1003,6 +1026,9 @@ function applyPrimaryKeyMode(mode){
         input.required = show;
       });
     });
+    if (scope.id === "form-emp"){
+      syncLoginAssistAlert(showMethod);
+    }
   });
 }
 
@@ -1042,6 +1068,16 @@ if (selfieInput){
   const updateSelfieIndicator = () => {
     const hasFile = Boolean(selfieInput.files && selfieInput.files.length);
     if (selfieWrap) selfieWrap.classList.toggle("has-file", hasFile);
+    if (!hasFile){
+      setAssistAlert("signupAssistAlert", "Selfie belum diterima.");
+      return;
+    }
+    const file = selfieInput.files[0];
+    if (file.type && !file.type.toLowerCase().startsWith("image/")){
+      setAssistAlert("signupAssistAlert", "File selfie harus berupa gambar.", "err");
+      return;
+    }
+    setAssistAlert("signupAssistAlert", "Foto selfie sudah diterima.", "ok");
   };
   selfieInput.addEventListener("change", updateSelfieIndicator);
   updateSelfieIndicator();
@@ -1122,11 +1158,17 @@ function bindForm(formId, toastId, buildPayload, endpoint){
     setBusy(form, true);
     try{
       const result = await postJSON(endpoint, payload);
+      if (formId === "form-emp"){
+        setAssistAlert("loginAssistAlert", result.message, result.ok ? "ok" : "err");
+      }
       toast(toastEl, result.message, result.ok ? "ok" : "err");
       if(result.ok && result.next){
         setTimeout(() => { window.location.href = result.next; }, 350);
       }
     }catch(err){
+      if (formId === "form-emp"){
+        setAssistAlert("loginAssistAlert", "Terjadi masalah jaringan saat login.", "err");
+      }
       toast(toastEl, "Terjadi masalah jaringan.", "err");
     }finally{
       setBusy(form, false);
@@ -1147,9 +1189,11 @@ bindForm(
       const msg = method === "phone"
         ? "Isi nomor telp dan password dulu."
         : "Isi email dan password dulu.";
+      setAssistAlert("loginAssistAlert", msg, "err");
       toast(document.getElementById("toast-emp"), msg, "err");
       return null;
     }
+    setAssistAlert("loginAssistAlert", "Memeriksa akun.", "busy");
     return { identifier, login_type: method, password: pw, theme: currentTheme() };
   },
   "/api/auth/login"
@@ -1171,6 +1215,7 @@ function bindSignupMultipart(){
     const selfieFile = selfieInput?.files?.[0];
 
     if(!inv){
+      setAssistAlert("signupAssistAlert", "Kode undangan wajib diisi.", "err");
       toast(toastEl, "Kode undangan wajib.", "err");
       return;
     }
@@ -1178,21 +1223,26 @@ function bindSignupMultipart(){
       const msg = method === "phone"
         ? "No telp wajib diisi."
         : "Email wajib diisi.";
+      setAssistAlert("signupAssistAlert", msg, "err");
       toast(toastEl, msg, "err");
       return;
     }
     if(p1.length < 6){
+      setAssistAlert("signupAssistAlert", "Password minimal 6 karakter.", "err");
       toast(toastEl, "Password minimal 6 karakter.", "err");
       return;
     }
     if(p1 !== p2){
+      setAssistAlert("signupAssistAlert", "Password tidak sama.", "err");
       toast(toastEl, "Password tidak sama.", "err");
       return;
     }
     if(!selfieFile){
+      setAssistAlert("signupAssistAlert", "Selfie wajib untuk daftar.", "err");
       toast(toastEl, "Selfie wajib untuk daftar.", "err");
       return;
     }
+    setAssistAlert("signupAssistAlert", "Foto selfie siap dikirim.", "ok");
 
     const formData = new FormData();
     formData.append("invite_code", inv);
@@ -1210,6 +1260,7 @@ function bindSignupMultipart(){
 
     setBusy(form, true);
     try{
+      setAssistAlert("signupAssistAlert", "Mengirim data register dan foto selfie.", "busy");
       const res = await fetch("/api/auth/signup", {
         method: "POST",
         body: formData,
@@ -1219,13 +1270,19 @@ function bindSignupMultipart(){
       const ok = res.ok && data.ok !== false;
       toast(toastEl, data.message || (ok ? "Berhasil." : "Gagal."), ok ? "ok" : "err");
       if (ok) {
+        setAssistAlert("signupAssistAlert", "Foto selfie berhasil disimpan. Akun berhasil dibuat.", "ok");
         form.reset();
+        const signupSelfieWrap = document.getElementById("suSelfie")?.closest(".selfie-pick");
+        if (signupSelfieWrap) signupSelfieWrap.classList.remove("has-file");
         // Otomatis kembali ke halaman login setelah 2 detik
         setTimeout(() => {
           go(0); // Kembali ke form login (index 0)
         }, 2000);
+      } else {
+        setAssistAlert("signupAssistAlert", data.message || "Register gagal.", "err");
       }
     }catch(err){
+      setAssistAlert("signupAssistAlert", "Terjadi masalah jaringan saat register.", "err");
       toast(toastEl, "Terjadi masalah jaringan.", "err");
     }finally{
       setBusy(form, false);
