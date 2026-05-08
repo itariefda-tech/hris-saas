@@ -756,8 +756,49 @@ def create_app() -> Flask:
             "calendar_enabled": _client_feature_enabled(user, ADDON_CALENDAR, client_id),
             "payroll_enabled": _payroll_enabled(user, client_id),
         }
+        template_name = (
+            "dashboard/employee_v2_mock.html"
+            if (request.args.get("v") or "").strip() == "2"
+            else "dashboard/employee.html"
+        )
         return render_template(
-            "dashboard/employee.html",
+            template_name,
+            user=user,
+            employee=employee,
+            has_employee_record=has_employee_record,
+            active_assignment=assignment,
+            active_site=site,
+            active_client=client,
+            employee_access_summary=employee_access_summary,
+            employee_role_options=_employee_chat_role_options(user),
+            theme=_normalize_enabled_theme(_row_get(client, "client_theme", user.theme) if client else user.theme),
+        )
+
+    @app.route("/dashboard/pegawai-v2", methods=["GET"])
+    def dashboard_employee_v2_mock():
+        user = _current_user()
+        _require_role(user, EMPLOYEE_ROLES)
+        employee = _employee_by_email(user.email, only_active=False)
+        has_employee_record = bool(employee)
+        assignment = _get_active_assignment(user.id) if user else None
+        site = _get_site_by_id(assignment.get("site_id") if assignment else None)
+        client = _get_client_by_id(site["client_id"]) if site and site["client_id"] else None
+        client_id = int(_row_get(client, "id") or 0) if client else None
+        employee_subscription = _phase15_subscription(client_id) if client_id else {"package": CLIENT_PACKAGE_PRO, "addons": []}
+        employee_communication_config = _communication_site_config(int(_row_get(site, "id") or 0) or None, client_id)
+        employee_access_summary = {
+            "package_label": _subscription_package_label(employee_subscription.get("package")),
+            "communication_scope_label": employee_communication_config.get("scope_label") or "Site aktif",
+            "chat_enabled": _communication_feature_available(user, "chat", client_id),
+            "announcement_enabled": _communication_feature_available(user, "announcement", client_id),
+            "incident_enabled": _communication_feature_available(user, "incident", client_id),
+            "guard_tour_enabled": _client_feature_enabled(user, ADDON_PATROL, client_id),
+            "patrol_ops_enabled": _client_feature_enabled(user, ADDON_PATROL_OPS, client_id),
+            "calendar_enabled": _client_feature_enabled(user, ADDON_CALENDAR, client_id),
+            "payroll_enabled": _payroll_enabled(user, client_id),
+        }
+        return render_template(
+            "dashboard/employee_v2_mock.html",
             user=user,
             employee=employee,
             has_employee_record=has_employee_record,
@@ -1117,7 +1158,16 @@ def create_app() -> Flask:
         )
         buffer = io.StringIO()
         writer = csv.writer(buffer)
-        writer.writerow(["Pegawai", "Email", "Tanggal", "Waktu", "Aksi", "Metode", "Sumber", "Dicatat"])
+        writer.writerow(
+            [
+                "Pegawai", "Email", "Tanggal", "Waktu", "Aksi", "Metode", "Sumber", "Dicatat",
+                "Risk Score", "Risk Level", "Risk Flags", "GPS Accuracy", "GPS Distance",
+                "Device Time", "Device Time Delta", "Selfie SHA256", "Selfie Duplicate",
+                "Device Flag", "Selfie Capture Mode", "Face Match Status", "Face Match Score",
+                "Review Status", "Review Note",
+                "Review Status", "Review Note",
+            ]
+        )
         for row in rows:
             writer.writerow(
                 [
@@ -1129,6 +1179,21 @@ def create_app() -> Flask:
                     row["method"],
                     row["source"],
                     row["created_at"],
+                    row.get("risk_score") or 0,
+                    row.get("risk_level") or "low",
+                    _risk_flags_summary(row.get("risk_flags_json")),
+                    row.get("gps_accuracy_m"),
+                    row.get("gps_distance_m"),
+                    row.get("device_time") or "",
+                    row.get("device_time_delta_seconds"),
+                    row.get("selfie_sha256") or "",
+                    row.get("selfie_duplicate_scope") or ("yes" if row.get("selfie_duplicate_flag") else ""),
+                    "shared" if row.get("device_shared_flag") else "new" if row.get("new_device_flag") else "",
+                    row.get("selfie_capture_mode") or "",
+                    row.get("face_match_status") or "not_checked",
+                    row.get("face_match_score"),
+                    row.get("review_status") or "open",
+                    row.get("review_note") or "",
                 ]
             )
         filename = f"attendance-{site.get('name') or 'site'}-{datetime.now().strftime('%Y%m%d%H%M%S')}.csv"
@@ -1176,6 +1241,9 @@ def create_app() -> Flask:
                     "check_in": row["check_in"] or "-",
                     "check_out": row["check_out"] or "-",
                     "method": row["method"] or "-",
+                    "risk_score": row.get("risk_score") or 0,
+                    "risk_level": row.get("risk_level") or "low",
+                    "risk_flags": row.get("risk_flags_summary") or "-",
                 }
             )
         return jsonify(ok=True, data=sanitized, total=len(sanitized))
@@ -2071,8 +2139,10 @@ def create_app() -> Flask:
         auto_checkout = 1 if request.form.get("auto_checkout") == "1" else 0
         cutoff_time = (request.form.get("cutoff_time") or "").strip()
         payroll_scheme = _normalize_payroll_scheme(request.form.get("payroll_scheme"))
+        policy_controls = _policy_controls_from_form()
         payroll_schedule = _normalize_payroll_schedule(request.form.get("payroll_schedule"))
         payroll_schedule = _normalize_payroll_schedule(request.form.get("payroll_schedule"))
+        policy_controls = _policy_controls_from_form()
         effective_from = _normalize_date_input(effective_from_raw)
         if not effective_from:
             flash("Tanggal mulai wajib format DD-MM-YYYY (contoh 01-02-2026) atau 1 Feb 2026.")
@@ -2101,6 +2171,7 @@ def create_app() -> Flask:
             cutoff_time=cutoff_time or None,
             payroll_scheme=payroll_scheme,
             payroll_schedule=payroll_schedule,
+            **policy_controls,
         )
         _log_audit_event(
             entity_type="policy",
@@ -2140,6 +2211,7 @@ def create_app() -> Flask:
         cutoff_time = (request.form.get("cutoff_time") or "").strip()
         payroll_scheme = _normalize_payroll_scheme(request.form.get("payroll_scheme"))
         payroll_schedule = _normalize_payroll_schedule(request.form.get("payroll_schedule"))
+        policy_controls = _policy_controls_from_form()
         effective_from = _normalize_date_input(effective_from_raw)
         if not effective_from:
             flash("Tanggal mulai wajib format DD-MM-YYYY (contoh 01-02-2026) atau 1 Feb 2026.")
@@ -2169,6 +2241,7 @@ def create_app() -> Flask:
             cutoff_time=cutoff_time or None,
             payroll_scheme=payroll_scheme,
             payroll_schedule=payroll_schedule,
+            **policy_controls,
         )
         _log_audit_event(
             entity_type="policy",
@@ -2353,6 +2426,40 @@ def create_app() -> Flask:
         session.clear()
         return redirect("/")
 
+    @app.route("/api/attendance/proof", methods=["GET"])
+    def attendance_proof():
+        user = _current_user()
+        forbidden = _require_api_role(user, EMPLOYEE_ROLES)
+        if forbidden:
+            return forbidden
+        action = _normalize_attendance_action(request.args.get("action"))
+        method = _normalize_attendance_method(request.args.get("method"))
+        if action not in {ATTENDANCE_ACTION_CHECKIN, ATTENDANCE_ACTION_CHECKOUT}:
+            return jsonify(ok=False, message="Aksi presensi tidak valid."), 400
+        if method not in {"gps", "gps_selfie"}:
+            return jsonify(ok=False, message="Proof hanya untuk GPS attendance."), 400
+        employee = _employee_by_email(user.email, only_active=False)
+        if not employee:
+            return jsonify(ok=False, message="Lengkapi data master pegawai terlebih dahulu."), 400
+        assignment = _get_active_assignment(user.id)
+        if not assignment:
+            return jsonify(ok=False, message="Belum ada penempatan aktif. Hubungi admin."), 400
+        site = _get_site_by_id(assignment.get("site_id"))
+        if not site:
+            return jsonify(ok=False, message="Site penempatan tidak ditemukan. Hubungi admin."), 400
+        site = dict(site) if hasattr(site, "keys") else site
+        if int(site.get("is_active") or 0) != 1:
+            return jsonify(ok=False, message="Site penempatan sedang nonaktif."), 400
+        policy = _resolve_attendance_policy(
+            site.get("id"),
+            site.get("client_id"),
+            assignment.get("shift_id") if assignment else None,
+        )
+        if not policy.get("allow_gps", 1):
+            return jsonify(ok=False, message="Metode GPS tidak diizinkan."), 400
+        proof = _build_attendance_proof(user=user, assignment=assignment, site=site, action=action, method=method)
+        return jsonify(ok=True, data={"attendance_proof": proof["value"], "expires_at": proof["expires_at"]}), 200
+
     @app.route("/api/attendance/checkin", methods=["POST"])
     def attendance_checkin():
         """
@@ -2445,6 +2552,10 @@ def create_app() -> Flask:
         accuracy = (data.get("accuracy") or "").strip()
         device_time = (data.get("device_time") or "").strip()
         qr_data = (data.get("qr_data") or "").strip()
+        attendance_proof = (data.get("attendance_proof") or "").strip()
+        device_meta_json = (data.get("device_meta_json") or "").strip()
+        selfie_capture_mode = (data.get("selfie_capture_mode") or "").strip()
+        selfie_captured_at = (data.get("selfie_captured_at") or "").strip()
         
         selfie_file = request.files.get("selfie")
         lat_f = None
@@ -2468,6 +2579,8 @@ def create_app() -> Flask:
                 lng_f = float(lng)
             except ValueError:
                 return jsonify(ok=False, message="Lokasi GPS tidak valid."), 400
+            if not (-90 <= lat_f <= 90 and -180 <= lng_f <= 180):
+                return jsonify(ok=False, message="Lokasi GPS tidak valid."), 400
             if not _within_site_radius(lat_f, lng_f, site):
                 return jsonify(ok=False, message="Lokasi di luar radius site."), 400
         
@@ -2476,6 +2589,11 @@ def create_app() -> Flask:
             if not selfie_file or not selfie_file.filename:
                 print(f"[CHECKIN] Missing selfie for gps_selfie")
                 return jsonify(ok=False, message="Selfie wajib untuk presensi."), 400
+            if (
+                _policy_choice(policy.get("selfie_capture_policy"), {"optional", "live_required", "file_allowed_with_risk"}, "file_allowed_with_risk") == "live_required"
+                and selfie_capture_mode != "live_capture"
+            ):
+                return jsonify(ok=False, message="Selfie live wajib untuk policy site ini."), 400
             print(f"[CHECKIN] Selfie validation passed")
         
         # Validate QR data for QR method only
@@ -2498,9 +2616,30 @@ def create_app() -> Flask:
             ok, msg = _validate_qr_data(qr_data, site["client_id"], "IN", _row_get(site, "id"))
             if not ok:
                 return jsonify(ok=False, message=msg), 400
+        if method in {"gps", "gps_selfie"} and int(policy.get("strict_proof_required", 1) or 0) == 1:
+            proof_ok, proof_msg = _validate_attendance_proof(
+                attendance_proof,
+                user=user,
+                assignment=assignment,
+                site=site,
+                action=ATTENDANCE_ACTION_CHECKIN,
+                method=method,
+            )
+            if not proof_ok:
+                _log_audit_event(
+                    entity_type="attendance",
+                    entity_id=None,
+                    action="PROOF_INVALID",
+                    actor=user,
+                    summary="Bukti presensi check-in tidak valid.",
+                    details={"method": method, "site_id": site.get("id"), "reason": proof_msg},
+                )
+                return jsonify(ok=False, message=proof_msg), 400
         selfie_path = None
+        selfie_sha256 = ""
         if selfie_file and selfie_file.filename:
             try:
+                selfie_sha256 = _upload_sha256(selfie_file)
                 selfie_path = _save_upload(selfie_file, "uploads/attendance", 10 * 1024 * 1024)
             except ValueError as err:
                 return jsonify(ok=False, message=str(err)), 400
@@ -2520,6 +2659,11 @@ def create_app() -> Flask:
                 accuracy=accuracy,
                 lat=lat_f,
                 lng=lng_f,
+                selfie_sha256=selfie_sha256,
+                employee_user_id=user.id,
+                device_meta_json=device_meta_json,
+                selfie_capture_mode=selfie_capture_mode,
+                selfie_captured_at=selfie_captured_at,
             )
         except sqlite3.IntegrityError as e:
             # Handle UNIQUE constraint violation (sudah checkin hari ini)
@@ -2537,7 +2681,12 @@ def create_app() -> Flask:
             summary="Check-in tercatat.",
             details={"method": record.get("method"), "date": record.get("date"), "time": record.get("time")},
         )
-        return jsonify(ok=True, message="Presensi tercatat.", data=record), 200
+        if record.get("high_risk_action") == "reject":
+            return jsonify(ok=False, message="Presensi ditolak oleh policy anti-fraud dan tersimpan untuk review.", data=record), 400
+        message = "Presensi tercatat."
+        if record.get("review_status") == "pending_review":
+            message = "Presensi tercatat dan menunggu review anti-fraud."
+        return jsonify(ok=True, message=message, data=record), 200
 
     @app.route("/api/attendance/checkout", methods=["POST"])
     def attendance_checkout():
@@ -2573,6 +2722,10 @@ def create_app() -> Flask:
         accuracy = (data.get("accuracy") or "").strip()
         device_time = (data.get("device_time") or "").strip()
         qr_data = (data.get("qr_data") or "").strip()
+        attendance_proof = (data.get("attendance_proof") or "").strip()
+        device_meta_json = (data.get("device_meta_json") or "").strip()
+        selfie_capture_mode = (data.get("selfie_capture_mode") or "").strip()
+        selfie_captured_at = (data.get("selfie_captured_at") or "").strip()
         selfie_file = request.files.get("selfie")
         lat_f = None
         lng_f = None
@@ -2595,6 +2748,8 @@ def create_app() -> Flask:
                 lng_f = float(lng)
             except ValueError:
                 return jsonify(ok=False, message="Lokasi GPS tidak valid."), 400
+            if not (-90 <= lat_f <= 90 and -180 <= lng_f <= 180):
+                return jsonify(ok=False, message="Lokasi GPS tidak valid."), 400
             if not _within_site_radius(lat_f, lng_f, site):
                 return jsonify(ok=False, message="Lokasi di luar radius site."), 400
         
@@ -2602,6 +2757,11 @@ def create_app() -> Flask:
         if method == "gps_selfie" and int(policy.get("require_selfie", 1) or 0) == 1:
             if not selfie_file or not selfie_file.filename:
                 return jsonify(ok=False, message="Selfie wajib untuk presensi."), 400
+            if (
+                _policy_choice(policy.get("selfie_capture_policy"), {"optional", "live_required", "file_allowed_with_risk"}, "file_allowed_with_risk") == "live_required"
+                and selfie_capture_mode != "live_capture"
+            ):
+                return jsonify(ok=False, message="Selfie live wajib untuk policy site ini."), 400
         
         # Validate QR data for QR method only
         if method == "qr":
@@ -2610,9 +2770,30 @@ def create_app() -> Flask:
             ok, msg = _validate_qr_data(qr_data, site["client_id"], "OUT", _row_get(site, "id"))
             if not ok:
                 return jsonify(ok=False, message=msg), 400
+        if method in {"gps", "gps_selfie"} and int(policy.get("strict_proof_required", 1) or 0) == 1:
+            proof_ok, proof_msg = _validate_attendance_proof(
+                attendance_proof,
+                user=user,
+                assignment=assignment,
+                site=site,
+                action=ATTENDANCE_ACTION_CHECKOUT,
+                method=method,
+            )
+            if not proof_ok:
+                _log_audit_event(
+                    entity_type="attendance",
+                    entity_id=None,
+                    action="PROOF_INVALID",
+                    actor=user,
+                    summary="Bukti presensi check-out tidak valid.",
+                    details={"method": method, "site_id": _row_get(site, "id"), "reason": proof_msg},
+                )
+                return jsonify(ok=False, message=proof_msg), 400
         selfie_path = None
+        selfie_sha256 = ""
         if selfie_file and selfie_file.filename:
             try:
+                selfie_sha256 = _upload_sha256(selfie_file)
                 selfie_path = _save_upload(selfie_file, "uploads/attendance", 10 * 1024 * 1024)
             except ValueError as err:
                 return jsonify(ok=False, message=str(err)), 400
@@ -2631,6 +2812,11 @@ def create_app() -> Flask:
             accuracy=accuracy,
             lat=lat_f,
             lng=lng_f,
+            selfie_sha256=selfie_sha256,
+            employee_user_id=user.id,
+            device_meta_json=device_meta_json,
+            selfie_capture_mode=selfie_capture_mode,
+            selfie_captured_at=selfie_captured_at,
         )
         closed_tours = _close_open_patrol_tours_on_checkout(user.email, today)
         _log_audit_event(
@@ -2641,9 +2827,19 @@ def create_app() -> Flask:
             summary="Check-out tercatat.",
             details={"method": record.get("method"), "date": record.get("date"), "time": record.get("time")},
         )
+        if record.get("high_risk_action") == "reject":
+            return jsonify(
+                ok=False,
+                message="Presensi ditolak oleh policy anti-fraud dan tersimpan untuk review.",
+                data=record,
+                patrol_closed=closed_tours,
+            ), 400
+        message = "Check-out tercatat."
+        if record.get("review_status") == "pending_review":
+            message = "Check-out tercatat dan menunggu review anti-fraud."
         return jsonify(
             ok=True,
-            message="Check-out tercatat.",
+            message=message,
             data=record,
             patrol_closed=closed_tours,
         ), 200
@@ -2671,6 +2867,67 @@ def create_app() -> Flask:
         month_value = month_param if month_param else None
         data = _attendance_pay_cycle_summary_for_user(user, month_value)
         return jsonify(ok=True, data=data), 200
+
+    @app.route("/api/attendance/forensic/<int:record_id>", methods=["GET"])
+    def attendance_forensic(record_id: int):
+        user = _current_user()
+        forbidden = _require_api_role(user, ADMIN_ROLES | CLIENT_ROLES)
+        if forbidden:
+            return forbidden
+        detail = _attendance_forensic_detail(record_id, user)
+        if not detail:
+            return jsonify(ok=False, message="Data forensic attendance tidak ditemukan."), 404
+        return jsonify(ok=True, data=detail), 200
+
+    @app.route("/api/attendance/forensic/<int:record_id>/review", methods=["POST"])
+    def attendance_forensic_review(record_id: int):
+        user = _current_user()
+        forbidden = _require_api_role(user, ADMIN_ROLES | CLIENT_ROLES)
+        if forbidden:
+            return forbidden
+        detail = _attendance_forensic_detail(record_id, user)
+        if not detail:
+            return jsonify(ok=False, message="Data forensic attendance tidak ditemukan."), 404
+        data = _get_json()
+        requested = str(data.get("status") or request.form.get("status") or "").strip().lower()
+        status_map = {
+            "valid": "reviewed_valid",
+            "reviewed_valid": "reviewed_valid",
+            "suspicious": "reviewed_suspicious",
+            "reviewed_suspicious": "reviewed_suspicious",
+            "reject": "rejected",
+            "rejected": "rejected",
+            "pending_review": "pending_review",
+            "open": "open",
+        }
+        review_status = status_map.get(requested)
+        if not review_status:
+            return jsonify(ok=False, message="Status review tidak valid."), 400
+        note = (data.get("note") or request.form.get("note") or "").strip()[:500]
+        conn = _db_connect()
+        try:
+            conn.execute(
+                """
+                UPDATE attendance
+                SET review_status = ?, review_note = ?, reviewed_by_user_id = ?,
+                    reviewed_by_email = ?, reviewed_at = ?
+                WHERE id = ?
+                """,
+                (review_status, note, user.id, user.email, _now_ts(), record_id),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        _log_audit_event(
+            entity_type="attendance",
+            entity_id=record_id,
+            action="FRAUD_REVIEW",
+            actor=user,
+            summary=f"Attendance anti-fraud review: {review_status}.",
+            details={"status": review_status, "note": note},
+        )
+        updated = _attendance_forensic_detail(record_id, user)
+        return jsonify(ok=True, message="Review anti-fraud tersimpan.", data=updated), 200
 
     @app.route("/api/attendance/manual", methods=["POST"])
     def attendance_manual():
@@ -5785,6 +6042,13 @@ DEMO_GPS_CENTER = (-6.5706, 107.7603)
 DEMO_GPS_RADIUS_METERS = 100
 DEMO_QR_PREFIX = "GMI"
 QR_WINDOW_SECONDS = 12 * 60 * 60
+ATTENDANCE_PROOF_PREFIX = "ATTPRF"
+ATTENDANCE_PROOF_WINDOW_SECONDS = 300
+ATTENDANCE_GPS_ACCURACY_WARNING_M = 100.0
+ATTENDANCE_GPS_ACCURACY_HIGH_RISK_M = 250.0
+ATTENDANCE_DEVICE_TIME_SKEW_WARNING_SECONDS = 5 * 60
+ATTENDANCE_DEVICE_TIME_SKEW_HIGH_SECONDS = 30 * 60
+ATTENDANCE_SUSPICIOUS_SPEED_KMH = 120.0
 DEFAULT_CLIENT_PASSWORD = "client@123"
 OWNER_ADDON_PASSWORD = (os.environ.get("OWNER_ADDON_PASSWORD") or "").strip()
 APP_PUBLIC_URL = (os.environ.get("APP_PUBLIC_URL") or "").strip().rstrip("/")
@@ -5979,6 +6243,12 @@ DEFAULT_ATTENDANCE_POLICY = {
     "cutoff_time": None,
     "payroll_scheme": PAYROLL_SCHEME_PRORATED,
     "payroll_schedule": PAYROLL_SCHEDULE_MONTH_END,
+    "gps_accuracy_warning_m": ATTENDANCE_GPS_ACCURACY_WARNING_M,
+    "gps_accuracy_high_risk_m": ATTENDANCE_GPS_ACCURACY_HIGH_RISK_M,
+    "strict_proof_required": 1,
+    "selfie_capture_policy": "file_allowed_with_risk",
+    "new_device_policy": "allow_with_flag",
+    "high_risk_behavior": "allow_with_flag",
 }
 ATTENDANCE_ACTION_CHECKIN = "checkin"
 ATTENDANCE_ACTION_CHECKOUT = "checkout"
@@ -10133,6 +10403,57 @@ def _approved_leave_for_user_date(user_id: int, date_key: str) -> dict | None:
         conn.close()
 
 
+def _policy_float(value: object, default: float) -> float:
+    try:
+        parsed = float(value)
+    except (TypeError, ValueError):
+        return float(default)
+    return parsed if parsed > 0 else float(default)
+
+
+def _policy_choice(value: object, allowed: set[str], default: str) -> str:
+    normalized = str(value or "").strip().lower()
+    return normalized if normalized in allowed else default
+
+
+def _policy_int_flag(value: object, default: int = 0) -> int:
+    if value is None:
+        return 1 if default else 0
+    raw = str(value).strip().lower()
+    if raw in {"1", "true", "yes", "on"}:
+        return 1
+    if raw in {"0", "false", "no", "off"}:
+        return 0
+    return 1 if default else 0
+
+
+def _policy_float_from_form(name: str, default: float) -> float:
+    return _policy_float(request.form.get(name), default)
+
+
+def _policy_controls_from_form() -> dict:
+    return {
+        "gps_accuracy_warning_m": _policy_float_from_form("gps_accuracy_warning_m", ATTENDANCE_GPS_ACCURACY_WARNING_M),
+        "gps_accuracy_high_risk_m": _policy_float_from_form("gps_accuracy_high_risk_m", ATTENDANCE_GPS_ACCURACY_HIGH_RISK_M),
+        "strict_proof_required": 1 if request.form.get("strict_proof_required", "1") == "1" else 0,
+        "selfie_capture_policy": _policy_choice(
+            request.form.get("selfie_capture_policy"),
+            {"optional", "live_required", "file_allowed_with_risk"},
+            "file_allowed_with_risk",
+        ),
+        "new_device_policy": _policy_choice(
+            request.form.get("new_device_policy"),
+            {"allow_with_flag", "require_review", "reject"},
+            "allow_with_flag",
+        ),
+        "high_risk_behavior": _policy_choice(
+            request.form.get("high_risk_behavior"),
+            {"allow_with_flag", "require_review", "reject"},
+            "allow_with_flag",
+        ),
+    }
+
+
 def _policy_with_defaults(row: sqlite3.Row | None) -> dict:
     policy = DEFAULT_ATTENDANCE_POLICY.copy()
     if not row:
@@ -10144,6 +10465,30 @@ def _policy_with_defaults(row: sqlite3.Row | None) -> dict:
             policy[key] = row[key]
     policy["payroll_scheme"] = _normalize_payroll_scheme(policy.get("payroll_scheme"))
     policy["payroll_schedule"] = _normalize_payroll_schedule(policy.get("payroll_schedule"))
+    policy["gps_accuracy_warning_m"] = _policy_float(
+        policy.get("gps_accuracy_warning_m"),
+        ATTENDANCE_GPS_ACCURACY_WARNING_M,
+    )
+    policy["gps_accuracy_high_risk_m"] = _policy_float(
+        policy.get("gps_accuracy_high_risk_m"),
+        ATTENDANCE_GPS_ACCURACY_HIGH_RISK_M,
+    )
+    policy["selfie_capture_policy"] = _policy_choice(
+        policy.get("selfie_capture_policy"),
+        {"optional", "live_required", "file_allowed_with_risk"},
+        "file_allowed_with_risk",
+    )
+    policy["new_device_policy"] = _policy_choice(
+        policy.get("new_device_policy"),
+        {"allow_with_flag", "require_review", "reject"},
+        "allow_with_flag",
+    )
+    policy["high_risk_behavior"] = _policy_choice(
+        policy.get("high_risk_behavior"),
+        {"allow_with_flag", "require_review", "reject"},
+        "allow_with_flag",
+    )
+    policy["strict_proof_required"] = 1 if int(policy.get("strict_proof_required") or 0) == 1 else 0
     return policy
 
 
@@ -11722,6 +12067,12 @@ def _create_policy(
     cutoff_time: str | None,
     payroll_scheme: str = PAYROLL_SCHEME_PRORATED,
     payroll_schedule: str = PAYROLL_SCHEDULE_MONTH_END,
+    gps_accuracy_warning_m: float = ATTENDANCE_GPS_ACCURACY_WARNING_M,
+    gps_accuracy_high_risk_m: float = ATTENDANCE_GPS_ACCURACY_HIGH_RISK_M,
+    strict_proof_required: int = 1,
+    selfie_capture_policy: str = "file_allowed_with_risk",
+    new_device_policy: str = "allow_with_flag",
+    high_risk_behavior: str = "allow_with_flag",
 ) -> int:
     scope = scope_type.upper()
     if scope == "CLIENT":
@@ -11733,6 +12084,12 @@ def _create_policy(
         site_id = None
     payroll_scheme = _normalize_payroll_scheme(payroll_scheme)
     payroll_schedule = _normalize_payroll_schedule(payroll_schedule)
+    gps_accuracy_warning_m = _policy_float(gps_accuracy_warning_m, ATTENDANCE_GPS_ACCURACY_WARNING_M)
+    gps_accuracy_high_risk_m = _policy_float(gps_accuracy_high_risk_m, ATTENDANCE_GPS_ACCURACY_HIGH_RISK_M)
+    strict_proof_required = _policy_int_flag(strict_proof_required, 1)
+    selfie_capture_policy = _policy_choice(selfie_capture_policy, {"optional", "live_required", "file_allowed_with_risk"}, "file_allowed_with_risk")
+    new_device_policy = _policy_choice(new_device_policy, {"allow_with_flag", "require_review", "reject"}, "allow_with_flag")
+    high_risk_behavior = _policy_choice(high_risk_behavior, {"allow_with_flag", "require_review", "reject"}, "allow_with_flag")
     conn = _db_connect()
     try:
         cur = conn.execute(
@@ -11741,8 +12098,10 @@ def _create_policy(
                 scope_type, client_id, site_id, shift_id, effective_from, effective_to,
                 work_duration_minutes, grace_minutes, late_threshold_minutes,
                 allow_gps, require_selfie, allow_qr, auto_checkout, cutoff_time, payroll_scheme, payroll_schedule,
+                gps_accuracy_warning_m, gps_accuracy_high_risk_m, strict_proof_required,
+                selfie_capture_policy, new_device_policy, high_risk_behavior,
                 created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 scope,
@@ -11761,6 +12120,12 @@ def _create_policy(
                 cutoff_time or None,
                 payroll_scheme,
                 payroll_schedule,
+                gps_accuracy_warning_m,
+                gps_accuracy_high_risk_m,
+                strict_proof_required,
+                selfie_capture_policy,
+                new_device_policy,
+                high_risk_behavior,
                 _now_ts(),
                 _now_ts(),
             ),
@@ -11790,6 +12155,12 @@ def _update_policy(
     cutoff_time: str | None,
     payroll_scheme: str = PAYROLL_SCHEME_PRORATED,
     payroll_schedule: str = PAYROLL_SCHEDULE_MONTH_END,
+    gps_accuracy_warning_m: float = ATTENDANCE_GPS_ACCURACY_WARNING_M,
+    gps_accuracy_high_risk_m: float = ATTENDANCE_GPS_ACCURACY_HIGH_RISK_M,
+    strict_proof_required: int = 1,
+    selfie_capture_policy: str = "file_allowed_with_risk",
+    new_device_policy: str = "allow_with_flag",
+    high_risk_behavior: str = "allow_with_flag",
 ) -> None:
     scope = scope_type.upper()
     if scope == "CLIENT":
@@ -11801,6 +12172,12 @@ def _update_policy(
         site_id = None
     payroll_scheme = _normalize_payroll_scheme(payroll_scheme)
     payroll_schedule = _normalize_payroll_schedule(payroll_schedule)
+    gps_accuracy_warning_m = _policy_float(gps_accuracy_warning_m, ATTENDANCE_GPS_ACCURACY_WARNING_M)
+    gps_accuracy_high_risk_m = _policy_float(gps_accuracy_high_risk_m, ATTENDANCE_GPS_ACCURACY_HIGH_RISK_M)
+    strict_proof_required = _policy_int_flag(strict_proof_required, 1)
+    selfie_capture_policy = _policy_choice(selfie_capture_policy, {"optional", "live_required", "file_allowed_with_risk"}, "file_allowed_with_risk")
+    new_device_policy = _policy_choice(new_device_policy, {"allow_with_flag", "require_review", "reject"}, "allow_with_flag")
+    high_risk_behavior = _policy_choice(high_risk_behavior, {"allow_with_flag", "require_review", "reject"}, "allow_with_flag")
     conn = _db_connect()
     try:
         conn.execute(
@@ -11810,6 +12187,8 @@ def _update_policy(
                 work_duration_minutes = ?, grace_minutes = ?, late_threshold_minutes = ?,
                 allow_gps = ?, require_selfie = ?, allow_qr = ?, auto_checkout = ?, cutoff_time = ?,
                 payroll_scheme = ?, payroll_schedule = ?,
+                gps_accuracy_warning_m = ?, gps_accuracy_high_risk_m = ?, strict_proof_required = ?,
+                selfie_capture_policy = ?, new_device_policy = ?, high_risk_behavior = ?,
                 updated_at = ?
             WHERE id = ?
             """,
@@ -11830,6 +12209,12 @@ def _update_policy(
                 cutoff_time or None,
                 payroll_scheme,
                 payroll_schedule,
+                gps_accuracy_warning_m,
+                gps_accuracy_high_risk_m,
+                strict_proof_required,
+                selfie_capture_policy,
+                new_device_policy,
+                high_risk_behavior,
                 _now_ts(),
                 policy_id,
             ),
@@ -14535,6 +14920,12 @@ def _init_db() -> None:
                 allow_qr INTEGER DEFAULT 1,
                 auto_checkout INTEGER DEFAULT 0,
                 cutoff_time TEXT,
+                gps_accuracy_warning_m REAL DEFAULT 100,
+                gps_accuracy_high_risk_m REAL DEFAULT 250,
+                strict_proof_required INTEGER DEFAULT 1,
+                selfie_capture_policy TEXT DEFAULT 'file_allowed_with_risk',
+                new_device_policy TEXT DEFAULT 'allow_with_flag',
+                high_risk_behavior TEXT DEFAULT 'allow_with_flag',
                 payroll_scheme TEXT DEFAULT 'PRORATED_ATTENDANCE',
                 payroll_schedule TEXT DEFAULT 'MONTH_END',
                 created_at TEXT,
@@ -15361,6 +15752,35 @@ def _init_db() -> None:
                     suspicious_location_flag INTEGER DEFAULT 0,
                     device_time TEXT,
                     accuracy TEXT,
+                    gps_accuracy_m REAL,
+                    poor_accuracy_flag INTEGER DEFAULT 0,
+                    device_time_delta_seconds INTEGER,
+                    device_time_skew_flag INTEGER DEFAULT 0,
+                    impossible_travel_flag INTEGER DEFAULT 0,
+                    suspicious_speed_kmh REAL,
+                    selfie_sha256 TEXT,
+                    selfie_duplicate_flag INTEGER DEFAULT 0,
+                    selfie_duplicate_scope TEXT,
+                    device_hash TEXT,
+                    user_agent_hash TEXT,
+                    new_device_flag INTEGER DEFAULT 0,
+                    device_shared_flag INTEGER DEFAULT 0,
+                    selfie_capture_mode TEXT,
+                    selfie_captured_at TEXT,
+                    selfie_upload_delta_seconds INTEGER,
+                    gallery_selfie_fallback_flag INTEGER DEFAULT 0,
+                    face_match_score REAL,
+                    face_match_status TEXT DEFAULT 'not_checked',
+                    face_match_reason TEXT,
+                    risk_score INTEGER DEFAULT 0,
+                    risk_level TEXT DEFAULT 'low',
+                    risk_flags_json TEXT,
+                    review_status TEXT DEFAULT 'open',
+                    high_risk_action TEXT DEFAULT 'allow_with_flag',
+                    review_note TEXT,
+                    reviewed_by_user_id INTEGER,
+                    reviewed_by_email TEXT,
+                    reviewed_at TEXT,
                     created_at TEXT NOT NULL,
                     FOREIGN KEY (employee_id) REFERENCES employees(id) ON DELETE SET NULL,
                     FOREIGN KEY (manual_request_id) REFERENCES manual_attendance_requests(id) ON DELETE SET NULL
@@ -15389,6 +15809,43 @@ def _init_db() -> None:
             _ensure_column(conn, "sites", "shift_mode", "shift_mode TEXT")
             _ensure_column(conn, "sites", "shift_data", "shift_data TEXT")
             _ensure_column(conn, "sites", "updated_at", "updated_at TEXT")
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS attendance_proof_nonces (
+                nonce TEXT PRIMARY KEY,
+                user_id INTEGER NOT NULL,
+                action TEXT NOT NULL,
+                method TEXT NOT NULL,
+                assignment_id INTEGER,
+                site_id INTEGER,
+                window_ts INTEGER NOT NULL,
+                expires_at TEXT,
+                used_at TEXT,
+                created_at TEXT NOT NULL
+            )
+            """
+        )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS attendance_devices (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER,
+                employee_email TEXT NOT NULL,
+                device_hash TEXT NOT NULL,
+                user_agent_hash TEXT,
+                platform TEXT,
+                timezone TEXT,
+                language TEXT,
+                screen_bucket TEXT,
+                app_mode TEXT,
+                first_seen_at TEXT NOT NULL,
+                last_seen_at TEXT NOT NULL,
+                trusted_status TEXT DEFAULT 'pending',
+                approved_by_user_id INTEGER,
+                UNIQUE(employee_email, device_hash)
+            )
+            """
+        )
         if _table_exists(conn, "users"):
             _ensure_column(conn, "users", "client_id", "client_id INTEGER")
             _ensure_column(conn, "users", "site_id", "site_id INTEGER")
@@ -15521,6 +15978,35 @@ def _init_db() -> None:
             _ensure_column(conn, "attendance", "suspicious_location_flag", "suspicious_location_flag INTEGER DEFAULT 0")
             _ensure_column(conn, "attendance", "device_time", "device_time TEXT")
             _ensure_column(conn, "attendance", "accuracy", "accuracy TEXT")
+            _ensure_column(conn, "attendance", "gps_accuracy_m", "gps_accuracy_m REAL")
+            _ensure_column(conn, "attendance", "poor_accuracy_flag", "poor_accuracy_flag INTEGER DEFAULT 0")
+            _ensure_column(conn, "attendance", "device_time_delta_seconds", "device_time_delta_seconds INTEGER")
+            _ensure_column(conn, "attendance", "device_time_skew_flag", "device_time_skew_flag INTEGER DEFAULT 0")
+            _ensure_column(conn, "attendance", "impossible_travel_flag", "impossible_travel_flag INTEGER DEFAULT 0")
+            _ensure_column(conn, "attendance", "suspicious_speed_kmh", "suspicious_speed_kmh REAL")
+            _ensure_column(conn, "attendance", "selfie_sha256", "selfie_sha256 TEXT")
+            _ensure_column(conn, "attendance", "selfie_duplicate_flag", "selfie_duplicate_flag INTEGER DEFAULT 0")
+            _ensure_column(conn, "attendance", "selfie_duplicate_scope", "selfie_duplicate_scope TEXT")
+            _ensure_column(conn, "attendance", "device_hash", "device_hash TEXT")
+            _ensure_column(conn, "attendance", "user_agent_hash", "user_agent_hash TEXT")
+            _ensure_column(conn, "attendance", "new_device_flag", "new_device_flag INTEGER DEFAULT 0")
+            _ensure_column(conn, "attendance", "device_shared_flag", "device_shared_flag INTEGER DEFAULT 0")
+            _ensure_column(conn, "attendance", "selfie_capture_mode", "selfie_capture_mode TEXT")
+            _ensure_column(conn, "attendance", "selfie_captured_at", "selfie_captured_at TEXT")
+            _ensure_column(conn, "attendance", "selfie_upload_delta_seconds", "selfie_upload_delta_seconds INTEGER")
+            _ensure_column(conn, "attendance", "gallery_selfie_fallback_flag", "gallery_selfie_fallback_flag INTEGER DEFAULT 0")
+            _ensure_column(conn, "attendance", "face_match_score", "face_match_score REAL")
+            _ensure_column(conn, "attendance", "face_match_status", "face_match_status TEXT DEFAULT 'not_checked'")
+            _ensure_column(conn, "attendance", "face_match_reason", "face_match_reason TEXT")
+            _ensure_column(conn, "attendance", "risk_score", "risk_score INTEGER DEFAULT 0")
+            _ensure_column(conn, "attendance", "risk_level", "risk_level TEXT DEFAULT 'low'")
+            _ensure_column(conn, "attendance", "risk_flags_json", "risk_flags_json TEXT")
+            _ensure_column(conn, "attendance", "review_status", "review_status TEXT DEFAULT 'open'")
+            _ensure_column(conn, "attendance", "high_risk_action", "high_risk_action TEXT DEFAULT 'allow_with_flag'")
+            _ensure_column(conn, "attendance", "review_note", "review_note TEXT")
+            _ensure_column(conn, "attendance", "reviewed_by_user_id", "reviewed_by_user_id INTEGER")
+            _ensure_column(conn, "attendance", "reviewed_by_email", "reviewed_by_email TEXT")
+            _ensure_column(conn, "attendance", "reviewed_at", "reviewed_at TEXT")
         if _table_exists(conn, "audit_logs"):
             _ensure_column(conn, "audit_logs", "actor_user_id", "actor_user_id INTEGER")
             _ensure_column(conn, "audit_logs", "client_id", "client_id INTEGER")
@@ -15874,11 +16360,38 @@ def _init_db() -> None:
                 "payroll_schedule",
                 "payroll_schedule TEXT DEFAULT 'MONTH_END'",
             )
+            _ensure_column(conn, "attendance_policies", "gps_accuracy_warning_m", "gps_accuracy_warning_m REAL DEFAULT 100")
+            _ensure_column(conn, "attendance_policies", "gps_accuracy_high_risk_m", "gps_accuracy_high_risk_m REAL DEFAULT 250")
+            _ensure_column(conn, "attendance_policies", "strict_proof_required", "strict_proof_required INTEGER DEFAULT 1")
+            _ensure_column(conn, "attendance_policies", "selfie_capture_policy", "selfie_capture_policy TEXT DEFAULT 'file_allowed_with_risk'")
+            _ensure_column(conn, "attendance_policies", "new_device_policy", "new_device_policy TEXT DEFAULT 'allow_with_flag'")
+            _ensure_column(conn, "attendance_policies", "high_risk_behavior", "high_risk_behavior TEXT DEFAULT 'allow_with_flag'")
             conn.execute(
                 """
                 UPDATE attendance_policies
                 SET payroll_scheme = 'PRORATED_ATTENDANCE'
                 WHERE payroll_scheme IS NULL OR payroll_scheme = ''
+                """
+            )
+            conn.execute(
+                """
+                UPDATE attendance_policies
+                SET selfie_capture_policy = 'file_allowed_with_risk'
+                WHERE selfie_capture_policy IS NULL OR selfie_capture_policy = ''
+                """
+            )
+            conn.execute(
+                """
+                UPDATE attendance_policies
+                SET new_device_policy = 'allow_with_flag'
+                WHERE new_device_policy IS NULL OR new_device_policy = ''
+                """
+            )
+            conn.execute(
+                """
+                UPDATE attendance_policies
+                SET high_risk_behavior = 'allow_with_flag'
+                WHERE high_risk_behavior IS NULL OR high_risk_behavior = ''
                 """
             )
             conn.execute(
@@ -19418,6 +19931,32 @@ def _advanced_anomaly_report(filters: dict) -> dict:
     for row in rows:
         if row.get("suspicious_location_flag"):
             add_activity(row, "outside_radius", "Presensi di luar radius site", 30, "high", {"gps_distance_m": row.get("gps_distance_m")})
+        stored_flags = []
+        try:
+            parsed_flags = json.loads(row.get("risk_flags_json") or "[]")
+            if isinstance(parsed_flags, list):
+                stored_flags = [flag for flag in parsed_flags if isinstance(flag, dict)]
+        except (TypeError, ValueError):
+            stored_flags = []
+        for flag in stored_flags:
+            code = str(flag.get("code") or "").strip()
+            if not code or code == "outside_radius":
+                continue
+            points = int(flag.get("points") or 0)
+            if points <= 0:
+                continue
+            add_activity(
+                row,
+                code,
+                str(flag.get("message") or code).strip(),
+                points,
+                str(flag.get("severity") or _risk_level_for_score(points)),
+                {
+                    "risk_snapshot": True,
+                    "attendance_risk_score": row.get("risk_score"),
+                    "attendance_risk_level": row.get("risk_level"),
+                },
+            )
 
     risk_scores = []
     for item in risk.values():
@@ -19435,16 +19974,16 @@ def _advanced_anomaly_report(filters: dict) -> dict:
             }
         )
 
+    rule_counts: dict[str, int] = {}
+    for row in activities:
+        rule = row.get("rule") or "-"
+        rule_counts[rule] = rule_counts.get(rule, 0) + 1
+
     return {
         "summary": {
             "total_activities": len(activities),
             "high_risk_employees": sum(1 for row in risk_scores if row["risk_level"] == "high"),
-            "rules": {
-                "short_session": sum(1 for row in activities if row["rule"] == "short_session"),
-                "identical_location": sum(1 for row in activities if row["rule"] == "identical_location"),
-                "repeated_qr": sum(1 for row in activities if row["rule"] == "repeated_qr"),
-                "outside_radius": sum(1 for row in activities if row["rule"] == "outside_radius"),
-            },
+            "rules": rule_counts,
         },
         "activities": sorted(activities, key=lambda row: (row.get("date") or "", row.get("risk_points") or 0), reverse=True)[:300],
         "risk_scores": sorted(risk_scores, key=lambda row: (-row["risk_score"], row["employee_name"]))[:100],
@@ -19537,6 +20076,49 @@ def _advanced_client_performance(filters: dict) -> list[dict]:
     return sorted(performance, key=lambda row: (-row["compliance_score"], row["client_name"]))
 
 
+def _advanced_attendance_forensic(filters: dict) -> list[dict]:
+    rows = get_attendance_by_range(**_advanced_filter_args(filters))
+    result: list[dict] = []
+    for row in rows:
+        result.append(
+            {
+                "attendance_id": row.get("id"),
+                "date": row.get("date"),
+                "time": row.get("time"),
+                "employee_name": row.get("employee_name"),
+                "employee_email": row.get("employee_email"),
+                "client_name": row.get("client_name"),
+                "site_name": row.get("site_name"),
+                "action": row.get("action"),
+                "method": row.get("method"),
+                "source": row.get("source"),
+                "created_at": row.get("created_at"),
+                "lat": row.get("lat"),
+                "lng": row.get("lng"),
+                "gps_accuracy_m": row.get("gps_accuracy_m"),
+                "gps_distance_m": row.get("gps_distance_m"),
+                "device_time": row.get("device_time"),
+                "device_time_delta_seconds": row.get("device_time_delta_seconds"),
+                "selfie_sha256": row.get("selfie_sha256"),
+                "selfie_duplicate_scope": row.get("selfie_duplicate_scope"),
+                "device_hash": row.get("device_hash"),
+                "new_device_flag": int(bool(row.get("new_device_flag"))),
+                "device_shared_flag": int(bool(row.get("device_shared_flag"))),
+                "selfie_capture_mode": row.get("selfie_capture_mode"),
+                "face_match_status": row.get("face_match_status") or "not_checked",
+                "face_match_score": row.get("face_match_score"),
+                "risk_score": row.get("risk_score") or 0,
+                "risk_level": row.get("risk_level") or "low",
+                "risk_flags": _risk_flags_summary(row.get("risk_flags_json")),
+                "review_status": row.get("review_status") or "open",
+                "high_risk_action": row.get("high_risk_action") or "allow_with_flag",
+                "review_note": row.get("review_note") or "",
+                "reviewed_at": row.get("reviewed_at") or "",
+            }
+        )
+    return result
+
+
 def _advanced_export_rows(report_type: str, filters: dict) -> list[dict] | None:
     mapping = {
         "attendance_summary": lambda: [_advanced_attendance_summary(filters)],
@@ -19547,6 +20129,7 @@ def _advanced_export_rows(report_type: str, filters: dict) -> list[dict] | None:
         "leave_pattern": lambda: _advanced_leave_pattern(filters).get("by_type", []),
         "geo_anomaly": lambda: _advanced_geo_anomaly(filters),
         "anomaly": lambda: _advanced_anomaly_report(filters).get("activities", []),
+        "attendance_forensic": lambda: _advanced_attendance_forensic(filters),
         "client_performance": lambda: _advanced_client_performance(filters),
     }
     factory = mapping.get(report_type)
@@ -21894,6 +22477,574 @@ def _enterprise_scope_for_employee_email(email: str | None) -> tuple[int | None,
     return None, None
 
 
+def _attendance_proof_secret() -> str:
+    return (
+        os.environ.get("ATTENDANCE_PROOF_SECRET")
+        or os.environ.get("FLASK_SECRET")
+        or os.environ.get("QR_SECRET")
+        or os.environ.get("SECRET_KEY")
+        or "presensi-attendance-proof"
+    )
+
+
+def _attendance_proof_window(ts: int | None = None) -> int:
+    raw_ts = int(ts if ts is not None else time.time())
+    return (raw_ts // ATTENDANCE_PROOF_WINDOW_SECONDS) * ATTENDANCE_PROOF_WINDOW_SECONDS
+
+
+def _attendance_proof_signature(
+    *,
+    window_ts: int,
+    nonce: str,
+    user_id: int,
+    assignment_id: int,
+    site_id: int,
+    action: str,
+    method: str,
+) -> str:
+    message = "|".join(
+        [
+            ATTENDANCE_PROOF_PREFIX,
+            str(int(window_ts or 0)),
+            nonce,
+            str(int(user_id or 0)),
+            str(int(assignment_id or 0)),
+            str(int(site_id or 0)),
+            _normalize_attendance_action(action),
+            _normalize_attendance_method(method),
+        ]
+    )
+    return hmac.new(_attendance_proof_secret().encode("utf-8"), message.encode("utf-8"), hashlib.sha256).hexdigest()
+
+
+def _build_attendance_proof(*, user: User, assignment: dict, site: dict, action: str, method: str) -> dict:
+    action_norm = _normalize_attendance_action(action)
+    method_norm = _normalize_attendance_method(method)
+    if action_norm not in {ATTENDANCE_ACTION_CHECKIN, ATTENDANCE_ACTION_CHECKOUT}:
+        raise ValueError("Aksi presensi tidak valid.")
+    if method_norm not in {"gps", "gps_selfie"}:
+        raise ValueError("Proof hanya untuk GPS attendance.")
+    assignment_id = int(_row_get(assignment, "id") or 0)
+    site_id = int(_row_get(site, "id") or _row_get(assignment, "site_id") or 0)
+    if not assignment_id or not site_id:
+        raise ValueError("Assignment/site tidak valid.")
+    window_ts = _attendance_proof_window()
+    nonce = secrets.token_urlsafe(18)
+    signature = _attendance_proof_signature(
+        window_ts=window_ts,
+        nonce=nonce,
+        user_id=user.id,
+        assignment_id=assignment_id,
+        site_id=site_id,
+        action=action_norm,
+        method=method_norm,
+    )
+    value = "|".join(
+        [
+            ATTENDANCE_PROOF_PREFIX,
+            str(window_ts),
+            nonce,
+            str(user.id),
+            str(assignment_id),
+            str(site_id),
+            action_norm,
+            method_norm,
+            signature,
+        ]
+    )
+    expires_at = datetime.fromtimestamp(window_ts + ATTENDANCE_PROOF_WINDOW_SECONDS, tz=timezone.utc).isoformat()
+    conn = _db_connect()
+    try:
+        if _table_exists(conn, "attendance_proof_nonces"):
+            conn.execute(
+                "DELETE FROM attendance_proof_nonces WHERE expires_at IS NOT NULL AND expires_at < ?",
+                (_now_ts(),),
+            )
+            conn.execute(
+                """
+                INSERT INTO attendance_proof_nonces (
+                    nonce, user_id, action, method, assignment_id, site_id,
+                    window_ts, expires_at, used_at, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)
+                """,
+                (nonce, user.id, action_norm, method_norm, assignment_id, site_id, window_ts, expires_at, _now_ts()),
+            )
+    finally:
+        conn.commit()
+        conn.close()
+    return {"value": value, "expires_at": expires_at, "nonce": nonce}
+
+
+def _validate_attendance_proof(
+    proof: object,
+    *,
+    user: User,
+    assignment: dict,
+    site: dict,
+    action: str,
+    method: str,
+) -> tuple[bool, str]:
+    method_norm = _normalize_attendance_method(method)
+    if method_norm == "qr":
+        return True, ""
+    raw = str(proof or "").strip()
+    if not raw:
+        return False, "Bukti presensi kedaluwarsa. Refresh halaman lalu coba lagi."
+    parts = raw.split("|")
+    if len(parts) != 9:
+        return False, "Bukti presensi tidak valid."
+    prefix, window_raw, nonce, user_raw, assignment_raw, site_raw, action_raw, method_raw, signature = parts
+    if prefix != ATTENDANCE_PROOF_PREFIX:
+        return False, "Bukti presensi tidak dikenali."
+    if not (window_raw.isdigit() and user_raw.isdigit() and assignment_raw.isdigit() and site_raw.isdigit()):
+        return False, "Bukti presensi tidak valid."
+    action_norm = _normalize_attendance_action(action)
+    proof_action = _normalize_attendance_action(action_raw)
+    proof_method = _normalize_attendance_method(method_raw)
+    assignment_id = int(_row_get(assignment, "id") or 0)
+    site_id = int(_row_get(site, "id") or _row_get(assignment, "site_id") or 0)
+    if int(user_raw) != int(user.id) or int(assignment_raw) != assignment_id or int(site_raw) != site_id:
+        return False, "Bukti presensi tidak sesuai penempatan."
+    if proof_action != action_norm or proof_method != method_norm:
+        return False, "Bukti presensi tidak sesuai metode."
+    proof_window = int(window_raw)
+    now_window = _attendance_proof_window()
+    if proof_window not in {now_window, now_window - ATTENDANCE_PROOF_WINDOW_SECONDS}:
+        return False, "Bukti presensi kedaluwarsa. Refresh halaman lalu coba lagi."
+    expected = _attendance_proof_signature(
+        window_ts=proof_window,
+        nonce=nonce,
+        user_id=user.id,
+        assignment_id=assignment_id,
+        site_id=site_id,
+        action=action_norm,
+        method=method_norm,
+    )
+    if not hmac.compare_digest(expected, signature):
+        return False, "Bukti presensi tidak valid."
+    conn = _db_connect()
+    try:
+        if _table_exists(conn, "attendance_proof_nonces"):
+            row = conn.execute(
+                """
+                SELECT used_at FROM attendance_proof_nonces
+                WHERE nonce = ? AND user_id = ? AND action = ? AND method = ?
+                  AND assignment_id = ? AND site_id = ?
+                """,
+                (nonce, user.id, action_norm, method_norm, assignment_id, site_id),
+            ).fetchone()
+            if not row:
+                return False, "Bukti presensi tidak ditemukan."
+            if row["used_at"]:
+                return False, "Bukti presensi sudah dipakai. Refresh halaman lalu coba lagi."
+            conn.execute("UPDATE attendance_proof_nonces SET used_at = ? WHERE nonce = ?", (_now_ts(), nonce))
+    finally:
+        conn.commit()
+        conn.close()
+    return True, ""
+
+
+def _parse_accuracy_meters(value: str | None) -> float | None:
+    raw = str(value or "").strip().replace(",", ".")
+    if not raw:
+        return None
+    try:
+        parsed = float(raw)
+    except ValueError:
+        return None
+    return round(parsed, 2) if parsed >= 0 else None
+
+
+def _parse_device_time(value: str | None) -> datetime | None:
+    raw = str(value or "").strip()
+    if not raw:
+        return None
+    if raw.endswith("Z"):
+        raw = raw[:-1] + "+00:00"
+    try:
+        return datetime.fromisoformat(raw)
+    except ValueError:
+        return _parse_db_timestamp(value)
+
+
+def _device_time_delta_seconds(device_time: str | None, created_at: str) -> int | None:
+    parsed = _parse_device_time(device_time)
+    if not parsed:
+        return None
+    if parsed.tzinfo is not None:
+        return int((datetime.now(timezone.utc) - parsed.astimezone(timezone.utc)).total_seconds())
+    server_dt = _parse_db_timestamp(created_at)
+    if not server_dt:
+        return None
+    return int((server_dt - parsed).total_seconds())
+
+
+def _last_attendance_location(employee_email: str, before_created_at: str | None = None) -> dict | None:
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "attendance"):
+            return None
+        clause = ""
+        params: list = [employee_email.strip().lower()]
+        if before_created_at:
+            clause = "AND created_at < ?"
+            params.append(before_created_at)
+        row = conn.execute(
+            f"""
+            SELECT id, lat, lng, created_at
+            FROM attendance
+            WHERE lower(employee_email) = ?
+              AND lat IS NOT NULL
+              AND lng IS NOT NULL
+              {clause}
+            ORDER BY created_at DESC, id DESC
+            LIMIT 1
+            """,
+            tuple(params),
+        ).fetchone()
+        return dict(row) if row else None
+    finally:
+        conn.close()
+
+
+def _attendance_travel_metrics(employee_email: str, lat: float | None, lng: float | None, created_at: str) -> dict:
+    if lat is None or lng is None:
+        return {"speed_kmh": None, "impossible": False}
+    previous = _last_attendance_location(employee_email, created_at)
+    if not previous:
+        return {"speed_kmh": None, "impossible": False}
+    prev_ts = _parse_db_timestamp(previous.get("created_at"))
+    current_ts = _parse_db_timestamp(created_at)
+    if not prev_ts or not current_ts:
+        return {"speed_kmh": None, "impossible": False}
+    elapsed_hours = (current_ts - prev_ts).total_seconds() / 3600
+    if elapsed_hours <= 0:
+        return {"speed_kmh": None, "impossible": False}
+    try:
+        distance_m = _distance_meters(float(previous["lat"]), float(previous["lng"]), float(lat), float(lng))
+    except (TypeError, ValueError):
+        return {"speed_kmh": None, "impossible": False}
+    speed_kmh = (distance_m / 1000) / elapsed_hours
+    return {"speed_kmh": round(speed_kmh, 2), "impossible": speed_kmh > ATTENDANCE_SUSPICIOUS_SPEED_KMH}
+
+
+def _attendance_selfie_duplicate_scope(selfie_sha256: str, employee_email: str) -> str:
+    if not selfie_sha256:
+        return ""
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "attendance"):
+            return ""
+        row = conn.execute(
+            """
+            SELECT employee_email
+            FROM attendance
+            WHERE selfie_sha256 = ?
+            ORDER BY created_at DESC, id DESC
+            LIMIT 1
+            """,
+            (selfie_sha256,),
+        ).fetchone()
+        if not row:
+            return ""
+        existing_email = (row["employee_email"] or "").strip().lower()
+        return "same_employee" if existing_email == employee_email.strip().lower() else "cross_employee"
+    finally:
+        conn.close()
+
+
+def _static_upload_path(relative_path: str | None) -> str:
+    raw = str(relative_path or "").replace("\\", "/").strip().lstrip("/")
+    if not raw:
+        return ""
+    base_dir = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "static"))
+    target = os.path.abspath(os.path.join(base_dir, raw))
+    if not target.startswith(base_dir + os.sep):
+        return ""
+    return target
+
+
+def _file_sha256(relative_path: str | None) -> str:
+    path = _static_upload_path(relative_path)
+    if not path or not os.path.exists(path):
+        return ""
+    try:
+        digest = hashlib.sha256()
+        with open(path, "rb") as handle:
+            for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+                digest.update(chunk)
+        return digest.hexdigest()
+    except OSError:
+        return ""
+
+
+def _image_average_hash(relative_path: str | None) -> str | None:
+    path = _static_upload_path(relative_path)
+    if not path or not os.path.exists(path):
+        return None
+    try:
+        from PIL import Image, ImageOps  # type: ignore
+    except Exception:
+        return None
+    try:
+        with Image.open(path) as image:
+            gray = ImageOps.grayscale(image).resize((8, 8))
+            pixels = list(gray.getdata())
+    except Exception:
+        return ""
+    if not pixels:
+        return ""
+    avg = sum(pixels) / len(pixels)
+    bits = "".join("1" if pixel >= avg else "0" for pixel in pixels)
+    return f"{int(bits, 2):016x}"
+
+
+def _hash_similarity(hash_a: str | None, hash_b: str | None) -> float | None:
+    if not hash_a or not hash_b or len(hash_a) != len(hash_b):
+        return None
+    try:
+        bits = len(hash_a) * 4
+        distance = (int(hash_a, 16) ^ int(hash_b, 16)).bit_count()
+    except ValueError:
+        return None
+    return max(0.0, min(1.0, 1.0 - (distance / bits)))
+
+
+def _attendance_face_match(employee_email: str, selfie_path: str | None, selfie_sha256: str) -> dict:
+    if not selfie_path:
+        return {"score": None, "status": "not_checked", "reason": "no_attendance_selfie"}
+    user_row = _get_user_by_email(employee_email)
+    reference_path = _row_get(user_row, "selfie_path") if user_row else ""
+    if not reference_path:
+        return {"score": None, "status": "not_checked", "reason": "reference_selfie_missing"}
+    reference_sha = _file_sha256(reference_path)
+    if reference_sha and selfie_sha256 and hmac.compare_digest(reference_sha, selfie_sha256):
+        return {"score": 100.0, "status": "match", "reason": "exact_reference_hash"}
+    reference_hash = _image_average_hash(reference_path)
+    attendance_hash = _image_average_hash(selfie_path)
+    if reference_hash is None or attendance_hash is None:
+        return {"score": None, "status": "not_checked", "reason": "image_engine_unavailable"}
+    if not reference_hash or not attendance_hash:
+        return {"score": None, "status": "low_quality", "reason": "image_decode_failed"}
+    similarity = _hash_similarity(reference_hash, attendance_hash)
+    if similarity is None:
+        return {"score": None, "status": "not_checked", "reason": "image_hash_unavailable"}
+    score = round(similarity * 100, 1)
+    if score >= 92:
+        return {"score": score, "status": "match", "reason": "basic_image_hash_match"}
+    if score <= 45:
+        return {"score": score, "status": "possible_mismatch", "reason": "basic_image_hash_mismatch"}
+    return {"score": score, "status": "not_checked", "reason": "basic_image_hash_inconclusive"}
+
+
+def _safe_json_dict(raw: str | None) -> dict:
+    if not raw:
+        return {}
+    try:
+        value = json.loads(raw)
+    except (TypeError, ValueError):
+        return {}
+    return value if isinstance(value, dict) else {}
+
+
+def _clean_meta_value(value: object, max_len: int = 80) -> str:
+    return str(value or "").strip()[:max_len]
+
+
+def _attendance_device_context(user_id: int | None, employee_email: str, device_meta_json: str | None) -> dict:
+    meta = _safe_json_dict(device_meta_json)
+    user_agent = ""
+    if has_request_context():
+        user_agent = request.headers.get("User-Agent", "")
+    platform = _clean_meta_value(meta.get("platform"))
+    timezone_name = _clean_meta_value(meta.get("timezone"))
+    language = _clean_meta_value(meta.get("language"), 40)
+    screen_bucket = _clean_meta_value(meta.get("screen_bucket"), 40)
+    app_mode = _clean_meta_value(meta.get("app_mode"), 40)
+    fingerprint = "|".join([user_agent, platform, timezone_name, language, screen_bucket, app_mode])
+    if not fingerprint.strip("|"):
+        return {
+            "device_hash": "",
+            "user_agent_hash": "",
+            "new_device": False,
+            "device_shared": False,
+        }
+    device_hash = hashlib.sha256(fingerprint.encode("utf-8")).hexdigest()
+    user_agent_hash = hashlib.sha256(user_agent.encode("utf-8")).hexdigest() if user_agent else ""
+    email_key = employee_email.strip().lower()
+    now_ts = _now_ts()
+    new_device = False
+    device_shared = False
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "attendance_devices"):
+            return {
+                "device_hash": device_hash,
+                "user_agent_hash": user_agent_hash,
+                "new_device": False,
+                "device_shared": False,
+            }
+        existing = conn.execute(
+            """
+            SELECT id FROM attendance_devices
+            WHERE lower(employee_email) = ? AND device_hash = ?
+            LIMIT 1
+            """,
+            (email_key, device_hash),
+        ).fetchone()
+        shared = conn.execute(
+            """
+            SELECT id FROM attendance_devices
+            WHERE device_hash = ? AND lower(employee_email) != ?
+            LIMIT 1
+            """,
+            (device_hash, email_key),
+        ).fetchone()
+        device_shared = bool(shared)
+        if existing:
+            conn.execute(
+                """
+                UPDATE attendance_devices
+                SET last_seen_at = ?, user_id = COALESCE(user_id, ?),
+                    user_agent_hash = COALESCE(NULLIF(user_agent_hash, ''), ?)
+                WHERE id = ?
+                """,
+                (now_ts, user_id, user_agent_hash, existing["id"]),
+            )
+        else:
+            new_device = True
+            conn.execute(
+                """
+                INSERT INTO attendance_devices (
+                    user_id, employee_email, device_hash, user_agent_hash,
+                    platform, timezone, language, screen_bucket, app_mode,
+                    first_seen_at, last_seen_at, trusted_status, approved_by_user_id
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', NULL)
+                """,
+                (
+                    user_id,
+                    email_key,
+                    device_hash,
+                    user_agent_hash,
+                    platform or None,
+                    timezone_name or None,
+                    language or None,
+                    screen_bucket or None,
+                    app_mode or None,
+                    now_ts,
+                    now_ts,
+                ),
+            )
+    finally:
+        conn.commit()
+        conn.close()
+    return {
+        "device_hash": device_hash,
+        "user_agent_hash": user_agent_hash,
+        "new_device": new_device,
+        "device_shared": device_shared,
+    }
+
+
+def _selfie_upload_delta_seconds(selfie_captured_at: str | None, created_at: str) -> int | None:
+    captured = _parse_device_time(selfie_captured_at)
+    if not captured:
+        return None
+    if captured.tzinfo is not None:
+        return int((datetime.now(timezone.utc) - captured.astimezone(timezone.utc)).total_seconds())
+    server_dt = _parse_db_timestamp(created_at)
+    if not server_dt:
+        return None
+    return int((server_dt - captured).total_seconds())
+
+
+def _risk_level_for_score(score: int) -> str:
+    if score >= 60:
+        return "high"
+    if score >= 25:
+        return "medium"
+    return "low"
+
+
+def _attendance_fraud_risk(
+    *,
+    location_metrics: dict,
+    gps_accuracy_m: float | None,
+    poor_accuracy_flag: bool,
+    device_time_skew_flag: bool,
+    impossible_travel_flag: bool,
+    selfie_duplicate_scope: str,
+    new_device_flag: bool,
+    device_shared_flag: bool,
+    gallery_selfie_fallback_flag: bool,
+    face_match_status: str,
+    gps_high_risk_m: float = ATTENDANCE_GPS_ACCURACY_HIGH_RISK_M,
+) -> dict:
+    flags: list[dict] = []
+
+    def add(code: str, points: int, severity: str, message: str) -> None:
+        flags.append({"code": code, "points": points, "severity": severity, "message": message})
+
+    if poor_accuracy_flag:
+        points = 35 if gps_accuracy_m and gps_accuracy_m > gps_high_risk_m else 20
+        add("poor_gps_accuracy", points, "medium" if points < 35 else "high", "Akurasi GPS buruk.")
+    if device_time_skew_flag:
+        add("device_time_skew", 25, "medium", "Jam device berbeda signifikan dari server.")
+    if impossible_travel_flag:
+        add("impossible_travel", 60, "high", "Perpindahan lokasi tidak realistis.")
+    if selfie_duplicate_scope == "same_employee":
+        add("duplicate_selfie_same_employee", 35, "high", "Selfie identik pernah dipakai employee ini.")
+    elif selfie_duplicate_scope == "cross_employee":
+        add("duplicate_selfie_cross_employee", 60, "high", "Selfie identik dipakai employee lain.")
+    if new_device_flag:
+        add("new_device", 20, "medium", "Device baru untuk akun ini.")
+    if device_shared_flag:
+        add("device_shared", 50, "high", "Device pernah dipakai akun lain.")
+    if location_metrics.get("near_radius"):
+        add("near_radius", 15, "low", "Lokasi berada dekat batas radius site.")
+    if location_metrics.get("suspicious"):
+        add("outside_radius", 30, "high", "Lokasi di luar radius site.")
+    if gallery_selfie_fallback_flag:
+        add("gallery_selfie_fallback", 10, "low", "Selfie dikirim via file input/camera hint, bukan live capture.")
+    if face_match_status == "possible_mismatch":
+        add("face_possible_mismatch", 35, "high", "Selfie attendance berbeda signifikan dari foto registrasi.")
+    elif face_match_status == "low_quality":
+        add("face_low_quality", 15, "medium", "Kualitas selfie tidak cukup untuk basic face check.")
+
+    score = min(100, sum(int(flag["points"]) for flag in flags))
+    return {"score": score, "level": _risk_level_for_score(score), "flags": flags}
+
+
+def _attendance_policy_review_decision(policy: dict | None, risk: dict, *, new_device_flag: bool) -> dict:
+    policy = policy or {}
+    high_behavior = _policy_choice(
+        policy.get("high_risk_behavior"),
+        {"allow_with_flag", "require_review", "reject"},
+        "allow_with_flag",
+    )
+    new_device_policy = _policy_choice(
+        policy.get("new_device_policy"),
+        {"allow_with_flag", "require_review", "reject"},
+        "allow_with_flag",
+    )
+    score = int(risk.get("score") or 0)
+    action = "allow_with_flag"
+    status = "open"
+    if score >= 60 and high_behavior == "reject":
+        action = "reject"
+        status = "rejected"
+    elif new_device_flag and new_device_policy == "reject":
+        action = "reject"
+        status = "rejected"
+    elif score >= 60 and high_behavior == "require_review":
+        action = "require_review"
+        status = "pending_review"
+    elif new_device_flag and new_device_policy == "require_review":
+        action = "require_review"
+        status = "pending_review"
+    return {"action": action, "status": status}
+
+
 def _create_attendance_record(
     employee: dict | None,
     employee_email: str,
@@ -21908,6 +23059,11 @@ def _create_attendance_record(
     accuracy: str | None = None,
     lat: float | None = None,
     lng: float | None = None,
+    selfie_sha256: str = "",
+    employee_user_id: int | None = None,
+    device_meta_json: str | None = None,
+    selfie_capture_mode: str | None = None,
+    selfie_captured_at: str | None = None,
 ) -> dict:
     # Gunakan tanggal hari ini untuk field 'date', namun gunakan SERVER time sebagai authoritative 'time'.
     # Simpan device_time dan accuracy sebagai raw metadata untuk audit.
@@ -21933,6 +23089,43 @@ def _create_attendance_record(
     late_flag = action == ATTENDANCE_ACTION_CHECKIN and calculate_late(action_minutes, assignment) > 0
     early_checkout_flag = action == ATTENDANCE_ACTION_CHECKOUT and _early_checkout_flag(action_minutes, assignment)
     location_metrics = _site_location_metrics(lat, lng, site)
+    gps_accuracy_m = _parse_accuracy_meters(accuracy)
+    gps_accuracy_warning_m = _policy_float((policy or {}).get("gps_accuracy_warning_m"), ATTENDANCE_GPS_ACCURACY_WARNING_M)
+    gps_accuracy_high_risk_m = _policy_float((policy or {}).get("gps_accuracy_high_risk_m"), ATTENDANCE_GPS_ACCURACY_HIGH_RISK_M)
+    poor_accuracy_flag = bool(gps_accuracy_m is not None and gps_accuracy_m > gps_accuracy_warning_m)
+    device_time_delta = _device_time_delta_seconds(device_time_raw, created_at)
+    device_time_skew_flag = bool(
+        device_time_delta is not None
+        and abs(device_time_delta) > ATTENDANCE_DEVICE_TIME_SKEW_WARNING_SECONDS
+    )
+    travel_metrics = _attendance_travel_metrics(employee_email, lat, lng, created_at)
+    selfie_sha256 = str(selfie_sha256 or "").strip()[:128]
+    duplicate_scope = _attendance_selfie_duplicate_scope(selfie_sha256, employee_email)
+    selfie_duplicate_flag = bool(duplicate_scope)
+    device_context = _attendance_device_context(employee_user_id, employee_email, device_meta_json)
+    selfie_capture_mode = _clean_meta_value(selfie_capture_mode, 40) or ("none" if not selfie_path else "file_input")
+    selfie_captured_at = _clean_meta_value(selfie_captured_at, 80)
+    selfie_upload_delta = _selfie_upload_delta_seconds(selfie_captured_at, created_at)
+    gallery_selfie_fallback_flag = bool(selfie_path and selfie_capture_mode != "live_capture")
+    face_match = _attendance_face_match(employee_email, selfie_path, selfie_sha256)
+    risk = _attendance_fraud_risk(
+        location_metrics=location_metrics,
+        gps_accuracy_m=gps_accuracy_m,
+        poor_accuracy_flag=poor_accuracy_flag,
+        device_time_skew_flag=device_time_skew_flag,
+        impossible_travel_flag=bool(travel_metrics["impossible"]),
+        selfie_duplicate_scope=duplicate_scope,
+        new_device_flag=bool(device_context["new_device"]),
+        device_shared_flag=bool(device_context["device_shared"]),
+        gallery_selfie_fallback_flag=gallery_selfie_fallback_flag,
+        face_match_status=face_match["status"],
+        gps_high_risk_m=gps_accuracy_high_risk_m,
+    )
+    review_decision = _attendance_policy_review_decision(
+        policy,
+        risk,
+        new_device_flag=bool(device_context["new_device"]),
+    )
     print(f"[API] INSERT attendance: email={employee_email}, date={date_value}, time={time_value}, action={action}, method={method}, device_time={device_time}, source={source}, selfie_path={selfie_path}, created_at={created_at}")
     conn = _db_connect()
     try:
@@ -21942,8 +23135,14 @@ def _create_attendance_record(
                 employee_id, client_id, branch_id, employee_name, employee_email,
                 date, time, action, method, selfie_path, source, device_time, accuracy, created_at
                 , assignment_id, site_id, policy_snapshot, lat, lng, gps_distance_m,
-                late_flag, early_checkout_flag, inside_radius_flag, near_radius_flag, suspicious_location_flag
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                late_flag, early_checkout_flag, inside_radius_flag, near_radius_flag, suspicious_location_flag,
+                gps_accuracy_m, poor_accuracy_flag, device_time_delta_seconds, device_time_skew_flag,
+                impossible_travel_flag, suspicious_speed_kmh, selfie_sha256, selfie_duplicate_flag,
+                selfie_duplicate_scope, device_hash, user_agent_hash, new_device_flag, device_shared_flag,
+                selfie_capture_mode, selfie_captured_at, selfie_upload_delta_seconds,
+                gallery_selfie_fallback_flag, face_match_score, face_match_status, face_match_reason,
+                risk_score, risk_level, risk_flags_json, review_status, high_risk_action
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 employee_id,
@@ -21971,6 +23170,31 @@ def _create_attendance_record(
                 1 if location_metrics["inside_radius"] else 0,
                 1 if location_metrics["near_radius"] else 0,
                 1 if location_metrics["suspicious"] else 0,
+                gps_accuracy_m,
+                1 if poor_accuracy_flag else 0,
+                device_time_delta,
+                1 if device_time_skew_flag else 0,
+                1 if travel_metrics["impossible"] else 0,
+                travel_metrics["speed_kmh"],
+                selfie_sha256 or None,
+                1 if selfie_duplicate_flag else 0,
+                duplicate_scope or None,
+                device_context["device_hash"] or None,
+                device_context["user_agent_hash"] or None,
+                1 if device_context["new_device"] else 0,
+                1 if device_context["device_shared"] else 0,
+                selfie_capture_mode or None,
+                selfie_captured_at or None,
+                selfie_upload_delta,
+                1 if gallery_selfie_fallback_flag else 0,
+                face_match["score"],
+                face_match["status"],
+                face_match["reason"],
+                risk["score"],
+                risk["level"],
+                json.dumps(risk["flags"], ensure_ascii=True),
+                review_decision["status"],
+                review_decision["action"],
             ),
         )
         record_id = int(cur.lastrowid)
@@ -21991,6 +23215,20 @@ def _create_attendance_record(
         "late_flag": late_flag,
         "early_checkout_flag": early_checkout_flag,
         "inside_radius_flag": location_metrics["inside_radius"],
+        "poor_accuracy_flag": poor_accuracy_flag,
+        "device_time_skew_flag": device_time_skew_flag,
+        "impossible_travel_flag": travel_metrics["impossible"],
+        "selfie_duplicate_flag": selfie_duplicate_flag,
+        "new_device_flag": bool(device_context["new_device"]),
+        "device_shared_flag": bool(device_context["device_shared"]),
+        "gallery_selfie_fallback_flag": gallery_selfie_fallback_flag,
+        "face_match_score": face_match["score"],
+        "face_match_status": face_match["status"],
+        "risk_score": risk["score"],
+        "risk_level": risk["level"],
+        "risk_flags": risk["flags"],
+        "review_status": review_decision["status"],
+        "high_risk_action": review_decision["action"],
     }
 
 
@@ -26541,6 +27779,7 @@ def admin_bp() -> Blueprint:
             cutoff_time=cutoff_time or None,
             payroll_scheme=payroll_scheme,
             payroll_schedule=payroll_schedule,
+            **policy_controls,
         )
         _log_audit_event(
             entity_type="policy",
@@ -26565,6 +27804,7 @@ def admin_bp() -> Blueprint:
                 "cutoff_time": cutoff_time or None,
                 "payroll_scheme": payroll_scheme,
                 "payroll_schedule": payroll_schedule,
+                **policy_controls,
             },
         )
         flash("Policy berhasil ditambahkan.")
@@ -26589,6 +27829,7 @@ def admin_bp() -> Blueprint:
         cutoff_time = (request.form.get("cutoff_time") or "").strip()
         payroll_scheme = _normalize_payroll_scheme(request.form.get("payroll_scheme"))
         payroll_schedule = _normalize_payroll_schedule(request.form.get("payroll_schedule"))
+        policy_controls = _policy_controls_from_form()
 
         if scope_type not in {"GLOBAL", "CLIENT", "SITE"}:
             scope_type = "CLIENT"
@@ -26642,6 +27883,7 @@ def admin_bp() -> Blueprint:
             cutoff_time=cutoff_time or None,
             payroll_scheme=payroll_scheme,
             payroll_schedule=payroll_schedule,
+            **policy_controls,
         )
         _log_audit_event(
             entity_type="policy",
@@ -26668,6 +27910,7 @@ def admin_bp() -> Blueprint:
                     "cutoff_time": cutoff_time or None,
                     "payroll_scheme": payroll_scheme,
                     "payroll_schedule": payroll_schedule,
+                    **policy_controls,
                 },
             },
         )
@@ -26861,6 +28104,9 @@ def admin_bp() -> Blueprint:
             client_scope_emails = scoped_emails
         filter_search = (request.args.get("search") or "").strip()
         filter_method = (request.args.get("method") or "").strip().lower()
+        filter_risk = (request.args.get("risk_level") or "").strip().lower()
+        if filter_risk not in {"", "low", "medium", "high"}:
+            filter_risk = ""
         filter_range_from = (request.args.get("from") or "").strip()
         filter_range_to = (request.args.get("to") or "").strip()
         normalized_from = _normalize_date_input(filter_range_from)
@@ -26901,6 +28147,7 @@ def admin_bp() -> Blueprint:
                 helper_text=helper_text,
                 filter_search=filter_search,
                 filter_method=filter_method,
+                filter_risk=filter_risk,
                 filter_range_from=filter_range_from,
                 filter_range_to=filter_range_to,
                 manual_items=manual_items,
@@ -26920,6 +28167,10 @@ def admin_bp() -> Blueprint:
                 records = [
                     r for r in records if (r.get("method") or "").lower() == filter_method
                 ]
+            if filter_risk:
+                records = [
+                    r for r in records if (r.get("risk_level") or "low").lower() == filter_risk
+                ]
             if normalized_from and normalized_to:
                 if records:
                     helper_text = (
@@ -26938,6 +28189,7 @@ def admin_bp() -> Blueprint:
             helper_text=helper_text,
             filter_search=filter_search,
             filter_method=filter_method,
+            filter_risk=filter_risk,
             filter_range_from=filter_range_from,
             filter_range_to=filter_range_to,
             manual_items=manual_items,
@@ -27151,6 +28403,9 @@ def admin_bp() -> Blueprint:
             allowed_emails &= client_scope_emails
         search = (request.args.get("search") or "").strip().lower()
         method = (request.args.get("method") or "").strip().lower()
+        risk_level = (request.args.get("risk_level") or "").strip().lower()
+        if risk_level not in {"", "low", "medium", "high"}:
+            risk_level = ""
         normalized_from = _normalize_date_input(request.args.get("from"))
         normalized_to = _normalize_date_input(request.args.get("to"))
         if not (normalized_from and normalized_to):
@@ -27181,10 +28436,21 @@ def admin_bp() -> Blueprint:
                 for row in rows
                 if (row.get("method") or "").lower() == method
             ]
+        if risk_level:
+            rows = [
+                row
+                for row in rows
+                if (row.get("risk_level") or "low").lower() == risk_level
+            ]
         buffer = io.StringIO()
         writer = csv.writer(buffer)
         writer.writerow(
-            ["Pegawai", "Email", "Tanggal", "Waktu", "Aksi", "Metode", "Sumber", "Dicatat"]
+            [
+                "Pegawai", "Email", "Tanggal", "Waktu", "Aksi", "Metode", "Sumber", "Dicatat",
+                "Risk Score", "Risk Level", "Risk Flags", "GPS Accuracy", "GPS Distance",
+                "Device Time", "Device Time Delta", "Selfie SHA256", "Selfie Duplicate",
+                "Device Flag", "Selfie Capture Mode", "Face Match Status", "Face Match Score",
+            ]
         )
         for row in rows:
             writer.writerow(
@@ -27197,6 +28463,21 @@ def admin_bp() -> Blueprint:
                     row["method"],
                     row["source"],
                     row["created_at"],
+                    row.get("risk_score") or 0,
+                    row.get("risk_level") or "low",
+                    _risk_flags_summary(row.get("risk_flags_json")),
+                    row.get("gps_accuracy_m"),
+                    row.get("gps_distance_m"),
+                    row.get("device_time") or "",
+                    row.get("device_time_delta_seconds"),
+                    row.get("selfie_sha256") or "",
+                    row.get("selfie_duplicate_scope") or ("yes" if row.get("selfie_duplicate_flag") else ""),
+                    "shared" if row.get("device_shared_flag") else "new" if row.get("new_device_flag") else "",
+                    row.get("selfie_capture_mode") or "",
+                    row.get("face_match_status") or "not_checked",
+                    row.get("face_match_score"),
+                    row.get("review_status") or "open",
+                    row.get("review_note") or "",
                 ]
             )
         csv_data = buffer.getvalue()
@@ -27966,7 +29247,16 @@ def _attendance_live(
     try:
         if _table_exists(conn, "attendance"):
             base_query = """
-                SELECT employee_name, employee_email, client_id, branch_id, date, time, action, method, source, created_at
+                SELECT
+                    id, employee_name, employee_email, client_id, branch_id,
+                    date, time, action, method, source, created_at,
+                    lat, lng, gps_distance_m, gps_accuracy_m, device_time,
+                    device_time_delta_seconds, selfie_sha256, selfie_duplicate_flag,
+                    selfie_duplicate_scope, device_hash, new_device_flag,
+                    device_shared_flag, selfie_capture_mode, gallery_selfie_fallback_flag,
+                    face_match_score, face_match_status, face_match_reason,
+                    risk_score, risk_level, risk_flags_json,
+                    review_status, high_risk_action, review_note, reviewed_at
                 FROM attendance
             """
             clauses = []
@@ -28007,6 +29297,7 @@ def _attendance_live(
                     {
                         "employee": name,
                         "email": row["employee_email"] or "-",
+                        "attendance_id": row["id"],
                         "client_id": row["client_id"] if "client_id" in row.keys() else None,
                         "site_id": row["branch_id"] if "branch_id" in row.keys() else None,
                         "branch_id": row["branch_id"] if "branch_id" in row.keys() else None,
@@ -28016,6 +29307,30 @@ def _attendance_live(
                         "method": method,
                         "source": source_label,
                         "created_at": created_at,
+                        "lat": row["lat"] if "lat" in row.keys() else None,
+                        "lng": row["lng"] if "lng" in row.keys() else None,
+                        "gps_distance_m": row["gps_distance_m"] if "gps_distance_m" in row.keys() else None,
+                        "gps_accuracy_m": row["gps_accuracy_m"] if "gps_accuracy_m" in row.keys() else None,
+                        "device_time": row["device_time"] if "device_time" in row.keys() else "",
+                        "device_time_delta_seconds": row["device_time_delta_seconds"] if "device_time_delta_seconds" in row.keys() else None,
+                        "selfie_sha256": row["selfie_sha256"] if "selfie_sha256" in row.keys() else "",
+                        "selfie_duplicate_flag": bool(row["selfie_duplicate_flag"]) if "selfie_duplicate_flag" in row.keys() else False,
+                        "selfie_duplicate_scope": row["selfie_duplicate_scope"] if "selfie_duplicate_scope" in row.keys() else "",
+                        "device_hash": row["device_hash"] if "device_hash" in row.keys() else "",
+                        "new_device_flag": bool(row["new_device_flag"]) if "new_device_flag" in row.keys() else False,
+                        "device_shared_flag": bool(row["device_shared_flag"]) if "device_shared_flag" in row.keys() else False,
+                        "selfie_capture_mode": row["selfie_capture_mode"] if "selfie_capture_mode" in row.keys() else "",
+                        "gallery_selfie_fallback_flag": bool(row["gallery_selfie_fallback_flag"]) if "gallery_selfie_fallback_flag" in row.keys() else False,
+                        "face_match_score": row["face_match_score"] if "face_match_score" in row.keys() else None,
+                        "face_match_status": row["face_match_status"] if "face_match_status" in row.keys() else "not_checked",
+                        "face_match_reason": row["face_match_reason"] if "face_match_reason" in row.keys() else "",
+                        "risk_score": int(row["risk_score"] or 0) if "risk_score" in row.keys() else 0,
+                        "risk_level": row["risk_level"] if "risk_level" in row.keys() else "low",
+                        "risk_flags_json": row["risk_flags_json"] if "risk_flags_json" in row.keys() else "[]",
+                        "review_status": row["review_status"] if "review_status" in row.keys() else "open",
+                        "high_risk_action": row["high_risk_action"] if "high_risk_action" in row.keys() else "allow_with_flag",
+                        "review_note": row["review_note"] if "review_note" in row.keys() else "",
+                        "reviewed_at": row["reviewed_at"] if "reviewed_at" in row.keys() else "",
                     }
                 )
     finally:
@@ -28028,9 +29343,58 @@ def _attendance_live(
     return aggregated_records
 
 
+def _risk_flags_summary(raw_flags: str | None) -> str:
+    try:
+        parsed = json.loads(raw_flags or "[]")
+    except (TypeError, ValueError):
+        parsed = []
+    if not isinstance(parsed, list):
+        return "-"
+    codes = []
+    for flag in parsed:
+        if not isinstance(flag, dict):
+            continue
+        code = str(flag.get("code") or "").strip()
+        if code and code not in codes:
+            codes.append(code)
+    return "; ".join(codes[:8]) if codes else "-"
+
+
 def _aggregate_attendance_records(rows: list[dict]) -> list[dict]:
     aggregated: list[dict] = []
     seen: dict[str, dict] = {}
+
+    def merge_forensic(entry: dict, row: dict) -> None:
+        risk_score = int(row.get("risk_score") or 0)
+        if risk_score >= int(entry.get("risk_score") or 0):
+            entry["risk_score"] = risk_score
+            entry["risk_level"] = row.get("risk_level") or _risk_level_for_score(risk_score)
+            entry["risk_flags_json"] = row.get("risk_flags_json") or "[]"
+            entry["risk_flags_summary"] = _risk_flags_summary(entry["risk_flags_json"])
+            entry["forensic_id"] = row.get("attendance_id")
+            for key in (
+                "gps_accuracy_m",
+                "gps_distance_m",
+                "device_time",
+                "device_time_delta_seconds",
+                "selfie_sha256",
+                "selfie_duplicate_flag",
+                "selfie_duplicate_scope",
+                "device_hash",
+                "new_device_flag",
+                "device_shared_flag",
+                "selfie_capture_mode",
+                "gallery_selfie_fallback_flag",
+                "face_match_score",
+                "face_match_status",
+                "face_match_reason",
+                "review_status",
+                "high_risk_action",
+                "review_note",
+                "reviewed_at",
+            ):
+                entry[key] = row.get(key)
+
     for row in rows:
         email_key = (row.get("email") or "").strip().lower()
         date_value = row.get("date") or "-"
@@ -28049,6 +29413,32 @@ def _aggregate_attendance_records(rows: list[dict]) -> list[dict]:
                 "method": row.get("method") or "-",
                 "source": row.get("source") or "-",
                 "created_at": row.get("created_at") or "",
+                "checkin_id": None,
+                "checkout_id": None,
+                "forensic_id": row.get("attendance_id"),
+                "risk_score": 0,
+                "risk_level": "low",
+                "risk_flags_json": "[]",
+                "risk_flags_summary": "-",
+                "review_status": "open",
+                "high_risk_action": "allow_with_flag",
+                "review_note": "",
+                "reviewed_at": "",
+                "gps_accuracy_m": None,
+                "gps_distance_m": None,
+                "device_time": "",
+                "device_time_delta_seconds": None,
+                "selfie_sha256": "",
+                "selfie_duplicate_flag": False,
+                "selfie_duplicate_scope": "",
+                "device_hash": "",
+                "new_device_flag": False,
+                "device_shared_flag": False,
+                "selfie_capture_mode": "",
+                "gallery_selfie_fallback_flag": False,
+                "face_match_score": None,
+                "face_match_status": "not_checked",
+                "face_match_reason": "",
             }
             aggregated.append(entry)
             seen[key] = entry
@@ -28057,9 +29447,11 @@ def _aggregate_attendance_records(rows: list[dict]) -> list[dict]:
         if "out" in action_lower:
             if time_value and time_value != "-":
                 entry["check_out"] = time_value
+                entry["checkout_id"] = row.get("attendance_id")
         else:
             if time_value and time_value != "-":
                 entry["check_in"] = time_value
+                entry["checkin_id"] = row.get("attendance_id")
         if row.get("method"):
             entry["method"] = row["method"]
         created_at = row.get("created_at")
@@ -28068,6 +29460,7 @@ def _aggregate_attendance_records(rows: list[dict]) -> list[dict]:
                 entry["created_at"] = created_at
             elif created_at > entry["created_at"]:
                 entry["created_at"] = created_at
+        merge_forensic(entry, row)
     return aggregated
 
 
@@ -28091,7 +29484,15 @@ def _attendance_rows_for_emails(
     try:
         records: list[dict] = []
         base_query = """
-            SELECT employee_name, employee_email, date, time, action, method, source, created_at
+            SELECT
+                id, employee_name, employee_email, date, time, action, method, source, created_at,
+                lat, lng, gps_distance_m, gps_accuracy_m, device_time,
+                device_time_delta_seconds, selfie_sha256, selfie_duplicate_flag,
+                selfie_duplicate_scope, device_hash, new_device_flag,
+                device_shared_flag, selfie_capture_mode, gallery_selfie_fallback_flag,
+                face_match_score, face_match_status, face_match_reason,
+                risk_score, risk_level, risk_flags_json,
+                review_status, high_risk_action, review_note, reviewed_at
             FROM attendance
         """
         date_clauses: list[str] = []
@@ -28125,17 +29526,155 @@ def _attendance_rows_for_emails(
                     {
                         "employee": name,
                         "email": row["employee_email"] or "-",
+                        "attendance_id": row["id"],
                         "date": date_value,
                         "time": time_value,
                         "action": row["action"] or "-",
                         "method": method,
                         "source": source_label,
                         "created_at": created_at,
+                        "lat": row["lat"] if "lat" in row.keys() else None,
+                        "lng": row["lng"] if "lng" in row.keys() else None,
+                        "gps_distance_m": row["gps_distance_m"] if "gps_distance_m" in row.keys() else None,
+                        "gps_accuracy_m": row["gps_accuracy_m"] if "gps_accuracy_m" in row.keys() else None,
+                        "device_time": row["device_time"] if "device_time" in row.keys() else "",
+                        "device_time_delta_seconds": row["device_time_delta_seconds"] if "device_time_delta_seconds" in row.keys() else None,
+                        "selfie_sha256": row["selfie_sha256"] if "selfie_sha256" in row.keys() else "",
+                        "selfie_duplicate_flag": bool(row["selfie_duplicate_flag"]) if "selfie_duplicate_flag" in row.keys() else False,
+                        "selfie_duplicate_scope": row["selfie_duplicate_scope"] if "selfie_duplicate_scope" in row.keys() else "",
+                        "device_hash": row["device_hash"] if "device_hash" in row.keys() else "",
+                        "new_device_flag": bool(row["new_device_flag"]) if "new_device_flag" in row.keys() else False,
+                        "device_shared_flag": bool(row["device_shared_flag"]) if "device_shared_flag" in row.keys() else False,
+                        "selfie_capture_mode": row["selfie_capture_mode"] if "selfie_capture_mode" in row.keys() else "",
+                        "gallery_selfie_fallback_flag": bool(row["gallery_selfie_fallback_flag"]) if "gallery_selfie_fallback_flag" in row.keys() else False,
+                        "face_match_score": row["face_match_score"] if "face_match_score" in row.keys() else None,
+                        "face_match_status": row["face_match_status"] if "face_match_status" in row.keys() else "not_checked",
+                        "face_match_reason": row["face_match_reason"] if "face_match_reason" in row.keys() else "",
+                        "risk_score": int(row["risk_score"] or 0) if "risk_score" in row.keys() else 0,
+                        "risk_level": row["risk_level"] if "risk_level" in row.keys() else "low",
+                        "risk_flags_json": row["risk_flags_json"] if "risk_flags_json" in row.keys() else "[]",
+                        "review_status": row["review_status"] if "review_status" in row.keys() else "open",
+                        "high_risk_action": row["high_risk_action"] if "high_risk_action" in row.keys() else "allow_with_flag",
+                        "review_note": row["review_note"] if "review_note" in row.keys() else "",
+                        "reviewed_at": row["reviewed_at"] if "reviewed_at" in row.keys() else "",
                     }
                 )
         records = sorted(records, key=lambda row: row.get("created_at", ""), reverse=True)
         _perf_log("attendance_csv_rows", start, f"rows={len(records)}")
         return records
+    finally:
+        conn.close()
+
+
+def _attendance_forensic_detail(record_id: int, user: User) -> dict | None:
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "attendance"):
+            return None
+        row = conn.execute(
+            """
+            SELECT
+                a.*,
+                COALESCE(e.name, u.name, a.employee_name, a.employee_email) AS resolved_employee_name,
+                COALESCE(a.client_id, e.client_id, s.client_id) AS resolved_client_id,
+                COALESCE(a.site_id, a.branch_id, e.site_id, e.branch_id) AS resolved_site_id,
+                c.name AS client_name,
+                s.name AS site_name,
+                u.selfie_path AS reference_selfie_path,
+                d.trusted_status AS device_trusted_status,
+                d.first_seen_at AS device_first_seen_at,
+                d.last_seen_at AS device_last_seen_at
+            FROM attendance a
+            LEFT JOIN employees e ON lower(e.email) = lower(a.employee_email)
+            LEFT JOIN users u ON lower(u.email) = lower(a.employee_email)
+            LEFT JOIN sites s ON s.id = COALESCE(a.site_id, a.branch_id, e.site_id, e.branch_id)
+            LEFT JOIN clients c ON c.id = COALESCE(a.client_id, e.client_id, s.client_id)
+            LEFT JOIN attendance_devices d
+              ON d.device_hash = a.device_hash
+             AND lower(d.employee_email) = lower(a.employee_email)
+            WHERE a.id = ?
+            """,
+            (record_id,),
+        ).fetchone()
+        if not row:
+            return None
+        item = dict(row)
+        if user.role in CLIENT_ROLES:
+            client_scope = _client_admin_client_id(user)
+            site_scope = _client_user_site_id(user)
+            if client_scope and int(item.get("resolved_client_id") or 0) != int(client_scope):
+                return None
+            if site_scope and int(item.get("resolved_site_id") or 0) != int(site_scope):
+                return None
+        elif user.role not in ADMIN_ROLES:
+            return None
+        return {
+            "id": item.get("id"),
+            "employee_name": item.get("resolved_employee_name") or item.get("employee_name") or "-",
+            "employee_email": item.get("employee_email") or "-",
+            "client_id": item.get("resolved_client_id"),
+            "client_name": item.get("client_name") or "-",
+            "site_id": item.get("resolved_site_id"),
+            "site_name": item.get("site_name") or "-",
+            "date": item.get("date"),
+            "time": item.get("time"),
+            "action": _normalize_attendance_action(item.get("action")),
+            "method": item.get("method"),
+            "source": item.get("source"),
+            "created_at": item.get("created_at"),
+            "location": {
+                "lat": item.get("lat"),
+                "lng": item.get("lng"),
+                "gps_accuracy_m": item.get("gps_accuracy_m"),
+                "gps_distance_m": item.get("gps_distance_m"),
+                "inside_radius_flag": bool(item.get("inside_radius_flag")),
+                "near_radius_flag": bool(item.get("near_radius_flag")),
+                "suspicious_location_flag": bool(item.get("suspicious_location_flag")),
+                "impossible_travel_flag": bool(item.get("impossible_travel_flag")),
+                "suspicious_speed_kmh": item.get("suspicious_speed_kmh"),
+            },
+            "device": {
+                "device_hash": item.get("device_hash") or "",
+                "user_agent_hash": item.get("user_agent_hash") or "",
+                "new_device_flag": bool(item.get("new_device_flag")),
+                "device_shared_flag": bool(item.get("device_shared_flag")),
+                "trusted_status": item.get("device_trusted_status") or "unknown",
+                "first_seen_at": item.get("device_first_seen_at"),
+                "last_seen_at": item.get("device_last_seen_at"),
+            },
+            "time_integrity": {
+                "device_time": item.get("device_time") or "",
+                "device_time_delta_seconds": item.get("device_time_delta_seconds"),
+                "device_time_skew_flag": bool(item.get("device_time_skew_flag")),
+            },
+            "selfie": {
+                "selfie_path": item.get("selfie_path") or "",
+                "selfie_sha256": item.get("selfie_sha256") or "",
+                "selfie_duplicate_flag": bool(item.get("selfie_duplicate_flag")),
+                "selfie_duplicate_scope": item.get("selfie_duplicate_scope") or "",
+                "capture_mode": item.get("selfie_capture_mode") or "",
+                "captured_at": item.get("selfie_captured_at") or "",
+                "upload_delta_seconds": item.get("selfie_upload_delta_seconds"),
+                "gallery_fallback_flag": bool(item.get("gallery_selfie_fallback_flag")),
+                "reference_selfie_path": item.get("reference_selfie_path") or "",
+                "face_match_status": item.get("face_match_status") or "not_checked",
+                "face_match_score": item.get("face_match_score"),
+                "face_match_reason": item.get("face_match_reason") or "",
+            },
+            "risk": {
+                "score": item.get("risk_score") or 0,
+                "level": item.get("risk_level") or "low",
+                "flags": _safe_json_loads(item.get("risk_flags_json"), []),
+                "flags_summary": _risk_flags_summary(item.get("risk_flags_json")),
+            },
+            "review": {
+                "status": item.get("review_status") or "open",
+                "high_risk_action": item.get("high_risk_action") or "allow_with_flag",
+                "note": item.get("review_note") or "",
+                "reviewed_by_email": item.get("reviewed_by_email") or "",
+                "reviewed_at": item.get("reviewed_at") or "",
+            },
+        }
     finally:
         conn.close()
 

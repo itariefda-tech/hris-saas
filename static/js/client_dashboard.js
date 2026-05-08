@@ -645,6 +645,7 @@
           row.employee || "-",
           formatRangeDate(row.date),
           `${checkInValue} - ${checkOutValue}`,
+          `${row.risk_score || 0} / ${row.risk_level || "low"}`,
           mapMethodLabel(row.method),
         ];
       cells.forEach((value, idx) => {
@@ -662,7 +663,7 @@
       tbody.innerHTML = "";
       if (!currentRows.length) {
         const emptyRow = document.createElement("tr");
-        emptyRow.innerHTML = "<td colspan='4' class='empty-row'>Tidak ada data pada rentang ini.</td>";
+        emptyRow.innerHTML = "<td colspan='5' class='empty-row'>Tidak ada data pada rentang ini.</td>";
         tbody.appendChild(emptyRow);
       } else {
         const start = (currentPage - 1) * pageSize;

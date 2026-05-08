@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta name="csrf-token" content="{{ csrf_token }}" />
+  <title>Security Command V2</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2_mock.css') }}" />
+</head>
+<body class="security-v2-body" data-email="{{ user.email }}" data-dashboard-home="{{ url_for('dashboard_employee') }}">
+  <main class="security-v2-shell">
+    <header class="security-v2-topbar">
+      <div class="guard-identity">
+        <div class="guard-avatar">
+          {% if user.selfie_path %}
+          <img src="{{ url_for('static', filename=user.selfie_path) }}" alt="" />
+          {% else %}
+          <span>{{ (user.name or user.email or 'G')[:1]|upper }}</span>
+          {% endif %}
+        </div>
+        <div>
+          <div class="guard-name">{{ user.name or (employee.name if employee and employee.name else "Security Officer") }}</div>
+          <div class="guard-site">{{ active_site.name if active_site else "Site belum aktif" }}</div>
+        </div>
+      </div>
+      <div class="topbar-status">
+        <span class="status-dot"></span>
+        <span>Online</span>
+      </div>
+    </header>
+
+    <section class="duty-band" aria-label="Status tugas">
+      <div>
+        <div class="section-kicker">Security Command</div>
+        <h1>Shift lapangan hari ini</h1>
+        <p>{{ active_client.name if active_client else "Client belum ditetapkan" }} / {{ active_site.name if active_site else "Site belum ditetapkan" }}</p>
+      </div>
+      <button class="panic-button" type="button" data-mock-panic>
+        <span class="panic-icon">!</span>
+        <span>
+          <strong>Panic</strong>
+          <small>Emergency signal</small>
+        </span>
+      </button>
+    </section>
+
+    <section class="kpi-big-grid" aria-label="KPI utama">
+      <article class="kpi-card kpi-big is-duty">
+        <div class="kpi-icon">S</div>
+        <div>
+          <span>Status Tugas</span>
+          <strong>On Duty</strong>
+          <small>Shift aktif, standby site</small>
+        </div>
+      </article>
+      <article class="kpi-card kpi-big">
+        <div class="kpi-icon">P</div>
+        <div>
+          <span>Patrol Hari Ini</span>
+          <strong>6/12</strong>
+          <small>Checkpoint selesai</small>
+        </div>
+      </article>
+      <article class="kpi-card kpi-big is-alert">
+        <div class="kpi-icon">I</div>
+        <div>
+          <span>Incident</span>
+          <strong>1 Open</strong>
+          <small>0 emergency aktif</small>
+        </div>
+      </article>
+      <article class="kpi-card kpi-big">
+        <div class="kpi-icon">A</div>
+        <div>
+          <span>Attendance</span>
+          <strong>Check-in</strong>
+          <small>08:02 / belum checkout</small>
+        </div>
+      </article>
+    </section>
+
+    <section class="kpi-small-grid" aria-label="KPI ringkas">
+      <article><strong>Shift</strong><span>08-20</span></article>
+      <article><strong>GPS</strong><span>Ready</span></article>
+      <article><strong>Device</strong><span>Trusted</span></article>
+      <article><strong>Handover</strong><span>1</span></article>
+      <article><strong>Task</strong><span>4</span></article>
+      <article><strong>Chat</strong><span>2</span></article>
+      <article><strong>Leave</strong><span>None</span></article>
+      <article><strong>Risk</strong><span>Low</span></article>
+      <article><strong>Last</strong><span>Patrol</span></article>
+    </section>
+
+    <section class="quick-actions" aria-label="Fasilitas utama">
+      <div class="section-head">
+        <div>
+          <div class="section-kicker">Fasilitas</div>
+          <h2>Operasional Security</h2>
+        </div>
+        <span>Mock V2</span>
+      </div>
+      <div class="action-grid">
+        <a href="#attendance"><span>AT</span><strong>Attendance</strong></a>
+        <a href="#patrol"><span>PT</span><strong>Patrol</strong></a>
+        <a href="#scan"><span>QR</span><strong>Scan</strong></a>
+        <a href="#incident"><span>IN</span><strong>Incident</strong></a>
+        <a href="#activity"><span>LG</span><strong>Activity</strong></a>
+        <a href="#handover"><span>HO</span><strong>Handover</strong></a>
+        <a href="#chat"><span>CH</span><strong>Chat</strong></a>
+        <a href="#schedule"><span>SC</span><strong>Schedule</strong></a>
+        <a href="#leave"><span>LV</span><strong>Leave</strong></a>
+        <a href="#payroll"><span>PY</span><strong>Payroll</strong></a>
+        <a href="#sop"><span>SP</span><strong>SOP</strong></a>
+        <a href="#profile"><span>PF</span><strong>Profile</strong></a>
+      </div>
+    </section>
+
+    <section class="mock-pages" aria-label="Preview halaman terpisah">
+      <article id="attendance">
+        <h3>Attendance Page</h3>
+        <p>Presensi pindah ke halaman khusus agar GPS, selfie, QR, dan anti-fraud status bisa tampil fokus.</p>
+      </article>
+      <article id="patrol">
+        <h3>Patrol Page</h3>
+        <p>Route progress, checkpoint berikutnya, dan scan dibuat sebagai flow utama guard.</p>
+      </article>
+      <article id="incident">
+        <h3>Incident Page</h3>
+        <p>Report kejadian dengan severity, foto, GPS, dan follow-up komunikasi.</p>
+      </article>
+      <article id="handover">
+        <h3>Handover Page</h3>
+        <p>Checklist serah terima shift, open issue, dan catatan supervisor.</p>
+      </article>
+    </section>
+  </main>
+
+  <nav class="floating-nav" aria-label="Navigasi utama">
+    <a href="#top" aria-label="Home">Home</a>
+    <button class="float-panic" type="button" data-mock-panic>Panic</button>
+    <a href="#attendance">Attend</a>
+    <a href="#patrol">Patrol</a>
+    <a href="#chat">Chat</a>
+  </nav>
+
+  <div class="panic-sheet" hidden data-panic-sheet>
+    <div class="panic-sheet__panel">
+      <strong>Kirim panic alert?</strong>
+      <p>Mock ini akan menjadi jalur emergency dengan GPS otomatis dan follow-up incident.</p>
+      <div>
+        <button class="danger" type="button" data-panic-send>Kirim Panic</button>
+        <button type="button" data-panic-close>Batal</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="{{ url_for('static', filename='js/employee_v2_mock.js') }}"></script>
+</body>
+</html>

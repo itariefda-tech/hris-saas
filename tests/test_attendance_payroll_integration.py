@@ -1,5 +1,8 @@
+import json
+import hashlib
 import sqlite3
 import sys
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -537,14 +540,414 @@ def test_attendance_checkin_checkout_regression(payroll_db, monkeypatch):
             "method": "gps",
             "lat": "0",
             "lng": "0",
+            "accuracy": "25",
+            "device_time": "2026-01-01T08:00:00+00:00",
         }
+        proof = client.get("/api/attendance/proof?action=checkin&method=gps")
+        assert proof.status_code == 200
+        form["attendance_proof"] = proof.get_json()["data"]["attendance_proof"]
         checkin = client.post("/api/attendance/checkin", data=form)
         assert checkin.status_code == 200
         assert checkin.get_json()["data"]["action"] == "checkin"
 
+        proof = client.get("/api/attendance/proof?action=checkout&method=gps")
+        assert proof.status_code == 200
+        form["attendance_proof"] = proof.get_json()["data"]["attendance_proof"]
         checkout = client.post("/api/attendance/checkout", data=form)
         assert checkout.status_code == 200
         assert checkout.get_json()["data"]["action"] == "checkout"
+
+
+def test_attendance_gps_requires_signed_proof(payroll_db, monkeypatch):
+    monkeypatch.setenv("FLASK_SECRET", "test-secret-for-attendance-proof")
+    _seed_employee_policy(
+        payroll_db,
+        schedule=presensi.PAYROLL_SCHEDULE_MONTH_END,
+        scheme=presensi.PAYROLL_SCHEME_PRORATED,
+    )
+    conn = sqlite3.connect(payroll_db)
+    try:
+        conn.execute("UPDATE sites SET latitude = 0, longitude = 0, radius_meters = 100 WHERE id = 1")
+        conn.commit()
+    finally:
+        conn.close()
+
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        with client.session_transaction() as sess:
+            sess["csrf_token"] = "csrf-test-token"
+            sess["user"] = {
+                "id": 1,
+                "email": "employee@test.local",
+                "role": "employee",
+                "name": "Employee One",
+                "tier": "pro",
+                "client_id": 1,
+                "site_id": 1,
+            }
+        response = client.post(
+            "/api/attendance/checkin",
+            data={"csrf_token": "csrf-test-token", "method": "gps", "lat": "0", "lng": "0"},
+        )
+        assert response.status_code == 400
+        assert "Bukti presensi" in response.get_json()["message"]
+
+
+def test_attendance_selfie_hash_duplicate_and_gps_integrity_flags(payroll_db):
+    _seed_employee_policy(
+        payroll_db,
+        schedule=presensi.PAYROLL_SCHEDULE_MONTH_END,
+        scheme=presensi.PAYROLL_SCHEME_PRORATED,
+    )
+    conn = sqlite3.connect(payroll_db)
+    previous_ts = (datetime.now() - timedelta(minutes=5)).strftime("%Y-%m-%d %H:%M:%S")
+    try:
+        conn.execute("UPDATE sites SET latitude = 0, longitude = 0, radius_meters = 20000000 WHERE id = 1")
+        conn.execute(
+            """
+            INSERT INTO attendance (
+                employee_id, client_id, branch_id, employee_name, employee_email,
+                date, time, action, method, source, lat, lng, created_at
+            ) VALUES (1, 1, 1, 'Employee One', 'employee@test.local',
+                '2026-01-01', '08:00', 'checkin', 'gps', 'app', 0, 0,
+                ?)
+            """,
+            (previous_ts,),
+        )
+        conn.execute(
+            """
+            INSERT INTO attendance (
+                employee_id, client_id, branch_id, employee_name, employee_email,
+                date, time, action, method, source, selfie_sha256, created_at
+            ) VALUES (1, 1, 1, 'Employee One', 'employee@test.local',
+                '2026-01-02', '08:00', 'checkin', 'gps_selfie', 'app',
+                'abc123', '2026-01-02 08:00:00')
+            """
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    record = presensi._create_attendance_record(
+        employee={"id": 1, "name": "Employee One"},
+        employee_email="employee@test.local",
+        action="checkout",
+        method="gps_selfie",
+        device_time="1999-01-01T00:00:00Z",
+        source="app",
+        selfie_path="uploads/attendance/test.jpg",
+        assignment={"id": 1, "client_id": 1, "site_id": 1},
+        site={"id": 1, "client_id": 1, "latitude": 1, "longitude": 1, "radius_meters": 20000000},
+        policy={"policy_id": 1, "allow_gps": 1, "require_selfie": 1},
+        accuracy="300",
+        lat=1,
+        lng=1,
+        selfie_sha256="abc123",
+        selfie_capture_mode="file_input_capture_hint",
+        selfie_captured_at=datetime.now().isoformat(),
+    )
+
+    conn = sqlite3.connect(payroll_db)
+    try:
+        row = conn.execute(
+            """
+            SELECT selfie_sha256, selfie_duplicate_flag, selfie_duplicate_scope,
+                   gps_accuracy_m, poor_accuracy_flag, device_time_skew_flag,
+                   impossible_travel_flag, suspicious_speed_kmh,
+                   selfie_capture_mode, gallery_selfie_fallback_flag,
+                   risk_score, risk_level, risk_flags_json
+            FROM attendance
+            WHERE id = ?
+            """,
+            (record["id"],),
+        ).fetchone()
+    finally:
+        conn.close()
+    assert row[0] == "abc123"
+    assert row[1] == 1
+    assert row[2] == "same_employee"
+    assert row[3] == 300
+    assert row[4] == 1
+    assert row[5] == 1
+    assert row[6] == 1
+    assert row[7] > 120
+    assert row[8] == "file_input_capture_hint"
+    assert row[9] == 1
+    assert row[10] >= 60
+    assert row[11] == "high"
+    risk_codes = {flag["code"] for flag in json.loads(row[12])}
+    assert {
+        "poor_gps_accuracy",
+        "device_time_skew",
+        "impossible_travel",
+        "duplicate_selfie_same_employee",
+        "gallery_selfie_fallback",
+    }.issubset(risk_codes)
+
+
+def test_attendance_device_binding_flags_new_and_shared_devices(payroll_db):
+    _seed_employee_policy(
+        payroll_db,
+        schedule=presensi.PAYROLL_SCHEDULE_MONTH_END,
+        scheme=presensi.PAYROLL_SCHEME_PRORATED,
+    )
+    _seed_second_site_employee(payroll_db)
+    device_meta = json.dumps(
+        {
+            "platform": "Win32",
+            "timezone": "Asia/Jakarta",
+            "language": "id-ID",
+            "screen_bucket": "desktop",
+            "app_mode": "web",
+        }
+    )
+
+    first = presensi._create_attendance_record(
+        employee={"id": 1, "name": "Employee One"},
+        employee_email="employee@test.local",
+        action="checkin",
+        method="gps",
+        device_time=datetime.now().isoformat(),
+        source="app",
+        assignment={"id": 1, "client_id": 1, "site_id": 1},
+        site={"id": 1, "client_id": 1, "latitude": 0, "longitude": 0, "radius_meters": 100},
+        policy={"policy_id": 1, "allow_gps": 1},
+        accuracy="20",
+        lat=0,
+        lng=0,
+        employee_user_id=1,
+        device_meta_json=device_meta,
+    )
+    repeat = presensi._create_attendance_record(
+        employee={"id": 1, "name": "Employee One"},
+        employee_email="employee@test.local",
+        action="checkout",
+        method="gps",
+        device_time=datetime.now().isoformat(),
+        source="app",
+        assignment={"id": 1, "client_id": 1, "site_id": 1},
+        site={"id": 1, "client_id": 1, "latitude": 0, "longitude": 0, "radius_meters": 100},
+        policy={"policy_id": 1, "allow_gps": 1},
+        accuracy="20",
+        lat=0,
+        lng=0,
+        employee_user_id=1,
+        device_meta_json=device_meta,
+    )
+    shared = presensi._create_attendance_record(
+        employee={"id": 2, "name": "Employee Two"},
+        employee_email="employee2@test.local",
+        action="checkout",
+        method="gps",
+        device_time=datetime.now().isoformat(),
+        source="app",
+        assignment={"id": 2, "client_id": 1, "site_id": 2},
+        site={"id": 2, "client_id": 1, "latitude": 0, "longitude": 0, "radius_meters": 100},
+        policy={"policy_id": 2, "allow_gps": 1},
+        accuracy="20",
+        lat=0,
+        lng=0,
+        employee_user_id=2,
+        device_meta_json=device_meta,
+    )
+
+    conn = sqlite3.connect(payroll_db)
+    try:
+        device_count = conn.execute("SELECT COUNT(*) FROM attendance_devices").fetchone()[0]
+        rows = conn.execute(
+            """
+            SELECT new_device_flag, device_shared_flag, risk_score, risk_level, risk_flags_json
+            FROM attendance
+            WHERE id IN (?, ?, ?)
+            ORDER BY id
+            """,
+            (first["id"], repeat["id"], shared["id"]),
+        ).fetchall()
+    finally:
+        conn.close()
+
+    assert device_count == 2
+    assert rows[0][0] == 1
+    assert rows[0][1] == 0
+    assert rows[1][0] == 0
+    assert rows[1][1] == 0
+    assert rows[2][0] == 1
+    assert rows[2][1] == 1
+    assert rows[2][2] >= 60
+    assert rows[2][3] == "high"
+    shared_codes = {flag["code"] for flag in json.loads(rows[2][4])}
+    assert {"new_device", "device_shared"}.issubset(shared_codes)
+
+
+def test_attendance_forensic_export_and_face_match_reference_hash(payroll_db, monkeypatch):
+    monkeypatch.setenv("FLASK_SECRET", "test-secret-for-forensic-attendance")
+    _seed_employee_policy(
+        payroll_db,
+        schedule=presensi.PAYROLL_SCHEDULE_MONTH_END,
+        scheme=presensi.PAYROLL_SCHEME_PRORATED,
+    )
+    static_dir = Path(presensi.__file__).resolve().parent / "static"
+    reference_rel = "uploads/test_face/reference-exact.jpg"
+    attendance_rel = "uploads/attendance/test-face-exact.jpg"
+    reference_path = static_dir / reference_rel
+    attendance_path = static_dir / attendance_rel
+    content = b"phase8-reference-face-bytes"
+    reference_path.parent.mkdir(parents=True, exist_ok=True)
+    attendance_path.parent.mkdir(parents=True, exist_ok=True)
+    reference_path.write_bytes(content)
+    attendance_path.write_bytes(content)
+    selfie_sha = hashlib.sha256(content).hexdigest()
+
+    conn = sqlite3.connect(payroll_db)
+    try:
+        conn.execute("UPDATE users SET selfie_path = ? WHERE id = 1", (reference_rel,))
+        conn.commit()
+    finally:
+        conn.close()
+
+    try:
+        record = presensi._create_attendance_record(
+            employee={"id": 1, "name": "Employee One"},
+            employee_email="employee@test.local",
+            action="checkin",
+            method="gps_selfie",
+            device_time=datetime.now().isoformat(),
+            source="app",
+            selfie_path=attendance_rel,
+            assignment={"id": 1, "client_id": 1, "site_id": 1},
+            site={"id": 1, "client_id": 1, "latitude": 0, "longitude": 0, "radius_meters": 100},
+            policy={"policy_id": 1, "allow_gps": 1, "require_selfie": 1},
+            accuracy="20",
+            lat=0,
+            lng=0,
+            selfie_sha256=selfie_sha,
+            selfie_capture_mode="live_capture",
+            selfie_captured_at=datetime.now().isoformat(),
+        )
+
+        conn = sqlite3.connect(payroll_db)
+        try:
+            row = conn.execute(
+                """
+                SELECT face_match_status, face_match_score, face_match_reason
+                FROM attendance
+                WHERE id = ?
+                """,
+                (record["id"],),
+            ).fetchone()
+        finally:
+            conn.close()
+
+        assert row[0] == "match"
+        assert row[1] == 100
+        assert row[2] == "exact_reference_hash"
+
+        live_rows = presensi._attendance_live(
+            allowed_emails={"employee@test.local"},
+            date_from=record["date"],
+            date_to=record["date"],
+        )
+        assert live_rows[0]["forensic_id"] == record["id"]
+        assert live_rows[0]["face_match_status"] == "match"
+
+        flask_app = presensi.create_app()
+        flask_app.config.update(TESTING=True)
+        with flask_app.test_client() as client:
+            with client.session_transaction() as sess:
+                sess["user"] = {
+                    "id": 0,
+                    "email": "admin@test.local",
+                    "role": "hr_superadmin",
+                    "name": "Admin",
+                    "tier": "pro",
+                }
+            detail = client.get(f"/api/attendance/forensic/{record['id']}")
+            assert detail.status_code == 200
+            detail_data = detail.get_json()["data"]
+            assert detail_data["selfie"]["face_match_status"] == "match"
+            assert detail_data["selfie"]["selfie_sha256"] == selfie_sha
+
+            csv_response = client.get(
+                f"/dashboard/admin/attendance/csv?site_id=1&from={record['date']}&to={record['date']}"
+            )
+            assert csv_response.status_code == 200
+            csv_text = csv_response.get_data(as_text=True)
+            assert "Face Match Status" in csv_text.splitlines()[0]
+            assert selfie_sha in csv_text
+    finally:
+        for path in (reference_path, attendance_path):
+            if path.exists():
+                path.unlink()
+
+
+def test_attendance_policy_requires_review_and_human_review_endpoint(payroll_db, monkeypatch):
+    monkeypatch.setenv("FLASK_SECRET", "test-secret-for-attendance-review")
+    _seed_employee_policy(
+        payroll_db,
+        schedule=presensi.PAYROLL_SCHEDULE_MONTH_END,
+        scheme=presensi.PAYROLL_SCHEME_PRORATED,
+    )
+    record = presensi._create_attendance_record(
+        employee={"id": 1, "name": "Employee One"},
+        employee_email="employee@test.local",
+        action="checkin",
+        method="gps",
+        device_time="1999-01-01T00:00:00Z",
+        source="app",
+        assignment={"id": 1, "client_id": 1, "site_id": 1},
+        site={"id": 1, "client_id": 1, "latitude": 0, "longitude": 0, "radius_meters": 100},
+        policy={
+            "policy_id": 1,
+            "allow_gps": 1,
+            "gps_accuracy_warning_m": 50,
+            "gps_accuracy_high_risk_m": 100,
+            "high_risk_behavior": "require_review",
+        },
+        accuracy="500",
+        lat=0,
+        lng=0,
+    )
+
+    assert record["review_status"] == "pending_review"
+    assert record["high_risk_action"] == "require_review"
+
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        with client.session_transaction() as sess:
+            sess["csrf_token"] = "csrf-test-token"
+            sess["user"] = {
+                "id": 0,
+                "email": "admin@test.local",
+                "role": "hr_superadmin",
+                "name": "Admin",
+                "tier": "pro",
+            }
+        response = client.post(
+            f"/api/attendance/forensic/{record['id']}/review",
+            json={
+                "csrf_token": "csrf-test-token",
+                "status": "valid",
+                "note": "GPS buruk tapi diverifikasi supervisor.",
+            },
+        )
+        assert response.status_code == 200
+        payload = response.get_json()["data"]
+        assert payload["review"]["status"] == "reviewed_valid"
+        assert payload["review"]["reviewed_by_email"] == "admin@test.local"
+
+    conn = sqlite3.connect(payroll_db)
+    try:
+        row = conn.execute(
+            "SELECT review_status, review_note, reviewed_by_email FROM attendance WHERE id = ?",
+            (record["id"],),
+        ).fetchone()
+    finally:
+        conn.close()
+    assert row[0] == "reviewed_valid"
+    assert "diverifikasi" in row[1]
+    assert row[2] == "admin@test.local"
 
 
 def test_advanced_reporting_endpoints_return_analytics(payroll_db, monkeypatch):
@@ -563,9 +966,22 @@ def test_advanced_reporting_endpoints_return_analytics(payroll_db, monkeypatch):
             UPDATE attendance
             SET time = '10:00', late_flag = 1, lat = 0.01, lng = 0.01,
                 gps_distance_m = 1572, inside_radius_flag = 0,
-                near_radius_flag = 0, suspicious_location_flag = 1
+                near_radius_flag = 0, suspicious_location_flag = 1,
+                risk_score = 65, risk_level = 'high', risk_flags_json = ?
             WHERE date = '2026-01-17'
-            """
+            """,
+            (
+                json.dumps(
+                    [
+                        {
+                            "code": "device_shared",
+                            "points": 50,
+                            "severity": "high",
+                            "message": "Device pernah dipakai akun lain.",
+                        }
+                    ]
+                ),
+            ),
         )
         conn.execute(
             """
@@ -637,6 +1053,7 @@ def test_advanced_reporting_endpoints_return_analytics(payroll_db, monkeypatch):
         anomaly_data = anomaly.get_json()["data"]
         assert anomaly_data["summary"]["rules"]["short_session"] == 1
         assert anomaly_data["summary"]["rules"]["outside_radius"] == 1
+        assert anomaly_data["summary"]["rules"]["device_shared"] == 1
         assert anomaly_data["risk_scores"][0]["risk_score"] >= 60
 
         performance = client.get(f"/api/report/client/performance?{query}")

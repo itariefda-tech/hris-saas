@@ -177,6 +177,7 @@ let toastTimer = null;
 let leaveToastTimer = null;
 let lastAccuracy = "";
 let lastDeviceTime = "";
+let attendanceSelfieCapturedAt = "";
 let locationActive = false;
 let hasLocation = false;
 let isOnline = navigator.onLine;
@@ -530,6 +531,87 @@ async function safeFetch(url, options = {}){
   const ok = res.ok;
   const message = data?.message || (ok ? "Berhasil." : "Permintaan gagal.");
   return { ok, data, message, status: res.status };
+}
+
+async function fetchAttendanceProof(action, method){
+  if (method === "qr") return "";
+  const params = new URLSearchParams({ action, method });
+  const result = await safeFetch(`/api/attendance/proof?${params.toString()}`);
+  if (!result.ok) {
+    throw new Error(result.message || "Bukti presensi tidak tersedia.");
+  }
+  return result.data?.data?.attendance_proof || result.data?.attendance_proof || "";
+}
+
+function buildAttendanceDeviceMeta(){
+  const width = Math.max(window.screen?.width || 0, window.screen?.height || 0);
+  const screenBucket = width >= 1200 ? "desktop" : width >= 768 ? "tablet" : "mobile";
+  return {
+    platform: navigator.platform || "",
+    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "",
+    language: navigator.language || "",
+    screen_bucket: screenBucket,
+    app_mode: window.Capacitor ? "capacitor" : "web",
+  };
+}
+
+async function captureLiveAttendanceSelfie(){
+  if (!navigator.mediaDevices?.getUserMedia) return null;
+  let stream = null;
+  const video = document.createElement("video");
+  video.setAttribute("playsinline", "true");
+  video.muted = true;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false });
+    video.srcObject = stream;
+    await video.play();
+    await new Promise((resolve) => {
+      if (video.videoWidth && video.videoHeight) {
+        resolve();
+        return;
+      }
+      video.onloadedmetadata = resolve;
+      window.setTimeout(resolve, 1200);
+    });
+    const width = video.videoWidth || 720;
+    const height = video.videoHeight || 960;
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    ctx.drawImage(video, 0, 0, width, height);
+    const capturedAt = new Date().toISOString();
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.88));
+    if (!blob) return null;
+    return {
+      blob,
+      capturedAt,
+      mode: "live_capture",
+      filename: `attendance-selfie-${Date.now()}.jpg`,
+    };
+  } catch (err) {
+    return null;
+  } finally {
+    if (stream) {
+      stream.getTracks().forEach((track) => track.stop());
+    }
+  }
+}
+
+async function resolveAttendanceSelfiePayload(){
+  const liveCapture = await captureLiveAttendanceSelfie();
+  if (liveCapture) {
+    return liveCapture;
+  }
+  const file = selfieFile?.files?.[0];
+  if (!file) return null;
+  return {
+    blob: file,
+    capturedAt: attendanceSelfieCapturedAt || new Date().toISOString(),
+    mode: "file_input_capture_hint",
+    filename: file.name || `attendance-selfie-${Date.now()}.jpg`,
+  };
 }
 
 function safeInit(name, fn, options = {}){
@@ -2101,7 +2183,7 @@ function validateQrPayload(value){
   if (!payload) return { ok: false, message: "QR code wajib di-scan." };
   if (payload.includes("|")) {
     const parts = payload.split("|");
-    if (parts.length !== 4 && parts.length !== 5) {
+    if (![4, 5, 6].includes(parts.length)) {
       return { ok: false, message: "QR tidak valid." };
     }
     if (parts[0].toUpperCase() !== "GMI") {
@@ -2152,8 +2234,10 @@ selfieFile?.addEventListener("change", (e) => {
   const file = e.target.files?.[0];
   if (!file) {
     resetSelfieSelection();
+    attendanceSelfieCapturedAt = "";
     return;
   }
+  attendanceSelfieCapturedAt = new Date().toISOString();
   updateSelfiePickState(true);
   const reader = new FileReader();
   reader.onload = () => {
@@ -2302,7 +2386,7 @@ async function ensureLocation(){
   return { lat: nextLat, lon: nextLon, accuracy: lastAccuracy, deviceTime: lastDeviceTime };
 }
 
-async function submitAttendance(url, labelEl){
+async function submitAttendance(url, labelEl, action){
   applyAttendanceModes();
   const enabledModes = getEnabledAttendanceModes();
   let method = attMethod?.value || "gps_selfie";
@@ -2313,6 +2397,7 @@ async function submitAttendance(url, labelEl){
 
   // Validate method-specific requirements
   let locationData = null;
+  let selfiePayload = null;
   
   if (method === "qr") {
     // QR mode: validate QR data
@@ -2336,18 +2421,28 @@ async function submitAttendance(url, labelEl){
 
     // GPS+Selfie specific: validate selfie
     if (method === "gps_selfie") {
-      const file = selfieFile?.files?.[0];
-      if (!file) {
+      showToast("info", "Mengambil selfie live...", { target: attToast });
+      selfiePayload = await resolveAttendanceSelfiePayload();
+      if (!selfiePayload) {
         showToast("error", "Selfie wajib untuk presensi.", { target: attToast });
         return { ok: false };
       }
     }
   }
 
-  const file = selfieFile?.files?.[0];
   const formData = new FormData();
   appendCsrf(formData);
   formData.append("method", method);
+  formData.append("device_meta_json", JSON.stringify(buildAttendanceDeviceMeta()));
+  try {
+    const proof = await fetchAttendanceProof(action, method);
+    if (proof) {
+      formData.append("attendance_proof", proof);
+    }
+  } catch (err) {
+    showToast("error", err.message || "Bukti presensi tidak tersedia.", { target: attToast });
+    return { ok: false };
+  }
   
   // Only append location data for GPS-based methods
   if (method !== "qr" && locationData) {
@@ -2358,8 +2453,10 @@ async function submitAttendance(url, labelEl){
   }
   
   // Append selfie if present
-  if (file) {
-    formData.append("selfie", file);
+  if (selfiePayload) {
+    formData.append("selfie", selfiePayload.blob, selfiePayload.filename);
+    formData.append("selfie_capture_mode", selfiePayload.mode);
+    formData.append("selfie_captured_at", selfiePayload.capturedAt);
   }
   
   // Append QR data if present
@@ -2401,7 +2498,7 @@ async function handleAttendance(action){
   }
   const start = Date.now();
   setPresenceLoading(activeBtn, true);
-  const result = await submitAttendance(url, labelEl);
+  const result = await submitAttendance(url, labelEl, action);
   const elapsed = Date.now() - start;
   if (elapsed < 2000) {
     await new Promise((resolve) => setTimeout(resolve, 2000 - elapsed));

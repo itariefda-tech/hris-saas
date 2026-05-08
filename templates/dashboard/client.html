@@ -380,6 +380,39 @@
                         Wajib selfie
                       </label>
                     </div>
+                    <div class="form-row">
+                      <label class="label">Selfie policy</label>
+                      <select class="input" name="selfie_capture_policy">
+                        <option value="file_allowed_with_risk" {% if (current_policy.selfie_capture_policy or "file_allowed_with_risk") == "file_allowed_with_risk" %}selected{% endif %}>File allowed with risk</option>
+                        <option value="live_required" {% if current_policy.selfie_capture_policy == "live_required" %}selected{% endif %}>Live required</option>
+                        <option value="optional" {% if current_policy.selfie_capture_policy == "optional" %}selected{% endif %}>Optional</option>
+                      </select>
+                    </div>
+                    <div class="form-row">
+                      <label class="label">High risk behavior</label>
+                      <select class="input" name="high_risk_behavior">
+                        <option value="allow_with_flag" {% if (current_policy.high_risk_behavior or "allow_with_flag") == "allow_with_flag" %}selected{% endif %}>Allow with flag</option>
+                        <option value="require_review" {% if current_policy.high_risk_behavior == "require_review" %}selected{% endif %}>Require review</option>
+                        <option value="reject" {% if current_policy.high_risk_behavior == "reject" %}selected{% endif %}>Reject</option>
+                      </select>
+                    </div>
+                    <div class="form-row">
+                      <label class="label">New device policy</label>
+                      <select class="input" name="new_device_policy">
+                        <option value="allow_with_flag" {% if (current_policy.new_device_policy or "allow_with_flag") == "allow_with_flag" %}selected{% endif %}>Allow with flag</option>
+                        <option value="require_review" {% if current_policy.new_device_policy == "require_review" %}selected{% endif %}>Require review</option>
+                        <option value="reject" {% if current_policy.new_device_policy == "reject" %}selected{% endif %}>Reject</option>
+                      </select>
+                    </div>
+                    <div class="form-row">
+                      <label class="label">GPS warning meter</label>
+                      <input class="input" name="gps_accuracy_warning_m" type="number" value="{{ current_policy.gps_accuracy_warning_m or 100 }}" />
+                    </div>
+                    <div class="form-row">
+                      <label class="label">GPS high risk meter</label>
+                      <input class="input" name="gps_accuracy_high_risk_m" type="number" value="{{ current_policy.gps_accuracy_high_risk_m or 250 }}" />
+                    </div>
+                    <input type="hidden" name="strict_proof_required" value="1" />
                     <div class="form-row toggle-divider">
                       <label class="toggle-line">
                         <input type="checkbox" name="auto_checkout" value="1" {% if current_policy.auto_checkout %}checked{% endif %} />
@@ -452,6 +485,39 @@
                         Wajib selfie
                       </label>
                     </div>
+                    <div class="form-row">
+                      <label class="label" for="policy-selfie-capture">Selfie policy</label>
+                      <select class="input" id="policy-selfie-capture" name="selfie_capture_policy">
+                        <option value="file_allowed_with_risk" selected>File allowed with risk</option>
+                        <option value="live_required">Live required</option>
+                        <option value="optional">Optional</option>
+                      </select>
+                    </div>
+                    <div class="form-row">
+                      <label class="label" for="policy-high-risk">High risk behavior</label>
+                      <select class="input" id="policy-high-risk" name="high_risk_behavior">
+                        <option value="allow_with_flag" selected>Allow with flag</option>
+                        <option value="require_review">Require review</option>
+                        <option value="reject">Reject</option>
+                      </select>
+                    </div>
+                    <div class="form-row">
+                      <label class="label" for="policy-new-device">New device policy</label>
+                      <select class="input" id="policy-new-device" name="new_device_policy">
+                        <option value="allow_with_flag" selected>Allow with flag</option>
+                        <option value="require_review">Require review</option>
+                        <option value="reject">Reject</option>
+                      </select>
+                    </div>
+                    <div class="form-row">
+                      <label class="label" for="policy-gps-warning">GPS warning meter</label>
+                      <input class="input" id="policy-gps-warning" name="gps_accuracy_warning_m" type="number" value="100" />
+                    </div>
+                    <div class="form-row">
+                      <label class="label" for="policy-gps-high">GPS high risk meter</label>
+                      <input class="input" id="policy-gps-high" name="gps_accuracy_high_risk_m" type="number" value="250" />
+                    </div>
+                    <input type="hidden" name="strict_proof_required" value="1" />
                     <div class="form-row toggle-divider">
                       <label class="toggle-line">
                         <input type="checkbox" name="auto_checkout" value="1" />
@@ -716,6 +782,7 @@
                   <tr>
                     <th>Pegawai</th>
                     <th class="check-label">Check<br />in/out</th>
+                    <th>Risk</th>
                     <th>Aksi</th>
                   </tr>
                 </thead>
@@ -727,6 +794,7 @@
                     <td class="check-cell">
                       {{ row.check_in or "-" }} - {{ row.check_out or "-" }}
                     </td>
+                    <td>{{ row.risk_score or 0 }} / {{ row.risk_level or "low" }}</td>
                     <td>
                       {% if row.method in ["gps_selfie"] %}
                         GPSLF
@@ -742,7 +810,7 @@
                   {% endfor %}
                   {% else %}
                   <tr>
-                    <td colspan="3" class="empty-row">Belum ada data attendance.</td>
+                    <td colspan="4" class="empty-row">Belum ada data attendance.</td>
                   </tr>
                   {% endif %}
                 </tbody>
@@ -817,12 +885,13 @@
                         <th>Pegawai</th>
                         <th>Date</th>
                         <th class="check-label">Check<br />in/out</th>
+                        <th>Risk</th>
                         <th>Aksi</th>
                       </tr>
                     </thead>
                     <tbody>
                       <tr>
-                        <td colspan="4" class="empty-row">Rentang belum dipilih.</td>
+                        <td colspan="5" class="empty-row">Rentang belum dipilih.</td>
                       </tr>
                     </tbody>
                   </table>

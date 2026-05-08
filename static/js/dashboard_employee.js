@@ -28,6 +28,7 @@ let selfieData = "";
 let qrStream = null;
 let qrDetector = null;
 let qrActive = false;
+let attendanceSelfieCapturedAt = "";
 
 function setToast(el, msg, ok = true){
   if (!el) return;
@@ -68,6 +69,87 @@ async function safeFetch(url, options = {}){
   return { ok, data, message, status: res.status };
 }
 
+async function fetchAttendanceProof(action, method){
+  if (method === "qr") return "";
+  const params = new URLSearchParams({ action, method });
+  const result = await safeFetch(`/api/attendance/proof?${params.toString()}`);
+  if (!result.ok) {
+    throw new Error(result.message || "Bukti presensi tidak tersedia.");
+  }
+  return result.data?.data?.attendance_proof || result.data?.attendance_proof || "";
+}
+
+function buildAttendanceDeviceMeta(){
+  const width = Math.max(window.screen?.width || 0, window.screen?.height || 0);
+  const screenBucket = width >= 1200 ? "desktop" : width >= 768 ? "tablet" : "mobile";
+  return {
+    platform: navigator.platform || "",
+    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "",
+    language: navigator.language || "",
+    screen_bucket: screenBucket,
+    app_mode: "web",
+  };
+}
+
+async function captureLiveAttendanceSelfie(){
+  if (!navigator.mediaDevices?.getUserMedia) return null;
+  let stream = null;
+  const video = document.createElement("video");
+  video.setAttribute("playsinline", "true");
+  video.muted = true;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false });
+    video.srcObject = stream;
+    await video.play();
+    await new Promise((resolve) => {
+      if (video.videoWidth && video.videoHeight) {
+        resolve();
+        return;
+      }
+      video.onloadedmetadata = resolve;
+      window.setTimeout(resolve, 1200);
+    });
+    const width = video.videoWidth || 720;
+    const height = video.videoHeight || 960;
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    ctx.drawImage(video, 0, 0, width, height);
+    const capturedAt = new Date().toISOString();
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.88));
+    if (!blob) return null;
+    return {
+      blob,
+      capturedAt,
+      mode: "live_capture",
+      filename: `attendance-selfie-${Date.now()}.jpg`,
+    };
+  } catch (err) {
+    return null;
+  } finally {
+    if (stream) {
+      stream.getTracks().forEach((track) => track.stop());
+    }
+  }
+}
+
+async function resolveAttendanceSelfiePayload(){
+  const liveCapture = await captureLiveAttendanceSelfie();
+  if (liveCapture) {
+    return liveCapture;
+  }
+  const file = selfieFile?.files?.[0];
+  if (!file) return null;
+  return {
+    blob: file,
+    capturedAt: attendanceSelfieCapturedAt || new Date().toISOString(),
+    mode: "file_input_capture_hint",
+    filename: file.name || `attendance-selfie-${Date.now()}.jpg`,
+  };
+}
+
 btnLocation?.addEventListener("click", () => {
   if (!locStatus || !latEl || !lonEl) return;
   if (!navigator.geolocation) {
@@ -96,7 +178,11 @@ if (btnLocation) {
 
 selfieFile?.addEventListener("change", (e) => {
   const file = e.target.files?.[0];
-  if (!file) return;
+  if (!file) {
+    attendanceSelfieCapturedAt = "";
+    return;
+  }
+  attendanceSelfieCapturedAt = new Date().toISOString();
   const reader = new FileReader();
   reader.onload = () => {
     selfieData = reader.result || "";
@@ -170,8 +256,11 @@ btnCheckin?.addEventListener("click", async () => {
     return;
   }
   if (method === "gps_selfie") {
-    const file = selfieFile?.files?.[0];
-    if (!file) {
+    setToast(attToast, "Mengambil selfie live...", true);
+  }
+  const selfiePayload = method === "gps_selfie" ? await resolveAttendanceSelfiePayload() : null;
+  if (method === "gps_selfie") {
+    if (!selfiePayload) {
       setToast(attToast, "Selfie wajib untuk GPS + selfie.", false);
       return;
     }
@@ -186,10 +275,22 @@ btnCheckin?.addEventListener("click", async () => {
   const formData = new FormData();
   appendCsrf(formData);
   formData.append("method", method);
+  formData.append("device_meta_json", JSON.stringify(buildAttendanceDeviceMeta()));
+  try {
+    const proof = await fetchAttendanceProof("checkin", method);
+    if (proof) {
+      formData.append("attendance_proof", proof);
+    }
+  } catch (err) {
+    setToast(attToast, err.message || "Bukti presensi tidak tersedia.", false);
+    return;
+  }
   formData.append("lat", lat);
   formData.append("lng", lon);
-  if (method === "gps_selfie") {
-    formData.append("selfie", selfieFile.files[0]);
+  if (selfiePayload) {
+    formData.append("selfie", selfiePayload.blob, selfiePayload.filename);
+    formData.append("selfie_capture_mode", selfiePayload.mode);
+    formData.append("selfie_captured_at", selfiePayload.capturedAt);
   }
   if (method === "qr") {
     formData.append("qr_data", qrData.value.trim());

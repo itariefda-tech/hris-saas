@@ -87,6 +87,15 @@
         <option value="manual" {% if filter_method == 'manual' %}selected{% endif %}>Manual</option>
       </select>
     </div>
+    <div class="filter-col filter-risk">
+      <label for="attendanceReportRisk">Risk</label>
+      <select id="attendanceReportRisk" name="risk_level" class="input">
+        <option value="" {% if not filter_risk %}selected{% endif %}>Semua</option>
+        <option value="low" {% if filter_risk == 'low' %}selected{% endif %}>Low</option>
+        <option value="medium" {% if filter_risk == 'medium' %}selected{% endif %}>Medium</option>
+        <option value="high" {% if filter_risk == 'high' %}selected{% endif %}>High</option>
+      </select>
+    </div>
     <div class="filter-col filter-range">
       <label for="attendanceReportRangeFrom">Range</label>
       <div class="attendance-range-inputs">
@@ -119,6 +128,8 @@
           <th>Nama Pegawai<br><span class="attendance-head-sub">Email</span></th>
           <th>Tanggal<br><span class="attendance-head-sub">Metode</span></th>
           <th>Check-in<br><span class="attendance-head-sub">Check-out</span></th>
+          <th>Risk<br><span class="attendance-head-sub">Flags</span></th>
+          <th>Forensic<br><span class="attendance-head-sub">GPS/Device/Selfie</span></th>
           <th>Sumber<br><span class="attendance-head-sub">Dicatat</span></th>
         </tr>
       </thead>
@@ -165,12 +176,45 @@
           <td>
             <div class="attendance-cell-pair">
               <div class="attendance-cell-main">
+                <strong>{{ r.risk_score or 0 }} / {{ r.risk_level or 'low' }}</strong>
+                <span>Risk score</span>
+              </div>
+              <div class="attendance-cell-sub">
+                <strong>{{ r.review_status or 'open' }}</strong>
+                <span>{{ r.risk_flags_summary or '-' }}</span>
+              </div>
+            </div>
+          </td>
+          <td>
+            <div class="attendance-cell-pair">
+              <div class="attendance-cell-main">
+                <strong>{{ r.gps_accuracy_m if r.gps_accuracy_m is not none else '-' }}m / {{ r.gps_distance_m if r.gps_distance_m is not none else '-' }}m</strong>
+                <span>GPS</span>
+              </div>
+              <div class="attendance-cell-sub">
+                <strong>
+                  {% if r.device_shared_flag %}Shared device{% elif r.new_device_flag %}New device{% else %}Device ok{% endif %}
+                  / {{ r.face_match_status or 'not_checked' }}
+                </strong>
+                <span>Device / Face</span>
+              </div>
+            </div>
+          </td>
+          <td>
+            <div class="attendance-cell-pair">
+              <div class="attendance-cell-main">
                 <strong>{{ r.source }}</strong>
                 <span>Sumber</span>
               </div>
               <div class="attendance-cell-sub">
                 <strong>{{ r.created_at|display_datetime }}</strong>
-                <span>Dicatat</span>
+                <span>
+                  {% if r.forensic_id %}
+                  <a href="/api/attendance/forensic/{{ r.forensic_id }}" target="_blank" rel="noopener">Detail</a>
+                  {% else %}
+                  Dicatat
+                  {% endif %}
+                </span>
               </div>
             </div>
           </td>
