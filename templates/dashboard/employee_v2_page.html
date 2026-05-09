@@ -24,7 +24,7 @@
         </a>
         <div class="topbar-actions">
           <a class="preview-badge" href="{{ v2_page.home_url }}">Home</a>
-          <button class="icon-button" type="button" aria-label="Refresh halaman" data-v2-refresh>R</button>
+          <button class="icon-button" type="button" aria-label="Refresh halaman" data-v2-refresh><span class="header-icon header-icon--refresh" aria-hidden="true"></span></button>
           <div class="topbar-photo" aria-hidden="true" data-v2-profile-photo>
             {% if dashboard_v2_payload.profile.photo_url %}
             <img src="{{ dashboard_v2_payload.profile.photo_url }}" alt="" />
@@ -33,7 +33,7 @@
             {% endif %}
           </div>
           <form class="topbar-logout" method="post" action="{{ url_for('logout') }}">
-            <button class="icon-button logout-button" type="submit" aria-label="Logout">LO</button>
+            <button class="icon-button logout-button" type="submit" aria-label="Logout"><span class="header-icon header-icon--logout" aria-hidden="true"></span></button>
           </form>
         </div>
       </header>
@@ -487,11 +487,11 @@
   </div>
 
   <nav class="employee-v2-bottom-nav" aria-label="Navigasi utama">
-    <a href="{{ v2_page.home_url }}"><span>DB</span><strong>Dashboard</strong></a>
-    <a class="{% if v2_page.key == 'patrol' %}is-active{% endif %}" href="{{ v2_page.patrol_url }}"><span>PT</span><strong>Patrol</strong></a>
-    <a class="{% if v2_page.key in ['attendance', 'selfie'] %}is-active{% endif %}" href="{{ v2_page.attendance_url }}"><span>AT</span><strong>Attendance</strong></a>
-    <button type="button" class="bottom-sos {% if v2_page.key == 'emergency' %}is-active{% endif %}" aria-label="Buka SOS emergency" data-v2-panic-open><span>SOS</span><strong>SOS</strong></button>
-    <a class="{% if v2_page.key == 'personal' %}is-active{% endif %}" href="{{ v2_page.personal_url }}"><span>MR</span><strong>More</strong></a>
+    <a href="{{ v2_page.home_url }}"><span class="nav-icon nav-icon--home" aria-hidden="true"></span><strong>Dashboard</strong></a>
+    <a class="{% if v2_page.key == 'patrol' %}is-active{% endif %}" href="{{ v2_page.patrol_url }}"><span class="nav-icon nav-icon--patrol" aria-hidden="true"></span><strong>Patrol</strong></a>
+    <a class="{% if v2_page.key in ['attendance', 'selfie'] %}is-active{% endif %}" href="{{ v2_page.attendance_url }}"><span class="nav-icon nav-icon--attendance" aria-hidden="true"></span><strong>Attendance</strong></a>
+    <button type="button" class="bottom-sos {% if v2_page.key == 'emergency' %}is-active{% endif %}" aria-label="Buka SOS emergency" data-v2-panic-open><span class="nav-icon nav-icon--sos" aria-hidden="true"></span><strong>SOS</strong></button>
+    <a class="{% if v2_page.key == 'personal' %}is-active{% endif %}" href="{{ v2_page.personal_url }}"><span class="nav-icon nav-icon--more" aria-hidden="true"></span><strong>More</strong></a>
   </nav>
 
   <div class="panic-sheet" hidden data-v2-panic-sheet>

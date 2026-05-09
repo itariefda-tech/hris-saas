@@ -23,6 +23,48 @@
     });
   }
 
+  function fallbackProfilePhoto(img){
+    const avatar = img?.closest("[data-v2-profile-photo]");
+    if (!avatar) return;
+    avatar.classList.add("is-photo-broken");
+    img.removeAttribute("src");
+  }
+
+  function bindProfilePhotoFallback(scope){
+    (scope || document).querySelectorAll("[data-v2-profile-photo] img").forEach((img) => {
+      if (img.dataset.v2FallbackBound === "1") return;
+      img.dataset.v2FallbackBound = "1";
+      img.addEventListener("error", () => fallbackProfilePhoto(img));
+    });
+  }
+
+  function renderProfilePhoto(profile){
+    const initial = String(profile?.name || "G").trim().charAt(0).toUpperCase() || "G";
+    document.querySelectorAll("[data-v2-profile-photo]").forEach((avatar) => {
+      const fallback = avatar.querySelector("span");
+      if (fallback) fallback.textContent = initial;
+      let img = avatar.querySelector("img");
+      const photoUrl = profile?.photo_url || "";
+      if (!photoUrl) {
+        img?.remove();
+        avatar.classList.remove("has-photo");
+        avatar.classList.add("is-photo-broken");
+        return;
+      }
+      if (!img) {
+        img = document.createElement("img");
+        img.alt = "";
+        img.loading = "lazy";
+        img.decoding = "async";
+        avatar.appendChild(img);
+      }
+      avatar.classList.add("has-photo");
+      avatar.classList.remove("is-photo-broken");
+      if (img.getAttribute("src") !== photoUrl) img.setAttribute("src", photoUrl);
+    });
+    bindProfilePhotoFallback();
+  }
+
   function renderKpiBig(items){
     if (!Array.isArray(items)) return;
     items.forEach((item) => {
@@ -63,6 +105,7 @@
     setText("[data-v2-site]", data.profile?.site);
     setText("[data-v2-client]", data.profile?.client);
     setDutyState(data.profile?.duty_status);
+    renderProfilePhoto(data.profile);
     setText("[data-v2-sos-status]", `${data.kpi_small?.[4]?.value || 0} digunakan hari ini - buka halaman command untuk kirim SOS asli`);
     setText("[data-v2-patrol-status]", titleCase(data.patrol?.status || "disabled"));
     setText("[data-v2-patrol-route]", data.patrol?.route?.name || "Rute belum aktif");
@@ -189,6 +232,7 @@
   window.addEventListener("online", updateNetworkBanner);
   window.addEventListener("offline", updateNetworkBanner);
 
+  bindProfilePhotoFallback();
   updateNetworkBanner();
   render(dashboardData);
   refreshDashboard();

@@ -17532,8 +17532,13 @@ def _employee_dashboard_v2_payload(user: User) -> dict:
     team_online = _employee_dashboard_v2_team_online(site_id, today)
     attendance_summary = _attendance_pay_cycle_summary_for_user(user)
     guard_id = _row_get(employee, "nik") or f"G-{user.id:04d}"
-    profile_photo = user.selfie_path or _row_get(employee, "photo_path") or ""
-    profile_photo_url = url_for("static", filename=profile_photo) if profile_photo else ""
+    profile_photo = str(user.selfie_path or _row_get(employee, "photo_path") or "").strip().replace("\\", "/")
+    if profile_photo.startswith(("http://", "https://", "/static/")):
+        profile_photo_url = profile_photo
+    elif profile_photo.startswith("static/"):
+        profile_photo_url = url_for("static", filename=profile_photo[7:])
+    else:
+        profile_photo_url = url_for("static", filename=profile_photo.lstrip("/")) if profile_photo else ""
     shift_label = _row_get(shift, "name") or _row_get(assignment, "shift_name") or "Belum ada shift"
     site_name = _row_get(site, "name") or "Site belum aktif"
     job_title = _row_get(assignment, "job_title") or _row_get(employee, "job_title") or "Security Officer"
@@ -17574,7 +17579,7 @@ def _employee_dashboard_v2_payload(user: User) -> dict:
         {"key": "team", "label": "Rekan Online", "value": str(team_online)},
         {"key": "sos", "label": "SOS Digunakan", "value": str(len(employee_emergency_rows))},
         {"key": "performance", "label": "Performa Tim", "value": f"{int(_row_get(patrol, 'progress', {}).get('percent') or 0)}%"},
-        {"key": "incident_month", "label": "Insiden Bulan Ini", "value": str(int(month_ops_summary.get("incident") or 0))},
+        {"key": "incident_month", "label": "Jumlah Insiden", "value": str(int(month_ops_summary.get("incident") or 0))},
         {"key": "documentation", "label": "Dokumentasi", "value": str(_employee_dashboard_v2_photo_count(today_ops_rows))},
         {"key": "violation", "label": "Pelanggaran", "value": str(int(attendance_summary.get("late") or 0))},
     ]

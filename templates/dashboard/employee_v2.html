@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="csrf-token" content="{{ csrf_token }}" />
   <title>Security Guard System</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.css', v='phase9-hidden-fix-20260509') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.css', v='phase9-avatar-duty-fix-20260510') }}" />
 </head>
 <body class="employee-v2-body employee-v2-home">
   <script>
@@ -29,10 +29,10 @@
           {% if is_dashboard_v2_preview %}
           <span class="preview-badge">Preview</span>
           {% endif %}
-          <button class="icon-button notify-button" type="button" aria-label="Notifikasi">N</button>
-          <button class="icon-button" type="button" aria-label="Refresh dashboard" data-v2-refresh>R</button>
+          <button class="icon-button language-button" type="button" aria-label="Bahasa"><span class="header-icon header-icon--language" aria-hidden="true"></span></button>
+          <button class="icon-button" type="button" aria-label="Refresh dashboard" data-v2-refresh><span class="header-icon header-icon--refresh" aria-hidden="true"></span></button>
           <form class="topbar-logout" method="post" action="{{ url_for('logout') }}">
-            <button class="icon-button logout-button" type="submit" aria-label="Logout">LO</button>
+            <button class="icon-button logout-button" type="submit" aria-label="Logout"><span class="header-icon header-icon--logout" aria-hidden="true"></span></button>
           </form>
           <button class="icon-button menu-button" type="button" aria-label="Menu halaman">=</button>
         </div>
@@ -41,22 +41,21 @@
       <section class="profile-command" aria-label="Ringkasan petugas">
         <div class="profile-command__identity">
           <div class="profile-media">
-            <div class="profile-avatar" data-v2-profile-photo>
-              {% if dashboard_v2_payload.profile.photo_url %}
-              <img src="{{ dashboard_v2_payload.profile.photo_url }}" alt="" />
-              {% else %}
+            <div class="profile-avatar{% if dashboard_v2_payload.profile.photo_url %} has-photo{% endif %}" data-v2-profile-photo>
               <span>{{ (dashboard_v2_payload.profile.name or "G")[:1]|upper }}</span>
+              {% if dashboard_v2_payload.profile.photo_url %}
+              <img src="{{ dashboard_v2_payload.profile.photo_url }}" alt="" loading="lazy" decoding="async" />
               {% endif %}
             </div>
-            <div class="duty-pill" data-v2-duty-status>{{ dashboard_v2_payload.profile.duty_status }}</div>
           </div>
           <div class="profile-copy">
-            <h1 data-v2-profile-name>{{ dashboard_v2_payload.profile.name }}</h1>
+            <h1 data-profile-label="Nama lengkap" data-v2-profile-name>{{ dashboard_v2_payload.profile.name }}</h1>
             <p>
               <span data-v2-job-title>{{ dashboard_v2_payload.profile.job_title }}</span>
               <span class="copy-separator"></span>
               <span>{{ dashboard_v2_payload.assignment.shift }}</span>
             </p>
+            <div class="duty-pill" data-v2-duty-status>{{ dashboard_v2_payload.profile.duty_status }}</div>
           </div>
         </div>
         <div class="profile-command__action">
@@ -124,13 +123,13 @@
   </div>
 
   <nav class="employee-v2-bottom-nav" aria-label="Navigasi utama">
-    <a href="{{ url_for('dashboard_employee_enterprise_patrol') }}"><span>PT</span><strong>Patroli</strong></a>
-    <a href="{{ url_for('dashboard_employee_enterprise_attendance') }}"><span>AB</span><strong>Absensi</strong></a>
-    <a class="bottom-home is-active" href="{{ url_for('dashboard_employee_enterprise') if not is_dashboard_v2_preview else '#dashboard' }}"><span>SG</span><strong>Home</strong></a>
-    <a class="bottom-sos" href="{{ url_for('dashboard_employee_enterprise_emergency') }}" aria-label="Buka halaman SOS emergency"><span>SOS</span><strong>SOS</strong></a>
-    <a href="{{ url_for('dashboard_employee_enterprise_attendance') }}#history"><span>LP</span><strong>Laporan</strong></a>
+    <a href="{{ url_for('dashboard_employee_enterprise_patrol') }}"><span class="nav-icon nav-icon--patrol" aria-hidden="true"></span><strong>Patroli</strong></a>
+    <a href="{{ url_for('dashboard_employee_enterprise_attendance') }}"><span class="nav-icon nav-icon--attendance" aria-hidden="true"></span><strong>Absensi</strong></a>
+    <a class="bottom-home is-active" href="{{ url_for('dashboard_employee_enterprise') if not is_dashboard_v2_preview else '#dashboard' }}"><span class="nav-icon nav-icon--home" aria-hidden="true"></span><strong>Home</strong></a>
+    <a class="bottom-sos" href="{{ url_for('dashboard_employee_enterprise_emergency') }}" aria-label="Buka halaman SOS emergency"><span class="nav-icon nav-icon--sos" aria-hidden="true"></span><strong>SOS</strong></a>
+    <a href="{{ url_for('dashboard_employee_enterprise_attendance') }}#history"><span class="nav-icon nav-icon--report" aria-hidden="true"></span><strong>Laporan</strong></a>
   </nav>
 
-  <script src="{{ url_for('static', filename='js/employee_v2.js', v='phase6-20260509') }}"></script>
+  <script src="{{ url_for('static', filename='js/employee_v2.js', v='phase9-avatar-duty-fix-20260510') }}"></script>
 </body>
 </html>

@@ -164,6 +164,7 @@ def test_employee_with_enterprise_capability_uses_v2_dashboard_and_payload(emplo
         assert 'data-dashboard-v2-root' in html
         assert "Patroli Hari Ini" in html
         assert "Laporan Kejadian" in html
+        assert "Jumlah Insiden" in html
 
         payload = client.get("/api/employee/dashboard-v2")
         assert payload.status_code == 200
@@ -180,6 +181,7 @@ def test_employee_with_enterprise_capability_uses_v2_dashboard_and_payload(emplo
             "incident",
             "attendance",
         }
+        assert any(item["key"] == "incident_month" and item["label"] == "Jumlah Insiden" for item in data["kpi_small"])
 
 
 def test_employee_v2_phase3_to_phase6_pages_are_capability_gated(employee_v2_db):
@@ -371,10 +373,19 @@ def test_employee_v2_phase9_field_polish_accessibility_and_offline_states(employ
         assert 'class="facility-icon facility-icon--patrol"' in home_html
         assert 'class="facility-icon facility-icon--help"' in home_html
         assert '<span class="facility-icon facility-icon--patrol" aria-hidden="true"></span>' in home_html
+        assert 'header-icon--language' in home_html
+        assert 'header-icon--refresh' in home_html
+        assert 'header-icon--logout' in home_html
+        assert 'nav-icon--patrol' in home_html
+        assert '<span>PT</span>' not in home_html
+        assert '<span>AB</span>' not in home_html
         assert 'href="/dashboard/pegawai-enterprise/emergency"' in home_html
         assert 'action="/logout"' in home_html
         assert 'class="icon-button logout-button"' in home_html
-        assert "phase9-hidden-fix-20260509" in home_html
+        assert "phase9-avatar-duty-fix-20260510" in home_html
+        assert 'data-v2-profile-photo' in home_html
+        assert '<span>G</span>' in home_html
+        assert home_html.index('data-v2-job-title') < home_html.index('data-v2-duty-status')
 
         for route in routes:
             page = client.get(route)
@@ -415,6 +426,9 @@ def test_employee_v2_phase9_field_polish_accessibility_and_offline_states(employ
     assert "z-index: 4" in css_text
     assert "transform: translateY(-10px)" in css_text
     assert ".employee-v2-home .app-shield img" in css_text
+    assert "background: linear-gradient(135deg, #ffffff, #eef2f7 58%, #d9e0ea)" in css_text
+    assert ".header-icon--language" in css_text
+    assert ".nav-icon--home" in css_text
     assert ".employee-v2-home .kpi-symbol--patrol" in css_text
     assert ".employee-v2-home .kpi-small-icon--checkpoint" in css_text
     assert "-webkit-mask: var(--kpi-icon)" in css_text
@@ -424,7 +438,31 @@ def test_employee_v2_phase9_field_polish_accessibility_and_offline_states(employ
     assert "grid-template-columns: repeat(5, minmax(0, 1fr))" in css_text
     assert "padding: 3px 9px" in css_text
     assert "grid-template-columns: 44px minmax(0, 1fr)" in css_text
-    assert "padding: 2px 10px" in css_text
+    assert "padding: 7px 10px" in css_text
+    assert "align-self: end" in css_text
+    assert "margin-bottom: 8px" in css_text
+    assert "grid-column: 1 / -1" in css_text
+    assert "display: contents" in css_text
+    assert "text-align: left" in css_text
+    assert "line-height: 1.18" in css_text
+    assert ".employee-v2-home .kpi-big-grid .kpi-big-card > div > small" in css_text
+    assert 'data-profile-label="Nama lengkap"' in home_html
+    assert ".employee-v2-home .profile-copy p" in css_text
+    assert ".employee-v2-home .profile-avatar img" in css_text
+    assert ".employee-v2-home .profile-avatar.has-photo:not(.is-photo-broken) span" in css_text
+    assert ".employee-v2-home .profile-avatar.is-photo-broken img" in css_text
+    assert ".employee-v2-home .profile-copy .duty-pill" in css_text
+    assert "flex: 0 0 55px" in css_text
+    assert "width: 55px" in css_text
+    assert "height: 55px" in css_text
+    assert "object-position: center" in css_text
+    assert "max-width: none" in css_text
+    assert "font-weight: 400" in css_text
+    assert "padding-left: 5px" in css_text
+    assert "font-size: 17px" in css_text
+    assert "font-size: 13px" in css_text
+    assert ".employee-v2-home .kpi-small-grid span" in css_text
+    assert ".employee-v2-home .kpi-small-grid small" in css_text
     assert "gap: 7px" in css_text
     assert "gap: 6px" in css_text
     assert "margin-top: 8px" in css_text
@@ -434,3 +472,10 @@ def test_employee_v2_phase9_field_polish_accessibility_and_offline_states(employ
     assert "text-overflow: ellipsis" in css_text
     assert "justify-items: start" in css_text
     assert "grid-template-columns: repeat(2, minmax(0, 1fr));" in css_text
+
+    js = Path(presensi.__file__).resolve().parent / "static" / "js" / "employee_v2.js"
+    js_text = js.read_text(encoding="utf-8")
+    assert "fallbackProfilePhoto" in js_text
+    assert "bindProfilePhotoFallback" in js_text
+    assert "renderProfilePhoto" in js_text
+    assert 'avatar.classList.add("has-photo")' in js_text
