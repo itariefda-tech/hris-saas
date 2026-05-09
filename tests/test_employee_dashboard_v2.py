@@ -1,0 +1,436 @@
+import sqlite3
+import sys
+from pathlib import Path
+
+import pytest
+from werkzeug.security import generate_password_hash
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import app as presensi
+
+
+@pytest.fixture()
+def employee_v2_db(tmp_path, monkeypatch):
+    db_path = tmp_path / "employee_v2.db"
+    monkeypatch.setattr(presensi, "DB_PATH", str(db_path))
+    monkeypatch.setenv("FLASK_SECRET", "test-secret-employee-v2")
+    presensi._init_db()
+    return db_path
+
+
+def _seed_employee_v2_data(db_path: Path) -> None:
+    password_hash = generate_password_hash("secret123")
+    conn = sqlite3.connect(db_path)
+    try:
+        conn.execute(
+            """
+            INSERT INTO users (
+                id, email, name, role, password_hash, is_active,
+                tier, created_at, client_id, site_id
+            ) VALUES (
+                10, 'guard@acme.test', 'Guard Acme', 'employee', ?,
+                1, 'basic', '2026-05-01 00:00:00', 1, 1
+            )
+            """,
+            (password_hash,),
+        )
+        conn.execute(
+            """
+            INSERT INTO employees (
+                id, nik, name, email, no_hp, address, gender,
+                status_nikah, is_active, created_at, site_id
+            ) VALUES (
+                10, 'G-0010', 'Guard Acme', 'guard@acme.test', '0812',
+                'Jakarta', 'L', 'single', 1, '2026-05-01 00:00:00', 1
+            )
+            """
+        )
+        conn.execute(
+            """
+            INSERT INTO clients (
+                id, name, address, office_email, office_phone,
+                pic_name, pic_title, pic_phone, created_at
+            ) VALUES (
+                1, 'Acme Security', 'Jakarta', 'office@acme.test', '021',
+                'PIC', 'Ops', '0813', '2026-05-01 00:00:00'
+            )
+            """
+        )
+        conn.execute(
+            """
+            INSERT INTO sites (id, client_id, name, is_active, created_at)
+            VALUES (1, 1, 'Gate Barat', 1, '2026-05-01 00:00:00')
+            """
+        )
+        conn.execute(
+            """
+            INSERT INTO assignments (
+                employee_user_id, client_id, site_id, job_title,
+                start_date, status, created_at
+            ) VALUES (
+                10, 1, 1, 'Security Guard', '2026-05-01',
+                'ACTIVE', '2026-05-01 00:00:00'
+            )
+            """
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def _login_employee(client):
+    return client.post(
+        "/api/auth/login",
+        json={
+            "identifier": "guard@acme.test",
+            "password": "secret123",
+            "login_type": "email",
+        },
+    )
+
+
+def _enable_employee_dashboard_v2_for_client(client_id: int = 1) -> None:
+    presensi._set_global_addons([presensi.ADDON_EMPLOYEE_DASHBOARD_ENTERPRISE])
+
+
+def test_employee_without_enterprise_capability_stays_on_standard_dashboard(employee_v2_db):
+    _seed_employee_v2_data(employee_v2_db)
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+
+    with flask_app.test_client() as client:
+        login = _login_employee(client)
+        assert login.status_code == 200
+        assert login.get_json()["next_url"] == "/dashboard/pegawai"
+
+        enterprise = client.get("/dashboard/pegawai-enterprise")
+        assert enterprise.status_code == 302
+        assert enterprise.headers["Location"].endswith("/dashboard/pegawai")
+
+        preview = client.get("/dashboard/pegawai?v=2")
+        assert preview.status_code == 200
+        assert "Security Guard System" in preview.get_data(as_text=True)
+
+
+def test_dashboard_v2_requires_only_owner_toggle_not_client_package(employee_v2_db):
+    _seed_employee_v2_data(employee_v2_db)
+    presensi._set_global_addons([presensi.ADDON_EMPLOYEE_DASHBOARD_ENTERPRISE])
+    presensi._set_client_package(1, presensi.CLIENT_PACKAGE_PRO)
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+
+    with flask_app.test_client() as client:
+        login = _login_employee(client)
+        assert login.status_code == 200
+        assert login.get_json()["next_url"] == "/dashboard/pegawai-enterprise"
+        enterprise = client.get("/dashboard/pegawai-enterprise")
+        assert enterprise.status_code == 200
+
+    presensi._set_global_addons([presensi.ADDON_HRIS_PRO])
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+
+    with flask_app.test_client() as client:
+        login = _login_employee(client)
+        assert login.status_code == 200
+        assert login.get_json()["next_url"] == "/dashboard/pegawai"
+
+    presensi._set_global_addons([presensi.ADDON_ENTERPRISE_TIER])
+    presensi._set_client_package(1, presensi.CLIENT_PACKAGE_PRO)
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+
+    with flask_app.test_client() as client:
+        login = _login_employee(client)
+        assert login.status_code == 200
+        assert login.get_json()["next_url"] == "/dashboard/pegawai-enterprise"
+
+
+def test_employee_with_enterprise_capability_uses_v2_dashboard_and_payload(employee_v2_db):
+    _seed_employee_v2_data(employee_v2_db)
+    _enable_employee_dashboard_v2_for_client()
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+
+    with flask_app.test_client() as client:
+        login = _login_employee(client)
+        assert login.status_code == 200
+        assert login.get_json()["next_url"] == "/dashboard/pegawai-enterprise"
+
+        page = client.get("/dashboard/pegawai-enterprise")
+        assert page.status_code == 200
+        html = page.get_data(as_text=True)
+        assert 'data-dashboard-v2-root' in html
+        assert "Patroli Hari Ini" in html
+        assert "Laporan Kejadian" in html
+
+        payload = client.get("/api/employee/dashboard-v2")
+        assert payload.status_code == 200
+        data = payload.get_json()["data"]
+        assert data["profile"]["site"] == "Gate Barat"
+        assert data["capabilities"]["employee_dashboard_enterprise"] is True
+        assert "sos" in {item["key"] for item in data["facilities"]}
+        assert "handover" not in {item["key"] for item in data["facilities"]}
+        assert len(data["facilities"]) == 15
+        assert {"leave", "payroll", "help"}.issubset({item["key"] for item in data["facilities"]})
+        assert {item["key"] for item in data["kpi_big"]} == {
+            "patrol",
+            "duty_hours",
+            "incident",
+            "attendance",
+        }
+
+
+def test_employee_v2_phase3_to_phase6_pages_are_capability_gated(employee_v2_db):
+    _seed_employee_v2_data(employee_v2_db)
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    routes = [
+        "/dashboard/pegawai-enterprise/emergency",
+        "/dashboard/pegawai-enterprise/attendance",
+        "/dashboard/pegawai-enterprise/selfie",
+        "/dashboard/pegawai-enterprise/patrol",
+    ]
+
+    with flask_app.test_client() as client:
+        login = _login_employee(client)
+        assert login.status_code == 200
+        for route in routes:
+            response = client.get(route)
+            assert response.status_code == 302
+            assert response.headers["Location"].endswith("/dashboard/pegawai")
+
+    _enable_employee_dashboard_v2_for_client()
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        login = _login_employee(client)
+        assert login.status_code == 200
+        expected_titles = {
+            "/dashboard/pegawai-enterprise/emergency": "Emergency Command Center",
+            "/dashboard/pegawai-enterprise/attendance": "Attendance Action",
+            "/dashboard/pegawai-enterprise/selfie": "Selfie Validation",
+            "/dashboard/pegawai-enterprise/patrol": "Mission Control",
+        }
+        for route, marker in expected_titles.items():
+            response = client.get(route)
+            assert response.status_code == 200
+            html = response.get_data(as_text=True)
+            assert 'data-v2-page="' in html
+            assert marker in html
+
+
+def test_employee_v2_sos_reuses_patrol_ops_emergency_endpoint(employee_v2_db):
+    _seed_employee_v2_data(employee_v2_db)
+    presensi._set_global_addons([presensi.ADDON_PATROL_OPS, presensi.ADDON_EMPLOYEE_DASHBOARD_ENTERPRISE])
+    presensi._set_client_package(1, presensi.CLIENT_PACKAGE_ENTERPRISE)
+    presensi._set_client_addons(1, [presensi.ADDON_EMPLOYEE_DASHBOARD_ENTERPRISE])
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+
+    with flask_app.test_client() as client:
+        login = _login_employee(client)
+        assert login.status_code == 200
+        with client.session_transaction() as sess:
+            sess["csrf_token"] = "csrf-test-token"
+
+        response = client.post(
+            "/api/patrol_ops/create",
+            data={
+                "csrf_token": "csrf-test-token",
+                "category": "incident",
+                "event_type": "emergency",
+                "severity": "critical",
+                "is_emergency": "1",
+                "note": "Emergency signal from Security Guard System V2",
+                "gps_unavailable_reason": "gps_unavailable",
+                "client_request_id": "sos-v2-test-1",
+            },
+        )
+
+    assert response.status_code == 200
+    payload = response.get_json()
+    assert payload["ok"] is True
+
+    conn = sqlite3.connect(employee_v2_db)
+    conn.row_factory = sqlite3.Row
+    try:
+        row = conn.execute(
+            """
+            SELECT category, event_type, severity, is_emergency, gps_unavailable_reason
+            FROM patrol_operational_events
+            WHERE client_request_id = ?
+            """,
+            ("sos-v2-test-1",),
+        ).fetchone()
+    finally:
+        conn.close()
+
+    assert row is not None
+    assert row["category"] == "incident"
+    assert row["event_type"] == "emergency"
+    assert row["severity"] == "critical"
+    assert row["is_emergency"] == 1
+    assert row["gps_unavailable_reason"] == "gps_unavailable"
+
+
+def test_employee_v2_phase7_ai_page_requires_ai_capability(employee_v2_db):
+    _seed_employee_v2_data(employee_v2_db)
+    _enable_employee_dashboard_v2_for_client()
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+
+    with flask_app.test_client() as client:
+        assert _login_employee(client).status_code == 200
+        blocked = client.get("/dashboard/pegawai-enterprise/ai")
+        assert blocked.status_code == 302
+        assert blocked.headers["Location"].endswith("/dashboard/pegawai-enterprise")
+
+    presensi._set_global_addons([presensi.ADDON_EMPLOYEE_DASHBOARD_ENTERPRISE, presensi.ADDON_AI])
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        assert _login_employee(client).status_code == 200
+        page = client.get("/dashboard/pegawai-enterprise/ai")
+        assert page.status_code == 200
+        html = page.get_data(as_text=True)
+        assert "AI Security Intelligence" in html
+        assert "Smart Recommendation" in html
+        assert "Suspicious Detection" in html
+
+
+def test_employee_v2_phase8_personal_center_and_payload(employee_v2_db):
+    _seed_employee_v2_data(employee_v2_db)
+    _enable_employee_dashboard_v2_for_client()
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+
+    with flask_app.test_client() as client:
+        assert _login_employee(client).status_code == 200
+        page = client.get("/dashboard/pegawai-enterprise/personal")
+        assert page.status_code == 200
+        html = page.get_data(as_text=True)
+        assert "Employee Personal Center" in html
+        assert "Leave & Permission" in html
+        assert "Attendance Report" in html
+        assert "Profile & Archive" in html
+
+        payload = client.get("/api/employee/dashboard-v2/personal")
+        assert payload.status_code == 200
+        data = payload.get_json()["data"]
+        assert data["profile"]["name"] == "Guard Acme"
+        assert data["employee"]["nik"] == "G-0010"
+        assert "attendance_report" in data
+        assert "archive" in data
+
+
+def test_employee_v2_phase9_field_polish_accessibility_and_offline_states(employee_v2_db):
+    _seed_employee_v2_data(employee_v2_db)
+    _enable_employee_dashboard_v2_for_client()
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+
+    routes = [
+        "/dashboard/pegawai-enterprise/emergency",
+        "/dashboard/pegawai-enterprise/attendance",
+        "/dashboard/pegawai-enterprise/selfie",
+        "/dashboard/pegawai-enterprise/patrol",
+        "/dashboard/pegawai-enterprise/personal",
+    ]
+
+    with flask_app.test_client() as client:
+        assert _login_employee(client).status_code == 200
+
+        home = client.get("/dashboard/pegawai-enterprise")
+        assert home.status_code == 200
+        home_html = home.get_data(as_text=True)
+        assert 'class="skip-link"' in home_html
+        assert "data-v2-network-banner" in home_html
+        assert 'aria-label="Refresh dashboard"' in home_html
+        assert "data-v2-panic-sheet" not in home_html
+        assert "data-v2-panic-open" not in home_html
+        assert 'class="sos-band"' not in home_html
+        assert 'class="front-emergency-entry"' not in home_html
+        assert 'class="front-panic-button"' in home_html
+        assert 'employee-v2-home' in home_html
+        assert 'data-v2-job-title' in home_html
+        assert "SECUREX" not in home_html
+        assert "gmi_logo.gif" in home_html
+        assert "Acme Security" in home_html
+        assert "Gate Barat" in home_html
+        assert "Fasilitas Security" not in home_html
+        assert "data-v2-client" in home_html
+        assert 'class="duty-stack"' not in home_html
+        assert "Patrol-first dashboard" not in home_html
+        assert "Ringkasan Operasional" not in home_html
+        assert 'kpi-symbol--patrol' in home_html
+        assert 'kpi-symbol--duty_hours' in home_html
+        assert 'kpi-small-icon--shift' in home_html
+        assert 'class="kpi-small-row"' in home_html
+        assert 'class="facility-icon facility-icon--patrol"' in home_html
+        assert 'class="facility-icon facility-icon--help"' in home_html
+        assert '<span class="facility-icon facility-icon--patrol" aria-hidden="true"></span>' in home_html
+        assert 'href="/dashboard/pegawai-enterprise/emergency"' in home_html
+        assert 'action="/logout"' in home_html
+        assert 'class="icon-button logout-button"' in home_html
+        assert "phase9-hidden-fix-20260509" in home_html
+
+        for route in routes:
+            page = client.get(route)
+            assert page.status_code == 200
+            html = page.get_data(as_text=True)
+            assert 'href="#v2-page-main"' in html
+            assert 'id="v2-page-main"' in html
+            assert "data-v2-network-banner" in html
+            assert 'aria-label="Refresh halaman"' in html
+            assert 'aria-label="' in html
+            assert 'action="/logout"' in html
+            assert "phase9-hidden-fix-20260509" in html
+            if route == "/dashboard/pegawai-enterprise/emergency":
+                assert "data-v2-panic-sheet" in html
+                assert "data-v2-panic-open" in html
+
+    css = Path(presensi.__file__).resolve().parent / "static" / "css" / "employee_v2.css"
+    css_text = css.read_text(encoding="utf-8")
+    assert "env(safe-area-inset-bottom" in css_text
+    assert "[hidden]" in css_text
+    assert "display: none !important" in css_text
+    assert ":focus-visible" in css_text
+    assert "prefers-reduced-motion" in css_text
+    assert ".skip-link" in css_text
+    assert ".network-banner" in css_text
+    assert ".kpi-big-grid" in css_text
+    assert ".employee-v2-home" in css_text
+    assert "border-radius: 28px" in css_text
+    assert "min-height: 56px" in css_text
+    assert "clip-path: inset(50%)" in css_text
+    assert ".employee-v2-home .employee-v2-topbar" in css_text
+    assert "position: absolute" in css_text
+    assert "top: -10px" in css_text
+    assert "min-height: 194px" in css_text
+    assert "width: 100vw" in css_text
+    assert "margin-left: -50vw" in css_text
+    assert "border-radius: 0 0 44px 44px" in css_text
+    assert "z-index: 4" in css_text
+    assert "transform: translateY(-10px)" in css_text
+    assert ".employee-v2-home .app-shield img" in css_text
+    assert ".employee-v2-home .kpi-symbol--patrol" in css_text
+    assert ".employee-v2-home .kpi-small-icon--checkpoint" in css_text
+    assert "-webkit-mask: var(--kpi-icon)" in css_text
+    assert "-webkit-mask: var(--small-icon)" in css_text
+    assert "-webkit-mask: var(--facility-icon)" in css_text
+    assert "aspect-ratio: 1 / 1" in css_text
+    assert "grid-template-columns: repeat(5, minmax(0, 1fr))" in css_text
+    assert "padding: 3px 9px" in css_text
+    assert "grid-template-columns: 44px minmax(0, 1fr)" in css_text
+    assert "padding: 2px 10px" in css_text
+    assert "gap: 7px" in css_text
+    assert "gap: 6px" in css_text
+    assert "margin-top: 8px" in css_text
+    assert "z-index: 3" in css_text
+    assert "margin: 54px 18px 0" in css_text
+    assert "white-space: nowrap" in css_text
+    assert "text-overflow: ellipsis" in css_text
+    assert "justify-items: start" in css_text
+    assert "grid-template-columns: repeat(2, minmax(0, 1fr));" in css_text

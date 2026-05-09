@@ -171,7 +171,7 @@ def test_legacy_basic_package_normalizes_to_pro_and_pro_plus_supports_addons(the
     assert presensi._normalize_client_package("BASIC") == presensi.CLIENT_PACKAGE_PRO
     assert presensi._normalize_client_package(None) == presensi.CLIENT_PACKAGE_PRO
     assert presensi._client_package_supports_custom_addons(presensi.CLIENT_PACKAGE_PRO) is False
-    assert presensi._client_package_supports_custom_addons(presensi.CLIENT_PACKAGE_PRO_PLUS) is True
+    assert presensi._client_package_supports_custom_addons(presensi.CLIENT_PACKAGE_PRO_PLUS) is False
     assert presensi._normalize_communication_tier("basic") == "pro"
 
 

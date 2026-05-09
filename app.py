@@ -737,78 +737,120 @@ def create_app() -> Flask:
     def dashboard_employee():
         user = _current_user()
         _require_role(user, EMPLOYEE_ROLES)
-        employee = _employee_by_email(user.email, only_active=False)
-        has_employee_record = bool(employee)
-        assignment = _get_active_assignment(user.id) if user else None
-        site = _get_site_by_id(assignment.get("site_id") if assignment else None)
-        client = _get_client_by_id(site["client_id"]) if site and site["client_id"] else None
-        client_id = int(_row_get(client, "id") or 0) if client else None
-        employee_subscription = _phase15_subscription(client_id) if client_id else {"package": CLIENT_PACKAGE_PRO, "addons": []}
-        employee_communication_config = _communication_site_config(int(_row_get(site, "id") or 0) or None, client_id)
-        employee_access_summary = {
-            "package_label": _subscription_package_label(employee_subscription.get("package")),
-            "communication_scope_label": employee_communication_config.get("scope_label") or "Site aktif",
-            "chat_enabled": _communication_feature_available(user, "chat", client_id),
-            "announcement_enabled": _communication_feature_available(user, "announcement", client_id),
-            "incident_enabled": _communication_feature_available(user, "incident", client_id),
-            "guard_tour_enabled": _client_feature_enabled(user, ADDON_PATROL, client_id),
-            "patrol_ops_enabled": _client_feature_enabled(user, ADDON_PATROL_OPS, client_id),
-            "calendar_enabled": _client_feature_enabled(user, ADDON_CALENDAR, client_id),
-            "payroll_enabled": _payroll_enabled(user, client_id),
-        }
-        template_name = (
-            "dashboard/employee_v2_mock.html"
-            if (request.args.get("v") or "").strip() == "2"
-            else "dashboard/employee.html"
-        )
+        context = _employee_dashboard_context(user)
+        if (request.args.get("v") or "").strip() == "2":
+            context["dashboard_v2_payload"] = _employee_dashboard_v2_payload(user)
+            context["is_dashboard_v2_preview"] = True
+            return render_template("dashboard/employee_v2.html", **context)
+        return render_template("dashboard/employee.html", **context)
+
+    @app.route("/dashboard/pegawai-enterprise", methods=["GET"])
+    def dashboard_employee_enterprise():
+        user = _current_user()
+        _require_role(user, EMPLOYEE_ROLES)
+        if not _employee_dashboard_enterprise_enabled(user):
+            return redirect(url_for("dashboard_employee"))
+        context = _employee_dashboard_context(user)
+        context["dashboard_v2_payload"] = _employee_dashboard_v2_payload(user)
+        context["is_dashboard_v2_preview"] = False
         return render_template(
-            template_name,
-            user=user,
-            employee=employee,
-            has_employee_record=has_employee_record,
-            active_assignment=assignment,
-            active_site=site,
-            active_client=client,
-            employee_access_summary=employee_access_summary,
-            employee_role_options=_employee_chat_role_options(user),
-            theme=_normalize_enabled_theme(_row_get(client, "client_theme", user.theme) if client else user.theme),
+            "dashboard/employee_v2.html",
+            **context,
         )
 
     @app.route("/dashboard/pegawai-v2", methods=["GET"])
-    def dashboard_employee_v2_mock():
+    def dashboard_employee_v2_preview():
         user = _current_user()
         _require_role(user, EMPLOYEE_ROLES)
-        employee = _employee_by_email(user.email, only_active=False)
-        has_employee_record = bool(employee)
-        assignment = _get_active_assignment(user.id) if user else None
-        site = _get_site_by_id(assignment.get("site_id") if assignment else None)
-        client = _get_client_by_id(site["client_id"]) if site and site["client_id"] else None
-        client_id = int(_row_get(client, "id") or 0) if client else None
-        employee_subscription = _phase15_subscription(client_id) if client_id else {"package": CLIENT_PACKAGE_PRO, "addons": []}
-        employee_communication_config = _communication_site_config(int(_row_get(site, "id") or 0) or None, client_id)
-        employee_access_summary = {
-            "package_label": _subscription_package_label(employee_subscription.get("package")),
-            "communication_scope_label": employee_communication_config.get("scope_label") or "Site aktif",
-            "chat_enabled": _communication_feature_available(user, "chat", client_id),
-            "announcement_enabled": _communication_feature_available(user, "announcement", client_id),
-            "incident_enabled": _communication_feature_available(user, "incident", client_id),
-            "guard_tour_enabled": _client_feature_enabled(user, ADDON_PATROL, client_id),
-            "patrol_ops_enabled": _client_feature_enabled(user, ADDON_PATROL_OPS, client_id),
-            "calendar_enabled": _client_feature_enabled(user, ADDON_CALENDAR, client_id),
-            "payroll_enabled": _payroll_enabled(user, client_id),
-        }
+        context = _employee_dashboard_context(user)
+        context["dashboard_v2_payload"] = _employee_dashboard_v2_payload(user)
+        context["is_dashboard_v2_preview"] = True
+        return render_template("dashboard/employee_v2.html", **context)
+
+    @app.route("/dashboard/pegawai-enterprise/emergency", methods=["GET"])
+    def dashboard_employee_enterprise_emergency():
+        user = _current_user()
+        _require_role(user, EMPLOYEE_ROLES)
+        if not _employee_dashboard_enterprise_enabled(user):
+            return redirect(url_for("dashboard_employee"))
         return render_template(
-            "dashboard/employee_v2_mock.html",
-            user=user,
-            employee=employee,
-            has_employee_record=has_employee_record,
-            active_assignment=assignment,
-            active_site=site,
-            active_client=client,
-            employee_access_summary=employee_access_summary,
-            employee_role_options=_employee_chat_role_options(user),
-            theme=_normalize_enabled_theme(_row_get(client, "client_theme", user.theme) if client else user.theme),
+            "dashboard/employee_v2_page.html",
+            **_employee_dashboard_v2_page_context(user, "emergency"),
         )
+
+    @app.route("/dashboard/pegawai-enterprise/attendance", methods=["GET"])
+    def dashboard_employee_enterprise_attendance():
+        user = _current_user()
+        _require_role(user, EMPLOYEE_ROLES)
+        if not _employee_dashboard_enterprise_enabled(user):
+            return redirect(url_for("dashboard_employee"))
+        return render_template(
+            "dashboard/employee_v2_page.html",
+            **_employee_dashboard_v2_page_context(user, "attendance"),
+        )
+
+    @app.route("/dashboard/pegawai-enterprise/selfie", methods=["GET"])
+    def dashboard_employee_enterprise_selfie():
+        user = _current_user()
+        _require_role(user, EMPLOYEE_ROLES)
+        if not _employee_dashboard_enterprise_enabled(user):
+            return redirect(url_for("dashboard_employee"))
+        return render_template(
+            "dashboard/employee_v2_page.html",
+            **_employee_dashboard_v2_page_context(user, "selfie"),
+        )
+
+    @app.route("/dashboard/pegawai-enterprise/patrol", methods=["GET"])
+    def dashboard_employee_enterprise_patrol():
+        user = _current_user()
+        _require_role(user, EMPLOYEE_ROLES)
+        if not _employee_dashboard_enterprise_enabled(user):
+            return redirect(url_for("dashboard_employee"))
+        return render_template(
+            "dashboard/employee_v2_page.html",
+            **_employee_dashboard_v2_page_context(user, "patrol"),
+        )
+
+    @app.route("/dashboard/pegawai-enterprise/ai", methods=["GET"])
+    def dashboard_employee_enterprise_ai():
+        user = _current_user()
+        _require_role(user, EMPLOYEE_ROLES)
+        if not _employee_dashboard_enterprise_enabled(user):
+            return redirect(url_for("dashboard_employee"))
+        payload = _employee_dashboard_v2_payload(user)
+        if not payload.get("capabilities", {}).get("ai_analysis"):
+            return redirect(url_for("dashboard_employee_enterprise"))
+        return render_template(
+            "dashboard/employee_v2_page.html",
+            **_employee_dashboard_v2_page_context(user, "ai"),
+        )
+
+    @app.route("/dashboard/pegawai-enterprise/personal", methods=["GET"])
+    def dashboard_employee_enterprise_personal():
+        user = _current_user()
+        _require_role(user, EMPLOYEE_ROLES)
+        if not _employee_dashboard_enterprise_enabled(user):
+            return redirect(url_for("dashboard_employee"))
+        return render_template(
+            "dashboard/employee_v2_page.html",
+            **_employee_dashboard_v2_page_context(user, "personal"),
+        )
+
+    @app.route("/api/employee/dashboard-v2", methods=["GET"])
+    def employee_dashboard_v2_api():
+        user = _current_user()
+        forbidden = _require_api_role(user, EMPLOYEE_ROLES)
+        if forbidden:
+            return forbidden
+        return jsonify(ok=True, data=_employee_dashboard_v2_payload(user)), 200
+
+    @app.route("/api/employee/dashboard-v2/personal", methods=["GET"])
+    def employee_dashboard_v2_personal_api():
+        user = _current_user()
+        forbidden = _require_api_role(user, EMPLOYEE_ROLES)
+        if forbidden:
+            return forbidden
+        return jsonify(ok=True, data=_employee_dashboard_v2_personal_payload(user)), 200
 
     @app.route("/dashboard/client", methods=["GET"])
     def dashboard_client():
@@ -2352,13 +2394,13 @@ def create_app() -> Flask:
     @app.route("/client/subscription/api-token/create", methods=["POST"])
     def client_subscription_api_token_create():
         _require_client_admin(_current_user())
-        flash("API access sedang ditunda dan sementara disembunyikan dari dashboard client.")
+        flash("API key per client sudah dinonaktifkan. Add-on aplikasi diatur dari Credential Owner.")
         return redirect(url_for("dashboard_client", pane=6, _anchor="settings"))
 
     @app.route("/client/subscription/api-token/<int:token_id>/revoke", methods=["POST"])
     def client_subscription_api_token_revoke(token_id: int):
         _require_client_admin(_current_user())
-        flash("API access sedang ditunda dan sementara disembunyikan dari dashboard client.")
+        flash("API key per client sudah dinonaktifkan. Add-on aplikasi diatur dari Credential Owner.")
         return redirect(url_for("dashboard_client", pane=6, _anchor="settings"))
 
     @app.route("/dashboard/manual_attendance", methods=["GET", "POST"])
@@ -5935,6 +5977,8 @@ def _validate_login(data: Dict[str, str]) -> AuthResult:
         target = "/dashboard/client"
     elif user.role in ADMIN_ROLES:
         target = "/dashboard/admin"
+    elif _employee_dashboard_enterprise_enabled(user):
+        target = "/dashboard/pegawai-enterprise"
     else:
         target = "/dashboard/pegawai"
     return AuthResult(True, f"Login (demo). Tema {theme}.", target)
@@ -6119,6 +6163,7 @@ ADDON_PAYROLL = "payroll_plus"
 ADDON_PAYROLL_PLUS = ADDON_PAYROLL
 ADDON_AI = "ai"
 ADDON_PATROL_OPS = "patrol_ops"
+ADDON_EMPLOYEE_DASHBOARD_ENTERPRISE = "employee_dashboard_enterprise"
 ADDON_ENTERPRISE_TIER = "enterprise_tier"
 ADDON_HRIS_PRO = "hris_pro"
 ADDON_HRIS_PRO_PLUS = "hris_pro_plus"
@@ -6136,6 +6181,7 @@ ADDON_ALLOWED = {
     ADDON_PAYROLL,
     ADDON_AI,
     ADDON_PATROL_OPS,
+    ADDON_EMPLOYEE_DASHBOARD_ENTERPRISE,
     ADDON_ENTERPRISE_TIER,
     ADDON_HRIS_PRO,
     ADDON_HRIS_PRO_PLUS,
@@ -6154,6 +6200,7 @@ ADDON_OWNER_ORDER = (
     ADDON_PATROL_OPS,
     ADDON_CALENDAR,
     ADDON_REPORTING_ADVANCED,
+    ADDON_EMPLOYEE_DASHBOARD_ENTERPRISE,
     ADDON_API_ACCESS,
     ADDON_COMMUNICATION_CHAT,
     ADDON_COMMUNICATION_ANNOUNCEMENT,
@@ -6186,6 +6233,10 @@ ADDON_FEATURE_ALIASES = {
     "patrol_notes": ADDON_PATROL_OPS,
     "patroli_notes": ADDON_PATROL_OPS,
     "patrol_notes_report": ADDON_PATROL_OPS,
+    "employee_dashboard_enterprise": ADDON_EMPLOYEE_DASHBOARD_ENTERPRISE,
+    "dashboard_v2": ADDON_EMPLOYEE_DASHBOARD_ENTERPRISE,
+    "dashboard_employee_enterprise": ADDON_EMPLOYEE_DASHBOARD_ENTERPRISE,
+    "pegawai_enterprise": ADDON_EMPLOYEE_DASHBOARD_ENTERPRISE,
     "calendar": ADDON_CALENDAR,
     "calender": ADDON_CALENDAR,
     "hris_calendar": ADDON_CALENDAR,
@@ -6223,11 +6274,7 @@ CLIENT_PACKAGE_OPTIONS = {
     CLIENT_PACKAGE_PRO_PLUS,
     CLIENT_PACKAGE_ENTERPRISE,
 }
-CLIENT_ADDON_OPTIONS = {
-    ADDON_BILLING_ENGINE: "Billing Engine",
-    ADDON_CONTRACT_MANAGEMENT: "Contract Management",
-    ADDON_SLA_TRACKING: "SLA Tracking",
-}
+CLIENT_ADDON_OPTIONS: dict[str, str] = {}
 BILLING_TYPE_PER_HEAD = "PER_HEAD"
 BILLING_TYPE_PER_SITE = "PER_SITE"
 BILLING_TYPE_PER_SHIFT = "PER_SHIFT"
@@ -6380,43 +6427,9 @@ def _api_v1_user() -> User | None:
     auth_header = (request.headers.get("Authorization") or "").strip()
     if not raw_token and auth_header.lower().startswith("bearer "):
         raw_token = auth_header[7:].strip()
-    if not raw_token:
-        return None
-    token_row = _api_access_token_lookup(raw_token)
-    branch_id_raw = (request.args.get("branch_id") or request.args.get("site_id") or "").strip()
-    resolved_site_id = int(branch_id_raw) if branch_id_raw.isdigit() and int(branch_id_raw) > 0 else None
-    if token_row:
-        token_client_id = int(token_row["client_id"])
-        g.api_access_auth = {
-            "auth_type": "token",
-            "token_id": int(token_row["id"]),
-            "token_row": token_row,
-            "client_id": token_client_id,
-            "site_id": resolved_site_id,
-        }
-        return User(
-            id=0,
-            email=f"api-client-{token_client_id}@system.local",
-            role="client_admin",
-            name=token_row.get("label") or "API Access",
-            tier="enterprise",
-            client_id=token_client_id,
-            site_id=None,
-        )
-    if not API_ACCESS_TOKEN or not hmac.compare_digest(raw_token, API_ACCESS_TOKEN):
-        return None
-    client_id_raw = (request.args.get("client_id") or "").strip()
-    legacy_client_id = int(client_id_raw) if client_id_raw.isdigit() and int(client_id_raw) > 0 else None
-    g.api_access_auth = {"auth_type": "legacy_token", "client_id": legacy_client_id, "site_id": resolved_site_id}
-    return User(
-        id=0,
-        email="api@system.local",
-        role="hr_superadmin",
-        name="API Access",
-        tier="enterprise",
-        client_id=legacy_client_id,
-        site_id=None,
-    )
+    if raw_token:
+        g.api_access_auth = {"auth_type": "disabled_token"}
+    return None
 
 
 def _api_v1_token_supplied() -> bool:
@@ -8624,11 +8637,11 @@ def _log_api_access_request(
 
 def _api_access_dashboard_summary(client_id: int | None, log_filters: dict | None = None) -> dict:
     filters = log_filters or _api_access_log_filters(None, None)
-    tokens = _list_api_client_tokens(client_id, include_revoked=True)
-    active_tokens = [token for token in tokens if not token.get("revoked_at")]
+    tokens: list[dict] = []
+    active_tokens: list[dict] = []
     summary = {
         "owner_enabled": _api_access_owner_enabled(),
-        "client_enabled": bool(client_id and ADDON_API_ACCESS in _list_client_addons(client_id)),
+        "client_enabled": False,
         "token_count": len(active_tokens),
         "tokens": tokens,
         "last_call": None,
@@ -8696,11 +8709,7 @@ def _api_access_dashboard_summary(client_id: int | None, log_filters: dict | Non
     if not summary["owner_enabled"]:
         summary["warnings"].append("Owner/global API access masih nonaktif.")
     if summary["owner_enabled"] and not summary["client_enabled"]:
-        summary["warnings"].append("API access belum aktif pada subscription client ini.")
-    if tokens and not summary["client_enabled"]:
-        summary["warnings"].append("Token yang masih aktif tidak bisa dipakai sampai API access pada client diaktifkan kembali.")
-    if not active_tokens:
-        summary["warnings"].append("Belum ada token aktif untuk integrasi.")
+        summary["warnings"].append("API key per client sudah dinonaktifkan. Gunakan session login dan owner add-on global.")
     if rate["client_blocked"]:
         summary["warnings"].append("Quota harian client sudah mencapai limit.")
     elif rate["client_warning"]:
@@ -16963,106 +16972,36 @@ def _phase15_addons_from_value(value: object) -> list[str]:
 
 
 def _get_client_package(client_id: int | None) -> str:
-    if not client_id:
-        return CLIENT_PACKAGE_PRO
-    conn = _db_connect()
-    try:
-        if not _table_exists(conn, "client_packages"):
-            return CLIENT_PACKAGE_PRO
-        row = conn.execute(
-            """
-            SELECT package_type FROM client_packages
-            WHERE client_id = ? AND is_active = 1
-            ORDER BY id DESC
-            LIMIT 1
-            """,
-            (client_id,),
-        ).fetchone()
-        return _normalize_client_package(row["package_type"] if row else None)
-    finally:
-        conn.close()
+    mode = _owner_suite_mode()
+    if mode == OWNER_SUITE_ENTERPRISE:
+        return CLIENT_PACKAGE_ENTERPRISE
+    if mode == OWNER_SUITE_PRO_PLUS:
+        return CLIENT_PACKAGE_PRO_PLUS
+    return CLIENT_PACKAGE_PRO
 
 
 def _set_client_package(client_id: int, package_type: object) -> str:
-    package = _normalize_client_package(package_type)
-    now = _now_ts()
-    conn = _db_connect()
-    try:
-        conn.execute(
-            "UPDATE client_packages SET is_active = 0, updated_at = ? WHERE client_id = ? AND is_active = 1",
-            (now, client_id),
-        )
-        conn.execute(
-            """
-            INSERT INTO client_packages (client_id, package_type, is_active, created_at, updated_at)
-            VALUES (?, ?, 1, ?, ?)
-            """,
-            (client_id, package, now, now),
-        )
-    finally:
-        conn.commit()
-        conn.close()
-    return package
+    return _get_client_package(client_id)
 
 
 def _list_client_addons(client_id: int | None) -> list[str]:
-    if not client_id:
-        return []
-    conn = _db_connect()
-    try:
-        if not _table_exists(conn, "client_addons"):
-            client = _get_client_by_id(client_id)
-            return _phase15_addons_from_value(_row_get(client, "addons", "[]") if client else [])
-        rows = conn.execute(
-            """
-            SELECT addon_key, is_enabled FROM client_addons
-            WHERE client_id = ?
-            ORDER BY addon_key
-            """,
-            (client_id,),
-        ).fetchall()
-        if rows:
-            return _phase15_addons_from_value([row["addon_key"] for row in rows if row["is_enabled"]])
-        client = conn.execute("SELECT addons FROM clients WHERE id = ?", (client_id,)).fetchone() if _table_exists(conn, "clients") else None
-        return _phase15_addons_from_value(_row_get(client, "addons", "[]") if client else [])
-    finally:
-        conn.close()
+    return []
 
 
 def _set_client_addons(client_id: int, addons: object) -> list[str]:
-    active = set(_phase15_addons_from_value(addons))
-    now = _now_ts()
-    conn = _db_connect()
-    try:
-        for addon_key in CLIENT_ADDON_OPTIONS:
-            conn.execute(
-                """
-                INSERT INTO client_addons (client_id, addon_key, is_enabled, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?)
-                ON CONFLICT(client_id, addon_key) DO UPDATE SET
-                    is_enabled = excluded.is_enabled,
-                    updated_at = excluded.updated_at
-                """,
-                (client_id, addon_key, 1 if addon_key in active else 0, now, now),
-            )
-        if _table_exists(conn, "clients"):
-            conn.execute(
-                "UPDATE clients SET addons = ?, updated_at = ? WHERE id = ?",
-                (_addons_json(sorted(active)), now, client_id),
-            )
-    finally:
-        conn.commit()
-        conn.close()
-    return sorted(active)
+    return []
 
 
 def _client_package_supports_custom_addons(package: str | None) -> bool:
-    return _normalize_client_package(package) in {CLIENT_PACKAGE_PRO_PLUS, CLIENT_PACKAGE_ENTERPRISE}
+    return False
 
 
 def _phase15_subscription(client_id: int | None) -> dict:
     package = _get_client_package(client_id)
-    addons = _list_client_addons(client_id)
+    addons = [
+        addon for addon in _global_addons()
+        if addon not in ADDON_OWNER_MODE_KEYS
+    ]
     return {
         "package": package,
         "addons": addons,
@@ -17350,20 +17289,7 @@ def has_addon(client: sqlite3.Row | dict | None, feature: str) -> bool:
     feature_key = _normalize_addon_key(feature)
     if not feature_key:
         return False
-    active_global = _global_addons()
-    if feature_key == ADDON_API_ACCESS and feature_key not in active_global:
-        return False
-    if feature_key in active_global and feature_key != ADDON_API_ACCESS:
-        return True
-    if ADDON_ENTERPRISE_TIER in active_global and feature_key in {ADDON_PATROL, ADDON_CALENDAR, ADDON_PATROL_OPS}:
-        return True
-    if not client:
-        return False
-    client_id = _row_get(client, "id")
-    if client_id:
-        return feature_key in _list_client_addons(int(client_id))
-    addons = _addons_from_value(_row_get(client, "addons", "[]"))
-    return feature_key in addons
+    return feature_key in _global_addons()
 
 
 def _client_for_user(user: User | None) -> sqlite3.Row | None:
@@ -17386,6 +17312,558 @@ def _client_for_addon_scope(user: User | None, client_id: int | None = None) -> 
             _require_client_admin_client(user, client_id)
         return _get_client_by_id(client_id)
     return _client_for_user(user)
+
+
+def _employee_dashboard_enterprise_enabled(user: User | None, client_id: int | None = None) -> bool:
+    if not user:
+        return False
+    active_global = set(_global_addons())
+    return (
+        ADDON_ENTERPRISE_TIER in active_global
+        or ADDON_EMPLOYEE_DASHBOARD_ENTERPRISE in active_global
+    )
+
+
+def _employee_dashboard_context(user: User) -> dict:
+    employee = _employee_by_email(user.email, only_active=False)
+    assignment = _get_active_assignment(user.id) if user else None
+    site = _get_site_by_id(_row_get(assignment, "site_id")) if assignment else None
+    client = _get_client_by_id(_row_get(site, "client_id")) if site else None
+    client_id = int(_row_get(client, "id") or 0) if client else None
+    site_id = int(_row_get(site, "id") or 0) if site else None
+    employee_subscription = _phase15_subscription(client_id) if client_id else {"package": CLIENT_PACKAGE_PRO, "addons": []}
+    employee_communication_config = _communication_site_config(site_id, client_id)
+    employee_access_summary = {
+        "package_label": _subscription_package_label(employee_subscription.get("package")),
+        "communication_scope_label": employee_communication_config.get("scope_label") or "Site aktif",
+        "chat_enabled": _communication_feature_available(user, "chat", client_id),
+        "announcement_enabled": _communication_feature_available(user, "announcement", client_id),
+        "incident_enabled": _communication_feature_available(user, "incident", client_id),
+        "guard_tour_enabled": _client_feature_enabled(user, ADDON_PATROL, client_id),
+        "patrol_ops_enabled": _client_feature_enabled(user, ADDON_PATROL_OPS, client_id),
+        "calendar_enabled": _client_feature_enabled(user, ADDON_CALENDAR, client_id),
+        "payroll_enabled": _payroll_enabled(user, client_id),
+        "employee_dashboard_enterprise_enabled": _employee_dashboard_enterprise_enabled(user, client_id),
+    }
+    return {
+        "user": user,
+        "employee": employee,
+        "has_employee_record": bool(employee),
+        "active_assignment": assignment,
+        "active_site": site,
+        "active_client": client,
+        "employee_access_summary": employee_access_summary,
+        "employee_role_options": _employee_chat_role_options(user),
+        "theme": _normalize_enabled_theme(_row_get(client, "client_theme", user.theme) if client else user.theme),
+    }
+
+
+def _employee_dashboard_v2_attendance_payload(user: User) -> dict:
+    today = _today_key()
+    rows = _list_attendance_today(user.email, today, limit=20)
+    checkin = None
+    checkout = None
+    for row in rows:
+        action = _normalize_attendance_action(row.get("action"))
+        if action == ATTENDANCE_ACTION_CHECKIN and not checkin:
+            checkin = row
+        elif action == ATTENDANCE_ACTION_CHECKOUT and not checkout:
+            checkout = row
+    duty_status = "OFF DUTY"
+    if checkin and not checkout:
+        duty_status = "ON DUTY"
+    elif checkin and checkout:
+        duty_status = "SHIFT CLOSED"
+    duty_minutes = _employee_dashboard_v2_duty_minutes(checkin, checkout, today)
+    return {
+        "date": today,
+        "duty_status": duty_status,
+        "checkin_exists": bool(checkin),
+        "checkout_exists": bool(checkout),
+        "checkin_time": (checkin or {}).get("time") or "-",
+        "checkout_time": (checkout or {}).get("time") or "-",
+        "method": (checkin or checkout or {}).get("method") or "-",
+        "duty_minutes": duty_minutes,
+        "duty_hours_label": _employee_dashboard_v2_minutes_label(duty_minutes),
+        "records": rows,
+    }
+
+
+def _employee_dashboard_v2_duty_minutes(checkin: dict | None, checkout: dict | None, today: str) -> int:
+    if not checkin:
+        return 0
+    start_value = (checkin.get("created_at") or f"{today} {checkin.get('time') or '00:00'}").strip()
+    end_row = checkout or {}
+    end_value = (end_row.get("created_at") or f"{today} {end_row.get('time') or ''}").strip() if checkout else _now_ts()
+    try:
+        start_dt = datetime.fromisoformat(start_value.replace("Z", "+00:00"))
+        end_dt = datetime.fromisoformat(end_value.replace("Z", "+00:00"))
+    except (TypeError, ValueError):
+        return 0
+    minutes = int((end_dt - start_dt).total_seconds() // 60)
+    return max(0, minutes)
+
+
+def _employee_dashboard_v2_minutes_label(minutes: int) -> str:
+    if minutes <= 0:
+        return "0j"
+    hours, remainder = divmod(minutes, 60)
+    if hours <= 0:
+        return f"{remainder}m"
+    return f"{hours}j {remainder}m" if remainder else f"{hours}j"
+
+
+def _employee_dashboard_v2_team_online(site_id: int | None, today: str) -> int:
+    if not site_id:
+        return 0
+    employees = _list_employees_by_site(site_id)
+    emails = {str(row.get("email") or "").strip().lower() for row in employees if row.get("email")}
+    if not emails:
+        return 0
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "attendance"):
+            return 0
+        placeholders = ",".join("?" for _ in emails)
+        params = [today, *sorted(emails)]
+        rows = conn.execute(
+            f"""
+            SELECT lower(employee_email) AS email, action, created_at
+            FROM attendance
+            WHERE date = ?
+              AND lower(employee_email) IN ({placeholders})
+            ORDER BY created_at DESC, id DESC
+            """,
+            tuple(params),
+        ).fetchall()
+    finally:
+        conn.close()
+    state: dict[str, str] = {}
+    for row in rows:
+        email = row["email"]
+        if email in state:
+            continue
+        state[email] = _normalize_attendance_action(row["action"])
+    return len([email for email, action in state.items() if action == ATTENDANCE_ACTION_CHECKIN])
+
+
+def _employee_dashboard_v2_photo_count(rows: list[dict]) -> int:
+    return len([row for row in rows if _row_get(row, "photo_path")])
+
+
+def _employee_dashboard_v2_facility_href(key: str) -> str:
+    route_map = {
+        "patrol": "dashboard_employee_enterprise_patrol",
+        "attendance": "dashboard_employee_enterprise_attendance",
+        "incident": "dashboard_employee_enterprise_emergency",
+        "sos": "dashboard_employee_enterprise_emergency",
+        "handover": "dashboard_employee_enterprise_patrol",
+        "duty_notes": "dashboard_employee_enterprise_patrol",
+        "documentation": "dashboard_employee_enterprise_patrol",
+        "announcement": "dashboard_employee_enterprise",
+        "schedule": "dashboard_employee_enterprise",
+        "team": "dashboard_employee_enterprise",
+        "map": "dashboard_employee_enterprise_patrol",
+        "history": "dashboard_employee_enterprise_attendance",
+        "leave": "dashboard_employee_enterprise_personal",
+        "payroll": "dashboard_employee_enterprise_personal",
+        "help": "dashboard_employee_enterprise_personal",
+        "settings": "dashboard_employee_enterprise_personal",
+    }
+    endpoint = route_map.get(key, "dashboard_employee_enterprise")
+    try:
+        return url_for(endpoint)
+    except RuntimeError:
+        return "#"
+
+
+def _employee_dashboard_v2_payload(user: User) -> dict:
+    today = _today_key()
+    employee = _employee_by_email(user.email, only_active=False)
+    assignment = _get_active_assignment(user.id)
+    site = _get_site_by_id(_row_get(assignment, "site_id")) if assignment else None
+    client = _get_client_by_id(_row_get(site, "client_id")) if site else None
+    shift = _get_shift_by_id(_row_get(assignment, "shift_id")) if assignment else None
+    client_id = int(_row_get(client, "id") or 0) if client else None
+    site_id = int(_row_get(site, "id") or 0) if site else None
+    capabilities = {
+        "employee_dashboard_enterprise": _employee_dashboard_enterprise_enabled(user, client_id),
+        "guard_tour": _client_feature_enabled(user, ADDON_PATROL, client_id),
+        "patrol_ops": _client_feature_enabled(user, ADDON_PATROL_OPS, client_id),
+        "ai_analysis": _client_feature_enabled(user, ADDON_AI, client_id),
+        "calendar": _client_feature_enabled(user, ADDON_CALENDAR, client_id),
+        "payroll": _payroll_enabled(user, client_id),
+        "communication_chat": _communication_feature_available(user, "chat", client_id),
+        "communication_announcement": _communication_feature_available(user, "announcement", client_id),
+        "communication_incident": _communication_feature_available(user, "incident", client_id),
+        "archive": True,
+        "settings": True,
+    }
+    attendance = _employee_dashboard_v2_attendance_payload(user)
+    patrol = _patrol_status_payload(user) if capabilities["guard_tour"] else {
+        "status": "disabled",
+        "progress": {"completed": 0, "total": 0, "percent": 0, "label": "0/0", "next_sequence": None},
+        "route": None,
+        "checkpoints": [],
+        "allowed": {"can_start": False, "can_scan": False},
+    }
+    today_ops_rows = _patrol_ops_events(
+        site_id=site_id,
+        date_from=today,
+        date_to=today,
+        limit=100,
+    ) if capabilities["patrol_ops"] else []
+    today_ops_summary = _patrol_ops_summary(today_ops_rows)
+    month_start = today[:7] + "-01"
+    month_ops_rows = _patrol_ops_events(
+        site_id=site_id,
+        date_from=month_start,
+        date_to=today,
+        limit=500,
+    ) if capabilities["patrol_ops"] else []
+    month_ops_summary = _patrol_ops_summary(month_ops_rows)
+    employee_emergency_rows = _patrol_ops_events(
+        employee_email=user.email,
+        date_from=today,
+        date_to=today,
+        scope="emergency_only",
+        limit=20,
+    ) if capabilities["patrol_ops"] else []
+    team_online = _employee_dashboard_v2_team_online(site_id, today)
+    attendance_summary = _attendance_pay_cycle_summary_for_user(user)
+    guard_id = _row_get(employee, "nik") or f"G-{user.id:04d}"
+    profile_photo = user.selfie_path or _row_get(employee, "photo_path") or ""
+    profile_photo_url = url_for("static", filename=profile_photo) if profile_photo else ""
+    shift_label = _row_get(shift, "name") or _row_get(assignment, "shift_name") or "Belum ada shift"
+    site_name = _row_get(site, "name") or "Site belum aktif"
+    job_title = _row_get(assignment, "job_title") or _row_get(employee, "job_title") or "Security Officer"
+    kpi_big = [
+        {
+            "key": "patrol",
+            "label": "Patroli Hari Ini",
+            "value": _row_get(patrol, "progress", {}).get("label", "0/0"),
+            "meta": "Checkpoint selesai",
+            "tone": "blue",
+        },
+        {
+            "key": "duty_hours",
+            "label": "Jam Dinas",
+            "value": attendance["duty_hours_label"],
+            "meta": attendance["duty_status"],
+            "tone": "green" if attendance["duty_status"] == "ON DUTY" else "muted",
+        },
+        {
+            "key": "incident",
+            "label": "Laporan Kejadian",
+            "value": f"{int(today_ops_summary.get('open') or 0)} Open",
+            "meta": f"{int(today_ops_summary.get('critical_open') or 0)} critical aktif",
+            "tone": "red" if int(today_ops_summary.get("critical_open") or 0) else "amber",
+        },
+        {
+            "key": "attendance",
+            "label": "Kehadiran",
+            "value": "Hadir" if attendance["checkin_exists"] else "Belum IN",
+            "meta": f"IN {attendance['checkin_time']} / OUT {attendance['checkout_time']}",
+            "tone": "green" if attendance["checkin_exists"] else "amber",
+        },
+    ]
+    kpi_small = [
+        {"key": "shift", "label": "Shift Hari Ini", "value": shift_label},
+        {"key": "checkpoint", "label": "Checkpoint", "value": _row_get(patrol, "progress", {}).get("label", "0/0")},
+        {"key": "alert", "label": "Alert Aktif", "value": str(int(today_ops_summary.get("critical_open") or 0))},
+        {"key": "team", "label": "Rekan Online", "value": str(team_online)},
+        {"key": "sos", "label": "SOS Digunakan", "value": str(len(employee_emergency_rows))},
+        {"key": "performance", "label": "Performa Tim", "value": f"{int(_row_get(patrol, 'progress', {}).get('percent') or 0)}%"},
+        {"key": "incident_month", "label": "Insiden Bulan Ini", "value": str(int(month_ops_summary.get("incident") or 0))},
+        {"key": "documentation", "label": "Dokumentasi", "value": str(_employee_dashboard_v2_photo_count(today_ops_rows))},
+        {"key": "violation", "label": "Pelanggaran", "value": str(int(attendance_summary.get("late") or 0))},
+    ]
+    facilities = [
+        {"key": "patrol", "label": "Patroli", "href": _employee_dashboard_v2_facility_href("patrol"), "enabled": capabilities["guard_tour"]},
+        {"key": "attendance", "label": "Absensi", "href": _employee_dashboard_v2_facility_href("attendance"), "enabled": True},
+        {"key": "incident", "label": "Laporan Kejadian", "href": _employee_dashboard_v2_facility_href("incident"), "enabled": capabilities["patrol_ops"] or capabilities["communication_incident"]},
+        {"key": "sos", "label": "SOS", "href": _employee_dashboard_v2_facility_href("sos"), "enabled": capabilities["patrol_ops"]},
+        {"key": "duty_notes", "label": "Catatan Dinas", "href": _employee_dashboard_v2_facility_href("duty_notes"), "enabled": capabilities["patrol_ops"]},
+        {"key": "documentation", "label": "Dokumentasi", "href": _employee_dashboard_v2_facility_href("documentation"), "enabled": capabilities["patrol_ops"]},
+        {"key": "announcement", "label": "Pengumuman", "href": _employee_dashboard_v2_facility_href("announcement"), "enabled": capabilities["communication_announcement"]},
+        {"key": "schedule", "label": "Jadwal Dinas", "href": _employee_dashboard_v2_facility_href("schedule"), "enabled": capabilities["calendar"]},
+        {"key": "team", "label": "Rekan Dinas", "href": _employee_dashboard_v2_facility_href("team"), "enabled": capabilities["communication_chat"]},
+        {"key": "map", "label": "Peta Lokasi", "href": _employee_dashboard_v2_facility_href("map"), "enabled": capabilities["guard_tour"]},
+        {"key": "history", "label": "Riwayat", "href": _employee_dashboard_v2_facility_href("history"), "enabled": True},
+        {"key": "leave", "label": "Izin Cuti", "href": _employee_dashboard_v2_facility_href("leave"), "enabled": True},
+        {"key": "payroll", "label": "Payroll", "href": _employee_dashboard_v2_facility_href("payroll"), "enabled": capabilities["payroll"]},
+        {"key": "help", "label": "Bantuan", "href": _employee_dashboard_v2_facility_href("help"), "enabled": True},
+        {"key": "settings", "label": "Pengaturan", "href": _employee_dashboard_v2_facility_href("settings"), "enabled": True},
+    ]
+    if capabilities["ai_analysis"]:
+        facilities[13] = {"key": "ai", "label": "AI Analysis", "href": url_for("dashboard_employee_enterprise_ai"), "enabled": True}
+    latest_activity = today_ops_rows[0] if today_ops_rows else (attendance["records"][0] if attendance["records"] else None)
+    return {
+        "profile": {
+            "name": user.name or _row_get(employee, "name") or user.email,
+            "email": user.email,
+            "photo_url": profile_photo_url,
+            "job_title": job_title,
+            "site": site_name,
+            "client": _row_get(client, "name") or "Client belum ditetapkan",
+            "guard_id": guard_id,
+            "duty_status": attendance["duty_status"],
+        },
+        "assignment": {
+            "site_id": site_id,
+            "client_id": client_id,
+            "shift": shift_label,
+            "post": _row_get(assignment, "post_name") or site_name,
+        },
+        "attendance": attendance,
+        "patrol": patrol,
+        "operations": {
+            "today": today_ops_summary,
+            "month": month_ops_summary,
+            "latest_activity": latest_activity,
+        },
+        "capabilities": capabilities,
+        "kpi_big": kpi_big,
+        "kpi_small": kpi_small,
+        "facilities": facilities,
+        "actions": {
+            "dashboard": "/api/employee/dashboard-v2",
+            "attendance_today": "/api/attendance/today",
+            "attendance_summary": "/api/attendance/summary",
+            "leave_request": "/api/leave/request",
+            "leave_my": "/api/leave/my",
+            "patrol_status": "/api/patrol/status",
+            "patrol_start": "/api/patrol/start",
+            "patrol_ops_create": "/api/patrol_ops/create",
+            "patrol_ops_timeline": "/api/patrol_ops/timeline",
+            "personal": "/api/employee/dashboard-v2/personal",
+            "profile_photo": "/api/user/profile_photo",
+            "payroll_my": "/api/payroll/my",
+            "chat_list": "/api/chat/list",
+        },
+    }
+
+
+def _employee_dashboard_v2_personal_payload(user: User) -> dict:
+    dashboard = _employee_dashboard_v2_payload(user)
+    employee = _employee_by_email(user.email, only_active=False)
+    assignment = _get_active_assignment(user.id)
+    site = _get_site_by_id(_row_get(assignment, "site_id")) if assignment else None
+    client = _get_client_by_id(_row_get(site, "client_id")) if site else None
+    client_id = int(_row_get(client, "id") or 0) if client else None
+    attendance_summary = _attendance_pay_cycle_summary_for_user(user)
+    leave_rows = _list_leave_requests_by_email(user.email)
+    payroll_record = {}
+    if dashboard["capabilities"].get("payroll"):
+        payroll_record = _get_payroll_by_employee_period(user.email, attendance_summary.get("period") or _today_key()[:7]) or {}
+    chat_rooms = []
+    if dashboard["capabilities"].get("communication_chat"):
+        try:
+            chat_rooms = _chat_list_for_user(user, ensure_defaults=True)
+        except Exception:
+            chat_rooms = []
+    schedule_rows = _employee_dashboard_v2_schedule_rows(user, limit=10)
+    archive_items = [
+        {"key": "profile_photo", "label": "Foto Profil", "status": "verified" if user.selfie_path else "pending"},
+        {"key": "identity", "label": "Identitas", "status": "verified" if employee and _row_get(employee, "nik") else "pending"},
+        {"key": "phone", "label": "No HP", "status": "verified" if employee and _row_get(employee, "no_hp") else "pending"},
+        {"key": "assignment", "label": "Assignment", "status": "verified" if assignment else "pending"},
+        {"key": "payroll", "label": "Payroll", "status": "available" if payroll_record else "empty"},
+    ]
+    return {
+        "profile": dashboard["profile"],
+        "employee": {
+            "nik": _row_get(employee, "nik") or "-",
+            "no_hp": _row_get(employee, "no_hp") or "-",
+            "address": _row_get(employee, "address") or "-",
+            "gender": _row_get(employee, "gender") or "-",
+            "status_nikah": _row_get(employee, "status_nikah") or "-",
+            "notes": _row_get(employee, "notes") or "",
+        },
+        "assignment": dashboard["assignment"],
+        "attendance_report": attendance_summary,
+        "leave": {
+            "items": leave_rows[:8],
+            "pending": len([row for row in leave_rows if (row.get("status") or "").lower() == "pending"]),
+            "approved": len([row for row in leave_rows if (row.get("status") or "").lower() == "approved"]),
+            "rejected": len([row for row in leave_rows if (row.get("status") or "").lower() == "rejected"]),
+        },
+        "archive": {
+            "items": archive_items,
+            "verified": len([item for item in archive_items if item["status"] in {"verified", "available"}]),
+            "pending": len([item for item in archive_items if item["status"] == "pending"]),
+        },
+        "payroll": {
+            "enabled": dashboard["capabilities"].get("payroll"),
+            "period": attendance_summary.get("period"),
+            "record": payroll_record,
+        },
+        "communication": {
+            "enabled": dashboard["capabilities"].get("communication_chat"),
+            "rooms": chat_rooms[:6],
+            "unread": sum(int(_row_get(row, "unread_count", 0) or 0) for row in chat_rooms),
+        },
+        "schedule": {
+            "enabled": dashboard["capabilities"].get("calendar"),
+            "items": schedule_rows,
+        },
+        "settings": {
+            "theme": user.theme,
+            "device_health": {
+                "gps": "checked_in_flow",
+                "camera": "selfie_page",
+                "sync": "online_required",
+            },
+        },
+    }
+
+
+def _employee_dashboard_v2_schedule_rows(user: User, limit: int = 10) -> list[dict]:
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "employee_schedules"):
+            return []
+        rows = conn.execute(
+            """
+            SELECT id, employee_id, client_id, site_id, shift_name, schedule_date,
+                   start_time, end_time, status
+            FROM employee_schedules
+            WHERE employee_id = ?
+              AND schedule_date >= ?
+            ORDER BY schedule_date ASC, start_time ASC
+            LIMIT ?
+            """,
+            (user.id, _today_key(), max(1, min(limit, 30))),
+        ).fetchall()
+        return [dict(row) for row in rows]
+    finally:
+        conn.close()
+
+
+def _employee_dashboard_v2_ai_payload(user: User, dashboard: dict | None = None) -> dict:
+    dashboard = dashboard or _employee_dashboard_v2_payload(user)
+    today_summary = dashboard.get("operations", {}).get("today", {})
+    month_summary = dashboard.get("operations", {}).get("month", {})
+    patrol_progress = dashboard.get("patrol", {}).get("progress", {})
+    attendance = dashboard.get("attendance", {})
+    attendance_score = 100 if attendance.get("checkin_exists") else 55
+    patrol_score = int(patrol_progress.get("percent") or 0)
+    incident_penalty = min(int(today_summary.get("critical_open") or 0) * 18 + int(today_summary.get("open") or 0) * 7, 55)
+    security_score = max(0, min(100, round((attendance_score * .35) + (patrol_score * .45) + ((100 - incident_penalty) * .20))))
+    threat_level = "low"
+    if int(today_summary.get("critical_open") or 0) > 0:
+        threat_level = "critical"
+    elif int(today_summary.get("open") or 0) > 0 or patrol_score < 60:
+        threat_level = "medium"
+    recommendations = []
+    if not attendance.get("checkin_exists"):
+        recommendations.append("Lakukan Attendance In sebelum memulai patrol atau incident workflow.")
+    if patrol_score < 100:
+        recommendations.append("Prioritaskan checkpoint pending untuk meningkatkan patrol coverage.")
+    if int(today_summary.get("critical_open") or 0):
+        recommendations.append("Eskalasi critical incident ke supervisor dan update evidence saat aman.")
+    if not recommendations:
+        recommendations.append("Operasional stabil. Pertahankan patrol cadence dan dokumentasi evidence.")
+    suspicious = []
+    if attendance.get("checkin_exists") and not attendance.get("checkout_exists") and int(attendance.get("duty_minutes") or 0) > 12 * 60:
+        suspicious.append({"label": "Long duty", "detail": "Jam dinas melewati 12 jam tanpa checkout."})
+    if patrol_score < 50 and attendance.get("checkin_exists"):
+        suspicious.append({"label": "Low patrol coverage", "detail": "Coverage checkpoint masih rendah saat shift aktif."})
+    if int(month_summary.get("incident") or 0) >= 5:
+        suspicious.append({"label": "Incident pattern", "detail": "Insiden bulan ini cukup tinggi untuk site aktif."})
+    if not suspicious:
+        suspicious.append({"label": "No anomaly", "detail": "Tidak ada sinyal anomali besar dari data ringkas V2."})
+    return {
+        "security_score": security_score,
+        "threat_level": threat_level,
+        "patrol_coverage": patrol_score,
+        "incident_today": int(today_summary.get("incident") or 0),
+        "critical_open": int(today_summary.get("critical_open") or 0),
+        "recommendations": recommendations,
+        "suspicious": suspicious,
+        "heatmap": [
+            {"label": dashboard.get("profile", {}).get("site") or "Site", "risk": threat_level, "score": security_score},
+            {"label": "Checkpoint", "risk": "medium" if patrol_score < 80 else "low", "score": patrol_score},
+            {"label": "Incident Desk", "risk": "critical" if int(today_summary.get("critical_open") or 0) else "low", "score": max(0, 100 - incident_penalty)},
+        ],
+        "feed": [
+            {"time": _now_ts(), "label": "AI summary generated", "detail": "Insight berbasis attendance, patrol, dan Patrol Ops shared payload."},
+            {"time": attendance.get("checkin_time"), "label": "Attendance", "detail": attendance.get("duty_status")},
+            {"time": "-", "label": "Patrol coverage", "detail": f"{patrol_score}%"},
+        ],
+        "fairness_notice": "AI V2 employee bersifat insight operasional, bukan keputusan otomatis final.",
+    }
+
+
+def _employee_dashboard_v2_page_context(user: User, page_key: str) -> dict:
+    context = _employee_dashboard_context(user)
+    payload = _employee_dashboard_v2_payload(user)
+    page_key = (page_key or "dashboard").strip().lower()
+    page_meta = {
+        "emergency": {
+            "title": "Emergency Command Center",
+            "kicker": "Phase 3",
+            "theme": "light",
+            "description": "SOS, incident critical, readiness, dan timeline aktivitas lapangan.",
+        },
+        "attendance": {
+            "title": "Attendance",
+            "kicker": "Phase 4",
+            "theme": "light",
+            "description": "Presensi masuk dan pulang memakai shared attendance API dan proof anti-fraud.",
+        },
+        "selfie": {
+            "title": "Selfie Validation",
+            "kicker": "Phase 5",
+            "theme": "light",
+            "description": "Validasi kamera, pencahayaan, dan readiness sebelum attendance selfie.",
+        },
+        "patrol": {
+            "title": "Patrol Operations",
+            "kicker": "Phase 6",
+            "theme": "tactical",
+            "description": "Guard Tour, checkpoint scanner, incident handling, evidence, dan handover.",
+        },
+        "ai": {
+            "title": "AI Security Intelligence",
+            "kicker": "Phase 7",
+            "theme": "tactical",
+            "description": "Insight operasional berbasis attendance, patrol, incident, dan evidence summary.",
+        },
+        "personal": {
+            "title": "Employee Personal Center",
+            "kicker": "Phase 8",
+            "theme": "light",
+            "description": "Leave, attendance report, profile archive, payroll pribadi, komunikasi, schedule, dan settings.",
+        },
+    }.get(page_key, {})
+    extra_payload = {}
+    if page_key == "ai":
+        extra_payload["employee_ai_payload"] = _employee_dashboard_v2_ai_payload(user, payload)
+    if page_key == "personal":
+        extra_payload["employee_personal_payload"] = _employee_dashboard_v2_personal_payload(user)
+    context.update(
+        {
+            "dashboard_v2_payload": payload,
+            **extra_payload,
+            "v2_page": {
+                "key": page_key,
+                "title": page_meta.get("title", "Security Guard System"),
+                "kicker": page_meta.get("kicker", "Enterprise V2"),
+                "theme": page_meta.get("theme", "light"),
+                "description": page_meta.get("description", ""),
+                "home_url": url_for("dashboard_employee_enterprise"),
+                "emergency_url": url_for("dashboard_employee_enterprise_emergency"),
+                "attendance_url": url_for("dashboard_employee_enterprise_attendance"),
+                "selfie_url": url_for("dashboard_employee_enterprise_selfie"),
+                "patrol_url": url_for("dashboard_employee_enterprise_patrol"),
+                "ai_url": url_for("dashboard_employee_enterprise_ai") if payload.get("capabilities", {}).get("ai_analysis") else "",
+                "personal_url": url_for("dashboard_employee_enterprise_personal"),
+            },
+            "is_dashboard_v2_preview": False,
+        }
+    )
+    return context
 
 
 def _addon_required_response(feature_label: str):
@@ -17500,12 +17978,7 @@ def _require_client_addon(
 ):
     if not user:
         return _json_forbidden()
-    client = _client_for_addon_scope(user, client_id)
-    if not client:
-        if user.role == "hr_superadmin" and client_id is None:
-            return None
-        return _addon_required_response(feature_label)
-    if not has_addon(client, feature):
+    if not has_addon(None, feature):
         return _addon_required_response(feature_label)
     return None
 
@@ -17517,10 +17990,7 @@ def _client_feature_enabled(
 ) -> bool:
     if not user:
         return False
-    client = _client_for_addon_scope(user, client_id)
-    if not client:
-        return user.role == "hr_superadmin" and client_id is None and feature in _global_addons()
-    return has_addon(client, feature)
+    return has_addon(None, feature)
 
 
 def _payroll_enabled(user: User | None, client_id: int | None = None) -> bool:
@@ -28583,6 +29053,8 @@ def admin_bp() -> Blueprint:
         theme_tab_enabled = _extra_themes_enabled()
         default_tab = "users" if user.role == "hr_superadmin" else ("theme" if theme_tab_enabled else "password")
         tab = (request.args.get("tab") or default_tab).lower()
+        if tab == "subscription":
+            tab = "addons"
         if tab not in {"users", "roles", "hr", "password", "theme", "addons"}:
             tab = default_tab
         if tab == "theme" and not theme_tab_enabled:
@@ -28600,16 +29072,72 @@ def admin_bp() -> Blueprint:
         users = [u for u in _list_users() if u.get("role") in ADMIN_ROLES]
         sites = _list_sites()
         clients = _clients()
-        api_access_log_filters = {"date_from": "", "date_to": "", "warnings": []}
+        api_access_log_filters = _api_access_log_filters(
+            request.args.get("api_log_from"),
+            request.args.get("api_log_to"),
+        ) if tab == "subscription" else {"date_from": "", "date_to": "", "warnings": []}
         client_subscriptions = {}
         api_access_summaries = {}
         filtered_clients = clients
+        subscription_filters = {
+            "search": (request.args.get("subscription_search") or "").strip(),
+            "status": (request.args.get("subscription_status") or "all").strip().lower(),
+            "plan": (request.args.get("subscription_plan") or "all").strip().lower(),
+        }
         subscription_overview = {
             "total_clients": 0,
             "active_clients": 0,
             "active_tokens": 0,
             "revoked_tokens": 0,
         }
+        if tab == "subscription" and user.role == "hr_superadmin":
+            subscription_overview["total_clients"] = len(clients)
+            filtered_clients = []
+            for client in clients:
+                client_id = int(_row_get(client, "id") or 0)
+                subscription = _phase15_subscription(client_id)
+                summary = _api_access_dashboard_summary(client_id, api_access_log_filters)
+                client_subscriptions[client_id] = subscription
+                api_access_summaries[client_id] = summary
+                package_key = (subscription.get("package") or CLIENT_PACKAGE_PRO).lower()
+                search_blob = " ".join(
+                    str(part or "")
+                    for part in [
+                        _row_get(client, "name"),
+                        _row_get(client, "office_email"),
+                        _row_get(client, "pic_name"),
+                        _row_get(client, "pic_phone"),
+                    ]
+                ).lower()
+                if subscription_filters["search"] and subscription_filters["search"].lower() not in search_blob:
+                    continue
+                if subscription_filters["plan"] != "all" and package_key != subscription_filters["plan"]:
+                    continue
+                has_active_token = any(not token.get("revoked_at") for token in summary.get("tokens", []))
+                if subscription_filters["status"] == "active" and not has_active_token:
+                    continue
+                if subscription_filters["status"] == "revoked" and not any(token.get("revoked_at") for token in summary.get("tokens", [])):
+                    continue
+                if subscription_filters["status"] == "inactive" and has_active_token:
+                    continue
+                filtered_clients.append(client)
+            subscription_overview["active_clients"] = sum(
+                1
+                for summary in api_access_summaries.values()
+                if any(not token.get("revoked_at") for token in summary.get("tokens", []))
+            )
+            subscription_overview["active_tokens"] = sum(
+                1
+                for summary in api_access_summaries.values()
+                for token in summary.get("tokens", [])
+                if not token.get("revoked_at")
+            )
+            subscription_overview["revoked_tokens"] = sum(
+                1
+                for summary in api_access_summaries.values()
+                for token in summary.get("tokens", [])
+                if token.get("revoked_at")
+            )
         supervisor_sites = _get_supervisor_sites_map()
         registration_codes = _list_employee_registration_codes()
         role_permissions = {
@@ -28655,7 +29183,7 @@ def admin_bp() -> Blueprint:
             client_subscriptions=client_subscriptions,
             api_access_summaries=api_access_summaries,
             api_access_log_filters=api_access_log_filters,
-            subscription_filters={"search": "", "status": "all", "plan": "all"},
+            subscription_filters=subscription_filters,
             subscription_overview=subscription_overview,
             generated_api_tokens=generated_api_tokens,
             owner_addons=_global_addons(),
@@ -28774,20 +29302,23 @@ def admin_bp() -> Blueprint:
 
     @bp.route("/settings/subscription/update", methods=["POST"])
     def settings_subscription_update():
-        _require_hr_superadmin(_current_user())
-        flash("Subscription dan API access sedang ditunda dari HR Settings.")
+        user = _current_user()
+        _require_hr_superadmin(user)
+        flash("Subscription client sudah dinonaktifkan. Tier dan add-on hanya diatur dari Credential Owner.")
         return redirect(url_for("admin.settings", tab="addons"))
 
     @bp.route("/settings/subscription/<int:client_id>/api-access/token", methods=["POST"])
     def settings_subscription_api_token_create(client_id: int):
-        _require_hr_superadmin(_current_user())
-        flash("API access sedang ditunda dari HR Settings.")
+        user = _current_user()
+        _require_hr_superadmin(user)
+        flash("API key per client sudah dinonaktifkan.")
         return redirect(url_for("admin.settings", tab="addons"))
 
     @bp.route("/settings/subscription/<int:client_id>/api-access/token/<int:token_id>/revoke", methods=["POST"])
     def settings_subscription_api_token_revoke(client_id: int, token_id: int):
-        _require_hr_superadmin(_current_user())
-        flash("API access sedang ditunda dari HR Settings.")
+        user = _current_user()
+        _require_hr_superadmin(user)
+        flash("API key per client sudah dinonaktifkan.")
         return redirect(url_for("admin.settings", tab="addons"))
 
     @bp.route("/settings/theme/update", methods=["POST"])

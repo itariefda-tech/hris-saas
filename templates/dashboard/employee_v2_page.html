@@ -1,0 +1,515 @@
+<!doctype html>
+<html lang="id" data-theme="{{ theme }}">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="csrf-token" content="{{ csrf_token }}" />
+  <title>{{ v2_page.title }} - Security Guard System</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.css', v='phase9-hidden-fix-20260509') }}" />
+</head>
+<body class="employee-v2-body {% if v2_page.theme == 'tactical' %}employee-v2-body--tactical{% endif %}">
+  <script>
+    window.__EMPLOYEE_DASHBOARD_V2__ = {{ dashboard_v2_payload|tojson }};
+    window.__EMPLOYEE_V2_PAGE__ = {{ v2_page|tojson }};
+  </script>
+
+  <a class="skip-link" href="#v2-page-main">Lewati ke konten</a>
+  <div class="network-banner" data-v2-network-banner hidden role="status" aria-live="polite">Koneksi offline. Data terakhir tetap ditampilkan, beberapa action mungkin tertunda.</div>
+
+  <div class="employee-v2-layout" data-dashboard-v2-root data-dashboard-api="{{ url_for('employee_dashboard_v2_api') }}">
+    <main class="employee-v2-main employee-v2-page" id="v2-page-main" data-v2-page="{{ v2_page.key }}">
+      <header class="employee-v2-topbar">
+        <a class="app-title" href="{{ v2_page.home_url }}" aria-label="Dashboard pegawai">
+          <span class="app-shield">SG</span>
+        </a>
+        <div class="topbar-actions">
+          <a class="preview-badge" href="{{ v2_page.home_url }}">Home</a>
+          <button class="icon-button" type="button" aria-label="Refresh halaman" data-v2-refresh>R</button>
+          <div class="topbar-photo" aria-hidden="true" data-v2-profile-photo>
+            {% if dashboard_v2_payload.profile.photo_url %}
+            <img src="{{ dashboard_v2_payload.profile.photo_url }}" alt="" />
+            {% else %}
+            <span>{{ (dashboard_v2_payload.profile.name or "G")[:1]|upper }}</span>
+            {% endif %}
+          </div>
+          <form class="topbar-logout" method="post" action="{{ url_for('logout') }}">
+            <button class="icon-button logout-button" type="submit" aria-label="Logout">LO</button>
+          </form>
+        </div>
+      </header>
+
+      <section class="page-hero">
+        <div>
+          <span class="section-kicker">{{ v2_page.kicker }}</span>
+          <h1>{{ v2_page.title }}</h1>
+          <p>{{ v2_page.description }}</p>
+        </div>
+        <div class="duty-pill" data-v2-duty-status>{{ dashboard_v2_payload.profile.duty_status }}</div>
+      </section>
+
+      {% if v2_page.key == "emergency" %}
+      <section class="ops-page-grid emergency-page">
+        <div class="command-panel command-panel--danger">
+          <span class="section-kicker">Panic Button</span>
+          <h2>SOS Critical</h2>
+          <p>Tap SOS, konfirmasi, lalu sistem mengirim emergency ke Patrol Ops dengan GPS bila tersedia.</p>
+          <button class="sos-button sos-button--wide" type="button" data-v2-panic-open>
+            <span>SOS</span>
+            <small>Kirim emergency</small>
+          </button>
+        </div>
+        <form class="command-panel" data-v2-ops-form>
+          <span class="section-kicker">Quick Incident</span>
+          <h2>Report Cepat</h2>
+          <div class="form-grid">
+            <select class="input" name="event_type" aria-label="Jenis incident" data-v2-ops-type>
+              <option value="security">Security</option>
+              <option value="fire">Fire</option>
+              <option value="medical">Medical</option>
+              <option value="criminal">Criminal</option>
+              <option value="backup">Backup</option>
+            </select>
+            <select class="input" name="severity" aria-label="Severity incident" data-v2-ops-severity>
+              <option value="warning">Warning</option>
+              <option value="critical">Critical</option>
+              <option value="low">Low</option>
+            </select>
+          </div>
+          <textarea class="input" name="note" rows="4" placeholder="Catatan singkat" aria-label="Catatan incident"></textarea>
+          <input class="input" type="file" name="photo" accept="image/*" capture="environment" aria-label="Foto evidence incident" />
+          <button class="primary-action" type="submit">Kirim Incident</button>
+          <div class="inline-status" role="status" data-v2-ops-status></div>
+        </form>
+      </section>
+      <section class="operations-strip">
+        <article>
+          <span>GPS</span>
+          <strong data-v2-readiness-gps>Menunggu</strong>
+          <small>Auto capture saat submit.</small>
+        </article>
+        <article>
+          <span>Internet</span>
+          <strong data-v2-readiness-net>Online</strong>
+          <small>Status koneksi perangkat.</small>
+        </article>
+        <article>
+          <span>Active Incident</span>
+          <strong>{{ dashboard_v2_payload.operations.today.open }} open</strong>
+          <small>{{ dashboard_v2_payload.operations.today.critical_open }} critical aktif</small>
+        </article>
+      </section>
+      <section class="timeline-panel">
+        <div class="section-head">
+          <div>
+            <span class="section-kicker">Timeline</span>
+            <h2>Aktivitas Hari Ini</h2>
+          </div>
+          <button class="small-action" type="button" data-v2-load-ops>Refresh</button>
+        </div>
+        <div class="timeline-list" data-v2-ops-timeline>
+          <div class="muted-line">Memuat timeline...</div>
+        </div>
+      </section>
+      {% endif %}
+
+      {% if v2_page.key == "attendance" %}
+      <section class="ops-page-grid">
+        <div class="command-panel">
+          <span class="section-kicker">Pegawai</span>
+          <h2>{{ dashboard_v2_payload.profile.name }}</h2>
+          <div class="profile-mini">
+            <span>{{ dashboard_v2_payload.profile.job_title }}</span>
+            <span>{{ dashboard_v2_payload.profile.site }}</span>
+            <span>{{ dashboard_v2_payload.assignment.shift }}</span>
+          </div>
+        </div>
+        <div class="command-panel">
+          <span class="section-kicker">Duty Status</span>
+          <h2 data-v2-attendance-status>{{ dashboard_v2_payload.attendance.duty_status }}</h2>
+          <p>IN {{ dashboard_v2_payload.attendance.checkin_time }} / OUT {{ dashboard_v2_payload.attendance.checkout_time }}</p>
+        </div>
+      </section>
+      <section class="readiness-grid">
+        <article><span>GPS</span><strong data-v2-readiness-gps>Menunggu</strong></article>
+        <article><span>Internet</span><strong data-v2-readiness-net>Online</strong></article>
+        <article><span>Waktu</span><strong data-v2-readiness-time>Sync</strong></article>
+        <article><span>Battery</span><strong data-v2-readiness-battery>Normal</strong></article>
+      </section>
+      <form class="command-panel attendance-action-panel" data-v2-attendance-form>
+        <div class="section-head">
+          <div>
+            <span class="section-kicker">Shared Attendance API</span>
+            <h2>Attendance Action</h2>
+          </div>
+          <a class="small-action" href="{{ v2_page.selfie_url }}">Selfie Page</a>
+        </div>
+        <div class="form-grid">
+          <select class="input" name="method" aria-label="Metode attendance" data-v2-att-method>
+            <option value="gps_selfie">GPS + Selfie</option>
+            <option value="gps">GPS Only</option>
+            <option value="qr">QR</option>
+          </select>
+          <input class="input" name="qr_data" aria-label="QR payload attendance" data-v2-qr-data placeholder="QR payload bila memakai QR" />
+        </div>
+        <div class="form-grid">
+          <input class="input" type="file" name="selfie" aria-label="Upload selfie attendance" data-v2-selfie-file accept="image/*" capture="user" />
+          <button class="secondary-action" type="button" data-v2-capture-gps>Ambil GPS</button>
+        </div>
+        <div class="coordinate-line" data-v2-coordinate-line>Koordinat belum diambil.</div>
+        <div class="attendance-action-grid">
+          <button class="primary-action" type="button" data-v2-attendance-action="checkin">Attendance In</button>
+          <button class="secondary-action" type="button" data-v2-attendance-action="checkout">Attendance Out</button>
+        </div>
+        <div class="inline-status" role="status" data-v2-attendance-status-line></div>
+      </form>
+      <section class="timeline-panel">
+        <div class="section-head">
+          <div>
+            <span class="section-kicker">Report</span>
+            <h2>Attendance Hari Ini</h2>
+          </div>
+          <button class="small-action" type="button" data-v2-load-attendance>Refresh</button>
+        </div>
+        <div class="timeline-list" data-v2-attendance-list>
+          {% for record in dashboard_v2_payload.attendance.records %}
+          <div class="timeline-item">
+            <strong>{{ record.action|title }}</strong>
+            <span>{{ record.time }} / {{ record.method }}</span>
+          </div>
+          {% else %}
+          <div class="muted-line">Belum ada record attendance hari ini.</div>
+          {% endfor %}
+        </div>
+      </section>
+      {% endif %}
+
+      {% if v2_page.key == "selfie" %}
+      <section class="selfie-layout">
+        <div class="camera-panel">
+          <video class="camera-preview" autoplay muted playsinline data-v2-selfie-video></video>
+          <div class="face-frame" aria-hidden="true"></div>
+          <canvas data-v2-selfie-canvas hidden></canvas>
+        </div>
+        <div class="command-panel">
+          <span class="section-kicker">Device Readiness</span>
+          <h2>Selfie Validation</h2>
+          <div class="readiness-list">
+            <span>GPS <strong data-v2-readiness-gps>Menunggu</strong></span>
+            <span>Internet <strong data-v2-readiness-net>Online</strong></span>
+            <span>Waktu <strong data-v2-readiness-time>Sync</strong></span>
+            <span>Device <strong data-v2-camera-status>Standby</strong></span>
+          </div>
+          <div class="attendance-action-grid">
+            <button class="primary-action" type="button" data-v2-camera-start>Start Camera</button>
+            <button class="secondary-action" type="button" data-v2-camera-capture>Capture</button>
+          </div>
+          <button class="secondary-action full-action" type="button" data-v2-camera-switch>Switch Camera</button>
+          <img class="selfie-result" alt="" data-v2-selfie-result />
+          <div class="inline-status" role="status" data-v2-camera-message></div>
+        </div>
+      </section>
+      {% endif %}
+
+      {% if v2_page.key == "patrol" %}
+      <section class="ops-page-grid tactical-grid" id="guard-tour">
+        <div class="command-panel tactical-panel">
+          <span class="section-kicker">Mission Control</span>
+          <h2 data-v2-patrol-status>{{ dashboard_v2_payload.patrol.status|title }}</h2>
+          <p data-v2-patrol-route>{{ dashboard_v2_payload.patrol.route.name if dashboard_v2_payload.patrol.route else "Rute belum aktif" }}</p>
+          <div class="progress-line">
+            <span data-v2-patrol-progress>{{ dashboard_v2_payload.patrol.progress.label }}</span>
+            <strong>{{ dashboard_v2_payload.patrol.progress.percent }}%</strong>
+          </div>
+          <button class="primary-action" type="button" data-v2-patrol-start>Start Patrol</button>
+          <div class="inline-status" role="status" data-v2-patrol-status-line></div>
+        </div>
+        <form class="command-panel tactical-panel" data-v2-patrol-scan-form>
+          <span class="section-kicker">Checkpoint Scanner</span>
+          <h2>Scan Checkpoint</h2>
+          <div class="form-grid">
+            <select class="input" name="method" aria-label="Metode scan checkpoint" data-v2-patrol-method>
+              <option value="qr">QR / Barcode</option>
+              <option value="nfc">NFC</option>
+            </select>
+            <input class="input" name="scan_data" aria-label="Kode marker checkpoint" data-v2-patrol-scan-data placeholder="Hasil scan / marker code" />
+          </div>
+          <div class="form-grid">
+            <input class="input" type="file" name="selfie" aria-label="Upload selfie checkpoint" data-v2-patrol-selfie accept="image/*" capture="user" />
+            <button class="secondary-action" type="button" data-v2-capture-gps>Ambil GPS</button>
+          </div>
+          <div class="coordinate-line" data-v2-coordinate-line>Koordinat belum diambil.</div>
+          <button class="primary-action" type="submit">Submit Checkpoint</button>
+        </form>
+      </section>
+      <section class="ops-page-grid">
+        <form class="command-panel" data-v2-ops-form>
+          <span class="section-kicker">Patrol Operational</span>
+          <h2>Duty Report</h2>
+          <div class="form-grid">
+            <select class="input" name="category" aria-label="Kategori duty report">
+              <option value="activity">Duty Notes</option>
+              <option value="gate">Gate Log</option>
+              <option value="incident">Incident</option>
+              <option value="handover">Handover</option>
+            </select>
+            <select class="input" name="event_type" aria-label="Jenis aktivitas">
+              <option value="activity">Activity</option>
+              <option value="patrol">Patrol</option>
+              <option value="visitor">Visitor</option>
+              <option value="security">Security</option>
+            </select>
+          </div>
+          <div class="form-grid">
+            <select class="input" name="direction" aria-label="Arah gate log">
+              <option value="">Gate direction</option>
+              <option value="in">Masuk</option>
+              <option value="out">Keluar</option>
+            </select>
+            <input class="input" name="vehicle_plate" placeholder="Plat nomor bila Gate Log" aria-label="Plat nomor gate log" />
+          </div>
+          <div class="form-grid">
+            <input class="input" name="vehicle_type" placeholder="Jenis kendaraan" aria-label="Jenis kendaraan" />
+            <select class="input" name="severity" aria-label="Severity duty report">
+              <option value="low">Low</option>
+              <option value="warning">Warning</option>
+              <option value="critical">Critical</option>
+            </select>
+          </div>
+          <textarea class="input" name="note" rows="4" placeholder="Catatan patroli, visitor, evidence, atau handover" aria-label="Catatan duty report"></textarea>
+          <input class="input" type="file" name="photo" accept="image/*" capture="environment" aria-label="Foto evidence duty report" />
+          <button class="primary-action" type="submit">Kirim Aktivitas</button>
+          <div class="inline-status" role="status" data-v2-ops-status></div>
+        </form>
+        <div class="command-panel tactical-map" id="map">
+          <span class="section-kicker">Live Patrol Map</span>
+          <h2>Route Snapshot</h2>
+          <div class="map-stage" aria-label="Preview rute patroli">
+            {% for checkpoint in dashboard_v2_payload.patrol.checkpoints[:6] %}
+            <span class="map-point status-{{ checkpoint.status }}" style="--x: {{ 12 + loop.index0 * 14 }}%; --y: {{ 28 + (loop.index0 % 3) * 18 }}%;">{{ checkpoint.sequence_no }}</span>
+            {% else %}
+            <span class="map-empty">Belum ada checkpoint</span>
+            {% endfor %}
+          </div>
+        </div>
+      </section>
+      <section class="timeline-panel" id="evidence">
+        <div class="section-head">
+          <div>
+            <span class="section-kicker">Investigative Timeline</span>
+            <h2>Checkpoint & Evidence</h2>
+          </div>
+          <button class="small-action" type="button" data-v2-load-patrol>Refresh</button>
+        </div>
+        <div class="timeline-list" data-v2-patrol-checkpoints>
+          {% for checkpoint in dashboard_v2_payload.patrol.checkpoints %}
+          <div class="timeline-item">
+            <strong>#{{ checkpoint.sequence_no }} {{ checkpoint.name }}</strong>
+            <span>{{ checkpoint.status }}{% if checkpoint.scanned_at %} / {{ checkpoint.scanned_at }}{% endif %}</span>
+          </div>
+          {% else %}
+          <div class="muted-line">Belum ada checkpoint aktif.</div>
+          {% endfor %}
+        </div>
+      </section>
+      {% endif %}
+
+      {% if v2_page.key == "ai" %}
+      <section class="ops-page-grid tactical-grid">
+        <div class="command-panel tactical-panel">
+          <span class="section-kicker">AI KPI</span>
+          <h2>{{ employee_ai_payload.security_score }}</h2>
+          <p>Security score untuk shift dan site aktif.</p>
+          <div class="readiness-list">
+            <span>Threat Level <strong>{{ employee_ai_payload.threat_level|upper }}</strong></span>
+            <span>Patrol Coverage <strong>{{ employee_ai_payload.patrol_coverage }}%</strong></span>
+            <span>Incident Today <strong>{{ employee_ai_payload.incident_today }}</strong></span>
+            <span>Critical Open <strong>{{ employee_ai_payload.critical_open }}</strong></span>
+          </div>
+        </div>
+        <div class="command-panel tactical-map">
+          <span class="section-kicker">AI Heatmap</span>
+          <h2>Risk Area</h2>
+          <div class="ai-heatmap">
+            {% for point in employee_ai_payload.heatmap %}
+            <article class="ai-risk ai-risk--{{ point.risk }}">
+              <strong>{{ point.label }}</strong>
+              <span>{{ point.risk|upper }} / {{ point.score }}</span>
+            </article>
+            {% endfor %}
+          </div>
+        </div>
+      </section>
+      <section class="ops-page-grid">
+        <div class="command-panel">
+          <span class="section-kicker">Smart Recommendation</span>
+          <h2>Action Priority</h2>
+          <div class="timeline-list">
+            {% for item in employee_ai_payload.recommendations %}
+            <div class="timeline-item"><strong>Recommendation</strong><span>{{ item }}</span></div>
+            {% endfor %}
+          </div>
+        </div>
+        <div class="command-panel">
+          <span class="section-kicker">Suspicious Detection</span>
+          <h2>Signals</h2>
+          <div class="timeline-list">
+            {% for item in employee_ai_payload.suspicious %}
+            <div class="timeline-item"><strong>{{ item.label }}</strong><span>{{ item.detail }}</span></div>
+            {% endfor %}
+          </div>
+        </div>
+      </section>
+      <section class="timeline-panel">
+        <div class="section-head">
+          <div>
+            <span class="section-kicker">AI Feed</span>
+            <h2>Realtime Log</h2>
+          </div>
+          <span class="small-action">{{ employee_ai_payload.threat_level|upper }}</span>
+        </div>
+        <div class="timeline-list">
+          {% for item in employee_ai_payload.feed %}
+          <div class="timeline-item"><strong>{{ item.label }}</strong><span>{{ item.time }} - {{ item.detail }}</span></div>
+          {% endfor %}
+        </div>
+        <div class="inline-status">{{ employee_ai_payload.fairness_notice }}</div>
+      </section>
+      {% endif %}
+
+      {% if v2_page.key == "personal" %}
+      <section class="ops-page-grid">
+        <div class="command-panel">
+          <span class="section-kicker">Profile & Archive</span>
+          <h2>{{ employee_personal_payload.profile.name }}</h2>
+          <div class="profile-mini">
+            <span>NIK {{ employee_personal_payload.employee.nik }}</span>
+            <span>{{ employee_personal_payload.employee.no_hp }}</span>
+            <span>{{ employee_personal_payload.employee.address }}</span>
+          </div>
+          <form class="profile-photo-form" data-v2-profile-photo-form>
+            <input class="input" type="file" name="avatar" accept="image/*" aria-label="Foto profil pegawai" />
+            <button class="primary-action" type="submit">Update Foto</button>
+            <div class="inline-status" data-v2-profile-status></div>
+          </form>
+        </div>
+        <div class="command-panel">
+          <span class="section-kicker">Document Status</span>
+          <h2>{{ employee_personal_payload.archive.verified }}/{{ employee_personal_payload.archive["items"]|length }} Ready</h2>
+          <div class="timeline-list">
+            {% for item in employee_personal_payload.archive["items"] %}
+            <div class="timeline-item"><strong>{{ item.label }}</strong><span>{{ item.status }}</span></div>
+            {% endfor %}
+          </div>
+        </div>
+      </section>
+      <section class="ops-page-grid">
+        <form class="command-panel" data-v2-leave-form>
+          <span class="section-kicker">Leave & Permission</span>
+          <h2>Submit Permission</h2>
+          <div class="form-grid">
+            <select class="input" name="type" aria-label="Jenis permission">
+              <option value="izin">Izin</option>
+              <option value="sakit">Sakit</option>
+            </select>
+            <input class="input" name="date_from" placeholder="YYYY-MM-DD" aria-label="Tanggal mulai permission" />
+          </div>
+          <div class="form-grid">
+            <input class="input" name="date_to" placeholder="YYYY-MM-DD" aria-label="Tanggal selesai permission" />
+            <input class="input" type="file" name="attachment" accept="image/*,application/pdf" aria-label="Lampiran permission" />
+          </div>
+          <textarea class="input" name="reason" rows="3" placeholder="Alasan" aria-label="Alasan permission"></textarea>
+          <button class="primary-action" type="submit">Submit Permission</button>
+          <div class="inline-status" data-v2-leave-status></div>
+        </form>
+        <div class="command-panel">
+          <span class="section-kicker">Attendance Report</span>
+          <h2>{{ employee_personal_payload.attendance_report.period }}</h2>
+          <div class="readiness-list">
+            <span>Hadir <strong>{{ employee_personal_payload.attendance_report.present }}</strong></span>
+            <span>Telat <strong>{{ employee_personal_payload.attendance_report.late }}</strong></span>
+            <span>Tidak Hadir <strong>{{ employee_personal_payload.attendance_report.absent }}</strong></span>
+            <span>Izin/Sakit <strong>{{ employee_personal_payload.attendance_report.izin + employee_personal_payload.attendance_report.sakit }}</strong></span>
+          </div>
+        </div>
+      </section>
+      <section class="ops-page-grid">
+        <div class="command-panel">
+          <span class="section-kicker">Permission History</span>
+          <h2>{{ employee_personal_payload.leave.pending }} Pending</h2>
+          <div class="timeline-list" data-v2-leave-list>
+            {% for item in employee_personal_payload.leave["items"] %}
+            <div class="timeline-item"><strong>{{ item.leave_type|title }} / {{ item.status }}</strong><span>{{ item.date_from }} - {{ item.date_to }}</span></div>
+            {% else %}
+            <div class="muted-line">Belum ada pengajuan izin.</div>
+            {% endfor %}
+          </div>
+        </div>
+        <div class="command-panel">
+          <span class="section-kicker">Payroll & HR</span>
+          <h2>{{ "Enabled" if employee_personal_payload.payroll.enabled else "Disabled" }}</h2>
+          {% if employee_personal_payload.payroll.record %}
+          <div class="readiness-list">
+            <span>Period <strong>{{ employee_personal_payload.payroll.record.period }}</strong></span>
+            <span>Status <strong>{{ employee_personal_payload.payroll.record.status }}</strong></span>
+            <span>Net Salary <strong>{{ employee_personal_payload.payroll.record.net_salary or employee_personal_payload.payroll.record.total_gaji or "-" }}</strong></span>
+          </div>
+          {% else %}
+          <p>Slip gaji pribadi belum tersedia untuk periode ini.</p>
+          {% endif %}
+        </div>
+      </section>
+      <section class="ops-page-grid">
+        <div class="command-panel">
+          <span class="section-kicker">Communication Center</span>
+          <h2>{{ employee_personal_payload.communication.unread }} Unread</h2>
+          <div class="timeline-list">
+            {% for room in employee_personal_payload.communication.rooms %}
+            <div class="timeline-item"><strong>{{ room.name or room.room_name or "Room" }}</strong><span>{{ room.scope or room.room_type or "chat" }}</span></div>
+            {% else %}
+            <div class="muted-line">Komunikasi belum aktif.</div>
+            {% endfor %}
+          </div>
+        </div>
+        <div class="command-panel">
+          <span class="section-kicker">Schedule & Settings</span>
+          <h2>{{ employee_personal_payload.schedule["items"]|length }} Upcoming</h2>
+          <div class="timeline-list">
+            {% for item in employee_personal_payload.schedule["items"] %}
+            <div class="timeline-item"><strong>{{ item.shift_name or "Schedule" }}</strong><span>{{ item.schedule_date }} {{ item.start_time or "" }} - {{ item.end_time or "" }}</span></div>
+            {% else %}
+            <div class="muted-line">Belum ada schedule mendatang.</div>
+            {% endfor %}
+          </div>
+        </div>
+      </section>
+      {% endif %}
+    </main>
+  </div>
+
+  <nav class="employee-v2-bottom-nav" aria-label="Navigasi utama">
+    <a href="{{ v2_page.home_url }}"><span>DB</span><strong>Dashboard</strong></a>
+    <a class="{% if v2_page.key == 'patrol' %}is-active{% endif %}" href="{{ v2_page.patrol_url }}"><span>PT</span><strong>Patrol</strong></a>
+    <a class="{% if v2_page.key in ['attendance', 'selfie'] %}is-active{% endif %}" href="{{ v2_page.attendance_url }}"><span>AT</span><strong>Attendance</strong></a>
+    <button type="button" class="bottom-sos {% if v2_page.key == 'emergency' %}is-active{% endif %}" aria-label="Buka SOS emergency" data-v2-panic-open><span>SOS</span><strong>SOS</strong></button>
+    <a class="{% if v2_page.key == 'personal' %}is-active{% endif %}" href="{{ v2_page.personal_url }}"><span>MR</span><strong>More</strong></a>
+  </nav>
+
+  <div class="panic-sheet" hidden data-v2-panic-sheet>
+    <div class="panic-panel" role="dialog" aria-modal="true" aria-labelledby="panicTitle">
+      <div>
+        <span class="section-kicker">Emergency</span>
+        <h2 id="panicTitle">Kirim SOS sekarang?</h2>
+        <p>Alert akan dikirim ke Patrol Ops memakai lokasi perangkat bila tersedia.</p>
+      </div>
+      <div class="panic-actions">
+        <button class="danger" type="button" data-v2-panic-send>Kirim SOS</button>
+        <button type="button" data-v2-panic-close>Batal</button>
+      </div>
+      <div class="panic-status" role="status" aria-live="polite" data-v2-panic-status></div>
+    </div>
+  </div>
+
+  <script src="{{ url_for('static', filename='js/employee_v2.js', v='phase6-20260509') }}"></script>
+  <script src="{{ url_for('static', filename='js/employee_v2_pages.js', v='phase6-20260509') }}"></script>
+</body>
+</html>

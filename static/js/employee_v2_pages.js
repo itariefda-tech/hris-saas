@@ -1,0 +1,471 @@
+(function(){
+  const pageRoot = document.querySelector("[data-v2-page]");
+  if (!pageRoot) return;
+
+  const pageKey = pageRoot.dataset.v2Page || "";
+  const data = window.__EMPLOYEE_DASHBOARD_V2__ || {};
+  const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || "";
+  const networkBanner = document.querySelector("[data-v2-network-banner]");
+  let lastPosition = null;
+  let cameraStream = null;
+  let cameraFacing = "user";
+
+  function qs(selector){
+    return document.querySelector(selector);
+  }
+
+  function qsa(selector){
+    return Array.from(document.querySelectorAll(selector));
+  }
+
+  function setText(selector, value){
+    qsa(selector).forEach((node) => {
+      node.textContent = value == null || value === "" ? "-" : String(value);
+    });
+  }
+
+  function setStatus(node, message, ok){
+    if (!node) return;
+    node.textContent = message || "";
+    node.classList.toggle("is-success", ok === true);
+    node.classList.toggle("is-error", ok === false);
+  }
+
+  async function safeFetch(url, options = {}){
+    try {
+      const response = await fetch(url, options);
+      const payload = await response.json().catch(() => ({}));
+      return {
+        ok: response.ok && payload.ok !== false,
+        status: response.status,
+        message: payload.message || (response.ok ? "Berhasil." : "Permintaan gagal."),
+        data: payload.data || payload,
+      };
+    } catch (err) {
+      return { ok: false, status: 0, message: "Koneksi bermasalah.", data: null };
+    }
+  }
+
+  function appendCsrf(formData){
+    if (csrfToken) formData.append("csrf_token", csrfToken);
+  }
+
+  function requestId(prefix){
+    if (window.crypto?.randomUUID) return window.crypto.randomUUID();
+    return `${prefix || "v2"}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  }
+
+  function deviceMeta(){
+    const width = Math.max(window.screen?.width || 0, window.screen?.height || 0);
+    return {
+      platform: navigator.platform || "",
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "",
+      language: navigator.language || "",
+      screen_bucket: width >= 1200 ? "desktop" : width >= 768 ? "tablet" : "mobile",
+      app_mode: window.Capacitor ? "capacitor" : "web",
+      experience: "employee_dashboard_enterprise",
+    };
+  }
+
+  function updateReadiness(){
+    setText("[data-v2-readiness-net]", navigator.onLine ? "Online" : "Offline");
+    setText("[data-v2-readiness-time]", "Sync");
+    setText("[data-v2-readiness-battery]", "Normal");
+    setText("[data-v2-readiness-gps]", lastPosition ? "Ready" : "Menunggu");
+    updateNetworkBanner();
+  }
+
+  function updateNetworkBanner(){
+    if (!networkBanner) return;
+    networkBanner.hidden = navigator.onLine !== false;
+  }
+
+  async function capturePosition(){
+    const line = qs("[data-v2-coordinate-line]");
+    if (!("geolocation" in navigator)) {
+      lastPosition = { unavailable: "geolocation_not_supported" };
+      updateReadiness();
+      if (line) line.textContent = "GPS tidak tersedia di perangkat ini.";
+      return lastPosition;
+    }
+    if (line) line.textContent = "Mengambil GPS...";
+    const result = await new Promise((resolve) => {
+      navigator.geolocation.getCurrentPosition(
+        (position) => resolve({
+          lat: position.coords.latitude,
+          lng: position.coords.longitude,
+          accuracy: position.coords.accuracy,
+          device_time: new Date().toISOString(),
+        }),
+        () => resolve({ unavailable: "gps_unavailable" }),
+        { enableHighAccuracy: true, timeout: 8000, maximumAge: 12000 }
+      );
+    });
+    lastPosition = result;
+    updateReadiness();
+    if (line) {
+      line.textContent = result.lat != null
+        ? `${Number(result.lat).toFixed(6)}, ${Number(result.lng).toFixed(6)} / acc ${Math.round(result.accuracy || 0)}m`
+        : "GPS unavailable. Submit tetap menandai GPS unavailable.";
+    }
+    return result;
+  }
+
+  async function attendanceProof(action, method){
+    if (method === "qr") return "";
+    const params = new URLSearchParams({ action, method });
+    const result = await safeFetch(`/api/attendance/proof?${params.toString()}`);
+    if (!result.ok) throw new Error(result.message || "Bukti presensi tidak tersedia.");
+    return result.data?.attendance_proof || result.data?.data?.attendance_proof || "";
+  }
+
+  async function submitAttendance(action){
+    const form = qs("[data-v2-attendance-form]");
+    const status = qs("[data-v2-attendance-status-line]");
+    if (!form) return;
+    const method = qs("[data-v2-att-method]")?.value || "gps_selfie";
+    const endpoint = action === "checkout" ? "/api/attendance/checkout" : "/api/attendance/checkin";
+    const formData = new FormData();
+    appendCsrf(formData);
+    formData.append("method", method);
+    formData.append("device_meta_json", JSON.stringify(deviceMeta()));
+
+    if (method === "qr") {
+      const qrData = (qs("[data-v2-qr-data]")?.value || "").trim();
+      if (!qrData) {
+        setStatus(status, "QR wajib diisi untuk metode QR.", false);
+        return;
+      }
+      formData.append("qr_data", qrData);
+    } else {
+      const position = lastPosition?.lat != null ? lastPosition : await capturePosition();
+      if (position.lat == null || position.lng == null) {
+        setStatus(status, "GPS wajib aktif untuk attendance.", false);
+        return;
+      }
+      formData.append("lat", String(position.lat));
+      formData.append("lng", String(position.lng));
+      formData.append("accuracy", String(Math.round(position.accuracy || 0)));
+      formData.append("device_time", position.device_time || new Date().toISOString());
+      try {
+        const proof = await attendanceProof(action, method);
+        if (proof) formData.append("attendance_proof", proof);
+      } catch (err) {
+        setStatus(status, err.message, false);
+        return;
+      }
+    }
+
+    const selfie = qs("[data-v2-selfie-file]")?.files?.[0];
+    if (method === "gps_selfie" && action === "checkin" && !selfie) {
+      setStatus(status, "Selfie wajib untuk Attendance In metode GPS + Selfie.", false);
+      return;
+    }
+    if (selfie) {
+      formData.append("selfie", selfie);
+      formData.append("selfie_capture_mode", "file_input_capture_hint");
+      formData.append("selfie_captured_at", new Date().toISOString());
+    }
+
+    setStatus(status, "Mengirim attendance...", null);
+    const result = await safeFetch(endpoint, { method: "POST", body: formData });
+    setStatus(status, result.message, result.ok);
+    if (result.ok) await loadAttendanceToday();
+  }
+
+  async function loadAttendanceToday(){
+    const list = qs("[data-v2-attendance-list]");
+    if (!list) return;
+    const result = await safeFetch("/api/attendance/today");
+    if (!result.ok) return;
+    const rows = Array.isArray(result.data) ? result.data : [];
+    list.innerHTML = "";
+    if (!rows.length) {
+      list.innerHTML = '<div class="muted-line">Belum ada record attendance hari ini.</div>';
+      return;
+    }
+    rows.forEach((row) => {
+      const item = document.createElement("div");
+      item.className = "timeline-item";
+      item.innerHTML = `<strong>${String(row.action || "-").toUpperCase()}</strong><span>${row.time || "-"} / ${row.method || "-"}</span>`;
+      list.appendChild(item);
+    });
+  }
+
+  async function submitOps(form){
+    const status = form.querySelector("[data-v2-ops-status]") || qs("[data-v2-ops-status]");
+    const formData = new FormData(form);
+    appendCsrf(formData);
+    formData.append("client_request_id", requestId("ops"));
+    if (pageKey === "emergency") {
+      formData.set("category", "incident");
+    }
+    const severity = String(formData.get("severity") || "").toLowerCase();
+    if (severity === "critical" || pageKey === "emergency") {
+      const position = lastPosition?.lat != null ? lastPosition : await capturePosition();
+      if (position.lat != null && position.lng != null) {
+        formData.set("lat", String(position.lat));
+        formData.set("lng", String(position.lng));
+        formData.set("gps_accuracy", String(Math.round(position.accuracy || 0)));
+      } else {
+        formData.set("gps_unavailable_reason", position.unavailable || "gps_unavailable");
+      }
+    }
+    if (!formData.get("event_type")) {
+      formData.set("event_type", String(formData.get("category") || "activity"));
+    }
+    setStatus(status, "Mengirim aktivitas...", null);
+    const result = await safeFetch("/api/patrol_ops/create", { method: "POST", body: formData });
+    setStatus(status, result.message, result.ok);
+    if (result.ok) {
+      form.reset();
+      await loadOpsTimeline();
+    }
+  }
+
+  async function submitLeave(form){
+    const status = qs("[data-v2-leave-status]");
+    const formData = new FormData(form);
+    appendCsrf(formData);
+    setStatus(status, "Mengirim pengajuan...", null);
+    const result = await safeFetch("/api/leave/request", { method: "POST", body: formData });
+    setStatus(status, result.message, result.ok);
+    if (result.ok) {
+      form.reset();
+      await loadLeaveHistory();
+    }
+  }
+
+  async function loadLeaveHistory(){
+    const list = qs("[data-v2-leave-list]");
+    if (!list) return;
+    const result = await safeFetch("/api/leave/my");
+    if (!result.ok) {
+      list.innerHTML = `<div class="muted-line">${result.message}</div>`;
+      return;
+    }
+    const rows = Array.isArray(result.data) ? result.data : [];
+    list.innerHTML = "";
+    if (!rows.length) {
+      list.innerHTML = '<div class="muted-line">Belum ada pengajuan izin.</div>';
+      return;
+    }
+    rows.slice(0, 8).forEach((row) => {
+      const item = document.createElement("div");
+      item.className = "timeline-item";
+      item.innerHTML = `<strong>${row.leave_type || row.type || "izin"} / ${row.status || "pending"}</strong><span>${row.date_from || "-"} - ${row.date_to || "-"}</span>`;
+      list.appendChild(item);
+    });
+  }
+
+  async function submitProfilePhoto(form){
+    const status = qs("[data-v2-profile-status]");
+    const formData = new FormData(form);
+    const avatar = formData.get("avatar");
+    if (!avatar || !avatar.name) {
+      setStatus(status, "Pilih foto profil terlebih dahulu.", false);
+      return;
+    }
+    appendCsrf(formData);
+    setStatus(status, "Mengunggah foto...", null);
+    const result = await safeFetch("/api/user/profile_photo", { method: "POST", body: formData });
+    setStatus(status, result.message, result.ok);
+    if (result.ok && result.data?.path) {
+      qsa("[data-v2-profile-photo]").forEach((node) => {
+        node.innerHTML = `<img src="${result.data.path}" alt="" />`;
+      });
+    }
+  }
+
+  async function loadOpsTimeline(){
+    const list = qs("[data-v2-ops-timeline]");
+    if (!list) return;
+    const result = await safeFetch("/api/patrol_ops/timeline");
+    list.innerHTML = "";
+    if (!result.ok) {
+      list.innerHTML = `<div class="muted-line">${result.message}</div>`;
+      return;
+    }
+    const rows = Array.isArray(result.data) ? result.data : [];
+    if (!rows.length) {
+      list.innerHTML = '<div class="muted-line">Belum ada aktivitas hari ini.</div>';
+      return;
+    }
+    rows.slice(0, 30).forEach((row) => {
+      const item = document.createElement("div");
+      item.className = "timeline-item";
+      item.innerHTML = `<strong>${row.category || "activity"} / ${row.status || "open"}</strong><span>${row.created_at || "-"} - ${row.note || row.event_type || "-"}</span>`;
+      list.appendChild(item);
+    });
+  }
+
+  async function loadPatrolStatus(){
+    const result = await safeFetch("/api/patrol/status");
+    if (!result.ok) return result;
+    window.__EMPLOYEE_DASHBOARD_V2__.patrol = result.data;
+    setText("[data-v2-patrol-status]", titleCase(result.data?.status || "disabled"));
+    setText("[data-v2-patrol-route]", result.data?.route?.name || "Rute belum aktif");
+    setText("[data-v2-patrol-progress]", result.data?.progress?.label || "0/0");
+    renderPatrolCheckpoints(result.data?.checkpoints || []);
+    return result;
+  }
+
+  function renderPatrolCheckpoints(rows){
+    const list = qs("[data-v2-patrol-checkpoints]");
+    if (!list) return;
+    list.innerHTML = "";
+    if (!rows.length) {
+      list.innerHTML = '<div class="muted-line">Belum ada checkpoint aktif.</div>';
+      return;
+    }
+    rows.forEach((checkpoint) => {
+      const item = document.createElement("div");
+      item.className = "timeline-item";
+      item.innerHTML = `<strong>#${checkpoint.sequence_no || "-"} ${checkpoint.name || "Checkpoint"}</strong><span>${checkpoint.status || "pending"}${checkpoint.scanned_at ? ` / ${checkpoint.scanned_at}` : ""}</span>`;
+      list.appendChild(item);
+    });
+  }
+
+  function titleCase(value){
+    return String(value || "")
+      .replace(/[_-]+/g, " ")
+      .replace(/\w\S*/g, (part) => part.charAt(0).toUpperCase() + part.slice(1).toLowerCase());
+  }
+
+  async function startPatrol(){
+    const status = qs("[data-v2-patrol-status-line]");
+    const formData = new FormData();
+    appendCsrf(formData);
+    formData.append("client_request_id", requestId("patrol-start"));
+    setStatus(status, "Memulai patrol...", null);
+    const result = await safeFetch("/api/patrol/start", { method: "POST", body: formData });
+    setStatus(status, result.message, result.ok);
+    if (result.ok) await loadPatrolStatus();
+  }
+
+  async function submitPatrolScan(form){
+    const status = qs("[data-v2-patrol-status-line]");
+    const patrol = window.__EMPLOYEE_DASHBOARD_V2__?.patrol || data.patrol || {};
+    const tourId = patrol.tour?.id;
+    const scanValue = (qs("[data-v2-patrol-scan-data]")?.value || "").trim();
+    if (!tourId) {
+      setStatus(status, "Mulai Guard Tour terlebih dahulu.", false);
+      return;
+    }
+    if (!scanValue) {
+      setStatus(status, "Marker checkpoint wajib diisi.", false);
+      return;
+    }
+    const formData = new FormData(form);
+    appendCsrf(formData);
+    formData.set("tour_id", String(tourId));
+    formData.set("scan_data", scanValue);
+    formData.set("client_request_id", requestId("patrol-scan"));
+    if (patrol.scan_proof?.value) formData.set("scan_proof", patrol.scan_proof.value);
+    const position = lastPosition?.lat != null ? lastPosition : await capturePosition();
+    if (position.lat != null && position.lng != null) {
+      formData.set("lat", String(position.lat));
+      formData.set("lng", String(position.lng));
+      formData.set("accuracy", String(Math.round(position.accuracy || 0)));
+      formData.set("device_time", position.device_time || new Date().toISOString());
+    }
+    setStatus(status, "Mengirim checkpoint...", null);
+    const result = await safeFetch("/api/patrol/scan", { method: "POST", body: formData });
+    setStatus(status, result.message, result.ok);
+    if (result.ok) {
+      form.reset();
+      await loadPatrolStatus();
+    }
+  }
+
+  async function startCamera(){
+    const video = qs("[data-v2-selfie-video]");
+    const status = qs("[data-v2-camera-message]");
+    if (!video || !navigator.mediaDevices?.getUserMedia) {
+      setStatus(status, "Kamera tidak tersedia di browser ini.", false);
+      return;
+    }
+    stopCamera();
+    try {
+      cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: cameraFacing }, audio: false });
+      video.srcObject = cameraStream;
+      await video.play();
+      setText("[data-v2-camera-status]", "Ready");
+      setStatus(status, "Kamera aktif. Posisikan wajah di frame.", true);
+    } catch (err) {
+      setText("[data-v2-camera-status]", "Blocked");
+      setStatus(status, "Izin kamera ditolak atau kamera tidak tersedia.", false);
+    }
+  }
+
+  function stopCamera(){
+    if (cameraStream) {
+      cameraStream.getTracks().forEach((track) => track.stop());
+      cameraStream = null;
+    }
+  }
+
+  async function captureSelfie(){
+    const video = qs("[data-v2-selfie-video]");
+    const canvas = qs("[data-v2-selfie-canvas]");
+    const result = qs("[data-v2-selfie-result]");
+    const status = qs("[data-v2-camera-message]");
+    if (!video || !canvas || !video.videoWidth) {
+      setStatus(status, "Start camera terlebih dahulu.", false);
+      return;
+    }
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    const dataUrl = canvas.toDataURL("image/jpeg", .88);
+    if (result) {
+      result.src = dataUrl;
+      result.style.display = "block";
+    }
+    setStatus(status, "Selfie siap. Gunakan halaman Attendance untuk mengirim presensi.", true);
+  }
+
+  qsa("[data-v2-capture-gps]").forEach((button) => button.addEventListener("click", capturePosition));
+  qsa("[data-v2-attendance-action]").forEach((button) => {
+    button.addEventListener("click", () => submitAttendance(button.dataset.v2AttendanceAction));
+  });
+  qs("[data-v2-load-attendance]")?.addEventListener("click", loadAttendanceToday);
+  qsa("[data-v2-ops-form]").forEach((form) => {
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      submitOps(form);
+    });
+  });
+  qs("[data-v2-leave-form]")?.addEventListener("submit", (event) => {
+    event.preventDefault();
+    submitLeave(event.currentTarget);
+  });
+  qs("[data-v2-profile-photo-form]")?.addEventListener("submit", (event) => {
+    event.preventDefault();
+    submitProfilePhoto(event.currentTarget);
+  });
+  qs("[data-v2-load-ops]")?.addEventListener("click", loadOpsTimeline);
+  qs("[data-v2-patrol-start]")?.addEventListener("click", startPatrol);
+  qs("[data-v2-patrol-scan-form]")?.addEventListener("submit", (event) => {
+    event.preventDefault();
+    submitPatrolScan(event.currentTarget);
+  });
+  qs("[data-v2-load-patrol]")?.addEventListener("click", loadPatrolStatus);
+  qs("[data-v2-camera-start]")?.addEventListener("click", startCamera);
+  qs("[data-v2-camera-capture]")?.addEventListener("click", captureSelfie);
+  qs("[data-v2-camera-switch]")?.addEventListener("click", () => {
+    cameraFacing = cameraFacing === "user" ? "environment" : "user";
+    startCamera();
+  });
+  window.addEventListener("online", updateReadiness);
+  window.addEventListener("offline", updateReadiness);
+  window.addEventListener("pagehide", stopCamera);
+
+  updateNetworkBanner();
+  updateReadiness();
+  if (pageKey === "emergency" || pageKey === "patrol") loadOpsTimeline();
+  if (pageKey === "patrol") loadPatrolStatus();
+  if (pageKey === "personal") loadLeaveHistory();
+})();

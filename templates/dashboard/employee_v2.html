@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="id" data-theme="{{ theme }}">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="csrf-token" content="{{ csrf_token }}" />
+  <title>Security Guard System</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.css', v='phase9-hidden-fix-20260509') }}" />
+</head>
+<body class="employee-v2-body employee-v2-home">
+  <script>
+    window.__EMPLOYEE_DASHBOARD_V2__ = {{ dashboard_v2_payload|tojson }};
+  </script>
+
+  <a class="skip-link" href="#dashboard">Lewati ke konten</a>
+  <div class="network-banner" data-v2-network-banner hidden role="status" aria-live="polite">Koneksi offline. Data terakhir tetap ditampilkan, beberapa action mungkin tertunda.</div>
+
+  <div class="employee-v2-layout" data-dashboard-v2-root data-dashboard-api="{{ url_for('employee_dashboard_v2_api') }}">
+    <main class="employee-v2-main" id="dashboard">
+      <header class="employee-v2-topbar">
+        <a class="app-title" href="{{ url_for('dashboard_employee_enterprise') if not is_dashboard_v2_preview else url_for('dashboard_employee_v2_preview') }}" aria-label="Dashboard pegawai">
+          <span class="app-shield"><img src="{{ url_for('static', filename='img/gmi_logo.gif') }}" alt="" /></span>
+          <span>
+            <strong data-v2-client>{{ dashboard_v2_payload.profile.client }}</strong>
+            <small data-v2-site>{{ dashboard_v2_payload.profile.site }}</small>
+          </span>
+        </a>
+        <div class="topbar-actions">
+          {% if is_dashboard_v2_preview %}
+          <span class="preview-badge">Preview</span>
+          {% endif %}
+          <button class="icon-button notify-button" type="button" aria-label="Notifikasi">N</button>
+          <button class="icon-button" type="button" aria-label="Refresh dashboard" data-v2-refresh>R</button>
+          <form class="topbar-logout" method="post" action="{{ url_for('logout') }}">
+            <button class="icon-button logout-button" type="submit" aria-label="Logout">LO</button>
+          </form>
+          <button class="icon-button menu-button" type="button" aria-label="Menu halaman">=</button>
+        </div>
+      </header>
+
+      <section class="profile-command" aria-label="Ringkasan petugas">
+        <div class="profile-command__identity">
+          <div class="profile-media">
+            <div class="profile-avatar" data-v2-profile-photo>
+              {% if dashboard_v2_payload.profile.photo_url %}
+              <img src="{{ dashboard_v2_payload.profile.photo_url }}" alt="" />
+              {% else %}
+              <span>{{ (dashboard_v2_payload.profile.name or "G")[:1]|upper }}</span>
+              {% endif %}
+            </div>
+            <div class="duty-pill" data-v2-duty-status>{{ dashboard_v2_payload.profile.duty_status }}</div>
+          </div>
+          <div class="profile-copy">
+            <h1 data-v2-profile-name>{{ dashboard_v2_payload.profile.name }}</h1>
+            <p>
+              <span data-v2-job-title>{{ dashboard_v2_payload.profile.job_title }}</span>
+              <span class="copy-separator"></span>
+              <span>{{ dashboard_v2_payload.assignment.shift }}</span>
+            </p>
+          </div>
+        </div>
+        <div class="profile-command__action">
+          <a class="front-panic-button" href="{{ url_for('dashboard_employee_enterprise_emergency') }}" aria-label="Buka halaman Emergency Command Center">
+            <span>SOS</span>
+            <strong>Emergency</strong>
+          </a>
+        </div>
+      </section>
+
+      <section class="kpi-big-grid" aria-label="KPI utama" data-v2-kpi-big>
+        {% for item in dashboard_v2_payload.kpi_big %}
+        <article class="kpi-big-card tone-{{ item.tone }}" data-kpi-key="{{ item.key }}">
+          <span class="kpi-symbol kpi-symbol--{{ item.key }}" aria-hidden="true"></span>
+          <div>
+            <small>{{ item.label }}</small>
+            <strong>{{ item.value }}</strong>
+            <span>{{ item.meta }}</span>
+          </div>
+        </article>
+        {% endfor %}
+      </section>
+
+      <section class="kpi-small-grid" aria-label="KPI ringkas" data-v2-kpi-small>
+        {% set small_icons = {"shift": "SH", "checkpoint": "CP", "alert": "AL", "team": "RO", "sos": "SOS", "performance": "TM", "incident_month": "IN", "documentation": "DK", "violation": "PL"} %}
+        {% for item in dashboard_v2_payload.kpi_small %}
+        <article data-kpi-key="{{ item.key }}">
+          <div class="kpi-small-row">
+            <em class="kpi-small-icon kpi-small-icon--{{ item.key }}" aria-hidden="true"></em>
+            <strong>{{ item.value }}</strong>
+          </div>
+          <span>{{ item.label }}</span>
+        </article>
+        {% endfor %}
+      </section>
+
+      <section class="facility-section" aria-label="Fasilitas utama">
+        <div class="facility-grid" data-v2-facilities>
+          {% for item in dashboard_v2_payload.facilities %}
+          <a class="facility-tile {% if not item.enabled %}is-disabled{% endif %}" href="{{ item.href }}" data-facility-key="{{ item.key }}" aria-disabled="{{ 'true' if not item.enabled else 'false' }}" aria-label="{{ item.label }}">
+            <span class="facility-icon facility-icon--{{ item.key }}" aria-hidden="true"></span>
+          </a>
+          {% endfor %}
+        </div>
+      </section>
+
+      <section class="operations-strip" aria-label="Status operasional">
+        <article id="patrol">
+          <span>Patrol</span>
+          <strong data-v2-patrol-status>{{ dashboard_v2_payload.patrol.status|title }}</strong>
+          <small data-v2-patrol-route>{{ dashboard_v2_payload.patrol.route.name if dashboard_v2_payload.patrol.route else "Rute belum aktif" }}</small>
+        </article>
+        <article id="attendance">
+          <span>Attendance</span>
+          <strong data-v2-attendance-status>{{ dashboard_v2_payload.attendance.duty_status }}</strong>
+          <small>IN {{ dashboard_v2_payload.attendance.checkin_time }} / OUT {{ dashboard_v2_payload.attendance.checkout_time }}</small>
+        </article>
+        <article id="incident">
+          <span>Incident</span>
+          <strong data-v2-incident-open>{{ dashboard_v2_payload.operations.today.open }} open</strong>
+          <small>{{ dashboard_v2_payload.operations.today.critical_open }} critical aktif</small>
+        </article>
+      </section>
+    </main>
+  </div>
+
+  <nav class="employee-v2-bottom-nav" aria-label="Navigasi utama">
+    <a href="{{ url_for('dashboard_employee_enterprise_patrol') }}"><span>PT</span><strong>Patroli</strong></a>
+    <a href="{{ url_for('dashboard_employee_enterprise_attendance') }}"><span>AB</span><strong>Absensi</strong></a>
+    <a class="bottom-home is-active" href="{{ url_for('dashboard_employee_enterprise') if not is_dashboard_v2_preview else '#dashboard' }}"><span>SG</span><strong>Home</strong></a>
+    <a class="bottom-sos" href="{{ url_for('dashboard_employee_enterprise_emergency') }}" aria-label="Buka halaman SOS emergency"><span>SOS</span><strong>SOS</strong></a>
+    <a href="{{ url_for('dashboard_employee_enterprise_attendance') }}#history"><span>LP</span><strong>Laporan</strong></a>
+  </nav>
+
+  <script src="{{ url_for('static', filename='js/employee_v2.js', v='phase6-20260509') }}"></script>
+</body>
+</html>

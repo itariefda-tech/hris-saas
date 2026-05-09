@@ -72,8 +72,7 @@ def test_billing_summary_stays_zero_until_enterprise_billing_enabled(phase15_db)
 
 def test_enterprise_billing_summary_calculates_per_head_with_tax(phase15_db):
     client_id = _seed_client_usage(phase15_db)
-    presensi._set_client_package(client_id, "ENTERPRISE")
-    presensi._set_client_addons(client_id, ["BILLING_ENGINE", "CONTRACT_MANAGEMENT"])
+    presensi._set_global_addons([presensi.ADDON_BILLING_ENGINE, presensi.ADDON_CONTRACT_MANAGEMENT])
     presensi._save_client_contract(client_id, "CTR-002", "2026-04-01", "2027-03-31", 30, "Scope", "SLA")
     presensi._save_billing_config(client_id, "PER_HEAD", 100000, 10, 14, "finance@acme.test")
 
@@ -88,14 +87,14 @@ def test_enterprise_billing_summary_calculates_per_head_with_tax(phase15_db):
     assert summary["warnings"] == []
 
 
-def test_api_access_client_addon_persists_to_primary_and_legacy_storage(phase15_db):
+def test_client_addon_setters_are_noops_after_owner_only_model(phase15_db):
     client_id = _seed_client_usage(phase15_db)
     presensi._set_global_addons([presensi.ADDON_API_ACCESS])
 
     active = presensi._set_client_addons(client_id, [presensi.ADDON_API_ACCESS])
 
-    assert active == [presensi.ADDON_API_ACCESS]
-    assert presensi._list_client_addons(client_id) == [presensi.ADDON_API_ACCESS]
+    assert active == []
+    assert presensi._list_client_addons(client_id) == []
 
     conn = sqlite3.connect(phase15_db)
     conn.row_factory = sqlite3.Row
@@ -111,14 +110,13 @@ def test_api_access_client_addon_persists_to_primary_and_legacy_storage(phase15_
     finally:
         conn.close()
 
-    assert addon_row["is_enabled"] == 1
-    assert presensi.ADDON_API_ACCESS in presensi._addons_from_value(client_row["addons"])
+    assert addon_row is None
+    assert presensi.ADDON_API_ACCESS not in presensi._addons_from_value(client_row["addons"])
     assert presensi.has_addon(presensi._get_client_by_id(client_id), presensi.ADDON_API_ACCESS) is True
 
 
-def test_api_access_legacy_client_addons_are_used_as_fallback(phase15_db):
+def test_legacy_client_addons_are_ignored_in_owner_only_model(phase15_db):
     client_id = _seed_client_usage(phase15_db)
-    presensi._set_global_addons([presensi.ADDON_API_ACCESS])
     conn = sqlite3.connect(phase15_db)
     try:
         conn.execute(
@@ -129,11 +127,15 @@ def test_api_access_legacy_client_addons_are_used_as_fallback(phase15_db):
     finally:
         conn.close()
 
-    assert presensi._list_client_addons(client_id) == [presensi.ADDON_API_ACCESS]
+    assert presensi._list_client_addons(client_id) == []
+    assert presensi.has_addon(presensi._get_client_by_id(client_id), presensi.ADDON_API_ACCESS) is False
+
+    presensi._set_global_addons([presensi.ADDON_API_ACCESS])
+    assert presensi._list_client_addons(client_id) == []
     assert presensi.has_addon(presensi._get_client_by_id(client_id), presensi.ADDON_API_ACCESS) is True
 
 
-def test_client_addons_source_of_truth_wins_over_stale_legacy_addons(phase15_db):
+def test_client_addon_rows_do_not_override_owner_addons(phase15_db):
     client_id = _seed_client_usage(phase15_db)
     presensi._set_global_addons([presensi.ADDON_API_ACCESS])
     now = presensi._now_ts()
@@ -155,18 +157,17 @@ def test_client_addons_source_of_truth_wins_over_stale_legacy_addons(phase15_db)
         conn.close()
 
     assert presensi._list_client_addons(client_id) == []
-    assert presensi.has_addon(presensi._get_client_by_id(client_id), presensi.ADDON_API_ACCESS) is False
+    assert presensi.has_addon(presensi._get_client_by_id(client_id), presensi.ADDON_API_ACCESS) is True
 
     presensi._init_db()
 
     assert presensi._list_client_addons(client_id) == []
-    assert presensi.has_addon(presensi._get_client_by_id(client_id), presensi.ADDON_API_ACCESS) is False
+    assert presensi.has_addon(presensi._get_client_by_id(client_id), presensi.ADDON_API_ACCESS) is True
 
 
 def test_client_feature_enabled_respects_api_access_addon(phase15_db):
     client_id = _seed_client_usage(phase15_db)
     presensi._set_global_addons([presensi.ADDON_API_ACCESS])
-    presensi._set_client_addons(client_id, [presensi.ADDON_API_ACCESS])
     user = presensi.User(id=10, email="client@acme.test", role="client_admin", client_id=client_id)
 
     assert presensi._client_feature_enabled(user, presensi.ADDON_API_ACCESS, client_id) is True

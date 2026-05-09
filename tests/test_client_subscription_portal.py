@@ -61,13 +61,6 @@ def client_portal_db(tmp_path, monkeypatch):
         presensi.ADDON_COMMUNICATION_CHAT,
         presensi.ADDON_COMMUNICATION_ANNOUNCEMENT,
     ])
-    presensi._set_client_package(1, presensi.CLIENT_PACKAGE_ENTERPRISE)
-    presensi._set_client_addons(1, [
-        presensi.ADDON_API_ACCESS,
-        presensi.ADDON_PATROL,
-        presensi.ADDON_CALENDAR,
-        presensi.ADDON_PAYROLL_PLUS,
-    ])
     yield db_path
 
 
@@ -85,7 +78,7 @@ def _client_admin_session(client):
         sess["csrf_token"] = "csrf-client-token"
 
 
-def test_client_dashboard_renders_subscription_access_panel(client_portal_db):
+def test_client_dashboard_hides_subscription_access_panel(client_portal_db):
     flask_app = presensi.create_app()
     flask_app.config.update(TESTING=True)
 
@@ -95,13 +88,13 @@ def test_client_dashboard_renders_subscription_access_panel(client_portal_db):
         assert response.status_code == 200
         html = response.get_data(as_text=True)
 
-    assert "Subscription & Access" in html
-    assert "API Credentials" in html
+    assert "Subscription & Access" not in html
+    assert "API Credentials" not in html
     assert 'data-initial-tab="6"' in html
-    assert "Recent API Usage" in html
+    assert "Recent API Usage" not in html
 
 
-def test_client_admin_can_generate_and_revoke_api_token_from_client_dashboard(client_portal_db):
+def test_client_api_token_routes_are_disabled(client_portal_db):
     flask_app = presensi.create_app()
     flask_app.config.update(TESTING=True)
 
@@ -114,36 +107,23 @@ def test_client_admin_can_generate_and_revoke_api_token_from_client_dashboard(cl
         )
         assert create_response.status_code == 200
         html = create_response.get_data(as_text=True)
-        assert "Token API berhasil dibuat." in html
-        assert "ERP Client" in html
+        assert "API key per client sudah dinonaktifkan" in html
 
     conn = sqlite3.connect(client_portal_db)
     try:
-        token_row = conn.execute(
-            "SELECT id, revoked_at FROM api_client_tokens WHERE client_id = 1 ORDER BY id DESC LIMIT 1"
-        ).fetchone()
-        assert token_row is not None
-        token_id = int(token_row[0])
-        assert token_row[1] is None
+        token_count = conn.execute(
+            "SELECT COUNT(*) FROM api_client_tokens WHERE client_id = 1"
+        ).fetchone()[0]
     finally:
         conn.close()
+    assert token_count == 0
 
     with flask_app.test_client() as client:
         _client_admin_session(client)
         revoke_response = client.post(
-            f"/client/subscription/api-token/{token_id}/revoke",
+            "/client/subscription/api-token/1/revoke",
             data={"csrf_token": "csrf-client-token"},
             follow_redirects=True,
         )
         assert revoke_response.status_code == 200
-        assert "Token API dicabut." in revoke_response.get_data(as_text=True)
-
-    conn = sqlite3.connect(client_portal_db)
-    try:
-        revoked_at = conn.execute(
-            "SELECT revoked_at FROM api_client_tokens WHERE id = ?",
-            (token_id,),
-        ).fetchone()[0]
-        assert revoked_at
-    finally:
-        conn.close()
+        assert "API key per client sudah dinonaktifkan" in revoke_response.get_data(as_text=True)

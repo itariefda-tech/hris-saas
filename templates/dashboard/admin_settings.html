@@ -418,7 +418,7 @@
                     <div class="subscription-addon-card">
                       <div class="subscription-addon-head">
                         <label class="check">
-                          <input type="checkbox" name="addons" value="{{ addon_key }}" {% if addon_active %}checked{% endif %} {% if addon_unavailable or addon_package_blocked or addon_custom_blocked %}disabled{% endif %} />
+                          <input type="checkbox" name="addons" value="{{ addon_key }}" data-subscription-addon data-enterprise-only="{{ '1' if is_api_access else '0' }}" data-owner-unavailable="{{ '1' if addon_unavailable else '0' }}" {% if addon_active %}checked{% endif %} {% if addon_unavailable or addon_package_blocked or addon_custom_blocked %}disabled{% endif %} />
                           <span>{{ addon_label }}</span>
                         </label>
                         {% if addon_package_blocked %}
@@ -640,6 +640,10 @@
         <label class="check">
           <input type="checkbox" data-owner-addon value="reporting_advanced" disabled />
           <span>Reporting Adv</span>
+        </label>
+        <label class="check">
+          <input type="checkbox" data-owner-addon value="employee_dashboard_enterprise" disabled />
+          <span>Dashboard_v2</span>
         </label>
         <label class="check">
           <input type="checkbox" data-owner-addon value="payroll" disabled />
@@ -1084,6 +1088,23 @@
     }
 
     document.querySelectorAll(".api-subscription-form").forEach((form) => {
+      const packageSelect = form.querySelector('select[name="package_type"]');
+      const addonInputs = Array.from(form.querySelectorAll("[data-subscription-addon]"));
+      const syncAddonEligibility = () => {
+        const packageValue = packageSelect?.value || "PRO";
+        addonInputs.forEach((input) => {
+          const ownerUnavailable = input.dataset.ownerUnavailable === "1";
+          const enterpriseOnly = input.dataset.enterpriseOnly === "1";
+          const packageBlocked = packageValue === "PRO" || (enterpriseOnly && packageValue !== "ENTERPRISE");
+          input.disabled = ownerUnavailable || packageBlocked;
+          if (packageBlocked) {
+            input.checked = false;
+          }
+        });
+      };
+      packageSelect?.addEventListener("change", syncAddonEligibility);
+      syncAddonEligibility();
+
       form.addEventListener("submit", (event) => {
         const apiAccessInput = form.querySelector('input[name="addons"][value="api_access"]');
         const wasActive = form.dataset.apiAccessActive === "1";
