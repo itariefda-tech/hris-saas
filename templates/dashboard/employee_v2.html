@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="csrf-token" content="{{ csrf_token }}" />
   <title>Security Guard System</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.css', v='phase9-avatar-duty-fix-20260510') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.css', v='phase9-nav-silver-gold-20260510') }}" />
 </head>
 <body class="employee-v2-body employee-v2-home">
   <script>
@@ -122,13 +122,8 @@
     </main>
   </div>
 
-  <nav class="employee-v2-bottom-nav" aria-label="Navigasi utama">
-    <a href="{{ url_for('dashboard_employee_enterprise_patrol') }}"><span class="nav-icon nav-icon--patrol" aria-hidden="true"></span><strong>Patroli</strong></a>
-    <a href="{{ url_for('dashboard_employee_enterprise_attendance') }}"><span class="nav-icon nav-icon--attendance" aria-hidden="true"></span><strong>Absensi</strong></a>
-    <a class="bottom-home is-active" href="{{ url_for('dashboard_employee_enterprise') if not is_dashboard_v2_preview else '#dashboard' }}"><span class="nav-icon nav-icon--home" aria-hidden="true"></span><strong>Home</strong></a>
-    <a class="bottom-sos" href="{{ url_for('dashboard_employee_enterprise_emergency') }}" aria-label="Buka halaman SOS emergency"><span class="nav-icon nav-icon--sos" aria-hidden="true"></span><strong>SOS</strong></a>
-    <a href="{{ url_for('dashboard_employee_enterprise_attendance') }}#history"><span class="nav-icon nav-icon--report" aria-hidden="true"></span><strong>Laporan</strong></a>
-  </nav>
+  {% set bottom_nav_active = "home" %}
+  {% include "dashboard/_employee_v2_bottom_nav.html" %}
 
   <script src="{{ url_for('static', filename='js/employee_v2.js', v='phase9-avatar-duty-fix-20260510') }}"></script>
 </body>

@@ -10,5 +10,8 @@
     "browser-sync": "^2.29.3",
     "concurrently": "^8.2.2",
     "wait-on": "^7.2.0"
+  },
+  "dependencies": {
+    "lucide-react": "^1.14.0"
   }
 }

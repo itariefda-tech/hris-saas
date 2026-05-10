@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="csrf-token" content="{{ csrf_token }}" />
   <title>{{ v2_page.title }} - Security Guard System</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.css', v='phase9-hidden-fix-20260509') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.css', v='phase9-nav-silver-gold-20260510') }}" />
 </head>
-<body class="employee-v2-body {% if v2_page.theme == 'tactical' %}employee-v2-body--tactical{% endif %}">
+<body class="employee-v2-body employee-v2-body--{{ v2_page.key }} {% if v2_page.key == 'guardtur' %}employee-v2-body--patrol{% endif %} {% if v2_page.theme == 'tactical' %}employee-v2-body--tactical{% endif %}">
   <script>
     window.__EMPLOYEE_DASHBOARD_V2__ = {{ dashboard_v2_payload|tojson }};
     window.__EMPLOYEE_V2_PAGE__ = {{ v2_page|tojson }};
@@ -20,7 +20,11 @@
     <main class="employee-v2-main employee-v2-page" id="v2-page-main" data-v2-page="{{ v2_page.key }}">
       <header class="employee-v2-topbar">
         <a class="app-title" href="{{ v2_page.home_url }}" aria-label="Dashboard pegawai">
-          <span class="app-shield">SG</span>
+          <span class="app-shield"><img src="{{ url_for('static', filename='img/gmi_logo.gif') }}" alt="" /></span>
+          <span>
+            <strong data-v2-client>{{ dashboard_v2_payload.profile.client }}</strong>
+            <small data-v2-site>{{ dashboard_v2_payload.profile.site }}</small>
+          </span>
         </a>
         <div class="topbar-actions">
           <a class="preview-badge" href="{{ v2_page.home_url }}">Home</a>
@@ -210,7 +214,21 @@
       </section>
       {% endif %}
 
-      {% if v2_page.key == "patrol" %}
+      {% if v2_page.key == "guardtur" %}
+      <section class="patrol-ops-strip" aria-label="Ringkasan guard tur">
+        <article>
+          <span>Rute</span>
+          <strong>{{ dashboard_v2_payload.patrol.route.name if dashboard_v2_payload.patrol.route else "Standby" }}</strong>
+        </article>
+        <article>
+          <span>Checkpoint</span>
+          <strong>{{ dashboard_v2_payload.patrol.progress.label }}</strong>
+        </article>
+        <article>
+          <span>Incident</span>
+          <strong>{{ dashboard_v2_payload.operations.today.open }} open</strong>
+        </article>
+      </section>
       <section class="ops-page-grid tactical-grid" id="guard-tour">
         <div class="command-panel tactical-panel">
           <span class="section-kicker">Mission Control</span>
@@ -241,6 +259,9 @@
           <button class="primary-action" type="submit">Submit Checkpoint</button>
         </form>
       </section>
+      {% endif %}
+
+      {% if v2_page.key == "patrol" %}
       <section class="ops-page-grid">
         <form class="command-panel" data-v2-ops-form>
           <span class="section-kicker">Patrol Operational</span>
@@ -280,6 +301,11 @@
           <button class="primary-action" type="submit">Kirim Aktivitas</button>
           <div class="inline-status" role="status" data-v2-ops-status></div>
         </form>
+      </section>
+      {% endif %}
+
+      {% if v2_page.key == "guardtur" %}
+      <section class="ops-page-grid">
         <div class="command-panel tactical-map" id="map">
           <span class="section-kicker">Live Patrol Map</span>
           <h2>Route Snapshot</h2>
@@ -486,13 +512,8 @@
     </main>
   </div>
 
-  <nav class="employee-v2-bottom-nav" aria-label="Navigasi utama">
-    <a href="{{ v2_page.home_url }}"><span class="nav-icon nav-icon--home" aria-hidden="true"></span><strong>Dashboard</strong></a>
-    <a class="{% if v2_page.key == 'patrol' %}is-active{% endif %}" href="{{ v2_page.patrol_url }}"><span class="nav-icon nav-icon--patrol" aria-hidden="true"></span><strong>Patrol</strong></a>
-    <a class="{% if v2_page.key in ['attendance', 'selfie'] %}is-active{% endif %}" href="{{ v2_page.attendance_url }}"><span class="nav-icon nav-icon--attendance" aria-hidden="true"></span><strong>Attendance</strong></a>
-    <button type="button" class="bottom-sos {% if v2_page.key == 'emergency' %}is-active{% endif %}" aria-label="Buka SOS emergency" data-v2-panic-open><span class="nav-icon nav-icon--sos" aria-hidden="true"></span><strong>SOS</strong></button>
-    <a class="{% if v2_page.key == 'personal' %}is-active{% endif %}" href="{{ v2_page.personal_url }}"><span class="nav-icon nav-icon--more" aria-hidden="true"></span><strong>More</strong></a>
-  </nav>
+  {% set bottom_nav_active = "guardtur" if v2_page.key == "guardtur" else ("patrol" if v2_page.key == "patrol" else ("attendance" if v2_page.key in ["attendance", "selfie"] else "")) %}
+  {% include "dashboard/_employee_v2_bottom_nav.html" %}
 
   <div class="panic-sheet" hidden data-v2-panic-sheet>
     <div class="panic-panel" role="dialog" aria-modal="true" aria-labelledby="panicTitle">
@@ -509,7 +530,7 @@
     </div>
   </div>
 
-  <script src="{{ url_for('static', filename='js/employee_v2.js', v='phase6-20260509') }}"></script>
-  <script src="{{ url_for('static', filename='js/employee_v2_pages.js', v='phase6-20260509') }}"></script>
+  <script src="{{ url_for('static', filename='js/employee_v2.js', v='phase9-patrol-rhythm-20260510') }}"></script>
+  <script src="{{ url_for('static', filename='js/employee_v2_pages.js', v='phase9-patrol-rhythm-20260510') }}"></script>
 </body>
 </html>

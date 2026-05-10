@@ -1,0 +1,7 @@
+<nav class="employee-v2-bottom-nav" aria-label="Navigasi utama">
+  <a class="{% if bottom_nav_active == 'patrol' %}is-active{% endif %}" href="{{ url_for('dashboard_employee_enterprise_patrol') }}"><span class="nav-icon nav-icon--report" aria-hidden="true"></span><strong>Operasi</strong></a>
+  <a class="{% if bottom_nav_active == 'attendance' %}is-active{% endif %}" href="{{ url_for('dashboard_employee_enterprise_attendance') }}"><span class="nav-icon nav-icon--attendance" aria-hidden="true"></span><strong>Absensi</strong></a>
+  <a class="bottom-home{% if bottom_nav_active == 'home' %} is-active{% endif %}" href="{{ url_for('dashboard_employee_enterprise') if not is_dashboard_v2_preview else '#dashboard' }}"><span class="nav-icon nav-icon--home" aria-hidden="true"></span><strong>Home</strong></a>
+  <a class="bottom-guardtur{% if bottom_nav_active == 'guardtur' %} is-active{% endif %}" href="{{ url_for('dashboard_employee_enterprise_guardtur') }}"><span class="nav-icon nav-icon--patrol" aria-hidden="true"></span><strong>Guard Tur</strong></a>
+  <a class="{% if bottom_nav_active == 'report' %}is-active{% endif %}" href="{{ url_for('dashboard_employee_enterprise_attendance') }}#history"><span class="nav-icon nav-icon--report" aria-hidden="true"></span><strong>Laporan</strong></a>
+</nav>

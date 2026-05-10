@@ -175,6 +175,10 @@ def test_employee_with_enterprise_capability_uses_v2_dashboard_and_payload(emplo
         assert "handover" not in {item["key"] for item in data["facilities"]}
         assert len(data["facilities"]) == 15
         assert {"leave", "payroll", "help"}.issubset({item["key"] for item in data["facilities"]})
+        facilities_by_key = {item["key"]: item for item in data["facilities"]}
+        assert facilities_by_key["patrol"]["href"] == "/dashboard/pegawai-enterprise/guardtur"
+        assert facilities_by_key["map"]["href"] == "/dashboard/pegawai-enterprise/guardtur"
+        assert facilities_by_key["duty_notes"]["href"] == "/dashboard/pegawai-enterprise/patrol"
         assert {item["key"] for item in data["kpi_big"]} == {
             "patrol",
             "duty_hours",
@@ -193,6 +197,7 @@ def test_employee_v2_phase3_to_phase6_pages_are_capability_gated(employee_v2_db)
         "/dashboard/pegawai-enterprise/attendance",
         "/dashboard/pegawai-enterprise/selfie",
         "/dashboard/pegawai-enterprise/patrol",
+        "/dashboard/pegawai-enterprise/guardtur",
     ]
 
     with flask_app.test_client() as client:
@@ -213,7 +218,8 @@ def test_employee_v2_phase3_to_phase6_pages_are_capability_gated(employee_v2_db)
             "/dashboard/pegawai-enterprise/emergency": "Emergency Command Center",
             "/dashboard/pegawai-enterprise/attendance": "Attendance Action",
             "/dashboard/pegawai-enterprise/selfie": "Selfie Validation",
-            "/dashboard/pegawai-enterprise/patrol": "Mission Control",
+            "/dashboard/pegawai-enterprise/patrol": "Duty Report",
+            "/dashboard/pegawai-enterprise/guardtur": "Mission Control",
         }
         for route, marker in expected_titles.items():
             response = client.get(route)
@@ -221,6 +227,20 @@ def test_employee_v2_phase3_to_phase6_pages_are_capability_gated(employee_v2_db)
             html = response.get_data(as_text=True)
             assert 'data-v2-page="' in html
             assert marker in html
+            if route == "/dashboard/pegawai-enterprise/patrol":
+                assert 'data-v2-page="patrol"' in html
+                assert "Patrol Operations" in html
+                assert "Mission Control" not in html
+                assert "Checkpoint Scanner" not in html
+                assert "Live Patrol Map" not in html
+            if route == "/dashboard/pegawai-enterprise/guardtur":
+                assert 'data-v2-page="guardtur"' in html
+                assert "Guard Tur" in html
+                assert "employee-v2-body--patrol" in html
+                assert "patrol-ops-strip" in html
+                assert "phase9-nav-silver-gold-20260510" in html
+                assert "gmi_logo.gif" in html
+                assert "data-v2-client" in html
 
 
 def test_employee_v2_sos_reuses_patrol_ops_emergency_endpoint(employee_v2_db):
@@ -338,6 +358,7 @@ def test_employee_v2_phase9_field_polish_accessibility_and_offline_states(employ
         "/dashboard/pegawai-enterprise/attendance",
         "/dashboard/pegawai-enterprise/selfie",
         "/dashboard/pegawai-enterprise/patrol",
+        "/dashboard/pegawai-enterprise/guardtur",
         "/dashboard/pegawai-enterprise/personal",
     ]
 
@@ -379,10 +400,11 @@ def test_employee_v2_phase9_field_polish_accessibility_and_offline_states(employ
         assert 'nav-icon--patrol' in home_html
         assert '<span>PT</span>' not in home_html
         assert '<span>AB</span>' not in home_html
-        assert 'href="/dashboard/pegawai-enterprise/emergency"' in home_html
+        assert 'href="/dashboard/pegawai-enterprise/guardtur"' in home_html
+        assert 'bottom-sos' not in home_html
         assert 'action="/logout"' in home_html
         assert 'class="icon-button logout-button"' in home_html
-        assert "phase9-avatar-duty-fix-20260510" in home_html
+        assert "phase9-nav-silver-gold-20260510" in home_html
         assert 'data-v2-profile-photo' in home_html
         assert '<span>G</span>' in home_html
         assert home_html.index('data-v2-job-title') < home_html.index('data-v2-duty-status')
@@ -397,10 +419,24 @@ def test_employee_v2_phase9_field_polish_accessibility_and_offline_states(employ
             assert 'aria-label="Refresh halaman"' in html
             assert 'aria-label="' in html
             assert 'action="/logout"' in html
-            assert "phase9-hidden-fix-20260509" in html
+            assert "phase9-nav-silver-gold-20260510" in html
             if route == "/dashboard/pegawai-enterprise/emergency":
                 assert "data-v2-panic-sheet" in html
                 assert "data-v2-panic-open" in html
+            if route == "/dashboard/pegawai-enterprise/patrol":
+                assert 'data-v2-page="patrol"' in html
+                assert "Duty Report" in html
+                assert "Mission Control" not in html
+                assert "Checkpoint Scanner" not in html
+            if route == "/dashboard/pegawai-enterprise/guardtur":
+                assert 'data-v2-page="guardtur"' in html
+                assert "Mission Control" in html
+                assert "Checkpoint Scanner" in html
+                assert '<a class="bottom-home" href="/dashboard/pegawai-enterprise">' in html
+                assert '<a class="bottom-guardtur is-active" href="/dashboard/pegawai-enterprise/guardtur">' in html
+                assert 'bottom-sos' not in html
+                assert 'href="/dashboard/pegawai-enterprise/attendance#history"' in html
+                assert 'nav-icon--report' in html
 
     css = Path(presensi.__file__).resolve().parent / "static" / "css" / "employee_v2.css"
     css_text = css.read_text(encoding="utf-8")
@@ -413,7 +449,7 @@ def test_employee_v2_phase9_field_polish_accessibility_and_offline_states(employ
     assert ".network-banner" in css_text
     assert ".kpi-big-grid" in css_text
     assert ".employee-v2-home" in css_text
-    assert "border-radius: 28px" in css_text
+    assert "border-radius: 20px" in css_text
     assert "min-height: 56px" in css_text
     assert "clip-path: inset(50%)" in css_text
     assert ".employee-v2-home .employee-v2-topbar" in css_text
@@ -422,7 +458,7 @@ def test_employee_v2_phase9_field_polish_accessibility_and_offline_states(employ
     assert "min-height: 194px" in css_text
     assert "width: 100vw" in css_text
     assert "margin-left: -50vw" in css_text
-    assert "border-radius: 0 0 44px 44px" in css_text
+    assert "border-radius: 0 0 50px 50px" in css_text
     assert "z-index: 4" in css_text
     assert "transform: translateY(-10px)" in css_text
     assert ".employee-v2-home .app-shield img" in css_text
@@ -431,6 +467,19 @@ def test_employee_v2_phase9_field_polish_accessibility_and_offline_states(employ
     assert ".nav-icon--home" in css_text
     assert ".employee-v2-home .kpi-symbol--patrol" in css_text
     assert ".employee-v2-home .kpi-small-icon--checkpoint" in css_text
+    assert "--lucide-shield-check" in css_text
+    assert "--lucide-fingerprint" in css_text
+    assert "--lucide-siren" in css_text
+    assert "--lucide-clipboard-list" in css_text
+    assert "--lucide-camera" in css_text
+    assert "--lucide-map-pin" in css_text
+    assert "--lucide-languages" in css_text
+    assert "stroke-width='2.25'" in css_text
+    assert "--facility-icon: var(--lucide-shield-check)" in css_text
+    assert "--small-icon: var(--lucide-alert-triangle)" in css_text
+    assert "--kpi-icon: var(--lucide-clock)" in css_text
+    assert "width: 28px" in css_text
+    assert "width: 32px" in css_text
     assert "-webkit-mask: var(--kpi-icon)" in css_text
     assert "-webkit-mask: var(--small-icon)" in css_text
     assert "-webkit-mask: var(--facility-icon)" in css_text
@@ -455,6 +504,8 @@ def test_employee_v2_phase9_field_polish_accessibility_and_offline_states(employ
     assert "flex: 0 0 55px" in css_text
     assert "width: 55px" in css_text
     assert "height: 55px" in css_text
+    assert "border-radius: 13px" in css_text
+    assert "border-radius: 15px" in css_text
     assert "object-position: center" in css_text
     assert "max-width: none" in css_text
     assert "font-weight: 400" in css_text
@@ -472,6 +523,20 @@ def test_employee_v2_phase9_field_polish_accessibility_and_offline_states(employ
     assert "text-overflow: ellipsis" in css_text
     assert "justify-items: start" in css_text
     assert "grid-template-columns: repeat(2, minmax(0, 1fr));" in css_text
+    assert "body.employee-v2-body--patrol" in css_text
+    assert ".patrol-ops-strip" in css_text
+    assert '.employee-v2-main:is([data-v2-page="patrol"], [data-v2-page="guardtur"]) .command-panel' in css_text
+    assert '.employee-v2-main:is([data-v2-page="patrol"], [data-v2-page="guardtur"]) .tactical-map' in css_text
+    assert ".employee-v2-body--patrol .employee-v2-bottom-nav" in css_text
+    assert ".employee-v2-body--patrol .employee-v2-bottom-nav .bottom-home" in css_text
+    assert ".employee-v2-body--patrol .employee-v2-bottom-nav .nav-icon::before" in css_text
+    assert ".employee-v2-body--patrol .employee-v2-bottom-nav .bottom-guardtur" in css_text
+    assert "background: #fff7e6" in css_text
+    assert "background: #d4a24c" in css_text
+    assert "floating nav icon badges use solid silver or gold" in css_text
+    assert "background: #f8fafc !important" in css_text
+    assert "background: #d4a24c !important" in css_text
+    assert "rgba(214, 221, 232, .95)" in css_text
 
     js = Path(presensi.__file__).resolve().parent / "static" / "js" / "employee_v2.js"
     js_text = js.read_text(encoding="utf-8")
@@ -479,3 +544,7 @@ def test_employee_v2_phase9_field_polish_accessibility_and_offline_states(employ
     assert "bindProfilePhotoFallback" in js_text
     assert "renderProfilePhoto" in js_text
     assert 'avatar.classList.add("has-photo")' in js_text
+
+    package_json = Path(presensi.__file__).resolve().parent / "package.json"
+    package_text = package_json.read_text(encoding="utf-8")
+    assert '"lucide-react"' in package_text

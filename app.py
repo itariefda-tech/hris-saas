@@ -811,6 +811,17 @@ def create_app() -> Flask:
             **_employee_dashboard_v2_page_context(user, "patrol"),
         )
 
+    @app.route("/dashboard/pegawai-enterprise/guardtur", methods=["GET"])
+    def dashboard_employee_enterprise_guardtur():
+        user = _current_user()
+        _require_role(user, EMPLOYEE_ROLES)
+        if not _employee_dashboard_enterprise_enabled(user):
+            return redirect(url_for("dashboard_employee"))
+        return render_template(
+            "dashboard/employee_v2_page.html",
+            **_employee_dashboard_v2_page_context(user, "guardtur"),
+        )
+
     @app.route("/dashboard/pegawai-enterprise/ai", methods=["GET"])
     def dashboard_employee_enterprise_ai():
         user = _current_user()
@@ -17453,7 +17464,7 @@ def _employee_dashboard_v2_photo_count(rows: list[dict]) -> int:
 
 def _employee_dashboard_v2_facility_href(key: str) -> str:
     route_map = {
-        "patrol": "dashboard_employee_enterprise_patrol",
+        "patrol": "dashboard_employee_enterprise_guardtur",
         "attendance": "dashboard_employee_enterprise_attendance",
         "incident": "dashboard_employee_enterprise_emergency",
         "sos": "dashboard_employee_enterprise_emergency",
@@ -17463,7 +17474,7 @@ def _employee_dashboard_v2_facility_href(key: str) -> str:
         "announcement": "dashboard_employee_enterprise",
         "schedule": "dashboard_employee_enterprise",
         "team": "dashboard_employee_enterprise",
-        "map": "dashboard_employee_enterprise_patrol",
+        "map": "dashboard_employee_enterprise_guardtur",
         "history": "dashboard_employee_enterprise_attendance",
         "leave": "dashboard_employee_enterprise_personal",
         "payroll": "dashboard_employee_enterprise_personal",
@@ -17827,7 +17838,13 @@ def _employee_dashboard_v2_page_context(user: User, page_key: str) -> dict:
             "title": "Patrol Operations",
             "kicker": "Phase 6",
             "theme": "tactical",
-            "description": "Guard Tour, checkpoint scanner, incident handling, evidence, dan handover.",
+            "description": "Duty report, gate log, incident handling, evidence, dan handover operasional.",
+        },
+        "guardtur": {
+            "title": "Guard Tur",
+            "kicker": "Phase 6",
+            "theme": "tactical",
+            "description": "Guard Tour, checkpoint scanner, route snapshot, dan evidence checkpoint.",
         },
         "ai": {
             "title": "AI Security Intelligence",
@@ -17862,6 +17879,7 @@ def _employee_dashboard_v2_page_context(user: User, page_key: str) -> dict:
                 "attendance_url": url_for("dashboard_employee_enterprise_attendance"),
                 "selfie_url": url_for("dashboard_employee_enterprise_selfie"),
                 "patrol_url": url_for("dashboard_employee_enterprise_patrol"),
+                "guardtur_url": url_for("dashboard_employee_enterprise_guardtur"),
                 "ai_url": url_for("dashboard_employee_enterprise_ai") if payload.get("capabilities", {}).get("ai_analysis") else "",
                 "personal_url": url_for("dashboard_employee_enterprise_personal"),
             },
