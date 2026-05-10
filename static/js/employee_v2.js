@@ -156,8 +156,22 @@
       nav.dataset.floatingNavBound = "1";
       const items = Array.from(nav.querySelectorAll("[data-nav-item]"));
       const activeItem = () => nav.querySelector("[data-nav-item].is-active") || items[2] || items[0];
+      const isHomeDock = document.body?.classList.contains("employee-v2-home");
+
+      const syncHomeViewportDock = () => {
+        if (!isHomeDock) return;
+        const viewport = window.visualViewport;
+        const width = viewport?.width || window.innerWidth || document.documentElement.clientWidth || 0;
+        const left = (viewport?.offsetLeft || 0) + (width / 2);
+        const dockWidth = Math.max(0, Math.min(410, width - (width <= 340 ? 20 : 26)));
+        nav.style.left = `${left}px`;
+        nav.style.width = `${dockWidth}px`;
+        nav.style.right = "auto";
+        nav.style.marginInline = "0";
+      };
 
       const syncLiquid = (target) => {
+        syncHomeViewportDock();
         const item = target || activeItem();
         if (!item) return;
         const navRect = nav.getBoundingClientRect();
@@ -203,6 +217,8 @@
 
       syncLiquid();
       window.addEventListener("resize", () => syncLiquid(), { passive: true });
+      window.visualViewport?.addEventListener("resize", () => syncLiquid(), { passive: true });
+      window.visualViewport?.addEventListener("scroll", () => syncLiquid(), { passive: true });
       if ("ResizeObserver" in window) {
         const observer = new ResizeObserver(() => syncLiquid());
         observer.observe(nav);
