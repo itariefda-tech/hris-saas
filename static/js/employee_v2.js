@@ -311,6 +311,170 @@
     }
   }
 
+  function syncPermissionBaseType(form){
+    const selected = form.querySelector('input[name="permission_type"]:checked')?.value || "";
+    const base = form.querySelector("[data-v2-permission-base-type]");
+    if (base) base.value = selected === "sakit" ? "sakit" : "izin";
+  }
+
+  function permissionStatusLabel(status){
+    const value = String(status || "pending").toLowerCase();
+    if (value === "approved") return "Approved";
+    if (value === "rejected") return "Rejected";
+    return "Pending";
+  }
+
+  function escapeHtml(value){
+    return String(value == null ? "" : value)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#039;");
+  }
+
+  function permissionTypeLabel(item){
+    const reason = String(item?.reason || "");
+    const markers = [
+      ["[Izin terlambat]", "Izin Terlambat"],
+      ["[Izin pulang cepat]", "Izin Pulang Cepat"],
+      ["[Izin tidak masuk]", "Izin Tidak Masuk"],
+      ["[Cuti / izin khusus]", "Cuti / Izin Khusus"],
+      ["[Sakit]", "Sakit"],
+    ];
+    const found = markers.find(([marker]) => reason.toLowerCase().startsWith(marker.toLowerCase()));
+    if (found) return found[1];
+    return titleCase(item?.type || item?.leave_type || "izin");
+  }
+
+  function permissionReason(item){
+    let reason = String(item?.reason || "-").trim();
+    ["[Izin terlambat]", "[Izin pulang cepat]", "[Izin tidak masuk]", "[Cuti / izin khusus]", "[Sakit]"].forEach((marker) => {
+      if (reason.toLowerCase().startsWith(marker.toLowerCase())) {
+        reason = reason.slice(marker.length).trim();
+      }
+    });
+    return reason || "-";
+  }
+
+  function syncPermissionSummary(items){
+    if (!Array.isArray(items)) return;
+    const counts = { pending: 0, approved: 0, rejected: 0 };
+    const today = new Date().toISOString().slice(0, 10);
+    let todayStatus = "Tidak ada izin aktif";
+    let pendingToday = 0;
+    items.forEach((item) => {
+      const status = String(item.status || "pending").toLowerCase();
+      if (Object.prototype.hasOwnProperty.call(counts, status)) counts[status] += 1;
+      const start = String(item.date_from || "");
+      const end = String(item.date_to || "");
+      if (start && end && start <= today && today <= end) {
+        if (status === "approved" && todayStatus === "Tidak ada izin aktif") {
+          todayStatus = permissionTypeLabel(item);
+        } else if (status === "pending") {
+          pendingToday += 1;
+        }
+      }
+    });
+    if (todayStatus === "Tidak ada izin aktif" && pendingToday) todayStatus = "Pending approval";
+    setText("[data-v2-permission-pending]", counts.pending);
+    setText("[data-v2-permission-approved]", counts.approved);
+    setText("[data-v2-permission-rejected]", counts.rejected);
+    setText("[data-v2-permission-total]", items.length);
+    setText("[data-v2-permission-today]", todayStatus);
+  }
+
+  function renderPermissionHistory(items){
+    const list = document.querySelector("[data-v2-leave-list]");
+    if (!list || !Array.isArray(items)) return;
+    syncPermissionSummary(items);
+    if (!items.length) {
+      list.innerHTML = '<div class="permission-empty"><span class="attendance-menu-icon attendance-menu-icon--permission" aria-hidden="true"></span><strong>Belum ada pengajuan</strong><p>Riwayat perizinan pribadi akan muncul di sini setelah pengajuan dikirim.</p></div>';
+      return;
+    }
+    list.innerHTML = items.slice(0, 12).map((item) => {
+      const status = String(item.status || "pending").toLowerCase();
+      const note = item.note ? `<small>Catatan: ${escapeHtml(item.note)}</small>` : "";
+      const approver = item.approver && item.approver !== "-" ? ` / ${escapeHtml(item.approver)}` : "";
+      const attachment = item.attachment_url ? `<a href="${escapeHtml(item.attachment_url)}" target="_blank" rel="noopener">Lampiran</a>` : "";
+      return `
+        <article class="permission-history-item is-${escapeHtml(status)}">
+          <div>
+            <strong>${escapeHtml(permissionTypeLabel(item))}</strong>
+            <span>${escapeHtml(item.date_from || "-")} - ${escapeHtml(item.date_to || "-")}</span>
+          </div>
+          <em>${escapeHtml(permissionStatusLabel(status))}</em>
+          <p>${escapeHtml(permissionReason(item))}</p>
+          <small>${escapeHtml(item.created_at || "-")}${approver}</small>
+          ${note}
+          ${attachment}
+        </article>
+      `;
+    }).join("");
+  }
+
+  async function refreshPermissionHistory(){
+    const endpoint = dashboardData.actions?.leave_my || "/api/leave/my";
+    try {
+      const response = await fetch(endpoint, { headers: { "Accept": "application/json" } });
+      const payload = await response.json().catch(() => ({}));
+      if (response.ok && payload.ok) renderPermissionHistory(payload.data || []);
+    } catch (err) {
+      // The current server-rendered history remains visible if refresh fails.
+    }
+  }
+
+  function bindPermissionForm(){
+    document.querySelectorAll("[data-v2-leave-form]").forEach((form) => {
+      if (form.dataset.v2LeaveBound === "1") return;
+      form.dataset.v2LeaveBound = "1";
+      const status = form.querySelector("[data-v2-leave-status]");
+      const startDate = form.querySelector('input[name="date_from"]');
+      const endDate = form.querySelector('input[name="date_to"]');
+      const today = new Date().toISOString().slice(0, 10);
+      if (startDate && startDate.type === "date") startDate.min = today;
+      if (endDate && endDate.type === "date") endDate.min = today;
+      startDate?.addEventListener("change", () => {
+        if (!endDate) return;
+        endDate.min = startDate.value || today;
+        if (!endDate.value || endDate.value < startDate.value) endDate.value = startDate.value;
+      });
+      form.querySelectorAll('input[name="permission_type"]').forEach((input) => {
+        input.addEventListener("change", () => syncPermissionBaseType(form));
+      });
+      syncPermissionBaseType(form);
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        syncPermissionBaseType(form);
+        if (startDate?.value && endDate?.value && endDate.value < startDate.value) {
+          if (status) status.textContent = "Tanggal selesai harus sama atau setelah tanggal mulai.";
+          return;
+        }
+        const submit = form.querySelector('button[type="submit"]');
+        const endpoint = dashboardData.actions?.leave_request || "/api/leave/request";
+        const data = new FormData(form);
+        data.append("csrf_token", csrfToken);
+        if (status) status.textContent = "Mengirim pengajuan...";
+        if (submit) submit.disabled = true;
+        try {
+          const response = await fetch(endpoint, { method: "POST", body: data });
+          const payload = await response.json().catch(() => ({}));
+          if (!response.ok || !payload.ok) {
+            throw new Error(payload.message || "Pengajuan izin gagal dikirim.");
+          }
+          if (status) status.textContent = payload.message || "Pengajuan izin dikirim.";
+          form.reset();
+          syncPermissionBaseType(form);
+          await refreshPermissionHistory();
+        } catch (err) {
+          if (status) status.textContent = err.message || "Pengajuan izin gagal dikirim.";
+        } finally {
+          if (submit) submit.disabled = false;
+        }
+      });
+    });
+  }
+
   document.querySelectorAll("[data-v2-panic-open]").forEach((button) => {
     button.addEventListener("click", openPanic);
   });
@@ -334,6 +498,7 @@
 
   bindProfilePhotoFallback();
   bindFloatingBottomNav();
+  bindPermissionForm();
   updateNetworkBanner();
   render(dashboardData);
   refreshDashboard();

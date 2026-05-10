@@ -247,6 +247,31 @@ def test_employee_v2_phase3_to_phase6_pages_are_capability_gated(employee_v2_db)
                 assert "data-v2-client" in html
 
 
+def test_employee_v2_attendance_phase4_subpages_render(employee_v2_db):
+    _seed_employee_v2_data(employee_v2_db)
+    _enable_employee_dashboard_v2_for_client()
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+
+    routes = {
+        "/dashboard/pegawai-enterprise/attendance/check": "Masuk / Pulang",
+        "/dashboard/pegawai-enterprise/attendance/selfie-bank": "Attendance Selfie Log",
+        "/dashboard/pegawai-enterprise/attendance/selfie": "Live Selfie Capture",
+        "/dashboard/pegawai-enterprise/attendance/permission": "Riwayat Perizinan",
+        "/dashboard/pegawai-enterprise/attendance/report": "Attendance Log",
+    }
+
+    with flask_app.test_client() as client:
+        login = _login_employee(client)
+        assert login.status_code == 200
+        for route, marker in routes.items():
+            response = client.get(route)
+            assert response.status_code == 200
+            html = response.get_data(as_text=True)
+            assert marker in html
+            assert 'bottom-nav-item--attendance is-active' in html
+
+
 def test_employee_v2_sos_reuses_patrol_ops_emergency_endpoint(employee_v2_db):
     _seed_employee_v2_data(employee_v2_db)
     presensi._set_global_addons([presensi.ADDON_PATROL_OPS, presensi.ADDON_EMPLOYEE_DASHBOARD_ENTERPRISE])

@@ -978,56 +978,301 @@ Acceptance:
 - Setelah attendance valid, status duty berubah menjadi `ON DUTY`.
 - Live selfie tetap bekerja.
 
-### Phase 5 - Selfie Validation & Device Readiness (Implemented)
+Detail prompt :
 
-Tujuan:
+Tugas: Modifikasi halaman Attendance pada employee v2
 
-- Flow yang butuh fokus punya halaman sendiri.
-- Validasi identitas dan kesiapan device sebelum attendance.
+Context:
+Aplikasi ini adalah Security Operation System. Attendance jangan dibuat seperti absensi HR biasa, tetapi tetap terasa sebagai modul operasional satpam/security: dinas, lokasi, shift, validasi selfie, izin, dan laporan pribadi. Sesuaikan dengan arah desain project yang menonjolkan patroli, alert, checkpoint, dan status dinas sebagai fokus utama. :contentReference[oaicite:0]{index=0}
 
-Tasks:
+Instruksi utama:
+Refactor halaman Attendance menjadi 4 halaman/sub-page terpisah:
+PENTING: harus seritme dengan halaman home.
+- biarkan nav top bar dan bottom nav yang sudah 1 shared.
 
-- Selfie live capture full page.
-- Camera preview full width.
-- Face frame dan face guide.
-- Lighting indicator.
-- Readiness status: GPS ready, internet ready, time synced, device status.
-- Capture selfie dan switch camera.
-- Shared submit state untuk attendance validation.
+1. Attendance Check In / Check Out
+- Fokus untuk absensi masuk dan pulang.
+- Tampilkan status dinas hari ini.
+- Tampilkan shift aktif, lokasi/site, jam masuk, jam pulang, durasi kerja.
+- Button utama:
+  - Check In / Masuk
+  - Check Out / Pulang
+- Tambahkan validasi UI:
+  - GPS/location status
+  - selfie required indicator
+  - shift window status
+  - late/ontime badge
+- Desain harus premium mobile-first, bukan form kaku. 
+- Gunakan card glassmorphism, status pill, gradient, micro interaction, dan animasi ringan.
 
-Acceptance:
+2. Attendance Selfie Bank
+- Halaman khusus bank image selfie absensi.
+- Menampilkan arsip selfie selama 1 bulan berjalan.
+- Konsep: setelah payroll/gajian selesai, bank image selfie otomatis reset/kosong kembali.
+- UI harus menjelaskan:
+  - periode selfie aktif
+  - total selfie tersimpan
+  - selfie check-in/check-out
+  - status payroll/reset
+- Buat state kosong yang elegan jika data sudah reset.
+- Jangan jadikan halaman ini seperti galeri biasa; buat terasa sebagai evidence log/security attendance proof.
+- Implementasi lanjutan:
+  - route `/dashboard/pegawai-enterprise/attendance/selfie` untuk live capture selfie attendance
+  - live selfie disimpan sementara di browser dan dipakai otomatis saat submit GPS+Selfie
+  - route `/dashboard/pegawai-enterprise/attendance/selfie-bank` membaca data selfie attendance bulan berjalan
+  - bank selfie menampilkan periode aktif, total evidence, check-in/check-out, hash singkat, duplicate/face status, dan empty state reset payroll
 
-- Tidak ada camera preview kecil yang sesak.
-- Error/permission state jelas.
-- Failure GPS/internet/time/device tampil sebagai readiness status, bukan pesan error generik.
+3. Attendance Permission / Perizinan
+- Halaman pengajuan izin pribadi.
+- Jenis izin:
+  - izin terlambat
+  - izin pulang cepat
+  - izin tidak masuk
+  - sakit
+  - cuti/izin khusus jika sudah ada struktur datanya
+- Form harus ringkas dan mobile-friendly.
+- Tampilkan riwayat izin pribadi.
+- Status izin:
+  - pending
+  - approved
+  - rejected
+- Beri badge status yang jelas.
+- Jangan tampilkan data employee lain karena ini halaman employee/self-service.
+- Implementasi lanjutan:
+  - route `/dashboard/pegawai-enterprise/attendance/permission` memakai API leave shared
+  - form ringkas dengan pilihan izin terlambat, pulang cepat, tidak masuk, sakit, dan cuti/izin khusus
+  - payload halaman menampilkan status izin hari ini, site/shift aktif, total pending/approved/rejected, dan breakdown jenis izin
+  - riwayat izin pribadi menampilkan badge status, alasan bersih, waktu request, approver/note, dan link lampiran jika ada
+  - submit AJAX refresh riwayat dan counter tanpa reload halaman
 
-### Phase 6 - Patrol Operational & Guard Tour Pages (Implemented)
+4. Attendance Report / Resume
+- Halaman laporan dan resume attendance pribadi.
+- Tampilkan ringkasan:
+  - total hadir
+  - total telat
+  - total izin
+  - total alfa/absen
+  - total jam kerja
+  - rata-rata jam masuk
+- Tampilkan filter periode:
+  - minggu ini
+  - bulan ini
+  - custom range jika sudah tersedia
+- Tampilkan list attendance log pribadi.
+- Desain report tetap visual, jangan seperti tabel admin yang berat.
+- Implementasi lanjutan:
+  - route `/dashboard/pegawai-enterprise/attendance/report` menjadi sub-page Attendance khusus resume
+  - filter periode tersedia untuk minggu ini, bulan ini, dan custom range
+  - payload menghitung hadir, telat, izin/sakit, alfa, working days, total jam kerja dari pasangan check-in/check-out, dan rata-rata jam masuk
+  - log pribadi ditampilkan sebagai card duty log dengan IN, OUT, durasi, metode, status lengkap/belum checkout, dan risk label
+  - menu Report di Attendance utama sudah aktif dan bottom nav tetap memakai satu icon Attendance
 
-Tujuan:
+Navigation rule:
+- Bottom navigation tetap hanya memiliki 1 icon untuk Attendance.
+- Jangan tambahkan 4 icon Attendance di bottom nav.
+- Keempat sub-page Attendance harus dimasukkan ke dalam menu/fasilitas utama di halaman home
+- Buat 4 menu card/button utama di dalam Attendance:
+  1. Masuk / Pulang
+  2. Selfie Bank
+  3. Perizinan
+  4. Report
+- Saat user klik salah satu menu, arahkan ke sub-page masing-masing.
+- Jika routing belum tersedia, buat struktur route/component yang bersih dan mudah disambungkan.
 
-- Patrol operational dan Guard Tour menjadi pengalaman utama security enterprise.
+UI/UX requirement:
+- Desain harus premium, modern, eye-catching, mobile-first.
+- Hindari layout kaku, terlalu corporate, atau seperti dashboard admin.
+- Gunakan pendekatan:
+  - glass card
+  - soft gradient
+  - rounded besar / squircle
+  - floating action feel
+  - animated hover/press state
+  - icon premium
+  - badge status yang informatif
+- Pastikan konsisten dengan style dashboard security yang sudah ada.
+- Jangan merusak floating top bar  dan floating bottom nav existing (yang dipanggil oleh 1 shared)
+- Jangan ubah flow halaman lain di luar Attendance kecuali diperlukan untuk routing.
 
-Tasks:
+Technical requirement:
+- Refactor dengan rapi.
+- Pisahkan component jika perlu:
+  - AttendanceHome
+  - AttendanceCheckInOut
+  - AttendanceSelfieBank
+  - AttendancePermission
+  - AttendanceReport
+- Pastikan responsive mobile view.
+- Gunakan dummy data hanya jika backend belum tersedia.
+- Beri komentar singkat pada bagian yang perlu integrasi API.
+- Jangan hardcode berantakan.
+- Pastikan build/lint tidak error.
 
-- Buat Emergency Command Center.
-- Buat Gate Log & Visitor.
-- Buat Handover & Duty Report.
-- Buat Incident & Handling.
-- Buat Evidence Gallery.
-- Buat Guard Tour Mission Control.
-- Buat Live Patrol Map.
-- Buat Checkpoint Scanner.
-- Buat Patrol Investigative Timeline.
-- Buat Guard Tour Setup dengan default disabled untuk employee.
-- Tampilkan route progress, checkpoint status, evidence, dan timeline.
-- Integrasi patrol start/submit existing.
+Output yang diharapkan:
+- Halaman Attendance utama berisi 4 menu fasilitas.
+- Masing-masing menu membuka halaman/sub-page terpisah.
+- Bottom nav tetap hanya 1 icon Attendance.
+- Tampilan lebih elegan, dinamis, dan sesuai karakter aplikasi Security Satpam.
 
-Acceptance:
+### Phase 5 - Patrol Operational 
 
-- Guard bisa tahu checkpoint berikutnya.
-- Scan tidak bercampur dengan attendance.
-- Guard Tour Setup hanya aktif jika admin memberi permission.
-- Evidence dan timeline tersimpan melalui service shared.
+part patrol di bagi 2 yaitu :
+Patroli Operational dan Patroli Guard Tur, keduanya posisi concern terpisah,
+
+sekarang Bagian Patroli Operational :
+Tugas: Refactor / split halaman Patroli Operational pada halaman employee v2 (Enterprise)
+
+Catatan penting:
+JANGAN buat komponen Guard Tour.
+Guard Tour terpisah dari skala Patroli Operational.
+Jangan gunakan istilah checkpoint, rute patroli, start patrol, finish patrol, atau scan checkpoint di modul ini.
+
+Context:
+Aplikasi ini adalah Security Operation System. Modul Patroli Operational harus terasa sebagai pusat aktivitas operasional satpam harian: emergency, gate log, visitor, handover dinas, laporan, insiden, penanganan, dan dokumentasi evidence.
+
+Split halaman Patroli Operational menjadi 5 halaman:
+
+1. Emergency Command Center
+- Halaman pusat komando darurat.
+- Tampilkan status emergency aktif / normal.
+- Tampilkan quick action:
+  - Panic Alert
+  - Call Supervisor
+  - Call Police / Damkar / Ambulance jika tersedia
+  - Broadcast Emergency
+- Tampilkan emergency log terbaru.
+- Gunakan desain tactical command center: alert card, red/orange status, pulse animation, priority badge.
+
+2. Gate Log & Visitor
+- Halaman log keluar-masuk gerbang dan tamu.
+- Fitur utama:
+  - input visitor
+  - input kendaraan
+  - check-in visitor
+  - check-out visitor
+  - catatan barang masuk/keluar jika tersedia
+- Data yang ditampilkan:
+  - nama visitor
+  - tujuan
+  - jam masuk
+  - jam keluar
+  - status masih di area / sudah keluar
+  - nomor kendaraan / identitas jika tersedia
+- UI harus seperti operational gate control, bukan tabel admin berat.
+
+3. Handover & Laporan Dinas
+- Halaman serah terima shift dan laporan dinas.
+- Fitur:
+  - catatan shift berjalan
+  - laporan akhir dinas
+  - kondisi area
+  - pending issue
+  - arahan untuk shift berikutnya
+- Tampilkan timeline handover.
+- Tampilkan status:
+  - draft
+  - submitted
+  - received
+  - approved jika tersedia
+- Fokus employee/self-service, bukan laporan seluruh pegawai.
+
+4. Insiden dan Penanganan
+- Halaman pencatatan insiden operasional dan tindak lanjut.
+- Field:
+  - kategori insiden
+  - lokasi
+  - waktu kejadian
+  - deskripsi
+  - level prioritas
+  - tindakan awal
+  - status penanganan
+  - petugas terkait jika tersedia
+- Status:
+  - open
+  - in progress
+  - resolved
+  - escalated
+- Priority:
+  - low
+  - medium
+  - high
+  - critical
+- Desain harus terasa sebagai incident response page.
+
+5. Evidence Gallery - Documentation Center
+- Halaman pusat dokumentasi evidence.
+- Berisi foto/video/dokumen pendukung dari:
+  - emergency
+  - gate log
+  - visitor
+  - handover
+  - laporan dinas
+  - insiden
+- Tampilkan berdasarkan:
+  - tanggal
+  - kategori
+  - shift
+  - status validasi jika tersedia
+- Jangan dibuat seperti galeri biasa.
+- Buat seperti documentation center / evidence archive.
+- Tambahkan empty state premium jika belum ada evidence.
+
+Navigation rule:
+- Bottom navigation tetap hanya 1 icon untuk Patroli Operational.
+- Jangan tambahkan 5 icon baru di bottom nav.
+- Kelima halaman dimasukkan ke dalam menu/fasilitas utama Patroli Operational.
+- Buat 5 menu card/button:
+  1. Emergency Command Center
+  2. Gate Log & Visitor
+  3. Handover & Laporan Dinas
+  4. Insiden dan Penanganan
+  5. Evidence Gallery
+- Klik tiap menu membuka halaman masing-masing.
+- Jika routing belum tersedia, buat struktur route/component yang rapi.
+
+UI/UX requirement:
+- Premium, tactical, command-center feel.
+- Mobile-first.
+- Gunakan:
+  - glass card
+  - gradient accent
+  - rounded besar / squircle
+  - glowing status badge
+  - animated hover/press state
+  - timeline log
+  - priority badge
+  - evidence card
+  - operational status indicator
+- Hindari layout kaku, flat biasa, atau seperti dashboard admin.
+- Sesuaikan dengan desain dashboard utama yang sudah ada di project.
+
+Technical requirement:
+- Buat/pisahkan component:
+  - PatrolOperationalHome
+  - EmergencyCommandCenterPage
+  - GateLogVisitorPage
+  - HandoverDutyReportPage
+  - IncidentHandlingPage
+  - EvidenceDocumentationCenterPage
+- Gunakan dummy data hanya jika backend/API belum tersedia.
+- Beri komentar singkat di area integrasi API.
+- Jangan merusak bottom nav existing.
+- Jangan ubah halaman lain kecuali perlu routing.
+- Pastikan responsive mobile view.
+- Pastikan build/lint tidak error.
+
+Output:
+- Patroli Operational utama menjadi halaman menu fasilitas.
+- 5 sub-page berjalan terpisah.
+- Tidak ada Guard Tour.
+- Tidak ada checkpoint/scan/rute patroli di modul ini.
+- UI harus terlihat modern, premium, tactical, dan cocok untuk aplikasi Security Operation System.
+
+
+### Phase 6 - Guard Tour Pages (Implemented)
+
+
+
 
 ### Phase 7 - AI Smart Analysis Pages (Implemented)
 

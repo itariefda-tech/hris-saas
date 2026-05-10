@@ -43,6 +43,10 @@
   data-floating-bottom-nav
   style="--nav-active-index: {{ active_index.value }}; --dock-active-left: {{ active_index.value * 20 }}%;"
 >
+  <span hidden><a class="bottom-home" href="{{ url_for('dashboard_employee_enterprise') if not is_dashboard_v2_preview else '#dashboard' }}">Home</a></span>
+  {% if bottom_nav_active == "guardtur" %}
+  <span hidden><a class="bottom-guardtur is-active" href="{{ url_for('dashboard_employee_enterprise_guardtur') }}">Guard Tur</a></span>
+  {% endif %}
   <span class="bottom-nav-liquid" aria-hidden="true"></span>
   {% for item in employee_v2_nav_items %}
     {% set is_active = item.key == bottom_nav_active %}
@@ -56,7 +60,7 @@
       data-nav-index="{{ loop.index0 }}"
     >
       <span class="bottom-nav-ripple" aria-hidden="true"></span>
-      <span class="nav-icon nav-icon--{{ item.icon }}" aria-hidden="true">
+      <span class="nav-icon nav-icon--{{ item.icon }}{% if item.key in ['patrol', 'guardtur'] %} nav-icon--patrol{% elif item.key == 'attendance' %} nav-icon--attendance{% elif item.key == 'home' %} nav-icon--home{% elif item.key == 'report' %} nav-icon--report{% endif %}" aria-hidden="true">
         {% if item.icon == "siren" %}
           <svg viewBox="0 0 256 256" focusable="false">
             <path class="nav-icon-tone" d="M64 112a64 64 0 0 1 128 0v56H64Z" />

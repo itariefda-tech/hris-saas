@@ -6,6 +6,7 @@
   const data = window.__EMPLOYEE_DASHBOARD_V2__ || {};
   const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || "";
   const networkBanner = document.querySelector("[data-v2-network-banner]");
+  const liveSelfieStorageKey = "employee_v2_attendance_live_selfie";
   let lastPosition = null;
   let cameraStream = null;
   let cameraFacing = "user";
@@ -48,6 +49,46 @@
 
   function appendCsrf(formData){
     if (csrfToken) formData.append("csrf_token", csrfToken);
+  }
+
+  function readLiveSelfie(){
+    try {
+      const raw = window.sessionStorage?.getItem(liveSelfieStorageKey);
+      if (!raw) return null;
+      const payload = JSON.parse(raw);
+      if (!payload?.dataUrl || !payload?.capturedAt) return null;
+      const ageMs = Date.now() - Date.parse(payload.capturedAt);
+      if (!Number.isFinite(ageMs) || ageMs > 20 * 60 * 1000) {
+        window.sessionStorage?.removeItem(liveSelfieStorageKey);
+        return null;
+      }
+      return payload;
+    } catch (err) {
+      return null;
+    }
+  }
+
+  function dataUrlToBlob(dataUrl){
+    const [meta, base64] = String(dataUrl || "").split(",");
+    const mime = /data:([^;]+);base64/i.exec(meta || "")?.[1] || "image/jpeg";
+    const binary = window.atob(base64 || "");
+    const bytes = new Uint8Array(binary.length);
+    for (let index = 0; index < binary.length; index += 1) {
+      bytes[index] = binary.charCodeAt(index);
+    }
+    return new Blob([bytes], { type: mime });
+  }
+
+  function renderLiveSelfieReady(){
+    const payload = readLiveSelfie();
+    const ready = qs("[data-v2-live-selfie-ready]");
+    if (!ready) return;
+    ready.hidden = !payload;
+    const meta = ready.querySelector("[data-v2-live-selfie-meta]");
+    if (payload && meta) {
+      const captured = new Date(payload.capturedAt);
+      meta.textContent = `Capture ${captured.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })}, berlaku untuk submit attendance.`;
+    }
   }
 
   function requestId(prefix){
@@ -157,7 +198,8 @@
     }
 
     const selfie = qs("[data-v2-selfie-file]")?.files?.[0];
-    if (method === "gps_selfie" && action === "checkin" && !selfie) {
+    const liveSelfie = readLiveSelfie();
+    if (method === "gps_selfie" && action === "checkin" && !selfie && !liveSelfie) {
       setStatus(status, "Selfie wajib untuk Attendance In metode GPS + Selfie.", false);
       return;
     }
@@ -165,12 +207,20 @@
       formData.append("selfie", selfie);
       formData.append("selfie_capture_mode", "file_input_capture_hint");
       formData.append("selfie_captured_at", new Date().toISOString());
+    } else if (liveSelfie) {
+      formData.append("selfie", dataUrlToBlob(liveSelfie.dataUrl), `attendance-live-selfie-${Date.now()}.jpg`);
+      formData.append("selfie_capture_mode", "live_capture");
+      formData.append("selfie_captured_at", liveSelfie.capturedAt);
     }
 
     setStatus(status, "Mengirim attendance...", null);
     const result = await safeFetch(endpoint, { method: "POST", body: formData });
     setStatus(status, result.message, result.ok);
-    if (result.ok) await loadAttendanceToday();
+    if (result.ok) {
+      if (liveSelfie && !selfie) window.sessionStorage?.removeItem(liveSelfieStorageKey);
+      renderLiveSelfieReady();
+      await loadAttendanceToday();
+    }
   }
 
   async function loadAttendanceToday(){
@@ -426,7 +476,14 @@
       result.src = dataUrl;
       result.style.display = "block";
     }
-    setStatus(status, "Selfie siap. Gunakan halaman Attendance untuk mengirim presensi.", true);
+    const capturedAt = new Date().toISOString();
+    try {
+      window.sessionStorage?.setItem(liveSelfieStorageKey, JSON.stringify({ dataUrl, capturedAt }));
+    } catch (err) {
+      setStatus(status, "Selfie tampil di layar, tetapi storage browser penuh. Gunakan upload file di halaman Attendance.", false);
+      return;
+    }
+    setStatus(status, "Selfie siap dan tersimpan sementara untuk Attendance.", true);
   }
 
   qsa("[data-v2-capture-gps]").forEach((button) => button.addEventListener("click", capturePosition));
@@ -441,6 +498,7 @@
     });
   });
   qs("[data-v2-leave-form]")?.addEventListener("submit", (event) => {
+    if (event.currentTarget.dataset.v2LeaveBound === "1") return;
     event.preventDefault();
     submitLeave(event.currentTarget);
   });
@@ -467,6 +525,7 @@
 
   updateNetworkBanner();
   updateReadiness();
+  renderLiveSelfieReady();
   if (pageKey === "emergency" || pageKey === "patrol") loadOpsTimeline();
   if (pageKey === "patrol") loadPatrolStatus();
   if (pageKey === "personal") loadLeaveHistory();
