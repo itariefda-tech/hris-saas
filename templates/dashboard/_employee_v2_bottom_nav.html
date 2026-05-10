@@ -1,7 +1,90 @@
-<nav class="employee-v2-bottom-nav" aria-label="Navigasi utama">
-  <a class="{% if bottom_nav_active == 'patrol' %}is-active{% endif %}" href="{{ url_for('dashboard_employee_enterprise_patrol') }}"><span class="nav-icon nav-icon--report" aria-hidden="true"></span><strong>Operasi</strong></a>
-  <a class="{% if bottom_nav_active == 'attendance' %}is-active{% endif %}" href="{{ url_for('dashboard_employee_enterprise_attendance') }}"><span class="nav-icon nav-icon--attendance" aria-hidden="true"></span><strong>Absensi</strong></a>
-  <a class="bottom-home{% if bottom_nav_active == 'home' %} is-active{% endif %}" href="{{ url_for('dashboard_employee_enterprise') if not is_dashboard_v2_preview else '#dashboard' }}"><span class="nav-icon nav-icon--home" aria-hidden="true"></span><strong>Home</strong></a>
-  <a class="bottom-guardtur{% if bottom_nav_active == 'guardtur' %} is-active{% endif %}" href="{{ url_for('dashboard_employee_enterprise_guardtur') }}"><span class="nav-icon nav-icon--patrol" aria-hidden="true"></span><strong>Guard Tur</strong></a>
-  <a class="{% if bottom_nav_active == 'report' %}is-active{% endif %}" href="{{ url_for('dashboard_employee_enterprise_attendance') }}#history"><span class="nav-icon nav-icon--report" aria-hidden="true"></span><strong>Laporan</strong></a>
+{% set employee_v2_nav_items = [
+  {
+    "key": "patrol",
+    "label": "Operasi",
+    "href": url_for("dashboard_employee_enterprise_patrol"),
+    "icon": "siren"
+  },
+  {
+    "key": "attendance",
+    "label": "Absensi",
+    "href": url_for("dashboard_employee_enterprise_attendance"),
+    "icon": "fingerprint"
+  },
+  {
+    "key": "home",
+    "label": "Home",
+    "href": url_for("dashboard_employee_enterprise") if not is_dashboard_v2_preview else "#dashboard",
+    "icon": "gauge"
+  },
+  {
+    "key": "guardtur",
+    "label": "Guard Tur",
+    "href": url_for("dashboard_employee_enterprise_guardtur"),
+    "icon": "shield"
+  },
+  {
+    "key": "report",
+    "label": "Arsip",
+    "href": url_for("dashboard_employee_enterprise_attendance") ~ "#history",
+    "icon": "archive"
+  }
+] %}
+{% set active_index = namespace(value=2) %}
+{% for item in employee_v2_nav_items %}
+  {% if item.key == bottom_nav_active %}
+    {% set active_index.value = loop.index0 %}
+  {% endif %}
+{% endfor %}
+
+<nav
+  class="employee-v2-bottom-nav"
+  aria-label="Navigasi utama"
+  data-floating-bottom-nav
+  style="--nav-active-index: {{ active_index.value }}; --dock-active-left: {{ active_index.value * 20 }}%;"
+>
+  <span class="bottom-nav-liquid" aria-hidden="true"></span>
+  {% for item in employee_v2_nav_items %}
+    {% set is_active = item.key == bottom_nav_active %}
+    <a
+      class="bottom-nav-item bottom-nav-item--{{ item.key }}{% if is_active %} is-active{% endif %}"
+      href="{{ item.href }}"
+      aria-label="{{ item.label }}"
+      {% if is_active %}aria-current="page"{% endif %}
+      data-nav-item
+      data-nav-key="{{ item.key }}"
+      data-nav-index="{{ loop.index0 }}"
+    >
+      <span class="bottom-nav-ripple" aria-hidden="true"></span>
+      <span class="nav-icon nav-icon--{{ item.icon }}" aria-hidden="true">
+        {% if item.icon == "siren" %}
+          <svg viewBox="0 0 256 256" focusable="false">
+            <path class="nav-icon-tone" d="M64 112a64 64 0 0 1 128 0v56H64Z" />
+            <path d="M40 200h176a12 12 0 0 0 0-24H40a12 12 0 0 0 0 24Zm36-32v-56a52 52 0 0 1 104 0v56h-24v-56a28 28 0 0 0-56 0v56Zm52-144a12 12 0 0 0 12-12V8a12 12 0 0 0-24 0v4a12 12 0 0 0 12 12ZM32 64a12 12 0 0 0 17 0l8-8a12 12 0 1 0-17-17l-8 8a12 12 0 0 0 0 17Zm167 0a12 12 0 0 0 17 0 12 12 0 0 0 0-17l-8-8a12 12 0 0 0-17 17Z" />
+          </svg>
+        {% elif item.icon == "fingerprint" %}
+          <svg viewBox="0 0 256 256" focusable="false">
+            <path class="nav-icon-tone" d="M68 116a60 60 0 0 1 120 0c0 36-14 58-14 92H82c0-34-14-56-14-92Z" />
+            <path d="M128 20a96 96 0 0 0-96 96 12 12 0 0 0 24 0 72 72 0 0 1 144 0c0 25-5 42-11 61-4 13-9 27-11 45a12 12 0 1 0 24 2c2-15 6-27 10-40 6-20 12-40 12-68a96 96 0 0 0-96-96Zm0 48a48 48 0 0 0-48 48c0 18 5 32 10 46 5 13 10 27 10 46a12 12 0 1 0 24 0c0-23-6-40-12-55-5-13-8-23-8-37a24 24 0 0 1 48 0c0 16-3 28-7 41-4 14-9 30-9 51a12 12 0 1 0 24 0c0-18 4-31 8-44 4-14 8-29 8-48a48 48 0 0 0-48-48Zm-64 96a12 12 0 0 0-23 7c5 16 11 33 11 53a12 12 0 0 0 24 0c0-24-7-44-12-60Z" />
+          </svg>
+        {% elif item.icon == "gauge" %}
+          <svg viewBox="0 0 256 256" focusable="false">
+            <path class="nav-icon-tone" d="M40 140a88 88 0 0 1 176 0v56H40Z" />
+            <path d="M128 36a104 104 0 0 0-104 104v44a20 20 0 0 0 20 20h168a20 20 0 0 0 20-20v-44A104 104 0 0 0 128 36ZM48 180v-40a80 80 0 0 1 160 0v40h-35a48 48 0 0 0-90 0Zm94-23a12 12 0 0 0 17 0l30-30a12 12 0 1 0-17-17l-30 30a12 12 0 0 0 0 17ZM72 132a12 12 0 1 0 0-24h-4a12 12 0 0 0 0 24Zm120 0h-4a12 12 0 0 0 0 24h4a12 12 0 0 0 0-24Z" />
+          </svg>
+        {% elif item.icon == "shield" %}
+          <svg viewBox="0 0 256 256" focusable="false">
+            <path class="nav-icon-tone" d="M128 24 44 56v62c0 54 34 98 84 114 50-16 84-60 84-114V56Z" />
+            <path d="M132 13a12 12 0 0 0-8 0L40 45a12 12 0 0 0-8 11v62c0 58 36 108 92 126a12 12 0 0 0 8 0c56-18 92-68 92-126V56a12 12 0 0 0-8-11Zm68 105c0 45-27 84-72 102-45-18-72-57-72-102V64l72-27 72 27Zm-51-26-33 33-13-13a12 12 0 0 0-17 17l22 22a12 12 0 0 0 17 0l42-42a12 12 0 0 0-18-17Z" />
+          </svg>
+        {% else %}
+          <svg viewBox="0 0 256 256" focusable="false">
+            <path class="nav-icon-tone" d="M48 72h160v136H48Z" />
+            <path d="M44 220h168a12 12 0 0 0 12-12V80a12 12 0 0 0-12-12h-48V52a20 20 0 0 0-20-20h-32a20 20 0 0 0-20 20v16H44a12 12 0 0 0-12 12v128a12 12 0 0 0 12 12Zm72-164h24v12h-24Zm-60 36h144v104H56Zm32 48a12 12 0 0 1 12-12h56a12 12 0 0 1 0 24h-56a12 12 0 0 1-12-12Z" />
+          </svg>
+        {% endif %}
+      </span>
+      <strong class="nav-label">{{ item.label }}</strong>
+    </a>
+  {% endfor %}
 </nav>

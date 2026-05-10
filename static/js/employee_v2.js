@@ -150,6 +150,67 @@
     networkBanner.hidden = navigator.onLine !== false;
   }
 
+  function bindFloatingBottomNav(){
+    document.querySelectorAll("[data-floating-bottom-nav]").forEach((nav) => {
+      if (nav.dataset.floatingNavBound === "1") return;
+      nav.dataset.floatingNavBound = "1";
+      const items = Array.from(nav.querySelectorAll("[data-nav-item]"));
+      const activeItem = () => nav.querySelector("[data-nav-item].is-active") || items[2] || items[0];
+
+      const syncLiquid = (target) => {
+        const item = target || activeItem();
+        if (!item) return;
+        const navRect = nav.getBoundingClientRect();
+        const itemRect = item.getBoundingClientRect();
+        nav.style.setProperty("--dock-active-left", `${itemRect.left - navRect.left}px`);
+        nav.style.setProperty("--dock-item-width", `${itemRect.width}px`);
+      };
+
+      const pressItem = (item, event) => {
+        const rect = item.getBoundingClientRect();
+        const x = event?.clientX ? event.clientX - rect.left : rect.width / 2;
+        const y = event?.clientY ? event.clientY - rect.top : rect.height / 2;
+        item.style.setProperty("--ripple-x", `${x}px`);
+        item.style.setProperty("--ripple-y", `${y}px`);
+        item.classList.remove("is-rippling");
+        item.classList.add("is-pressing");
+        requestAnimationFrame(() => item.classList.add("is-rippling"));
+        window.setTimeout(() => item.classList.remove("is-rippling", "is-pressing"), 580);
+      };
+
+      items.forEach((item) => {
+        item.addEventListener("pointerenter", () => syncLiquid(item));
+        item.addEventListener("focus", () => syncLiquid(item));
+        item.addEventListener("pointerleave", () => syncLiquid());
+        item.addEventListener("blur", () => syncLiquid());
+        item.addEventListener("pointerdown", (event) => {
+          pressItem(item, event);
+          syncLiquid(item);
+        });
+        item.addEventListener("click", () => {
+          items.forEach((other) => {
+            const isCurrent = other === item;
+            other.classList.toggle("is-active", isCurrent);
+            if (isCurrent) {
+              other.setAttribute("aria-current", "page");
+            } else {
+              other.removeAttribute("aria-current");
+            }
+          });
+          syncLiquid(item);
+        });
+      });
+
+      syncLiquid();
+      window.addEventListener("resize", () => syncLiquid(), { passive: true });
+      if ("ResizeObserver" in window) {
+        const observer = new ResizeObserver(() => syncLiquid());
+        observer.observe(nav);
+        items.forEach((item) => observer.observe(item));
+      }
+    });
+  }
+
   async function refreshDashboard(){
     try {
       const response = await fetch(apiUrl, { headers: { "Accept": "application/json" } });
@@ -256,6 +317,7 @@
   window.addEventListener("offline", updateNetworkBanner);
 
   bindProfilePhotoFallback();
+  bindFloatingBottomNav();
   updateNetworkBanner();
   render(dashboardData);
   refreshDashboard();
