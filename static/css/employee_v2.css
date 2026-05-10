@@ -1117,6 +1117,7 @@ body.employee-v2-body {
     linear-gradient(38deg, transparent 0 58%, rgba(40, 112, 189, .1) 58% 76%, transparent 76%),
     repeating-linear-gradient(90deg, rgba(17, 36, 55, .035) 0 1px, transparent 1px 78px),
     #eef3f1;
+  overflow-x: hidden;
 }
 
 .employee-v2-body::before {
@@ -3228,12 +3229,12 @@ body.employee-v2-body--patrol::before {
   grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
   align-items: center !important;
   top: auto !important;
-  bottom: 18px !important;
-  left: 50% !important;
-  right: auto !important;
-  width: min(360px, calc(100vw - 16px)) !important;
-  max-width: none;
-  margin-inline: 0;
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px)) !important;
+  left: calc(8px + env(safe-area-inset-left, 0px)) !important;
+  right: calc(8px + env(safe-area-inset-right, 0px)) !important;
+  width: auto !important;
+  max-width: 360px !important;
+  margin-inline: auto !important;
   min-height: clamp(50px, 14vw, 56px);
   gap: clamp(2px, 1.4vw, 6px) !important;
   padding: clamp(4px, 1.4vw, 6px) clamp(5px, 1.8vw, 8px) !important;
@@ -3241,7 +3242,7 @@ body.employee-v2-body--patrol::before {
   border-radius: 20px !important;
   background: linear-gradient(135deg, #0e2248, #102a59) !important;
   box-shadow: 0 20px 40px rgba(0, 0, 0, .18) !important;
-  transform: translate3d(-50%, 0, 0) !important;
+  transform: none !important;
   backdrop-filter: none !important;
 }
 
@@ -3251,8 +3252,9 @@ body.employee-v2-body--patrol::before {
 
 @supports (bottom: calc(1px + env(safe-area-inset-bottom))) {
   .employee-v2-body .employee-v2-bottom-nav {
-    bottom: calc(18px + env(safe-area-inset-bottom, 0px)) !important;
-    width: min(360px, calc(100vw - 16px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px))) !important;
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px)) !important;
+    left: calc(8px + env(safe-area-inset-left, 0px)) !important;
+    right: calc(8px + env(safe-area-inset-right, 0px)) !important;
   }
 }
 
@@ -3333,7 +3335,9 @@ body.employee-v2-body--patrol::before {
 
 @media (max-width: 340px) {
   .employee-v2-body .employee-v2-bottom-nav {
-    width: calc(100vw - 10px) !important;
+    left: calc(5px + env(safe-area-inset-left, 0px)) !important;
+    right: calc(5px + env(safe-area-inset-right, 0px)) !important;
+    width: auto !important;
     border-radius: 17px;
   }
 }

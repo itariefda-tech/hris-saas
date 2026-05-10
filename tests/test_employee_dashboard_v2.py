@@ -242,7 +242,7 @@ def test_employee_v2_phase3_to_phase6_pages_are_capability_gated(employee_v2_db)
                 assert "Guard Tur" in html
                 assert "employee-v2-body--patrol" in html
                 assert "patrol-ops-strip" in html
-                assert "phase9-nav-silver-gold-20260510" in html
+                assert "phase10-bottom-nav-mobile-20260510" in html
                 assert "gmi_logo.gif" in html
                 assert "data-v2-client" in html
 
@@ -408,7 +408,7 @@ def test_employee_v2_phase9_field_polish_accessibility_and_offline_states(employ
         assert 'bottom-sos' not in home_html
         assert 'action="/logout"' in home_html
         assert 'class="icon-button logout-button"' in home_html
-        assert "phase9-nav-silver-gold-20260510" in home_html
+        assert "phase10-bottom-nav-mobile-20260510" in home_html
         assert 'data-v2-profile-photo' in home_html
         assert '<span>G</span>' in home_html
         assert home_html.index('data-v2-job-title') < home_html.index('data-v2-duty-status')
@@ -428,7 +428,7 @@ def test_employee_v2_phase9_field_polish_accessibility_and_offline_states(employ
             assert 'aria-label="Refresh halaman"' in html
             assert 'aria-label="' in html
             assert 'action="/logout"' in html
-            assert "phase9-nav-silver-gold-20260510" in html
+            assert "phase10-bottom-nav-mobile-20260510" in html
             if route == "/dashboard/pegawai-enterprise/emergency":
                 assert "data-v2-panic-sheet" in html
                 assert "data-v2-panic-open" in html
@@ -561,14 +561,18 @@ def test_employee_v2_phase9_field_polish_accessibility_and_offline_states(employ
     assert "repeating-linear-gradient(135deg, rgba(255, 255, 255, .06) 0 1px, transparent 1px 15px)" in css_text
     assert ".employee-v2-body--patrol .employee-v2-topbar" not in css_text
     assert ".employee-v2-body--attendance .employee-v2-topbar" not in css_text
-    assert "bottom: 18px !important" in css_text
-    assert "left: 50% !important" in css_text
-    assert "width: min(360px, calc(100vw - 16px)) !important" in css_text
+    assert "overflow-x: hidden" in css_text
+    assert "bottom: calc(12px + env(safe-area-inset-bottom, 0px)) !important" in css_text
+    assert "left: calc(8px + env(safe-area-inset-left, 0px)) !important" in css_text
+    assert "right: calc(8px + env(safe-area-inset-right, 0px)) !important" in css_text
+    assert "width: auto !important" in css_text
+    assert "max-width: 360px !important" in css_text
     assert "clamp(28px, 8.8vw, 34px)" in css_text
     assert "clamp(44px, 13.5vw, 52px)" in css_text
     assert "@supports (bottom: calc(1px + env(safe-area-inset-bottom)))" in css_text
-    assert "bottom: calc(18px + env(safe-area-inset-bottom, 0px)) !important" in css_text
-    assert "transform: translate3d(-50%, 0, 0) !important" in css_text
+    assert "transform: none !important" in css_text
+    assert "translate3d(-50%, 0, 0)" not in css_text
+    assert "left: 50% !important" not in css_text
     assert "box-sizing: border-box" in css_text
     assert "background: #fff7e6" in css_text
     assert "background: #d4a24c" in css_text
