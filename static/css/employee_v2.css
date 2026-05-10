@@ -3351,11 +3351,13 @@ body.employee-v2-body--patrol::before {
   --dock-liquid-x: var(--dock-active-left, 40%);
   isolation: isolate;
   overflow: visible !important;
-  max-width: min(410px, calc(100vw - 26px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px))) !important;
+  width: min(410px, calc(100vw - 26px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px))) !important;
+  max-width: none !important;
   min-height: clamp(55px, 14.3vw, 67px) !important;
   bottom: calc(18px + env(safe-area-inset-bottom, 0px)) !important;
-  left: calc(13px + env(safe-area-inset-left, 0px)) !important;
-  right: calc(13px + env(safe-area-inset-right, 0px)) !important;
+  left: 50% !important;
+  right: auto !important;
+  margin-inline: 0 !important;
   gap: var(--dock-gap) !important;
   padding: var(--dock-pad) !important;
   border: 1px solid rgba(255, 255, 255, .22) !important;
@@ -3371,7 +3373,7 @@ body.employee-v2-body--patrol::before {
     inset 0 -16px 36px rgba(2, 8, 23, .18) !important;
   backdrop-filter: blur(8px) saturate(1) !important;
   -webkit-backdrop-filter: blur(8px) saturate(1) !important;
-  transform: translateZ(0) !important;
+  transform: translate3d(-50%, 0, 0) !important;
 }
 
 .employee-v2-body .employee-v2-bottom-nav[data-floating-bottom-nav]::before {
@@ -3608,6 +3610,7 @@ body.employee-v2-body--patrol::before {
     --dock-radius: 28px;
     min-height: 51px !important;
     bottom: calc(14px + env(safe-area-inset-bottom, 0px)) !important;
+    width: min(410px, calc(100vw - 20px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px))) !important;
   }
 
   .employee-v2-body .employee-v2-bottom-nav[data-floating-bottom-nav] > .bottom-nav-item {
