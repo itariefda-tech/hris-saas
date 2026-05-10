@@ -535,8 +535,11 @@ def test_employee_v2_phase9_field_polish_accessibility_and_offline_states(employ
     assert ".employee-v2-body--patrol .employee-v2-bottom-nav .bottom-home" in css_text
     assert ".employee-v2-body--patrol .employee-v2-bottom-nav .nav-icon::before" in css_text
     assert ".employee-v2-body--patrol .employee-v2-bottom-nav .bottom-guardtur" in css_text
-    assert "left: max(18px, env(safe-area-inset-left, 0px)) !important" in css_text
-    assert "right: max(18px, env(safe-area-inset-right, 0px)) !important" in css_text
+    assert "bottom: 18px !important" in css_text
+    assert "left: 18px !important" in css_text
+    assert "right: 18px !important" in css_text
+    assert "@supports (bottom: calc(1px + env(safe-area-inset-bottom)))" in css_text
+    assert "bottom: calc(18px + env(safe-area-inset-bottom, 0px)) !important" in css_text
     assert "transform: none !important" in css_text
     assert "box-sizing: border-box" in css_text
     assert "background: #fff7e6" in css_text
@@ -582,11 +585,11 @@ def test_employee_v2_profile_photo_uses_runtime_upload_route(employee_v2_db, tmp
         home = client.get("/dashboard/pegawai-enterprise")
         assert home.status_code == 200
         home_html = home.get_data(as_text=True)
-        assert 'src="/uploads/profiles/avatar.jpg"' in home_html
+        assert 'src="/uploads/profiles/avatar.jpg?v=' in home_html
 
         api = client.get("/api/employee/dashboard-v2")
         assert api.status_code == 200
-        assert api.get_json()["data"]["profile"]["photo_url"] == "/uploads/profiles/avatar.jpg"
+        assert api.get_json()["data"]["profile"]["photo_url"].startswith("/uploads/profiles/avatar.jpg?v=")
 
         uploaded = client.get("/uploads/profiles/avatar.jpg")
         assert uploaded.status_code == 200

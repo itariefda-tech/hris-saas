@@ -44,7 +44,7 @@
             <div class="profile-avatar{% if dashboard_v2_payload.profile.photo_url %} has-photo{% endif %}" data-v2-profile-photo>
               <span>{{ (dashboard_v2_payload.profile.name or "G")[:1]|upper }}</span>
               {% if dashboard_v2_payload.profile.photo_url %}
-              <img src="{{ dashboard_v2_payload.profile.photo_url }}" alt="" loading="lazy" decoding="async" />
+              <img src="{{ dashboard_v2_payload.profile.photo_url }}" alt="" loading="eager" decoding="async" fetchpriority="high" />
               {% endif %}
             </div>
           </div>

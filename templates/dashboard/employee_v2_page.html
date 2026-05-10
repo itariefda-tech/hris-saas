@@ -31,7 +31,7 @@
           <button class="icon-button" type="button" aria-label="Refresh halaman" data-v2-refresh><span class="header-icon header-icon--refresh" aria-hidden="true"></span></button>
           <div class="topbar-photo" aria-hidden="true" data-v2-profile-photo>
             {% if dashboard_v2_payload.profile.photo_url %}
-            <img src="{{ dashboard_v2_payload.profile.photo_url }}" alt="" />
+            <img src="{{ dashboard_v2_payload.profile.photo_url }}" alt="" loading="eager" decoding="async" fetchpriority="high" />
             {% else %}
             <span>{{ (dashboard_v2_payload.profile.name or "G")[:1]|upper }}</span>
             {% endif %}

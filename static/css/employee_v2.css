@@ -3585,9 +3585,12 @@ body.employee-v2-body--patrol::before {
 
 /* Layout guard: keep the floating bottom nav centered and inside the viewport on deployed/mobile browsers. */
 .employee-v2-body .employee-v2-bottom-nav {
+  position: fixed !important;
   box-sizing: border-box;
-  left: max(12px, env(safe-area-inset-left, 0px)) !important;
-  right: max(12px, env(safe-area-inset-right, 0px)) !important;
+  top: auto !important;
+  bottom: 12px !important;
+  left: 12px !important;
+  right: 12px !important;
   width: auto !important;
   max-width: 590px;
   margin-inline: auto;
@@ -3596,7 +3599,23 @@ body.employee-v2-body--patrol::before {
 
 .employee-v2-body.employee-v2-home .employee-v2-bottom-nav,
 .employee-v2-body.employee-v2-body--patrol .employee-v2-bottom-nav {
-  left: max(18px, env(safe-area-inset-left, 0px)) !important;
-  right: max(18px, env(safe-area-inset-right, 0px)) !important;
+  bottom: 18px !important;
+  left: 18px !important;
+  right: 18px !important;
   max-width: 390px;
+}
+
+@supports (bottom: calc(1px + env(safe-area-inset-bottom))) {
+  .employee-v2-body .employee-v2-bottom-nav {
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px)) !important;
+    left: calc(12px + env(safe-area-inset-left, 0px)) !important;
+    right: calc(12px + env(safe-area-inset-right, 0px)) !important;
+  }
+
+  .employee-v2-body.employee-v2-home .employee-v2-bottom-nav,
+  .employee-v2-body.employee-v2-body--patrol .employee-v2-bottom-nav {
+    bottom: calc(18px + env(safe-area-inset-bottom, 0px)) !important;
+    left: calc(18px + env(safe-area-inset-left, 0px)) !important;
+    right: calc(18px + env(safe-area-inset-right, 0px)) !important;
+  }
 }

@@ -24,7 +24,7 @@ from typing import Dict
 
 import qrcode
 
-from flask import Flask, jsonify, render_template, request, session, Blueprint, abort, redirect, url_for, flash, g, Response, has_request_context, send_from_directory
+from flask import Flask, jsonify, render_template, request, session, Blueprint, abort, redirect, url_for, flash, g, Response, has_request_context, send_from_directory, current_app
 from werkzeug.utils import secure_filename
 from werkzeug.security import generate_password_hash, check_password_hash
 
@@ -8230,7 +8230,18 @@ def _public_upload_url(path: str | None) -> str:
     if normalized.startswith("static/"):
         normalized = normalized[7:]
     if normalized.startswith("uploads/"):
-        return url_for("uploaded_file", filename=normalized[8:])
+        static_root = ""
+        if has_request_context():
+            static_root = current_app.static_folder or os.path.join(current_app.root_path, "static")
+        else:
+            static_root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
+        file_path = os.path.join(static_root, normalized)
+        version = ""
+        try:
+            version = str(int(os.path.getmtime(file_path)))
+        except OSError:
+            version = str(APP_BOOT_ID)
+        return url_for("uploaded_file", filename=normalized[8:], v=version)
     return url_for("static", filename=normalized)
 
 

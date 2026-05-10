@@ -26,6 +26,24 @@
   function fallbackProfilePhoto(img){
     const avatar = img?.closest("[data-v2-profile-photo]");
     if (!avatar) return;
+    if (img.dataset.v2RetryAttempted !== "1") {
+      img.dataset.v2RetryAttempted = "1";
+      const rawSrc = img.getAttribute("src") || "";
+      try {
+        const retryUrl = new URL(rawSrc, window.location.origin);
+        if (retryUrl.pathname.startsWith("/static/uploads/")) {
+          retryUrl.pathname = retryUrl.pathname.replace(/^\/static\/uploads\//, "/uploads/");
+        }
+        retryUrl.searchParams.set("_avatar_retry", String(Date.now()));
+        img.setAttribute("src", retryUrl.pathname + retryUrl.search);
+        return;
+      } catch (err) {
+        if (rawSrc.startsWith("/static/uploads/")) {
+          img.setAttribute("src", rawSrc.replace(/^\/static\/uploads\//, "/uploads/"));
+          return;
+        }
+      }
+    }
     avatar.classList.add("is-photo-broken");
     img.removeAttribute("src");
   }
@@ -54,12 +72,17 @@
       if (!img) {
         img = document.createElement("img");
         img.alt = "";
-        img.loading = "lazy";
+        img.loading = "eager";
         img.decoding = "async";
+        img.fetchPriority = "high";
         avatar.appendChild(img);
       }
       avatar.classList.add("has-photo");
       avatar.classList.remove("is-photo-broken");
+      img.dataset.v2RetryAttempted = "0";
+      img.loading = "eager";
+      img.decoding = "async";
+      img.fetchPriority = "high";
       if (img.getAttribute("src") !== photoUrl) img.setAttribute("src", photoUrl);
     });
     bindProfilePhotoFallback();

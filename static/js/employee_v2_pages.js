@@ -272,7 +272,9 @@
     setStatus(status, result.message, result.ok);
     if (result.ok && result.data?.path) {
       qsa("[data-v2-profile-photo]").forEach((node) => {
-        node.innerHTML = `<img src="${result.data.path}" alt="" />`;
+        node.classList.add("has-photo");
+        node.classList.remove("is-photo-broken");
+        node.innerHTML = `<img src="${result.data.path}" alt="" loading="eager" decoding="async" fetchpriority="high" />`;
       });
     }
   }
