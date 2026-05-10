@@ -24,7 +24,7 @@ from typing import Dict
 
 import qrcode
 
-from flask import Flask, jsonify, render_template, request, session, Blueprint, abort, redirect, url_for, flash, g, Response, has_request_context
+from flask import Flask, jsonify, render_template, request, session, Blueprint, abort, redirect, url_for, flash, g, Response, has_request_context, send_from_directory
 from werkzeug.utils import secure_filename
 from werkzeug.security import generate_password_hash, check_password_hash
 
@@ -580,7 +580,7 @@ def create_app() -> Flask:
         _update_user_selfie_path(user.id, selfie_path)
         user.selfie_path = selfie_path
         _persist_user(user)
-        return jsonify(ok=True, message="Foto profil diperbarui.", path=url_for("static", filename=selfie_path)), 200
+        return jsonify(ok=True, message="Foto profil diperbarui.", path=_public_upload_url(selfie_path)), 200
 
     @app.route("/api/employee/profile", methods=["POST"])
     def employee_profile_create():
@@ -604,6 +604,11 @@ def create_app() -> Flask:
     @app.route("/health", methods=["GET"])
     def health():
         return jsonify(status="ok"), 200
+
+    @app.route("/uploads/<path:filename>", methods=["GET"])
+    def uploaded_file(filename: str):
+        static_root = app.static_folder or os.path.join(app.root_path, "static")
+        return send_from_directory(os.path.join(static_root, "uploads"), filename)
 
     def _list_hero_gallery_images() -> list[str]:
         static_root = app.static_folder or os.path.join(app.root_path, "static")
@@ -8213,6 +8218,20 @@ def _save_upload(file_obj, subdir: str, max_size: int) -> str:
     file_path = os.path.join(folder, filename)
     file_obj.save(file_path)
     return f"{subdir}/{filename}"
+
+
+def _public_upload_url(path: str | None) -> str:
+    normalized = str(path or "").strip().replace("\\", "/")
+    if not normalized:
+        return ""
+    if normalized.startswith(("http://", "https://")):
+        return normalized
+    normalized = normalized.lstrip("/")
+    if normalized.startswith("static/"):
+        normalized = normalized[7:]
+    if normalized.startswith("uploads/"):
+        return url_for("uploaded_file", filename=normalized[8:])
+    return url_for("static", filename=normalized)
 
 
 def _validate_leave_attachment(file_obj, max_size: int) -> None:
@@ -17544,12 +17563,7 @@ def _employee_dashboard_v2_payload(user: User) -> dict:
     attendance_summary = _attendance_pay_cycle_summary_for_user(user)
     guard_id = _row_get(employee, "nik") or f"G-{user.id:04d}"
     profile_photo = str(user.selfie_path or _row_get(employee, "photo_path") or "").strip().replace("\\", "/")
-    if profile_photo.startswith(("http://", "https://", "/static/")):
-        profile_photo_url = profile_photo
-    elif profile_photo.startswith("static/"):
-        profile_photo_url = url_for("static", filename=profile_photo[7:])
-    else:
-        profile_photo_url = url_for("static", filename=profile_photo.lstrip("/")) if profile_photo else ""
+    profile_photo_url = _public_upload_url(profile_photo)
     shift_label = _row_get(shift, "name") or _row_get(assignment, "shift_name") or "Belum ada shift"
     site_name = _row_get(site, "name") or "Site belum aktif"
     job_title = _row_get(assignment, "job_title") or _row_get(employee, "job_title") or "Security Officer"
