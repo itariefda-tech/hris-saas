@@ -794,6 +794,61 @@ def create_app() -> Flask:
             **_employee_dashboard_v2_page_context(user, "attendance"),
         )
 
+    @app.route("/dashboard/pegawai-enterprise/attendance/check", methods=["GET"])
+    def dashboard_employee_enterprise_attendance_check():
+        user = _current_user()
+        _require_role(user, EMPLOYEE_ROLES)
+        if not _employee_dashboard_enterprise_enabled(user):
+            return redirect(url_for("dashboard_employee"))
+        return render_template(
+            "dashboard/employee_v2_page.html",
+            **_employee_dashboard_v2_page_context(user, "attendance_check"),
+        )
+
+    @app.route("/dashboard/pegawai-enterprise/attendance/selfie-bank", methods=["GET"])
+    def dashboard_employee_enterprise_attendance_selfie_bank():
+        user = _current_user()
+        _require_role(user, EMPLOYEE_ROLES)
+        if not _employee_dashboard_enterprise_enabled(user):
+            return redirect(url_for("dashboard_employee"))
+        return render_template(
+            "dashboard/employee_v2_page.html",
+            **_employee_dashboard_v2_page_context(user, "attendance_selfie_bank"),
+        )
+
+    @app.route("/dashboard/pegawai-enterprise/attendance/selfie", methods=["GET"])
+    def dashboard_employee_enterprise_attendance_selfie():
+        user = _current_user()
+        _require_role(user, EMPLOYEE_ROLES)
+        if not _employee_dashboard_enterprise_enabled(user):
+            return redirect(url_for("dashboard_employee"))
+        return render_template(
+            "dashboard/employee_v2_page.html",
+            **_employee_dashboard_v2_page_context(user, "attendance_selfie"),
+        )
+
+    @app.route("/dashboard/pegawai-enterprise/attendance/permission", methods=["GET"])
+    def dashboard_employee_enterprise_attendance_permission():
+        user = _current_user()
+        _require_role(user, EMPLOYEE_ROLES)
+        if not _employee_dashboard_enterprise_enabled(user):
+            return redirect(url_for("dashboard_employee"))
+        return render_template(
+            "dashboard/employee_v2_page.html",
+            **_employee_dashboard_v2_page_context(user, "attendance_permission"),
+        )
+
+    @app.route("/dashboard/pegawai-enterprise/attendance/report", methods=["GET"])
+    def dashboard_employee_enterprise_attendance_report():
+        user = _current_user()
+        _require_role(user, EMPLOYEE_ROLES)
+        if not _employee_dashboard_enterprise_enabled(user):
+            return redirect(url_for("dashboard_employee"))
+        return render_template(
+            "dashboard/employee_v2_page.html",
+            **_employee_dashboard_v2_page_context(user, "attendance_report"),
+        )
+
     @app.route("/dashboard/pegawai-enterprise/selfie", methods=["GET"])
     def dashboard_employee_enterprise_selfie():
         user = _current_user()
@@ -5699,7 +5754,25 @@ def create_app() -> Flask:
             data = _get_json()
         else:
             data = request.form or {}
-        leave_type = (data.get("type") or "").strip()
+        permission_type = (data.get("permission_type") or "").strip().lower()
+        permission_map = {
+            "izin_terlambat": ("izin", "Izin terlambat"),
+            "terlambat": ("izin", "Izin terlambat"),
+            "izin_pulang_cepat": ("izin", "Izin pulang cepat"),
+            "pulang_cepat": ("izin", "Izin pulang cepat"),
+            "izin_tidak_masuk": ("izin", "Izin tidak masuk"),
+            "tidak_masuk": ("izin", "Izin tidak masuk"),
+            "sakit": ("sakit", "Sakit"),
+            "cuti_khusus": ("izin", "Cuti / izin khusus"),
+            "cuti": ("izin", "Cuti / izin khusus"),
+            "izin": ("izin", "Izin"),
+        }
+        leave_type = (data.get("type") or "").strip().lower()
+        if permission_type and permission_type in permission_map:
+            leave_type = permission_map[permission_type][0]
+            permission_label = permission_map[permission_type][1]
+        else:
+            permission_label = permission_map.get(leave_type, (leave_type, leave_type.title()))[1]
         date_from = (data.get("date_from") or "").strip()
         date_to = (data.get("date_to") or "").strip()
         reason = (data.get("reason") or "").strip()
@@ -5734,6 +5807,8 @@ def create_app() -> Flask:
             return jsonify(ok=False, message="Rentang izin sudah memiliki pengajuan aktif."), 400
         if not reason:
             return jsonify(ok=False, message="Alasan wajib diisi."), 400
+        if permission_label and permission_label.lower() not in reason.lower():
+            reason = f"[{permission_label}] {reason}"
 
         attachment_path = None
         if attachment_file and attachment_file.filename:
@@ -17430,6 +17505,330 @@ def _employee_dashboard_v2_attendance_payload(user: User) -> dict:
     }
 
 
+def _employee_dashboard_v2_selfie_bank_payload(user: User) -> dict:
+    today = date.today()
+    period_start_date = today.replace(day=1)
+    period_end_date = today.replace(day=calendar.monthrange(today.year, today.month)[1])
+    period_start = period_start_date.isoformat()
+    period_end = period_end_date.isoformat()
+    month_names = [
+        "Januari",
+        "Februari",
+        "Maret",
+        "April",
+        "Mei",
+        "Juni",
+        "Juli",
+        "Agustus",
+        "September",
+        "Oktober",
+        "November",
+        "Desember",
+    ]
+    period_label = f"{month_names[today.month - 1]} {today.year}"
+    rows: list[dict] = []
+    conn = _db_connect()
+    try:
+        if _table_exists(conn, "attendance"):
+            columns = _table_columns(conn, "attendance")
+            wanted = [
+                "id",
+                "date",
+                "time",
+                "action",
+                "method",
+                "selfie_path",
+                "selfie_sha256",
+                "selfie_duplicate_flag",
+                "selfie_duplicate_scope",
+                "selfie_capture_mode",
+                "selfie_captured_at",
+                "gallery_selfie_fallback_flag",
+                "face_match_score",
+                "face_match_status",
+                "face_match_reason",
+                "risk_level",
+                "review_status",
+                "created_at",
+            ]
+            selected = [column for column in wanted if column in columns]
+            if selected and {"id", "employee_email", "date", "time", "selfie_path"}.issubset(columns):
+                cur = conn.execute(
+                    f"""
+                    SELECT {", ".join(selected)}
+                    FROM attendance
+                    WHERE lower(employee_email) = ?
+                      AND date >= ?
+                      AND date <= ?
+                      AND selfie_path IS NOT NULL
+                      AND TRIM(selfie_path) != ''
+                    ORDER BY date DESC, time DESC, id DESC
+                    LIMIT 80
+                    """,
+                    (str(user.email or "").strip().lower(), period_start, period_end),
+                )
+                rows = [dict(row) for row in cur.fetchall()]
+    finally:
+        conn.close()
+
+    items = []
+    checkin_total = 0
+    checkout_total = 0
+    for row in rows:
+        action = _normalize_attendance_action(row.get("action"))
+        if action == ATTENDANCE_ACTION_CHECKIN:
+            checkin_total += 1
+            action_label = "Check In"
+        elif action == ATTENDANCE_ACTION_CHECKOUT:
+            checkout_total += 1
+            action_label = "Check Out"
+        else:
+            action_label = str(row.get("action") or "Attendance").replace("_", " ").title()
+        duplicate = bool(row.get("selfie_duplicate_flag"))
+        face_status = str(row.get("face_match_status") or "not_checked").replace("_", " ").title()
+        capture_mode = str(row.get("selfie_capture_mode") or "file_input").replace("_", " ").title()
+        risk_label = "Duplicate Review" if duplicate else face_status
+        hash_value = str(row.get("selfie_sha256") or "").strip()
+        items.append(
+            {
+                "id": row.get("id"),
+                "date": row.get("date") or "-",
+                "time": row.get("time") or "-",
+                "action": action,
+                "action_label": action_label,
+                "method": str(row.get("method") or "-").replace("_", " ").upper(),
+                "image_url": _public_upload_url(row.get("selfie_path")),
+                "hash_short": hash_value[:12] if hash_value else "NO HASH",
+                "duplicate": duplicate,
+                "duplicate_scope": row.get("selfie_duplicate_scope") or "",
+                "capture_mode": capture_mode,
+                "captured_at": row.get("selfie_captured_at") or row.get("created_at") or "",
+                "gallery_fallback": bool(row.get("gallery_selfie_fallback_flag")),
+                "face_status": face_status,
+                "face_score": row.get("face_match_score"),
+                "risk_label": risk_label,
+                "risk_level": row.get("risk_level") or "low",
+                "review_status": row.get("review_status") or "open",
+            }
+        )
+
+    total = len(items)
+    reset_status = "Bank aktif sampai payroll closing"
+    reset_note = "Arsip bulan berjalan akan kosong kembali setelah periode payroll selesai diproses."
+    if total == 0:
+        reset_status = "Bank kosong / sudah reset"
+        reset_note = "Belum ada selfie attendance pada periode ini atau data evidence sudah masuk siklus reset payroll."
+    return {
+        "period_label": period_label,
+        "period_start": period_start,
+        "period_end": period_end,
+        "total": total,
+        "checkin_total": checkin_total,
+        "checkout_total": checkout_total,
+        "reset_status": reset_status,
+        "reset_note": reset_note,
+        "items": items,
+        "is_empty": total == 0,
+    }
+
+
+def _employee_dashboard_v2_permission_payload(user: User) -> dict:
+    rows = _list_leave_requests_by_email(user.email)
+    type_labels = {
+        "izin": "Izin",
+        "sakit": "Sakit",
+        "izin_terlambat": "Izin Terlambat",
+        "izin_pulang_cepat": "Izin Pulang Cepat",
+        "izin_tidak_masuk": "Izin Tidak Masuk",
+        "cuti_khusus": "Cuti / Izin Khusus",
+    }
+    status_counts = {"pending": 0, "approved": 0, "rejected": 0}
+    type_counts = {key: 0 for key in type_labels}
+    today_key = _today_key()
+    active_today = None
+    pending_today = 0
+    items = []
+    for row in rows:
+        status = str(row.get("status") or "pending").strip().lower()
+        if status in status_counts:
+            status_counts[status] += 1
+        raw_type = str(row.get("type") or row.get("leave_type") or "izin").strip().lower()
+        reason = str(row.get("reason") or "").strip()
+        display_type = raw_type
+        for marker, key in [
+            ("[Izin terlambat]", "izin_terlambat"),
+            ("[Izin pulang cepat]", "izin_pulang_cepat"),
+            ("[Izin tidak masuk]", "izin_tidak_masuk"),
+            ("[Cuti / izin khusus]", "cuti_khusus"),
+            ("[Sakit]", "sakit"),
+        ]:
+            if reason.lower().startswith(marker.lower()):
+                display_type = key
+                reason = reason[len(marker):].strip()
+                break
+        if display_type in type_counts:
+            type_counts[display_type] += 1
+        date_from = row.get("date_from") or "-"
+        date_to = row.get("date_to") or "-"
+        if date_from <= today_key <= date_to:
+            if status == "approved" and active_today is None:
+                active_today = type_labels.get(display_type, display_type.replace("_", " ").title())
+            elif status == "pending":
+                pending_today += 1
+        items.append(
+            {
+                "id": row.get("id"),
+                "type": display_type,
+                "type_label": type_labels.get(display_type, display_type.replace("_", " ").title()),
+                "leave_type": raw_type,
+                "date_from": date_from,
+                "date_to": date_to,
+                "reason": reason or "-",
+                "status": status,
+                "status_label": status.replace("_", " ").title(),
+                "approver": row.get("approver") or "-",
+                "approved_at": row.get("approved_at") or "",
+                "note": row.get("note") or "",
+                "created_at": row.get("created_at") or "",
+                "attachment_url": _public_upload_url(row.get("attachment_path")) if row.get("attachment_path") else "",
+            }
+        )
+    assignment, site, client, employee, policy = _active_assignment_context(user, today_key)
+    shift_label = "-"
+    if assignment:
+        shift_label = (
+            _row_get(assignment, "shift_name")
+            or _row_get(assignment, "shift")
+            or _row_get(assignment, "shift_label")
+            or "-"
+        )
+    return {
+        "items": items[:12],
+        "total": len(items),
+        "pending": status_counts["pending"],
+        "approved": status_counts["approved"],
+        "rejected": status_counts["rejected"],
+        "type_counts": type_counts,
+        "today_status": active_today or ("Pending approval" if pending_today else "Tidak ada izin aktif"),
+        "pending_today": pending_today,
+        "assignment": {
+            "site": _row_get(site, "name") if site else "-",
+            "client": _row_get(client, "name") if client else "-",
+            "shift": shift_label,
+            "employee_id": _row_get(employee, "employee_code") or _row_get(employee, "code") or str(user.id),
+        },
+        "type_options": [
+            {"value": "izin_terlambat", "label": "Izin terlambat", "hint": "Datang lewat shift window"},
+            {"value": "izin_pulang_cepat", "label": "Izin pulang cepat", "hint": "Meninggalkan duty lebih awal"},
+            {"value": "izin_tidak_masuk", "label": "Izin tidak masuk", "hint": "Tidak hadir karena alasan pribadi"},
+            {"value": "sakit", "label": "Sakit", "hint": "Butuh lampiran bila tersedia"},
+            {"value": "cuti_khusus", "label": "Cuti / izin khusus", "hint": "Keperluan khusus sesuai approval"},
+        ],
+        "empty": len(items) == 0,
+    }
+
+
+def _employee_dashboard_v2_attendance_report_payload(user: User) -> dict:
+    period_mode = (request.args.get("period") or "month").strip().lower()
+    today = date.today()
+    if period_mode == "week":
+        start_date = today - timedelta(days=today.weekday())
+        end_date = today
+        period_label = "Minggu ini"
+    elif period_mode == "custom":
+        start_date = _date_from_input((request.args.get("start") or "").strip()) or today.replace(day=1)
+        end_date = _date_from_input((request.args.get("end") or "").strip()) or today
+        if end_date < start_date:
+            start_date, end_date = end_date, start_date
+        period_label = "Custom"
+    else:
+        period_mode = "month"
+        start_date = today.replace(day=1)
+        end_date = today
+        period_label = "Bulan ini"
+
+    start_key = start_date.isoformat()
+    end_key = end_date.isoformat()
+    attendance = _calculate_attendance_summary_by_cycle(user.email, start_key[:7], start_key, end_key)
+    leave_counts = _leave_type_counts_for_employee_period(user.email, start_key, end_key)
+    summary = {
+        "present": attendance.get("attendance_days", 0),
+        "late": attendance.get("late_days", 0),
+        "izin": leave_counts.get("izin", 0),
+        "sakit": leave_counts.get("sakit", 0),
+        "leave": attendance.get("leave_days", 0),
+        "absent": attendance.get("absent_days", 0),
+        "working_days": attendance.get("working_days", 0),
+        "period_start": start_key,
+        "period_end": end_key,
+    }
+
+    rows = _attendance_rows_for_emails({user.email}, date_from=start_key, date_to=end_key)
+    rows = sorted(rows, key=lambda row: (row.get("date") or "", row.get("time") or ""), reverse=True)
+    grouped: dict[str, dict] = {}
+    checkin_minutes: list[int] = []
+    for row in rows:
+        day = row.get("date") or "-"
+        action = _normalize_attendance_action(row.get("action"))
+        bucket = grouped.setdefault(day, {"date": day, "checkin": None, "checkout": None, "methods": set(), "risk": "low"})
+        if row.get("method"):
+            bucket["methods"].add(str(row.get("method")).replace("_", " ").upper())
+        if str(row.get("risk_level") or "low").lower() in {"high", "critical"}:
+            bucket["risk"] = row.get("risk_level") or "high"
+        if action == ATTENDANCE_ACTION_CHECKIN and not bucket["checkin"]:
+            bucket["checkin"] = row
+            time_value = str(row.get("time") or "")
+            try:
+                hour, minute = [int(part) for part in time_value[:5].split(":")]
+                checkin_minutes.append((hour * 60) + minute)
+            except (TypeError, ValueError):
+                pass
+        elif action == ATTENDANCE_ACTION_CHECKOUT and not bucket["checkout"]:
+            bucket["checkout"] = row
+
+    total_minutes = 0
+    daily_logs = []
+    for day, bucket in sorted(grouped.items(), reverse=True):
+        checkin = bucket.get("checkin")
+        checkout = bucket.get("checkout")
+        duty_minutes = _employee_dashboard_v2_duty_minutes(checkin, checkout, day) if checkin else 0
+        total_minutes += max(0, duty_minutes)
+        daily_logs.append(
+            {
+                "date": day,
+                "checkin": (checkin or {}).get("time") or "-",
+                "checkout": (checkout or {}).get("time") or "-",
+                "duration": _employee_dashboard_v2_minutes_label(max(0, duty_minutes)),
+                "method": " / ".join(sorted(bucket.get("methods") or [])) or "-",
+                "risk": str(bucket.get("risk") or "low").replace("_", " ").title(),
+                "status": "Lengkap" if checkin and checkout else ("Belum checkout" if checkin else "Log parsial"),
+            }
+        )
+
+    avg_checkin = "-"
+    if checkin_minutes:
+        avg = round(sum(checkin_minutes) / len(checkin_minutes))
+        avg_checkin = f"{avg // 60:02d}:{avg % 60:02d}"
+    total_leave = int(summary.get("izin") or 0) + int(summary.get("sakit") or 0)
+    return {
+        "period_mode": period_mode,
+        "period_label": period_label,
+        "period_start": start_key,
+        "period_end": end_key,
+        "summary": {
+            "present": int(summary.get("present") or 0),
+            "late": int(summary.get("late") or 0),
+            "permission": total_leave,
+            "absent": int(summary.get("absent") or 0),
+            "working_days": int(summary.get("working_days") or 0),
+            "total_hours": _employee_dashboard_v2_minutes_label(total_minutes),
+            "avg_checkin": avg_checkin,
+        },
+        "logs": daily_logs[:45],
+        "empty": len(daily_logs) == 0,
+    }
+
+
 def _employee_dashboard_v2_duty_minutes(checkin: dict | None, checkout: dict | None, today: str) -> int:
     if not checkin:
         return 0
@@ -17620,10 +18019,10 @@ def _employee_dashboard_v2_payload(user: User) -> dict:
         {"key": "violation", "label": "Pelanggaran", "value": str(int(attendance_summary.get("late") or 0))},
     ]
     facilities = [
-        {"key": "patrol", "label": "Patroli", "href": _employee_dashboard_v2_facility_href("patrol"), "enabled": capabilities["guard_tour"]},
-        {"key": "attendance", "label": "Absensi", "href": _employee_dashboard_v2_facility_href("attendance"), "enabled": True},
-        {"key": "incident", "label": "Laporan Kejadian", "href": _employee_dashboard_v2_facility_href("incident"), "enabled": capabilities["patrol_ops"] or capabilities["communication_incident"]},
-        {"key": "sos", "label": "SOS", "href": _employee_dashboard_v2_facility_href("sos"), "enabled": capabilities["patrol_ops"]},
+        {"key": "attendance_check", "label": "Check In / Check Out", "href": url_for("dashboard_employee_enterprise_attendance_check"), "enabled": True},
+        {"key": "attendance_selfie", "label": "Attendance Selfie Bank", "href": url_for("dashboard_employee_enterprise_attendance_selfie_bank"), "enabled": True},
+        {"key": "attendance_permission", "label": "Attendance Permission", "href": url_for("dashboard_employee_enterprise_attendance_permission"), "enabled": True},
+        {"key": "attendance_report", "label": "Attendance Report", "href": url_for("dashboard_employee_enterprise_attendance_report"), "enabled": True},
         {"key": "duty_notes", "label": "Catatan Dinas", "href": _employee_dashboard_v2_facility_href("duty_notes"), "enabled": capabilities["patrol_ops"]},
         {"key": "documentation", "label": "Dokumentasi", "href": _employee_dashboard_v2_facility_href("documentation"), "enabled": capabilities["patrol_ops"]},
         {"key": "announcement", "label": "Pengumuman", "href": _employee_dashboard_v2_facility_href("announcement"), "enabled": capabilities["communication_announcement"]},
@@ -17851,7 +18250,37 @@ def _employee_dashboard_v2_page_context(user: User, page_key: str) -> dict:
             "title": "Attendance",
             "kicker": "Phase 4",
             "theme": "light",
+            "description": "Pusat attendance security: presensi, evidence selfie, izin, dan resume pribadi.",
+        },
+        "attendance_check": {
+            "title": "Masuk / Pulang",
+            "kicker": "Attendance Ops",
+            "theme": "light",
             "description": "Presensi masuk dan pulang memakai shared attendance API dan proof anti-fraud.",
+        },
+        "attendance_selfie_bank": {
+            "title": "Selfie Bank",
+            "kicker": "Attendance Evidence",
+            "theme": "light",
+            "description": "Bank evidence selfie attendance bulan berjalan, status verifikasi, dan reset payroll.",
+        },
+        "attendance_selfie": {
+            "title": "Attendance Selfie",
+            "kicker": "Live Capture",
+            "theme": "light",
+            "description": "Capture selfie live untuk attendance proof sebelum Masuk/Pulang.",
+        },
+        "attendance_permission": {
+            "title": "Perizinan",
+            "kicker": "Attendance Permission",
+            "theme": "light",
+            "description": "Pengajuan izin pribadi untuk terlambat, pulang cepat, tidak masuk, sakit, dan izin khusus.",
+        },
+        "attendance_report": {
+            "title": "Attendance Report",
+            "kicker": "Resume Dinas",
+            "theme": "light",
+            "description": "Resume attendance pribadi, periode, total hadir, telat, izin, absen, jam kerja, dan log duty.",
         },
         "selfie": {
             "title": "Selfie Validation",
@@ -17889,6 +18318,12 @@ def _employee_dashboard_v2_page_context(user: User, page_key: str) -> dict:
         extra_payload["employee_ai_payload"] = _employee_dashboard_v2_ai_payload(user, payload)
     if page_key == "personal":
         extra_payload["employee_personal_payload"] = _employee_dashboard_v2_personal_payload(user)
+    if page_key == "attendance_selfie_bank":
+        extra_payload["attendance_selfie_bank_payload"] = _employee_dashboard_v2_selfie_bank_payload(user)
+    if page_key == "attendance_permission":
+        extra_payload["attendance_permission_payload"] = _employee_dashboard_v2_permission_payload(user)
+    if page_key == "attendance_report":
+        extra_payload["attendance_report_payload"] = _employee_dashboard_v2_attendance_report_payload(user)
     context.update(
         {
             "dashboard_v2_payload": payload,
@@ -17902,7 +18337,12 @@ def _employee_dashboard_v2_page_context(user: User, page_key: str) -> dict:
                 "home_url": url_for("dashboard_employee_enterprise"),
                 "emergency_url": url_for("dashboard_employee_enterprise_emergency"),
                 "attendance_url": url_for("dashboard_employee_enterprise_attendance"),
-                "selfie_url": url_for("dashboard_employee_enterprise_selfie"),
+                "attendance_check_url": url_for("dashboard_employee_enterprise_attendance_check"),
+                "attendance_selfie_bank_url": url_for("dashboard_employee_enterprise_attendance_selfie_bank"),
+                "attendance_selfie_url": url_for("dashboard_employee_enterprise_attendance_selfie"),
+                "attendance_permission_url": url_for("dashboard_employee_enterprise_attendance_permission"),
+                "attendance_report_url": url_for("dashboard_employee_enterprise_attendance_report"),
+                "selfie_url": url_for("dashboard_employee_enterprise_attendance_selfie"),
                 "patrol_url": url_for("dashboard_employee_enterprise_patrol"),
                 "guardtur_url": url_for("dashboard_employee_enterprise_guardtur"),
                 "ai_url": url_for("dashboard_employee_enterprise_ai") if payload.get("capabilities", {}).get("ai_analysis") else "",
