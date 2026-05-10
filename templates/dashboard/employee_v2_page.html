@@ -18,29 +18,7 @@
 
   <div class="employee-v2-layout" data-dashboard-v2-root data-dashboard-api="{{ url_for('employee_dashboard_v2_api') }}">
     <main class="employee-v2-main employee-v2-page" id="v2-page-main" data-v2-page="{{ v2_page.key }}">
-      <header class="employee-v2-topbar">
-        <a class="app-title" href="{{ v2_page.home_url }}" aria-label="Dashboard pegawai">
-          <span class="app-shield"><img src="{{ url_for('static', filename='img/gmi_logo.gif') }}" alt="" /></span>
-          <span>
-            <strong data-v2-client>{{ dashboard_v2_payload.profile.client }}</strong>
-            <small data-v2-site>{{ dashboard_v2_payload.profile.site }}</small>
-          </span>
-        </a>
-        <div class="topbar-actions">
-          <a class="preview-badge" href="{{ v2_page.home_url }}">Home</a>
-          <button class="icon-button" type="button" aria-label="Refresh halaman" data-v2-refresh><span class="header-icon header-icon--refresh" aria-hidden="true"></span></button>
-          <div class="topbar-photo" aria-hidden="true" data-v2-profile-photo>
-            {% if dashboard_v2_payload.profile.photo_url %}
-            <img src="{{ dashboard_v2_payload.profile.photo_url }}" alt="" loading="eager" decoding="async" fetchpriority="high" />
-            {% else %}
-            <span>{{ (dashboard_v2_payload.profile.name or "G")[:1]|upper }}</span>
-            {% endif %}
-          </div>
-          <form class="topbar-logout" method="post" action="{{ url_for('logout') }}">
-            <button class="icon-button logout-button" type="submit" aria-label="Logout"><span class="header-icon header-icon--logout" aria-hidden="true"></span></button>
-          </form>
-        </div>
-      </header>
+      {% include "dashboard/_employee_v2_page_topbar.html" %}
 
       <section class="page-hero">
         <div>
@@ -166,7 +144,7 @@
         </div>
         <div class="inline-status" role="status" data-v2-attendance-status-line></div>
       </form>
-      <section class="timeline-panel">
+      <section class="timeline-panel" id="history">
         <div class="section-head">
           <div>
             <span class="section-kicker">Report</span>

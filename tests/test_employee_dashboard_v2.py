@@ -233,6 +233,10 @@ def test_employee_v2_phase3_to_phase6_pages_are_capability_gated(employee_v2_db)
                 assert "Mission Control" not in html
                 assert "Checkpoint Scanner" not in html
                 assert "Live Patrol Map" not in html
+            if route == "/dashboard/pegawai-enterprise/attendance":
+                assert "employee-v2-body--attendance" in html
+                assert '<a class="is-active" href="/dashboard/pegawai-enterprise/attendance">' in html
+                assert 'id="history"' in html
             if route == "/dashboard/pegawai-enterprise/guardtur":
                 assert 'data-v2-page="guardtur"' in html
                 assert "Guard Tur" in html
@@ -415,6 +419,11 @@ def test_employee_v2_phase9_field_polish_accessibility_and_offline_states(employ
             html = page.get_data(as_text=True)
             assert 'href="#v2-page-main"' in html
             assert 'id="v2-page-main"' in html
+            assert 'class="employee-v2-topbar employee-v2-page-topbar"' in html
+            assert '<a class="preview-badge" href="/dashboard/pegawai-enterprise">Home</a>' not in html
+            assert 'class="topbar-photo"' in html
+            assert 'header-icon--language' in html
+            assert 'aria-label="Bahasa"' in html
             assert "data-v2-network-banner" in html
             assert 'aria-label="Refresh halaman"' in html
             assert 'aria-label="' in html
@@ -450,7 +459,7 @@ def test_employee_v2_phase9_field_polish_accessibility_and_offline_states(employ
     assert ".kpi-big-grid" in css_text
     assert ".employee-v2-home" in css_text
     assert "border-radius: 20px" in css_text
-    assert "min-height: 56px" in css_text
+    assert "min-height: clamp(50px, 14vw, 56px)" in css_text
     assert "clip-path: inset(50%)" in css_text
     assert ".employee-v2-home .employee-v2-topbar" in css_text
     assert "position: absolute" in css_text
@@ -467,6 +476,10 @@ def test_employee_v2_phase9_field_polish_accessibility_and_offline_states(employ
     assert ".nav-icon--home" in css_text
     assert ".employee-v2-home .kpi-symbol--patrol" in css_text
     assert ".employee-v2-home .kpi-small-icon--checkpoint" in css_text
+    assert "--tabler-shield-check-filled" in css_text
+    assert "--heroicons-shield-check-solid" not in css_text
+    assert "--lucide-shield-check: var(--tabler-shield-check-filled)" in css_text
+    assert "--lucide-shield-alert: var(--tabler-shield-check-filled)" in css_text
     assert "--lucide-shield-check" in css_text
     assert "--lucide-fingerprint" in css_text
     assert "--lucide-siren" in css_text
@@ -531,22 +544,37 @@ def test_employee_v2_phase9_field_polish_accessibility_and_offline_states(employ
     assert ".patrol-ops-strip" in css_text
     assert '.employee-v2-main:is([data-v2-page="patrol"], [data-v2-page="guardtur"]) .command-panel' in css_text
     assert '.employee-v2-main:is([data-v2-page="patrol"], [data-v2-page="guardtur"]) .tactical-map' in css_text
-    assert ".employee-v2-body--patrol .employee-v2-bottom-nav" in css_text
-    assert ".employee-v2-body--patrol .employee-v2-bottom-nav .bottom-home" in css_text
-    assert ".employee-v2-body--patrol .employee-v2-bottom-nav .nav-icon::before" in css_text
-    assert ".employee-v2-body--patrol .employee-v2-bottom-nav .bottom-guardtur" in css_text
+    assert "Shared floating bottom nav partial for every employee v2 page" in css_text
+    assert ".employee-v2-body .employee-v2-bottom-nav" in css_text
+    assert ".employee-v2-body .employee-v2-bottom-nav > a.bottom-home" in css_text
+    assert ".employee-v2-body .employee-v2-bottom-nav .nav-icon::before" in css_text
+    assert ".employee-v2-body--patrol .employee-v2-bottom-nav" not in css_text
+    assert ".employee-v2-home .employee-v2-bottom-nav" not in css_text
+    assert ".employee-v2-body--attendance .page-hero" in css_text
+    assert ".employee-v2-body--attendance .attendance-action-panel" in css_text
+    assert ".employee-v2-body--attendance .readiness-grid" in css_text
+    assert "Shared floating top header for every employee v2 page except the home dashboard" in css_text
+    assert ".employee-v2-body:not(.employee-v2-home) .employee-v2-page-topbar" in css_text
+    assert "top: calc(10px + env(safe-area-inset-top, 0px))" in css_text
+    assert "radial-gradient(circle at 12% -24%, rgba(255, 226, 154, .3), transparent 38%)" in css_text
+    assert "linear-gradient(135deg, #0b1f42, #102a59 58%, #14376c)" in css_text
+    assert "repeating-linear-gradient(135deg, rgba(255, 255, 255, .06) 0 1px, transparent 1px 15px)" in css_text
+    assert ".employee-v2-body--patrol .employee-v2-topbar" not in css_text
+    assert ".employee-v2-body--attendance .employee-v2-topbar" not in css_text
     assert "bottom: 18px !important" in css_text
-    assert "left: 18px !important" in css_text
-    assert "right: 18px !important" in css_text
+    assert "left: 50% !important" in css_text
+    assert "width: min(360px, calc(100vw - 16px)) !important" in css_text
+    assert "clamp(28px, 8.8vw, 34px)" in css_text
+    assert "clamp(44px, 13.5vw, 52px)" in css_text
     assert "@supports (bottom: calc(1px + env(safe-area-inset-bottom)))" in css_text
     assert "bottom: calc(18px + env(safe-area-inset-bottom, 0px)) !important" in css_text
-    assert "transform: none !important" in css_text
+    assert "transform: translate3d(-50%, 0, 0) !important" in css_text
     assert "box-sizing: border-box" in css_text
     assert "background: #fff7e6" in css_text
     assert "background: #d4a24c" in css_text
-    assert "floating nav icon badges use solid silver or gold" in css_text
+    assert "Shared floating bottom nav partial for every employee v2 page" in css_text
     assert "background: #f8fafc !important" in css_text
-    assert "background: #d4a24c !important" in css_text
+    assert "background: #d4a24c !important" not in css_text
     assert "rgba(214, 221, 232, .95)" in css_text
 
     js = Path(presensi.__file__).resolve().parent / "static" / "js" / "employee_v2.js"
