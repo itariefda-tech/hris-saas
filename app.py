@@ -791,7 +791,7 @@ def create_app() -> Flask:
             return redirect(url_for("dashboard_employee"))
         return render_template(
             "dashboard/employee_v2_page.html",
-            **_employee_dashboard_v2_page_context(user, "attendance"),
+            **_employee_dashboard_v2_page_context(user, "attendance_check"),
         )
 
     @app.route("/dashboard/pegawai-enterprise/attendance/check", methods=["GET"])
@@ -2681,7 +2681,8 @@ def create_app() -> Flask:
             site.get("client_id"),
             assignment.get("shift_id") if assignment else None,
         )
-        if not policy.get("allow_gps", 1):
+        owner_method = _attendance_owner_method_override()
+        if not policy.get("allow_gps", 1) and method != owner_method:
             return jsonify(ok=False, message="Metode GPS tidak diizinkan."), 400
         proof = _build_attendance_proof(user=user, assignment=assignment, site=site, action=action, method=method)
         return jsonify(ok=True, data={"attendance_proof": proof["value"], "expires_at": proof["expires_at"]}), 200
@@ -2791,9 +2792,10 @@ def create_app() -> Flask:
             return jsonify(ok=False, message="Metode presensi tidak dikenal."), 400
         if method == "qr" and not _is_pro(user):
             return _pro_required_response("QR attendance")
-        if not policy.get("allow_gps", 1) and method in {"gps", "gps_selfie"}:
+        owner_method = _attendance_owner_method_override()
+        if not policy.get("allow_gps", 1) and method in {"gps", "gps_selfie"} and method != owner_method:
             return jsonify(ok=False, message="Metode GPS tidak diizinkan."), 400
-        if not policy.get("allow_qr", 1) and method == "qr":
+        if not policy.get("allow_qr", 1) and method == "qr" and method != owner_method:
             return jsonify(ok=False, message="Metode QR tidak diizinkan."), 400
         
         # Validate location for GPS-based methods only
@@ -2960,9 +2962,10 @@ def create_app() -> Flask:
             return jsonify(ok=False, message="Metode presensi tidak dikenal."), 400
         if method == "qr" and not _is_pro(user):
             return _pro_required_response("QR attendance")
-        if not policy.get("allow_gps", 1) and method in {"gps", "gps_selfie"}:
+        owner_method = _attendance_owner_method_override()
+        if not policy.get("allow_gps", 1) and method in {"gps", "gps_selfie"} and method != owner_method:
             return jsonify(ok=False, message="Metode GPS tidak diizinkan."), 400
-        if not policy.get("allow_qr", 1) and method == "qr":
+        if not policy.get("allow_qr", 1) and method == "qr" and method != owner_method:
             return jsonify(ok=False, message="Metode QR tidak diizinkan."), 400
         
         # Validate location for GPS-based methods only
@@ -17604,6 +17607,7 @@ def _employee_dashboard_v2_attendance_payload(user: User) -> dict:
     elif checkin and checkout:
         duty_status = "SHIFT CLOSED"
     duty_minutes = _employee_dashboard_v2_duty_minutes(checkin, checkout, today)
+    method_config = _employee_dashboard_v2_attendance_method_config(user, today)
     return {
         "date": today,
         "duty_status": duty_status,
@@ -17612,10 +17616,62 @@ def _employee_dashboard_v2_attendance_payload(user: User) -> dict:
         "checkin_time": (checkin or {}).get("time") or "-",
         "checkout_time": (checkout or {}).get("time") or "-",
         "method": (checkin or checkout or {}).get("method") or "-",
+        "method_config": method_config,
         "duty_minutes": duty_minutes,
         "duty_hours_label": _employee_dashboard_v2_minutes_label(duty_minutes),
         "records": rows,
     }
+
+
+def _employee_dashboard_v2_attendance_method_config(user: User, today: str) -> dict:
+    assignment, site, client, _employee, policy = _active_assignment_context(user, today)
+    shift_id = _row_get(assignment, "shift_id") if assignment else None
+    policy_method = "gps_selfie" if int(policy.get("require_selfie") or 0) else "gps"
+    if not int(policy.get("allow_gps") or 0) and int(policy.get("allow_qr") or 0):
+        policy_method = "qr"
+    elif not int(policy.get("allow_gps") or 0):
+        policy_method = "qr"
+
+    owner_method = _attendance_owner_method_override()
+
+    effective_method = owner_method or policy_method
+    method_labels = {
+        "gps_selfie": "GPS + Selfie",
+        "gps": "GPS Only",
+        "qr": "QR Scan",
+    }
+    return {
+        "effective_method": effective_method,
+        "label": method_labels.get(effective_method, "GPS + Selfie"),
+        "source": "credential_owner" if owner_method else "policy",
+        "source_label": "Credential Owner" if owner_method else "Policy",
+        "owner_method": owner_method,
+        "policy_method": policy_method,
+        "policy": {
+            "policy_id": policy.get("policy_id"),
+            "allow_gps": int(policy.get("allow_gps") or 0),
+            "allow_qr": int(policy.get("allow_qr") or 0),
+            "require_selfie": int(policy.get("require_selfie") or 0),
+            "shift_id": shift_id,
+            "site_id": _row_get(site, "id") if site else None,
+            "client_id": _row_get(client, "id") if client else None,
+        },
+    }
+
+
+def _attendance_owner_method_override() -> str | None:
+    owner_setting = _get_app_setting("attendance_method_policy", {}) or {}
+    owner_method = None
+    if isinstance(owner_setting, str):
+        owner_method = _normalize_attendance_method(owner_setting)
+    elif isinstance(owner_setting, dict):
+        raw_owner_method = (
+            owner_setting.get("method")
+            or owner_setting.get("attendance_method")
+            or owner_setting.get("employee_method")
+        )
+        owner_method = _normalize_attendance_method(raw_owner_method)
+    return owner_method if owner_method in {"gps_selfie", "gps", "qr"} else None
 
 
 def _employee_dashboard_v2_selfie_bank_payload(user: User) -> dict:
@@ -18150,11 +18206,11 @@ def _employee_dashboard_v2_payload(user: User) -> dict:
         {"key": "violation", "label": "Pelanggaran", "value": str(int(attendance_summary.get("late") or 0))},
     ]
     facilities = [
-        {"key": "attendance_check", "label": "Check In / Check Out", "href": url_for("dashboard_employee_enterprise_attendance_check"), "enabled": True},
+        {"key": "attendance_check", "label": "Check In / Check Out", "href": url_for("dashboard_employee_enterprise_attendance"), "enabled": True},
+        {"key": "page_9", "label": "Selfie Validation", "href": _employee_dashboard_v2_facility_href("page_9"), "enabled": True},
         {"key": "attendance_selfie", "label": "Attendance Selfie Bank", "href": url_for("dashboard_employee_enterprise_attendance_selfie_bank"), "enabled": True},
         {"key": "attendance_permission", "label": "Attendance Permission", "href": url_for("dashboard_employee_enterprise_attendance_permission"), "enabled": True},
         {"key": "attendance_report", "label": "Attendance Report", "href": url_for("dashboard_employee_enterprise_attendance_report"), "enabled": True},
-        {"key": "page_9", "label": "Selfie Validation", "href": _employee_dashboard_v2_facility_href("page_9"), "enabled": True},
         {"key": "emergency_command", "label": "Emergency Command", "href": _employee_dashboard_v2_facility_href("emergency_command"), "enabled": capabilities["patrol_ops"]},
         {"key": "patrol_gate", "label": "Gate Log & Visitor", "href": _employee_dashboard_v2_facility_href("patrol_gate"), "enabled": capabilities["patrol_ops"]},
         {"key": "patrol_handover", "label": "Handover Dinas", "href": _employee_dashboard_v2_facility_href("patrol_handover"), "enabled": capabilities["patrol_ops"]},
@@ -18531,7 +18587,7 @@ def _employee_dashboard_v2_page_context(user: User, page_key: str) -> dict:
                 "home_url": url_for("dashboard_employee_enterprise"),
                 "emergency_url": url_for("dashboard_employee_enterprise_emergency"),
                 "attendance_url": url_for("dashboard_employee_enterprise_attendance"),
-                "attendance_check_url": url_for("dashboard_employee_enterprise_attendance_check"),
+                "attendance_check_url": url_for("dashboard_employee_enterprise_attendance"),
                 "attendance_selfie_bank_url": url_for("dashboard_employee_enterprise_attendance_selfie_bank"),
                 "attendance_selfie_url": url_for("dashboard_employee_enterprise_attendance_selfie"),
                 "attendance_permission_url": url_for("dashboard_employee_enterprise_attendance_permission"),

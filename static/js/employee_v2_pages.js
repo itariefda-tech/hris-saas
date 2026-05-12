@@ -9,6 +9,7 @@
   const liveSelfieStorageKey = "employee_v2_attendance_live_selfie";
   let lastPosition = null;
   let cameraStream = null;
+  let qrStream = null;
   let cameraFacing = "user";
 
   function qs(selector){
@@ -22,6 +23,15 @@
   function setText(selector, value){
     qsa(selector).forEach((node) => {
       node.textContent = value == null || value === "" ? "-" : String(value);
+    });
+  }
+
+  function setDutyState(status){
+    const isOn = String(status || "").toUpperCase() === "ON DUTY";
+    qsa("[data-v2-duty-status]").forEach((node) => {
+      node.textContent = isOn ? "ON Duty" : "OFF Duty";
+      node.classList.toggle("is-on", isOn);
+      node.classList.toggle("is-off", !isOn);
     });
   }
 
@@ -192,6 +202,22 @@
     if (!form) return;
     const method = qs("[data-v2-att-method]")?.value || "gps_selfie";
     const endpoint = action === "checkout" ? "/api/attendance/checkout" : "/api/attendance/checkin";
+    const selfie = null;
+    const liveSelfie = readLiveSelfie();
+
+    if (method === "gps_selfie" && !selfie && !liveSelfie) {
+      setStatus(status, "Menyiapkan GPS dan membuka Selfie Validation...", null);
+      if (lastPosition?.lat == null) await capturePosition();
+      try {
+        window.sessionStorage?.setItem("employee_v2_attendance_pending_action", action);
+      } catch (err) {
+        // Pending action only improves the return flow; the selfie page remains usable without it.
+      }
+      const selfieUrl = window.__EMPLOYEE_V2_PAGE__?.attendance_selfie_url || "/dashboard/pegawai-enterprise/attendance/selfie";
+      window.location.href = selfieUrl;
+      return;
+    }
+
     const formData = new FormData();
     appendCsrf(formData);
     formData.append("method", method);
@@ -200,7 +226,7 @@
     if (method === "qr") {
       const qrData = (qs("[data-v2-qr-data]")?.value || "").trim();
       if (!qrData) {
-        setStatus(status, "QR wajib diisi untuk metode QR.", false);
+        setStatus(status, "Scan QR terlebih dahulu.", false);
         return;
       }
       formData.append("qr_data", qrData);
@@ -223,12 +249,6 @@
       }
     }
 
-    const selfie = qs("[data-v2-selfie-file]")?.files?.[0];
-    const liveSelfie = readLiveSelfie();
-    if (method === "gps_selfie" && action === "checkin" && !selfie && !liveSelfie) {
-      setStatus(status, "Selfie wajib untuk Attendance In metode GPS + Selfie.", false);
-      return;
-    }
     if (selfie) {
       formData.append("selfie", selfie);
       formData.append("selfie_capture_mode", "file_input_capture_hint");
@@ -243,6 +263,7 @@
     const result = await safeFetch(endpoint, { method: "POST", body: formData });
     setStatus(status, result.message, result.ok);
     if (result.ok) {
+      setDutyState(action === "checkout" ? "OFF DUTY" : "ON DUTY");
       if (liveSelfie && !selfie) window.sessionStorage?.removeItem(liveSelfieStorageKey);
       renderLiveSelfieReady();
       await loadAttendanceToday();
@@ -483,6 +504,68 @@
     }
   }
 
+  function stopQrScanner(){
+    if (qrStream) {
+      qrStream.getTracks().forEach((track) => track.stop());
+      qrStream = null;
+    }
+  }
+
+  function syncQrActionState(){
+    const method = qs("[data-v2-att-method]")?.value || "gps_selfie";
+    const hasPayload = Boolean((qs("[data-v2-qr-data]")?.value || "").trim());
+    qsa("[data-v2-attendance-action]").forEach((button) => {
+      button.disabled = method === "qr" && !hasPayload;
+      button.classList.toggle("is-locked", method === "qr" && !hasPayload);
+    });
+  }
+
+  async function scanQrPayload(){
+    const status = qs("[data-v2-qr-status]");
+    const input = qs("[data-v2-qr-data]");
+    const video = qs("[data-v2-qr-video]");
+    if (!input || !video) return;
+    if (!("BarcodeDetector" in window)) {
+      setStatus(status, "Scanner QR belum didukung browser ini.", false);
+      return;
+    }
+    try {
+      setStatus(status, "Membuka kamera QR...", null);
+      stopQrScanner();
+      qrStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
+      video.srcObject = qrStream;
+      video.hidden = false;
+      await video.play();
+      const detector = new window.BarcodeDetector({ formats: ["qr_code"] });
+      const started = Date.now();
+      const tick = async () => {
+        if (!qrStream) return;
+        const codes = await detector.detect(video).catch(() => []);
+        const value = codes?.[0]?.rawValue || "";
+        if (value) {
+          input.value = value;
+          setStatus(status, "QR payload terbaca. Tombol MASUK/PULANG aktif.", true);
+          stopQrScanner();
+          video.hidden = true;
+          syncQrActionState();
+          return;
+        }
+        if (Date.now() - started > 15000) {
+          setStatus(status, "QR belum terbaca. Coba scan ulang.", false);
+          stopQrScanner();
+          video.hidden = true;
+          return;
+        }
+        window.requestAnimationFrame(tick);
+      };
+      tick();
+    } catch (err) {
+      setStatus(status, "Kamera QR tidak tersedia atau izin ditolak.", false);
+      stopQrScanner();
+      video.hidden = true;
+    }
+  }
+
   async function captureSelfie(){
     const video = qs("[data-v2-selfie-video]");
     const canvas = qs("[data-v2-selfie-canvas]");
@@ -513,6 +596,8 @@
   }
 
   qsa("[data-v2-capture-gps]").forEach((button) => button.addEventListener("click", capturePosition));
+  qs("[data-v2-scan-qr]")?.addEventListener("click", scanQrPayload);
+  qs("[data-v2-qr-data]")?.addEventListener("input", syncQrActionState);
   qsa("[data-v2-attendance-action]").forEach((button) => {
     button.addEventListener("click", () => submitAttendance(button.dataset.v2AttendanceAction));
   });
@@ -547,11 +632,16 @@
   });
   window.addEventListener("online", updateReadiness);
   window.addEventListener("offline", updateReadiness);
-  window.addEventListener("pagehide", stopCamera);
+  window.addEventListener("pagehide", () => {
+    stopCamera();
+    stopQrScanner();
+  });
 
   updateNetworkBanner();
   startHeroClock();
+  setDutyState(data.profile?.duty_status || data.attendance?.duty_status);
   updateReadiness();
+  syncQrActionState();
   renderLiveSelfieReady();
   if (["emergency", "patrol", "patrol_gate", "patrol_incident", "patrol_evidence"].includes(pageKey)) loadOpsTimeline();
   if (["guardtur", "guardtur_map", "guardtur_scanner", "guardtur_report", "guardtur_setup"].includes(pageKey)) loadPatrolStatus();

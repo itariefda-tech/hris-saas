@@ -1,7 +1,7 @@
 # Employee Dashboard V2 Phase 0 Audit
 
-Tanggal: 2026-05-09
-Status: implemented foundation for Phase 0, Phase 1, and Phase 2.
+Tanggal: 2026-05-13
+Status: implemented foundation for Phase 0-9, with Attendance Action stabilization tracked.
 
 ## Capability Decision
 
@@ -54,6 +54,17 @@ Routes added:
 
 - `/dashboard/pegawai-enterprise`: production Employee Enterprise V2 route.
 - `/api/employee/dashboard-v2`: read-only aggregator/presentation payload.
+- `/dashboard/pegawai-enterprise/attendance`: Attendance Action MASUK/PULANG route.
+- `/dashboard/pegawai-enterprise/attendance/check`: compatibility alias for Attendance Action.
+- `/dashboard/pegawai-enterprise/attendance/selfie`: live selfie capture route inside Attendance group.
+- `/dashboard/pegawai-enterprise/attendance/selfie-bank`: selfie evidence bank route.
+- `/dashboard/pegawai-enterprise/attendance/permission`: employee permission route using shared leave API.
+- `/dashboard/pegawai-enterprise/attendance/report`: personal attendance report route.
+- `/dashboard/pegawai-enterprise/ai`: AI Security Intelligence route, gated by AI capability.
+- `/dashboard/pegawai-enterprise/ai/investigation`: AI Investigation route, gated by AI capability.
+- `/dashboard/pegawai-enterprise/personal`: Profile & Archive Center route.
+- `/dashboard/pegawai-enterprise/personal/hr`: HR Service Center route.
+- `/dashboard/pegawai-enterprise/personal/settings`: App Settings & Accessibility route.
 
 ## V1 Template And JS Audit
 

@@ -1,7 +1,7 @@
 # Employee Dashboard V2 Phase 7-8 Incremental Implementation
 
-Tanggal: 2026-05-09
-Status: first production-safe shell implemented.
+Tanggal: 2026-05-13
+Status: first production-safe shell implemented; bottom-nav parent mapping synchronized.
 
 ## Prinsip
 
@@ -19,6 +19,7 @@ Route:
 
 ```text
 /dashboard/pegawai-enterprise/ai
+/dashboard/pegawai-enterprise/ai/investigation
 ```
 
 Gate:
@@ -40,6 +41,8 @@ Catatan:
 - Tidak memakai endpoint admin AI yang role-nya admin-only.
 - Tidak membuat model AI baru.
 - Payload disusun dari dashboard V2 aggregator dan helper shared.
+- AI Dashboard dan AI Investigation berada dalam group Smart Operations.
+- Bottom nav parent untuk AI Dashboard dan AI Investigation adalah `Smart` / key `report`, bukan `Home`.
 
 ## Phase 8 - Employee Personal Center
 
@@ -84,6 +87,7 @@ Scope awal:
 4. Profile photo upload tetap memakai endpoint user existing.
 5. Payroll dan communication hanya tampil sebagai summary jika capability aktif.
 6. Test memastikan AI gated dan Personal payload milik employee sendiri.
+7. Test memastikan AI Investigation memakai parent bottom nav Smart/report.
 
 ## Next Stabilization
 

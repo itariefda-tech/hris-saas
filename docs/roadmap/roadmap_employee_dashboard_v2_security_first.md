@@ -1,7 +1,7 @@
 # Roadmap Employee Dashboard V2 - Security First
 
-Status: implemented increment v1 - Phase 0 sampai Phase 9 foundation complete, dengan pembaruan navigation group dan fasilitas 20 button.
-Tanggal: 2026-05-09.
+Status: implemented increment v2 - Phase 0 sampai Phase 9 foundation complete, dengan pembaruan Attendance Action security-first, navigation group, dan fasilitas 20 button.
+Tanggal: 2026-05-13.
 Scope: redesign dashboard pegawai/satpam enterprise, mobile-first, scalable multi-page, dengan backend core tetap shared.
 Tujuan utama: dashboard terasa sebagai aplikasi operasional security, bukan aplikasi absensi dengan fitur security tambahan.
 
@@ -9,14 +9,21 @@ Update implementasi terkini:
 
 - Home Employee V2 memakai kumpulan fasilitas 20 button dengan marker `employee-v2-facilities-20`.
 - Bottom nav liquid mengikuti parent route mapping: child page dalam satu group tetap menyalakan tombol induknya.
-- Attendance group memiliki 5 halaman aktif di bawah parent bottom nav `Attendance`.
+- Attendance group memiliki 5 halaman aktif di bawah parent bottom nav `Attendance`: Masuk/Pulang, Selfie Validation, Selfie Bank, Perizinan, dan Report.
+- Route `/dashboard/pegawai-enterprise/attendance` sekarang langsung menjadi halaman Attendance Action utama untuk MASUK/PULANG; `/dashboard/pegawai-enterprise/attendance/check` tetap aktif sebagai alias kompatibilitas.
+- Attendance Action memakai duty indicator ringkas, readiness GPS/Internet/Waktu/Battery, tombol besar `MASUK` dan `PULANG`, serta status duty yang ikut berubah setelah submit sukses.
+- Metode attendance tidak lagi dipilih bebas dari dropdown pegawai. UI memakai `method_config` dari policy site/client/shift atau owner override `attendance_method_policy`.
+- Jika metode efektif `gps_selfie`, halaman Attendance akan mengarahkan user ke Selfie Validation bila live selfie belum tersedia.
+- Jika metode efektif `qr`, halaman Attendance menampilkan scanner QR berbasis kamera, mengunci tombol MASUK/PULANG sampai payload QR terbaca, dan tetap memakai endpoint attendance shared.
 - Patrol Operational dan Guard Tur dipisah sebagai group berbeda; Patrol Operational berada di parent bottom nav `Operasi`, sedangkan Guard Tur berada di parent bottom nav `Guard Tur`.
 - Patrol Operational sudah dipisah menjadi 5 halaman: Emergency Command Center, Gate Log & Visitor, Handover & Laporan Dinas, Insiden dan Penanganan, dan Evidence Gallery.
 - Guard Tour sudah dipisah menjadi 5 halaman: Mission Control, Live Patrol Map, Checkpoint Scanner, Patrol Report & Resume, dan Guard Tour Setup.
-- Button fasilitas ke-5 mengarah ke page 9 `Attendance Selfie Validation`.
+- Button fasilitas ke-1 mengarah ke Attendance Action `/dashboard/pegawai-enterprise/attendance`.
+- Button fasilitas ke-2 mengarah ke page 9 `Attendance Selfie Validation`.
+- Button fasilitas ke-3 sampai ke-5 diisi Attendance Selfie Bank, Attendance Permission, dan Attendance Report.
 - Button fasilitas ke-6 sampai ke-10 diisi group Patrol Operational: Emergency Command Center, Gate Log & Visitor, Handover & Laporan Dinas, Insiden dan Penanganan, dan Evidence Gallery.
 - Button fasilitas ke-11 sampai ke-15 diisi group Guard Tour: Mission Control, Live Patrol Map, Checkpoint Scanner, Patrol Report & Resume, dan Guard Tour Setup.
-- Button fasilitas ke-16 sampai ke-17 diisi group AI Smart Analysis: Security Intelligence Dashboard dan AI Investigation & Analytics.
+- Button fasilitas ke-16 sampai ke-17 diisi group AI Smart Analysis: Security Intelligence Dashboard dan AI Investigation & Analytics, dengan parent bottom nav `Smart`.
 - Button fasilitas ke-18 sampai ke-20 diisi group Employee Personal Center: Profile & Archive Center, HR Service Center, dan App Settings & Accessibility.
 
 ## Executive Summary
@@ -843,7 +850,7 @@ Phase completion:
 - Phase 1: Implemented. Shell dashboard enterprise, login router, preview route, sidebar, topbar, KPI, fasilitas, dan bottom navigation tersedia.
 - Phase 2: Implemented. Home memakai payload agregasi dari data profile, attendance, patrol, incident, capability, dan action shared.
 - Phase 3: Implemented. SOS memakai bottom sheet, GPS capture, dan Patrol Ops emergency endpoint.
-- Phase 4: Implemented. Attendance dipisah ke page khusus dan tetap memakai endpoint attendance shared.
+- Phase 4: Implemented. Attendance dipisah ke page khusus dan route `/dashboard/pegawai-enterprise/attendance` menjadi Attendance Action MASUK/PULANG berbasis method config policy/owner override, tetap memakai endpoint attendance shared.
 - Phase 5: Implemented. Selfie validation page, camera readiness, capture, switch camera, dan permission state tersedia.
 - Phase 6: Implemented. Guard Tour terpisah dari Patrol Operational dan memiliki 5 halaman: Mission Control, Live Patrol Map, Checkpoint Scanner, Patrol Report & Resume, dan Guard Tour Setup.
 - Phase 7: Implemented. AI Smart Analysis dipisah menjadi 2 halaman: Security Intelligence Dashboard dan AI Investigation & Analytics Center, gated by AI capability.
@@ -851,6 +858,32 @@ Phase completion:
 - Phase 9: Implemented. Field polish, accessibility, offline state, safe-area navigation, dan regression test ditambahkan.
 - Add-on gating: Implemented. `Dashboard_v2` masuk owner add-on Credential Owner dan otomatis ikut HRIS Enterprise. Jika owner memilih HRIS Pro tanpa `Dashboard_v2`, pegawai fallback ke dashboard lama.
 - Client-bound subscription cleanup: Implemented. Client package/add-on setter dibuat inert, client API key login dinonaktifkan, dan tab subscription diarahkan kembali ke Owner Add-on Coordinator.
+
+## Implementation Summary - 2026-05-13
+
+Status teknis: increment Attendance Action security-first sudah dilanjutkan dan diverifikasi.
+
+Yang sudah implemented pada increment ini:
+
+- `/dashboard/pegawai-enterprise/attendance` sekarang merender page key `attendance_check`, sehingga halaman Attendance utama langsung menjadi layar MASUK/PULANG.
+- `/dashboard/pegawai-enterprise/attendance/check` tetap tersedia sebagai route kompatibilitas.
+- Urutan fasilitas Attendance diperbarui menjadi: `attendance_check`, `page_9` Selfie Validation, `attendance_selfie` Selfie Bank, `attendance_permission`, dan `attendance_report`.
+- Menu Attendance internal diperbarui menjadi: Masuk/Pulang, Selfie Validation, Perizinan, Report, dan Selfie Bank.
+- Panel placeholder `Attendance Flow / Implementasi bertahap` dihapus dari halaman Attendance.
+- Form attendance tidak lagi memakai dropdown metode dan upload file selfie langsung. Metode efektif dikirim sebagai hidden input dari konfigurasi server.
+- Payload attendance menambahkan `method_config` berisi `effective_method`, `policy_method`, `owner_method`, source, label, dan detail policy.
+- Owner override `attendance_method_policy` dapat memaksa metode `gps`, `gps_selfie`, atau `qr` selama nilainya valid.
+- Endpoint proof/check-in/check-out tetap memakai policy attendance shared, tetapi menghormati owner override yang eksplisit.
+- GPS+Selfie tanpa live selfie akan mengarahkan user ke Selfie Validation sebelum submit.
+- QR attendance menampilkan scanner kamera, menyimpan payload hasil scan, dan mengunci tombol MASUK/PULANG sampai QR terbaca.
+- Duty indicator di hero Attendance menampilkan `ON Duty` / `OFF Duty` dan ikut diperbarui setelah submit sukses.
+- Bottom nav AI Investigation diselaraskan ke parent `Smart` / key `report`, bukan lagi `Home`.
+- Regression test Employee V2 diperbarui untuk flow Attendance baru, urutan fasilitas baru, owner override method, dan nav parent terbaru.
+
+Verifikasi:
+
+- `pytest tests/test_employee_dashboard_v2.py -q` -> 13 passed.
+- `pytest tests/test_attendance_payroll_integration.py -q` -> 22 passed.
 
 ## Phase Plan
 
@@ -991,6 +1024,18 @@ Acceptance:
 - Signed proof anti-fraud tetap dipakai.
 - Setelah attendance valid, status duty berubah menjadi `ON DUTY`.
 - Live selfie tetap bekerja.
+
+Update implementasi 2026-05-13:
+
+- Route `/dashboard/pegawai-enterprise/attendance` langsung membuka Attendance Check In / Check Out.
+- Route `/dashboard/pegawai-enterprise/attendance/check` tetap aktif sebagai alias kompatibilitas.
+- Tombol utama disederhanakan menjadi `MASUK` dan `PULANG`.
+- Duty indicator `ON Duty` / `OFF Duty` tampil di hero halaman Attendance dan berubah setelah submit sukses.
+- Metode attendance berasal dari `dashboard_v2_payload.attendance.method_config`, bukan pilihan manual pegawai.
+- `method_config` mengambil metode efektif dari policy site/client/shift, lalu dapat dioverride oleh owner setting `attendance_method_policy`.
+- Untuk `gps_selfie`, user diarahkan ke Selfie Validation jika belum ada live selfie di session storage.
+- Untuk `qr`, panel scanner kamera tampil, QR payload readonly, dan tombol MASUK/PULANG terkunci sampai scan berhasil.
+- Upload file selfie langsung dari form Attendance dihapus; selfie attendance diarahkan ke flow live Selfie Validation.
 
 Detail prompt :
 
@@ -2722,25 +2767,28 @@ Di implementasi sekarang, halaman Employee V2 yang terdaftar sebagai route mengi
 Pencapaian page berdasarkan fasilitas 20 button:
 
 1.  Check In / Check Out
-    Route: `/dashboard/pegawai-enterprise/attendance/check`
+    Route utama: `/dashboard/pegawai-enterprise/attendance`
+    Route kompatibilitas: `/dashboard/pegawai-enterprise/attendance/check`
     Parent bottom nav liquid: `Attendance`
+    Catatan: halaman ini sekarang berisi tombol besar `MASUK` dan `PULANG`, readiness, method badge, QR scanner jika metode efektif `qr`, dan redirect ke Selfie Validation jika metode efektif `gps_selfie` belum memiliki live selfie.
 
-2.  Attendance Selfie Bank
+2.  Selfie Validation / Page 9
+    Route fasilitas: `/dashboard/pegawai-enterprise/selfie`
+    Route dalam menu Attendance: `/dashboard/pegawai-enterprise/attendance/selfie`
+    Parent bottom nav liquid: `Attendance`
+    Catatan: ini sengaja menjadi button ke-2 agar validasi selfie berada tepat setelah Attendance Action.
+
+3.  Attendance Selfie Bank
     Route: `/dashboard/pegawai-enterprise/attendance/selfie-bank`
     Parent bottom nav liquid: `Attendance`
 
-3.  Attendance Permission
+4.  Attendance Permission
     Route: `/dashboard/pegawai-enterprise/attendance/permission`
     Parent bottom nav liquid: `Attendance`
 
-4.  Attendance Report
+5.  Attendance Report
     Route: `/dashboard/pegawai-enterprise/attendance/report`
     Parent bottom nav liquid: `Attendance`
-
-5.  Selfie Validation / Page 9
-    Route: `/dashboard/pegawai-enterprise/selfie`
-    Parent bottom nav liquid: `Attendance`
-    Catatan: ini sengaja menjadi button ke-5 sesuai pencapaian page 9.
 
 6.  Emergency Command Center
     Route: `/dashboard/pegawai-enterprise/emergency`
@@ -2788,12 +2836,12 @@ Pencapaian page berdasarkan fasilitas 20 button:
 
 16. Security Intelligence Dashboard
     Route: `/dashboard/pegawai-enterprise/ai`
-    Parent bottom nav liquid: `Home`
+    Parent bottom nav liquid: `Smart`
     Catatan: button 16-17 adalah group AI Smart Analysis. Route ini hanya aktif jika capability AI aktif.
 
 17. AI Investigation & Analytics Center
     Route: `/dashboard/pegawai-enterprise/ai/investigation`
-    Parent bottom nav liquid: `Home`
+    Parent bottom nav liquid: `Smart`
     Catatan: route ini berisi patrol replay, incident correlation, evidence analysis, audit score, dan export placeholder.
 
 18. Personal Profile & Archive Center
@@ -2815,7 +2863,8 @@ Route pendukung yang tetap aktif:
 - Home / Dashboard V2: `/dashboard/pegawai-enterprise`
 - Preview: `/dashboard/pegawai-v2`
 - Preview query flag: `/dashboard/pegawai?v=2`
-- Attendance hub: `/dashboard/pegawai-enterprise/attendance`
+- Attendance Action / Masuk-Pulang: `/dashboard/pegawai-enterprise/attendance`
+- Attendance Action alias lama: `/dashboard/pegawai-enterprise/attendance/check`
 - Attendance live selfie capture: `/dashboard/pegawai-enterprise/attendance/selfie`
 - Guard Tur Mission Control: `/dashboard/pegawai-enterprise/guardtur`
 - Guard Tur Live Patrol Map: `/dashboard/pegawai-enterprise/guardtur/map`

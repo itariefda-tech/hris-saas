@@ -1,7 +1,7 @@
 # Employee Dashboard V2 Phase 3-6 Incremental Implementation
 
-Tanggal: 2026-05-09
-Status: first production-safe shell implemented.
+Tanggal: 2026-05-13
+Status: production-safe shell implemented; Attendance Action stabilization complete.
 
 ## Prinsip Implementasi
 
@@ -62,6 +62,16 @@ Scope awal:
 - Method GPS, GPS + Selfie, QR.
 - Anti-fraud proof tetap dari backend shared.
 
+Update stabilisasi 2026-05-13:
+
+- `/dashboard/pegawai-enterprise/attendance` sekarang langsung menjadi layar MASUK/PULANG.
+- `/dashboard/pegawai-enterprise/attendance/check` tetap aktif sebagai alias kompatibilitas.
+- Method attendance ditentukan server melalui `method_config` dari policy site/client/shift atau owner override `attendance_method_policy`.
+- Dropdown metode pegawai dan upload file selfie langsung di form Attendance dihapus.
+- Jika metode efektif `gps_selfie`, user diarahkan ke Selfie Validation saat live selfie belum tersedia.
+- Jika metode efektif `qr`, UI menampilkan scanner kamera dan tombol MASUK/PULANG terkunci sampai payload QR terbaca.
+- Duty indicator `ON Duty` / `OFF Duty` tampil di hero dan ikut berubah setelah submit sukses.
+
 ## Phase 5 - Selfie Validation Page
 
 Route:
@@ -80,8 +90,9 @@ Scope awal:
 
 Catatan:
 
-- Page ini belum mengganti submit attendance.
-- Submit attendance tetap dari Attendance Page supaya risiko kamera lintas browser tidak langsung merusak check-in/out.
+- Page ini sekarang menjadi bagian dari flow Attendance GPS+Selfie.
+- Live selfie disimpan sementara di browser dan dipakai otomatis saat submit Attendance.
+- Submit attendance tetap dari Attendance Page supaya validasi proof, GPS, QR, dan status duty berada di satu alur yang terkendali.
 
 ## Phase 6 - Patrol Operational & Guard Tour Pages
 
@@ -121,8 +132,9 @@ Untuk menghindari bug karena terburu-buru:
 3. UI Phase 3-6 hanya memanggil endpoint existing.
 4. Tidak ada duplikasi attendance/patrol/patrol ops engine.
 5. Test memastikan route gated, page render, dan SOS reuse Patrol Ops emergency.
-6. Kamera/selfie dibuat validasi halaman dulu; submit attendance tetap flow khusus.
+6. Kamera/selfie dibuat validasi halaman dulu; submit attendance tetap flow khusus lewat Attendance Action.
 7. Patrol map masih snapshot dari data checkpoint, belum real-time map kompleks.
+8. Regression coverage menutup Attendance Action baru, owner method override, dan integrasi attendance-payroll.
 
 ## Next Stabilization
 

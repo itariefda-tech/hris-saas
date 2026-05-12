@@ -3307,6 +3307,8 @@ body.employee-v2-body--patrol::before {
   --lucide-log-out: url("data:image/svg+xml,%3Csvg viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4'/%3E%3Cpath d='m16 17 5-5-5-5'/%3E%3Cpath d='M21 12H9'/%3E%3C/svg%3E");
   --lucide-clock: url("data:image/svg+xml,%3Csvg viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round' xmlns='http://www.w3.org/2000/svg'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='M12 6v6l4 2'/%3E%3C/svg%3E");
   --lucide-clock-check: url("data:image/svg+xml,%3Csvg viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round' xmlns='http://www.w3.org/2000/svg'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='M12 6v6l3 2'/%3E%3Cpath d='m9 13 2 2 4-4'/%3E%3C/svg%3E");
+  --lucide-wifi: url("data:image/svg+xml,%3Csvg viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M5 13a10 10 0 0 1 14 0'/%3E%3Cpath d='M8.5 16.5a5 5 0 0 1 7 0'/%3E%3Cpath d='M2 9a15 15 0 0 1 20 0'/%3E%3Cpath d='M12 20h.01'/%3E%3C/svg%3E");
+  --lucide-battery-charging: url("data:image/svg+xml,%3Csvg viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round' xmlns='http://www.w3.org/2000/svg'%3E%3Crect x='2' y='7' width='16' height='10' rx='2'/%3E%3Cpath d='M22 11v2'/%3E%3Cpath d='m11 8-3 4h4l-3 4'/%3E%3C/svg%3E");
   --lucide-camera-self: url("data:image/svg+xml,%3Csvg viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3Z'/%3E%3Ccircle cx='12' cy='13' r='3'/%3E%3Cpath d='M8 18a5 5 0 0 1 8 0'/%3E%3C/svg%3E");
   --lucide-file-check: url("data:image/svg+xml,%3Csvg viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z'/%3E%3Cpath d='M14 2v4a2 2 0 0 0 2 2h4'/%3E%3Cpath d='m9 15 2 2 4-4'/%3E%3C/svg%3E");
   --lucide-bar-chart-3: url("data:image/svg+xml,%3Csvg viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M3 3v18h18'/%3E%3Cpath d='M7 16v-5'/%3E%3Cpath d='M12 16V7'/%3E%3Cpath d='M17 16v-8'/%3E%3C/svg%3E");
@@ -4007,6 +4009,55 @@ body.employee-v2-home > .employee-v2-bottom-nav[data-floating-bottom-nav] {
   color: rgba(255, 255, 255, .78);
 }
 
+.employee-v2-body--attendance .attendance-duty-indicator {
+  display: inline-grid;
+  grid-auto-flow: column;
+  align-items: center;
+  gap: 6px;
+  min-height: 22px;
+  justify-self: end;
+  padding: 3px 8px;
+  border: 1px solid rgba(255, 255, 255, .24);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .1);
+  color: #ffe7a3;
+  font-size: 10px;
+  font-weight: 900;
+  line-height: 1;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.employee-v2-body--attendance .page-hero .page-hero-clock {
+  justify-self: end;
+  min-width: 62px;
+}
+
+.employee-v2-body--attendance .page-hero .section-kicker {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.employee-v2-body--attendance .attendance-duty-indicator::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: #f5c84b;
+  box-shadow: 0 0 0 3px rgba(245, 200, 75, .16), 0 0 12px rgba(245, 200, 75, .58);
+}
+
+.employee-v2-body--attendance .attendance-duty-indicator.is-on {
+  color: #caffe0;
+}
+
+.employee-v2-body--attendance .attendance-duty-indicator.is-on::before {
+  background: #4ee38a;
+  box-shadow: 0 0 0 3px rgba(78, 227, 138, .16), 0 0 12px rgba(78, 227, 138, .62);
+}
+
 .employee-v2-body--attendance .page-hero .duty-pill {
   border-color: rgba(255, 255, 255, .5);
   background: rgba(229, 255, 243, .92);
@@ -4014,6 +4065,7 @@ body.employee-v2-home > .employee-v2-bottom-nav[data-floating-bottom-nav] {
 }
 
 .employee-v2-body--attendance .ops-page-grid {
+  grid-template-columns: 1fr;
   gap: 8px;
   margin-top: 10px;
 }
@@ -4968,19 +5020,141 @@ body.employee-v2-home > .employee-v2-bottom-nav[data-floating-bottom-nav] {
 }
 
 .employee-v2-body--attendance .readiness-grid article {
-  min-height: 68px;
-  padding: 11px 8px;
+  position: relative;
+  overflow: hidden;
+  min-height: 52px;
+  padding: 2px 8px 10px;
   text-align: center;
 }
 
-.employee-v2-body--attendance .readiness-grid span {
+.employee-v2-body--attendance .readiness-grid article::before {
+  content: "";
+  display: block;
+  width: 22px;
+  height: 22px;
+  margin: 0 auto 3px;
+  border-radius: 10px;
+  background: currentColor;
+  opacity: .9;
+  -webkit-mask: var(--readiness-icon, var(--lucide-check-circle)) center / 16px 16px no-repeat;
+  mask: var(--readiness-icon, var(--lucide-check-circle)) center / 16px 16px no-repeat;
+}
+
+.employee-v2-body--attendance .readiness-grid article::after {
+  content: "";
+  position: absolute;
+  inset: auto -18px -22px auto;
+  width: 54px;
+  height: 54px;
+  border-radius: 999px;
+  background: currentColor;
+  opacity: .08;
+}
+
+.employee-v2-body--attendance .readiness-grid article:nth-child(1) {
+  color: #1f7f6a;
+  background: linear-gradient(145deg, #f7fffb, #eaf8f2);
+  --readiness-icon: var(--lucide-map-pin);
+}
+
+.employee-v2-body--attendance .readiness-grid article:nth-child(2) {
+  color: #3b6fb6;
+  background: linear-gradient(145deg, #f8fbff, #edf4ff);
+  --readiness-icon: var(--lucide-wifi);
+}
+
+.employee-v2-body--attendance .readiness-grid article:nth-child(3) {
+  color: #8a5a9f;
+  background: linear-gradient(145deg, #fffaff, #f6effa);
+  --readiness-icon: var(--lucide-clock-check);
+}
+
+.employee-v2-body--attendance .readiness-grid article:nth-child(4) {
   color: #9b6717;
-  font-size: 11px;
+  background: linear-gradient(145deg, #fffdf6, #fff4d8);
+  --readiness-icon: var(--lucide-battery-charging);
+}
+
+.employee-v2-body--attendance .readiness-grid span {
+  display: block;
+  color: currentColor;
+  font-size: 10px;
   font-weight: 900;
+}
+
+.employee-v2-body--attendance .readiness-grid strong {
+  display: block;
+  margin-top: 1px;
+  font-size: 12px;
 }
 
 .employee-v2-body--attendance .attendance-action-panel {
   margin-top: 10px;
+}
+
+.employee-v2-body--attendance .attendance-method-indicator {
+  min-height: 48px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+  padding: 8px 10px;
+  border: 1px solid rgba(14, 34, 72, .08);
+  border-radius: 16px;
+  background: linear-gradient(145deg, rgba(255, 255, 255, .96), #f5f8f6);
+}
+
+.employee-v2-body--attendance .attendance-method-badge {
+  display: inline-grid;
+  place-items: center;
+  min-height: 30px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: #e8f2ed;
+  color: #173f3a;
+  font-size: 11px;
+  font-weight: 950;
+  white-space: nowrap;
+}
+
+.employee-v2-body--attendance .attendance-method-badge.is-qr {
+  background: #edf2ff;
+  color: #314b88;
+}
+
+.employee-v2-body--attendance .attendance-method-badge.is-gps_selfie {
+  background: #f2fbf6;
+  color: #0f6f5c;
+}
+
+.employee-v2-body--attendance .attendance-method-indicator small,
+.employee-v2-body--attendance .qr-scan-panel small {
+  color: #6a6358;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+.employee-v2-body--attendance .qr-scan-panel {
+  display: grid;
+  gap: 8px;
+}
+
+.employee-v2-body--attendance .qr-scan-panel[hidden],
+.employee-v2-body--attendance .attendance-gps-command[hidden] {
+  display: none;
+}
+
+.employee-v2-body--attendance .qr-scan-preview {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: 16px;
+  background: #0e2248;
+  object-fit: cover;
+}
+
+.employee-v2-body--attendance .attendance-gps-command {
+  grid-template-columns: 1fr;
 }
 
 .employee-v2-body--attendance .selfie-capture-ready {
@@ -5051,6 +5225,15 @@ body.employee-v2-home > .employee-v2-bottom-nav[data-floating-bottom-nav] {
   border-radius: 14px;
   background: #fff7e6;
   color: #0e2248;
+}
+
+.employee-v2-body--attendance [data-v2-capture-gps] {
+  border-color: rgba(58, 122, 108, .25);
+  background:
+    radial-gradient(circle at 92% 18%, rgba(174, 211, 197, .55), transparent 34%),
+    linear-gradient(135deg, #e8f2ed, #d9e8e2);
+  color: #173f3a;
+  box-shadow: 0 12px 20px rgba(31, 93, 80, .12);
 }
 
 .employee-v2-body--attendance .permission-form-panel,
@@ -5134,6 +5317,66 @@ body.employee-v2-home > .employee-v2-bottom-nav[data-floating-bottom-nav] {
 .employee-v2-body--attendance .selfie-layout .command-panel .small-action {
   background: rgba(14, 34, 72, .08);
   color: #0e2248;
+}
+
+.employee-v2-body--attendance .attendance-action-panel [data-v2-attendance-action] {
+  min-height: 110px;
+  position: relative;
+  overflow: hidden;
+  border-radius: 22px;
+  font-size: 18px;
+  font-weight: 950;
+  letter-spacing: 1.4px;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, .14);
+}
+
+.employee-v2-body--attendance .attendance-action-panel [data-v2-attendance-action].is-locked,
+.employee-v2-body--attendance .attendance-action-panel [data-v2-attendance-action]:disabled {
+  filter: grayscale(.35);
+  opacity: .52;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.employee-v2-body--attendance .attendance-action-panel [data-v2-attendance-action]::before {
+  content: "";
+  position: absolute;
+  inset: 12px auto auto 14px;
+  width: 28px;
+  height: 28px;
+  background: currentColor;
+  opacity: .72;
+  -webkit-mask: var(--attendance-action-icon, var(--lucide-clock-check)) center / contain no-repeat;
+  mask: var(--attendance-action-icon, var(--lucide-clock-check)) center / contain no-repeat;
+}
+
+.employee-v2-body--attendance .attendance-action-panel [data-v2-attendance-action]::after {
+  content: "";
+  position: absolute;
+  right: -24px;
+  bottom: -32px;
+  width: 112px;
+  height: 112px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .16);
+}
+
+.employee-v2-body--attendance .attendance-action-panel [data-v2-attendance-action="checkin"] {
+  --attendance-action-icon: var(--lucide-fingerprint);
+  background:
+    radial-gradient(circle at 82% 18%, rgba(149, 225, 190, .34), transparent 34%),
+    linear-gradient(135deg, #0f6f5c, #1fa17f 58%, #8bc6a6);
+  color: #f3fff9;
+  box-shadow: 0 22px 34px rgba(15, 111, 92, .24);
+}
+
+.employee-v2-body--attendance .attendance-action-panel [data-v2-attendance-action="checkout"] {
+  --attendance-action-icon: var(--lucide-log-out);
+  background:
+    radial-gradient(circle at 84% 18%, rgba(197, 204, 235, .3), transparent 34%),
+    linear-gradient(135deg, #26314d, #465987 58%, #8d93b5);
+  color: #f6f7ff;
+  box-shadow: 0 22px 34px rgba(38, 49, 77, .24);
 }
 
 .employee-v2-body--attendance .timeline-panel {
@@ -5263,6 +5506,38 @@ body.employee-v2-home > .employee-v2-bottom-nav[data-floating-bottom-nav] {
   align-items: center;
   gap: 10px;
   margin-bottom: 3px;
+}
+
+.employee-v2-body--attendance .employee-v2-page .page-hero__meta-row {
+  grid-template-columns: minmax(0, 1fr) minmax(62px, auto) minmax(62px, auto);
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  margin-bottom: 5px;
+}
+
+.employee-v2-body--attendance .employee-v2-page .page-hero__meta-row > * {
+  align-self: center;
+}
+
+.employee-v2-body--attendance .employee-v2-page .page-hero .section-kicker,
+.employee-v2-body--attendance .employee-v2-page .page-hero .attendance-duty-indicator,
+.employee-v2-body--attendance .employee-v2-page .page-hero .page-hero-clock {
+  box-sizing: border-box;
+  height: 24px;
+  min-height: 24px;
+  display: inline-grid;
+  align-items: center;
+  margin: 0;
+}
+
+.employee-v2-body--attendance .employee-v2-page .page-hero .section-kicker {
+  padding-top: 0;
+  line-height: 24px;
+}
+
+.employee-v2-body--attendance .employee-v2-page .page-hero h1 {
+  margin-top: 0;
 }
 
 .employee-v2-page .page-hero h1,

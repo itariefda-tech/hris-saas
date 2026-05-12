@@ -172,7 +172,14 @@ def test_employee_with_enterprise_capability_uses_v2_dashboard_and_payload(emplo
         assert data["profile"]["site"] == "Gate Barat"
         assert data["capabilities"]["employee_dashboard_enterprise"] is True
         facility_keys = [item["key"] for item in data["facilities"]]
-        assert facility_keys[4] == "page_9"
+        assert facility_keys[1] == "page_9"
+        assert facility_keys[:5] == [
+            "attendance_check",
+            "page_9",
+            "attendance_selfie",
+            "attendance_permission",
+            "attendance_report",
+        ]
         assert facility_keys[5:10] == [
             "emergency_command",
             "patrol_gate",
@@ -198,6 +205,7 @@ def test_employee_with_enterprise_capability_uses_v2_dashboard_and_payload(emplo
         assert "handover" not in {item["key"] for item in data["facilities"]}
         assert len(data["facilities"]) == 20
         facilities_by_key = {item["key"]: item for item in data["facilities"]}
+        assert facilities_by_key["attendance_check"]["href"] == "/dashboard/pegawai-enterprise/attendance"
         assert facilities_by_key["page_9"]["href"] == "/dashboard/pegawai-enterprise/selfie"
         assert facilities_by_key["emergency_command"]["href"] == "/dashboard/pegawai-enterprise/emergency"
         assert facilities_by_key["patrol_gate"]["href"] == "/dashboard/pegawai-enterprise/patrol/gate"
@@ -286,8 +294,9 @@ def test_employee_v2_phase3_to_phase6_pages_are_capability_gated(employee_v2_db)
                 assert 'data-v2-page="guardtur_scanner"' not in html
             if route == "/dashboard/pegawai-enterprise/attendance":
                 assert "employee-v2-body--attendance" in html
-                assert '<a class="is-active" href="/dashboard/pegawai-enterprise/attendance">' in html
-                assert 'id="history"' in html
+                assert 'data-v2-page="attendance_check"' in html
+                assert "Attendance Flow" not in html
+                assert "Implementasi bertahap" not in html
             if route == "/dashboard/pegawai-enterprise/guardtur":
                 assert 'data-v2-page="guardtur"' in html
                 assert "Guard Tur" in html
@@ -320,12 +329,77 @@ def test_employee_v2_attendance_phase4_subpages_render(employee_v2_db):
     with flask_app.test_client() as client:
         login = _login_employee(client)
         assert login.status_code == 200
+        attendance_page = client.get("/dashboard/pegawai-enterprise/attendance")
+        assert attendance_page.status_code == 200
+        attendance_html = attendance_page.get_data(as_text=True)
+        attendance_menu_html = attendance_html.split('aria-label="Menu Attendance"', 1)[1].split("</section>", 1)[0]
+        assert attendance_menu_html.index('aria-label="Masuk / Pulang"') < attendance_menu_html.index('aria-label="Selfie Validation"')
+        assert attendance_menu_html.index('aria-label="Selfie Validation"') < attendance_menu_html.index('aria-label="Perizinan"')
+        assert attendance_menu_html.index('aria-label="Report"') < attendance_menu_html.index('aria-label="Selfie Bank"')
+        assert 'href="/dashboard/pegawai-enterprise/attendance"' in attendance_menu_html
+        assert 'href="/dashboard/pegawai-enterprise/attendance/selfie"' in attendance_menu_html
+        assert "Pegawai</span>" not in attendance_html
+        assert "Duty Status" not in attendance_html
+        assert "MASUK" in attendance_html
+        assert "PULANG" in attendance_html
+        assert "attendance-duty-indicator" in attendance_html
+        assert "attendance-method-badge" in attendance_html
+        assert "Upload selfie attendance" not in attendance_html
+        assert 'type="file" name="selfie"' not in attendance_html
+        assert "data-v2-scan-qr" in attendance_html
+
         for route, marker in routes.items():
             response = client.get(route)
             assert response.status_code == 200
             html = response.get_data(as_text=True)
             assert marker in html
             assert 'bottom-nav-item--attendance is-active' in html
+
+
+def test_employee_v2_attendance_method_uses_owner_override(employee_v2_db):
+    _seed_employee_v2_data(employee_v2_db)
+    _enable_employee_dashboard_v2_for_client()
+    conn = sqlite3.connect(employee_v2_db)
+    try:
+        conn.execute(
+            """
+            INSERT INTO attendance_policies (
+                scope_type, client_id, site_id, effective_from,
+                allow_gps, require_selfie, allow_qr, strict_proof_required,
+                created_at, updated_at
+            ) VALUES (
+                'SITE', 1, 1, '2026-01-01',
+                0, 0, 1, 1,
+                '2026-01-01 00:00:00', '2026-01-01 00:00:00'
+            )
+            """
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        assert _login_employee(client).status_code == 200
+        blocked = client.get("/api/attendance/proof?action=checkin&method=gps")
+        assert blocked.status_code == 400
+        assert blocked.get_json()["message"] == "Metode GPS tidak diizinkan."
+
+    presensi._set_app_setting("attendance_method_policy", {"method": "gps"})
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        assert _login_employee(client).status_code == 200
+        payload = client.get("/api/employee/dashboard-v2").get_json()["data"]
+        method_config = payload["attendance"]["method_config"]
+        assert method_config["effective_method"] == "gps"
+        assert method_config["source"] == "credential_owner"
+        assert method_config["policy_method"] == "qr"
+
+        allowed = client.get("/api/attendance/proof?action=checkin&method=gps")
+        assert allowed.status_code == 200
+        assert allowed.get_json()["ok"] is True
 
 
 def test_employee_v2_attendance_route_group_keeps_liquid_on_attendance(employee_v2_db):
@@ -473,7 +547,7 @@ def test_employee_v2_phase7_ai_page_requires_ai_capability(employee_v2_db):
         assert "AI Investigation &amp; Analytics" in investigation_html
         assert "AI Patrol Replay Analysis" in investigation_html
         assert "Incident Correlation" in investigation_html
-        assert 'bottom-nav-item--home is-active' in investigation_html
+        assert 'bottom-nav-item--report is-active' in investigation_html
 
 
 def test_employee_v2_phase8_personal_center_and_payload(employee_v2_db):
@@ -653,7 +727,7 @@ def test_employee_v2_phase9_field_polish_accessibility_and_offline_states(employ
                 assert '<a class="bottom-home" href="/dashboard/pegawai-enterprise">' in html
                 assert '<a class="bottom-guardtur is-active" href="/dashboard/pegawai-enterprise/guardtur">' in html
                 assert 'bottom-sos' not in html
-                assert 'href="/dashboard/pegawai-enterprise/attendance#history"' in html
+                assert 'href="/dashboard/pegawai-enterprise/attendance#history"' not in html
                 assert 'nav-icon--report' in html
             if route.startswith("/dashboard/pegawai-enterprise/personal"):
                 assert 'bottom-nav-item--report is-active' in html
