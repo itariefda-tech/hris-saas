@@ -32,6 +32,32 @@
     node.classList.toggle("is-error", ok === false);
   }
 
+  function startHeroClock(){
+    const clock = qs("[data-v2-hero-clock]");
+    if (!clock) return;
+    const hourNode = clock.querySelector("[data-v2-clock-hour]");
+    const minuteNode = clock.querySelector("[data-v2-clock-minute]");
+    const secondNode = clock.querySelector("[data-v2-clock-second]");
+    const render = () => {
+      const now = new Date();
+      const parts = new Intl.DateTimeFormat("id-ID", {
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+        hour12: false,
+      }).formatToParts(now).reduce((acc, part) => {
+        acc[part.type] = part.value;
+        return acc;
+      }, {});
+      if (hourNode) hourNode.textContent = parts.hour || "00";
+      if (minuteNode) minuteNode.textContent = parts.minute || "00";
+      if (secondNode) secondNode.textContent = parts.second || "00";
+      clock.setAttribute("datetime", now.toISOString());
+    };
+    render();
+    window.setInterval(render, 1000);
+  }
+
   async function safeFetch(url, options = {}){
     try {
       const response = await fetch(url, options);
@@ -524,6 +550,7 @@
   window.addEventListener("pagehide", stopCamera);
 
   updateNetworkBanner();
+  startHeroClock();
   updateReadiness();
   renderLiveSelfieReady();
   if (["emergency", "patrol", "patrol_gate", "patrol_incident", "patrol_evidence"].includes(pageKey)) loadOpsTimeline();

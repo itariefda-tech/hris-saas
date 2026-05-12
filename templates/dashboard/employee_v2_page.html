@@ -6,7 +6,7 @@
   <meta name="csrf-token" content="{{ csrf_token }}" />
   <title>{{ v2_page.title }} - Security Guard System</title>
   <!-- legacy regression marker: phase10-bottom-nav-mobile-20260510 -->
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.css', v='phase13-home-bottom-nav-dvw-20260510') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.css', v='phase19-icon-only-child-nav-20260512') }}" />
 </head>
 {% set attendance_child_page_keys = ['attendance_check', 'attendance_selfie_bank', 'attendance_permission', 'attendance_report', 'selfie'] %}
 {% set attendance_page_keys = ['attendance', 'attendance_selfie'] + attendance_child_page_keys %}
@@ -14,6 +14,30 @@
 {% set guard_tour_page_keys = ['guardtur', 'guardtur_map', 'guardtur_scanner', 'guardtur_report', 'guardtur_setup'] %}
 {% set ai_page_keys = ['ai', 'ai_investigation'] %}
 {% set personal_page_keys = ['personal', 'personal_hr', 'personal_settings'] %}
+{% set hero_parent_by_page = {
+  'emergency': 'Patroli Operational',
+  'patrol': 'Patroli Operational',
+  'patrol_gate': 'Patroli Operational',
+  'patrol_incident': 'Patroli Operational',
+  'patrol_evidence': 'Patroli Operational',
+  'attendance': 'Attendance',
+  'attendance_check': 'Attendance',
+  'attendance_selfie_bank': 'Attendance',
+  'attendance_selfie': 'Attendance',
+  'attendance_permission': 'Attendance',
+  'attendance_report': 'Attendance',
+  'selfie': 'Attendance',
+  'guardtur': 'Guard Tour',
+  'guardtur_map': 'Guard Tour',
+  'guardtur_scanner': 'Guard Tour',
+  'guardtur_report': 'Guard Tour',
+  'guardtur_setup': 'Guard Tour',
+  'ai': 'Smart Operations & Archive Center',
+  'ai_investigation': 'Smart Operations & Archive Center',
+  'personal': 'Smart Operations & Archive Center',
+  'personal_hr': 'Smart Operations & Archive Center',
+  'personal_settings': 'Smart Operations & Archive Center'
+} %}
 {% set bottom_nav_parent_by_page = {
   'emergency': 'patrol',
   'patrol': 'patrol',
@@ -32,8 +56,8 @@
   'guardtur_scanner': 'guardtur',
   'guardtur_report': 'guardtur',
   'guardtur_setup': 'guardtur',
-  'ai': 'home',
-  'ai_investigation': 'home',
+  'ai': 'report',
+  'ai_investigation': 'report',
   'personal': 'report',
   'personal_hr': 'report',
   'personal_settings': 'report'
@@ -53,36 +77,71 @@
 
       <section class="page-hero">
         <div>
-          <span class="section-kicker">{{ v2_page.kicker }}</span>
+          <div class="page-hero__meta-row">
+            <span class="section-kicker">{{ hero_parent_by_page.get(v2_page.key, v2_page.kicker) }}</span>
+            <span class="page-hero-clock" data-v2-hero-clock aria-label="Jam digital">
+              <span data-v2-clock-hour>00</span><i data-v2-clock-separator>:</i><span data-v2-clock-minute>00</span>
+              <small data-v2-clock-second>00</small>
+            </span>
+          </div>
           <h1>{{ v2_page.title }}</h1>
-          <p>{{ v2_page.description }}</p>
+          <p class="page-hero__description"><span>{{ v2_page.description }}</span></p>
         </div>
         <div class="duty-pill" data-v2-duty-status>{{ dashboard_v2_payload.profile.duty_status }}</div>
       </section>
 
+      {% if v2_page.key in attendance_page_keys %}
+      <section class="attendance-menu-grid child-page-icon-grid" aria-label="Menu Attendance">
+        <a class="attendance-menu-card is-primary {% if v2_page.key == 'attendance_check' %}is-active{% endif %}" href="{{ v2_page.attendance_check_url }}" aria-label="Masuk / Pulang">
+          <span class="attendance-menu-icon attendance-menu-icon--check" aria-hidden="true"></span>
+          <strong>Masuk / Pulang</strong>
+          <small>Check-in, check-out, proof GPS, selfie, dan status shift hari ini.</small>
+          <em>Aktif</em>
+        </a>
+        <a class="attendance-menu-card is-evidence {% if v2_page.key == 'attendance_selfie_bank' %}is-active{% endif %}" href="{{ v2_page.attendance_selfie_bank_url }}" aria-label="Selfie Bank">
+          <span class="attendance-menu-icon attendance-menu-icon--selfie" aria-hidden="true"></span>
+          <strong>Selfie Bank</strong>
+          <small>Evidence log selfie attendance bulan berjalan dan status reset payroll.</small>
+          <em>Evidence</em>
+        </a>
+        <a class="attendance-menu-card is-permission {% if v2_page.key == 'attendance_permission' %}is-active{% endif %}" href="{{ v2_page.attendance_permission_url }}" aria-label="Perizinan">
+          <span class="attendance-menu-icon attendance-menu-icon--permission" aria-hidden="true"></span>
+          <strong>Perizinan</strong>
+          <small>Izin terlambat, pulang cepat, tidak masuk, sakit, dan riwayat approval.</small>
+          <em>Self Service</em>
+        </a>
+        <a class="attendance-menu-card is-report {% if v2_page.key == 'attendance_report' %}is-active{% endif %}" href="{{ v2_page.attendance_report_url }}" aria-label="Report">
+          <span class="attendance-menu-icon attendance-menu-icon--report" aria-hidden="true"></span>
+          <strong>Report</strong>
+          <small>Resume hadir, telat, izin, absen, jam kerja, dan log attendance pribadi.</small>
+          <em>Resume</em>
+        </a>
+      </section>
+      {% endif %}
+
       {% if v2_page.key in patrol_ops_page_keys %}
       <section class="patrol-ops-menu-grid" aria-label="Menu Patroli Operational">
-        <a class="patrol-ops-menu-card {% if v2_page.key == 'emergency' %}is-active{% endif %}" href="{{ v2_page.emergency_url }}">
+        <a class="patrol-ops-menu-card child-icon--emergency {% if v2_page.key == 'emergency' %}is-active{% endif %}" href="{{ v2_page.emergency_url }}" aria-label="Emergency Command">
           <strong>Emergency Command</strong>
           <small>Panic alert, broadcast, quick incident, dan emergency log.</small>
           <em>01</em>
         </a>
-        <a class="patrol-ops-menu-card {% if v2_page.key == 'patrol_gate' %}is-active{% endif %}" href="{{ v2_page.patrol_gate_url }}">
+        <a class="patrol-ops-menu-card child-icon--gate {% if v2_page.key == 'patrol_gate' %}is-active{% endif %}" href="{{ v2_page.patrol_gate_url }}" aria-label="Gate Log & Visitor">
           <strong>Gate Log & Visitor</strong>
           <small>Visitor, kendaraan, check-in/out area, dan catatan barang.</small>
           <em>02</em>
         </a>
-        <a class="patrol-ops-menu-card {% if v2_page.key == 'patrol' %}is-active{% endif %}" href="{{ v2_page.patrol_url }}">
+        <a class="patrol-ops-menu-card child-icon--handover {% if v2_page.key == 'patrol' %}is-active{% endif %}" href="{{ v2_page.patrol_url }}" aria-label="Handover Dinas">
           <strong>Handover Dinas</strong>
           <small>Serah terima shift, laporan akhir dinas, dan pending issue.</small>
           <em>03</em>
         </a>
-        <a class="patrol-ops-menu-card {% if v2_page.key == 'patrol_incident' %}is-active{% endif %}" href="{{ v2_page.patrol_incident_url }}">
+        <a class="patrol-ops-menu-card child-icon--incident {% if v2_page.key == 'patrol_incident' %}is-active{% endif %}" href="{{ v2_page.patrol_incident_url }}" aria-label="Insiden">
           <strong>Insiden</strong>
           <small>Kategori, prioritas, tindakan awal, dan status penanganan.</small>
           <em>04</em>
         </a>
-        <a class="patrol-ops-menu-card {% if v2_page.key == 'patrol_evidence' %}is-active{% endif %}" href="{{ v2_page.patrol_evidence_url }}">
+        <a class="patrol-ops-menu-card child-icon--evidence {% if v2_page.key == 'patrol_evidence' %}is-active{% endif %}" href="{{ v2_page.patrol_evidence_url }}" aria-label="Evidence">
           <strong>Evidence</strong>
           <small>Dokumentasi foto/video/dokumen dari aktivitas operasional.</small>
           <em>05</em>
@@ -92,27 +151,27 @@
 
       {% if v2_page.key in guard_tour_page_keys %}
       <section class="patrol-ops-menu-grid guard-tour-menu-grid" aria-label="Menu Guard Tour">
-        <a class="patrol-ops-menu-card {% if v2_page.key == 'guardtur' %}is-active{% endif %}" href="{{ v2_page.guardtur_url }}">
+        <a class="patrol-ops-menu-card child-icon--mission {% if v2_page.key == 'guardtur' %}is-active{% endif %}" href="{{ v2_page.guardtur_url }}" aria-label="Mission Control">
           <strong>Mission Control</strong>
           <small>Patrol dashboard, progress checkpoint, timer, dan quick action.</small>
           <em>11</em>
         </a>
-        <a class="patrol-ops-menu-card {% if v2_page.key == 'guardtur_map' %}is-active{% endif %}" href="{{ v2_page.guardtur_map_url }}">
+        <a class="patrol-ops-menu-card child-icon--map {% if v2_page.key == 'guardtur_map' %}is-active{% endif %}" href="{{ v2_page.guardtur_map_url }}" aria-label="Live Patrol Map">
           <strong>Live Patrol Map</strong>
           <small>Route line, checkpoint glow, guard marker, dan hotspot.</small>
           <em>12</em>
         </a>
-        <a class="patrol-ops-menu-card {% if v2_page.key == 'guardtur_scanner' %}is-active{% endif %}" href="{{ v2_page.guardtur_scanner_url }}">
+        <a class="patrol-ops-menu-card child-icon--scanner {% if v2_page.key == 'guardtur_scanner' %}is-active{% endif %}" href="{{ v2_page.guardtur_scanner_url }}" aria-label="Checkpoint Scan">
           <strong>Checkpoint Scan</strong>
           <small>QR/NFC, GPS validation, evidence, notes, dan checklist.</small>
           <em>13</em>
         </a>
-        <a class="patrol-ops-menu-card {% if v2_page.key == 'guardtur_report' %}is-active{% endif %}" href="{{ v2_page.guardtur_report_url }}">
+        <a class="patrol-ops-menu-card child-icon--report {% if v2_page.key == 'guardtur_report' %}is-active{% endif %}" href="{{ v2_page.guardtur_report_url }}" aria-label="Patrol Report">
           <strong>Patrol Report</strong>
           <small>Resume, missed checkpoint, timeline, dan export placeholder.</small>
           <em>14</em>
         </a>
-        <a class="patrol-ops-menu-card {% if v2_page.key == 'guardtur_setup' %}is-active{% endif %}" href="{{ v2_page.guardtur_setup_url }}">
+        <a class="patrol-ops-menu-card child-icon--setup {% if v2_page.key == 'guardtur_setup' %}is-active{% endif %}" href="{{ v2_page.guardtur_setup_url }}" aria-label="Guard Setup">
           <strong>Guard Setup</strong>
           <small>Route, checkpoint, geofence, schedule, dan device binding.</small>
           <em>15</em>
@@ -120,34 +179,33 @@
       </section>
       {% endif %}
 
-      {% if v2_page.key in ai_page_keys %}
-      <section class="patrol-ops-menu-grid ai-menu-grid" aria-label="Menu AI Security Intelligence">
-        <a class="patrol-ops-menu-card {% if v2_page.key == 'ai' %}is-active{% endif %}" href="{{ v2_page.ai_url }}">
+      {% if v2_page.key in ai_page_keys or v2_page.key in personal_page_keys %}
+      <section class="patrol-ops-menu-grid smart-ops-menu-grid" aria-label="Menu Smart Operations & Archive Center">
+        {% if v2_page.ai_url %}
+        <a class="patrol-ops-menu-card child-icon--ai {% if v2_page.key == 'ai' %}is-active{% endif %}" href="{{ v2_page.ai_url }}" aria-label="AI Dashboard">
           <strong>AI Dashboard</strong>
           <small>Security score, threat level, heatmap, recommendation, dan realtime AI feed.</small>
           <em>16</em>
         </a>
-        <a class="patrol-ops-menu-card {% if v2_page.key == 'ai_investigation' %}is-active{% endif %}" href="{{ v2_page.ai_investigation_url }}">
+        {% endif %}
+        {% if v2_page.ai_investigation_url %}
+        <a class="patrol-ops-menu-card child-icon--investigation {% if v2_page.key == 'ai_investigation' %}is-active{% endif %}" href="{{ v2_page.ai_investigation_url }}" aria-label="Investigation">
           <strong>Investigation</strong>
           <small>Patrol replay, incident correlation, evidence analysis, audit score, dan export.</small>
           <em>17</em>
         </a>
-      </section>
-      {% endif %}
-
-      {% if v2_page.key in personal_page_keys %}
-      <section class="patrol-ops-menu-grid personal-menu-grid" aria-label="Menu Employee Personal Center">
-        <a class="patrol-ops-menu-card {% if v2_page.key == 'personal' %}is-active{% endif %}" href="{{ v2_page.personal_url }}">
+        {% endif %}
+        <a class="patrol-ops-menu-card child-icon--archive {% if v2_page.key == 'personal' %}is-active{% endif %}" href="{{ v2_page.personal_url }}" aria-label="Profile Archive">
           <strong>Profile Archive</strong>
           <small>Identity, document vault, validation status, archive timeline, dan storage usage.</small>
           <em>18</em>
         </a>
-        <a class="patrol-ops-menu-card {% if v2_page.key == 'personal_hr' %}is-active{% endif %}" href="{{ v2_page.personal_hr_url }}">
+        <a class="patrol-ops-menu-card child-icon--hr {% if v2_page.key == 'personal_hr' %}is-active{% endif %}" href="{{ v2_page.personal_hr_url }}" aria-label="HR Service">
           <strong>HR Service</strong>
           <small>Payroll, administrative request, communication, employment info, dan asset logistic.</small>
           <em>19</em>
         </a>
-        <a class="patrol-ops-menu-card {% if v2_page.key == 'personal_settings' %}is-active{% endif %}" href="{{ v2_page.personal_settings_url }}">
+        <a class="patrol-ops-menu-card child-icon--settings {% if v2_page.key == 'personal_settings' %}is-active{% endif %}" href="{{ v2_page.personal_settings_url }}" aria-label="App Settings">
           <strong>App Settings</strong>
           <small>Account security, display, notification, language, device health, dan support.</small>
           <em>20</em>
@@ -230,35 +288,9 @@
         </div>
         <a class="attendance-hub-cta" href="{{ v2_page.attendance_check_url }}">Masuk / Pulang</a>
       </section>
-      <section class="attendance-menu-grid" aria-label="Menu Attendance">
-        <a class="attendance-menu-card is-primary" href="{{ v2_page.attendance_check_url }}">
-          <span class="attendance-menu-icon attendance-menu-icon--check" aria-hidden="true"></span>
-          <strong>Masuk / Pulang</strong>
-          <small>Check-in, check-out, proof GPS, selfie, dan status shift hari ini.</small>
-          <em>Aktif</em>
-        </a>
-        <a class="attendance-menu-card is-evidence" href="{{ v2_page.attendance_selfie_bank_url }}">
-          <span class="attendance-menu-icon attendance-menu-icon--selfie" aria-hidden="true"></span>
-          <strong>Selfie Bank</strong>
-          <small>Evidence log selfie attendance bulan berjalan dan status reset payroll.</small>
-          <em>Evidence</em>
-        </a>
-        <a class="attendance-menu-card is-permission" href="{{ v2_page.attendance_permission_url }}">
-          <span class="attendance-menu-icon attendance-menu-icon--permission" aria-hidden="true"></span>
-          <strong>Perizinan</strong>
-          <small>Izin terlambat, pulang cepat, tidak masuk, sakit, dan riwayat approval.</small>
-          <em>Self Service</em>
-        </a>
-        <a class="attendance-menu-card is-report" href="{{ v2_page.attendance_report_url }}">
-          <span class="attendance-menu-icon attendance-menu-icon--report" aria-hidden="true"></span>
-          <strong>Report</strong>
-          <small>Resume hadir, telat, izin, absen, jam kerja, dan log attendance pribadi.</small>
-          <em>Resume</em>
-        </a>
-      </section>
       <section class="timeline-panel attendance-next-panel">
         <span id="history" hidden></span>
-        <span class="section-kicker">Roadmap Phase 4</span>
+        <span class="section-kicker">Attendance Flow</span>
         <h2>Implementasi bertahap</h2>
         <p>Sub-page Attendance akan disambungkan satu per satu agar flow presensi, evidence, izin, dan report tetap stabil.</p>
       </section>
@@ -1291,6 +1323,6 @@
   </div>
 
   <script src="{{ url_for('static', filename='js/employee_v2.js', v='phase13-home-bottom-nav-dvw-20260510') }}"></script>
-  <script src="{{ url_for('static', filename='js/employee_v2_pages.js', v='phase9-patrol-rhythm-20260510') }}"></script>
+  <script src="{{ url_for('static', filename='js/employee_v2_pages.js', v='phase17-matrix-hero-clock-20260512') }}"></script>
 </body>
 </html>
