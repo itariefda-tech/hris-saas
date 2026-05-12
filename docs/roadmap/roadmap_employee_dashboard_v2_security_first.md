@@ -1,9 +1,23 @@
 # Roadmap Employee Dashboard V2 - Security First
 
-Status: implemented increment v1 - Phase 0 sampai Phase 9 foundation complete.
+Status: implemented increment v1 - Phase 0 sampai Phase 9 foundation complete, dengan pembaruan navigation group dan fasilitas 20 button.
 Tanggal: 2026-05-09.
 Scope: redesign dashboard pegawai/satpam enterprise, mobile-first, scalable multi-page, dengan backend core tetap shared.
 Tujuan utama: dashboard terasa sebagai aplikasi operasional security, bukan aplikasi absensi dengan fitur security tambahan.
+
+Update implementasi terkini:
+
+- Home Employee V2 memakai kumpulan fasilitas 20 button dengan marker `employee-v2-facilities-20`.
+- Bottom nav liquid mengikuti parent route mapping: child page dalam satu group tetap menyalakan tombol induknya.
+- Attendance group memiliki 5 halaman aktif di bawah parent bottom nav `Attendance`.
+- Patrol Operational dan Guard Tur dipisah sebagai group berbeda; Patrol Operational berada di parent bottom nav `Operasi`, sedangkan Guard Tur berada di parent bottom nav `Guard Tur`.
+- Patrol Operational sudah dipisah menjadi 5 halaman: Emergency Command Center, Gate Log & Visitor, Handover & Laporan Dinas, Insiden dan Penanganan, dan Evidence Gallery.
+- Guard Tour sudah dipisah menjadi 5 halaman: Mission Control, Live Patrol Map, Checkpoint Scanner, Patrol Report & Resume, dan Guard Tour Setup.
+- Button fasilitas ke-5 mengarah ke page 9 `Attendance Selfie Validation`.
+- Button fasilitas ke-6 sampai ke-10 diisi group Patrol Operational: Emergency Command Center, Gate Log & Visitor, Handover & Laporan Dinas, Insiden dan Penanganan, dan Evidence Gallery.
+- Button fasilitas ke-11 sampai ke-15 diisi group Guard Tour: Mission Control, Live Patrol Map, Checkpoint Scanner, Patrol Report & Resume, dan Guard Tour Setup.
+- Button fasilitas ke-16 sampai ke-17 diisi group AI Smart Analysis: Security Intelligence Dashboard dan AI Investigation & Analytics.
+- Button fasilitas ke-18 sampai ke-20 diisi group Employee Personal Center: Profile & Archive Center, HR Service Center, dan App Settings & Accessibility.
 
 ## Executive Summary
 
@@ -831,9 +845,9 @@ Phase completion:
 - Phase 3: Implemented. SOS memakai bottom sheet, GPS capture, dan Patrol Ops emergency endpoint.
 - Phase 4: Implemented. Attendance dipisah ke page khusus dan tetap memakai endpoint attendance shared.
 - Phase 5: Implemented. Selfie validation page, camera readiness, capture, switch camera, dan permission state tersedia.
-- Phase 6: Implemented. Patrol operational, Guard Tour mission control, checkpoint scanner, route snapshot, dan investigative timeline tersedia.
-- Phase 7: Implemented. AI Security Intelligence gated by AI capability.
-- Phase 8: Implemented. Employee Personal Center dan supporting personal modules tersedia.
+- Phase 6: Implemented. Guard Tour terpisah dari Patrol Operational dan memiliki 5 halaman: Mission Control, Live Patrol Map, Checkpoint Scanner, Patrol Report & Resume, dan Guard Tour Setup.
+- Phase 7: Implemented. AI Smart Analysis dipisah menjadi 2 halaman: Security Intelligence Dashboard dan AI Investigation & Analytics Center, gated by AI capability.
+- Phase 8: Implemented. Employee Personal Center dipisah menjadi 3 halaman: Profile & Archive Center, HR Service Center, dan App Settings & Accessibility.
 - Phase 9: Implemented. Field polish, accessibility, offline state, safe-area navigation, dan regression test ditambahkan.
 - Add-on gating: Implemented. `Dashboard_v2` masuk owner add-on Credential Owner dan otomatis ikut HRIS Enterprise. Jika owner memilih HRIS Pro tanpa `Dashboard_v2`, pegawai fallback ke dashboard lama.
 - Client-bound subscription cleanup: Implemented. Client package/add-on setter dibuat inert, client API key login dinonaktifkan, dan tab subscription diarahkan kembali ke Owner Add-on Coordinator.
@@ -1271,51 +1285,1284 @@ Output:
 
 ### Phase 6 - Guard Tour Pages (Implemented)
 
+Tugas: Refactor / split halaman Guard Tour Enterprise menjadi beberapa sub-page khusus.
+
+Context:
+Guard Tour adalah modul terpisah dari Patroli Operational.
+Guard Tour fokus pada:
+- checkpoint patroli
+- realtime monitoring
+- map hidup
+- validasi patroli
+- route tracking
+- patrol analytics
+- evidence patroli
+
+Modul ini harus terasa seperti enterprise security patrol system sungguhan, bukan sekadar fitur absensi atau checklist biasa. Desain harus tactical, realtime, premium, mobile-first, dan scalable untuk enterprise security operation. :contentReference[oaicite:0]{index=0}
+
+Split Guard Tour menjadi 5 halaman utama:
+
+1. Mission Control / Patrol Dashboard
+2. Live Patrol Map
+3. Checkpoint Scanner & Validation
+4. Patrol Report & Resume
+5. Guard Tour Setup & Configuration
+
+==================================================
+PAGE 1 — Mission Control / Patrol Dashboard
+==================================================
+
+Fungsi:
+Halaman utama monitoring patroli aktif.
+
+Saat user membuka:
+Guard Tour → langsung masuk halaman ini.
+
+Tujuan:
+- pusat monitoring patroli
+- quick overview patroli aktif
+- progress checkpoint
+- quick action tactical
+
+Komponen:
+A. Patrol Status Card
+Status:
+- ON PATROL
+- OFF PATROL
+- PAUSED
+- EMERGENCY
+
+B. Shift Patrol Info
+- nama route
+- area patroli
+- jam mulai
+- estimasi selesai
+
+C. Progress Patrol
+- total checkpoint selesai
+- progress realtime
+- progress bar / ring
+
+D. Patrol Timer
+- elapsed time
+- countdown
+
+E. Quick Actions
+Button:
+- mulai patroli
+- pause
+- emergency
+- report cepat
+
+F. Live Activity Timeline
+- checkpoint terakhir
+- incident
+- catatan patroli
+
+G. Active Team
+- anggota patroli aktif
+- posisi realtime
+
+UI requirement:
+Harus terasa:
+- mission tracking
+- realtime tactical dashboard
+- command center operation
+
+==================================================
+PAGE 2 — Live Patrol Map
+==================================================
+
+Fungsi:
+Monitoring realtime:
+- posisi guard
+- checkpoint
+- route patroli
+- hotspot area
+- incident sekitar
+
+Ini halaman visual utama / selling point aplikasi.
+
+Komponen:
+A. Live Interactive Map
+Support:
+- Google Maps API
+- Mapbox
+- OpenStreetMap
+
+B. Glowing Checkpoints
+Warna status:
+- hijau = selesai
+- merah = belum
+- kuning = pending
+- biru = active checkpoint
+
+Tambahkan:
+- realtime pulse animation
+- glow effect
+
+C. Guard Position Marker
+- posisi realtime
+- arah gerak
+
+D. Patrol Route Line
+- garis route
+- estimasi jalur
+
+E. Danger Zone
+- hotspot
+- restricted area
+
+F. Nearby Incident
+- marker insiden realtime
+
+G. Floating Quick Actions
+Button floating:
+- scan checkpoint
+- camera
+- SOS
+- voice note
+
+UI requirement:
+Harus terasa:
+- realtime operation map
+- futuristic
+- live monitoring system
+
+==================================================
+PAGE 3 — Checkpoint Scanner & Validation
+==================================================
+
+Fungsi:
+Halaman validasi checkpoint patroli.
+
+Komponen:
+A. QR / NFC Scanner
+- scanner fullscreen
+- dark mode friendly
+- usable malam hari
+
+B. Current Checkpoint Info
+- nama titik
+- area
+- prioritas
+
+C. Validation Status
+Status:
+- valid
+- duplicate
+- fake GPS warning
+- out of radius
+
+D. Evidence Upload
+Upload:
+- foto
+- video
+- voice note
+
+E. Notes
+Catatan checkpoint.
+
+F. Environment Checklist
+Checklist:
+- aman
+- lampu hidup
+- pintu terkunci
+- area bersih
+
+G. Scan History
+Riwayat scan terakhir.
+
+UI requirement:
+Harus terasa:
+- cepat
+- minim klik
+- usable saat patroli malam
+- high visibility
+
+==================================================
+PAGE 4 — Patrol Report & Resume
+==================================================
+
+Fungsi:
+Resume patroli harian / periodik.
+
+Komponen:
+A. Patrol Summary KPI
+- total checkpoint
+- missed checkpoint
+- durasi patroli
+- route completion
+
+B. Patrol Timeline
+- jam
+- checkpoint
+- status
+
+C. Missed Checkpoint
+Checkpoint terlewat.
+
+D. Incident During Patrol
+Insiden selama patroli.
+
+E. Patrol Notes
+Catatan petugas.
+
+F. AI Recommendation (future placeholder)
+Contoh:
+- area rawan
+- checkpoint abnormal
+- jalur tidak optimal
+
+G. Export Report
+- PDF
+- Excel
+
+UI requirement:
+Harus terasa:
+- analytic
+- audit ready
+- enterprise reporting
+
+==================================================
+PAGE 5 — Guard Tour Setup & Configuration
+==================================================
+
+Catatan:
+nantinya Halaman ini khusus digunakan Supervisor/Admin tapi untuk kebutuhan demo buat pegawai bisa setup dulu.
+atau system toggle nantinya, Employee biasa default disable, jika ini bisa set-up maka izin di-enable admin.
+
+Fungsi:
+Mengatur:
+- checkpoint
+- route patroli
+- geofence
+- jadwal patroli
+
+Komponen:
+A. Create Patrol Route
+- membuat route
+- urutan checkpoint
+
+B. Add Checkpoint
+Tambah:
+- QR
+- NFC
+- GPS coordinate
+
+C. Map Placement
+- drag & drop checkpoint
+
+D. Patrol Schedule
+- jam patroli
+- shift
+- random patrol
+
+E. Geofence Radius
+Radius validasi checkpoint.
+
+F. Route Simulation
+Preview jalur patroli.
+
+G. Device Binding
+Mengikat device patrol tertentu.
+
+UI requirement:
+Harus terasa:
+- enterprise control center
+- map configuration system
+
+==================================================
+NAVIGATION RULE
+==================================================
+
+- Bottom navigation tetap hanya 1 icon Guard Tour.
+- Tambahkan 5 icon baru di facilites 15 dari button ke 11 - ke 15 secara berurutan
+- Kelima halaman harus 1 group parent dalam Guard Tour. tapi induk/parentnya page Missin COntrol 
+
+==================================================
+UI / UX GLOBAL REQUIREMENT
+==================================================
+
+Desain wajib:
+- premium
+- tactical
+- futuristic
+- realtime operation feel
+- mobile-first
+- Sesuaikan dengan desain yang sudah ada
+
+Gunakan:
+- glassmorphism
+- semi dark tactical gradient
+- glow effect
+- animated pulse
+- floating action button
+- rounded besar / squircle
+- live indicator
+- radar/ring/progress visual
+- timeline operational
+
+Hindari:
+- layout admin biasa
+- tabel berat
+- form kaku
+- tampilan flat generic
+
+==================================================
+TECHNICAL REQUIREMENT
+==================================================
+
+Pisahkan component:
+- GuardTourHome
+- MissionControlDashboardPage
+- LivePatrolMapPage
+- CheckpointScannerValidationPage
+- PatrolReportResumePage
+- GuardTourSetupConfigurationPage
+
+Gunakan dummy data jika backend belum tersedia.
+
+Berikan komentar singkat:
+- integrasi API
+- realtime websocket
+- maps integration
+- geofence integration
+
+Jangan merusak:
+- bottom nav existing
+- layout global existing
+
+Pastikan:
+- responsive mobile
+- smooth animation
+- clean routing
+- lint/build aman
+
+==================================================
+OUTPUT YANG DIHARAPKAN
+==================================================
+
+- Guard Tour menjadi modul enterprise terpisah dari patroli operations
+- 5 sub-page berjalan sendiri, ada di sekumpulan button facilities 20 pada slot 11-15
+- UI terasa seperti aplikasi security patrol enterprise sungguhan.
+- Live map menjadi visual utama/selling point aplikasi.
+- Tactical realtime operation feel harus dominan.
 
 
 
 ### Phase 7 - AI Smart Analysis Pages (Implemented)
 
-Tujuan:
+Tugas: Buat modul AI Smart Analysis sebagai fitur enterprise premium pada aplikasi Security Satpam.
 
-- Menambahkan insight enterprise tanpa mengganggu flow lapangan utama.
+Context:
+AI Smart Analysis adalah modul lintas sistem yang membaca:
+- patroli operational
+- incident
+- gate log
+- handover
+- evidence
+- guard tour
+- checkpoint
+- movement patroli
 
-Tasks:
-
-- Buat AI Security Intelligence.
-- Buat AI Investigation & Analytics.
-- Tampilkan AI KPI: security score, threat level, patrol coverage, incident today.
-- Tampilkan heatmap, recommendation, suspicious detection, dan AI feed.
-- Tampilkan patrol replay, incident correlation, evidence analysis, dan generated summary.
-
-Acceptance:
-
-- AI bersifat insight/recommendation, bukan pengganti keputusan core operational.
-- Halaman AI hanya muncul jika capability aktif.
-
-### Phase 8 - Employee Personal Center & Supporting Pages (Implemented)
+Lalu seluruh data dirangkum menjadi:
+Security Intelligence Center.
 
 Tujuan:
+Membuat aplikasi terasa:
+- enterprise
+- AI-powered
+- next generation security platform
+- modern security intelligence system
 
-- Modul personal employee dan supporting page tetap ada tanpa menyesaki home.
+Catatan penting:
+JANGAN gunakan style dark tactical seperti Guard Tour.
+Gunakan style yang sama dengan dashboard existing:
+- clean
+- elegant
+- modern
+- soft premium
+- glass ringan
+- bright futuristic
+- semi corporate modern
+- smooth gradient
+- jangan horror cyberpunk
+- jangan military dark UI
 
-Tasks:
+Referensi konsep AI analysis sesuai rancangan sebelumnya. :contentReference[oaicite:0]{index=0}
 
-- Buat Leave & Permission page.
-- Buat Attendance Report page untuk data pribadi user sendiri.
-- Buat Profile & Archive Center.
-- Buat HR & Administrative Service.
-- Buat App Settings & Security.
-- Buat Communication Center.
-- Buat Schedule page.
-- Buat Help & Support/SOP page.
+==================================================
+STRUCTURE
+==================================================
 
-Acceptance:
+AI Smart Analysis terdiri dari 2 halaman:
 
-- Semua fasilitas utama punya target halaman.
-- Bottom navigation tetap konsisten.
-- Employee Personal Center hanya menampilkan data pribadi user sendiri, bukan report massal.
-- Archive upload dan payroll summary mengikuti permission/capability.
+1. Security Intelligence Dashboard
+2. AI Investigation & Analytics Center
+
+Bottom nav tetap hanya 1 icon:
+AI Analysis / Intelligence.
+
+==================================================
+PAGE 1 — Security Intelligence Dashboard
+==================================================
+
+Fungsi:
+Realtime AI monitoring center.
+
+Fokus:
+- AI membaca kondisi realtime
+- anomaly detection
+- risk monitoring
+- recommendation engine
+- tactical intelligence
+
+Kesan UI:
+- futuristic clean
+- premium enterprise
+- elegant intelligence center
+- modern AI dashboard
+- bukan dark hacker style
+
+==================================================
+KOMPONEN
+==================================================
+
+1. AI Security Score
+Menampilkan:
+- site security score
+- patrol discipline
+- response rate
+- risk level
+
+Contoh:
+Security Score: 87/100
+
+Gunakan:
+- circular progress
+- soft glow
+- premium KPI card
+
+--------------------------------------------------
+
+2. Live Threat Level
+AI mendeteksi:
+- LOW
+- MEDIUM
+- HIGH
+- CRITICAL
+
+Berdasarkan:
+- incident
+- missed checkpoint
+- abnormal movement
+- panic activity
+
+Gunakan:
+- animated status indicator
+- smooth pulse effect
+
+--------------------------------------------------
+
+3. AI Heatmap
+Heatmap area:
+- merah = rawan
+- kuning = idle
+- biru = aman
+
+Bisa berupa:
+- mini map
+- gradient heat overlay
+
+--------------------------------------------------
+
+4. Smart Patrol Recommendation
+AI memberikan rekomendasi:
+- route prioritas
+- area tambahan patroli
+- checkpoint tambahan
+
+Contoh:
+"Area parkir timur mengalami peningkatan aktivitas malam."
+
+Gunakan:
+- AI recommendation card
+- floating suggestion style
+
+--------------------------------------------------
+
+5. Suspicious Activity Detection
+AI mendeteksi:
+- guard terlalu lama idle
+- route abnormal
+- checkpoint miss
+- patroli terlalu cepat
+
+Gunakan:
+- alert card
+- warning badge
+- expandable insight
+
+--------------------------------------------------
+
+6. Live Guard Behavior Analysis
+AI membaca:
+- pola gerak
+- waktu respon
+- kedisiplinan patroli
+
+--------------------------------------------------
+
+7. Emergency Prediction
+AI memprediksi:
+- area rawan
+- kemungkinan incident
+- jam rawan
+
+Gunakan:
+- predictive graph
+- future risk indicator
+
+--------------------------------------------------
+
+8. AI Quick Recommendations
+Quick recommendation cards:
+- tambah patroli
+- cek area tertentu
+- kirim backup
+
+--------------------------------------------------
+
+9. Realtime AI Feed
+Feed realtime seperti:
+08:42 - AI mendeteksi area gudang tidak dipatroli 22 menit
+
+Gunakan:
+- realtime timeline
+- modern activity feed
+
+--------------------------------------------------
+
+10. Integrated Tactical Map
+Map integrasi:
+- incident
+- route
+- hotspot
+- patrol density
+
+Map harus:
+- clean
+- modern
+- elegant
+- soft glowing marker
+
+==================================================
+PAGE 2 — AI Investigation & Analytics Center
+==================================================
+
+Fungsi:
+Pusat investigasi AI dan audit analytics.
+
+Fokus:
+- histori
+- forensic analysis
+- incident investigation
+- audit patroli
+- AI generated insights
+
+Target user:
+- supervisor
+- auditor
+- security manager
+
+==================================================
+KOMPONEN
+==================================================
+
+1. AI Patrol Replay Analysis
+AI merangkum:
+- pola patroli
+- idle time
+- missed checkpoint
+
+Gunakan:
+- timeline replay
+- movement visualization
+
+--------------------------------------------------
+
+2. Incident Correlation
+AI menghubungkan:
+- incident
+- lokasi
+- waktu
+- guard
+- CCTV
+
+Gunakan:
+- connection graph
+- linked investigation card
+
+--------------------------------------------------
+
+3. AI Evidence Analysis
+AI membaca:
+- foto
+- video
+- audio
+
+Future placeholder:
+- object detection
+- face detection
+- crowd detection
+
+--------------------------------------------------
+
+4. Guard Performance Intelligence
+AI menilai:
+- disiplin
+- response
+- efektivitas patroli
+
+Gunakan:
+- analytics KPI
+- ranking insight
+- performance radar
+
+--------------------------------------------------
+
+5. Predictive Risk Analysis
+AI memprediksi:
+- area future incident
+- shift rawan
+- pola kriminal
+
+Gunakan:
+- risk chart
+- future trend graph
+
+--------------------------------------------------
+
+6. AI Generated Investigation Summary
+Contoh:
+"Guard terlambat menuju CP-07 karena adanya keramaian kendaraan di area parkir."
+
+Gunakan:
+- AI generated summary card
+- expandable detail
+
+--------------------------------------------------
+
+7. Timeline Correlation
+AI membuat:
+- kronologi otomatis
+- urutan kejadian
+
+Gunakan:
+- smart investigation timeline
+
+--------------------------------------------------
+
+8. Smart Evidence Timeline
+Korelasi AI terhadap:
+- foto
+- video
+- checkpoint
+- SOS
+- incident
+
+--------------------------------------------------
+
+9. AI Audit Score
+Score:
+- disiplin patroli
+- keamanan site
+- kepatuhan SOP
+
+--------------------------------------------------
+
+10. Export AI Report
+Generate:
+- PDF AI analysis
+- executive summary
+- incident summary
+
+==================================================
+NAVIGATION RULE
+==================================================
+
+Bottom navigation:
+- tetap hanya 1 icon AI Analysis / Intelligence
+- jangan tambah banyak icon
+
+Halaman utama AI:
+- menu/card menuju 2 sub-page:
+  1. Security Intelligence Dashboard
+  2. AI Investigation & Analytics Center
+
+==================================================
+GLOBAL UI / UX REQUIREMENT
+==================================================
+
+Gunakan style existing dashboard:
+- clean premium
+- elegant
+- soft futuristic
+- semi corporate
+- modern enterprise
+
+Gunakan:
+- glass ringan
+- smooth gradient
+- floating card
+- rounded besar / squircle
+- clean typography
+- premium icon
+- subtle animation
+- soft shadow
+- modern chart
+- elegant AI widgets
+
+Hindari:
+- dark military UI
+- hacker UI
+- cyberpunk merah neon
+- tactical dark
+- layout terlalu padat
+- tabel admin berat
+
+==================================================
+TECHNICAL REQUIREMENT
+==================================================
+
+Pisahkan component:
+- AIAnalysisHome
+- SecurityIntelligenceDashboardPage
+- AIInvestigationAnalyticsCenterPage
+
+Gunakan dummy data jika backend belum tersedia.
+
+Tambahkan komentar untuk:
+- AI API integration
+- realtime stream
+- analytics engine
+- websocket integration
+
+Pastikan:
+- responsive mobile
+- clean routing
+- smooth animation
+- lint/build aman
+
+==================================================
+OUTPUT YANG DIHARAPKAN
+==================================================
+
+- AI Analysis menjadi fitur enterprise premium.
+- Terdiri dari 2 halaman besar.
+- Style mengikuti dashboard existing (bright premium modern).
+- Terasa seperti next generation AI security platform.
+- Menjadi salah satu selling point utama aplikasi.
+
+### Phase 8 - Employee Personal Center & Supporting Pages (Implemented) / Arsip dan Setting
+
+Tugas: Refactor halaman Arsip & Setting menjadi Employee Personal Center pada aplikasi Security Satpam.
+
+Context:
+Setelah evaluasi struktur HRIS + Security Enterprise, halaman:
+- Arsip
+- Setting
+- Administrasi Pegawai
+- Payroll
+- Request HR
+- Dokumen Legalitas
+- Asset Personal
+
+ternyata masih satu keluarga/family module.
+
+Karena modul ini bukan sekadar:
+- ganti password
+- dark mode
+- logout
+
+tetapi merupakan:
+
+# Employee Self Service & Personal Archive Center
+
+yang terhubung langsung ke HRIS Central Database.
+
+Pegawai/security wajib dapat:
+- upload KTP
+- upload KK
+- upload sertifikat
+- upload dokumen legalitas
+- histori administrasi
+- request perubahan data
+- payroll access
+- management akun & device
+
+Referensi struktur dan konsep sesuai rancangan sebelumnya. :contentReference[oaicite:0]{index=0}
+
+==================================================
+STRUCTURE FINAL
+==================================================
+
+Nama group/module:
+# Employee Personal Center
+
+Split menjadi 3 halaman utama:
+
+1. Personal Profile & Archive Center
+2. HR & Administrative Service Center
+3. App Settings & Accessibility
+
+Bottom navigation:
+- tetap gunakan 1 icon existing
+- jangan menambah banyak icon baru
+
+==================================================
+PAGE 1 — Personal Profile & Archive Center
+==================================================
+
+Fokus:
+- identitas pegawai
+- arsip digital
+- legal document management
+
+Kesan UI:
+- clean
+- trusted
+- aman
+- formal
+- enterprise
+- elegant modern
+
+Konsep:
+“Digital Employee Vault”
+
+==================================================
+SECTION A — Personal Identity
+==================================================
+
+Komponen:
+
+1. Profile Card
+Menampilkan:
+- foto pegawai
+- nama
+- ID guard
+- jabatan
+- site aktif
+
+Gunakan:
+- premium profile card
+- glass ringan
+- elegant identity layout
+
+--------------------------------------------------
+
+2. Change Photo
+Fitur:
+- upload foto
+- selfie verification
+
+--------------------------------------------------
+
+3. Verification Status
+Status:
+- face verified
+- active employee
+- BPJS active
+- sertifikasi aktif
+
+Gunakan:
+- verification badge
+- trusted identity indicator
+
+==================================================
+SECTION B — Employee Archive Center
+==================================================
+
+Komponen besar arsip pegawai.
+
+Kategori dokumen:
+
+1. KTP
+- upload
+- preview
+- expiry monitoring
+
+2. KK
+- upload
+- update request
+
+3. NPWP
+
+4. BPJS
+
+5. Sertifikat
+- Gada Pratama
+- Gada Madya
+- pelatihan
+- safety training
+
+6. Kontrak Kerja
+- kontrak aktif
+- histori kontrak
+
+7. Foto Diri Formal
+- foto ID
+- foto seragam
+
+Gunakan:
+- document vault layout
+- elegant archive card
+- modern upload section
+
+==================================================
+SECTION C — Document Validation Status
+==================================================
+
+Status:
+- approved
+- pending
+- rejected
+- expired
+
+Gunakan:
+- clean validation badge
+- modern verification card
+
+==================================================
+SECTION D — Archive Timeline
+==================================================
+
+Timeline aktivitas:
+- upload sertifikat
+- approval HR
+- update dokumen
+
+Contoh:
+22 Mei - Upload Sertifikat
+24 Mei - Approval HR
+26 Mei - Update KK
+
+Gunakan:
+- elegant activity timeline
+
+==================================================
+SECTION E — Storage Usage
+==================================================
+
+Menampilkan:
+- total arsip
+- cloud sync
+- pending upload
+
+Gunakan:
+- storage progress card
+- clean cloud indicator
+
+==================================================
+PAGE 2 — HR & Administrative Service Center
+==================================================
+
+Fokus:
+Self-service HR modern.
+
+Tujuan:
+Pegawai dapat:
+- request administrasi
+- payroll access
+- komunikasi HR
+- melihat informasi kerja
+
+Kesan UI:
+- service portal
+- modern HRIS
+- enterprise self-service
+
+==================================================
+SECTION A — Payroll & Salary
+==================================================
+
+Komponen:
+
+1. Slip Gaji
+Status:
+- tersedia
+- menunggu approval
+- pending payroll
+
+2. Cetak Slip Gaji
+
+3. Payroll History
+- histori gaji
+- periode payroll
+
+4. BPJS & Pajak
+- BPJS
+- NPWP
+- potongan
+
+Gunakan:
+- payroll card premium
+- salary summary widget
+
+==================================================
+SECTION B — Administrative Request
+==================================================
+
+Jenis request:
+- ubah rekening
+- ubah alamat
+- ubah nomor HP
+- update keluarga
+- resign request
+- cuti khusus
+
+Form:
+- alasan
+- upload bukti
+
+Status:
+- pending
+- approved
+- rejected
+
+Gunakan:
+- service request card
+- clean form experience
+
+==================================================
+SECTION C — Communication Center
+==================================================
+
+Mini inbox:
+- pesan HR
+- pesan supervisor
+- notifikasi administrasi
+
+Gunakan:
+- modern communication feed
+- compact inbox card
+
+==================================================
+SECTION D — Employment Information
+==================================================
+
+Informasi:
+- tanggal bergabung
+- status kerja
+- project aktif
+- histori site
+
+==================================================
+SECTION E — Asset & Logistic
+==================================================
+
+Karena terdapat personal logistic/asset.
+
+Komponen:
+- HT/radio
+- seragam
+- kartu akses
+- APD
+- inventaris
+
+Gunakan:
+- assigned asset card
+- logistic item status
+
+==================================================
+PAGE 3 — App Settings & Accessibility
+==================================================
+
+Fokus:
+Pengaturan aplikasi & aksesibilitas.
+
+Kesan UI:
+- ringan
+- modern
+- personal
+- elegant
+
+==================================================
+SECTION A — Security & Account
+==================================================
+
+Komponen:
+
+1. Change Password
+
+2. Biometric Login
+- fingerprint
+- face unlock
+
+3. Device Management
+- device aktif
+- logout device lain
+
+4. Session History
+
+Gunakan:
+- secure account layout
+- trusted security UI
+
+==================================================
+SECTION B — Theme & Display
+==================================================
+
+Theme:
+- light
+- dark
+- tactical dark
+
+Font Size:
+- small
+- large
+
+Interface Density:
+- compact
+- comfortable
+
+Gunakan:
+- preview theme card
+- modern display selector
+
+==================================================
+SECTION C — Notification Settings
+==================================================
+
+Toggle:
+- patrol
+- incident
+- payroll
+- SOS
+- attendance
+
+Gunakan:
+- clean toggle list
+- grouped notification card
+
+==================================================
+SECTION D — Language & Region
+==================================================
+
+Pilihan:
+- Bahasa Indonesia
+- English
+
+==================================================
+SECTION E — Device & Patrol Health
+==================================================
+
+Komponen:
+- GPS Status
+- Camera Status
+- Fake GPS Detection
+- Storage Status
+- Offline Sync
+
+Gunakan:
+- device health indicator
+- operational status card
+
+==================================================
+SECTION F — Help & Support
+==================================================
+
+Komponen:
+- SOP Security
+- FAQ
+- Hubungi Support
+- App Version
+- Logout
+
+SOP support:
+- PDF
+- video
+
+==================================================
+NAVIGATION RULE
+==================================================
+
+Bottom nav:
+- tetap hanya 1 icon group Personal Center/Setting existing
+- jangan tambah banyak icon
+
+Halaman utama:
+Employee Personal Center
+
+Sub-menu:
+1. Profile & Archive
+2. HR Service Center
+3. App Settings
+
+==================================================
+GLOBAL UI / UX REQUIREMENT
+==================================================
+
+Gunakan style existing dashboard:
+- bright premium
+- clean
+- elegant
+- soft futuristic
+- enterprise modern
+
+Gunakan:
+- glass ringan
+- smooth gradient
+- floating card
+- rounded besar / squircle
+- clean typography
+- subtle animation
+- premium icon
+- modern section grouping
+
+Hindari:
+- dark tactical
+- cyberpunk
+- layout Android setting jadul
+- admin dashboard berat
+- tabel kaku
+
+==================================================
+TECHNICAL REQUIREMENT
+==================================================
+
+Pisahkan component:
+- EmployeePersonalCenterHome
+- PersonalProfileArchiveCenterPage
+- HRAdministrativeServiceCenterPage
+- AppSettingsAccessibilityPage
+
+Gunakan dummy data jika backend belum tersedia.
+
+Tambahkan komentar:
+- HRIS integration
+- payroll API
+- cloud archive
+- document verification
+- biometric integration
+
+Pastikan:
+- responsive mobile
+- smooth animation
+- clean routing
+- lint/build aman
+
+==================================================
+OUTPUT YANG DIHARAPKAN
+==================================================
+
+- Arsip & Setting berubah menjadi Employee Personal Center.
+- Terdiri dari 3 halaman besar.
+- Terasa seperti enterprise workforce ecosystem.
+- Bukan sekadar halaman setting biasa.
+- Menjadi pusat identitas, administrasi, payroll, arsip, dan konfigurasi employee/security.
+
 
 ### Phase 9 - Polish, Accessibility, Regression (Implemented)
 
@@ -1469,3 +2716,114 @@ Mitigation:
 - Endpoint V2 baru, jika ada, hanya untuk aggregator/presentation payload.
 - Tidak ada duplikasi core engine untuk V2.
 - Tidak ada regresi flow employee utama.
+
+Di implementasi sekarang, halaman Employee V2 yang terdaftar sebagai route mengikuti urutan fasilitas 20 button.
+
+Pencapaian page berdasarkan fasilitas 20 button:
+
+1.  Check In / Check Out
+    Route: `/dashboard/pegawai-enterprise/attendance/check`
+    Parent bottom nav liquid: `Attendance`
+
+2.  Attendance Selfie Bank
+    Route: `/dashboard/pegawai-enterprise/attendance/selfie-bank`
+    Parent bottom nav liquid: `Attendance`
+
+3.  Attendance Permission
+    Route: `/dashboard/pegawai-enterprise/attendance/permission`
+    Parent bottom nav liquid: `Attendance`
+
+4.  Attendance Report
+    Route: `/dashboard/pegawai-enterprise/attendance/report`
+    Parent bottom nav liquid: `Attendance`
+
+5.  Selfie Validation / Page 9
+    Route: `/dashboard/pegawai-enterprise/selfie`
+    Parent bottom nav liquid: `Attendance`
+    Catatan: ini sengaja menjadi button ke-5 sesuai pencapaian page 9.
+
+6.  Emergency Command Center
+    Route: `/dashboard/pegawai-enterprise/emergency`
+    Parent bottom nav liquid: `Operasi`
+    Catatan: ini adalah induk group Patrol Operational/Panic button.
+
+7.  Gate Log & Visitor
+    Route: `/dashboard/pegawai-enterprise/patrol/gate`
+    Parent bottom nav liquid: `Operasi`
+
+8.  Handover & Laporan Dinas
+    Route: `/dashboard/pegawai-enterprise/patrol`
+    Parent bottom nav liquid: `Operasi`
+
+9.  Insiden dan Penanganan
+    Route: `/dashboard/pegawai-enterprise/patrol/incident`
+    Parent bottom nav liquid: `Operasi`
+
+10. Evidence Gallery
+    Route: `/dashboard/pegawai-enterprise/patrol/evidence`
+    Parent bottom nav liquid: `Operasi`
+    Catatan: button 6-10 adalah group Patrol Operational. Group ini terpisah dari Guard Tur dan tidak memakai checkpoint/rute/scan Guard Tour.
+
+11. Mission Control / Patrol Dashboard
+    Route: `/dashboard/pegawai-enterprise/guardtur`
+    Parent bottom nav liquid: `Guard Tur`
+    Catatan: ini adalah induk group Guard Tour.
+
+12. Live Patrol Map
+    Route: `/dashboard/pegawai-enterprise/guardtur/map`
+    Parent bottom nav liquid: `Guard Tur`
+
+13. Checkpoint Scanner & Validation
+    Route: `/dashboard/pegawai-enterprise/guardtur/scanner`
+    Parent bottom nav liquid: `Guard Tur`
+
+14. Patrol Report & Resume
+    Route: `/dashboard/pegawai-enterprise/guardtur/report`
+    Parent bottom nav liquid: `Guard Tur`
+
+15. Guard Tour Setup & Configuration
+    Route: `/dashboard/pegawai-enterprise/guardtur/setup`
+    Parent bottom nav liquid: `Guard Tur`
+    Catatan: button 11-15 adalah group Guard Tour. Group ini terpisah dari Patrol Operational dan memakai parent Mission Control.
+
+16. Security Intelligence Dashboard
+    Route: `/dashboard/pegawai-enterprise/ai`
+    Parent bottom nav liquid: `Home`
+    Catatan: button 16-17 adalah group AI Smart Analysis. Route ini hanya aktif jika capability AI aktif.
+
+17. AI Investigation & Analytics Center
+    Route: `/dashboard/pegawai-enterprise/ai/investigation`
+    Parent bottom nav liquid: `Home`
+    Catatan: route ini berisi patrol replay, incident correlation, evidence analysis, audit score, dan export placeholder.
+
+18. Personal Profile & Archive Center
+    Route: `/dashboard/pegawai-enterprise/personal`
+    Parent bottom nav liquid: `Arsip`
+    Catatan: ini adalah induk group Employee Personal Center.
+
+19. HR & Administrative Service Center
+    Route: `/dashboard/pegawai-enterprise/personal/hr`
+    Parent bottom nav liquid: `Arsip`
+
+20. App Settings & Accessibility
+    Route: `/dashboard/pegawai-enterprise/personal/settings`
+    Parent bottom nav liquid: `Arsip`
+    Catatan: button 18-20 adalah group Employee Personal Center dan tetap memakai satu parent bottom nav `Arsip`.
+
+Route pendukung yang tetap aktif:
+
+- Home / Dashboard V2: `/dashboard/pegawai-enterprise`
+- Preview: `/dashboard/pegawai-v2`
+- Preview query flag: `/dashboard/pegawai?v=2`
+- Attendance hub: `/dashboard/pegawai-enterprise/attendance`
+- Attendance live selfie capture: `/dashboard/pegawai-enterprise/attendance/selfie`
+- Guard Tur Mission Control: `/dashboard/pegawai-enterprise/guardtur`
+- Guard Tur Live Patrol Map: `/dashboard/pegawai-enterprise/guardtur/map`
+- Guard Tur Checkpoint Scanner: `/dashboard/pegawai-enterprise/guardtur/scanner`
+- Guard Tur Patrol Report: `/dashboard/pegawai-enterprise/guardtur/report`
+- Guard Tur Setup: `/dashboard/pegawai-enterprise/guardtur/setup`
+- AI Security Intelligence Dashboard: `/dashboard/pegawai-enterprise/ai`
+- AI Investigation & Analytics: `/dashboard/pegawai-enterprise/ai/investigation`
+- Employee Personal Profile & Archive: `/dashboard/pegawai-enterprise/personal`
+- Employee HR Service Center: `/dashboard/pegawai-enterprise/personal/hr`
+- Employee App Settings & Accessibility: `/dashboard/pegawai-enterprise/personal/settings`

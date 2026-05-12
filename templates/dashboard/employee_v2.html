@@ -94,7 +94,7 @@
       </section>
 
       <section class="facility-section" aria-label="Fasilitas utama">
-        <div class="facility-grid" data-v2-facilities>
+        <div id="employee-v2-facilities-20" class="facility-grid" data-v2-facilities data-facility-set="20" data-facility-count="{{ dashboard_v2_payload.facilities|length }}">
           {% for item in dashboard_v2_payload.facilities %}
           <a class="facility-tile {% if not item.enabled %}is-disabled{% endif %}" href="{{ item.href }}" data-facility-key="{{ item.key }}" aria-disabled="{{ 'true' if not item.enabled else 'false' }}" aria-label="{{ item.label }}">
             <span class="facility-icon facility-icon--{{ item.key }}" aria-hidden="true"></span>

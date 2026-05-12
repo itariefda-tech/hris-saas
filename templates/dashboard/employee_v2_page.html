@@ -8,7 +8,37 @@
   <!-- legacy regression marker: phase10-bottom-nav-mobile-20260510 -->
   <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.css', v='phase13-home-bottom-nav-dvw-20260510') }}" />
 </head>
-<body class="employee-v2-body employee-v2-body--{{ v2_page.key }} {% if v2_page.key in ['attendance', 'attendance_check', 'attendance_selfie_bank', 'attendance_selfie', 'attendance_permission', 'attendance_report'] %}employee-v2-body--attendance{% endif %} {% if v2_page.key == 'guardtur' %}employee-v2-body--patrol{% endif %} {% if v2_page.theme == 'tactical' %}employee-v2-body--tactical{% endif %}">
+{% set attendance_child_page_keys = ['attendance_check', 'attendance_selfie_bank', 'attendance_permission', 'attendance_report', 'selfie'] %}
+{% set attendance_page_keys = ['attendance', 'attendance_selfie'] + attendance_child_page_keys %}
+{% set patrol_ops_page_keys = ['emergency', 'patrol', 'patrol_gate', 'patrol_incident', 'patrol_evidence'] %}
+{% set guard_tour_page_keys = ['guardtur', 'guardtur_map', 'guardtur_scanner', 'guardtur_report', 'guardtur_setup'] %}
+{% set ai_page_keys = ['ai', 'ai_investigation'] %}
+{% set personal_page_keys = ['personal', 'personal_hr', 'personal_settings'] %}
+{% set bottom_nav_parent_by_page = {
+  'emergency': 'patrol',
+  'patrol': 'patrol',
+  'patrol_gate': 'patrol',
+  'patrol_incident': 'patrol',
+  'patrol_evidence': 'patrol',
+  'attendance': 'attendance',
+  'attendance_check': 'attendance',
+  'attendance_selfie_bank': 'attendance',
+  'attendance_selfie': 'attendance',
+  'attendance_permission': 'attendance',
+  'attendance_report': 'attendance',
+  'selfie': 'attendance',
+  'guardtur': 'guardtur',
+  'guardtur_map': 'guardtur',
+  'guardtur_scanner': 'guardtur',
+  'guardtur_report': 'guardtur',
+  'guardtur_setup': 'guardtur',
+  'ai': 'home',
+  'ai_investigation': 'home',
+  'personal': 'report',
+  'personal_hr': 'report',
+  'personal_settings': 'report'
+} %}
+<body class="employee-v2-body employee-v2-body--{{ v2_page.key }} {% if v2_page.key in attendance_page_keys %}employee-v2-body--attendance{% endif %} {% if v2_page.key in patrol_ops_page_keys %}employee-v2-body--patrol employee-v2-body--patrol-ops{% endif %} {% if v2_page.key in guard_tour_page_keys %}employee-v2-body--patrol employee-v2-body--guardtur{% endif %} {% if v2_page.theme == 'tactical' %}employee-v2-body--tactical{% endif %}">
   <script>
     window.__EMPLOYEE_DASHBOARD_V2__ = {{ dashboard_v2_payload|tojson }};
     window.__EMPLOYEE_V2_PAGE__ = {{ v2_page|tojson }};
@@ -29,6 +59,101 @@
         </div>
         <div class="duty-pill" data-v2-duty-status>{{ dashboard_v2_payload.profile.duty_status }}</div>
       </section>
+
+      {% if v2_page.key in patrol_ops_page_keys %}
+      <section class="patrol-ops-menu-grid" aria-label="Menu Patroli Operational">
+        <a class="patrol-ops-menu-card {% if v2_page.key == 'emergency' %}is-active{% endif %}" href="{{ v2_page.emergency_url }}">
+          <strong>Emergency Command</strong>
+          <small>Panic alert, broadcast, quick incident, dan emergency log.</small>
+          <em>01</em>
+        </a>
+        <a class="patrol-ops-menu-card {% if v2_page.key == 'patrol_gate' %}is-active{% endif %}" href="{{ v2_page.patrol_gate_url }}">
+          <strong>Gate Log & Visitor</strong>
+          <small>Visitor, kendaraan, check-in/out area, dan catatan barang.</small>
+          <em>02</em>
+        </a>
+        <a class="patrol-ops-menu-card {% if v2_page.key == 'patrol' %}is-active{% endif %}" href="{{ v2_page.patrol_url }}">
+          <strong>Handover Dinas</strong>
+          <small>Serah terima shift, laporan akhir dinas, dan pending issue.</small>
+          <em>03</em>
+        </a>
+        <a class="patrol-ops-menu-card {% if v2_page.key == 'patrol_incident' %}is-active{% endif %}" href="{{ v2_page.patrol_incident_url }}">
+          <strong>Insiden</strong>
+          <small>Kategori, prioritas, tindakan awal, dan status penanganan.</small>
+          <em>04</em>
+        </a>
+        <a class="patrol-ops-menu-card {% if v2_page.key == 'patrol_evidence' %}is-active{% endif %}" href="{{ v2_page.patrol_evidence_url }}">
+          <strong>Evidence</strong>
+          <small>Dokumentasi foto/video/dokumen dari aktivitas operasional.</small>
+          <em>05</em>
+        </a>
+      </section>
+      {% endif %}
+
+      {% if v2_page.key in guard_tour_page_keys %}
+      <section class="patrol-ops-menu-grid guard-tour-menu-grid" aria-label="Menu Guard Tour">
+        <a class="patrol-ops-menu-card {% if v2_page.key == 'guardtur' %}is-active{% endif %}" href="{{ v2_page.guardtur_url }}">
+          <strong>Mission Control</strong>
+          <small>Patrol dashboard, progress checkpoint, timer, dan quick action.</small>
+          <em>11</em>
+        </a>
+        <a class="patrol-ops-menu-card {% if v2_page.key == 'guardtur_map' %}is-active{% endif %}" href="{{ v2_page.guardtur_map_url }}">
+          <strong>Live Patrol Map</strong>
+          <small>Route line, checkpoint glow, guard marker, dan hotspot.</small>
+          <em>12</em>
+        </a>
+        <a class="patrol-ops-menu-card {% if v2_page.key == 'guardtur_scanner' %}is-active{% endif %}" href="{{ v2_page.guardtur_scanner_url }}">
+          <strong>Checkpoint Scan</strong>
+          <small>QR/NFC, GPS validation, evidence, notes, dan checklist.</small>
+          <em>13</em>
+        </a>
+        <a class="patrol-ops-menu-card {% if v2_page.key == 'guardtur_report' %}is-active{% endif %}" href="{{ v2_page.guardtur_report_url }}">
+          <strong>Patrol Report</strong>
+          <small>Resume, missed checkpoint, timeline, dan export placeholder.</small>
+          <em>14</em>
+        </a>
+        <a class="patrol-ops-menu-card {% if v2_page.key == 'guardtur_setup' %}is-active{% endif %}" href="{{ v2_page.guardtur_setup_url }}">
+          <strong>Guard Setup</strong>
+          <small>Route, checkpoint, geofence, schedule, dan device binding.</small>
+          <em>15</em>
+        </a>
+      </section>
+      {% endif %}
+
+      {% if v2_page.key in ai_page_keys %}
+      <section class="patrol-ops-menu-grid ai-menu-grid" aria-label="Menu AI Security Intelligence">
+        <a class="patrol-ops-menu-card {% if v2_page.key == 'ai' %}is-active{% endif %}" href="{{ v2_page.ai_url }}">
+          <strong>AI Dashboard</strong>
+          <small>Security score, threat level, heatmap, recommendation, dan realtime AI feed.</small>
+          <em>16</em>
+        </a>
+        <a class="patrol-ops-menu-card {% if v2_page.key == 'ai_investigation' %}is-active{% endif %}" href="{{ v2_page.ai_investigation_url }}">
+          <strong>Investigation</strong>
+          <small>Patrol replay, incident correlation, evidence analysis, audit score, dan export.</small>
+          <em>17</em>
+        </a>
+      </section>
+      {% endif %}
+
+      {% if v2_page.key in personal_page_keys %}
+      <section class="patrol-ops-menu-grid personal-menu-grid" aria-label="Menu Employee Personal Center">
+        <a class="patrol-ops-menu-card {% if v2_page.key == 'personal' %}is-active{% endif %}" href="{{ v2_page.personal_url }}">
+          <strong>Profile Archive</strong>
+          <small>Identity, document vault, validation status, archive timeline, dan storage usage.</small>
+          <em>18</em>
+        </a>
+        <a class="patrol-ops-menu-card {% if v2_page.key == 'personal_hr' %}is-active{% endif %}" href="{{ v2_page.personal_hr_url }}">
+          <strong>HR Service</strong>
+          <small>Payroll, administrative request, communication, employment info, dan asset logistic.</small>
+          <em>19</em>
+        </a>
+        <a class="patrol-ops-menu-card {% if v2_page.key == 'personal_settings' %}is-active{% endif %}" href="{{ v2_page.personal_settings_url }}">
+          <strong>App Settings</strong>
+          <small>Account security, display, notification, language, device health, dan support.</small>
+          <em>20</em>
+        </a>
+      </section>
+      {% endif %}
 
       {% if v2_page.key == "emergency" %}
       <section class="ops-page-grid emergency-page">
@@ -508,6 +633,211 @@
           <button class="primary-action" type="button" data-v2-patrol-start>Start Patrol</button>
           <div class="inline-status" role="status" data-v2-patrol-status-line></div>
         </div>
+        <div class="command-panel tactical-panel">
+          <span class="section-kicker">Active Team</span>
+          <h2>{{ dashboard_v2_payload.profile.name }}</h2>
+          <p>{{ dashboard_v2_payload.assignment.post }} / {{ dashboard_v2_payload.assignment.shift }}</p>
+          <div class="readiness-grid">
+            <span>Timer <strong>Live</strong></span>
+            <span>Route <strong>{{ dashboard_v2_payload.patrol.route.name if dashboard_v2_payload.patrol.route else "Standby" }}</strong></span>
+            <span>Next <strong>{{ dashboard_v2_payload.patrol.progress.next_sequence or "-" }}</strong></span>
+            <span>Mode <strong>Tactical</strong></span>
+          </div>
+          <a class="secondary-action" href="{{ v2_page.guardtur_scanner_url }}">Scan Checkpoint</a>
+        </div>
+      </section>
+      {% endif %}
+
+      {% if v2_page.key == "patrol" %}
+      <section class="ops-page-grid">
+        <form class="command-panel" data-v2-ops-form>
+          <input type="hidden" name="category" value="handover" />
+          <input type="hidden" name="event_type" value="handover" />
+          <input type="hidden" name="severity" value="low" />
+          <span class="section-kicker">Handover & Laporan Dinas</span>
+          <h2>Serah Terima Shift</h2>
+          <div class="form-grid">
+            <input class="input" name="area_condition" placeholder="Kondisi area" aria-label="Kondisi area" />
+            <input class="input" name="pending_issue" placeholder="Pending issue" aria-label="Pending issue" />
+          </div>
+          <textarea class="input" name="note" rows="4" placeholder="Catatan shift berjalan, laporan akhir dinas, dan arahan untuk shift berikutnya" aria-label="Catatan handover"></textarea>
+          <input class="input" type="file" name="photo" accept="image/*" capture="environment" aria-label="Foto dokumentasi handover" />
+          <button class="primary-action" type="submit">Submit Handover</button>
+          <div class="inline-status" role="status" data-v2-ops-status></div>
+        </form>
+        <div class="command-panel">
+          <span class="section-kicker">Checklist Peralatan</span>
+          <h2>Status Dinas</h2>
+          <div class="readiness-grid">
+            <span>HT <strong>Ready</strong></span>
+            <span>Senter <strong>Ready</strong></span>
+            <span>APAR <strong>Check</strong></span>
+            <span>Kunci <strong>Clear</strong></span>
+          </div>
+          <div class="inline-status">Draft / Submitted / Received / Approved mengikuti status event operasional.</div>
+        </div>
+      </section>
+      <section class="timeline-panel">
+        <div class="section-head">
+          <div>
+            <span class="section-kicker">Timeline Handover</span>
+            <h2>Laporan Dinas Terbaru</h2>
+          </div>
+          <button class="small-action" type="button" data-v2-load-ops>Refresh</button>
+        </div>
+        <div class="timeline-list" data-v2-ops-timeline>
+          <div class="muted-line">Memuat timeline...</div>
+        </div>
+      </section>
+      {% endif %}
+
+      {% if v2_page.key == "patrol_gate" %}
+      <section class="ops-page-grid">
+        <form class="command-panel" data-v2-ops-form>
+          <input type="hidden" name="category" value="gate" />
+          <input type="hidden" name="severity" value="low" />
+          <span class="section-kicker">Gate Log & Visitor</span>
+          <h2>Kontrol Gerbang</h2>
+          <div class="form-grid">
+            <select class="input" name="event_type" aria-label="Jenis gate log">
+              <option value="visitor">Visitor</option>
+              <option value="vehicle">Kendaraan</option>
+              <option value="goods">Barang</option>
+            </select>
+            <select class="input" name="direction" aria-label="Status keluar masuk">
+              <option value="in">Masuk area</option>
+              <option value="out">Keluar area</option>
+            </select>
+          </div>
+          <div class="form-grid">
+            <input class="input" name="visitor_name" placeholder="Nama visitor / driver" aria-label="Nama visitor" />
+            <input class="input" name="vehicle_plate" placeholder="Nomor kendaraan" aria-label="Nomor kendaraan" />
+          </div>
+          <input class="input" name="vehicle_type" placeholder="Jenis kendaraan / tujuan" aria-label="Jenis kendaraan atau tujuan" />
+          <textarea class="input" name="note" rows="4" placeholder="Tujuan, identitas, barang bawaan, atau catatan keamanan" aria-label="Catatan gate log"></textarea>
+          <input class="input" type="file" name="photo" accept="image/*" capture="environment" aria-label="Foto visitor atau kendaraan" />
+          <button class="primary-action" type="submit">Simpan Gate Log</button>
+          <div class="inline-status" role="status" data-v2-ops-status></div>
+        </form>
+        <div class="command-panel">
+          <span class="section-kicker">Visitor Activity</span>
+          <h2>Area Control</h2>
+          <div class="readiness-grid">
+            <span>Masuk <strong>{{ dashboard_v2_payload.operations.today.gate or 0 }}</strong></span>
+            <span>Keluar <strong>0</strong></span>
+            <span>Pending <strong>{{ dashboard_v2_payload.operations.today.open or 0 }}</strong></span>
+            <span>Validasi <strong>Manual</strong></span>
+          </div>
+        </div>
+      </section>
+      <section class="timeline-panel">
+        <div class="section-head"><div><span class="section-kicker">Gate Timeline</span><h2>Log Terbaru</h2></div><button class="small-action" type="button" data-v2-load-ops>Refresh</button></div>
+        <div class="timeline-list" data-v2-ops-timeline><div class="muted-line">Memuat timeline...</div></div>
+      </section>
+      {% endif %}
+
+      {% if v2_page.key == "patrol_incident" %}
+      <section class="ops-page-grid">
+        <form class="command-panel" data-v2-ops-form>
+          <input type="hidden" name="category" value="incident" />
+          <span class="section-kicker">Insiden dan Penanganan</span>
+          <h2>Incident Response</h2>
+          <div class="form-grid">
+            <select class="input" name="event_type" aria-label="Kategori insiden">
+              <option value="security">Security</option>
+              <option value="damage">Damage</option>
+              <option value="lost_item">Lost Item</option>
+              <option value="accident">Accident</option>
+            </select>
+            <select class="input" name="severity" aria-label="Prioritas insiden">
+              <option value="low">Low</option>
+              <option value="warning">Medium</option>
+              <option value="critical">Critical</option>
+            </select>
+          </div>
+          <input class="input" name="location" placeholder="Lokasi kejadian" aria-label="Lokasi kejadian" />
+          <textarea class="input" name="note" rows="4" placeholder="Deskripsi, tindakan awal, status penanganan, dan petugas terkait" aria-label="Deskripsi insiden"></textarea>
+          <input class="input" type="file" name="photo" accept="image/*" capture="environment" aria-label="Foto evidence insiden" />
+          <button class="primary-action" type="submit">Submit Incident</button>
+          <div class="inline-status" role="status" data-v2-ops-status></div>
+        </form>
+        <div class="command-panel">
+          <span class="section-kicker">Priority Board</span>
+          <h2>{{ dashboard_v2_payload.operations.today.open }} Open</h2>
+          <div class="readiness-grid">
+            <span>Open <strong>{{ dashboard_v2_payload.operations.today.open }}</strong></span>
+            <span>Progress <strong>0</strong></span>
+            <span>Resolved <strong>{{ dashboard_v2_payload.operations.today.resolved or 0 }}</strong></span>
+            <span>Critical <strong>{{ dashboard_v2_payload.operations.today.critical_open }}</strong></span>
+          </div>
+        </div>
+      </section>
+      <section class="timeline-panel">
+        <div class="section-head"><div><span class="section-kicker">Incident Timeline</span><h2>Penanganan Terbaru</h2></div><button class="small-action" type="button" data-v2-load-ops>Refresh</button></div>
+        <div class="timeline-list" data-v2-ops-timeline><div class="muted-line">Memuat timeline...</div></div>
+      </section>
+      {% endif %}
+
+      {% if v2_page.key == "patrol_evidence" %}
+      <section class="ops-page-grid">
+        <div class="command-panel">
+          <span class="section-kicker">Evidence Gallery</span>
+          <h2>Documentation Center</h2>
+          <p>Evidence dari emergency, gate log, visitor, handover, laporan dinas, dan insiden muncul sebagai arsip validasi operasional.</p>
+          <div class="readiness-grid">
+            <span>Foto <strong>{{ dashboard_v2_payload.operations.today.photo_count or 0 }}</strong></span>
+            <span>Video <strong>0</strong></span>
+            <span>Dokumen <strong>0</strong></span>
+            <span>Sync <strong>Ready</strong></span>
+          </div>
+        </div>
+        <form class="command-panel" data-v2-ops-form>
+          <input type="hidden" name="category" value="activity" />
+          <input type="hidden" name="event_type" value="evidence" />
+          <input type="hidden" name="severity" value="low" />
+          <span class="section-kicker">Quick Evidence</span>
+          <h2>Upload Dokumentasi</h2>
+          <textarea class="input" name="note" rows="4" placeholder="Kategori, shift, status validasi, dan konteks evidence" aria-label="Catatan evidence"></textarea>
+          <input class="input" type="file" name="photo" accept="image/*,video/*,.pdf" capture="environment" aria-label="Upload evidence" />
+          <button class="primary-action" type="submit">Simpan Evidence</button>
+          <div class="inline-status" role="status" data-v2-ops-status></div>
+        </form>
+      </section>
+      <section class="timeline-panel">
+        <div class="section-head"><div><span class="section-kicker">Evidence Stream</span><h2>Arsip Operasional</h2></div><button class="small-action" type="button" data-v2-load-ops>Refresh</button></div>
+        <div class="timeline-list" data-v2-ops-timeline><div class="muted-line">Memuat timeline...</div></div>
+      </section>
+      {% endif %}
+
+      {% if v2_page.key == "guardtur_map" %}
+      <section class="ops-page-grid">
+        <div class="command-panel tactical-map" id="map">
+          <span class="section-kicker">Live Patrol Map</span>
+          <h2>Route Snapshot</h2>
+          <div class="map-stage" aria-label="Preview rute patroli">
+            {% for checkpoint in dashboard_v2_payload.patrol.checkpoints[:6] %}
+            <span class="map-point status-{{ checkpoint.status }}" style="--x: {{ 12 + loop.index0 * 14 }}%; --y: {{ 28 + (loop.index0 % 3) * 18 }}%;">{{ checkpoint.sequence_no }}</span>
+            {% else %}
+            <span class="map-empty">Belum ada checkpoint</span>
+            {% endfor %}
+          </div>
+        </div>
+        <div class="command-panel">
+          <span class="section-kicker">Floating Quick Actions</span>
+          <h2>Live Control</h2>
+          <div class="readiness-grid">
+            <a class="small-action" href="{{ v2_page.guardtur_scanner_url }}">Scan</a>
+            <span>Camera <strong>Ready</strong></span>
+            <a class="small-action" href="{{ v2_page.emergency_url }}">SOS</a>
+            <span>Voice <strong>Next</strong></span>
+          </div>
+          <div class="inline-status">Maps integration placeholder: Google Maps / Mapbox / OpenStreetMap.</div>
+        </div>
+      </section>
+      {% endif %}
+
+      {% if v2_page.key == "guardtur_scanner" %}
+      <section class="ops-page-grid tactical-grid">
         <form class="command-panel tactical-panel" data-v2-patrol-scan-form>
           <span class="section-kicker">Checkpoint Scanner</span>
           <h2>Scan Checkpoint</h2>
@@ -524,74 +854,36 @@
           </div>
           <div class="coordinate-line" data-v2-coordinate-line>Koordinat belum diambil.</div>
           <button class="primary-action" type="submit">Submit Checkpoint</button>
+          <div class="inline-status" role="status" data-v2-patrol-status-line></div>
         </form>
-      </section>
-      {% endif %}
-
-      {% if v2_page.key == "patrol" %}
-      <section class="ops-page-grid">
-        <form class="command-panel" data-v2-ops-form>
-          <span class="section-kicker">Patrol Operational</span>
-          <h2>Duty Report</h2>
-          <div class="form-grid">
-            <select class="input" name="category" aria-label="Kategori duty report">
-              <option value="activity">Duty Notes</option>
-              <option value="gate">Gate Log</option>
-              <option value="incident">Incident</option>
-              <option value="handover">Handover</option>
-            </select>
-            <select class="input" name="event_type" aria-label="Jenis aktivitas">
-              <option value="activity">Activity</option>
-              <option value="patrol">Patrol</option>
-              <option value="visitor">Visitor</option>
-              <option value="security">Security</option>
-            </select>
+        <div class="command-panel tactical-panel">
+          <span class="section-kicker">Environment Checklist</span>
+          <h2>Area Validation</h2>
+          <div class="readiness-grid">
+            <span>Aman <strong>Check</strong></span>
+            <span>Lampu <strong>On</strong></span>
+            <span>Pintu <strong>Locked</strong></span>
+            <span>Area <strong>Clean</strong></span>
           </div>
-          <div class="form-grid">
-            <select class="input" name="direction" aria-label="Arah gate log">
-              <option value="">Gate direction</option>
-              <option value="in">Masuk</option>
-              <option value="out">Keluar</option>
-            </select>
-            <input class="input" name="vehicle_plate" placeholder="Plat nomor bila Gate Log" aria-label="Plat nomor gate log" />
-          </div>
-          <div class="form-grid">
-            <input class="input" name="vehicle_type" placeholder="Jenis kendaraan" aria-label="Jenis kendaraan" />
-            <select class="input" name="severity" aria-label="Severity duty report">
-              <option value="low">Low</option>
-              <option value="warning">Warning</option>
-              <option value="critical">Critical</option>
-            </select>
-          </div>
-          <textarea class="input" name="note" rows="4" placeholder="Catatan patroli, visitor, evidence, atau handover" aria-label="Catatan duty report"></textarea>
-          <input class="input" type="file" name="photo" accept="image/*" capture="environment" aria-label="Foto evidence duty report" />
-          <button class="primary-action" type="submit">Kirim Aktivitas</button>
-          <div class="inline-status" role="status" data-v2-ops-status></div>
-        </form>
-      </section>
-      {% endif %}
-
-      {% if v2_page.key == "guardtur" %}
-      <section class="ops-page-grid">
-        <div class="command-panel tactical-map" id="map">
-          <span class="section-kicker">Live Patrol Map</span>
-          <h2>Route Snapshot</h2>
-          <div class="map-stage" aria-label="Preview rute patroli">
-            {% for checkpoint in dashboard_v2_payload.patrol.checkpoints[:6] %}
-            <span class="map-point status-{{ checkpoint.status }}" style="--x: {{ 12 + loop.index0 * 14 }}%; --y: {{ 28 + (loop.index0 % 3) * 18 }}%;">{{ checkpoint.sequence_no }}</span>
-            {% else %}
-            <span class="map-empty">Belum ada checkpoint</span>
-            {% endfor %}
-          </div>
+          <textarea class="input" rows="3" placeholder="Catatan checkpoint / fake GPS warning / out of radius" aria-label="Catatan checkpoint"></textarea>
         </div>
       </section>
+      {% endif %}
+
+      {% if v2_page.key == "guardtur_report" %}
       <section class="timeline-panel" id="evidence">
         <div class="section-head">
           <div>
-            <span class="section-kicker">Investigative Timeline</span>
+            <span class="section-kicker">Patrol Report & Resume</span>
             <h2>Checkpoint & Evidence</h2>
           </div>
           <button class="small-action" type="button" data-v2-load-patrol>Refresh</button>
+        </div>
+        <div class="readiness-grid">
+          <span>Total <strong>{{ dashboard_v2_payload.patrol.progress.total }}</strong></span>
+          <span>Selesai <strong>{{ dashboard_v2_payload.patrol.progress.completed }}</strong></span>
+          <span>Missed <strong>{{ dashboard_v2_payload.patrol.progress.missed or 0 }}</strong></span>
+          <span>Completion <strong>{{ dashboard_v2_payload.patrol.progress.percent }}%</strong></span>
         </div>
         <div class="timeline-list" data-v2-patrol-checkpoints>
           {% for checkpoint in dashboard_v2_payload.patrol.checkpoints %}
@@ -603,6 +895,38 @@
           <div class="muted-line">Belum ada checkpoint aktif.</div>
           {% endfor %}
         </div>
+        <div class="inline-status">AI recommendation dan export PDF/Excel disiapkan sebagai placeholder integrasi report enterprise.</div>
+      </section>
+      {% endif %}
+
+      {% if v2_page.key == "guardtur_setup" %}
+      <section class="ops-page-grid">
+        <div class="command-panel tactical-panel">
+          <span class="section-kicker">Setup Permission</span>
+          <h2>Employee Setup Demo</h2>
+          <p>Default employee disabled. Halaman ini presentation-only sampai admin mengaktifkan permission setup route/checkpoint.</p>
+          <div class="readiness-grid">
+            <span>Route <strong>Draft</strong></span>
+            <span>Geofence <strong>50m</strong></span>
+            <span>Schedule <strong>Shift</strong></span>
+            <span>Device <strong>Bind</strong></span>
+          </div>
+        </div>
+        <form class="command-panel">
+          <span class="section-kicker">Create Patrol Route</span>
+          <h2>Configuration</h2>
+          <div class="form-grid">
+            <input class="input" placeholder="Nama route" aria-label="Nama route guard tour" />
+            <input class="input" placeholder="Checkpoint GPS / QR / NFC" aria-label="Checkpoint guard tour" />
+          </div>
+          <div class="form-grid">
+            <input class="input" placeholder="Radius geofence" aria-label="Radius geofence" />
+            <input class="input" placeholder="Jadwal patrol" aria-label="Jadwal patrol" />
+          </div>
+          <textarea class="input" rows="4" placeholder="Route simulation, map placement, validation rules, device binding"></textarea>
+          <button class="secondary-action" type="button">Setup Disabled</button>
+          <div class="inline-status">Integrasi admin permission, maps drag/drop, dan geofence validation disiapkan di tahap berikutnya.</div>
+        </form>
       </section>
       {% endif %}
 
@@ -669,6 +993,67 @@
       </section>
       {% endif %}
 
+      {% if v2_page.key == "ai_investigation" %}
+      <section class="ops-page-grid">
+        <div class="command-panel">
+          <span class="section-kicker">AI Patrol Replay Analysis</span>
+          <h2>Movement Replay</h2>
+          <div class="timeline-list">
+            <div class="timeline-item"><strong>Route Summary</strong><span>Coverage {{ employee_ai_payload.patrol_coverage }}%, threat {{ employee_ai_payload.threat_level|upper }}.</span></div>
+            <div class="timeline-item"><strong>Idle Analysis</strong><span>{{ employee_ai_payload.suspicious[0].detail if employee_ai_payload.suspicious else "Tidak ada idle abnormal." }}</span></div>
+            <div class="timeline-item"><strong>Missed Checkpoint</strong><span>AI engine siap menghubungkan checkpoint dengan incident dan evidence.</span></div>
+          </div>
+        </div>
+        <div class="command-panel">
+          <span class="section-kicker">Incident Correlation</span>
+          <h2>Connected Signals</h2>
+          <div class="readiness-list">
+            <span>Incident <strong>{{ employee_ai_payload.incident_today }}</strong></span>
+            <span>Critical <strong>{{ employee_ai_payload.critical_open }}</strong></span>
+            <span>Audit Score <strong>{{ employee_ai_payload.security_score }}</strong></span>
+            <span>Evidence AI <strong>Ready</strong></span>
+          </div>
+        </div>
+      </section>
+      <section class="ops-page-grid">
+        <div class="command-panel">
+          <span class="section-kicker">AI Evidence Analysis</span>
+          <h2>Future Detection</h2>
+          <p>Object detection, face detection, crowd detection, dan CCTV correlation disiapkan sebagai placeholder integrasi analytics engine.</p>
+          <div class="readiness-grid">
+            <span>Photo <strong>Queued</strong></span>
+            <span>Video <strong>Queued</strong></span>
+            <span>Audio <strong>Queued</strong></span>
+            <span>CCTV <strong>Future</strong></span>
+          </div>
+        </div>
+        <div class="command-panel">
+          <span class="section-kicker">AI Generated Summary</span>
+          <h2>Investigation Draft</h2>
+          <div class="timeline-list">
+            {% for item in employee_ai_payload.recommendations %}
+            <div class="timeline-item"><strong>Insight</strong><span>{{ item }}</span></div>
+            {% endfor %}
+          </div>
+        </div>
+      </section>
+      <section class="timeline-panel">
+        <div class="section-head">
+          <div>
+            <span class="section-kicker">Smart Evidence Timeline</span>
+            <h2>Audit Export</h2>
+          </div>
+          <button class="small-action" type="button">Export Disabled</button>
+        </div>
+        <div class="timeline-list">
+          {% for item in employee_ai_payload.feed %}
+          <div class="timeline-item"><strong>{{ item.label }}</strong><span>{{ item.time }} - {{ item.detail }}</span></div>
+          {% endfor %}
+        </div>
+        <div class="inline-status">AI report PDF, executive summary, dan forensic timeline menunggu API analytics production.</div>
+      </section>
+      {% endif %}
+
       {% if v2_page.key == "personal" %}
       <section class="ops-page-grid">
         <div class="command-panel">
@@ -696,13 +1081,40 @@
         </div>
       </section>
       <section class="ops-page-grid">
+        <div class="command-panel">
+          <span class="section-kicker">Document Validation Status</span>
+          <h2>{{ employee_personal_payload.archive.pending }} Pending</h2>
+          <div class="readiness-grid">
+            <span>Face <strong>Verified</strong></span>
+            <span>Employee <strong>Active</strong></span>
+            <span>BPJS <strong>{{ "Ready" if employee_personal_payload.payroll.enabled else "Check" }}</strong></span>
+            <span>Archive <strong>{{ employee_personal_payload.archive.verified }}</strong></span>
+          </div>
+        </div>
+        <div class="command-panel">
+          <span class="section-kicker">Storage Usage</span>
+          <h2>Digital Vault</h2>
+          <div class="readiness-list">
+            <span>Total Arsip <strong>{{ employee_personal_payload.archive["items"]|length }}</strong></span>
+            <span>Verified <strong>{{ employee_personal_payload.archive.verified }}</strong></span>
+            <span>Pending Upload <strong>{{ employee_personal_payload.archive.pending }}</strong></span>
+            <span>Cloud Sync <strong>Ready</strong></span>
+          </div>
+        </div>
+      </section>
+      {% endif %}
+
+      {% if v2_page.key == "personal_hr" %}
+      <section class="ops-page-grid">
         <form class="command-panel" data-v2-leave-form>
-          <span class="section-kicker">Leave & Permission</span>
-          <h2>Submit Permission</h2>
+          <span class="section-kicker">Administrative Request</span>
+          <h2>HR Request</h2>
           <div class="form-grid">
             <select class="input" name="type" aria-label="Jenis permission">
               <option value="izin">Izin</option>
               <option value="sakit">Sakit</option>
+              <option value="rekening">Ubah Rekening</option>
+              <option value="alamat">Ubah Alamat</option>
             </select>
             <input class="input" name="date_from" placeholder="YYYY-MM-DD" aria-label="Tanggal mulai permission" />
           </div>
@@ -738,7 +1150,7 @@
           </div>
         </div>
         <div class="command-panel">
-          <span class="section-kicker">Payroll & HR</span>
+          <span class="section-kicker">Payroll & Salary</span>
           <h2>{{ "Enabled" if employee_personal_payload.payroll.enabled else "Disabled" }}</h2>
           {% if employee_personal_payload.payroll.record %}
           <div class="readiness-list">
@@ -764,7 +1176,7 @@
           </div>
         </div>
         <div class="command-panel">
-          <span class="section-kicker">Schedule & Settings</span>
+          <span class="section-kicker">Employment Information</span>
           <h2>{{ employee_personal_payload.schedule["items"]|length }} Upcoming</h2>
           <div class="timeline-list">
             {% for item in employee_personal_payload.schedule["items"] %}
@@ -775,11 +1187,89 @@
           </div>
         </div>
       </section>
+      <section class="ops-page-grid">
+        <div class="command-panel">
+          <span class="section-kicker">Asset & Logistic</span>
+          <h2>Assigned Items</h2>
+          <div class="readiness-grid">
+            <span>HT/Radio <strong>Issued</strong></span>
+            <span>Seragam <strong>2 Set</strong></span>
+            <span>Kartu Akses <strong>Active</strong></span>
+            <span>APD <strong>Ready</strong></span>
+          </div>
+        </div>
+        <div class="command-panel">
+          <span class="section-kicker">BPJS & Pajak</span>
+          <h2>HRIS Linked</h2>
+          <p>BPJS, NPWP, potongan, dan payroll history memakai data pribadi user sendiri dari HRIS Central Database.</p>
+        </div>
+      </section>
+      {% endif %}
+
+      {% if v2_page.key == "personal_settings" %}
+      <section class="ops-page-grid">
+        <div class="command-panel">
+          <span class="section-kicker">Security & Account</span>
+          <h2>Trusted Device</h2>
+          <div class="readiness-list">
+            <span>Change Password <strong>Available</strong></span>
+            <span>Biometric Login <strong>Device</strong></span>
+            <span>Session History <strong>Tracked</strong></span>
+            <span>Logout Device <strong>Future</strong></span>
+          </div>
+        </div>
+        <div class="command-panel">
+          <span class="section-kicker">Theme & Display</span>
+          <h2>{{ employee_personal_payload.settings.theme or "Default" }}</h2>
+          <div class="readiness-grid">
+            <span>Theme <strong>Light</strong></span>
+            <span>Font <strong>Normal</strong></span>
+            <span>Density <strong>Compact</strong></span>
+            <span>Access <strong>Ready</strong></span>
+          </div>
+        </div>
+      </section>
+      <section class="ops-page-grid">
+        <div class="command-panel">
+          <span class="section-kicker">Notification Settings</span>
+          <h2>Operational Alerts</h2>
+          <div class="readiness-list">
+            <span>Patrol <strong>On</strong></span>
+            <span>Incident <strong>On</strong></span>
+            <span>Payroll <strong>On</strong></span>
+            <span>Attendance <strong>On</strong></span>
+          </div>
+        </div>
+        <div class="command-panel">
+          <span class="section-kicker">Device & Patrol Health</span>
+          <h2>Field Ready</h2>
+          <div class="readiness-list">
+            <span>GPS <strong>{{ employee_personal_payload.settings.device_health.gps }}</strong></span>
+            <span>Camera <strong>{{ employee_personal_payload.settings.device_health.camera }}</strong></span>
+            <span>Fake GPS <strong>Protected</strong></span>
+            <span>Offline Sync <strong>{{ employee_personal_payload.settings.device_health.sync }}</strong></span>
+          </div>
+        </div>
+      </section>
+      <section class="timeline-panel">
+        <div class="section-head">
+          <div>
+            <span class="section-kicker">Help & Support</span>
+            <h2>SOP Security</h2>
+          </div>
+          <span class="small-action">v2</span>
+        </div>
+        <div class="timeline-list">
+          <div class="timeline-item"><strong>FAQ</strong><span>Panduan attendance, patrol, panic alert, dan arsip pegawai.</span></div>
+          <div class="timeline-item"><strong>Language</strong><span>Bahasa Indonesia / English placeholder.</span></div>
+          <div class="timeline-item"><strong>Support</strong><span>Hubungi supervisor atau HR untuk issue akun dan dokumen.</span></div>
+        </div>
+      </section>
       {% endif %}
     </main>
   </div>
 
-  {% set bottom_nav_active = "guardtur" if v2_page.key == "guardtur" else ("patrol" if v2_page.key in ["patrol", "emergency"] else ("attendance" if v2_page.key in ["attendance", "attendance_check", "attendance_selfie_bank", "attendance_selfie", "attendance_permission", "attendance_report", "selfie"] else ("report" if v2_page.key == "personal" else "home"))) %}
+  {% set bottom_nav_active = bottom_nav_parent_by_page.get(v2_page.key, "home") %}
   {% if v2_page.key == "attendance" %}
   <span hidden><a class="is-active" href="{{ v2_page.attendance_url }}">Attendance</a></span>
   {% endif %}

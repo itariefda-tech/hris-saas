@@ -871,6 +871,39 @@ def create_app() -> Flask:
             **_employee_dashboard_v2_page_context(user, "patrol"),
         )
 
+    @app.route("/dashboard/pegawai-enterprise/patrol/gate", methods=["GET"])
+    def dashboard_employee_enterprise_patrol_gate():
+        user = _current_user()
+        _require_role(user, EMPLOYEE_ROLES)
+        if not _employee_dashboard_enterprise_enabled(user):
+            return redirect(url_for("dashboard_employee"))
+        return render_template(
+            "dashboard/employee_v2_page.html",
+            **_employee_dashboard_v2_page_context(user, "patrol_gate"),
+        )
+
+    @app.route("/dashboard/pegawai-enterprise/patrol/incident", methods=["GET"])
+    def dashboard_employee_enterprise_patrol_incident():
+        user = _current_user()
+        _require_role(user, EMPLOYEE_ROLES)
+        if not _employee_dashboard_enterprise_enabled(user):
+            return redirect(url_for("dashboard_employee"))
+        return render_template(
+            "dashboard/employee_v2_page.html",
+            **_employee_dashboard_v2_page_context(user, "patrol_incident"),
+        )
+
+    @app.route("/dashboard/pegawai-enterprise/patrol/evidence", methods=["GET"])
+    def dashboard_employee_enterprise_patrol_evidence():
+        user = _current_user()
+        _require_role(user, EMPLOYEE_ROLES)
+        if not _employee_dashboard_enterprise_enabled(user):
+            return redirect(url_for("dashboard_employee"))
+        return render_template(
+            "dashboard/employee_v2_page.html",
+            **_employee_dashboard_v2_page_context(user, "patrol_evidence"),
+        )
+
     @app.route("/dashboard/pegawai-enterprise/guardtur", methods=["GET"])
     def dashboard_employee_enterprise_guardtur():
         user = _current_user()
@@ -880,6 +913,50 @@ def create_app() -> Flask:
         return render_template(
             "dashboard/employee_v2_page.html",
             **_employee_dashboard_v2_page_context(user, "guardtur"),
+        )
+
+    @app.route("/dashboard/pegawai-enterprise/guardtur/map", methods=["GET"])
+    def dashboard_employee_enterprise_guardtur_map():
+        user = _current_user()
+        _require_role(user, EMPLOYEE_ROLES)
+        if not _employee_dashboard_enterprise_enabled(user):
+            return redirect(url_for("dashboard_employee"))
+        return render_template(
+            "dashboard/employee_v2_page.html",
+            **_employee_dashboard_v2_page_context(user, "guardtur_map"),
+        )
+
+    @app.route("/dashboard/pegawai-enterprise/guardtur/scanner", methods=["GET"])
+    def dashboard_employee_enterprise_guardtur_scanner():
+        user = _current_user()
+        _require_role(user, EMPLOYEE_ROLES)
+        if not _employee_dashboard_enterprise_enabled(user):
+            return redirect(url_for("dashboard_employee"))
+        return render_template(
+            "dashboard/employee_v2_page.html",
+            **_employee_dashboard_v2_page_context(user, "guardtur_scanner"),
+        )
+
+    @app.route("/dashboard/pegawai-enterprise/guardtur/report", methods=["GET"])
+    def dashboard_employee_enterprise_guardtur_report():
+        user = _current_user()
+        _require_role(user, EMPLOYEE_ROLES)
+        if not _employee_dashboard_enterprise_enabled(user):
+            return redirect(url_for("dashboard_employee"))
+        return render_template(
+            "dashboard/employee_v2_page.html",
+            **_employee_dashboard_v2_page_context(user, "guardtur_report"),
+        )
+
+    @app.route("/dashboard/pegawai-enterprise/guardtur/setup", methods=["GET"])
+    def dashboard_employee_enterprise_guardtur_setup():
+        user = _current_user()
+        _require_role(user, EMPLOYEE_ROLES)
+        if not _employee_dashboard_enterprise_enabled(user):
+            return redirect(url_for("dashboard_employee"))
+        return render_template(
+            "dashboard/employee_v2_page.html",
+            **_employee_dashboard_v2_page_context(user, "guardtur_setup"),
         )
 
     @app.route("/dashboard/pegawai-enterprise/ai", methods=["GET"])
@@ -896,6 +973,20 @@ def create_app() -> Flask:
             **_employee_dashboard_v2_page_context(user, "ai"),
         )
 
+    @app.route("/dashboard/pegawai-enterprise/ai/investigation", methods=["GET"])
+    def dashboard_employee_enterprise_ai_investigation():
+        user = _current_user()
+        _require_role(user, EMPLOYEE_ROLES)
+        if not _employee_dashboard_enterprise_enabled(user):
+            return redirect(url_for("dashboard_employee"))
+        payload = _employee_dashboard_v2_payload(user)
+        if not payload.get("capabilities", {}).get("ai_analysis"):
+            return redirect(url_for("dashboard_employee_enterprise"))
+        return render_template(
+            "dashboard/employee_v2_page.html",
+            **_employee_dashboard_v2_page_context(user, "ai_investigation"),
+        )
+
     @app.route("/dashboard/pegawai-enterprise/personal", methods=["GET"])
     def dashboard_employee_enterprise_personal():
         user = _current_user()
@@ -905,6 +996,28 @@ def create_app() -> Flask:
         return render_template(
             "dashboard/employee_v2_page.html",
             **_employee_dashboard_v2_page_context(user, "personal"),
+        )
+
+    @app.route("/dashboard/pegawai-enterprise/personal/hr", methods=["GET"])
+    def dashboard_employee_enterprise_personal_hr():
+        user = _current_user()
+        _require_role(user, EMPLOYEE_ROLES)
+        if not _employee_dashboard_enterprise_enabled(user):
+            return redirect(url_for("dashboard_employee"))
+        return render_template(
+            "dashboard/employee_v2_page.html",
+            **_employee_dashboard_v2_page_context(user, "personal_hr"),
+        )
+
+    @app.route("/dashboard/pegawai-enterprise/personal/settings", methods=["GET"])
+    def dashboard_employee_enterprise_personal_settings():
+        user = _current_user()
+        _require_role(user, EMPLOYEE_ROLES)
+        if not _employee_dashboard_enterprise_enabled(user):
+            return redirect(url_for("dashboard_employee"))
+        return render_template(
+            "dashboard/employee_v2_page.html",
+            **_employee_dashboard_v2_page_context(user, "personal_settings"),
         )
 
     @app.route("/api/employee/dashboard-v2", methods=["GET"])
@@ -17893,7 +18006,24 @@ def _employee_dashboard_v2_photo_count(rows: list[dict]) -> int:
 
 def _employee_dashboard_v2_facility_href(key: str) -> str:
     route_map = {
-        "patrol": "dashboard_employee_enterprise_guardtur",
+        "page_9": "dashboard_employee_enterprise_selfie",
+        "emergency_command": "dashboard_employee_enterprise_emergency",
+        "patrol_gate": "dashboard_employee_enterprise_patrol_gate",
+        "patrol_handover": "dashboard_employee_enterprise_patrol",
+        "patrol_incident": "dashboard_employee_enterprise_patrol_incident",
+        "patrol_evidence": "dashboard_employee_enterprise_patrol_evidence",
+        "guard_mission": "dashboard_employee_enterprise_guardtur",
+        "guard_map": "dashboard_employee_enterprise_guardtur_map",
+        "guard_scanner": "dashboard_employee_enterprise_guardtur_scanner",
+        "guard_report": "dashboard_employee_enterprise_guardtur_report",
+        "guard_setup": "dashboard_employee_enterprise_guardtur_setup",
+        "ai_dashboard": "dashboard_employee_enterprise_ai",
+        "ai_investigation": "dashboard_employee_enterprise_ai_investigation",
+        "personal_profile": "dashboard_employee_enterprise_personal",
+        "personal_hr": "dashboard_employee_enterprise_personal_hr",
+        "personal_settings": "dashboard_employee_enterprise_personal_settings",
+        "guardtour": "dashboard_employee_enterprise_guardtur",
+        "patrol": "dashboard_employee_enterprise_emergency",
         "attendance": "dashboard_employee_enterprise_attendance",
         "incident": "dashboard_employee_enterprise_emergency",
         "sos": "dashboard_employee_enterprise_emergency",
@@ -17954,6 +18084,7 @@ def _employee_dashboard_v2_payload(user: User) -> dict:
         limit=100,
     ) if capabilities["patrol_ops"] else []
     today_ops_summary = _patrol_ops_summary(today_ops_rows)
+    today_ops_summary["photo_count"] = _employee_dashboard_v2_photo_count(today_ops_rows)
     month_start = today[:7] + "-01"
     month_ops_rows = _patrol_ops_events(
         site_id=site_id,
@@ -18023,20 +18154,23 @@ def _employee_dashboard_v2_payload(user: User) -> dict:
         {"key": "attendance_selfie", "label": "Attendance Selfie Bank", "href": url_for("dashboard_employee_enterprise_attendance_selfie_bank"), "enabled": True},
         {"key": "attendance_permission", "label": "Attendance Permission", "href": url_for("dashboard_employee_enterprise_attendance_permission"), "enabled": True},
         {"key": "attendance_report", "label": "Attendance Report", "href": url_for("dashboard_employee_enterprise_attendance_report"), "enabled": True},
-        {"key": "duty_notes", "label": "Catatan Dinas", "href": _employee_dashboard_v2_facility_href("duty_notes"), "enabled": capabilities["patrol_ops"]},
-        {"key": "documentation", "label": "Dokumentasi", "href": _employee_dashboard_v2_facility_href("documentation"), "enabled": capabilities["patrol_ops"]},
-        {"key": "announcement", "label": "Pengumuman", "href": _employee_dashboard_v2_facility_href("announcement"), "enabled": capabilities["communication_announcement"]},
-        {"key": "schedule", "label": "Jadwal Dinas", "href": _employee_dashboard_v2_facility_href("schedule"), "enabled": capabilities["calendar"]},
-        {"key": "team", "label": "Rekan Dinas", "href": _employee_dashboard_v2_facility_href("team"), "enabled": capabilities["communication_chat"]},
-        {"key": "map", "label": "Peta Lokasi", "href": _employee_dashboard_v2_facility_href("map"), "enabled": capabilities["guard_tour"]},
-        {"key": "history", "label": "Riwayat", "href": _employee_dashboard_v2_facility_href("history"), "enabled": True},
-        {"key": "leave", "label": "Izin Cuti", "href": _employee_dashboard_v2_facility_href("leave"), "enabled": True},
-        {"key": "payroll", "label": "Payroll", "href": _employee_dashboard_v2_facility_href("payroll"), "enabled": capabilities["payroll"]},
-        {"key": "help", "label": "Bantuan", "href": _employee_dashboard_v2_facility_href("help"), "enabled": True},
-        {"key": "settings", "label": "Pengaturan", "href": _employee_dashboard_v2_facility_href("settings"), "enabled": True},
+        {"key": "page_9", "label": "Selfie Validation", "href": _employee_dashboard_v2_facility_href("page_9"), "enabled": True},
+        {"key": "emergency_command", "label": "Emergency Command", "href": _employee_dashboard_v2_facility_href("emergency_command"), "enabled": capabilities["patrol_ops"]},
+        {"key": "patrol_gate", "label": "Gate Log & Visitor", "href": _employee_dashboard_v2_facility_href("patrol_gate"), "enabled": capabilities["patrol_ops"]},
+        {"key": "patrol_handover", "label": "Handover Dinas", "href": _employee_dashboard_v2_facility_href("patrol_handover"), "enabled": capabilities["patrol_ops"]},
+        {"key": "patrol_incident", "label": "Insiden", "href": _employee_dashboard_v2_facility_href("patrol_incident"), "enabled": capabilities["patrol_ops"]},
+        {"key": "patrol_evidence", "label": "Evidence Gallery", "href": _employee_dashboard_v2_facility_href("patrol_evidence"), "enabled": capabilities["patrol_ops"]},
+        {"key": "guard_mission", "label": "Mission Control", "href": _employee_dashboard_v2_facility_href("guard_mission"), "enabled": capabilities["guard_tour"]},
+        {"key": "guard_map", "label": "Live Patrol Map", "href": _employee_dashboard_v2_facility_href("guard_map"), "enabled": capabilities["guard_tour"]},
+        {"key": "guard_scanner", "label": "Checkpoint Scan", "href": _employee_dashboard_v2_facility_href("guard_scanner"), "enabled": capabilities["guard_tour"]},
+        {"key": "guard_report", "label": "Patrol Report", "href": _employee_dashboard_v2_facility_href("guard_report"), "enabled": capabilities["guard_tour"]},
+        {"key": "guard_setup", "label": "Guard Setup", "href": _employee_dashboard_v2_facility_href("guard_setup"), "enabled": capabilities["guard_tour"]},
+        {"key": "ai_dashboard", "label": "AI Dashboard", "href": _employee_dashboard_v2_facility_href("ai_dashboard"), "enabled": capabilities["ai_analysis"]},
+        {"key": "ai_investigation", "label": "AI Investigation", "href": _employee_dashboard_v2_facility_href("ai_investigation"), "enabled": capabilities["ai_analysis"]},
+        {"key": "personal_profile", "label": "Profile Archive", "href": _employee_dashboard_v2_facility_href("personal_profile"), "enabled": True},
+        {"key": "personal_hr", "label": "HR Service", "href": _employee_dashboard_v2_facility_href("personal_hr"), "enabled": True},
+        {"key": "personal_settings", "label": "App Settings", "href": _employee_dashboard_v2_facility_href("personal_settings"), "enabled": True},
     ]
-    if capabilities["ai_analysis"]:
-        facilities[13] = {"key": "ai", "label": "AI Analysis", "href": url_for("dashboard_employee_enterprise_ai"), "enabled": True}
     latest_activity = today_ops_rows[0] if today_ops_rows else (attendance["records"][0] if attendance["records"] else None)
     return {
         "profile": {
@@ -18289,34 +18423,94 @@ def _employee_dashboard_v2_page_context(user: User, page_key: str) -> dict:
             "description": "Validasi kamera, pencahayaan, dan readiness sebelum attendance selfie.",
         },
         "patrol": {
-            "title": "Patrol Operations",
+            "title": "Handover & Laporan Dinas",
             "kicker": "Phase 6",
             "theme": "tactical",
-            "description": "Duty report, gate log, incident handling, evidence, dan handover operasional.",
+            "description": "Serah terima shift, laporan akhir dinas, kondisi area, pending issue, dan arahan shift berikutnya.",
+        },
+        "patrol_gate": {
+            "title": "Gate Log & Visitor",
+            "kicker": "Patrol Operations",
+            "theme": "tactical",
+            "description": "Kontrol keluar-masuk gerbang, visitor, kendaraan, dan catatan barang operasional.",
+        },
+        "patrol_incident": {
+            "title": "Insiden dan Penanganan",
+            "kicker": "Patrol Operations",
+            "theme": "tactical",
+            "description": "Pencatatan insiden operasional, prioritas, tindakan awal, dan status tindak lanjut.",
+        },
+        "patrol_evidence": {
+            "title": "Evidence Gallery",
+            "kicker": "Patrol Operations",
+            "theme": "tactical",
+            "description": "Pusat dokumentasi evidence dari emergency, gate log, handover, laporan dinas, dan insiden.",
         },
         "guardtur": {
             "title": "Guard Tur",
             "kicker": "Phase 6",
             "theme": "tactical",
-            "description": "Guard Tour, checkpoint scanner, route snapshot, dan evidence checkpoint.",
+            "description": "Mission Control Guard Tour untuk monitoring patroli aktif, progress checkpoint, timer, dan quick action tactical.",
+        },
+        "guardtur_map": {
+            "title": "Live Patrol Map",
+            "kicker": "Guard Tour",
+            "theme": "tactical",
+            "description": "Visual realtime posisi guard, checkpoint, route line, hotspot, dan nearby incident.",
+        },
+        "guardtur_scanner": {
+            "title": "Checkpoint Scanner",
+            "kicker": "Guard Tour",
+            "theme": "tactical",
+            "description": "Validasi checkpoint patroli memakai QR/NFC, GPS, evidence upload, notes, dan checklist lingkungan.",
+        },
+        "guardtur_report": {
+            "title": "Patrol Report",
+            "kicker": "Guard Tour",
+            "theme": "tactical",
+            "description": "Resume patroli audit-ready: KPI checkpoint, missed point, timeline, incident, notes, dan export placeholder.",
+        },
+        "guardtur_setup": {
+            "title": "Guard Tour Setup",
+            "kicker": "Guard Tour",
+            "theme": "tactical",
+            "description": "Konfigurasi route, checkpoint, geofence, schedule, simulasi jalur, dan device binding. Default employee disabled.",
         },
         "ai": {
-            "title": "AI Security Intelligence",
+            "title": "Security Intelligence Dashboard",
             "kicker": "Phase 7",
-            "theme": "tactical",
-            "description": "Insight operasional berbasis attendance, patrol, incident, dan evidence summary.",
+            "theme": "light",
+            "description": "Realtime AI monitoring center untuk security score, threat level, heatmap, rekomendasi, dan anomaly detection.",
+        },
+        "ai_investigation": {
+            "title": "AI Investigation & Analytics",
+            "kicker": "Phase 7",
+            "theme": "light",
+            "description": "Pusat investigasi AI, patrol replay, incident correlation, evidence intelligence, audit score, dan export placeholder.",
         },
         "personal": {
-            "title": "Employee Personal Center",
+            "title": "Profile & Archive Center",
             "kicker": "Phase 8",
             "theme": "light",
-            "description": "Leave, attendance report, profile archive, payroll pribadi, komunikasi, schedule, dan settings.",
+            "description": "Digital employee vault untuk identitas, arsip legal, validasi dokumen, timeline archive, dan storage usage.",
+        },
+        "personal_hr": {
+            "title": "HR Service Center",
+            "kicker": "Phase 8",
+            "theme": "light",
+            "description": "Self-service HR untuk payroll, administrative request, komunikasi, employment information, dan asset logistic.",
+        },
+        "personal_settings": {
+            "title": "App Settings & Accessibility",
+            "kicker": "Phase 8",
+            "theme": "light",
+            "description": "Pengaturan akun, security, device management, theme, notification, language, dan patrol device health.",
         },
     }.get(page_key, {})
     extra_payload = {}
-    if page_key == "ai":
+    if page_key in {"ai", "ai_investigation"}:
         extra_payload["employee_ai_payload"] = _employee_dashboard_v2_ai_payload(user, payload)
-    if page_key == "personal":
+    if page_key in {"personal", "personal_hr", "personal_settings"}:
         extra_payload["employee_personal_payload"] = _employee_dashboard_v2_personal_payload(user)
     if page_key == "attendance_selfie_bank":
         extra_payload["attendance_selfie_bank_payload"] = _employee_dashboard_v2_selfie_bank_payload(user)
@@ -18344,9 +18538,19 @@ def _employee_dashboard_v2_page_context(user: User, page_key: str) -> dict:
                 "attendance_report_url": url_for("dashboard_employee_enterprise_attendance_report"),
                 "selfie_url": url_for("dashboard_employee_enterprise_attendance_selfie"),
                 "patrol_url": url_for("dashboard_employee_enterprise_patrol"),
+                "patrol_gate_url": url_for("dashboard_employee_enterprise_patrol_gate"),
+                "patrol_incident_url": url_for("dashboard_employee_enterprise_patrol_incident"),
+                "patrol_evidence_url": url_for("dashboard_employee_enterprise_patrol_evidence"),
                 "guardtur_url": url_for("dashboard_employee_enterprise_guardtur"),
+                "guardtur_map_url": url_for("dashboard_employee_enterprise_guardtur_map"),
+                "guardtur_scanner_url": url_for("dashboard_employee_enterprise_guardtur_scanner"),
+                "guardtur_report_url": url_for("dashboard_employee_enterprise_guardtur_report"),
+                "guardtur_setup_url": url_for("dashboard_employee_enterprise_guardtur_setup"),
                 "ai_url": url_for("dashboard_employee_enterprise_ai") if payload.get("capabilities", {}).get("ai_analysis") else "",
+                "ai_investigation_url": url_for("dashboard_employee_enterprise_ai_investigation") if payload.get("capabilities", {}).get("ai_analysis") else "",
                 "personal_url": url_for("dashboard_employee_enterprise_personal"),
+                "personal_hr_url": url_for("dashboard_employee_enterprise_personal_hr"),
+                "personal_settings_url": url_for("dashboard_employee_enterprise_personal_settings"),
             },
             "is_dashboard_v2_preview": False,
         }

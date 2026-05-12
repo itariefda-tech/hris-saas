@@ -526,7 +526,7 @@
   updateNetworkBanner();
   updateReadiness();
   renderLiveSelfieReady();
-  if (pageKey === "emergency" || pageKey === "patrol") loadOpsTimeline();
-  if (pageKey === "patrol") loadPatrolStatus();
+  if (["emergency", "patrol", "patrol_gate", "patrol_incident", "patrol_evidence"].includes(pageKey)) loadOpsTimeline();
+  if (["guardtur", "guardtur_map", "guardtur_scanner", "guardtur_report", "guardtur_setup"].includes(pageKey)) loadPatrolStatus();
   if (pageKey === "personal") loadLeaveHistory();
 })();

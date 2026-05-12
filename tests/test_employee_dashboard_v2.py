@@ -171,14 +171,51 @@ def test_employee_with_enterprise_capability_uses_v2_dashboard_and_payload(emplo
         data = payload.get_json()["data"]
         assert data["profile"]["site"] == "Gate Barat"
         assert data["capabilities"]["employee_dashboard_enterprise"] is True
-        assert "sos" in {item["key"] for item in data["facilities"]}
+        facility_keys = [item["key"] for item in data["facilities"]]
+        assert facility_keys[4] == "page_9"
+        assert facility_keys[5:10] == [
+            "emergency_command",
+            "patrol_gate",
+            "patrol_handover",
+            "patrol_incident",
+            "patrol_evidence",
+        ]
+        assert facility_keys[10:15] == [
+            "guard_mission",
+            "guard_map",
+            "guard_scanner",
+            "guard_report",
+            "guard_setup",
+        ]
+        assert facility_keys[15:20] == [
+            "ai_dashboard",
+            "ai_investigation",
+            "personal_profile",
+            "personal_hr",
+            "personal_settings",
+        ]
+        assert "sos" not in set(facility_keys)
         assert "handover" not in {item["key"] for item in data["facilities"]}
-        assert len(data["facilities"]) == 15
-        assert {"leave", "payroll", "help"}.issubset({item["key"] for item in data["facilities"]})
+        assert len(data["facilities"]) == 20
         facilities_by_key = {item["key"]: item for item in data["facilities"]}
-        assert facilities_by_key["patrol"]["href"] == "/dashboard/pegawai-enterprise/guardtur"
-        assert facilities_by_key["map"]["href"] == "/dashboard/pegawai-enterprise/guardtur"
-        assert facilities_by_key["duty_notes"]["href"] == "/dashboard/pegawai-enterprise/patrol"
+        assert facilities_by_key["page_9"]["href"] == "/dashboard/pegawai-enterprise/selfie"
+        assert facilities_by_key["emergency_command"]["href"] == "/dashboard/pegawai-enterprise/emergency"
+        assert facilities_by_key["patrol_gate"]["href"] == "/dashboard/pegawai-enterprise/patrol/gate"
+        assert facilities_by_key["patrol_handover"]["href"] == "/dashboard/pegawai-enterprise/patrol"
+        assert facilities_by_key["patrol_incident"]["href"] == "/dashboard/pegawai-enterprise/patrol/incident"
+        assert facilities_by_key["patrol_evidence"]["href"] == "/dashboard/pegawai-enterprise/patrol/evidence"
+        assert facilities_by_key["guard_mission"]["href"] == "/dashboard/pegawai-enterprise/guardtur"
+        assert facilities_by_key["guard_map"]["href"] == "/dashboard/pegawai-enterprise/guardtur/map"
+        assert facilities_by_key["guard_scanner"]["href"] == "/dashboard/pegawai-enterprise/guardtur/scanner"
+        assert facilities_by_key["guard_report"]["href"] == "/dashboard/pegawai-enterprise/guardtur/report"
+        assert facilities_by_key["guard_setup"]["href"] == "/dashboard/pegawai-enterprise/guardtur/setup"
+        assert facilities_by_key["ai_dashboard"]["href"] == "/dashboard/pegawai-enterprise/ai"
+        assert facilities_by_key["ai_investigation"]["href"] == "/dashboard/pegawai-enterprise/ai/investigation"
+        assert facilities_by_key["personal_profile"]["href"] == "/dashboard/pegawai-enterprise/personal"
+        assert facilities_by_key["personal_hr"]["href"] == "/dashboard/pegawai-enterprise/personal/hr"
+        assert facilities_by_key["personal_settings"]["href"] == "/dashboard/pegawai-enterprise/personal/settings"
+        assert facilities_by_key["ai_dashboard"]["enabled"] is False
+        assert facilities_by_key["personal_profile"]["enabled"] is True
         assert {item["key"] for item in data["kpi_big"]} == {
             "patrol",
             "duty_hours",
@@ -197,7 +234,14 @@ def test_employee_v2_phase3_to_phase6_pages_are_capability_gated(employee_v2_db)
         "/dashboard/pegawai-enterprise/attendance",
         "/dashboard/pegawai-enterprise/selfie",
         "/dashboard/pegawai-enterprise/patrol",
+        "/dashboard/pegawai-enterprise/patrol/gate",
+        "/dashboard/pegawai-enterprise/patrol/incident",
+        "/dashboard/pegawai-enterprise/patrol/evidence",
         "/dashboard/pegawai-enterprise/guardtur",
+        "/dashboard/pegawai-enterprise/guardtur/map",
+        "/dashboard/pegawai-enterprise/guardtur/scanner",
+        "/dashboard/pegawai-enterprise/guardtur/report",
+        "/dashboard/pegawai-enterprise/guardtur/setup",
     ]
 
     with flask_app.test_client() as client:
@@ -218,8 +262,15 @@ def test_employee_v2_phase3_to_phase6_pages_are_capability_gated(employee_v2_db)
             "/dashboard/pegawai-enterprise/emergency": "Emergency Command Center",
             "/dashboard/pegawai-enterprise/attendance": "Attendance Action",
             "/dashboard/pegawai-enterprise/selfie": "Selfie Validation",
-            "/dashboard/pegawai-enterprise/patrol": "Duty Report",
+            "/dashboard/pegawai-enterprise/patrol": "Serah Terima Shift",
+            "/dashboard/pegawai-enterprise/patrol/gate": "Kontrol Gerbang",
+            "/dashboard/pegawai-enterprise/patrol/incident": "Incident Response",
+            "/dashboard/pegawai-enterprise/patrol/evidence": "Documentation Center",
             "/dashboard/pegawai-enterprise/guardtur": "Mission Control",
+            "/dashboard/pegawai-enterprise/guardtur/map": "Live Patrol Map",
+            "/dashboard/pegawai-enterprise/guardtur/scanner": "Checkpoint Scanner",
+            "/dashboard/pegawai-enterprise/guardtur/report": "Patrol Report & Resume",
+            "/dashboard/pegawai-enterprise/guardtur/setup": "Guard Tour Setup",
         }
         for route, marker in expected_titles.items():
             response = client.get(route)
@@ -229,10 +280,10 @@ def test_employee_v2_phase3_to_phase6_pages_are_capability_gated(employee_v2_db)
             assert marker in html
             if route == "/dashboard/pegawai-enterprise/patrol":
                 assert 'data-v2-page="patrol"' in html
-                assert "Patrol Operations" in html
-                assert "Mission Control" not in html
-                assert "Checkpoint Scanner" not in html
-                assert "Live Patrol Map" not in html
+                assert "Handover &amp; Laporan Dinas" in html
+                assert 'data-v2-page="guardtur"' not in html
+                assert 'data-v2-page="guardtur_map"' not in html
+                assert 'data-v2-page="guardtur_scanner"' not in html
             if route == "/dashboard/pegawai-enterprise/attendance":
                 assert "employee-v2-body--attendance" in html
                 assert '<a class="is-active" href="/dashboard/pegawai-enterprise/attendance">' in html
@@ -242,6 +293,11 @@ def test_employee_v2_phase3_to_phase6_pages_are_capability_gated(employee_v2_db)
                 assert "Guard Tur" in html
                 assert "employee-v2-body--patrol" in html
                 assert "patrol-ops-strip" in html
+                assert 'href="/dashboard/pegawai-enterprise/guardtur/scanner"' in html
+            if route.startswith("/dashboard/pegawai-enterprise/guardtur/"):
+                assert "employee-v2-body--guardtur" in html
+                assert "guard-tour-menu-grid" in html
+                assert '<a class="bottom-guardtur is-active" href="/dashboard/pegawai-enterprise/guardtur">' in html
                 assert "phase10-bottom-nav-mobile-20260510" in html
                 assert "gmi_logo.gif" in html
                 assert "data-v2-client" in html
@@ -270,6 +326,63 @@ def test_employee_v2_attendance_phase4_subpages_render(employee_v2_db):
             html = response.get_data(as_text=True)
             assert marker in html
             assert 'bottom-nav-item--attendance is-active' in html
+
+
+def test_employee_v2_attendance_route_group_keeps_liquid_on_attendance(employee_v2_db):
+    _seed_employee_v2_data(employee_v2_db)
+    _enable_employee_dashboard_v2_for_client()
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    attendance_group_routes = [
+        "/dashboard/pegawai-enterprise/attendance/check",
+        "/dashboard/pegawai-enterprise/attendance/selfie-bank",
+        "/dashboard/pegawai-enterprise/attendance/permission",
+        "/dashboard/pegawai-enterprise/attendance/report",
+        "/dashboard/pegawai-enterprise/selfie",
+    ]
+
+    with flask_app.test_client() as client:
+        login = _login_employee(client)
+        assert login.status_code == 200
+        for route in attendance_group_routes:
+            response = client.get(route)
+            assert response.status_code == 200
+            html = response.get_data(as_text=True)
+            assert "employee-v2-body--attendance" in html
+            assert 'bottom-nav-item--attendance is-active' in html
+            assert 'aria-current="page"' in html
+
+
+def test_employee_v2_bottom_nav_uses_parent_group_for_child_pages(employee_v2_db):
+    _seed_employee_v2_data(employee_v2_db)
+    _enable_employee_dashboard_v2_for_client()
+    presensi._set_global_addons([presensi.ADDON_EMPLOYEE_DASHBOARD_ENTERPRISE, presensi.ADDON_PATROL_OPS])
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    routes = {
+        "/dashboard/pegawai-enterprise/emergency": "patrol",
+        "/dashboard/pegawai-enterprise/patrol": "patrol",
+        "/dashboard/pegawai-enterprise/patrol/gate": "patrol",
+        "/dashboard/pegawai-enterprise/patrol/incident": "patrol",
+        "/dashboard/pegawai-enterprise/patrol/evidence": "patrol",
+        "/dashboard/pegawai-enterprise/guardtur": "guardtur",
+        "/dashboard/pegawai-enterprise/guardtur/map": "guardtur",
+        "/dashboard/pegawai-enterprise/guardtur/scanner": "guardtur",
+        "/dashboard/pegawai-enterprise/guardtur/report": "guardtur",
+        "/dashboard/pegawai-enterprise/guardtur/setup": "guardtur",
+        "/dashboard/pegawai-enterprise/personal": "report",
+        "/dashboard/pegawai-enterprise/personal/hr": "report",
+        "/dashboard/pegawai-enterprise/personal/settings": "report",
+    }
+
+    with flask_app.test_client() as client:
+        login = _login_employee(client)
+        assert login.status_code == 200
+        for route, parent_key in routes.items():
+            response = client.get(route)
+            assert response.status_code == 200
+            html = response.get_data(as_text=True)
+            assert f"bottom-nav-item--{parent_key} is-active" in html
 
 
 def test_employee_v2_sos_reuses_patrol_ops_emergency_endpoint(employee_v2_db):
@@ -337,6 +450,9 @@ def test_employee_v2_phase7_ai_page_requires_ai_capability(employee_v2_db):
         blocked = client.get("/dashboard/pegawai-enterprise/ai")
         assert blocked.status_code == 302
         assert blocked.headers["Location"].endswith("/dashboard/pegawai-enterprise")
+        blocked_investigation = client.get("/dashboard/pegawai-enterprise/ai/investigation")
+        assert blocked_investigation.status_code == 302
+        assert blocked_investigation.headers["Location"].endswith("/dashboard/pegawai-enterprise")
 
     presensi._set_global_addons([presensi.ADDON_EMPLOYEE_DASHBOARD_ENTERPRISE, presensi.ADDON_AI])
     flask_app = presensi.create_app()
@@ -346,9 +462,18 @@ def test_employee_v2_phase7_ai_page_requires_ai_capability(employee_v2_db):
         page = client.get("/dashboard/pegawai-enterprise/ai")
         assert page.status_code == 200
         html = page.get_data(as_text=True)
-        assert "AI Security Intelligence" in html
+        assert "Security Intelligence Dashboard" in html
         assert "Smart Recommendation" in html
         assert "Suspicious Detection" in html
+        assert 'href="/dashboard/pegawai-enterprise/ai/investigation"' in html
+
+        investigation = client.get("/dashboard/pegawai-enterprise/ai/investigation")
+        assert investigation.status_code == 200
+        investigation_html = investigation.get_data(as_text=True)
+        assert "AI Investigation &amp; Analytics" in investigation_html
+        assert "AI Patrol Replay Analysis" in investigation_html
+        assert "Incident Correlation" in investigation_html
+        assert 'bottom-nav-item--home is-active' in investigation_html
 
 
 def test_employee_v2_phase8_personal_center_and_payload(employee_v2_db):
@@ -362,10 +487,26 @@ def test_employee_v2_phase8_personal_center_and_payload(employee_v2_db):
         page = client.get("/dashboard/pegawai-enterprise/personal")
         assert page.status_code == 200
         html = page.get_data(as_text=True)
-        assert "Employee Personal Center" in html
-        assert "Leave & Permission" in html
-        assert "Attendance Report" in html
+        assert "Profile &amp; Archive Center" in html
+        assert "Document Validation Status" in html
+        assert "Storage Usage" in html
         assert "Profile & Archive" in html
+
+        hr_page = client.get("/dashboard/pegawai-enterprise/personal/hr")
+        assert hr_page.status_code == 200
+        hr_html = hr_page.get_data(as_text=True)
+        assert "HR Service Center" in hr_html
+        assert "Administrative Request" in hr_html
+        assert "Payroll & Salary" in hr_html
+        assert "Asset & Logistic" in hr_html
+
+        settings_page = client.get("/dashboard/pegawai-enterprise/personal/settings")
+        assert settings_page.status_code == 200
+        settings_html = settings_page.get_data(as_text=True)
+        assert "App Settings &amp; Accessibility" in settings_html
+        assert "Security & Account" in settings_html
+        assert "Device & Patrol Health" in settings_html
+        assert 'bottom-nav-item--report is-active' in settings_html
 
         payload = client.get("/api/employee/dashboard-v2/personal")
         assert payload.status_code == 200
@@ -387,8 +528,17 @@ def test_employee_v2_phase9_field_polish_accessibility_and_offline_states(employ
         "/dashboard/pegawai-enterprise/attendance",
         "/dashboard/pegawai-enterprise/selfie",
         "/dashboard/pegawai-enterprise/patrol",
+        "/dashboard/pegawai-enterprise/patrol/gate",
+        "/dashboard/pegawai-enterprise/patrol/incident",
+        "/dashboard/pegawai-enterprise/patrol/evidence",
         "/dashboard/pegawai-enterprise/guardtur",
+        "/dashboard/pegawai-enterprise/guardtur/map",
+        "/dashboard/pegawai-enterprise/guardtur/scanner",
+        "/dashboard/pegawai-enterprise/guardtur/report",
+        "/dashboard/pegawai-enterprise/guardtur/setup",
         "/dashboard/pegawai-enterprise/personal",
+        "/dashboard/pegawai-enterprise/personal/hr",
+        "/dashboard/pegawai-enterprise/personal/settings",
     ]
 
     with flask_app.test_client() as client:
@@ -420,9 +570,25 @@ def test_employee_v2_phase9_field_polish_accessibility_and_offline_states(employ
         assert 'kpi-symbol--duty_hours' in home_html
         assert 'kpi-small-icon--shift' in home_html
         assert 'class="kpi-small-row"' in home_html
-        assert 'class="facility-icon facility-icon--patrol"' in home_html
-        assert 'class="facility-icon facility-icon--help"' in home_html
-        assert '<span class="facility-icon facility-icon--patrol" aria-hidden="true"></span>' in home_html
+        assert 'id="employee-v2-facilities-20"' in home_html
+        assert 'data-facility-set="20"' in home_html
+        assert 'class="facility-icon facility-icon--page_9"' in home_html
+        assert 'class="facility-icon facility-icon--emergency_command"' in home_html
+        assert 'class="facility-icon facility-icon--patrol_gate"' in home_html
+        assert 'class="facility-icon facility-icon--patrol_handover"' in home_html
+        assert 'class="facility-icon facility-icon--patrol_incident"' in home_html
+        assert 'class="facility-icon facility-icon--patrol_evidence"' in home_html
+        assert 'class="facility-icon facility-icon--guard_mission"' in home_html
+        assert 'class="facility-icon facility-icon--guard_map"' in home_html
+        assert 'class="facility-icon facility-icon--guard_scanner"' in home_html
+        assert 'class="facility-icon facility-icon--guard_report"' in home_html
+        assert 'class="facility-icon facility-icon--guard_setup"' in home_html
+        assert 'class="facility-icon facility-icon--ai_dashboard"' in home_html
+        assert 'class="facility-icon facility-icon--ai_investigation"' in home_html
+        assert 'class="facility-icon facility-icon--personal_profile"' in home_html
+        assert 'class="facility-icon facility-icon--personal_hr"' in home_html
+        assert 'class="facility-icon facility-icon--personal_settings"' in home_html
+        assert '<span class="facility-icon facility-icon--emergency_command" aria-hidden="true"></span>' in home_html
         assert 'header-icon--language' in home_html
         assert 'header-icon--refresh' in home_html
         assert 'header-icon--logout' in home_html
@@ -430,6 +596,14 @@ def test_employee_v2_phase9_field_polish_accessibility_and_offline_states(employ
         assert '<span>PT</span>' not in home_html
         assert '<span>AB</span>' not in home_html
         assert 'href="/dashboard/pegawai-enterprise/guardtur"' in home_html
+        assert 'href="/dashboard/pegawai-enterprise/guardtur/map"' in home_html
+        assert 'href="/dashboard/pegawai-enterprise/guardtur/scanner"' in home_html
+        assert 'href="/dashboard/pegawai-enterprise/guardtur/report"' in home_html
+        assert 'href="/dashboard/pegawai-enterprise/guardtur/setup"' in home_html
+        assert 'href="/dashboard/pegawai-enterprise/ai"' in home_html
+        assert 'href="/dashboard/pegawai-enterprise/ai/investigation"' in home_html
+        assert 'href="/dashboard/pegawai-enterprise/personal/hr"' in home_html
+        assert 'href="/dashboard/pegawai-enterprise/personal/settings"' in home_html
         assert 'bottom-sos' not in home_html
         assert 'action="/logout"' in home_html
         assert 'class="icon-button logout-button"' in home_html
@@ -459,18 +633,33 @@ def test_employee_v2_phase9_field_polish_accessibility_and_offline_states(employ
                 assert "data-v2-panic-open" in html
             if route == "/dashboard/pegawai-enterprise/patrol":
                 assert 'data-v2-page="patrol"' in html
-                assert "Duty Report" in html
-                assert "Mission Control" not in html
-                assert "Checkpoint Scanner" not in html
-            if route == "/dashboard/pegawai-enterprise/guardtur":
-                assert 'data-v2-page="guardtur"' in html
+                assert "Serah Terima Shift" in html
+                assert 'data-v2-page="guardtur"' not in html
+                assert 'data-v2-page="guardtur_scanner"' not in html
+            if route in {
+                "/dashboard/pegawai-enterprise/emergency",
+                "/dashboard/pegawai-enterprise/patrol",
+                "/dashboard/pegawai-enterprise/patrol/gate",
+                "/dashboard/pegawai-enterprise/patrol/incident",
+                "/dashboard/pegawai-enterprise/patrol/evidence",
+            }:
+                assert 'bottom-nav-item--patrol is-active' in html
+                assert ("Gate Log &amp; Visitor" in html) or ("Gate Log & Visitor" in html)
+                assert "Evidence" in html
+            if route.startswith("/dashboard/pegawai-enterprise/guardtur"):
+                assert 'bottom-nav-item--guardtur is-active' in html
                 assert "Mission Control" in html
-                assert "Checkpoint Scanner" in html
+                assert "Checkpoint Scan" in html
                 assert '<a class="bottom-home" href="/dashboard/pegawai-enterprise">' in html
                 assert '<a class="bottom-guardtur is-active" href="/dashboard/pegawai-enterprise/guardtur">' in html
                 assert 'bottom-sos' not in html
                 assert 'href="/dashboard/pegawai-enterprise/attendance#history"' in html
                 assert 'nav-icon--report' in html
+            if route.startswith("/dashboard/pegawai-enterprise/personal"):
+                assert 'bottom-nav-item--report is-active' in html
+                assert "Profile Archive" in html
+                assert "HR Service" in html
+                assert "App Settings" in html
 
     css = Path(presensi.__file__).resolve().parent / "static" / "css" / "employee_v2.css"
     css_text = css.read_text(encoding="utf-8")
@@ -516,20 +705,20 @@ def test_employee_v2_phase9_field_polish_accessibility_and_offline_states(employ
     assert "--facility-icon: var(--lucide-shield-check)" in css_text
     assert "--small-icon: var(--lucide-alert-triangle)" in css_text
     assert "--kpi-icon: var(--lucide-clock)" in css_text
-    assert "width: 28px" in css_text
-    assert "width: 32px" in css_text
+    assert "width: 21px" in css_text
     assert "-webkit-mask: var(--kpi-icon)" in css_text
     assert "-webkit-mask: var(--small-icon)" in css_text
     assert "-webkit-mask: var(--facility-icon)" in css_text
-    assert "aspect-ratio: 1 / 1" in css_text
+    assert "aspect-ratio: 1.24 / 1" in css_text
     assert "grid-template-columns: repeat(5, minmax(0, 1fr))" in css_text
-    assert "padding: 7px 9px 6px" in css_text
+    assert "padding: 3px 9px" in css_text
     assert "--kpi-accent" in css_text
     assert ".employee-v2-home .kpi-small-grid article::before" in css_text
+    assert ".employee-v2-home .kpi-small-grid article::after" in css_text
     assert ".employee-v2-home .kpi-small-grid article[data-kpi-key=\"checkpoint\"]" in css_text
     assert ".employee-v2-home .kpi-small-grid article:hover" in css_text
     assert "grid-template-columns: 44px minmax(0, 1fr)" in css_text
-    assert "padding: 7px 10px" in css_text
+    assert "padding: 5px 10px" in css_text
     assert "align-self: end" in css_text
     assert "margin-bottom: 8px" in css_text
     assert "grid-column: 1 / -1" in css_text
@@ -567,8 +756,15 @@ def test_employee_v2_phase9_field_polish_accessibility_and_offline_states(employ
     assert "grid-template-columns: repeat(2, minmax(0, 1fr));" in css_text
     assert "body.employee-v2-body--patrol" in css_text
     assert ".patrol-ops-strip" in css_text
-    assert '.employee-v2-main:is([data-v2-page="patrol"], [data-v2-page="guardtur"]) .command-panel' in css_text
-    assert '.employee-v2-main:is([data-v2-page="patrol"], [data-v2-page="guardtur"]) .tactical-map' in css_text
+    assert '[data-v2-page="patrol_gate"]' in css_text
+    assert '[data-v2-page="patrol_incident"]' in css_text
+    assert '[data-v2-page="patrol_evidence"]' in css_text
+    assert '[data-v2-page="guardtur_map"]' in css_text
+    assert '[data-v2-page="guardtur_scanner"]' in css_text
+    assert '[data-v2-page="guardtur_report"]' in css_text
+    assert '[data-v2-page="guardtur_setup"]' in css_text
+    assert '.employee-v2-main:is([data-v2-page="patrol"], [data-v2-page="patrol_gate"], [data-v2-page="patrol_incident"], [data-v2-page="patrol_evidence"], [data-v2-page="guardtur"], [data-v2-page="guardtur_map"], [data-v2-page="guardtur_scanner"], [data-v2-page="guardtur_report"], [data-v2-page="guardtur_setup"]) .command-panel' in css_text
+    assert '.employee-v2-main:is([data-v2-page="patrol"], [data-v2-page="patrol_gate"], [data-v2-page="patrol_incident"], [data-v2-page="patrol_evidence"], [data-v2-page="guardtur"], [data-v2-page="guardtur_map"], [data-v2-page="guardtur_scanner"], [data-v2-page="guardtur_report"], [data-v2-page="guardtur_setup"]) .tactical-map' in css_text
     assert "Shared floating bottom nav partial for every employee v2 page" in css_text
     assert ".employee-v2-body .employee-v2-bottom-nav" in css_text
     assert ".employee-v2-body .employee-v2-bottom-nav > a.bottom-home" in css_text
