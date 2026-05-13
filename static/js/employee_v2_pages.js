@@ -7,6 +7,7 @@
   const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || "";
   const networkBanner = document.querySelector("[data-v2-network-banner]");
   const liveSelfieStorageKey = "employee_v2_attendance_live_selfie";
+  const pendingAttendanceActionKey = "employee_v2_attendance_pending_action";
   let lastPosition = null;
   let cameraStream = null;
   let qrStream = null;
@@ -101,6 +102,37 @@
       return payload;
     } catch (err) {
       return null;
+    }
+  }
+
+  function readPendingAttendanceAction(){
+    try {
+      const action = window.sessionStorage?.getItem(pendingAttendanceActionKey) || "";
+      return ["checkin", "checkout"].includes(action) ? action : "";
+    } catch (err) {
+      return "";
+    }
+  }
+
+  function syncSelfieCameraControls(messageMode){
+    if (!["selfie", "attendance_selfie"].includes(pageKey)) return;
+    const pendingAction = readPendingAttendanceAction();
+    const hasCamera = Boolean(cameraStream);
+    const startButton = qs("[data-v2-camera-start]");
+    const captureButton = qs("[data-v2-camera-capture]");
+    const switchButton = qs("[data-v2-camera-switch]");
+    if (startButton) startButton.disabled = !pendingAction;
+    if (captureButton) captureButton.disabled = !pendingAction || !hasCamera;
+    if (switchButton) switchButton.disabled = !pendingAction || !hasCamera;
+    const status = qs("[data-v2-camera-message]");
+    if (messageMode === "init") {
+      setStatus(
+        status,
+        pendingAction
+          ? "Camera siap dipakai untuk submit Masuk/Pulang."
+          : "Buka live selfie dari tombol Masuk atau Pulang.",
+        Boolean(pendingAction)
+      );
     }
   }
 
@@ -209,9 +241,10 @@
       setStatus(status, "Menyiapkan GPS dan membuka Selfie Validation...", null);
       if (lastPosition?.lat == null) await capturePosition();
       try {
-        window.sessionStorage?.setItem("employee_v2_attendance_pending_action", action);
+        window.sessionStorage?.setItem(pendingAttendanceActionKey, action);
       } catch (err) {
-        // Pending action only improves the return flow; the selfie page remains usable without it.
+        setStatus(status, "Browser tidak bisa menyiapkan live selfie untuk attendance.", false);
+        return;
       }
       const selfieUrl = window.__EMPLOYEE_V2_PAGE__?.attendance_selfie_url || "/dashboard/pegawai-enterprise/attendance/selfie";
       window.location.href = selfieUrl;
@@ -265,6 +298,7 @@
     if (result.ok) {
       setDutyState(action === "checkout" ? "OFF DUTY" : "ON DUTY");
       if (liveSelfie && !selfie) window.sessionStorage?.removeItem(liveSelfieStorageKey);
+      window.sessionStorage?.removeItem(pendingAttendanceActionKey);
       renderLiveSelfieReady();
       await loadAttendanceToday();
     }
@@ -480,6 +514,11 @@
   async function startCamera(){
     const video = qs("[data-v2-selfie-video]");
     const status = qs("[data-v2-camera-message]");
+    if (!readPendingAttendanceAction()) {
+      setStatus(status, "Camera hanya aktif setelah tombol Masuk atau Pulang.", false);
+      syncSelfieCameraControls();
+      return;
+    }
     if (!video || !navigator.mediaDevices?.getUserMedia) {
       setStatus(status, "Kamera tidak tersedia di browser ini.", false);
       return;
@@ -491,9 +530,11 @@
       await video.play();
       setText("[data-v2-camera-status]", "Ready");
       setStatus(status, "Kamera aktif. Posisikan wajah di frame.", true);
+      syncSelfieCameraControls();
     } catch (err) {
       setText("[data-v2-camera-status]", "Blocked");
       setStatus(status, "Izin kamera ditolak atau kamera tidak tersedia.", false);
+      syncSelfieCameraControls();
     }
   }
 
@@ -502,6 +543,7 @@
       cameraStream.getTracks().forEach((track) => track.stop());
       cameraStream = null;
     }
+    syncSelfieCameraControls();
   }
 
   function stopQrScanner(){
@@ -571,8 +613,18 @@
     const canvas = qs("[data-v2-selfie-canvas]");
     const result = qs("[data-v2-selfie-result]");
     const status = qs("[data-v2-camera-message]");
+    if (!readPendingAttendanceAction()) {
+      setStatus(status, "Capture hanya aktif setelah tombol Masuk atau Pulang.", false);
+      syncSelfieCameraControls();
+      return;
+    }
+    if (!cameraStream) {
+      setStatus(status, "Aktifkan camera terlebih dahulu.", false);
+      syncSelfieCameraControls();
+      return;
+    }
     if (!video || !canvas || !video.videoWidth) {
-      setStatus(status, "Start camera terlebih dahulu.", false);
+      setStatus(status, "Aktifkan camera terlebih dahulu.", false);
       return;
     }
     canvas.width = video.videoWidth;
@@ -593,6 +645,23 @@
       return;
     }
     setStatus(status, "Selfie siap dan tersimpan sementara untuk Attendance.", true);
+    syncSelfieCameraControls();
+  }
+
+  function switchCamera(){
+    const status = qs("[data-v2-camera-message]");
+    if (!readPendingAttendanceAction()) {
+      setStatus(status, "Switch Camera hanya aktif setelah tombol Masuk atau Pulang.", false);
+      syncSelfieCameraControls();
+      return;
+    }
+    if (!cameraStream) {
+      setStatus(status, "Aktifkan camera terlebih dahulu.", false);
+      syncSelfieCameraControls();
+      return;
+    }
+    cameraFacing = cameraFacing === "user" ? "environment" : "user";
+    startCamera();
   }
 
   qsa("[data-v2-capture-gps]").forEach((button) => button.addEventListener("click", capturePosition));
@@ -626,10 +695,7 @@
   qs("[data-v2-load-patrol]")?.addEventListener("click", loadPatrolStatus);
   qs("[data-v2-camera-start]")?.addEventListener("click", startCamera);
   qs("[data-v2-camera-capture]")?.addEventListener("click", captureSelfie);
-  qs("[data-v2-camera-switch]")?.addEventListener("click", () => {
-    cameraFacing = cameraFacing === "user" ? "environment" : "user";
-    startCamera();
-  });
+  qs("[data-v2-camera-switch]")?.addEventListener("click", switchCamera);
   window.addEventListener("online", updateReadiness);
   window.addEventListener("offline", updateReadiness);
   window.addEventListener("pagehide", () => {
@@ -642,6 +708,7 @@
   setDutyState(data.profile?.duty_status || data.attendance?.duty_status);
   updateReadiness();
   syncQrActionState();
+  syncSelfieCameraControls("init");
   renderLiveSelfieReady();
   if (["emergency", "patrol", "patrol_gate", "patrol_incident", "patrol_evidence"].includes(pageKey)) loadOpsTimeline();
   if (["guardtur", "guardtur_map", "guardtur_scanner", "guardtur_report", "guardtur_setup"].includes(pageKey)) loadPatrolStatus();

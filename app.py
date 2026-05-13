@@ -806,6 +806,10 @@ def create_app() -> Flask:
         )
 
     @app.route("/dashboard/pegawai-enterprise/attendance/selfie-bank", methods=["GET"])
+    def dashboard_employee_enterprise_attendance_selfie_bank_legacy():
+        return redirect(url_for("dashboard_employee_enterprise_attendance_selfie_bank"))
+
+    @app.route("/dashboard/pegawai-enterprise/attendance/selfie-data-record", methods=["GET"])
     def dashboard_employee_enterprise_attendance_selfie_bank():
         user = _current_user()
         _require_role(user, EMPLOYEE_ROLES)
@@ -17782,10 +17786,10 @@ def _employee_dashboard_v2_selfie_bank_payload(user: User) -> dict:
         )
 
     total = len(items)
-    reset_status = "Bank aktif sampai payroll closing"
-    reset_note = "Arsip bulan berjalan akan kosong kembali setelah periode payroll selesai diproses."
+    reset_status = "Data record aktif sampai payroll closing"
+    reset_note = "Arsip bulan akan ter-reset setelah periode payroll selesai."
     if total == 0:
-        reset_status = "Bank kosong / sudah reset"
+        reset_status = "Data record kosong / sudah reset"
         reset_note = "Belum ada selfie attendance pada periode ini atau data evidence sudah masuk siklus reset payroll."
     return {
         "period_label": period_label,
@@ -18208,7 +18212,7 @@ def _employee_dashboard_v2_payload(user: User) -> dict:
     facilities = [
         {"key": "attendance_check", "label": "Check In / Check Out", "href": url_for("dashboard_employee_enterprise_attendance"), "enabled": True},
         {"key": "page_9", "label": "Selfie Validation", "href": _employee_dashboard_v2_facility_href("page_9"), "enabled": True},
-        {"key": "attendance_selfie", "label": "Attendance Selfie Bank", "href": url_for("dashboard_employee_enterprise_attendance_selfie_bank"), "enabled": True},
+        {"key": "attendance_selfie", "label": "Data record selfie", "href": url_for("dashboard_employee_enterprise_attendance_selfie_bank"), "enabled": True},
         {"key": "attendance_permission", "label": "Attendance Permission", "href": url_for("dashboard_employee_enterprise_attendance_permission"), "enabled": True},
         {"key": "attendance_report", "label": "Attendance Report", "href": url_for("dashboard_employee_enterprise_attendance_report"), "enabled": True},
         {"key": "emergency_command", "label": "Emergency Command", "href": _employee_dashboard_v2_facility_href("emergency_command"), "enabled": capabilities["patrol_ops"]},
@@ -18449,10 +18453,10 @@ def _employee_dashboard_v2_page_context(user: User, page_key: str) -> dict:
             "description": "Presensi masuk dan pulang memakai shared attendance API dan proof anti-fraud.",
         },
         "attendance_selfie_bank": {
-            "title": "Selfie Bank",
+            "title": "Data record selfie",
             "kicker": "Attendance Evidence",
             "theme": "light",
-            "description": "Bank evidence selfie attendance bulan berjalan, status verifikasi, dan reset payroll.",
+            "description": "Data record selfie attendance bulan berjalan, status verifikasi, dan reset payroll.",
         },
         "attendance_selfie": {
             "title": "Attendance Selfie",

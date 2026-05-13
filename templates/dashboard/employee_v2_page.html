@@ -104,7 +104,7 @@
           <em>Aktif</em>
         </a>
         <a class="attendance-menu-card is-evidence {% if v2_page.key in ['attendance_selfie', 'selfie'] %}is-active{% endif %}" href="{{ v2_page.attendance_selfie_url }}" aria-label="Selfie Validation">
-          <span class="attendance-menu-icon attendance-menu-icon--selfie" aria-hidden="true"></span>
+          <span class="attendance-menu-icon attendance-menu-icon--record" aria-hidden="true"></span>
           <strong>Selfie Validation</strong>
           <small>Validasi kamera, pencahayaan, dan readiness sebelum attendance selfie.</small>
           <em>Validasi</em>
@@ -121,9 +121,9 @@
           <small>Resume hadir, telat, izin, absen, jam kerja, dan log attendance pribadi.</small>
           <em>Resume</em>
         </a>
-        <a class="attendance-menu-card is-evidence {% if v2_page.key == 'attendance_selfie_bank' %}is-active{% endif %}" href="{{ v2_page.attendance_selfie_bank_url }}" aria-label="Selfie Bank">
+        <a class="attendance-menu-card is-evidence {% if v2_page.key == 'attendance_selfie_bank' %}is-active{% endif %}" href="{{ v2_page.attendance_selfie_bank_url }}" aria-label="Data record selfie">
           <span class="attendance-menu-icon attendance-menu-icon--selfie" aria-hidden="true"></span>
-          <strong>Selfie Bank</strong>
+          <strong>Data record selfie</strong>
           <small>Evidence log selfie attendance bulan berjalan dan status reset payroll.</small>
           <em>Evidence</em>
         </a>
@@ -291,7 +291,7 @@
 
       {% if v2_page.key == "attendance_selfie_bank" %}
       {% set selfie_bank = attendance_selfie_bank_payload %}
-      <section class="selfie-bank-hero" aria-label="Selfie bank evidence">
+      <section class="selfie-bank-hero" aria-label="Data record selfie evidence">
         <div>
           <span class="section-kicker">Evidence Vault</span>
           <h2>{{ selfie_bank.period_label }}</h2>
@@ -302,7 +302,7 @@
           <span>{{ selfie_bank.reset_note }}</span>
         </div>
       </section>
-      <section class="selfie-bank-stats" aria-label="Ringkasan selfie bank">
+      <section class="selfie-bank-stats" aria-label="Ringkasan selfie data record">
         <article>
           <span>Total Evidence</span>
           <strong>{{ selfie_bank.total }}</strong>
@@ -354,7 +354,7 @@
         <div class="selfie-bank-empty">
           <span class="attendance-menu-icon attendance-menu-icon--selfie" aria-hidden="true"></span>
           <strong>Selfie evidence belum tersedia</strong>
-          <p>Bank selfie bulan ini masih kosong. Setelah attendance dengan selfie tersimpan, log evidence akan muncul di sini sampai siklus payroll/reset berikutnya.</p>
+          <p>Data record selfie bulan ini masih kosong. Setelah attendance dengan selfie tersimpan, log evidence akan muncul di sini sampai siklus payroll/reset berikutnya.</p>
           <a class="attendance-hub-cta" href="{{ v2_page.attendance_check_url }}">Mulai Presensi</a>
         </div>
         {% endif %}
@@ -367,26 +367,11 @@
         <div>
           <span class="section-kicker">Permission Desk</span>
           <h2><span data-v2-permission-pending>{{ permission.pending }}</span> Pending</h2>
-          <p>Pengajuan izin pribadi untuk duty status, shift window, dan approval supervisor.</p>
         </div>
         <div class="permission-hero-status">
           <span>Approved <strong data-v2-permission-approved>{{ permission.approved }}</strong></span>
           <span>Rejected <strong data-v2-permission-rejected>{{ permission.rejected }}</strong></span>
         </div>
-      </section>
-      <section class="permission-context-grid" aria-label="Konteks perizinan">
-        <article>
-          <span>Status Hari Ini</span>
-          <strong data-v2-permission-today>{{ permission.today_status }}</strong>
-        </article>
-        <article>
-          <span>Site / Shift</span>
-          <strong>{{ permission.assignment.site }} / {{ permission.assignment.shift }}</strong>
-        </article>
-        <article>
-          <span>Total Riwayat</span>
-          <strong><span data-v2-permission-total>{{ permission.total }}</span> request</strong>
-        </article>
       </section>
       <form class="permission-form-panel" data-v2-leave-form>
         <div class="section-head">
@@ -394,7 +379,6 @@
             <span class="section-kicker">Self Service</span>
             <h2>Ajukan Perizinan</h2>
           </div>
-          <a class="small-action" href="{{ v2_page.attendance_check_url }}">Status Dinas</a>
         </div>
         <input type="hidden" name="type" value="izin" data-v2-permission-base-type />
         <div class="permission-type-grid">
@@ -466,8 +450,6 @@
       <section class="attendance-report-hero" aria-label="Resume attendance pribadi">
         <div>
           <span class="section-kicker">Attendance Resume</span>
-          <h2>{{ report.period_label }}</h2>
-          <p>{{ report.period_start }} sampai {{ report.period_end }}</p>
         </div>
         <form class="attendance-report-filter" method="get" action="{{ v2_page.attendance_report_url }}">
           <select class="input" name="period" aria-label="Filter periode attendance report">
@@ -502,7 +484,7 @@
           <article class="attendance-log-card{% if item.status != 'Lengkap' %} is-open{% endif %}">
             <div>
               <strong>{{ item.date }}</strong>
-              <span>{{ item.method }}</span>
+              <span>{{ item.method }} - Risk {{ item.risk }}</span>
             </div>
             <em>{{ item.status }}</em>
             <div class="attendance-log-times">
@@ -510,7 +492,6 @@
               <span>OUT <strong>{{ item.checkout }}</strong></span>
               <span>DUR <strong>{{ item.duration }}</strong></span>
             </div>
-            <small>Risk {{ item.risk }}</small>
           </article>
           {% endfor %}
         </div>
@@ -535,25 +516,24 @@
       <form class="command-panel attendance-action-panel" data-v2-attendance-form>
         <div class="section-head">
           <div>
-            <span class="section-kicker">Shared Attendance API</span>
-            <h2>Attendance Action</h2>
+            <span class="section-kicker">Attendance Action</span>
           </div>
-          <a class="small-action" href="{{ v2_page.attendance_selfie_url }}">Attendance Selfie</a>
         </div>
         {% set attendance_method_config = dashboard_v2_payload.attendance.method_config %}
-        <div class="attendance-method-indicator" data-v2-attendance-method-indicator data-method="{{ attendance_method_config.effective_method }}">
-          <input type="hidden" name="method" value="{{ attendance_method_config.effective_method }}" data-v2-att-method />
-          <span class="attendance-method-badge is-{{ attendance_method_config.effective_method }}">{{ attendance_method_config.label }}</span>
-          <small>{{ attendance_method_config.source_label }}{% if attendance_method_config.owner_method and attendance_method_config.owner_method != attendance_method_config.policy_method %} override policy{% endif %}</small>
+        <div class="attendance-method-command-grid">
+          <div class="attendance-method-indicator" data-v2-attendance-method-indicator data-method="{{ attendance_method_config.effective_method }}">
+            <input type="hidden" name="method" value="{{ attendance_method_config.effective_method }}" data-v2-att-method />
+            <span class="attendance-method-badge is-{{ attendance_method_config.effective_method }}">{{ attendance_method_config.label }}</span>
+          </div>
+          <div class="attendance-gps-command" data-v2-gps-command {% if attendance_method_config.effective_method == "qr" %}hidden{% endif %}>
+            <button class="secondary-action" type="button" data-v2-capture-gps>Ambil GPS</button>
+          </div>
         </div>
         <div class="qr-scan-panel" data-v2-qr-panel {% if attendance_method_config.effective_method != "qr" %}hidden{% endif %}>
           <button class="secondary-action" type="button" data-v2-scan-qr>Scan QR</button>
           <input class="input" name="qr_data" aria-label="QR payload attendance" data-v2-qr-data placeholder="QR payload hasil scan" readonly />
           <video class="qr-scan-preview" autoplay muted playsinline data-v2-qr-video hidden></video>
           <small data-v2-qr-status>Scan QR untuk mengaktifkan tombol MASUK/PULANG.</small>
-        </div>
-        <div class="form-grid attendance-gps-command" data-v2-gps-command {% if attendance_method_config.effective_method == "qr" %}hidden{% endif %}>
-          <button class="secondary-action" type="button" data-v2-capture-gps>Ambil GPS</button>
         </div>
         <div class="selfie-capture-ready" data-v2-live-selfie-ready hidden>
           <span class="attendance-menu-icon attendance-menu-icon--selfie" aria-hidden="true"></span>
@@ -591,28 +571,21 @@
       {% if v2_page.key in ["selfie", "attendance_selfie"] %}
       <section class="selfie-layout">
         <div class="camera-panel">
-          <video class="camera-preview" autoplay muted playsinline data-v2-selfie-video></video>
-          <div class="face-frame" aria-hidden="true"></div>
-          <canvas data-v2-selfie-canvas hidden></canvas>
-        </div>
-        <div class="command-panel">
-          <span class="section-kicker">Attendance Proof</span>
-          <span hidden>Selfie Validation</span>
-          <h2>Live Selfie Capture</h2>
-          <div class="readiness-list">
-            <span>GPS <strong data-v2-readiness-gps>Menunggu</strong></span>
-            <span>Internet <strong data-v2-readiness-net>Online</strong></span>
-            <span>Waktu <strong data-v2-readiness-time>Sync</strong></span>
-            <span>Device <strong data-v2-camera-status>Standby</strong></span>
+          <h2 class="selfie-preview-title">Live selfie capture</h2>
+          <div class="selfie-preview-card">
+            <video class="camera-preview" autoplay muted playsinline data-v2-selfie-video></video>
+            <div class="face-frame" aria-hidden="true"></div>
+            <canvas data-v2-selfie-canvas hidden></canvas>
           </div>
-          <div class="attendance-action-grid">
-            <button class="primary-action" type="button" data-v2-camera-start>Start Camera</button>
-            <button class="secondary-action" type="button" data-v2-camera-capture>Capture</button>
+          <div class="attendance-action-grid selfie-camera-actions">
+            <button class="primary-action" type="button" data-v2-camera-start disabled>Camera</button>
+            <button class="secondary-action" type="button" data-v2-camera-capture disabled>Capture</button>
           </div>
-          <button class="secondary-action full-action" type="button" data-v2-camera-switch>Switch Camera</button>
+          <div class="attendance-action-grid selfie-record-actions">
+            <button class="secondary-action" type="button" data-v2-camera-switch disabled>Switch Camera</button>
+            <a class="small-action" href="{{ v2_page.attendance_selfie_bank_url }}">Record selfie</a>
+          </div>
           <img class="selfie-result" alt="" data-v2-selfie-result />
-          <a class="attendance-hub-cta full-action" href="{{ v2_page.attendance_check_url }}">Pakai untuk Masuk / Pulang</a>
-          <a class="small-action full-action" href="{{ v2_page.attendance_selfie_bank_url }}">Lihat Selfie Bank</a>
           <div class="inline-status" role="status" data-v2-camera-message></div>
         </div>
       </section>
