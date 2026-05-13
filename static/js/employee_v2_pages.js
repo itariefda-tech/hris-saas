@@ -546,6 +546,26 @@
     syncSelfieCameraControls();
   }
 
+  function cancelAttendanceSelfie(){
+    const status = qs("[data-v2-camera-message]");
+    try {
+      window.sessionStorage?.removeItem(liveSelfieStorageKey);
+      window.sessionStorage?.removeItem(pendingAttendanceActionKey);
+    } catch (err) {
+      setStatus(status, "Gagal membersihkan sesi selfie di browser.", false);
+      return;
+    }
+    stopCamera();
+    const result = qs("[data-v2-selfie-result]");
+    if (result) {
+      result.removeAttribute("src");
+      result.style.display = "none";
+    }
+    setStatus(status, "Attendance dibatalkan. Kembali ke Masuk/Pulang...", null);
+    const attendanceUrl = window.__EMPLOYEE_V2_PAGE__?.attendance_check_url || "/dashboard/pegawai-enterprise/attendance";
+    window.location.href = attendanceUrl;
+  }
+
   function stopQrScanner(){
     if (qrStream) {
       qrStream.getTracks().forEach((track) => track.stop());
@@ -696,6 +716,7 @@
   qs("[data-v2-camera-start]")?.addEventListener("click", startCamera);
   qs("[data-v2-camera-capture]")?.addEventListener("click", captureSelfie);
   qs("[data-v2-camera-switch]")?.addEventListener("click", switchCamera);
+  qs("[data-v2-cancel-selfie]")?.addEventListener("click", cancelAttendanceSelfie);
   window.addEventListener("online", updateReadiness);
   window.addEventListener("offline", updateReadiness);
   window.addEventListener("pagehide", () => {

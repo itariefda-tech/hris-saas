@@ -320,8 +320,8 @@ def test_employee_v2_attendance_phase4_subpages_render(employee_v2_db):
 
     routes = {
         "/dashboard/pegawai-enterprise/attendance/check": "Masuk / Pulang",
-        "/dashboard/pegawai-enterprise/attendance/selfie-bank": "Attendance Selfie Log",
-        "/dashboard/pegawai-enterprise/attendance/selfie": "Live Selfie Capture",
+        "/dashboard/pegawai-enterprise/attendance/selfie-data-record": "Attendance Selfie Log",
+        "/dashboard/pegawai-enterprise/attendance/selfie": "Live selfie capture",
         "/dashboard/pegawai-enterprise/attendance/permission": "Riwayat Perizinan",
         "/dashboard/pegawai-enterprise/attendance/report": "Attendance Log",
     }
@@ -335,7 +335,7 @@ def test_employee_v2_attendance_phase4_subpages_render(employee_v2_db):
         attendance_menu_html = attendance_html.split('aria-label="Menu Attendance"', 1)[1].split("</section>", 1)[0]
         assert attendance_menu_html.index('aria-label="Masuk / Pulang"') < attendance_menu_html.index('aria-label="Selfie Validation"')
         assert attendance_menu_html.index('aria-label="Selfie Validation"') < attendance_menu_html.index('aria-label="Perizinan"')
-        assert attendance_menu_html.index('aria-label="Report"') < attendance_menu_html.index('aria-label="Selfie Bank"')
+        assert attendance_menu_html.index('aria-label="Report"') < attendance_menu_html.index('aria-label="Data record selfie"')
         assert 'href="/dashboard/pegawai-enterprise/attendance"' in attendance_menu_html
         assert 'href="/dashboard/pegawai-enterprise/attendance/selfie"' in attendance_menu_html
         assert "Pegawai</span>" not in attendance_html
@@ -354,6 +354,9 @@ def test_employee_v2_attendance_phase4_subpages_render(employee_v2_db):
             html = response.get_data(as_text=True)
             assert marker in html
             assert 'bottom-nav-item--attendance is-active' in html
+            if route == "/dashboard/pegawai-enterprise/attendance/selfie":
+                assert 'data-v2-cancel-selfie' in html
+                assert "Batal" in html
 
 
 def test_employee_v2_attendance_method_uses_owner_override(employee_v2_db):
@@ -409,7 +412,7 @@ def test_employee_v2_attendance_route_group_keeps_liquid_on_attendance(employee_
     flask_app.config.update(TESTING=True)
     attendance_group_routes = [
         "/dashboard/pegawai-enterprise/attendance/check",
-        "/dashboard/pegawai-enterprise/attendance/selfie-bank",
+        "/dashboard/pegawai-enterprise/attendance/selfie-data-record",
         "/dashboard/pegawai-enterprise/attendance/permission",
         "/dashboard/pegawai-enterprise/attendance/report",
         "/dashboard/pegawai-enterprise/selfie",

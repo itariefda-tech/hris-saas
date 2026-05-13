@@ -649,6 +649,17 @@ h2 {
   margin-top: 8px;
 }
 
+.employee-v2-main[data-v2-page="emergency"] .sos-button {
+  border-radius: 35px;
+}
+
+.employee-v2-main[data-v2-page="emergency"] .command-panel,
+.employee-v2-main[data-v2-page="emergency"] .timeline-panel,
+.employee-v2-main[data-v2-page="emergency"] .readiness-grid article,
+.employee-v2-main[data-v2-page="emergency"] .patrol-ops-menu-card {
+  border-radius: 15px;
+}
+
 .form-grid,
 .attendance-action-grid {
   display: grid;
@@ -3104,6 +3115,15 @@ body.employee-v2-body--patrol::before {
   box-shadow: 0 14px 24px rgba(14, 34, 72, .12);
 }
 
+.employee-v2-main[data-v2-page="emergency"] form.command-panel[data-v2-ops-form] {
+  padding: 16px 16px 10px;
+}
+
+.employee-v2-main[data-v2-page="emergency"] form.command-panel[data-v2-ops-form] > .inline-status:empty {
+  display: none;
+  min-height: 0;
+}
+
 .employee-v2-main:is([data-v2-page="guardtur_scanner"], [data-v2-page="guardtur_setup"], [data-v2-page="personal_hr"]) form.command-panel,
 .employee-v2-main[data-v2-page="personal"] .profile-photo-form {
   display: grid;
@@ -3159,6 +3179,19 @@ body.employee-v2-body--patrol::before {
 .employee-v2-main:is([data-v2-page="guardtur_report"], [data-v2-page="ai"], [data-v2-page="ai_investigation"], [data-v2-page="personal_settings"]) .timeline-panel > .inline-status {
   margin-top: 0;
   margin-bottom: 0;
+}
+
+.employee-v2-main[data-v2-page="guardtur"] .tactical-panel:first-child {
+  padding: 16px 16px 10px;
+}
+
+.employee-v2-main[data-v2-page="guardtur"] .tactical-panel:first-child > .inline-status:empty {
+  display: none;
+  min-height: 0;
+}
+
+.employee-v2-main[data-v2-page="guardtur"] .tactical-panel:nth-child(2) {
+  padding: 16px 16px 10px;
 }
 
 .employee-v2-main:is([data-v2-page="personal"], [data-v2-page="personal_hr"], [data-v2-page="personal_settings"], [data-v2-page="ai"], [data-v2-page="ai_investigation"]) .input {
@@ -4381,7 +4414,7 @@ body.employee-v2-home > .employee-v2-bottom-nav[data-floating-bottom-nav] {
 .employee-v2-body--attendance .selfie-bank-hero h2 {
   margin: 8px 0 6px;
   color: #fff;
-  font-size: clamp(28px, 9vw, 38px);
+  font-size: clamp(14px, 4.5vw, 19px);
   line-height: 1;
 }
 
@@ -4460,7 +4493,7 @@ body.employee-v2-home > .employee-v2-bottom-nav[data-floating-bottom-nav] {
 .employee-v2-body--attendance .selfie-evidence-card {
   overflow: hidden;
   display: grid;
-  grid-template-columns: 108px minmax(0, 1fr);
+  grid-template-columns: 81px minmax(0, 1fr);
   gap: 12px;
   padding: 10px;
   border: 1px solid rgba(14, 34, 72, .1);
@@ -4477,7 +4510,7 @@ body.employee-v2-home > .employee-v2-bottom-nav[data-floating-bottom-nav] {
 .employee-v2-body--attendance .selfie-evidence-media {
   position: relative;
   overflow: hidden;
-  min-height: 124px;
+  min-height: 93px;
   display: grid;
   place-items: center;
   border-radius: 15px;
@@ -4490,7 +4523,7 @@ body.employee-v2-home > .employee-v2-bottom-nav[data-floating-bottom-nav] {
 .employee-v2-body--attendance .selfie-evidence-media img {
   width: 100%;
   height: 100%;
-  min-height: 124px;
+  min-height: 93px;
   object-fit: cover;
 }
 
@@ -4635,7 +4668,7 @@ body.employee-v2-home > .employee-v2-bottom-nav[data-floating-bottom-nav] {
 
 .employee-v2-body--attendance .permission-hero-status {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
 }
 
@@ -4785,20 +4818,28 @@ body.employee-v2-home > .employee-v2-bottom-nav[data-floating-bottom-nav] {
   box-shadow: 0 12px 28px rgba(38, 27, 12, .08);
 }
 
+.employee-v2-body--attendance .permission-form-panel {
+  padding: 14px 14px 10px;
+}
+
+.employee-v2-body--attendance .permission-form-panel > .inline-status:empty {
+  display: none;
+  min-height: 0;
+}
+
 .employee-v2-body--attendance .permission-type-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
   margin: 12px 0 10px;
 }
 
 .employee-v2-body--attendance .permission-type-option {
   position: relative;
-  min-height: 86px;
-  padding: 12px;
+  min-height: 0;
+  padding: 5px 10px;
   display: grid;
   align-content: center;
-  gap: 6px;
   border: 1px solid rgba(14, 34, 72, .1);
   border-radius: 18px;
   background: rgba(255, 255, 255, .82);
@@ -4825,16 +4866,20 @@ body.employee-v2-home > .employee-v2-bottom-nav[data-floating-bottom-nav] {
 }
 
 .employee-v2-body--attendance .permission-type-option strong {
+  display: grid;
+  gap: 2px;
+  justify-items: center;
   color: #0e2248;
-  font-size: 13px;
+  font-size: 12px;
   line-height: 1.15;
+  text-align: center;
 }
 
-.employee-v2-body--attendance .permission-type-option span {
-  color: #756b5d;
-  font-size: 10px;
-  font-weight: 800;
-  line-height: 1.35;
+.employee-v2-body--attendance .permission-type-option strong span {
+  color: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  line-height: inherit;
 }
 
 .employee-v2-body--attendance .permission-total {
@@ -5391,6 +5436,9 @@ body.employee-v2-home > .employee-v2-bottom-nav[data-floating-bottom-nav] {
 
 .employee-v2-body--attendance .selfie-layout .selfie-record-actions .small-action {
   width: 100%;
+  grid-column: 1 / -1;
+  background: linear-gradient(135deg, #d4a24c, #f0c878);
+  color: #241806;
 }
 
 .employee-v2-body--attendance .selfie-layout .command-panel {
@@ -5468,7 +5516,7 @@ body.employee-v2-home > .employee-v2-bottom-nav[data-floating-bottom-nav] {
 }
 
 .employee-v2-body--attendance .permission-type-option {
-  gap: 6px;
+  gap: 0;
 }
 
 .employee-v2-body--attendance .permission-form-panel .input,
@@ -5512,6 +5560,11 @@ body.employee-v2-home > .employee-v2-bottom-nav[data-floating-bottom-nav] {
 .employee-v2-body--attendance .selfie-layout .command-panel .small-action {
   background: rgba(14, 34, 72, .08);
   color: #0e2248;
+}
+
+.employee-v2-body--attendance .selfie-layout .selfie-cancel-action {
+  background: rgba(191, 57, 57, .12);
+  color: #983030;
 }
 
 .employee-v2-body--attendance .attendance-action-panel [data-v2-attendance-action] {
@@ -5612,19 +5665,17 @@ body.employee-v2-home > .employee-v2-bottom-nav[data-floating-bottom-nav] {
   }
 
   .employee-v2-body--attendance .selfie-evidence-card {
-    grid-template-columns: 96px minmax(0, 1fr);
+    grid-template-columns: 72px minmax(0, 1fr);
   }
 
   .employee-v2-body--attendance .selfie-evidence-media,
   .employee-v2-body--attendance .selfie-evidence-media img {
-    min-height: 112px;
+    min-height: 84px;
   }
 
   .employee-v2-body--attendance .permission-context-grid,
   .employee-v2-body--attendance .attendance-report-hero,
-  .employee-v2-body--attendance .attendance-log-times,
-  .employee-v2-body--attendance .permission-type-grid,
-  .employee-v2-body--attendance .permission-hero-status {
+  .employee-v2-body--attendance .attendance-log-times {
     grid-template-columns: 1fr;
   }
 

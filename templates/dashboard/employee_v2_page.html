@@ -227,9 +227,6 @@
       {% if v2_page.key == "emergency" %}
       <section class="ops-page-grid emergency-page">
         <div class="command-panel command-panel--danger">
-          <span class="section-kicker">Panic Button</span>
-          <h2>SOS Critical</h2>
-          <p>Tap SOS, konfirmasi, lalu sistem mengirim emergency ke Patrol Ops dengan GPS bila tersedia.</p>
           <button class="sos-button sos-button--wide" type="button" data-v2-panic-open>
             <span>SOS</span>
             <small>Kirim emergency</small>
@@ -259,16 +256,6 @@
         </form>
       </section>
       <section class="operations-strip">
-        <article>
-          <span>GPS</span>
-          <strong data-v2-readiness-gps>Menunggu</strong>
-          <small>Auto capture saat submit.</small>
-        </article>
-        <article>
-          <span>Internet</span>
-          <strong data-v2-readiness-net>Online</strong>
-          <small>Status koneksi perangkat.</small>
-        </article>
         <article>
           <span>Active Incident</span>
           <strong>{{ dashboard_v2_payload.operations.today.open }} open</strong>
@@ -319,10 +306,8 @@
       <section class="selfie-bank-log" aria-label="Log evidence selfie attendance">
         <div class="section-head">
           <div>
-            <span class="section-kicker">Security Proof</span>
-            <h2>Attendance Selfie Log</h2>
+            <span class="section-kicker">Attendance Selfie Log</span>
           </div>
-          <a class="small-action" href="{{ v2_page.attendance_check_url }}">Presensi</a>
         </div>
         {% if selfie_bank["items"] %}
         <div class="selfie-bank-grid">
@@ -366,9 +351,9 @@
       <section class="permission-hero" aria-label="Attendance permission command">
         <div>
           <span class="section-kicker">Permission Desk</span>
-          <h2><span data-v2-permission-pending>{{ permission.pending }}</span> Pending</h2>
         </div>
         <div class="permission-hero-status">
+          <span>Pending <strong data-v2-permission-pending>{{ permission.pending }}</strong></span>
           <span>Approved <strong data-v2-permission-approved>{{ permission.approved }}</strong></span>
           <span>Rejected <strong data-v2-permission-rejected>{{ permission.rejected }}</strong></span>
         </div>
@@ -376,17 +361,26 @@
       <form class="permission-form-panel" data-v2-leave-form>
         <div class="section-head">
           <div>
-            <span class="section-kicker">Self Service</span>
-            <h2>Ajukan Perizinan</h2>
+            <span class="section-kicker">Ajukan Perizinan</span>
           </div>
         </div>
         <input type="hidden" name="type" value="izin" data-v2-permission-base-type />
         <div class="permission-type-grid">
           {% for option in permission.type_options %}
+          {% set permission_label_lines = {
+            'izin_terlambat': ['Izin', 'Terlambat'],
+            'izin_pulang_cepat': ['Izin', 'Pulang cepat'],
+            'izin_tidak_masuk': ['Izin', 'Tidak masuk'],
+            'sakit': ['Izin', 'Sakit'],
+            'cuti_khusus': ['Izin', 'Khusus/cuti']
+          }.get(option.value, option.label.split(' ', 1)) %}
           <label class="permission-type-option">
             <input type="radio" name="permission_type" value="{{ option.value }}" {% if loop.first %}checked{% endif %} />
-            <strong>{{ option.label }}</strong>
-            <span>{{ option.hint }}</span>
+            <strong>
+              {% for line in permission_label_lines %}
+              <span>{{ line }}</span>
+              {% endfor %}
+            </strong>
           </label>
           {% endfor %}
         </div>
@@ -583,6 +577,7 @@
           </div>
           <div class="attendance-action-grid selfie-record-actions">
             <button class="secondary-action" type="button" data-v2-camera-switch disabled>Switch Camera</button>
+            <button class="secondary-action selfie-cancel-action" type="button" data-v2-cancel-selfie>Batal</button>
             <a class="small-action" href="{{ v2_page.attendance_selfie_bank_url }}">Record selfie</a>
           </div>
           <img class="selfie-result" alt="" data-v2-selfie-result />
@@ -620,8 +615,7 @@
         </div>
         <div class="command-panel tactical-panel">
           <span class="section-kicker">Active Team</span>
-          <h2>{{ dashboard_v2_payload.profile.name }}</h2>
-          <p>{{ dashboard_v2_payload.assignment.post }} / {{ dashboard_v2_payload.assignment.shift }}</p>
+          <h2>{{ dashboard_v2_payload.profile.name }} - {{ dashboard_v2_payload.assignment.post }} / {{ dashboard_v2_payload.assignment.shift }}</h2>
           <div class="readiness-grid">
             <span>Timer <strong>Live</strong></span>
             <span>Route <strong>{{ dashboard_v2_payload.patrol.route.name if dashboard_v2_payload.patrol.route else "Standby" }}</strong></span>
@@ -1273,6 +1267,6 @@
   </div>
 
   <script src="{{ url_for('static', filename='js/employee_v2.js', v='phase13-home-bottom-nav-dvw-20260510') }}"></script>
-  <script src="{{ url_for('static', filename='js/employee_v2_pages.js', v='phase17-matrix-hero-clock-20260512') }}"></script>
+  <script src="{{ url_for('static', filename='js/employee_v2_pages.js', v='phase18-selfie-cancel-20260513') }}"></script>
 </body>
 </html>
