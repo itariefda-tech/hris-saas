@@ -684,6 +684,17 @@
     startCamera();
   }
 
+  function syncAttendanceReportFilter(){
+    const period = qs("[data-v2-report-period]");
+    const dateInputs = qsa("[data-v2-report-date]");
+    if (!period || !dateInputs.length) return;
+    const allowCustomDates = period.value === "custom";
+    dateInputs.forEach((input) => {
+      input.disabled = !allowCustomDates;
+      input.setAttribute("aria-disabled", allowCustomDates ? "false" : "true");
+    });
+  }
+
   qsa("[data-v2-capture-gps]").forEach((button) => button.addEventListener("click", capturePosition));
   qs("[data-v2-scan-qr]")?.addEventListener("click", scanQrPayload);
   qs("[data-v2-qr-data]")?.addEventListener("input", syncQrActionState);
@@ -717,6 +728,7 @@
   qs("[data-v2-camera-capture]")?.addEventListener("click", captureSelfie);
   qs("[data-v2-camera-switch]")?.addEventListener("click", switchCamera);
   qs("[data-v2-cancel-selfie]")?.addEventListener("click", cancelAttendanceSelfie);
+  qs("[data-v2-report-period]")?.addEventListener("change", syncAttendanceReportFilter);
   window.addEventListener("online", updateReadiness);
   window.addEventListener("offline", updateReadiness);
   window.addEventListener("pagehide", () => {
@@ -730,6 +742,7 @@
   updateReadiness();
   syncQrActionState();
   syncSelfieCameraControls("init");
+  syncAttendanceReportFilter();
   renderLiveSelfieReady();
   if (["emergency", "patrol", "patrol_gate", "patrol_incident", "patrol_evidence"].includes(pageKey)) loadOpsTimeline();
   if (["guardtur", "guardtur_map", "guardtur_scanner", "guardtur_report", "guardtur_setup"].includes(pageKey)) loadPatrolStatus();

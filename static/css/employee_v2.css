@@ -3014,7 +3014,11 @@ body.employee-v2-body--patrol::before {
 
 .employee-v2-main:is([data-v2-page="patrol"], [data-v2-page="patrol_gate"], [data-v2-page="patrol_incident"], [data-v2-page="patrol_evidence"], [data-v2-page="guardtur"], [data-v2-page="guardtur_map"], [data-v2-page="guardtur_scanner"], [data-v2-page="guardtur_report"], [data-v2-page="guardtur_setup"]) .section-kicker {
   color: #b98524;
-  font-size: 10px;
+  font-size: 12px;
+}
+
+.employee-v2-main[data-v2-page="patrol_gate"] .section-kicker {
+  font-size: 12px;
 }
 
 .employee-v2-main:is([data-v2-page="patrol"], [data-v2-page="patrol_gate"], [data-v2-page="patrol_incident"], [data-v2-page="patrol_evidence"], [data-v2-page="guardtur"], [data-v2-page="guardtur_map"], [data-v2-page="guardtur_scanner"], [data-v2-page="guardtur_report"], [data-v2-page="guardtur_setup"]) .tactical-panel:first-child .section-kicker {
@@ -3067,6 +3071,104 @@ body.employee-v2-body--patrol::before {
 .employee-v2-main:is([data-v2-page="patrol"], [data-v2-page="patrol_gate"], [data-v2-page="patrol_incident"], [data-v2-page="patrol_evidence"], [data-v2-page="guardtur"], [data-v2-page="guardtur_map"], [data-v2-page="guardtur_scanner"], [data-v2-page="guardtur_report"], [data-v2-page="guardtur_setup"]) .small-action {
   background: rgba(14, 34, 72, .08);
   color: #0e2248;
+}
+
+.employee-v2-main[data-v2-page="patrol_incident"] .incident-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.employee-v2-main[data-v2-page="patrol_incident"] .incident-kpi-grid article {
+  --incident-kpi-accent: #c98b25;
+  --incident-kpi-strong: #9b6717;
+  --incident-kpi-soft: rgba(201, 139, 37, .16);
+  --incident-kpi-pale: #f5dfb5;
+  --incident-kpi-border: rgba(201, 139, 37, .24);
+  min-width: 0;
+  min-height: 76px;
+  position: relative;
+  overflow: hidden;
+  display: grid;
+  align-content: space-between;
+  gap: 8px;
+  padding: 10px 11px 9px;
+  border: 1px solid var(--incident-kpi-border);
+  border-radius: 15px;
+  background:
+    radial-gradient(circle at 100% 0, var(--incident-kpi-soft), transparent 40%),
+    linear-gradient(145deg, rgba(255, 255, 255, .98), #fff8eb);
+  box-shadow:
+    0 9px 20px rgba(120, 83, 30, .06),
+    0 0 0 1px rgba(255, 255, 255, .62) inset;
+}
+
+.employee-v2-main[data-v2-page="patrol_incident"] .incident-kpi-grid article:nth-child(2) {
+  --incident-kpi-accent: #3c6f9f;
+  --incident-kpi-strong: #244e78;
+  --incident-kpi-soft: rgba(60, 111, 159, .14);
+  --incident-kpi-pale: #c8daf0;
+  --incident-kpi-border: rgba(60, 111, 159, .22);
+}
+
+.employee-v2-main[data-v2-page="patrol_incident"] .incident-kpi-grid article:nth-child(3) {
+  --incident-kpi-accent: #15936b;
+  --incident-kpi-strong: #0f6f56;
+  --incident-kpi-soft: rgba(21, 147, 107, .14);
+  --incident-kpi-pale: #b9ead7;
+  --incident-kpi-border: rgba(21, 147, 107, .24);
+}
+
+.employee-v2-main[data-v2-page="patrol_incident"] .incident-kpi-grid article:nth-child(4) {
+  --incident-kpi-accent: #e74c3c;
+  --incident-kpi-strong: #b53329;
+  --incident-kpi-soft: rgba(231, 76, 60, .13);
+  --incident-kpi-pale: #ffd3ce;
+  --incident-kpi-border: rgba(231, 76, 60, .22);
+}
+
+.employee-v2-main[data-v2-page="patrol_incident"] .incident-kpi-grid article::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 100%;
+  height: 4px;
+  background: linear-gradient(90deg, var(--incident-kpi-accent), var(--incident-kpi-pale));
+}
+
+.employee-v2-main[data-v2-page="patrol_incident"] .incident-kpi-grid article::after {
+  content: "";
+  position: absolute;
+  right: -9px;
+  bottom: -12px;
+  width: 54px;
+  height: 54px;
+  background: var(--incident-kpi-soft);
+  -webkit-mask: var(--lucide-alert-triangle) center / contain no-repeat;
+  mask: var(--lucide-alert-triangle) center / contain no-repeat;
+}
+
+.employee-v2-main[data-v2-page="patrol_incident"] .incident-kpi-grid article > * {
+  position: relative;
+  z-index: 1;
+}
+
+.employee-v2-main[data-v2-page="patrol_incident"] .incident-kpi-grid span {
+  color: var(--incident-kpi-strong);
+  font-size: 12px;
+  font-weight: 900;
+}
+
+.employee-v2-main[data-v2-page="patrol_incident"] .incident-kpi-grid strong {
+  color: #17202b;
+  font-size: 24px;
+  line-height: 1;
+}
+
+@media (max-width: 640px) {
+  .employee-v2-main[data-v2-page="patrol_incident"] .incident-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .employee-v2-main[data-v2-page="guardtur"] .tactical-panel:nth-child(2) .secondary-action {
@@ -3122,6 +3224,158 @@ body.employee-v2-body--patrol::before {
 .employee-v2-main[data-v2-page="emergency"] form.command-panel[data-v2-ops-form] > .inline-status:empty {
   display: none;
   min-height: 0;
+}
+
+.employee-v2-main[data-v2-page="emergency"] .ops-page-grid {
+  grid-template-columns: 1fr;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.employee-v2-main[data-v2-page="emergency"] .command-panel,
+.employee-v2-main[data-v2-page="emergency"] .timeline-panel {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid rgba(212, 162, 76, .18);
+  border-radius: 15px;
+  background:
+    linear-gradient(145deg, rgba(255, 252, 245, .96), rgba(246, 236, 218, .9));
+  color: #17202b;
+  box-shadow: 0 18px 34px rgba(48, 34, 17, .11);
+}
+
+.employee-v2-main[data-v2-page="emergency"] .command-panel::before,
+.employee-v2-main[data-v2-page="emergency"] .timeline-panel::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at 96% 0, rgba(212, 162, 76, .18), transparent 28%),
+    linear-gradient(110deg, transparent 0 64%, rgba(14, 34, 72, .035) 64% 66%, transparent 66%);
+  pointer-events: none;
+}
+
+.employee-v2-main[data-v2-page="emergency"] .command-panel > *,
+.employee-v2-main[data-v2-page="emergency"] .timeline-panel > * {
+  position: relative;
+  z-index: 1;
+}
+
+.employee-v2-main[data-v2-page="emergency"] .command-panel--danger {
+  display: grid;
+  place-items: center;
+  min-height: 112px;
+  border-color: rgba(201, 52, 47, .2);
+  background:
+    radial-gradient(circle at 92% 8%, rgba(255, 215, 122, .22), transparent 30%),
+    linear-gradient(145deg, #0e2248, #16386b);
+}
+
+.employee-v2-main[data-v2-page="emergency"] .command-panel--danger::before {
+  background:
+    radial-gradient(circle at 92% 10%, rgba(255, 215, 122, .22), transparent 32%),
+    linear-gradient(110deg, transparent 0 64%, rgba(255, 255, 255, .055) 64% 66%, transparent 66%);
+}
+
+.employee-v2-main[data-v2-page="emergency"] .sos-button {
+  min-height: 58px;
+  margin-top: 0;
+  border: 1px solid rgba(255, 255, 255, .16);
+  border-radius: 13px;
+  background: linear-gradient(135deg, #c9342f, #e8674f);
+  color: #fff;
+  box-shadow: 0 16px 28px rgba(101, 24, 20, .24);
+}
+
+.employee-v2-main[data-v2-page="emergency"] .sos-button span {
+  font-size: 20px;
+  letter-spacing: 0;
+}
+
+.employee-v2-main[data-v2-page="emergency"] .sos-button small {
+  opacity: .88;
+}
+
+.employee-v2-main[data-v2-page="emergency"] .command-panel h2,
+.employee-v2-main[data-v2-page="emergency"] .timeline-panel h2 {
+  margin-bottom: 6px;
+  color: #17202b;
+  font-size: 18px;
+  line-height: 1.08;
+}
+
+.employee-v2-main[data-v2-page="emergency"] .section-kicker {
+  color: #b98524;
+  font-size: 12px;
+}
+
+.employee-v2-main[data-v2-page="emergency"] .operations-strip {
+  grid-template-columns: 1fr;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.employee-v2-main[data-v2-page="emergency"] .operations-strip article {
+  --kpi-accent: #e74c3c;
+  --kpi-accent-strong: #b53329;
+  --kpi-accent-soft: rgba(231, 76, 60, .13);
+  --kpi-accent-pale: #ffd3ce;
+  --kpi-border: rgba(231, 76, 60, .22);
+  min-height: 66px;
+  position: relative;
+  overflow: hidden;
+  padding: 9px 10px 8px;
+  border: 1px solid var(--kpi-border);
+  border-radius: 15px;
+  background: linear-gradient(145deg, rgba(255, 255, 255, .98), #fff8eb);
+  box-shadow:
+    0 9px 20px rgba(120, 83, 30, .06),
+    0 0 0 1px rgba(255, 255, 255, .62) inset;
+}
+
+.employee-v2-main[data-v2-page="emergency"] .operations-strip article::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 100%;
+  height: 4px;
+  background: linear-gradient(90deg, var(--kpi-accent), var(--kpi-accent-pale));
+}
+
+.employee-v2-main[data-v2-page="emergency"] .operations-strip article::after {
+  content: "";
+  position: absolute;
+  right: -8px;
+  bottom: -10px;
+  width: 52px;
+  height: 52px;
+  background: var(--kpi-accent-soft);
+  -webkit-mask: var(--lucide-siren) center / contain no-repeat;
+  mask: var(--lucide-siren) center / contain no-repeat;
+}
+
+.employee-v2-main[data-v2-page="emergency"] .operations-strip article > * {
+  position: relative;
+  z-index: 1;
+}
+
+.employee-v2-main[data-v2-page="emergency"] .operations-strip span {
+  color: var(--kpi-accent-strong);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.employee-v2-main[data-v2-page="emergency"] .operations-strip strong {
+  margin-top: 6px;
+  color: #17202b;
+  font-size: 14px;
+  line-height: 1.08;
+}
+
+.employee-v2-main[data-v2-page="emergency"] .operations-strip small {
+  margin-top: 5px;
+  color: #756b5d;
+  font-size: 11px;
 }
 
 .employee-v2-main:is([data-v2-page="guardtur_scanner"], [data-v2-page="guardtur_setup"], [data-v2-page="personal_hr"]) form.command-panel,
@@ -4418,27 +4672,11 @@ body.employee-v2-home > .employee-v2-bottom-nav[data-floating-bottom-nav] {
   line-height: 1;
 }
 
-.employee-v2-body--attendance .selfie-bank-hero p,
-.employee-v2-body--attendance .selfie-bank-status span {
+.employee-v2-body--attendance .selfie-bank-hero p {
   margin: 0;
   color: rgba(255, 255, 255, .76);
   font-size: 12px;
   line-height: 1.45;
-}
-
-.employee-v2-body--attendance .selfie-bank-status {
-  padding: 12px;
-  border: 1px solid rgba(255, 255, 255, .16);
-  border-radius: 18px;
-  background: rgba(5, 14, 31, .24);
-}
-
-.employee-v2-body--attendance .selfie-bank-status strong {
-  display: block;
-  margin-bottom: 4px;
-  color: #f4c86a;
-  font-size: 13px;
-  font-weight: 950;
 }
 
 .employee-v2-body--attendance .selfie-bank-stats {
@@ -5103,6 +5341,8 @@ body.employee-v2-home > .employee-v2-bottom-nav[data-floating-bottom-nav] {
 .employee-v2-body--attendance .attendance-report-kpis span {
   position: relative;
   z-index: 1;
+  justify-self: start;
+  text-align: left;
   color: #7d7466;
   font-size: 10px;
   font-weight: 950;
@@ -5113,11 +5353,12 @@ body.employee-v2-home > .employee-v2-bottom-nav[data-floating-bottom-nav] {
 .employee-v2-body--attendance .attendance-report-kpis strong {
   position: relative;
   z-index: 1;
-  justify-self: start;
+  justify-self: end;
   min-height: 30px;
   padding: 5px 10px;
   display: inline-grid;
   place-items: center;
+  text-align: right;
   border-radius: 999px;
   background: color-mix(in srgb, var(--report-accent, #d4a24c) 15%, #fff);
   color: color-mix(in srgb, var(--report-accent, #d4a24c) 70%, #0e2248);
@@ -5145,8 +5386,9 @@ body.employee-v2-home > .employee-v2-bottom-nav[data-floating-bottom-nav] {
 
 .employee-v2-body--attendance .attendance-log-card {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 9px 10px;
+  grid-template-columns: minmax(98px, .9fr) minmax(0, 1.35fr) auto;
+  align-items: center;
+  gap: 10px;
   padding: 12px;
   border: 1px solid rgba(14, 34, 72, .1);
   border-radius: 18px;
@@ -5160,19 +5402,23 @@ body.employee-v2-home > .employee-v2-bottom-nav[data-floating-bottom-nav] {
 }
 
 .employee-v2-body--attendance .attendance-log-card strong {
-  display: block;
+  min-width: 0;
   color: #0e2248;
-  font-size: 14px;
+  font-size: 13px;
+  line-height: 1.25;
 }
 
 .employee-v2-body--attendance .attendance-log-card span,
 .employee-v2-body--attendance .attendance-log-card small {
+  min-width: 0;
   color: #756b5d;
   font-size: 11px;
   line-height: 1.35;
+  overflow-wrap: anywhere;
 }
 
 .employee-v2-body--attendance .attendance-log-card em {
+  justify-self: end;
   width: fit-content;
   height: fit-content;
   padding: 5px 8px;
@@ -5197,8 +5443,8 @@ body.employee-v2-home > .employee-v2-bottom-nav[data-floating-bottom-nav] {
 }
 
 .employee-v2-body--attendance .attendance-log-times span {
-  min-height: 42px;
-  padding: 8px;
+  min-height: 0;
+  padding: 5px 8px;
   border-radius: 13px;
   background: rgba(14, 34, 72, .05);
 }
@@ -5528,6 +5774,12 @@ body.employee-v2-home > .employee-v2-bottom-nav[data-floating-bottom-nav] {
   font-size: 12px;
 }
 
+.employee-v2-body--attendance .attendance-report-filter .input:disabled {
+  cursor: not-allowed;
+  opacity: .62;
+  background: rgba(255, 255, 255, .52);
+}
+
 .employee-v2-body--attendance .permission-form-panel textarea.input,
 .employee-v2-body--attendance .attendance-action-panel textarea.input,
 .employee-v2-body--attendance .selfie-layout .command-panel textarea.input {
@@ -5677,6 +5929,12 @@ body.employee-v2-home > .employee-v2-bottom-nav[data-floating-bottom-nav] {
   .employee-v2-body--attendance .attendance-report-hero,
   .employee-v2-body--attendance .attendance-log-times {
     grid-template-columns: 1fr;
+  }
+
+  .employee-v2-body--attendance .attendance-log-card {
+    grid-template-columns: minmax(78px, .8fr) minmax(0, 1fr) auto;
+    gap: 8px;
+    padding: 10px;
   }
 
   .employee-v2-body--attendance .attendance-report-kpis,

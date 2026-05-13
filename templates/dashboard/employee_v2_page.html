@@ -6,7 +6,7 @@
   <meta name="csrf-token" content="{{ csrf_token }}" />
   <title>{{ v2_page.title }} - Security Guard System</title>
   <!-- legacy regression marker: phase10-bottom-nav-mobile-20260510 -->
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.css', v='phase19-icon-only-child-nav-20260512') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.css', v='phase22-incident-kpi-card-20260514') }}" />
 </head>
 {% set attendance_child_page_keys = ['attendance_check', 'attendance_selfie', 'attendance_permission', 'attendance_report', 'attendance_selfie_bank', 'selfie'] %}
 {% set attendance_page_keys = ['attendance', 'attendance_selfie'] + attendance_child_page_keys %}
@@ -104,7 +104,7 @@
           <em>Aktif</em>
         </a>
         <a class="attendance-menu-card is-evidence {% if v2_page.key in ['attendance_selfie', 'selfie'] %}is-active{% endif %}" href="{{ v2_page.attendance_selfie_url }}" aria-label="Selfie Validation">
-          <span class="attendance-menu-icon attendance-menu-icon--record" aria-hidden="true"></span>
+          <span class="attendance-menu-icon attendance-menu-icon--selfie" aria-hidden="true"></span>
           <strong>Selfie Validation</strong>
           <small>Validasi kamera, pencahayaan, dan readiness sebelum attendance selfie.</small>
           <em>Validasi</em>
@@ -122,7 +122,7 @@
           <em>Resume</em>
         </a>
         <a class="attendance-menu-card is-evidence {% if v2_page.key == 'attendance_selfie_bank' %}is-active{% endif %}" href="{{ v2_page.attendance_selfie_bank_url }}" aria-label="Data record selfie">
-          <span class="attendance-menu-icon attendance-menu-icon--selfie" aria-hidden="true"></span>
+          <span class="attendance-menu-icon attendance-menu-icon--record" aria-hidden="true"></span>
           <strong>Data record selfie</strong>
           <small>Evidence log selfie attendance bulan berjalan dan status reset payroll.</small>
           <em>Evidence</em>
@@ -233,8 +233,7 @@
           </button>
         </div>
         <form class="command-panel" data-v2-ops-form>
-          <span class="section-kicker">Quick Incident</span>
-          <h2>Report Cepat</h2>
+          <span class="section-kicker">Report Cepat</span>
           <div class="form-grid">
             <select class="input" name="event_type" aria-label="Jenis incident" data-v2-ops-type>
               <option value="security">Security</option>
@@ -284,24 +283,20 @@
           <h2>{{ selfie_bank.period_label }}</h2>
           <p>{{ selfie_bank.period_start }} sampai {{ selfie_bank.period_end }}</p>
         </div>
-        <div class="selfie-bank-status">
-          <strong>{{ selfie_bank.reset_status }}</strong>
-          <span>{{ selfie_bank.reset_note }}</span>
+        <div class="selfie-bank-stats" aria-label="Ringkasan selfie data record">
+          <article>
+            <span>Total Evidence</span>
+            <strong>{{ selfie_bank.total }}</strong>
+          </article>
+          <article>
+            <span>Check In</span>
+            <strong>{{ selfie_bank.checkin_total }}</strong>
+          </article>
+          <article>
+            <span>Check Out</span>
+            <strong>{{ selfie_bank.checkout_total }}</strong>
+          </article>
         </div>
-      </section>
-      <section class="selfie-bank-stats" aria-label="Ringkasan selfie data record">
-        <article>
-          <span>Total Evidence</span>
-          <strong>{{ selfie_bank.total }}</strong>
-        </article>
-        <article>
-          <span>Check In</span>
-          <strong>{{ selfie_bank.checkin_total }}</strong>
-        </article>
-        <article>
-          <span>Check Out</span>
-          <strong>{{ selfie_bank.checkout_total }}</strong>
-        </article>
       </section>
       <section class="selfie-bank-log" aria-label="Log evidence selfie attendance">
         <div class="section-head">
@@ -446,13 +441,13 @@
           <span class="section-kicker">Attendance Resume</span>
         </div>
         <form class="attendance-report-filter" method="get" action="{{ v2_page.attendance_report_url }}">
-          <select class="input" name="period" aria-label="Filter periode attendance report">
+          <select class="input" name="period" aria-label="Filter periode attendance report" data-v2-report-period>
             <option value="week" {% if report.period_mode == "week" %}selected{% endif %}>Minggu ini</option>
             <option value="month" {% if report.period_mode == "month" %}selected{% endif %}>Bulan ini</option>
             <option value="custom" {% if report.period_mode == "custom" %}selected{% endif %}>Custom</option>
           </select>
-          <input class="input" type="date" name="start" value="{{ report.period_start }}" aria-label="Tanggal mulai report" />
-          <input class="input" type="date" name="end" value="{{ report.period_end }}" aria-label="Tanggal akhir report" />
+          <input class="input" type="date" name="start" value="{{ report.period_start }}" aria-label="Tanggal mulai report" data-v2-report-date {% if report.period_mode != "custom" %}disabled{% endif %} />
+          <input class="input" type="date" name="end" value="{{ report.period_end }}" aria-label="Tanggal akhir report" data-v2-report-date {% if report.period_mode != "custom" %}disabled{% endif %} />
           <button class="small-action" type="submit">Filter</button>
         </form>
       </section>
@@ -467,19 +462,15 @@
       <section class="attendance-report-log" aria-label="Log attendance pribadi">
         <div class="section-head">
           <div>
-            <span class="section-kicker">Private Duty Log</span>
-            <h2>Attendance Log</h2>
+            <span class="section-kicker">Attendance Log</span>
           </div>
-          <a class="small-action" href="{{ v2_page.attendance_check_url }}">Masuk / Pulang</a>
         </div>
         {% if report.logs %}
         <div class="attendance-log-list">
           {% for item in report.logs %}
           <article class="attendance-log-card{% if item.status != 'Lengkap' %} is-open{% endif %}">
-            <div>
-              <strong>{{ item.date }}</strong>
-              <span>{{ item.method }} - Risk {{ item.risk }}</span>
-            </div>
+            <strong>{{ item.date }}</strong>
+            <span>{{ item.method }} - Risk {{ item.risk }}</span>
             <em>{{ item.status }}</em>
             <div class="attendance-log-times">
               <span>IN <strong>{{ item.checkin }}</strong></span>
@@ -676,7 +667,6 @@
           <input type="hidden" name="category" value="gate" />
           <input type="hidden" name="severity" value="low" />
           <span class="section-kicker">Gate Log & Visitor</span>
-          <h2>Kontrol Gerbang</h2>
           <div class="form-grid">
             <select class="input" name="event_type" aria-label="Jenis gate log">
               <option value="visitor">Visitor</option>
@@ -700,7 +690,6 @@
         </form>
         <div class="command-panel">
           <span class="section-kicker">Visitor Activity</span>
-          <h2>Area Control</h2>
           <div class="readiness-grid">
             <span>Masuk <strong>{{ dashboard_v2_payload.operations.today.gate or 0 }}</strong></span>
             <span>Keluar <strong>0</strong></span>
@@ -740,16 +729,24 @@
           <button class="primary-action" type="submit">Submit Incident</button>
           <div class="inline-status" role="status" data-v2-ops-status></div>
         </form>
-        <div class="command-panel">
-          <span class="section-kicker">Priority Board</span>
-          <h2>{{ dashboard_v2_payload.operations.today.open }} Open</h2>
-          <div class="readiness-grid">
-            <span>Open <strong>{{ dashboard_v2_payload.operations.today.open }}</strong></span>
-            <span>Progress <strong>0</strong></span>
-            <span>Resolved <strong>{{ dashboard_v2_payload.operations.today.resolved or 0 }}</strong></span>
-            <span>Critical <strong>{{ dashboard_v2_payload.operations.today.critical_open }}</strong></span>
-          </div>
-        </div>
+        <section class="incident-kpi-grid" aria-label="Ringkasan prioritas insiden">
+          <article>
+            <span>Open</span>
+            <strong>{{ dashboard_v2_payload.operations.today.open }}</strong>
+          </article>
+          <article>
+            <span>Progress</span>
+            <strong>0</strong>
+          </article>
+          <article>
+            <span>Resolved</span>
+            <strong>{{ dashboard_v2_payload.operations.today.resolved or 0 }}</strong>
+          </article>
+          <article>
+            <span>Critical</span>
+            <strong>{{ dashboard_v2_payload.operations.today.critical_open }}</strong>
+          </article>
+        </section>
       </section>
       <section class="timeline-panel">
         <div class="section-head"><div><span class="section-kicker">Incident Timeline</span><h2>Penanganan Terbaru</h2></div><button class="small-action" type="button" data-v2-load-ops>Refresh</button></div>
@@ -1267,6 +1264,6 @@
   </div>
 
   <script src="{{ url_for('static', filename='js/employee_v2.js', v='phase13-home-bottom-nav-dvw-20260510') }}"></script>
-  <script src="{{ url_for('static', filename='js/employee_v2_pages.js', v='phase18-selfie-cancel-20260513') }}"></script>
+  <script src="{{ url_for('static', filename='js/employee_v2_pages.js', v='phase20-attendance-child-filter-20260514') }}"></script>
 </body>
 </html>

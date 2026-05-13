@@ -17786,11 +17786,11 @@ def _employee_dashboard_v2_selfie_bank_payload(user: User) -> dict:
         )
 
     total = len(items)
-    reset_status = "Data record aktif sampai payroll closing"
-    reset_note = "Arsip bulan akan ter-reset setelah periode payroll selesai."
+    reset_status = ""
+    reset_note = ""
     if total == 0:
-        reset_status = "Data record kosong / sudah reset"
-        reset_note = "Belum ada selfie attendance pada periode ini atau data evidence sudah masuk siklus reset payroll."
+        reset_status = ""
+        reset_note = ""
     return {
         "period_label": period_label,
         "period_start": period_start,
@@ -17891,11 +17891,11 @@ def _employee_dashboard_v2_permission_payload(user: User) -> dict:
             "employee_id": _row_get(employee, "employee_code") or _row_get(employee, "code") or str(user.id),
         },
         "type_options": [
-            {"value": "izin_terlambat", "label": "Izin terlambat", "hint": "Datang lewat shift window"},
-            {"value": "izin_pulang_cepat", "label": "Izin pulang cepat", "hint": "Meninggalkan duty lebih awal"},
             {"value": "izin_tidak_masuk", "label": "Izin tidak masuk", "hint": "Tidak hadir karena alasan pribadi"},
             {"value": "sakit", "label": "Sakit", "hint": "Butuh lampiran bila tersedia"},
-            {"value": "cuti_khusus", "label": "Cuti / izin khusus", "hint": "Keperluan khusus sesuai approval"},
+            {"value": "cuti_khusus", "label": "Izin khusus / cuti", "hint": "Keperluan khusus sesuai approval"},
+            {"value": "izin_terlambat", "label": "Izin terlambat", "hint": "Datang lewat shift window"},
+            {"value": "izin_pulang_cepat", "label": "Izin pulang cepat", "hint": "Meninggalkan duty lebih awal"},
         ],
         "empty": len(items) == 0,
     }
