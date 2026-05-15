@@ -625,7 +625,6 @@
           <input type="hidden" name="event_type" value="handover" />
           <input type="hidden" name="severity" value="low" />
           <span class="section-kicker">Handover & Laporan Dinas</span>
-          <h2>Serah Terima Shift</h2>
           <div class="form-grid">
             <input class="input" name="area_condition" placeholder="Kondisi area" aria-label="Kondisi area" />
             <input class="input" name="pending_issue" placeholder="Pending issue" aria-label="Pending issue" />
@@ -637,14 +636,41 @@
         </form>
         <div class="command-panel">
           <span class="section-kicker">Checklist Peralatan</span>
-          <h2>Status Dinas</h2>
-          <div class="readiness-grid">
-            <span>HT <strong>Ready</strong></span>
-            <span>Senter <strong>Ready</strong></span>
-            <span>APAR <strong>Check</strong></span>
-            <span>Kunci <strong>Clear</strong></span>
+          <div class="equipment-toggle-grid" aria-label="Checklist peralatan dinas">
+            <label class="equipment-toggle">
+              <input type="checkbox" name="equipment_ht_ready" checked />
+              <span class="equipment-toggle__track" aria-hidden="true"></span>
+              <span class="equipment-toggle__copy">
+                <strong>HT</strong>
+                <em><span class="when-on">Ready</span><span class="when-off">Tidak Ready</span></em>
+              </span>
+            </label>
+            <label class="equipment-toggle">
+              <input type="checkbox" name="equipment_flashlight_ready" checked />
+              <span class="equipment-toggle__track" aria-hidden="true"></span>
+              <span class="equipment-toggle__copy">
+                <strong>Senter</strong>
+                <em><span class="when-on">Ready</span><span class="when-off">Tidak Ready</span></em>
+              </span>
+            </label>
+            <label class="equipment-toggle">
+              <input type="checkbox" name="equipment_extinguisher_checked" checked />
+              <span class="equipment-toggle__track" aria-hidden="true"></span>
+              <span class="equipment-toggle__copy">
+                <strong>APAR</strong>
+                <em><span class="when-on">Check</span><span class="when-off">Belum Check</span></em>
+              </span>
+            </label>
+            <label class="equipment-toggle">
+              <input type="checkbox" name="equipment_keys_checked" checked />
+              <span class="equipment-toggle__track" aria-hidden="true"></span>
+              <span class="equipment-toggle__copy">
+                <strong>Kunci</strong>
+                <em><span class="when-on">Check</span><span class="when-off">Belum Check</span></em>
+              </span>
+            </label>
           </div>
-          <div class="inline-status">Draft / Submitted / Received / Approved mengikuti status event operasional.</div>
+          <button class="primary-action" type="button">Submit Checklist</button>
         </div>
       </section>
       <section class="timeline-panel">
@@ -690,11 +716,23 @@
         </form>
         <div class="command-panel">
           <span class="section-kicker">Visitor Activity</span>
-          <div class="readiness-grid">
-            <span>Masuk <strong>{{ dashboard_v2_payload.operations.today.gate or 0 }}</strong></span>
-            <span>Keluar <strong>0</strong></span>
-            <span>Pending <strong>{{ dashboard_v2_payload.operations.today.open or 0 }}</strong></span>
-            <span>Validasi <strong>Manual</strong></span>
+          <div class="ops-kpi-grid" aria-label="Ringkasan visitor activity">
+            <article>
+              <span>Masuk</span>
+              <strong>{{ dashboard_v2_payload.operations.today.gate or 0 }}</strong>
+            </article>
+            <article>
+              <span>Keluar</span>
+              <strong>0</strong>
+            </article>
+            <article>
+              <span>Pending</span>
+              <strong>{{ dashboard_v2_payload.operations.today.open or 0 }}</strong>
+            </article>
+            <article>
+              <span>Validasi</span>
+              <strong>Manual</strong>
+            </article>
           </div>
         </div>
       </section>
@@ -709,7 +747,6 @@
         <form class="command-panel" data-v2-ops-form>
           <input type="hidden" name="category" value="incident" />
           <span class="section-kicker">Insiden dan Penanganan</span>
-          <h2>Incident Response</h2>
           <div class="form-grid">
             <select class="input" name="event_type" aria-label="Kategori insiden">
               <option value="security">Security</option>
@@ -729,7 +766,7 @@
           <button class="primary-action" type="submit">Submit Incident</button>
           <div class="inline-status" role="status" data-v2-ops-status></div>
         </form>
-        <section class="incident-kpi-grid" aria-label="Ringkasan prioritas insiden">
+        <section class="ops-kpi-grid incident-kpi-grid" aria-label="Ringkasan prioritas insiden">
           <article>
             <span>Open</span>
             <strong>{{ dashboard_v2_payload.operations.today.open }}</strong>
@@ -749,7 +786,7 @@
         </section>
       </section>
       <section class="timeline-panel">
-        <div class="section-head"><div><span class="section-kicker">Incident Timeline</span><h2>Penanganan Terbaru</h2></div><button class="small-action" type="button" data-v2-load-ops>Refresh</button></div>
+        <div class="section-head"><div><span class="section-kicker">Incident Timeline</span></div><button class="small-action" type="button" data-v2-load-ops>Refresh</button></div>
         <div class="timeline-list" data-v2-ops-timeline><div class="muted-line">Memuat timeline...</div></div>
       </section>
       {% endif %}
@@ -757,22 +794,32 @@
       {% if v2_page.key == "patrol_evidence" %}
       <section class="ops-page-grid">
         <div class="command-panel">
-          <span class="section-kicker">Evidence Gallery</span>
-          <h2>Documentation Center</h2>
+          <span class="section-kicker">Documentation Center</span>
           <p>Evidence dari emergency, gate log, visitor, handover, laporan dinas, dan insiden muncul sebagai arsip validasi operasional.</p>
-          <div class="readiness-grid">
-            <span>Foto <strong>{{ dashboard_v2_payload.operations.today.photo_count or 0 }}</strong></span>
-            <span>Video <strong>0</strong></span>
-            <span>Dokumen <strong>0</strong></span>
-            <span>Sync <strong>Ready</strong></span>
+          <div class="ops-kpi-grid" aria-label="Ringkasan evidence gallery">
+            <article>
+              <span>Foto</span>
+              <strong>{{ dashboard_v2_payload.operations.today.photo_count or 0 }}</strong>
+            </article>
+            <article>
+              <span>Video</span>
+              <strong>0</strong>
+            </article>
+            <article>
+              <span>Dokumen</span>
+              <strong>0</strong>
+            </article>
+            <article>
+              <span>Sync</span>
+              <strong>Ready</strong>
+            </article>
           </div>
         </div>
         <form class="command-panel" data-v2-ops-form>
           <input type="hidden" name="category" value="activity" />
           <input type="hidden" name="event_type" value="evidence" />
           <input type="hidden" name="severity" value="low" />
-          <span class="section-kicker">Quick Evidence</span>
-          <h2>Upload Dokumentasi</h2>
+          <span class="section-kicker">Upload Dokumentasi</span>
           <textarea class="input" name="note" rows="4" placeholder="Kategori, shift, status validasi, dan konteks evidence" aria-label="Catatan evidence"></textarea>
           <input class="input" type="file" name="photo" accept="image/*,video/*,.pdf" capture="environment" aria-label="Upload evidence" />
           <button class="primary-action" type="submit">Simpan Evidence</button>
@@ -780,7 +827,7 @@
         </form>
       </section>
       <section class="timeline-panel">
-        <div class="section-head"><div><span class="section-kicker">Evidence Stream</span><h2>Arsip Operasional</h2></div><button class="small-action" type="button" data-v2-load-ops>Refresh</button></div>
+        <div class="section-head"><div><span class="section-kicker">Arsip Operasional</span></div><button class="small-action" type="button" data-v2-load-ops>Refresh</button></div>
         <div class="timeline-list" data-v2-ops-timeline><div class="muted-line">Memuat timeline...</div></div>
       </section>
       {% endif %}

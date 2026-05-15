@@ -17,6 +17,7 @@
       {% endif %}
     </div>
     <form class="topbar-logout" method="post" action="{{ url_for('logout') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
       <button class="icon-button logout-button" type="submit" aria-label="Logout"><span class="header-icon header-icon--logout" aria-hidden="true"></span></button>
     </form>
   </div>

@@ -270,9 +270,9 @@ def test_employee_v2_phase3_to_phase6_pages_are_capability_gated(employee_v2_db)
             "/dashboard/pegawai-enterprise/emergency": "Emergency Command Center",
             "/dashboard/pegawai-enterprise/attendance": "Attendance Action",
             "/dashboard/pegawai-enterprise/selfie": "Selfie Validation",
-            "/dashboard/pegawai-enterprise/patrol": "Serah Terima Shift",
+            "/dashboard/pegawai-enterprise/patrol": "Handover & Laporan Dinas",
             "/dashboard/pegawai-enterprise/patrol/gate": "Kontrol Gerbang",
-            "/dashboard/pegawai-enterprise/patrol/incident": "Incident Response",
+            "/dashboard/pegawai-enterprise/patrol/incident": "Insiden dan Penanganan",
             "/dashboard/pegawai-enterprise/patrol/evidence": "Documentation Center",
             "/dashboard/pegawai-enterprise/guardtur": "Mission Control",
             "/dashboard/pegawai-enterprise/guardtur/map": "Live Patrol Map",
@@ -683,6 +683,7 @@ def test_employee_v2_phase9_field_polish_accessibility_and_offline_states(employ
         assert 'href="/dashboard/pegawai-enterprise/personal/settings"' in home_html
         assert 'bottom-sos' not in home_html
         assert 'action="/logout"' in home_html
+        assert 'name="csrf_token"' in home_html
         assert 'class="icon-button logout-button"' in home_html
         assert "phase10-bottom-nav-mobile-20260510" in home_html
         assert 'data-v2-profile-photo' in home_html
@@ -704,13 +705,14 @@ def test_employee_v2_phase9_field_polish_accessibility_and_offline_states(employ
             assert 'aria-label="Refresh halaman"' in html
             assert 'aria-label="' in html
             assert 'action="/logout"' in html
+            assert 'name="csrf_token"' in html
             assert "phase10-bottom-nav-mobile-20260510" in html
             if route == "/dashboard/pegawai-enterprise/emergency":
                 assert "data-v2-panic-sheet" in html
                 assert "data-v2-panic-open" in html
             if route == "/dashboard/pegawai-enterprise/patrol":
                 assert 'data-v2-page="patrol"' in html
-                assert "Serah Terima Shift" in html
+                assert "Handover & Laporan Dinas" in html
                 assert 'data-v2-page="guardtur"' not in html
                 assert 'data-v2-page="guardtur_scanner"' not in html
             if route in {

@@ -3021,6 +3021,24 @@ body.employee-v2-body--patrol::before {
   font-size: 12px;
 }
 
+.employee-v2-body--patrol-ops .employee-v2-page .command-panel > .section-kicker,
+.employee-v2-body--patrol-ops .employee-v2-page .timeline-panel .section-head .section-kicker {
+  display: block;
+  margin: 0;
+  padding: 2px 0 6px;
+  line-height: 1.08;
+}
+
+.employee-v2-body--patrol-ops .employee-v2-page .command-panel > .section-kicker + h2,
+.employee-v2-body--patrol-ops .employee-v2-page .timeline-panel .section-head .section-kicker + h2 {
+  margin-top: 0;
+}
+
+.employee-v2-body--patrol-ops .employee-v2-page .command-panel > .section-kicker + :not(h2),
+.employee-v2-body--patrol-ops .employee-v2-page .timeline-panel .section-head .section-kicker + :not(h2) {
+  margin-top: 0;
+}
+
 .employee-v2-main:is([data-v2-page="patrol"], [data-v2-page="patrol_gate"], [data-v2-page="patrol_incident"], [data-v2-page="patrol_evidence"], [data-v2-page="guardtur"], [data-v2-page="guardtur_map"], [data-v2-page="guardtur_scanner"], [data-v2-page="guardtur_report"], [data-v2-page="guardtur_setup"]) .tactical-panel:first-child .section-kicker {
   color: #ffd77a;
 }
@@ -3073,101 +3091,298 @@ body.employee-v2-body--patrol::before {
   color: #0e2248;
 }
 
-.employee-v2-main[data-v2-page="patrol_incident"] .incident-kpi-grid {
+.employee-v2-main:is([data-v2-page="patrol_gate"], [data-v2-page="patrol_incident"], [data-v2-page="patrol_evidence"]) .ops-kpi-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
+  gap: 7px;
+  margin-top: 0;
 }
 
-.employee-v2-main[data-v2-page="patrol_incident"] .incident-kpi-grid article {
-  --incident-kpi-accent: #c98b25;
-  --incident-kpi-strong: #9b6717;
-  --incident-kpi-soft: rgba(201, 139, 37, .16);
-  --incident-kpi-pale: #f5dfb5;
-  --incident-kpi-border: rgba(201, 139, 37, .24);
+.employee-v2-main:is([data-v2-page="patrol_gate"], [data-v2-page="patrol_incident"], [data-v2-page="patrol_evidence"]) .ops-kpi-grid article {
+  --ops-kpi-accent: #c98b25;
+  --ops-kpi-strong: #9b6717;
+  --ops-kpi-soft: rgba(201, 139, 37, .16);
+  --ops-kpi-pale: #f5dfb5;
+  --ops-kpi-border: rgba(201, 139, 37, .24);
   min-width: 0;
-  min-height: 76px;
+  min-height: 58px;
   position: relative;
   overflow: hidden;
   display: grid;
-  align-content: space-between;
-  gap: 8px;
-  padding: 10px 11px 9px;
-  border: 1px solid var(--incident-kpi-border);
-  border-radius: 15px;
+  align-content: center;
+  gap: 3px;
+  padding: 7px 9px 6px;
+  border: 1px solid var(--ops-kpi-border);
+  border-radius: 13px;
   background:
-    radial-gradient(circle at 100% 0, var(--incident-kpi-soft), transparent 40%),
+    radial-gradient(circle at 100% 0, var(--ops-kpi-soft), transparent 40%),
     linear-gradient(145deg, rgba(255, 255, 255, .98), #fff8eb);
   box-shadow:
-    0 9px 20px rgba(120, 83, 30, .06),
+    0 7px 16px rgba(120, 83, 30, .055),
     0 0 0 1px rgba(255, 255, 255, .62) inset;
 }
 
-.employee-v2-main[data-v2-page="patrol_incident"] .incident-kpi-grid article:nth-child(2) {
-  --incident-kpi-accent: #3c6f9f;
-  --incident-kpi-strong: #244e78;
-  --incident-kpi-soft: rgba(60, 111, 159, .14);
-  --incident-kpi-pale: #c8daf0;
-  --incident-kpi-border: rgba(60, 111, 159, .22);
+.employee-v2-main:is([data-v2-page="patrol_gate"], [data-v2-page="patrol_incident"], [data-v2-page="patrol_evidence"]) .ops-kpi-grid article:nth-child(2) {
+  --ops-kpi-accent: #3c6f9f;
+  --ops-kpi-strong: #244e78;
+  --ops-kpi-soft: rgba(60, 111, 159, .14);
+  --ops-kpi-pale: #c8daf0;
+  --ops-kpi-border: rgba(60, 111, 159, .22);
 }
 
-.employee-v2-main[data-v2-page="patrol_incident"] .incident-kpi-grid article:nth-child(3) {
-  --incident-kpi-accent: #15936b;
-  --incident-kpi-strong: #0f6f56;
-  --incident-kpi-soft: rgba(21, 147, 107, .14);
-  --incident-kpi-pale: #b9ead7;
-  --incident-kpi-border: rgba(21, 147, 107, .24);
+.employee-v2-main:is([data-v2-page="patrol_gate"], [data-v2-page="patrol_incident"], [data-v2-page="patrol_evidence"]) .ops-kpi-grid article:nth-child(3) {
+  --ops-kpi-accent: #15936b;
+  --ops-kpi-strong: #0f6f56;
+  --ops-kpi-soft: rgba(21, 147, 107, .14);
+  --ops-kpi-pale: #b9ead7;
+  --ops-kpi-border: rgba(21, 147, 107, .24);
 }
 
-.employee-v2-main[data-v2-page="patrol_incident"] .incident-kpi-grid article:nth-child(4) {
-  --incident-kpi-accent: #e74c3c;
-  --incident-kpi-strong: #b53329;
-  --incident-kpi-soft: rgba(231, 76, 60, .13);
-  --incident-kpi-pale: #ffd3ce;
-  --incident-kpi-border: rgba(231, 76, 60, .22);
+.employee-v2-main:is([data-v2-page="patrol_gate"], [data-v2-page="patrol_incident"], [data-v2-page="patrol_evidence"]) .ops-kpi-grid article:nth-child(4) {
+  --ops-kpi-accent: #e74c3c;
+  --ops-kpi-strong: #b53329;
+  --ops-kpi-soft: rgba(231, 76, 60, .13);
+  --ops-kpi-pale: #ffd3ce;
+  --ops-kpi-border: rgba(231, 76, 60, .22);
 }
 
-.employee-v2-main[data-v2-page="patrol_incident"] .incident-kpi-grid article::before {
+.employee-v2-main:is([data-v2-page="patrol_gate"], [data-v2-page="patrol_incident"], [data-v2-page="patrol_evidence"]) .ops-kpi-grid article::before {
   content: "";
   position: absolute;
   inset: 0 auto auto 0;
   width: 100%;
-  height: 4px;
-  background: linear-gradient(90deg, var(--incident-kpi-accent), var(--incident-kpi-pale));
+  height: 3px;
+  background: linear-gradient(90deg, var(--ops-kpi-accent), var(--ops-kpi-pale));
 }
 
-.employee-v2-main[data-v2-page="patrol_incident"] .incident-kpi-grid article::after {
+.employee-v2-main:is([data-v2-page="patrol_gate"], [data-v2-page="patrol_incident"], [data-v2-page="patrol_evidence"]) .ops-kpi-grid article::after {
   content: "";
   position: absolute;
-  right: -9px;
-  bottom: -12px;
-  width: 54px;
-  height: 54px;
-  background: var(--incident-kpi-soft);
+  right: -7px;
+  bottom: -10px;
+  width: 42px;
+  height: 42px;
+  background: var(--ops-kpi-soft);
   -webkit-mask: var(--lucide-alert-triangle) center / contain no-repeat;
   mask: var(--lucide-alert-triangle) center / contain no-repeat;
 }
 
-.employee-v2-main[data-v2-page="patrol_incident"] .incident-kpi-grid article > * {
+.employee-v2-main[data-v2-page="patrol_gate"] .ops-kpi-grid article::after {
+  -webkit-mask: var(--lucide-map-pin) center / contain no-repeat;
+  mask: var(--lucide-map-pin) center / contain no-repeat;
+}
+
+.employee-v2-main[data-v2-page="patrol_evidence"] .ops-kpi-grid article::after {
+  -webkit-mask: var(--lucide-camera) center / contain no-repeat;
+  mask: var(--lucide-camera) center / contain no-repeat;
+}
+
+.employee-v2-main:is([data-v2-page="patrol_gate"], [data-v2-page="patrol_incident"], [data-v2-page="patrol_evidence"]) .ops-kpi-grid article > * {
   position: relative;
   z-index: 1;
 }
 
-.employee-v2-main[data-v2-page="patrol_incident"] .incident-kpi-grid span {
-  color: var(--incident-kpi-strong);
-  font-size: 12px;
+.employee-v2-main:is([data-v2-page="patrol_gate"], [data-v2-page="patrol_incident"], [data-v2-page="patrol_evidence"]) .ops-kpi-grid span {
+  color: var(--ops-kpi-strong);
+  font-size: 13px;
   font-weight: 900;
-}
-
-.employee-v2-main[data-v2-page="patrol_incident"] .incident-kpi-grid strong {
-  color: #17202b;
-  font-size: 24px;
   line-height: 1;
 }
 
+.employee-v2-main:is([data-v2-page="patrol_gate"], [data-v2-page="patrol_incident"], [data-v2-page="patrol_evidence"]) .ops-kpi-grid strong {
+  color: #17202b;
+  font-size: 20px;
+  line-height: 1;
+  overflow-wrap: anywhere;
+}
+
 @media (max-width: 640px) {
-  .employee-v2-main[data-v2-page="patrol_incident"] .incident-kpi-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .employee-v2-main:is([data-v2-page="patrol_gate"], [data-v2-page="patrol_incident"], [data-v2-page="patrol_evidence"]) .ops-kpi-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 5px;
+  }
+
+  .employee-v2-main:is([data-v2-page="patrol_gate"], [data-v2-page="patrol_incident"], [data-v2-page="patrol_evidence"]) .ops-kpi-grid article {
+    min-height: 52px;
+    padding: 6px 5px 5px;
+    border-radius: 11px;
+  }
+
+  .employee-v2-main:is([data-v2-page="patrol_gate"], [data-v2-page="patrol_incident"], [data-v2-page="patrol_evidence"]) .ops-kpi-grid span {
+    font-size: 11px;
+  }
+
+  .employee-v2-main:is([data-v2-page="patrol_gate"], [data-v2-page="patrol_incident"], [data-v2-page="patrol_evidence"]) .ops-kpi-grid strong {
+    font-size: 15px;
+  }
+
+  .employee-v2-main:is([data-v2-page="patrol_gate"], [data-v2-page="patrol_incident"], [data-v2-page="patrol_evidence"]) .ops-kpi-grid article::after {
+    width: 32px;
+    height: 32px;
+  }
+}
+
+.employee-v2-main[data-v2-page="patrol"] .equipment-toggle-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  column-gap: 5px;
+  row-gap: 6px;
+  margin-top: 0;
+}
+
+.employee-v2-main[data-v2-page="patrol"] .equipment-toggle-grid + .primary-action {
+  width: 100%;
+  margin-top: 10px;
+  min-height: 40px;
+  border: 0;
+  border-radius: 13px;
+  background: linear-gradient(135deg, #d4a24c, #f0c878);
+  color: #241806;
+  box-shadow: 0 14px 24px rgba(14, 34, 72, .12);
+}
+
+.employee-v2-main[data-v2-page="patrol"] .equipment-toggle {
+  min-width: 0;
+  min-height: 58px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 6px;
+  padding: 7px 6px;
+  border: 1px solid rgba(21, 147, 107, .24);
+  border-radius: 13px;
+  background:
+    radial-gradient(circle at 100% 0, rgba(21, 147, 107, .13), transparent 40%),
+    linear-gradient(145deg, rgba(255, 255, 255, .98), #f3fff9);
+  box-shadow:
+    0 7px 16px rgba(21, 96, 70, .055),
+    0 0 0 1px rgba(255, 255, 255, .62) inset;
+  cursor: pointer;
+}
+
+.employee-v2-main[data-v2-page="patrol"] .equipment-toggle:has(input:not(:checked)) {
+  border-color: rgba(231, 76, 60, .22);
+  background:
+    radial-gradient(circle at 100% 0, rgba(231, 76, 60, .11), transparent 40%),
+    linear-gradient(145deg, rgba(255, 255, 255, .98), #fff5f2);
+}
+
+.employee-v2-main[data-v2-page="patrol"] .equipment-toggle input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.employee-v2-main[data-v2-page="patrol"] .equipment-toggle__track {
+  position: relative;
+  width: 22px;
+  height: 38px;
+  border-radius: 999px;
+  background: #15936b;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .5);
+}
+
+.employee-v2-main[data-v2-page="patrol"] .equipment-toggle__track::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 4px 8px rgba(15, 23, 42, .18);
+  transition: left .18s ease;
+}
+
+.employee-v2-main[data-v2-page="patrol"] .equipment-toggle input:not(:checked) + .equipment-toggle__track {
+  background: #c9473f;
+}
+
+.employee-v2-main[data-v2-page="patrol"] .equipment-toggle input:not(:checked) + .equipment-toggle__track::after {
+  top: 19px;
+}
+
+.employee-v2-main[data-v2-page="patrol"] .equipment-toggle__copy {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+
+.employee-v2-main[data-v2-page="patrol"] .equipment-toggle__copy strong,
+.employee-v2-main[data-v2-page="patrol"] .equipment-toggle__copy em {
+  overflow: hidden;
+  white-space: normal;
+}
+
+.employee-v2-main[data-v2-page="patrol"] .equipment-toggle__copy strong {
+  color: #17202b;
+  font-size: 14px;
+  line-height: 1;
+}
+
+.employee-v2-main[data-v2-page="patrol"] .equipment-toggle__copy em {
+  color: #0f6f56;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 900;
+  line-height: 1.05;
+}
+
+.employee-v2-main[data-v2-page="patrol"] .equipment-toggle:has(input:not(:checked)) .equipment-toggle__copy em {
+  color: #b53329;
+}
+
+.employee-v2-main[data-v2-page="patrol"] .equipment-toggle .when-off,
+.employee-v2-main[data-v2-page="patrol"] .equipment-toggle:has(input:not(:checked)) .when-on {
+  display: none;
+}
+
+.employee-v2-main[data-v2-page="patrol"] .equipment-toggle:has(input:not(:checked)) .when-off {
+  display: inline;
+}
+
+@media (max-width: 430px) {
+  .employee-v2-main[data-v2-page="patrol"] .equipment-toggle-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    column-gap: 3px;
+    row-gap: 4px;
+  }
+
+  .employee-v2-main[data-v2-page="patrol"] .equipment-toggle {
+    min-height: 54px;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    gap: 4px;
+    padding: 6px 4px 5px;
+  }
+
+  .employee-v2-main[data-v2-page="patrol"] .equipment-toggle__track {
+    width: 18px;
+    height: 32px;
+  }
+
+  .employee-v2-main[data-v2-page="patrol"] .equipment-toggle__track::after {
+    width: 12px;
+    height: 12px;
+  }
+
+  .employee-v2-main[data-v2-page="patrol"] .equipment-toggle input:not(:checked) + .equipment-toggle__track::after {
+    top: 17px;
+  }
+
+  .employee-v2-main[data-v2-page="patrol"] .equipment-toggle__copy {
+    justify-items: center;
+    text-align: center;
+  }
+
+  .employee-v2-main[data-v2-page="patrol"] .equipment-toggle__copy strong {
+    font-size: 11px;
+  }
+
+  .employee-v2-main[data-v2-page="patrol"] .equipment-toggle__copy em {
+    font-size: 9px;
+    line-height: 1.05;
   }
 }
 
@@ -3224,6 +3439,31 @@ body.employee-v2-body--patrol::before {
 .employee-v2-main[data-v2-page="emergency"] form.command-panel[data-v2-ops-form] > .inline-status:empty {
   display: none;
   min-height: 0;
+}
+
+.employee-v2-page form.command-panel,
+.employee-v2-body--attendance .permission-form-panel,
+.employee-v2-body--attendance .attendance-action-panel,
+.employee-v2-body--attendance .attendance-report-filter,
+.employee-v2-main[data-v2-page="personal"] .command-panel:has(.profile-photo-form) {
+  padding-bottom: 10px;
+}
+
+.employee-v2-page form.command-panel > .inline-status:empty,
+.employee-v2-body--attendance .permission-form-panel > .inline-status:empty,
+.employee-v2-body--attendance .attendance-action-panel > .inline-status:empty,
+.employee-v2-main[data-v2-page="personal"] .profile-photo-form > .inline-status:empty {
+  display: none;
+  min-height: 0;
+  margin: 0;
+}
+
+.employee-v2-page form.command-panel > :last-child,
+.employee-v2-body--attendance .permission-form-panel > :last-child,
+.employee-v2-body--attendance .attendance-action-panel > :last-child,
+.employee-v2-body--attendance .attendance-report-filter > :last-child,
+.employee-v2-main[data-v2-page="personal"] .profile-photo-form > :last-child {
+  margin-bottom: 0;
 }
 
 .employee-v2-main[data-v2-page="emergency"] .ops-page-grid {
