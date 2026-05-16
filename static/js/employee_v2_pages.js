@@ -695,6 +695,109 @@
     });
   }
 
+  function setupMarkerDay(){
+    return String(new Date().getDate()).padStart(2, "0");
+  }
+
+  function setupCoordinatePair(value){
+    const digits = String(value || "").replace(/\D/g, "");
+    return (digits + "00000").slice(3, 5);
+  }
+
+  function setupLastFiveCode(value, fallback){
+    const normalized = String(value || fallback)
+      .trim()
+      .toUpperCase()
+      .replace(/[^A-Z0-9]+/g, "");
+    return (normalized || fallback).slice(-5).padStart(5, "0");
+  }
+
+  function renderSetupQr(code){
+    const image = qs("[data-v2-setup-qr-image]");
+    const caption = qs("[data-v2-setup-qr-caption]");
+    const payload = code || "ROUTE-CHECK-00-0000";
+    if (caption) caption.textContent = payload;
+    if (!image) return;
+    image.alt = `QR checkpoint ${payload}`;
+    const fallbackUrl = `https://api.qrserver.com/v1/create-qr-code/?size=220x220&margin=8&data=${encodeURIComponent(payload)}`;
+    if (!window.QRCode?.toDataURL) {
+      image.src = fallbackUrl;
+      return;
+    }
+    window.QRCode.toDataURL(payload, {
+      errorCorrectionLevel: "M",
+      margin: 1,
+      scale: 7,
+      color: {
+        dark: "#111827",
+        light: "#ffffff",
+      },
+    }, (error, url) => {
+      image.src = !error && url ? url : fallbackUrl;
+    });
+  }
+
+  function syncCheckpointSetup(){
+    const form = qs("[data-v2-checkpoint-setup-form]");
+    if (!form) return;
+    const method = form.querySelector("[data-v2-setup-method]:checked")?.value || "qr";
+    const needsLocation = method === "gps" || method === "qr";
+    const locationPanel = qs("[data-v2-setup-location-panel]");
+    const locationButton = qs("[data-v2-setup-location]");
+    const nfcPanel = qs("[data-v2-setup-nfc-panel]");
+    const qrPanel = qs("[data-v2-setup-qr-panel]");
+    if (locationPanel) locationPanel.hidden = !needsLocation;
+    if (locationButton) locationButton.hidden = !needsLocation;
+    if (nfcPanel) nfcPanel.hidden = method !== "nfc";
+    if (qrPanel) qrPanel.hidden = method !== "qr";
+
+    const selfie = qs("[data-v2-setup-selfie]");
+    const selfieLabel = qs("[data-v2-setup-selfie-label]");
+    if (selfieLabel) selfieLabel.textContent = selfie?.checked ? "Wajib saat scan" : "Tidak butuh selfie";
+
+    const route = setupLastFiveCode(qs("[data-v2-setup-route]")?.value, "ROUTE");
+    const checkpoint = setupLastFiveCode(qs("[data-v2-setup-checkpoint]")?.value, "CHECK");
+    const lat = setupCoordinatePair(qs("[data-v2-setup-lat]")?.value);
+    const lng = setupCoordinatePair(qs("[data-v2-setup-lng]")?.value);
+    const code = `${route}-${checkpoint}-${setupMarkerDay()}-${lat}${lng}`;
+    const codeNode = qs("[data-v2-setup-marker-code]");
+    if (codeNode) codeNode.textContent = code;
+    renderSetupQr(code);
+  }
+
+  function captureCheckpointSetupLocation(){
+    const status = qs("[data-v2-checkpoint-setup-form] .inline-status");
+    if (!navigator.geolocation) {
+      setStatus(status, "GPS browser tidak tersedia. Isi koordinat checkpoint manual.", false);
+      return;
+    }
+    setStatus(status, "Mengambil koordinat checkpoint...", null);
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        const lat = qs("[data-v2-setup-lat]");
+        const lng = qs("[data-v2-setup-lng]");
+        if (lat) lat.value = position.coords.latitude.toFixed(6);
+        if (lng) lng.value = position.coords.longitude.toFixed(6);
+        setStatus(status, "Koordinat checkpoint berhasil diset.", true);
+        syncCheckpointSetup();
+      },
+      () => {
+        setStatus(status, "Gagal mengambil GPS. Pastikan izin lokasi aktif atau isi manual.", false);
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 },
+    );
+  }
+
+  function clampSetupTolerance(input){
+    if (!input) return;
+    const digits = String(input.value || "").replace(/\D/g, "").slice(0, 2);
+    if (!digits) {
+      input.value = "";
+      return;
+    }
+    input.value = String(Math.min(Number(digits), 99));
+  }
+
   qsa("[data-v2-capture-gps]").forEach((button) => button.addEventListener("click", capturePosition));
   qs("[data-v2-scan-qr]")?.addEventListener("click", scanQrPayload);
   qs("[data-v2-qr-data]")?.addEventListener("input", syncQrActionState);
@@ -729,6 +832,13 @@
   qs("[data-v2-camera-switch]")?.addEventListener("click", switchCamera);
   qs("[data-v2-cancel-selfie]")?.addEventListener("click", cancelAttendanceSelfie);
   qs("[data-v2-report-period]")?.addEventListener("change", syncAttendanceReportFilter);
+  qsa("[data-v2-setup-method]").forEach((input) => input.addEventListener("change", syncCheckpointSetup));
+  qs("[data-v2-setup-selfie]")?.addEventListener("change", syncCheckpointSetup);
+  qsa("[data-v2-setup-route], [data-v2-setup-checkpoint], [data-v2-setup-lat], [data-v2-setup-lng]").forEach((input) => {
+    input.addEventListener("input", syncCheckpointSetup);
+  });
+  qs("[data-v2-setup-location]")?.addEventListener("click", captureCheckpointSetupLocation);
+  qs("[data-v2-setup-tolerance]")?.addEventListener("input", (event) => clampSetupTolerance(event.currentTarget));
   window.addEventListener("online", updateReadiness);
   window.addEventListener("offline", updateReadiness);
   window.addEventListener("pagehide", () => {
@@ -743,6 +853,7 @@
   syncQrActionState();
   syncSelfieCameraControls("init");
   syncAttendanceReportFilter();
+  syncCheckpointSetup();
   renderLiveSelfieReady();
   if (["emergency", "patrol", "patrol_gate", "patrol_incident", "patrol_evidence"].includes(pageKey)) loadOpsTimeline();
   if (["guardtur", "guardtur_map", "guardtur_scanner", "guardtur_report", "guardtur_setup"].includes(pageKey)) loadPatrolStatus();

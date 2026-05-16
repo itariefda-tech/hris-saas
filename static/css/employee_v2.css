@@ -3021,11 +3021,17 @@ body.employee-v2-body--patrol::before {
   font-size: 12px;
 }
 
+.employee-v2-body--patrol-ops .employee-v2-page .command-panel {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+}
+
 .employee-v2-body--patrol-ops .employee-v2-page .command-panel > .section-kicker,
 .employee-v2-body--patrol-ops .employee-v2-page .timeline-panel .section-head .section-kicker {
   display: block;
   margin: 0;
-  padding: 2px 0 6px;
+  padding: 2px 0;
   line-height: 1.08;
 }
 
@@ -3036,6 +3042,15 @@ body.employee-v2-body--patrol::before {
 
 .employee-v2-body--patrol-ops .employee-v2-page .command-panel > .section-kicker + :not(h2),
 .employee-v2-body--patrol-ops .employee-v2-page .timeline-panel .section-head .section-kicker + :not(h2) {
+  margin-top: 0;
+}
+
+.employee-v2-body--patrol-ops .employee-v2-page .command-panel > .form-grid,
+.employee-v2-body--patrol-ops .employee-v2-page .command-panel > .ops-kpi-grid,
+.employee-v2-body--patrol-ops .employee-v2-page .command-panel > .equipment-toggle-grid,
+.employee-v2-body--patrol-ops .employee-v2-page .command-panel > .input,
+.employee-v2-body--patrol-ops .employee-v2-page .command-panel > .primary-action,
+.employee-v2-body--patrol-ops .employee-v2-page .command-panel > .inline-status {
   margin-top: 0;
 }
 
@@ -3091,14 +3106,14 @@ body.employee-v2-body--patrol::before {
   color: #0e2248;
 }
 
-.employee-v2-main:is([data-v2-page="patrol_gate"], [data-v2-page="patrol_incident"], [data-v2-page="patrol_evidence"]) .ops-kpi-grid {
+.employee-v2-main:is([data-v2-page="patrol_gate"], [data-v2-page="patrol_incident"], [data-v2-page="patrol_evidence"], [data-v2-page="guardtur_report"], [data-v2-page="guardtur_setup"]) .ops-kpi-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 7px;
   margin-top: 0;
 }
 
-.employee-v2-main:is([data-v2-page="patrol_gate"], [data-v2-page="patrol_incident"], [data-v2-page="patrol_evidence"]) .ops-kpi-grid article {
+.employee-v2-main:is([data-v2-page="patrol_gate"], [data-v2-page="patrol_incident"], [data-v2-page="patrol_evidence"], [data-v2-page="guardtur_report"], [data-v2-page="guardtur_setup"]) .ops-kpi-grid article {
   --ops-kpi-accent: #c98b25;
   --ops-kpi-strong: #9b6717;
   --ops-kpi-soft: rgba(201, 139, 37, .16);
@@ -3122,7 +3137,7 @@ body.employee-v2-body--patrol::before {
     0 0 0 1px rgba(255, 255, 255, .62) inset;
 }
 
-.employee-v2-main:is([data-v2-page="patrol_gate"], [data-v2-page="patrol_incident"], [data-v2-page="patrol_evidence"]) .ops-kpi-grid article:nth-child(2) {
+.employee-v2-main:is([data-v2-page="patrol_gate"], [data-v2-page="patrol_incident"], [data-v2-page="patrol_evidence"], [data-v2-page="guardtur_report"], [data-v2-page="guardtur_setup"]) .ops-kpi-grid article:nth-child(2) {
   --ops-kpi-accent: #3c6f9f;
   --ops-kpi-strong: #244e78;
   --ops-kpi-soft: rgba(60, 111, 159, .14);
@@ -3130,7 +3145,7 @@ body.employee-v2-body--patrol::before {
   --ops-kpi-border: rgba(60, 111, 159, .22);
 }
 
-.employee-v2-main:is([data-v2-page="patrol_gate"], [data-v2-page="patrol_incident"], [data-v2-page="patrol_evidence"]) .ops-kpi-grid article:nth-child(3) {
+.employee-v2-main:is([data-v2-page="patrol_gate"], [data-v2-page="patrol_incident"], [data-v2-page="patrol_evidence"], [data-v2-page="guardtur_report"], [data-v2-page="guardtur_setup"]) .ops-kpi-grid article:nth-child(3) {
   --ops-kpi-accent: #15936b;
   --ops-kpi-strong: #0f6f56;
   --ops-kpi-soft: rgba(21, 147, 107, .14);
@@ -3138,7 +3153,7 @@ body.employee-v2-body--patrol::before {
   --ops-kpi-border: rgba(21, 147, 107, .24);
 }
 
-.employee-v2-main:is([data-v2-page="patrol_gate"], [data-v2-page="patrol_incident"], [data-v2-page="patrol_evidence"]) .ops-kpi-grid article:nth-child(4) {
+.employee-v2-main:is([data-v2-page="patrol_gate"], [data-v2-page="patrol_incident"], [data-v2-page="patrol_evidence"], [data-v2-page="guardtur_report"], [data-v2-page="guardtur_setup"]) .ops-kpi-grid article:nth-child(4) {
   --ops-kpi-accent: #e74c3c;
   --ops-kpi-strong: #b53329;
   --ops-kpi-soft: rgba(231, 76, 60, .13);
@@ -3146,7 +3161,7 @@ body.employee-v2-body--patrol::before {
   --ops-kpi-border: rgba(231, 76, 60, .22);
 }
 
-.employee-v2-main:is([data-v2-page="patrol_gate"], [data-v2-page="patrol_incident"], [data-v2-page="patrol_evidence"]) .ops-kpi-grid article::before {
+.employee-v2-main:is([data-v2-page="patrol_gate"], [data-v2-page="patrol_incident"], [data-v2-page="patrol_evidence"], [data-v2-page="guardtur_report"], [data-v2-page="guardtur_setup"]) .ops-kpi-grid article::before {
   content: "";
   position: absolute;
   inset: 0 auto auto 0;
@@ -3155,7 +3170,7 @@ body.employee-v2-body--patrol::before {
   background: linear-gradient(90deg, var(--ops-kpi-accent), var(--ops-kpi-pale));
 }
 
-.employee-v2-main:is([data-v2-page="patrol_gate"], [data-v2-page="patrol_incident"], [data-v2-page="patrol_evidence"]) .ops-kpi-grid article::after {
+.employee-v2-main:is([data-v2-page="patrol_gate"], [data-v2-page="patrol_incident"], [data-v2-page="patrol_evidence"], [data-v2-page="guardtur_report"], [data-v2-page="guardtur_setup"]) .ops-kpi-grid article::after {
   content: "";
   position: absolute;
   right: -7px;
@@ -3177,19 +3192,29 @@ body.employee-v2-body--patrol::before {
   mask: var(--lucide-camera) center / contain no-repeat;
 }
 
-.employee-v2-main:is([data-v2-page="patrol_gate"], [data-v2-page="patrol_incident"], [data-v2-page="patrol_evidence"]) .ops-kpi-grid article > * {
+.employee-v2-main[data-v2-page="guardtur_report"] .ops-kpi-grid article::after {
+  -webkit-mask: var(--lucide-file-text) center / contain no-repeat;
+  mask: var(--lucide-file-text) center / contain no-repeat;
+}
+
+.employee-v2-main[data-v2-page="guardtur_setup"] .ops-kpi-grid article::after {
+  -webkit-mask: var(--lucide-clipboard-list) center / contain no-repeat;
+  mask: var(--lucide-clipboard-list) center / contain no-repeat;
+}
+
+.employee-v2-main:is([data-v2-page="patrol_gate"], [data-v2-page="patrol_incident"], [data-v2-page="patrol_evidence"], [data-v2-page="guardtur_report"], [data-v2-page="guardtur_setup"]) .ops-kpi-grid article > * {
   position: relative;
   z-index: 1;
 }
 
-.employee-v2-main:is([data-v2-page="patrol_gate"], [data-v2-page="patrol_incident"], [data-v2-page="patrol_evidence"]) .ops-kpi-grid span {
+.employee-v2-main:is([data-v2-page="patrol_gate"], [data-v2-page="patrol_incident"], [data-v2-page="patrol_evidence"], [data-v2-page="guardtur_report"], [data-v2-page="guardtur_setup"]) .ops-kpi-grid span {
   color: var(--ops-kpi-strong);
   font-size: 13px;
   font-weight: 900;
   line-height: 1;
 }
 
-.employee-v2-main:is([data-v2-page="patrol_gate"], [data-v2-page="patrol_incident"], [data-v2-page="patrol_evidence"]) .ops-kpi-grid strong {
+.employee-v2-main:is([data-v2-page="patrol_gate"], [data-v2-page="patrol_incident"], [data-v2-page="patrol_evidence"], [data-v2-page="guardtur_report"], [data-v2-page="guardtur_setup"]) .ops-kpi-grid strong {
   color: #17202b;
   font-size: 20px;
   line-height: 1;
@@ -3197,32 +3222,32 @@ body.employee-v2-body--patrol::before {
 }
 
 @media (max-width: 640px) {
-  .employee-v2-main:is([data-v2-page="patrol_gate"], [data-v2-page="patrol_incident"], [data-v2-page="patrol_evidence"]) .ops-kpi-grid {
+  .employee-v2-main:is([data-v2-page="patrol_gate"], [data-v2-page="patrol_incident"], [data-v2-page="patrol_evidence"], [data-v2-page="guardtur_report"]) .ops-kpi-grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 5px;
   }
 
-  .employee-v2-main:is([data-v2-page="patrol_gate"], [data-v2-page="patrol_incident"], [data-v2-page="patrol_evidence"]) .ops-kpi-grid article {
+  .employee-v2-main:is([data-v2-page="patrol_gate"], [data-v2-page="patrol_incident"], [data-v2-page="patrol_evidence"], [data-v2-page="guardtur_report"]) .ops-kpi-grid article {
     min-height: 52px;
     padding: 6px 5px 5px;
     border-radius: 11px;
   }
 
-  .employee-v2-main:is([data-v2-page="patrol_gate"], [data-v2-page="patrol_incident"], [data-v2-page="patrol_evidence"]) .ops-kpi-grid span {
+  .employee-v2-main:is([data-v2-page="patrol_gate"], [data-v2-page="patrol_incident"], [data-v2-page="patrol_evidence"], [data-v2-page="guardtur_report"]) .ops-kpi-grid span {
     font-size: 11px;
   }
 
-  .employee-v2-main:is([data-v2-page="patrol_gate"], [data-v2-page="patrol_incident"], [data-v2-page="patrol_evidence"]) .ops-kpi-grid strong {
+  .employee-v2-main:is([data-v2-page="patrol_gate"], [data-v2-page="patrol_incident"], [data-v2-page="patrol_evidence"], [data-v2-page="guardtur_report"]) .ops-kpi-grid strong {
     font-size: 15px;
   }
 
-  .employee-v2-main:is([data-v2-page="patrol_gate"], [data-v2-page="patrol_incident"], [data-v2-page="patrol_evidence"]) .ops-kpi-grid article::after {
+  .employee-v2-main:is([data-v2-page="patrol_gate"], [data-v2-page="patrol_incident"], [data-v2-page="patrol_evidence"], [data-v2-page="guardtur_report"]) .ops-kpi-grid article::after {
     width: 32px;
     height: 32px;
   }
 }
 
-.employee-v2-main[data-v2-page="patrol"] .equipment-toggle-grid {
+.employee-v2-main:is([data-v2-page="patrol"], [data-v2-page="guardtur_scanner"]) .equipment-toggle-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   column-gap: 5px;
@@ -3230,7 +3255,7 @@ body.employee-v2-body--patrol::before {
   margin-top: 0;
 }
 
-.employee-v2-main[data-v2-page="patrol"] .equipment-toggle-grid + .primary-action {
+.employee-v2-main:is([data-v2-page="patrol"], [data-v2-page="guardtur_scanner"]) .equipment-toggle-grid + .primary-action {
   width: 100%;
   margin-top: 10px;
   min-height: 40px;
@@ -3241,7 +3266,7 @@ body.employee-v2-body--patrol::before {
   box-shadow: 0 14px 24px rgba(14, 34, 72, .12);
 }
 
-.employee-v2-main[data-v2-page="patrol"] .equipment-toggle {
+.employee-v2-main:is([data-v2-page="patrol"], [data-v2-page="guardtur_scanner"]) .equipment-toggle {
   min-width: 0;
   min-height: 58px;
   display: grid;
@@ -3260,20 +3285,20 @@ body.employee-v2-body--patrol::before {
   cursor: pointer;
 }
 
-.employee-v2-main[data-v2-page="patrol"] .equipment-toggle:has(input:not(:checked)) {
+.employee-v2-main:is([data-v2-page="patrol"], [data-v2-page="guardtur_scanner"]) .equipment-toggle:has(input:not(:checked)) {
   border-color: rgba(231, 76, 60, .22);
   background:
     radial-gradient(circle at 100% 0, rgba(231, 76, 60, .11), transparent 40%),
     linear-gradient(145deg, rgba(255, 255, 255, .98), #fff5f2);
 }
 
-.employee-v2-main[data-v2-page="patrol"] .equipment-toggle input {
+.employee-v2-main:is([data-v2-page="patrol"], [data-v2-page="guardtur_scanner"]) .equipment-toggle input {
   position: absolute;
   opacity: 0;
   pointer-events: none;
 }
 
-.employee-v2-main[data-v2-page="patrol"] .equipment-toggle__track {
+.employee-v2-main:is([data-v2-page="patrol"], [data-v2-page="guardtur_scanner"]) .equipment-toggle__track {
   position: relative;
   width: 22px;
   height: 38px;
@@ -3282,7 +3307,7 @@ body.employee-v2-body--patrol::before {
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .5);
 }
 
-.employee-v2-main[data-v2-page="patrol"] .equipment-toggle__track::after {
+.employee-v2-main:is([data-v2-page="patrol"], [data-v2-page="guardtur_scanner"]) .equipment-toggle__track::after {
   content: "";
   position: absolute;
   top: 3px;
@@ -3295,33 +3320,33 @@ body.employee-v2-body--patrol::before {
   transition: left .18s ease;
 }
 
-.employee-v2-main[data-v2-page="patrol"] .equipment-toggle input:not(:checked) + .equipment-toggle__track {
+.employee-v2-main:is([data-v2-page="patrol"], [data-v2-page="guardtur_scanner"]) .equipment-toggle input:not(:checked) + .equipment-toggle__track {
   background: #c9473f;
 }
 
-.employee-v2-main[data-v2-page="patrol"] .equipment-toggle input:not(:checked) + .equipment-toggle__track::after {
+.employee-v2-main:is([data-v2-page="patrol"], [data-v2-page="guardtur_scanner"]) .equipment-toggle input:not(:checked) + .equipment-toggle__track::after {
   top: 19px;
 }
 
-.employee-v2-main[data-v2-page="patrol"] .equipment-toggle__copy {
+.employee-v2-main:is([data-v2-page="patrol"], [data-v2-page="guardtur_scanner"]) .equipment-toggle__copy {
   min-width: 0;
   display: grid;
   gap: 3px;
 }
 
-.employee-v2-main[data-v2-page="patrol"] .equipment-toggle__copy strong,
-.employee-v2-main[data-v2-page="patrol"] .equipment-toggle__copy em {
+.employee-v2-main:is([data-v2-page="patrol"], [data-v2-page="guardtur_scanner"]) .equipment-toggle__copy strong,
+.employee-v2-main:is([data-v2-page="patrol"], [data-v2-page="guardtur_scanner"]) .equipment-toggle__copy em {
   overflow: hidden;
   white-space: normal;
 }
 
-.employee-v2-main[data-v2-page="patrol"] .equipment-toggle__copy strong {
+.employee-v2-main:is([data-v2-page="patrol"], [data-v2-page="guardtur_scanner"]) .equipment-toggle__copy strong {
   color: #17202b;
   font-size: 14px;
   line-height: 1;
 }
 
-.employee-v2-main[data-v2-page="patrol"] .equipment-toggle__copy em {
+.employee-v2-main:is([data-v2-page="patrol"], [data-v2-page="guardtur_scanner"]) .equipment-toggle__copy em {
   color: #0f6f56;
   font-size: 11px;
   font-style: normal;
@@ -3329,27 +3354,27 @@ body.employee-v2-body--patrol::before {
   line-height: 1.05;
 }
 
-.employee-v2-main[data-v2-page="patrol"] .equipment-toggle:has(input:not(:checked)) .equipment-toggle__copy em {
+.employee-v2-main:is([data-v2-page="patrol"], [data-v2-page="guardtur_scanner"]) .equipment-toggle:has(input:not(:checked)) .equipment-toggle__copy em {
   color: #b53329;
 }
 
-.employee-v2-main[data-v2-page="patrol"] .equipment-toggle .when-off,
-.employee-v2-main[data-v2-page="patrol"] .equipment-toggle:has(input:not(:checked)) .when-on {
+.employee-v2-main:is([data-v2-page="patrol"], [data-v2-page="guardtur_scanner"]) .equipment-toggle .when-off,
+.employee-v2-main:is([data-v2-page="patrol"], [data-v2-page="guardtur_scanner"]) .equipment-toggle:has(input:not(:checked)) .when-on {
   display: none;
 }
 
-.employee-v2-main[data-v2-page="patrol"] .equipment-toggle:has(input:not(:checked)) .when-off {
+.employee-v2-main:is([data-v2-page="patrol"], [data-v2-page="guardtur_scanner"]) .equipment-toggle:has(input:not(:checked)) .when-off {
   display: inline;
 }
 
 @media (max-width: 430px) {
-  .employee-v2-main[data-v2-page="patrol"] .equipment-toggle-grid {
+  .employee-v2-main:is([data-v2-page="patrol"], [data-v2-page="guardtur_scanner"]) .equipment-toggle-grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
     column-gap: 3px;
     row-gap: 4px;
   }
 
-  .employee-v2-main[data-v2-page="patrol"] .equipment-toggle {
+  .employee-v2-main:is([data-v2-page="patrol"], [data-v2-page="guardtur_scanner"]) .equipment-toggle {
     min-height: 54px;
     grid-template-columns: minmax(0, 1fr);
     justify-items: center;
@@ -3357,30 +3382,30 @@ body.employee-v2-body--patrol::before {
     padding: 6px 4px 5px;
   }
 
-  .employee-v2-main[data-v2-page="patrol"] .equipment-toggle__track {
+  .employee-v2-main:is([data-v2-page="patrol"], [data-v2-page="guardtur_scanner"]) .equipment-toggle__track {
     width: 18px;
     height: 32px;
   }
 
-  .employee-v2-main[data-v2-page="patrol"] .equipment-toggle__track::after {
+  .employee-v2-main:is([data-v2-page="patrol"], [data-v2-page="guardtur_scanner"]) .equipment-toggle__track::after {
     width: 12px;
     height: 12px;
   }
 
-  .employee-v2-main[data-v2-page="patrol"] .equipment-toggle input:not(:checked) + .equipment-toggle__track::after {
+  .employee-v2-main:is([data-v2-page="patrol"], [data-v2-page="guardtur_scanner"]) .equipment-toggle input:not(:checked) + .equipment-toggle__track::after {
     top: 17px;
   }
 
-  .employee-v2-main[data-v2-page="patrol"] .equipment-toggle__copy {
+  .employee-v2-main:is([data-v2-page="patrol"], [data-v2-page="guardtur_scanner"]) .equipment-toggle__copy {
     justify-items: center;
     text-align: center;
   }
 
-  .employee-v2-main[data-v2-page="patrol"] .equipment-toggle__copy strong {
+  .employee-v2-main:is([data-v2-page="patrol"], [data-v2-page="guardtur_scanner"]) .equipment-toggle__copy strong {
     font-size: 11px;
   }
 
-  .employee-v2-main[data-v2-page="patrol"] .equipment-toggle__copy em {
+  .employee-v2-main:is([data-v2-page="patrol"], [data-v2-page="guardtur_scanner"]) .equipment-toggle__copy em {
     font-size: 9px;
     line-height: 1.05;
   }
@@ -3395,18 +3420,235 @@ body.employee-v2-body--patrol::before {
   text-decoration: none;
 }
 
-.employee-v2-main:is([data-v2-page="emergency"], [data-v2-page="patrol"], [data-v2-page="patrol_gate"], [data-v2-page="patrol_incident"], [data-v2-page="patrol_evidence"]) form.command-panel[data-v2-ops-form] {
+.employee-v2-main[data-v2-page="guardtur_setup"] .setup-mode-toggle {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.employee-v2-main[data-v2-page="guardtur_setup"] .setup-kpi-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.employee-v2-main[data-v2-page="guardtur_setup"] .setup-mode-toggle label,
+.employee-v2-main[data-v2-page="guardtur_setup"] .setup-selfie-toggle {
+  min-width: 0;
+  position: relative;
+  display: grid;
+  align-items: center;
+  border: 1px solid rgba(212, 162, 76, .2);
+  border-radius: 13px;
+  background: rgba(255, 255, 255, .7);
+  color: #17202b;
+  cursor: pointer;
+}
+
+.employee-v2-main[data-v2-page="guardtur_setup"] .setup-mode-toggle label {
+  min-height: 42px;
+  place-items: center;
+  padding: 8px;
+  font-size: 12px;
+  font-weight: 950;
+}
+
+.employee-v2-main[data-v2-page="guardtur_setup"] .setup-mode-toggle input,
+.employee-v2-main[data-v2-page="guardtur_setup"] .setup-selfie-toggle input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.employee-v2-main[data-v2-page="guardtur_setup"] .setup-mode-toggle label:has(input:checked) {
+  border-color: rgba(21, 147, 107, .36);
+  background:
+    radial-gradient(circle at 100% 0, rgba(21, 147, 107, .14), transparent 42%),
+    linear-gradient(145deg, #ffffff, #f0fff9);
+  color: #0f6f56;
+}
+
+.employee-v2-main[data-v2-page="guardtur_setup"] .setup-selfie-toggle {
+  min-height: 54px;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px;
+  padding: 8px 10px;
+}
+
+.employee-v2-main[data-v2-page="guardtur_setup"] .setup-selfie-toggle__track {
+  position: relative;
+  width: 38px;
+  height: 22px;
+  border-radius: 999px;
+  background: #15936b;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .5);
+}
+
+.employee-v2-main[data-v2-page="guardtur_setup"] .setup-selfie-toggle__track::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 4px 8px rgba(15, 23, 42, .18);
+}
+
+.employee-v2-main[data-v2-page="guardtur_setup"] .setup-selfie-toggle:has(input:not(:checked)) .setup-selfie-toggle__track {
+  background: #c9473f;
+}
+
+.employee-v2-main[data-v2-page="guardtur_setup"] .setup-selfie-toggle:has(input:not(:checked)) .setup-selfie-toggle__track::after {
+  right: 19px;
+}
+
+.employee-v2-main[data-v2-page="guardtur_setup"] .setup-selfie-toggle strong,
+.employee-v2-main[data-v2-page="guardtur_setup"] .setup-selfie-toggle em {
+  display: block;
+  line-height: 1.1;
+}
+
+.employee-v2-main[data-v2-page="guardtur_setup"] .setup-selfie-toggle strong {
+  font-size: 13px;
+}
+
+.employee-v2-main[data-v2-page="guardtur_setup"] .setup-selfie-toggle em {
+  margin-top: 3px;
+  color: #0f6f56;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 900;
+}
+
+.employee-v2-main[data-v2-page="guardtur_setup"] .setup-location-action {
+  width: 100%;
+}
+
+.employee-v2-main[data-v2-page="guardtur_setup"] .setup-schedule-grid {
+  grid-template-columns: minmax(0, 1fr) minmax(0, .9fr) minmax(0, .85fr);
+}
+
+.employee-v2-main[data-v2-page="guardtur_setup"] .setup-schedule-grid .input {
+  min-width: 0;
+}
+
+.employee-v2-main[data-v2-page="guardtur_setup"] .setup-marker-output {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid rgba(212, 162, 76, .2);
+  border-radius: 13px;
+  background:
+    radial-gradient(circle at 100% 0, rgba(60, 111, 159, .12), transparent 40%),
+    linear-gradient(145deg, rgba(255, 255, 255, .94), #fff8eb);
+}
+
+.employee-v2-main[data-v2-page="guardtur_setup"] .setup-marker-output strong {
+  display: block;
+  margin-top: 3px;
+  color: #17202b;
+  font-size: 16px;
+  line-height: 1.05;
+  overflow-wrap: anywhere;
+}
+
+.employee-v2-main[data-v2-page="guardtur_setup"] .setup-qris-card {
+  width: min(100%, 210px);
+  display: grid;
+  justify-self: center;
+  gap: 7px;
+  padding: 9px;
+  border: 1px solid rgba(17, 24, 39, .12);
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 10px 20px rgba(14, 34, 72, .09);
+}
+
+.employee-v2-main[data-v2-page="guardtur_setup"] .setup-qris-card__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  color: #111827;
+}
+
+.employee-v2-main[data-v2-page="guardtur_setup"] .setup-qris-card__head strong {
+  margin: 0;
+  color: #111827;
+  font-size: 18px;
+  font-weight: 950;
+  letter-spacing: 0;
+}
+
+.employee-v2-main[data-v2-page="guardtur_setup"] .setup-qris-card__head span {
+  color: #52606f;
+  font-size: 10px;
+  font-weight: 900;
+}
+
+.employee-v2-main[data-v2-page="guardtur_setup"] .setup-qris-card img {
+  width: 100%;
+  aspect-ratio: 1;
+  display: block;
+  border: 1px solid rgba(17, 24, 39, .08);
+  border-radius: 8px;
+  background: #fff;
+  object-fit: contain;
+}
+
+.employee-v2-main[data-v2-page="guardtur_setup"] .setup-qris-card__code {
+  padding: 5px 7px;
+  border-radius: 8px;
+  background: #f3f6fb;
+  color: #111827;
+  font-size: 10px;
+  font-weight: 950;
+  line-height: 1.15;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.employee-v2-main[data-v2-page="guardtur_setup"] .setup-marker-output small {
+  color: #52606f;
+  font-size: 11px;
+  line-height: 1.25;
+}
+
+@media (max-width: 430px) {
+  .employee-v2-main[data-v2-page="guardtur_setup"] .setup-mode-toggle {
+    gap: 4px;
+  }
+
+  .employee-v2-main[data-v2-page="guardtur_setup"] .setup-mode-toggle label {
+    min-height: 38px;
+    padding: 7px 5px;
+    font-size: 11px;
+  }
+
+  .employee-v2-main[data-v2-page="guardtur_setup"] .setup-schedule-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, .78fr) minmax(0, .72fr);
+    gap: 4px;
+  }
+
+  .employee-v2-main[data-v2-page="guardtur_setup"] .setup-schedule-grid .input {
+    padding-left: 7px;
+    padding-right: 7px;
+    font-size: 11px;
+  }
+}
+
+.employee-v2-main:is([data-v2-page="emergency"], [data-v2-page="patrol"], [data-v2-page="patrol_gate"], [data-v2-page="patrol_incident"], [data-v2-page="patrol_evidence"], [data-v2-page="guardtur_report"]) form.command-panel[data-v2-ops-form] {
   display: grid;
   align-content: start;
   gap: 10px;
 }
 
-.employee-v2-main:is([data-v2-page="emergency"], [data-v2-page="patrol"], [data-v2-page="patrol_gate"], [data-v2-page="patrol_incident"], [data-v2-page="patrol_evidence"]) form.command-panel[data-v2-ops-form] > h2 {
+.employee-v2-main:is([data-v2-page="emergency"], [data-v2-page="patrol"], [data-v2-page="patrol_gate"], [data-v2-page="patrol_incident"], [data-v2-page="patrol_evidence"], [data-v2-page="guardtur_report"]) form.command-panel[data-v2-ops-form] > h2 {
   margin-bottom: 0;
 }
 
-.employee-v2-main:is([data-v2-page="emergency"], [data-v2-page="patrol"], [data-v2-page="patrol_gate"], [data-v2-page="patrol_incident"], [data-v2-page="patrol_evidence"]) form.command-panel[data-v2-ops-form] > .form-grid,
-.employee-v2-main:is([data-v2-page="emergency"], [data-v2-page="patrol"], [data-v2-page="patrol_gate"], [data-v2-page="patrol_incident"], [data-v2-page="patrol_evidence"]) form.command-panel[data-v2-ops-form] > .inline-status {
+.employee-v2-main:is([data-v2-page="emergency"], [data-v2-page="patrol"], [data-v2-page="patrol_gate"], [data-v2-page="patrol_incident"], [data-v2-page="patrol_evidence"], [data-v2-page="guardtur_report"]) form.command-panel[data-v2-ops-form] > .form-grid,
+.employee-v2-main:is([data-v2-page="emergency"], [data-v2-page="patrol"], [data-v2-page="patrol_gate"], [data-v2-page="patrol_incident"], [data-v2-page="patrol_evidence"], [data-v2-page="guardtur_report"]) form.command-panel[data-v2-ops-form] > .inline-status {
   margin-top: 0;
 }
 
@@ -3625,6 +3867,43 @@ body.employee-v2-body--patrol::before {
   gap: 10px;
 }
 
+.employee-v2-main:is([data-v2-page="ai"], [data-v2-page="ai_investigation"], [data-v2-page="personal"], [data-v2-page="personal_hr"], [data-v2-page="personal_settings"]) .command-panel,
+.employee-v2-main:is([data-v2-page="ai"], [data-v2-page="ai_investigation"], [data-v2-page="personal"], [data-v2-page="personal_hr"], [data-v2-page="personal_settings"]) .timeline-panel {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+}
+
+.employee-v2-main:is([data-v2-page="ai"], [data-v2-page="ai_investigation"], [data-v2-page="personal"], [data-v2-page="personal_hr"], [data-v2-page="personal_settings"]) .command-panel > .section-kicker,
+.employee-v2-main:is([data-v2-page="ai"], [data-v2-page="ai_investigation"], [data-v2-page="personal"], [data-v2-page="personal_hr"], [data-v2-page="personal_settings"]) .timeline-panel .section-head .section-kicker {
+  display: block;
+  margin: 0;
+  padding: 2px 0;
+  line-height: 1.08;
+}
+
+.employee-v2-main:is([data-v2-page="ai"], [data-v2-page="ai_investigation"], [data-v2-page="personal"], [data-v2-page="personal_hr"], [data-v2-page="personal_settings"]) .command-panel > .section-kicker + h2,
+.employee-v2-main:is([data-v2-page="ai"], [data-v2-page="ai_investigation"], [data-v2-page="personal"], [data-v2-page="personal_hr"], [data-v2-page="personal_settings"]) .timeline-panel .section-head .section-kicker + h2 {
+  margin-top: 0;
+}
+
+.employee-v2-main:is([data-v2-page="ai"], [data-v2-page="ai_investigation"], [data-v2-page="personal"], [data-v2-page="personal_hr"], [data-v2-page="personal_settings"]) .command-panel > .form-grid,
+.employee-v2-main:is([data-v2-page="ai"], [data-v2-page="ai_investigation"], [data-v2-page="personal"], [data-v2-page="personal_hr"], [data-v2-page="personal_settings"]) .command-panel > .readiness-grid,
+.employee-v2-main:is([data-v2-page="ai"], [data-v2-page="ai_investigation"], [data-v2-page="personal"], [data-v2-page="personal_hr"], [data-v2-page="personal_settings"]) .command-panel > .readiness-list,
+.employee-v2-main:is([data-v2-page="ai"], [data-v2-page="ai_investigation"], [data-v2-page="personal"], [data-v2-page="personal_hr"], [data-v2-page="personal_settings"]) .command-panel > .timeline-list,
+.employee-v2-main:is([data-v2-page="ai"], [data-v2-page="ai_investigation"], [data-v2-page="personal"], [data-v2-page="personal_hr"], [data-v2-page="personal_settings"]) .command-panel > .profile-mini,
+.employee-v2-main:is([data-v2-page="ai"], [data-v2-page="ai_investigation"], [data-v2-page="personal"], [data-v2-page="personal_hr"], [data-v2-page="personal_settings"]) .command-panel > .profile-photo-form,
+.employee-v2-main:is([data-v2-page="ai"], [data-v2-page="ai_investigation"], [data-v2-page="personal"], [data-v2-page="personal_hr"], [data-v2-page="personal_settings"]) .command-panel > .ai-heatmap,
+.employee-v2-main:is([data-v2-page="ai"], [data-v2-page="ai_investigation"], [data-v2-page="personal"], [data-v2-page="personal_hr"], [data-v2-page="personal_settings"]) .command-panel > p,
+.employee-v2-main:is([data-v2-page="ai"], [data-v2-page="ai_investigation"], [data-v2-page="personal"], [data-v2-page="personal_hr"], [data-v2-page="personal_settings"]) .command-panel > .inline-status,
+.employee-v2-main:is([data-v2-page="ai"], [data-v2-page="ai_investigation"], [data-v2-page="personal"], [data-v2-page="personal_hr"], [data-v2-page="personal_settings"]) .timeline-panel > .section-head,
+.employee-v2-main:is([data-v2-page="ai"], [data-v2-page="ai_investigation"], [data-v2-page="personal"], [data-v2-page="personal_hr"], [data-v2-page="personal_settings"]) .timeline-panel > .readiness-grid,
+.employee-v2-main:is([data-v2-page="ai"], [data-v2-page="ai_investigation"], [data-v2-page="personal"], [data-v2-page="personal_hr"], [data-v2-page="personal_settings"]) .timeline-panel > .timeline-list,
+.employee-v2-main:is([data-v2-page="ai"], [data-v2-page="ai_investigation"], [data-v2-page="personal"], [data-v2-page="personal_hr"], [data-v2-page="personal_settings"]) .timeline-panel > .inline-status {
+  margin-top: 0;
+  margin-bottom: 0;
+}
+
 .employee-v2-main:is([data-v2-page="guardtur"], [data-v2-page="guardtur_map"], [data-v2-page="guardtur_scanner"], [data-v2-page="guardtur_report"], [data-v2-page="guardtur_setup"], [data-v2-page="ai"], [data-v2-page="ai_investigation"], [data-v2-page="personal"], [data-v2-page="personal_hr"], [data-v2-page="personal_settings"]) .command-panel {
   display: grid;
   align-content: start;
@@ -3778,6 +4057,19 @@ body.employee-v2-body--patrol::before {
 
 .employee-v2-main:is([data-v2-page="patrol"], [data-v2-page="patrol_gate"], [data-v2-page="patrol_incident"], [data-v2-page="patrol_evidence"], [data-v2-page="guardtur"], [data-v2-page="guardtur_map"], [data-v2-page="guardtur_scanner"], [data-v2-page="guardtur_report"], [data-v2-page="guardtur_setup"]) .timeline-panel {
   margin-top: 10px;
+}
+
+.employee-v2-main:is([data-v2-page="patrol_incident"], [data-v2-page="patrol_evidence"]) .timeline-panel {
+  padding-top: 10px;
+}
+
+.employee-v2-main:is([data-v2-page="patrol_incident"], [data-v2-page="patrol_evidence"]) .timeline-panel > .section-head {
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.employee-v2-main:is([data-v2-page="patrol_incident"], [data-v2-page="patrol_evidence"]) .timeline-panel .section-head .section-kicker {
+  padding: 0;
 }
 
 .employee-v2-main:is([data-v2-page="patrol"], [data-v2-page="patrol_gate"], [data-v2-page="patrol_incident"], [data-v2-page="patrol_evidence"], [data-v2-page="guardtur"], [data-v2-page="guardtur_map"], [data-v2-page="guardtur_scanner"], [data-v2-page="guardtur_report"], [data-v2-page="guardtur_setup"]) .timeline-list {
