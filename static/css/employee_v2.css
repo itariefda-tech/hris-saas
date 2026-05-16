@@ -3729,16 +3729,22 @@ body.employee-v2-body--patrol::before {
 .employee-v2-main[data-v2-page="guardtur_scanner"] .patrol-route-chip {
   min-width: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px;
   padding: 8px 10px;
-  border: 1px solid rgba(21, 147, 107, .32);
+  border: 1px solid rgba(212, 162, 76, .18);
   border-radius: 11px;
+  background: rgba(255, 255, 255, .72);
+  color: #17202b;
+  cursor: pointer;
+}
+
+.employee-v2-main[data-v2-page="guardtur_scanner"] .patrol-route-chip.is-active {
+  border-color: rgba(21, 147, 107, .32);
   background:
     radial-gradient(circle at 100% 0, rgba(21, 147, 107, .14), transparent 42%),
     linear-gradient(145deg, #ffffff, #f0fff9);
-  color: #17202b;
 }
 
 .employee-v2-main[data-v2-page="guardtur_scanner"] .patrol-route-chip strong {
@@ -3779,7 +3785,7 @@ body.employee-v2-body--patrol::before {
 .employee-v2-main[data-v2-page="guardtur"] .patrol-route-chip {
   min-width: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px;
   padding: 8px 10px;
@@ -3787,6 +3793,28 @@ body.employee-v2-body--patrol::before {
   border-radius: 11px;
   background: rgba(255, 255, 255, .72);
   color: #17202b;
+  cursor: pointer;
+}
+
+.employee-v2-main:is([data-v2-page="guardtur"], [data-v2-page="guardtur_scanner"]) .patrol-route-chip input {
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  border: 2px solid rgba(123, 91, 45, .38);
+  border-radius: 999px;
+  background: #ffffff;
+  box-shadow: inset 0 0 0 4px #ffffff;
+}
+
+.employee-v2-main:is([data-v2-page="guardtur"], [data-v2-page="guardtur_scanner"]) .patrol-route-chip input:checked {
+  border-color: #15936b;
+  background: #15936b;
+}
+
+.employee-v2-main:is([data-v2-page="guardtur"], [data-v2-page="guardtur_scanner"]) .patrol-route-chip:has(input:focus-visible) {
+  outline: 3px solid rgba(21, 147, 107, .24);
+  outline-offset: 2px;
 }
 
 .employee-v2-main[data-v2-page="guardtur"] .patrol-route-chip.is-active {

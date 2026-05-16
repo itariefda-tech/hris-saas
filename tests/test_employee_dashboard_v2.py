@@ -312,6 +312,62 @@ def test_employee_v2_phase3_to_phase6_pages_are_capability_gated(employee_v2_db)
                 assert "data-v2-client" in html
 
 
+def test_employee_v2_guardtur_route_selector_is_route_input_toggle(employee_v2_db):
+    _seed_employee_v2_data(employee_v2_db)
+    presensi._set_global_addons([
+        presensi.ADDON_EMPLOYEE_DASHBOARD_ENTERPRISE,
+        presensi.ADDON_PATROL,
+    ])
+    conn = sqlite3.connect(employee_v2_db)
+    try:
+        conn.executemany(
+            """
+            INSERT INTO patrol_routes (
+                id, client_id, site_id, name, scan_mode, require_gps,
+                require_selfie, is_active, created_at, updated_at
+            ) VALUES (?, 1, 1, ?, ?, ?, ?, 1, '2026-05-16 08:00:00', '2026-05-16 08:00:00')
+            """,
+            [
+                (301, "Route Barat", "qr", 1, 0),
+                (302, "Route Lobby", "nfc", 0, 1),
+            ],
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+
+    with flask_app.test_client() as client:
+        assert _login_employee(client).status_code == 200
+
+        parent_page = client.get("/dashboard/pegawai-enterprise/guardtur")
+        assert parent_page.status_code == 200
+        parent_html = parent_page.get_data(as_text=True)
+        parent_selector = parent_html.split('aria-label="Pilih route guard tour"', 1)[1].split("</div>", 1)[0]
+        assert 'type="radio" name="patrol_route_choice"' in parent_selector
+        assert 'data-v2-patrol-route-radio' in parent_selector
+        assert 'data-route-id="301"' in parent_selector
+        assert 'data-route-id="302"' in parent_selector
+        assert '<button class="patrol-route-chip' not in parent_selector
+
+        scanner_page = client.get("/dashboard/pegawai-enterprise/guardtur/scanner")
+        assert scanner_page.status_code == 200
+        scanner_html = scanner_page.get_data(as_text=True)
+        scanner_selector = scanner_html.split('aria-label="Pilih route guard tour untuk scan"', 1)[1].split("</div>", 1)[0]
+        assert 'type="radio" name="patrol_scan_route_choice"' in scanner_selector
+        assert 'data-v2-patrol-route-radio' in scanner_selector
+        assert 'data-route-id="301"' in scanner_selector
+        assert 'data-route-id="302"' in scanner_selector
+        assert '<button class="patrol-route-chip' not in scanner_selector
+
+    js = Path(presensi.__file__).resolve().parent / "static" / "js" / "employee_v2_pages.js"
+    js_text = js.read_text(encoding="utf-8")
+    assert "function selectedPatrolRoute(patrol)" in js_text
+    assert "qsa(\"[data-v2-patrol-route-radio]\")" in js_text
+
+
 def test_employee_v2_attendance_phase4_subpages_render(employee_v2_db):
     _seed_employee_v2_data(employee_v2_db)
     _enable_employee_dashboard_v2_for_client()

@@ -6,7 +6,7 @@
   <meta name="csrf-token" content="{{ csrf_token }}" />
   <title>{{ v2_page.title }} - Security Guard System</title>
   <!-- legacy regression marker: phase10-bottom-nav-mobile-20260510 -->
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.css', v='phase22-incident-kpi-card-20260514') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.css', v='phase24-guardtur-route-input-toggle-20260516') }}" />
 </head>
 {% set attendance_child_page_keys = ['attendance_check', 'attendance_selfie', 'attendance_permission', 'attendance_report', 'attendance_selfie_bank', 'selfie'] %}
 {% set attendance_page_keys = ['attendance', 'attendance_selfie'] + attendance_child_page_keys %}
@@ -597,14 +597,14 @@
           <span class="section-kicker">Mission Control</span>
           <h2 data-v2-patrol-status>{{ dashboard_v2_payload.patrol.status|title }}</h2>
           <p data-v2-patrol-route>{{ dashboard_v2_payload.patrol.route.name if dashboard_v2_payload.patrol.route else "Rute belum aktif" }}</p>
-          <span class="section-kicker">Guard Tour Route</span>
-          <div class="patrol-route-selector" data-v2-patrol-route-selector>
+          <div class="patrol-route-selector" role="radiogroup" aria-label="Pilih route guard tour" data-v2-patrol-route-selector>
             {% if dashboard_v2_payload.patrol.routes %}
               {% for route in dashboard_v2_payload.patrol.routes %}
-              <button class="patrol-route-chip {% if dashboard_v2_payload.patrol.route and route.id == dashboard_v2_payload.patrol.route.id %}is-active{% endif %}" type="button" data-v2-patrol-route-choice data-route-id="{{ route.id }}" aria-pressed="{{ 'true' if dashboard_v2_payload.patrol.route and route.id == dashboard_v2_payload.patrol.route.id else 'false' }}">
+              <label class="patrol-route-chip {% if dashboard_v2_payload.patrol.route and route.id == dashboard_v2_payload.patrol.route.id %}is-active{% endif %}" data-v2-patrol-route-choice data-route-id="{{ route.id }}">
+                <input type="radio" name="patrol_route_choice" value="{{ route.id }}" data-v2-patrol-route-radio {% if dashboard_v2_payload.patrol.route and route.id == dashboard_v2_payload.patrol.route.id %}checked{% endif %} />
                 <strong>{{ route.name }}</strong>
                 <span>{{ route.scan_mode|upper }}{% if route.require_gps %} + GPS{% endif %}{% if route.require_selfie %} + Selfie{% endif %}</span>
-              </button>
+              </label>
               {% endfor %}
             {% else %}
             <div class="patrol-route-empty">Belum ada route tersimpan dari setup guard tour.</div>
@@ -879,12 +879,15 @@
           <span class="section-kicker">Checkpoint Scanner</span>
           <h2>Scan Checkpoint</h2>
           <span class="section-kicker">Input 1 / Route</span>
-          <div class="patrol-route-selector" data-v2-patrol-route-selector>
-            {% if dashboard_v2_payload.patrol.route %}
-            <button class="patrol-route-chip is-active" type="button" data-v2-patrol-route-choice data-route-id="{{ dashboard_v2_payload.patrol.route.id }}" aria-pressed="true">
-              <strong>{{ dashboard_v2_payload.patrol.route.name }}</strong>
-              <span>{{ dashboard_v2_payload.patrol.route.scan_mode|upper }}{% if dashboard_v2_payload.patrol.route.require_gps %} + GPS{% endif %}</span>
-            </button>
+          <div class="patrol-route-selector" role="radiogroup" aria-label="Pilih route guard tour untuk scan" data-v2-patrol-route-selector>
+            {% if dashboard_v2_payload.patrol.routes %}
+              {% for route in dashboard_v2_payload.patrol.routes %}
+              <label class="patrol-route-chip {% if dashboard_v2_payload.patrol.route and route.id == dashboard_v2_payload.patrol.route.id %}is-active{% endif %}" data-v2-patrol-route-choice data-route-id="{{ route.id }}">
+                <input type="radio" name="patrol_scan_route_choice" value="{{ route.id }}" data-v2-patrol-route-radio {% if dashboard_v2_payload.patrol.route and route.id == dashboard_v2_payload.patrol.route.id %}checked{% endif %} />
+                <strong>{{ route.name }}</strong>
+                <span>{{ route.scan_mode|upper }}{% if route.require_gps %} + GPS{% endif %}{% if route.require_selfie %} + Selfie{% endif %}</span>
+              </label>
+              {% endfor %}
             {% else %}
             <div class="patrol-route-empty">Belum ada route tersimpan untuk shift ini.</div>
             {% endif %}
@@ -1423,6 +1426,6 @@
 
   <script src="{{ url_for('static', filename='js/employee_v2.js', v='phase13-home-bottom-nav-dvw-20260510') }}"></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
-  <script src="{{ url_for('static', filename='js/employee_v2_pages.js', v='phase24-guardtur-route-toggle-parent-20260516') }}"></script>
+  <script src="{{ url_for('static', filename='js/employee_v2_pages.js', v='phase24-guardtur-route-input-toggle-20260516') }}"></script>
 </body>
 </html>

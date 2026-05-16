@@ -104,6 +104,145 @@ def flow_db(tmp_path, monkeypatch):
     return db_path
 
 
+def test_admin_guard_tour_setup_is_server_endpoint_for_route_and_checkpoint(flow_db, monkeypatch):
+    monkeypatch.setenv("FLASK_SECRET", "test-secret-flow")
+    presensi._set_global_addons([presensi.ADDON_PATROL])
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+
+    with flask_app.test_client() as client:
+        with client.session_transaction() as sess:
+            sess["user"] = {
+                "id": 200,
+                "email": "admin@test.local",
+                "role": "hr_superadmin",
+                "name": "Admin",
+                "tier": "enterprise",
+            }
+            sess["csrf_token"] = "csrf-admin-guard-tour"
+        headers = {"X-CSRF-Token": "csrf-admin-guard-tour"}
+
+        clients_payload = client.get("/api/clients").get_json()
+        assert clients_payload["ok"] is True
+        assert {item["id"] for item in clients_payload["data"]} >= {1, 2}
+        sites_payload = client.get("/api/sites?client_id=1").get_json()
+        assert sites_payload["ok"] is True
+        assert [item["id"] for item in sites_payload["data"]] == [10]
+
+        route_response = client.post(
+            "/api/admin/guard_tour/setup/route",
+            json={
+                "site_id": 10,
+                "route_name": "Server Route Admin",
+                "scan_mode": "qr",
+                "require_gps": True,
+                "require_selfie": True,
+                "strict_mode": True,
+                "min_scan_interval_seconds": 30,
+            },
+            headers=headers,
+        )
+        assert route_response.status_code == 200
+        route_payload = route_response.get_json()
+        assert route_payload["ok"] is True
+        assert route_payload["data"]["setup"]["route"]["name"] == "Server Route Admin"
+        assert route_payload["data"]["setup"]["route"]["require_gps"] is True
+        assert route_payload["data"]["setup"]["route"]["strict_mode"] is True
+
+        new_route_response = client.post(
+            "/api/admin/guard_tour/setup/route",
+            json={
+                "site_id": 10,
+                "route_mode": "new",
+                "route_name": "Server Route Dua",
+                "scan_mode": "nfc",
+                "require_gps": False,
+                "require_selfie": False,
+                "strict_mode": False,
+                "min_scan_interval_seconds": 15,
+            },
+            headers=headers,
+        )
+        assert new_route_response.status_code == 200
+        new_route_payload = new_route_response.get_json()
+        new_route_id = new_route_payload["data"]["setup"]["route"]["id"]
+        assert new_route_payload["data"]["setup"]["route"]["name"] == "Server Route Dua"
+        assert len(new_route_payload["data"]["setup"]["routes"]) == 2
+
+        checkpoint_response = client.post(
+            "/api/admin/guard_tour/setup/checkpoints/create",
+            json={
+                "site_id": 10,
+                "route_id": 500,
+                "checkpoint_name": "Server Checkpoint Admin",
+                "latitude": "-6.2",
+                "longitude": "106.8",
+                "radius_meters": "45",
+            },
+            headers=headers,
+        )
+        assert checkpoint_response.status_code == 200
+        checkpoint_payload = checkpoint_response.get_json()
+        assert checkpoint_payload["ok"] is True
+        assert checkpoint_payload["data"]["setup"]["checkpoint_count"] == 3
+        assert any(
+            item["nama"] == "Server Checkpoint Admin" and item["marker_value"]
+            for item in checkpoint_payload["data"]["setup"]["checkpoints"]
+        )
+
+        dashboard_payload = client.get("/api/admin/guard_tour/dashboard?site_id=10&route_id=500").get_json()
+        assert dashboard_payload["ok"] is True
+        assert dashboard_payload["data"]["setup"]["route"]["name"] == "Server Route Admin"
+        assert any(item["id"] == new_route_id for item in dashboard_payload["data"]["setup"]["routes"])
+        assert any(
+            item["nama"] == "Server Checkpoint Admin"
+            for item in dashboard_payload["data"]["setup"]["checkpoints"]
+        )
+
+        leave_id = presensi._create_leave_request(
+            employee_email="emp@test.local",
+            employee_id=300,
+            employee_user_id=100,
+            assignment_id=400,
+            client_id=1,
+            site_id=10,
+            leave_type="izin_terlambat",
+            date_from="2026-05-02",
+            date_to="2026-05-02",
+            reason="Permission dari Employee v2",
+            attachment=None,
+            attachment_path=None,
+        )
+        permissions_payload = client.get("/api/admin/guard_tour/permissions?site_id=10").get_json()
+        assert permissions_payload["ok"] is True
+        assert any(item["id"] == leave_id for item in permissions_payload["data"]["pending"])
+        approve_response = client.post(
+            "/api/leave/approve",
+            json={"id": leave_id, "action": "approve", "note": "Approved from Guard Tour admin"},
+            headers=headers,
+        )
+        assert approve_response.status_code == 200
+
+    conn = sqlite3.connect(flow_db)
+    try:
+        route = conn.execute(
+            "SELECT name, scan_mode, strict_mode, require_gps, min_scan_interval_seconds FROM patrol_routes WHERE id = 500"
+        ).fetchone()
+        assert route == ("Server Route Admin", "qr", 1, 1, 30)
+        route_count = conn.execute("SELECT COUNT(*) FROM patrol_routes WHERE site_id = 10").fetchone()[0]
+        assert route_count == 2
+        checkpoint = conn.execute(
+            "SELECT name, qr_code, latitude, longitude, radius_meters FROM patrol_checkpoints WHERE name = 'Server Checkpoint Admin'"
+        ).fetchone()
+        assert checkpoint[0] == "Server Checkpoint Admin"
+        assert checkpoint[1]
+        assert checkpoint[2:] == (-6.2, 106.8, 45)
+        leave_status = conn.execute("SELECT status FROM leave_requests WHERE id = ?", (leave_id,)).fetchone()[0]
+        assert leave_status == "approved"
+    finally:
+        conn.close()
+
+
 def test_leave_uses_assignment_relation_and_locks_final_status(flow_db):
     leave_id = presensi._create_leave_request(
         employee_email="emp@test.local",

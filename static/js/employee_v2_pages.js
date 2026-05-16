@@ -623,15 +623,26 @@
     return (qs("[data-v2-patrol-route-id]")?.value || "").trim();
   }
 
-  function selectPatrolRoute(button){
-    if (!button) return;
+  function selectedPatrolRoute(patrol){
+    const routeId = selectedPatrolRouteId();
+    const routes = Array.isArray(patrol?.routes) ? patrol.routes : [];
+    return routes.find((item) => String(item?.id || "") === routeId)
+      || patrol?.route
+      || routes[0]
+      || null;
+  }
+
+  function selectPatrolRoute(choice){
+    const selectedChoice = choice?.closest?.("[data-v2-patrol-route-choice]") || choice;
+    if (!selectedChoice) return;
     qsa("[data-v2-patrol-route-choice]").forEach((item) => {
-      const active = item === button;
+      const active = item === selectedChoice;
       item.classList.toggle("is-active", active);
-      item.setAttribute("aria-pressed", String(active));
+      const radio = item.querySelector("[data-v2-patrol-route-radio]");
+      if (radio) radio.checked = active;
     });
     const input = qs("[data-v2-patrol-route-id]");
-    if (input) input.value = button.dataset.routeId || "";
+    if (input) input.value = selectedChoice.dataset.routeId || "";
     syncPatrolScanner();
   }
 
@@ -685,7 +696,7 @@
     const form = qs("[data-v2-patrol-scan-form]");
     if (!form) return;
     const patrol = window.__EMPLOYEE_DASHBOARD_V2__?.patrol || data.patrol || {};
-    const route = patrol.route || null;
+    const route = selectedPatrolRoute(patrol);
     const method = normalizePatrolScanMode(route?.scan_mode || qs("[data-v2-patrol-method]")?.value || "qr");
     const needsGps = Boolean(route?.require_gps || method === "gps");
     const methodInput = qs("[data-v2-patrol-method]");
@@ -1006,8 +1017,11 @@
     submitPatrolScan(event.currentTarget);
   });
   qs("[data-v2-load-patrol]")?.addEventListener("click", loadPatrolStatus);
-  qsa("[data-v2-patrol-route-choice]").forEach((button) => {
-    button.addEventListener("click", () => selectPatrolRoute(button));
+  qsa("[data-v2-patrol-route-choice]").forEach((choice) => {
+    choice.addEventListener("click", () => selectPatrolRoute(choice));
+  });
+  qsa("[data-v2-patrol-route-radio]").forEach((input) => {
+    input.addEventListener("change", () => selectPatrolRoute(input));
   });
   qs("[data-v2-patrol-nfc-data]")?.addEventListener("input", syncPatrolScanner);
   qs("[data-v2-patrol-scan-qr]")?.addEventListener("click", scanPatrolQrPayload);
