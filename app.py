@@ -5396,7 +5396,16 @@ def create_app() -> Flask:
         if _attendance_action_exists(user.email, today, "checkout"):
             return jsonify(ok=False, message="Shift sudah check-out. Guard Tour ditutup."), 400
 
-        route = _active_patrol_route(_row_get(assignment, "site_id"), _row_get(assignment, "shift_id"))
+        available_routes = _patrol_routes_for_assignment(_row_get(assignment, "site_id"), _row_get(assignment, "shift_id"))
+        try:
+            requested_route_id = int((request.form or {}).get("route_id") or 0)
+        except (TypeError, ValueError):
+            requested_route_id = 0
+        route = None
+        if requested_route_id:
+            route = next((item for item in available_routes if int(_row_get(item, "id", 0) or 0) == requested_route_id), None)
+        if not route:
+            route = available_routes[0] if available_routes else None
         if not route:
             return jsonify(ok=False, message="Belum ada rute guard tour aktif untuk shift ini."), 400
         checkpoints_full = _patrol_checkpoints(_row_get(route, "id"))
@@ -5653,16 +5662,15 @@ def create_app() -> Flask:
         selfie_required = flags["require_selfie"]
         selfie_path = None
         selfie_sha256 = ""
-        selfie_valid = not selfie_required
+        # Selfie is audit evidence for patrol reports. Route setup can request it,
+        # but a missing selfie should not block checkpoint validation.
+        selfie_valid = True
         if selfie_file and selfie_file.filename:
             try:
                 selfie_sha256 = _upload_sha256(selfie_file)
                 selfie_path = _save_upload(selfie_file, "uploads/patrol", 10 * 1024 * 1024)
-                selfie_valid = True if selfie_required else True
             except ValueError as err:
                 return jsonify(ok=False, message=str(err)), 400
-        elif selfie_required:
-            selfie_valid = False
 
         last_valid_scan = _patrol_last_valid_scan(tour_id)
         interval_seconds = None
@@ -24812,6 +24820,51 @@ def _active_patrol_route(site_id: int | None, shift_id: int | None) -> dict | No
         conn.close()
 
 
+def _patrol_routes_for_assignment(site_id: int | None, shift_id: int | None) -> list[dict]:
+    if not site_id:
+        return []
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "patrol_routes"):
+            return []
+        if shift_id:
+            cur = conn.execute(
+                """
+                SELECT *
+                FROM patrol_routes
+                WHERE site_id = ?
+                  AND is_active = 1
+                  AND (shift_id IS NULL OR shift_id = ?)
+                ORDER BY
+                    CASE
+                        WHEN shift_id = ? THEN 0
+                        WHEN shift_id IS NULL THEN 1
+                        ELSE 2
+                    END,
+                    name COLLATE NOCASE ASC,
+                    id DESC
+                """,
+                (site_id, shift_id, shift_id),
+            )
+        else:
+            cur = conn.execute(
+                """
+                SELECT *
+                FROM patrol_routes
+                WHERE site_id = ?
+                  AND is_active = 1
+                ORDER BY
+                    CASE WHEN shift_id IS NULL THEN 0 ELSE 1 END,
+                    name COLLATE NOCASE ASC,
+                    id DESC
+                """,
+                (site_id,),
+            )
+        return [dict(row) for row in cur.fetchall()]
+    finally:
+        conn.close()
+
+
 def _patrol_route_by_id(route_id: int | None) -> dict | None:
     if not route_id:
         return None
@@ -26797,7 +26850,11 @@ def _patrol_status_payload(user: User) -> dict:
     employee = _employee_by_email(user.email, only_active=False)
     assignment = _get_active_assignment(user.id)
     site = _get_site_by_id(_row_get(assignment, "site_id")) if assignment else None
-    route = _active_patrol_route(_row_get(assignment, "site_id"), _row_get(assignment, "shift_id"))
+    route_options = _patrol_routes_for_assignment(_row_get(assignment, "site_id"), _row_get(assignment, "shift_id"))
+    today_tour = _patrol_latest_tour_for_today(user.email, today)
+    route = _patrol_route_by_id(_row_get(today_tour, "route_id")) if today_tour else None
+    if not route:
+        route = route_options[0] if route_options else None
     checkpoints_full = _patrol_checkpoints(_row_get(route, "id")) if route else []
     overflow_count = max(0, len(checkpoints_full) - PATROL_MAX_CHECKPOINTS)
     checkpoints = checkpoints_full[:PATROL_MAX_CHECKPOINTS]
@@ -26921,6 +26978,20 @@ def _patrol_status_payload(user: User) -> dict:
             "min_scan_interval_seconds": flags["min_scan_interval_seconds"],
             "max_checkpoints": PATROL_MAX_CHECKPOINTS,
         }
+    route_option_payload = []
+    for item in route_options:
+        flags_for_route = _patrol_security_flags(item)
+        route_option_payload.append({
+            "id": int(_row_get(item, "id", 0) or 0),
+            "name": _row_get(item, "name", "Guard Tour Route") or "Guard Tour Route",
+            "description": _row_get(item, "description", "") or "",
+            "scan_mode": flags_for_route["scan_mode"],
+            "strict_mode": flags_for_route["strict_mode"],
+            "require_selfie": flags_for_route["require_selfie"],
+            "require_gps": flags_for_route["require_gps"],
+            "shift_id": _row_get(item, "shift_id"),
+            "is_active": bool(_row_get(item, "is_active", 1)),
+        })
 
     recent_rows = _recent_patrol_tours(user.email, limit=5)
     history = [
@@ -26953,6 +27024,7 @@ def _patrol_status_payload(user: User) -> dict:
         "site_name": _row_get(site, "name"),
         "assignment_id": _row_get(assignment, "id"),
         "route": route_payload,
+        "routes": route_option_payload,
         "tour": {
             "id": int(_row_get(tour, "id", 0) or 0) if tour else None,
             "status": tour_status,

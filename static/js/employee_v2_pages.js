@@ -440,6 +440,7 @@
     setText("[data-v2-patrol-route]", result.data?.route?.name || "Rute belum aktif");
     setText("[data-v2-patrol-progress]", result.data?.progress?.label || "0/0");
     renderPatrolCheckpoints(result.data?.checkpoints || []);
+    syncPatrolScanner();
     return result;
   }
 
@@ -467,8 +468,14 @@
 
   async function startPatrol(){
     const status = qs("[data-v2-patrol-status-line]");
+    const routeId = selectedPatrolRouteId();
+    if (!routeId) {
+      setStatus(status, "Pilih route guard tour terlebih dahulu.", false);
+      return;
+    }
     const formData = new FormData();
     appendCsrf(formData);
+    formData.append("route_id", routeId);
     formData.append("client_request_id", requestId("patrol-start"));
     setStatus(status, "Memulai patrol...", null);
     const result = await safeFetch("/api/patrol/start", { method: "POST", body: formData });
@@ -480,10 +487,24 @@
     const status = qs("[data-v2-patrol-status-line]");
     const patrol = window.__EMPLOYEE_DASHBOARD_V2__?.patrol || data.patrol || {};
     const tourId = patrol.tour?.id;
-    const scanValue = (qs("[data-v2-patrol-scan-data]")?.value || "").trim();
+    const method = normalizePatrolScanMode(patrol.route?.scan_mode || qs("[data-v2-patrol-method]")?.value || "qr");
+    const scanInput = qs("[data-v2-patrol-scan-data]");
+    let scanValue = (scanInput?.value || "").trim();
+    if (!selectedPatrolRouteId()) {
+      setStatus(status, "Pilih route guard tour terlebih dahulu.", false);
+      return;
+    }
     if (!tourId) {
       setStatus(status, "Mulai Guard Tour terlebih dahulu.", false);
       return;
+    }
+    let position = lastPosition?.lat != null ? lastPosition : null;
+    if (method === "gps" && !scanValue) {
+      position = await capturePosition();
+      if (position?.lat != null && position?.lng != null) {
+        scanValue = `GPS-${Number(position.lat).toFixed(6)}-${Number(position.lng).toFixed(6)}`;
+        if (scanInput) scanInput.value = scanValue;
+      }
     }
     if (!scanValue) {
       setStatus(status, "Marker checkpoint wajib diisi.", false);
@@ -491,11 +512,12 @@
     }
     const formData = new FormData(form);
     appendCsrf(formData);
+    formData.set("method", method);
     formData.set("tour_id", String(tourId));
     formData.set("scan_data", scanValue);
     formData.set("client_request_id", requestId("patrol-scan"));
     if (patrol.scan_proof?.value) formData.set("scan_proof", patrol.scan_proof.value);
-    const position = lastPosition?.lat != null ? lastPosition : await capturePosition();
+    position = position?.lat != null ? position : await capturePosition();
     if (position.lat != null && position.lng != null) {
       formData.set("lat", String(position.lat));
       formData.set("lng", String(position.lng));
@@ -507,6 +529,7 @@
     setStatus(status, result.message, result.ok);
     if (result.ok) {
       form.reset();
+      syncPatrolScanner();
       await loadPatrolStatus();
     }
   }
@@ -582,6 +605,36 @@
     });
   }
 
+  function normalizePatrolScanMode(value){
+    const mode = String(value || "").trim().toLowerCase();
+    if (mode === "nfc") return "nfc";
+    if (mode === "gps") return "gps";
+    return "qr";
+  }
+
+  function nextPatrolCheckpoint(patrol){
+    const rows = Array.isArray(patrol?.checkpoints) ? patrol.checkpoints : [];
+    return rows.find((row) => String(row.status || "").toLowerCase() === "next")
+      || rows.find((row) => String(row.status || "").toLowerCase() === "pending")
+      || null;
+  }
+
+  function selectedPatrolRouteId(){
+    return (qs("[data-v2-patrol-route-id]")?.value || "").trim();
+  }
+
+  function selectPatrolRoute(button){
+    if (!button) return;
+    qsa("[data-v2-patrol-route-choice]").forEach((item) => {
+      const active = item === button;
+      item.classList.toggle("is-active", active);
+      item.setAttribute("aria-pressed", String(active));
+    });
+    const input = qs("[data-v2-patrol-route-id]");
+    if (input) input.value = button.dataset.routeId || "";
+    syncPatrolScanner();
+  }
+
   async function scanQrPayload(){
     const status = qs("[data-v2-qr-status]");
     const input = qs("[data-v2-qr-data]");
@@ -623,6 +676,116 @@
       tick();
     } catch (err) {
       setStatus(status, "Kamera QR tidak tersedia atau izin ditolak.", false);
+      stopQrScanner();
+      video.hidden = true;
+    }
+  }
+
+  function syncPatrolScanner(){
+    const form = qs("[data-v2-patrol-scan-form]");
+    if (!form) return;
+    const patrol = window.__EMPLOYEE_DASHBOARD_V2__?.patrol || data.patrol || {};
+    const route = patrol.route || null;
+    const method = normalizePatrolScanMode(route?.scan_mode || qs("[data-v2-patrol-method]")?.value || "qr");
+    const needsGps = Boolean(route?.require_gps || method === "gps");
+    const methodInput = qs("[data-v2-patrol-method]");
+    if (methodInput) methodInput.value = method === "gps" ? "qr" : method;
+    const routeInput = qs("[data-v2-patrol-route-id]");
+    if (routeInput && route?.id && !routeInput.value) routeInput.value = String(route.id);
+    qs("[data-v2-patrol-qr-panel]")?.toggleAttribute("hidden", method !== "qr");
+    qs("[data-v2-patrol-nfc-panel]")?.toggleAttribute("hidden", method !== "nfc");
+    qs("[data-v2-patrol-gps-panel]")?.toggleAttribute("hidden", !needsGps);
+
+    const indicator = qs("[data-v2-patrol-method-indicator]");
+    if (indicator) {
+      const strong = indicator.querySelector("strong");
+      const note = indicator.querySelector("em");
+      if (strong) strong.textContent = route ? method.toUpperCase() : "-";
+      if (note) note.textContent = route
+        ? `${route.name || "Route aktif"}${needsGps ? " / GPS verification aktif" : ""}`
+        : "Belum ada route tersimpan";
+    }
+
+    const selfiePanel = qs("[data-v2-patrol-selfie-panel]");
+    const selfieInput = qs("[data-v2-patrol-selfie]");
+    const showSelfie = Boolean(route?.require_selfie);
+    if (selfiePanel) selfiePanel.hidden = !showSelfie;
+    if (selfieInput) selfieInput.disabled = !showSelfie;
+
+    const verifyTool = qs("[data-v2-patrol-verify-tool]");
+    const nextCheckpoint = nextPatrolCheckpoint(patrol);
+    if (verifyTool) {
+      if (!route) {
+        verifyTool.textContent = "Tool verifikasi: belum ada route tersimpan untuk shift ini.";
+        verifyTool.classList.add("is-warning");
+      } else {
+        verifyTool.textContent = `Tool verifikasi: ${method.toUpperCase()} mengikuti route. Next checkpoint: ${nextCheckpoint?.name || "-"}.`;
+        verifyTool.classList.toggle("is-warning", !nextCheckpoint);
+      }
+    }
+
+    const scanInput = qs("[data-v2-patrol-scan-data]");
+    const submitButton = form.querySelector('button[type="submit"]');
+    if (submitButton) submitButton.disabled = !Boolean(route);
+    if (method === "nfc") {
+      const nfcValue = (qs("[data-v2-patrol-nfc-data]")?.value || "").trim();
+      if (scanInput) scanInput.value = nfcValue;
+      const nfcLine = qs("[data-v2-patrol-nfc-result]");
+      if (nfcLine) nfcLine.textContent = nfcValue ? `NFC marker: ${nfcValue}` : "NFC tag belum terbaca.";
+    } else if (method === "qr") {
+      const result = qs("[data-v2-patrol-scan-result]");
+      if (result) result.textContent = scanInput?.value ? `QR marker: ${scanInput.value}` : "QR belum discan.";
+    } else if (method === "gps") {
+      const gpsLine = qs("[data-v2-patrol-gps-result]");
+      if (gpsLine) gpsLine.textContent = nextCheckpoint
+        ? `Target GPS: ${nextCheckpoint.name}`
+        : "Nama checkpoint akan tampil setelah geolocation sesuai.";
+    }
+  }
+
+  async function scanPatrolQrPayload(){
+    const status = qs("[data-v2-patrol-status-line]");
+    const resultLine = qs("[data-v2-patrol-scan-result]");
+    const input = qs("[data-v2-patrol-scan-data]");
+    const video = qs("[data-v2-patrol-qr-video]");
+    if (!input || !video) return;
+    if (!("BarcodeDetector" in window)) {
+      setStatus(status, "Scanner QR belum didukung browser ini. Isi marker manual lewat NFC/QR fallback admin.", false);
+      return;
+    }
+    try {
+      setStatus(status, "Membuka kamera scanner checkpoint...", null);
+      stopQrScanner();
+      qrStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
+      video.srcObject = qrStream;
+      video.hidden = false;
+      await video.play();
+      const detector = new window.BarcodeDetector({ formats: ["qr_code", "code_128", "code_39"] });
+      const started = Date.now();
+      const tick = async () => {
+        if (!qrStream) return;
+        const codes = await detector.detect(video).catch(() => []);
+        const value = (codes?.[0]?.rawValue || "").trim();
+        if (value) {
+          input.value = value;
+          if (resultLine) resultLine.textContent = `QR marker: ${value}`;
+          setStatus(status, "QR checkpoint terbaca.", true);
+          stopQrScanner();
+          video.hidden = true;
+          syncPatrolScanner();
+          return;
+        }
+        if (Date.now() - started > 15000) {
+          setStatus(status, "QR checkpoint belum terbaca. Coba scan ulang.", false);
+          stopQrScanner();
+          video.hidden = true;
+          return;
+        }
+        window.requestAnimationFrame(tick);
+      };
+      tick();
+    } catch (err) {
+      setStatus(status, "Kamera scanner tidak tersedia atau izin ditolak.", false);
       stopQrScanner();
       video.hidden = true;
     }
@@ -798,7 +961,23 @@
     input.value = String(Math.min(Number(digits), 99));
   }
 
-  qsa("[data-v2-capture-gps]").forEach((button) => button.addEventListener("click", capturePosition));
+  qsa("[data-v2-capture-gps]").forEach((button) => button.addEventListener("click", async () => {
+    const position = await capturePosition();
+    const patrol = window.__EMPLOYEE_DASHBOARD_V2__?.patrol || data.patrol || {};
+    const method = normalizePatrolScanMode(patrol.route?.scan_mode || qs("[data-v2-patrol-method]")?.value || "qr");
+    if (button.hasAttribute("data-v2-patrol-gps-proof") && method === "gps" && position?.lat != null && position?.lng != null) {
+      const scanInput = qs("[data-v2-patrol-scan-data]");
+      if (scanInput) scanInput.value = `GPS-${Number(position.lat).toFixed(6)}-${Number(position.lng).toFixed(6)}`;
+    }
+    const gpsLine = qs("[data-v2-patrol-gps-result]");
+    const nextCheckpoint = nextPatrolCheckpoint(patrol);
+    if (gpsLine && position?.lat != null && position?.lng != null) {
+      gpsLine.textContent = nextCheckpoint
+        ? `GPS captured untuk ${nextCheckpoint.name}. Lanjut submit setelah marker ${method.toUpperCase()} valid.`
+        : "GPS captured. Tidak ada checkpoint berikutnya.";
+    }
+    syncPatrolScanner();
+  }));
   qs("[data-v2-scan-qr]")?.addEventListener("click", scanQrPayload);
   qs("[data-v2-qr-data]")?.addEventListener("input", syncQrActionState);
   qsa("[data-v2-attendance-action]").forEach((button) => {
@@ -827,6 +1006,11 @@
     submitPatrolScan(event.currentTarget);
   });
   qs("[data-v2-load-patrol]")?.addEventListener("click", loadPatrolStatus);
+  qsa("[data-v2-patrol-route-choice]").forEach((button) => {
+    button.addEventListener("click", () => selectPatrolRoute(button));
+  });
+  qs("[data-v2-patrol-nfc-data]")?.addEventListener("input", syncPatrolScanner);
+  qs("[data-v2-patrol-scan-qr]")?.addEventListener("click", scanPatrolQrPayload);
   qs("[data-v2-camera-start]")?.addEventListener("click", startCamera);
   qs("[data-v2-camera-capture]")?.addEventListener("click", captureSelfie);
   qs("[data-v2-camera-switch]")?.addEventListener("click", switchCamera);
@@ -854,6 +1038,7 @@
   syncSelfieCameraControls("init");
   syncAttendanceReportFilter();
   syncCheckpointSetup();
+  syncPatrolScanner();
   renderLiveSelfieReady();
   if (["emergency", "patrol", "patrol_gate", "patrol_incident", "patrol_evidence"].includes(pageKey)) loadOpsTimeline();
   if (["guardtur", "guardtur_map", "guardtur_scanner", "guardtur_report", "guardtur_setup"].includes(pageKey)) loadPatrolStatus();

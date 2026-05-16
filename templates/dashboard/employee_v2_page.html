@@ -597,6 +597,20 @@
           <span class="section-kicker">Mission Control</span>
           <h2 data-v2-patrol-status>{{ dashboard_v2_payload.patrol.status|title }}</h2>
           <p data-v2-patrol-route>{{ dashboard_v2_payload.patrol.route.name if dashboard_v2_payload.patrol.route else "Rute belum aktif" }}</p>
+          <span class="section-kicker">Guard Tour Route</span>
+          <div class="patrol-route-selector" data-v2-patrol-route-selector>
+            {% if dashboard_v2_payload.patrol.routes %}
+              {% for route in dashboard_v2_payload.patrol.routes %}
+              <button class="patrol-route-chip {% if dashboard_v2_payload.patrol.route and route.id == dashboard_v2_payload.patrol.route.id %}is-active{% endif %}" type="button" data-v2-patrol-route-choice data-route-id="{{ route.id }}" aria-pressed="{{ 'true' if dashboard_v2_payload.patrol.route and route.id == dashboard_v2_payload.patrol.route.id else 'false' }}">
+                <strong>{{ route.name }}</strong>
+                <span>{{ route.scan_mode|upper }}{% if route.require_gps %} + GPS{% endif %}{% if route.require_selfie %} + Selfie{% endif %}</span>
+              </button>
+              {% endfor %}
+            {% else %}
+            <div class="patrol-route-empty">Belum ada route tersimpan dari setup guard tour.</div>
+            {% endif %}
+          </div>
+          <input type="hidden" name="route_id" data-v2-patrol-route-id value="{{ dashboard_v2_payload.patrol.route.id if dashboard_v2_payload.patrol.route else '' }}" />
           <div class="progress-line">
             <span data-v2-patrol-progress>{{ dashboard_v2_payload.patrol.progress.label }}</span>
             <strong>{{ dashboard_v2_payload.patrol.progress.percent }}%</strong>
@@ -864,18 +878,46 @@
         <form class="command-panel tactical-panel" data-v2-patrol-scan-form>
           <span class="section-kicker">Checkpoint Scanner</span>
           <h2>Scan Checkpoint</h2>
-          <div class="form-grid">
-            <select class="input" name="method" aria-label="Metode scan checkpoint" data-v2-patrol-method>
-              <option value="qr">QR / Barcode</option>
-              <option value="nfc">NFC</option>
-            </select>
-            <input class="input" name="scan_data" aria-label="Kode marker checkpoint" data-v2-patrol-scan-data placeholder="Hasil scan / marker code" />
+          <span class="section-kicker">Input 1 / Route</span>
+          <div class="patrol-route-selector" data-v2-patrol-route-selector>
+            {% if dashboard_v2_payload.patrol.route %}
+            <button class="patrol-route-chip is-active" type="button" data-v2-patrol-route-choice data-route-id="{{ dashboard_v2_payload.patrol.route.id }}" aria-pressed="true">
+              <strong>{{ dashboard_v2_payload.patrol.route.name }}</strong>
+              <span>{{ dashboard_v2_payload.patrol.route.scan_mode|upper }}{% if dashboard_v2_payload.patrol.route.require_gps %} + GPS{% endif %}</span>
+            </button>
+            {% else %}
+            <div class="patrol-route-empty">Belum ada route tersimpan untuk shift ini.</div>
+            {% endif %}
           </div>
-          <div class="form-grid">
+          <input type="hidden" name="route_id" data-v2-patrol-route-id value="{{ dashboard_v2_payload.patrol.route.id if dashboard_v2_payload.patrol.route else '' }}" />
+          <input type="hidden" name="method" data-v2-patrol-method value="{{ dashboard_v2_payload.patrol.route.scan_mode if dashboard_v2_payload.patrol.route else 'qr' }}" />
+          <input type="hidden" name="scan_data" data-v2-patrol-scan-data />
+          <span class="section-kicker">Input 2 / Scan & Geolocation</span>
+          <div class="patrol-scan-indicator" data-v2-patrol-method-indicator>
+            <span>Method</span>
+            <strong>{{ dashboard_v2_payload.patrol.route.scan_mode|upper if dashboard_v2_payload.patrol.route else "-" }}</strong>
+            <em>{{ "Mengikuti setup route aktif" if dashboard_v2_payload.patrol.route else "Route belum tersedia" }}</em>
+          </div>
+          <div class="patrol-verification-tool" role="status" data-v2-patrol-verify-tool>Tool verifikasi siap mengikuti setup route.</div>
+          <div class="patrol-scan-method-panel" data-v2-patrol-qr-panel>
+            <button class="secondary-action" type="button" data-v2-patrol-scan-qr>Scan QR Checkpoint</button>
+            <video class="qr-scan-preview" autoplay muted playsinline data-v2-patrol-qr-video hidden></video>
+            <div class="coordinate-line" data-v2-patrol-scan-result>QR belum discan.</div>
+          </div>
+          <div class="patrol-scan-method-panel" data-v2-patrol-gps-panel hidden>
+            <button class="secondary-action" type="button" data-v2-capture-gps data-v2-patrol-gps-proof>Check In GPS</button>
+            <div class="coordinate-line" data-v2-coordinate-line>Koordinat belum diambil.</div>
+            <div class="coordinate-line" data-v2-patrol-gps-result>Nama checkpoint akan tampil setelah geolocation sesuai.</div>
+          </div>
+          <div class="patrol-scan-method-panel" data-v2-patrol-nfc-panel hidden>
+            <input class="input" name="nfc_uid" aria-label="UID NFC checkpoint" data-v2-patrol-nfc-data placeholder="Tap / input UID NFC tag" />
+            <div class="coordinate-line" data-v2-patrol-nfc-result>NFC tag belum terbaca.</div>
+          </div>
+          <div data-v2-patrol-selfie-panel hidden>
+            <span class="section-kicker">Input 3 / Selfie Audit</span>
             <input class="input" type="file" name="selfie" aria-label="Upload selfie checkpoint" data-v2-patrol-selfie accept="image/*" capture="user" />
-            <button class="secondary-action" type="button" data-v2-capture-gps>Ambil GPS</button>
+            <div class="coordinate-line">Selfie audit aktif sesuai setup route. File tersimpan untuk report dan pemeriksaan audit.</div>
           </div>
-          <div class="coordinate-line" data-v2-coordinate-line>Koordinat belum diambil.</div>
           <button class="primary-action" type="submit">Submit Checkpoint</button>
           <div class="inline-status" role="status" data-v2-patrol-status-line></div>
         </form>
@@ -1381,6 +1423,6 @@
 
   <script src="{{ url_for('static', filename='js/employee_v2.js', v='phase13-home-bottom-nav-dvw-20260510') }}"></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
-  <script src="{{ url_for('static', filename='js/employee_v2_pages.js', v='phase21-guardtur-setup-qris-20260516') }}"></script>
+  <script src="{{ url_for('static', filename='js/employee_v2_pages.js', v='phase24-guardtur-route-toggle-parent-20260516') }}"></script>
 </body>
 </html>
