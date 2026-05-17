@@ -243,6 +243,208 @@ def test_admin_guard_tour_setup_is_server_endpoint_for_route_and_checkpoint(flow
         conn.close()
 
 
+def test_guard_tour_setup_reset_is_site_scoped_and_allows_empty_routes(flow_db, monkeypatch):
+    monkeypatch.setenv("FLASK_SECRET", "test-secret-flow")
+    presensi._set_global_addons([presensi.ADDON_PATROL])
+    conn = sqlite3.connect(flow_db)
+    try:
+        conn.execute(
+            """
+            INSERT INTO patrol_routes (
+                id, client_id, site_id, name, scan_mode, strict_mode, is_active, created_at
+            ) VALUES (600, 2, 20, 'Route B', 'qr', 0, 1, '2026-05-01 08:00:00')
+            """
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    pending_setup_id = presensi._create_leave_request(
+        employee_email="emp@test.local",
+        employee_id=300,
+        employee_user_id=100,
+        assignment_id=400,
+        client_id=1,
+        site_id=10,
+        leave_type="guard_tour_setup",
+        date_from="2026-05-03",
+        date_to="2026-05-03",
+        reason='[Guard Tour Setup] {"kind":"guard_tour_setup","setup_action":"route","route_name":"Reset Pending","checkpoint_name":"CP Pending"}',
+        attachment=None,
+        attachment_path=None,
+    )
+    approved_setup_id = presensi._create_leave_request(
+        employee_email="emp@test.local",
+        employee_id=300,
+        employee_user_id=100,
+        assignment_id=400,
+        client_id=1,
+        site_id=10,
+        leave_type="guard_tour_setup",
+        date_from="2026-05-04",
+        date_to="2026-05-04",
+        reason='[Guard Tour Setup] {"kind":"guard_tour_setup","setup_action":"checkpoint","route_id":500,"checkpoint_name":"CP Approved"}',
+        attachment=None,
+        attachment_path=None,
+    )
+    conn = sqlite3.connect(flow_db)
+    try:
+        conn.execute("UPDATE leave_requests SET status = 'approved' WHERE id = ?", (approved_setup_id,))
+        conn.commit()
+    finally:
+        conn.close()
+
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        with client.session_transaction() as sess:
+            sess["user"] = {
+                "id": 200,
+                "email": "admin@test.local",
+                "role": "hr_superadmin",
+                "name": "Admin",
+                "tier": "enterprise",
+            }
+            sess["csrf_token"] = "csrf-admin-guard-tour"
+        headers = {"X-CSRF-Token": "csrf-admin-guard-tour"}
+
+        reset_response = client.post(
+            "/api/admin/guard_tour/setup/routes/reset",
+            json={"site_id": 10},
+            headers=headers,
+        )
+        assert reset_response.status_code == 200
+        reset_payload = reset_response.get_json()
+        assert reset_payload["ok"] is True
+        assert reset_payload["reset"]["routes_reset"] == 1
+        assert reset_payload["reset"]["setup_requests_reset"] == 2
+        assert reset_payload["data"]["setup"]["route"]["id"] is None
+        assert reset_payload["data"]["setup"]["routes"] == []
+        assert reset_payload["data"]["setup"]["checkpoint_count"] == 0
+
+    conn = sqlite3.connect(flow_db)
+    try:
+        active_site_10 = conn.execute(
+            "SELECT COUNT(*) FROM patrol_routes WHERE site_id = 10 AND is_active = 1"
+        ).fetchone()[0]
+        active_site_20 = conn.execute(
+            "SELECT COUNT(*) FROM patrol_routes WHERE site_id = 20 AND is_active = 1"
+        ).fetchone()[0]
+        active_cp_10 = conn.execute(
+            "SELECT COUNT(*) FROM patrol_checkpoints WHERE site_id = 10 AND is_active = 1"
+        ).fetchone()[0]
+        assert active_site_10 == 0
+        assert active_site_20 == 1
+        assert active_cp_10 == 0
+        setup_statuses = {
+            row[0]: row[1]
+            for row in conn.execute(
+                "SELECT id, status FROM leave_requests WHERE id IN (?, ?)",
+                (pending_setup_id, approved_setup_id),
+            ).fetchall()
+        }
+        assert setup_statuses == {
+            pending_setup_id: "cancelled",
+            approved_setup_id: "cancelled",
+        }
+    finally:
+        conn.close()
+
+
+def test_guard_tour_setup_requests_can_repeat_same_day(flow_db, monkeypatch):
+    monkeypatch.setenv("FLASK_SECRET", "test-secret-flow")
+    presensi._set_global_addons([presensi.ADDON_PATROL])
+    presensi.create_app().config.update(TESTING=True)
+
+    first_id = presensi._create_leave_request(
+        employee_email="emp@test.local",
+        employee_id=300,
+        employee_user_id=100,
+        assignment_id=400,
+        client_id=1,
+        site_id=10,
+        leave_type="guard_tour_setup",
+        date_from="2026-05-02",
+        date_to="2026-05-02",
+        reason='[Guard Tour Setup] {"kind":"guard_tour_setup","setup_action":"route"}',
+        attachment=None,
+        attachment_path=None,
+    )
+    second_id = presensi._create_leave_request(
+        employee_email="emp@test.local",
+        employee_id=300,
+        employee_user_id=100,
+        assignment_id=400,
+        client_id=1,
+        site_id=10,
+        leave_type="guard_tour_setup",
+        date_from="2026-05-02",
+        date_to="2026-05-02",
+        reason='[Guard Tour Setup] {"kind":"guard_tour_setup","setup_action":"checkpoint"}',
+        attachment=None,
+        attachment_path=None,
+    )
+
+    assert first_id != second_id
+
+
+def test_guard_tour_setup_approval_applies_and_leaves_pending(flow_db, monkeypatch):
+    monkeypatch.setenv("FLASK_SECRET", "test-secret-flow")
+    presensi._set_global_addons([presensi.ADDON_PATROL])
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    setup_reason = (
+        '[Guard Tour Setup] {"kind":"guard_tour_setup","setup_action":"route",'
+        '"route_name":"Route Approval","checkpoint_name":"CP Approval",'
+        '"scan_mode":"qr","require_selfie":1,"require_gps":0,"strict_mode":0,'
+        '"min_scan_interval_seconds":45,"radius_meters":"35"}'
+    )
+    leave_id = presensi._create_leave_request(
+        employee_email="emp@test.local",
+        employee_id=300,
+        employee_user_id=100,
+        assignment_id=400,
+        client_id=1,
+        site_id=10,
+        leave_type="guard_tour_setup",
+        date_from="2026-05-02",
+        date_to="2026-05-02",
+        reason=setup_reason,
+        attachment=None,
+        attachment_path=None,
+    )
+
+    with flask_app.test_client() as client:
+        with client.session_transaction() as sess:
+            sess["user"] = {
+                "id": 200,
+                "email": "admin@test.local",
+                "role": "hr_superadmin",
+                "name": "Admin",
+                "tier": "enterprise",
+            }
+            sess["csrf_token"] = "csrf-admin-guard-tour"
+        response = client.post(
+            "/api/leave/approve",
+            json={"id": leave_id, "action": "approve", "note": "OK"},
+            headers={"X-CSRF-Token": "csrf-admin-guard-tour"},
+        )
+        assert response.status_code == 200
+        assert response.get_json()["ok"] is True
+        permissions_payload = client.get("/api/admin/guard_tour/permissions?site_id=10").get_json()
+        assert not any(item["id"] == leave_id for item in permissions_payload["data"]["pending"])
+
+    conn = sqlite3.connect(flow_db)
+    try:
+        status = conn.execute("SELECT status FROM leave_requests WHERE id = ?", (leave_id,)).fetchone()[0]
+        route = conn.execute("SELECT id FROM patrol_routes WHERE name = 'Route Approval' AND is_active = 1").fetchone()
+        checkpoint = conn.execute("SELECT id FROM patrol_checkpoints WHERE name = 'CP Approval' AND is_active = 1").fetchone()
+        assert status == "approved"
+        assert route is not None
+        assert checkpoint is not None
+    finally:
+        conn.close()
+
+
 def test_leave_uses_assignment_relation_and_locks_final_status(flow_db):
     leave_id = presensi._create_leave_request(
         employee_email="emp@test.local",

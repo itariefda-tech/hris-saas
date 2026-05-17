@@ -132,6 +132,7 @@
           </select>
           <button class="btn primary" type="button" id="guardTourSetupApply">Apply</button>
           <button class="btn secondary" type="button" id="guardTourSetupRefresh">Refresh</button>
+          <button class="btn secondary danger" type="button" id="guardTourResetRoutes">Reset Route 0</button>
         </div>
       </div>
     </div>
@@ -339,6 +340,19 @@
   color: var(--muted);
 }
 
+.btn.danger {
+  border-color: rgba(220, 38, 38, 0.48);
+  background:
+    linear-gradient(135deg, rgba(127, 29, 29, 0.95), rgba(220, 38, 38, 0.82));
+  color: #fff;
+  box-shadow: 0 10px 24px rgba(220, 38, 38, 0.18);
+}
+
+.btn.danger:hover {
+  filter: brightness(1.04);
+  box-shadow: 0 12px 28px rgba(220, 38, 38, 0.26);
+}
+
 .patrol-hero-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
@@ -539,7 +553,7 @@ html[data-theme="light"] .patrol-hero-meta {
 
 .guard-permission-item {
   display: grid;
-  gap: 0.55rem;
+  gap: 0.75rem;
 }
 
 .guard-permission-top,
@@ -552,6 +566,49 @@ html[data-theme="light"] .patrol-hero-meta {
 }
 
 .guard-permission-meta {
+  line-height: 1.35;
+}
+
+.guard-permission-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 0.55rem;
+}
+
+.guard-permission-summary span,
+.guard-permission-note {
+  display: grid;
+  gap: 0.18rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.55rem 0.65rem;
+  background: rgba(148, 163, 184, 0.08);
+}
+
+.guard-permission-summary em,
+.guard-permission-note em {
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-style: normal;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.guard-permission-summary strong,
+.guard-permission-note strong {
+  color: var(--text);
+  font-size: 0.92rem;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.guard-permission-note {
+  background: rgba(21, 147, 107, 0.08);
+}
+
+.guard-permission-raw {
+  color: var(--muted);
+  font-size: 0.82rem;
   line-height: 1.35;
 }
 .guard-tour-report-table{
@@ -986,6 +1043,11 @@ html[data-theme="light"] .patrol-hero-meta {
     const applyButton = document.getElementById("guardTourApply");
     const refreshButton = document.getElementById("guardTourRefresh");
     const exportButton = document.getElementById("guardTourExport");
+    const setupClientSelect = document.getElementById("guardTourSetupClient");
+    const setupSiteSelect = document.getElementById("guardTourSetupSite");
+    const setupApplyButton = document.getElementById("guardTourSetupApply");
+    const setupRefreshButton = document.getElementById("guardTourSetupRefresh");
+    const resetRoutesButton = document.getElementById("guardTourResetRoutes");
     const alertEl = document.getElementById("guardTourAlert");
     const reportRowsEl = document.getElementById("guardTourRows");
     const reportTotalEl = document.getElementById("guardTourReportTotal");
@@ -1125,10 +1187,10 @@ html[data-theme="light"] .patrol-hero-meta {
       return payload;
     }
 
-    function buildParams(format) {
+    function buildMainParams(format) {
       const siteId = siteSelect.value;
       if (!siteId) {
-        setAlert("Site wajib dipilih. Admin Guard Tour tidak memakai filter all site.");
+        setAlert("Site wajib dipilih untuk KPI dan report Guard Tour.");
         return null;
       }
       const params = new URLSearchParams({ site_id: siteId });
@@ -1139,34 +1201,46 @@ html[data-theme="light"] .patrol-hero-meta {
       return params;
     }
 
+    function buildSetupParams() {
+      const siteId = setupSiteSelect?.value || "";
+      if (!siteId) {
+        setAlert("Site wajib dipilih untuk setup dan approval Guard Tour.");
+        return null;
+      }
+      return new URLSearchParams({ site_id: siteId });
+    }
+
     async function loadClients() {
       const response = await fetch("/api/clients", { credentials: "same-origin" });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok || payload.ok === false) throw new Error(payload.message || "Gagal memuat client.");
       const clients = Array.isArray(payload.data) ? payload.data : [];
-      clientSelect.innerHTML = '<option value="">Pilih Client</option>';
-      clients.forEach((client) => {
-        const option = document.createElement("option");
-        option.value = client.id;
-        option.textContent = client.name || `Client ${client.id}`;
-        clientSelect.appendChild(option);
+      [clientSelect, setupClientSelect].forEach((select) => {
+        if (!select) return;
+        select.innerHTML = '<option value="">Pilih Client</option>';
+        clients.forEach((client) => {
+          const option = document.createElement("option");
+          option.value = client.id;
+          option.textContent = client.name || `Client ${client.id}`;
+          select.appendChild(option);
+        });
       });
     }
 
-    async function loadSites() {
+    async function loadSites(sourceClientSelect = clientSelect, targetSiteSelect = siteSelect) {
       const params = new URLSearchParams();
-      if (clientSelect?.value) params.set("client_id", clientSelect.value);
+      if (sourceClientSelect?.value) params.set("client_id", sourceClientSelect.value);
       const suffix = params.toString() ? `?${params.toString()}` : "";
       const response = await fetch(`/api/sites${suffix}`, { credentials: "same-origin" });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok || payload.ok === false) throw new Error(payload.message || "Gagal memuat site.");
       const sites = Array.isArray(payload.data) ? payload.data : [];
-      siteSelect.innerHTML = clientSelect?.value ? '<option value="">Pilih Site</option>' : '<option value="">Pilih client dahulu</option>';
+      targetSiteSelect.innerHTML = sourceClientSelect?.value ? '<option value="">Pilih Site</option>' : '<option value="">Pilih client dahulu</option>';
       sites.forEach((site) => {
         const option = document.createElement("option");
         option.value = site.id;
         option.textContent = site.name || `Site ${site.id}`;
-        siteSelect.appendChild(option);
+        targetSiteSelect.appendChild(option);
       });
     }
 
@@ -1399,13 +1473,39 @@ html[data-theme="light"] .patrol-hero-meta {
       `).join("");
     }
 
+    function parseGuardSetupPermission(row) {
+      const reason = String(row?.reason || "");
+      const prefix = "[Guard Tour Setup]";
+      if (!reason.toLowerCase().startsWith(prefix.toLowerCase())) return null;
+      try {
+        const payload = JSON.parse(reason.slice(prefix.length).trim());
+        if (!payload || payload.kind !== "guard_tour_setup") return null;
+        const action = String(payload.setup_action || "route").toLowerCase();
+        return {
+          action,
+          actionLabel: action === "checkpoint" ? "Tambah Checkpoint" : "Route + checkpoint 1st",
+          routeName: payload.route_name || (payload.route_id ? `Route #${payload.route_id}` : "Route baru"),
+          checkpointName: payload.checkpoint_name || "-",
+          scanMode: String(payload.scan_mode || "qr").toUpperCase(),
+          flags: [
+            payload.require_gps ? "GPS" : "",
+            payload.require_selfie ? "Selfie" : "",
+            payload.strict_mode ? "Strict" : "",
+          ].filter(Boolean).join(" + ") || "Standard",
+          note: payload.notes || "",
+        };
+      } catch (_) {
+        return null;
+      }
+    }
+
     function renderPermissions(payload) {
       const rows = Array.isArray(payload?.pending) ? payload.pending : [];
       if (permissionBadge) permissionBadge.textContent = `${rows.length} pending`;
       if (!rows.length) {
         if (permissionList) permissionList.innerHTML = "";
         if (permissionEmpty) {
-          permissionEmpty.textContent = siteSelect.value
+          permissionEmpty.textContent = setupSiteSelect?.value
             ? "Tidak ada permission pending untuk site ini."
             : "Pilih site untuk melihat permission pending pegawai.";
           permissionEmpty.style.display = "block";
@@ -1414,22 +1514,34 @@ html[data-theme="light"] .patrol-hero-meta {
       }
       if (permissionEmpty) permissionEmpty.style.display = "none";
       if (permissionList) {
-        permissionList.innerHTML = rows.map((row) => `
-          <article class="guard-permission-item">
-            <div class="guard-permission-top">
-              <div>
-                <strong>${escapeHtml(row.employee_email || "-")}</strong>
-                <div class="guard-permission-meta">${escapeHtml(row.type || "izin")} / ${escapeHtml(row.date_from || "-")} - ${escapeHtml(row.date_to || "-")}</div>
+        permissionList.innerHTML = rows.map((row) => {
+          const setupInfo = parseGuardSetupPermission(row);
+          const detailHtml = setupInfo ? `
+            <div class="guard-permission-summary">
+              <span><em>Aksi</em><strong>${escapeHtml(setupInfo.actionLabel)}</strong></span>
+              <span><em>Route</em><strong>${escapeHtml(setupInfo.routeName)}</strong></span>
+              <span><em>Checkpoint</em><strong>${escapeHtml(setupInfo.checkpointName)}</strong></span>
+              <span><em>Mode</em><strong>${escapeHtml(setupInfo.scanMode)} / ${escapeHtml(setupInfo.flags)}</strong></span>
+            </div>
+            ${setupInfo.note ? `<div class="guard-permission-note"><em>Catatan employee</em><strong>${escapeHtml(setupInfo.note)}</strong></div>` : ""}
+          ` : `<div class="guard-permission-raw">${escapeHtml(row.reason || "-")}</div>`;
+          return `
+            <article class="guard-permission-item">
+              <div class="guard-permission-top">
+                <div>
+                  <strong>${escapeHtml(row.employee_email || "-")}</strong>
+                  <div class="guard-permission-meta">${escapeHtml(setupInfo ? "guard_tour_setup" : (row.type || "izin"))} / ${escapeHtml(row.date_from || "-")} - ${escapeHtml(row.date_to || "-")}</div>
+                </div>
+                <span class="patrol-state-badge is-ongoing">Pending</span>
               </div>
-              <span class="patrol-state-badge is-ongoing">Pending</span>
-            </div>
-            <div class="guard-permission-meta">${escapeHtml(row.reason || "-")}</div>
-            <div class="guard-permission-actions">
-              <button class="btn primary" type="button" data-permission-approve="${Number(row.id || 0)}">Approve</button>
-              <button class="btn secondary" type="button" data-permission-reject="${Number(row.id || 0)}">Reject</button>
-            </div>
-          </article>
-        `).join("");
+              ${detailHtml}
+              <div class="guard-permission-actions">
+                <button class="btn primary" type="button" data-permission-approve="${Number(row.id || 0)}">Approve</button>
+                <button class="btn secondary" type="button" data-permission-reject="${Number(row.id || 0)}">Reject</button>
+              </div>
+            </article>
+          `;
+        }).join("");
         permissionList.querySelectorAll("[data-permission-approve]").forEach((button) => {
           button.addEventListener("click", () => processPermission(button.dataset.permissionApprove, "approve"));
         });
@@ -1446,13 +1558,24 @@ html[data-theme="light"] .patrol-hero-meta {
       renderSetup(lastPayload);
     }
 
+    function renderMainPayload(payload) {
+      lastPayload = payload || {};
+      renderHero(lastPayload);
+      renderMonitoring(lastPayload);
+    }
+
+    function clearSetupView() {
+      renderSetup({ setup: { routes: [], checkpoints: [], checkpoint_count: 0, checkpoint_limit: 30 } });
+      renderPermissions({ pending: [] });
+    }
+
     async function loadPermissions() {
-      if (!siteSelect.value) {
+      if (!setupSiteSelect?.value) {
         renderPermissions({ pending: [] });
         return;
       }
       try {
-        const response = await fetch(`/api/admin/guard_tour/permissions?site_id=${encodeURIComponent(siteSelect.value)}`, { credentials: "same-origin" });
+        const response = await fetch(`/api/admin/guard_tour/permissions?site_id=${encodeURIComponent(setupSiteSelect.value)}`, { credentials: "same-origin" });
         const payload = await response.json().catch(() => ({}));
         if (!response.ok || payload.ok === false) throw new Error(payload.message || "Gagal memuat permission.");
         renderPermissions(payload.data || {});
@@ -1462,7 +1585,7 @@ html[data-theme="light"] .patrol-hero-meta {
     }
 
     async function loadDashboard() {
-      const params = buildParams("");
+      const params = buildMainParams("");
       if (!params) return;
       setAlert("Memuat data Guard Tour...");
       try {
@@ -1474,11 +1597,10 @@ html[data-theme="light"] .patrol-hero-meta {
         const reportPayload = await reportResponse.json().catch(() => ({}));
         if (!dashboardResponse.ok || dashboardPayload.ok === false) throw new Error(dashboardPayload.message || "Gagal memuat dashboard Guard Tour.");
         if (!reportResponse.ok || reportPayload.ok === false) throw new Error(reportPayload.message || "Gagal memuat report Guard Tour.");
-        renderPayload(dashboardPayload.data || {});
+        renderMainPayload(dashboardPayload.data || {});
         const reportRows = reportPayload.records || [];
         const reportMeta = reportPayload.meta || {};
         renderReport(reportRows, reportMeta);
-        await loadPermissions();
         const totalRecords = Number(reportMeta.records_total ?? reportRows.length);
         const suffix = reportMeta.truncated ? " Gunakan Export CSV untuk data penuh." : "";
         setAlert(`Menampilkan ${reportRows.length} dari ${totalRecords} scan checkpoint.${suffix}`);
@@ -1487,14 +1609,30 @@ html[data-theme="light"] .patrol-hero-meta {
       }
     }
 
+    async function loadSetupDashboard() {
+      const params = buildSetupParams();
+      if (!params) return;
+      setAlert("Memuat setup dan approval Guard Tour...");
+      try {
+        const response = await fetch(`/api/admin/guard_tour/dashboard?${params.toString()}`, { credentials: "same-origin" });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok || payload.ok === false) throw new Error(payload.message || "Gagal memuat setup Guard Tour.");
+        renderSetup(payload.data || {});
+        await loadPermissions();
+        setAlert("Setup dan approval Guard Tour dimuat.");
+      } catch (error) {
+        setAlert(error.message || "Gagal memuat setup Guard Tour.");
+      }
+    }
+
     function exportCsv() {
-      const params = buildParams("csv");
+      const params = buildMainParams("csv");
       if (!params) return;
       window.location.href = `/api/admin/guard_tour/report?${params.toString()}`;
     }
 
     function selectedSiteId() {
-      const siteId = siteSelect.value;
+      const siteId = setupSiteSelect?.value || "";
       if (!siteId) {
         setAlert("Pilih site sebelum setup Guard Tour.");
         return "";
@@ -1525,7 +1663,8 @@ html[data-theme="light"] .patrol-hero-meta {
       setAlert("Menyimpan setup route Guard Tour...");
       try {
         const payload = await postJson("/api/admin/guard_tour/setup/route", body);
-        renderPayload(payload.data || {});
+        renderSetup(payload.data || {});
+        await loadPermissions();
         setAlert(payload.message || "Setup route Guard Tour tersimpan.");
       } catch (error) {
         setAlert(error.message);
@@ -1556,10 +1695,27 @@ html[data-theme="light"] .patrol-hero-meta {
         checkpointForm.reset();
         const checkpointRadius = document.getElementById("guardTourCheckpointRadius");
         if (checkpointRadius) checkpointRadius.value = "35";
-        renderPayload(payload.data || {});
+        renderSetup(payload.data || {});
+        await loadPermissions();
         setAlert(payload.message || "Checkpoint Guard Tour tersimpan.");
       } catch (error) {
         setAlert(error.message);
+      }
+    }
+
+    async function resetSetupRoutes() {
+      const siteId = selectedSiteId();
+      if (!siteId) return;
+      const confirmed = window.confirm("Reset semua route Guard Tour aktif untuk site terpilih? History patroli lama tetap disimpan, tetapi setup route aktif menjadi 0.");
+      if (!confirmed) return;
+      setAlert("Mereset route Guard Tour site terpilih...");
+      try {
+        const payload = await postJson("/api/admin/guard_tour/setup/routes/reset", { site_id: siteId });
+        renderSetup(payload.data || {});
+        await loadPermissions();
+        setAlert(payload.message || "Route Guard Tour site terpilih direset.");
+      } catch (error) {
+        setAlert(error.message || "Gagal reset route Guard Tour.");
       }
     }
 
@@ -1573,8 +1729,8 @@ html[data-theme="light"] .patrol-hero-meta {
       }
       try {
         const payload = await postJson("/api/leave/approve", { id, action, note });
-        setAlert(payload.message || "Permission diproses.");
         await loadPermissions();
+        setAlert(payload.message || (action === "approve" ? "Pengajuan berhasil diapprove." : "Pengajuan berhasil ditolak."));
       } catch (error) {
         setAlert(error.message || "Gagal memproses permission.");
       }
@@ -1585,13 +1741,22 @@ html[data-theme="light"] .patrol-hero-meta {
     refreshButton?.addEventListener("click", loadDashboard);
     exportButton?.addEventListener("click", exportCsv);
     clientSelect?.addEventListener("change", async () => {
-      routeSelect.innerHTML = '<option value="">Route baru</option>';
+      if (routeSelect) routeSelect.innerHTML = '<option value="">Route baru</option>';
       siteSelect.innerHTML = '<option value="">Pilih Site</option>';
       reportRowsEl.innerHTML = '<tr><td colspan="5" class="muted">Pilih site untuk menampilkan report scan.</td></tr>';
-      renderPermissions({ pending: [] });
-      await loadSites().catch((error) => setAlert(error.message));
+      await loadSites(clientSelect, siteSelect).catch((error) => setAlert(error.message));
     });
     siteSelect?.addEventListener("change", loadDashboard);
+    setupApplyButton?.addEventListener("click", loadSetupDashboard);
+    setupRefreshButton?.addEventListener("click", loadSetupDashboard);
+    setupClientSelect?.addEventListener("change", async () => {
+      if (routeSelect) routeSelect.innerHTML = '<option value="">Route baru</option>';
+      setupSiteSelect.innerHTML = '<option value="">Pilih Site</option>';
+      clearSetupView();
+      await loadSites(setupClientSelect, setupSiteSelect).catch((error) => setAlert(error.message));
+    });
+    setupSiteSelect?.addEventListener("change", loadSetupDashboard);
+    resetRoutesButton?.addEventListener("click", resetSetupRoutes);
     routeSelect?.addEventListener("change", () => {
       if (!routeSelect.value) {
         routeForm.reset();

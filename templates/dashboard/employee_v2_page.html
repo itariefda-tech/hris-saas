@@ -981,6 +981,26 @@
           <article><span>Missed</span><strong>{{ dashboard_v2_payload.patrol.progress.missed or 0 }}</strong></article>
           <article><span>Completion</span><strong>{{ dashboard_v2_payload.patrol.progress.percent }}%</strong></article>
         </div>
+        <div class="guard-setup-request-board" aria-label="Status pengajuan setup Guard Tour">
+          {% for request in dashboard_v2_payload.guard_setup_requests["items"] %}
+          <article class="guard-setup-request-card is-{{ request.status }}">
+            <div>
+              <span>{{ request.status_label }}</span>
+              <strong>{{ request.action_label }}</strong>
+            </div>
+            <p>
+              {% if request.action == "route" %}
+                {{ request.route_name }} / {{ request.checkpoint_name }}
+              {% else %}
+                {{ request.checkpoint_name }} / {{ request.route_name }}
+              {% endif %}
+            </p>
+            <small>{{ request.scan_mode }}{% if request.approved_at %} / {{ request.approved_at }}{% elif request.created_at %} / {{ request.created_at }}{% endif %}</small>
+          </article>
+          {% else %}
+          <div class="muted-line">Belum ada pengajuan setup route atau checkpoint.</div>
+          {% endfor %}
+        </div>
         <div class="timeline-list" data-v2-patrol-checkpoints>
           {% for checkpoint in dashboard_v2_payload.patrol.checkpoints %}
           <div class="timeline-item">
@@ -1014,7 +1034,7 @@
           <div class="employee-guard-action-toggle" role="radiogroup" aria-label="Pilih aksi setup Guard Tour">
             <label>
               <input type="radio" name="guard_setup_action" value="route" checked data-v2-setup-action />
-              <span><strong>Tambah Route</strong><em>Route baru + checkpoint awal</em></span>
+              <span><strong>Tambah Route</strong><em>Route + checkpoint 1st</em></span>
             </label>
             <label>
               <input type="radio" name="guard_setup_action" value="checkpoint" data-v2-setup-action />

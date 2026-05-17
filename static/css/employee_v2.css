@@ -3420,6 +3420,63 @@ body.employee-v2-body--patrol::before {
   text-decoration: none;
 }
 
+.employee-v2-main[data-v2-page="guardtur_report"] .guard-setup-request-board {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 8px;
+}
+
+.employee-v2-main[data-v2-page="guardtur_report"] .guard-setup-request-card {
+  min-width: 0;
+  display: grid;
+  gap: 5px;
+  border: 1px solid rgba(212, 162, 76, .22);
+  border-radius: 10px;
+  padding: 10px;
+  background: rgba(255, 255, 255, .68);
+}
+
+.employee-v2-main[data-v2-page="guardtur_report"] .guard-setup-request-card span,
+.employee-v2-main[data-v2-page="guardtur_report"] .guard-setup-request-card small {
+  color: #5f6b7a;
+  font-size: 11px;
+  font-weight: 850;
+}
+
+.employee-v2-main[data-v2-page="guardtur_report"] .guard-setup-request-card strong,
+.employee-v2-main[data-v2-page="guardtur_report"] .guard-setup-request-card p {
+  color: #17202b;
+}
+
+.employee-v2-main[data-v2-page="guardtur_report"] .guard-setup-request-card strong {
+  display: block;
+  margin-top: 2px;
+  font-size: 14px;
+  line-height: 1.1;
+}
+
+.employee-v2-main[data-v2-page="guardtur_report"] .guard-setup-request-card p {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+.employee-v2-main[data-v2-page="guardtur_report"] .guard-setup-request-card.is-pending {
+  border-color: rgba(217, 119, 6, .28);
+  background: #fff8eb;
+}
+
+.employee-v2-main[data-v2-page="guardtur_report"] .guard-setup-request-card.is-approved {
+  border-color: rgba(21, 147, 107, .26);
+  background: #effdf7;
+}
+
+.employee-v2-main[data-v2-page="guardtur_report"] .guard-setup-request-card.is-rejected {
+  border-color: rgba(201, 71, 63, .28);
+  background: #fff1f0;
+}
+
 .employee-v2-main[data-v2-page="guardtur_setup"] .setup-mode-toggle {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -7146,12 +7203,33 @@ body.employee-v2-home > .employee-v2-bottom-nav[data-floating-bottom-nav] {
   }
 }
 
+.employee-v2-main[data-v2-page="guardtur_setup"] .ops-page-grid {
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.employee-v2-main[data-v2-page="guardtur_setup"] .command-panel {
+  padding: 12px;
+}
+
+.employee-v2-main[data-v2-page="guardtur_setup"] form.command-panel {
+  gap: 8px;
+}
+
+.employee-v2-main[data-v2-page="guardtur_setup"] .command-panel h2 {
+  margin-bottom: 2px;
+}
+
+.employee-v2-main[data-v2-page="guardtur_setup"] .command-panel p {
+  line-height: 1.32;
+}
+
 .employee-v2-main[data-v2-page="guardtur_setup"] .employee-guard-action-toggle,
 .employee-v2-main[data-v2-page="guardtur_setup"] .employee-guard-route-toggle {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.6rem;
-  margin: 0.75rem 0 1rem;
+  gap: 0.45rem;
+  margin: 0.45rem 0 0.65rem;
 }
 
 .employee-v2-main[data-v2-page="guardtur_setup"] .employee-guard-route-toggle {
@@ -7167,7 +7245,7 @@ body.employee-v2-home > .employee-v2-bottom-nav[data-floating-bottom-nav] {
   gap: 0.65rem;
   border: 1px solid rgba(125, 176, 255, 0.42);
   border-radius: 8px;
-  padding: 0.72rem;
+  padding: 0.56rem 0.62rem;
   background: rgba(191, 219, 254, 0.18);
 }
 
@@ -7188,17 +7266,18 @@ body.employee-v2-home > .employee-v2-bottom-nav[data-floating-bottom-nav] {
 .employee-v2-main[data-v2-page="guardtur_setup"] .employee-guard-action-toggle em,
 .employee-v2-main[data-v2-page="guardtur_setup"] .employee-guard-route-toggle em {
   display: block;
-  color: rgba(226, 232, 240, 0.72);
+  color: #4b5563;
   font-size: 0.68rem;
   font-style: normal;
   line-height: 1.15;
+  font-weight: 800;
 }
 
 .employee-v2-main[data-v2-page="guardtur_setup"] .employee-guard-route-layout,
 .employee-v2-main[data-v2-page="guardtur_setup"] .employee-guard-checkpoint-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 1rem;
+  gap: 0.75rem;
   align-items: start;
 }
 
@@ -7212,6 +7291,19 @@ body.employee-v2-home > .employee-v2-bottom-nav[data-floating-bottom-nav] {
   min-width: 0;
 }
 
+.employee-v2-main[data-v2-page="guardtur_setup"] .employee-guard-route-column > .section-kicker,
+.employee-v2-main[data-v2-page="guardtur_setup"] .employee-guard-checkpoint-main > .section-kicker {
+  display: block;
+  margin-bottom: 3px;
+  line-height: 1.1;
+}
+
+.employee-v2-main[data-v2-page="guardtur_setup"] .employee-guard-route-column > .section-kicker + .label,
+.employee-v2-main[data-v2-page="guardtur_setup"] .employee-guard-checkpoint-main > .section-kicker + .label {
+  display: block;
+  margin-top: 0;
+}
+
 .employee-v2-main[data-v2-page="guardtur_setup"] .employee-guard-route-column > .input,
 .employee-v2-main[data-v2-page="guardtur_setup"] .employee-guard-checkpoint-main > .input {
   width: 100%;
@@ -7220,8 +7312,8 @@ body.employee-v2-home > .employee-v2-bottom-nav[data-floating-bottom-nav] {
 .employee-v2-main[data-v2-page="guardtur_setup"] .employee-guard-toggle-stack {
   display: grid;
   grid-template-columns: 1fr;
-  gap: 0.65rem;
-  margin: 0.75rem 0 0.85rem;
+  gap: 0.45rem;
+  margin: 0.5rem 0 0.6rem;
 }
 
 .employee-v2-main[data-v2-page="guardtur_setup"] .employee-guard-toggle-stack label {
@@ -7232,7 +7324,7 @@ body.employee-v2-home > .employee-v2-bottom-nav[data-floating-bottom-nav] {
   gap: 0.7rem;
   border: 1px solid rgba(125, 176, 255, 0.42);
   border-radius: 8px;
-  padding: 0.78rem;
+  padding: 0.56rem 0.62rem;
   background: rgba(191, 219, 254, 0.18);
 }
 
@@ -7248,19 +7340,20 @@ body.employee-v2-home > .employee-v2-bottom-nav[data-floating-bottom-nav] {
 
 .employee-v2-main[data-v2-page="guardtur_setup"] .employee-guard-toggle-stack em {
   display: block;
-  color: rgba(226, 232, 240, 0.72);
+  color: #4b5563;
   font-size: 0.7rem;
   font-style: normal;
   line-height: 1.2;
   margin-top: 0.15rem;
+  font-weight: 800;
 }
 
 .employee-v2-main[data-v2-page="guardtur_setup"] .employee-guard-field-grid,
 .employee-v2-main[data-v2-page="guardtur_setup"] .employee-guard-field-stack {
   display: grid;
   grid-template-columns: 1fr;
-  gap: 0.65rem;
-  margin-top: 0.75rem;
+  gap: 0.5rem;
+  margin-top: 0.55rem;
 }
 
 .employee-v2-main[data-v2-page="guardtur_setup"] .employee-guard-field-grid > *,
@@ -7271,7 +7364,7 @@ body.employee-v2-home > .employee-v2-bottom-nav[data-floating-bottom-nav] {
 .employee-v2-main[data-v2-page="guardtur_setup"] .employee-guard-radius-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(92px, 0.42fr);
-  gap: 0.65rem;
+  gap: 0.5rem;
   align-items: center;
 }
 

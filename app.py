@@ -3767,8 +3767,6 @@ def create_app() -> Flask:
             or data.get("nama_checkpoint")
             or ""
         ).strip()
-        if is_new_route and not initial_checkpoint_name:
-            return jsonify(ok=False, message="Checkpoint awal wajib diisi saat tambah route."), 400
 
         route = _client_patrol_ensure_route(
             site_id=site_id,
@@ -3789,7 +3787,7 @@ def create_app() -> Flask:
             _client_patrol_sync_checkpoint_markers(route_id, scan_mode)
 
         initial_checkpoint_id = None
-        if is_new_route:
+        if is_new_route and initial_checkpoint_name:
             try:
                 initial_checkpoint_id = _admin_guard_tour_create_checkpoint(
                     site_id=site_id,
@@ -3889,6 +3887,52 @@ def create_app() -> Flask:
         )
         payload = _client_patrol_dashboard_payload(client_id=client_id, site_id=site_id, can_manage=True, route_id=route_id)
         return jsonify(ok=True, message="Checkpoint Guard Tour tersimpan dari admin.", data=payload), 200
+
+    @app.route("/api/admin/guard_tour/setup/routes/reset", methods=["POST"])
+    def api_admin_guard_tour_setup_routes_reset():
+        user = _current_user()
+        forbidden = _require_api_role(user, ADMIN_ROLES)
+        if forbidden:
+            return forbidden
+
+        addon_block = _require_admin_enterprise_addon(user, ADDON_PATROL, "Guard Tour")
+        if addon_block:
+            return addon_block
+
+        data = _get_json()
+        site_id_raw = str(data.get("site_id") or "").strip()
+        if not site_id_raw.isdigit():
+            return jsonify(ok=False, message="Site wajib dipilih untuk reset route Guard Tour."), 400
+        site_id = int(site_id_raw)
+        site = _get_site_by_id(site_id)
+        if not site:
+            return jsonify(ok=False, message="Site tidak ditemukan."), 404
+        client_id = int(_row_get(site, "client_id") or 0)
+        if client_id <= 0:
+            return jsonify(ok=False, message="Site belum terhubung ke client."), 400
+
+        result = _client_patrol_reset_routes_for_site(site_id, client_id)
+        _log_audit_event(
+            entity_type="patrol_route",
+            entity_id=site_id,
+            action="ADMIN_RESET_SITE_ROUTES",
+            actor=user,
+            summary="Route Guard Tour aktif di-reset untuk satu site dari dashboard admin.",
+            details={
+                "site_id": site_id,
+                "client_id": client_id,
+                "routes_reset": result["routes_reset"],
+                "checkpoints_reset": result["checkpoints_reset"],
+                "setup_requests_reset": result["setup_requests_reset"],
+            },
+        )
+        payload = _client_patrol_dashboard_payload(client_id=client_id, site_id=site_id, can_manage=True)
+        return jsonify(
+            ok=True,
+            message=f"Reset route selesai. {result['routes_reset']} route, {result['checkpoints_reset']} checkpoint, dan {result['setup_requests_reset']} pengajuan setup dibersihkan untuk site ini.",
+            data=payload,
+            reset=result,
+        ), 200
 
     @app.route("/api/admin/guard_tour/permissions", methods=["GET"])
     def api_admin_guard_tour_permissions():
@@ -6301,6 +6345,11 @@ def create_app() -> Flask:
             return jsonify(ok=False, message="Alasan penolakan wajib diisi."), 400
 
         status = "rejected" if action == "reject" else "approved"
+        setup_message = ""
+        if status == "approved":
+            ok_setup, setup_message = _apply_guard_tour_setup_request(record, user)
+            if not ok_setup:
+                return jsonify(ok=False, message=setup_message), 400
         updated = _update_leave_request_status(
             request_id=request_id,
             status=status,
@@ -6309,10 +6358,6 @@ def create_app() -> Flask:
         )
         if not updated:
             return jsonify(ok=False, message="Pengajuan sudah diproses."), 409
-        if status == "approved":
-            ok_setup, setup_message = _apply_guard_tour_setup_request(record, user)
-            if not ok_setup:
-                return jsonify(ok=False, message=setup_message), 400
         _log_audit_event(
             entity_type="leave_request",
             entity_id=request_id,
@@ -6322,6 +6367,8 @@ def create_app() -> Flask:
             details={"status": status, "note": note or None},
         )
         message = "Pengajuan ditolak." if action == "reject" else "Pengajuan disetujui."
+        if setup_message:
+            message = f"{message} {setup_message}"
         return jsonify(ok=True, message=message), 200
 
     @app.route("/api/leave/reject", methods=["POST"])
@@ -6851,6 +6898,20 @@ class User:
 
 class DuplicateSubmissionError(ValueError):
     pass
+
+
+def _client_patrol_flag(value: object, default: int = 0) -> int:
+    default_flag = 1 if int(default or 0) == 1 else 0
+    if value is None:
+        return default_flag
+    if isinstance(value, bool):
+        return 1 if value else 0
+    raw = str(value).strip().lower()
+    if raw in {"1", "true", "yes", "on"}:
+        return 1
+    if raw in {"0", "false", "no", "off"}:
+        return 0
+    return default_flag
 
 
 class CommunicationRateLimitError(ValueError):
@@ -17025,6 +17086,7 @@ def _init_db() -> None:
                 "CREATE INDEX IF NOT EXISTS idx_leave_client_status ON leave_requests(client_id, status, date_from, date_to)"
             )
             try:
+                conn.execute("DROP INDEX IF EXISTS idx_leave_exact_pending_unique")
                 conn.execute(
                     """
                     CREATE UNIQUE INDEX IF NOT EXISTS idx_leave_exact_pending_unique
@@ -17032,6 +17094,7 @@ def _init_db() -> None:
                     WHERE status IN ('pending', 'approved')
                       AND employee_user_id IS NOT NULL
                       AND assignment_id IS NOT NULL
+                      AND COALESCE(leave_type, '') <> 'guard_tour_setup'
                     """
                 )
             except sqlite3.IntegrityError:
@@ -18393,6 +18456,43 @@ def _employee_dashboard_v2_facility_href(key: str) -> str:
         return "#"
 
 
+def _employee_guard_tour_setup_request_rows(user: User, limit: int = 6) -> list[dict]:
+    rows = []
+    for row in _list_leave_requests_by_email(user.email):
+        if (row.get("type") or "").lower() != "guard_tour_setup":
+            continue
+        payload = _guard_tour_setup_request_payload(row) or {}
+        action = (payload.get("setup_action") or "route").strip().lower()
+        if action not in {"route", "checkpoint"}:
+            action = "route"
+        status = (row.get("status") or "").strip().lower() or "pending"
+        if status not in {"pending", "approved", "rejected"}:
+            continue
+        rows.append(
+            {
+                "id": int(row.get("id") or 0),
+                "status": status,
+                "status_label": {
+                    "pending": "Waiting approval",
+                    "approved": "Approved",
+                    "rejected": "Rejected",
+                }.get(status, status.title()),
+                "action": action,
+                "action_label": "Route + checkpoint 1st" if action == "route" else "Checkpoint",
+                "route_id": int(payload.get("route_id") or 0) if str(payload.get("route_id") or "").isdigit() else None,
+                "route_name": (payload.get("route_name") or "").strip() or "Route belum diberi nama",
+                "checkpoint_name": (payload.get("checkpoint_name") or "").strip() or "Checkpoint belum diberi nama",
+                "scan_mode": _normalize_patrol_scan_mode(payload.get("scan_mode"), PATROL_SCAN_MODE_QR).upper(),
+                "created_at": row.get("created_at") or "",
+                "approved_at": row.get("approved_at") or "",
+                "note": row.get("note") or payload.get("notes") or "",
+            }
+        )
+        if len(rows) >= limit:
+            break
+    return rows
+
+
 def _employee_dashboard_v2_payload(user: User) -> dict:
     today = _today_key()
     employee = _employee_by_email(user.email, only_active=False)
@@ -18423,6 +18523,7 @@ def _employee_dashboard_v2_payload(user: User) -> dict:
         "checkpoints": [],
         "allowed": {"can_start": False, "can_scan": False},
     }
+    guard_setup_rows = _employee_guard_tour_setup_request_rows(user, limit=6) if capabilities["guard_tour"] else []
     today_ops_rows = _patrol_ops_events(
         site_id=site_id,
         date_from=today,
@@ -18537,6 +18638,12 @@ def _employee_dashboard_v2_payload(user: User) -> dict:
         },
         "attendance": attendance,
         "patrol": patrol,
+        "guard_setup_requests": {
+            "items": guard_setup_rows,
+            "pending": len([row for row in guard_setup_rows if row["status"] == "pending"]),
+            "approved": len([row for row in guard_setup_rows if row["status"] == "approved"]),
+            "rejected": len([row for row in guard_setup_rows if row["status"] == "rejected"]),
+        },
         "operations": {
             "today": today_ops_summary,
             "month": month_ops_summary,
@@ -19303,36 +19410,38 @@ def _create_leave_request(
     attachment_path: str | None,
 ) -> int:
     now_ts = _now_ts()
+    skip_overlap_guard = (leave_type or "").strip().lower() == "guard_tour_setup"
     conn = _db_connect()
     try:
         conn.execute("BEGIN IMMEDIATE")
-        overlap = conn.execute(
-            """
-            SELECT 1
-            FROM leave_requests
-            WHERE (
-                    (assignment_id = ? AND ? IS NOT NULL)
-                 OR (employee_user_id = ? AND ? IS NOT NULL)
-                 OR lower(employee_email) = ?
-            )
-              AND status IN ('pending', 'approved')
-              AND date_from <= ?
-              AND date_to >= ?
-            LIMIT 1
-            """,
-            (
-                assignment_id,
-                assignment_id,
-                employee_user_id,
-                employee_user_id,
-                (employee_email or "").strip().lower(),
-                date_to,
-                date_from,
-            ),
-        ).fetchone()
-        if overlap:
-            conn.rollback()
-            raise DuplicateSubmissionError("Rentang izin sudah memiliki pengajuan aktif.")
+        if not skip_overlap_guard:
+            overlap = conn.execute(
+                """
+                SELECT 1
+                FROM leave_requests
+                WHERE (
+                        (assignment_id = ? AND ? IS NOT NULL)
+                     OR (employee_user_id = ? AND ? IS NOT NULL)
+                     OR lower(employee_email) = ?
+                )
+                  AND status IN ('pending', 'approved')
+                  AND date_from <= ?
+                  AND date_to >= ?
+                LIMIT 1
+                """,
+                (
+                    assignment_id,
+                    assignment_id,
+                    employee_user_id,
+                    employee_user_id,
+                    (employee_email or "").strip().lower(),
+                    date_to,
+                    date_from,
+                ),
+            ).fetchone()
+            if overlap:
+                conn.rollback()
+                raise DuplicateSubmissionError("Rentang izin sudah memiliki pengajuan aktif.")
         cur = conn.execute(
             """
             INSERT INTO leave_requests (
@@ -27356,6 +27465,7 @@ def _client_patrol_route_for_site(site_id: int, client_id: int, route_id: int | 
                 WHERE id = ?
                   AND site_id = ?
                   AND (client_id IS NULL OR client_id = ?)
+                  AND is_active = 1
                 LIMIT 1
                 """,
                 (route_id, site_id, client_id),
@@ -27367,6 +27477,7 @@ def _client_patrol_route_for_site(site_id: int, client_id: int, route_id: int | 
             FROM patrol_routes
             WHERE site_id = ?
               AND (client_id IS NULL OR client_id = ?)
+              AND is_active = 1
             ORDER BY
               CASE WHEN shift_id IS NULL THEN 0 ELSE 1 END,
               CASE WHEN is_active = 1 THEN 0 ELSE 1 END,
@@ -27502,6 +27613,84 @@ def _client_patrol_clear_checkpoint_gps(route_id: int) -> None:
             """,
             (_now_ts(), route_id),
         )
+    finally:
+        conn.commit()
+        conn.close()
+
+
+def _client_patrol_reset_routes_for_site(site_id: int, client_id: int) -> dict:
+    if site_id <= 0 or client_id <= 0:
+        return {"routes_reset": 0, "checkpoints_reset": 0, "setup_requests_reset": 0}
+    now_ts = _now_ts()
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "patrol_routes"):
+            return {"routes_reset": 0, "checkpoints_reset": 0, "setup_requests_reset": 0}
+        route_rows = conn.execute(
+            """
+            SELECT id
+            FROM patrol_routes
+            WHERE site_id = ?
+              AND (client_id IS NULL OR client_id = ?)
+              AND is_active = 1
+            """,
+            (site_id, client_id),
+        ).fetchall()
+        route_ids = [int(row["id"] if isinstance(row, sqlite3.Row) else row[0]) for row in route_rows]
+        checkpoint_count = 0
+        if route_ids and _table_exists(conn, "patrol_checkpoints"):
+            placeholders = ",".join("?" for _ in route_ids)
+            checkpoint_count = int(
+                conn.execute(
+                    f"""
+                    SELECT COUNT(*)
+                    FROM patrol_checkpoints
+                    WHERE route_id IN ({placeholders})
+                      AND is_active = 1
+                    """,
+                    tuple(route_ids),
+                ).fetchone()[0]
+                or 0
+            )
+            conn.execute(
+                f"""
+                UPDATE patrol_checkpoints
+                SET is_active = 0,
+                    updated_at = ?
+                WHERE route_id IN ({placeholders})
+                """,
+                (now_ts, *route_ids),
+            )
+            conn.execute(
+                f"""
+                UPDATE patrol_routes
+                SET is_active = 0,
+                    updated_at = ?
+                WHERE id IN ({placeholders})
+                """,
+                (now_ts, *route_ids),
+            )
+        setup_requests_reset = 0
+        if _table_exists(conn, "leave_requests"):
+            cur = conn.execute(
+                """
+                UPDATE leave_requests
+                SET status = 'cancelled',
+                    note = COALESCE(note, 'Direset bersama route Guard Tour site.'),
+                    updated_at = ?
+                WHERE leave_type = 'guard_tour_setup'
+                  AND status IN ('pending', 'approved')
+                  AND (site_id = ? OR site_id_snapshot = ? OR branch_id = ?)
+                  AND (client_id IS NULL OR client_id = ? OR client_id_snapshot = ?)
+                """,
+                (now_ts, site_id, site_id, site_id, client_id, client_id),
+            )
+            setup_requests_reset = int(cur.rowcount or 0)
+        return {
+            "routes_reset": len(route_ids),
+            "checkpoints_reset": checkpoint_count,
+            "setup_requests_reset": setup_requests_reset,
+        }
     finally:
         conn.commit()
         conn.close()
@@ -28052,7 +28241,7 @@ def _client_patrol_dashboard_payload(
         "setup": {
             "route": {
                 "id": int(route["id"]) if route else None,
-                "name": (route.get("name") if route else "") or "Guard Tour Route",
+                "name": (route.get("name") if route else "") or "",
                 "scan_mode": scan_mode,
                 "strict_mode": bool(route_flags.get("strict_mode")),
                 "require_selfie": bool(route_flags.get("require_selfie")),
