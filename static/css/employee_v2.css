@@ -7146,3 +7146,162 @@ body.employee-v2-home > .employee-v2-bottom-nav[data-floating-bottom-nav] {
   }
 }
 
+.employee-v2-main[data-v2-page="guardtur_setup"] .employee-guard-action-toggle,
+.employee-v2-main[data-v2-page="guardtur_setup"] .employee-guard-route-toggle {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.6rem;
+  margin: 0.75rem 0 1rem;
+}
+
+.employee-v2-main[data-v2-page="guardtur_setup"] .employee-guard-route-toggle {
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+}
+
+.employee-v2-main[data-v2-page="guardtur_setup"] .employee-guard-action-toggle label,
+.employee-v2-main[data-v2-page="guardtur_setup"] .employee-guard-route-toggle label {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.65rem;
+  border: 1px solid rgba(125, 176, 255, 0.42);
+  border-radius: 8px;
+  padding: 0.72rem;
+  background: rgba(191, 219, 254, 0.18);
+}
+
+.employee-v2-main[data-v2-page="guardtur_setup"] .employee-guard-action-toggle input,
+.employee-v2-main[data-v2-page="guardtur_setup"] .employee-guard-route-toggle input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+}
+
+.employee-v2-main[data-v2-page="guardtur_setup"] .employee-guard-action-toggle strong,
+.employee-v2-main[data-v2-page="guardtur_setup"] .employee-guard-route-toggle strong {
+  display: block;
+  font-size: 0.82rem;
+  line-height: 1.15;
+}
+
+.employee-v2-main[data-v2-page="guardtur_setup"] .employee-guard-action-toggle em,
+.employee-v2-main[data-v2-page="guardtur_setup"] .employee-guard-route-toggle em {
+  display: block;
+  color: rgba(226, 232, 240, 0.72);
+  font-size: 0.68rem;
+  font-style: normal;
+  line-height: 1.15;
+}
+
+.employee-v2-main[data-v2-page="guardtur_setup"] .employee-guard-route-layout,
+.employee-v2-main[data-v2-page="guardtur_setup"] .employee-guard-checkpoint-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+.employee-v2-main[data-v2-page="guardtur_setup"] .employee-guard-checkpoint-layout {
+  grid-template-columns: minmax(0, 7fr) minmax(180px, 3fr);
+}
+
+.employee-v2-main[data-v2-page="guardtur_setup"] .employee-guard-route-column,
+.employee-v2-main[data-v2-page="guardtur_setup"] .employee-guard-checkpoint-main,
+.employee-v2-main[data-v2-page="guardtur_setup"] .employee-guard-checkpoint-marker {
+  min-width: 0;
+}
+
+.employee-v2-main[data-v2-page="guardtur_setup"] .employee-guard-route-column > .input,
+.employee-v2-main[data-v2-page="guardtur_setup"] .employee-guard-checkpoint-main > .input {
+  width: 100%;
+}
+
+.employee-v2-main[data-v2-page="guardtur_setup"] .employee-guard-toggle-stack {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.65rem;
+  margin: 0.75rem 0 0.85rem;
+}
+
+.employee-v2-main[data-v2-page="guardtur_setup"] .employee-guard-toggle-stack label {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.7rem;
+  border: 1px solid rgba(125, 176, 255, 0.42);
+  border-radius: 8px;
+  padding: 0.78rem;
+  background: rgba(191, 219, 254, 0.18);
+}
+
+.employee-v2-main[data-v2-page="guardtur_setup"] .employee-guard-toggle-stack .setup-selfie-toggle {
+  text-align: left;
+}
+
+.employee-v2-main[data-v2-page="guardtur_setup"] .employee-guard-toggle-stack strong {
+  display: block;
+  font-size: 0.84rem;
+  line-height: 1.15;
+}
+
+.employee-v2-main[data-v2-page="guardtur_setup"] .employee-guard-toggle-stack em {
+  display: block;
+  color: rgba(226, 232, 240, 0.72);
+  font-size: 0.7rem;
+  font-style: normal;
+  line-height: 1.2;
+  margin-top: 0.15rem;
+}
+
+.employee-v2-main[data-v2-page="guardtur_setup"] .employee-guard-field-grid,
+.employee-v2-main[data-v2-page="guardtur_setup"] .employee-guard-field-stack {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.65rem;
+  margin-top: 0.75rem;
+}
+
+.employee-v2-main[data-v2-page="guardtur_setup"] .employee-guard-field-grid > *,
+.employee-v2-main[data-v2-page="guardtur_setup"] .employee-guard-field-stack > * {
+  min-width: 0;
+}
+
+.employee-v2-main[data-v2-page="guardtur_setup"] .employee-guard-radius-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(92px, 0.42fr);
+  gap: 0.65rem;
+  align-items: center;
+}
+
+.employee-v2-main[data-v2-page="guardtur_setup"] .employee-guard-radius-row input {
+  text-align: center;
+}
+
+.employee-v2-main[data-v2-page="guardtur_setup"] .employee-guard-radius-row .secondary-action {
+  min-height: 42px;
+  padding-left: 0.6rem;
+  padding-right: 0.6rem;
+  white-space: nowrap;
+}
+
+.employee-v2-main[data-v2-page="guardtur_setup"] .setup-qris-card--compact {
+  margin-bottom: 0;
+}
+
+.employee-v2-main[data-v2-page="guardtur_setup"] .setup-qris-card__head strong {
+  max-width: 100%;
+  font-size: 0.78rem;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+@media (max-width: 760px) {
+  .employee-v2-main[data-v2-page="guardtur_setup"] .employee-guard-route-layout,
+  .employee-v2-main[data-v2-page="guardtur_setup"] .employee-guard-checkpoint-layout,
+  .employee-v2-main[data-v2-page="guardtur_setup"] .employee-guard-action-toggle {
+    grid-template-columns: 1fr;
+  }
+}
+

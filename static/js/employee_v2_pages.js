@@ -887,59 +887,82 @@
   }
 
   function renderSetupQr(code){
-    const image = qs("[data-v2-setup-qr-image]");
-    const caption = qs("[data-v2-setup-qr-caption]");
     const payload = code || "ROUTE-CHECK-00-0000";
-    if (caption) caption.textContent = payload;
-    if (!image) return;
-    image.alt = `QR checkpoint ${payload}`;
     const fallbackUrl = `https://api.qrserver.com/v1/create-qr-code/?size=220x220&margin=8&data=${encodeURIComponent(payload)}`;
-    if (!window.QRCode?.toDataURL) {
-      image.src = fallbackUrl;
-      return;
-    }
-    window.QRCode.toDataURL(payload, {
-      errorCorrectionLevel: "M",
-      margin: 1,
-      scale: 7,
-      color: {
-        dark: "#111827",
-        light: "#ffffff",
-      },
-    }, (error, url) => {
-      image.src = !error && url ? url : fallbackUrl;
+    qsa("[data-v2-setup-qr-caption]").forEach((caption) => {
+      caption.textContent = payload;
     });
+    qsa("[data-v2-setup-qr-image]").forEach((image) => {
+      image.alt = `QR checkpoint ${payload}`;
+      if (!window.QRCode?.toDataURL) {
+        image.src = fallbackUrl;
+        return;
+      }
+      window.QRCode.toDataURL(payload, {
+        errorCorrectionLevel: "M",
+        margin: 1,
+        scale: 7,
+        color: {
+          dark: "#111827",
+          light: "#ffffff",
+        },
+      }, (error, url) => {
+        image.src = !error && url ? url : fallbackUrl;
+      });
+    });
+  }
+
+  function currentCheckpointSetupAction(form){
+    return form?.querySelector("[data-v2-setup-action]:checked")?.value || "route";
+  }
+
+  function setAutoSetupRadius(input, accuracy){
+    if (!input) return;
+    const meters = Math.max(35, Math.min(150, Math.ceil(Number(accuracy || 0) + 15) || 35));
+    input.value = String(meters);
   }
 
   function syncCheckpointSetup(){
     const form = qs("[data-v2-checkpoint-setup-form]");
     if (!form) return;
-    const method = form.querySelector("[data-v2-setup-method]:checked")?.value || "qr";
-    const needsLocation = method === "gps" || method === "qr";
-    const locationPanel = qs("[data-v2-setup-location-panel]");
-    const locationButton = qs("[data-v2-setup-location]");
-    const nfcPanel = qs("[data-v2-setup-nfc-panel]");
-    const qrPanel = qs("[data-v2-setup-qr-panel]");
-    if (locationPanel) locationPanel.hidden = !needsLocation;
-    if (locationButton) locationButton.hidden = !needsLocation;
-    if (nfcPanel) nfcPanel.hidden = method !== "nfc";
-    if (qrPanel) qrPanel.hidden = method !== "qr";
+    const action = currentCheckpointSetupAction(form);
+    form.querySelectorAll("[data-v2-setup-panel]").forEach((panel) => {
+      panel.hidden = panel.dataset.v2SetupPanel !== action;
+    });
+    const method = normalizePatrolScanMode(form.querySelector("[data-v2-setup-method]:checked")?.value || "qr");
+    qsa("[data-v2-setup-marker-mode]").forEach((node) => {
+      node.textContent = method.toUpperCase();
+    });
 
     const selfie = qs("[data-v2-setup-selfie]");
     const selfieLabel = qs("[data-v2-setup-selfie-label]");
     if (selfieLabel) selfieLabel.textContent = selfie?.checked ? "Wajib saat scan" : "Tidak butuh selfie";
+    if (selfie && method === "qr") selfie.checked = true;
 
-    const route = setupLastFiveCode(qs("[data-v2-setup-route]")?.value, "ROUTE");
-    const checkpoint = setupLastFiveCode(qs("[data-v2-setup-checkpoint]")?.value, "CHECK");
-    const lat = setupCoordinatePair(qs("[data-v2-setup-lat]")?.value);
-    const lng = setupCoordinatePair(qs("[data-v2-setup-lng]")?.value);
+    const routeName = action === "checkpoint"
+      ? (form.querySelector("[data-v2-setup-route-radio]:checked")?.closest("label")?.querySelector("strong")?.textContent || "ROUTE")
+      : (form.querySelector("[data-v2-setup-route]")?.value || "ROUTE");
+    const checkpointName = action === "checkpoint"
+      ? (form.querySelector("[data-v2-setup-existing-checkpoint]")?.value || "CHECK")
+      : (form.querySelector("[data-v2-setup-checkpoint]")?.value || "CHECK");
+    const latValue = action === "checkpoint"
+      ? form.querySelector("[data-v2-setup-existing-lat]")?.value
+      : form.querySelector("[data-v2-setup-lat]")?.value;
+    const lngValue = action === "checkpoint"
+      ? form.querySelector("[data-v2-setup-existing-lng]")?.value
+      : form.querySelector("[data-v2-setup-lng]")?.value;
+    const route = setupLastFiveCode(routeName, "ROUTE");
+    const checkpoint = setupLastFiveCode(checkpointName, "CHECK");
+    const lat = setupCoordinatePair(latValue);
+    const lng = setupCoordinatePair(lngValue);
     const code = `${route}-${checkpoint}-${setupMarkerDay()}-${lat}${lng}`;
     const codeNode = qs("[data-v2-setup-marker-code]");
     if (codeNode) codeNode.textContent = code;
     renderSetupQr(code);
   }
 
-  function captureCheckpointSetupLocation(){
+  function captureCheckpointSetupLocation(scope = ""){
+    const form = qs("[data-v2-checkpoint-setup-form]");
     const status = qs("[data-v2-checkpoint-setup-form] .inline-status");
     if (!navigator.geolocation) {
       setStatus(status, "GPS browser tidak tersedia. Isi koordinat checkpoint manual.", false);
@@ -948,10 +971,13 @@
     setStatus(status, "Mengambil koordinat checkpoint...", null);
     navigator.geolocation.getCurrentPosition(
       (position) => {
-        const lat = qs("[data-v2-setup-lat]");
-        const lng = qs("[data-v2-setup-lng]");
+        const isExisting = scope === "existing" || currentCheckpointSetupAction(form) === "checkpoint";
+        const lat = qs(isExisting ? "[data-v2-setup-existing-lat]" : "[data-v2-setup-lat]");
+        const lng = qs(isExisting ? "[data-v2-setup-existing-lng]" : "[data-v2-setup-lng]");
+        const radius = qs(isExisting ? "[data-v2-setup-existing-radius]" : "[data-v2-setup-radius]");
         if (lat) lat.value = position.coords.latitude.toFixed(6);
         if (lng) lng.value = position.coords.longitude.toFixed(6);
+        setAutoSetupRadius(radius, position.coords.accuracy);
         setStatus(status, "Koordinat checkpoint berhasil diset.", true);
         syncCheckpointSetup();
       },
@@ -960,6 +986,64 @@
       },
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 },
     );
+  }
+
+  async function submitCheckpointSetupRequest(form){
+    if (!form) return;
+    const status = form.querySelector(".inline-status");
+    const method = normalizePatrolScanMode(form.querySelector("[data-v2-setup-method]:checked")?.value || "qr");
+    const action = currentCheckpointSetupAction(form);
+    const routeName = (form.querySelector("[data-v2-setup-route]")?.value || "").trim();
+    const selectedRouteId = (form.querySelector("[data-v2-setup-route-radio]:checked")?.value || "").trim();
+    const checkpointName = action === "checkpoint"
+      ? (form.querySelector("[data-v2-setup-existing-checkpoint]")?.value || "").trim()
+      : (form.querySelector("[data-v2-setup-checkpoint]")?.value || "").trim();
+    if ((action === "route" && !routeName) || !checkpointName) {
+      setStatus(status, "Nama route dan checkpoint wajib diisi.", false);
+      return;
+    }
+    if (action === "checkpoint" && !selectedRouteId) {
+      setStatus(status, "Pilih route tujuan sebelum meminta approval.", false);
+      return;
+    }
+    const latSelector = action === "checkpoint" ? "[data-v2-setup-existing-lat]" : "[data-v2-setup-lat]";
+    const lngSelector = action === "checkpoint" ? "[data-v2-setup-existing-lng]" : "[data-v2-setup-lng]";
+    const radiusSelector = action === "checkpoint" ? "[data-v2-setup-existing-radius]" : "[data-v2-setup-radius]";
+    const button = form.querySelector("button[type='submit']");
+    if (button) button.disabled = true;
+    setStatus(status, "Mengirim request setup ke admin...", null);
+    const result = await safeFetch("/api/employee/guard_tour/setup/request", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: {
+        "Content-Type": "application/json",
+        ...(csrfToken ? { "X-CSRF-Token": csrfToken } : {}),
+      },
+      body: JSON.stringify({
+        setup_action: action,
+        route_id: selectedRouteId,
+        route_name: routeName,
+        checkpoint_name: checkpointName,
+        scan_mode: method === "nfc" ? "nfc" : "qr",
+        require_selfie: form.querySelector("[data-v2-setup-selfie]")?.checked ? 1 : 0,
+        require_gps: form.querySelector("[data-v2-setup-gps]")?.checked || form.querySelector(latSelector)?.value || form.querySelector(lngSelector)?.value ? 1 : 0,
+        strict_mode: form.querySelector("[data-v2-setup-strict]")?.checked ? 1 : 0,
+        min_scan_interval_seconds: (form.querySelector("[data-v2-setup-interval]")?.value || "").trim(),
+        latitude: (form.querySelector(latSelector)?.value || "").trim(),
+        longitude: (form.querySelector(lngSelector)?.value || "").trim(),
+        radius_meters: (form.querySelector(radiusSelector)?.value || "").trim(),
+        notes: (form.querySelector("textarea")?.value || "").trim(),
+      }),
+    });
+    if (!result.ok) {
+      setStatus(status, result.message || "Request setup gagal dikirim.", false);
+      if (button) button.disabled = false;
+      return;
+    }
+    form.reset();
+    syncCheckpointSetup();
+    setStatus(status, result.message || "Request setup dikirim untuk approval admin.", true);
+    if (button) button.disabled = false;
   }
 
   function clampSetupTolerance(input){
@@ -1017,6 +1101,10 @@
     submitPatrolScan(event.currentTarget);
   });
   qs("[data-v2-load-patrol]")?.addEventListener("click", loadPatrolStatus);
+  qs("[data-v2-checkpoint-setup-form]")?.addEventListener("submit", (event) => {
+    event.preventDefault();
+    submitCheckpointSetupRequest(event.currentTarget);
+  });
   qsa("[data-v2-patrol-route-choice]").forEach((choice) => {
     choice.addEventListener("click", () => selectPatrolRoute(choice));
   });
@@ -1030,12 +1118,14 @@
   qs("[data-v2-camera-switch]")?.addEventListener("click", switchCamera);
   qs("[data-v2-cancel-selfie]")?.addEventListener("click", cancelAttendanceSelfie);
   qs("[data-v2-report-period]")?.addEventListener("change", syncAttendanceReportFilter);
-  qsa("[data-v2-setup-method]").forEach((input) => input.addEventListener("change", syncCheckpointSetup));
+  qsa("[data-v2-setup-action], [data-v2-setup-method], [data-v2-setup-route-radio]").forEach((input) => input.addEventListener("change", syncCheckpointSetup));
   qs("[data-v2-setup-selfie]")?.addEventListener("change", syncCheckpointSetup);
-  qsa("[data-v2-setup-route], [data-v2-setup-checkpoint], [data-v2-setup-lat], [data-v2-setup-lng]").forEach((input) => {
+  qsa("[data-v2-setup-route], [data-v2-setup-checkpoint], [data-v2-setup-lat], [data-v2-setup-lng], [data-v2-setup-existing-checkpoint], [data-v2-setup-existing-lat], [data-v2-setup-existing-lng]").forEach((input) => {
     input.addEventListener("input", syncCheckpointSetup);
   });
-  qs("[data-v2-setup-location]")?.addEventListener("click", captureCheckpointSetupLocation);
+  qsa("[data-v2-setup-location]").forEach((button) => {
+    button.addEventListener("click", () => captureCheckpointSetupLocation(button.dataset.v2SetupLocation || ""));
+  });
   qs("[data-v2-setup-tolerance]")?.addEventListener("input", (event) => clampSetupTolerance(event.currentTarget));
   window.addEventListener("online", updateReadiness);
   window.addEventListener("offline", updateReadiness);

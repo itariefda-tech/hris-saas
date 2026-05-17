@@ -18,6 +18,8 @@ Update implementasi terkini:
 - Patrol Operational dan Guard Tur dipisah sebagai group berbeda; Patrol Operational berada di parent bottom nav `Operasi`, sedangkan Guard Tur berada di parent bottom nav `Guard Tur`.
 - Patrol Operational sudah dipisah menjadi 5 halaman: Emergency Command Center, Gate Log & Visitor, Handover & Laporan Dinas, Insiden dan Penanganan, dan Evidence Gallery.
 - Guard Tour sudah dipisah menjadi 5 halaman: Mission Control, Live Patrol Map, Checkpoint Scanner, Patrol Report & Resume, dan Guard Tour Setup.
+- Guard Tour setup disinkronkan sebagai master site-level dari dashboard admin: satu site dapat memiliki banyak route, satu route dapat memiliki banyak checkpoint, dan route baru wajib dibuat bersama checkpoint awal.
+- Dashboard client dan Employee V2 adalah perpanjangan dari setup Guard Tour admin; pilihan route/checkpoint pada keduanya harus membaca data site yang sama agar flow admin-client-employee tetap tektokan dan sinkron.
 - Button fasilitas ke-1 mengarah ke Attendance Action `/dashboard/pegawai-enterprise/attendance`.
 - Button fasilitas ke-2 mengarah ke page 9 `Attendance Selfie Validation`.
 - Button fasilitas ke-3 sampai ke-5 diisi Attendance Selfie Bank, Attendance Permission, dan Attendance Report.
@@ -683,6 +685,23 @@ Rule:
 
 - Default employee: setup disabled.
 - Jika di-enable admin: employee dapat setup route/checkpoint sendiri.
+
+### Guard Tour Setup Contract - Admin Master
+
+Guard Tour mengikat pada site, bukan pada dashboard tertentu. Struktur data wajib dibaca sama oleh tiga dashboard:
+
+- Admin dashboard adalah master setup Guard Tour.
+- Client dashboard adalah kepanjangan tangan admin untuk monitoring dan checkpoint management pada site miliknya.
+- Employee V2 adalah kepanjangan tangan operasional untuk memilih route, scan checkpoint, melihat map, dan report personal.
+- Client dashboard boleh mengubah setup site secara langsung tanpa approval; perubahan tersimpan di master route/checkpoint yang sama sehingga dashboard admin dan Employee V2 ikut membaca update tersebut.
+- Employee V2 tidak boleh langsung mengubah master setup. Pengajuan setup dari Employee V2 masuk sebagai permission `Guard Tour Setup` dan baru diterapkan ke master setelah admin/client approver menyetujui.
+- Satu site boleh memiliki beberapa route.
+- Satu route wajib memiliki minimal satu checkpoint.
+- Setiap tambah route dari admin wajib sekaligus membuat checkpoint awal.
+- Tambah checkpoint dari admin wajib memilih salah satu route yang sudah ada pada site tersebut.
+- Radius checkpoint admin bersifat otomatis: default 35m, lalu dapat dihitung dari akurasi GPS real perangkat dan dibatasi maksimal 150m.
+- Route selector di client dan Employee V2 harus menampilkan route site yang sama dari payload `setup.routes` / patrol status, bukan membuat daftar lokal sendiri.
+- Perubahan route/checkpoint dari admin harus langsung menjadi sumber kebenaran untuk Mission Control, Scanner, Map, Report, dan dashboard client.
 
 ### AI Smart Analysis Module
 

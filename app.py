@@ -1518,10 +1518,13 @@ def create_app() -> Flask:
         addon_block = _require_client_addon(user, ADDON_PATROL, "Guard Tour", client_id)
         if addon_block:
             return addon_block
+        route_id_raw = (request.args.get("route_id") or "").strip()
+        route_id = int(route_id_raw) if route_id_raw.isdigit() else None
         data = _client_patrol_dashboard_payload(
             client_id=client_id,
             site_id=site_id,
             can_manage=user.role == "client_admin",
+            route_id=route_id,
         )
         return jsonify(ok=True, data=data), 200
 
@@ -1937,8 +1940,13 @@ def create_app() -> Flask:
         addon_block = _require_client_addon(user, ADDON_PATROL, "Guard Tour", client_id)
         if addon_block:
             return addon_block
-        current_route = _client_patrol_route_for_site(site_id, client_id)
         data = _get_json()
+        route_id_raw = str(data.get("route_id") or "").strip()
+        route_id = int(route_id_raw) if route_id_raw.isdigit() else None
+        force_create = str(data.get("route_mode") or "").strip().lower() == "new"
+        current_route = _client_patrol_route_for_site(site_id, client_id, route_id=route_id)
+        if route_id and not current_route:
+            return jsonify(ok=False, message="Route tidak ditemukan untuk site ini."), 404
         route_name = (data.get("route_name") or data.get("name") or "").strip() or "Guard Tour Route"
         scan_mode = _normalize_patrol_scan_mode(
             data.get("scan_mode"),
@@ -1967,6 +1975,8 @@ def create_app() -> Flask:
         route = _client_patrol_ensure_route(
             site_id=site_id,
             client_id=client_id,
+            route_id=route_id,
+            force_create=force_create,
             name=route_name,
             scan_mode=scan_mode,
             strict_mode=strict_mode_flag,
@@ -1999,6 +2009,7 @@ def create_app() -> Flask:
             client_id=client_id,
             site_id=site_id,
             can_manage=True,
+            route_id=route_id,
         )
         return jsonify(ok=True, message="Pengaturan Guard Tour tersimpan.", data=payload), 200
 
@@ -2015,7 +2026,9 @@ def create_app() -> Flask:
         if not name:
             return jsonify(ok=False, message="Nama checkpoint wajib diisi."), 400
 
-        route = _client_patrol_route_for_site(site_id, client_id)
+        route_id_raw = str(data.get("route_id") or "").strip()
+        route_id_requested = int(route_id_raw) if route_id_raw.isdigit() else None
+        route = _client_patrol_route_for_site(site_id, client_id, route_id=route_id_requested)
         if not route:
             route = _client_patrol_ensure_route(
                 site_id=site_id,
@@ -2031,86 +2044,17 @@ def create_app() -> Flask:
         if not route_id:
             return jsonify(ok=False, message="Rute patrol tidak ditemukan."), 400
 
-        checkpoints = _client_patrol_checkpoint_rows(route_id)
-        if len(checkpoints) >= PATROL_MAX_CHECKPOINTS:
-            return jsonify(
-                ok=False,
-                message="Checkpoint maksimal 30 titik pada versi ini. Upgrade ke Pro+ untuk menambah kapasitas.",
-            ), 400
-
-        flags = _patrol_security_flags(route)
-        scan_mode = _normalize_patrol_scan_mode(flags.get("scan_mode"), PATROL_SCAN_MODE_QR)
         try:
-            marker_code = _patrol_generate_unique_marker_code()
-        except ValueError as err:
-            return jsonify(ok=False, message=str(err)), 500
-        qr_code = marker_code if scan_mode == PATROL_SCAN_MODE_QR else None
-        nfc_tag = marker_code if scan_mode == PATROL_SCAN_MODE_NFC else None
-        lat_raw = (data.get("latitude") or "").strip()
-        lng_raw = (data.get("longitude") or "").strip()
-        radius_raw = (data.get("radius_meters") or "").strip()
-        gps_required = flags.get("require_gps", False)
-
-        latitude = None
-        longitude = None
-        radius_meters = None
-        if gps_required:
-            if not lat_raw or not lng_raw:
-                return jsonify(
-                    ok=False,
-                    message="Latitude dan longitude checkpoint wajib diisi saat GPS aktif.",
-                ), 400
-            try:
-                latitude = float(lat_raw)
-                longitude = float(lng_raw)
-            except ValueError:
-                return jsonify(ok=False, message="Koordinat checkpoint tidak valid."), 400
-
-            if radius_raw:
-                try:
-                    radius_meters = int(radius_raw)
-                except ValueError:
-                    return jsonify(ok=False, message="Radius checkpoint wajib angka."), 400
-            else:
-                radius_meters = PATROL_DEFAULT_CHECKPOINT_RADIUS_METERS
-            if radius_meters <= 0:
-                return jsonify(ok=False, message="Radius checkpoint harus lebih besar dari 0."), 400
-
-        sequence_no = len(checkpoints) + 1
-        now_ts = _now_ts()
-        conn = _db_connect()
-        try:
-            cur = conn.execute(
-                """
-                INSERT INTO patrol_checkpoints (
-                    route_id, site_id, sequence_no, sequence_order, name, qr_code, nfc_tag,
-                    latitude, longitude, lat, lon, radius_meters, radius_meter,
-                    is_active, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
-                """,
-                (
-                    route_id,
-                    site_id,
-                    sequence_no,
-                    sequence_no,
-                    name,
-                    qr_code or None,
-                    nfc_tag or None,
-                    latitude,
-                    longitude,
-                    latitude,
-                    longitude,
-                    radius_meters,
-                    radius_meters,
-                    now_ts,
-                    now_ts,
-                ),
+            checkpoint_id = _admin_guard_tour_create_checkpoint(
+                site_id=site_id,
+                route=route,
+                name=name,
+                latitude_raw=data.get("latitude"),
+                longitude_raw=data.get("longitude"),
+                radius_raw=data.get("radius_meters"),
             )
-            checkpoint_id = int(cur.lastrowid or 0)
-        finally:
-            conn.commit()
-            conn.close()
-        _client_patrol_resequence(route_id)
+        except ValueError as err:
+            return jsonify(ok=False, message=str(err)), 400
         _log_audit_event(
             entity_type="patrol_checkpoint",
             entity_id=checkpoint_id,
@@ -3816,6 +3760,16 @@ def create_app() -> Flask:
             )
         min_interval_seconds = max(0, min(3600, min_interval_seconds))
 
+        is_new_route = force_create or not current_route
+        initial_checkpoint_name = (
+            data.get("initial_checkpoint_name")
+            or data.get("checkpoint_name")
+            or data.get("nama_checkpoint")
+            or ""
+        ).strip()
+        if is_new_route and not initial_checkpoint_name:
+            return jsonify(ok=False, message="Checkpoint awal wajib diisi saat tambah route."), 400
+
         route = _client_patrol_ensure_route(
             site_id=site_id,
             client_id=client_id,
@@ -3834,6 +3788,20 @@ def create_app() -> Flask:
         if route_id:
             _client_patrol_sync_checkpoint_markers(route_id, scan_mode)
 
+        initial_checkpoint_id = None
+        if is_new_route:
+            try:
+                initial_checkpoint_id = _admin_guard_tour_create_checkpoint(
+                    site_id=site_id,
+                    route=route,
+                    name=initial_checkpoint_name,
+                    latitude_raw=data.get("latitude"),
+                    longitude_raw=data.get("longitude"),
+                    radius_raw=data.get("radius_meters"),
+                )
+            except ValueError as err:
+                return jsonify(ok=False, message=str(err)), 400
+
         _log_audit_event(
             entity_type="patrol_route",
             entity_id=route_id,
@@ -3848,6 +3816,7 @@ def create_app() -> Flask:
                 "require_selfie": require_selfie_flag,
                 "require_gps": require_gps_flag,
                 "min_scan_interval_seconds": min_interval_seconds,
+                "initial_checkpoint_id": initial_checkpoint_id,
             },
         )
         payload = _client_patrol_dashboard_payload(client_id=client_id, site_id=site_id, can_manage=True, route_id=route_id)
@@ -3898,85 +3867,17 @@ def create_app() -> Flask:
         if not route_id:
             return jsonify(ok=False, message="Rute patrol tidak ditemukan."), 400
 
-        checkpoints = _client_patrol_checkpoint_rows(route_id)
-        if len(checkpoints) >= PATROL_MAX_CHECKPOINTS:
-            return jsonify(
-                ok=False,
-                message="Checkpoint maksimal 30 titik pada versi ini. Upgrade ke Pro+ untuk menambah kapasitas.",
-            ), 400
-
-        flags = _patrol_security_flags(route)
-        scan_mode = _normalize_patrol_scan_mode(flags.get("scan_mode"), PATROL_SCAN_MODE_QR)
         try:
-            marker_code = _patrol_generate_unique_marker_code()
-        except ValueError as err:
-            return jsonify(ok=False, message=str(err)), 500
-        qr_code = marker_code if scan_mode == PATROL_SCAN_MODE_QR else None
-        nfc_tag = marker_code if scan_mode == PATROL_SCAN_MODE_NFC else None
-
-        lat_raw = str(data.get("latitude") or "").strip()
-        lng_raw = str(data.get("longitude") or "").strip()
-        radius_raw = str(data.get("radius_meters") or "").strip()
-        gps_required = bool(flags.get("require_gps", False))
-        latitude = None
-        longitude = None
-        radius_meters = None
-        if gps_required:
-            if not lat_raw or not lng_raw:
-                return jsonify(
-                    ok=False,
-                    message="Latitude dan longitude checkpoint wajib diisi saat GPS aktif.",
-                ), 400
-            try:
-                latitude = float(lat_raw)
-                longitude = float(lng_raw)
-            except ValueError:
-                return jsonify(ok=False, message="Koordinat checkpoint tidak valid."), 400
-            if radius_raw:
-                try:
-                    radius_meters = int(radius_raw)
-                except ValueError:
-                    return jsonify(ok=False, message="Radius checkpoint wajib angka."), 400
-            else:
-                radius_meters = PATROL_DEFAULT_CHECKPOINT_RADIUS_METERS
-            if radius_meters <= 0:
-                return jsonify(ok=False, message="Radius checkpoint harus lebih besar dari 0."), 400
-
-        sequence_no = len(checkpoints) + 1
-        now_ts = _now_ts()
-        conn = _db_connect()
-        try:
-            cur = conn.execute(
-                """
-                INSERT INTO patrol_checkpoints (
-                    route_id, site_id, sequence_no, sequence_order, name, qr_code, nfc_tag,
-                    latitude, longitude, lat, lon, radius_meters, radius_meter,
-                    is_active, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
-                """,
-                (
-                    route_id,
-                    site_id,
-                    sequence_no,
-                    sequence_no,
-                    name,
-                    qr_code or None,
-                    nfc_tag or None,
-                    latitude,
-                    longitude,
-                    latitude,
-                    longitude,
-                    radius_meters,
-                    radius_meters,
-                    now_ts,
-                    now_ts,
-                ),
+            checkpoint_id = _admin_guard_tour_create_checkpoint(
+                site_id=site_id,
+                route=route,
+                name=name,
+                latitude_raw=data.get("latitude"),
+                longitude_raw=data.get("longitude"),
+                radius_raw=data.get("radius_meters"),
             )
-            checkpoint_id = int(cur.lastrowid or 0)
-        finally:
-            conn.commit()
-            conn.close()
-        _client_patrol_resequence(route_id)
+        except ValueError as err:
+            return jsonify(ok=False, message=str(err)), 400
 
         _log_audit_event(
             entity_type="patrol_checkpoint",
@@ -4123,6 +4024,103 @@ def create_app() -> Flask:
             return addon_block
         data = _patrol_status_payload(user)
         return jsonify(ok=True, data=data), 200
+
+    @app.route("/api/employee/guard_tour/setup/request", methods=["POST"])
+    def employee_guard_tour_setup_request():
+        user = _current_user()
+        forbidden = _require_api_role(user, EMPLOYEE_ROLES)
+        if forbidden:
+            return forbidden
+        addon_block = _require_client_addon(user, ADDON_PATROL, "Guard Tour")
+        if addon_block:
+            return addon_block
+
+        today_key = _today_key()
+        assignment, site, client, employee, _policy = _active_assignment_context(user, today_key)
+        if not assignment or not site:
+            return jsonify(ok=False, message="Site aktif wajib tersedia untuk request setup Guard Tour."), 400
+        client_id = int(_row_get(client, "id") or _row_get(site, "client_id") or 0)
+        site_id = int(_row_get(site, "id") or 0)
+        if client_id <= 0 or site_id <= 0:
+            return jsonify(ok=False, message="Site belum terhubung ke client."), 400
+
+        data = _get_json()
+        setup_action = (data.get("setup_action") or "route").strip().lower()
+        if setup_action not in {"route", "checkpoint"}:
+            return jsonify(ok=False, message="Aksi setup Guard Tour tidak valid."), 400
+        route_id_raw = str(data.get("route_id") or "").strip()
+        route_id = int(route_id_raw) if route_id_raw.isdigit() else None
+        route_name = (data.get("route_name") or "").strip()
+        checkpoint_name = (data.get("checkpoint_name") or "").strip()
+        if setup_action == "route" and not route_name:
+            return jsonify(ok=False, message="Nama route dan checkpoint wajib diisi."), 400
+        if setup_action == "checkpoint" and not route_id:
+            return jsonify(ok=False, message="Route tujuan wajib dipilih."), 400
+        if not checkpoint_name:
+            return jsonify(ok=False, message="Nama checkpoint wajib diisi."), 400
+        target_route = None
+        if route_id:
+            target_route = _client_patrol_route_for_site(site_id, client_id, route_id=route_id)
+            if not target_route:
+                return jsonify(ok=False, message="Route tujuan tidak ditemukan untuk site ini."), 404
+            route_name = route_name or (_row_get(target_route, "name") or "")
+        scan_mode = _normalize_patrol_scan_mode(data.get("scan_mode") or data.get("marker_method"), PATROL_SCAN_MODE_QR)
+        require_selfie = 1 if scan_mode == PATROL_SCAN_MODE_QR else _client_patrol_flag(data.get("require_selfie"), default=0)
+        require_gps = _client_patrol_flag(data.get("require_gps"), default=1 if (data.get("latitude") or data.get("longitude")) else 0)
+        if target_route and _patrol_security_flags(target_route).get("require_gps"):
+            require_gps = 1
+        latitude_raw = str(data.get("latitude") or "").strip()
+        longitude_raw = str(data.get("longitude") or "").strip()
+        if require_gps and (not latitude_raw or not longitude_raw):
+            return jsonify(ok=False, message="Latitude dan longitude checkpoint wajib diisi saat GPS aktif."), 400
+        if require_gps:
+            try:
+                float(latitude_raw)
+                float(longitude_raw)
+            except ValueError:
+                return jsonify(ok=False, message="Koordinat checkpoint tidak valid."), 400
+        strict_mode = _client_patrol_flag(data.get("strict_mode"), default=0)
+        interval_raw = str(data.get("min_scan_interval_seconds") or "").strip()
+        try:
+            min_interval = int(interval_raw) if interval_raw else PATROL_MIN_SCAN_INTERVAL_SECONDS
+        except ValueError:
+            return jsonify(ok=False, message="Interval minimal scan wajib angka."), 400
+        payload = {
+            "kind": "guard_tour_setup",
+            "setup_action": setup_action,
+            "route_id": route_id,
+            "route_name": route_name,
+            "checkpoint_name": checkpoint_name,
+            "scan_mode": scan_mode,
+            "strict_mode": strict_mode,
+            "require_selfie": require_selfie,
+            "require_gps": require_gps,
+            "min_scan_interval_seconds": max(0, min(3600, min_interval)),
+            "latitude": latitude_raw,
+            "longitude": longitude_raw,
+            "radius_meters": str(data.get("radius_meters") or "").strip(),
+            "notes": (data.get("notes") or "").strip(),
+        }
+        reason = f"[Guard Tour Setup] {json.dumps(payload, ensure_ascii=True, separators=(',', ':'))}"
+        try:
+            request_id = _create_leave_request(
+                employee_email=user.email,
+                employee_id=int(_row_get(employee, "id") or 0),
+                employee_user_id=user.id,
+                assignment_id=int(_row_get(assignment, "id") or 0),
+                client_id=client_id,
+                site_id=site_id,
+                leave_type="guard_tour_setup",
+                date_from=today_key,
+                date_to=today_key,
+                reason=reason,
+                attachment=None,
+                attachment_path=None,
+            )
+        except DuplicateSubmissionError as err:
+            return jsonify(ok=False, message=str(err)), 409
+        record = _get_leave_request_by_id(request_id) or {}
+        return jsonify(ok=True, message="Request setup Guard Tour dikirim untuk approval admin.", data=record), 200
 
     @app.route("/api/payroll/generate", methods=["POST"])
     def payroll_generate():
@@ -6311,6 +6309,10 @@ def create_app() -> Flask:
         )
         if not updated:
             return jsonify(ok=False, message="Pengajuan sudah diproses."), 409
+        if status == "approved":
+            ok_setup, setup_message = _apply_guard_tour_setup_request(record, user)
+            if not ok_setup:
+                return jsonify(ok=False, message=setup_message), 400
         _log_audit_event(
             entity_type="leave_request",
             entity_id=request_id,
@@ -27580,6 +27582,191 @@ def _client_patrol_resequence(route_id: int) -> None:
     finally:
         conn.commit()
         conn.close()
+
+
+def _admin_guard_tour_create_checkpoint(
+    *,
+    site_id: int,
+    route: dict,
+    name: str,
+    latitude_raw: object = None,
+    longitude_raw: object = None,
+    radius_raw: object = None,
+) -> int:
+    route_id = int(_row_get(route, "id") or 0)
+    checkpoint_name = (name or "").strip()
+    if not route_id:
+        raise ValueError("Rute patrol tidak ditemukan.")
+    if not checkpoint_name:
+        raise ValueError("Nama checkpoint wajib diisi.")
+
+    checkpoints = _client_patrol_checkpoint_rows(route_id)
+    if len(checkpoints) >= PATROL_MAX_CHECKPOINTS:
+        raise ValueError("Checkpoint maksimal 30 titik pada versi ini. Upgrade ke Pro+ untuk menambah kapasitas.")
+
+    flags = _patrol_security_flags(route)
+    scan_mode = _normalize_patrol_scan_mode(flags.get("scan_mode"), PATROL_SCAN_MODE_QR)
+    try:
+        marker_code = _patrol_generate_unique_marker_code()
+    except ValueError as err:
+        raise ValueError(str(err)) from err
+    qr_code = marker_code if scan_mode == PATROL_SCAN_MODE_QR else None
+    nfc_tag = marker_code if scan_mode == PATROL_SCAN_MODE_NFC else None
+
+    lat_raw = str(latitude_raw or "").strip()
+    lng_raw = str(longitude_raw or "").strip()
+    radius_text = str(radius_raw or "").strip()
+    gps_required = bool(flags.get("require_gps", False))
+    latitude = None
+    longitude = None
+    radius_meters = None
+    if gps_required:
+        if not lat_raw or not lng_raw:
+            raise ValueError("Latitude dan longitude checkpoint wajib diisi saat GPS aktif.")
+        try:
+            latitude = float(lat_raw)
+            longitude = float(lng_raw)
+        except ValueError as err:
+            raise ValueError("Koordinat checkpoint tidak valid.") from err
+        if radius_text:
+            try:
+                radius_meters = int(radius_text)
+            except ValueError as err:
+                raise ValueError("Radius checkpoint wajib angka.") from err
+        else:
+            radius_meters = PATROL_DEFAULT_CHECKPOINT_RADIUS_METERS
+        if radius_meters <= 0:
+            raise ValueError("Radius checkpoint harus lebih besar dari 0.")
+        radius_meters = max(PATROL_DEFAULT_CHECKPOINT_RADIUS_METERS, min(150, radius_meters))
+
+    sequence_no = len(checkpoints) + 1
+    now_ts = _now_ts()
+    conn = _db_connect()
+    try:
+        cur = conn.execute(
+            """
+            INSERT INTO patrol_checkpoints (
+                route_id, site_id, sequence_no, sequence_order, name, qr_code, nfc_tag,
+                latitude, longitude, lat, lon, radius_meters, radius_meter,
+                is_active, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+            """,
+            (
+                route_id,
+                site_id,
+                sequence_no,
+                sequence_no,
+                checkpoint_name,
+                qr_code or None,
+                nfc_tag or None,
+                latitude,
+                longitude,
+                latitude,
+                longitude,
+                radius_meters,
+                radius_meters,
+                now_ts,
+                now_ts,
+            ),
+        )
+        checkpoint_id = int(cur.lastrowid or 0)
+    finally:
+        conn.commit()
+        conn.close()
+    _client_patrol_resequence(route_id)
+    return checkpoint_id
+
+
+def _guard_tour_setup_request_payload(record: dict | sqlite3.Row | None) -> dict | None:
+    reason = (_row_get(record, "reason", "") or "").strip()
+    prefix = "[Guard Tour Setup]"
+    if not reason.lower().startswith(prefix.lower()):
+        return None
+    raw_payload = reason[len(prefix):].strip()
+    if not raw_payload:
+        return None
+    try:
+        payload = json.loads(raw_payload)
+    except (TypeError, ValueError):
+        return None
+    return payload if isinstance(payload, dict) and payload.get("kind") == "guard_tour_setup" else None
+
+
+def _apply_guard_tour_setup_request(record: dict | sqlite3.Row | None, approver: User | None) -> tuple[bool, str]:
+    payload = _guard_tour_setup_request_payload(record)
+    if not payload:
+        return True, ""
+    site_id = int(_row_get(record, "site_id") or _row_get(record, "site_id_snapshot") or 0)
+    client_id = int(_row_get(record, "client_id") or _row_get(record, "client_id_snapshot") or 0)
+    if site_id <= 0 or client_id <= 0:
+        return False, "Request setup Guard Tour tidak memiliki site/client valid."
+    site = _get_site_by_id(site_id)
+    if not site:
+        return False, "Site request setup Guard Tour tidak ditemukan."
+    route_name = (payload.get("route_name") or "").strip()
+    checkpoint_name = (payload.get("checkpoint_name") or "").strip()
+    setup_action = (payload.get("setup_action") or "route").strip().lower()
+    if setup_action not in {"route", "checkpoint"}:
+        setup_action = "route"
+    if setup_action == "route" and not route_name:
+        return False, "Nama route pada request setup wajib lengkap."
+    if not checkpoint_name:
+        return False, "Nama checkpoint pada request setup wajib lengkap."
+    scan_mode = _normalize_patrol_scan_mode(payload.get("scan_mode"), PATROL_SCAN_MODE_QR)
+    require_selfie = 1 if scan_mode == PATROL_SCAN_MODE_QR else _client_patrol_flag(payload.get("require_selfie"), default=0)
+    require_gps = _client_patrol_flag(payload.get("require_gps"), default=0)
+    strict_mode = _client_patrol_flag(payload.get("strict_mode"), default=0)
+    try:
+        min_interval = int(payload.get("min_scan_interval_seconds") or PATROL_MIN_SCAN_INTERVAL_SECONDS)
+    except (TypeError, ValueError):
+        min_interval = PATROL_MIN_SCAN_INTERVAL_SECONDS
+    if setup_action == "checkpoint":
+        try:
+            requested_route_id = int(payload.get("route_id") or 0)
+        except (TypeError, ValueError):
+            requested_route_id = 0
+        route = _client_patrol_route_for_site(site_id, client_id, route_id=requested_route_id)
+        if not route:
+            return False, "Route tujuan request setup tidak ditemukan."
+    else:
+        route = _client_patrol_ensure_route(
+            site_id=site_id,
+            client_id=client_id,
+            force_create=True,
+            name=route_name,
+            scan_mode=scan_mode,
+            strict_mode=strict_mode,
+            require_selfie=require_selfie,
+            require_gps=require_gps,
+            min_scan_interval_seconds=max(0, min(3600, min_interval)),
+        )
+    route_id = int(_row_get(route, "id") or 0)
+    try:
+        checkpoint_id = _admin_guard_tour_create_checkpoint(
+            site_id=site_id,
+            route=route,
+            name=checkpoint_name,
+            latitude_raw=payload.get("latitude"),
+            longitude_raw=payload.get("longitude"),
+            radius_raw=payload.get("radius_meters"),
+        )
+    except ValueError as err:
+        return False, str(err)
+    _log_audit_event(
+        entity_type="patrol_route",
+        entity_id=route_id,
+        action="EMPLOYEE_SETUP_APPROVED",
+        actor=approver,
+        summary="Request setup Guard Tour Employee V2 disetujui dan diterapkan ke master setup.",
+        details={
+            "leave_request_id": int(_row_get(record, "id") or 0),
+            "site_id": site_id,
+            "client_id": client_id,
+            "checkpoint_id": checkpoint_id,
+            "employee_email": _row_get(record, "employee_email") or "",
+        },
+    )
+    return True, "Setup Guard Tour employee diterapkan."
 
 
 def _client_patrol_employee_name_map(emails: set[str]) -> dict[str, str]:

@@ -960,6 +960,8 @@
     const limit = Number(setup.checkpoint_limit || 30);
     const limitReached = Boolean(setup.limit_reached);
     const routeNameInput = document.getElementById("patrol-route-name");
+    const routeSelect = document.getElementById("patrol-route-select");
+    const checkpointRouteSelect = document.getElementById("patrol-checkpoint-route");
     const intervalInput = document.getElementById("patrol-min-interval");
     const strictInput = document.getElementById("patrol-route-strict");
     const selfieInput = document.getElementById("patrol-route-selfie");
@@ -972,6 +974,23 @@
     const list = document.getElementById("patrolCheckpointList");
     const empty = document.getElementById("patrolCheckpointEmpty");
     const pager = document.getElementById("patrolCheckpointPagination");
+    const routes = Array.isArray(setup.routes) ? setup.routes : [];
+    if (routeSelect) {
+      const currentRouteId = route.id ? String(route.id) : "";
+      routeSelect.innerHTML = '<option value="">Route baru</option>' + routes.map((item) => (
+        `<option value="${Number(item.id || 0)}">${escapeHtml(item.name || "Guard Tour Route")} / ${escapeHtml(String(item.scan_mode || "qr").toUpperCase())}</option>`
+      )).join("");
+      routeSelect.value = currentRouteId;
+    }
+    if (checkpointRouteSelect) {
+      const currentRouteId = route.id ? String(route.id) : "";
+      checkpointRouteSelect.innerHTML = routes.length
+        ? routes.map((item) => (
+          `<option value="${Number(item.id || 0)}">${escapeHtml(item.name || "Guard Tour Route")}</option>`
+        )).join("")
+        : '<option value="">Pilih route aktif</option>';
+      checkpointRouteSelect.value = currentRouteId || String(routes[0]?.id || "");
+    }
 
     if (routeNameInput) routeNameInput.value = route.name || "Guard Tour Route";
     if (intervalInput) intervalInput.value = String(route.min_scan_interval_seconds ?? 45);
@@ -1423,7 +1442,7 @@
     }
   }
 
-  async function patrolLoadDashboard({ silent = false } = {}){
+  async function patrolLoadDashboard({ silent = false, routeId = "" } = {}){
     if (!patrolPane()) return;
     if (patrolState.loading) return;
     patrolState.loading = true;
@@ -1431,7 +1450,8 @@
       patrolSetFeedback("Memuat data Guard Tour...", "muted");
     }
     try {
-      const response = await patrolApi("/api/client/patrol/dashboard");
+      const suffix = routeId ? `?route_id=${encodeURIComponent(routeId)}` : "";
+      const response = await patrolApi(`/api/client/patrol/dashboard${suffix}`);
       patrolApplyPayload(response.data || {});
       await patrolOpsLoad({ silent: true });
       if (!silent) {
@@ -1451,6 +1471,8 @@
       form.querySelector("[name='scan_mode']:checked")?.value || patrolState.scanMode || "qr"
     );
     const payload = {
+      route_id: (form.querySelector("[name='route_id']")?.value || "").trim(),
+      route_mode: (form.querySelector("[name='route_id']")?.value || "").trim() ? "update" : "new",
       route_name: (form.querySelector("[name='route_name']")?.value || "").trim(),
       min_scan_interval_seconds: (form.querySelector("[name='min_scan_interval_seconds']")?.value || "").trim(),
       scan_mode: scanMode,
@@ -1484,6 +1506,7 @@
     const longitude = (form.querySelector("[name='longitude']")?.value || "").trim();
     const radiusMeters = (form.querySelector("[name='radius_meters']")?.value || "").trim();
     const payload = {
+      route_id: (form.querySelector("[name='route_id']")?.value || "").trim(),
       name: (form.querySelector("[name='name']")?.value || "").trim(),
       latitude: gpsRequired ? latitude : "",
       longitude: gpsRequired ? longitude : "",
@@ -1731,8 +1754,37 @@
     }
 
     if (routeForm) {
+      const routeSelect = routeForm.querySelector("[name='route_id']");
       const scanModeInputs = Array.from(routeForm.querySelectorAll("[name='scan_mode']"));
       const gpsToggle = routeForm.querySelector("[name='require_gps']");
+      routeSelect?.addEventListener("change", () => {
+        const selected = routeSelect.value;
+        const routes = Array.isArray(patrolState.payload?.setup?.routes) ? patrolState.payload.setup.routes : [];
+        const route = routes.find((item) => String(item.id || "") === String(selected || ""));
+        const routeNameInput = routeForm.querySelector("[name='route_name']");
+        if (!route) {
+          if (routeNameInput) routeNameInput.value = "";
+          patrolSyncScanModeFields("qr", { clearValues: true });
+          if (gpsToggle) {
+            gpsToggle.checked = false;
+            patrolSyncGpsFields(false, { clearValues: true });
+          }
+          return;
+        }
+        patrolLoadDashboard({ silent: true, routeId: selected });
+        if (routeNameInput) routeNameInput.value = route.name || "Guard Tour Route";
+        const intervalInput = routeForm.querySelector("[name='min_scan_interval_seconds']");
+        if (intervalInput) intervalInput.value = String(route.min_scan_interval_seconds ?? 45);
+        const strictInput = routeForm.querySelector("[name='strict_mode']");
+        const selfieInput = routeForm.querySelector("[name='require_selfie']");
+        if (strictInput) strictInput.checked = Boolean(route.strict_mode);
+        if (selfieInput) selfieInput.checked = Boolean(route.require_selfie);
+        if (gpsToggle) {
+          gpsToggle.checked = Boolean(route.require_gps);
+          patrolSyncGpsFields(gpsToggle.checked, { clearValues: !gpsToggle.checked });
+        }
+        patrolSyncScanModeFields(route.scan_mode || "qr");
+      });
       scanModeInputs.forEach((input) => {
         input.addEventListener("change", () => {
           if (!input.checked) return;

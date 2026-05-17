@@ -1013,6 +1013,12 @@
               <form class="site-form patrol-route-form" id="patrolRouteForm">
                 <div class="form-grid">
                   <div class="form-row full">
+                    <label class="label" for="patrol-route-select">Route pada Site</label>
+                    <select class="input" id="patrol-route-select" name="route_id">
+                      <option value="">Route baru</option>
+                    </select>
+                  </div>
+                  <div class="form-row full">
                     <label class="label" for="patrol-route-name">Nama Rute</label>
                     <input class="input" id="patrol-route-name" name="route_name" type="text" placeholder="Contoh: Rute Gedung Utama" required />
                   </div>
@@ -1059,6 +1065,12 @@
 
               <form class="site-form patrol-checkpoint-form" id="patrolCheckpointForm">
                 <div class="form-grid">
+                  <div class="form-row full">
+                    <label class="label" for="patrol-checkpoint-route">Route tujuan checkpoint</label>
+                    <select class="input" id="patrol-checkpoint-route" name="route_id">
+                      <option value="">Pilih route aktif</option>
+                    </select>
+                  </div>
                   <div class="form-row full">
                     <label class="label" for="patrol-checkpoint-name">Nama Checkpoint</label>
                     <input class="input" id="patrol-checkpoint-name" name="name" type="text" placeholder="Contoh: Gerbang Utama" required />

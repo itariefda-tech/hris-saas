@@ -1008,61 +1008,116 @@
             <article><span>Sync</span><strong>Ready</strong></article>
           </div>
         </div>
-        <form class="command-panel" data-v2-checkpoint-setup-form>
-          <span class="section-kicker">Create Checkpoint Setup</span>
-          <h2>Route Configuration</h2>
-          <div class="setup-mode-toggle" role="radiogroup" aria-label="Metode validasi checkpoint">
+        <form class="command-panel employee-guard-setup-form" data-v2-checkpoint-setup-form>
+          <span class="section-kicker">Guard Tour Setup</span>
+          <h2>Route & Checkpoint Permission</h2>
+          <div class="employee-guard-action-toggle" role="radiogroup" aria-label="Pilih aksi setup Guard Tour">
             <label>
-              <input type="radio" name="marker_method" value="gps" data-v2-setup-method />
-              <span>GPS</span>
+              <input type="radio" name="guard_setup_action" value="route" checked data-v2-setup-action />
+              <span><strong>Tambah Route</strong><em>Route baru + checkpoint awal</em></span>
             </label>
             <label>
-              <input type="radio" name="marker_method" value="nfc" data-v2-setup-method />
-              <span>NFC</span>
-            </label>
-            <label>
-              <input type="radio" name="marker_method" value="qr" data-v2-setup-method checked />
-              <span>QR</span>
+              <input type="radio" name="guard_setup_action" value="checkpoint" data-v2-setup-action />
+              <span><strong>Tambah Checkpoint</strong><em>Tambahkan ke route site</em></span>
             </label>
           </div>
-          <label class="setup-selfie-toggle">
-            <input type="checkbox" name="require_selfie" data-v2-setup-selfie checked />
-            <span class="setup-selfie-toggle__track" aria-hidden="true"></span>
-            <span><strong>Selfie checkpoint</strong><em data-v2-setup-selfie-label>Wajib saat scan</em></span>
-          </label>
-          <div class="form-grid">
-            <input class="input" name="route_name" placeholder="Nama route" aria-label="Nama route guard tour" data-v2-setup-route />
-            <input class="input" name="checkpoint_name" placeholder="Nama checkpoint" aria-label="Nama checkpoint guard tour" data-v2-setup-checkpoint />
-          </div>
-          <div class="form-grid" data-v2-setup-location-panel>
-            <input class="input" name="latitude" placeholder="Latitude" aria-label="Latitude checkpoint" data-v2-setup-lat />
-            <input class="input" name="longitude" placeholder="Longitude" aria-label="Longitude checkpoint" data-v2-setup-lng />
-          </div>
-          <button class="secondary-action setup-location-action" type="button" data-v2-setup-location>Set Location</button>
-          <div class="form-grid" data-v2-setup-nfc-panel hidden>
-            <input class="input" name="nfc_uid" placeholder="UID NFC tag" aria-label="UID NFC tag checkpoint" />
-            <input class="input" name="nfc_label" placeholder="Label fisik tag" aria-label="Label fisik NFC tag" />
-          </div>
-          <div class="form-grid setup-schedule-grid">
-            <input class="input" placeholder="Radius geofence" aria-label="Radius geofence" />
-            <input class="input" name="patrol_time" type="time" aria-label="Jam patrol" />
-            <input class="input" name="tolerance_minutes" type="number" min="0" max="99" maxlength="2" inputmode="numeric" placeholder="Toleransi menit" aria-label="Toleransi waktu patrol dalam menit" data-v2-setup-tolerance />
-          </div>
-          <div class="setup-marker-output" data-v2-setup-qr-panel>
-            <div>
-              <span class="section-kicker">Generated Marker</span>
-              <strong data-v2-setup-marker-code>ROUTE-CHECK-00-0000</strong>
+
+          <div data-v2-setup-panel="route">
+            <div class="employee-guard-route-layout">
+              <div class="employee-guard-route-column">
+                <span class="section-kicker">Route Setup</span>
+                <label class="label" for="employeeGuardRouteName">Nama route</label>
+                <input class="input" id="employeeGuardRouteName" name="route_name" placeholder="Nama route guard tour" data-v2-setup-route />
+                <div class="employee-guard-toggle-stack" role="radiogroup" aria-label="Mode marker checkpoint">
+                  <label>
+                    <input type="radio" name="marker_method" value="qr" data-v2-setup-method checked />
+                    <span><strong>QR / Barcode</strong><em>Scanner kamera</em></span>
+                  </label>
+                  <label>
+                    <input type="radio" name="marker_method" value="nfc" data-v2-setup-method />
+                    <span><strong>NFC</strong><em>Tag perangkat</em></span>
+                  </label>
+                  <label class="setup-selfie-toggle">
+                    <input type="checkbox" name="require_selfie" data-v2-setup-selfie checked />
+                    <span class="setup-selfie-toggle__track" aria-hidden="true"></span>
+                    <span><strong>Selfie checkpoint</strong><em data-v2-setup-selfie-label>Wajib saat scan</em></span>
+                  </label>
+                  <label class="setup-selfie-toggle">
+                    <input type="checkbox" name="require_gps" data-v2-setup-gps />
+                    <span class="setup-selfie-toggle__track" aria-hidden="true"></span>
+                    <span><strong>GPS geofence</strong><em>Koordinat wajib</em></span>
+                  </label>
+                  <label class="setup-selfie-toggle">
+                    <input type="checkbox" name="strict_mode" data-v2-setup-strict />
+                    <span class="setup-selfie-toggle__track" aria-hidden="true"></span>
+                    <span><strong>Strict order</strong><em>Urutan checkpoint</em></span>
+                  </label>
+                </div>
+                <label class="label" for="employeeGuardMinInterval">Interval min scan</label>
+                <input class="input" id="employeeGuardMinInterval" name="min_scan_interval_seconds" type="number" min="0" max="3600" placeholder="Detik" data-v2-setup-interval />
+              </div>
+              <div class="employee-guard-route-column">
+                <span class="section-kicker">Checkpoint Awal</span>
+                <label class="label" for="employeeGuardInitialCheckpoint">Nama checkpoint awal</label>
+                <input class="input" id="employeeGuardInitialCheckpoint" name="checkpoint_name" placeholder="Contoh: Gerbang Utama" data-v2-setup-checkpoint />
+                <div class="employee-guard-field-grid">
+                  <input class="input" name="latitude" placeholder="Latitude" aria-label="Latitude checkpoint awal" data-v2-setup-lat />
+                  <input class="input" name="longitude" placeholder="Longitude" aria-label="Longitude checkpoint awal" data-v2-setup-lng />
+                  <div class="employee-guard-radius-row">
+                    <input class="input" name="radius_meters" type="number" min="1" value="35" readonly aria-label="Radius toleransi" data-v2-setup-radius />
+                    <button class="secondary-action" type="button" data-v2-setup-location>Set gps</button>
+                  </div>
+                </div>
+                <div class="setup-qris-card setup-qris-card--compact" aria-label="QR marker checkpoint awal">
+                  <div class="setup-qris-card__head"><strong>Marker awal</strong><span data-v2-setup-marker-mode>QR</span></div>
+                  <img alt="QR checkpoint awal scannable" data-v2-setup-qr-image />
+                  <div class="setup-qris-card__code" data-v2-setup-qr-caption>ROUTE-CHECK-00-0000</div>
+                </div>
+              </div>
             </div>
-            <div class="setup-qris-card" aria-label="QR marker checkpoint">
-              <div class="setup-qris-card__head"><strong>QRIS</strong><span>Checkpoint</span></div>
-              <img alt="QR checkpoint scannable" data-v2-setup-qr-image />
-              <div class="setup-qris-card__code" data-v2-setup-qr-caption>ROUTE-CHECK-00-0000</div>
-            </div>
-            <small>Kode QR/barcode: 5 karakter terakhir route + 5 karakter terakhir checkpoint + tanggal dibuat + digit ke-4 dan ke-5 latitude dan longitude.</small>
           </div>
-          <textarea class="input" rows="4" placeholder="Titik checkpoint, aturan validasi, device binding, dan catatan approval"></textarea>
-          <button class="primary-action" type="button">Ajukan Setup Checkpoint</button>
-          <div class="inline-status">Draft checkpoint akan menunggu approval dari dashboard Manager Operasional atau Client Admin sebelum aktif.</div>
+
+          <div data-v2-setup-panel="checkpoint" hidden>
+            <div class="employee-guard-checkpoint-layout">
+              <div class="employee-guard-checkpoint-main">
+                <span class="section-kicker">Create Checkpoint Setup</span>
+                <label class="label">Pilih route tujuan</label>
+                <div class="employee-guard-route-toggle" role="radiogroup" aria-label="Route tujuan checkpoint" data-v2-setup-route-selector>
+                  {% if dashboard_v2_payload.patrol.routes %}
+                    {% for route in dashboard_v2_payload.patrol.routes %}
+                    <label>
+                      <input type="radio" name="setup_existing_route_id" value="{{ route.id }}" data-v2-setup-route-radio {% if dashboard_v2_payload.patrol.route and route.id == dashboard_v2_payload.patrol.route.id %}checked{% endif %} />
+                      <span><strong>{{ route.name }}</strong><em>{{ route.scan_mode|upper }}{% if route.require_gps %} + GPS{% endif %}{% if route.require_selfie %} + Selfie{% endif %}</em></span>
+                    </label>
+                    {% endfor %}
+                  {% else %}
+                    <div class="patrol-route-empty">Belum ada route dari setup admin/client.</div>
+                  {% endif %}
+                </div>
+                <label class="label" for="employeeGuardExistingCheckpoint">Nama checkpoint</label>
+                <input class="input" id="employeeGuardExistingCheckpoint" name="existing_checkpoint_name" placeholder="Nama checkpoint guard tour" data-v2-setup-existing-checkpoint />
+                <div class="employee-guard-field-stack">
+                  <input class="input" name="existing_latitude" placeholder="Latitude" aria-label="Latitude checkpoint" data-v2-setup-existing-lat />
+                  <input class="input" name="existing_longitude" placeholder="Longitude" aria-label="Longitude checkpoint" data-v2-setup-existing-lng />
+                  <div class="employee-guard-radius-row">
+                    <input class="input" name="existing_radius_meters" type="number" min="1" value="35" readonly placeholder="Radius" aria-label="Radius toleransi" data-v2-setup-existing-radius />
+                    <button class="secondary-action" type="button" data-v2-setup-location="existing">Set gps</button>
+                  </div>
+                </div>
+              </div>
+              <div class="employee-guard-checkpoint-marker">
+                <div class="setup-qris-card" aria-label="QR marker checkpoint">
+                  <div class="setup-qris-card__head"><strong>Marker</strong><span data-v2-setup-marker-mode>QR</span></div>
+                  <img alt="QR checkpoint scannable" data-v2-setup-qr-image />
+                  <div class="setup-qris-card__code" data-v2-setup-qr-caption>ROUTE-CHECK-00-0000</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <textarea class="input" rows="3" placeholder="Catatan approval untuk admin"></textarea>
+          <button class="primary-action" type="submit">Minta Approval Setup</button>
+          <div class="inline-status">Request setup akan masuk ke approval admin sebelum aktif.</div>
         </form>
       </section>
       {% endif %}
