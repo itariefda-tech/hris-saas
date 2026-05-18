@@ -371,6 +371,16 @@ def test_employee_v2_guardtur_route_selector_is_route_input_toggle(employee_v2_d
         assert "Route Barat" in report_html
         assert "Route Lobby" in report_html
         assert "guard-route-existing-table" in report_html
+        assert "data-v2-patrol-checkpoints" not in report_html
+        assert "#1 Gudang" not in report_html
+
+    css = Path(presensi.__file__).resolve().parent / "static" / "css" / "employee_v2.css"
+    css_text = css.read_text(encoding="utf-8")
+    assert ".guard-route-existing-table td:nth-child(1)" in css_text
+    assert ".guard-route-existing-table td:nth-child(2)" in css_text
+    assert ".guard-route-existing-table td:nth-child(3)" in css_text
+    assert "width: 35%" in css_text
+    assert "width: 30%" in css_text
 
     js = Path(presensi.__file__).resolve().parent / "static" / "js" / "employee_v2_pages.js"
     js_text = js.read_text(encoding="utf-8")
@@ -816,6 +826,9 @@ def test_employee_v2_phase9_field_polish_accessibility_and_offline_states(employ
         assert "Gate Barat" in home_html
         assert "Fasilitas Security" not in home_html
         assert "data-v2-client" in home_html
+        assert "data-v2-avatar-trigger" in home_html
+        assert "data-v2-avatar-input" in home_html
+        assert 'accept="image/*"' in home_html
         assert 'class="duty-stack"' not in home_html
         assert "Patrol-first dashboard" not in home_html
         assert "Ringkasan Operasional" not in home_html
@@ -825,6 +838,9 @@ def test_employee_v2_phase9_field_polish_accessibility_and_offline_states(employ
         assert 'class="kpi-small-row"' in home_html
         assert 'id="employee-v2-facilities-20"' in home_html
         assert 'data-facility-set="20"' in home_html
+        assert "data-v2-facility-roll" in home_html
+        assert "data-v2-facility-toggle" in home_html
+        assert 'aria-controls="employee-v2-facilities-20"' in home_html
         assert 'class="facility-icon facility-icon--page_9"' in home_html
         assert 'class="facility-icon facility-icon--emergency_command"' in home_html
         assert 'class="facility-icon facility-icon--patrol_gate"' in home_html
@@ -910,6 +926,10 @@ def test_employee_v2_phase9_field_polish_accessibility_and_offline_states(employ
                 assert 'bottom-sos' not in html
                 assert 'href="/dashboard/pegawai-enterprise/attendance#history"' not in html
                 assert 'nav-icon--report' in html
+                if route.endswith("/setup"):
+                    assert "qrcode@1.5.3" in html
+                else:
+                    assert "qrcode@1.5.3" not in html
             if route.startswith("/dashboard/pegawai-enterprise/personal"):
                 assert 'bottom-nav-item--report is-active' in html
                 assert "Profile Archive" in html
@@ -918,6 +938,10 @@ def test_employee_v2_phase9_field_polish_accessibility_and_offline_states(employ
 
     css = Path(presensi.__file__).resolve().parent / "static" / "css" / "employee_v2.css"
     css_text = css.read_text(encoding="utf-8")
+    js_home = Path(presensi.__file__).resolve().parent / "static" / "js" / "employee_v2.js"
+    js_home_text = js_home.read_text(encoding="utf-8")
+    assert "document.querySelector(\"[data-v2-refresh]\")?.addEventListener(\"click\", refreshDashboard)" in js_home_text
+    assert "render(dashboardData);\n  refreshDashboard();" not in js_home_text
     assert "env(safe-area-inset-bottom" in css_text
     assert "[hidden]" in css_text
     assert "display: none !important" in css_text
@@ -965,7 +989,11 @@ def test_employee_v2_phase9_field_polish_accessibility_and_offline_states(employ
     assert "-webkit-mask: var(--small-icon)" in css_text
     assert "-webkit-mask: var(--facility-icon)" in css_text
     assert "aspect-ratio: 1.24 / 1" in css_text
-    assert "grid-template-columns: repeat(5, minmax(0, 1fr))" in css_text
+    assert "grid-template-columns: repeat(4, minmax(0, 1fr))" in css_text
+    assert ".employee-v2-home .facility-section.is-collapsed::after" in css_text
+    assert ".employee-v2-home .facility-section.is-expanded .facility-grid" in css_text
+    assert ".employee-v2-home .facility-roll-button" in css_text
+    assert "--lucide-chevron-down" in css_text
     assert "padding: 3px 9px" in css_text
     assert "--kpi-accent" in css_text
     assert ".employee-v2-home .kpi-small-grid article::before" in css_text
@@ -974,13 +1002,16 @@ def test_employee_v2_phase9_field_polish_accessibility_and_offline_states(employ
     assert ".employee-v2-home .kpi-small-grid article:hover" in css_text
     assert "grid-template-columns: 44px minmax(0, 1fr)" in css_text
     assert "padding: 5px 10px" in css_text
-    assert "align-self: end" in css_text
-    assert "margin-bottom: 8px" in css_text
+    assert "align-self: center" in css_text
+    assert "margin-bottom: 0" in css_text
     assert "grid-column: 1 / -1" in css_text
     assert "display: contents" in css_text
     assert "text-align: left" in css_text
     assert "line-height: 1.18" in css_text
     assert ".employee-v2-home .kpi-big-grid .kpi-big-card > div > small" in css_text
+    assert ".employee-v2-home .kpi-big-card strong" in css_text
+    assert "justify-self: end" in css_text
+    assert "text-align: right" in css_text
     assert 'data-profile-label="Nama lengkap"' in home_html
     assert ".employee-v2-home .profile-copy p" in css_text
     assert ".employee-v2-home .profile-avatar img" in css_text

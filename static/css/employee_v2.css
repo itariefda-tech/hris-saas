@@ -1967,6 +1967,7 @@ html:has(body.employee-v2-home) {
 }
 
 .employee-v2-home .profile-media {
+  position: relative;
   display: grid;
   justify-items: center;
   gap: 0;
@@ -1988,6 +1989,65 @@ html:has(body.employee-v2-home) {
   border: 2px solid rgba(255, 255, 255, .32);
   background: linear-gradient(135deg, #e6c178, #f7e1b4);
   color: #0e2248;
+}
+
+.employee-v2-home .profile-avatar-button {
+  padding: 0;
+  border-width: 2px;
+  cursor: pointer;
+  appearance: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.employee-v2-home .profile-avatar-button::after {
+  content: "";
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  z-index: 2;
+  width: 16px;
+  height: 16px;
+  border-radius: 5px;
+  border: 1px solid rgba(255, 255, 255, .86);
+  background:
+    linear-gradient(#0e2248, #0e2248) 50% 62% / 8px 5px no-repeat,
+    linear-gradient(#0e2248, #0e2248) 50% 35% / 5px 3px no-repeat,
+    rgba(247, 225, 180, .95);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, .24);
+}
+
+.employee-v2-home .profile-avatar-button:focus-visible {
+  outline: 3px solid rgba(230, 193, 120, .85);
+  outline-offset: 3px;
+}
+
+.employee-v2-home .profile-avatar.is-uploading {
+  opacity: .72;
+  pointer-events: none;
+}
+
+.employee-v2-home .profile-avatar-status {
+  position: absolute;
+  left: 50%;
+  top: calc(100% + 6px);
+  z-index: 5;
+  width: max-content;
+  max-width: 180px;
+  transform: translateX(-50%);
+  color: rgba(255, 255, 255, .88);
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.25;
+  text-align: center;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, .35);
+}
+
+.employee-v2-home .profile-avatar-status:empty {
+  display: none;
+}
+
+.employee-v2-home .profile-avatar-status.is-error {
+  color: #fecaca;
 }
 
 .employee-v2-home .profile-avatar img {
@@ -2162,9 +2222,9 @@ html:has(body.employee-v2-home) {
 
 .employee-v2-home .kpi-symbol {
   grid-column: 1;
-  grid-row: 2 / 4;
-  align-self: end;
-  margin-bottom: 8px;
+  grid-row: 2;
+  align-self: center;
+  margin-bottom: 0;
   width: 38px;
   height: 38px;
   border-radius: 13px;
@@ -2220,6 +2280,19 @@ html:has(body.employee-v2-home) {
   color: #d49b1f;
 }
 
+@media (max-width: 640px) {
+  .employee-v2-home .kpi-big-card,
+  .employee-v2-home .kpi-small-grid article,
+  .employee-v2-home .facility-tile,
+  .employee-v2-main .command-panel,
+  .employee-v2-main .timeline-panel,
+  .employee-v2-main .ops-kpi-grid article,
+  .employee-v2-main .patrol-ops-menu-card,
+  .employee-v2-main .attendance-menu-card {
+    box-shadow: 0 4px 12px rgba(35, 31, 25, .06);
+  }
+}
+
 .employee-v2-home .kpi-big-card[data-kpi-key="duty_hours"] .kpi-symbol {
   background: linear-gradient(135deg, #dceafe, #f1f6ff);
   color: #2e74d8;
@@ -2254,9 +2327,11 @@ html:has(body.employee-v2-home) {
   grid-column: 2;
   grid-row: 2;
   align-self: end;
+  justify-self: end;
   color: #0e2248;
   font-size: 17px;
   font-weight: 950;
+  text-align: right;
 }
 
 .employee-v2-home .kpi-big-card span:not(.kpi-symbol) {
@@ -2436,10 +2511,12 @@ html:has(body.employee-v2-home) {
 }
 
 .employee-v2-home .kpi-small-grid strong {
+  justify-self: end;
   margin-top: 0;
   color: #0e2248;
   font-size: 15px;
   font-weight: 950;
+  text-align: right;
   text-shadow: 0 1px 0 rgba(255, 255, 255, .75);
 }
 
@@ -2464,6 +2541,7 @@ html:has(body.employee-v2-home) {
 }
 
 .employee-v2-home .facility-section {
+  position: relative;
   margin-top: 9px;
   padding: 0;
   border: 0;
@@ -2471,9 +2549,70 @@ html:has(body.employee-v2-home) {
   box-shadow: none;
 }
 
+.employee-v2-home .facility-section::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 34px;
+  height: 30px;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(244, 238, 227, 0), #f4eee3 86%);
+  opacity: 0;
+  transition: opacity .24s ease;
+}
+
+.employee-v2-home .facility-section.is-collapsed::after {
+  opacity: 1;
+}
+
 .employee-v2-home .facility-grid {
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 5px;
+  max-height: var(--facility-collapsed-height, 120px);
+  overflow: hidden;
+  transition: max-height .36s cubic-bezier(.2, .8, .2, 1);
+  will-change: max-height;
+}
+
+.employee-v2-home .facility-section.is-expanded .facility-grid {
+  max-height: var(--facility-expanded-height, 640px);
+}
+
+.employee-v2-home .facility-roll-button {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 24px;
+  margin: 5px auto 0;
+  padding: 0;
+  border: 1px solid rgba(201, 139, 37, .22);
+  border-radius: 999px;
+  background: rgba(255, 253, 249, .94);
+  box-shadow: 0 8px 18px rgba(120, 83, 30, .1);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.employee-v2-home .facility-roll-button span {
+  width: 12px;
+  height: 12px;
+  background: #9b6717;
+  transform: rotate(0deg);
+  transition: transform .28s ease;
+  -webkit-mask: var(--lucide-chevron-down) center / contain no-repeat;
+  mask: var(--lucide-chevron-down) center / contain no-repeat;
+}
+
+.employee-v2-home .facility-section.is-expanded .facility-roll-button span {
+  transform: rotate(180deg);
+}
+
+.employee-v2-home .facility-roll-button:focus-visible {
+  outline: 3px solid rgba(230, 193, 120, .72);
+  outline-offset: 3px;
 }
 
 .employee-v2-home .facility-tile {
@@ -2645,7 +2784,7 @@ html:has(body.employee-v2-home) {
   }
 
   .employee-v2-home .kpi-symbol {
-    margin-bottom: 7px;
+    margin-bottom: 0;
     width: 38px;
     height: 38px;
     border-radius: 13px;
@@ -3660,17 +3799,17 @@ body.employee-v2-body--patrol::before {
 
 .employee-v2-main[data-v2-page="guardtur_report"] .guard-route-existing-table th:nth-child(1),
 .employee-v2-main[data-v2-page="guardtur_report"] .guard-route-existing-table td:nth-child(1) {
-  width: 42%;
+  width: 35%;
 }
 
 .employee-v2-main[data-v2-page="guardtur_report"] .guard-route-existing-table th:nth-child(2),
 .employee-v2-main[data-v2-page="guardtur_report"] .guard-route-existing-table td:nth-child(2) {
-  width: 28%;
+  width: 30%;
 }
 
 .employee-v2-main[data-v2-page="guardtur_report"] .guard-route-existing-table th:nth-child(3),
 .employee-v2-main[data-v2-page="guardtur_report"] .guard-route-existing-table td:nth-child(3) {
-  width: 30%;
+  width: 35%;
 }
 
 .employee-v2-main[data-v2-page="guardtur"] .guard-team-table th:nth-child(1),
@@ -4893,6 +5032,7 @@ body.employee-v2-body--patrol::before {
   --lucide-settings: url("data:image/svg+xml,%3Csvg viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M12.2 2h-.4a2 2 0 0 0-2 2v.2a2 2 0 0 1-1 1.7l-.4.2a2 2 0 0 1-2 0l-.2-.1a2 2 0 0 0-2.7.7l-.2.3A2 2 0 0 0 4 9.7l.2.1a2 2 0 0 1 1 1.7v.5a2 2 0 0 1-1 1.7l-.2.1a2 2 0 0 0-.7 2.7l.2.3a2 2 0 0 0 2.7.7l.2-.1a2 2 0 0 1 2 0l.4.2a2 2 0 0 1 1 1.7V20a2 2 0 0 0 2 2h.4a2 2 0 0 0 2-2v-.2a2 2 0 0 1 1-1.7l.4-.2a2 2 0 0 1 2 0l.2.1a2 2 0 0 0 2.7-.7l.2-.3a2 2 0 0 0-.7-2.7l-.2-.1a2 2 0 0 1-1-1.7v-.5a2 2 0 0 1 1-1.7l.2-.1a2 2 0 0 0 .7-2.7l-.2-.3A2 2 0 0 0 17.8 6l-.2.1a2 2 0 0 1-2 0l-.4-.2a2 2 0 0 1-1-1.7V4a2 2 0 0 0-2-2Z'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3C/svg%3E");
   --lucide-bell: url("data:image/svg+xml,%3Csvg viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M10.3 21a2 2 0 0 0 3.4 0'/%3E%3Cpath d='M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9'/%3E%3C/svg%3E");
   --lucide-languages: url("data:image/svg+xml,%3Csvg viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='m5 8 6 6'/%3E%3Cpath d='m4 14 6-6 2-3'/%3E%3Cpath d='M2 5h12'/%3E%3Cpath d='M7 2h1'/%3E%3Cpath d='m22 22-5-10-5 10'/%3E%3Cpath d='M14 18h6'/%3E%3C/svg%3E");
+  --lucide-chevron-down: url("data:image/svg+xml,%3Csvg viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   --lucide-refresh-cw: url("data:image/svg+xml,%3Csvg viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M21 12a9 9 0 0 0-15-6.7L3 8'/%3E%3Cpath d='M3 3v5h5'/%3E%3Cpath d='M3 12a9 9 0 0 0 15 6.7l3-2.7'/%3E%3Cpath d='M21 21v-5h-5'/%3E%3C/svg%3E");
   --lucide-log-out: url("data:image/svg+xml,%3Csvg viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4'/%3E%3Cpath d='m16 17 5-5-5-5'/%3E%3Cpath d='M21 12H9'/%3E%3C/svg%3E");
   --lucide-clock: url("data:image/svg+xml,%3Csvg viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round' xmlns='http://www.w3.org/2000/svg'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='M12 6v6l4 2'/%3E%3C/svg%3E");

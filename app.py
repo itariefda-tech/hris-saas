@@ -744,7 +744,7 @@ def create_app() -> Flask:
         _require_role(user, EMPLOYEE_ROLES)
         context = _employee_dashboard_context(user)
         if (request.args.get("v") or "").strip() == "2":
-            context["dashboard_v2_payload"] = _employee_dashboard_v2_payload(user)
+            context["dashboard_v2_payload"] = _employee_dashboard_v2_payload(user, "preview")
             context["is_dashboard_v2_preview"] = True
             return render_template("dashboard/employee_v2.html", **context)
         return render_template("dashboard/employee.html", **context)
@@ -756,7 +756,7 @@ def create_app() -> Flask:
         if not _employee_dashboard_enterprise_enabled(user):
             return redirect(url_for("dashboard_employee"))
         context = _employee_dashboard_context(user)
-        context["dashboard_v2_payload"] = _employee_dashboard_v2_payload(user)
+        context["dashboard_v2_payload"] = _employee_dashboard_v2_payload(user, "home")
         context["is_dashboard_v2_preview"] = False
         return render_template(
             "dashboard/employee_v2.html",
@@ -768,7 +768,7 @@ def create_app() -> Flask:
         user = _current_user()
         _require_role(user, EMPLOYEE_ROLES)
         context = _employee_dashboard_context(user)
-        context["dashboard_v2_payload"] = _employee_dashboard_v2_payload(user)
+        context["dashboard_v2_payload"] = _employee_dashboard_v2_payload(user, "preview")
         context["is_dashboard_v2_preview"] = True
         return render_template("dashboard/employee_v2.html", **context)
 
@@ -969,7 +969,7 @@ def create_app() -> Flask:
         _require_role(user, EMPLOYEE_ROLES)
         if not _employee_dashboard_enterprise_enabled(user):
             return redirect(url_for("dashboard_employee"))
-        payload = _employee_dashboard_v2_payload(user)
+        payload = _employee_dashboard_v2_payload(user, "ai_investigation")
         if not payload.get("capabilities", {}).get("ai_analysis"):
             return redirect(url_for("dashboard_employee_enterprise"))
         return render_template(
@@ -983,7 +983,7 @@ def create_app() -> Flask:
         _require_role(user, EMPLOYEE_ROLES)
         if not _employee_dashboard_enterprise_enabled(user):
             return redirect(url_for("dashboard_employee"))
-        payload = _employee_dashboard_v2_payload(user)
+        payload = _employee_dashboard_v2_payload(user, "ai")
         if not payload.get("capabilities", {}).get("ai_analysis"):
             return redirect(url_for("dashboard_employee_enterprise"))
         return render_template(
@@ -1030,7 +1030,7 @@ def create_app() -> Flask:
         forbidden = _require_api_role(user, EMPLOYEE_ROLES)
         if forbidden:
             return forbidden
-        return jsonify(ok=True, data=_employee_dashboard_v2_payload(user)), 200
+        return jsonify(ok=True, data=_employee_dashboard_v2_payload(user, "api_home")), 200
 
     @app.route("/api/employee/dashboard-v2/personal", methods=["GET"])
     def employee_dashboard_v2_personal_api():
@@ -18469,8 +18469,32 @@ def _employee_dashboard_v2_photo_count(rows: list[dict]) -> int:
     return len([row for row in rows if _row_get(row, "photo_path")])
 
 
+EMPLOYEE_V2_HOME_PAGE_KEYS = {"home", "dashboard", "api_home", "preview"}
+EMPLOYEE_V2_ATTENDANCE_PAGE_KEYS = {
+    "attendance",
+    "attendance_check",
+    "attendance_selfie_bank",
+    "attendance_selfie",
+    "attendance_permission",
+    "attendance_report",
+    "selfie",
+}
+EMPLOYEE_V2_PATROL_OPS_PAGE_KEYS = {"emergency", "patrol", "patrol_gate", "patrol_incident", "patrol_evidence"}
+EMPLOYEE_V2_GUARD_TOUR_PAGE_KEYS = {"guardtur", "guardtur_map", "guardtur_scanner", "guardtur_report", "guardtur_setup"}
+EMPLOYEE_V2_GUARD_TOUR_SETUP_PAGE_KEYS = {"guardtur_report", "guardtur_setup"}
+EMPLOYEE_V2_AI_PAGE_KEYS = {"ai", "ai_investigation"}
+EMPLOYEE_V2_PERSONAL_PAGE_KEYS = {"personal", "personal_hr", "personal_settings"}
+
+
+def _employee_dashboard_v2_page_scope(page_key: str | None) -> str:
+    normalized = (page_key or "home").strip().lower()
+    if normalized == "guardtour":
+        return "guardtur"
+    return normalized or "home"
+
+
 def _employee_dashboard_v2_facility_href(key: str) -> str:
-    route_map = {
+    canonical_route_map = {
         "page_9": "dashboard_employee_enterprise_selfie",
         "emergency_command": "dashboard_employee_enterprise_emergency",
         "patrol_gate": "dashboard_employee_enterprise_patrol_gate",
@@ -18487,6 +18511,8 @@ def _employee_dashboard_v2_facility_href(key: str) -> str:
         "personal_profile": "dashboard_employee_enterprise_personal",
         "personal_hr": "dashboard_employee_enterprise_personal_hr",
         "personal_settings": "dashboard_employee_enterprise_personal_settings",
+    }
+    legacy_route_aliases = {
         "guardtour": "dashboard_employee_enterprise_guardtur",
         "patrol": "dashboard_employee_enterprise_emergency",
         "attendance": "dashboard_employee_enterprise_attendance",
@@ -18505,6 +18531,7 @@ def _employee_dashboard_v2_facility_href(key: str) -> str:
         "help": "dashboard_employee_enterprise_personal",
         "settings": "dashboard_employee_enterprise_personal",
     }
+    route_map = {**canonical_route_map, **legacy_route_aliases}
     endpoint = route_map.get(key, "dashboard_employee_enterprise")
     try:
         return url_for(endpoint)
@@ -18549,7 +18576,17 @@ def _employee_guard_tour_setup_request_rows(user: User, limit: int = 6) -> list[
     return rows
 
 
-def _employee_dashboard_v2_payload(user: User) -> dict:
+def _employee_dashboard_v2_payload(user: User, page_key: str = "home") -> dict:
+    page_scope = _employee_dashboard_v2_page_scope(page_key)
+    is_home_payload = page_scope in EMPLOYEE_V2_HOME_PAGE_KEYS
+    needs_patrol_payload = is_home_payload or page_scope in EMPLOYEE_V2_GUARD_TOUR_PAGE_KEYS or page_scope in EMPLOYEE_V2_AI_PAGE_KEYS
+    needs_ops_today = is_home_payload or page_scope in EMPLOYEE_V2_PATROL_OPS_PAGE_KEYS or page_scope in EMPLOYEE_V2_GUARD_TOUR_PAGE_KEYS or page_scope in EMPLOYEE_V2_AI_PAGE_KEYS
+    needs_ops_month = is_home_payload or page_scope in EMPLOYEE_V2_AI_PAGE_KEYS
+    needs_guard_setup = page_scope in EMPLOYEE_V2_GUARD_TOUR_SETUP_PAGE_KEYS
+    needs_emergency_rows = is_home_payload
+    needs_team_online = is_home_payload
+    needs_attendance_summary = is_home_payload
+
     today = _today_key()
     employee = _employee_by_email(user.email, only_active=False)
     assignment = _get_active_assignment(user.id)
@@ -18572,39 +18609,38 @@ def _employee_dashboard_v2_payload(user: User) -> dict:
         "settings": True,
     }
     attendance = _employee_dashboard_v2_attendance_payload(user)
-    patrol = _patrol_status_payload(user) if capabilities["guard_tour"] else {
+    patrol = _patrol_status_payload(user) if capabilities["guard_tour"] and needs_patrol_payload else {
         "status": "disabled",
         "progress": {"completed": 0, "total": 0, "percent": 0, "label": "0/0", "next_sequence": None},
         "route": None,
+        "routes": [],
         "checkpoints": [],
         "allowed": {"can_start": False, "can_scan": False},
     }
-    guard_setup_rows = _employee_guard_tour_setup_request_rows(user, limit=50) if capabilities["guard_tour"] else []
+    guard_setup_rows = _employee_guard_tour_setup_request_rows(user, limit=50) if capabilities["guard_tour"] and needs_guard_setup else []
     today_ops_rows = _patrol_ops_events(
         site_id=site_id,
         date_from=today,
         date_to=today,
         limit=100,
-    ) if capabilities["patrol_ops"] else []
+    ) if capabilities["patrol_ops"] and needs_ops_today else []
     today_ops_summary = _patrol_ops_summary(today_ops_rows)
     today_ops_summary["photo_count"] = _employee_dashboard_v2_photo_count(today_ops_rows)
     month_start = today[:7] + "-01"
-    month_ops_rows = _patrol_ops_events(
+    month_ops_summary = _patrol_ops_summary_from_db(
         site_id=site_id,
         date_from=month_start,
         date_to=today,
-        limit=500,
-    ) if capabilities["patrol_ops"] else []
-    month_ops_summary = _patrol_ops_summary(month_ops_rows)
+    ) if capabilities["patrol_ops"] and needs_ops_month else _patrol_ops_summary([])
     employee_emergency_rows = _patrol_ops_events(
         employee_email=user.email,
         date_from=today,
         date_to=today,
         scope="emergency_only",
         limit=20,
-    ) if capabilities["patrol_ops"] else []
-    team_online = _employee_dashboard_v2_team_online(site_id, today)
-    attendance_summary = _attendance_pay_cycle_summary_for_user(user)
+    ) if capabilities["patrol_ops"] and needs_emergency_rows else []
+    team_online = _employee_dashboard_v2_team_online(site_id, today) if needs_team_online else 0
+    attendance_summary = _attendance_pay_cycle_summary_for_user(user) if needs_attendance_summary else {}
     guard_id = _row_get(employee, "nik") or f"G-{user.id:04d}"
     profile_photo = str(user.selfie_path or _row_get(employee, "photo_path") or "").strip().replace("\\", "/")
     profile_photo_url = _public_upload_url(profile_photo)
@@ -18727,8 +18763,8 @@ def _employee_dashboard_v2_payload(user: User) -> dict:
     }
 
 
-def _employee_dashboard_v2_personal_payload(user: User) -> dict:
-    dashboard = _employee_dashboard_v2_payload(user)
+def _employee_dashboard_v2_personal_payload(user: User, dashboard: dict | None = None) -> dict:
+    dashboard = dashboard or _employee_dashboard_v2_payload(user, "personal")
     employee = _employee_by_email(user.email, only_active=False)
     assignment = _get_active_assignment(user.id)
     site = _get_site_by_id(_row_get(assignment, "site_id")) if assignment else None
@@ -18824,7 +18860,7 @@ def _employee_dashboard_v2_schedule_rows(user: User, limit: int = 10) -> list[di
 
 
 def _employee_dashboard_v2_ai_payload(user: User, dashboard: dict | None = None) -> dict:
-    dashboard = dashboard or _employee_dashboard_v2_payload(user)
+    dashboard = dashboard or _employee_dashboard_v2_payload(user, "ai")
     today_summary = dashboard.get("operations", {}).get("today", {})
     month_summary = dashboard.get("operations", {}).get("month", {})
     patrol_progress = dashboard.get("patrol", {}).get("progress", {})
@@ -18880,18 +18916,18 @@ def _employee_dashboard_v2_ai_payload(user: User, dashboard: dict | None = None)
 
 def _employee_dashboard_v2_page_context(user: User, page_key: str) -> dict:
     context = _employee_dashboard_context(user)
-    payload = _employee_dashboard_v2_payload(user)
     page_key = (page_key or "dashboard").strip().lower()
+    payload = _employee_dashboard_v2_payload(user, page_key)
     page_meta = {
         "emergency": {
             "title": "Emergency Command Center",
-            "kicker": "Phase 3",
+            "kicker": "Emergency Ops",
             "theme": "light",
             "description": "SOS, incident critical, readiness, dan timeline aktivitas lapangan.",
         },
         "attendance": {
             "title": "Attendance",
-            "kicker": "Phase 4",
+            "kicker": "Attendance Ops",
             "theme": "light",
             "description": "Pusat attendance security: presensi, evidence selfie, izin, dan resume pribadi.",
         },
@@ -18927,13 +18963,13 @@ def _employee_dashboard_v2_page_context(user: User, page_key: str) -> dict:
         },
         "selfie": {
             "title": "Selfie Validation",
-            "kicker": "Phase 5",
+            "kicker": "Selfie Readiness",
             "theme": "light",
             "description": "Validasi kamera, pencahayaan, dan readiness sebelum attendance selfie.",
         },
         "patrol": {
             "title": "Handover & Laporan Dinas",
-            "kicker": "Phase 6",
+            "kicker": "Patrol Operations",
             "theme": "tactical",
             "description": "Serah terima shift, laporan akhir dinas, kondisi area, pending issue, dan arahan shift berikutnya.",
         },
@@ -18957,7 +18993,7 @@ def _employee_dashboard_v2_page_context(user: User, page_key: str) -> dict:
         },
         "guardtur": {
             "title": "Guard Tur",
-            "kicker": "Phase 6",
+            "kicker": "Guard Tour",
             "theme": "tactical",
             "description": "Mission Control Guard Tour untuk monitoring patroli aktif, progress checkpoint, timer, dan quick action tactical.",
         },
@@ -18977,7 +19013,7 @@ def _employee_dashboard_v2_page_context(user: User, page_key: str) -> dict:
             "title": "Patrol Report",
             "kicker": "Guard Tour",
             "theme": "tactical",
-            "description": "Resume patroli audit-ready: KPI checkpoint, missed point, timeline, incident, notes, dan export placeholder.",
+            "description": "Resume patroli audit-ready: KPI checkpoint, missed point, timeline, incident, notes, dan export report.",
         },
         "guardtur_setup": {
             "title": "Guard Tour Setup",
@@ -18987,31 +19023,31 @@ def _employee_dashboard_v2_page_context(user: User, page_key: str) -> dict:
         },
         "ai": {
             "title": "Security Intelligence Dashboard",
-            "kicker": "Phase 7",
+            "kicker": "Security Intelligence",
             "theme": "light",
             "description": "Realtime AI monitoring center untuk security score, threat level, heatmap, rekomendasi, dan anomaly detection.",
         },
         "ai_investigation": {
             "title": "AI Investigation & Analytics",
-            "kicker": "Phase 7",
+            "kicker": "Security Analytics",
             "theme": "light",
-            "description": "Pusat investigasi AI, patrol replay, incident correlation, evidence intelligence, audit score, dan export placeholder.",
+            "description": "Pusat investigasi AI, patrol replay, incident correlation, evidence intelligence, audit score, dan export report.",
         },
         "personal": {
             "title": "Profile & Archive Center",
-            "kicker": "Phase 8",
+            "kicker": "Personal Center",
             "theme": "light",
             "description": "Digital employee vault untuk identitas, arsip legal, validasi dokumen, timeline archive, dan storage usage.",
         },
         "personal_hr": {
             "title": "HR Service Center",
-            "kicker": "Phase 8",
+            "kicker": "HR Service",
             "theme": "light",
             "description": "Self-service HR untuk payroll, administrative request, komunikasi, employment information, dan asset logistic.",
         },
         "personal_settings": {
             "title": "App Settings & Accessibility",
-            "kicker": "Phase 8",
+            "kicker": "App Settings",
             "theme": "light",
             "description": "Pengaturan akun, security, device management, theme, notification, language, dan patrol device health.",
         },
@@ -19020,7 +19056,7 @@ def _employee_dashboard_v2_page_context(user: User, page_key: str) -> dict:
     if page_key in {"ai", "ai_investigation"}:
         extra_payload["employee_ai_payload"] = _employee_dashboard_v2_ai_payload(user, payload)
     if page_key in {"personal", "personal_hr", "personal_settings"}:
-        extra_payload["employee_personal_payload"] = _employee_dashboard_v2_personal_payload(user)
+        extra_payload["employee_personal_payload"] = _employee_dashboard_v2_personal_payload(user, payload)
     if page_key == "attendance_selfie_bank":
         extra_payload["attendance_selfie_bank_payload"] = _employee_dashboard_v2_selfie_bank_payload(user)
     if page_key == "attendance_permission":
@@ -24909,9 +24945,7 @@ def _list_attendance_today(employee_email: str, today: str, limit: int = 10) -> 
     conn = _db_connect()
     try:
         if not _table_exists(conn, "attendance"):
-            print(f"[API] Table 'attendance' does not exist!")
             return []
-        print(f"[API] Querying attendance for email={employee_email}, date={today}, limit={limit}")
         cur = conn.execute(
             """
             SELECT id, employee_email, date, time, action, method, created_at
@@ -24923,7 +24957,6 @@ def _list_attendance_today(employee_email: str, today: str, limit: int = 10) -> 
             (employee_email, today, limit),
         )
         rows = cur.fetchall()
-        print(f"[API] Query result rows: {rows}")
         return [dict(row) for row in rows]
     finally:
         conn.close()

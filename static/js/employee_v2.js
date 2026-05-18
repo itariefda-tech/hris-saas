@@ -88,6 +88,69 @@
     bindProfilePhotoFallback();
   }
 
+  function isMobileCameraDevice(){
+    return window.matchMedia?.("(pointer: coarse)")?.matches
+      || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || "");
+  }
+
+  function setAvatarStatus(message, isError){
+    document.querySelectorAll("[data-v2-avatar-status]").forEach((node) => {
+      node.textContent = message || "";
+      node.classList.toggle("is-error", isError === true);
+    });
+  }
+
+  async function uploadProfilePhoto(file){
+    const form = new FormData();
+    if (csrfToken) form.append("csrf_token", csrfToken);
+    form.append("avatar", file);
+    const response = await fetch("/api/user/profile_photo", { method: "POST", body: form });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok || payload.ok === false) {
+      throw new Error(payload.message || "Foto profil gagal diperbarui.");
+    }
+    return payload;
+  }
+
+  function bindHeroAvatarUpload(){
+    const input = document.querySelector("[data-v2-avatar-input]");
+    if (!input || input.dataset.v2AvatarBound === "1") return;
+    input.dataset.v2AvatarBound = "1";
+
+    document.querySelectorAll("[data-v2-avatar-trigger]").forEach((trigger) => {
+      trigger.addEventListener("click", () => {
+        if (isMobileCameraDevice()) {
+          input.setAttribute("capture", "user");
+        } else {
+          input.removeAttribute("capture");
+        }
+        input.click();
+      });
+    });
+
+    input.addEventListener("change", async () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      document.querySelectorAll("[data-v2-profile-photo]").forEach((node) => node.classList.add("is-uploading"));
+      setAvatarStatus("Mengunggah foto...", false);
+      try {
+        const result = await uploadProfilePhoto(file);
+        const photoUrl = result.path || result.data?.path || "";
+        if (photoUrl) {
+          dashboardData.profile = { ...(dashboardData.profile || {}), photo_url: photoUrl };
+          renderProfilePhoto(dashboardData.profile);
+        }
+        setAvatarStatus(result.message || "Foto profil diperbarui.", false);
+        window.setTimeout(() => setAvatarStatus("", false), 2200);
+      } catch (err) {
+        setAvatarStatus(err.message || "Foto profil gagal diperbarui.", true);
+      } finally {
+        document.querySelectorAll("[data-v2-profile-photo]").forEach((node) => node.classList.remove("is-uploading"));
+        input.value = "";
+      }
+    });
+  }
+
   function renderKpiBig(items){
     if (!Array.isArray(items)) return;
     items.forEach((item) => {
@@ -118,6 +181,58 @@
       tile.classList.toggle("is-disabled", !item.enabled);
       tile.setAttribute("aria-disabled", item.enabled ? "false" : "true");
     });
+    syncFacilityRoll();
+  }
+
+  function syncFacilityRoll(){
+    document.querySelectorAll("[data-v2-facility-roll]").forEach((section) => {
+      const panel = section.querySelector("[data-v2-facility-panel]");
+      const toggle = section.querySelector("[data-v2-facility-toggle]");
+      if (!panel || !toggle) return;
+      const tiles = Array.from(panel.querySelectorAll(".facility-tile"));
+      if (tiles.length <= 8) {
+        section.classList.remove("is-collapsed", "is-expanded");
+        toggle.hidden = true;
+        panel.style.removeProperty("--facility-collapsed-height");
+        panel.style.removeProperty("--facility-expanded-height");
+        return;
+      }
+      toggle.hidden = false;
+      const panelTop = panel.getBoundingClientRect().top;
+      const visibleRows = [];
+      tiles.forEach((tile) => {
+        const rect = tile.getBoundingClientRect();
+        const rowTop = Math.round(rect.top - panelTop);
+        let row = visibleRows.find((item) => Math.abs(item.top - rowTop) <= 2);
+        if (!row) {
+          row = { top: rowTop, bottom: 0 };
+          visibleRows.push(row);
+        }
+        row.bottom = Math.max(row.bottom, Math.round(rect.bottom - panelTop));
+      });
+      visibleRows.sort((a, b) => a.top - b.top);
+      const collapsedHeight = visibleRows[1]?.bottom || visibleRows[0]?.bottom || panel.scrollHeight;
+      panel.style.setProperty("--facility-collapsed-height", `${collapsedHeight}px`);
+      panel.style.setProperty("--facility-expanded-height", `${panel.scrollHeight}px`);
+    });
+  }
+
+  function bindFacilityRoll(){
+    document.querySelectorAll("[data-v2-facility-roll]").forEach((section) => {
+      if (section.dataset.v2FacilityRollBound === "1") return;
+      section.dataset.v2FacilityRollBound = "1";
+      const toggle = section.querySelector("[data-v2-facility-toggle]");
+      toggle?.addEventListener("click", () => {
+        const isExpanded = section.classList.toggle("is-expanded");
+        section.classList.toggle("is-collapsed", !isExpanded);
+        toggle.setAttribute("aria-expanded", isExpanded ? "true" : "false");
+        toggle.setAttribute("aria-label", isExpanded ? "Tutup sebagian fasilitas" : "Tampilkan semua fasilitas");
+        syncFacilityRoll();
+      });
+    });
+    syncFacilityRoll();
+    window.addEventListener("resize", syncFacilityRoll, { passive: true });
+    window.visualViewport?.addEventListener("resize", syncFacilityRoll, { passive: true });
   }
 
   function render(data){
@@ -497,9 +612,10 @@
   window.addEventListener("offline", updateNetworkBanner);
 
   bindProfilePhotoFallback();
+  bindHeroAvatarUpload();
+  bindFacilityRoll();
   bindFloatingBottomNav();
   bindPermissionForm();
   updateNetworkBanner();
   render(dashboardData);
-  refreshDashboard();
 })();

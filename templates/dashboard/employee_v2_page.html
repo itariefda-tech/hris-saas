@@ -6,7 +6,7 @@
   <meta name="csrf-token" content="{{ csrf_token }}" />
   <title>{{ v2_page.title }} - Security Guard System</title>
   <!-- legacy regression marker: phase10-bottom-nav-mobile-20260510 -->
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.css', v='phase24-guardtur-route-input-toggle-20260516') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.css', v='phase27-stage1-performance-20260519') }}" />
 </head>
 {% set attendance_child_page_keys = ['attendance_check', 'attendance_selfie', 'attendance_permission', 'attendance_report', 'attendance_selfie_bank', 'selfie'] %}
 {% set attendance_page_keys = ['attendance', 'attendance_selfie'] + attendance_child_page_keys %}
@@ -179,7 +179,7 @@
         </a>
         <a class="patrol-ops-menu-card child-icon--report {% if v2_page.key == 'guardtur_report' %}is-active{% endif %}" href="{{ v2_page.guardtur_report_url }}" aria-label="Patrol Report">
           <strong>Patrol Report</strong>
-          <small>Resume, missed checkpoint, timeline, dan export placeholder.</small>
+          <small>Resume, missed checkpoint, timeline, dan export report.</small>
           <em>14</em>
         </a>
         <a class="patrol-ops-menu-card child-icon--setup {% if v2_page.key == 'guardtur_setup' %}is-active{% endif %}" href="{{ v2_page.guardtur_setup_url }}" aria-label="Guard Setup">
@@ -900,7 +900,7 @@
             <a class="small-action" href="{{ v2_page.emergency_url }}">SOS</a>
             <span>Voice <strong>Next</strong></span>
           </div>
-          <div class="inline-status">Maps integration placeholder: Google Maps / Mapbox / OpenStreetMap.</div>
+          <div class="inline-status">Peta patrol akan memakai provider maps enterprise yang aktif di konfigurasi client.</div>
         </div>
       </section>
       {% endif %}
@@ -1077,17 +1077,7 @@
             </table>
           </div>
         </div>
-        <div class="timeline-list" data-v2-patrol-checkpoints>
-          {% for checkpoint in dashboard_v2_payload.patrol.checkpoints %}
-          <div class="timeline-item">
-            <strong>#{{ checkpoint.sequence_no }} {{ checkpoint.name }}</strong>
-            <span>{{ checkpoint.status }}{% if checkpoint.scanned_at %} / {{ checkpoint.scanned_at }}{% endif %}</span>
-          </div>
-          {% else %}
-          <div class="muted-line">Belum ada checkpoint aktif.</div>
-          {% endfor %}
-        </div>
-        <div class="inline-status">AI recommendation dan export PDF/Excel disiapkan sebagai placeholder integrasi report enterprise.</div>
+        <div class="inline-status">AI recommendation dan export PDF/Excel mengikuti integrasi report enterprise.</div>
       </section>
       {% endif %}
 
@@ -1316,13 +1306,13 @@
       <section class="ops-page-grid">
         <div class="command-panel">
           <span class="section-kicker">AI Evidence Analysis</span>
-          <h2>Future Detection</h2>
-          <p>Object detection, face detection, crowd detection, dan CCTV correlation disiapkan sebagai placeholder integrasi analytics engine.</p>
+          <h2>Detection Pipeline</h2>
+          <p>Object detection, face detection, crowd detection, dan CCTV correlation mengikuti integrasi analytics engine.</p>
           <div class="readiness-grid">
             <span>Photo <strong>Queued</strong></span>
             <span>Video <strong>Queued</strong></span>
             <span>Audio <strong>Queued</strong></span>
-            <span>CCTV <strong>Future</strong></span>
+            <span>CCTV <strong>Planned</strong></span>
           </div>
         </div>
         <div class="command-panel">
@@ -1513,7 +1503,7 @@
             <span>Change Password <strong>Available</strong></span>
             <span>Biometric Login <strong>Device</strong></span>
             <span>Session History <strong>Tracked</strong></span>
-            <span>Logout Device <strong>Future</strong></span>
+            <span>Logout Device <strong>Planned</strong></span>
           </div>
         </div>
         <div class="command-panel">
@@ -1559,7 +1549,7 @@
         </div>
         <div class="timeline-list">
           <div class="timeline-item"><strong>FAQ</strong><span>Panduan attendance, patrol, panic alert, dan arsip pegawai.</span></div>
-          <div class="timeline-item"><strong>Language</strong><span>Bahasa Indonesia / English placeholder.</span></div>
+          <div class="timeline-item"><strong>Language</strong><span>Bahasa Indonesia / English.</span></div>
           <div class="timeline-item"><strong>Support</strong><span>Hubungi supervisor atau HR untuk issue akun dan dokumen.</span></div>
         </div>
       </section>
@@ -1585,8 +1575,10 @@
     </div>
   </div>
 
-  <script src="{{ url_for('static', filename='js/employee_v2.js', v='phase13-home-bottom-nav-dvw-20260510') }}"></script>
+  <script defer src="{{ url_for('static', filename='js/employee_v2.js', v='phase27-stage1-performance-20260519') }}"></script>
+  {% if v2_page.key == "guardtur_setup" %}
   <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
-  <script src="{{ url_for('static', filename='js/employee_v2_pages.js', v='phase24-guardtur-route-input-toggle-20260516') }}"></script>
+  {% endif %}
+  <script defer src="{{ url_for('static', filename='js/employee_v2_pages.js', v='phase27-stage1-performance-20260519') }}"></script>
 </body>
 </html>

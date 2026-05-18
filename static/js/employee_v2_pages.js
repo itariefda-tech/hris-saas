@@ -8,6 +8,23 @@
   const networkBanner = document.querySelector("[data-v2-network-banner]");
   const liveSelfieStorageKey = "employee_v2_attendance_live_selfie";
   const pendingAttendanceActionKey = "employee_v2_attendance_pending_action";
+  const STATUS_LABELS = {
+    approved: "Approved",
+    available: "Available",
+    clear: "Clear",
+    disabled: "Disabled",
+    done: "Done",
+    draft: "Draft",
+    empty: "Empty",
+    missed: "Missed",
+    open: "Open",
+    pending: "Pending",
+    queued: "Queued",
+    rejected: "Rejected",
+    resolved: "Resolved",
+    verified: "Verified",
+    wait: "Wait",
+  };
   let lastPosition = null;
   let cameraStream = null;
   let qrStream = null;
@@ -41,6 +58,15 @@
     node.textContent = message || "";
     node.classList.toggle("is-success", ok === true);
     node.classList.toggle("is-error", ok === false);
+  }
+
+  function escapeHtml(value){
+    return String(value == null ? "" : value)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#039;");
   }
 
   function startHeroClock(){
@@ -318,7 +344,7 @@
     rows.forEach((row) => {
       const item = document.createElement("div");
       item.className = "timeline-item";
-      item.innerHTML = `<strong>${String(row.action || "-").toUpperCase()}</strong><span>${row.time || "-"} / ${row.method || "-"}</span>`;
+      item.innerHTML = `<strong>${escapeHtml(String(row.action || "-").toUpperCase())}</strong><span>${escapeHtml(row.time || "-")} / ${escapeHtml(row.method || "-")}</span>`;
       list.appendChild(item);
     });
   }
@@ -372,7 +398,7 @@
     if (!list) return;
     const result = await safeFetch("/api/leave/my");
     if (!result.ok) {
-      list.innerHTML = `<div class="muted-line">${result.message}</div>`;
+      list.innerHTML = `<div class="muted-line">${escapeHtml(result.message)}</div>`;
       return;
     }
     const rows = Array.isArray(result.data) ? result.data : [];
@@ -384,7 +410,7 @@
     rows.slice(0, 8).forEach((row) => {
       const item = document.createElement("div");
       item.className = "timeline-item";
-      item.innerHTML = `<strong>${row.leave_type || row.type || "izin"} / ${row.status || "pending"}</strong><span>${row.date_from || "-"} - ${row.date_to || "-"}</span>`;
+      item.innerHTML = `<strong>${escapeHtml(row.leave_type || row.type || "izin")} / ${escapeHtml(row.status || "pending")}</strong><span>${escapeHtml(row.date_from || "-")} - ${escapeHtml(row.date_to || "-")}</span>`;
       list.appendChild(item);
     });
   }
@@ -405,7 +431,7 @@
       qsa("[data-v2-profile-photo]").forEach((node) => {
         node.classList.add("has-photo");
         node.classList.remove("is-photo-broken");
-        node.innerHTML = `<img src="${result.data.path}" alt="" loading="eager" decoding="async" fetchpriority="high" />`;
+        node.innerHTML = `<img src="${escapeHtml(result.data.path)}" alt="" loading="eager" decoding="async" fetchpriority="high" />`;
       });
     }
   }
@@ -416,7 +442,7 @@
     const result = await safeFetch("/api/patrol_ops/timeline");
     list.innerHTML = "";
     if (!result.ok) {
-      list.innerHTML = `<div class="muted-line">${result.message}</div>`;
+      list.innerHTML = `<div class="muted-line">${escapeHtml(result.message)}</div>`;
       return;
     }
     const rows = Array.isArray(result.data) ? result.data : [];
@@ -427,7 +453,7 @@
     rows.slice(0, 30).forEach((row) => {
       const item = document.createElement("div");
       item.className = "timeline-item";
-      item.innerHTML = `<strong>${row.category || "activity"} / ${row.status || "open"}</strong><span>${row.created_at || "-"} - ${row.note || row.event_type || "-"}</span>`;
+      item.innerHTML = `<strong>${escapeHtml(row.category || "activity")} / ${escapeHtml(row.status || "open")}</strong><span>${escapeHtml(row.created_at || "-")} - ${escapeHtml(row.note || row.event_type || "-")}</span>`;
       list.appendChild(item);
     });
   }
@@ -436,34 +462,22 @@
     const result = await safeFetch("/api/patrol/status");
     if (!result.ok) return result;
     window.__EMPLOYEE_DASHBOARD_V2__.patrol = result.data;
-    setText("[data-v2-patrol-status]", titleCase(result.data?.status || "disabled"));
+    setText("[data-v2-patrol-status]", statusLabel(result.data?.status || "disabled"));
     setText("[data-v2-patrol-route]", result.data?.route?.name || "Rute belum aktif");
     setText("[data-v2-patrol-progress]", result.data?.progress?.label || "0/0");
-    renderPatrolCheckpoints(result.data?.checkpoints || []);
     syncPatrolScanner();
     return result;
-  }
-
-  function renderPatrolCheckpoints(rows){
-    const list = qs("[data-v2-patrol-checkpoints]");
-    if (!list) return;
-    list.innerHTML = "";
-    if (!rows.length) {
-      list.innerHTML = '<div class="muted-line">Belum ada checkpoint aktif.</div>';
-      return;
-    }
-    rows.forEach((checkpoint) => {
-      const item = document.createElement("div");
-      item.className = "timeline-item";
-      item.innerHTML = `<strong>#${checkpoint.sequence_no || "-"} ${checkpoint.name || "Checkpoint"}</strong><span>${checkpoint.status || "pending"}${checkpoint.scanned_at ? ` / ${checkpoint.scanned_at}` : ""}</span>`;
-      list.appendChild(item);
-    });
   }
 
   function titleCase(value){
     return String(value || "")
       .replace(/[_-]+/g, " ")
       .replace(/\w\S*/g, (part) => part.charAt(0).toUpperCase() + part.slice(1).toLowerCase());
+  }
+
+  function statusLabel(value){
+    const key = String(value || "").trim().toLowerCase().replace(/\s+/g, "_");
+    return STATUS_LABELS[key] || titleCase(key);
   }
 
   function renderGuardSetupSummary(payload = window.__EMPLOYEE_DASHBOARD_V2__ || {}){
@@ -477,7 +491,7 @@
       pending > 0
         ? "Checkpoint terakhir tersimpan sebagai draft database dan menunggu keputusan approval Manager Operasional atau Client Admin."
         : latest
-          ? `Tidak ada approval yang sedang menunggu. Status terakhir: ${latest.status_label || titleCase(latest.status || "selesai")}.`
+          ? `Tidak ada approval yang sedang menunggu. Status terakhir: ${latest.status_label || statusLabel(latest.status || "selesai")}.`
           : "Belum ada request setup guard tour dari akun ini."
     );
     setText("[data-v2-setup-kpi-saved]", pending > 0 ? "Draft" : (latest ? "Done" : "-"));
@@ -1283,6 +1297,6 @@
   syncPatrolScanner();
   renderLiveSelfieReady();
   if (["emergency", "patrol", "patrol_gate", "patrol_incident", "patrol_evidence"].includes(pageKey)) loadOpsTimeline();
-  if (["guardtur", "guardtur_map", "guardtur_scanner", "guardtur_report", "guardtur_setup"].includes(pageKey)) loadPatrolStatus();
+  if (pageKey === "guardtur_scanner") loadPatrolStatus();
   if (pageKey === "personal") loadLeaveHistory();
 })();
