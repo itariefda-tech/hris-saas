@@ -5,30 +5,6 @@
 
 {% block body %}
 <section class="admin-patrol-pane" id="adminPatrolPane">
-  <article class="card admin-patrol-filter">
-    <div class="card-header">
-      <div class="card-header-actions">
-        <h3>Guard Tour Control Center</h3>
-        <div class="header-actions">
-          <select id="guardTourClient" class="input" required aria-label="Client">
-            <option value="">Pilih Client</option>
-          </select>
-          <select id="guardTourSite" class="input" required aria-label="Site">
-            <option value="">Pilih client dahulu</option>
-          </select>
-          <input type="date" id="guardTourStart" class="input" aria-label="Tanggal mulai" />
-          <input type="date" id="guardTourEnd" class="input" aria-label="Tanggal selesai" />
-          <button class="btn primary" type="button" id="guardTourApply">Apply</button>
-          <button class="btn secondary" type="button" id="guardTourRefresh">Refresh</button>
-          <button class="btn secondary" type="button" id="guardTourExport">Export CSV</button>
-        </div>
-      </div>
-    </div>
-    <div class="card-body">
-      <div class="alert info" id="guardTourAlert" style="display:none;"></div>
-    </div>
-  </article>
-
   <article class="card patrol-hero-panel">
     <div class="panel-head patrol-hero-head">
       <div>
@@ -37,6 +13,34 @@
       </div>
       <span class="status-pill muted" id="guardTourFilterLabel">Site belum dipilih</span>
     </div>
+    <div class="admin-card-filter">
+      <div class="admin-filter-row admin-filter-row--fields">
+        <select id="guardTourClient" class="input" required aria-label="Client">
+          <option value="">Pilih Client</option>
+        </select>
+        <select id="guardTourSite" class="input" required aria-label="Site">
+          <option value="">Pilih client dahulu</option>
+        </select>
+        <input type="date" id="guardTourStart" class="input" aria-label="Tanggal mulai" />
+        <input type="date" id="guardTourEnd" class="input" aria-label="Tanggal selesai" />
+        <div class="checkpoint-route-filter checkpoint-route-filter--main">
+          <span class="sr-only">Route</span>
+          <details class="route-filter-menu" id="guardTourMainRouteFilter">
+            <summary>
+              <span id="guardTourMainRouteFilterLabel">Semua route</span>
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m7 10 5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </summary>
+            <div class="route-filter-options" id="guardTourMainRouteMenu"></div>
+          </details>
+        </div>
+      </div>
+      <div class="admin-filter-row admin-filter-row--actions">
+        <button class="btn primary" type="button" id="guardTourApply">Apply</button>
+        <button class="btn secondary" type="button" id="guardTourRefresh">Refresh</button>
+        <button class="btn secondary" type="button" id="guardTourExport">Export CSV</button>
+      </div>
+    </div>
+    <div class="alert info guard-tour-inline-alert" id="guardTourAlert" style="display:none;"></div>
     <div class="patrol-hero-grid">
       <div class="patrol-hero-card">
         <div class="patrol-hero-icon" aria-hidden="true">
@@ -119,31 +123,32 @@
     </div>
   </article>
 
-  <article class="card admin-patrol-filter">
-    <div class="card-header">
-      <div class="card-header-actions">
-        <h3>Setup & Approval Site</h3>
-        <div class="header-actions">
-          <select id="guardTourSetupClient" class="input" required aria-label="Client setup">
-            <option value="">Pilih Client</option>
-          </select>
-          <select id="guardTourSetupSite" class="input" required aria-label="Site setup">
-            <option value="">Pilih client dahulu</option>
-          </select>
-          <button class="btn primary" type="button" id="guardTourSetupApply">Apply</button>
-          <button class="btn secondary" type="button" id="guardTourSetupRefresh">Refresh</button>
-          <button class="btn secondary danger" type="button" id="guardTourResetRoutes">Reset Route 0</button>
-        </div>
-      </div>
-    </div>
-  </article>
-
   <article class="card admin-guard-setup-card" id="guardTourSetupCard">
     <div class="panel-head">
       <div>
-        <h3>Setup Guard Tur</h3>
+        <h3>Setup & Approval Site</h3>
+        <div class="panel-sub">Kelola master route, checkpoint, dan approval setup Guard Tour per site.</div>
       </div>
       <span class="panel-badge muted" id="guardTourSetupBadge">0/30 checkpoint</span>
+    </div>
+    <div class="admin-card-filter admin-card-filter--setup">
+      <select id="guardTourSetupClient" class="input" required aria-label="Client setup">
+        <option value="">Pilih Client</option>
+      </select>
+      <select id="guardTourSetupSite" class="input" required aria-label="Site setup">
+        <option value="">Pilih client dahulu</option>
+      </select>
+      <button class="btn primary" type="button" id="guardTourSetupApply">Apply</button>
+      <button class="btn secondary" type="button" id="guardTourSetupRefresh">Refresh</button>
+      <button class="btn secondary danger danger-shield" type="button" id="guardTourResetRoutes" aria-label="Reset Route 0">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path d="M12 3 19 6v5.1c0 4.3-2.8 8.2-7 9.9-4.2-1.7-7-5.6-7-9.9V6l7-3Z" fill="currentColor"/>
+        </svg>
+        <span>Reset Route 0</span>
+      </button>
+    </div>
+    <div class="admin-guard-setup-title">
+      <h3>Setup Guard Tur</h3>
     </div>
     <div class="admin-guard-action-toggle" role="radiogroup" aria-label="Pilih aksi setup Guard Tur">
       <label>
@@ -237,9 +242,15 @@
               <strong>Checkpoint Draft</strong>
             </div>
             <label class="label">Pilih route tujuan</label>
-            <div class="admin-guard-route-toggle" id="guardTourCheckpointRouteToggle" role="radiogroup" aria-label="Route untuk checkpoint">
-              <div class="patrol-route-empty">Pilih site untuk memuat route.</div>
-            </div>
+            <details class="route-filter-menu checkpoint-create-route-menu" id="guardTourCheckpointRouteToggle">
+              <summary>
+                <span id="guardTourCheckpointRouteToggleLabel">Pilih route</span>
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m7 10 5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </summary>
+              <div class="route-filter-options" id="guardTourCheckpointRouteToggleOptions">
+                <div class="patrol-route-empty">Pilih site untuk memuat route.</div>
+              </div>
+            </details>
             <input type="hidden" id="guardTourCheckpointRouteId" name="route_id" />
             <label class="label" for="guardTourCheckpointName">Nama checkpoint</label>
             <input class="input" id="guardTourCheckpointName" name="checkpoint_name" placeholder="Nama checkpoint guard tour" required />
@@ -272,10 +283,49 @@
         </div>
       </form>
     </div>
+    <section class="admin-guard-route-report" aria-label="Daftar route Guard Tour">
+      <div class="patrol-board-head">
+        <div>
+          <h4>Daftar Route</h4>
+          <div class="panel-sub">Route aktif yang dibuat untuk site ini.</div>
+        </div>
+        <span class="panel-badge muted" id="guardTourRouteTableBadge">0 route</span>
+      </div>
+      <div class="table-wrap">
+        <table class="table guard-tour-route-table" aria-label="Daftar route Guard Tour">
+          <thead>
+            <tr>
+              <th>Nama Route<br><span class="attendance-head-sub">Mode</span></th>
+              <th>Tanggal<br><span class="attendance-head-sub">Dibuat</span></th>
+              <th>Checkpoint<br><span class="attendance-head-sub">Jumlah</span></th>
+              <th>Koordinat<br><span class="attendance-head-sub">Lat / Lng</span></th>
+              <th>Radius<br><span class="attendance-head-sub">Meter</span></th>
+              <th>Interval<br><span class="attendance-head-sub">Scan</span></th>
+              <th>Keterangan<br><span class="attendance-head-sub">Validasi</span></th>
+            </tr>
+          </thead>
+          <tbody id="guardTourRouteRows">
+            <tr><td colspan="7" class="muted">Pilih site untuk menampilkan daftar route.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
     <div class="patrol-checkpoint-board">
       <div class="patrol-board-head">
-        <h4>Checkpoint Berurutan</h4>
-        <div class="panel-sub" id="guardTourSetupSummary">Pilih site untuk memuat checkpoint.</div>
+        <div>
+          <h4>Checkpoint Berurutan</h4>
+          <div class="panel-sub" id="guardTourSetupSummary">Pilih site untuk memuat checkpoint.</div>
+        </div>
+        <div class="checkpoint-route-filter">
+          <span>Route</span>
+          <details class="route-filter-menu" id="guardTourCheckpointRouteFilter">
+            <summary>
+              <span id="guardTourCheckpointRouteFilterLabel">Pilih route</span>
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m7 10 5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </summary>
+            <div class="route-filter-options" id="guardTourCheckpointRouteMenu"></div>
+          </details>
+        </div>
       </div>
       <div class="patrol-checkpoint-list" id="guardTourSetupCheckpointList"></div>
       <div class="empty-state patrol-empty-state" id="guardTourSetupCheckpointEmpty">Belum ada checkpoint. Tambahkan checkpoint pertama dari dashboard admin.</div>
@@ -301,6 +351,18 @@
   gap: 1rem;
 }
 
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 .card-header-actions,
 .header-actions,
 .panel-head,
@@ -315,6 +377,81 @@
 
 .header-actions {
   justify-content: flex-end;
+}
+
+.admin-card-filter {
+  display: grid;
+  gap: 0.7rem;
+  margin-top: 1rem;
+  padding: 0.85rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: rgba(148, 163, 184, 0.08);
+}
+
+.admin-card-filter--setup {
+  display: grid;
+  grid-template-columns: minmax(170px, 1.35fr) minmax(170px, 1.35fr) minmax(104px, 0.72fr) minmax(112px, 0.78fr) minmax(150px, 1fr);
+  gap: 0.65rem;
+  align-items: center;
+}
+
+.admin-filter-row {
+  min-width: 0;
+}
+
+.admin-filter-row--fields {
+  display: grid;
+  grid-template-columns:
+    minmax(160px, 1.1fr)
+    minmax(160px, 1.1fr)
+    minmax(118px, 0.58fr)
+    minmax(118px, 0.58fr)
+    minmax(190px, 1.25fr);
+  gap: 0.65rem;
+  align-items: center;
+}
+
+.admin-filter-row--actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(148px, 1fr));
+  gap: 0.65rem;
+  align-items: center;
+}
+
+.admin-card-filter .input,
+.admin-card-filter .btn {
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.admin-filter-row--fields input[type="date"] {
+  min-width: 0;
+  width: 100%;
+  padding-left: 8px;
+  padding-right: 6px;
+}
+
+.admin-filter-row--actions .btn {
+  width: 100%;
+}
+
+.admin-card-filter--setup .btn {
+  width: 100%;
+  white-space: nowrap;
+}
+
+.guard-tour-inline-alert {
+  margin-top: 0.75rem;
+}
+
+.admin-guard-setup-title {
+  margin-top: 1rem;
+}
+
+.admin-guard-setup-title h3 {
+  margin: 0;
 }
 
 .panel-sub,
@@ -341,16 +478,59 @@
 }
 
 .btn.danger {
+  position: relative;
   border-color: rgba(220, 38, 38, 0.48);
   background:
     linear-gradient(135deg, rgba(127, 29, 29, 0.95), rgba(220, 38, 38, 0.82));
   color: #fff;
   box-shadow: 0 10px 24px rgba(220, 38, 38, 0.18);
+  overflow: hidden;
 }
 
 .btn.danger:hover {
   filter: brightness(1.04);
   box-shadow: 0 12px 28px rgba(220, 38, 38, 0.26);
+}
+
+.danger-shield {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  isolation: isolate;
+}
+
+.danger-shield::before {
+  content: "";
+  position: absolute;
+  inset: -18% auto -18% -8%;
+  width: 58px;
+  background: rgba(255, 255, 255, 0.14);
+  clip-path: polygon(50% 0, 88% 16%, 88% 52%, 50% 100%, 12% 52%, 12% 16%);
+  z-index: 0;
+}
+
+.danger-shield svg {
+  position: relative;
+  z-index: 1;
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  color: #fecaca;
+  filter: drop-shadow(0 0 8px rgba(254, 202, 202, 0.38));
+}
+
+.danger-shield span {
+  position: relative;
+  z-index: 1;
+}
+
+html[data-theme="light"] .danger-shield::before {
+  background: rgba(127, 29, 29, 0.18);
+}
+
+html[data-theme="light"] .danger-shield svg {
+  color: #fff;
 }
 
 .patrol-hero-grid {
@@ -490,6 +670,41 @@ html[data-theme="light"] .patrol-hero-meta {
   gap: 1rem;
 }
 
+.patrol-cp-item {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.patrol-cp-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 0.55rem;
+}
+
+.patrol-cp-detail-grid span {
+  display: grid;
+  gap: 0.18rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.55rem 0.65rem;
+  background: rgba(148, 163, 184, 0.08);
+}
+
+.patrol-cp-detail-grid em {
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-style: normal;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.patrol-cp-detail-grid strong {
+  color: var(--text);
+  font-size: 0.92rem;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
 .patrol-cp-seq {
   min-width: 42px;
   height: 42px;
@@ -615,9 +830,20 @@ html[data-theme="light"] .patrol-hero-meta {
   table-layout:fixed;
   min-width:860px;
 }
+
+.guard-tour-route-table {
+  table-layout: fixed;
+  min-width: 980px;
+}
+
 .guard-tour-report-table td{
   vertical-align:top;
 }
+
+.guard-tour-route-table td {
+  vertical-align: top;
+}
+
 .guard-tour-report-table th:nth-child(1),
 .guard-tour-report-table td:nth-child(1){
   width:20%;
@@ -637,6 +863,61 @@ html[data-theme="light"] .patrol-hero-meta {
 .guard-tour-report-table th:nth-child(5),
 .guard-tour-report-table td:nth-child(5){
   width:22%;
+}
+
+.guard-tour-route-table th:nth-child(1),
+.guard-tour-route-table td:nth-child(1) {
+  width: 20%;
+}
+
+.guard-tour-route-table th:nth-child(2),
+.guard-tour-route-table td:nth-child(2) {
+  width: 12%;
+}
+
+.guard-tour-route-table th:nth-child(3),
+.guard-tour-route-table td:nth-child(3),
+.guard-tour-route-table th:nth-child(5),
+.guard-tour-route-table td:nth-child(5),
+.guard-tour-route-table th:nth-child(6),
+.guard-tour-route-table td:nth-child(6) {
+  width: 11%;
+}
+
+.guard-tour-route-table th:nth-child(4),
+.guard-tour-route-table td:nth-child(4) {
+  width: 16%;
+}
+
+.guard-tour-route-table th:nth-child(7),
+.guard-tour-route-table td:nth-child(7) {
+  width: 19%;
+}
+
+.route-table-cell {
+  display: grid;
+  gap: 0.18rem;
+  min-width: 0;
+}
+
+.route-table-cell strong,
+.route-table-cell span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.route-table-cell span {
+  color: var(--muted);
+  font-size: 0.82rem;
+  line-height: 1.3;
+}
+
+.admin-guard-route-report {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  margin-top: 1rem;
+  padding: 1rem;
 }
 
 .admin-guard-setup-grid {
@@ -1001,6 +1282,139 @@ html[data-theme="light"] .patrol-hero-meta {
   margin-top: 1rem;
 }
 
+.checkpoint-route-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.checkpoint-route-filter--main {
+  min-width: 0;
+}
+
+.checkpoint-route-filter--main .route-filter-menu,
+.checkpoint-route-filter--main .route-filter-menu summary {
+  width: 100%;
+}
+
+.checkpoint-route-filter--main .route-filter-menu summary {
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.checkpoint-route-filter > span {
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 900;
+  text-transform: uppercase;
+}
+
+.route-filter-menu {
+  position: relative;
+}
+
+.route-filter-menu summary {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-width: 220px;
+  min-height: 40px;
+  padding: 0.48rem 0.7rem 0.48rem 2.35rem;
+  border: 1px solid rgba(21, 147, 107, 0.42);
+  border-radius: 999px;
+  background:
+    radial-gradient(circle at 18px 50%, rgba(255, 255, 255, 0.34) 0 8px, transparent 9px),
+    linear-gradient(135deg, #15936b, #2563eb);
+  color: #fff;
+  cursor: pointer;
+  font-weight: 800;
+  list-style: none;
+  box-shadow: 0 12px 28px rgba(21, 147, 107, 0.22);
+}
+
+.route-filter-menu summary::-webkit-details-marker {
+  display: none;
+}
+
+.route-filter-menu summary svg {
+  width: 18px;
+  height: 18px;
+  margin-left: auto;
+  color: rgba(255, 255, 255, 0.9);
+  transition: transform 0.18s ease;
+}
+
+.route-filter-menu[open] summary svg {
+  transform: rotate(180deg);
+}
+
+.checkpoint-create-route-menu {
+  display: block;
+  margin: 0.45rem 0 0.85rem;
+}
+
+.checkpoint-create-route-menu summary {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.checkpoint-create-route-menu .route-filter-options {
+  left: 0;
+  right: auto;
+  width: min(420px, 100%);
+}
+
+.route-filter-options {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 0.5rem);
+  z-index: 20;
+  display: grid;
+  gap: 0.45rem;
+  width: min(360px, 78vw);
+  max-height: 340px;
+  overflow: auto;
+  padding: 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: 0 20px 45px rgba(15, 23, 42, 0.22);
+}
+
+html[data-theme="light"] .route-filter-options {
+  background: #fff;
+}
+
+.route-filter-option {
+  display: grid;
+  gap: 0.18rem;
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.68rem 0.75rem;
+  background: rgba(148, 163, 184, 0.08);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.route-filter-option strong {
+  font-size: 0.9rem;
+}
+
+.route-filter-option span {
+  color: var(--muted);
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+.route-filter-option.is-active {
+  border-color: rgba(21, 147, 107, 0.55);
+  background: rgba(21, 147, 107, 0.14);
+}
+
 .admin-guard-cp-marker {
   display: inline-flex;
   margin-top: 0.25rem;
@@ -1013,6 +1427,16 @@ html[data-theme="light"] .patrol-hero-meta {
 }
 
 @media (max-width: 980px) {
+  .admin-filter-row--fields,
+  .admin-filter-row--actions,
+  .admin-card-filter--setup {
+    grid-template-columns: 1fr;
+  }
+
+  .admin-card-filter .btn {
+    width: 100%;
+  }
+
   .admin-guard-setup-grid,
   .admin-guard-route-layout,
   .admin-guard-checkpoint-layout,
@@ -1043,6 +1467,9 @@ html[data-theme="light"] .patrol-hero-meta {
     const applyButton = document.getElementById("guardTourApply");
     const refreshButton = document.getElementById("guardTourRefresh");
     const exportButton = document.getElementById("guardTourExport");
+    const mainRouteFilter = document.getElementById("guardTourMainRouteFilter");
+    const mainRouteFilterLabel = document.getElementById("guardTourMainRouteFilterLabel");
+    const mainRouteMenu = document.getElementById("guardTourMainRouteMenu");
     const setupClientSelect = document.getElementById("guardTourSetupClient");
     const setupSiteSelect = document.getElementById("guardTourSetupSite");
     const setupApplyButton = document.getElementById("guardTourSetupApply");
@@ -1057,14 +1484,23 @@ html[data-theme="light"] .patrol-hero-meta {
     const routeSubmit = document.getElementById("guardTourRouteSubmit");
     const checkpointForm = document.getElementById("guardTourCheckpointForm");
     const checkpointRouteToggle = document.getElementById("guardTourCheckpointRouteToggle");
+    const checkpointRouteToggleLabel = document.getElementById("guardTourCheckpointRouteToggleLabel");
+    const checkpointRouteToggleOptions = document.getElementById("guardTourCheckpointRouteToggleOptions");
     const checkpointRouteId = document.getElementById("guardTourCheckpointRouteId");
     const checkpointList = document.getElementById("guardTourSetupCheckpointList");
     const checkpointEmpty = document.getElementById("guardTourSetupCheckpointEmpty");
+    const routeRowsEl = document.getElementById("guardTourRouteRows");
+    const routeTableBadge = document.getElementById("guardTourRouteTableBadge");
+    const checkpointRouteFilter = document.getElementById("guardTourCheckpointRouteFilter");
+    const checkpointRouteFilterLabel = document.getElementById("guardTourCheckpointRouteFilterLabel");
+    const checkpointRouteMenu = document.getElementById("guardTourCheckpointRouteMenu");
     const permissionList = document.getElementById("guardTourPermissionList");
     const permissionEmpty = document.getElementById("guardTourPermissionEmpty");
     const permissionBadge = document.getElementById("guardTourPermissionBadge");
     const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || "";
     let lastPayload = {};
+    let mainSelectedRouteId = "";
+    let setupSelectedRouteId = "";
 
     function escapeHtml(value) {
       return String(value ?? "").replace(/[&<>"']/g, (char) => ({
@@ -1113,6 +1549,22 @@ html[data-theme="light"] .patrol-hero-meta {
       if (normalized === "completed") return "Selesai";
       if (normalized === "ongoing") return "Sedang berjalan";
       return "Terhenti";
+    }
+
+    function routeFlagsLabel(item) {
+      return [
+        String(item?.scan_mode || "qr").toUpperCase(),
+        item?.require_gps ? "GPS" : "",
+        item?.require_selfie ? "Selfie" : "",
+        item?.strict_mode ? "Strict" : "",
+      ].filter(Boolean).join(" + ") || "QR";
+    }
+
+    function coordinateText(value) {
+      if (value === null || value === undefined || value === "") return "-";
+      const numeric = Number(value);
+      if (Number.isFinite(numeric)) return numeric.toFixed(6);
+      return String(value);
     }
 
     function computedRadiusFromAccuracy(accuracy) {
@@ -1196,7 +1648,7 @@ html[data-theme="light"] .patrol-hero-meta {
       const params = new URLSearchParams({ site_id: siteId });
       if (startInput.value) params.set("date_start", startInput.value);
       if (endInput.value) params.set("date_end", endInput.value);
-      if (routeSelect?.value) params.set("route_id", routeSelect.value);
+      if (mainSelectedRouteId) params.set("route_id", mainSelectedRouteId);
       if (format) params.set("format", format);
       return params;
     }
@@ -1207,7 +1659,10 @@ html[data-theme="light"] .patrol-hero-meta {
         setAlert("Site wajib dipilih untuk setup dan approval Guard Tour.");
         return null;
       }
-      return new URLSearchParams({ site_id: siteId });
+      const params = new URLSearchParams({ site_id: siteId });
+      const selectedRouteId = setupSelectedRouteId || checkpointRouteId?.value || "";
+      if (selectedRouteId) params.set("route_id", selectedRouteId);
+      return params;
     }
 
     async function loadClients() {
@@ -1295,34 +1750,126 @@ html[data-theme="light"] .patrol-hero-meta {
     }
 
     function renderCheckpointRouteToggle(routes, selectedRouteId) {
-      if (!checkpointRouteToggle) return;
+      if (!checkpointRouteToggleOptions || !checkpointRouteToggleLabel) return;
       if (!routes.length) {
-        checkpointRouteToggle.innerHTML = '<div class="patrol-route-empty">Belum ada route pada site ini. Tambah route terlebih dahulu.</div>';
+        checkpointRouteToggleLabel.textContent = "Belum ada route";
+        checkpointRouteToggleOptions.innerHTML = '<div class="patrol-route-empty">Belum ada route pada site ini. Tambah route terlebih dahulu.</div>';
         if (checkpointRouteId) checkpointRouteId.value = "";
         return;
       }
       const selected = selectedRouteId || String(routes[0]?.id || "");
-      checkpointRouteToggle.innerHTML = routes.map((item) => {
+      const selectedRoute = routes.find((item) => String(item.id || "") === selected) || routes[0];
+      checkpointRouteToggleLabel.textContent = selectedRoute?.name || "Guard Tour Route";
+      checkpointRouteToggleOptions.innerHTML = routes.map((item) => {
         const id = String(Number(item.id || 0));
-        const checked = id === selected ? "checked" : "";
-        const labels = [
-          String(item.scan_mode || "qr").toUpperCase(),
-          item.require_gps ? "GPS" : "",
-          item.require_selfie ? "Selfie" : "",
-          item.strict_mode ? "Strict" : "",
-        ].filter(Boolean).join(" + ");
+        const isActive = id === selected ? "is-active" : "";
         return `
-          <label>
-            <input type="radio" name="checkpoint_route_choice" value="${id}" ${checked} />
-            <span><strong>${escapeHtml(item.name || "Guard Tour Route")}</strong><em>${escapeHtml(labels || "QR")}</em></span>
-          </label>
+          <button class="route-filter-option ${isActive}" type="button" data-checkpoint-create-route="${id}">
+            <strong>${escapeHtml(item.name || "Guard Tour Route")}</strong>
+            <span>${Number(item.checkpoint_count || 0)} checkpoint / ${escapeHtml(routeFlagsLabel(item))}</span>
+          </button>
         `;
       }).join("");
       if (checkpointRouteId) checkpointRouteId.value = selected;
-      checkpointRouteToggle.querySelectorAll('input[name="checkpoint_route_choice"]').forEach((input) => {
-        input.addEventListener("change", () => {
-          if (checkpointRouteId) checkpointRouteId.value = input.value;
-          if (routeSelect) routeSelect.value = input.value;
+      checkpointRouteToggleOptions.querySelectorAll("[data-checkpoint-create-route]").forEach((button) => {
+        button.addEventListener("click", () => {
+          const nextRouteId = button.dataset.checkpointCreateRoute || "";
+          if (checkpointRouteId) checkpointRouteId.value = nextRouteId;
+          if (routeSelect) routeSelect.value = nextRouteId;
+          if (checkpointRouteToggleLabel) {
+            const routeItem = routes.find((item) => String(item.id || "") === nextRouteId);
+            checkpointRouteToggleLabel.textContent = routeItem?.name || "Guard Tour Route";
+          }
+          checkpointRouteToggle.open = false;
+          checkpointRouteToggleOptions.querySelectorAll("[data-checkpoint-create-route]").forEach((item) => {
+            item.classList.toggle("is-active", item === button);
+          });
+        });
+      });
+    }
+
+    function renderRouteTable(routes) {
+      if (routeTableBadge) routeTableBadge.textContent = `${routes.length} route`;
+      if (!routeRowsEl) return;
+      if (!routes.length) {
+        routeRowsEl.innerHTML = '<tr><td colspan="7" class="muted">Belum ada route aktif untuk site ini.</td></tr>';
+        return;
+      }
+      routeRowsEl.innerHTML = routes.map((item) => {
+        const interval = Number(item.min_scan_interval_seconds ?? 45);
+        const radius = item.radius_meters == null || item.radius_meters === "" ? "-" : `${Number(item.radius_meters || 0)}m`;
+        const description = item.description || (item.is_active ? "Route aktif" : "Route nonaktif");
+        return `
+          <tr>
+            <td><div class="route-table-cell"><strong>${escapeHtml(item.name || "Guard Tour Route")}</strong><span>${escapeHtml(routeFlagsLabel(item))}</span></div></td>
+            <td><div class="route-table-cell"><strong>${escapeHtml(formatDateTime(item.created_at))}</strong><span>Route #${Number(item.id || 0)}</span></div></td>
+            <td><div class="route-table-cell"><strong>${Number(item.checkpoint_count || 0)}</strong><span>checkpoint</span></div></td>
+            <td><div class="route-table-cell"><strong>${escapeHtml(coordinateText(item.latitude))}</strong><span>${escapeHtml(coordinateText(item.longitude))}</span></div></td>
+            <td><div class="route-table-cell"><strong>${escapeHtml(radius)}</strong><span>toleransi</span></div></td>
+            <td><div class="route-table-cell"><strong>${interval}s</strong><span>minimum</span></div></td>
+            <td><div class="route-table-cell"><strong>${escapeHtml(description)}</strong><span>${item.require_gps ? "GPS aktif" : "GPS opsional"}</span></div></td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function renderCheckpointBoardRouteFilter(routes, selectedRouteId) {
+      if (!checkpointRouteMenu || !checkpointRouteFilterLabel) return;
+      if (!routes.length) {
+        checkpointRouteFilterLabel.textContent = "Belum ada route";
+        checkpointRouteMenu.innerHTML = '<div class="patrol-route-empty">Tambah route terlebih dahulu.</div>';
+        return;
+      }
+      const selected = selectedRouteId || String(routes[0]?.id || "");
+      const selectedRoute = routes.find((item) => String(item.id || "") === selected) || routes[0];
+      checkpointRouteFilterLabel.textContent = selectedRoute?.name || "Guard Tour Route";
+      checkpointRouteMenu.innerHTML = routes.map((item) => {
+        const id = String(Number(item.id || 0));
+        const isActive = id === selected ? "is-active" : "";
+        return `
+          <button class="route-filter-option ${isActive}" type="button" data-checkpoint-filter-route="${id}">
+            <strong>${escapeHtml(item.name || "Guard Tour Route")}</strong>
+            <span>${Number(item.checkpoint_count || 0)} checkpoint / ${escapeHtml(routeFlagsLabel(item))}</span>
+          </button>
+        `;
+      }).join("");
+      checkpointRouteMenu.querySelectorAll("[data-checkpoint-filter-route]").forEach((button) => {
+        button.addEventListener("click", () => {
+          setupSelectedRouteId = button.dataset.checkpointFilterRoute || "";
+          if (checkpointRouteId) checkpointRouteId.value = setupSelectedRouteId;
+          if (checkpointRouteFilter) checkpointRouteFilter.open = false;
+          loadSetupDashboard();
+        });
+      });
+    }
+
+    function renderMainRouteFilter(routes, selectedRouteId) {
+      if (!mainRouteMenu || !mainRouteFilterLabel) return;
+      if (!routes.length) {
+        mainSelectedRouteId = "";
+        mainRouteFilterLabel.textContent = "Belum ada route";
+        mainRouteMenu.innerHTML = '<div class="patrol-route-empty">Pilih site yang sudah memiliki route.</div>';
+        return;
+      }
+      const selected = selectedRouteId || String(routes[0]?.id || "");
+      mainSelectedRouteId = selected;
+      const selectedRoute = routes.find((item) => String(item.id || "") === selected) || routes[0];
+      mainRouteFilterLabel.textContent = selectedRoute?.name || "Guard Tour Route";
+      mainRouteMenu.innerHTML = routes.map((item) => {
+        const id = String(Number(item.id || 0));
+        const isActive = id === selected ? "is-active" : "";
+        return `
+          <button class="route-filter-option ${isActive}" type="button" data-main-filter-route="${id}">
+            <strong>${escapeHtml(item.name || "Guard Tour Route")}</strong>
+            <span>${Number(item.checkpoint_count || 0)} checkpoint / ${escapeHtml(routeFlagsLabel(item))}</span>
+          </button>
+        `;
+      }).join("");
+      mainRouteMenu.querySelectorAll("[data-main-filter-route]").forEach((button) => {
+        button.addEventListener("click", () => {
+          mainSelectedRouteId = button.dataset.mainFilterRoute || "";
+          if (mainRouteFilter) mainRouteFilter.open = false;
+          loadDashboard();
         });
       });
     }
@@ -1337,14 +1884,18 @@ html[data-theme="light"] .patrol-hero-meta {
       const summary = document.getElementById("guardTourSetupSummary");
       const minInterval = document.getElementById("guardTourMinInterval");
       const routes = Array.isArray(setup.routes) ? setup.routes : [];
+      const selectedRouteId = route.id ? String(route.id) : (routes[0]?.id ? String(routes[0].id) : "");
+      setupSelectedRouteId = selectedRouteId;
       if (routeSelect) {
-        const currentRouteId = route.id ? String(route.id) : "";
+        const currentRouteId = selectedRouteId;
         routeSelect.innerHTML = '<option value="">Route baru</option>' + routes.map((item) => (
           `<option value="${Number(item.id || 0)}">${escapeHtml(item.name || "Guard Tour Route")} / ${escapeHtml(String(item.scan_mode || "qr").toUpperCase())}</option>`
         )).join("");
         routeSelect.value = currentRouteId;
       }
-      renderCheckpointRouteToggle(routes, route.id ? String(route.id) : "");
+      renderRouteTable(routes);
+      renderCheckpointRouteToggle(routes, selectedRouteId);
+      renderCheckpointBoardRouteFilter(routes, selectedRouteId);
       if (routeName) routeName.value = route.name || "";
       if (routeState) routeState.textContent = route.id ? `Route #${route.id}` : "Belum ada route aktif";
       if (minInterval) minInterval.value = route.min_scan_interval_seconds || 45;
@@ -1363,19 +1914,29 @@ html[data-theme="light"] .patrol-hero-meta {
       } else {
         if (checkpointEmpty) checkpointEmpty.style.display = "none";
         if (checkpointList) {
-          checkpointList.innerHTML = checkpoints.map((cp) => `
-            <article class="patrol-cp-item">
-              <div class="patrol-cp-top">
-                <span class="patrol-cp-seq">${Number(cp.urutan || 0)}</span>
-                <div>
-                  <div class="patrol-cp-name">${escapeHtml(cp.nama || "-")}</div>
-                  <div class="patrol-cp-meta">${escapeHtml(cp.marker_label || "Marker")}</div>
-                  <span class="admin-guard-cp-marker">${escapeHtml(cp.marker_value || "-")}</span>
+          checkpointList.innerHTML = checkpoints.map((cp) => {
+            const gpsText = cp.latitude != null
+              ? `${escapeHtml(coordinateText(cp.latitude))}, ${escapeHtml(coordinateText(cp.longitude))}`
+              : "GPS tidak diwajibkan";
+            const radiusText = cp.radius_meters != null ? `${Number(cp.radius_meters || 0)}m` : "-";
+            return `
+              <article class="patrol-cp-item">
+                <div class="patrol-cp-top">
+                  <span class="patrol-cp-seq">${Number(cp.urutan || 0)}</span>
+                  <div>
+                    <div class="patrol-cp-name">${escapeHtml(cp.nama || "-")}</div>
+                    <div class="patrol-cp-meta">${escapeHtml(cp.marker_label || "Marker")}</div>
+                  </div>
                 </div>
-              </div>
-              <div class="patrol-cp-gps">${cp.latitude != null ? `${escapeHtml(cp.latitude)}, ${escapeHtml(cp.longitude)} / ${Number(cp.radius_meters || 0)}m` : "GPS tidak diwajibkan"}</div>
-            </article>
-          `).join("");
+                <div class="patrol-cp-detail-grid">
+                  <span><em>Marker</em><strong>${escapeHtml(cp.marker_value || "-")}</strong></span>
+                  <span><em>Koordinat</em><strong>${gpsText}</strong></span>
+                  <span><em>Radius</em><strong>${escapeHtml(radiusText)}</strong></span>
+                  <span><em>Urutan</em><strong>Checkpoint ${Number(cp.urutan || 0)}</strong></span>
+                </div>
+              </article>
+            `;
+          }).join("");
         }
       }
       syncSetupPreview();
@@ -1562,9 +2123,15 @@ html[data-theme="light"] .patrol-hero-meta {
       lastPayload = payload || {};
       renderHero(lastPayload);
       renderMonitoring(lastPayload);
+      const setup = lastPayload.setup || {};
+      const routes = Array.isArray(setup.routes) ? setup.routes : [];
+      const route = setup.route || {};
+      renderMainRouteFilter(routes, route.id ? String(route.id) : mainSelectedRouteId);
     }
 
     function clearSetupView() {
+      setupSelectedRouteId = "";
+      if (checkpointRouteId) checkpointRouteId.value = "";
       renderSetup({ setup: { routes: [], checkpoints: [], checkpoint_count: 0, checkpoint_limit: 30 } });
       renderPermissions({ pending: [] });
     }
@@ -1741,21 +2308,32 @@ html[data-theme="light"] .patrol-hero-meta {
     refreshButton?.addEventListener("click", loadDashboard);
     exportButton?.addEventListener("click", exportCsv);
     clientSelect?.addEventListener("change", async () => {
+      mainSelectedRouteId = "";
+      if (mainRouteFilterLabel) mainRouteFilterLabel.textContent = "Semua route";
+      if (mainRouteMenu) mainRouteMenu.innerHTML = "";
       if (routeSelect) routeSelect.innerHTML = '<option value="">Route baru</option>';
       siteSelect.innerHTML = '<option value="">Pilih Site</option>';
       reportRowsEl.innerHTML = '<tr><td colspan="5" class="muted">Pilih site untuk menampilkan report scan.</td></tr>';
       await loadSites(clientSelect, siteSelect).catch((error) => setAlert(error.message));
     });
-    siteSelect?.addEventListener("change", loadDashboard);
+    siteSelect?.addEventListener("change", () => {
+      mainSelectedRouteId = "";
+      loadDashboard();
+    });
     setupApplyButton?.addEventListener("click", loadSetupDashboard);
     setupRefreshButton?.addEventListener("click", loadSetupDashboard);
     setupClientSelect?.addEventListener("change", async () => {
+      setupSelectedRouteId = "";
       if (routeSelect) routeSelect.innerHTML = '<option value="">Route baru</option>';
       setupSiteSelect.innerHTML = '<option value="">Pilih Site</option>';
       clearSetupView();
       await loadSites(setupClientSelect, setupSiteSelect).catch((error) => setAlert(error.message));
     });
-    setupSiteSelect?.addEventListener("change", loadSetupDashboard);
+    setupSiteSelect?.addEventListener("change", () => {
+      setupSelectedRouteId = "";
+      if (checkpointRouteId) checkpointRouteId.value = "";
+      loadSetupDashboard();
+    });
     resetRoutesButton?.addEventListener("click", resetSetupRoutes);
     routeSelect?.addEventListener("change", () => {
       if (!routeSelect.value) {

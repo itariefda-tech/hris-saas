@@ -271,7 +271,7 @@ def test_employee_v2_phase3_to_phase6_pages_are_capability_gated(employee_v2_db)
             "/dashboard/pegawai-enterprise/attendance": "Attendance Action",
             "/dashboard/pegawai-enterprise/selfie": "Selfie Validation",
             "/dashboard/pegawai-enterprise/patrol": "Handover & Laporan Dinas",
-            "/dashboard/pegawai-enterprise/patrol/gate": "Kontrol Gerbang",
+            "/dashboard/pegawai-enterprise/patrol/gate": "Gate Log & Visitor",
             "/dashboard/pegawai-enterprise/patrol/incident": "Insiden dan Penanganan",
             "/dashboard/pegawai-enterprise/patrol/evidence": "Documentation Center",
             "/dashboard/pegawai-enterprise/guardtur": "Mission Control",
@@ -346,8 +346,9 @@ def test_employee_v2_guardtur_route_selector_is_route_input_toggle(employee_v2_d
         assert parent_page.status_code == 200
         parent_html = parent_page.get_data(as_text=True)
         parent_selector = parent_html.split('aria-label="Pilih route guard tour"', 1)[1].split("</div>", 1)[0]
-        assert 'type="radio" name="patrol_route_choice"' in parent_selector
-        assert 'data-v2-patrol-route-radio' in parent_selector
+        assert "<summary>" in parent_selector
+        assert 'data-v2-patrol-route-label' in parent_selector
+        assert 'data-v2-patrol-route-choice' in parent_selector
         assert 'data-route-id="301"' in parent_selector
         assert 'data-route-id="302"' in parent_selector
         assert '<button class="patrol-route-chip' not in parent_selector
@@ -356,8 +357,9 @@ def test_employee_v2_guardtur_route_selector_is_route_input_toggle(employee_v2_d
         assert scanner_page.status_code == 200
         scanner_html = scanner_page.get_data(as_text=True)
         scanner_selector = scanner_html.split('aria-label="Pilih route guard tour untuk scan"', 1)[1].split("</div>", 1)[0]
-        assert 'type="radio" name="patrol_scan_route_choice"' in scanner_selector
-        assert 'data-v2-patrol-route-radio' in scanner_selector
+        assert "<summary>" in scanner_selector
+        assert 'data-v2-patrol-route-label' in scanner_selector
+        assert 'data-v2-patrol-route-choice' in scanner_selector
         assert 'data-route-id="301"' in scanner_selector
         assert 'data-route-id="302"' in scanner_selector
         assert '<button class="patrol-route-chip' not in scanner_selector
@@ -365,7 +367,8 @@ def test_employee_v2_guardtur_route_selector_is_route_input_toggle(employee_v2_d
     js = Path(presensi.__file__).resolve().parent / "static" / "js" / "employee_v2_pages.js"
     js_text = js.read_text(encoding="utf-8")
     assert "function selectedPatrolRoute(patrol)" in js_text
-    assert "qsa(\"[data-v2-patrol-route-radio]\")" in js_text
+    assert "function selectPatrolRoute(choice)" in js_text
+    assert "[data-v2-patrol-route-label]" in js_text
 
 
 def test_employee_v2_attendance_phase4_subpages_render(employee_v2_db):

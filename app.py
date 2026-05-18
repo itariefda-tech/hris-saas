@@ -28234,6 +28234,30 @@ def _client_patrol_dashboard_payload(
     gps_required = bool(route_flags.get("require_gps"))
     marker_key = "qr_code" if scan_mode == PATROL_SCAN_MODE_QR else "nfc_tag"
     marker_label = "QR / Barcode ID" if scan_mode == PATROL_SCAN_MODE_QR else "NFC Tag"
+    route_summaries = []
+    for item in route_options:
+        item_id = int(item.get("id") or 0)
+        item_flags = _patrol_security_flags(item)
+        item_checkpoints = _client_patrol_checkpoint_rows(item_id) if item_id else []
+        first_checkpoint = item_checkpoints[0] if item_checkpoints else {}
+        route_summaries.append(
+            {
+                "id": item_id,
+                "name": item.get("name") or "Guard Tour Route",
+                "description": item.get("description") or "",
+                "created_at": item.get("created_at") or "",
+                "scan_mode": _normalize_patrol_scan_mode(item.get("scan_mode"), PATROL_SCAN_MODE_QR),
+                "require_gps": bool(int(item.get("require_gps") or 0)),
+                "require_selfie": bool(int(item.get("require_selfie") or 0)),
+                "strict_mode": bool(int(item.get("strict_mode") or 0)),
+                "is_active": bool(int(item.get("is_active", 1) or 0)),
+                "min_scan_interval_seconds": int(item_flags.get("min_scan_interval_seconds") or PATROL_MIN_SCAN_INTERVAL_SECONDS),
+                "checkpoint_count": len(item_checkpoints),
+                "latitude": first_checkpoint.get("latitude"),
+                "longitude": first_checkpoint.get("longitude"),
+                "radius_meters": first_checkpoint.get("radius_meters"),
+            }
+        )
     return {
         "permissions": {
             "can_manage": bool(can_manage),
@@ -28249,18 +28273,7 @@ def _client_patrol_dashboard_payload(
                 "min_scan_interval_seconds": int(route_flags.get("min_scan_interval_seconds") or PATROL_MIN_SCAN_INTERVAL_SECONDS),
                 "site_name": site.get("name") or "-",
             },
-            "routes": [
-                {
-                    "id": int(item.get("id") or 0),
-                    "name": item.get("name") or "Guard Tour Route",
-                    "scan_mode": _normalize_patrol_scan_mode(item.get("scan_mode"), PATROL_SCAN_MODE_QR),
-                    "require_gps": bool(int(item.get("require_gps") or 0)),
-                    "require_selfie": bool(int(item.get("require_selfie") or 0)),
-                    "strict_mode": bool(int(item.get("strict_mode") or 0)),
-                    "is_active": bool(int(item.get("is_active", 1) or 0)),
-                }
-                for item in route_options
-            ],
+            "routes": route_summaries,
             "checkpoints": [
                 {
                     "id": int(cp.get("id") or 0),

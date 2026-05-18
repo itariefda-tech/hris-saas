@@ -643,7 +643,37 @@
     });
     const input = qs("[data-v2-patrol-route-id]");
     if (input) input.value = selectedChoice.dataset.routeId || "";
+    qsa("[data-v2-patrol-route-label]").forEach((label) => {
+      label.textContent = selectedChoice.dataset.routeName || selectedChoice.querySelector("strong")?.textContent || "Pilih route";
+    });
+    selectedChoice.closest("[data-v2-patrol-route-selector]")?.removeAttribute("open");
     syncPatrolScanner();
+  }
+
+  function selectedSetupRouteId(form){
+    return (form?.querySelector("[data-v2-setup-route-id]")?.value || "").trim();
+  }
+
+  function selectedSetupRouteName(form){
+    const routeId = selectedSetupRouteId(form);
+    const selected = qsa("[data-v2-setup-route-choice]").find((item) => String(item.dataset.routeId || "") === routeId);
+    return selected?.dataset.routeName || selected?.querySelector("strong")?.textContent || "ROUTE";
+  }
+
+  function selectSetupRoute(choice){
+    const selectedChoice = choice?.closest?.("[data-v2-setup-route-choice]") || choice;
+    if (!selectedChoice) return;
+    const selector = selectedChoice.closest("[data-v2-setup-route-selector]");
+    selector?.querySelectorAll("[data-v2-setup-route-choice]").forEach((item) => {
+      item.classList.toggle("is-active", item === selectedChoice);
+    });
+    const form = selectedChoice.closest("[data-v2-checkpoint-setup-form]");
+    const input = form?.querySelector("[data-v2-setup-route-id]");
+    if (input) input.value = selectedChoice.dataset.routeId || "";
+    const label = selector?.querySelector("[data-v2-setup-route-label]");
+    if (label) label.textContent = selectedChoice.dataset.routeName || selectedChoice.querySelector("strong")?.textContent || "Pilih route";
+    selector?.removeAttribute("open");
+    syncCheckpointSetup();
   }
 
   async function scanQrPayload(){
@@ -940,7 +970,7 @@
     if (selfie && method === "qr") selfie.checked = true;
 
     const routeName = action === "checkpoint"
-      ? (form.querySelector("[data-v2-setup-route-radio]:checked")?.closest("label")?.querySelector("strong")?.textContent || "ROUTE")
+      ? selectedSetupRouteName(form)
       : (form.querySelector("[data-v2-setup-route]")?.value || "ROUTE");
     const checkpointName = action === "checkpoint"
       ? (form.querySelector("[data-v2-setup-existing-checkpoint]")?.value || "CHECK")
@@ -994,7 +1024,7 @@
     const method = normalizePatrolScanMode(form.querySelector("[data-v2-setup-method]:checked")?.value || "qr");
     const action = currentCheckpointSetupAction(form);
     const routeName = (form.querySelector("[data-v2-setup-route]")?.value || "").trim();
-    const selectedRouteId = (form.querySelector("[data-v2-setup-route-radio]:checked")?.value || "").trim();
+    const selectedRouteId = selectedSetupRouteId(form);
     const checkpointName = action === "checkpoint"
       ? (form.querySelector("[data-v2-setup-existing-checkpoint]")?.value || "").trim()
       : (form.querySelector("[data-v2-setup-checkpoint]")?.value || "").trim();
@@ -1111,6 +1141,9 @@
   qsa("[data-v2-patrol-route-radio]").forEach((input) => {
     input.addEventListener("change", () => selectPatrolRoute(input));
   });
+  qsa("[data-v2-setup-route-choice]").forEach((choice) => {
+    choice.addEventListener("click", () => selectSetupRoute(choice));
+  });
   qs("[data-v2-patrol-nfc-data]")?.addEventListener("input", syncPatrolScanner);
   qs("[data-v2-patrol-scan-qr]")?.addEventListener("click", scanPatrolQrPayload);
   qs("[data-v2-camera-start]")?.addEventListener("click", startCamera);
@@ -1118,7 +1151,7 @@
   qs("[data-v2-camera-switch]")?.addEventListener("click", switchCamera);
   qs("[data-v2-cancel-selfie]")?.addEventListener("click", cancelAttendanceSelfie);
   qs("[data-v2-report-period]")?.addEventListener("change", syncAttendanceReportFilter);
-  qsa("[data-v2-setup-action], [data-v2-setup-method], [data-v2-setup-route-radio]").forEach((input) => input.addEventListener("change", syncCheckpointSetup));
+  qsa("[data-v2-setup-action], [data-v2-setup-method]").forEach((input) => input.addEventListener("change", syncCheckpointSetup));
   qs("[data-v2-setup-selfie]")?.addEventListener("change", syncCheckpointSetup);
   qsa("[data-v2-setup-route], [data-v2-setup-checkpoint], [data-v2-setup-lat], [data-v2-setup-lng], [data-v2-setup-existing-checkpoint], [data-v2-setup-existing-lat], [data-v2-setup-existing-lng]").forEach((input) => {
     input.addEventListener("input", syncCheckpointSetup);

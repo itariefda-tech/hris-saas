@@ -597,19 +597,24 @@
           <span class="section-kicker">Mission Control</span>
           <h2 data-v2-patrol-status>{{ dashboard_v2_payload.patrol.status|title }}</h2>
           <p data-v2-patrol-route>{{ dashboard_v2_payload.patrol.route.name if dashboard_v2_payload.patrol.route else "Rute belum aktif" }}</p>
-          <div class="patrol-route-selector" role="radiogroup" aria-label="Pilih route guard tour" data-v2-patrol-route-selector>
-            {% if dashboard_v2_payload.patrol.routes %}
-              {% for route in dashboard_v2_payload.patrol.routes %}
-              <label class="patrol-route-chip {% if dashboard_v2_payload.patrol.route and route.id == dashboard_v2_payload.patrol.route.id %}is-active{% endif %}" data-v2-patrol-route-choice data-route-id="{{ route.id }}">
-                <input type="radio" name="patrol_route_choice" value="{{ route.id }}" data-v2-patrol-route-radio {% if dashboard_v2_payload.patrol.route and route.id == dashboard_v2_payload.patrol.route.id %}checked{% endif %} />
-                <strong>{{ route.name }}</strong>
-                <span>{{ route.scan_mode|upper }}{% if route.require_gps %} + GPS{% endif %}{% if route.require_selfie %} + Selfie{% endif %}</span>
-              </label>
-              {% endfor %}
-            {% else %}
-            <div class="patrol-route-empty">Belum ada route tersimpan dari setup guard tour.</div>
-            {% endif %}
-          </div>
+          <details class="patrol-route-selector patrol-route-filter" aria-label="Pilih route guard tour" data-v2-patrol-route-selector>
+            <summary>
+              <span data-v2-patrol-route-label>{{ dashboard_v2_payload.patrol.route.name if dashboard_v2_payload.patrol.route else "Pilih route" }}</span>
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m7 10 5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </summary>
+            <div class="patrol-route-filter-options">
+              {% if dashboard_v2_payload.patrol.routes %}
+                {% for route in dashboard_v2_payload.patrol.routes %}
+                <button class="patrol-route-option {% if dashboard_v2_payload.patrol.route and route.id == dashboard_v2_payload.patrol.route.id %}is-active{% endif %}" type="button" data-v2-patrol-route-choice data-route-id="{{ route.id }}" data-route-name="{{ route.name }}">
+                  <strong>{{ route.name }}</strong>
+                  <span>{{ route.scan_mode|upper }}{% if route.require_gps %} + GPS{% endif %}{% if route.require_selfie %} + Selfie{% endif %}</span>
+                </button>
+                {% endfor %}
+              {% else %}
+              <div class="patrol-route-empty">Belum ada route tersimpan dari setup guard tour.</div>
+              {% endif %}
+            </div>
+          </details>
           <input type="hidden" name="route_id" data-v2-patrol-route-id value="{{ dashboard_v2_payload.patrol.route.id if dashboard_v2_payload.patrol.route else '' }}" />
           <div class="progress-line">
             <span data-v2-patrol-progress>{{ dashboard_v2_payload.patrol.progress.label }}</span>
@@ -879,19 +884,24 @@
           <span class="section-kicker">Checkpoint Scanner</span>
           <h2>Scan Checkpoint</h2>
           <span class="section-kicker">Input 1 / Route</span>
-          <div class="patrol-route-selector" role="radiogroup" aria-label="Pilih route guard tour untuk scan" data-v2-patrol-route-selector>
-            {% if dashboard_v2_payload.patrol.routes %}
-              {% for route in dashboard_v2_payload.patrol.routes %}
-              <label class="patrol-route-chip {% if dashboard_v2_payload.patrol.route and route.id == dashboard_v2_payload.patrol.route.id %}is-active{% endif %}" data-v2-patrol-route-choice data-route-id="{{ route.id }}">
-                <input type="radio" name="patrol_scan_route_choice" value="{{ route.id }}" data-v2-patrol-route-radio {% if dashboard_v2_payload.patrol.route and route.id == dashboard_v2_payload.patrol.route.id %}checked{% endif %} />
-                <strong>{{ route.name }}</strong>
-                <span>{{ route.scan_mode|upper }}{% if route.require_gps %} + GPS{% endif %}{% if route.require_selfie %} + Selfie{% endif %}</span>
-              </label>
-              {% endfor %}
-            {% else %}
-            <div class="patrol-route-empty">Belum ada route tersimpan untuk shift ini.</div>
-            {% endif %}
-          </div>
+          <details class="patrol-route-selector patrol-route-filter" aria-label="Pilih route guard tour untuk scan" data-v2-patrol-route-selector>
+            <summary>
+              <span data-v2-patrol-route-label>{{ dashboard_v2_payload.patrol.route.name if dashboard_v2_payload.patrol.route else "Pilih route" }}</span>
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m7 10 5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </summary>
+            <div class="patrol-route-filter-options">
+              {% if dashboard_v2_payload.patrol.routes %}
+                {% for route in dashboard_v2_payload.patrol.routes %}
+                <button class="patrol-route-option {% if dashboard_v2_payload.patrol.route and route.id == dashboard_v2_payload.patrol.route.id %}is-active{% endif %}" type="button" data-v2-patrol-route-choice data-route-id="{{ route.id }}" data-route-name="{{ route.name }}">
+                  <strong>{{ route.name }}</strong>
+                  <span>{{ route.scan_mode|upper }}{% if route.require_gps %} + GPS{% endif %}{% if route.require_selfie %} + Selfie{% endif %}</span>
+                </button>
+                {% endfor %}
+              {% else %}
+              <div class="patrol-route-empty">Belum ada route tersimpan untuk shift ini.</div>
+              {% endif %}
+            </div>
+          </details>
           <input type="hidden" name="route_id" data-v2-patrol-route-id value="{{ dashboard_v2_payload.patrol.route.id if dashboard_v2_payload.patrol.route else '' }}" />
           <input type="hidden" name="method" data-v2-patrol-method value="{{ dashboard_v2_payload.patrol.route.scan_mode if dashboard_v2_payload.patrol.route else 'qr' }}" />
           <input type="hidden" name="scan_data" data-v2-patrol-scan-data />
@@ -1102,18 +1112,25 @@
               <div class="employee-guard-checkpoint-main">
                 <span class="section-kicker">Create Checkpoint Setup</span>
                 <label class="label">Pilih route tujuan</label>
-                <div class="employee-guard-route-toggle" role="radiogroup" aria-label="Route tujuan checkpoint" data-v2-setup-route-selector>
-                  {% if dashboard_v2_payload.patrol.routes %}
-                    {% for route in dashboard_v2_payload.patrol.routes %}
-                    <label>
-                      <input type="radio" name="setup_existing_route_id" value="{{ route.id }}" data-v2-setup-route-radio {% if dashboard_v2_payload.patrol.route and route.id == dashboard_v2_payload.patrol.route.id %}checked{% endif %} />
-                      <span><strong>{{ route.name }}</strong><em>{{ route.scan_mode|upper }}{% if route.require_gps %} + GPS{% endif %}{% if route.require_selfie %} + Selfie{% endif %}</em></span>
-                    </label>
-                    {% endfor %}
-                  {% else %}
-                    <div class="patrol-route-empty">Belum ada route dari setup admin/client.</div>
-                  {% endif %}
-                </div>
+                <details class="employee-guard-route-toggle patrol-route-filter" aria-label="Route tujuan checkpoint" data-v2-setup-route-selector>
+                  <summary>
+                    <span data-v2-setup-route-label>{{ dashboard_v2_payload.patrol.route.name if dashboard_v2_payload.patrol.route else "Pilih route" }}</span>
+                    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m7 10 5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                  </summary>
+                  <div class="patrol-route-filter-options">
+                    {% if dashboard_v2_payload.patrol.routes %}
+                      {% for route in dashboard_v2_payload.patrol.routes %}
+                      <button class="patrol-route-option {% if dashboard_v2_payload.patrol.route and route.id == dashboard_v2_payload.patrol.route.id %}is-active{% endif %}" type="button" data-v2-setup-route-choice data-route-id="{{ route.id }}" data-route-name="{{ route.name }}">
+                        <strong>{{ route.name }}</strong>
+                        <span>{{ route.scan_mode|upper }}{% if route.require_gps %} + GPS{% endif %}{% if route.require_selfie %} + Selfie{% endif %}</span>
+                      </button>
+                      {% endfor %}
+                    {% else %}
+                      <div class="patrol-route-empty">Belum ada route dari setup admin/client.</div>
+                    {% endif %}
+                  </div>
+                </details>
+                <input type="hidden" name="setup_existing_route_id" value="{{ dashboard_v2_payload.patrol.route.id if dashboard_v2_payload.patrol.route else '' }}" data-v2-setup-route-id />
                 <label class="label" for="employeeGuardExistingCheckpoint">Nama checkpoint</label>
                 <input class="input" id="employeeGuardExistingCheckpoint" name="existing_checkpoint_name" placeholder="Nama checkpoint guard tour" data-v2-setup-existing-checkpoint />
                 <div class="employee-guard-field-stack">
