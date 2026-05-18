@@ -466,6 +466,89 @@
       .replace(/\w\S*/g, (part) => part.charAt(0).toUpperCase() + part.slice(1).toLowerCase());
   }
 
+  function renderGuardSetupSummary(payload = window.__EMPLOYEE_DASHBOARD_V2__ || {}){
+    const summary = payload.guard_setup_requests || {};
+    const items = Array.isArray(summary.items) ? summary.items : [];
+    const latest = items[0] || null;
+    const pending = Number(summary.pending || 0);
+    setText("[data-v2-setup-kpi-title]", latest?.checkpoint_name || "Belum ada checkpoint draft");
+    setText(
+      "[data-v2-setup-kpi-note]",
+      pending > 0
+        ? "Checkpoint terakhir tersimpan sebagai draft database dan menunggu keputusan approval Manager Operasional atau Client Admin."
+        : latest
+          ? `Tidak ada approval yang sedang menunggu. Status terakhir: ${latest.status_label || titleCase(latest.status || "selesai")}.`
+          : "Belum ada request setup guard tour dari akun ini."
+    );
+    setText("[data-v2-setup-kpi-saved]", pending > 0 ? "Draft" : (latest ? "Done" : "-"));
+    setText("[data-v2-setup-kpi-approval]", pending > 0 ? "Wait" : "Clear");
+    setText("[data-v2-setup-kpi-method]", latest?.scan_mode || payload.patrol?.route?.scan_mode?.toUpperCase?.() || "-");
+    setText("[data-v2-setup-kpi-sync]", latest?.status_label || "Ready");
+  }
+
+  async function refreshGuardSetupSummary(){
+    const api = document.querySelector("[data-dashboard-api]")?.dataset.dashboardApi || "/api/employee/dashboard-v2";
+    const result = await safeFetch(api);
+    if (!result.ok) return result;
+    window.__EMPLOYEE_DASHBOARD_V2__ = {
+      ...(window.__EMPLOYEE_DASHBOARD_V2__ || {}),
+      ...(result.data || {}),
+    };
+    renderGuardSetupSummary(window.__EMPLOYEE_DASHBOARD_V2__);
+    return result;
+  }
+
+  function syncGuardApprovalPager(){
+    const board = qs("[data-v2-guard-approval-board]");
+    if (!board) return;
+    const cards = qsa("[data-v2-guard-approval-card]");
+    const pageSize = Math.max(1, Number(board.dataset.pageSize || 5));
+    const pageCount = Math.max(1, Math.ceil(cards.length / pageSize));
+    const current = Math.min(pageCount, Math.max(1, Number(board.dataset.currentPage || 1)));
+    board.dataset.currentPage = String(current);
+    cards.forEach((card, index) => {
+      card.hidden = index < (current - 1) * pageSize || index >= current * pageSize;
+    });
+    const pager = qs("[data-v2-guard-approval-pager]");
+    const label = qs("[data-v2-approval-page-label]");
+    const prev = qs("[data-v2-approval-prev]");
+    const next = qs("[data-v2-approval-next]");
+    if (pager) pager.hidden = cards.length <= pageSize;
+    if (label) label.textContent = `${current}/${pageCount}`;
+    if (prev) prev.disabled = current <= 1;
+    if (next) next.disabled = current >= pageCount;
+  }
+
+  async function clearRejectedSetupRequest(button){
+    const requestId = button?.dataset.requestId || "";
+    if (!requestId) return;
+    const status = qs("[data-v2-guard-approval-status]");
+    button.disabled = true;
+    setStatus(status, "Membersihkan rejected approval...", null);
+    const result = await safeFetch(`/api/employee/guard_tour/setup/request/${encodeURIComponent(requestId)}/clear-rejected`, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: {
+        "Content-Type": "application/json",
+        ...(csrfToken ? { "X-CSRF-Token": csrfToken } : {}),
+      },
+      body: JSON.stringify({}),
+    });
+    if (!result.ok) {
+      button.disabled = false;
+      setStatus(status, result.message || "Rejected approval gagal dibersihkan.", false);
+      return;
+    }
+    button.closest("[data-v2-guard-approval-card]")?.remove();
+    if (!qsa("[data-v2-guard-approval-card]").length) {
+      const board = qs("[data-v2-guard-approval-board]");
+      if (board) board.innerHTML = '<div class="muted-line">Belum ada pengajuan setup route atau checkpoint.</div>';
+    }
+    syncGuardApprovalPager();
+    await refreshGuardSetupSummary();
+    setStatus(status, result.message || "Rejected approval dibersihkan.", true);
+  }
+
   async function startPatrol(){
     const status = qs("[data-v2-patrol-status-line]");
     const routeId = selectedPatrolRouteId();
@@ -756,13 +839,9 @@
     const verifyTool = qs("[data-v2-patrol-verify-tool]");
     const nextCheckpoint = nextPatrolCheckpoint(patrol);
     if (verifyTool) {
-      if (!route) {
-        verifyTool.textContent = "Tool verifikasi: belum ada route tersimpan untuk shift ini.";
-        verifyTool.classList.add("is-warning");
-      } else {
-        verifyTool.textContent = `Tool verifikasi: ${method.toUpperCase()} mengikuti route. Next checkpoint: ${nextCheckpoint?.name || "-"}.`;
-        verifyTool.classList.toggle("is-warning", !nextCheckpoint);
-      }
+      verifyTool.textContent = "";
+      verifyTool.hidden = true;
+      verifyTool.classList.remove("is-warning");
     }
 
     const scanInput = qs("[data-v2-patrol-scan-data]");
@@ -1020,6 +1099,7 @@
 
   async function submitCheckpointSetupRequest(form){
     if (!form) return;
+    if (form.dataset.v2SetupSubmitting === "1") return;
     const status = form.querySelector(".inline-status");
     const method = normalizePatrolScanMode(form.querySelector("[data-v2-setup-method]:checked")?.value || "qr");
     const action = currentCheckpointSetupAction(form);
@@ -1040,6 +1120,7 @@
     const lngSelector = action === "checkpoint" ? "[data-v2-setup-existing-lng]" : "[data-v2-setup-lng]";
     const radiusSelector = action === "checkpoint" ? "[data-v2-setup-existing-radius]" : "[data-v2-setup-radius]";
     const button = form.querySelector("button[type='submit']");
+    form.dataset.v2SetupSubmitting = "1";
     if (button) button.disabled = true;
     setStatus(status, "Mengirim request setup ke admin...", null);
     const result = await safeFetch("/api/employee/guard_tour/setup/request", {
@@ -1067,12 +1148,15 @@
     });
     if (!result.ok) {
       setStatus(status, result.message || "Request setup gagal dikirim.", false);
+      form.dataset.v2SetupSubmitting = "0";
       if (button) button.disabled = false;
       return;
     }
     form.reset();
     syncCheckpointSetup();
+    await refreshGuardSetupSummary();
     setStatus(status, result.message || "Request setup dikirim untuk approval admin.", true);
+    form.dataset.v2SetupSubmitting = "0";
     if (button) button.disabled = false;
   }
 
@@ -1131,10 +1215,14 @@
     submitPatrolScan(event.currentTarget);
   });
   qs("[data-v2-load-patrol]")?.addEventListener("click", loadPatrolStatus);
-  qs("[data-v2-checkpoint-setup-form]")?.addEventListener("submit", (event) => {
-    event.preventDefault();
-    submitCheckpointSetupRequest(event.currentTarget);
-  });
+  const checkpointSetupForm = qs("[data-v2-checkpoint-setup-form]");
+  if (checkpointSetupForm && checkpointSetupForm.dataset.v2SetupBound !== "1") {
+    checkpointSetupForm.dataset.v2SetupBound = "1";
+    checkpointSetupForm.addEventListener("submit", (event) => {
+      event.preventDefault();
+      submitCheckpointSetupRequest(event.currentTarget);
+    });
+  }
   qsa("[data-v2-patrol-route-choice]").forEach((choice) => {
     choice.addEventListener("click", () => selectPatrolRoute(choice));
   });
@@ -1159,6 +1247,21 @@
   qsa("[data-v2-setup-location]").forEach((button) => {
     button.addEventListener("click", () => captureCheckpointSetupLocation(button.dataset.v2SetupLocation || ""));
   });
+  qsa("[data-v2-clear-rejected-setup]").forEach((button) => {
+    button.addEventListener("click", () => clearRejectedSetupRequest(button));
+  });
+  qs("[data-v2-approval-prev]")?.addEventListener("click", () => {
+    const board = qs("[data-v2-guard-approval-board]");
+    if (!board) return;
+    board.dataset.currentPage = String(Math.max(1, Number(board.dataset.currentPage || 1) - 1));
+    syncGuardApprovalPager();
+  });
+  qs("[data-v2-approval-next]")?.addEventListener("click", () => {
+    const board = qs("[data-v2-guard-approval-board]");
+    if (!board) return;
+    board.dataset.currentPage = String(Number(board.dataset.currentPage || 1) + 1);
+    syncGuardApprovalPager();
+  });
   qs("[data-v2-setup-tolerance]")?.addEventListener("input", (event) => clampSetupTolerance(event.currentTarget));
   window.addEventListener("online", updateReadiness);
   window.addEventListener("offline", updateReadiness);
@@ -1174,6 +1277,8 @@
   syncQrActionState();
   syncSelfieCameraControls("init");
   syncAttendanceReportFilter();
+  renderGuardSetupSummary(data);
+  syncGuardApprovalPager();
   syncCheckpointSetup();
   syncPatrolScanner();
   renderLiveSelfieReady();

@@ -2954,6 +2954,14 @@ body.employee-v2-body--patrol::before {
   box-shadow: 0 18px 34px rgba(48, 34, 17, .11);
 }
 
+.employee-v2-main:is([data-v2-page="guardtur"], [data-v2-page="guardtur_scanner"], [data-v2-page="guardtur_setup"]) .command-panel:has(.patrol-route-filter) {
+  overflow: visible;
+}
+
+.employee-v2-main:is([data-v2-page="guardtur"], [data-v2-page="guardtur_scanner"], [data-v2-page="guardtur_setup"]) .command-panel:has(.patrol-route-filter[open]) {
+  z-index: 70;
+}
+
 .employee-v2-main:is([data-v2-page="patrol"], [data-v2-page="patrol_gate"], [data-v2-page="patrol_incident"], [data-v2-page="patrol_evidence"], [data-v2-page="guardtur"], [data-v2-page="guardtur_map"], [data-v2-page="guardtur_scanner"], [data-v2-page="guardtur_report"], [data-v2-page="guardtur_setup"]) .command-panel::before,
 .employee-v2-main:is([data-v2-page="patrol"], [data-v2-page="patrol_gate"], [data-v2-page="patrol_incident"], [data-v2-page="patrol_evidence"], [data-v2-page="guardtur"], [data-v2-page="guardtur_map"], [data-v2-page="guardtur_scanner"], [data-v2-page="guardtur_report"], [data-v2-page="guardtur_setup"]) .timeline-panel::before {
   content: "";
@@ -3421,6 +3429,7 @@ body.employee-v2-body--patrol::before {
 }
 
 .employee-v2-main[data-v2-page="guardtur_report"] .guard-setup-request-board {
+  min-width: 0;
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
   gap: 8px;
@@ -3438,14 +3447,18 @@ body.employee-v2-body--patrol::before {
 
 .employee-v2-main[data-v2-page="guardtur_report"] .guard-setup-request-card span,
 .employee-v2-main[data-v2-page="guardtur_report"] .guard-setup-request-card small {
+  min-width: 0;
   color: #5f6b7a;
   font-size: 11px;
   font-weight: 850;
+  overflow-wrap: anywhere;
 }
 
 .employee-v2-main[data-v2-page="guardtur_report"] .guard-setup-request-card strong,
 .employee-v2-main[data-v2-page="guardtur_report"] .guard-setup-request-card p {
+  min-width: 0;
   color: #17202b;
+  overflow-wrap: anywhere;
 }
 
 .employee-v2-main[data-v2-page="guardtur_report"] .guard-setup-request-card strong {
@@ -3475,6 +3488,275 @@ body.employee-v2-body--patrol::before {
 .employee-v2-main[data-v2-page="guardtur_report"] .guard-setup-request-card.is-rejected {
   border-color: rgba(201, 71, 63, .28);
   background: #fff1f0;
+}
+
+.employee-v2-main[data-v2-page="guardtur_report"] .guard-setup-clear-action {
+  min-height: 32px;
+  justify-self: start;
+  border: 0;
+  background: rgba(201, 71, 63, .12);
+  color: #983030;
+}
+
+.employee-v2-main[data-v2-page="guardtur_report"] .guard-setup-pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.employee-v2-main[data-v2-page="guardtur_report"] .guard-setup-pager[hidden] {
+  display: none;
+}
+
+.employee-v2-main[data-v2-page="guardtur_report"] .guard-setup-pager span {
+  color: #5f6b7a;
+  font-size: 12px;
+  font-weight: 900;
+}
+
+.employee-v2-main[data-v2-page="guardtur_report"] .guard-route-existing {
+  min-width: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.employee-v2-main:is([data-v2-page="guardtur"], [data-v2-page="guardtur_report"]) .guard-table-shell {
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+  overflow: auto;
+  border: 1px solid rgba(14, 34, 72, .1);
+  border-radius: 12px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, .92), rgba(248, 250, 252, .86));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .72), 0 10px 24px rgba(14, 34, 72, .08);
+  overscroll-behavior-x: contain;
+}
+
+.employee-v2-main[data-v2-page="guardtur_report"] .table-wrap {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+
+.employee-v2-main:is([data-v2-page="guardtur"], [data-v2-page="guardtur_report"]) .guard-modern-table {
+  width: 100%;
+  min-width: 0;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+  color: #17202b;
+}
+
+.employee-v2-main:is([data-v2-page="guardtur"], [data-v2-page="guardtur_report"]) .guard-modern-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 10px 12px;
+  border-bottom: 1px solid rgba(14, 34, 72, .12);
+  background: #eef5f7;
+  color: #385063;
+  font-size: 11px;
+  font-weight: 950;
+  line-height: 1.1;
+  text-align: left;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.employee-v2-main:is([data-v2-page="guardtur"], [data-v2-page="guardtur_report"]) .guard-modern-table tbody tr {
+  transition: background .18s ease, box-shadow .18s ease, transform .18s ease;
+}
+
+.employee-v2-main:is([data-v2-page="guardtur"], [data-v2-page="guardtur_report"]) .guard-modern-table tbody tr:nth-child(even) {
+  background: rgba(241, 245, 249, .72);
+}
+
+.employee-v2-main:is([data-v2-page="guardtur"], [data-v2-page="guardtur_report"]) .guard-modern-table tbody tr:hover {
+  background: rgba(212, 162, 76, .12);
+  box-shadow: inset 3px 0 0 rgba(21, 147, 107, .48);
+}
+
+.employee-v2-main:is([data-v2-page="guardtur"], [data-v2-page="guardtur_report"]) .guard-modern-table td {
+  min-width: 0;
+  padding: 11px 12px;
+  border-bottom: 1px solid rgba(14, 34, 72, .08);
+  color: #17202b;
+  font-size: 12px;
+  font-weight: 820;
+  line-height: 1.28;
+  overflow-wrap: anywhere;
+  vertical-align: middle;
+}
+
+.employee-v2-main:is([data-v2-page="guardtur"], [data-v2-page="guardtur_report"]) .guard-modern-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.employee-v2-main:is([data-v2-page="guardtur"], [data-v2-page="guardtur_report"]) .guard-status-pill {
+  width: fit-content;
+  max-width: 100%;
+  min-height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 9px;
+  border: 1px solid rgba(14, 34, 72, .1);
+  border-radius: 999px;
+  background: #edf2f7;
+  color: #385063;
+  font-size: 11px;
+  font-weight: 950;
+  line-height: 1.1;
+  white-space: normal;
+}
+
+.employee-v2-main:is([data-v2-page="guardtur"], [data-v2-page="guardtur_report"]) .guard-status-pill.is-live,
+.employee-v2-main:is([data-v2-page="guardtur"], [data-v2-page="guardtur_report"]) .guard-status-pill.is-active {
+  border-color: rgba(21, 147, 107, .22);
+  background: #e7f8f1;
+  color: #0f6f56;
+}
+
+.employee-v2-main:is([data-v2-page="guardtur"], [data-v2-page="guardtur_report"]) .guard-status-pill.is-pending {
+  border-color: rgba(217, 119, 6, .22);
+  background: #fff7e6;
+  color: #9a5c05;
+}
+
+.employee-v2-main:is([data-v2-page="guardtur"], [data-v2-page="guardtur_report"]) .guard-status-pill.is-tactical,
+.employee-v2-main:is([data-v2-page="guardtur"], [data-v2-page="guardtur_report"]) .guard-status-pill.is-method {
+  border-color: rgba(37, 99, 235, .18);
+  background: #eaf1ff;
+  color: #1d4ed8;
+}
+
+.employee-v2-main:is([data-v2-page="guardtur"], [data-v2-page="guardtur_report"]) .guard-status-pill.is-count {
+  border-color: rgba(212, 162, 76, .24);
+  background: #fff6df;
+  color: #8a5a0a;
+  white-space: nowrap;
+}
+
+.employee-v2-main:is([data-v2-page="guardtur"], [data-v2-page="guardtur_report"]) .guard-status-pill.is-muted {
+  color: #697585;
+}
+
+.employee-v2-main[data-v2-page="guardtur_report"] .guard-route-existing-table {
+  width: 100%;
+  min-width: 0;
+  table-layout: fixed;
+}
+
+.employee-v2-main[data-v2-page="guardtur_report"] .guard-route-existing-table th,
+.employee-v2-main[data-v2-page="guardtur_report"] .guard-route-existing-table td {
+  padding: 9px 10px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.employee-v2-main[data-v2-page="guardtur_report"] .guard-route-existing-table th:nth-child(1),
+.employee-v2-main[data-v2-page="guardtur_report"] .guard-route-existing-table td:nth-child(1) {
+  width: 42%;
+}
+
+.employee-v2-main[data-v2-page="guardtur_report"] .guard-route-existing-table th:nth-child(2),
+.employee-v2-main[data-v2-page="guardtur_report"] .guard-route-existing-table td:nth-child(2) {
+  width: 28%;
+}
+
+.employee-v2-main[data-v2-page="guardtur_report"] .guard-route-existing-table th:nth-child(3),
+.employee-v2-main[data-v2-page="guardtur_report"] .guard-route-existing-table td:nth-child(3) {
+  width: 30%;
+}
+
+.employee-v2-main[data-v2-page="guardtur"] .guard-team-table th:nth-child(1),
+.employee-v2-main[data-v2-page="guardtur"] .guard-team-table td:nth-child(1) {
+  width: 28%;
+}
+
+.employee-v2-main[data-v2-page="guardtur"] .guard-team-table th:nth-child(2),
+.employee-v2-main[data-v2-page="guardtur"] .guard-team-table td:nth-child(2) {
+  width: 26%;
+}
+
+.employee-v2-main[data-v2-page="guardtur"] .guard-team-table th:nth-child(3),
+.employee-v2-main[data-v2-page="guardtur"] .guard-team-table td:nth-child(3) {
+  width: 46%;
+}
+
+@media (max-width: 520px) {
+  .employee-v2-main:is([data-v2-page="guardtur"], [data-v2-page="guardtur_report"]) .guard-table-shell {
+    overflow: visible;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .employee-v2-main:is([data-v2-page="guardtur"], [data-v2-page="guardtur_report"]) .guard-modern-table,
+  .employee-v2-main:is([data-v2-page="guardtur"], [data-v2-page="guardtur_report"]) .guard-modern-table thead,
+  .employee-v2-main:is([data-v2-page="guardtur"], [data-v2-page="guardtur_report"]) .guard-modern-table tbody,
+  .employee-v2-main:is([data-v2-page="guardtur"], [data-v2-page="guardtur_report"]) .guard-modern-table tr,
+  .employee-v2-main:is([data-v2-page="guardtur"], [data-v2-page="guardtur_report"]) .guard-modern-table td {
+    display: block;
+    width: 100%;
+  }
+
+  .employee-v2-main:is([data-v2-page="guardtur"], [data-v2-page="guardtur_report"]) .guard-modern-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+  }
+
+  .employee-v2-main:is([data-v2-page="guardtur"], [data-v2-page="guardtur_report"]) .guard-modern-table tbody {
+    display: grid;
+    gap: 8px;
+  }
+
+  .employee-v2-main:is([data-v2-page="guardtur"], [data-v2-page="guardtur_report"]) .guard-modern-table tbody tr {
+    display: grid;
+    gap: 0;
+    overflow: hidden;
+    border: 1px solid rgba(14, 34, 72, .1);
+    border-radius: 12px;
+    background: rgba(255, 255, 255, .84);
+    box-shadow: 0 10px 22px rgba(14, 34, 72, .08);
+  }
+
+  .employee-v2-main:is([data-v2-page="guardtur"], [data-v2-page="guardtur_report"]) .guard-modern-table tbody tr:nth-child(even) {
+    background: rgba(248, 250, 252, .9);
+  }
+
+  .employee-v2-main:is([data-v2-page="guardtur"], [data-v2-page="guardtur_report"]) .guard-modern-table td {
+    display: grid;
+    grid-template-columns: minmax(94px, 36%) minmax(0, 1fr);
+    gap: 10px;
+    align-items: center;
+    padding: 10px 12px;
+  }
+
+  .employee-v2-main:is([data-v2-page="guardtur"], [data-v2-page="guardtur_report"]) .guard-modern-table td::before {
+    content: attr(data-label);
+    color: #64748b;
+    font-size: 11px;
+    font-weight: 950;
+    line-height: 1;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  .employee-v2-main[data-v2-page="guardtur_report"] .guard-route-existing-table th:nth-child(n),
+  .employee-v2-main[data-v2-page="guardtur_report"] .guard-route-existing-table td:nth-child(n),
+  .employee-v2-main[data-v2-page="guardtur"] .guard-team-table th:nth-child(n),
+  .employee-v2-main[data-v2-page="guardtur"] .guard-team-table td:nth-child(n) {
+    width: 100%;
+  }
 }
 
 .employee-v2-main[data-v2-page="guardtur_setup"] .setup-mode-toggle {
@@ -3914,6 +4196,10 @@ body.employee-v2-body--patrol::before {
   background: transparent;
 }
 
+.employee-v2-main:is([data-v2-page="guardtur"], [data-v2-page="guardtur_scanner"], [data-v2-page="guardtur_setup"]) .patrol-route-filter[open] {
+  z-index: 80;
+}
+
 .employee-v2-main:is([data-v2-page="guardtur"], [data-v2-page="guardtur_scanner"], [data-v2-page="guardtur_setup"]) .patrol-route-filter summary {
   position: relative;
   display: inline-flex;
@@ -3965,7 +4251,7 @@ body.employee-v2-body--patrol::before {
   left: 0;
   right: 0;
   top: calc(100% + 8px);
-  z-index: 30;
+  z-index: 90;
   display: grid;
   gap: 6px;
   max-height: 320px;
@@ -3985,7 +4271,7 @@ body.employee-v2-body--patrol::before {
   border: 1px solid rgba(212, 162, 76, .18);
   border-radius: 10px;
   padding: 9px 10px;
-  background: rgba(248, 250, 252, .95);
+  background: #f8fafc;
   color: #17202b;
   text-align: left;
   cursor: pointer;
@@ -4374,9 +4660,17 @@ body.employee-v2-body--patrol::before {
 }
 
 .employee-v2-main:is([data-v2-page="guardtur_report"], [data-v2-page="ai"], [data-v2-page="ai_investigation"], [data-v2-page="personal_settings"]) .timeline-panel {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   display: grid;
   align-content: start;
   gap: 10px;
+}
+
+.employee-v2-main[data-v2-page="guardtur_report"] .timeline-panel > * {
+  min-width: 0;
 }
 
 .employee-v2-main:is([data-v2-page="guardtur_scanner"], [data-v2-page="guardtur_setup"], [data-v2-page="personal_hr"]) form.command-panel > h2 {

@@ -4146,6 +4146,20 @@ def create_app() -> Flask:
             "notes": (data.get("notes") or "").strip(),
         }
         reason = f"[Guard Tour Setup] {json.dumps(payload, ensure_ascii=True, separators=(',', ':'))}"
+        duplicate = _recent_duplicate_guard_tour_setup_request(
+            user=user,
+            client_id=client_id,
+            site_id=site_id,
+            date_key=today_key,
+            payload=payload,
+        )
+        if duplicate:
+            return jsonify(
+                ok=True,
+                message="Request setup Guard Tour sudah terkirim. Pengajuan duplikat diabaikan.",
+                data=duplicate,
+                duplicate=True,
+            ), 200
         try:
             request_id = _create_leave_request(
                 employee_email=user.email,
@@ -4165,6 +4179,48 @@ def create_app() -> Flask:
             return jsonify(ok=False, message=str(err)), 409
         record = _get_leave_request_by_id(request_id) or {}
         return jsonify(ok=True, message="Request setup Guard Tour dikirim untuk approval admin.", data=record), 200
+
+    @app.route("/api/employee/guard_tour/setup/request/<int:request_id>/clear-rejected", methods=["POST"])
+    def employee_guard_tour_setup_request_clear_rejected(request_id: int):
+        user = _current_user()
+        forbidden = _require_api_role(user, EMPLOYEE_ROLES)
+        if forbidden:
+            return forbidden
+        addon_block = _require_client_addon(user, ADDON_PATROL, "Guard Tour")
+        if addon_block:
+            return addon_block
+        record = _get_leave_request_by_id(request_id)
+        if not record:
+            return jsonify(ok=False, message="Pengajuan setup tidak ditemukan."), 404
+        if (_row_get(record, "employee_email") or "").strip().lower() != (user.email or "").strip().lower():
+            return jsonify(ok=False, message="Pengajuan setup bukan milik akun ini."), 403
+        if (_row_get(record, "type") or _row_get(record, "leave_type") or "").strip().lower() != "guard_tour_setup":
+            return jsonify(ok=False, message="Pengajuan ini bukan setup Guard Tour."), 400
+        if (_row_get(record, "status") or "").strip().lower() != "rejected":
+            return jsonify(ok=False, message="Hanya pengajuan rejected yang bisa dibersihkan."), 400
+        now_ts = _now_ts()
+        conn = _db_connect()
+        try:
+            cur = conn.execute(
+                """
+                UPDATE leave_requests
+                SET status = 'cancelled',
+                    note = COALESCE(NULLIF(note, ''), 'Rejected setup dibersihkan oleh employee.'),
+                    updated_at = ?
+                WHERE id = ?
+                  AND lower(employee_email) = ?
+                  AND leave_type = 'guard_tour_setup'
+                  AND status = 'rejected'
+                """,
+                (now_ts, request_id, (user.email or "").strip().lower()),
+            )
+            if cur.rowcount < 1:
+                conn.rollback()
+                return jsonify(ok=False, message="Pengajuan rejected sudah berubah status."), 409
+            conn.commit()
+        finally:
+            conn.close()
+        return jsonify(ok=True, message="Rejected approval dibersihkan.", data={"id": request_id}), 200
 
     @app.route("/api/payroll/generate", methods=["POST"])
     def payroll_generate():
@@ -18523,7 +18579,7 @@ def _employee_dashboard_v2_payload(user: User) -> dict:
         "checkpoints": [],
         "allowed": {"can_start": False, "can_scan": False},
     }
-    guard_setup_rows = _employee_guard_tour_setup_request_rows(user, limit=6) if capabilities["guard_tour"] else []
+    guard_setup_rows = _employee_guard_tour_setup_request_rows(user, limit=50) if capabilities["guard_tour"] else []
     today_ops_rows = _patrol_ops_events(
         site_id=site_id,
         date_from=today,
@@ -27376,6 +27432,7 @@ def _patrol_status_payload(user: User) -> dict:
             "strict_mode": flags_for_route["strict_mode"],
             "require_selfie": flags_for_route["require_selfie"],
             "require_gps": flags_for_route["require_gps"],
+            "checkpoint_count": len(_client_patrol_checkpoint_rows(int(_row_get(item, "id", 0) or 0))),
             "shift_id": _row_get(item, "shift_id"),
             "is_active": bool(_row_get(item, "is_active", 1)),
         })
@@ -27881,6 +27938,68 @@ def _guard_tour_setup_request_payload(record: dict | sqlite3.Row | None) -> dict
     return payload if isinstance(payload, dict) and payload.get("kind") == "guard_tour_setup" else None
 
 
+def _guard_tour_setup_duplicate_key(payload: dict | None) -> tuple:
+    payload = payload or {}
+
+    def _norm_text(value: object) -> str:
+        return " ".join(str(value or "").strip().lower().split())
+
+    def _norm_int(value: object) -> int:
+        try:
+            return int(value or 0)
+        except (TypeError, ValueError):
+            return 0
+
+    return (
+        _norm_text(payload.get("setup_action") or "route"),
+        _norm_int(payload.get("route_id")),
+        _norm_text(payload.get("route_name")),
+        _norm_text(payload.get("checkpoint_name")),
+        _norm_text(payload.get("scan_mode") or PATROL_SCAN_MODE_QR),
+        _norm_int(payload.get("require_selfie")),
+        _norm_int(payload.get("require_gps")),
+        _norm_text(payload.get("latitude")),
+        _norm_text(payload.get("longitude")),
+        _norm_text(payload.get("radius_meters")),
+        _norm_int(payload.get("min_scan_interval_seconds")),
+    )
+
+
+def _recent_duplicate_guard_tour_setup_request(
+    *,
+    user: User,
+    client_id: int,
+    site_id: int,
+    date_key: str,
+    payload: dict,
+    window_seconds: int = 30,
+) -> dict | None:
+    target_key = _guard_tour_setup_duplicate_key(payload)
+    now_dt = datetime.now()
+    for row in _list_leave_requests_by_email(user.email):
+        if (row.get("type") or "").lower() != "guard_tour_setup":
+            continue
+        if (row.get("status") or "").lower() != "pending":
+            continue
+        if row.get("date_from") != date_key or row.get("date_to") != date_key:
+            continue
+        row_client_id = int(row.get("client_id") or row.get("client_id_snapshot") or 0)
+        row_site_id = int(row.get("site_id") or row.get("site_id_snapshot") or row.get("branch_id") or 0)
+        if row_client_id != client_id or row_site_id != site_id:
+            continue
+        created_raw = row.get("created_at") or ""
+        try:
+            created_dt = datetime.strptime(created_raw, "%Y-%m-%d %H:%M:%S")
+        except (TypeError, ValueError):
+            continue
+        if abs((now_dt - created_dt).total_seconds()) > window_seconds:
+            continue
+        existing_payload = _guard_tour_setup_request_payload(row)
+        if _guard_tour_setup_duplicate_key(existing_payload) == target_key:
+            return row
+    return None
+
+
 def _apply_guard_tour_setup_request(record: dict | sqlite3.Row | None, approver: User | None) -> tuple[bool, str]:
     payload = _guard_tour_setup_request_payload(record)
     if not payload:
@@ -28239,7 +28358,6 @@ def _client_patrol_dashboard_payload(
         item_id = int(item.get("id") or 0)
         item_flags = _patrol_security_flags(item)
         item_checkpoints = _client_patrol_checkpoint_rows(item_id) if item_id else []
-        first_checkpoint = item_checkpoints[0] if item_checkpoints else {}
         route_summaries.append(
             {
                 "id": item_id,
@@ -28253,9 +28371,6 @@ def _client_patrol_dashboard_payload(
                 "is_active": bool(int(item.get("is_active", 1) or 0)),
                 "min_scan_interval_seconds": int(item_flags.get("min_scan_interval_seconds") or PATROL_MIN_SCAN_INTERVAL_SECONDS),
                 "checkpoint_count": len(item_checkpoints),
-                "latitude": first_checkpoint.get("latitude"),
-                "longitude": first_checkpoint.get("longitude"),
-                "radius_meters": first_checkpoint.get("radius_meters"),
             }
         )
     return {

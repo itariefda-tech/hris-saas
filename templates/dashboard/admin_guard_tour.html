@@ -296,16 +296,12 @@
           <thead>
             <tr>
               <th>Nama Route<br><span class="attendance-head-sub">Mode</span></th>
-              <th>Tanggal<br><span class="attendance-head-sub">Dibuat</span></th>
               <th>Checkpoint<br><span class="attendance-head-sub">Jumlah</span></th>
-              <th>Koordinat<br><span class="attendance-head-sub">Lat / Lng</span></th>
-              <th>Radius<br><span class="attendance-head-sub">Meter</span></th>
-              <th>Interval<br><span class="attendance-head-sub">Scan</span></th>
-              <th>Keterangan<br><span class="attendance-head-sub">Validasi</span></th>
+              <th>Metode<br><span class="attendance-head-sub">Validasi</span></th>
             </tr>
           </thead>
           <tbody id="guardTourRouteRows">
-            <tr><td colspan="7" class="muted">Pilih site untuk menampilkan daftar route.</td></tr>
+            <tr><td colspan="3" class="muted">Pilih site untuk menampilkan daftar route.</td></tr>
           </tbody>
         </table>
       </div>
@@ -833,7 +829,7 @@ html[data-theme="light"] .patrol-hero-meta {
 
 .guard-tour-route-table {
   table-layout: fixed;
-  min-width: 980px;
+  min-width: 520px;
 }
 
 .guard-tour-report-table td{
@@ -867,31 +863,17 @@ html[data-theme="light"] .patrol-hero-meta {
 
 .guard-tour-route-table th:nth-child(1),
 .guard-tour-route-table td:nth-child(1) {
-  width: 20%;
+  width: 48%;
 }
 
 .guard-tour-route-table th:nth-child(2),
 .guard-tour-route-table td:nth-child(2) {
-  width: 12%;
+  width: 18%;
 }
 
 .guard-tour-route-table th:nth-child(3),
-.guard-tour-route-table td:nth-child(3),
-.guard-tour-route-table th:nth-child(5),
-.guard-tour-route-table td:nth-child(5),
-.guard-tour-route-table th:nth-child(6),
-.guard-tour-route-table td:nth-child(6) {
-  width: 11%;
-}
-
-.guard-tour-route-table th:nth-child(4),
-.guard-tour-route-table td:nth-child(4) {
-  width: 16%;
-}
-
-.guard-tour-route-table th:nth-child(7),
-.guard-tour-route-table td:nth-child(7) {
-  width: 19%;
+.guard-tour-route-table td:nth-child(3) {
+  width: 34%;
 }
 
 .route-table-cell {
@@ -1792,22 +1774,15 @@ html[data-theme="light"] .route-filter-options {
       if (routeTableBadge) routeTableBadge.textContent = `${routes.length} route`;
       if (!routeRowsEl) return;
       if (!routes.length) {
-        routeRowsEl.innerHTML = '<tr><td colspan="7" class="muted">Belum ada route aktif untuk site ini.</td></tr>';
+        routeRowsEl.innerHTML = '<tr><td colspan="3" class="muted">Belum ada route aktif untuk site ini.</td></tr>';
         return;
       }
       routeRowsEl.innerHTML = routes.map((item) => {
-        const interval = Number(item.min_scan_interval_seconds ?? 45);
-        const radius = item.radius_meters == null || item.radius_meters === "" ? "-" : `${Number(item.radius_meters || 0)}m`;
-        const description = item.description || (item.is_active ? "Route aktif" : "Route nonaktif");
         return `
           <tr>
-            <td><div class="route-table-cell"><strong>${escapeHtml(item.name || "Guard Tour Route")}</strong><span>${escapeHtml(routeFlagsLabel(item))}</span></div></td>
-            <td><div class="route-table-cell"><strong>${escapeHtml(formatDateTime(item.created_at))}</strong><span>Route #${Number(item.id || 0)}</span></div></td>
+            <td><div class="route-table-cell"><strong>${escapeHtml(item.name || "Guard Tour Route")}</strong><span>Route #${Number(item.id || 0)}</span></div></td>
             <td><div class="route-table-cell"><strong>${Number(item.checkpoint_count || 0)}</strong><span>checkpoint</span></div></td>
-            <td><div class="route-table-cell"><strong>${escapeHtml(coordinateText(item.latitude))}</strong><span>${escapeHtml(coordinateText(item.longitude))}</span></div></td>
-            <td><div class="route-table-cell"><strong>${escapeHtml(radius)}</strong><span>toleransi</span></div></td>
-            <td><div class="route-table-cell"><strong>${interval}s</strong><span>minimum</span></div></td>
-            <td><div class="route-table-cell"><strong>${escapeHtml(description)}</strong><span>${item.require_gps ? "GPS aktif" : "GPS opsional"}</span></div></td>
+            <td><div class="route-table-cell"><strong>${escapeHtml(routeFlagsLabel(item))}</strong><span>${item.is_active ? "Route aktif" : "Route nonaktif"}</span></div></td>
           </tr>
         `;
       }).join("");

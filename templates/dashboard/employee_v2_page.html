@@ -626,11 +626,38 @@
         <div class="command-panel tactical-panel">
           <span class="section-kicker">Active Team</span>
           <h2>{{ dashboard_v2_payload.profile.name }} - {{ dashboard_v2_payload.assignment.post }} / {{ dashboard_v2_payload.assignment.shift }}</h2>
-          <div class="readiness-grid">
-            <span>Timer <strong>Live</strong></span>
-            <span>Route <strong>{{ dashboard_v2_payload.patrol.route.name if dashboard_v2_payload.patrol.route else "Standby" }}</strong></span>
-            <span>Next <strong>{{ dashboard_v2_payload.patrol.progress.next_sequence or "-" }}</strong></span>
-            <span>Mode <strong>Tactical</strong></span>
+          <div class="guard-table-shell">
+            <table class="guard-modern-table guard-team-table" aria-label="Active team Guard Tour">
+              <thead>
+                <tr>
+                  <th>Signal</th>
+                  <th>Status</th>
+                  <th>Detail</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td data-label="Signal">Timer</td>
+                  <td data-label="Status"><span class="guard-status-pill is-live">Live</span></td>
+                  <td data-label="Detail">{{ dashboard_v2_payload.profile.name }}</td>
+                </tr>
+                <tr>
+                  <td data-label="Signal">Route</td>
+                  <td data-label="Status"><span class="guard-status-pill {{ 'is-active' if dashboard_v2_payload.patrol.route else 'is-muted' }}">{{ "Active" if dashboard_v2_payload.patrol.route else "Standby" }}</span></td>
+                  <td data-label="Detail">{{ dashboard_v2_payload.patrol.route.name if dashboard_v2_payload.patrol.route else "Standby" }}</td>
+                </tr>
+                <tr>
+                  <td data-label="Signal">Next</td>
+                  <td data-label="Status"><span class="guard-status-pill {{ 'is-pending' if dashboard_v2_payload.patrol.progress.next_sequence else 'is-muted' }}">{{ "Queued" if dashboard_v2_payload.patrol.progress.next_sequence else "Clear" }}</span></td>
+                  <td data-label="Detail">{{ dashboard_v2_payload.patrol.progress.next_sequence or "-" }}</td>
+                </tr>
+                <tr>
+                  <td data-label="Signal">Mode</td>
+                  <td data-label="Status"><span class="guard-status-pill is-tactical">Tactical</span></td>
+                  <td data-label="Detail">{{ dashboard_v2_payload.assignment.post }} / {{ dashboard_v2_payload.assignment.shift }}</td>
+                </tr>
+              </tbody>
+            </table>
           </div>
           <a class="secondary-action" href="{{ v2_page.guardtur_scanner_url }}">Scan Checkpoint</a>
         </div>
@@ -883,7 +910,7 @@
         <form class="command-panel tactical-panel" data-v2-patrol-scan-form>
           <span class="section-kicker">Checkpoint Scanner</span>
           <h2>Scan Checkpoint</h2>
-          <span class="section-kicker">Input 1 / Route</span>
+          <span class="section-kicker">Route</span>
           <details class="patrol-route-selector patrol-route-filter" aria-label="Pilih route guard tour untuk scan" data-v2-patrol-route-selector>
             <summary>
               <span data-v2-patrol-route-label>{{ dashboard_v2_payload.patrol.route.name if dashboard_v2_payload.patrol.route else "Pilih route" }}</span>
@@ -905,13 +932,13 @@
           <input type="hidden" name="route_id" data-v2-patrol-route-id value="{{ dashboard_v2_payload.patrol.route.id if dashboard_v2_payload.patrol.route else '' }}" />
           <input type="hidden" name="method" data-v2-patrol-method value="{{ dashboard_v2_payload.patrol.route.scan_mode if dashboard_v2_payload.patrol.route else 'qr' }}" />
           <input type="hidden" name="scan_data" data-v2-patrol-scan-data />
-          <span class="section-kicker">Input 2 / Scan & Geolocation</span>
+          <span class="section-kicker">Scan & Geolocation</span>
           <div class="patrol-scan-indicator" data-v2-patrol-method-indicator>
             <span>Method</span>
             <strong>{{ dashboard_v2_payload.patrol.route.scan_mode|upper if dashboard_v2_payload.patrol.route else "-" }}</strong>
             <em>{{ "Mengikuti setup route aktif" if dashboard_v2_payload.patrol.route else "Route belum tersedia" }}</em>
           </div>
-          <div class="patrol-verification-tool" role="status" data-v2-patrol-verify-tool>Tool verifikasi siap mengikuti setup route.</div>
+          <div class="patrol-verification-tool" role="status" data-v2-patrol-verify-tool hidden></div>
           <div class="patrol-scan-method-panel" data-v2-patrol-qr-panel>
             <button class="secondary-action" type="button" data-v2-patrol-scan-qr>Scan QR Checkpoint</button>
             <video class="qr-scan-preview" autoplay muted playsinline data-v2-patrol-qr-video hidden></video>
@@ -927,7 +954,7 @@
             <div class="coordinate-line" data-v2-patrol-nfc-result>NFC tag belum terbaca.</div>
           </div>
           <div data-v2-patrol-selfie-panel hidden>
-            <span class="section-kicker">Input 3 / Selfie Audit</span>
+            <span class="section-kicker">Selfie Audit</span>
             <input class="input" type="file" name="selfie" aria-label="Upload selfie checkpoint" data-v2-patrol-selfie accept="image/*" capture="user" />
             <div class="coordinate-line">Selfie audit aktif sesuai setup route. File tersimpan untuk report dan pemeriksaan audit.</div>
           </div>
@@ -991,9 +1018,9 @@
           <article><span>Missed</span><strong>{{ dashboard_v2_payload.patrol.progress.missed or 0 }}</strong></article>
           <article><span>Completion</span><strong>{{ dashboard_v2_payload.patrol.progress.percent }}%</strong></article>
         </div>
-        <div class="guard-setup-request-board" aria-label="Status pengajuan setup Guard Tour">
+        <div class="guard-setup-request-board" aria-label="Status pengajuan setup Guard Tour" data-v2-guard-approval-board data-page-size="5">
           {% for request in dashboard_v2_payload.guard_setup_requests["items"] %}
-          <article class="guard-setup-request-card is-{{ request.status }}">
+          <article class="guard-setup-request-card is-{{ request.status }}" data-v2-guard-approval-card data-status="{{ request.status }}">
             <div>
               <span>{{ request.status_label }}</span>
               <strong>{{ request.action_label }}</strong>
@@ -1006,10 +1033,49 @@
               {% endif %}
             </p>
             <small>{{ request.scan_mode }}{% if request.approved_at %} / {{ request.approved_at }}{% elif request.created_at %} / {{ request.created_at }}{% endif %}</small>
+            {% if request.status == "rejected" %}
+            <button class="small-action guard-setup-clear-action" type="button" data-v2-clear-rejected-setup data-request-id="{{ request.id }}">Clear Rejected</button>
+            {% endif %}
           </article>
           {% else %}
           <div class="muted-line">Belum ada pengajuan setup route atau checkpoint.</div>
           {% endfor %}
+        </div>
+        <div class="guard-setup-pager" data-v2-guard-approval-pager hidden>
+          <button class="small-action" type="button" data-v2-approval-prev>Prev</button>
+          <span data-v2-approval-page-label>1/1</span>
+          <button class="small-action" type="button" data-v2-approval-next>Next</button>
+        </div>
+        <div class="inline-status" data-v2-guard-approval-status></div>
+        <div class="guard-route-existing">
+          <div class="section-head">
+            <div>
+              <span class="section-kicker">Route Existed</span>
+              <h2>Route Aktif Site</h2>
+            </div>
+          </div>
+          <div class="table-wrap guard-table-shell">
+            <table class="table guard-modern-table guard-route-existing-table" aria-label="Route existing Guard Tour">
+              <thead>
+                <tr>
+                  <th>Nama Route</th>
+                  <th>Checkpoint</th>
+                  <th>Metode</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for route in dashboard_v2_payload.patrol.routes %}
+                <tr>
+                  <td data-label="Nama Route">{{ route.name }}</td>
+                  <td data-label="Checkpoint"><span class="guard-status-pill is-count">{{ route.checkpoint_count or 0 }} checkpoint</span></td>
+                  <td data-label="Metode"><span class="guard-status-pill is-method">{{ route.scan_mode|upper }}{% if route.require_gps %} + GPS{% endif %}{% if route.require_selfie %} + Selfie{% endif %}{% if route.strict_mode %} + Strict{% endif %}</span></td>
+                </tr>
+                {% else %}
+                <tr><td colspan="3" class="muted">Belum ada route aktif untuk site ini.</td></tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
         </div>
         <div class="timeline-list" data-v2-patrol-checkpoints>
           {% for checkpoint in dashboard_v2_payload.patrol.checkpoints %}
@@ -1026,16 +1092,19 @@
       {% endif %}
 
       {% if v2_page.key == "guardtur_setup" %}
+      {% set guard_setup_items = dashboard_v2_payload.guard_setup_requests["items"] %}
+      {% set latest_guard_setup = guard_setup_items[0] if guard_setup_items else none %}
+      {% set guard_setup_pending = dashboard_v2_payload.guard_setup_requests.pending %}
       <section class="ops-page-grid">
         <div class="command-panel tactical-panel">
           <span class="section-kicker">Last checkpoint saved</span>
-          <h2>Checkpoint Draft</h2>
-          <p>Checkpoint terakhir tersimpan sebagai draft database dan menunggu keputusan approval Manager Operasional atau Client Admin.</p>
+          <h2 data-v2-setup-kpi-title>{{ latest_guard_setup.checkpoint_name if latest_guard_setup else "Belum ada checkpoint draft" }}</h2>
+          <p data-v2-setup-kpi-note>{% if guard_setup_pending %}Checkpoint terakhir tersimpan sebagai draft database dan menunggu keputusan approval Manager Operasional atau Client Admin.{% elif latest_guard_setup %}Tidak ada approval yang sedang menunggu. Status terakhir: {{ latest_guard_setup.status_label }}.{% else %}Belum ada request setup guard tour dari akun ini.{% endif %}</p>
           <div class="ops-kpi-grid setup-kpi-grid" aria-label="Status checkpoint terakhir">
-            <article><span>Saved</span><strong>Draft</strong></article>
-            <article><span>Approval</span><strong>Wait</strong></article>
-            <article><span>Method</span><strong>QR</strong></article>
-            <article><span>Sync</span><strong>Ready</strong></article>
+            <article><span>Saved</span><strong data-v2-setup-kpi-saved>{{ "Draft" if guard_setup_pending else ("Done" if latest_guard_setup else "-") }}</strong></article>
+            <article><span>Approval</span><strong data-v2-setup-kpi-approval>{{ "Wait" if guard_setup_pending else "Clear" }}</strong></article>
+            <article><span>Method</span><strong data-v2-setup-kpi-method>{{ latest_guard_setup.scan_mode if latest_guard_setup else (dashboard_v2_payload.patrol.route.scan_mode|upper if dashboard_v2_payload.patrol.route else "-") }}</strong></article>
+            <article><span>Sync</span><strong data-v2-setup-kpi-sync>{{ latest_guard_setup.status_label if latest_guard_setup else "Ready" }}</strong></article>
           </div>
         </div>
         <form class="command-panel employee-guard-setup-form" data-v2-checkpoint-setup-form>

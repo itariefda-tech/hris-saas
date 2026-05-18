@@ -194,6 +194,9 @@ def test_admin_guard_tour_setup_is_server_endpoint_for_route_and_checkpoint(flow
         assert dashboard_payload["ok"] is True
         assert dashboard_payload["data"]["setup"]["route"]["name"] == "Server Route Admin"
         assert any(item["id"] == new_route_id for item in dashboard_payload["data"]["setup"]["routes"])
+        assert all("latitude" not in item for item in dashboard_payload["data"]["setup"]["routes"])
+        assert all("longitude" not in item for item in dashboard_payload["data"]["setup"]["routes"])
+        assert all("radius_meters" not in item for item in dashboard_payload["data"]["setup"]["routes"])
         assert any(
             item["nama"] == "Server Checkpoint Admin"
             for item in dashboard_payload["data"]["setup"]["checkpoints"]

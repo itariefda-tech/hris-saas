@@ -364,11 +364,128 @@ def test_employee_v2_guardtur_route_selector_is_route_input_toggle(employee_v2_d
         assert 'data-route-id="302"' in scanner_selector
         assert '<button class="patrol-route-chip' not in scanner_selector
 
+        report_page = client.get("/dashboard/pegawai-enterprise/guardtur/report")
+        assert report_page.status_code == 200
+        report_html = report_page.get_data(as_text=True)
+        assert "Route Existed" in report_html
+        assert "Route Barat" in report_html
+        assert "Route Lobby" in report_html
+        assert "guard-route-existing-table" in report_html
+
     js = Path(presensi.__file__).resolve().parent / "static" / "js" / "employee_v2_pages.js"
     js_text = js.read_text(encoding="utf-8")
     assert "function selectedPatrolRoute(patrol)" in js_text
     assert "function selectPatrolRoute(choice)" in js_text
     assert "[data-v2-patrol-route-label]" in js_text
+
+
+def test_employee_guard_tour_setup_request_ignores_double_submit(employee_v2_db):
+    _seed_employee_v2_data(employee_v2_db)
+    presensi._set_global_addons([presensi.ADDON_PATROL, presensi.ADDON_EMPLOYEE_DASHBOARD_ENTERPRISE])
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+
+    payload = {
+        "setup_action": "route",
+        "route_name": "Route Double Submit",
+        "checkpoint_name": "Gerbang Timur",
+        "scan_mode": "qr",
+        "require_selfie": 1,
+        "require_gps": 0,
+        "strict_mode": 1,
+        "min_scan_interval_seconds": "60",
+        "radius_meters": "35",
+    }
+
+    with flask_app.test_client() as client:
+        assert _login_employee(client).status_code == 200
+        with client.session_transaction() as sess:
+            sess["csrf_token"] = "csrf-test-token"
+        headers = {"X-CSRF-Token": "csrf-test-token"}
+        first = client.post("/api/employee/guard_tour/setup/request", json=payload, headers=headers)
+        assert first.status_code == 200
+        assert first.get_json()["ok"] is True
+
+        second = client.post(
+            "/api/employee/guard_tour/setup/request",
+            json={**payload, "strict_mode": 0},
+            headers=headers,
+        )
+        assert second.status_code == 200
+        second_json = second.get_json()
+        assert second_json["ok"] is True
+        assert second_json["duplicate"] is True
+
+    conn = sqlite3.connect(employee_v2_db)
+    try:
+        rows = conn.execute(
+            """
+            SELECT reason
+            FROM leave_requests
+            WHERE employee_email = ?
+              AND leave_type = 'guard_tour_setup'
+              AND status = 'pending'
+            """,
+            ("guard@acme.test",),
+        ).fetchall()
+    finally:
+        conn.close()
+
+    assert len(rows) == 1
+    assert '"strict_mode":1' in rows[0][0]
+
+
+def test_employee_guard_tour_report_can_clear_rejected_setup(employee_v2_db):
+    _seed_employee_v2_data(employee_v2_db)
+    presensi._set_global_addons([presensi.ADDON_PATROL, presensi.ADDON_EMPLOYEE_DASHBOARD_ENTERPRISE])
+    rejected_id = presensi._create_leave_request(
+        employee_email="guard@acme.test",
+        employee_id=10,
+        employee_user_id=10,
+        assignment_id=1,
+        client_id=1,
+        site_id=1,
+        leave_type="guard_tour_setup",
+        date_from="2026-05-18",
+        date_to="2026-05-18",
+        reason='[Guard Tour Setup] {"kind":"guard_tour_setup","setup_action":"route","route_name":"Route Reject","checkpoint_name":"CP Reject"}',
+        attachment=None,
+        attachment_path=None,
+    )
+    conn = sqlite3.connect(employee_v2_db)
+    try:
+        conn.execute("UPDATE leave_requests SET status = 'rejected' WHERE id = ?", (rejected_id,))
+        conn.commit()
+    finally:
+        conn.close()
+
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+
+    with flask_app.test_client() as client:
+        assert _login_employee(client).status_code == 200
+        report_page = client.get("/dashboard/pegawai-enterprise/guardtur/report")
+        assert report_page.status_code == 200
+        report_html = report_page.get_data(as_text=True)
+        assert "Clear Rejected" in report_html
+        assert 'data-page-size="5"' in report_html
+
+        with client.session_transaction() as sess:
+            sess["csrf_token"] = "csrf-test-token"
+        response = client.post(
+            f"/api/employee/guard_tour/setup/request/{rejected_id}/clear-rejected",
+            headers={"X-CSRF-Token": "csrf-test-token"},
+            json={},
+        )
+        assert response.status_code == 200
+        assert response.get_json()["ok"] is True
+
+    conn = sqlite3.connect(employee_v2_db)
+    try:
+        status = conn.execute("SELECT status FROM leave_requests WHERE id = ?", (rejected_id,)).fetchone()[0]
+    finally:
+        conn.close()
+    assert status == "cancelled"
 
 
 def test_employee_v2_attendance_phase4_subpages_render(employee_v2_db):
