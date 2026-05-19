@@ -237,6 +237,7 @@ def create_app() -> Flask:
             "extra_themes_enabled": _extra_themes_enabled(),
             "enabled_theme_options": _enabled_theme_options(),
             "enabled_extra_themes": _enabled_extra_themes(),
+            "employee_v2_premium_fab_enabled": _employee_v2_premium_fab_enabled(),
             "theme_labels": THEME_LABELS,
             "hris_brand_title": hris_brand_title,
         }
@@ -659,6 +660,7 @@ def create_app() -> Flask:
                     "addons": [],
                     "extra_themes_enabled": False,
                     "enabled_extra_themes": [],
+                    "employee_v2_premium_fab_enabled": False,
                     "unlocked": False,
                 },
             ), 200
@@ -669,6 +671,7 @@ def create_app() -> Flask:
                     "addons": _global_addons(),
                     "extra_themes_enabled": _extra_themes_enabled(),
                     "enabled_extra_themes": _enabled_extra_themes(),
+                    "employee_v2_premium_fab_enabled": _employee_v2_premium_fab_enabled(),
                     "unlocked": owner_unlocked,
                 },
             ),
@@ -691,6 +694,7 @@ def create_app() -> Flask:
                 "addons": _global_addons(),
                 "extra_themes_enabled": _extra_themes_enabled(),
                 "enabled_extra_themes": _enabled_extra_themes(),
+                "employee_v2_premium_fab_enabled": _employee_v2_premium_fab_enabled(),
             },
         ), 200
 
@@ -714,6 +718,11 @@ def create_app() -> Flask:
             if "extra_themes_enabled" in data
             else _extra_themes_enabled()
         )
+        employee_v2_premium_fab_enabled = (
+            _set_employee_v2_premium_fab_enabled(data.get("employee_v2_premium_fab_enabled"))
+            if "employee_v2_premium_fab_enabled" in data
+            else _employee_v2_premium_fab_enabled()
+        )
         enabled_extra_themes = _enabled_extra_themes()
         return jsonify(
             ok=True,
@@ -722,6 +731,7 @@ def create_app() -> Flask:
                 "addons": addons,
                 "extra_themes_enabled": extra_themes_enabled,
                 "enabled_extra_themes": enabled_extra_themes,
+                "employee_v2_premium_fab_enabled": employee_v2_premium_fab_enabled,
             },
         ), 200
 
@@ -1056,21 +1066,22 @@ def create_app() -> Flask:
         page_key = _employee_dashboard_v2_page_scope(page_key)
         if page_key not in allowed_pages:
             return jsonify(ok=False, message="Page Employee V2 tidak dikenal."), 404
+        preferred_route_id = _employee_dashboard_v2_preferred_route_id(page_key)
         html = render_template(
             "dashboard/employee_v2_page.html",
-            **_employee_dashboard_v2_page_context(user, page_key),
+            **_employee_dashboard_v2_page_context(user, page_key, preferred_route_id=preferred_route_id),
         )
         main_html = _extract_employee_v2_fragment(html, '<main class="employee-v2-main employee-v2-page"', "</main>")
-        nav_html = _extract_employee_v2_fragment(html, '<nav\r\n  class="employee-v2-bottom-nav"', "</nav>")
+        nav_html = _extract_employee_v2_fragment(html, '<nav\r\n  class="employee-v2-bottom-nav', "</nav>")
         if not nav_html:
-            nav_html = _extract_employee_v2_fragment(html, '<nav\n  class="employee-v2-bottom-nav"', "</nav>")
+            nav_html = _extract_employee_v2_fragment(html, '<nav\n  class="employee-v2-bottom-nav', "</nav>")
         return jsonify(
             ok=True,
             data={
                 "page_key": page_key,
                 "html": main_html,
                 "bottom_nav": nav_html,
-                "payload": _employee_dashboard_v2_payload(user, page_key),
+                "payload": _employee_dashboard_v2_payload(user, page_key, preferred_route_id=preferred_route_id),
             },
         ), 200
 
@@ -4100,7 +4111,9 @@ def create_app() -> Flask:
         addon_block = _require_client_addon(user, ADDON_PATROL, "Guard Tour")
         if addon_block:
             return addon_block
-        data = _patrol_status_payload(user)
+        route_id_raw = (request.args.get("route_id") or "").strip()
+        preferred_route_id = int(route_id_raw) if route_id_raw.isdigit() else None
+        data = _patrol_status_payload(user, preferred_route_id=preferred_route_id)
         return jsonify(ok=True, data=data), 200
 
     @app.route("/api/employee/guard_tour/setup/request", methods=["POST"])
@@ -7254,6 +7267,24 @@ def _extra_themes_enabled() -> bool:
     if isinstance(value, str):
         return value.strip().lower() not in {"0", "false", "off", "no"}
     return bool(value)
+
+
+def _employee_v2_premium_fab_enabled() -> bool:
+    value = _get_app_setting("employee_v2_premium_fab_enabled", True)
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        return value.strip().lower() not in {"0", "false", "off", "no"}
+    return bool(value)
+
+
+def _set_employee_v2_premium_fab_enabled(enabled: object) -> bool:
+    if isinstance(enabled, str):
+        next_enabled = enabled.strip().lower() not in {"0", "false", "off", "no"}
+    else:
+        next_enabled = bool(enabled)
+    _set_app_setting("employee_v2_premium_fab_enabled", next_enabled)
+    return next_enabled
 
 
 def _set_extra_themes_enabled(enabled: object) -> bool:
@@ -18620,13 +18651,24 @@ def _employee_guard_tour_setup_request_rows(user: User, limit: int = 6) -> list[
     return rows
 
 
-def _employee_dashboard_v2_payload(user: User, page_key: str = "home") -> dict:
+def _employee_dashboard_v2_preferred_route_id(page_key: str | None) -> int | None:
+    page_scope = _employee_dashboard_v2_page_scope(page_key or "home")
+    if page_scope not in EMPLOYEE_V2_GUARD_TOUR_PAGE_KEYS:
+        return None
+    try:
+        raw = (request.args.get("route_id") or "").strip()
+    except RuntimeError:
+        return None
+    return int(raw) if raw.isdigit() else None
+
+
+def _employee_dashboard_v2_payload(user: User, page_key: str = "home", preferred_route_id: int | None = None) -> dict:
     page_scope = _employee_dashboard_v2_page_scope(page_key)
     is_home_payload = page_scope in EMPLOYEE_V2_HOME_PAGE_KEYS
     needs_patrol_payload = is_home_payload or page_scope in EMPLOYEE_V2_GUARD_TOUR_PAGE_KEYS or page_scope in EMPLOYEE_V2_AI_PAGE_KEYS
     needs_ops_today = is_home_payload or page_scope in EMPLOYEE_V2_PATROL_OPS_PAGE_KEYS or page_scope in EMPLOYEE_V2_GUARD_TOUR_PAGE_KEYS or page_scope in EMPLOYEE_V2_AI_PAGE_KEYS
     needs_ops_month = is_home_payload or page_scope in EMPLOYEE_V2_AI_PAGE_KEYS
-    needs_guard_setup = page_scope in EMPLOYEE_V2_GUARD_TOUR_SETUP_PAGE_KEYS
+    needs_guard_setup = page_scope in (EMPLOYEE_V2_GUARD_TOUR_SETUP_PAGE_KEYS | {"guardtur_map"})
     needs_emergency_rows = is_home_payload
     needs_team_online = is_home_payload
     needs_attendance_summary = is_home_payload
@@ -18653,7 +18695,7 @@ def _employee_dashboard_v2_payload(user: User, page_key: str = "home") -> dict:
         "settings": True,
     }
     attendance = _employee_dashboard_v2_attendance_payload(user)
-    patrol = _patrol_status_payload(user) if capabilities["guard_tour"] and needs_patrol_payload else {
+    patrol = _patrol_status_payload(user, preferred_route_id=preferred_route_id) if capabilities["guard_tour"] and needs_patrol_payload else {
         "status": "disabled",
         "progress": {"completed": 0, "total": 0, "percent": 0, "label": "0/0", "next_sequence": None},
         "route": None,
@@ -18958,10 +19000,16 @@ def _employee_dashboard_v2_ai_payload(user: User, dashboard: dict | None = None)
     }
 
 
-def _employee_dashboard_v2_page_context(user: User, page_key: str) -> dict:
+def _employee_dashboard_v2_page_context(
+    user: User,
+    page_key: str,
+    preferred_route_id: int | None = None,
+) -> dict:
     context = _employee_dashboard_context(user)
     page_key = (page_key or "dashboard").strip().lower()
-    payload = _employee_dashboard_v2_payload(user, page_key)
+    if preferred_route_id is None:
+        preferred_route_id = _employee_dashboard_v2_preferred_route_id(page_key)
+    payload = _employee_dashboard_v2_payload(user, page_key, preferred_route_id=preferred_route_id)
     page_meta = {
         "emergency": {
             "title": "Emergency Command Center",
@@ -27365,16 +27413,26 @@ def _close_open_patrol_tours_on_checkout(employee_email: str, date_value: str) -
         conn.close()
 
 
-def _patrol_status_payload(user: User) -> dict:
+def _patrol_status_payload(user: User, preferred_route_id: int | None = None) -> dict:
     today = _today_key()
     employee = _employee_by_email(user.email, only_active=False)
     assignment = _get_active_assignment(user.id)
     site = _get_site_by_id(_row_get(assignment, "site_id")) if assignment else None
     route_options = _patrol_routes_for_assignment(_row_get(assignment, "site_id"), _row_get(assignment, "shift_id"))
+    preferred_route = None
+    if preferred_route_id:
+        preferred_route = next(
+            (
+                item
+                for item in route_options
+                if int(_row_get(item, "id", 0) or 0) == int(preferred_route_id)
+            ),
+            None,
+        )
     today_tour = _patrol_latest_tour_for_today(user.email, today)
     route = _patrol_route_by_id(_row_get(today_tour, "route_id")) if today_tour else None
     if not route:
-        route = route_options[0] if route_options else None
+        route = preferred_route or (route_options[0] if route_options else None)
     checkpoints_full = _patrol_checkpoints(_row_get(route, "id")) if route else []
     overflow_count = max(0, len(checkpoints_full) - PATROL_MAX_CHECKPOINTS)
     checkpoints = checkpoints_full[:PATROL_MAX_CHECKPOINTS]

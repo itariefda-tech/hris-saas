@@ -36,10 +36,12 @@
     {% set active_index.value = loop.index0 %}
   {% endif %}
 {% endfor %}
+{% set premium_fab_enabled = employee_v2_premium_fab_enabled|default(true) %}
 <nav
-  class="employee-v2-bottom-nav"
+  class="employee-v2-bottom-nav {% if premium_fab_enabled %}employee-v2-bottom-nav--liquid{% else %}employee-v2-bottom-nav--lite{% endif %}"
   aria-label="Navigasi utama"
   data-floating-bottom-nav
+  data-fab-variant="{{ 'liquid' if premium_fab_enabled else 'lite' }}"
   data-nav-active-index="{{ active_index.value }}"
   style="--nav-active-index: {{ active_index.value }};"
 >

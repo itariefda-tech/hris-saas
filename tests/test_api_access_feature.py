@@ -158,6 +158,40 @@ def test_owner_toggle_keeps_other_global_addons_when_api_access_changes(api_acce
         assert presensi.ADDON_API_ACCESS not in saved
 
 
+def test_owner_employee_v2_premium_fab_toggle_persists(api_access_db):
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        with client.session_transaction() as sess:
+            sess["csrf_token"] = "csrf-test-token"
+
+        verified = client.post(
+            "/api/owner/addons/verify",
+            json={"password": "owner-pass"},
+            headers={"X-CSRF-Token": "csrf-test-token"},
+        )
+        assert verified.status_code == 200
+        assert verified.get_json()["data"]["employee_v2_premium_fab_enabled"] is True
+
+        disabled = client.post(
+            "/api/owner/addons",
+            json={"employee_v2_premium_fab_enabled": False},
+            headers={"X-CSRF-Token": "csrf-test-token"},
+        )
+        assert disabled.status_code == 200
+        assert disabled.get_json()["data"]["employee_v2_premium_fab_enabled"] is False
+        assert presensi._employee_v2_premium_fab_enabled() is False
+
+        enabled = client.post(
+            "/api/owner/addons",
+            json={"employee_v2_premium_fab_enabled": True},
+            headers={"X-CSRF-Token": "csrf-test-token"},
+        )
+        assert enabled.status_code == 200
+        assert enabled.get_json()["data"]["employee_v2_premium_fab_enabled"] is True
+        assert presensi._employee_v2_premium_fab_enabled() is True
+
+
 def test_enterprise_bundle_auto_enables_all_owner_addons(api_access_db):
     presensi._set_global_addons([presensi.ADDON_ENTERPRISE_TIER])
 

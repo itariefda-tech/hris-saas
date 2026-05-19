@@ -458,16 +458,24 @@ function init(){
   }
 
   async function loadPatrolStatus(){
-    const result = api.patrol?.status ? await api.patrol.status() : await safeFetch("/api/patrol/status");
+    const routeId = selectedPatrolRouteId();
+    const statusUrl = routeId ? `/api/patrol/status?route_id=${encodeURIComponent(routeId)}` : "/api/patrol/status";
+    const result = api.patrol?.status
+      ? await api.patrol.status({ routeId, cache: false })
+      : await safeFetch(statusUrl);
     if (!result.ok) return result;
     if (api.state?.setDashboardPayload) {
       api.state.setDashboardPayload({ patrol: result.data });
     } else {
+      window.__EMPLOYEE_DASHBOARD_V2__ = window.__EMPLOYEE_DASHBOARD_V2__ || {};
       window.__EMPLOYEE_DASHBOARD_V2__.patrol = result.data;
     }
+    syncPatrolRouteSelection(result.data?.route);
     setText("[data-v2-patrol-status]", statusLabel(result.data?.status || "disabled"));
     setText("[data-v2-patrol-route]", result.data?.route?.name || "Rute belum aktif");
     setText("[data-v2-patrol-progress]", result.data?.progress?.label || "0/0");
+    setText("[data-v2-patrol-progress-percent]", `${Number(result.data?.progress?.percent || 0)}%`);
+    renderPatrolMap(result.data);
     syncPatrolScanner();
     return result;
   }
@@ -722,6 +730,85 @@ function init(){
       || null;
   }
 
+  function routeScopedUrl(baseUrl, routeId){
+    const base = String(baseUrl || "");
+    if (!base || !routeId) return base;
+    const joiner = base.includes("?") ? "&" : "?";
+    return `${base}${joiner}route_id=${encodeURIComponent(routeId)}`;
+  }
+
+  function syncPatrolRouteSelection(route){
+    if (!route?.id) return;
+    const routeId = String(route.id);
+    const input = qs("[data-v2-patrol-route-id]");
+    if (input) input.value = routeId;
+    qsa("[data-v2-patrol-route-choice]").forEach((item) => {
+      const active = String(item.dataset.routeId || "") === routeId;
+      item.classList.toggle("is-active", active);
+      const radio = item.querySelector("[data-v2-patrol-route-radio]");
+      if (radio) radio.checked = active;
+    });
+    qsa("[data-v2-patrol-route-label]").forEach((label) => {
+      label.textContent = route.name || "Pilih route";
+    });
+  }
+
+  function renderPatrolMap(patrol){
+    const stage = qs("[data-v2-map-stage]");
+    const list = qs("[data-v2-map-checkpoints]");
+    if (!stage && !list) return;
+    const checkpoints = Array.isArray(patrol?.checkpoints) ? patrol.checkpoints : [];
+    const route = patrol?.route || null;
+    const routeId = route?.id || selectedPatrolRouteId();
+    const nextCheckpoint = nextPatrolCheckpoint(patrol);
+
+    setText("[data-v2-map-route-name]", route?.name || "Rute belum aktif");
+    setText("[data-v2-map-route-method]", route
+      ? `${String(route.scan_mode || "qr").toUpperCase()}${route.require_gps ? " + GPS" : ""}${route.require_selfie ? " + Selfie" : ""}${route.strict_mode ? " + Strict" : ""}`
+      : "-");
+    setText("[data-v2-map-tour-status]", statusLabel(patrol?.status || "disabled"));
+    setText("[data-v2-map-next-name]", nextCheckpoint
+      ? `#${nextCheckpoint.sequence_no || "-"} ${nextCheckpoint.name || "Checkpoint"}`
+      : "Belum ada checkpoint aktif");
+    qsa("[data-v2-route-link]").forEach((link) => {
+      const base = link.dataset.baseHref || link.getAttribute("href") || "";
+      if (!link.dataset.baseHref) link.dataset.baseHref = base.split("?")[0];
+      link.setAttribute("href", routeScopedUrl(link.dataset.baseHref, routeId));
+    });
+
+    if (stage) {
+      stage.innerHTML = "";
+      if (!checkpoints.length) {
+        stage.innerHTML = '<span class="map-empty">Belum ada checkpoint</span>';
+      } else {
+        checkpoints.slice(0, 8).forEach((checkpoint, index) => {
+          const point = document.createElement("span");
+          const status = String(checkpoint.status || "pending").toLowerCase().replace(/[^a-z_-]/g, "") || "pending";
+          point.className = `map-point status-${status}`;
+          point.style.setProperty("--x", `${12 + (index % 6) * 14}%`);
+          point.style.setProperty("--y", `${26 + (index % 3) * 19}%`);
+          point.textContent = checkpoint.sequence_no || index + 1;
+          stage.appendChild(point);
+        });
+      }
+    }
+
+    if (list) {
+      if (!checkpoints.length) {
+        list.innerHTML = '<div class="muted-line">Checkpoint belum tersedia. Ajukan dari Setup atau tunggu admin/client mengaktifkan route.</div>';
+      } else {
+        list.innerHTML = checkpoints.slice(0, 10).map((checkpoint) => {
+          const status = String(checkpoint.status || "pending").toLowerCase().replace(/[^a-z_-]/g, "") || "pending";
+          const marker = checkpoint.marker_ready ? "Marker ready" : "Marker belum ada";
+          const href = status === "next"
+            ? routeScopedUrl(window.__EMPLOYEE_V2_PAGE__?.guardtur_scanner_url || "", routeId)
+            : routeScopedUrl(window.__EMPLOYEE_V2_PAGE__?.guardtur_report_url || "", routeId);
+          return `<a class="guard-map-checkpoint is-${escapeHtml(status)}" href="${escapeHtml(href)}" data-v2-route-link><strong>#${escapeHtml(checkpoint.sequence_no || "-")} ${escapeHtml(checkpoint.name || "Checkpoint")}</strong><span>${escapeHtml(statusLabel(status))} / ${escapeHtml(marker)}</span></a>`;
+        }).join("");
+      }
+    }
+  }
+
   function selectedPatrolRouteId(){
     return (qs("[data-v2-patrol-route-id]")?.value || "").trim();
   }
@@ -751,6 +838,7 @@ function init(){
     });
     selectedChoice.closest("[data-v2-patrol-route-selector]")?.removeAttribute("open");
     syncPatrolScanner();
+    if (["guardtur_map", "guardtur_scanner"].includes(pageKey)) loadPatrolStatus();
   }
 
   function selectedSetupRouteId(form){
@@ -1311,7 +1399,7 @@ function init(){
   syncPatrolScanner();
   renderLiveSelfieReady();
   if (["emergency", "patrol", "patrol_gate", "patrol_incident", "patrol_evidence"].includes(pageKey)) loadOpsTimeline();
-  if (pageKey === "guardtur_scanner") loadPatrolStatus();
+  if (["guardtur_map", "guardtur_scanner"].includes(pageKey)) loadPatrolStatus();
   if (pageKey === "personal") loadLeaveHistory();
   window.dispatchEvent(new CustomEvent("employeev2:after-init", { detail: { pageKey } }));
 }

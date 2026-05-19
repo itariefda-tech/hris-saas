@@ -57,7 +57,12 @@
   }
 
   function patrolStatus(options = {}){
-    return request("/api/patrol/status", { abortKey: "patrol_status", ...options });
+    const routeId = options.routeId || options.route_id || "";
+    const requestOptions = { ...options };
+    delete requestOptions.routeId;
+    delete requestOptions.route_id;
+    const query = routeId ? `?route_id=${encodeURIComponent(routeId)}` : "";
+    return request(`/api/patrol/status${query}`, { abortKey: "patrol_status", ...requestOptions });
   }
 
   function patrolOpsTimeline(options = {}){

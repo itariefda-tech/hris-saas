@@ -13,7 +13,7 @@
   <title>{{ v2_page.title }} - Security Guard System</title>
   <!-- legacy regression marker: phase10-bottom-nav-mobile-20260510 -->
   <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.base.css', v='phase31-liquid-left-fix-20260519') }}" />
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.css', v='phase31-liquid-left-fix-20260519') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.css', v='phase32-lite-fab-20260519') }}" />
   {% if v2_page.key in attendance_page_keys %}
   <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.attendance.css', v='phase31-liquid-left-fix-20260519') }}" />
   {% elif v2_page.key in patrol_ops_page_keys or v2_page.key in guard_tour_page_keys %}
@@ -893,28 +893,107 @@
       {% endif %}
 
       {% if v2_page.key == "guardtur_map" %}
-      <section class="ops-page-grid">
-        <div class="command-panel tactical-map" id="map">
-          <span class="section-kicker">Live Patrol Map</span>
-          <h2>Route Snapshot</h2>
-          <div class="map-stage" aria-label="Preview rute patroli">
-            {% for checkpoint in dashboard_v2_payload.patrol.checkpoints[:6] %}
-            <span class="map-point status-{{ checkpoint.status }}" style="--x: {{ 12 + loop.index0 * 14 }}%; --y: {{ 28 + (loop.index0 % 3) * 18 }}%;">{{ checkpoint.sequence_no }}</span>
+      {% set map_state = namespace(next_checkpoint=none) %}
+      {% for checkpoint in dashboard_v2_payload.patrol.checkpoints %}
+        {% if not map_state.next_checkpoint and checkpoint.status in ["next", "pending"] %}
+          {% set map_state.next_checkpoint = checkpoint %}
+        {% endif %}
+      {% endfor %}
+      {% set map_route_id = dashboard_v2_payload.patrol.route.id if dashboard_v2_payload.patrol.route else "" %}
+      {% set guard_setup_pending = dashboard_v2_payload.guard_setup_requests.pending %}
+      <section class="ops-page-grid guard-map-shell" aria-label="Live Patrol Map terhubung">
+        <div class="command-panel tactical-map guard-map-panel" id="map">
+          <div class="guard-map-head">
+            <div>
+              <span class="section-kicker">Live Patrol Map</span>
+              <h2 data-v2-map-route-name>{{ dashboard_v2_payload.patrol.route.name if dashboard_v2_payload.patrol.route else "Route Snapshot" }}</h2>
+            </div>
+            <button class="small-action" type="button" data-v2-load-patrol>Refresh</button>
+          </div>
+          <details class="patrol-route-selector patrol-route-filter" aria-label="Pilih route guard tour pada live map" data-v2-patrol-route-selector>
+            <summary>
+              <span data-v2-patrol-route-label>{{ dashboard_v2_payload.patrol.route.name if dashboard_v2_payload.patrol.route else "Pilih route" }}</span>
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m7 10 5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </summary>
+            <div class="patrol-route-filter-options">
+              {% if dashboard_v2_payload.patrol.routes %}
+                {% for route in dashboard_v2_payload.patrol.routes %}
+                <button class="patrol-route-option {% if dashboard_v2_payload.patrol.route and route.id == dashboard_v2_payload.patrol.route.id %}is-active{% endif %}" type="button" data-v2-patrol-route-choice data-route-id="{{ route.id }}" data-route-name="{{ route.name }}">
+                  <strong>{{ route.name }}</strong>
+                  <span>{{ route.scan_mode|upper }}{% if route.require_gps %} + GPS{% endif %}{% if route.require_selfie %} + Selfie{% endif %} / {{ route.checkpoint_count or 0 }} CP</span>
+                </button>
+                {% endfor %}
+              {% else %}
+              <div class="patrol-route-empty">Belum ada route aktif untuk site ini.</div>
+              {% endif %}
+            </div>
+          </details>
+          <input type="hidden" name="route_id" data-v2-patrol-route-id value="{{ map_route_id }}" />
+          <div class="guard-map-telemetry" aria-label="Telemetry route live">
+            <span>Tour <strong data-v2-map-tour-status data-v2-patrol-status>{{ dashboard_v2_payload.patrol.status|title }}</strong></span>
+            <span>Progress <strong data-v2-patrol-progress>{{ dashboard_v2_payload.patrol.progress.label }}</strong></span>
+            <span>Coverage <strong data-v2-patrol-progress-percent>{{ dashboard_v2_payload.patrol.progress.percent }}%</strong></span>
+            <span>Method <strong data-v2-map-route-method>{{ dashboard_v2_payload.patrol.route.scan_mode|upper if dashboard_v2_payload.patrol.route else "-" }}{% if dashboard_v2_payload.patrol.route and dashboard_v2_payload.patrol.route.require_gps %} + GPS{% endif %}{% if dashboard_v2_payload.patrol.route and dashboard_v2_payload.patrol.route.require_selfie %} + Selfie{% endif %}{% if dashboard_v2_payload.patrol.route and dashboard_v2_payload.patrol.route.strict_mode %} + Strict{% endif %}</strong></span>
+          </div>
+          <div class="map-stage guard-map-stage" aria-label="Preview rute patroli" data-v2-map-stage>
+            {% for checkpoint in dashboard_v2_payload.patrol.checkpoints[:8] %}
+            <span class="map-point status-{{ checkpoint.status }}" style="--x: {{ 12 + (loop.index0 % 6) * 14 }}%; --y: {{ 26 + (loop.index0 % 3) * 19 }}%;">{{ checkpoint.sequence_no }}</span>
             {% else %}
             <span class="map-empty">Belum ada checkpoint</span>
             {% endfor %}
           </div>
         </div>
-        <div class="command-panel">
-          <span class="section-kicker">Floating Quick Actions</span>
-          <h2>Live Control</h2>
-          <div class="readiness-grid">
-            <a class="small-action" href="{{ v2_page.guardtur_scanner_url }}">Scan</a>
-            <span>Camera <strong>Ready</strong></span>
-            <a class="small-action" href="{{ v2_page.emergency_url }}">SOS</a>
-            <span>Voice <strong>Next</strong></span>
+        <div class="command-panel guard-map-control-panel">
+          <span class="section-kicker">Connected Workflow</span>
+          <h2>Map -> Scanner -> Report -> Setup</h2>
+          <div class="guard-map-route-summary">
+            <span>Next checkpoint</span>
+            <strong data-v2-map-next-name>{% if map_state.next_checkpoint %}#{{ map_state.next_checkpoint.sequence_no }} {{ map_state.next_checkpoint.name }}{% else %}Belum ada checkpoint aktif{% endif %}</strong>
+            <small data-v2-patrol-route>{{ dashboard_v2_payload.patrol.route.name if dashboard_v2_payload.patrol.route else "Rute belum aktif" }}</small>
           </div>
-          <div class="inline-status">Peta patrol akan memakai provider maps enterprise yang aktif di konfigurasi client.</div>
+          <div class="guard-map-action-grid" aria-label="Aksi terhubung Guard Tour">
+            <a class="guard-map-action-card is-mission" href="{{ v2_page.guardtur_url }}{% if map_route_id %}?route_id={{ map_route_id }}{% endif %}" data-v2-route-link data-base-href="{{ v2_page.guardtur_url }}">
+              <span>Mission</span>
+              <strong>Start patrol</strong>
+            </a>
+            <a class="guard-map-action-card is-scan" href="{{ v2_page.guardtur_scanner_url }}{% if map_route_id %}?route_id={{ map_route_id }}{% endif %}" data-v2-route-link data-base-href="{{ v2_page.guardtur_scanner_url }}">
+              <span>Scanner</span>
+              <strong>Scan next CP</strong>
+            </a>
+            <a class="guard-map-action-card is-report" href="{{ v2_page.guardtur_report_url }}{% if map_route_id %}?route_id={{ map_route_id }}{% endif %}" data-v2-route-link data-base-href="{{ v2_page.guardtur_report_url }}">
+              <span>Report</span>
+              <strong>Audit resume</strong>
+            </a>
+            <a class="guard-map-action-card is-setup" href="{{ v2_page.guardtur_setup_url }}{% if map_route_id %}?route_id={{ map_route_id }}{% endif %}" data-v2-route-link data-base-href="{{ v2_page.guardtur_setup_url }}">
+              <span>Setup</span>
+              <strong>{{ guard_setup_pending }} pending</strong>
+            </a>
+          </div>
+          <div class="guard-map-setup-strip {% if guard_setup_pending %}is-pending{% endif %}">
+            <span>Setup approval</span>
+            <strong>{% if guard_setup_pending %}{{ guard_setup_pending }} request menunggu approval{% else %}Route setup clear{% endif %}</strong>
+            <a class="small-action" href="{{ v2_page.guardtur_setup_url }}">Kelola</a>
+          </div>
+          <div class="inline-status">Peta patrol memakai route, checkpoint, scan mode, approval setup, dan report yang sama dengan halaman Guard Tour lainnya.</div>
+        </div>
+        <div class="timeline-panel guard-map-checkpoint-panel">
+          <div class="section-head">
+            <div>
+              <span class="section-kicker">Checkpoint Corridor</span>
+              <h2>Urutan Area</h2>
+            </div>
+            <a class="small-action" href="{{ v2_page.guardtur_report_url }}{% if map_route_id %}?route_id={{ map_route_id }}{% endif %}" data-v2-route-link data-base-href="{{ v2_page.guardtur_report_url }}">Report</a>
+          </div>
+          <div class="guard-map-checkpoint-list" data-v2-map-checkpoints>
+            {% for checkpoint in dashboard_v2_payload.patrol.checkpoints[:10] %}
+            <a class="guard-map-checkpoint is-{{ checkpoint.status }}" href="{% if checkpoint.status == 'next' %}{{ v2_page.guardtur_scanner_url }}{% else %}{{ v2_page.guardtur_report_url }}{% endif %}{% if map_route_id %}?route_id={{ map_route_id }}{% endif %}" data-v2-route-link data-base-href="{% if checkpoint.status == 'next' %}{{ v2_page.guardtur_scanner_url }}{% else %}{{ v2_page.guardtur_report_url }}{% endif %}">
+              <strong>#{{ checkpoint.sequence_no }} {{ checkpoint.name }}</strong>
+              <span>{{ checkpoint.status|title }} / {{ "Marker ready" if checkpoint.marker_ready else "Marker belum ada" }}</span>
+            </a>
+            {% else %}
+            <div class="muted-line">Checkpoint belum tersedia. Ajukan dari Setup atau tunggu admin/client mengaktifkan route.</div>
+            {% endfor %}
+          </div>
         </div>
       </section>
       {% endif %}
@@ -1589,7 +1668,7 @@
     </div>
   </div>
 
-  <script defer src="{{ url_for('static', filename='js/employee_v2.js', v='phase29-final-hardening-20260519') }}"></script>
+  <script defer src="{{ url_for('static', filename='js/employee_v2.js', v='phase32-lite-fab-20260519') }}"></script>
   <script defer src="{{ url_for('static', filename='js/employee_v2_lifecycle.js', v='phase29-final-hardening-20260519') }}"></script>
   <script defer src="{{ url_for('static', filename='js/employee_v2_api.js', v='phase29-final-hardening-20260519') }}"></script>
   {% if v2_page.key == "guardtur_setup" %}

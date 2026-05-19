@@ -285,21 +285,27 @@ async function saveDisplaySettings(){
   }
   handleAttendanceModeChange(null);
   syncHero();
+  const ownerDisplaySettingsPayload = {};
   if (ownerExtraThemesEnabled && !ownerExtraThemesEnabled.disabled){
+    ownerDisplaySettingsPayload.extra_themes_enabled = ownerExtraThemesSelected();
+  }
+  if (ownerEmployeeV2FabPremium && !ownerEmployeeV2FabPremium.disabled){
+    ownerDisplaySettingsPayload.employee_v2_premium_fab_enabled = ownerEmployeeV2PremiumFabSelected();
+  }
+  if (Object.keys(ownerDisplaySettingsPayload).length){
     try {
       const response = await fetchApi("/api/owner/addons", {
         method: "POST",
         headers: csrfJsonHeaders(),
-        body: JSON.stringify({
-          extra_themes_enabled: ownerExtraThemesSelected(),
-        }),
+        body: JSON.stringify(ownerDisplaySettingsPayload),
       });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok || !payload.ok){
-        throw new Error(ownerAddonErrorMessage(response, payload, "Pengaturan tema tambahan gagal disimpan."));
+        throw new Error(ownerAddonErrorMessage(response, payload, "Pengaturan tampilan owner gagal disimpan."));
       }
       const enabledThemes = payload.data?.enabled_extra_themes || [];
       setOwnerThemeValues(Boolean(payload.data?.extra_themes_enabled));
+      setOwnerFabValues(payload.data?.employee_v2_premium_fab_enabled);
       window.__GMI_ENABLED_EXTRA_THEMES = enabledThemes;
       window.__GMI_ENABLED_THEMES = [...THEME_DEFAULT_OPTIONS, ...enabledThemes];
       THEME_OPTIONS = window.__GMI_ENABLED_THEMES;
@@ -307,7 +313,7 @@ async function saveDisplaySettings(){
         setTheme("dark");
       }
     } catch (err){
-      const message = err instanceof Error ? err.message : "Pengaturan tema tambahan gagal disimpan.";
+      const message = err instanceof Error ? err.message : "Pengaturan tampilan owner gagal disimpan.";
       setDisplaySettingsStatus(message, "error");
       return;
     }
@@ -423,6 +429,7 @@ const ownerAddonStatus = document.getElementById("ownerAddonStatus");
 const ownerAddonTogglesStatus = document.getElementById("ownerAddonTogglesStatus");
 const ownerAddonToggles = Array.from(document.querySelectorAll("[data-owner-addon]"));
 const ownerExtraThemesEnabled = document.getElementById("ownerExtraThemesEnabled");
+const ownerEmployeeV2FabPremium = document.getElementById("ownerEmployeeV2FabPremium");
 const ownerAddonOpen = document.getElementById("ownerAddonOpen");
 const ownerAddonModal = document.getElementById("ownerAddonModal");
 const ownerAddonTogglesModal = document.getElementById("ownerAddonTogglesModal");
@@ -511,6 +518,7 @@ function setOwnerAddonUnlocked(unlocked){
     toggle.disabled = !unlocked;
   });
   if (ownerExtraThemesEnabled) ownerExtraThemesEnabled.disabled = !unlocked;
+  if (ownerEmployeeV2FabPremium) ownerEmployeeV2FabPremium.disabled = !unlocked;
   if (ownerAddonSave){
     ownerAddonSave.disabled = !unlocked;
   }
@@ -627,6 +635,10 @@ function setOwnerThemeValues(enabled){
   if (ownerExtraThemesEnabled) ownerExtraThemesEnabled.checked = Boolean(enabled);
 }
 
+function setOwnerFabValues(enabled){
+  if (ownerEmployeeV2FabPremium) ownerEmployeeV2FabPremium.checked = enabled !== false;
+}
+
 function selectedOwnerAddons(){
   applyOwnerSuiteMode();
   applyOwnerCommunicationAddons();
@@ -649,6 +661,10 @@ function ownerExtraThemesSelected(){
   return Boolean(ownerExtraThemesEnabled?.checked);
 }
 
+function ownerEmployeeV2PremiumFabSelected(){
+  return Boolean(ownerEmployeeV2FabPremium?.checked);
+}
+
 async function loadOwnerAddons(){
   if (!ownerAddonToggles.length) return;
   setOwnerAddonTogglesStatus("Memuat add-on...", "loading");
@@ -658,6 +674,7 @@ async function loadOwnerAddons(){
     if (response.ok && payload.ok){
       setOwnerAddonValues(payload.data?.addons || []);
       setOwnerThemeValues(payload.data?.extra_themes_enabled);
+      setOwnerFabValues(payload.data?.employee_v2_premium_fab_enabled);
       setOwnerAddonUnlocked(Boolean(payload.data?.unlocked));
       setOwnerAddonTogglesStatus("", null);
     } else if (response.status === 401 || response.status === 403){
@@ -689,6 +706,7 @@ async function unlockOwnerAddons(){
     }
     setOwnerAddonValues(payload.data?.addons || []);
     setOwnerThemeValues(payload.data?.extra_themes_enabled);
+    setOwnerFabValues(payload.data?.employee_v2_premium_fab_enabled);
     setOwnerAddonUnlocked(true);
     ownerAddonPassword.value = "";
     setOwnerAddonStatus(payload.message || "Akses owner aktif.", "success");
@@ -719,6 +737,7 @@ async function saveOwnerAddons(){
     setOwnerAddonValues(payload.data?.addons || []);
     const enabledThemes = payload.data?.enabled_extra_themes || [];
     setOwnerThemeValues(Boolean(payload.data?.extra_themes_enabled));
+    setOwnerFabValues(payload.data?.employee_v2_premium_fab_enabled);
     window.__GMI_ENABLED_EXTRA_THEMES = enabledThemes;
     window.__GMI_ENABLED_THEMES = [...THEME_DEFAULT_OPTIONS, ...enabledThemes];
     THEME_OPTIONS = window.__GMI_ENABLED_THEMES;

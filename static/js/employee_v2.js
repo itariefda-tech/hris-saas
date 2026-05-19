@@ -306,7 +306,27 @@
       nav.dataset.floatingNavBound = "1";
       const items = Array.from(nav.querySelectorAll("[data-nav-item]"));
       const activeItem = () => nav.querySelector("[data-nav-item].is-active") || items[2] || items[0];
+      const isLiteDock = nav.dataset.fabVariant === "lite";
       const isHomeDock = document.body?.classList.contains("employee-v2-home");
+
+      const activateItem = (item) => {
+        items.forEach((other) => {
+          const isCurrent = other === item;
+          other.classList.toggle("is-active", isCurrent);
+          if (isCurrent) {
+            other.setAttribute("aria-current", "page");
+          } else {
+            other.removeAttribute("aria-current");
+          }
+        });
+      };
+
+      if (isLiteDock) {
+        items.forEach((item) => {
+          item.addEventListener("click", () => activateItem(item));
+        });
+        return;
+      }
 
       const syncHomeViewportDock = () => {
         if (!isHomeDock) return;
@@ -352,15 +372,7 @@
           syncLiquid(item);
         });
         item.addEventListener("click", () => {
-          items.forEach((other) => {
-            const isCurrent = other === item;
-            other.classList.toggle("is-active", isCurrent);
-            if (isCurrent) {
-              other.setAttribute("aria-current", "page");
-            } else {
-              other.removeAttribute("aria-current");
-            }
-          });
+          activateItem(item);
           syncLiquid(item);
         });
       });
