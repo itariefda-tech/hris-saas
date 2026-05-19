@@ -409,9 +409,9 @@ def test_employee_v2_guardtur_route_selector_is_route_input_toggle(employee_v2_d
         assert 'data-route-id="302"' in map_selector
         assert "Route Lobby" in map_html
         assert "Lobby Lift" in map_html
-        assert 'href="/dashboard/pegawai-enterprise/guardtur/scanner?route_id=302"' in map_html
-        assert 'href="/dashboard/pegawai-enterprise/guardtur/report?route_id=302"' in map_html
-        assert 'href="/dashboard/pegawai-enterprise/guardtur/setup?route_id=302"' in map_html
+        assert "guard-map-action-card" not in map_html
+        assert "guard-map-setup-strip" not in map_html
+        assert "Setup approval" not in map_html
         assert "data-v2-map-stage" in map_html
         assert "data-v2-map-checkpoints" in map_html
         assert '<button class="patrol-route-chip' not in map_selector
@@ -451,7 +451,7 @@ def test_employee_v2_guardtur_route_selector_is_route_input_toggle(employee_v2_d
     assert ".guard-route-existing-table td:nth-child(3)" in css_text
     assert "width: 35%" in css_text
     assert "width: 30%" in css_text
-    assert ".employee-v2-main[data-v2-page=\"guardtur_map\"] .guard-map-action-grid" in css_text
+    assert ".employee-v2-main[data-v2-page=\"guardtur_map\"] .guard-map-action-grid" not in css_text
     assert ".employee-v2-main[data-v2-page=\"guardtur_map\"] .guard-map-checkpoint-list" in css_text
     assert "[data-v2-page=\"guardtur_map\"], [data-v2-page=\"guardtur_scanner\"]" in css_text
 

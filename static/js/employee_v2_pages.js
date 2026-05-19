@@ -491,6 +491,11 @@ function init(){
     return STATUS_LABELS[key] || titleCase(key);
   }
 
+  function compactGuardSetupSyncLabel(value){
+    const label = String(value || "Ready").trim() || "Ready";
+    return label.toLowerCase() === "waiting approval" ? "waiting" : label;
+  }
+
   function renderGuardSetupSummary(payload = window.__EMPLOYEE_DASHBOARD_V2__ || {}){
     const summary = payload.guard_setup_requests || {};
     const items = Array.isArray(summary.items) ? summary.items : [];
@@ -505,10 +510,9 @@ function init(){
           ? `Tidak ada approval yang sedang menunggu. Status terakhir: ${latest.status_label || statusLabel(latest.status || "selesai")}.`
           : "Belum ada request setup guard tour dari akun ini."
     );
-    setText("[data-v2-setup-kpi-saved]", pending > 0 ? "Draft" : (latest ? "Done" : "-"));
     setText("[data-v2-setup-kpi-approval]", pending > 0 ? "Wait" : "Clear");
     setText("[data-v2-setup-kpi-method]", latest?.scan_mode || payload.patrol?.route?.scan_mode?.toUpperCase?.() || "-");
-    setText("[data-v2-setup-kpi-sync]", latest?.status_label || "Ready");
+    setText("[data-v2-setup-kpi-sync]", compactGuardSetupSyncLabel(latest?.status_label || "Ready"));
   }
 
   async function refreshGuardSetupSummary(){
@@ -1152,8 +1156,6 @@ function init(){
     });
 
     const selfie = qs("[data-v2-setup-selfie]");
-    const selfieLabel = qs("[data-v2-setup-selfie-label]");
-    if (selfieLabel) selfieLabel.textContent = selfie?.checked ? "Wajib saat scan" : "Tidak butuh selfie";
     if (selfie && method === "qr") selfie.checked = true;
 
     const routeName = action === "checkpoint"

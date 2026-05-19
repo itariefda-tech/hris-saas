@@ -945,36 +945,13 @@
         </div>
         <div class="command-panel guard-map-control-panel">
           <span class="section-kicker">Connected Workflow</span>
-          <h2>Map -> Scanner -> Report -> Setup</h2>
+          <h2>Route Snapshot</h2>
           <div class="guard-map-route-summary">
             <span>Next checkpoint</span>
             <strong data-v2-map-next-name>{% if map_state.next_checkpoint %}#{{ map_state.next_checkpoint.sequence_no }} {{ map_state.next_checkpoint.name }}{% else %}Belum ada checkpoint aktif{% endif %}</strong>
             <small data-v2-patrol-route>{{ dashboard_v2_payload.patrol.route.name if dashboard_v2_payload.patrol.route else "Rute belum aktif" }}</small>
           </div>
-          <div class="guard-map-action-grid" aria-label="Aksi terhubung Guard Tour">
-            <a class="guard-map-action-card is-mission" href="{{ v2_page.guardtur_url }}{% if map_route_id %}?route_id={{ map_route_id }}{% endif %}" data-v2-route-link data-base-href="{{ v2_page.guardtur_url }}">
-              <span>Mission</span>
-              <strong>Start patrol</strong>
-            </a>
-            <a class="guard-map-action-card is-scan" href="{{ v2_page.guardtur_scanner_url }}{% if map_route_id %}?route_id={{ map_route_id }}{% endif %}" data-v2-route-link data-base-href="{{ v2_page.guardtur_scanner_url }}">
-              <span>Scanner</span>
-              <strong>Scan next CP</strong>
-            </a>
-            <a class="guard-map-action-card is-report" href="{{ v2_page.guardtur_report_url }}{% if map_route_id %}?route_id={{ map_route_id }}{% endif %}" data-v2-route-link data-base-href="{{ v2_page.guardtur_report_url }}">
-              <span>Report</span>
-              <strong>Audit resume</strong>
-            </a>
-            <a class="guard-map-action-card is-setup" href="{{ v2_page.guardtur_setup_url }}{% if map_route_id %}?route_id={{ map_route_id }}{% endif %}" data-v2-route-link data-base-href="{{ v2_page.guardtur_setup_url }}">
-              <span>Setup</span>
-              <strong>{{ guard_setup_pending }} pending</strong>
-            </a>
-          </div>
-          <div class="guard-map-setup-strip {% if guard_setup_pending %}is-pending{% endif %}">
-            <span>Setup approval</span>
-            <strong>{% if guard_setup_pending %}{{ guard_setup_pending }} request menunggu approval{% else %}Route setup clear{% endif %}</strong>
-            <a class="small-action" href="{{ v2_page.guardtur_setup_url }}">Kelola</a>
-          </div>
-          <div class="inline-status">Peta patrol memakai route, checkpoint, scan mode, approval setup, dan report yang sama dengan halaman Guard Tour lainnya.</div>
+          <div class="inline-status">Peta patrol memakai route, checkpoint, dan scan mode yang sama dengan halaman Guard Tour lainnya.</div>
         </div>
         <div class="timeline-panel guard-map-checkpoint-panel">
           <div class="section-head">
@@ -1178,16 +1155,16 @@
       {% set guard_setup_items = dashboard_v2_payload.guard_setup_requests["items"] %}
       {% set latest_guard_setup = guard_setup_items[0] if guard_setup_items else none %}
       {% set guard_setup_pending = dashboard_v2_payload.guard_setup_requests.pending %}
+      {% set guard_setup_sync_label = latest_guard_setup.status_label if latest_guard_setup else "Ready" %}
       <section class="ops-page-grid">
         <div class="command-panel tactical-panel">
           <span class="section-kicker">Last checkpoint saved</span>
           <h2 data-v2-setup-kpi-title>{{ latest_guard_setup.checkpoint_name if latest_guard_setup else "Belum ada checkpoint draft" }}</h2>
           <p data-v2-setup-kpi-note>{% if guard_setup_pending %}Checkpoint terakhir tersimpan sebagai draft database dan menunggu keputusan approval Manager Operasional atau Client Admin.{% elif latest_guard_setup %}Tidak ada approval yang sedang menunggu. Status terakhir: {{ latest_guard_setup.status_label }}.{% else %}Belum ada request setup guard tour dari akun ini.{% endif %}</p>
           <div class="ops-kpi-grid setup-kpi-grid" aria-label="Status checkpoint terakhir">
-            <article><span>Saved</span><strong data-v2-setup-kpi-saved>{{ "Draft" if guard_setup_pending else ("Done" if latest_guard_setup else "-") }}</strong></article>
             <article><span>Approval</span><strong data-v2-setup-kpi-approval>{{ "Wait" if guard_setup_pending else "Clear" }}</strong></article>
             <article><span>Method</span><strong data-v2-setup-kpi-method>{{ latest_guard_setup.scan_mode if latest_guard_setup else (dashboard_v2_payload.patrol.route.scan_mode|upper if dashboard_v2_payload.patrol.route else "-") }}</strong></article>
-            <article><span>Sync</span><strong data-v2-setup-kpi-sync>{{ latest_guard_setup.status_label if latest_guard_setup else "Ready" }}</strong></article>
+            <article><span>Sync</span><strong data-v2-setup-kpi-sync>{{ "waiting" if guard_setup_sync_label|lower == "waiting approval" else guard_setup_sync_label }}</strong></article>
           </div>
         </div>
         <form class="command-panel employee-guard-setup-form" data-v2-checkpoint-setup-form>
@@ -1196,11 +1173,11 @@
           <div class="employee-guard-action-toggle" role="radiogroup" aria-label="Pilih aksi setup Guard Tour">
             <label>
               <input type="radio" name="guard_setup_action" value="route" checked data-v2-setup-action />
-              <span><strong>Tambah Route</strong><em>Route + checkpoint 1st</em></span>
+              <span><strong>Tambah Route</strong></span>
             </label>
             <label>
               <input type="radio" name="guard_setup_action" value="checkpoint" data-v2-setup-action />
-              <span><strong>Tambah Checkpoint</strong><em>Tambahkan ke route site</em></span>
+              <span><strong>Tambah Checkpoint</strong></span>
             </label>
           </div>
 
@@ -1208,46 +1185,55 @@
             <div class="employee-guard-route-layout">
               <div class="employee-guard-route-column">
                 <span class="section-kicker">Route Setup</span>
-                <label class="label" for="employeeGuardRouteName">Nama route</label>
-                <input class="input" id="employeeGuardRouteName" name="route_name" placeholder="Nama route guard tour" data-v2-setup-route />
+                <div class="employee-guard-inline-field">
+                  <label class="label" for="employeeGuardRouteName">Nama route</label>
+                  <input class="input" id="employeeGuardRouteName" name="route_name" placeholder="Nama route guard tour" data-v2-setup-route />
+                </div>
                 <div class="employee-guard-toggle-stack" role="radiogroup" aria-label="Mode marker checkpoint">
                   <label>
                     <input type="radio" name="marker_method" value="qr" data-v2-setup-method checked />
-                    <span><strong>QR / Barcode</strong><em>Scanner kamera</em></span>
+                    <span><strong>QR</strong></span>
                   </label>
                   <label>
                     <input type="radio" name="marker_method" value="nfc" data-v2-setup-method />
-                    <span><strong>NFC</strong><em>Tag perangkat</em></span>
+                    <span><strong>NFC</strong></span>
                   </label>
                   <label class="setup-selfie-toggle">
                     <input type="checkbox" name="require_selfie" data-v2-setup-selfie checked />
                     <span class="setup-selfie-toggle__track" aria-hidden="true"></span>
-                    <span><strong>Selfie checkpoint</strong><em data-v2-setup-selfie-label>Wajib saat scan</em></span>
+                    <span><strong>Selfie</strong></span>
                   </label>
                   <label class="setup-selfie-toggle">
                     <input type="checkbox" name="require_gps" data-v2-setup-gps />
                     <span class="setup-selfie-toggle__track" aria-hidden="true"></span>
-                    <span><strong>GPS geofence</strong><em>Koordinat wajib</em></span>
+                    <span><strong>GPS</strong></span>
                   </label>
                   <label class="setup-selfie-toggle">
                     <input type="checkbox" name="strict_mode" data-v2-setup-strict />
                     <span class="setup-selfie-toggle__track" aria-hidden="true"></span>
-                    <span><strong>Strict order</strong><em>Urutan checkpoint</em></span>
+                    <span><strong>Strict</strong></span>
                   </label>
                 </div>
-                <label class="label" for="employeeGuardMinInterval">Interval min scan</label>
-                <input class="input" id="employeeGuardMinInterval" name="min_scan_interval_seconds" type="number" min="0" max="3600" placeholder="Detik" data-v2-setup-interval />
+                <div class="employee-guard-inline-field">
+                  <label class="label" for="employeeGuardMinInterval">Interval min scan</label>
+                  <input class="input" id="employeeGuardMinInterval" name="min_scan_interval_seconds" type="number" min="0" max="3600" placeholder="Detik" data-v2-setup-interval />
+                </div>
               </div>
               <div class="employee-guard-route-column">
                 <span class="section-kicker">Checkpoint Awal</span>
-                <label class="label" for="employeeGuardInitialCheckpoint">Nama checkpoint awal</label>
-                <input class="input" id="employeeGuardInitialCheckpoint" name="checkpoint_name" placeholder="Contoh: Gerbang Utama" data-v2-setup-checkpoint />
+                <div class="employee-guard-inline-field">
+                  <label class="label" for="employeeGuardInitialCheckpoint">Nama Checkpoint</label>
+                  <input class="input" id="employeeGuardInitialCheckpoint" name="checkpoint_name" placeholder="Contoh: Gerbang Utama" data-v2-setup-checkpoint />
+                </div>
                 <div class="employee-guard-field-grid">
                   <input class="input" name="latitude" placeholder="Latitude" aria-label="Latitude checkpoint awal" data-v2-setup-lat />
                   <input class="input" name="longitude" placeholder="Longitude" aria-label="Longitude checkpoint awal" data-v2-setup-lng />
-                  <div class="employee-guard-radius-row">
-                    <input class="input" name="radius_meters" type="number" min="1" value="35" readonly aria-label="Radius toleransi" data-v2-setup-radius />
-                    <button class="secondary-action" type="button" data-v2-setup-location>Set gps</button>
+                  <div class="employee-guard-inline-field employee-guard-inline-field--radius">
+                    <label class="label" for="employeeGuardInitialRadius">Radius Tolerance</label>
+                    <div class="employee-guard-radius-row">
+                      <input class="input" id="employeeGuardInitialRadius" name="radius_meters" type="number" min="1" value="35" readonly data-v2-setup-radius />
+                      <button class="secondary-action" type="button" data-v2-setup-location>Set gps</button>
+                    </div>
                   </div>
                 </div>
                 <div class="setup-qris-card setup-qris-card--compact" aria-label="QR marker checkpoint awal">
@@ -1263,34 +1249,41 @@
             <div class="employee-guard-checkpoint-layout">
               <div class="employee-guard-checkpoint-main">
                 <span class="section-kicker">Create Checkpoint Setup</span>
-                <label class="label">Pilih route tujuan</label>
-                <details class="employee-guard-route-toggle patrol-route-filter" aria-label="Route tujuan checkpoint" data-v2-setup-route-selector>
-                  <summary>
-                    <span data-v2-setup-route-label>{{ dashboard_v2_payload.patrol.route.name if dashboard_v2_payload.patrol.route else "Pilih route" }}</span>
-                    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m7 10 5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                  </summary>
-                  <div class="patrol-route-filter-options">
-                    {% if dashboard_v2_payload.patrol.routes %}
-                      {% for route in dashboard_v2_payload.patrol.routes %}
-                      <button class="patrol-route-option {% if dashboard_v2_payload.patrol.route and route.id == dashboard_v2_payload.patrol.route.id %}is-active{% endif %}" type="button" data-v2-setup-route-choice data-route-id="{{ route.id }}" data-route-name="{{ route.name }}">
-                        <strong>{{ route.name }}</strong>
-                        <span>{{ route.scan_mode|upper }}{% if route.require_gps %} + GPS{% endif %}{% if route.require_selfie %} + Selfie{% endif %}</span>
-                      </button>
-                      {% endfor %}
-                    {% else %}
-                      <div class="patrol-route-empty">Belum ada route dari setup admin/client.</div>
-                    {% endif %}
-                  </div>
-                </details>
+                <div class="employee-guard-inline-field employee-guard-inline-field--route-select">
+                  <span class="label">Pilih route tujuan</span>
+                  <details class="employee-guard-route-toggle patrol-route-filter" aria-label="Route tujuan checkpoint" data-v2-setup-route-selector>
+                    <summary>
+                      <span data-v2-setup-route-label>{{ dashboard_v2_payload.patrol.route.name if dashboard_v2_payload.patrol.route else "Pilih route" }}</span>
+                      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m7 10 5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    </summary>
+                    <div class="patrol-route-filter-options">
+                      {% if dashboard_v2_payload.patrol.routes %}
+                        {% for route in dashboard_v2_payload.patrol.routes %}
+                        <button class="patrol-route-option {% if dashboard_v2_payload.patrol.route and route.id == dashboard_v2_payload.patrol.route.id %}is-active{% endif %}" type="button" data-v2-setup-route-choice data-route-id="{{ route.id }}" data-route-name="{{ route.name }}">
+                          <strong>{{ route.name }}</strong>
+                          <span>{{ route.scan_mode|upper }}{% if route.require_gps %} + GPS{% endif %}{% if route.require_selfie %} + Selfie{% endif %}</span>
+                        </button>
+                        {% endfor %}
+                      {% else %}
+                        <div class="patrol-route-empty">Belum ada route dari setup admin/client.</div>
+                      {% endif %}
+                    </div>
+                  </details>
+                </div>
                 <input type="hidden" name="setup_existing_route_id" value="{{ dashboard_v2_payload.patrol.route.id if dashboard_v2_payload.patrol.route else '' }}" data-v2-setup-route-id />
-                <label class="label" for="employeeGuardExistingCheckpoint">Nama checkpoint</label>
-                <input class="input" id="employeeGuardExistingCheckpoint" name="existing_checkpoint_name" placeholder="Nama checkpoint guard tour" data-v2-setup-existing-checkpoint />
+                <div class="employee-guard-inline-field">
+                  <label class="label" for="employeeGuardExistingCheckpoint">Nama Checkpoint</label>
+                  <input class="input" id="employeeGuardExistingCheckpoint" name="existing_checkpoint_name" placeholder="Nama checkpoint guard tour" data-v2-setup-existing-checkpoint />
+                </div>
                 <div class="employee-guard-field-stack">
                   <input class="input" name="existing_latitude" placeholder="Latitude" aria-label="Latitude checkpoint" data-v2-setup-existing-lat />
                   <input class="input" name="existing_longitude" placeholder="Longitude" aria-label="Longitude checkpoint" data-v2-setup-existing-lng />
-                  <div class="employee-guard-radius-row">
-                    <input class="input" name="existing_radius_meters" type="number" min="1" value="35" readonly placeholder="Radius" aria-label="Radius toleransi" data-v2-setup-existing-radius />
-                    <button class="secondary-action" type="button" data-v2-setup-location="existing">Set gps</button>
+                  <div class="employee-guard-inline-field employee-guard-inline-field--radius">
+                    <label class="label" for="employeeGuardExistingRadius">Radius Tolerance</label>
+                    <div class="employee-guard-radius-row">
+                      <input class="input" id="employeeGuardExistingRadius" name="existing_radius_meters" type="number" min="1" value="35" readonly placeholder="Radius" data-v2-setup-existing-radius />
+                      <button class="secondary-action" type="button" data-v2-setup-location="existing">Set gps</button>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -1304,7 +1297,7 @@
             </div>
           </div>
 
-          <textarea class="input" rows="3" placeholder="Catatan approval untuk admin"></textarea>
+          <textarea class="input employee-guard-admin-note" rows="1" placeholder="Catatan approval untuk admin" aria-label="Catatan approval untuk admin"></textarea>
           <button class="primary-action" type="submit">Minta Approval Setup</button>
           <div class="inline-status">Request setup akan masuk ke approval admin sebelum aktif.</div>
         </form>
