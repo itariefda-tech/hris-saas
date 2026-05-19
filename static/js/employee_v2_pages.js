@@ -1,9 +1,15 @@
 (function(){
+function init(){
   const pageRoot = document.querySelector("[data-v2-page]");
   if (!pageRoot) return;
+  if (pageRoot.dataset.v2PageInitialized === "1") return;
+  pageRoot.dataset.v2PageInitialized = "1";
 
   const pageKey = pageRoot.dataset.v2Page || "";
   const data = window.__EMPLOYEE_DASHBOARD_V2__ || {};
+  const sharedUtils = window.EmployeeV2Utils || {};
+  const api = window.EmployeeV2Api || {};
+  const lifecycle = window.EmployeeV2Lifecycle || {};
   const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || "";
   const networkBanner = document.querySelector("[data-v2-network-banner]");
   const liveSelfieStorageKey = "employee_v2_attendance_live_selfie";
@@ -54,19 +60,15 @@
   }
 
   function setStatus(node, message, ok){
-    if (!node) return;
-    node.textContent = message || "";
-    node.classList.toggle("is-success", ok === true);
-    node.classList.toggle("is-error", ok === false);
+    if (sharedUtils.setStatus) {
+      sharedUtils.setStatus(node, message, ok);
+      return;
+    }
+    if (node) node.textContent = message || "";
   }
 
   function escapeHtml(value){
-    return String(value == null ? "" : value)
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;")
-      .replace(/'/g, "&#039;");
+    return sharedUtils.escapeHtml ? sharedUtils.escapeHtml(value) : String(value == null ? "" : value);
   }
 
   function startHeroClock(){
@@ -96,21 +98,16 @@
   }
 
   async function safeFetch(url, options = {}){
-    try {
-      const response = await fetch(url, options);
-      const payload = await response.json().catch(() => ({}));
-      return {
-        ok: response.ok && payload.ok !== false,
-        status: response.status,
-        message: payload.message || (response.ok ? "Berhasil." : "Permintaan gagal."),
-        data: payload.data || payload,
-      };
-    } catch (err) {
-      return { ok: false, status: 0, message: "Koneksi bermasalah.", data: null };
-    }
+    if (api.request) return api.request(url, options);
+    if (sharedUtils.safeFetch) return sharedUtils.safeFetch(url, options);
+    return { ok: false, status: 0, message: "Network helper belum siap.", data: null };
   }
 
   function appendCsrf(formData){
+    if (sharedUtils.appendCsrf) {
+      sharedUtils.appendCsrf(formData, csrfToken);
+      return;
+    }
     if (csrfToken) formData.append("csrf_token", csrfToken);
   }
 
@@ -333,7 +330,7 @@
   async function loadAttendanceToday(){
     const list = qs("[data-v2-attendance-list]");
     if (!list) return;
-    const result = await safeFetch("/api/attendance/today");
+    const result = api.attendance?.today ? await api.attendance.today() : await safeFetch("/api/attendance/today");
     if (!result.ok) return;
     const rows = Array.isArray(result.data) ? result.data : [];
     list.innerHTML = "";
@@ -396,7 +393,7 @@
   async function loadLeaveHistory(){
     const list = qs("[data-v2-leave-list]");
     if (!list) return;
-    const result = await safeFetch("/api/leave/my");
+    const result = api.leave?.mine ? await api.leave.mine() : await safeFetch("/api/leave/my");
     if (!result.ok) {
       list.innerHTML = `<div class="muted-line">${escapeHtml(result.message)}</div>`;
       return;
@@ -425,7 +422,9 @@
     }
     appendCsrf(formData);
     setStatus(status, "Mengunggah foto...", null);
-    const result = await safeFetch("/api/user/profile_photo", { method: "POST", body: formData });
+    const result = sharedUtils.uploadProfilePhoto
+      ? await sharedUtils.uploadProfilePhoto(formData, csrfToken)
+      : await safeFetch("/api/user/profile_photo", { method: "POST", body: formData });
     setStatus(status, result.message, result.ok);
     if (result.ok && result.data?.path) {
       qsa("[data-v2-profile-photo]").forEach((node) => {
@@ -439,7 +438,7 @@
   async function loadOpsTimeline(){
     const list = qs("[data-v2-ops-timeline]");
     if (!list) return;
-    const result = await safeFetch("/api/patrol_ops/timeline");
+    const result = api.patrolOps?.timeline ? await api.patrolOps.timeline() : await safeFetch("/api/patrol_ops/timeline");
     list.innerHTML = "";
     if (!result.ok) {
       list.innerHTML = `<div class="muted-line">${escapeHtml(result.message)}</div>`;
@@ -459,9 +458,13 @@
   }
 
   async function loadPatrolStatus(){
-    const result = await safeFetch("/api/patrol/status");
+    const result = api.patrol?.status ? await api.patrol.status() : await safeFetch("/api/patrol/status");
     if (!result.ok) return result;
-    window.__EMPLOYEE_DASHBOARD_V2__.patrol = result.data;
+    if (api.state?.setDashboardPayload) {
+      api.state.setDashboardPayload({ patrol: result.data });
+    } else {
+      window.__EMPLOYEE_DASHBOARD_V2__.patrol = result.data;
+    }
     setText("[data-v2-patrol-status]", statusLabel(result.data?.status || "disabled"));
     setText("[data-v2-patrol-route]", result.data?.route?.name || "Rute belum aktif");
     setText("[data-v2-patrol-progress]", result.data?.progress?.label || "0/0");
@@ -502,13 +505,16 @@
 
   async function refreshGuardSetupSummary(){
     const api = document.querySelector("[data-dashboard-api]")?.dataset.dashboardApi || "/api/employee/dashboard-v2";
-    const result = await safeFetch(api);
+    const result = window.EmployeeV2Api?.dashboard ? await window.EmployeeV2Api.dashboard({ cache: false }) : await safeFetch(api);
     if (!result.ok) return result;
-    window.__EMPLOYEE_DASHBOARD_V2__ = {
-      ...(window.__EMPLOYEE_DASHBOARD_V2__ || {}),
-      ...(result.data || {}),
-    };
-    renderGuardSetupSummary(window.__EMPLOYEE_DASHBOARD_V2__);
+    const nextPayload = window.EmployeeV2Api?.state?.setDashboardPayload
+      ? window.EmployeeV2Api.state.setDashboardPayload(result.data || {})
+      : {
+        ...(window.__EMPLOYEE_DASHBOARD_V2__ || {}),
+        ...(result.data || {}),
+      };
+    if (!window.EmployeeV2Api?.state?.setDashboardPayload) window.__EMPLOYEE_DASHBOARD_V2__ = nextPayload;
+    renderGuardSetupSummary(nextPayload);
     return result;
   }
 
@@ -1279,10 +1285,18 @@
   qs("[data-v2-setup-tolerance]")?.addEventListener("input", (event) => clampSetupTolerance(event.currentTarget));
   window.addEventListener("online", updateReadiness);
   window.addEventListener("offline", updateReadiness);
-  window.addEventListener("pagehide", () => {
+  const cleanupMedia = () => {
     stopCamera();
     stopQrScanner();
-  });
+  };
+  if (lifecycle.registerMediaCleanup) lifecycle.registerMediaCleanup(cleanupMedia);
+  if (lifecycle.on) {
+    lifecycle.on(window, "pagehide", cleanupMedia, { once: true });
+    lifecycle.on(window, "employeev2:before-swap", cleanupMedia, { once: true });
+  } else {
+    window.addEventListener("pagehide", cleanupMedia, { once: true });
+    window.addEventListener("employeev2:before-swap", cleanupMedia, { once: true });
+  }
 
   updateNetworkBanner();
   startHeroClock();
@@ -1299,4 +1313,9 @@
   if (["emergency", "patrol", "patrol_gate", "patrol_incident", "patrol_evidence"].includes(pageKey)) loadOpsTimeline();
   if (pageKey === "guardtur_scanner") loadPatrolStatus();
   if (pageKey === "personal") loadLeaveHistory();
+  window.dispatchEvent(new CustomEvent("employeev2:after-init", { detail: { pageKey } }));
+}
+
+window.EmployeeV2Pages = { init };
+init();
 })();

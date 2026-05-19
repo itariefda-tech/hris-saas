@@ -1,0 +1,16 @@
+.employee-v2-main[data-v2-page^="attendance"] .command-panel,
+.employee-v2-main[data-v2-page="selfie"] .command-panel {
+  border-radius: var(--radius-medium);
+  box-shadow: var(--shadow-soft);
+}
+
+.employee-v2-main[data-v2-page^="attendance"] .attendance-menu-card,
+.employee-v2-main[data-v2-page="selfie"] .attendance-menu-card {
+  min-height: 88px;
+  border-radius: var(--radius-medium);
+}
+
+.employee-v2-main[data-v2-page^="attendance"] .input,
+.employee-v2-main[data-v2-page="selfie"] .input {
+  min-height: 44px;
+}

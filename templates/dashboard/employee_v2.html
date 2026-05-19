@@ -6,7 +6,9 @@
   <meta name="csrf-token" content="{{ csrf_token }}" />
   <title>Security Guard System</title>
   <!-- legacy regression marker: phase10-bottom-nav-mobile-20260510 -->
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.css', v='phase27-stage1-performance-20260519') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.base.css', v='phase31-liquid-left-fix-20260519') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.css', v='phase31-liquid-left-fix-20260519') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.home.css', v='phase31-liquid-left-fix-20260519') }}" />
 </head>
 <body class="employee-v2-body employee-v2-home">
   <script>
@@ -17,7 +19,7 @@
   <div class="network-banner" data-v2-network-banner hidden role="status" aria-live="polite">Koneksi offline. Data terakhir tetap ditampilkan, beberapa action mungkin tertunda.</div>
 
   <div class="employee-v2-layout" data-dashboard-v2-root data-dashboard-api="{{ url_for('employee_dashboard_v2_api') }}">
-    <main class="employee-v2-main" id="dashboard">
+    <main class="employee-v2-main dashboard-home" id="dashboard" data-v2-page="home">
       <header class="employee-v2-topbar">
         <a class="app-title" href="{{ url_for('dashboard_employee_enterprise') if not is_dashboard_v2_preview else url_for('dashboard_employee_v2_preview') }}" aria-label="Dashboard pegawai">
           <span class="app-shield"><img src="{{ url_for('static', filename='img/gmi_logo.gif') }}" alt="" /></span>
@@ -132,6 +134,8 @@
   {% set bottom_nav_active = "home" %}
   {% include "dashboard/_employee_v2_bottom_nav.html" %}
 
-  <script defer src="{{ url_for('static', filename='js/employee_v2.js', v='phase27-stage1-performance-20260519') }}"></script>
+  <script defer src="{{ url_for('static', filename='js/employee_v2.js', v='phase29-final-hardening-20260519') }}"></script>
+  <script defer src="{{ url_for('static', filename='js/employee_v2_lifecycle.js', v='phase29-final-hardening-20260519') }}"></script>
+  <script defer src="{{ url_for('static', filename='js/employee_v2_api.js', v='phase29-final-hardening-20260519') }}"></script>
 </body>
 </html>

@@ -1,12 +1,26 @@
 <!doctype html>
 <html lang="id" data-theme="{{ theme }}">
+{% set attendance_child_page_keys = ['attendance_check', 'attendance_selfie', 'attendance_permission', 'attendance_report', 'attendance_selfie_bank', 'selfie'] %}
+{% set attendance_page_keys = ['attendance', 'attendance_selfie'] + attendance_child_page_keys %}
+{% set patrol_ops_page_keys = ['emergency', 'patrol', 'patrol_gate', 'patrol_incident', 'patrol_evidence'] %}
+{% set guard_tour_page_keys = ['guardtur', 'guardtur_map', 'guardtur_scanner', 'guardtur_report', 'guardtur_setup'] %}
+{% set ai_page_keys = ['ai', 'ai_investigation'] %}
+{% set personal_page_keys = ['personal', 'personal_hr', 'personal_settings'] %}
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="csrf-token" content="{{ csrf_token }}" />
   <title>{{ v2_page.title }} - Security Guard System</title>
   <!-- legacy regression marker: phase10-bottom-nav-mobile-20260510 -->
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.css', v='phase27-stage1-performance-20260519') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.base.css', v='phase31-liquid-left-fix-20260519') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.css', v='phase31-liquid-left-fix-20260519') }}" />
+  {% if v2_page.key in attendance_page_keys %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.attendance.css', v='phase31-liquid-left-fix-20260519') }}" />
+  {% elif v2_page.key in patrol_ops_page_keys or v2_page.key in guard_tour_page_keys %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.patrol.css', v='phase31-liquid-left-fix-20260519') }}" />
+  {% elif v2_page.key in personal_page_keys or v2_page.key in ai_page_keys %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.personal.css', v='phase31-liquid-left-fix-20260519') }}" />
+  {% endif %}
 </head>
 {% set attendance_child_page_keys = ['attendance_check', 'attendance_selfie', 'attendance_permission', 'attendance_report', 'attendance_selfie_bank', 'selfie'] %}
 {% set attendance_page_keys = ['attendance', 'attendance_selfie'] + attendance_child_page_keys %}
@@ -1575,10 +1589,14 @@
     </div>
   </div>
 
-  <script defer src="{{ url_for('static', filename='js/employee_v2.js', v='phase27-stage1-performance-20260519') }}"></script>
+  <script defer src="{{ url_for('static', filename='js/employee_v2.js', v='phase29-final-hardening-20260519') }}"></script>
+  <script defer src="{{ url_for('static', filename='js/employee_v2_lifecycle.js', v='phase29-final-hardening-20260519') }}"></script>
+  <script defer src="{{ url_for('static', filename='js/employee_v2_api.js', v='phase29-final-hardening-20260519') }}"></script>
   {% if v2_page.key == "guardtur_setup" %}
   <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
   {% endif %}
-  <script defer src="{{ url_for('static', filename='js/employee_v2_pages.js', v='phase27-stage1-performance-20260519') }}"></script>
+  <script defer src="{{ url_for('static', filename='js/employee_v2_page_modules.js', v='phase29-final-hardening-20260519') }}"></script>
+  <script defer src="{{ url_for('static', filename='js/employee_v2_pages.js', v='phase29-final-hardening-20260519') }}"></script>
+  <script defer src="{{ url_for('static', filename='js/employee_v2_navigation.js', v='phase29-final-hardening-20260519') }}"></script>
 </body>
 </html>

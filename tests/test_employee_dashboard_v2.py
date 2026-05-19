@@ -919,6 +919,8 @@ def test_employee_v2_phase9_field_polish_accessibility_and_offline_states(employ
                 assert "Evidence" in html
             if route.startswith("/dashboard/pegawai-enterprise/guardtur"):
                 assert 'bottom-nav-item--guardtur is-active' in html
+                assert "--nav-active-index: 3" in html
+                assert 'data-nav-active-index="3"' in html
                 assert "Mission Control" in html
                 assert "Checkpoint Scan" in html
                 assert '<a class="bottom-home" href="/dashboard/pegawai-enterprise">' in html
@@ -1052,6 +1054,11 @@ def test_employee_v2_phase9_field_polish_accessibility_and_offline_states(employ
     assert '.employee-v2-main:is([data-v2-page="patrol"], [data-v2-page="patrol_gate"], [data-v2-page="patrol_incident"], [data-v2-page="patrol_evidence"], [data-v2-page="guardtur"], [data-v2-page="guardtur_map"], [data-v2-page="guardtur_scanner"], [data-v2-page="guardtur_report"], [data-v2-page="guardtur_setup"]) .command-panel' in css_text
     assert '.employee-v2-main:is([data-v2-page="patrol"], [data-v2-page="patrol_gate"], [data-v2-page="patrol_incident"], [data-v2-page="patrol_evidence"], [data-v2-page="guardtur"], [data-v2-page="guardtur_map"], [data-v2-page="guardtur_scanner"], [data-v2-page="guardtur_report"], [data-v2-page="guardtur_setup"]) .tactical-map' in css_text
     assert "Shared floating bottom nav partial for every employee v2 page" in css_text
+    assert 'data-nav-active-index="0"' in css_text
+    assert 'data-nav-active-index="1"' in css_text
+    assert 'data-nav-active-index="3"' in css_text
+    assert "left: var(--dock-liquid-x)" in css_text
+    assert "translate3d(var(--dock-liquid-x)" not in css_text
     assert ".employee-v2-body .employee-v2-bottom-nav" in css_text
     assert ".employee-v2-body .employee-v2-bottom-nav > a.bottom-home" in css_text
     assert ".employee-v2-body .employee-v2-bottom-nav .nav-icon::before" in css_text
@@ -1133,3 +1140,124 @@ def test_employee_v2_profile_photo_uses_runtime_upload_route(employee_v2_db, tmp
         uploaded = client.get("/uploads/profiles/avatar.jpg")
         assert uploaded.status_code == 200
         assert uploaded.data == b"avatar-bytes"
+
+
+def test_employee_v2_final_hardening_assets_and_guardrails(employee_v2_db):
+    _seed_employee_v2_data(employee_v2_db)
+    _enable_employee_dashboard_v2_for_client()
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+
+    root = Path(presensi.__file__).resolve().parent
+    js_files = [
+        root / "static" / "js" / "employee_v2.js",
+        root / "static" / "js" / "employee_v2_pages.js",
+        root / "static" / "js" / "employee_v2_api.js",
+        root / "static" / "js" / "employee_v2_lifecycle.js",
+        root / "static" / "js" / "employee_v2_navigation.js",
+        root / "static" / "js" / "employee_v2_page_modules.js",
+    ]
+    css_files = [
+        root / "static" / "css" / "employee_v2.css",
+        root / "static" / "css" / "employee_v2.base.css",
+        root / "static" / "css" / "employee_v2.home.css",
+        root / "static" / "css" / "employee_v2.attendance.css",
+        root / "static" / "css" / "employee_v2.patrol.css",
+        root / "static" / "css" / "employee_v2.personal.css",
+    ]
+    for path in js_files + css_files:
+        assert path.exists(), path
+        assert path.stat().st_size > 0
+
+    assert (root / "static" / "css" / "employee_v2.css").stat().st_size < 275_000
+    assert (root / "static" / "js" / "employee_v2.js").stat().st_size < 35_000
+    assert (root / "static" / "js" / "employee_v2_pages.js").stat().st_size < 65_000
+    for path in css_files[1:]:
+        assert path.stat().st_size < 12_000
+    for path in js_files[2:]:
+        assert path.stat().st_size < 12_000
+
+    employee_v2_text = "\n".join(path.read_text(encoding="utf-8") for path in js_files)
+    assert "console.log" not in employee_v2_text
+    assert "EmployeeV2Api" in employee_v2_text
+    assert "EmployeeV2Lifecycle" in employee_v2_text
+    assert "AbortController" in employee_v2_text
+    assert "registerMediaCleanup" in employee_v2_text
+    assert "ResizeObserver" not in employee_v2_text or "EmployeeV2Lifecycle" in employee_v2_text
+
+    docs = (root / "docs" / "architecture" / "employee_v2_frontend_boundary.md").read_text(encoding="utf-8")
+    assert "Performance Budget" in docs
+    assert "Anti-Vibe-Coding Checklist" in docs
+    assert "window.EmployeeV2Api" in docs
+
+    with flask_app.test_client() as client:
+        assert _login_employee(client).status_code == 200
+        home = client.get("/dashboard/pegawai-enterprise").get_data(as_text=True)
+        attendance = client.get("/dashboard/pegawai-enterprise/attendance").get_data(as_text=True)
+        guard_setup = client.get("/dashboard/pegawai-enterprise/guardtur/setup").get_data(as_text=True)
+        guard_report = client.get("/dashboard/pegawai-enterprise/guardtur/report").get_data(as_text=True)
+
+    assert "employee_v2_api.js" in home
+    assert "employee_v2_lifecycle.js" in attendance
+    assert "employee_v2_navigation.js" in attendance
+    assert "qrcode@1.5.3" in guard_setup
+    assert "qrcode@1.5.3" not in guard_report
+    assert "employee_v2_mock" not in home + attendance + guard_setup
+
+
+def test_employee_v2_partial_endpoint_returns_main_fragment(employee_v2_db):
+    _seed_employee_v2_data(employee_v2_db)
+    presensi._set_global_addons([
+        presensi.ADDON_EMPLOYEE_DASHBOARD_ENTERPRISE,
+        presensi.ADDON_PATROL,
+        presensi.ADDON_PATROL_OPS,
+    ])
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+
+    with flask_app.test_client() as client:
+        assert _login_employee(client).status_code == 200
+        response = client.get("/api/employee/dashboard-v2/partial/guardtur_setup")
+        assert response.status_code == 200
+        payload = response.get_json()["data"]
+        assert payload["page_key"] == "guardtur_setup"
+        assert 'id="v2-page-main"' in payload["html"]
+        assert 'data-v2-page="guardtur_setup"' in payload["html"]
+        assert "employee-v2-bottom-nav" in payload["bottom_nav"]
+        assert payload["payload"]["patrol"]["routes"] == []
+
+        missing = client.get("/api/employee/dashboard-v2/partial/not-real")
+        assert missing.status_code == 404
+
+
+def test_employee_v2_page_specific_payload_keeps_subpages_light(employee_v2_db):
+    _seed_employee_v2_data(employee_v2_db)
+    presensi._set_global_addons([
+        presensi.ADDON_EMPLOYEE_DASHBOARD_ENTERPRISE,
+        presensi.ADDON_PATROL,
+        presensi.ADDON_PATROL_OPS,
+        presensi.ADDON_AI,
+    ])
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+
+    with flask_app.test_request_context("/dashboard/pegawai-enterprise"):
+        user = presensi.User(
+            id=10,
+            email="guard@acme.test",
+            role="employee",
+            name="Guard Acme",
+        )
+        home = presensi._employee_dashboard_v2_payload(user, "home")
+        attendance = presensi._employee_dashboard_v2_payload(user, "attendance")
+        personal = presensi._employee_dashboard_v2_payload(user, "personal")
+        guard_setup = presensi._employee_dashboard_v2_payload(user, "guardtur_setup")
+
+    assert home["facilities"]
+    assert home["kpi_small"]
+    assert "routes" in guard_setup["patrol"]
+    assert guard_setup["guard_setup_requests"]["items"] == []
+    assert attendance["guard_setup_requests"]["items"] == []
+    assert attendance["operations"]["month"]["incident"] == 0
+    assert personal["operations"]["today"]["open"] == 0
+    assert personal["patrol"]["routes"] == []

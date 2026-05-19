@@ -1,7 +1,53 @@
 (function(){
+  const existingUtils = window.EmployeeV2Utils || {};
+  window.EmployeeV2Utils = {
+    ...existingUtils,
+    setStatus(node, message, ok){
+      if (!node) return;
+      node.textContent = message || "";
+      node.classList.toggle("is-success", ok === true);
+      node.classList.toggle("is-error", ok === false);
+    },
+    escapeHtml(value){
+      return String(value == null ? "" : value)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+    },
+    async safeFetch(url, options = {}){
+      try {
+        const response = await fetch(url, options);
+        const payload = await response.json().catch(() => ({}));
+        return {
+          ok: response.ok && payload.ok !== false,
+          status: response.status,
+          message: payload.message || (response.ok ? "Berhasil." : "Permintaan gagal."),
+          data: payload.data || payload,
+        };
+      } catch (err) {
+        return { ok: false, status: 0, message: "Koneksi bermasalah.", data: null };
+      }
+    },
+    appendCsrf(formData, csrfToken){
+      if (csrfToken && formData && typeof formData.append === "function" && !formData.has("csrf_token")) {
+        formData.append("csrf_token", csrfToken);
+      }
+    },
+    async uploadProfilePhoto(fileOrFormData, csrfToken){
+      const form = fileOrFormData instanceof FormData ? fileOrFormData : new FormData();
+      if (!(fileOrFormData instanceof FormData) && fileOrFormData) form.append("avatar", fileOrFormData);
+      this.appendCsrf(form, csrfToken);
+      return this.safeFetch("/api/user/profile_photo", { method: "POST", body: form });
+    },
+  };
+
   const root = document.querySelector("[data-dashboard-v2-root]");
   if (!root) return;
 
+  const sharedUtils = window.EmployeeV2Utils;
+  const escapeHtml = sharedUtils.escapeHtml;
   let dashboardData = window.__EMPLOYEE_DASHBOARD_V2__ || {};
   const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || "";
   const apiUrl = root.dataset.dashboardApi || "/api/employee/dashboard-v2";
@@ -100,18 +146,6 @@
     });
   }
 
-  async function uploadProfilePhoto(file){
-    const form = new FormData();
-    if (csrfToken) form.append("csrf_token", csrfToken);
-    form.append("avatar", file);
-    const response = await fetch("/api/user/profile_photo", { method: "POST", body: form });
-    const payload = await response.json().catch(() => ({}));
-    if (!response.ok || payload.ok === false) {
-      throw new Error(payload.message || "Foto profil gagal diperbarui.");
-    }
-    return payload;
-  }
-
   function bindHeroAvatarUpload(){
     const input = document.querySelector("[data-v2-avatar-input]");
     if (!input || input.dataset.v2AvatarBound === "1") return;
@@ -134,8 +168,9 @@
       document.querySelectorAll("[data-v2-profile-photo]").forEach((node) => node.classList.add("is-uploading"));
       setAvatarStatus("Mengunggah foto...", false);
       try {
-        const result = await uploadProfilePhoto(file);
-        const photoUrl = result.path || result.data?.path || "";
+        const result = await sharedUtils.uploadProfilePhoto(file, csrfToken);
+        if (!result.ok) throw new Error(result.message || "Foto profil gagal diperbarui.");
+        const photoUrl = result.data?.path || "";
         if (photoUrl) {
           dashboardData.profile = { ...(dashboardData.profile || {}), photo_url: photoUrl };
           renderProfilePhoto(dashboardData.profile);
@@ -437,15 +472,6 @@
     if (value === "approved") return "Approved";
     if (value === "rejected") return "Rejected";
     return "Pending";
-  }
-
-  function escapeHtml(value){
-    return String(value == null ? "" : value)
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;")
-      .replace(/'/g, "&#039;");
   }
 
   function permissionTypeLabel(item){

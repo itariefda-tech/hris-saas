@@ -1,0 +1,27 @@
+.employee-v2-main:is(
+  [data-v2-page="personal"],
+  [data-v2-page="personal_hr"],
+  [data-v2-page="personal_settings"],
+  [data-v2-page="ai"],
+  [data-v2-page="ai_investigation"]
+) .command-panel,
+.employee-v2-main:is(
+  [data-v2-page="personal"],
+  [data-v2-page="personal_hr"],
+  [data-v2-page="personal_settings"],
+  [data-v2-page="ai"],
+  [data-v2-page="ai_investigation"]
+) .timeline-panel {
+  border-radius: var(--radius-medium);
+  box-shadow: var(--shadow-soft);
+}
+
+.employee-v2-main:is(
+  [data-v2-page="personal"],
+  [data-v2-page="personal_hr"],
+  [data-v2-page="personal_settings"],
+  [data-v2-page="ai"],
+  [data-v2-page="ai_investigation"]
+) .readiness-list {
+  gap: var(--space-3);
+}

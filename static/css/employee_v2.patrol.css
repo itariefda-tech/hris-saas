@@ -1,0 +1,29 @@
+.employee-v2-main:is(
+  [data-v2-page="emergency"],
+  [data-v2-page="patrol"],
+  [data-v2-page="patrol_gate"],
+  [data-v2-page="patrol_incident"],
+  [data-v2-page="patrol_evidence"],
+  [data-v2-page="guardtur"],
+  [data-v2-page="guardtur_map"],
+  [data-v2-page="guardtur_scanner"],
+  [data-v2-page="guardtur_report"],
+  [data-v2-page="guardtur_setup"]
+) .command-panel {
+  border-radius: var(--radius-medium);
+  box-shadow: var(--shadow-soft);
+}
+
+.employee-v2-main:is(
+  [data-v2-page="guardtur"],
+  [data-v2-page="guardtur_scanner"],
+  [data-v2-page="guardtur_report"],
+  [data-v2-page="guardtur_setup"]
+) .guard-status-pill {
+  min-height: 28px;
+  padding-inline: var(--space-3);
+}
+
+.employee-v2-main[data-v2-page="guardtur_setup"] .guard-route-existing-table {
+  table-layout: fixed;
+}

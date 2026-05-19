@@ -1040,6 +1040,40 @@ def create_app() -> Flask:
             return forbidden
         return jsonify(ok=True, data=_employee_dashboard_v2_personal_payload(user)), 200
 
+    @app.route("/api/employee/dashboard-v2/partial/<page_key>", methods=["GET"])
+    def employee_dashboard_v2_partial_api(page_key: str):
+        user = _current_user()
+        forbidden = _require_api_role(user, EMPLOYEE_ROLES)
+        if forbidden:
+            return forbidden
+        allowed_pages = (
+            EMPLOYEE_V2_ATTENDANCE_PAGE_KEYS
+            | EMPLOYEE_V2_PATROL_OPS_PAGE_KEYS
+            | EMPLOYEE_V2_GUARD_TOUR_PAGE_KEYS
+            | EMPLOYEE_V2_AI_PAGE_KEYS
+            | EMPLOYEE_V2_PERSONAL_PAGE_KEYS
+        )
+        page_key = _employee_dashboard_v2_page_scope(page_key)
+        if page_key not in allowed_pages:
+            return jsonify(ok=False, message="Page Employee V2 tidak dikenal."), 404
+        html = render_template(
+            "dashboard/employee_v2_page.html",
+            **_employee_dashboard_v2_page_context(user, page_key),
+        )
+        main_html = _extract_employee_v2_fragment(html, '<main class="employee-v2-main employee-v2-page"', "</main>")
+        nav_html = _extract_employee_v2_fragment(html, '<nav\r\n  class="employee-v2-bottom-nav"', "</nav>")
+        if not nav_html:
+            nav_html = _extract_employee_v2_fragment(html, '<nav\n  class="employee-v2-bottom-nav"', "</nav>")
+        return jsonify(
+            ok=True,
+            data={
+                "page_key": page_key,
+                "html": main_html,
+                "bottom_nav": nav_html,
+                "payload": _employee_dashboard_v2_payload(user, page_key),
+            },
+        ), 200
+
     @app.route("/dashboard/client", methods=["GET"])
     def dashboard_client():
         user = _current_user()
@@ -18491,6 +18525,16 @@ def _employee_dashboard_v2_page_scope(page_key: str | None) -> str:
     if normalized == "guardtour":
         return "guardtur"
     return normalized or "home"
+
+
+def _extract_employee_v2_fragment(html: str, start_marker: str, end_marker: str) -> str:
+    start = html.find(start_marker)
+    if start < 0:
+        return ""
+    end = html.find(end_marker, start)
+    if end < 0:
+        return ""
+    return html[start:end + len(end_marker)]
 
 
 def _employee_dashboard_v2_facility_href(key: str) -> str:

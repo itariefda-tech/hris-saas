@@ -36,12 +36,12 @@
     {% set active_index.value = loop.index0 %}
   {% endif %}
 {% endfor %}
-
 <nav
   class="employee-v2-bottom-nav"
   aria-label="Navigasi utama"
   data-floating-bottom-nav
-  style="--nav-active-index: {{ active_index.value }}; --dock-active-left: {{ active_index.value * 20 }}%;"
+  data-nav-active-index="{{ active_index.value }}"
+  style="--nav-active-index: {{ active_index.value }};"
 >
   <span hidden><a class="bottom-home" href="{{ url_for('dashboard_employee_enterprise') if not is_dashboard_v2_preview else '#dashboard' }}">Home</a></span>
   {% if bottom_nav_active == "guardtur" %}

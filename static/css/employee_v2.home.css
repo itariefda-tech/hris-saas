@@ -1,0 +1,18 @@
+.employee-v2-main[data-v2-page="home"],
+.employee-v2-body:not([class*="employee-v2-body--"]) .employee-v2-main {
+  --v2-section-gap: var(--space-5);
+}
+
+.employee-v2-main[data-v2-page="home"] .kpi-big-card,
+.employee-v2-main[data-v2-page="home"] .kpi-small-card,
+.dashboard-home .kpi-big-card,
+.dashboard-home .kpi-small-card {
+  border-radius: var(--radius-medium);
+  box-shadow: var(--shadow-soft);
+}
+
+.employee-v2-main[data-v2-page="home"] .facility-tile,
+.dashboard-home .facility-tile {
+  min-height: 72px;
+  border-radius: var(--radius-medium);
+}
