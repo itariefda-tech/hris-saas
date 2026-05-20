@@ -979,13 +979,7 @@ def create_app() -> Flask:
         _require_role(user, EMPLOYEE_ROLES)
         if not _employee_dashboard_enterprise_enabled(user):
             return redirect(url_for("dashboard_employee"))
-        payload = _employee_dashboard_v2_payload(user, "ai_investigation")
-        if not payload.get("capabilities", {}).get("ai_analysis"):
-            return redirect(url_for("dashboard_employee_enterprise"))
-        return render_template(
-            "dashboard/employee_v2_page.html",
-            **_employee_dashboard_v2_page_context(user, "ai"),
-        )
+        return redirect(url_for("dashboard_employee_enterprise_personal"))
 
     @app.route("/dashboard/pegawai-enterprise/ai/investigation", methods=["GET"])
     def dashboard_employee_enterprise_ai_investigation():
@@ -993,13 +987,7 @@ def create_app() -> Flask:
         _require_role(user, EMPLOYEE_ROLES)
         if not _employee_dashboard_enterprise_enabled(user):
             return redirect(url_for("dashboard_employee"))
-        payload = _employee_dashboard_v2_payload(user, "ai")
-        if not payload.get("capabilities", {}).get("ai_analysis"):
-            return redirect(url_for("dashboard_employee_enterprise"))
-        return render_template(
-            "dashboard/employee_v2_page.html",
-            **_employee_dashboard_v2_page_context(user, "ai_investigation"),
-        )
+        return redirect(url_for("dashboard_employee_enterprise_personal"))
 
     @app.route("/dashboard/pegawai-enterprise/personal", methods=["GET"])
     def dashboard_employee_enterprise_personal():
@@ -1012,6 +1000,17 @@ def create_app() -> Flask:
             **_employee_dashboard_v2_page_context(user, "personal"),
         )
 
+    @app.route("/dashboard/pegawai-enterprise/personal/documents", methods=["GET"])
+    def dashboard_employee_enterprise_personal_documents():
+        user = _current_user()
+        _require_role(user, EMPLOYEE_ROLES)
+        if not _employee_dashboard_enterprise_enabled(user):
+            return redirect(url_for("dashboard_employee"))
+        return render_template(
+            "dashboard/employee_v2_page.html",
+            **_employee_dashboard_v2_page_context(user, "personal_documents"),
+        )
+
     @app.route("/dashboard/pegawai-enterprise/personal/hr", methods=["GET"])
     def dashboard_employee_enterprise_personal_hr():
         user = _current_user()
@@ -1021,6 +1020,17 @@ def create_app() -> Flask:
         return render_template(
             "dashboard/employee_v2_page.html",
             **_employee_dashboard_v2_page_context(user, "personal_hr"),
+        )
+
+    @app.route("/dashboard/pegawai-enterprise/personal/payroll", methods=["GET"])
+    def dashboard_employee_enterprise_personal_payroll():
+        user = _current_user()
+        _require_role(user, EMPLOYEE_ROLES)
+        if not _employee_dashboard_enterprise_enabled(user):
+            return redirect(url_for("dashboard_employee"))
+        return render_template(
+            "dashboard/employee_v2_page.html",
+            **_employee_dashboard_v2_page_context(user, "personal_payroll"),
         )
 
     @app.route("/dashboard/pegawai-enterprise/personal/settings", methods=["GET"])
@@ -18547,8 +18557,14 @@ EMPLOYEE_V2_ATTENDANCE_PAGE_KEYS = {
 EMPLOYEE_V2_PATROL_OPS_PAGE_KEYS = {"emergency", "patrol", "patrol_gate", "patrol_incident", "patrol_evidence"}
 EMPLOYEE_V2_GUARD_TOUR_PAGE_KEYS = {"guardtur", "guardtur_map", "guardtur_scanner", "guardtur_report", "guardtur_setup"}
 EMPLOYEE_V2_GUARD_TOUR_SETUP_PAGE_KEYS = {"guardtur_report", "guardtur_setup"}
-EMPLOYEE_V2_AI_PAGE_KEYS = {"ai", "ai_investigation"}
-EMPLOYEE_V2_PERSONAL_PAGE_KEYS = {"personal", "personal_hr", "personal_settings"}
+EMPLOYEE_V2_AI_PAGE_KEYS: set[str] = set()
+EMPLOYEE_V2_PERSONAL_PAGE_KEYS = {
+    "personal",
+    "personal_documents",
+    "personal_hr",
+    "personal_payroll",
+    "personal_settings",
+}
 
 
 def _employee_dashboard_v2_page_scope(page_key: str | None) -> str:
@@ -18581,10 +18597,10 @@ def _employee_dashboard_v2_facility_href(key: str) -> str:
         "guard_scanner": "dashboard_employee_enterprise_guardtur_scanner",
         "guard_report": "dashboard_employee_enterprise_guardtur_report",
         "guard_setup": "dashboard_employee_enterprise_guardtur_setup",
-        "ai_dashboard": "dashboard_employee_enterprise_ai",
-        "ai_investigation": "dashboard_employee_enterprise_ai_investigation",
         "personal_profile": "dashboard_employee_enterprise_personal",
+        "personal_documents": "dashboard_employee_enterprise_personal_documents",
         "personal_hr": "dashboard_employee_enterprise_personal_hr",
+        "personal_payroll": "dashboard_employee_enterprise_personal_payroll",
         "personal_settings": "dashboard_employee_enterprise_personal_settings",
     }
     legacy_route_aliases = {
@@ -18601,10 +18617,10 @@ def _employee_dashboard_v2_facility_href(key: str) -> str:
         "team": "dashboard_employee_enterprise",
         "map": "dashboard_employee_enterprise_guardtur",
         "history": "dashboard_employee_enterprise_attendance",
-        "leave": "dashboard_employee_enterprise_personal",
-        "payroll": "dashboard_employee_enterprise_personal",
-        "help": "dashboard_employee_enterprise_personal",
-        "settings": "dashboard_employee_enterprise_personal",
+        "leave": "dashboard_employee_enterprise_personal_hr",
+        "payroll": "dashboard_employee_enterprise_personal_payroll",
+        "help": "dashboard_employee_enterprise_personal_settings",
+        "settings": "dashboard_employee_enterprise_personal_settings",
     }
     route_map = {**canonical_route_map, **legacy_route_aliases}
     endpoint = route_map.get(key, "dashboard_employee_enterprise")
@@ -18791,11 +18807,11 @@ def _employee_dashboard_v2_payload(user: User, page_key: str = "home", preferred
         {"key": "guard_scanner", "label": "Checkpoint Scan", "href": _employee_dashboard_v2_facility_href("guard_scanner"), "enabled": capabilities["guard_tour"]},
         {"key": "guard_report", "label": "Patrol Report", "href": _employee_dashboard_v2_facility_href("guard_report"), "enabled": capabilities["guard_tour"]},
         {"key": "guard_setup", "label": "Guard Setup", "href": _employee_dashboard_v2_facility_href("guard_setup"), "enabled": capabilities["guard_tour"]},
-        {"key": "ai_dashboard", "label": "AI Dashboard", "href": _employee_dashboard_v2_facility_href("ai_dashboard"), "enabled": capabilities["ai_analysis"]},
-        {"key": "ai_investigation", "label": "AI Investigation", "href": _employee_dashboard_v2_facility_href("ai_investigation"), "enabled": capabilities["ai_analysis"]},
         {"key": "personal_profile", "label": "Profile Archive", "href": _employee_dashboard_v2_facility_href("personal_profile"), "enabled": True},
+        {"key": "personal_documents", "label": "Document Vault", "href": _employee_dashboard_v2_facility_href("personal_documents"), "enabled": True},
         {"key": "personal_hr", "label": "HR Service", "href": _employee_dashboard_v2_facility_href("personal_hr"), "enabled": True},
-        {"key": "personal_settings", "label": "App Settings", "href": _employee_dashboard_v2_facility_href("personal_settings"), "enabled": True},
+        {"key": "personal_payroll", "label": "Payroll & Employment", "href": _employee_dashboard_v2_facility_href("personal_payroll"), "enabled": True},
+        {"key": "personal_settings", "label": "System Settings", "href": _employee_dashboard_v2_facility_href("personal_settings"), "enabled": True},
     ]
     latest_activity = today_ops_rows[0] if today_ops_rows else (attendance["records"][0] if attendance["records"] else None)
     return {
@@ -19114,41 +19130,39 @@ def _employee_dashboard_v2_page_context(
             "theme": "tactical",
             "description": "Konfigurasi route, checkpoint, geofence, schedule, simulasi jalur, dan device binding. Default employee disabled.",
         },
-        "ai": {
-            "title": "Security Intelligence Dashboard",
-            "kicker": "Security Intelligence",
-            "theme": "light",
-            "description": "Realtime AI monitoring center untuk security score, threat level, heatmap, rekomendasi, dan anomaly detection.",
-        },
-        "ai_investigation": {
-            "title": "AI Investigation & Analytics",
-            "kicker": "Security Analytics",
-            "theme": "light",
-            "description": "Pusat investigasi AI, patrol replay, incident correlation, evidence intelligence, audit score, dan export report.",
-        },
         "personal": {
-            "title": "Profile & Archive Center",
-            "kicker": "Personal Center",
+            "title": "Profile Archive",
+            "kicker": "HRD Archive",
             "theme": "light",
-            "description": "Digital employee vault untuk identitas, arsip legal, validasi dokumen, timeline archive, dan storage usage.",
+            "description": "Pusat identitas pegawai, profil aktif, foto, dan ringkasan arsip pribadi yang ringan untuk dibuka harian.",
+        },
+        "personal_documents": {
+            "title": "Document Vault",
+            "kicker": "Archive Center",
+            "theme": "light",
+            "description": "Ruang arsip dokumen pegawai untuk status validasi, timeline dokumen, kesiapan upload, dan storage usage.",
         },
         "personal_hr": {
-            "title": "HR Service Center",
+            "title": "HR Service",
             "kicker": "HR Service",
             "theme": "light",
-            "description": "Self-service HR untuk payroll, administrative request, komunikasi, employment information, dan asset logistic.",
+            "description": "Self-service HR untuk administrative request, riwayat izin, dan komunikasi internal agar urusan personal tidak menumpuk.",
+        },
+        "personal_payroll": {
+            "title": "Payroll & Employment",
+            "kicker": "Employment Center",
+            "theme": "light",
+            "description": "Ringkasan attendance, payroll, schedule, asset logistic, BPJS, pajak, dan informasi employment pribadi.",
         },
         "personal_settings": {
-            "title": "App Settings & Accessibility",
-            "kicker": "App Settings",
+            "title": "System Settings",
+            "kicker": "System Center",
             "theme": "light",
-            "description": "Pengaturan akun, security, device management, theme, notification, language, dan patrol device health.",
+            "description": "Pengaturan akun, security, device management, theme, notification, language, dan device health dalam satu halaman.",
         },
     }.get(page_key, {})
     extra_payload = {}
-    if page_key in {"ai", "ai_investigation"}:
-        extra_payload["employee_ai_payload"] = _employee_dashboard_v2_ai_payload(user, payload)
-    if page_key in {"personal", "personal_hr", "personal_settings"}:
+    if page_key in EMPLOYEE_V2_PERSONAL_PAGE_KEYS:
         extra_payload["employee_personal_payload"] = _employee_dashboard_v2_personal_payload(user, payload)
     if page_key == "attendance_selfie_bank":
         extra_payload["attendance_selfie_bank_payload"] = _employee_dashboard_v2_selfie_bank_payload(user)
@@ -19184,10 +19198,12 @@ def _employee_dashboard_v2_page_context(
                 "guardtur_scanner_url": url_for("dashboard_employee_enterprise_guardtur_scanner"),
                 "guardtur_report_url": url_for("dashboard_employee_enterprise_guardtur_report"),
                 "guardtur_setup_url": url_for("dashboard_employee_enterprise_guardtur_setup"),
-                "ai_url": url_for("dashboard_employee_enterprise_ai") if payload.get("capabilities", {}).get("ai_analysis") else "",
-                "ai_investigation_url": url_for("dashboard_employee_enterprise_ai_investigation") if payload.get("capabilities", {}).get("ai_analysis") else "",
+                "ai_url": "",
+                "ai_investigation_url": "",
                 "personal_url": url_for("dashboard_employee_enterprise_personal"),
+                "personal_documents_url": url_for("dashboard_employee_enterprise_personal_documents"),
                 "personal_hr_url": url_for("dashboard_employee_enterprise_personal_hr"),
+                "personal_payroll_url": url_for("dashboard_employee_enterprise_personal_payroll"),
                 "personal_settings_url": url_for("dashboard_employee_enterprise_personal_settings"),
             },
             "is_dashboard_v2_preview": False,

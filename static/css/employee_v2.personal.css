@@ -111,10 +111,10 @@
 
 .employee-v2-main:is(
   [data-v2-page="personal"],
+  [data-v2-page="personal_documents"],
   [data-v2-page="personal_hr"],
-  [data-v2-page="personal_settings"],
-  [data-v2-page="ai"],
-  [data-v2-page="ai_investigation"]
+  [data-v2-page="personal_payroll"],
+  [data-v2-page="personal_settings"]
 ) :is(.ops-page-grid, .tactical-grid, .form-grid, .readiness-grid, .ai-heatmap) {
   grid-template-columns: 1fr;
   gap: var(--smart-gap);
@@ -123,10 +123,10 @@
 
 .employee-v2-main:is(
   [data-v2-page="personal"],
+  [data-v2-page="personal_documents"],
   [data-v2-page="personal_hr"],
-  [data-v2-page="personal_settings"],
-  [data-v2-page="ai"],
-  [data-v2-page="ai_investigation"]
+  [data-v2-page="personal_payroll"],
+  [data-v2-page="personal_settings"]
 ) :is(.command-panel, .timeline-panel) {
   display: grid;
   align-content: start;
@@ -143,20 +143,20 @@
 
 .employee-v2-main:is(
   [data-v2-page="personal"],
+  [data-v2-page="personal_documents"],
   [data-v2-page="personal_hr"],
-  [data-v2-page="personal_settings"],
-  [data-v2-page="ai"],
-  [data-v2-page="ai_investigation"]
+  [data-v2-page="personal_payroll"],
+  [data-v2-page="personal_settings"]
 ) :is(.command-panel, .timeline-panel)::before {
   display: none;
 }
 
 .employee-v2-main:is(
   [data-v2-page="personal"],
+  [data-v2-page="personal_documents"],
   [data-v2-page="personal_hr"],
-  [data-v2-page="personal_settings"],
-  [data-v2-page="ai"],
-  [data-v2-page="ai_investigation"]
+  [data-v2-page="personal_payroll"],
+  [data-v2-page="personal_settings"]
 ) :is(.command-panel, .timeline-panel) > * {
   position: relative;
   z-index: 1;
@@ -166,10 +166,10 @@
 
 .employee-v2-main:is(
   [data-v2-page="personal"],
+  [data-v2-page="personal_documents"],
   [data-v2-page="personal_hr"],
-  [data-v2-page="personal_settings"],
-  [data-v2-page="ai"],
-  [data-v2-page="ai_investigation"]
+  [data-v2-page="personal_payroll"],
+  [data-v2-page="personal_settings"]
 ) :is(.command-panel, .timeline-panel) h2 {
   color: #17202b;
   font-size: 18px;
@@ -178,10 +178,10 @@
 
 .employee-v2-main:is(
   [data-v2-page="personal"],
+  [data-v2-page="personal_documents"],
   [data-v2-page="personal_hr"],
-  [data-v2-page="personal_settings"],
-  [data-v2-page="ai"],
-  [data-v2-page="ai_investigation"]
+  [data-v2-page="personal_payroll"],
+  [data-v2-page="personal_settings"]
 ) .timeline-panel > .section-head {
   display: grid;
   grid-template-columns: 1fr;
@@ -191,20 +191,20 @@
 
 .employee-v2-main:is(
   [data-v2-page="personal"],
+  [data-v2-page="personal_documents"],
   [data-v2-page="personal_hr"],
-  [data-v2-page="personal_settings"],
-  [data-v2-page="ai"],
-  [data-v2-page="ai_investigation"]
+  [data-v2-page="personal_payroll"],
+  [data-v2-page="personal_settings"]
 ) .timeline-panel > .section-head > .small-action {
   justify-self: start;
 }
 
 .employee-v2-main:is(
   [data-v2-page="personal"],
+  [data-v2-page="personal_documents"],
   [data-v2-page="personal_hr"],
-  [data-v2-page="personal_settings"],
-  [data-v2-page="ai"],
-  [data-v2-page="ai_investigation"]
+  [data-v2-page="personal_payroll"],
+  [data-v2-page="personal_settings"]
 ) :is(.input, .primary-action, .secondary-action, .small-action) {
   min-height: 40px;
   border-radius: 12px;
@@ -212,10 +212,10 @@
 
 .employee-v2-main:is(
   [data-v2-page="personal"],
+  [data-v2-page="personal_documents"],
   [data-v2-page="personal_hr"],
-  [data-v2-page="personal_settings"],
-  [data-v2-page="ai"],
-  [data-v2-page="ai_investigation"]
+  [data-v2-page="personal_payroll"],
+  [data-v2-page="personal_settings"]
 ) .profile-photo-form {
   display: grid;
   gap: 8px;
@@ -224,10 +224,10 @@
 
 .employee-v2-main:is(
   [data-v2-page="personal"],
+  [data-v2-page="personal_documents"],
   [data-v2-page="personal_hr"],
-  [data-v2-page="personal_settings"],
-  [data-v2-page="ai"],
-  [data-v2-page="ai_investigation"]
+  [data-v2-page="personal_payroll"],
+  [data-v2-page="personal_settings"]
 ) :is(.readiness-list, .timeline-list) {
   display: grid;
   gap: 8px;
@@ -236,10 +236,10 @@
 
 .employee-v2-main:is(
   [data-v2-page="personal"],
+  [data-v2-page="personal_documents"],
   [data-v2-page="personal_hr"],
-  [data-v2-page="personal_settings"],
-  [data-v2-page="ai"],
-  [data-v2-page="ai_investigation"]
+  [data-v2-page="personal_payroll"],
+  [data-v2-page="personal_settings"]
 ) :is(.timeline-item, .ai-risk) {
   min-height: 52px;
   padding: 9px 10px;
@@ -251,10 +251,10 @@
 
 .employee-v2-main:is(
   [data-v2-page="personal"],
+  [data-v2-page="personal_documents"],
   [data-v2-page="personal_hr"],
-  [data-v2-page="personal_settings"],
-  [data-v2-page="ai"],
-  [data-v2-page="ai_investigation"]
+  [data-v2-page="personal_payroll"],
+  [data-v2-page="personal_settings"]
 ) .smart-ops-kpi-grid {
   display: grid;
   grid-auto-flow: column;
@@ -266,10 +266,10 @@
 
 .employee-v2-main:is(
   [data-v2-page="personal"],
+  [data-v2-page="personal_documents"],
   [data-v2-page="personal_hr"],
-  [data-v2-page="personal_settings"],
-  [data-v2-page="ai"],
-  [data-v2-page="ai_investigation"]
+  [data-v2-page="personal_payroll"],
+  [data-v2-page="personal_settings"]
 ) .smart-ops-kpi-grid > :is(span, article) {
   --ops-kpi-accent: #c98b25;
   --ops-kpi-strong: #9b6717;
@@ -299,10 +299,10 @@
 
 .employee-v2-main:is(
   [data-v2-page="personal"],
+  [data-v2-page="personal_documents"],
   [data-v2-page="personal_hr"],
-  [data-v2-page="personal_settings"],
-  [data-v2-page="ai"],
-  [data-v2-page="ai_investigation"]
+  [data-v2-page="personal_payroll"],
+  [data-v2-page="personal_settings"]
 ) .smart-ops-kpi-grid > :is(span, article):nth-child(2) {
   --ops-kpi-accent: #3c6f9f;
   --ops-kpi-strong: #244e78;
@@ -311,10 +311,10 @@
 
 .employee-v2-main:is(
   [data-v2-page="personal"],
+  [data-v2-page="personal_documents"],
   [data-v2-page="personal_hr"],
-  [data-v2-page="personal_settings"],
-  [data-v2-page="ai"],
-  [data-v2-page="ai_investigation"]
+  [data-v2-page="personal_payroll"],
+  [data-v2-page="personal_settings"]
 ) .smart-ops-kpi-grid > :is(span, article):nth-child(3) {
   --ops-kpi-accent: #15936b;
   --ops-kpi-strong: #0f6f56;
@@ -323,10 +323,10 @@
 
 .employee-v2-main:is(
   [data-v2-page="personal"],
+  [data-v2-page="personal_documents"],
   [data-v2-page="personal_hr"],
-  [data-v2-page="personal_settings"],
-  [data-v2-page="ai"],
-  [data-v2-page="ai_investigation"]
+  [data-v2-page="personal_payroll"],
+  [data-v2-page="personal_settings"]
 ) .smart-ops-kpi-grid > :is(span, article):nth-child(4) {
   --ops-kpi-accent: #e74c3c;
   --ops-kpi-strong: #b53329;
@@ -335,10 +335,10 @@
 
 .employee-v2-main:is(
   [data-v2-page="personal"],
+  [data-v2-page="personal_documents"],
   [data-v2-page="personal_hr"],
-  [data-v2-page="personal_settings"],
-  [data-v2-page="ai"],
-  [data-v2-page="ai_investigation"]
+  [data-v2-page="personal_payroll"],
+  [data-v2-page="personal_settings"]
 ) .smart-ops-kpi-grid > :is(span, article)::before {
   content: "";
   position: absolute;
@@ -350,10 +350,10 @@
 
 .employee-v2-main:is(
   [data-v2-page="personal"],
+  [data-v2-page="personal_documents"],
   [data-v2-page="personal_hr"],
-  [data-v2-page="personal_settings"],
-  [data-v2-page="ai"],
-  [data-v2-page="ai_investigation"]
+  [data-v2-page="personal_payroll"],
+  [data-v2-page="personal_settings"]
 ) .smart-ops-kpi-grid > :is(span, article) > * {
   position: relative;
   z-index: 1;
@@ -361,10 +361,10 @@
 
 .employee-v2-main:is(
   [data-v2-page="personal"],
+  [data-v2-page="personal_documents"],
   [data-v2-page="personal_hr"],
-  [data-v2-page="personal_settings"],
-  [data-v2-page="ai"],
-  [data-v2-page="ai_investigation"]
+  [data-v2-page="personal_payroll"],
+  [data-v2-page="personal_settings"]
 ) .smart-ops-kpi-grid > :is(span, article) > strong {
   justify-self: start;
   color: #17202b;
@@ -377,20 +377,20 @@
 @media (max-width: 360px) {
   .employee-v2-main:is(
     [data-v2-page="personal"],
+    [data-v2-page="personal_documents"],
     [data-v2-page="personal_hr"],
-    [data-v2-page="personal_settings"],
-    [data-v2-page="ai"],
-    [data-v2-page="ai_investigation"]
+    [data-v2-page="personal_payroll"],
+    [data-v2-page="personal_settings"]
   ) .smart-ops-kpi-grid {
     gap: 5px;
   }
 
   .employee-v2-main:is(
     [data-v2-page="personal"],
+    [data-v2-page="personal_documents"],
     [data-v2-page="personal_hr"],
-    [data-v2-page="personal_settings"],
-    [data-v2-page="ai"],
-    [data-v2-page="ai_investigation"]
+    [data-v2-page="personal_payroll"],
+    [data-v2-page="personal_settings"]
   ) .smart-ops-kpi-grid > :is(span, article) {
     min-height: 64px;
     padding-inline: 5px;
@@ -399,10 +399,10 @@
 
   .employee-v2-main:is(
     [data-v2-page="personal"],
+    [data-v2-page="personal_documents"],
     [data-v2-page="personal_hr"],
-    [data-v2-page="personal_settings"],
-    [data-v2-page="ai"],
-    [data-v2-page="ai_investigation"]
+    [data-v2-page="personal_payroll"],
+    [data-v2-page="personal_settings"]
   ) .smart-ops-kpi-grid > :is(span, article) > strong {
     font-size: 14px;
   }

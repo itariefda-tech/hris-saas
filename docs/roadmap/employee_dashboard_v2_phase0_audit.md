@@ -60,11 +60,13 @@ Routes added:
 - `/dashboard/pegawai-enterprise/attendance/selfie-bank`: selfie evidence bank route.
 - `/dashboard/pegawai-enterprise/attendance/permission`: employee permission route using shared leave API.
 - `/dashboard/pegawai-enterprise/attendance/report`: personal attendance report route.
-- `/dashboard/pegawai-enterprise/ai`: AI Security Intelligence route, gated by AI capability.
-- `/dashboard/pegawai-enterprise/ai/investigation`: AI Investigation route, gated by AI capability.
-- `/dashboard/pegawai-enterprise/personal`: Profile & Archive Center route.
-- `/dashboard/pegawai-enterprise/personal/hr`: HR Service Center route.
-- `/dashboard/pegawai-enterprise/personal/settings`: App Settings & Accessibility route.
+- `/dashboard/pegawai-enterprise/ai`: legacy AI route, redirect kompatibilitas ke Profile Archive.
+- `/dashboard/pegawai-enterprise/ai/investigation`: legacy AI Investigation route, redirect kompatibilitas ke Profile Archive.
+- `/dashboard/pegawai-enterprise/personal`: Profile Archive route.
+- `/dashboard/pegawai-enterprise/personal/documents`: Document Vault route.
+- `/dashboard/pegawai-enterprise/personal/hr`: HR Service route.
+- `/dashboard/pegawai-enterprise/personal/payroll`: Payroll & Employment route.
+- `/dashboard/pegawai-enterprise/personal/settings`: System Settings route.
 
 ## V1 Template And JS Audit
 

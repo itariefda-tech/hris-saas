@@ -25,8 +25,8 @@ Update implementasi terkini:
 - Button fasilitas ke-3 sampai ke-5 diisi Attendance Selfie Bank, Attendance Permission, dan Attendance Report.
 - Button fasilitas ke-6 sampai ke-10 diisi group Patrol Operational: Emergency Command Center, Gate Log & Visitor, Handover & Laporan Dinas, Insiden dan Penanganan, dan Evidence Gallery.
 - Button fasilitas ke-11 sampai ke-15 diisi group Guard Tour: Mission Control, Live Patrol Map, Checkpoint Scanner, Patrol Report & Resume, dan Guard Tour Setup.
-- Button fasilitas ke-16 sampai ke-17 diisi group AI Smart Analysis: Security Intelligence Dashboard dan AI Investigation & Analytics, dengan parent bottom nav `Smart`.
-- Button fasilitas ke-18 sampai ke-20 diisi group Employee Personal Center: Profile & Archive Center, HR Service Center, dan App Settings & Accessibility.
+- Button fasilitas ke-16 sampai ke-20 sekarang menjadi group `HRD Archive & System Center`: Profile Archive, Document Vault, HR Service, Payroll & Employment, dan System Settings.
+- Dua halaman AI Analysis Employee V2 diparkir dari UI pegawai; route lama `/dashboard/pegawai-enterprise/ai` dan `/dashboard/pegawai-enterprise/ai/investigation` tetap redirect ke Profile Archive agar link lama tidak pecah.
 
 ## Executive Summary
 
@@ -309,11 +309,7 @@ Halaman utama dan modul V2:
 - Checkpoint Scanner.
 - Patrol Investigative Timeline.
 - Guard Tour Setup, default disabled untuk employee kecuali di-enable admin.
-- AI Security Intelligence.
-- AI Investigation & Analytics.
-- Profile & Archive Center.
-- HR & Administrative Service.
-- App Settings & Security.
+- HRD Archive & System Center: Profile Archive, Document Vault, HR Service, Payroll & Employment, dan System Settings.
 
 ## Design Language
 
@@ -705,6 +701,8 @@ Guard Tour mengikat pada site, bukan pada dashboard tertentu. Struktur data waji
 
 ### AI Smart Analysis Module
 
+Status 2026-05-21: modul ini diparkir dari UI Employee V2. Konsep di bawah tetap sebagai backlog enterprise AI/admin analytics, tetapi tidak muncul di group HRD Archive & System Center.
+
 AI Security Intelligence berisi:
 
 - AI KPI: security score, threat level, patrol coverage, incident today.
@@ -722,9 +720,9 @@ AI Investigation & Analytics berisi:
 - AI Evidence Analysis: photo analysis, video analysis, audio analysis.
 - AI Summary generated investigation summary.
 
-### Employee Personal Center
+### HRD Archive & System Center
 
-Semua halaman pada Employee Personal Center berfokus pada:
+Semua halaman pada HRD Archive & System Center berfokus pada:
 
 ```text
 Data pribadi employee sendiri
@@ -743,23 +741,31 @@ Bukan:
 - Report massal.
 - Monitoring employee lain.
 
-Profile & Archive Center berisi:
+Profile Archive berisi:
 
 - Profile Identity: foto profil, nama, jabatan, site, email, nomor HP.
+- Employee Snapshot: shift, duty status, archive readiness, dan status employee.
+
+Document Vault berisi:
+
 - Archive Upload: KTP, KK, NPWP, BPJS, sertifikat, kontrak, foto formal.
 - Document Status: verified, pending, rejected, expired.
 - Archive Timeline: upload history, validation history.
 - Storage Summary: storage usage, sync status.
 
-HR & Administrative Service berisi:
+HR Service berisi:
 
-- Payroll: slip gaji pribadi, histori gaji pribadi, BPJS pribadi, pajak pribadi.
 - Administrative Request: request ubah data, request izin, request update rekening.
 - Communication Center: pesan HR, pesan supervisor, notifikasi administrasi.
+
+Payroll & Employment berisi:
+
+- Attendance Report pribadi.
+- Payroll: slip gaji pribadi, histori gaji pribadi, BPJS pribadi, pajak pribadi.
 - Personal Employment Information: status kerja, site, histori penempatan pribadi.
 - Personal Equipment: HT, seragam, kartu akses, rompi, senter.
 
-App Settings & Security berisi:
+System Settings berisi:
 
 - Account Security: change password, fingerprint, face unlock.
 - Device Management: device aktif, last login, logout all device.
@@ -833,8 +839,8 @@ Yang sudah implemented:
 - Aggregator payload: `GET /api/employee/dashboard-v2`.
 - Personal payload: `GET /api/employee/dashboard-v2/personal`.
 - Phase 3-6 pages: emergency command center, attendance action, selfie validation, patrol/guard tour.
-- Phase 7 page: AI Security Intelligence, hanya muncul jika capability AI aktif.
-- Phase 8 page: Employee Personal Center untuk profile, archive summary, permission, attendance report, payroll summary, communication, schedule.
+- Phase 7 page: AI Employee V2 diparkir dari UI; route lama redirect ke Profile Archive.
+- Phase 8 page: HRD Archive & System Center untuk profile, document vault, permission, attendance report, payroll summary, communication, schedule, dan settings.
 - Phase 9 polish: skip link, focus-visible state, offline banner, safe-area bottom navigation, reduced-motion support, form aria labels, SOS dialog keyboard close, dan regression coverage.
 - Add-on control: toggle owner berlabel `Dashboard_v2` di Credential Owner mengaktifkan Employee Dashboard V2 secara global. V2 juga aktif jika owner memilih HRIS Enterprise. Client package Pro/Enterprise tidak menjadi gate untuk masuk V2.
 - Owner-only tier policy: logic tier/package/subscription/API key yang mengikat client dinonaktifkan. Satu-satunya sumber tier/add-on aplikasi adalah Credential Owner.
@@ -859,7 +865,7 @@ File utama yang ditambahkan:
 Batasan increment saat ini:
 
 - Live Patrol Map masih berupa route snapshot ringan, belum realtime map engine.
-- AI employee page berfungsi sebagai operational insight, bukan decision engine.
+- AI employee page diparkir dari UI Employee V2; kebutuhan saat ini difokuskan ke arsip, HRD, payroll/employment, dan pengaturan sistem.
 - Guard Tour Setup untuk employee tetap default disabled/presentation-only sampai admin memberi permission eksplisit.
 - Archive center sudah menampilkan status dan profile photo flow; upload dokumen detail bisa diperluas pada increment berikutnya.
 
@@ -872,8 +878,8 @@ Phase completion:
 - Phase 4: Implemented. Attendance dipisah ke page khusus dan route `/dashboard/pegawai-enterprise/attendance` menjadi Attendance Action MASUK/PULANG berbasis method config policy/owner override, tetap memakai endpoint attendance shared.
 - Phase 5: Implemented. Selfie validation page, camera readiness, capture, switch camera, dan permission state tersedia.
 - Phase 6: Implemented. Guard Tour terpisah dari Patrol Operational dan memiliki 5 halaman: Mission Control, Live Patrol Map, Checkpoint Scanner, Patrol Report & Resume, dan Guard Tour Setup.
-- Phase 7: Implemented. AI Smart Analysis dipisah menjadi 2 halaman: Security Intelligence Dashboard dan AI Investigation & Analytics Center, gated by AI capability.
-- Phase 8: Implemented. Employee Personal Center dipisah menjadi 3 halaman: Profile & Archive Center, HR Service Center, dan App Settings & Accessibility.
+- Phase 7: Parked for Employee V2 UI. Dua route AI lama tetap tersedia sebagai redirect kompatibilitas ke Profile Archive.
+- Phase 8: Implemented. HRD Archive & System Center terdiri dari 5 halaman: Profile Archive, Document Vault, HR Service, Payroll & Employment, dan System Settings.
 - Phase 9: Implemented. Field polish, accessibility, offline state, safe-area navigation, dan regression test ditambahkan.
 - Add-on gating: Implemented. `Dashboard_v2` masuk owner add-on Credential Owner dan otomatis ikut HRIS Enterprise. Jika owner memilih HRIS Pro tanpa `Dashboard_v2`, pegawai fallback ke dashboard lama.
 - Client-bound subscription cleanup: Implemented. Client package/add-on setter dibuat inert, client API key login dinonaktifkan, dan tab subscription diarahkan kembali ke Owner Add-on Coordinator.
@@ -896,7 +902,7 @@ Yang sudah implemented pada increment ini:
 - GPS+Selfie tanpa live selfie akan mengarahkan user ke Selfie Validation sebelum submit.
 - QR attendance menampilkan scanner kamera, menyimpan payload hasil scan, dan mengunci tombol MASUK/PULANG sampai QR terbaca.
 - Duty indicator di hero Attendance menampilkan `ON Duty` / `OFF Duty` dan ikut diperbarui setelah submit sukses.
-- Bottom nav AI Investigation diselaraskan ke parent `Smart` / key `report`, bukan lagi `Home`.
+- Bottom nav group arsip disederhanakan menjadi label `HRD` / key `report`, dengan icon archive berwarna putih saat aktif.
 - Regression test Employee V2 diperbarui untuk flow Attendance baru, urutan fasilitas baru, owner override method, dan nav parent terbaru.
 
 Verifikasi:
@@ -1715,7 +1721,9 @@ OUTPUT YANG DIHARAPKAN
 
 
 
-### Phase 7 - AI Smart Analysis Pages (Implemented)
+### Phase 7 - AI Smart Analysis Pages (Parked From Employee V2 UI)
+
+Status 2026-05-21: halaman Employee V2 untuk AI Dashboard dan AI Investigation sudah diparkir dari UI pegawai. Route lama tetap redirect ke `/dashboard/pegawai-enterprise/personal`; kebutuhan Employee V2 saat ini difokuskan ke HRD, arsip, payroll/employment, dan pengaturan sistem.
 
 Tugas: Buat modul AI Smart Analysis sebagai fitur enterprise premium pada aplikasi Security Satpam.
 
@@ -2129,9 +2137,11 @@ OUTPUT YANG DIHARAPKAN
 - Terasa seperti next generation AI security platform.
 - Menjadi salah satu selling point utama aplikasi.
 
-### Phase 8 - Employee Personal Center & Supporting Pages (Implemented) / Arsip dan Setting
+### Phase 8 - HRD Archive & System Center (Implemented) / Arsip, HRD, Payroll, dan Setting
 
-Tugas: Refactor halaman Arsip & Setting menjadi Employee Personal Center pada aplikasi Security Satpam.
+Tugas: Refactor halaman Arsip & Setting menjadi HRD Archive & System Center pada aplikasi Security Satpam.
+
+Status 2026-05-21: group ini menjadi 5 halaman Employee V2: Profile Archive, Document Vault, HR Service, Payroll & Employment, dan System Settings. Dua halaman AI Analysis tidak lagi masuk slot fasilitas Employee V2.
 
 Context:
 Setelah evaluasi struktur HRIS + Security Enterprise, halaman:
@@ -2173,20 +2183,22 @@ STRUCTURE FINAL
 ==================================================
 
 Nama group/module:
-# Employee Personal Center
+# HRD Archive & System Center
 
-Split menjadi 3 halaman utama:
+Split menjadi 5 halaman utama:
 
-1. Personal Profile & Archive Center
-2. HR & Administrative Service Center
-3. App Settings & Accessibility
+1. Profile Archive
+2. Document Vault
+3. HR Service
+4. Payroll & Employment
+5. System Settings
 
 Bottom navigation:
-- tetap gunakan 1 icon existing
-- jangan menambah banyak icon baru
+- tetap gunakan 1 icon existing dengan label `HRD`
+- jangan menambah banyak icon bottom nav baru
 
 ==================================================
-PAGE 1 — Personal Profile & Archive Center
+PAGE 1 — Profile Archive & Document Vault
 ==================================================
 
 Fokus:
@@ -2329,7 +2341,7 @@ Gunakan:
 - clean cloud indicator
 
 ==================================================
-PAGE 2 — HR & Administrative Service Center
+PAGE 2 — HR Service & Payroll Employment
 ==================================================
 
 Fokus:
@@ -2440,7 +2452,7 @@ Gunakan:
 - logistic item status
 
 ==================================================
-PAGE 3 — App Settings & Accessibility
+PAGE 3 — System Settings
 ==================================================
 
 Fokus:
@@ -2553,16 +2565,18 @@ NAVIGATION RULE
 ==================================================
 
 Bottom nav:
-- tetap hanya 1 icon group Personal Center/Setting existing
+- tetap hanya 1 icon group `HRD` existing
 - jangan tambah banyak icon
 
 Halaman utama:
-Employee Personal Center
+HRD Archive & System Center
 
 Sub-menu:
-1. Profile & Archive
-2. HR Service Center
-3. App Settings
+1. Profile Archive
+2. Document Vault
+3. HR Service
+4. Payroll & Employment
+5. System Settings
 
 ==================================================
 GLOBAL UI / UX REQUIREMENT
@@ -2597,10 +2611,12 @@ TECHNICAL REQUIREMENT
 ==================================================
 
 Pisahkan component:
-- EmployeePersonalCenterHome
-- PersonalProfileArchiveCenterPage
-- HRAdministrativeServiceCenterPage
-- AppSettingsAccessibilityPage
+- HRDArchiveSystemCenterHome
+- ProfileArchivePage
+- DocumentVaultPage
+- HRServicePage
+- PayrollEmploymentPage
+- SystemSettingsPage
 
 Gunakan dummy data jika backend belum tersedia.
 
@@ -2621,8 +2637,8 @@ Pastikan:
 OUTPUT YANG DIHARAPKAN
 ==================================================
 
-- Arsip & Setting berubah menjadi Employee Personal Center.
-- Terdiri dari 3 halaman besar.
+- Arsip & Setting berubah menjadi HRD Archive & System Center.
+- Terdiri dari 5 halaman besar.
 - Terasa seperti enterprise workforce ecosystem.
 - Bukan sekadar halaman setting biasa.
 - Menjadi pusat identitas, administrasi, payroll, arsip, dan konfigurasi employee/security.
@@ -2729,7 +2745,7 @@ Gunakan mapping berikut saat implementasi:
 - Patrol Operational mengambil isi dari section `8. Patrol Operational Module`.
 - Guard Tour mengambil isi dari section `9. Guard Tour Module`.
 - AI Smart Analysis mengambil isi dari section `10. AI Smart Analysis Module`.
-- Employee Personal Center mengambil isi dari section `11. Employee Personal Center`.
+- HRD Archive & System Center mengambil isi dari section `11. HRD Archive & System Center`.
 - Backend service dan data flow tetap mengikuti section `12. Backend Domain Architecture` dan `13. Main Data Flow`, dengan catatan core backend tetap shared sesuai roadmap ini.
 
 ## Risks
@@ -2773,7 +2789,7 @@ Mitigation:
 - Sidebar tablet/web tersedia sesuai architecture.
 - Selfie validation, patrol operational, guard tour, incident, evidence, handover, AI, dan personal center bisa dipisah ke halaman sendiri.
 - Guard Tour Setup default disabled untuk employee kecuali di-enable admin.
-- Employee Personal Center hanya menampilkan data pribadi user sendiri.
+- HRD Archive & System Center hanya menampilkan data pribadi user sendiri.
 - Existing attendance anti-fraud tetap aktif.
 - Existing patrol ops emergency tetap aktif.
 - API attendance, leave, patrol, auth, dan payroll tetap shared.
@@ -2853,29 +2869,30 @@ Pencapaian page berdasarkan fasilitas 20 button:
     Parent bottom nav liquid: `Guard Tur`
     Catatan: button 11-15 adalah group Guard Tour. Group ini terpisah dari Patrol Operational dan memakai parent Mission Control.
 
-16. Security Intelligence Dashboard
-    Route: `/dashboard/pegawai-enterprise/ai`
-    Parent bottom nav liquid: `Smart`
-    Catatan: button 16-17 adalah group AI Smart Analysis. Route ini hanya aktif jika capability AI aktif.
-
-17. AI Investigation & Analytics Center
-    Route: `/dashboard/pegawai-enterprise/ai/investigation`
-    Parent bottom nav liquid: `Smart`
-    Catatan: route ini berisi patrol replay, incident correlation, evidence analysis, audit score, dan export placeholder.
-
-18. Personal Profile & Archive Center
+16. Profile Archive
     Route: `/dashboard/pegawai-enterprise/personal`
-    Parent bottom nav liquid: `Arsip`
-    Catatan: ini adalah induk group Employee Personal Center.
+    Parent bottom nav liquid: `HRD`
+    Catatan: mulai 2026-05-21, button 16-20 adalah group `HRD Archive & System Center`.
 
-19. HR & Administrative Service Center
+17. Document Vault
+    Route: `/dashboard/pegawai-enterprise/personal/documents`
+    Parent bottom nav liquid: `HRD`
+    Catatan: arsip dokumen, validation status, archive queue, dan storage usage.
+
+18. HR Service
     Route: `/dashboard/pegawai-enterprise/personal/hr`
-    Parent bottom nav liquid: `Arsip`
+    Parent bottom nav liquid: `HRD`
+    Catatan: administrative request, permission history, dan communication center.
 
-20. App Settings & Accessibility
+19. Payroll & Employment
+    Route: `/dashboard/pegawai-enterprise/personal/payroll`
+    Parent bottom nav liquid: `HRD`
+    Catatan: attendance report, payroll, employment schedule, asset logistic, BPJS, dan pajak.
+
+20. System Settings
     Route: `/dashboard/pegawai-enterprise/personal/settings`
-    Parent bottom nav liquid: `Arsip`
-    Catatan: button 18-20 adalah group Employee Personal Center dan tetap memakai satu parent bottom nav `Arsip`.
+    Parent bottom nav liquid: `HRD`
+    Catatan: account security, display, notification, language, device health, dan support.
 
 Route pendukung yang tetap aktif:
 
@@ -2890,8 +2907,10 @@ Route pendukung yang tetap aktif:
 - Guard Tur Checkpoint Scanner: `/dashboard/pegawai-enterprise/guardtur/scanner`
 - Guard Tur Patrol Report: `/dashboard/pegawai-enterprise/guardtur/report`
 - Guard Tur Setup: `/dashboard/pegawai-enterprise/guardtur/setup`
-- AI Security Intelligence Dashboard: `/dashboard/pegawai-enterprise/ai`
-- AI Investigation & Analytics: `/dashboard/pegawai-enterprise/ai/investigation`
-- Employee Personal Profile & Archive: `/dashboard/pegawai-enterprise/personal`
+- AI Security Intelligence Dashboard lama: `/dashboard/pegawai-enterprise/ai` -> redirect ke `/dashboard/pegawai-enterprise/personal`
+- AI Investigation & Analytics lama: `/dashboard/pegawai-enterprise/ai/investigation` -> redirect ke `/dashboard/pegawai-enterprise/personal`
+- Employee Profile Archive: `/dashboard/pegawai-enterprise/personal`
+- Employee Document Vault: `/dashboard/pegawai-enterprise/personal/documents`
 - Employee HR Service Center: `/dashboard/pegawai-enterprise/personal/hr`
-- Employee App Settings & Accessibility: `/dashboard/pegawai-enterprise/personal/settings`
+- Employee Payroll & Employment: `/dashboard/pegawai-enterprise/personal/payroll`
+- Employee System Settings: `/dashboard/pegawai-enterprise/personal/settings`

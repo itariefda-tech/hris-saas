@@ -4733,50 +4733,50 @@ body.employee-v2-body--patrol::before {
   gap: 10px;
 }
 
-.employee-v2-main:is([data-v2-page="ai"], [data-v2-page="ai_investigation"], [data-v2-page="personal"], [data-v2-page="personal_hr"], [data-v2-page="personal_settings"]) .command-panel,
-.employee-v2-main:is([data-v2-page="ai"], [data-v2-page="ai_investigation"], [data-v2-page="personal"], [data-v2-page="personal_hr"], [data-v2-page="personal_settings"]) .timeline-panel {
+.employee-v2-main:is([data-v2-page="personal"], [data-v2-page="personal_documents"], [data-v2-page="personal_hr"], [data-v2-page="personal_payroll"], [data-v2-page="personal_settings"]) .command-panel,
+.employee-v2-main:is([data-v2-page="personal"], [data-v2-page="personal_documents"], [data-v2-page="personal_hr"], [data-v2-page="personal_payroll"], [data-v2-page="personal_settings"]) .timeline-panel {
   display: grid;
   align-content: start;
   gap: 10px;
 }
 
-.employee-v2-main:is([data-v2-page="ai"], [data-v2-page="ai_investigation"], [data-v2-page="personal"], [data-v2-page="personal_hr"], [data-v2-page="personal_settings"]) .command-panel > .section-kicker,
-.employee-v2-main:is([data-v2-page="ai"], [data-v2-page="ai_investigation"], [data-v2-page="personal"], [data-v2-page="personal_hr"], [data-v2-page="personal_settings"]) .timeline-panel .section-head .section-kicker {
+.employee-v2-main:is([data-v2-page="personal"], [data-v2-page="personal_documents"], [data-v2-page="personal_hr"], [data-v2-page="personal_payroll"], [data-v2-page="personal_settings"]) .command-panel > .section-kicker,
+.employee-v2-main:is([data-v2-page="personal"], [data-v2-page="personal_documents"], [data-v2-page="personal_hr"], [data-v2-page="personal_payroll"], [data-v2-page="personal_settings"]) .timeline-panel .section-head .section-kicker {
   display: block;
   margin: 0;
   padding: 2px 0;
   line-height: 1.08;
 }
 
-.employee-v2-main:is([data-v2-page="ai"], [data-v2-page="ai_investigation"], [data-v2-page="personal"], [data-v2-page="personal_hr"], [data-v2-page="personal_settings"]) .command-panel > .section-kicker + h2,
-.employee-v2-main:is([data-v2-page="ai"], [data-v2-page="ai_investigation"], [data-v2-page="personal"], [data-v2-page="personal_hr"], [data-v2-page="personal_settings"]) .timeline-panel .section-head .section-kicker + h2 {
+.employee-v2-main:is([data-v2-page="personal"], [data-v2-page="personal_documents"], [data-v2-page="personal_hr"], [data-v2-page="personal_payroll"], [data-v2-page="personal_settings"]) .command-panel > .section-kicker + h2,
+.employee-v2-main:is([data-v2-page="personal"], [data-v2-page="personal_documents"], [data-v2-page="personal_hr"], [data-v2-page="personal_payroll"], [data-v2-page="personal_settings"]) .timeline-panel .section-head .section-kicker + h2 {
   margin-top: 0;
 }
 
-.employee-v2-main:is([data-v2-page="ai"], [data-v2-page="ai_investigation"], [data-v2-page="personal"], [data-v2-page="personal_hr"], [data-v2-page="personal_settings"]) .command-panel > .form-grid,
-.employee-v2-main:is([data-v2-page="ai"], [data-v2-page="ai_investigation"], [data-v2-page="personal"], [data-v2-page="personal_hr"], [data-v2-page="personal_settings"]) .command-panel > .readiness-grid,
-.employee-v2-main:is([data-v2-page="ai"], [data-v2-page="ai_investigation"], [data-v2-page="personal"], [data-v2-page="personal_hr"], [data-v2-page="personal_settings"]) .command-panel > .readiness-list,
-.employee-v2-main:is([data-v2-page="ai"], [data-v2-page="ai_investigation"], [data-v2-page="personal"], [data-v2-page="personal_hr"], [data-v2-page="personal_settings"]) .command-panel > .timeline-list,
-.employee-v2-main:is([data-v2-page="ai"], [data-v2-page="ai_investigation"], [data-v2-page="personal"], [data-v2-page="personal_hr"], [data-v2-page="personal_settings"]) .command-panel > .profile-mini,
-.employee-v2-main:is([data-v2-page="ai"], [data-v2-page="ai_investigation"], [data-v2-page="personal"], [data-v2-page="personal_hr"], [data-v2-page="personal_settings"]) .command-panel > .profile-photo-form,
-.employee-v2-main:is([data-v2-page="ai"], [data-v2-page="ai_investigation"], [data-v2-page="personal"], [data-v2-page="personal_hr"], [data-v2-page="personal_settings"]) .command-panel > .ai-heatmap,
-.employee-v2-main:is([data-v2-page="ai"], [data-v2-page="ai_investigation"], [data-v2-page="personal"], [data-v2-page="personal_hr"], [data-v2-page="personal_settings"]) .command-panel > p,
-.employee-v2-main:is([data-v2-page="ai"], [data-v2-page="ai_investigation"], [data-v2-page="personal"], [data-v2-page="personal_hr"], [data-v2-page="personal_settings"]) .command-panel > .inline-status,
-.employee-v2-main:is([data-v2-page="ai"], [data-v2-page="ai_investigation"], [data-v2-page="personal"], [data-v2-page="personal_hr"], [data-v2-page="personal_settings"]) .timeline-panel > .section-head,
-.employee-v2-main:is([data-v2-page="ai"], [data-v2-page="ai_investigation"], [data-v2-page="personal"], [data-v2-page="personal_hr"], [data-v2-page="personal_settings"]) .timeline-panel > .readiness-grid,
-.employee-v2-main:is([data-v2-page="ai"], [data-v2-page="ai_investigation"], [data-v2-page="personal"], [data-v2-page="personal_hr"], [data-v2-page="personal_settings"]) .timeline-panel > .timeline-list,
-.employee-v2-main:is([data-v2-page="ai"], [data-v2-page="ai_investigation"], [data-v2-page="personal"], [data-v2-page="personal_hr"], [data-v2-page="personal_settings"]) .timeline-panel > .inline-status {
+.employee-v2-main:is([data-v2-page="personal"], [data-v2-page="personal_documents"], [data-v2-page="personal_hr"], [data-v2-page="personal_payroll"], [data-v2-page="personal_settings"]) .command-panel > .form-grid,
+.employee-v2-main:is([data-v2-page="personal"], [data-v2-page="personal_documents"], [data-v2-page="personal_hr"], [data-v2-page="personal_payroll"], [data-v2-page="personal_settings"]) .command-panel > .readiness-grid,
+.employee-v2-main:is([data-v2-page="personal"], [data-v2-page="personal_documents"], [data-v2-page="personal_hr"], [data-v2-page="personal_payroll"], [data-v2-page="personal_settings"]) .command-panel > .readiness-list,
+.employee-v2-main:is([data-v2-page="personal"], [data-v2-page="personal_documents"], [data-v2-page="personal_hr"], [data-v2-page="personal_payroll"], [data-v2-page="personal_settings"]) .command-panel > .timeline-list,
+.employee-v2-main:is([data-v2-page="personal"], [data-v2-page="personal_documents"], [data-v2-page="personal_hr"], [data-v2-page="personal_payroll"], [data-v2-page="personal_settings"]) .command-panel > .profile-mini,
+.employee-v2-main:is([data-v2-page="personal"], [data-v2-page="personal_documents"], [data-v2-page="personal_hr"], [data-v2-page="personal_payroll"], [data-v2-page="personal_settings"]) .command-panel > .profile-photo-form,
+.employee-v2-main:is([data-v2-page="personal"], [data-v2-page="personal_documents"], [data-v2-page="personal_hr"], [data-v2-page="personal_payroll"], [data-v2-page="personal_settings"]) .command-panel > .ai-heatmap,
+.employee-v2-main:is([data-v2-page="personal"], [data-v2-page="personal_documents"], [data-v2-page="personal_hr"], [data-v2-page="personal_payroll"], [data-v2-page="personal_settings"]) .command-panel > p,
+.employee-v2-main:is([data-v2-page="personal"], [data-v2-page="personal_documents"], [data-v2-page="personal_hr"], [data-v2-page="personal_payroll"], [data-v2-page="personal_settings"]) .command-panel > .inline-status,
+.employee-v2-main:is([data-v2-page="personal"], [data-v2-page="personal_documents"], [data-v2-page="personal_hr"], [data-v2-page="personal_payroll"], [data-v2-page="personal_settings"]) .timeline-panel > .section-head,
+.employee-v2-main:is([data-v2-page="personal"], [data-v2-page="personal_documents"], [data-v2-page="personal_hr"], [data-v2-page="personal_payroll"], [data-v2-page="personal_settings"]) .timeline-panel > .readiness-grid,
+.employee-v2-main:is([data-v2-page="personal"], [data-v2-page="personal_documents"], [data-v2-page="personal_hr"], [data-v2-page="personal_payroll"], [data-v2-page="personal_settings"]) .timeline-panel > .timeline-list,
+.employee-v2-main:is([data-v2-page="personal"], [data-v2-page="personal_documents"], [data-v2-page="personal_hr"], [data-v2-page="personal_payroll"], [data-v2-page="personal_settings"]) .timeline-panel > .inline-status {
   margin-top: 0;
   margin-bottom: 0;
 }
 
-.employee-v2-main:is([data-v2-page="guardtur"], [data-v2-page="guardtur_map"], [data-v2-page="guardtur_scanner"], [data-v2-page="guardtur_report"], [data-v2-page="guardtur_setup"], [data-v2-page="ai"], [data-v2-page="ai_investigation"], [data-v2-page="personal"], [data-v2-page="personal_hr"], [data-v2-page="personal_settings"]) .command-panel {
+.employee-v2-main:is([data-v2-page="guardtur"], [data-v2-page="guardtur_map"], [data-v2-page="guardtur_scanner"], [data-v2-page="guardtur_report"], [data-v2-page="guardtur_setup"], [data-v2-page="personal"], [data-v2-page="personal_documents"], [data-v2-page="personal_hr"], [data-v2-page="personal_payroll"], [data-v2-page="personal_settings"]) .command-panel {
   display: grid;
   align-content: start;
   gap: 10px;
 }
 
-.employee-v2-main:is([data-v2-page="guardtur_report"], [data-v2-page="ai"], [data-v2-page="ai_investigation"], [data-v2-page="personal_settings"]) .timeline-panel {
+.employee-v2-main:is([data-v2-page="guardtur_report"], [data-v2-page="personal_documents"], [data-v2-page="personal_payroll"], [data-v2-page="personal_settings"]) .timeline-panel {
   width: 100%;
   max-width: 100%;
   min-width: 0;
@@ -4794,12 +4794,12 @@ body.employee-v2-body--patrol::before {
   margin-bottom: 0;
 }
 
-.employee-v2-main:is([data-v2-page="guardtur"], [data-v2-page="guardtur_map"], [data-v2-page="guardtur_scanner"], [data-v2-page="guardtur_report"], [data-v2-page="guardtur_setup"], [data-v2-page="ai"], [data-v2-page="ai_investigation"], [data-v2-page="personal"], [data-v2-page="personal_hr"], [data-v2-page="personal_settings"]) .command-panel > h2,
-.employee-v2-main:is([data-v2-page="guardtur"], [data-v2-page="guardtur_map"], [data-v2-page="guardtur_scanner"], [data-v2-page="guardtur_report"], [data-v2-page="guardtur_setup"], [data-v2-page="ai"], [data-v2-page="ai_investigation"], [data-v2-page="personal"], [data-v2-page="personal_hr"], [data-v2-page="personal_settings"]) .command-panel > p {
+.employee-v2-main:is([data-v2-page="guardtur"], [data-v2-page="guardtur_map"], [data-v2-page="guardtur_scanner"], [data-v2-page="guardtur_report"], [data-v2-page="guardtur_setup"], [data-v2-page="personal"], [data-v2-page="personal_documents"], [data-v2-page="personal_hr"], [data-v2-page="personal_payroll"], [data-v2-page="personal_settings"]) .command-panel > h2,
+.employee-v2-main:is([data-v2-page="guardtur"], [data-v2-page="guardtur_map"], [data-v2-page="guardtur_scanner"], [data-v2-page="guardtur_report"], [data-v2-page="guardtur_setup"], [data-v2-page="personal"], [data-v2-page="personal_documents"], [data-v2-page="personal_hr"], [data-v2-page="personal_payroll"], [data-v2-page="personal_settings"]) .command-panel > p {
   margin-bottom: 0;
 }
 
-.employee-v2-main:is([data-v2-page="guardtur_report"], [data-v2-page="ai"], [data-v2-page="ai_investigation"], [data-v2-page="personal_settings"]) .timeline-panel > .section-head {
+.employee-v2-main:is([data-v2-page="guardtur_report"], [data-v2-page="personal_documents"], [data-v2-page="personal_payroll"], [data-v2-page="personal_settings"]) .timeline-panel > .section-head {
   margin-bottom: 0;
 }
 
@@ -4810,20 +4810,20 @@ body.employee-v2-body--patrol::before {
   margin-top: 0;
 }
 
-.employee-v2-main:is([data-v2-page="guardtur"], [data-v2-page="guardtur_map"], [data-v2-page="guardtur_scanner"], [data-v2-page="guardtur_report"], [data-v2-page="guardtur_setup"], [data-v2-page="ai"], [data-v2-page="ai_investigation"], [data-v2-page="personal"], [data-v2-page="personal_hr"], [data-v2-page="personal_settings"]) .command-panel > .form-grid,
-.employee-v2-main:is([data-v2-page="guardtur"], [data-v2-page="guardtur_map"], [data-v2-page="guardtur_scanner"], [data-v2-page="guardtur_report"], [data-v2-page="guardtur_setup"], [data-v2-page="ai"], [data-v2-page="ai_investigation"], [data-v2-page="personal"], [data-v2-page="personal_hr"], [data-v2-page="personal_settings"]) .command-panel > .readiness-grid,
-.employee-v2-main:is([data-v2-page="guardtur"], [data-v2-page="guardtur_map"], [data-v2-page="guardtur_scanner"], [data-v2-page="guardtur_report"], [data-v2-page="guardtur_setup"], [data-v2-page="ai"], [data-v2-page="ai_investigation"], [data-v2-page="personal"], [data-v2-page="personal_hr"], [data-v2-page="personal_settings"]) .command-panel > .readiness-list,
-.employee-v2-main:is([data-v2-page="guardtur"], [data-v2-page="guardtur_map"], [data-v2-page="guardtur_scanner"], [data-v2-page="guardtur_report"], [data-v2-page="guardtur_setup"], [data-v2-page="ai"], [data-v2-page="ai_investigation"], [data-v2-page="personal"], [data-v2-page="personal_hr"], [data-v2-page="personal_settings"]) .command-panel > .timeline-list,
-.employee-v2-main:is([data-v2-page="guardtur"], [data-v2-page="guardtur_map"], [data-v2-page="guardtur_scanner"], [data-v2-page="guardtur_report"], [data-v2-page="guardtur_setup"], [data-v2-page="ai"], [data-v2-page="ai_investigation"], [data-v2-page="personal"], [data-v2-page="personal_hr"], [data-v2-page="personal_settings"]) .command-panel > .profile-photo-form,
-.employee-v2-main:is([data-v2-page="guardtur"], [data-v2-page="guardtur_map"], [data-v2-page="guardtur_scanner"], [data-v2-page="guardtur_report"], [data-v2-page="guardtur_setup"], [data-v2-page="ai"], [data-v2-page="ai_investigation"], [data-v2-page="personal"], [data-v2-page="personal_hr"], [data-v2-page="personal_settings"]) .command-panel > .inline-status,
-.employee-v2-main:is([data-v2-page="guardtur"], [data-v2-page="guardtur_map"], [data-v2-page="guardtur_scanner"], [data-v2-page="guardtur_report"], [data-v2-page="guardtur_setup"], [data-v2-page="ai"], [data-v2-page="ai_investigation"], [data-v2-page="personal"], [data-v2-page="personal_hr"], [data-v2-page="personal_settings"]) .command-panel > .coordinate-line {
+.employee-v2-main:is([data-v2-page="guardtur"], [data-v2-page="guardtur_map"], [data-v2-page="guardtur_scanner"], [data-v2-page="guardtur_report"], [data-v2-page="guardtur_setup"], [data-v2-page="personal"], [data-v2-page="personal_documents"], [data-v2-page="personal_hr"], [data-v2-page="personal_payroll"], [data-v2-page="personal_settings"]) .command-panel > .form-grid,
+.employee-v2-main:is([data-v2-page="guardtur"], [data-v2-page="guardtur_map"], [data-v2-page="guardtur_scanner"], [data-v2-page="guardtur_report"], [data-v2-page="guardtur_setup"], [data-v2-page="personal"], [data-v2-page="personal_documents"], [data-v2-page="personal_hr"], [data-v2-page="personal_payroll"], [data-v2-page="personal_settings"]) .command-panel > .readiness-grid,
+.employee-v2-main:is([data-v2-page="guardtur"], [data-v2-page="guardtur_map"], [data-v2-page="guardtur_scanner"], [data-v2-page="guardtur_report"], [data-v2-page="guardtur_setup"], [data-v2-page="personal"], [data-v2-page="personal_documents"], [data-v2-page="personal_hr"], [data-v2-page="personal_payroll"], [data-v2-page="personal_settings"]) .command-panel > .readiness-list,
+.employee-v2-main:is([data-v2-page="guardtur"], [data-v2-page="guardtur_map"], [data-v2-page="guardtur_scanner"], [data-v2-page="guardtur_report"], [data-v2-page="guardtur_setup"], [data-v2-page="personal"], [data-v2-page="personal_documents"], [data-v2-page="personal_hr"], [data-v2-page="personal_payroll"], [data-v2-page="personal_settings"]) .command-panel > .timeline-list,
+.employee-v2-main:is([data-v2-page="guardtur"], [data-v2-page="guardtur_map"], [data-v2-page="guardtur_scanner"], [data-v2-page="guardtur_report"], [data-v2-page="guardtur_setup"], [data-v2-page="personal"], [data-v2-page="personal_documents"], [data-v2-page="personal_hr"], [data-v2-page="personal_payroll"], [data-v2-page="personal_settings"]) .command-panel > .profile-photo-form,
+.employee-v2-main:is([data-v2-page="guardtur"], [data-v2-page="guardtur_map"], [data-v2-page="guardtur_scanner"], [data-v2-page="guardtur_report"], [data-v2-page="guardtur_setup"], [data-v2-page="personal"], [data-v2-page="personal_documents"], [data-v2-page="personal_hr"], [data-v2-page="personal_payroll"], [data-v2-page="personal_settings"]) .command-panel > .inline-status,
+.employee-v2-main:is([data-v2-page="guardtur"], [data-v2-page="guardtur_map"], [data-v2-page="guardtur_scanner"], [data-v2-page="guardtur_report"], [data-v2-page="guardtur_setup"], [data-v2-page="personal"], [data-v2-page="personal_documents"], [data-v2-page="personal_hr"], [data-v2-page="personal_payroll"], [data-v2-page="personal_settings"]) .command-panel > .coordinate-line {
   margin-top: 0;
   margin-bottom: 0;
 }
 
-.employee-v2-main:is([data-v2-page="guardtur_report"], [data-v2-page="ai"], [data-v2-page="ai_investigation"], [data-v2-page="personal_settings"]) .timeline-panel > .readiness-grid,
-.employee-v2-main:is([data-v2-page="guardtur_report"], [data-v2-page="ai"], [data-v2-page="ai_investigation"], [data-v2-page="personal_settings"]) .timeline-panel > .timeline-list,
-.employee-v2-main:is([data-v2-page="guardtur_report"], [data-v2-page="ai"], [data-v2-page="ai_investigation"], [data-v2-page="personal_settings"]) .timeline-panel > .inline-status {
+.employee-v2-main:is([data-v2-page="guardtur_report"], [data-v2-page="personal_documents"], [data-v2-page="personal_payroll"], [data-v2-page="personal_settings"]) .timeline-panel > .readiness-grid,
+.employee-v2-main:is([data-v2-page="guardtur_report"], [data-v2-page="personal_documents"], [data-v2-page="personal_payroll"], [data-v2-page="personal_settings"]) .timeline-panel > .timeline-list,
+.employee-v2-main:is([data-v2-page="guardtur_report"], [data-v2-page="personal_documents"], [data-v2-page="personal_payroll"], [data-v2-page="personal_settings"]) .timeline-panel > .inline-status {
   margin-top: 0;
   margin-bottom: 0;
 }
@@ -4841,7 +4841,7 @@ body.employee-v2-body--patrol::before {
   padding: 16px 16px 10px;
 }
 
-.employee-v2-main:is([data-v2-page="personal"], [data-v2-page="personal_hr"], [data-v2-page="personal_settings"], [data-v2-page="ai"], [data-v2-page="ai_investigation"]) .input {
+.employee-v2-main:is([data-v2-page="personal"], [data-v2-page="personal_documents"], [data-v2-page="personal_hr"], [data-v2-page="personal_payroll"], [data-v2-page="personal_settings"]) .input {
   min-height: 40px;
   border-radius: 15px;
   border-color: rgba(146, 103, 38, .18);
@@ -4850,26 +4850,26 @@ body.employee-v2-body--patrol::before {
   font-size: 12px;
 }
 
-.employee-v2-main:is([data-v2-page="personal"], [data-v2-page="personal_hr"], [data-v2-page="personal_settings"], [data-v2-page="ai"], [data-v2-page="ai_investigation"]) textarea.input {
+.employee-v2-main:is([data-v2-page="personal"], [data-v2-page="personal_documents"], [data-v2-page="personal_hr"], [data-v2-page="personal_payroll"], [data-v2-page="personal_settings"]) textarea.input {
   min-height: 88px;
 }
 
-.employee-v2-main:is([data-v2-page="personal"], [data-v2-page="personal_hr"], [data-v2-page="personal_settings"], [data-v2-page="ai"], [data-v2-page="ai_investigation"]) .primary-action,
-.employee-v2-main:is([data-v2-page="personal"], [data-v2-page="personal_hr"], [data-v2-page="personal_settings"], [data-v2-page="ai"], [data-v2-page="ai_investigation"]) .secondary-action,
-.employee-v2-main:is([data-v2-page="personal"], [data-v2-page="personal_hr"], [data-v2-page="personal_settings"], [data-v2-page="ai"], [data-v2-page="ai_investigation"]) .small-action {
+.employee-v2-main:is([data-v2-page="personal"], [data-v2-page="personal_documents"], [data-v2-page="personal_hr"], [data-v2-page="personal_payroll"], [data-v2-page="personal_settings"]) .primary-action,
+.employee-v2-main:is([data-v2-page="personal"], [data-v2-page="personal_documents"], [data-v2-page="personal_hr"], [data-v2-page="personal_payroll"], [data-v2-page="personal_settings"]) .secondary-action,
+.employee-v2-main:is([data-v2-page="personal"], [data-v2-page="personal_documents"], [data-v2-page="personal_hr"], [data-v2-page="personal_payroll"], [data-v2-page="personal_settings"]) .small-action {
   min-height: 40px;
   border: 0;
   border-radius: 13px;
   box-shadow: 0 14px 24px rgba(14, 34, 72, .12);
 }
 
-.employee-v2-main:is([data-v2-page="personal"], [data-v2-page="personal_hr"], [data-v2-page="personal_settings"], [data-v2-page="ai"], [data-v2-page="ai_investigation"]) .primary-action {
+.employee-v2-main:is([data-v2-page="personal"], [data-v2-page="personal_documents"], [data-v2-page="personal_hr"], [data-v2-page="personal_payroll"], [data-v2-page="personal_settings"]) .primary-action {
   background: linear-gradient(135deg, #d4a24c, #f0c878);
   color: #241806;
 }
 
-.employee-v2-main:is([data-v2-page="personal"], [data-v2-page="personal_hr"], [data-v2-page="personal_settings"], [data-v2-page="ai"], [data-v2-page="ai_investigation"]) .secondary-action,
-.employee-v2-main:is([data-v2-page="personal"], [data-v2-page="personal_hr"], [data-v2-page="personal_settings"], [data-v2-page="ai"], [data-v2-page="ai_investigation"]) .small-action {
+.employee-v2-main:is([data-v2-page="personal"], [data-v2-page="personal_documents"], [data-v2-page="personal_hr"], [data-v2-page="personal_payroll"], [data-v2-page="personal_settings"]) .secondary-action,
+.employee-v2-main:is([data-v2-page="personal"], [data-v2-page="personal_documents"], [data-v2-page="personal_hr"], [data-v2-page="personal_payroll"], [data-v2-page="personal_settings"]) .small-action {
   background: rgba(14, 34, 72, .08);
   color: #0e2248;
 }
@@ -5076,10 +5076,10 @@ body.employee-v2-body--patrol::before {
 .employee-v2-home .facility-icon--guard_scanner { --facility-icon: var(--lucide-scan-line); }
 .employee-v2-home .facility-icon--guard_report { --facility-icon: var(--lucide-line-chart); }
 .employee-v2-home .facility-icon--guard_setup { --facility-icon: var(--lucide-wrench); }
-.employee-v2-home .facility-icon--ai_dashboard { --facility-icon: var(--lucide-brain); }
-.employee-v2-home .facility-icon--ai_investigation { --facility-icon: var(--lucide-file-search); }
 .employee-v2-home .facility-icon--personal_profile { --facility-icon: var(--lucide-id-card); }
+.employee-v2-home .facility-icon--personal_documents { --facility-icon: var(--lucide-file-check); }
 .employee-v2-home .facility-icon--personal_hr { --facility-icon: var(--lucide-briefcase); }
+.employee-v2-home .facility-icon--personal_payroll { --facility-icon: var(--lucide-calendar-clock); }
 .employee-v2-home .facility-icon--personal_settings { --facility-icon: var(--lucide-sliders); }
 .employee-v2-home .facility-icon--patrol { --facility-icon: var(--lucide-shield-check); }
 .employee-v2-home .facility-icon--attendance { --facility-icon: var(--lucide-fingerprint); }
@@ -7906,10 +7906,10 @@ body.employee-v2-home > .employee-v2-bottom-nav[data-fab-variant="lite"] {
 .employee-v2-page .child-icon--scanner { --child-icon: var(--lucide-scan-line); }
 .employee-v2-page .child-icon--report { --child-icon: var(--lucide-line-chart); }
 .employee-v2-page .child-icon--setup { --child-icon: var(--lucide-wrench); }
-.employee-v2-page .child-icon--ai { --child-icon: var(--lucide-brain); }
-.employee-v2-page .child-icon--investigation { --child-icon: var(--lucide-file-search); }
 .employee-v2-page .child-icon--archive { --child-icon: var(--lucide-id-card); }
+.employee-v2-page .child-icon--documents { --child-icon: var(--lucide-file-check); }
 .employee-v2-page .child-icon--hr { --child-icon: var(--lucide-briefcase); }
+.employee-v2-page .child-icon--payroll { --child-icon: var(--lucide-calendar-clock); }
 .employee-v2-page .child-icon--settings { --child-icon: var(--lucide-sliders); }
 
 .employee-v2-body .employee-v2-bottom-nav:not([data-fab-variant="lite"]) .bottom-nav-item--report .nav-icon {

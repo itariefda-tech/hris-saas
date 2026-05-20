@@ -4,8 +4,8 @@
 {% set attendance_page_keys = ['attendance', 'attendance_selfie'] + attendance_child_page_keys %}
 {% set patrol_ops_page_keys = ['emergency', 'patrol', 'patrol_gate', 'patrol_incident', 'patrol_evidence'] %}
 {% set guard_tour_page_keys = ['guardtur', 'guardtur_map', 'guardtur_scanner', 'guardtur_report', 'guardtur_setup'] %}
-{% set ai_page_keys = ['ai', 'ai_investigation'] %}
-{% set personal_page_keys = ['personal', 'personal_hr', 'personal_settings'] %}
+{% set ai_page_keys = [] %}
+{% set personal_page_keys = ['personal', 'personal_documents', 'personal_hr', 'personal_payroll', 'personal_settings'] %}
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -13,21 +13,21 @@
   <title>{{ v2_page.title }} - Security Guard System</title>
   <!-- legacy regression marker: phase10-bottom-nav-mobile-20260510 -->
   <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.base.css', v='phase31-liquid-left-fix-20260519') }}" />
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.css', v='phase33-guard-route-parent-20260520') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.css', v='phase37-hrd-archive-center-20260521') }}" />
   {% if v2_page.key in attendance_page_keys %}
   <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.attendance.css', v='phase31-liquid-left-fix-20260519') }}" />
   {% elif v2_page.key in patrol_ops_page_keys or v2_page.key in guard_tour_page_keys %}
   <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.patrol.css', v='phase31-liquid-left-fix-20260519') }}" />
   {% elif v2_page.key in personal_page_keys or v2_page.key in ai_page_keys %}
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.personal.css', v='phase36-smart-ops-kpi-row-20260520') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.personal.css', v='phase37-hrd-archive-center-20260521') }}" />
   {% endif %}
 </head>
 {% set attendance_child_page_keys = ['attendance_check', 'attendance_selfie', 'attendance_permission', 'attendance_report', 'attendance_selfie_bank', 'selfie'] %}
 {% set attendance_page_keys = ['attendance', 'attendance_selfie'] + attendance_child_page_keys %}
 {% set patrol_ops_page_keys = ['emergency', 'patrol', 'patrol_gate', 'patrol_incident', 'patrol_evidence'] %}
 {% set guard_tour_page_keys = ['guardtur', 'guardtur_map', 'guardtur_scanner', 'guardtur_report', 'guardtur_setup'] %}
-{% set ai_page_keys = ['ai', 'ai_investigation'] %}
-{% set personal_page_keys = ['personal', 'personal_hr', 'personal_settings'] %}
+{% set ai_page_keys = [] %}
+{% set personal_page_keys = ['personal', 'personal_documents', 'personal_hr', 'personal_payroll', 'personal_settings'] %}
 {% set hero_parent_by_page = {
   'emergency': 'Patroli Operational',
   'patrol': 'Patroli Operational',
@@ -46,11 +46,11 @@
   'guardtur_scanner': 'Guard Tour',
   'guardtur_report': 'Guard Tour',
   'guardtur_setup': 'Guard Tour',
-  'ai': 'Smart Operations & Archive Center',
-  'ai_investigation': 'Smart Operations & Archive Center',
-  'personal': 'Smart Operations & Archive Center',
-  'personal_hr': 'Smart Operations & Archive Center',
-  'personal_settings': 'Smart Operations & Archive Center'
+  'personal': 'HRD Archive & System Center',
+  'personal_documents': 'HRD Archive & System Center',
+  'personal_hr': 'HRD Archive & System Center',
+  'personal_payroll': 'HRD Archive & System Center',
+  'personal_settings': 'HRD Archive & System Center'
 } %}
 {% set bottom_nav_parent_by_page = {
   'emergency': 'patrol',
@@ -70,10 +70,10 @@
   'guardtur_scanner': 'guardtur',
   'guardtur_report': 'guardtur',
   'guardtur_setup': 'guardtur',
-  'ai': 'report',
-  'ai_investigation': 'report',
   'personal': 'report',
+  'personal_documents': 'report',
   'personal_hr': 'report',
+  'personal_payroll': 'report',
   'personal_settings': 'report'
 } %}
 <body class="employee-v2-body employee-v2-body--{{ v2_page.key }} {% if v2_page.key in attendance_page_keys %}employee-v2-body--attendance{% endif %} {% if v2_page.key in patrol_ops_page_keys %}employee-v2-body--patrol employee-v2-body--patrol-ops{% endif %} {% if v2_page.key in guard_tour_page_keys %}employee-v2-body--patrol employee-v2-body--guardtur{% endif %} {% if v2_page.key in ai_page_keys or v2_page.key in personal_page_keys %}employee-v2-body--smart-ops{% endif %} {% if v2_page.theme == 'tactical' %}employee-v2-body--tactical{% endif %}">
@@ -204,34 +204,30 @@
       </section>
       {% endif %}
 
-      {% if v2_page.key in ai_page_keys or v2_page.key in personal_page_keys %}
-      <section class="patrol-ops-menu-grid smart-ops-menu-grid" aria-label="Menu Smart Operations & Archive Center">
-        {% if v2_page.ai_url %}
-        <a class="patrol-ops-menu-card child-icon--ai {% if v2_page.key == 'ai' %}is-active{% endif %}" href="{{ v2_page.ai_url }}" aria-label="AI Dashboard">
-          <strong>AI Dashboard</strong>
-          <small>Security score, threat level, heatmap, recommendation, dan realtime AI feed.</small>
-          <em>16</em>
-        </a>
-        {% endif %}
-        {% if v2_page.ai_investigation_url %}
-        <a class="patrol-ops-menu-card child-icon--investigation {% if v2_page.key == 'ai_investigation' %}is-active{% endif %}" href="{{ v2_page.ai_investigation_url }}" aria-label="Investigation">
-          <strong>Investigation</strong>
-          <small>Patrol replay, incident correlation, evidence analysis, audit score, dan export.</small>
-          <em>17</em>
-        </a>
-        {% endif %}
+      {% if v2_page.key in personal_page_keys %}
+      <section class="patrol-ops-menu-grid smart-ops-menu-grid" aria-label="Menu HRD Archive & System Center">
         <a class="patrol-ops-menu-card child-icon--archive {% if v2_page.key == 'personal' %}is-active{% endif %}" href="{{ v2_page.personal_url }}" aria-label="Profile Archive">
           <strong>Profile Archive</strong>
-          <small>Identity, document vault, validation status, archive timeline, dan storage usage.</small>
-          <em>18</em>
+          <small>Identity, profile photo, assignment snapshot, dan readiness arsip pribadi.</small>
+          <em>16</em>
+        </a>
+        <a class="patrol-ops-menu-card child-icon--documents {% if v2_page.key == 'personal_documents' %}is-active{% endif %}" href="{{ v2_page.personal_documents_url }}" aria-label="Document Vault">
+          <strong>Document Vault</strong>
+          <small>Document status, validation, archive timeline, dan storage usage.</small>
+          <em>17</em>
         </a>
         <a class="patrol-ops-menu-card child-icon--hr {% if v2_page.key == 'personal_hr' %}is-active{% endif %}" href="{{ v2_page.personal_hr_url }}" aria-label="HR Service">
           <strong>HR Service</strong>
-          <small>Payroll, administrative request, communication, employment info, dan asset logistic.</small>
+          <small>Administrative request, permission history, dan communication center.</small>
+          <em>18</em>
+        </a>
+        <a class="patrol-ops-menu-card child-icon--payroll {% if v2_page.key == 'personal_payroll' %}is-active{% endif %}" href="{{ v2_page.personal_payroll_url }}" aria-label="Payroll & Employment">
+          <strong>Payroll & Employment</strong>
+          <small>Attendance report, payroll, schedule, employment, asset, BPJS, dan pajak.</small>
           <em>19</em>
         </a>
-        <a class="patrol-ops-menu-card child-icon--settings {% if v2_page.key == 'personal_settings' %}is-active{% endif %}" href="{{ v2_page.personal_settings_url }}" aria-label="App Settings">
-          <strong>App Settings</strong>
+        <a class="patrol-ops-menu-card child-icon--settings {% if v2_page.key == 'personal_settings' %}is-active{% endif %}" href="{{ v2_page.personal_settings_url }}" aria-label="System Settings">
+          <strong>System Settings</strong>
           <small>Account security, display, notification, language, device health, dan support.</small>
           <em>20</em>
         </a>
@@ -1287,134 +1283,10 @@
       </section>
       {% endif %}
 
-      {% if v2_page.key == "ai" %}
-      <section class="ops-page-grid tactical-grid">
-        <div class="command-panel tactical-panel">
-          <span class="section-kicker">AI KPI</span>
-          <h2>{{ employee_ai_payload.security_score }}</h2>
-          <p>Security score untuk shift dan site aktif.</p>
-          <div class="readiness-list smart-ops-kpi-grid">
-            <span>Threat Level <strong>{{ employee_ai_payload.threat_level|upper }}</strong></span>
-            <span>Patrol Coverage <strong>{{ employee_ai_payload.patrol_coverage }}%</strong></span>
-            <span>Incident Today <strong>{{ employee_ai_payload.incident_today }}</strong></span>
-            <span>Critical Open <strong>{{ employee_ai_payload.critical_open }}</strong></span>
-          </div>
-        </div>
-        <div class="command-panel tactical-map">
-          <span class="section-kicker">AI Heatmap</span>
-          <h2>Risk Area</h2>
-          <div class="ai-heatmap">
-            {% for point in employee_ai_payload.heatmap %}
-            <article class="ai-risk ai-risk--{{ point.risk }}">
-              <strong>{{ point.label }}</strong>
-              <span>{{ point.risk|upper }} / {{ point.score }}</span>
-            </article>
-            {% endfor %}
-          </div>
-        </div>
-      </section>
-      <section class="ops-page-grid">
-        <div class="command-panel">
-          <span class="section-kicker">Smart Recommendation</span>
-          <h2>Action Priority</h2>
-          <div class="timeline-list">
-            {% for item in employee_ai_payload.recommendations %}
-            <div class="timeline-item"><strong>Recommendation</strong><span>{{ item }}</span></div>
-            {% endfor %}
-          </div>
-        </div>
-        <div class="command-panel">
-          <span class="section-kicker">Suspicious Detection</span>
-          <h2>Signals</h2>
-          <div class="timeline-list">
-            {% for item in employee_ai_payload.suspicious %}
-            <div class="timeline-item"><strong>{{ item.label }}</strong><span>{{ item.detail }}</span></div>
-            {% endfor %}
-          </div>
-        </div>
-      </section>
-      <section class="timeline-panel">
-        <div class="section-head">
-          <div>
-            <span class="section-kicker">AI Feed</span>
-            <h2>Realtime Log</h2>
-          </div>
-          <span class="small-action">{{ employee_ai_payload.threat_level|upper }}</span>
-        </div>
-        <div class="timeline-list">
-          {% for item in employee_ai_payload.feed %}
-          <div class="timeline-item"><strong>{{ item.label }}</strong><span>{{ item.time }} - {{ item.detail }}</span></div>
-          {% endfor %}
-        </div>
-        <div class="inline-status">{{ employee_ai_payload.fairness_notice }}</div>
-      </section>
-      {% endif %}
-
-      {% if v2_page.key == "ai_investigation" %}
-      <section class="ops-page-grid">
-        <div class="command-panel">
-          <span class="section-kicker">AI Patrol Replay Analysis</span>
-          <h2>Movement Replay</h2>
-          <div class="timeline-list">
-            <div class="timeline-item"><strong>Route Summary</strong><span>Coverage {{ employee_ai_payload.patrol_coverage }}%, threat {{ employee_ai_payload.threat_level|upper }}.</span></div>
-            <div class="timeline-item"><strong>Idle Analysis</strong><span>{{ employee_ai_payload.suspicious[0].detail if employee_ai_payload.suspicious else "Tidak ada idle abnormal." }}</span></div>
-            <div class="timeline-item"><strong>Missed Checkpoint</strong><span>AI engine siap menghubungkan checkpoint dengan incident dan evidence.</span></div>
-          </div>
-        </div>
-        <div class="command-panel">
-          <span class="section-kicker">Incident Correlation</span>
-          <h2>Connected Signals</h2>
-          <div class="readiness-list smart-ops-kpi-grid">
-            <span>Incident <strong>{{ employee_ai_payload.incident_today }}</strong></span>
-            <span>Critical <strong>{{ employee_ai_payload.critical_open }}</strong></span>
-            <span>Audit Score <strong>{{ employee_ai_payload.security_score }}</strong></span>
-            <span>Evidence AI <strong>Ready</strong></span>
-          </div>
-        </div>
-      </section>
-      <section class="ops-page-grid">
-        <div class="command-panel">
-          <span class="section-kicker">AI Evidence Analysis</span>
-          <h2>Detection Pipeline</h2>
-          <p>Object detection, face detection, crowd detection, dan CCTV correlation mengikuti integrasi analytics engine.</p>
-          <div class="readiness-grid smart-ops-kpi-grid">
-            <span>Photo <strong>Queued</strong></span>
-            <span>Video <strong>Queued</strong></span>
-            <span>Audio <strong>Queued</strong></span>
-            <span>CCTV <strong>Planned</strong></span>
-          </div>
-        </div>
-        <div class="command-panel">
-          <span class="section-kicker">AI Generated Summary</span>
-          <h2>Investigation Draft</h2>
-          <div class="timeline-list">
-            {% for item in employee_ai_payload.recommendations %}
-            <div class="timeline-item"><strong>Insight</strong><span>{{ item }}</span></div>
-            {% endfor %}
-          </div>
-        </div>
-      </section>
-      <section class="timeline-panel">
-        <div class="section-head">
-          <div>
-            <span class="section-kicker">Smart Evidence Timeline</span>
-            <h2>Audit Export</h2>
-          </div>
-          <button class="small-action" type="button">Export Disabled</button>
-        </div>
-        <div class="timeline-list">
-          {% for item in employee_ai_payload.feed %}
-          <div class="timeline-item"><strong>{{ item.label }}</strong><span>{{ item.time }} - {{ item.detail }}</span></div>
-          {% endfor %}
-        </div>
-        <div class="inline-status">AI report PDF, executive summary, dan forensic timeline menunggu API analytics production.</div>
-      </section>
-      {% endif %}
-
       {% if v2_page.key == "personal" %}
       <section class="ops-page-grid">
         <div class="command-panel">
-          <span class="section-kicker">Profile & Archive</span>
+          <span class="section-kicker">Profile Archive</span>
           <h2>{{ employee_personal_payload.profile.name }}</h2>
           <div class="profile-mini">
             <span>NIK {{ employee_personal_payload.employee.nik }}</span>
@@ -1428,6 +1300,21 @@
           </form>
         </div>
         <div class="command-panel">
+          <span class="section-kicker">Employee Snapshot</span>
+          <h2>{{ dashboard_v2_payload.profile.site }}</h2>
+          <div class="readiness-list smart-ops-kpi-grid">
+            <span>Shift Today <strong>{{ dashboard_v2_payload.assignment.shift }}</strong></span>
+            <span>Duty Status <strong>{{ dashboard_v2_payload.profile.duty_status }}</strong></span>
+            <span>Archive Ready <strong>{{ employee_personal_payload.archive.verified }}</strong></span>
+            <span>Employee <strong>Active</strong></span>
+          </div>
+        </div>
+      </section>
+      {% endif %}
+
+      {% if v2_page.key == "personal_documents" %}
+      <section class="ops-page-grid">
+        <div class="command-panel">
           <span class="section-kicker">Document Status</span>
           <h2>{{ employee_personal_payload.archive.verified }}/{{ employee_personal_payload.archive["items"]|length }} Ready</h2>
           <div class="timeline-list">
@@ -1436,8 +1323,6 @@
             {% endfor %}
           </div>
         </div>
-      </section>
-      <section class="ops-page-grid">
         <div class="command-panel">
           <span class="section-kicker">Document Validation Status</span>
           <h2>{{ employee_personal_payload.archive.pending }} Pending</h2>
@@ -1448,6 +1333,8 @@
             <span>Archive <strong>{{ employee_personal_payload.archive.verified }}</strong></span>
           </div>
         </div>
+      </section>
+      <section class="ops-page-grid">
         <div class="command-panel">
           <span class="section-kicker">Storage Usage</span>
           <h2>Digital Vault</h2>
@@ -1457,6 +1344,11 @@
             <span>Pending Upload <strong>{{ employee_personal_payload.archive.pending }}</strong></span>
             <span>Cloud Sync <strong>Ready</strong></span>
           </div>
+        </div>
+        <div class="command-panel">
+          <span class="section-kicker">Archive Queue</span>
+          <h2>{{ employee_personal_payload.archive.pending }} Need Review</h2>
+          <p>Dokumen pribadi dipisahkan dari profil agar halaman arsip lebih lapang dan mudah dipindai oleh pegawai.</p>
         </div>
       </section>
       {% endif %}
@@ -1484,13 +1376,13 @@
           <div class="inline-status" data-v2-leave-status></div>
         </form>
         <div class="command-panel">
-          <span class="section-kicker">Attendance Report</span>
-          <h2>{{ employee_personal_payload.attendance_report.period }}</h2>
+          <span class="section-kicker">HR Service Status</span>
+          <h2>{{ employee_personal_payload.leave.pending }} Pending Request</h2>
           <div class="readiness-list smart-ops-kpi-grid">
-            <span>Hadir <strong>{{ employee_personal_payload.attendance_report.present }}</strong></span>
-            <span>Telat <strong>{{ employee_personal_payload.attendance_report.late }}</strong></span>
-            <span>Tidak Hadir <strong>{{ employee_personal_payload.attendance_report.absent }}</strong></span>
-            <span>Izin/Sakit <strong>{{ employee_personal_payload.attendance_report.izin + employee_personal_payload.attendance_report.sakit }}</strong></span>
+            <span>Employee <strong>Active</strong></span>
+            <span>Permission <strong>{{ employee_personal_payload.leave.pending }}</strong></span>
+            <span>Unread HR <strong>{{ employee_personal_payload.communication.unread }}</strong></span>
+            <span>Archive <strong>{{ employee_personal_payload.archive.verified }}</strong></span>
           </div>
         </div>
       </section>
@@ -1504,6 +1396,32 @@
             {% else %}
             <div class="muted-line">Belum ada pengajuan izin.</div>
             {% endfor %}
+          </div>
+        </div>
+        <div class="command-panel">
+          <span class="section-kicker">Communication Center</span>
+          <h2>{{ employee_personal_payload.communication.unread }} Unread</h2>
+          <div class="timeline-list">
+            {% for room in employee_personal_payload.communication.rooms %}
+            <div class="timeline-item"><strong>{{ room.name or room.room_name or "Room" }}</strong><span>{{ room.scope or room.room_type or "chat" }}</span></div>
+            {% else %}
+            <div class="muted-line">Komunikasi belum aktif.</div>
+            {% endfor %}
+          </div>
+        </div>
+      </section>
+      {% endif %}
+
+      {% if v2_page.key == "personal_payroll" %}
+      <section class="ops-page-grid">
+        <div class="command-panel">
+          <span class="section-kicker">Attendance Report</span>
+          <h2>{{ employee_personal_payload.attendance_report.period }}</h2>
+          <div class="readiness-list smart-ops-kpi-grid">
+            <span>Hadir <strong>{{ employee_personal_payload.attendance_report.present }}</strong></span>
+            <span>Telat <strong>{{ employee_personal_payload.attendance_report.late }}</strong></span>
+            <span>Tidak Hadir <strong>{{ employee_personal_payload.attendance_report.absent }}</strong></span>
+            <span>Izin/Sakit <strong>{{ employee_personal_payload.attendance_report.izin + employee_personal_payload.attendance_report.sakit }}</strong></span>
           </div>
         </div>
         <div class="command-panel">
@@ -1521,17 +1439,6 @@
         </div>
       </section>
       <section class="ops-page-grid">
-        <div class="command-panel">
-          <span class="section-kicker">Communication Center</span>
-          <h2>{{ employee_personal_payload.communication.unread }} Unread</h2>
-          <div class="timeline-list">
-            {% for room in employee_personal_payload.communication.rooms %}
-            <div class="timeline-item"><strong>{{ room.name or room.room_name or "Room" }}</strong><span>{{ room.scope or room.room_type or "chat" }}</span></div>
-            {% else %}
-            <div class="muted-line">Komunikasi belum aktif.</div>
-            {% endfor %}
-          </div>
-        </div>
         <div class="command-panel">
           <span class="section-kicker">Employment Information</span>
           <h2>{{ employee_personal_payload.schedule["items"]|length }} Upcoming</h2>
@@ -1650,7 +1557,7 @@
   {% if v2_page.key == "guardtur_setup" %}
   <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
   {% endif %}
-  <script defer src="{{ url_for('static', filename='js/employee_v2_page_modules.js', v='phase29-final-hardening-20260519') }}"></script>
+  <script defer src="{{ url_for('static', filename='js/employee_v2_page_modules.js', v='phase37-hrd-archive-center-20260521') }}"></script>
   <script defer src="{{ url_for('static', filename='js/employee_v2_pages.js', v='phase33-guard-route-parent-20260520') }}"></script>
   <script defer src="{{ url_for('static', filename='js/employee_v2_navigation.js', v='phase29-final-hardening-20260519') }}"></script>
 </body>

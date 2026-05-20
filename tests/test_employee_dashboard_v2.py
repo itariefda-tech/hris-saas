@@ -195,10 +195,10 @@ def test_employee_with_enterprise_capability_uses_v2_dashboard_and_payload(emplo
             "guard_setup",
         ]
         assert facility_keys[15:20] == [
-            "ai_dashboard",
-            "ai_investigation",
             "personal_profile",
+            "personal_documents",
             "personal_hr",
+            "personal_payroll",
             "personal_settings",
         ]
         assert "sos" not in set(facility_keys)
@@ -217,13 +217,13 @@ def test_employee_with_enterprise_capability_uses_v2_dashboard_and_payload(emplo
         assert facilities_by_key["guard_scanner"]["href"] == "/dashboard/pegawai-enterprise/guardtur/scanner"
         assert facilities_by_key["guard_report"]["href"] == "/dashboard/pegawai-enterprise/guardtur/report"
         assert facilities_by_key["guard_setup"]["href"] == "/dashboard/pegawai-enterprise/guardtur/setup"
-        assert facilities_by_key["ai_dashboard"]["href"] == "/dashboard/pegawai-enterprise/ai"
-        assert facilities_by_key["ai_investigation"]["href"] == "/dashboard/pegawai-enterprise/ai/investigation"
         assert facilities_by_key["personal_profile"]["href"] == "/dashboard/pegawai-enterprise/personal"
+        assert facilities_by_key["personal_documents"]["href"] == "/dashboard/pegawai-enterprise/personal/documents"
         assert facilities_by_key["personal_hr"]["href"] == "/dashboard/pegawai-enterprise/personal/hr"
+        assert facilities_by_key["personal_payroll"]["href"] == "/dashboard/pegawai-enterprise/personal/payroll"
         assert facilities_by_key["personal_settings"]["href"] == "/dashboard/pegawai-enterprise/personal/settings"
-        assert facilities_by_key["ai_dashboard"]["enabled"] is False
         assert facilities_by_key["personal_profile"]["enabled"] is True
+        assert facilities_by_key["personal_documents"]["enabled"] is True
         assert {item["key"] for item in data["kpi_big"]} == {
             "patrol",
             "duty_hours",
@@ -709,7 +709,9 @@ def test_employee_v2_bottom_nav_uses_parent_group_for_child_pages(employee_v2_db
         "/dashboard/pegawai-enterprise/guardtur/report": "guardtur",
         "/dashboard/pegawai-enterprise/guardtur/setup": "guardtur",
         "/dashboard/pegawai-enterprise/personal": "report",
+        "/dashboard/pegawai-enterprise/personal/documents": "report",
         "/dashboard/pegawai-enterprise/personal/hr": "report",
+        "/dashboard/pegawai-enterprise/personal/payroll": "report",
         "/dashboard/pegawai-enterprise/personal/settings": "report",
     }
 
@@ -777,7 +779,7 @@ def test_employee_v2_sos_reuses_patrol_ops_emergency_endpoint(employee_v2_db):
     assert row["gps_unavailable_reason"] == "gps_unavailable"
 
 
-def test_employee_v2_phase7_ai_page_requires_ai_capability(employee_v2_db):
+def test_employee_v2_phase7_ai_pages_redirect_to_hrd_archive(employee_v2_db):
     _seed_employee_v2_data(employee_v2_db)
     _enable_employee_dashboard_v2_for_client()
     flask_app = presensi.create_app()
@@ -787,10 +789,10 @@ def test_employee_v2_phase7_ai_page_requires_ai_capability(employee_v2_db):
         assert _login_employee(client).status_code == 200
         blocked = client.get("/dashboard/pegawai-enterprise/ai")
         assert blocked.status_code == 302
-        assert blocked.headers["Location"].endswith("/dashboard/pegawai-enterprise")
+        assert blocked.headers["Location"].endswith("/dashboard/pegawai-enterprise/personal")
         blocked_investigation = client.get("/dashboard/pegawai-enterprise/ai/investigation")
         assert blocked_investigation.status_code == 302
-        assert blocked_investigation.headers["Location"].endswith("/dashboard/pegawai-enterprise")
+        assert blocked_investigation.headers["Location"].endswith("/dashboard/pegawai-enterprise/personal")
 
     presensi._set_global_addons([presensi.ADDON_EMPLOYEE_DASHBOARD_ENTERPRISE, presensi.ADDON_AI])
     flask_app = presensi.create_app()
@@ -798,20 +800,12 @@ def test_employee_v2_phase7_ai_page_requires_ai_capability(employee_v2_db):
     with flask_app.test_client() as client:
         assert _login_employee(client).status_code == 200
         page = client.get("/dashboard/pegawai-enterprise/ai")
-        assert page.status_code == 200
-        html = page.get_data(as_text=True)
-        assert "Security Intelligence Dashboard" in html
-        assert "Smart Recommendation" in html
-        assert "Suspicious Detection" in html
-        assert 'href="/dashboard/pegawai-enterprise/ai/investigation"' in html
+        assert page.status_code == 302
+        assert page.headers["Location"].endswith("/dashboard/pegawai-enterprise/personal")
 
         investigation = client.get("/dashboard/pegawai-enterprise/ai/investigation")
-        assert investigation.status_code == 200
-        investigation_html = investigation.get_data(as_text=True)
-        assert "AI Investigation &amp; Analytics" in investigation_html
-        assert "AI Patrol Replay Analysis" in investigation_html
-        assert "Incident Correlation" in investigation_html
-        assert 'bottom-nav-item--report is-active' in investigation_html
+        assert investigation.status_code == 302
+        assert investigation.headers["Location"].endswith("/dashboard/pegawai-enterprise/personal")
 
 
 def test_employee_v2_phase8_personal_center_and_payload(employee_v2_db):
@@ -825,23 +819,38 @@ def test_employee_v2_phase8_personal_center_and_payload(employee_v2_db):
         page = client.get("/dashboard/pegawai-enterprise/personal")
         assert page.status_code == 200
         html = page.get_data(as_text=True)
-        assert "Profile &amp; Archive Center" in html
-        assert "Document Validation Status" in html
-        assert "Storage Usage" in html
-        assert "Profile & Archive" in html
+        assert "Profile Archive" in html
+        assert "Employee Snapshot" in html
+        assert "Document Validation Status" not in html
+
+        documents_page = client.get("/dashboard/pegawai-enterprise/personal/documents")
+        assert documents_page.status_code == 200
+        documents_html = documents_page.get_data(as_text=True)
+        assert "Document Vault" in documents_html
+        assert "Document Validation Status" in documents_html
+        assert "Storage Usage" in documents_html
 
         hr_page = client.get("/dashboard/pegawai-enterprise/personal/hr")
         assert hr_page.status_code == 200
         hr_html = hr_page.get_data(as_text=True)
-        assert "HR Service Center" in hr_html
+        assert "HR Service" in hr_html
         assert "Administrative Request" in hr_html
-        assert "Payroll & Salary" in hr_html
-        assert "Asset & Logistic" in hr_html
+        assert "Permission History" in hr_html
+        assert "Communication Center" in hr_html
+        assert "Payroll & Salary" not in hr_html
+
+        payroll_page = client.get("/dashboard/pegawai-enterprise/personal/payroll")
+        assert payroll_page.status_code == 200
+        payroll_html = payroll_page.get_data(as_text=True)
+        assert "Payroll &amp; Employment" in payroll_html
+        assert "Attendance Report" in payroll_html
+        assert "Payroll & Salary" in payroll_html
+        assert "Asset & Logistic" in payroll_html
 
         settings_page = client.get("/dashboard/pegawai-enterprise/personal/settings")
         assert settings_page.status_code == 200
         settings_html = settings_page.get_data(as_text=True)
-        assert "App Settings &amp; Accessibility" in settings_html
+        assert "System Settings" in settings_html
         assert "Security & Account" in settings_html
         assert "Device & Patrol Health" in settings_html
         assert 'bottom-nav-item--report is-active' in settings_html
@@ -875,7 +884,9 @@ def test_employee_v2_phase9_field_polish_accessibility_and_offline_states(employ
         "/dashboard/pegawai-enterprise/guardtur/report",
         "/dashboard/pegawai-enterprise/guardtur/setup",
         "/dashboard/pegawai-enterprise/personal",
+        "/dashboard/pegawai-enterprise/personal/documents",
         "/dashboard/pegawai-enterprise/personal/hr",
+        "/dashboard/pegawai-enterprise/personal/payroll",
         "/dashboard/pegawai-enterprise/personal/settings",
     ]
 
@@ -927,10 +938,10 @@ def test_employee_v2_phase9_field_polish_accessibility_and_offline_states(employ
         assert 'class="facility-icon facility-icon--guard_scanner"' in home_html
         assert 'class="facility-icon facility-icon--guard_report"' in home_html
         assert 'class="facility-icon facility-icon--guard_setup"' in home_html
-        assert 'class="facility-icon facility-icon--ai_dashboard"' in home_html
-        assert 'class="facility-icon facility-icon--ai_investigation"' in home_html
         assert 'class="facility-icon facility-icon--personal_profile"' in home_html
+        assert 'class="facility-icon facility-icon--personal_documents"' in home_html
         assert 'class="facility-icon facility-icon--personal_hr"' in home_html
+        assert 'class="facility-icon facility-icon--personal_payroll"' in home_html
         assert 'class="facility-icon facility-icon--personal_settings"' in home_html
         assert '<span class="facility-icon facility-icon--emergency_command" aria-hidden="true"></span>' in home_html
         assert 'header-icon--language' in home_html
@@ -944,9 +955,11 @@ def test_employee_v2_phase9_field_polish_accessibility_and_offline_states(employ
         assert 'href="/dashboard/pegawai-enterprise/guardtur/scanner"' in home_html
         assert 'href="/dashboard/pegawai-enterprise/guardtur/report"' in home_html
         assert 'href="/dashboard/pegawai-enterprise/guardtur/setup"' in home_html
-        assert 'href="/dashboard/pegawai-enterprise/ai"' in home_html
-        assert 'href="/dashboard/pegawai-enterprise/ai/investigation"' in home_html
+        assert 'href="/dashboard/pegawai-enterprise/ai"' not in home_html
+        assert 'href="/dashboard/pegawai-enterprise/ai/investigation"' not in home_html
+        assert 'href="/dashboard/pegawai-enterprise/personal/documents"' in home_html
         assert 'href="/dashboard/pegawai-enterprise/personal/hr"' in home_html
+        assert 'href="/dashboard/pegawai-enterprise/personal/payroll"' in home_html
         assert 'href="/dashboard/pegawai-enterprise/personal/settings"' in home_html
         assert 'bottom-sos' not in home_html
         assert 'action="/logout"' in home_html
@@ -1010,8 +1023,10 @@ def test_employee_v2_phase9_field_polish_accessibility_and_offline_states(employ
             if route.startswith("/dashboard/pegawai-enterprise/personal"):
                 assert 'bottom-nav-item--report is-active' in html
                 assert "Profile Archive" in html
+                assert "Document Vault" in html
                 assert "HR Service" in html
-                assert "App Settings" in html
+                assert ("Payroll &amp; Employment" in html) or ("Payroll & Employment" in html)
+                assert "System Settings" in html
 
     css = Path(presensi.__file__).resolve().parent / "static" / "css" / "employee_v2.css"
     css_text = css.read_text(encoding="utf-8")

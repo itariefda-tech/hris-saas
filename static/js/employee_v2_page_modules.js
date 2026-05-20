@@ -3,8 +3,7 @@
     attendance: ["attendance", "attendance_check", "attendance_selfie_bank", "attendance_selfie", "attendance_permission", "attendance_report", "selfie"],
     patrol: ["emergency", "patrol", "patrol_gate", "patrol_incident", "patrol_evidence"],
     guardtur: ["guardtur", "guardtur_map", "guardtur_scanner", "guardtur_report", "guardtur_setup"],
-    personal: ["personal", "personal_hr", "personal_settings"],
-    ai: ["ai", "ai_investigation"],
+    personal: ["personal", "personal_documents", "personal_hr", "personal_payroll", "personal_settings"],
   };
 
   function resolveModule(pageKey){
