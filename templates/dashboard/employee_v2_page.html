@@ -19,7 +19,7 @@
   {% elif v2_page.key in patrol_ops_page_keys or v2_page.key in guard_tour_page_keys %}
   <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.patrol.css', v='phase31-liquid-left-fix-20260519') }}" />
   {% elif v2_page.key in personal_page_keys or v2_page.key in ai_page_keys %}
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.personal.css', v='phase31-liquid-left-fix-20260519') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.personal.css', v='phase36-smart-ops-kpi-row-20260520') }}" />
   {% endif %}
 </head>
 {% set attendance_child_page_keys = ['attendance_check', 'attendance_selfie', 'attendance_permission', 'attendance_report', 'attendance_selfie_bank', 'selfie'] %}
@@ -76,7 +76,7 @@
   'personal_hr': 'report',
   'personal_settings': 'report'
 } %}
-<body class="employee-v2-body employee-v2-body--{{ v2_page.key }} {% if v2_page.key in attendance_page_keys %}employee-v2-body--attendance{% endif %} {% if v2_page.key in patrol_ops_page_keys %}employee-v2-body--patrol employee-v2-body--patrol-ops{% endif %} {% if v2_page.key in guard_tour_page_keys %}employee-v2-body--patrol employee-v2-body--guardtur{% endif %} {% if v2_page.theme == 'tactical' %}employee-v2-body--tactical{% endif %}">
+<body class="employee-v2-body employee-v2-body--{{ v2_page.key }} {% if v2_page.key in attendance_page_keys %}employee-v2-body--attendance{% endif %} {% if v2_page.key in patrol_ops_page_keys %}employee-v2-body--patrol employee-v2-body--patrol-ops{% endif %} {% if v2_page.key in guard_tour_page_keys %}employee-v2-body--patrol employee-v2-body--guardtur{% endif %} {% if v2_page.key in ai_page_keys or v2_page.key in personal_page_keys %}employee-v2-body--smart-ops{% endif %} {% if v2_page.theme == 'tactical' %}employee-v2-body--tactical{% endif %}">
   <script>
     window.__EMPLOYEE_DASHBOARD_V2__ = {{ dashboard_v2_payload|tojson }};
     window.__EMPLOYEE_V2_PAGE__ = {{ v2_page|tojson }};
@@ -1293,7 +1293,7 @@
           <span class="section-kicker">AI KPI</span>
           <h2>{{ employee_ai_payload.security_score }}</h2>
           <p>Security score untuk shift dan site aktif.</p>
-          <div class="readiness-list">
+          <div class="readiness-list smart-ops-kpi-grid">
             <span>Threat Level <strong>{{ employee_ai_payload.threat_level|upper }}</strong></span>
             <span>Patrol Coverage <strong>{{ employee_ai_payload.patrol_coverage }}%</strong></span>
             <span>Incident Today <strong>{{ employee_ai_payload.incident_today }}</strong></span>
@@ -1364,7 +1364,7 @@
         <div class="command-panel">
           <span class="section-kicker">Incident Correlation</span>
           <h2>Connected Signals</h2>
-          <div class="readiness-list">
+          <div class="readiness-list smart-ops-kpi-grid">
             <span>Incident <strong>{{ employee_ai_payload.incident_today }}</strong></span>
             <span>Critical <strong>{{ employee_ai_payload.critical_open }}</strong></span>
             <span>Audit Score <strong>{{ employee_ai_payload.security_score }}</strong></span>
@@ -1377,7 +1377,7 @@
           <span class="section-kicker">AI Evidence Analysis</span>
           <h2>Detection Pipeline</h2>
           <p>Object detection, face detection, crowd detection, dan CCTV correlation mengikuti integrasi analytics engine.</p>
-          <div class="readiness-grid">
+          <div class="readiness-grid smart-ops-kpi-grid">
             <span>Photo <strong>Queued</strong></span>
             <span>Video <strong>Queued</strong></span>
             <span>Audio <strong>Queued</strong></span>
@@ -1441,7 +1441,7 @@
         <div class="command-panel">
           <span class="section-kicker">Document Validation Status</span>
           <h2>{{ employee_personal_payload.archive.pending }} Pending</h2>
-          <div class="readiness-grid">
+          <div class="readiness-grid smart-ops-kpi-grid">
             <span>Face <strong>Verified</strong></span>
             <span>Employee <strong>Active</strong></span>
             <span>BPJS <strong>{{ "Ready" if employee_personal_payload.payroll.enabled else "Check" }}</strong></span>
@@ -1451,7 +1451,7 @@
         <div class="command-panel">
           <span class="section-kicker">Storage Usage</span>
           <h2>Digital Vault</h2>
-          <div class="readiness-list">
+          <div class="readiness-list smart-ops-kpi-grid">
             <span>Total Arsip <strong>{{ employee_personal_payload.archive["items"]|length }}</strong></span>
             <span>Verified <strong>{{ employee_personal_payload.archive.verified }}</strong></span>
             <span>Pending Upload <strong>{{ employee_personal_payload.archive.pending }}</strong></span>
@@ -1486,7 +1486,7 @@
         <div class="command-panel">
           <span class="section-kicker">Attendance Report</span>
           <h2>{{ employee_personal_payload.attendance_report.period }}</h2>
-          <div class="readiness-list">
+          <div class="readiness-list smart-ops-kpi-grid">
             <span>Hadir <strong>{{ employee_personal_payload.attendance_report.present }}</strong></span>
             <span>Telat <strong>{{ employee_personal_payload.attendance_report.late }}</strong></span>
             <span>Tidak Hadir <strong>{{ employee_personal_payload.attendance_report.absent }}</strong></span>
@@ -1510,7 +1510,7 @@
           <span class="section-kicker">Payroll & Salary</span>
           <h2>{{ "Enabled" if employee_personal_payload.payroll.enabled else "Disabled" }}</h2>
           {% if employee_personal_payload.payroll.record %}
-          <div class="readiness-list">
+          <div class="readiness-list smart-ops-kpi-grid">
             <span>Period <strong>{{ employee_personal_payload.payroll.record.period }}</strong></span>
             <span>Status <strong>{{ employee_personal_payload.payroll.record.status }}</strong></span>
             <span>Net Salary <strong>{{ employee_personal_payload.payroll.record.net_salary or employee_personal_payload.payroll.record.total_gaji or "-" }}</strong></span>
@@ -1548,7 +1548,7 @@
         <div class="command-panel">
           <span class="section-kicker">Asset & Logistic</span>
           <h2>Assigned Items</h2>
-          <div class="readiness-grid">
+          <div class="readiness-grid smart-ops-kpi-grid">
             <span>HT/Radio <strong>Issued</strong></span>
             <span>Seragam <strong>2 Set</strong></span>
             <span>Kartu Akses <strong>Active</strong></span>
@@ -1568,7 +1568,7 @@
         <div class="command-panel">
           <span class="section-kicker">Security & Account</span>
           <h2>Trusted Device</h2>
-          <div class="readiness-list">
+          <div class="readiness-list smart-ops-kpi-grid">
             <span>Change Password <strong>Available</strong></span>
             <span>Biometric Login <strong>Device</strong></span>
             <span>Session History <strong>Tracked</strong></span>
@@ -1578,7 +1578,7 @@
         <div class="command-panel">
           <span class="section-kicker">Theme & Display</span>
           <h2>{{ employee_personal_payload.settings.theme or "Default" }}</h2>
-          <div class="readiness-grid">
+          <div class="readiness-grid smart-ops-kpi-grid">
             <span>Theme <strong>Light</strong></span>
             <span>Font <strong>Normal</strong></span>
             <span>Density <strong>Compact</strong></span>
@@ -1590,7 +1590,7 @@
         <div class="command-panel">
           <span class="section-kicker">Notification Settings</span>
           <h2>Operational Alerts</h2>
-          <div class="readiness-list">
+          <div class="readiness-list smart-ops-kpi-grid">
             <span>Patrol <strong>On</strong></span>
             <span>Incident <strong>On</strong></span>
             <span>Payroll <strong>On</strong></span>
@@ -1600,7 +1600,7 @@
         <div class="command-panel">
           <span class="section-kicker">Device & Patrol Health</span>
           <h2>Field Ready</h2>
-          <div class="readiness-list">
+          <div class="readiness-list smart-ops-kpi-grid">
             <span>GPS <strong>{{ employee_personal_payload.settings.device_health.gps }}</strong></span>
             <span>Camera <strong>{{ employee_personal_payload.settings.device_health.camera }}</strong></span>
             <span>Fake GPS <strong>Protected</strong></span>

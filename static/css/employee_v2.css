@@ -7913,7 +7913,7 @@ body.employee-v2-home > .employee-v2-bottom-nav[data-fab-variant="lite"] {
 .employee-v2-page .child-icon--settings { --child-icon: var(--lucide-sliders); }
 
 .employee-v2-body .employee-v2-bottom-nav:not([data-fab-variant="lite"]) .bottom-nav-item--report .nav-icon {
-  color: #0e2248 !important;
+  color: #fff !important;
 }
 
 @media (max-width: 430px) {

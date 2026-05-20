@@ -1,19 +1,112 @@
-.employee-v2-main:is(
-  [data-v2-page="personal"],
-  [data-v2-page="personal_hr"],
-  [data-v2-page="personal_settings"],
-  [data-v2-page="ai"],
-  [data-v2-page="ai_investigation"]
-) .command-panel,
-.employee-v2-main:is(
-  [data-v2-page="personal"],
-  [data-v2-page="personal_hr"],
-  [data-v2-page="personal_settings"],
-  [data-v2-page="ai"],
-  [data-v2-page="ai_investigation"]
-) .timeline-panel {
-  border-radius: var(--radius-medium);
-  box-shadow: var(--shadow-soft);
+.employee-v2-body--smart-ops {
+  --smart-gap: 10px;
+  --smart-radius: 14px;
+  --smart-line: rgba(146, 103, 38, .16);
+  --smart-surface: rgba(255, 252, 245, .94);
+  --smart-panel-shadow: 0 6px 16px rgba(48, 34, 17, .07);
+  background: #f4eee3;
+}
+
+.employee-v2-body--smart-ops::before {
+  display: none;
+}
+
+.employee-v2-body--smart-ops .employee-v2-layout {
+  width: min(430px, 100%);
+  margin: 0 auto;
+  padding: 12px 14px calc(var(--v2-bottom-nav-height) + env(safe-area-inset-bottom, 0px) + 24px);
+}
+
+.employee-v2-body--smart-ops .employee-v2-page {
+  overflow: visible;
+  padding-bottom: 0;
+}
+
+.employee-v2-body--smart-ops .employee-v2-page > section {
+  margin-top: var(--smart-gap);
+}
+
+.employee-v2-body--smart-ops .employee-v2-page > .page-hero {
+  height: auto;
+  min-height: 104px;
+  margin: 6px 0 0;
+  padding: 12px;
+  border: 1px solid rgba(212, 162, 76, .18);
+  border-radius: 16px;
+  background: linear-gradient(135deg, #0e2248, #173f76);
+  box-shadow: 0 10px 22px rgba(14, 34, 72, .16);
+  color: #fff;
+}
+
+.employee-v2-body--smart-ops .employee-v2-page > .page-hero::before,
+.employee-v2-body--smart-ops .employee-v2-page > .page-hero::after {
+  display: none;
+}
+
+.employee-v2-body--smart-ops .employee-v2-page .page-hero__meta-row {
+  margin-bottom: 5px;
+}
+
+.employee-v2-body--smart-ops .employee-v2-page .page-hero .section-kicker {
+  color: #ffd77a;
+}
+
+.employee-v2-body--smart-ops .employee-v2-page .page-hero h1 {
+  max-width: none;
+  margin-bottom: 5px;
+  color: #fff;
+  background: none;
+  -webkit-background-clip: initial;
+  background-clip: initial;
+  font-size: 22px;
+  line-height: 1.08;
+  white-space: normal;
+  text-overflow: clip;
+}
+
+.employee-v2-body--smart-ops .employee-v2-page .page-hero__description {
+  color: rgba(255, 255, 255, .78);
+  font-size: 12px;
+  line-height: 1.32;
+  white-space: normal;
+}
+
+.employee-v2-body--smart-ops .employee-v2-page .page-hero__description span {
+  display: block;
+  min-width: 0;
+  padding-left: 0;
+  animation: none;
+}
+
+.employee-v2-body--smart-ops .smart-ops-menu-grid {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+  margin: 8px 0 10px;
+}
+
+.employee-v2-body--smart-ops .smart-ops-menu-grid .patrol-ops-menu-card {
+  height: 44px;
+  min-height: 44px;
+  border-color: rgba(212, 162, 76, .18);
+  border-radius: 12px;
+  background: rgba(255, 252, 245, .92);
+  box-shadow: 0 5px 12px rgba(48, 34, 17, .06);
+}
+
+.employee-v2-body--smart-ops .smart-ops-menu-grid .patrol-ops-menu-card::before {
+  width: 22px;
+  height: 22px;
+}
+
+.employee-v2-body--smart-ops .smart-ops-menu-grid .patrol-ops-menu-card::after {
+  left: 12px;
+  right: 12px;
+  box-shadow: none;
+}
+
+.employee-v2-body--smart-ops .smart-ops-menu-grid .patrol-ops-menu-card.is-active {
+  background: linear-gradient(145deg, #0e2248, #173f76);
+  box-shadow: 0 8px 18px rgba(14, 34, 72, .14);
 }
 
 .employee-v2-main:is(
@@ -22,6 +115,295 @@
   [data-v2-page="personal_settings"],
   [data-v2-page="ai"],
   [data-v2-page="ai_investigation"]
-) .readiness-list {
-  gap: var(--space-3);
+) :is(.ops-page-grid, .tactical-grid, .form-grid, .readiness-grid, .ai-heatmap) {
+  grid-template-columns: 1fr;
+  gap: var(--smart-gap);
+  margin-top: var(--smart-gap);
+}
+
+.employee-v2-main:is(
+  [data-v2-page="personal"],
+  [data-v2-page="personal_hr"],
+  [data-v2-page="personal_settings"],
+  [data-v2-page="ai"],
+  [data-v2-page="ai_investigation"]
+) :is(.command-panel, .timeline-panel) {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  margin-top: var(--smart-gap);
+  padding: 12px;
+  overflow: hidden;
+  border: 1px solid var(--smart-line);
+  border-radius: var(--smart-radius);
+  background: var(--smart-surface);
+  color: #17202b;
+  box-shadow: var(--smart-panel-shadow);
+}
+
+.employee-v2-main:is(
+  [data-v2-page="personal"],
+  [data-v2-page="personal_hr"],
+  [data-v2-page="personal_settings"],
+  [data-v2-page="ai"],
+  [data-v2-page="ai_investigation"]
+) :is(.command-panel, .timeline-panel)::before {
+  display: none;
+}
+
+.employee-v2-main:is(
+  [data-v2-page="personal"],
+  [data-v2-page="personal_hr"],
+  [data-v2-page="personal_settings"],
+  [data-v2-page="ai"],
+  [data-v2-page="ai_investigation"]
+) :is(.command-panel, .timeline-panel) > * {
+  position: relative;
+  z-index: 1;
+  margin-top: 0;
+  margin-bottom: 0;
+}
+
+.employee-v2-main:is(
+  [data-v2-page="personal"],
+  [data-v2-page="personal_hr"],
+  [data-v2-page="personal_settings"],
+  [data-v2-page="ai"],
+  [data-v2-page="ai_investigation"]
+) :is(.command-panel, .timeline-panel) h2 {
+  color: #17202b;
+  font-size: 18px;
+  line-height: 1.08;
+}
+
+.employee-v2-main:is(
+  [data-v2-page="personal"],
+  [data-v2-page="personal_hr"],
+  [data-v2-page="personal_settings"],
+  [data-v2-page="ai"],
+  [data-v2-page="ai_investigation"]
+) .timeline-panel > .section-head {
+  display: grid;
+  grid-template-columns: 1fr;
+  align-items: start;
+  gap: 8px;
+}
+
+.employee-v2-main:is(
+  [data-v2-page="personal"],
+  [data-v2-page="personal_hr"],
+  [data-v2-page="personal_settings"],
+  [data-v2-page="ai"],
+  [data-v2-page="ai_investigation"]
+) .timeline-panel > .section-head > .small-action {
+  justify-self: start;
+}
+
+.employee-v2-main:is(
+  [data-v2-page="personal"],
+  [data-v2-page="personal_hr"],
+  [data-v2-page="personal_settings"],
+  [data-v2-page="ai"],
+  [data-v2-page="ai_investigation"]
+) :is(.input, .primary-action, .secondary-action, .small-action) {
+  min-height: 40px;
+  border-radius: 12px;
+}
+
+.employee-v2-main:is(
+  [data-v2-page="personal"],
+  [data-v2-page="personal_hr"],
+  [data-v2-page="personal_settings"],
+  [data-v2-page="ai"],
+  [data-v2-page="ai_investigation"]
+) .profile-photo-form {
+  display: grid;
+  gap: 8px;
+  margin-top: 0;
+}
+
+.employee-v2-main:is(
+  [data-v2-page="personal"],
+  [data-v2-page="personal_hr"],
+  [data-v2-page="personal_settings"],
+  [data-v2-page="ai"],
+  [data-v2-page="ai_investigation"]
+) :is(.readiness-list, .timeline-list) {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+
+.employee-v2-main:is(
+  [data-v2-page="personal"],
+  [data-v2-page="personal_hr"],
+  [data-v2-page="personal_settings"],
+  [data-v2-page="ai"],
+  [data-v2-page="ai_investigation"]
+) :is(.timeline-item, .ai-risk) {
+  min-height: 52px;
+  padding: 9px 10px;
+  border: 1px solid rgba(14, 34, 72, .09);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, .7);
+  box-shadow: none;
+}
+
+.employee-v2-main:is(
+  [data-v2-page="personal"],
+  [data-v2-page="personal_hr"],
+  [data-v2-page="personal_settings"],
+  [data-v2-page="ai"],
+  [data-v2-page="ai_investigation"]
+) .smart-ops-kpi-grid {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-template-columns: none;
+  gap: 6px;
+  margin: 0;
+}
+
+.employee-v2-main:is(
+  [data-v2-page="personal"],
+  [data-v2-page="personal_hr"],
+  [data-v2-page="personal_settings"],
+  [data-v2-page="ai"],
+  [data-v2-page="ai_investigation"]
+) .smart-ops-kpi-grid > :is(span, article) {
+  --ops-kpi-accent: #c98b25;
+  --ops-kpi-strong: #9b6717;
+  --ops-kpi-pale: #f5dfb5;
+  min-width: 0;
+  min-height: 68px;
+  position: relative;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(26px, auto) auto;
+  align-content: space-between;
+  align-items: start;
+  gap: 5px;
+  padding: 8px 7px 7px;
+  border: 1px solid color-mix(in srgb, var(--ops-kpi-accent) 22%, #ffffff);
+  border-radius: 11px;
+  background: linear-gradient(145deg, rgba(255, 255, 255, .98), #fff8eb);
+  color: var(--ops-kpi-strong);
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 1.12;
+  box-shadow: 0 4px 10px rgba(120, 83, 30, .05);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.employee-v2-main:is(
+  [data-v2-page="personal"],
+  [data-v2-page="personal_hr"],
+  [data-v2-page="personal_settings"],
+  [data-v2-page="ai"],
+  [data-v2-page="ai_investigation"]
+) .smart-ops-kpi-grid > :is(span, article):nth-child(2) {
+  --ops-kpi-accent: #3c6f9f;
+  --ops-kpi-strong: #244e78;
+  --ops-kpi-pale: #c8daf0;
+}
+
+.employee-v2-main:is(
+  [data-v2-page="personal"],
+  [data-v2-page="personal_hr"],
+  [data-v2-page="personal_settings"],
+  [data-v2-page="ai"],
+  [data-v2-page="ai_investigation"]
+) .smart-ops-kpi-grid > :is(span, article):nth-child(3) {
+  --ops-kpi-accent: #15936b;
+  --ops-kpi-strong: #0f6f56;
+  --ops-kpi-pale: #b9ead7;
+}
+
+.employee-v2-main:is(
+  [data-v2-page="personal"],
+  [data-v2-page="personal_hr"],
+  [data-v2-page="personal_settings"],
+  [data-v2-page="ai"],
+  [data-v2-page="ai_investigation"]
+) .smart-ops-kpi-grid > :is(span, article):nth-child(4) {
+  --ops-kpi-accent: #e74c3c;
+  --ops-kpi-strong: #b53329;
+  --ops-kpi-pale: #ffd3ce;
+}
+
+.employee-v2-main:is(
+  [data-v2-page="personal"],
+  [data-v2-page="personal_hr"],
+  [data-v2-page="personal_settings"],
+  [data-v2-page="ai"],
+  [data-v2-page="ai_investigation"]
+) .smart-ops-kpi-grid > :is(span, article)::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 100%;
+  height: 3px;
+  background: linear-gradient(90deg, var(--ops-kpi-accent), var(--ops-kpi-pale));
+}
+
+.employee-v2-main:is(
+  [data-v2-page="personal"],
+  [data-v2-page="personal_hr"],
+  [data-v2-page="personal_settings"],
+  [data-v2-page="ai"],
+  [data-v2-page="ai_investigation"]
+) .smart-ops-kpi-grid > :is(span, article) > * {
+  position: relative;
+  z-index: 1;
+}
+
+.employee-v2-main:is(
+  [data-v2-page="personal"],
+  [data-v2-page="personal_hr"],
+  [data-v2-page="personal_settings"],
+  [data-v2-page="ai"],
+  [data-v2-page="ai_investigation"]
+) .smart-ops-kpi-grid > :is(span, article) > strong {
+  justify-self: start;
+  color: #17202b;
+  font-size: 16px;
+  line-height: 1.05;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 360px) {
+  .employee-v2-main:is(
+    [data-v2-page="personal"],
+    [data-v2-page="personal_hr"],
+    [data-v2-page="personal_settings"],
+    [data-v2-page="ai"],
+    [data-v2-page="ai_investigation"]
+  ) .smart-ops-kpi-grid {
+    gap: 5px;
+  }
+
+  .employee-v2-main:is(
+    [data-v2-page="personal"],
+    [data-v2-page="personal_hr"],
+    [data-v2-page="personal_settings"],
+    [data-v2-page="ai"],
+    [data-v2-page="ai_investigation"]
+  ) .smart-ops-kpi-grid > :is(span, article) {
+    min-height: 64px;
+    padding-inline: 5px;
+    font-size: 10px;
+  }
+
+  .employee-v2-main:is(
+    [data-v2-page="personal"],
+    [data-v2-page="personal_hr"],
+    [data-v2-page="personal_settings"],
+    [data-v2-page="ai"],
+    [data-v2-page="ai_investigation"]
+  ) .smart-ops-kpi-grid > :is(span, article) > strong {
+    font-size: 14px;
+  }
 }
