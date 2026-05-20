@@ -18653,7 +18653,8 @@ def _employee_guard_tour_setup_request_rows(user: User, limit: int = 6) -> list[
 
 def _employee_dashboard_v2_preferred_route_id(page_key: str | None) -> int | None:
     page_scope = _employee_dashboard_v2_page_scope(page_key or "home")
-    if page_scope not in EMPLOYEE_V2_GUARD_TOUR_PAGE_KEYS:
+    route_synced_pages = {"guardtur", "guardtur_map", "guardtur_scanner", "guardtur_report"}
+    if page_scope not in route_synced_pages:
         return None
     try:
         raw = (request.args.get("route_id") or "").strip()

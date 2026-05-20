@@ -4412,6 +4412,43 @@ body.employee-v2-body--patrol::before {
   line-height: 1.15;
 }
 
+.employee-v2-main:is([data-v2-page="guardtur_scanner"], [data-v2-page="guardtur_report"]) .patrol-selected-route,
+.employee-v2-main[data-v2-page="guardtur_report"] .patrol-report-route-line {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 1px solid rgba(21, 147, 107, .18);
+  border-radius: 12px;
+  background:
+    radial-gradient(circle at 100% 0, rgba(21, 147, 107, .1), transparent 38%),
+    rgba(255, 255, 255, .74);
+}
+
+.employee-v2-main:is([data-v2-page="guardtur_scanner"], [data-v2-page="guardtur_report"]) .patrol-selected-route span,
+.employee-v2-main[data-v2-page="guardtur_report"] .patrol-report-route-line span {
+  color: #607086;
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.employee-v2-main:is([data-v2-page="guardtur_scanner"], [data-v2-page="guardtur_report"]) .patrol-selected-route strong,
+.employee-v2-main[data-v2-page="guardtur_report"] .patrol-report-route-line strong {
+  min-width: 0;
+  color: #0f6f56;
+  font-size: 13px;
+  font-weight: 950;
+  line-height: 1.15;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .employee-v2-main[data-v2-page="guardtur_scanner"] .patrol-scan-indicator {
   display: grid;
   grid-template-columns: auto auto minmax(0, 1fr);

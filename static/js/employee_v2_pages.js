@@ -14,6 +14,8 @@ function init(){
   const networkBanner = document.querySelector("[data-v2-network-banner]");
   const liveSelfieStorageKey = "employee_v2_attendance_live_selfie";
   const pendingAttendanceActionKey = "employee_v2_attendance_pending_action";
+  const guardTourRouteStorageKey = "employee_v2_guardtour_parent_route_id";
+  const guardTourSyncedRoutePages = ["guardtur_map", "guardtur_scanner", "guardtur_report"];
   const STATUS_LABELS = {
     approved: "Approved",
     available: "Available",
@@ -475,6 +477,7 @@ function init(){
     setText("[data-v2-patrol-route]", result.data?.route?.name || "Rute belum aktif");
     setText("[data-v2-patrol-progress]", result.data?.progress?.label || "0/0");
     setText("[data-v2-patrol-progress-percent]", `${Number(result.data?.progress?.percent || 0)}%`);
+    renderPatrolReport(result.data);
     renderPatrolMap(result.data);
     syncPatrolScanner();
     return result;
@@ -736,9 +739,78 @@ function init(){
 
   function routeScopedUrl(baseUrl, routeId){
     const base = String(baseUrl || "");
-    if (!base || !routeId) return base;
-    const joiner = base.includes("?") ? "&" : "?";
-    return `${base}${joiner}route_id=${encodeURIComponent(routeId)}`;
+    if (!base) return "";
+    try {
+      const url = new URL(base, window.location.href);
+      if (routeId) url.searchParams.set("route_id", routeId);
+      else url.searchParams.delete("route_id");
+      return url.origin === window.location.origin
+        ? `${url.pathname}${url.search}${url.hash}`
+        : url.href;
+    } catch (err) {
+      return base;
+    }
+  }
+
+  function currentPatrolPayload(){
+    return window.__EMPLOYEE_DASHBOARD_V2__?.patrol || data.patrol || {};
+  }
+
+  function readRouteIdFromLocation(){
+    try {
+      const value = new URLSearchParams(window.location.search).get("route_id") || "";
+      return /^\d+$/.test(value) ? value : "";
+    } catch (err) {
+      return "";
+    }
+  }
+
+  function readStoredPatrolRouteId(){
+    try {
+      const value = window.localStorage?.getItem(guardTourRouteStorageKey) || "";
+      return /^\d+$/.test(value) ? value : "";
+    } catch (err) {
+      return "";
+    }
+  }
+
+  function storeParentPatrolRoute(routeId){
+    try {
+      if (routeId) window.localStorage?.setItem(guardTourRouteStorageKey, String(routeId));
+      else window.localStorage?.removeItem(guardTourRouteStorageKey);
+    } catch (err) {}
+  }
+
+  function routeById(routeId, patrol = currentPatrolPayload()){
+    const normalized = String(routeId || "");
+    if (!normalized) return null;
+    const routes = Array.isArray(patrol?.routes) ? patrol.routes : [];
+    return routes.find((item) => String(item?.id || "") === normalized)
+      || (String(patrol?.route?.id || "") === normalized ? patrol.route : null)
+      || null;
+  }
+
+  function syncPatrolRouteLinks(routeId = selectedPatrolRouteId()){
+    qsa("[data-v2-route-link]").forEach((link) => {
+      const base = link.dataset.baseHref || link.getAttribute("href") || "";
+      if (!link.dataset.baseHref) link.dataset.baseHref = base.split("?")[0];
+      link.setAttribute("href", routeScopedUrl(link.dataset.baseHref, routeId));
+    });
+  }
+
+  function syncInitialPatrolRouteScope(){
+    if (pageKey !== "guardtur" && !guardTourSyncedRoutePages.includes(pageKey)) return "";
+    const patrol = currentPatrolPayload();
+    const urlRouteId = readRouteIdFromLocation();
+    const storedRouteId = guardTourSyncedRoutePages.includes(pageKey) ? readStoredPatrolRouteId() : "";
+    const payloadRouteId = patrol?.route?.id ? String(patrol.route.id) : "";
+    const routeId = urlRouteId || storedRouteId || selectedPatrolRouteId() || payloadRouteId;
+    const input = qs("[data-v2-patrol-route-id]");
+    if (input && routeId) input.value = routeId;
+    const route = routeById(routeId, patrol);
+    if (route) syncPatrolRouteSelection(route);
+    else syncPatrolRouteLinks(routeId);
+    return routeId;
   }
 
   function syncPatrolRouteSelection(route){
@@ -755,6 +827,7 @@ function init(){
     qsa("[data-v2-patrol-route-label]").forEach((label) => {
       label.textContent = route.name || "Pilih route";
     });
+    syncPatrolRouteLinks(routeId);
   }
 
   function renderPatrolMap(patrol){
@@ -774,11 +847,7 @@ function init(){
     setText("[data-v2-map-next-name]", nextCheckpoint
       ? `#${nextCheckpoint.sequence_no || "-"} ${nextCheckpoint.name || "Checkpoint"}`
       : "Belum ada checkpoint aktif");
-    qsa("[data-v2-route-link]").forEach((link) => {
-      const base = link.dataset.baseHref || link.getAttribute("href") || "";
-      if (!link.dataset.baseHref) link.dataset.baseHref = base.split("?")[0];
-      link.setAttribute("href", routeScopedUrl(link.dataset.baseHref, routeId));
-    });
+    syncPatrolRouteLinks(routeId);
 
     if (stage) {
       stage.innerHTML = "";
@@ -813,8 +882,25 @@ function init(){
     }
   }
 
+  function renderPatrolReport(patrol){
+    const progress = patrol?.progress || {};
+    setText("[data-v2-report-total]", Number(progress.total || 0));
+    setText("[data-v2-report-completed]", Number(progress.completed || 0));
+    setText("[data-v2-report-missed]", Number(progress.missed || 0));
+    setText("[data-v2-report-completion]", `${Number(progress.percent || 0)}%`);
+  }
+
   function selectedPatrolRouteId(){
-    return (qs("[data-v2-patrol-route-id]")?.value || "").trim();
+    const inputValue = (qs("[data-v2-patrol-route-id]")?.value || "").trim();
+    if (inputValue) return inputValue;
+    const urlRouteId = readRouteIdFromLocation();
+    if (urlRouteId && pageKey !== "guardtur_setup") return urlRouteId;
+    if (guardTourSyncedRoutePages.includes(pageKey)) {
+      const storedRouteId = readStoredPatrolRouteId();
+      if (storedRouteId) return storedRouteId;
+    }
+    const patrol = currentPatrolPayload();
+    return patrol?.route?.id ? String(patrol.route.id) : "";
   }
 
   function selectedPatrolRoute(patrol){
@@ -841,8 +927,10 @@ function init(){
       label.textContent = selectedChoice.dataset.routeName || selectedChoice.querySelector("strong")?.textContent || "Pilih route";
     });
     selectedChoice.closest("[data-v2-patrol-route-selector]")?.removeAttribute("open");
+    if (pageKey === "guardtur") storeParentPatrolRoute(selectedChoice.dataset.routeId || "");
+    syncPatrolRouteLinks(selectedChoice.dataset.routeId || "");
     syncPatrolScanner();
-    if (["guardtur_map", "guardtur_scanner"].includes(pageKey)) loadPatrolStatus();
+    if (["guardtur", "guardtur_map", "guardtur_scanner", "guardtur_report"].includes(pageKey)) loadPatrolStatus();
   }
 
   function selectedSetupRouteId(form){
@@ -1398,10 +1486,12 @@ function init(){
   renderGuardSetupSummary(data);
   syncGuardApprovalPager();
   syncCheckpointSetup();
+  const initialPatrolRouteId = syncInitialPatrolRouteScope();
+  if (pageKey === "guardtur" && initialPatrolRouteId) storeParentPatrolRoute(initialPatrolRouteId);
   syncPatrolScanner();
   renderLiveSelfieReady();
   if (["emergency", "patrol", "patrol_gate", "patrol_incident", "patrol_evidence"].includes(pageKey)) loadOpsTimeline();
-  if (["guardtur_map", "guardtur_scanner"].includes(pageKey)) loadPatrolStatus();
+  if (["guardtur_map", "guardtur_scanner", "guardtur_report"].includes(pageKey)) loadPatrolStatus();
   if (pageKey === "personal") loadLeaveHistory();
   window.dispatchEvent(new CustomEvent("employeev2:after-init", { detail: { pageKey } }));
 }
