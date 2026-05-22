@@ -842,8 +842,8 @@ Yang sudah implemented:
 - Phase 7 page: AI Employee V2 diparkir dari UI; route lama redirect ke Profile Archive.
 - Phase 8 page: HRD Archive & System Center untuk profile, document vault, permission, attendance report, payroll summary, communication, schedule, dan settings.
 - Phase 9 polish: skip link, focus-visible state, offline banner, safe-area bottom navigation, reduced-motion support, form aria labels, SOS dialog keyboard close, dan regression coverage.
-- Add-on control: toggle owner berlabel `Dashboard_v2` di Credential Owner mengaktifkan Employee Dashboard V2 secara global. V2 juga aktif jika owner memilih HRIS Enterprise. Client package Pro/Enterprise tidak menjadi gate untuk masuk V2.
-- Owner-only tier policy: logic tier/package/subscription/API key yang mengikat client dinonaktifkan. Satu-satunya sumber tier/add-on aplikasi adalah Credential Owner.
+- Add-on control: toggle owner berlabel `Dashboard_v2` di Owner Console mengaktifkan Employee Dashboard V2 secara global. V2 juga aktif jika owner memilih HRIS Enterprise. Client package Pro/Enterprise tidak menjadi gate untuk masuk V2.
+- Owner-only tier policy: logic tier/package/subscription/API key yang mengikat client dinonaktifkan. Satu-satunya sumber tier/add-on aplikasi adalah Owner Console.
 
 Core shared yang tetap direuse:
 
@@ -881,8 +881,8 @@ Phase completion:
 - Phase 7: Parked for Employee V2 UI. Dua route AI lama tetap tersedia sebagai redirect kompatibilitas ke Profile Archive.
 - Phase 8: Implemented. HRD Archive & System Center terdiri dari 5 halaman: Profile Archive, Document Vault, HR Service, Payroll & Employment, dan System Settings.
 - Phase 9: Implemented. Field polish, accessibility, offline state, safe-area navigation, dan regression test ditambahkan.
-- Add-on gating: Implemented. `Dashboard_v2` masuk owner add-on Credential Owner dan otomatis ikut HRIS Enterprise. Jika owner memilih HRIS Pro tanpa `Dashboard_v2`, pegawai fallback ke dashboard lama.
-- Client-bound subscription cleanup: Implemented. Client package/add-on setter dibuat inert, client API key login dinonaktifkan, dan tab subscription diarahkan kembali ke Owner Add-on Coordinator.
+- Add-on gating: Implemented. `Dashboard_v2` masuk Owner Console Tool Builder dan otomatis ikut HRIS Enterprise. Jika owner memilih HRIS Pro tanpa `Dashboard_v2`, pegawai fallback ke dashboard lama.
+- Client-bound subscription cleanup: Implemented. Client package/add-on setter dibuat inert, client API key login dinonaktifkan, dan tab subscription diarahkan kembali ke Owner Console.
 
 ## Implementation Summary - 2026-05-13
 

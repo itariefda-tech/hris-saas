@@ -321,7 +321,7 @@ Catatan paket:
 ---
 
 ## Toggle di Owner Panel
-- [x] Modal: Credential Owner
+- [x] Owner Console Tool Builder
 
 Tambahkan:
 - [x] Toggle:
@@ -355,7 +355,7 @@ Tambahkan:
 - [x] Owner panel sekarang punya toggle global untuk chat, announcement, dan incident system.
 - [x] Konfigurasi per client tersedia di tab Communication untuk enable/disable komunikasi, pilih tier, serta atur limit pesan dan attachment.
 - [x] Gating fitur sudah mengikuti tier: Pro untuk chat, Pro Plus menambah announcement, Enterprise membuka incident dan thread.
-- [x] Credential Owner menjadi perintah induk: saat toggle owner mematikan atau membatasi tier komunikasi, konfigurasi client dan endpoint otomatis mengikuti batas tersebut.
+- [x] Owner Console menjadi perintah induk: saat toggle owner mematikan atau membatasi tier komunikasi, konfigurasi client dan endpoint otomatis mengikuti batas tersebut.
 - [x] Layer mode aplikasi `HRIS Pro`, `HRIS Pro Plus`, dan `HRIS Enterprise` sekarang ikut membatasi perilaku add-on komunikasi dari level owner.
 
 ---
@@ -371,7 +371,7 @@ Tambahkan:
 
 ---
 
-## Credential Owner Panel
+## Owner Console Panel
 Tambahkan:
 - [x] Limit:
   - [x] message/day

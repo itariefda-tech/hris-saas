@@ -31,8 +31,8 @@ Tujuan: Pastikan semua titik yang sudah ada dipetakan sebelum implementasi toggl
 - [x] Alias `api` dan `api_access` sudah mengarah ke `ADDON_API_ACCESS`.
 - [x] API access masuk `ADDON_ALLOWED` dan `ADDON_OWNER_ORDER`.
 - [x] API access termasuk `ADDON_ENTERPRISE_EXCLUDED`, sehingga tidak otomatis aktif hanya karena Enterprise bundle.
-- [x] Toggle owner tersedia di landing owner add-on (`templates/index.html`) sebagai `data-owner-addon="api_access"`.
-- [x] Toggle owner di admin settings tersedia sebagai `data-owner-addon value="api_access"`, tetapi default disabled sampai owner unlock.
+- [x] Toggle owner tersedia di `Owner Console` (`templates/dashboard/owner_console.html`) sebagai modul Tool Builder.
+- [x] Admin settings hanya menjadi handoff/read-only notice menuju Owner Console, tidak lagi membuka credential owner.
 - [x] Toggle per client tersedia di admin settings subscription lewat loop `client_addon_options`.
 - [x] Endpoint `/api/v1/attendance` sudah memakai gate `_require_client_addon(user, ADDON_API_ACCESS, "API access", client_id)`.
 - [x] Jika `client_id` tidak tersedia, endpoint API access mengembalikan validasi `client_id wajib untuk API access`.
@@ -76,16 +76,16 @@ Tujuan: Owner dapat mengatur apakah add-on API access tersedia sebagai fitur yan
 
 ### API Owner
 - [x] Validasi `GET /api/owner/addons` mengembalikan status `api_access`.
-- [x] Validasi `POST /api/owner/addons/verify` membuka akses pengaturan owner.
+- [x] Jalur lama `POST /api/owner/addons/verify` dihapus; akses owner wajib role `platform_owner`.
 - [x] Validasi `POST /api/owner/addons` bisa menyimpan `api_access`.
 - [x] Pastikan `api_access` tidak otomatis aktif karena Enterprise bundle jika memang excluded.
 
 ### UI Owner
-- [x] Aktifkan checkbox API access di owner add-ons jika saat ini disabled.
+- [x] Aktifkan checkbox API access di Owner Console Tool Builder.
 - [x] Tambahkan helper text bahwa API access adalah add-on terpisah.
 - [x] Tambahkan visual state aktif/nonaktif.
 - [x] Tambahkan loading state saat menyimpan.
-- [x] Tambahkan error state bila owner belum verify.
+- [x] Tambahkan role guard bila user bukan `platform_owner`.
 
 ### Validasi
 - [x] Toggle ON API access tersimpan.

@@ -95,7 +95,19 @@ def _admin_session(client) -> None:
         sess["csrf_token"] = "csrf-test-token"
 
 
-def test_owner_api_access_toggle_can_be_unlocked_and_saved(api_access_db):
+def _owner_session(client) -> None:
+    with client.session_transaction() as sess:
+        sess["user"] = {
+            "id": 0,
+            "email": "owner@test.local",
+            "role": "platform_owner",
+            "name": "Owner",
+            "tier": "enterprise",
+        }
+        sess["csrf_token"] = "csrf-test-token"
+
+
+def test_owner_api_access_toggle_requires_platform_owner_role(api_access_db):
     flask_app = presensi.create_app()
     flask_app.config.update(TESTING=True)
     with flask_app.test_client() as client:
@@ -103,15 +115,23 @@ def test_owner_api_access_toggle_can_be_unlocked_and_saved(api_access_db):
             sess["csrf_token"] = "csrf-test-token"
 
         locked = client.get("/api/owner/addons")
-        assert locked.status_code == 200
-        assert locked.get_json()["data"]["addons"] == []
+        assert locked.status_code == 403
 
         verified = client.post(
             "/api/owner/addons/verify",
             json={"password": "owner-pass"},
             headers={"X-CSRF-Token": "csrf-test-token"},
         )
-        assert verified.status_code == 200
+        assert verified.status_code == 404
+
+        blocked = client.post(
+            "/api/owner/addons",
+            json={"addons": [presensi.ADDON_API_ACCESS]},
+            headers={"X-CSRF-Token": "csrf-test-token"},
+        )
+        assert blocked.status_code == 403
+
+        _owner_session(client)
 
         enabled = client.post(
             "/api/owner/addons",
@@ -130,18 +150,98 @@ def test_owner_api_access_toggle_can_be_unlocked_and_saved(api_access_db):
         assert presensi.ADDON_API_ACCESS not in disabled.get_json()["data"]["addons"]
 
 
+def test_platform_owner_login_opens_owner_console(api_access_db):
+    presensi._create_user(
+        name="Owner",
+        email="owner@test.local",
+        role=presensi.OWNER_ROLE_PLATFORM,
+        password="owner-pass-123",
+        tier="enterprise",
+    )
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        login = client.post(
+            "/api/auth/login",
+            json={
+                "login_type": "email",
+                "identifier": "owner@test.local",
+                "password": "owner-pass-123",
+            },
+        )
+        assert login.status_code == 200
+        assert login.get_json()["next_url"] == "/dashboard/owner"
+
+        page = client.get("/dashboard/owner")
+        assert page.status_code == 200
+        html = page.get_data(as_text=True)
+        assert "Owner Console" in html
+        assert "Tool Builder" in html
+        assert 'data-owner-save-addons' in html
+        assert 'data-owner-suite-label' in html
+        assert 'data-owner-tool-count' in html
+
+
+def test_owner_credential_modal_is_removed_from_landing(api_access_db):
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        page = client.get("/")
+        assert page.status_code == 200
+        html = page.get_data(as_text=True)
+        assert "ownerAddonOpen" not in html
+        assert "ownerAddonModal" not in html
+        assert "data-owner-addon" not in html
+
+
+def test_platform_owner_can_update_owner_settings_without_modal_unlock(api_access_db):
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        _owner_session(client)
+
+        locked_style_response = client.get("/api/owner/addons")
+        assert locked_style_response.status_code == 200
+        assert locked_style_response.get_json()["data"]["unlocked"] is True
+
+        response = client.post(
+            "/api/owner/addons",
+            json={
+                "addons": [presensi.ADDON_HRIS_PRO_PLUS, presensi.ADDON_PATROL],
+                "display_settings": {
+                    "logo": True,
+                    "label": True,
+                    "clock": True,
+                    "notice": False,
+                    "invite": True,
+                    "heroCircles": True,
+                    "formCircles": False,
+                    "lockCircles": False,
+                    "companyLabel": "Owner Console Brand",
+                    "primaryKey": "email",
+                    "attendanceModes": {
+                        "gps_selfie": False,
+                        "gps": True,
+                        "qr": False,
+                    },
+                },
+            },
+            headers={"X-CSRF-Token": "csrf-test-token"},
+        )
+        assert response.status_code == 200
+        data = response.get_json()["data"]
+        assert presensi.ADDON_PATROL in data["addons"]
+        assert data["display_settings"]["companyLabel"] == "Owner Console Brand"
+        assert data["display_settings"]["primaryKey"] == "email"
+        assert presensi._attendance_owner_method_override() == "gps"
+
+
 def test_owner_toggle_keeps_other_global_addons_when_api_access_changes(api_access_db):
     flask_app = presensi.create_app()
     flask_app.config.update(TESTING=True)
     with flask_app.test_client() as client:
-        with client.session_transaction() as sess:
-            sess["csrf_token"] = "csrf-test-token"
+        _owner_session(client)
 
-        client.post(
-            "/api/owner/addons/verify",
-            json={"password": "owner-pass"},
-            headers={"X-CSRF-Token": "csrf-test-token"},
-        )
         client.post(
             "/api/owner/addons",
             json={"addons": [presensi.ADDON_PATROL, presensi.ADDON_API_ACCESS]},
@@ -162,16 +262,11 @@ def test_owner_employee_v2_premium_fab_toggle_persists(api_access_db):
     flask_app = presensi.create_app()
     flask_app.config.update(TESTING=True)
     with flask_app.test_client() as client:
-        with client.session_transaction() as sess:
-            sess["csrf_token"] = "csrf-test-token"
+        _owner_session(client)
 
-        verified = client.post(
-            "/api/owner/addons/verify",
-            json={"password": "owner-pass"},
-            headers={"X-CSRF-Token": "csrf-test-token"},
-        )
-        assert verified.status_code == 200
-        assert verified.get_json()["data"]["employee_v2_premium_fab_enabled"] is True
+        current = client.get("/api/owner/addons")
+        assert current.status_code == 200
+        assert current.get_json()["data"]["employee_v2_premium_fab_enabled"] is True
 
         disabled = client.post(
             "/api/owner/addons",
@@ -190,6 +285,63 @@ def test_owner_employee_v2_premium_fab_toggle_persists(api_access_db):
         assert enabled.status_code == 200
         assert enabled.get_json()["data"]["employee_v2_premium_fab_enabled"] is True
         assert presensi._employee_v2_premium_fab_enabled() is True
+
+
+def test_owner_display_settings_are_global_and_bump_revision(api_access_db):
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        _owner_session(client)
+
+        initial = client.get("/api/owner/display-settings")
+        assert initial.status_code == 200
+        initial_data = initial.get_json()["data"]
+        assert initial_data["display_settings"]["logo"] is True
+        revision_before = initial_data["settings_revision"]
+
+        response = client.post(
+            "/api/owner/addons",
+            json={
+                "display_settings": {
+                    "logo": False,
+                    "label": True,
+                    "clock": False,
+                    "notice": True,
+                    "invite": True,
+                    "heroCircles": False,
+                    "formCircles": True,
+                    "lockCircles": True,
+                    "companyLabel": "ACME Security",
+                    "primaryKey": "phone",
+                    "attendanceModes": {
+                        "gps_selfie": False,
+                        "gps": False,
+                        "qr": True,
+                    },
+                }
+            },
+            headers={"X-CSRF-Token": "csrf-test-token"},
+        )
+        assert response.status_code == 200
+        data = response.get_json()["data"]
+        saved = data["display_settings"]
+        assert saved["logo"] is False
+        assert saved["clock"] is False
+        assert saved["notice"] is True
+        assert saved["companyLabel"] == "ACME Security"
+        assert saved["primaryKey"] == "phone"
+        assert saved["attendanceModes"] == {
+            "gps_selfie": False,
+            "gps": False,
+            "qr": True,
+        }
+        assert data["settings_revision"] != revision_before
+        assert presensi._owner_display_settings()["companyLabel"] == "ACME Security"
+        assert presensi._attendance_owner_method_override() == "qr"
+
+        state = client.get("/api/app/settings-revision")
+        assert state.status_code == 200
+        assert state.get_json()["data"]["revision"] == data["settings_revision"]
 
 
 def test_enterprise_bundle_auto_enables_all_owner_addons(api_access_db):
@@ -299,7 +451,7 @@ def test_subscription_tab_falls_back_to_owner_addons(api_access_db):
         assert response.status_code == 200
         html = response.get_data(as_text=True)
 
-    assert "Owner Add-on Coordinator" in html
+    assert "Owner Console" in html
     assert "subscription-shell" not in html
 
 

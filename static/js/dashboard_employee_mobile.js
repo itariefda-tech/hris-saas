@@ -219,11 +219,39 @@ const attendanceModeStorage = {
   gps: "gmi_att_mode_gps",
   qr: "gmi_att_mode_qr",
 };
+const ownerDisplaySettings = window.__GMI_OWNER_DISPLAY_SETTINGS && typeof window.__GMI_OWNER_DISPLAY_SETTINGS === "object"
+  ? window.__GMI_OWNER_DISPLAY_SETTINGS
+  : {};
+const ownerAttendanceModes = normalizeOwnerAttendanceModes(ownerDisplaySettings.attendanceModes || ownerDisplaySettings.attendance_modes);
 const methodLabelMap = {
   gps_selfie: "GPS+SELFIE",
   gps: "GPS",
   qr: "SCAN QR",
 };
+
+function normalizeOwnerAttendanceModes(rawModes){
+  const source = rawModes && typeof rawModes === "object" ? rawModes : {};
+  const modes = {
+    gps_selfie: typeof source.gps_selfie === "boolean" ? source.gps_selfie : null,
+    gps: typeof source.gps === "boolean" ? source.gps : null,
+    qr: typeof source.qr === "boolean" ? source.qr : null,
+  };
+  if (modes.gps_selfie === null && modes.gps === null && modes.qr === null){
+    return null;
+  }
+  const normalized = {
+    gps_selfie: modes.gps_selfie === null ? false : modes.gps_selfie,
+    gps: modes.gps === null ? false : modes.gps,
+    qr: modes.qr === null ? false : modes.qr,
+  };
+  if (normalized.gps_selfie && normalized.gps){
+    normalized.gps_selfie = false;
+  }
+  if (!normalized.gps_selfie && !normalized.gps && !normalized.qr){
+    normalized.gps_selfie = true;
+  }
+  return normalized;
+}
 
 function pad2(n){
   return String(n).padStart(2, "0");
@@ -2854,6 +2882,9 @@ function setMethod(value){
 }
 
 function isAttendanceModeEnabled(mode){
+  if (ownerAttendanceModes && typeof ownerAttendanceModes[mode] === "boolean") {
+    return ownerAttendanceModes[mode];
+  }
   const key = attendanceModeStorage[mode];
   if (!key) return true;
   const stored = localStorage.getItem(key);

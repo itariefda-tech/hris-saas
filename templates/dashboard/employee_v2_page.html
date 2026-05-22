@@ -78,6 +78,10 @@
 } %}
 <body class="employee-v2-body employee-v2-body--{{ v2_page.key }} {% if v2_page.key in attendance_page_keys %}employee-v2-body--attendance{% endif %} {% if v2_page.key in patrol_ops_page_keys %}employee-v2-body--patrol employee-v2-body--patrol-ops{% endif %} {% if v2_page.key in guard_tour_page_keys %}employee-v2-body--patrol employee-v2-body--guardtur{% endif %} {% if v2_page.key in ai_page_keys or v2_page.key in personal_page_keys %}employee-v2-body--smart-ops{% endif %} {% if v2_page.theme == 'tactical' %}employee-v2-body--tactical{% endif %}">
   <script>
+    window.__GMI_OWNER_DISPLAY_SETTINGS = {{ owner_display_settings|default({}, true)|tojson }};
+    window.__GMI_SETTINGS_REVISION = "{{ global_settings_revision|default('0') }}";
+  </script>
+  <script>
     window.__EMPLOYEE_DASHBOARD_V2__ = {{ dashboard_v2_payload|tojson }};
     window.__EMPLOYEE_V2_PAGE__ = {{ v2_page|tojson }};
   </script>
@@ -1560,5 +1564,6 @@
   <script defer src="{{ url_for('static', filename='js/employee_v2_page_modules.js', v='phase37-hrd-archive-center-20260521') }}"></script>
   <script defer src="{{ url_for('static', filename='js/employee_v2_pages.js', v='phase33-guard-route-parent-20260520') }}"></script>
   <script defer src="{{ url_for('static', filename='js/employee_v2_navigation.js', v='phase29-final-hardening-20260519') }}"></script>
+  <script defer src="{{ url_for('static', filename='js/settings_sync.js') }}?v={{ boot_id|default('') }}"></script>
 </body>
 </html>

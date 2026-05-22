@@ -144,40 +144,38 @@ tick();
 setInterval(tick, 1000);
 
 /* =========================
-   HERO TOGGLES
+   OWNER GLOBAL DISPLAY
 ========================= */
-const toggleLogo = document.getElementById("toggleLogo");
-const toggleLabel = document.getElementById("toggleLabel");
-const toggleClock = document.getElementById("toggleClock");
-const toggleNotice = document.getElementById("toggleNotice");
-const toggleInvite = document.getElementById("toggleInvite");
-const toggleHeroCircles = document.getElementById("toggleHeroCircles");
-const toggleFormCircles = document.getElementById("toggleFormCircles");
-const toggleLockCircles = document.getElementById("toggleLockCircles");
-const primaryKeySelect = document.getElementById("primaryKeySelect");
-const toggleModeGpsSelfie = document.getElementById("toggleModeGpsSelfie");
-const toggleModeGps = document.getElementById("toggleModeGps");
-const toggleModeQr = document.getElementById("toggleModeQr");
-const displaySettingsSave = document.getElementById("displaySettingsSave");
-const displaySettingsStatus = document.getElementById("displaySettingsStatus");
-
 const heroLogo = document.getElementById("heroLogo");
 const heroLabel = document.getElementById("heroLabel");
 const heroClock = document.getElementById("heroClock");
 const marqueeToasts = Array.from(document.querySelectorAll(".toast[data-marquee]"));
-  const inviteCodeWrap = document.getElementById("inviteCodeWrap");
-  const inviteCodeInput = document.getElementById("inviteCode");
-const labelInputWrap = document.getElementById("labelInputWrap");
-const labelInput = document.getElementById("companyLabelInput");
+const inviteCodeWrap = document.getElementById("inviteCodeWrap");
+const inviteCodeInput = document.getElementById("inviteCode");
 const brandCircles = document.querySelector(".brand-circles");
 const formCircles = document.querySelector(".card .decor-circles");
 let circlesLocked = false;
-const attendanceModeStorage = {
-  gps_selfie: "gmi_att_mode_gps_selfie",
-  gps: "gmi_att_mode_gps",
-  qr: "gmi_att_mode_qr",
+const defaultDisplaySettings = {
+  logo: true,
+  label: true,
+  clock: true,
+  notice: false,
+  invite: false,
+  heroCircles: true,
+  formCircles: true,
+  lockCircles: false,
+  companyLabel: "GroupMitraIndonesia",
+  primaryKey: "both",
+  attendanceModes: {
+    gps_selfie: false,
+    gps: true,
+    qr: true,
+  },
 };
-const displaySettingsStorage = "gmi_display_settings";
+const displayBoolKeys = ["logo", "label", "clock", "notice", "invite", "heroCircles", "formCircles", "lockCircles"];
+const displayPrimaryKeys = new Set(["both", "email", "phone"]);
+const attendanceModeOrder = ["gps_selfie", "gps", "qr"];
+let displaySettingsState = normalizeDisplaySettings(window.__GMI_OWNER_DISPLAY_SETTINGS);
 
 const defaultLabel = heroLabel ? heroLabel.textContent.trim() : "";
 
@@ -186,216 +184,77 @@ function setHidden(el, hidden){
   el.classList.toggle("is-hidden", hidden);
 }
 
-function syncHero(){
-  if(toggleLogo) setHidden(heroLogo, !toggleLogo.checked);
-  if(toggleLabel){
-    setHidden(heroLabel, !toggleLabel.checked);
-    setHidden(labelInputWrap, !toggleLabel.checked);
+function normalizeAttendanceModes(rawModes){
+  const source = rawModes && typeof rawModes === "object" ? rawModes : {};
+  const modes = {};
+  attendanceModeOrder.forEach(mode => {
+    modes[mode] = typeof source[mode] === "boolean"
+      ? source[mode]
+      : Boolean(defaultDisplaySettings.attendanceModes[mode]);
+  });
+  if (modes.gps_selfie && modes.gps){
+    modes.gps_selfie = false;
   }
-  if(toggleClock) setHidden(heroClock, !toggleClock.checked);
-  if(toggleNotice){
-    marqueeToasts.forEach(t => t.classList.toggle("marquee-hidden", !toggleNotice.checked));
+  if (!modes.gps_selfie && !modes.gps && !modes.qr){
+    modes.gps_selfie = true;
   }
-    if(toggleInvite){
-      const inviteEnabled = toggleInvite.checked;
-      setHidden(inviteCodeWrap, !inviteEnabled);
-      if (inviteCodeInput) {
-        if (!inviteEnabled) {
-          inviteCodeInput.value = "SUDAHBYADMIN";
-        } else if (inviteCodeInput.value === "SUDAHBYADMIN") {
-          inviteCodeInput.value = "";
-        }
-      }
-    }
-  if (toggleHeroCircles){
-    setHidden(brandCircles, !toggleHeroCircles.checked);
-  }
-  if (toggleFormCircles){
-    setHidden(formCircles, !toggleFormCircles.checked);
-  }
-  if (toggleLockCircles){
-    circlesLocked = toggleLockCircles.checked;
-    document.querySelectorAll(".brand-circle, .decor-circles .circle").forEach(el => {
-      el.classList.toggle("is-locked", circlesLocked);
-    });
-  }
+  return modes;
 }
 
-[toggleLogo, toggleLabel, toggleClock, toggleNotice, toggleInvite, toggleHeroCircles, toggleFormCircles, toggleLockCircles].forEach(cb => {
-  if(cb) cb.addEventListener("change", syncHero);
-});
-
-function setDisplaySettingsStatus(message, state){
-  if (!displaySettingsStatus) return;
-  displaySettingsStatus.textContent = message || "";
-  if (state){
-    displaySettingsStatus.dataset.state = state;
-  } else {
-    delete displaySettingsStatus.dataset.state;
-  }
+function normalizeDisplaySettings(rawSettings){
+  const source = rawSettings && typeof rawSettings === "object" ? rawSettings : {};
+  const settings = {...defaultDisplaySettings};
+  displayBoolKeys.forEach(key => {
+    settings[key] = typeof source[key] === "boolean" ? source[key] : defaultDisplaySettings[key];
+  });
+  const label = typeof source.companyLabel === "string"
+    ? source.companyLabel
+    : (typeof source.company_label === "string" ? source.company_label : defaultDisplaySettings.companyLabel);
+  settings.companyLabel = label;
+  const primaryKey = String(source.primaryKey || source.primary_key || defaultDisplaySettings.primaryKey).toLowerCase();
+  settings.primaryKey = displayPrimaryKeys.has(primaryKey) ? primaryKey : defaultDisplaySettings.primaryKey;
+  settings.attendanceModes = normalizeAttendanceModes(source.attendanceModes || source.attendance_modes);
+  return settings;
 }
 
-function loadDisplaySettings(){
-  try {
-    const raw = localStorage.getItem(displaySettingsStorage);
-    if (!raw) return;
-    const settings = JSON.parse(raw);
-    if (!settings || typeof settings !== "object") return;
-    [
-      ["logo", toggleLogo],
-      ["label", toggleLabel],
-      ["clock", toggleClock],
-      ["notice", toggleNotice],
-      ["invite", toggleInvite],
-      ["heroCircles", toggleHeroCircles],
-      ["formCircles", toggleFormCircles],
-      ["lockCircles", toggleLockCircles],
-    ].forEach(([key, toggle]) => {
-      if (toggle && typeof settings[key] === "boolean"){
-        toggle.checked = settings[key];
-      }
-    });
-    if (labelInput && typeof settings.companyLabel === "string"){
-      labelInput.value = settings.companyLabel;
-      if (heroLabel){
-        heroLabel.textContent = settings.companyLabel.trim() || defaultLabel || "Label";
-      }
-    }
-  } catch (_err) {
-    localStorage.removeItem(displaySettingsStorage);
+function applyDisplaySettings(settings){
+  displaySettingsState = normalizeDisplaySettings(settings);
+  if (heroLabel){
+    heroLabel.textContent = (displaySettingsState.companyLabel || "").trim() || defaultLabel || "Label";
   }
-}
-
-async function saveDisplaySettings(){
-  const settings = {
-    logo: Boolean(toggleLogo?.checked),
-    label: Boolean(toggleLabel?.checked),
-    clock: Boolean(toggleClock?.checked),
-    notice: Boolean(toggleNotice?.checked),
-    invite: Boolean(toggleInvite?.checked),
-    heroCircles: Boolean(toggleHeroCircles?.checked),
-    formCircles: Boolean(toggleFormCircles?.checked),
-    lockCircles: Boolean(toggleLockCircles?.checked),
-    companyLabel: labelInput?.value || "",
-  };
-  localStorage.setItem(displaySettingsStorage, JSON.stringify(settings));
-  if (primaryKeySelect){
-    localStorage.setItem("gmi_primary_key", primaryKeySelect.value);
-    applyPrimaryKeyMode(primaryKeySelect.value);
+  if (typeof applyPrimaryKeyMode === "function"){
+    applyPrimaryKeyMode(displaySettingsState.primaryKey);
   }
-  handleAttendanceModeChange(null);
   syncHero();
-  const ownerDisplaySettingsPayload = {};
-  if (ownerExtraThemesEnabled && !ownerExtraThemesEnabled.disabled){
-    ownerDisplaySettingsPayload.extra_themes_enabled = ownerExtraThemesSelected();
-  }
-  if (ownerEmployeeV2FabPremium && !ownerEmployeeV2FabPremium.disabled){
-    ownerDisplaySettingsPayload.employee_v2_premium_fab_enabled = ownerEmployeeV2PremiumFabSelected();
-  }
-  if (Object.keys(ownerDisplaySettingsPayload).length){
-    try {
-      const response = await fetchApi("/api/owner/addons", {
-        method: "POST",
-        headers: csrfJsonHeaders(),
-        body: JSON.stringify(ownerDisplaySettingsPayload),
-      });
-      const payload = await response.json().catch(() => ({}));
-      if (!response.ok || !payload.ok){
-        throw new Error(ownerAddonErrorMessage(response, payload, "Pengaturan tampilan owner gagal disimpan."));
-      }
-      const enabledThemes = payload.data?.enabled_extra_themes || [];
-      setOwnerThemeValues(Boolean(payload.data?.extra_themes_enabled));
-      setOwnerFabValues(payload.data?.employee_v2_premium_fab_enabled);
-      window.__GMI_ENABLED_EXTRA_THEMES = enabledThemes;
-      window.__GMI_ENABLED_THEMES = [...THEME_DEFAULT_OPTIONS, ...enabledThemes];
-      THEME_OPTIONS = window.__GMI_ENABLED_THEMES;
-      if (!window.__GMI_ENABLED_THEMES.includes(currentTheme())){
-        setTheme("dark");
-      }
-    } catch (err){
-      const message = err instanceof Error ? err.message : "Pengaturan tampilan owner gagal disimpan.";
-      setDisplaySettingsStatus(message, "error");
-      return;
+}
+
+function syncHero(){
+  setHidden(heroLogo, !displaySettingsState.logo);
+  setHidden(heroLabel, !displaySettingsState.label);
+  setHidden(heroClock, !displaySettingsState.clock);
+  marqueeToasts.forEach(t => t.classList.toggle("marquee-hidden", !displaySettingsState.notice));
+  const inviteEnabled = Boolean(displaySettingsState.invite);
+  setHidden(inviteCodeWrap, !inviteEnabled);
+  if (inviteCodeInput) {
+    if (!inviteEnabled) {
+      inviteCodeInput.value = "SUDAHBYADMIN";
+    } else if (inviteCodeInput.value === "SUDAHBYADMIN") {
+      inviteCodeInput.value = "";
     }
   }
-  setDisplaySettingsStatus("Pengaturan tampilan diterapkan.", "success");
-  setOwnerAddonTogglesModalOpen(false);
-}
-
-loadDisplaySettings();
-
-function loadAttendanceModeToggle(toggle, key){
-  if (!toggle) return true;
-  const stored = localStorage.getItem(key);
-  const enabled = stored === null ? true : stored === "1";
-  toggle.checked = enabled;
-  return enabled;
-}
-
-function saveAttendanceModeToggle(toggle, key){
-  if (!toggle) return true;
-  const enabled = toggle.checked;
-  localStorage.setItem(key, enabled ? "1" : "0");
-  return enabled;
-}
-
-function syncAttendanceModeToggles(){
-  const enabledSelfie = loadAttendanceModeToggle(toggleModeGpsSelfie, attendanceModeStorage.gps_selfie);
-  const enabledGps = loadAttendanceModeToggle(toggleModeGps, attendanceModeStorage.gps);
-  const enabledQr = loadAttendanceModeToggle(toggleModeQr, attendanceModeStorage.qr);
-  if (enabledSelfie && enabledGps && toggleModeGpsSelfie && toggleModeGps){
-    toggleModeGpsSelfie.checked = false;
-    localStorage.setItem(attendanceModeStorage.gps_selfie, "0");
-  }
-  if (!enabledSelfie && !enabledGps && !enabledQr && toggleModeGpsSelfie){
-    toggleModeGpsSelfie.checked = true;
-    localStorage.setItem(attendanceModeStorage.gps_selfie, "1");
-  }
-}
-
-function enforceGpsExclusive(source){
-  if (!toggleModeGpsSelfie || !toggleModeGps) return;
-  if (source === toggleModeGpsSelfie && toggleModeGpsSelfie.checked) {
-    toggleModeGps.checked = false;
-  } else if (source === toggleModeGps && toggleModeGps.checked) {
-    toggleModeGpsSelfie.checked = false;
-  }
-  if (!toggleModeGpsSelfie.checked && !toggleModeGps.checked) {
-    if (source === toggleModeGpsSelfie) {
-      toggleModeGps.checked = true;
-    } else if (source === toggleModeGps) {
-      toggleModeGpsSelfie.checked = true;
-    } else {
-      toggleModeGpsSelfie.checked = true;
-    }
-  }
-}
-
-function handleAttendanceModeChange(source){
-  enforceGpsExclusive(source);
-  const enabledSelfie = saveAttendanceModeToggle(toggleModeGpsSelfie, attendanceModeStorage.gps_selfie);
-  const enabledGps = saveAttendanceModeToggle(toggleModeGps, attendanceModeStorage.gps);
-  const enabledQr = saveAttendanceModeToggle(toggleModeQr, attendanceModeStorage.qr);
-  if (!enabledSelfie && !enabledGps && !enabledQr && toggleModeGpsSelfie){
-    toggleModeGpsSelfie.checked = true;
-    localStorage.setItem(attendanceModeStorage.gps_selfie, "1");
-  }
-}
-
-[toggleModeGpsSelfie, toggleModeGps, toggleModeQr].forEach(cb => {
-  if (cb) cb.addEventListener("change", () => handleAttendanceModeChange(cb));
-});
-
-syncAttendanceModeToggles();
-
-if(labelInput && heroLabel){
-  labelInput.addEventListener("input", () => {
-    const next = labelInput.value.trim();
-    heroLabel.textContent = next || defaultLabel || "Label";
+  setHidden(brandCircles, !displaySettingsState.heroCircles);
+  setHidden(formCircles, !displaySettingsState.formCircles);
+  circlesLocked = Boolean(displaySettingsState.lockCircles);
+  document.querySelectorAll(".brand-circle, .decor-circles .circle").forEach(el => {
+    el.classList.toggle("is-locked", circlesLocked);
   });
 }
 
-syncHero();
+function loadDisplaySettings(){
+  applyDisplaySettings(displaySettingsState);
+}
+
+loadDisplaySettings();
 
 const heroTrack = document.getElementById("heroTrack");
 const heroTabs = Array.from(document.querySelectorAll("[data-hero-go]"));
@@ -422,29 +281,6 @@ let heroGalleryImages = [];
 let heroIndex = 0;
 let heroGalleryIndex = 0;
 let heroGalleryIntervalId = null;
-const ownerAddonPassword = document.getElementById("ownerAddonPassword");
-const ownerAddonUnlock = document.getElementById("ownerAddonUnlock");
-const ownerAddonSave = document.getElementById("ownerAddonSave");
-const ownerAddonStatus = document.getElementById("ownerAddonStatus");
-const ownerAddonTogglesStatus = document.getElementById("ownerAddonTogglesStatus");
-const ownerAddonToggles = Array.from(document.querySelectorAll("[data-owner-addon]"));
-const ownerExtraThemesEnabled = document.getElementById("ownerExtraThemesEnabled");
-const ownerEmployeeV2FabPremium = document.getElementById("ownerEmployeeV2FabPremium");
-const ownerAddonOpen = document.getElementById("ownerAddonOpen");
-const ownerAddonModal = document.getElementById("ownerAddonModal");
-const ownerAddonTogglesModal = document.getElementById("ownerAddonTogglesModal");
-const ownerAddonCloseButtons = Array.from(document.querySelectorAll("[data-owner-addon-close]"));
-const ownerAddonTogglesCloseButtons = Array.from(document.querySelectorAll("[data-owner-addon-toggles-close]"));
-const OWNER_ADDON_ENTERPRISE_KEY = "enterprise_tier";
-const OWNER_ADDON_PRO_KEY = "hris_pro";
-const OWNER_ADDON_PRO_PLUS_KEY = "hris_pro_plus";
-const OWNER_ADDON_BILLING_CONTRACT_KEY = "billing_engine";
-const OWNER_ADDON_CONTRACT_KEY = "contract_management";
-const OWNER_ADDON_ALIASES = { payroll: "payroll_plus" };
-const OWNER_COMMUNICATION_CHAT_KEY = "communication_chat";
-const OWNER_COMMUNICATION_ANNOUNCEMENT_KEY = "communication_announcement";
-const OWNER_COMMUNICATION_INCIDENT_KEY = "communication_incident";
-const OWNER_MODE_KEYS = new Set([OWNER_ADDON_ENTERPRISE_KEY, OWNER_ADDON_PRO_KEY, OWNER_ADDON_PRO_PLUS_KEY]);
 
 if (heroGalleryData){
   try {
@@ -459,354 +295,6 @@ if (heroGalleryData){
 
 if (!heroGalleryImages.length && heroGalleryMainImage?.getAttribute("src")){
   heroGalleryImages = [heroGalleryMainImage.getAttribute("src")];
-}
-
-function setOwnerAddonStatus(message, state){
-  if (!ownerAddonStatus) return;
-  ownerAddonStatus.textContent = message || "";
-  if (state){
-    ownerAddonStatus.dataset.state = state;
-  } else {
-    delete ownerAddonStatus.dataset.state;
-  }
-}
-
-function setOwnerAddonTogglesStatus(message, state){
-  if (!ownerAddonTogglesStatus) return;
-  ownerAddonTogglesStatus.textContent = message || "";
-  if (state){
-    ownerAddonTogglesStatus.dataset.state = state;
-  } else {
-    delete ownerAddonTogglesStatus.dataset.state;
-  }
-}
-
-function ownerAddonErrorMessage(response, payload, fallback){
-  const message = payload?.message || fallback;
-  if ((response.status === 401 || response.status === 403) && message === "Unauthorized."){
-    return "Login HR superadmin diperlukan untuk membuka add-on.";
-  }
-  return message;
-}
-
-function setOwnerAddonModalOpen(open){
-  if (!ownerAddonModal) return;
-  ownerAddonModal.classList.toggle("show", open);
-  ownerAddonModal.setAttribute("aria-hidden", open ? "false" : "true");
-  if (!open && ownerAddonTogglesModal){
-    ownerAddonTogglesModal.classList.remove("show");
-    ownerAddonTogglesModal.setAttribute("aria-hidden", "true");
-  }
-  if (open){
-    setOwnerAddonStatus("", null);
-    setOwnerAddonTogglesStatus("", null);
-    window.setTimeout(() => ownerAddonPassword?.focus(), 50);
-  }
-}
-
-function setOwnerAddonTogglesModalOpen(open){
-  if (!ownerAddonTogglesModal) return;
-  ownerAddonTogglesModal.classList.toggle("show", open);
-  ownerAddonTogglesModal.setAttribute("aria-hidden", open ? "false" : "true");
-  if (open){
-    setDisplaySettingsStatus("", null);
-  }
-}
-
-function setOwnerAddonUnlocked(unlocked){
-  ownerAddonToggles.forEach(toggle => {
-    toggle.disabled = !unlocked;
-  });
-  if (ownerExtraThemesEnabled) ownerExtraThemesEnabled.disabled = !unlocked;
-  if (ownerEmployeeV2FabPremium) ownerEmployeeV2FabPremium.disabled = !unlocked;
-  if (ownerAddonSave){
-    ownerAddonSave.disabled = !unlocked;
-  }
-}
-
-function setOwnerAddonValues(addons){
-  const active = new Set(Array.isArray(addons) ? addons : []);
-  ownerAddonToggles.forEach(toggle => {
-    const key = toggle.dataset.ownerAddon;
-    const canonicalKey = OWNER_ADDON_ALIASES[key] || key;
-    if (key === OWNER_ADDON_BILLING_CONTRACT_KEY){
-      toggle.checked = active.has(OWNER_ADDON_BILLING_CONTRACT_KEY) && active.has(OWNER_ADDON_CONTRACT_KEY);
-      return;
-    }
-    if (key === OWNER_ADDON_CONTRACT_KEY){
-      toggle.checked = false;
-      return;
-    }
-    toggle.checked = active.has(key) || active.has(canonicalKey);
-  });
-  applyOwnerSuiteMode();
-}
-
-function ownerFeatureToggles(){
-  return ownerAddonToggles.filter(toggle => {
-    const key = toggle.dataset.ownerAddon;
-    return key && !OWNER_MODE_KEYS.has(key) && key !== OWNER_ADDON_CONTRACT_KEY;
-  });
-}
-
-function ownerAnyFeatureEnabled(){
-  return ownerFeatureToggles().some(toggle => toggle.checked);
-}
-
-function applyOwnerSuiteMode(changedKey){
-  const enterpriseToggle = ownerAddonToggles.find(toggle => toggle.dataset.ownerAddon === OWNER_ADDON_ENTERPRISE_KEY);
-  const proToggle = ownerAddonToggles.find(toggle => toggle.dataset.ownerAddon === OWNER_ADDON_PRO_KEY);
-  const proPlusToggle = ownerAddonToggles.find(toggle => toggle.dataset.ownerAddon === OWNER_ADDON_PRO_PLUS_KEY);
-  const featureToggles = ownerFeatureToggles();
-  const allFeaturesEnabled = featureToggles.length > 0 && featureToggles.every(toggle => toggle.checked);
-
-  if (changedKey === OWNER_ADDON_ENTERPRISE_KEY && enterpriseToggle?.checked){
-    if (proToggle) proToggle.checked = false;
-    if (proPlusToggle) proPlusToggle.checked = false;
-    featureToggles.forEach(toggle => {
-      toggle.checked = true;
-    });
-  } else if (changedKey === OWNER_ADDON_PRO_KEY && proToggle?.checked){
-    if (enterpriseToggle) enterpriseToggle.checked = false;
-    if (proPlusToggle) proPlusToggle.checked = false;
-    featureToggles.forEach(toggle => {
-      toggle.checked = false;
-    });
-  } else if (changedKey === OWNER_ADDON_PRO_PLUS_KEY && proPlusToggle?.checked){
-    if (enterpriseToggle) enterpriseToggle.checked = false;
-    if (proToggle) proToggle.checked = false;
-  } else if (!enterpriseToggle?.checked && !proToggle?.checked && !proPlusToggle?.checked){
-    if (ownerAnyFeatureEnabled()){
-      if (proPlusToggle) proPlusToggle.checked = true;
-    } else if (proToggle) {
-      proToggle.checked = true;
-    }
-  }
-
-  if (!OWNER_MODE_KEYS.has(changedKey || "")){
-    if (enterpriseToggle?.checked && !allFeaturesEnabled){
-      enterpriseToggle.checked = false;
-      if (proPlusToggle) proPlusToggle.checked = true;
-    } else if (proToggle?.checked && ownerAnyFeatureEnabled()){
-      proToggle.checked = false;
-      if (proPlusToggle) proPlusToggle.checked = true;
-    }
-  }
-
-  if (enterpriseToggle?.checked){
-    featureToggles.forEach(toggle => {
-      toggle.checked = true;
-    });
-  }
-
-  if (OWNER_MODE_KEYS.has(changedKey || "") && !enterpriseToggle?.checked && !proToggle?.checked && !proPlusToggle?.checked){
-    if (proToggle) proToggle.checked = true;
-  }
-
-  const selectedMode = enterpriseToggle?.checked
-    ? OWNER_ADDON_ENTERPRISE_KEY
-    : proPlusToggle?.checked
-      ? OWNER_ADDON_PRO_PLUS_KEY
-      : OWNER_ADDON_PRO_KEY;
-
-  if (enterpriseToggle) enterpriseToggle.checked = selectedMode === OWNER_ADDON_ENTERPRISE_KEY;
-  if (proPlusToggle) proPlusToggle.checked = selectedMode === OWNER_ADDON_PRO_PLUS_KEY;
-  if (proToggle) proToggle.checked = selectedMode === OWNER_ADDON_PRO_KEY;
-}
-
-function applyOwnerCommunicationAddons(){
-  const chatToggle = ownerAddonToggles.find(toggle => toggle.dataset.ownerAddon === OWNER_COMMUNICATION_CHAT_KEY);
-  const announcementToggle = ownerAddonToggles.find(toggle => toggle.dataset.ownerAddon === OWNER_COMMUNICATION_ANNOUNCEMENT_KEY);
-  const incidentToggle = ownerAddonToggles.find(toggle => toggle.dataset.ownerAddon === OWNER_COMMUNICATION_INCIDENT_KEY);
-  if (incidentToggle?.checked){
-    if (chatToggle) chatToggle.checked = true;
-    if (announcementToggle) announcementToggle.checked = true;
-  }
-  if (announcementToggle?.checked && chatToggle){
-    chatToggle.checked = true;
-  }
-  if (!chatToggle?.checked){
-    if (announcementToggle) announcementToggle.checked = false;
-    if (incidentToggle) incidentToggle.checked = false;
-  }
-}
-
-function setOwnerThemeValues(enabled){
-  if (ownerExtraThemesEnabled) ownerExtraThemesEnabled.checked = Boolean(enabled);
-}
-
-function setOwnerFabValues(enabled){
-  if (ownerEmployeeV2FabPremium) ownerEmployeeV2FabPremium.checked = enabled !== false;
-}
-
-function selectedOwnerAddons(){
-  applyOwnerSuiteMode();
-  applyOwnerCommunicationAddons();
-  const addons = [];
-  ownerAddonToggles.forEach(toggle => {
-    const key = toggle.dataset.ownerAddon;
-    if (!key || !toggle.checked || key === OWNER_ADDON_CONTRACT_KEY){
-      return;
-    }
-    if (key === OWNER_ADDON_BILLING_CONTRACT_KEY){
-      addons.push(OWNER_ADDON_BILLING_CONTRACT_KEY, OWNER_ADDON_CONTRACT_KEY);
-      return;
-    }
-    addons.push(OWNER_ADDON_ALIASES[key] || key);
-  });
-  return addons;
-}
-
-function ownerExtraThemesSelected(){
-  return Boolean(ownerExtraThemesEnabled?.checked);
-}
-
-function ownerEmployeeV2PremiumFabSelected(){
-  return Boolean(ownerEmployeeV2FabPremium?.checked);
-}
-
-async function loadOwnerAddons(){
-  if (!ownerAddonToggles.length) return;
-  setOwnerAddonTogglesStatus("Memuat add-on...", "loading");
-  try {
-    const response = await fetchApi("/api/owner/addons");
-    const payload = await response.json().catch(() => ({}));
-    if (response.ok && payload.ok){
-      setOwnerAddonValues(payload.data?.addons || []);
-      setOwnerThemeValues(payload.data?.extra_themes_enabled);
-      setOwnerFabValues(payload.data?.employee_v2_premium_fab_enabled);
-      setOwnerAddonUnlocked(Boolean(payload.data?.unlocked));
-      setOwnerAddonTogglesStatus("", null);
-    } else if (response.status === 401 || response.status === 403){
-      setOwnerAddonUnlocked(false);
-      setOwnerAddonTogglesStatus("Akses owner belum aktif.", "error");
-    }
-  } catch (_err) {
-    setOwnerAddonTogglesStatus("Add-on belum dapat dimuat.", "error");
-  }
-}
-
-async function unlockOwnerAddons(){
-  if (!ownerAddonPassword) return;
-  const password = ownerAddonPassword.value.trim();
-  if (!password){
-    setOwnerAddonStatus("Password owner wajib diisi.", "error");
-    return;
-  }
-  setOwnerAddonStatus("Membuka akses...", "loading");
-  try {
-    const response = await fetchApi("/api/owner/addons/verify", {
-      method: "POST",
-      headers: csrfJsonHeaders(),
-      body: JSON.stringify({password}),
-    });
-    const payload = await response.json().catch(() => ({}));
-    if (!response.ok || !payload.ok){
-      throw new Error(ownerAddonErrorMessage(response, payload, "Akses owner gagal."));
-    }
-    setOwnerAddonValues(payload.data?.addons || []);
-    setOwnerThemeValues(payload.data?.extra_themes_enabled);
-    setOwnerFabValues(payload.data?.employee_v2_premium_fab_enabled);
-    setOwnerAddonUnlocked(true);
-    ownerAddonPassword.value = "";
-    setOwnerAddonStatus(payload.message || "Akses owner aktif.", "success");
-    setOwnerAddonModalOpen(false);
-    setOwnerAddonTogglesModalOpen(true);
-    await loadOwnerAddons();
-  } catch (err){
-    const message = err instanceof Error ? err.message : "Akses owner gagal.";
-    setOwnerAddonUnlocked(false);
-    setOwnerAddonStatus(message, "error");
-  }
-}
-
-async function saveOwnerAddons(){
-  setOwnerAddonTogglesStatus("Menyimpan add-on...", "loading");
-  try {
-    const response = await fetchApi("/api/owner/addons", {
-      method: "POST",
-      headers: csrfJsonHeaders(),
-      body: JSON.stringify({
-        addons: selectedOwnerAddons(),
-      }),
-    });
-    const payload = await response.json().catch(() => ({}));
-    if (!response.ok || !payload.ok){
-      throw new Error(ownerAddonErrorMessage(response, payload, "Add-on gagal disimpan."));
-    }
-    setOwnerAddonValues(payload.data?.addons || []);
-    const enabledThemes = payload.data?.enabled_extra_themes || [];
-    setOwnerThemeValues(Boolean(payload.data?.extra_themes_enabled));
-    setOwnerFabValues(payload.data?.employee_v2_premium_fab_enabled);
-    window.__GMI_ENABLED_EXTRA_THEMES = enabledThemes;
-    window.__GMI_ENABLED_THEMES = [...THEME_DEFAULT_OPTIONS, ...enabledThemes];
-    THEME_OPTIONS = window.__GMI_ENABLED_THEMES;
-    if (!window.__GMI_ENABLED_THEMES.includes(currentTheme())){
-      setTheme("dark");
-    }
-    setOwnerAddonTogglesStatus(payload.message || "Pengaturan owner tersimpan.", "success");
-    setOwnerAddonTogglesModalOpen(false);
-  } catch (err){
-    const message = err instanceof Error ? err.message : "Add-on gagal disimpan.";
-    setOwnerAddonTogglesStatus(message, "error");
-  }
-}
-
-if (ownerAddonUnlock){
-  ownerAddonUnlock.addEventListener("click", unlockOwnerAddons);
-}
-
-ownerAddonToggles.forEach(toggle => {
-  toggle.addEventListener("change", () => {
-    applyOwnerSuiteMode(toggle.dataset.ownerAddon);
-    applyOwnerCommunicationAddons();
-  });
-});
-if (ownerAddonPassword){
-  ownerAddonPassword.addEventListener("keydown", event => {
-    if (event.key === "Enter"){
-      event.preventDefault();
-      unlockOwnerAddons();
-    }
-  });
-}
-if (ownerAddonSave){
-  ownerAddonSave.addEventListener("click", saveOwnerAddons);
-}
-if (ownerAddonOpen){
-  ownerAddonOpen.addEventListener("click", () => setOwnerAddonModalOpen(true));
-}
-ownerAddonCloseButtons.forEach(button => {
-  button.addEventListener("click", () => setOwnerAddonModalOpen(false));
-});
-ownerAddonTogglesCloseButtons.forEach(button => {
-  button.addEventListener("click", () => setOwnerAddonTogglesModalOpen(false));
-});
-if (ownerAddonModal){
-  ownerAddonModal.addEventListener("click", event => {
-    if (event.target === ownerAddonModal){
-      setOwnerAddonModalOpen(false);
-    }
-  });
-}
-if (ownerAddonTogglesModal){
-  ownerAddonTogglesModal.addEventListener("click", event => {
-    if (event.target === ownerAddonTogglesModal){
-      setOwnerAddonTogglesModalOpen(false);
-    }
-  });
-}
-document.addEventListener("keydown", event => {
-  if (event.key === "Escape" && ownerAddonModal?.classList.contains("show")){
-    setOwnerAddonModalOpen(false);
-  }
-  if (event.key === "Escape" && ownerAddonTogglesModal?.classList.contains("show")){
-    setOwnerAddonTogglesModalOpen(false);
-  }
-});
-
-if (displaySettingsSave){
-  displaySettingsSave.addEventListener("click", saveDisplaySettings);
 }
 
 function renderHeroGalleryImage(){
@@ -1049,33 +537,6 @@ function applyPrimaryKeyMode(mode){
       syncLoginAssistAlert(showMethod);
     }
   });
-}
-
-if (primaryKeySelect){
-  const primaryKeyBoot = window.__GMI_BOOT_ID || "";
-  const primaryKeyStorage = "gmi_primary_key";
-  const primaryKeyBootStorage = "gmi_primary_key_boot";
-  const defaultPrimaryKey = primaryKeySelect.value;
-  const savedBoot = localStorage.getItem(primaryKeyBootStorage);
-
-  if (primaryKeyBoot && savedBoot !== primaryKeyBoot){
-    localStorage.removeItem(primaryKeyStorage);
-    localStorage.setItem(primaryKeyBootStorage, primaryKeyBoot);
-    primaryKeySelect.value = defaultPrimaryKey;
-  } else if (primaryKeyBoot && !savedBoot){
-    localStorage.setItem(primaryKeyBootStorage, primaryKeyBoot);
-  }
-
-  const savedPrimaryKey = localStorage.getItem(primaryKeyStorage);
-  if (savedPrimaryKey){
-    primaryKeySelect.value = savedPrimaryKey;
-  }
-
-  primaryKeySelect.addEventListener("change", () => {
-    localStorage.setItem(primaryKeyStorage, primaryKeySelect.value);
-    applyPrimaryKeyMode(primaryKeySelect.value);
-  });
-  applyPrimaryKeyMode(primaryKeySelect.value);
 }
 
 /* =========================

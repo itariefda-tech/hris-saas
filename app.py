@@ -7,6 +7,7 @@ import io
 import json
 import re
 import os
+import sys
 import math
 import sqlite3
 import secrets
@@ -36,6 +37,30 @@ from payroll_engine import (
     run_payroll_engine,
     update_payroll_breakdown_adjustments,
 )
+
+
+def _load_local_env() -> None:
+    if any("pytest" in os.path.basename(arg).lower() for arg in sys.argv):
+        return
+    env_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env")
+    if not os.path.exists(env_path):
+        return
+    try:
+        with open(env_path, "r", encoding="utf-8") as handle:
+            for line in handle:
+                raw = line.strip()
+                if not raw or raw.startswith("#") or "=" not in raw:
+                    continue
+                key, value = raw.split("=", 1)
+                key = key.strip()
+                value = value.strip().strip('"').strip("'")
+                if key and key not in os.environ:
+                    os.environ[key] = value
+    except OSError:
+        return
+
+
+_load_local_env()
 
 
 @dataclass
@@ -238,6 +263,8 @@ def create_app() -> Flask:
             "enabled_theme_options": _enabled_theme_options(),
             "enabled_extra_themes": _enabled_extra_themes(),
             "employee_v2_premium_fab_enabled": _employee_v2_premium_fab_enabled(),
+            "owner_display_settings": _owner_display_settings(),
+            "global_settings_revision": _global_settings_revision(),
             "theme_labels": THEME_LABELS,
             "hris_brand_title": hris_brand_title,
         }
@@ -652,18 +679,9 @@ def create_app() -> Flask:
 
     @app.route("/api/owner/addons", methods=["GET"])
     def owner_addons_get():
-        owner_unlocked = bool(session.get("owner_addons_unlocked"))
-        if not owner_unlocked:
-            return jsonify(
-                ok=True,
-                data={
-                    "addons": [],
-                    "extra_themes_enabled": False,
-                    "enabled_extra_themes": [],
-                    "employee_v2_premium_fab_enabled": False,
-                    "unlocked": False,
-                },
-            ), 200
+        user = _current_user()
+        if not _is_platform_owner(user):
+            return jsonify(ok=False, message="Owner Console wajib memakai role platform_owner."), 403
         return (
             jsonify(
                 ok=True,
@@ -672,41 +690,38 @@ def create_app() -> Flask:
                     "extra_themes_enabled": _extra_themes_enabled(),
                     "enabled_extra_themes": _enabled_extra_themes(),
                     "employee_v2_premium_fab_enabled": _employee_v2_premium_fab_enabled(),
-                    "unlocked": owner_unlocked,
+                    "display_settings": _owner_display_settings(),
+                    "settings_revision": _global_settings_revision(),
+                    "unlocked": True,
                 },
             ),
             200,
         )
 
-    @app.route("/api/owner/addons/verify", methods=["POST"])
-    def owner_addons_verify():
-        if not OWNER_ADDON_PASSWORD:
-            return jsonify(ok=False, message="OWNER_ADDON_PASSWORD belum dikonfigurasi."), 503
-        data = _get_json()
-        password = data.get("password") or ""
-        if not hmac.compare_digest(password, OWNER_ADDON_PASSWORD):
-            return jsonify(ok=False, message="Password owner salah."), 403
-        session["owner_addons_unlocked"] = True
+    @app.route("/api/owner/display-settings", methods=["GET"])
+    def owner_display_settings_get():
         return jsonify(
             ok=True,
-            message="Akses owner aktif.",
             data={
-                "addons": _global_addons(),
-                "extra_themes_enabled": _extra_themes_enabled(),
-                "enabled_extra_themes": _enabled_extra_themes(),
-                "employee_v2_premium_fab_enabled": _employee_v2_premium_fab_enabled(),
+                "display_settings": _owner_display_settings(),
+                "settings_revision": _global_settings_revision(),
             },
         ), 200
 
-    @app.route("/api/owner/addons/lock", methods=["POST"])
-    def owner_addons_lock():
-        session.pop("owner_addons_unlocked", None)
-        return jsonify(ok=True, message="Akses owner add-on dikunci ulang."), 200
+    @app.route("/api/app/settings-revision", methods=["GET"])
+    def app_settings_revision_get():
+        return jsonify(
+            ok=True,
+            data={
+                "revision": _global_settings_revision(),
+            },
+        ), 200
 
     @app.route("/api/owner/addons", methods=["POST"])
     def owner_addons_update():
-        if not session.get("owner_addons_unlocked"):
-            return jsonify(ok=False, message="Akses owner wajib dibuka dengan password."), 403
+        user = _current_user()
+        if not _is_platform_owner(user):
+            return jsonify(ok=False, message="Owner Console wajib memakai role platform_owner."), 403
         data = _get_json()
         addons = (
             _set_global_addons(data.get("addons", []))
@@ -723,6 +738,11 @@ def create_app() -> Flask:
             if "employee_v2_premium_fab_enabled" in data
             else _employee_v2_premium_fab_enabled()
         )
+        display_settings = (
+            _set_owner_display_settings(data.get("display_settings"))
+            if "display_settings" in data
+            else _owner_display_settings()
+        )
         enabled_extra_themes = _enabled_extra_themes()
         return jsonify(
             ok=True,
@@ -732,6 +752,8 @@ def create_app() -> Flask:
                 "extra_themes_enabled": extra_themes_enabled,
                 "enabled_extra_themes": enabled_extra_themes,
                 "employee_v2_premium_fab_enabled": employee_v2_premium_fab_enabled,
+                "display_settings": display_settings,
+                "settings_revision": _global_settings_revision(),
             },
         ), 200
 
@@ -747,6 +769,38 @@ def create_app() -> Flask:
     def reset_password_page():
         token = (request.args.get("token") or "").strip()
         return render_template("reset_password.html", token=token, theme="dark")
+
+    @app.route("/dashboard/owner", methods=["GET"])
+    def dashboard_owner():
+        user = _current_user()
+        _require_platform_owner(user)
+        addon_cards = [
+            {"key": ADDON_ENTERPRISE_TIER, "label": "HRIS Enterprise", "group": "Suite"},
+            {"key": ADDON_HRIS_PRO, "label": "HRIS Pro", "group": "Suite"},
+            {"key": ADDON_HRIS_PRO_PLUS, "label": "HRIS Pro Plus", "group": "Suite"},
+            {"key": ADDON_PATROL, "label": "Guard Tour", "group": "Operations"},
+            {"key": ADDON_PATROL_OPS, "label": "Patroli Ops", "group": "Operations"},
+            {"key": ADDON_CALENDAR, "label": "Calendar", "group": "Operations"},
+            {"key": ADDON_REPORTING_ADVANCED, "label": "Reporting Advanced", "group": "Analytics"},
+            {"key": ADDON_EMPLOYEE_DASHBOARD_ENTERPRISE, "label": "Dashboard Employee V2", "group": "Experience"},
+            {"key": ADDON_API_ACCESS, "label": "API Access", "group": "Integration"},
+            {"key": ADDON_PAYROLL, "label": "Payroll", "group": "Finance"},
+            {"key": ADDON_AI, "label": "AI Analysis", "group": "Analytics"},
+            {"key": ADDON_BILLING_ENGINE, "label": "Billing + Contract", "group": "Finance"},
+            {"key": ADDON_SLA_TRACKING, "label": "SLA Tracking", "group": "Operations"},
+            {"key": ADDON_COMMUNICATION_CHAT, "label": "Live Chat", "group": "Communication"},
+            {"key": ADDON_COMMUNICATION_ANNOUNCEMENT, "label": "Announcement", "group": "Communication"},
+            {"key": ADDON_COMMUNICATION_INCIDENT, "label": "Incident System", "group": "Communication"},
+        ]
+        return render_template(
+            "dashboard/owner_console.html",
+            user=user,
+            addon_cards=addon_cards,
+            owner_addons=_global_addons(),
+            display_settings=_owner_display_settings(),
+            extra_themes_enabled=_extra_themes_enabled(),
+            employee_v2_premium_fab_enabled=_employee_v2_premium_fab_enabled(),
+        )
 
     @app.route("/dashboard/pegawai", methods=["GET"])
     def dashboard_employee():
@@ -2581,13 +2635,13 @@ def create_app() -> Flask:
     @app.route("/client/subscription/api-token/create", methods=["POST"])
     def client_subscription_api_token_create():
         _require_client_admin(_current_user())
-        flash("API key per client sudah dinonaktifkan. Add-on aplikasi diatur dari Credential Owner.")
+        flash("API key per client sudah dinonaktifkan. Add-on aplikasi diatur dari Owner Console.")
         return redirect(url_for("dashboard_client", pane=6, _anchor="settings"))
 
     @app.route("/client/subscription/api-token/<int:token_id>/revoke", methods=["POST"])
     def client_subscription_api_token_revoke(token_id: int):
         _require_client_admin(_current_user())
-        flash("API key per client sudah dinonaktifkan. Add-on aplikasi diatur dari Credential Owner.")
+        flash("API key per client sudah dinonaktifkan. Add-on aplikasi diatur dari Owner Console.")
         return redirect(url_for("dashboard_client", pane=6, _anchor="settings"))
 
     @app.route("/dashboard/manual_attendance", methods=["GET", "POST"])
@@ -6630,7 +6684,9 @@ def _validate_login(data: Dict[str, str]) -> AuthResult:
     user = _user_row_to_user(row, theme)
     _persist_user(user)
 
-    if user.role in CLIENT_ROLES:
+    if user.role in OWNER_ROLES:
+        target = "/dashboard/owner"
+    elif user.role in CLIENT_ROLES:
         target = "/dashboard/client"
     elif user.role in ADMIN_ROLES:
         target = "/dashboard/admin"
@@ -6659,6 +6715,8 @@ else:
 # =========================
 # Demo data & helpers
 # =========================
+OWNER_ROLE_PLATFORM = "platform_owner"
+OWNER_ROLES = {OWNER_ROLE_PLATFORM}
 ADMIN_ROLES = {"hr_superadmin", "manager_operational", "supervisor", "admin_asistent"}
 CLIENT_ROLES = {"client_admin", "client_assistant", "client_supervisor", "client_operational"}
 EMPLOYEE_ROLES = {"employee"}
@@ -6676,11 +6734,32 @@ else:
         SEED_USERS = json.loads(SEED_USERS_JSON)
     except json.JSONDecodeError as exc:
         raise RuntimeError("SEED_USERS_JSON tidak valid.") from exc
+OWNER_USERNAME = (
+    os.environ.get("OWNER_USERNAME")
+    or os.environ.get("OWNER_EMAIL")
+    or ""
+).strip().lower()
+OWNER_PASSWORD = os.environ.get("OWNER_PASSWORD") or ""
+OWNER_NAME = (os.environ.get("OWNER_NAME") or "Owner").strip() or "Owner"
+if OWNER_USERNAME or OWNER_PASSWORD:
+    if not OWNER_USERNAME or not OWNER_PASSWORD:
+        raise RuntimeError("OWNER_USERNAME dan OWNER_PASSWORD wajib diisi bersamaan.")
+    if not any((seed.get("email") or "").strip().lower() == OWNER_USERNAME for seed in SEED_USERS):
+        SEED_USERS.append(
+            {
+                "name": OWNER_NAME,
+                "email": OWNER_USERNAME,
+                "role": OWNER_ROLE_PLATFORM,
+                "password": OWNER_PASSWORD,
+                "tier": "enterprise",
+            }
+        )
 SEED_EMPLOYEES = [
 ]
+OWNER_ROLE_OPTIONS = [OWNER_ROLE_PLATFORM]
 ADMIN_ROLE_OPTIONS = ["hr_superadmin", "manager_operational", "supervisor", "admin_asistent"]
 CLIENT_ROLE_OPTIONS = ["client_admin", "client_assistant", "client_supervisor", "client_operational"]
-ROLE_OPTIONS = ADMIN_ROLE_OPTIONS + CLIENT_ROLE_OPTIONS + ["employee"]
+ROLE_OPTIONS = OWNER_ROLE_OPTIONS + ADMIN_ROLE_OPTIONS + CLIENT_ROLE_OPTIONS + ["employee"]
 USER_TIER_OPTIONS = ["basic", "pro", "pro_plus", "enterprise"]
 HR_SETTINGS_TIER_OPTIONS = ["pro", "pro_plus", "enterprise"]
 THEME_OPTIONS = ["dark", "light", "sage_calm", "silver_line", "noir_warm"]
@@ -6693,6 +6772,35 @@ THEME_LABELS = {
     "silver_line": "Silver Line",
     "noir_warm": "Noir Warm",
 }
+OWNER_DISPLAY_DEFAULTS = {
+    "logo": True,
+    "label": True,
+    "clock": True,
+    "notice": False,
+    "invite": False,
+    "heroCircles": True,
+    "formCircles": True,
+    "lockCircles": False,
+    "companyLabel": "GroupMitraIndonesia",
+    "primaryKey": "both",
+    "attendanceModes": {
+        "gps_selfie": False,
+        "gps": True,
+        "qr": True,
+    },
+}
+OWNER_DISPLAY_BOOL_KEYS = (
+    "logo",
+    "label",
+    "clock",
+    "notice",
+    "invite",
+    "heroCircles",
+    "formCircles",
+    "lockCircles",
+)
+OWNER_DISPLAY_PRIMARY_KEYS = {"both", "email", "phone"}
+OWNER_DISPLAY_ATTENDANCE_METHOD_ORDER = ("gps_selfie", "gps", "qr")
 ROLE_PERMISSION_KEYS = [
     "view_overview",
     "view_calendar",
@@ -7124,6 +7232,14 @@ def _require_admin(user: User | None) -> None:
     _require_role(user, ADMIN_ROLES)
 
 
+def _is_platform_owner(user: User | None) -> bool:
+    return bool(user and user.role in OWNER_ROLES)
+
+
+def _require_platform_owner(user: User | None) -> None:
+    _require_role(user, OWNER_ROLES)
+
+
 def _client_admin_client_id(user: User | None) -> int | None:
     if not user or user.role != "client_admin":
         return None
@@ -7294,6 +7410,7 @@ def _set_employee_v2_premium_fab_enabled(enabled: object) -> bool:
     else:
         next_enabled = bool(enabled)
     _set_app_setting("employee_v2_premium_fab_enabled", next_enabled)
+    _touch_global_settings_revision()
     return next_enabled
 
 
@@ -7303,6 +7420,7 @@ def _set_extra_themes_enabled(enabled: object) -> bool:
     _set_app_setting("enabled_extra_themes", THEME_SETTING_OPTIONS.copy() if next_enabled else [])
     if not next_enabled:
         _reset_extra_theme_preferences()
+    _touch_global_settings_revision()
     return next_enabled
 
 
@@ -7375,6 +7493,10 @@ def _normalize_role(value: str | None) -> str:
 
 def _default_role_permissions(role: str) -> dict[str, bool]:
     defaults = {key: True for key in ROLE_PERMISSION_KEYS}
+    if role in OWNER_ROLES:
+        for key in ROLE_PERMISSION_KEYS:
+            defaults[key] = False
+        return defaults
     if role == "hr_superadmin":
         return defaults
     if role in CLIENT_ROLES:
@@ -17548,6 +17670,90 @@ def _set_app_setting(key: str, value: object) -> None:
         conn.close()
 
 
+def _global_settings_revision() -> str:
+    revision = _get_app_setting("global_settings_revision", "0")
+    return str(revision or "0")
+
+
+def _touch_global_settings_revision() -> str:
+    revision = str(time.time_ns())
+    _set_app_setting("global_settings_revision", revision)
+    return revision
+
+
+def _bool_setting(value: object, default: bool) -> bool:
+    if isinstance(value, str):
+        raw = value.strip().lower()
+        if raw in {"1", "true", "on", "yes"}:
+            return True
+        if raw in {"0", "false", "off", "no"}:
+            return False
+    if value is None:
+        return default
+    return bool(value)
+
+
+def _normalize_owner_attendance_modes(value: object) -> dict[str, bool]:
+    defaults = OWNER_DISPLAY_DEFAULTS["attendanceModes"]
+    modes = {key: bool(defaults[key]) for key in OWNER_DISPLAY_ATTENDANCE_METHOD_ORDER}
+    source = value if isinstance(value, dict) else {}
+    for key in OWNER_DISPLAY_ATTENDANCE_METHOD_ORDER:
+        if key in source:
+            modes[key] = _bool_setting(source.get(key), modes[key])
+    if modes["gps_selfie"] and modes["gps"]:
+        modes["gps_selfie"] = False
+    if not any(modes.values()):
+        modes["gps_selfie"] = True
+    return modes
+
+
+def _owner_display_effective_attendance_method(settings: dict[str, object]) -> str:
+    modes = _normalize_owner_attendance_modes(settings.get("attendanceModes"))
+    for method in OWNER_DISPLAY_ATTENDANCE_METHOD_ORDER:
+        if modes.get(method):
+            return method
+    return "gps_selfie"
+
+
+def _normalize_owner_display_settings(value: object) -> dict[str, object]:
+    source = value if isinstance(value, dict) else {}
+    settings: dict[str, object] = {}
+    for key in OWNER_DISPLAY_BOOL_KEYS:
+        settings[key] = _bool_setting(source.get(key), bool(OWNER_DISPLAY_DEFAULTS[key]))
+
+    label = source.get("companyLabel")
+    if label is None:
+        label = source.get("company_label")
+    label = str(label or OWNER_DISPLAY_DEFAULTS["companyLabel"]).strip()
+    settings["companyLabel"] = label[:80] or OWNER_DISPLAY_DEFAULTS["companyLabel"]
+
+    primary_key = str(source.get("primaryKey") or source.get("primary_key") or OWNER_DISPLAY_DEFAULTS["primaryKey"]).strip().lower()
+    settings["primaryKey"] = primary_key if primary_key in OWNER_DISPLAY_PRIMARY_KEYS else OWNER_DISPLAY_DEFAULTS["primaryKey"]
+
+    attendance_modes = (
+        source.get("attendanceModes")
+        if isinstance(source.get("attendanceModes"), dict)
+        else source.get("attendance_modes")
+    )
+    settings["attendanceModes"] = _normalize_owner_attendance_modes(attendance_modes)
+    return settings
+
+
+def _owner_display_settings() -> dict[str, object]:
+    return _normalize_owner_display_settings(_get_app_setting("owner_display_settings", OWNER_DISPLAY_DEFAULTS))
+
+
+def _set_owner_display_settings(settings: object) -> dict[str, object]:
+    normalized = _normalize_owner_display_settings(settings)
+    _set_app_setting("owner_display_settings", normalized)
+    _set_app_setting(
+        "attendance_method_policy",
+        {"method": _owner_display_effective_attendance_method(normalized)},
+    )
+    _touch_global_settings_revision()
+    return normalized
+
+
 def _normalize_payroll_bpjs_rates(value: object) -> dict[str, dict[str, float]]:
     if not isinstance(value, dict):
         value = {}
@@ -17668,6 +17874,7 @@ def _global_addons() -> list[str]:
 def _set_global_addons(addons: object) -> list[str]:
     normalized = _normalize_global_addons(addons)
     _set_app_setting("global_addons", normalized)
+    _touch_global_settings_revision()
     return normalized
 
 
@@ -18128,7 +18335,7 @@ def _employee_dashboard_v2_attendance_method_config(user: User, today: str) -> d
         "effective_method": effective_method,
         "label": method_labels.get(effective_method, "GPS + Selfie"),
         "source": "credential_owner" if owner_method else "policy",
-        "source_label": "Credential Owner" if owner_method else "Policy",
+        "source_label": "Owner Console" if owner_method else "Policy",
         "owner_method": owner_method,
         "policy_method": policy_method,
         "policy": {
@@ -31091,7 +31298,7 @@ def admin_bp() -> Blueprint:
     def settings_subscription_update():
         user = _current_user()
         _require_hr_superadmin(user)
-        flash("Subscription client sudah dinonaktifkan. Tier dan add-on hanya diatur dari Credential Owner.")
+        flash("Subscription client sudah dinonaktifkan. Tier dan add-on hanya diatur dari Owner Console.")
         return redirect(url_for("admin.settings", tab="addons"))
 
     @bp.route("/settings/subscription/<int:client_id>/api-access/token", methods=["POST"])

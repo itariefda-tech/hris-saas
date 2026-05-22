@@ -90,8 +90,9 @@ Saat owner/global mematikan `API access`, pengaturan turunan di client tetap ada
 ## Owner & Settings
 
 - `GET /api/owner/addons`
-- `POST /api/owner/addons/verify`
 - `POST /api/owner/addons`
+- `GET /api/owner/display-settings`
+- `GET /api/app/settings-revision`
 - `POST /dashboard/admin/settings/subscription/update`
 - `POST /dashboard/admin/settings/subscription/<client_id>/api-access/token`
 - `POST /dashboard/admin/settings/subscription/<client_id>/api-access/token/<token_id>/revoke`
@@ -104,15 +105,15 @@ Saat owner/global mematikan `API access`, pengaturan turunan di client tetap ada
 
 ## Mengaktifkan API access
 
-1. Buka owner add-on dan aktifkan `API access`.
-2. Buka `Dashboard Admin -> Settings -> Subscription`.
-3. Pilih client target dan set package ke `Enterprise`.
-4. Centang add-on `API access` lalu simpan.
-5. Pada panel `API Credentials`, generate token baru dengan label integrasi.
-6. Gunakan token itu dari sistem eksternal melalui `X-API-Key` atau `Authorization: Bearer`.
+1. Login sebagai role `platform_owner` dari form login utama.
+2. Buka `Owner Console`.
+3. Aktifkan `API Access` dari modul `Tool Builder`.
+4. Simpan Tool Builder agar perubahan tersimpan global.
+5. Dashboard yang sedang aktif akan membaca revision global dan melakukan refresh otomatis.
 
 Catatan:
-- `API access` tidak otomatis aktif hanya karena bundle `Enterprise`.
+- Endpoint owner tidak lagi memakai password modal `/api/owner/addons/verify`.
+- API key per client masih dinonaktifkan; token management route hanya menjaga kompatibilitas redirect.
 - Toggle owner/global hanya membuka ketersediaan fitur.
 - Aktivasi nyata tetap dilakukan per client.
 - Jika add-on client dimatikan, token lama tetap tersimpan tetapi request akan tetap ditolak.
