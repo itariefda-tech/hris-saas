@@ -23,40 +23,161 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}" />
   <style>
     .owner-console-body { min-height:100vh; background:var(--bg); color:var(--text); }
-    .owner-console-shell { max-width:1180px; margin:0 auto; padding:22px; display:grid; gap:18px; }
+    .owner-console-body *, .owner-console-body *::before, .owner-console-body *::after { box-sizing:border-box; }
+    .owner-console-shell { width:min(1180px, 100%); margin:0 auto; padding:22px; display:grid; gap:18px; }
     .owner-console-topbar { display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap; }
     .owner-console-brand { display:grid; gap:4px; min-width:0; }
     .owner-console-brand h1 { margin:0; font-size:26px; line-height:1.1; }
-    .owner-console-brand p { margin:0; color:var(--muted); max-width:72ch; }
-    .owner-console-actions { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
-    .owner-console-summary { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:10px; }
-    .owner-summary-item { border:1px solid var(--border); background:var(--card); border-radius:8px; padding:12px; min-width:0; }
-    .owner-summary-label { display:block; color:var(--muted); font-size:12px; line-height:1.2; }
-    .owner-summary-value { display:block; margin-top:5px; font-size:18px; font-weight:750; line-height:1.2; overflow-wrap:anywhere; }
+    .owner-console-brand p { margin:0; color:var(--muted); max-width:72ch; line-height:1.45; }
+    .owner-console-actions { display:flex; gap:10px; align-items:center; flex-wrap:wrap; width:100%; }
+    .owner-console-actions form { margin:0; }
+    .owner-top-action-left { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+    .owner-top-action-clock { margin-left:auto; }
+    .owner-top-clock { display:grid; gap:2px; min-width:132px; padding:8px 11px; border:1px solid rgba(148, 163, 184, .24); border-radius:8px; background:linear-gradient(135deg, rgba(15, 23, 42, .46), rgba(30, 41, 59, .24)); box-shadow:0 10px 22px rgba(2, 6, 23, .10); text-align:right; }
+    .owner-top-clock__date { color:var(--muted); font-size:11px; font-weight:700; line-height:1.2; white-space:nowrap; }
+    .owner-top-clock__time { color:var(--text); font-size:18px; font-weight:850; line-height:1; font-variant-numeric:tabular-nums; letter-spacing:0; }
+    html[data-theme="light"] .owner-top-clock,
+    html[data-theme="silver_line"] .owner-top-clock,
+    html[data-theme="sage_calm"] .owner-top-clock { border-color:rgba(37, 99, 235, .18); background:linear-gradient(135deg, rgba(255,255,255,.86), rgba(219, 234, 254, .62)); box-shadow:0 10px 22px rgba(37, 99, 235, .08); }
+    html[data-theme="light"] .owner-top-clock__time,
+    html[data-theme="silver_line"] .owner-top-clock__time,
+    html[data-theme="sage_calm"] .owner-top-clock__time { color:#1e3a8a; }
+    .owner-console-summary { display:grid; grid-template-columns:minmax(0, 62fr) minmax(180px, 38fr); grid-auto-flow:row dense; gap:12px; }
+    .owner-summary-item { position:relative; overflow:hidden; border:1px solid rgba(148, 163, 184, .22); background:linear-gradient(145deg, rgba(15, 23, 42, .72), rgba(30, 41, 59, .48)); border-radius:8px; padding:14px 15px; min-width:0; box-shadow:0 14px 32px rgba(2, 6, 23, .16); }
+    .owner-summary-item::before { content:""; position:absolute; inset:0; background:radial-gradient(circle at 88% 12%, rgba(56, 189, 248, .28), transparent 34%); pointer-events:none; }
+    .owner-summary-item::after { content:""; position:absolute; right:13px; top:13px; width:34px; height:34px; border:1px solid rgba(255,255,255,.16); border-radius:8px; background:rgba(255,255,255,.07); box-shadow:inset 0 0 0 1px rgba(255,255,255,.04); }
+    .owner-summary-item--wide { grid-column:1; min-height:88px; }
+    .owner-summary-item--compact { grid-column:2; min-height:88px; }
+    .owner-summary-item--suite { background:linear-gradient(145deg, rgba(14, 116, 144, .35), rgba(15, 23, 42, .74)); }
+    .owner-summary-item--tools { background:linear-gradient(145deg, rgba(37, 99, 235, .30), rgba(15, 23, 42, .72)); }
+    .owner-summary-item--comm { background:linear-gradient(145deg, rgba(22, 163, 74, .28), rgba(15, 23, 42, .72)); }
+    .owner-summary-item--revision { background:linear-gradient(145deg, rgba(124, 58, 237, .28), rgba(15, 23, 42, .74)); }
+    .owner-summary-label { position:relative; z-index:1; display:block; color:rgba(226, 232, 240, .76); font-size:11px; font-weight:700; letter-spacing:0; line-height:1.2; text-transform:uppercase; }
+    .owner-summary-value { position:relative; z-index:1; display:block; margin-top:12px; padding-right:36px; color:#f8fafc; font-size:22px; font-weight:800; line-height:1.12; overflow-wrap:anywhere; }
+    .owner-summary-item--compact .owner-summary-value { font-size:18px; }
     .owner-console-grid { display:grid; grid-template-columns:minmax(0, 1.05fr) minmax(320px, .95fr); gap:14px; align-items:start; }
     .owner-panel { border:1px solid var(--border); background:var(--card); border-radius:10px; padding:16px; display:grid; gap:14px; min-width:0; }
     .owner-panel-head { display:flex; justify-content:space-between; gap:12px; align-items:flex-start; flex-wrap:wrap; }
+    .owner-panel-title { min-width:0; flex:1 1 260px; }
+    .owner-panel-action { flex:0 0 auto; }
+    .owner-panel-action--tools { border-color:rgba(56, 189, 248, .52); background:linear-gradient(135deg, #0ea5e9, #2563eb); color:#f8fafc; box-shadow:0 12px 24px rgba(14, 165, 233, .20); }
+    .owner-panel-action--display { border-color:rgba(34, 197, 94, .48); background:linear-gradient(135deg, #16a34a, #0d9488); color:#f8fafc; box-shadow:0 12px 24px rgba(22, 163, 74, .18); }
+    .owner-panel-action--tools:hover,
+    .owner-panel-action--tools:focus-visible { filter:brightness(1.06); box-shadow:0 14px 28px rgba(14, 165, 233, .26); }
+    .owner-panel-action--display:hover,
+    .owner-panel-action--display:focus-visible { filter:brightness(1.06); box-shadow:0 14px 28px rgba(22, 163, 74, .24); }
+    .owner-logout-button { border-color:rgba(251, 113, 133, .42); background:linear-gradient(135deg, rgba(244, 63, 94, .18), rgba(124, 45, 18, .14)); color:#fecdd3; box-shadow:0 10px 22px rgba(244, 63, 94, .12); }
+    .owner-logout-button:hover,
+    .owner-logout-button:focus-visible { border-color:rgba(251, 113, 133, .58); background:linear-gradient(135deg, rgba(244, 63, 94, .24), rgba(234, 88, 12, .18)); color:#fff1f2; }
+    html[data-theme="light"] .owner-panel-action--tools,
+    html[data-theme="silver_line"] .owner-panel-action--tools,
+    html[data-theme="sage_calm"] .owner-panel-action--tools { border-color:rgba(37, 99, 235, .34); background:linear-gradient(135deg, #dbeafe, #bfdbfe 52%, #e0f2fe); color:#1e3a8a; box-shadow:0 12px 24px rgba(37, 99, 235, .12); }
+    html[data-theme="light"] .owner-panel-action--display,
+    html[data-theme="silver_line"] .owner-panel-action--display,
+    html[data-theme="sage_calm"] .owner-panel-action--display { border-color:rgba(22, 163, 74, .34); background:linear-gradient(135deg, #dcfce7, #bbf7d0 52%, #ccfbf1); color:#14532d; box-shadow:0 12px 24px rgba(22, 163, 74, .12); }
+    html[data-theme="light"] .owner-logout-button,
+    html[data-theme="silver_line"] .owner-logout-button,
+    html[data-theme="sage_calm"] .owner-logout-button { border-color:rgba(225, 29, 72, .30); background:linear-gradient(135deg, #fff1f2, #ffe4e6 52%, #ffedd5); color:#9f1239; box-shadow:0 10px 22px rgba(225, 29, 72, .10); }
+    html[data-theme="light"] .owner-panel-action--tools:hover,
+    html[data-theme="light"] .owner-panel-action--tools:focus-visible,
+    html[data-theme="silver_line"] .owner-panel-action--tools:hover,
+    html[data-theme="silver_line"] .owner-panel-action--tools:focus-visible,
+    html[data-theme="sage_calm"] .owner-panel-action--tools:hover,
+    html[data-theme="sage_calm"] .owner-panel-action--tools:focus-visible { background:linear-gradient(135deg, #bfdbfe, #93c5fd 52%, #bae6fd); color:#172554; }
+    html[data-theme="light"] .owner-panel-action--display:hover,
+    html[data-theme="light"] .owner-panel-action--display:focus-visible,
+    html[data-theme="silver_line"] .owner-panel-action--display:hover,
+    html[data-theme="silver_line"] .owner-panel-action--display:focus-visible,
+    html[data-theme="sage_calm"] .owner-panel-action--display:hover,
+    html[data-theme="sage_calm"] .owner-panel-action--display:focus-visible { background:linear-gradient(135deg, #bbf7d0, #86efac 52%, #99f6e4); color:#052e16; }
+    html[data-theme="light"] .owner-logout-button:hover,
+    html[data-theme="light"] .owner-logout-button:focus-visible,
+    html[data-theme="silver_line"] .owner-logout-button:hover,
+    html[data-theme="silver_line"] .owner-logout-button:focus-visible,
+    html[data-theme="sage_calm"] .owner-logout-button:hover,
+    html[data-theme="sage_calm"] .owner-logout-button:focus-visible { background:linear-gradient(135deg, #ffe4e6, #fecdd3 52%, #fed7aa); color:#881337; }
     .owner-panel-head h2 { margin:0; font-size:18px; line-height:1.2; }
     .owner-panel-head p { margin:4px 0 0; color:var(--muted); font-size:13px; line-height:1.45; max-width:64ch; }
-    .owner-tool-grid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:10px; }
-    .owner-tool { border:1px solid var(--border); border-radius:8px; padding:12px; display:grid; gap:8px; background:rgba(255,255,255,.02); min-width:0; }
+    .owner-tool-grid { display:grid; grid-template-columns:minmax(0, 3fr) minmax(122px, 2fr); grid-auto-flow:row dense; gap:10px; align-items:start; }
+    .owner-tool { border:1px solid var(--border); border-radius:8px; display:grid; gap:8px; background:rgba(255,255,255,.02); min-width:0; transition:border-color .18s ease, background .18s ease; }
+    .owner-tool--wide { grid-column:1; }
+    .owner-tool--compact { grid-column:2; }
+    .owner-tool[data-owner-tool-group="Suite"] { border-color:rgba(56, 189, 248, .42); background:linear-gradient(135deg, rgba(56, 189, 248, .15), rgba(34, 197, 94, .09)); }
     .owner-tool.is-enabled { border-color:var(--accent); background:rgba(37, 99, 235, .08); }
-    .owner-tool label { display:flex; align-items:flex-start; gap:10px; cursor:pointer; min-width:0; }
-    .owner-tool input { margin-top:2px; }
+    .owner-tool[data-owner-tool-group="Suite"].is-enabled { border-color:var(--accent); background:linear-gradient(135deg, rgba(56, 189, 248, .24), rgba(34, 197, 94, .16)); }
+    .owner-tool label { display:flex; align-items:flex-start; gap:10px; cursor:pointer; min-width:0; padding:12px; }
+    .owner-tool input { margin-top:2px; flex:0 0 auto; accent-color:var(--accent); }
+    .owner-tool label > span { min-width:0; flex:1; }
     .owner-tool strong { display:block; line-height:1.2; }
     .owner-tool span { display:block; color:var(--muted); font-size:12px; margin-top:2px; }
     .owner-tool-meta { display:flex; justify-content:space-between; gap:8px; align-items:center; }
-    .owner-display-grid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:10px; }
-    .owner-check { display:flex; gap:9px; align-items:center; min-height:38px; }
+    .owner-display-grid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); grid-auto-flow:row dense; gap:10px; }
+    .owner-attendance-grid { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:10px; }
+    .owner-check { display:flex; gap:9px; align-items:center; min-height:42px; border:1px solid var(--border); border-radius:8px; padding:9px 10px; background:rgba(255,255,255,.02); cursor:pointer; line-height:1.25; }
+    .owner-check--wide { grid-column:1; }
+    .owner-check--compact { grid-column:2; }
+    .owner-check input { flex:0 0 auto; accent-color:var(--accent); }
     .owner-setting-stack { display:grid; gap:12px; }
     .owner-inline { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:10px; }
+    .owner-inline label { min-width:0; }
+    .owner-inline .input { width:100%; }
     .owner-status { display:none; }
     .owner-status.is-visible { display:block; }
     @media (max-width: 860px) {
-      .owner-console-shell { padding:14px; }
-      .owner-console-summary, .owner-console-grid, .owner-tool-grid, .owner-display-grid, .owner-inline { grid-template-columns:1fr; }
-      .owner-console-actions { width:100%; }
-      .owner-console-actions .btn { flex:1; }
+      .owner-console-shell { padding:14px; gap:14px; }
+      .owner-console-topbar { align-items:flex-start; gap:12px; }
+      .owner-console-brand { gap:6px; }
+      .owner-console-brand h1 { font-size:23px; }
+      .owner-console-brand p { font-size:13px; }
+      .owner-console-actions { gap:8px; }
+      .owner-top-action-left { gap:8px; }
+      .owner-top-clock { min-width:126px; padding:7px 9px; text-align:left; }
+      .owner-top-clock__date { font-size:10px; }
+      .owner-top-clock__time { font-size:17px; }
+      .owner-console-summary { grid-template-columns:minmax(0, 62fr) minmax(128px, 38fr); gap:8px; }
+      .owner-summary-item { min-height:78px; padding:11px 10px; }
+      .owner-summary-item::after { right:9px; top:9px; width:28px; height:28px; }
+      .owner-summary-label { font-size:10px; }
+      .owner-summary-value { margin-top:10px; padding-right:26px; font-size:18px; }
+      .owner-summary-item--compact .owner-summary-value { font-size:15px; }
+      .owner-console-grid, .owner-inline { grid-template-columns:1fr; }
+      .owner-tool-grid { grid-template-columns:minmax(0, 3fr) minmax(112px, 2fr); gap:8px; }
+      .owner-display-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px; }
+      .owner-attendance-grid { grid-template-columns:repeat(3, minmax(0, 1fr)); gap:8px; }
+      .owner-display-grid .owner-check { font-size:12px; }
+      .owner-console-grid { gap:12px; }
+      .owner-panel { border-radius:8px; padding:12px; gap:12px; }
+      .owner-panel-head { gap:10px; }
+      .owner-panel-title { flex-basis:100%; }
+      .owner-panel-action { width:100%; min-height:42px; justify-content:center; }
+      .owner-tool-grid, .owner-display-grid { gap:8px; }
+      .owner-tool label { min-height:48px; padding:10px; gap:8px; }
+      .owner-tool strong { font-size:13px; overflow-wrap:anywhere; }
+      .owner-tool span { font-size:11px; }
+      .owner-tool-meta { align-items:flex-start; flex-direction:column; gap:2px; }
+      .owner-check { min-height:46px; }
+      .owner-inline { gap:12px; }
+    }
+    @media (max-width: 420px) {
+      .owner-console-shell { padding:12px 10px; }
+      .owner-panel-head h2 { font-size:17px; }
+      .owner-console-summary { grid-template-columns:minmax(0, 62fr) minmax(112px, 38fr); }
+      .owner-summary-item { min-height:74px; padding:10px 8px; }
+      .owner-summary-value { font-size:16px; }
+      .owner-summary-item--compact .owner-summary-value { font-size:13px; }
+      .owner-tool-grid { grid-template-columns:minmax(0, 3fr) minmax(104px, 2fr); }
+      .owner-display-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); }
+      .owner-attendance-grid { grid-template-columns:repeat(3, minmax(0, 1fr)); }
+      .owner-display-grid .owner-check { font-size:11px; padding:9px 8px; gap:7px; }
+      .owner-attendance-grid .owner-check { font-size:11px; padding:9px 7px; gap:6px; }
+      .owner-tool label { padding:9px 8px; gap:7px; }
+      .owner-tool input { transform:scale(.92); transform-origin:top left; }
+      .owner-tool strong { font-size:12px; }
+      .owner-top-clock { min-width:118px; }
+    }
+    @media (max-width: 360px) {
+      .owner-display-grid .owner-check,
+      .owner-attendance-grid .owner-check { font-size:10px; }
     }
   </style>
 </head>
@@ -77,31 +198,37 @@
         <p>Tool Builder dan pengaturan global untuk add-on, tampilan, metode login, dan metode attendance.</p>
       </div>
       <div class="owner-console-actions">
-        <button type="button" class="btn secondary themeToggle toggle" aria-label="Ubah tema" data-theme-toggle>
-          <div class="handle"></div>
-          <span>Theme</span>
-        </button>
-        <form method="post" action="{{ url_for('logout') }}">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-          <button class="btn secondary" type="submit">Logout</button>
-        </form>
+        <div class="owner-top-action-left">
+          <button type="button" class="btn secondary themeToggle toggle" aria-label="Ubah tema" data-theme-toggle>
+            <div class="handle"></div>
+            <span>Theme</span>
+          </button>
+          <form method="post" action="{{ url_for('logout') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+            <button class="btn secondary owner-logout-button" type="submit">Logout</button>
+          </form>
+        </div>
+        <div class="owner-top-clock owner-top-action-clock" aria-label="Hari tanggal dan jam saat ini">
+          <span class="owner-top-clock__date" data-owner-clock-date>Memuat tanggal</span>
+          <time class="owner-top-clock__time" data-owner-clock-time datetime="">00:00:00</time>
+        </div>
       </div>
     </header>
 
     <section class="owner-console-summary" aria-label="Status Owner Console">
-      <div class="owner-summary-item">
+      <div class="owner-summary-item owner-summary-item--wide owner-summary-item--suite">
         <span class="owner-summary-label">Suite aktif</span>
         <strong class="owner-summary-value" data-owner-suite-label>HRIS Pro</strong>
       </div>
-      <div class="owner-summary-item">
+      <div class="owner-summary-item owner-summary-item--compact owner-summary-item--tools">
         <span class="owner-summary-label">Tool aktif</span>
         <strong class="owner-summary-value" data-owner-tool-count>0</strong>
       </div>
-      <div class="owner-summary-item">
+      <div class="owner-summary-item owner-summary-item--compact owner-summary-item--comm">
         <span class="owner-summary-label">Komunikasi</span>
         <strong class="owner-summary-value" data-owner-communication-label>Nonaktif</strong>
       </div>
-      <div class="owner-summary-item">
+      <div class="owner-summary-item owner-summary-item--wide owner-summary-item--revision">
         <span class="owner-summary-label">Revision global</span>
         <strong class="owner-summary-value" data-owner-revision>{{ global_settings_revision|default('0') }}</strong>
       </div>
@@ -110,15 +237,15 @@
     <section class="owner-console-grid">
       <div class="owner-panel" aria-label="Tool Builder">
         <div class="owner-panel-head">
-          <div>
+          <div class="owner-panel-title">
             <h2>Tool Builder</h2>
             <p>Atur modul global yang tersedia untuk seluruh aplikasi. Layer suite mengontrol bundle fitur utama.</p>
           </div>
-          <button class="btn primary" type="button" data-owner-save-addons>Simpan Tool</button>
+          <button class="btn primary owner-panel-action owner-panel-action--tools" type="button" data-owner-save-addons>Simpan Tool</button>
         </div>
         <div class="owner-tool-grid">
           {% for item in addon_cards %}
-          <article class="owner-tool" data-owner-tool-card data-owner-tool-group="{{ item.group }}">
+          <article class="owner-tool {% if item.label|length > 12 or item.label in ['Announcement', 'SLA Tracking'] %}owner-tool--wide{% else %}owner-tool--compact{% endif %}" data-owner-tool-card data-owner-tool-group="{{ item.group }}">
             <label>
               <input type="checkbox" data-owner-addon value="{{ item.key }}" {% if item.key in owner_addons %}checked{% endif %} />
               <span>
@@ -137,23 +264,23 @@
       <div class="owner-setting-stack">
         <section class="owner-panel" aria-label="Brand dan Display">
           <div class="owner-panel-head">
-            <div>
+            <div class="owner-panel-title">
               <h2>Brand & Display</h2>
               <p>Pengaturan ini tersimpan global dan akan me-refresh dashboard yang sedang aktif.</p>
             </div>
-            <button class="btn primary" type="button" data-owner-save-display>Terapkan</button>
+            <button class="btn primary owner-panel-action owner-panel-action--display" type="button" data-owner-save-display>Terapkan</button>
           </div>
           <div class="owner-display-grid">
-            <label class="owner-check"><input type="checkbox" data-owner-display="logo" /> Logo perusahaan</label>
-            <label class="owner-check"><input type="checkbox" data-owner-display="label" /> Label perusahaan</label>
-            <label class="owner-check"><input type="checkbox" data-owner-display="invite" /> Kode undangan</label>
-            <label class="owner-check"><input type="checkbox" data-owner-display="clock" /> Tanggal + jam</label>
-            <label class="owner-check"><input type="checkbox" data-owner-display="notice" /> Notifikasi</label>
-            <label class="owner-check"><input type="checkbox" data-owner-display="heroCircles" /> Circle Hero</label>
-            <label class="owner-check"><input type="checkbox" data-owner-display="formCircles" /> Lingkaran form</label>
-            <label class="owner-check"><input type="checkbox" data-owner-display="lockCircles" /> Stop gerak circle</label>
-            <label class="owner-check"><input type="checkbox" data-owner-extra-themes /> Tema tambahan</label>
-            <label class="owner-check"><input type="checkbox" data-owner-premium-fab /> FAB liquid Employee V2</label>
+            <label class="owner-check owner-check--wide"><input type="checkbox" data-owner-display="logo" /> Logo perusahaan</label>
+            <label class="owner-check owner-check--compact"><input type="checkbox" data-owner-display="label" /> Label perusahaan</label>
+            <label class="owner-check owner-check--wide"><input type="checkbox" data-owner-display="invite" /> Kode undangan</label>
+            <label class="owner-check owner-check--compact"><input type="checkbox" data-owner-display="clock" /> Tanggal + jam</label>
+            <label class="owner-check owner-check--wide"><input type="checkbox" data-owner-display="notice" /> Notifikasi</label>
+            <label class="owner-check owner-check--compact"><input type="checkbox" data-owner-display="heroCircles" /> Circle Hero</label>
+            <label class="owner-check owner-check--wide"><input type="checkbox" data-owner-display="formCircles" /> Lingkaran form</label>
+            <label class="owner-check owner-check--compact"><input type="checkbox" data-owner-display="lockCircles" /> Stop gerak circle</label>
+            <label class="owner-check owner-check--wide"><input type="checkbox" data-owner-extra-themes /> Tema tambahan</label>
+            <label class="owner-check owner-check--compact"><input type="checkbox" data-owner-premium-fab /> FAB v2</label>
           </div>
           <div class="owner-inline">
             <label>
@@ -173,12 +300,12 @@
 
         <section class="owner-panel" aria-label="Metode Attendance">
           <div class="owner-panel-head">
-            <div>
+            <div class="owner-panel-title">
               <h2>Attendance Method</h2>
               <p>Metode aktif menjadi policy global credential owner untuk dashboard pegawai.</p>
             </div>
           </div>
-          <div class="owner-display-grid">
+          <div class="owner-attendance-grid">
             <label class="owner-check"><input type="checkbox" data-owner-attendance-mode="gps_selfie" /> GPS + Selfie</label>
             <label class="owner-check"><input type="checkbox" data-owner-attendance-mode="gps" /> GPS</label>
             <label class="owner-check"><input type="checkbox" data-owner-attendance-mode="qr" /> QR</label>
@@ -191,6 +318,33 @@
   </main>
   <script src="{{ url_for('static', filename='js/dashboard_theme.js') }}"></script>
   <script src="{{ url_for('static', filename='js/settings_sync.js') }}?v={{ boot_id|default('') }}"></script>
+  <script>
+    (function(){
+      const dateNode = document.querySelector("[data-owner-clock-date]");
+      const timeNode = document.querySelector("[data-owner-clock-time]");
+      if (!dateNode || !timeNode) return;
+      const dateFormatter = new Intl.DateTimeFormat("id-ID", {
+        weekday: "long",
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      });
+      const timeFormatter = new Intl.DateTimeFormat("id-ID", {
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+        hour12: false,
+      });
+      function tickOwnerClock(){
+        const now = new Date();
+        dateNode.textContent = dateFormatter.format(now);
+        timeNode.textContent = timeFormatter.format(now).replace(/\./g, ":");
+        timeNode.setAttribute("datetime", now.toISOString());
+      }
+      tickOwnerClock();
+      window.setInterval(tickOwnerClock, 1000);
+    })();
+  </script>
   <script src="{{ url_for('static', filename='js/owner_console.js') }}?v={{ boot_id|default('') }}"></script>
 </body>
 </html>
