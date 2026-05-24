@@ -12,10 +12,14 @@ function init(){
   const lifecycle = window.EmployeeV2Lifecycle || {};
   const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || "";
   const networkBanner = document.querySelector("[data-v2-network-banner]");
-  const liveSelfieStorageKey = "employee_v2_attendance_live_selfie";
-  const pendingAttendanceActionKey = "employee_v2_attendance_pending_action";
-  const guardTourRouteStorageKey = "employee_v2_guardtour_parent_route_id";
-  const guardTourSyncedRoutePages = ["guardtur_map", "guardtur_scanner", "guardtur_report"];
+  const lsk = "employee_v2_attendance_live_selfie";
+  const pak = "employee_v2_attendance_pending_action";
+  const grk = "employee_v2_guardtour_parent_route_id";
+  const gsp = ["guardtur_map", "guardtur_scanner", "guardtur_report"];
+  const A = pageKey === "selfie" || pageKey.startsWith("attendance");
+  const O = pageKey === "emergency" || pageKey.startsWith("patrol");
+  const G = pageKey.startsWith("guardtur");
+  const P = pageKey.startsWith("personal");
   const STATUS_LABELS = {
     approved: "Approved",
     available: "Available",
@@ -96,7 +100,8 @@ function init(){
       clock.setAttribute("datetime", now.toISOString());
     };
     render();
-    window.setInterval(render, 1000);
+    const intervalId = window.setInterval(render, 1000);
+    lifecycle.registerMediaCleanup?.(() => window.clearInterval(intervalId));
   }
 
   async function safeFetch(url, options = {}){
@@ -115,13 +120,13 @@ function init(){
 
   function readLiveSelfie(){
     try {
-      const raw = window.sessionStorage?.getItem(liveSelfieStorageKey);
+      const raw = window.sessionStorage?.getItem(lsk);
       if (!raw) return null;
       const payload = JSON.parse(raw);
       if (!payload?.dataUrl || !payload?.capturedAt) return null;
       const ageMs = Date.now() - Date.parse(payload.capturedAt);
       if (!Number.isFinite(ageMs) || ageMs > 20 * 60 * 1000) {
-        window.sessionStorage?.removeItem(liveSelfieStorageKey);
+        window.sessionStorage?.removeItem(lsk);
         return null;
       }
       return payload;
@@ -132,7 +137,7 @@ function init(){
 
   function readPendingAttendanceAction(){
     try {
-      const action = window.sessionStorage?.getItem(pendingAttendanceActionKey) || "";
+      const action = window.sessionStorage?.getItem(pak) || "";
       return ["checkin", "checkout"].includes(action) ? action : "";
     } catch (err) {
       return "";
@@ -266,7 +271,7 @@ function init(){
       setStatus(status, "Menyiapkan GPS dan membuka Selfie Validation...", null);
       if (lastPosition?.lat == null) await capturePosition();
       try {
-        window.sessionStorage?.setItem(pendingAttendanceActionKey, action);
+        window.sessionStorage?.setItem(pak, action);
       } catch (err) {
         setStatus(status, "Browser tidak bisa menyiapkan live selfie untuk attendance.", false);
         return;
@@ -322,8 +327,8 @@ function init(){
     setStatus(status, result.message, result.ok);
     if (result.ok) {
       setDutyState(action === "checkout" ? "OFF DUTY" : "ON DUTY");
-      if (liveSelfie && !selfie) window.sessionStorage?.removeItem(liveSelfieStorageKey);
-      window.sessionStorage?.removeItem(pendingAttendanceActionKey);
+      if (liveSelfie && !selfie) window.sessionStorage?.removeItem(lsk);
+      window.sessionStorage?.removeItem(pak);
       renderLiveSelfieReady();
       await loadAttendanceToday();
     }
@@ -690,8 +695,8 @@ function init(){
   function cancelAttendanceSelfie(){
     const status = qs("[data-v2-camera-message]");
     try {
-      window.sessionStorage?.removeItem(liveSelfieStorageKey);
-      window.sessionStorage?.removeItem(pendingAttendanceActionKey);
+      window.sessionStorage?.removeItem(lsk);
+      window.sessionStorage?.removeItem(pak);
     } catch (err) {
       setStatus(status, "Gagal membersihkan sesi selfie di browser.", false);
       return;
@@ -767,7 +772,7 @@ function init(){
 
   function readStoredPatrolRouteId(){
     try {
-      const value = window.localStorage?.getItem(guardTourRouteStorageKey) || "";
+      const value = window.localStorage?.getItem(grk) || "";
       return /^\d+$/.test(value) ? value : "";
     } catch (err) {
       return "";
@@ -776,8 +781,8 @@ function init(){
 
   function storeParentPatrolRoute(routeId){
     try {
-      if (routeId) window.localStorage?.setItem(guardTourRouteStorageKey, String(routeId));
-      else window.localStorage?.removeItem(guardTourRouteStorageKey);
+      if (routeId) window.localStorage?.setItem(grk, String(routeId));
+      else window.localStorage?.removeItem(grk);
     } catch (err) {}
   }
 
@@ -799,10 +804,10 @@ function init(){
   }
 
   function syncInitialPatrolRouteScope(){
-    if (pageKey !== "guardtur" && !guardTourSyncedRoutePages.includes(pageKey)) return "";
+    if (pageKey !== "guardtur" && !gsp.includes(pageKey)) return "";
     const patrol = currentPatrolPayload();
     const urlRouteId = readRouteIdFromLocation();
-    const storedRouteId = guardTourSyncedRoutePages.includes(pageKey) ? readStoredPatrolRouteId() : "";
+    const storedRouteId = gsp.includes(pageKey) ? readStoredPatrolRouteId() : "";
     const payloadRouteId = patrol?.route?.id ? String(patrol.route.id) : "";
     const routeId = urlRouteId || storedRouteId || selectedPatrolRouteId() || payloadRouteId;
     const input = qs("[data-v2-patrol-route-id]");
@@ -895,7 +900,7 @@ function init(){
     if (inputValue) return inputValue;
     const urlRouteId = readRouteIdFromLocation();
     if (urlRouteId && pageKey !== "guardtur_setup") return urlRouteId;
-    if (guardTourSyncedRoutePages.includes(pageKey)) {
+    if (gsp.includes(pageKey)) {
       const storedRouteId = readStoredPatrolRouteId();
       if (storedRouteId) return storedRouteId;
     }
@@ -1142,7 +1147,7 @@ function init(){
     }
     const capturedAt = new Date().toISOString();
     try {
-      window.sessionStorage?.setItem(liveSelfieStorageKey, JSON.stringify({ dataUrl, capturedAt }));
+      window.sessionStorage?.setItem(lsk, JSON.stringify({ dataUrl, capturedAt }));
     } catch (err) {
       setStatus(status, "Selfie tampil di layar, tetapi storage browser penuh. Gunakan upload file di halaman Attendance.", false);
       return;
@@ -1368,7 +1373,7 @@ function init(){
     input.value = String(Math.min(Number(digits), 99));
   }
 
-  qsa("[data-v2-capture-gps]").forEach((button) => button.addEventListener("click", async () => {
+  if (A || O || G) qsa("[data-v2-capture-gps]").forEach((button) => button.addEventListener("click", async () => {
     const position = await capturePosition();
     const patrol = window.__EMPLOYEE_DASHBOARD_V2__?.patrol || data.patrol || {};
     const method = normalizePatrolScanMode(patrol.route?.scan_mode || qs("[data-v2-patrol-method]")?.value || "qr");
@@ -1385,35 +1390,35 @@ function init(){
     }
     syncPatrolScanner();
   }));
-  qs("[data-v2-scan-qr]")?.addEventListener("click", scanQrPayload);
-  qs("[data-v2-qr-data]")?.addEventListener("input", syncQrActionState);
-  qsa("[data-v2-attendance-action]").forEach((button) => {
+  if (A) qs("[data-v2-scan-qr]")?.addEventListener("click", scanQrPayload);
+  if (A) qs("[data-v2-qr-data]")?.addEventListener("input", syncQrActionState);
+  if (A) qsa("[data-v2-attendance-action]").forEach((button) => {
     button.addEventListener("click", () => submitAttendance(button.dataset.v2AttendanceAction));
   });
-  qs("[data-v2-load-attendance]")?.addEventListener("click", loadAttendanceToday);
-  qsa("[data-v2-ops-form]").forEach((form) => {
+  if (A) qs("[data-v2-load-attendance]")?.addEventListener("click", loadAttendanceToday);
+  if (O || G) qsa("[data-v2-ops-form]").forEach((form) => {
     form.addEventListener("submit", (event) => {
       event.preventDefault();
       submitOps(form);
     });
   });
-  qs("[data-v2-leave-form]")?.addEventListener("submit", (event) => {
+  if (A || P) qs("[data-v2-leave-form]")?.addEventListener("submit", (event) => {
     if (event.currentTarget.dataset.v2LeaveBound === "1") return;
     event.preventDefault();
     submitLeave(event.currentTarget);
   });
-  qs("[data-v2-profile-photo-form]")?.addEventListener("submit", (event) => {
+  if (P) qs("[data-v2-profile-photo-form]")?.addEventListener("submit", (event) => {
     event.preventDefault();
     submitProfilePhoto(event.currentTarget);
   });
-  qs("[data-v2-load-ops]")?.addEventListener("click", loadOpsTimeline);
-  qs("[data-v2-patrol-start]")?.addEventListener("click", startPatrol);
-  qs("[data-v2-patrol-scan-form]")?.addEventListener("submit", (event) => {
+  if (O) qs("[data-v2-load-ops]")?.addEventListener("click", loadOpsTimeline);
+  if (O) qs("[data-v2-patrol-start]")?.addEventListener("click", startPatrol);
+  if (G) qs("[data-v2-patrol-scan-form]")?.addEventListener("submit", (event) => {
     event.preventDefault();
     submitPatrolScan(event.currentTarget);
   });
-  qs("[data-v2-load-patrol]")?.addEventListener("click", loadPatrolStatus);
-  const checkpointSetupForm = qs("[data-v2-checkpoint-setup-form]");
+  if (G) qs("[data-v2-load-patrol]")?.addEventListener("click", loadPatrolStatus);
+  const checkpointSetupForm = G ? qs("[data-v2-checkpoint-setup-form]") : null;
   if (checkpointSetupForm && checkpointSetupForm.dataset.v2SetupBound !== "1") {
     checkpointSetupForm.dataset.v2SetupBound = "1";
     checkpointSetupForm.addEventListener("submit", (event) => {
@@ -1421,48 +1426,48 @@ function init(){
       submitCheckpointSetupRequest(event.currentTarget);
     });
   }
-  qsa("[data-v2-patrol-route-choice]").forEach((choice) => {
+  if (G) qsa("[data-v2-patrol-route-choice]").forEach((choice) => {
     choice.addEventListener("click", () => selectPatrolRoute(choice));
   });
-  qsa("[data-v2-patrol-route-radio]").forEach((input) => {
+  if (G) qsa("[data-v2-patrol-route-radio]").forEach((input) => {
     input.addEventListener("change", () => selectPatrolRoute(input));
   });
-  qsa("[data-v2-setup-route-choice]").forEach((choice) => {
+  if (G) qsa("[data-v2-setup-route-choice]").forEach((choice) => {
     choice.addEventListener("click", () => selectSetupRoute(choice));
   });
-  qs("[data-v2-patrol-nfc-data]")?.addEventListener("input", syncPatrolScanner);
-  qs("[data-v2-patrol-scan-qr]")?.addEventListener("click", scanPatrolQrPayload);
-  qs("[data-v2-camera-start]")?.addEventListener("click", startCamera);
-  qs("[data-v2-camera-capture]")?.addEventListener("click", captureSelfie);
-  qs("[data-v2-camera-switch]")?.addEventListener("click", switchCamera);
-  qs("[data-v2-cancel-selfie]")?.addEventListener("click", cancelAttendanceSelfie);
-  qs("[data-v2-report-period]")?.addEventListener("change", syncAttendanceReportFilter);
-  qsa("[data-v2-setup-action], [data-v2-setup-method]").forEach((input) => input.addEventListener("change", syncCheckpointSetup));
-  qs("[data-v2-setup-selfie]")?.addEventListener("change", syncCheckpointSetup);
-  qsa("[data-v2-setup-route], [data-v2-setup-checkpoint], [data-v2-setup-lat], [data-v2-setup-lng], [data-v2-setup-existing-checkpoint], [data-v2-setup-existing-lat], [data-v2-setup-existing-lng]").forEach((input) => {
+  if (G) qs("[data-v2-patrol-nfc-data]")?.addEventListener("input", syncPatrolScanner);
+  if (G) qs("[data-v2-patrol-scan-qr]")?.addEventListener("click", scanPatrolQrPayload);
+  if (A) qs("[data-v2-camera-start]")?.addEventListener("click", startCamera);
+  if (A) qs("[data-v2-camera-capture]")?.addEventListener("click", captureSelfie);
+  if (A) qs("[data-v2-camera-switch]")?.addEventListener("click", switchCamera);
+  if (A) qs("[data-v2-cancel-selfie]")?.addEventListener("click", cancelAttendanceSelfie);
+  if (A) qs("[data-v2-report-period]")?.addEventListener("change", syncAttendanceReportFilter);
+  if (G) qsa("[data-v2-setup-action], [data-v2-setup-method]").forEach((input) => input.addEventListener("change", syncCheckpointSetup));
+  if (G) qs("[data-v2-setup-selfie]")?.addEventListener("change", syncCheckpointSetup);
+  if (G) qsa("[data-v2-setup-route], [data-v2-setup-checkpoint], [data-v2-setup-lat], [data-v2-setup-lng], [data-v2-setup-existing-checkpoint], [data-v2-setup-existing-lat], [data-v2-setup-existing-lng]").forEach((input) => {
     input.addEventListener("input", syncCheckpointSetup);
   });
-  qsa("[data-v2-setup-location]").forEach((button) => {
+  if (G) qsa("[data-v2-setup-location]").forEach((button) => {
     button.addEventListener("click", () => captureCheckpointSetupLocation(button.dataset.v2SetupLocation || ""));
   });
-  qsa("[data-v2-clear-rejected-setup]").forEach((button) => {
+  if (G) qsa("[data-v2-clear-rejected-setup]").forEach((button) => {
     button.addEventListener("click", () => clearRejectedSetupRequest(button));
   });
-  qs("[data-v2-approval-prev]")?.addEventListener("click", () => {
+  if (G) qs("[data-v2-approval-prev]")?.addEventListener("click", () => {
     const board = qs("[data-v2-guard-approval-board]");
     if (!board) return;
     board.dataset.currentPage = String(Math.max(1, Number(board.dataset.currentPage || 1) - 1));
     syncGuardApprovalPager();
   });
-  qs("[data-v2-approval-next]")?.addEventListener("click", () => {
+  if (G) qs("[data-v2-approval-next]")?.addEventListener("click", () => {
     const board = qs("[data-v2-guard-approval-board]");
     if (!board) return;
     board.dataset.currentPage = String(Number(board.dataset.currentPage || 1) + 1);
     syncGuardApprovalPager();
   });
-  qs("[data-v2-setup-tolerance]")?.addEventListener("input", (event) => clampSetupTolerance(event.currentTarget));
-  window.addEventListener("online", updateReadiness);
-  window.addEventListener("offline", updateReadiness);
+  if (G) qs("[data-v2-setup-tolerance]")?.addEventListener("input", (event) => clampSetupTolerance(event.currentTarget));
+  lifecycle.on?.(window, "online", updateReadiness);
+  lifecycle.on?.(window, "offline", updateReadiness);
   const cleanupMedia = () => {
     stopCamera();
     stopQrScanner();
@@ -1480,17 +1485,17 @@ function init(){
   startHeroClock();
   setDutyState(data.profile?.duty_status || data.attendance?.duty_status);
   updateReadiness();
-  syncQrActionState();
-  syncSelfieCameraControls("init");
-  syncAttendanceReportFilter();
-  renderGuardSetupSummary(data);
-  syncGuardApprovalPager();
-  syncCheckpointSetup();
-  const initialPatrolRouteId = syncInitialPatrolRouteScope();
+  if (A) syncQrActionState();
+  if (A) syncSelfieCameraControls("init");
+  if (A) syncAttendanceReportFilter();
+  if (G) renderGuardSetupSummary(data);
+  if (G) syncGuardApprovalPager();
+  if (G) syncCheckpointSetup();
+  const initialPatrolRouteId = G ? syncInitialPatrolRouteScope() : "";
   if (pageKey === "guardtur" && initialPatrolRouteId) storeParentPatrolRoute(initialPatrolRouteId);
-  syncPatrolScanner();
-  renderLiveSelfieReady();
-  if (["emergency", "patrol", "patrol_gate", "patrol_incident", "patrol_evidence"].includes(pageKey)) loadOpsTimeline();
+  if (G) syncPatrolScanner();
+  if (A) renderLiveSelfieReady();
+  if (O) loadOpsTimeline();
   if (["guardtur_map", "guardtur_scanner", "guardtur_report"].includes(pageKey)) loadPatrolStatus();
   if (pageKey === "personal") loadLeaveHistory();
   window.dispatchEvent(new CustomEvent("employeev2:after-init", { detail: { pageKey } }));

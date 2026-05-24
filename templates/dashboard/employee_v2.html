@@ -7,7 +7,7 @@
   <title>Security Guard System</title>
   <!-- legacy regression marker: phase10-bottom-nav-mobile-20260510 -->
   <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.base.css', v='phase31-liquid-left-fix-20260519') }}" />
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.css', v='phase32-lite-fab-20260519') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.css', v='phase37-hrd-archive-center-20260521') }}" />
   <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.home.css', v='phase31-liquid-left-fix-20260519') }}" />
 </head>
 <body class="employee-v2-body employee-v2-home">
@@ -100,15 +100,15 @@
         {% endfor %}
       </section>
 
-      <section class="facility-section is-collapsed" aria-label="Fasilitas utama" data-v2-facility-roll>
+      <section class="facility-section facility-dot-menu is-collapsed" aria-label="Fasilitas utama" data-v2-facility-roll>
         <div id="employee-v2-facilities-20" class="facility-grid" data-v2-facilities data-v2-facility-panel data-facility-set="20" data-facility-count="{{ dashboard_v2_payload.facilities|length }}">
           {% for item in dashboard_v2_payload.facilities %}
-          <a class="facility-tile {% if not item.enabled %}is-disabled{% endif %}" href="{{ item.href }}" data-facility-key="{{ item.key }}" aria-disabled="{{ 'true' if not item.enabled else 'false' }}" aria-label="{{ item.label }}">
+          <a class="facility-tile facility-item {% if not item.enabled %}is-disabled{% endif %}" href="{{ item.href }}" data-facility-key="{{ item.key }}" aria-disabled="{{ 'true' if not item.enabled else 'false' }}" aria-label="{{ item.label }}" style="--facility-index: {{ loop.index0 }}; --facility-reverse-index: {{ dashboard_v2_payload.facilities|length - loop.index0 }};">
             <span class="facility-icon facility-icon--{{ item.key }}" aria-hidden="true"></span>
           </a>
           {% endfor %}
         </div>
-        <button class="facility-roll-button" type="button" data-v2-facility-toggle aria-controls="employee-v2-facilities-20" aria-expanded="false" aria-label="Tampilkan semua fasilitas">
+        <button class="facility-launcher facility-roll-button" type="button" data-v2-facility-toggle aria-controls="employee-v2-facilities-20" aria-expanded="false" aria-label="Buka fasilitas utama">
           <span aria-hidden="true"></span>
         </button>
       </section>

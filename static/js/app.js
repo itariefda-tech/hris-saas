@@ -147,6 +147,7 @@ setInterval(tick, 1000);
    OWNER GLOBAL DISPLAY
 ========================= */
 const heroLogo = document.getElementById("heroLogo");
+const heroLogoImg = heroLogo ? heroLogo.querySelector("img") : null;
 const heroLabel = document.getElementById("heroLabel");
 const heroClock = document.getElementById("heroClock");
 const marqueeToasts = Array.from(document.querySelectorAll(".toast[data-marquee]"));
@@ -165,6 +166,7 @@ const defaultDisplaySettings = {
   formCircles: true,
   lockCircles: false,
   companyLabel: "GroupMitraIndonesia",
+  logoUrl: "/static/img/gmi_logo.gif",
   primaryKey: "both",
   attendanceModes: {
     gps_selfie: false,
@@ -211,6 +213,10 @@ function normalizeDisplaySettings(rawSettings){
     ? source.companyLabel
     : (typeof source.company_label === "string" ? source.company_label : defaultDisplaySettings.companyLabel);
   settings.companyLabel = label;
+  const logoUrl = typeof source.logoUrl === "string"
+    ? source.logoUrl
+    : (typeof source.logo_url === "string" ? source.logo_url : defaultDisplaySettings.logoUrl);
+  settings.logoUrl = logoUrl || defaultDisplaySettings.logoUrl;
   const primaryKey = String(source.primaryKey || source.primary_key || defaultDisplaySettings.primaryKey).toLowerCase();
   settings.primaryKey = displayPrimaryKeys.has(primaryKey) ? primaryKey : defaultDisplaySettings.primaryKey;
   settings.attendanceModes = normalizeAttendanceModes(source.attendanceModes || source.attendance_modes);
@@ -221,6 +227,9 @@ function applyDisplaySettings(settings){
   displaySettingsState = normalizeDisplaySettings(settings);
   if (heroLabel){
     heroLabel.textContent = (displaySettingsState.companyLabel || "").trim() || defaultLabel || "Label";
+  }
+  if (heroLogoImg){
+    heroLogoImg.src = displaySettingsState.logoUrl || defaultDisplaySettings.logoUrl;
   }
   if (typeof applyPrimaryKeyMode === "function"){
     applyPrimaryKeyMode(displaySettingsState.primaryKey);

@@ -708,6 +708,36 @@ def create_app() -> Flask:
             },
         ), 200
 
+    @app.route("/api/owner/login-logo", methods=["POST"])
+    def owner_login_logo_upload():
+        user = _current_user()
+        if not _is_platform_owner(user):
+            return jsonify(ok=False, message="Owner Console wajib memakai role platform_owner."), 403
+        logo_file = request.files.get("logo")
+        if not logo_file or not logo_file.filename:
+            return jsonify(ok=False, message="File logo wajib diunggah."), 400
+        try:
+            saved_path = _save_upload(logo_file, "uploads/branding", 10 * 1024 * 1024)
+        except ValueError as err:
+            return jsonify(ok=False, message=str(err)), 400
+        logo_url = _public_upload_url(saved_path)
+        settings = _owner_display_settings()
+        settings["logoUrl"] = logo_url
+        settings["logo"] = True
+        settings = _set_owner_display_settings(settings)
+        return (
+            jsonify(
+                ok=True,
+                message="Logo login berhasil diunggah.",
+                data={
+                    "logo_url": logo_url,
+                    "display_settings": settings,
+                    "settings_revision": _global_settings_revision(),
+                },
+            ),
+            200,
+        )
+
     @app.route("/api/app/settings-revision", methods=["GET"])
     def app_settings_revision_get():
         return jsonify(
@@ -6774,6 +6804,7 @@ THEME_LABELS = {
 }
 OWNER_DISPLAY_DEFAULTS = {
     "logo": True,
+    "logoUrl": "/static/img/gmi_logo.gif",
     "label": True,
     "clock": True,
     "notice": False,
@@ -17726,6 +17757,14 @@ def _normalize_owner_display_settings(value: object) -> dict[str, object]:
         label = source.get("company_label")
     label = str(label or OWNER_DISPLAY_DEFAULTS["companyLabel"]).strip()
     settings["companyLabel"] = label[:80] or OWNER_DISPLAY_DEFAULTS["companyLabel"]
+
+    logo_url = source.get("logoUrl")
+    if logo_url is None:
+        logo_url = source.get("logo_url")
+    logo_url = str(logo_url or OWNER_DISPLAY_DEFAULTS["logoUrl"]).strip()
+    if not logo_url.startswith(("/", "http://", "https://")):
+        logo_url = OWNER_DISPLAY_DEFAULTS["logoUrl"]
+    settings["logoUrl"] = logo_url[:512] or OWNER_DISPLAY_DEFAULTS["logoUrl"]
 
     primary_key = str(source.get("primaryKey") or source.get("primary_key") or OWNER_DISPLAY_DEFAULTS["primaryKey"]).strip().lower()
     settings["primaryKey"] = primary_key if primary_key in OWNER_DISPLAY_PRIMARY_KEYS else OWNER_DISPLAY_DEFAULTS["primaryKey"]

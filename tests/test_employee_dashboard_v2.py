@@ -926,7 +926,12 @@ def test_employee_v2_phase9_field_polish_accessibility_and_offline_states(employ
         assert 'data-facility-set="20"' in home_html
         assert "data-v2-facility-roll" in home_html
         assert "data-v2-facility-toggle" in home_html
+        assert "facility-dot-menu is-collapsed" in home_html
+        assert "facility-launcher facility-roll-button" in home_html
+        assert "facility-tile facility-item" in home_html
+        assert "--facility-index:" in home_html
         assert 'aria-controls="employee-v2-facilities-20"' in home_html
+        assert 'aria-expanded="false"' in home_html
         assert 'class="facility-icon facility-icon--page_9"' in home_html
         assert 'class="facility-icon facility-icon--emergency_command"' in home_html
         assert 'class="facility-icon facility-icon--patrol_gate"' in home_html
@@ -1080,11 +1085,15 @@ def test_employee_v2_phase9_field_polish_accessibility_and_offline_states(employ
     assert "-webkit-mask: var(--kpi-icon)" in css_text
     assert "-webkit-mask: var(--small-icon)" in css_text
     assert "-webkit-mask: var(--facility-icon)" in css_text
-    assert "aspect-ratio: 1.24 / 1" in css_text
-    assert "grid-template-columns: repeat(4, minmax(0, 1fr))" in css_text
+    assert "aspect-ratio: 1 / 1" in css_text
+    assert "grid-template-columns: repeat(5, minmax(0, 1fr))" in css_text
     assert ".employee-v2-home .facility-section.is-collapsed::after" in css_text
     assert ".employee-v2-home .facility-section.is-expanded .facility-grid" in css_text
+    assert ".employee-v2-home .facility-dot-menu.open .facility-grid" in css_text
     assert ".employee-v2-home .facility-roll-button" in css_text
+    assert "transition-delay: calc(var(--facility-index, 0) * 35ms)" in css_text
+    assert "transition-delay: calc(var(--facility-reverse-index, 0) * 15ms)" in css_text
+    assert "isFacilitiesOpen" in Path("static/js/employee_v2.js").read_text(encoding="utf-8")
     assert "--lucide-chevron-down" in css_text
     assert "padding: 3px 9px" in css_text
     assert "--kpi-accent" in css_text
@@ -1102,6 +1111,8 @@ def test_employee_v2_phase9_field_polish_accessibility_and_offline_states(employ
     assert "line-height: 1.18" in css_text
     assert ".employee-v2-home .kpi-big-grid .kpi-big-card > div > small" in css_text
     assert ".employee-v2-home .kpi-big-card strong" in css_text
+    home_css_text = Path("static/css/employee_v2.home.css").read_text(encoding="utf-8")
+    assert "border-radius: calc(var(--radius-medium) + 15px)" in home_css_text
     assert "justify-self: end" in css_text
     assert "text-align: right" in css_text
     assert 'data-profile-label="Nama lengkap"' in home_html
@@ -1132,17 +1143,20 @@ def test_employee_v2_phase9_field_polish_accessibility_and_offline_states(employ
     assert "text-overflow: ellipsis" in css_text
     assert "justify-items: start" in css_text
     assert "grid-template-columns: repeat(2, minmax(0, 1fr));" in css_text
-    assert "body.employee-v2-body--patrol" in css_text
-    assert ".patrol-ops-strip" in css_text
-    assert '[data-v2-page="patrol_gate"]' in css_text
-    assert '[data-v2-page="patrol_incident"]' in css_text
-    assert '[data-v2-page="patrol_evidence"]' in css_text
-    assert '[data-v2-page="guardtur_map"]' in css_text
-    assert '[data-v2-page="guardtur_scanner"]' in css_text
-    assert '[data-v2-page="guardtur_report"]' in css_text
-    assert '[data-v2-page="guardtur_setup"]' in css_text
-    assert '.employee-v2-main:is([data-v2-page="patrol"], [data-v2-page="patrol_gate"], [data-v2-page="patrol_incident"], [data-v2-page="patrol_evidence"], [data-v2-page="guardtur"], [data-v2-page="guardtur_map"], [data-v2-page="guardtur_scanner"], [data-v2-page="guardtur_report"], [data-v2-page="guardtur_setup"]) .command-panel' in css_text
-    assert '.employee-v2-main:is([data-v2-page="patrol"], [data-v2-page="patrol_gate"], [data-v2-page="patrol_incident"], [data-v2-page="patrol_evidence"], [data-v2-page="guardtur"], [data-v2-page="guardtur_map"], [data-v2-page="guardtur_scanner"], [data-v2-page="guardtur_report"], [data-v2-page="guardtur_setup"]) .tactical-map' in css_text
+    patrol_css_text = (Path(presensi.__file__).resolve().parent / "static" / "css" / "employee_v2.patrol.css").read_text(encoding="utf-8")
+    assert "Patrol Operations page refresh: follows the dashboard v2 premium security rhythm." in patrol_css_text
+    assert "Patrol Operations page refresh: follows the dashboard v2 premium security rhythm." not in css_text
+    assert "body.employee-v2-body--patrol" in patrol_css_text
+    assert ".patrol-ops-strip" in patrol_css_text
+    assert '[data-v2-page="patrol_gate"]' in patrol_css_text
+    assert '[data-v2-page="patrol_incident"]' in patrol_css_text
+    assert '[data-v2-page="patrol_evidence"]' in patrol_css_text
+    assert '[data-v2-page="guardtur_map"]' in patrol_css_text
+    assert '[data-v2-page="guardtur_scanner"]' in patrol_css_text
+    assert '[data-v2-page="guardtur_report"]' in patrol_css_text
+    assert '[data-v2-page="guardtur_setup"]' in patrol_css_text
+    assert '.employee-v2-main:is([data-v2-page="patrol"], [data-v2-page="patrol_gate"], [data-v2-page="patrol_incident"], [data-v2-page="patrol_evidence"], [data-v2-page="guardtur"], [data-v2-page="guardtur_map"], [data-v2-page="guardtur_scanner"], [data-v2-page="guardtur_report"], [data-v2-page="guardtur_setup"]) .command-panel' in patrol_css_text
+    assert '.employee-v2-main:is([data-v2-page="patrol"], [data-v2-page="patrol_gate"], [data-v2-page="patrol_incident"], [data-v2-page="patrol_evidence"], [data-v2-page="guardtur"], [data-v2-page="guardtur_map"], [data-v2-page="guardtur_scanner"], [data-v2-page="guardtur_report"], [data-v2-page="guardtur_setup"]) .tactical-map' in patrol_css_text
     assert "Shared floating bottom nav partial for every employee v2 page" in css_text
     assert 'data-nav-active-index="0"' in css_text
     assert 'data-nav-active-index="1"' in css_text
@@ -1155,8 +1169,33 @@ def test_employee_v2_phase9_field_polish_accessibility_and_offline_states(employ
     assert ".employee-v2-body--patrol .employee-v2-bottom-nav" not in css_text
     assert ".employee-v2-home .employee-v2-bottom-nav" not in css_text
     assert ".employee-v2-body--attendance .page-hero" in css_text
-    assert ".employee-v2-body--attendance .attendance-action-panel" in css_text
-    assert ".employee-v2-body--attendance .readiness-grid" in css_text
+    attendance_css_text = (Path(presensi.__file__).resolve().parent / "static" / "css" / "employee_v2.attendance.css").read_text(encoding="utf-8")
+    assert "Attendance page: shared bottom-nav partial, home-page rhythm." in attendance_css_text
+    assert "Attendance page: shared bottom-nav partial, home-page rhythm." not in css_text
+    assert ".employee-v2-body--attendance .attendance-action-panel" in attendance_css_text
+    assert ".employee-v2-body--attendance .readiness-grid" in attendance_css_text
+    assert ".employee-v2-body--attendance .attendance-menu-card {\n  min-height: 88px" not in attendance_css_text
+    assert "height: 48px" in attendance_css_text
+    assert "min-height: 48px" in attendance_css_text
+    assert "Attendance child menu compact rhythm after CSS split." in attendance_css_text
+    assert '.employee-v2-body--attendance .employee-v2-main[data-v2-page^="attendance"] .attendance-menu-grid' in attendance_css_text
+    assert "grid-template-columns: repeat(5, minmax(0, 1fr))" in attendance_css_text
+    personal_css_text = (Path(presensi.__file__).resolve().parent / "static" / "css" / "employee_v2.personal.css").read_text(encoding="utf-8")
+    assert "Personal page extracted polish from shared Employee V2 CSS." in personal_css_text
+    assert "Personal page extracted polish from shared Employee V2 CSS." not in css_text
+    assert '[data-v2-page="personal_settings"]) .small-action' in personal_css_text
+    assert "HRD child menu compact rhythm after CSS split." in personal_css_text
+    assert ".employee-v2-body--smart-ops .employee-v2-page .patrol-ops-menu-grid.smart-ops-menu-grid" in personal_css_text
+    assert "Single Employee V2 group background with one shared silhouette layer" in css_text
+    assert "--employee-v2-unified-bg: #f4eee3" in css_text
+    assert "body.employee-v2-body::before" in css_text
+    assert "radial-gradient(ellipse 78% 34% at 50% -8%, rgba(212, 162, 76, .18), transparent 62%)" in css_text
+    assert "repeating-linear-gradient(90deg, rgba(14, 34, 72, .03) 0 1px, transparent 1px 74px)" in css_text
+    assert "background: var(--employee-v2-unified-bg, #f4eee3) !important" in attendance_css_text
+    assert "background: var(--employee-v2-unified-bg, #f4eee3) !important" in personal_css_text
+    assert "background: var(--employee-v2-unified-bg, #f4eee3) !important" in patrol_css_text
+    assert "radial-gradient(ellipse 78% 34% at 50% -8%, rgba(212, 162, 76, .18), transparent 62%)" in personal_css_text
+    assert "radial-gradient(ellipse 78% 34% at 50% -8%, rgba(212, 162, 76, .18), transparent 62%)" in patrol_css_text
     assert "Shared floating top header for every employee v2 page except the home dashboard" in css_text
     assert ".employee-v2-body:not(.employee-v2-home) .employee-v2-page-topbar" in css_text
     assert "top: calc(10px + env(safe-area-inset-top, 0px))" in css_text
@@ -1259,10 +1298,13 @@ def test_employee_v2_final_hardening_assets_and_guardrails(employee_v2_db):
         assert path.exists(), path
         assert path.stat().st_size > 0
 
-    assert (root / "static" / "css" / "employee_v2.css").stat().st_size < 275_000
+    assert (root / "static" / "css" / "employee_v2.css").stat().st_size < 145_000
+    assert (root / "static" / "css" / "employee_v2.attendance.css").stat().st_size < 55_000
+    assert (root / "static" / "css" / "employee_v2.patrol.css").stat().st_size < 90_000
+    assert (root / "static" / "css" / "employee_v2.personal.css").stat().st_size < 25_000
     assert (root / "static" / "js" / "employee_v2.js").stat().st_size < 35_000
     assert (root / "static" / "js" / "employee_v2_pages.js").stat().st_size < 65_000
-    for path in css_files[1:]:
+    for path in [p for p in css_files[1:] if p.name not in {"employee_v2.attendance.css", "employee_v2.patrol.css", "employee_v2.personal.css"}]:
         assert path.stat().st_size < 12_000
     for path in js_files[2:]:
         assert path.stat().st_size < 12_000
@@ -1272,7 +1314,33 @@ def test_employee_v2_final_hardening_assets_and_guardrails(employee_v2_db):
     assert "EmployeeV2Api" in employee_v2_text
     assert "EmployeeV2Lifecycle" in employee_v2_text
     assert "AbortController" in employee_v2_text
+    assert "syncPageStyles" in employee_v2_text
+    assert "ensureStylesheet" in employee_v2_text
+    assert "inflightPages" in employee_v2_text
+    assert "groupFromPath" in employee_v2_text
+    assert "isSameGroupUrl" in employee_v2_text
+    assert "playSwapEnter" in employee_v2_text
+    assert "groupOrders" in employee_v2_text
+    assert "swapDirection" in employee_v2_text
+    assert "setSwapDirection" in employee_v2_text
+    assert "employeeV2SwapDirection" in employee_v2_text
+    assert "warmGroupCache" in employee_v2_text
+    assert "scheduleWarmGroupCache" in employee_v2_text
+    assert "requestIdleCallback" in employee_v2_text
+    assert "navigator.connection?.saveData" in employee_v2_text
+    assert "setPendingAnchor" in employee_v2_text
+    assert "clearPendingAnchor" in employee_v2_text
+    assert "is-swap-pending" in employee_v2_text
+    assert 'aria-busy", "true"' in employee_v2_text
+    assert "employee-v2-swap-enter" in employee_v2_text
+    assert 'document.addEventListener("touchstart"' not in employee_v2_text
     assert "registerMediaCleanup" in employee_v2_text
+    assert "clearInterval" in employee_v2_text
+    assert 'const A = pageKey === "selfie" || pageKey.startsWith("attendance")' in employee_v2_text
+    assert 'const O = pageKey === "emergency" || pageKey.startsWith("patrol")' in employee_v2_text
+    assert 'const G = pageKey.startsWith("guardtur")' in employee_v2_text
+    assert 'if (A) qs("[data-v2-camera-start]")' in employee_v2_text
+    assert 'if (G) qsa("[data-v2-setup-action], [data-v2-setup-method]")' in employee_v2_text
     assert "ResizeObserver" not in employee_v2_text or "EmployeeV2Lifecycle" in employee_v2_text
 
     docs = (root / "docs" / "architecture" / "employee_v2_frontend_boundary.md").read_text(encoding="utf-8")
@@ -1286,6 +1354,15 @@ def test_employee_v2_final_hardening_assets_and_guardrails(employee_v2_db):
         attendance = client.get("/dashboard/pegawai-enterprise/attendance").get_data(as_text=True)
         guard_setup = client.get("/dashboard/pegawai-enterprise/guardtur/setup").get_data(as_text=True)
         guard_report = client.get("/dashboard/pegawai-enterprise/guardtur/report").get_data(as_text=True)
+        assert "css/employee_v2.css?v=phase37-hrd-archive-center-20260521" in home
+        assert "css/employee_v2.css?v=phase37-hrd-archive-center-20260521" in attendance
+        base_css_text = (root / "static" / "css" / "employee_v2.base.css").read_text(encoding="utf-8")
+        assert ".employee-v2-swap-enter #v2-page-main" in base_css_text
+        assert "@keyframes employee-v2-page-swap-in" in base_css_text
+        assert "--employee-v2-swap-enter-x" in base_css_text
+        assert "--employee-v2-swap-exit-x" in base_css_text
+        assert ".is-swap-pending" in base_css_text
+        assert ".is-swap-pending::after" in base_css_text
 
     assert "employee_v2_api.js" in home
     assert "employee_v2_lifecycle.js" in attendance

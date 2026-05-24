@@ -6,6 +6,10 @@
   const attendanceToggles = Array.from(document.querySelectorAll("[data-owner-attendance-mode]"));
   const companyLabelInput = document.querySelector("[data-owner-company-label]");
   const primaryKeySelect = document.querySelector("[data-owner-primary-key]");
+  const logoUrlInput = document.querySelector("[data-owner-logo-url]");
+  const logoFileInput = document.querySelector("[data-owner-logo-file]");
+  const logoPreview = document.querySelector("[data-owner-logo-preview]");
+  const uploadLogoButton = document.querySelector("[data-owner-upload-logo]");
   const extraThemesToggle = document.querySelector("[data-owner-extra-themes]");
   const premiumFabToggle = document.querySelector("[data-owner-premium-fab]");
   const statusBox = document.querySelector("[data-owner-console-status]");
@@ -38,6 +42,7 @@
     formCircles: true,
     lockCircles: false,
     companyLabel: "GroupMitraIndonesia",
+    logoUrl: "/static/img/gmi_logo.gif",
     primaryKey: "both",
     attendanceModes: {
       gps_selfie: false,
@@ -143,6 +148,9 @@
       }
     });
     next.companyLabel = typeof source.companyLabel === "string" ? source.companyLabel : defaultDisplay.companyLabel;
+    next.logoUrl = typeof source.logoUrl === "string"
+      ? source.logoUrl
+      : (typeof source.logo_url === "string" ? source.logo_url : defaultDisplay.logoUrl);
     next.primaryKey = ["both", "email", "phone"].includes(source.primaryKey) ? source.primaryKey : defaultDisplay.primaryKey;
     next.attendanceModes = normalizeAttendanceModes(source.attendanceModes || source.attendance_modes);
     return next;
@@ -264,6 +272,8 @@
       toggle.checked = Boolean(normalized.attendanceModes[key]);
     });
     if (companyLabelInput) companyLabelInput.value = normalized.companyLabel;
+    if (logoUrlInput) logoUrlInput.value = normalized.logoUrl;
+    if (logoPreview) logoPreview.src = normalized.logoUrl || defaultDisplay.logoUrl;
     if (primaryKeySelect) primaryKeySelect.value = normalized.primaryKey;
   }
 
@@ -284,6 +294,7 @@
       settings[toggle.dataset.ownerDisplay] = Boolean(toggle.checked);
     });
     settings.companyLabel = companyLabelInput?.value || "";
+    settings.logoUrl = logoUrlInput?.value || "";
     settings.primaryKey = primaryKeySelect?.value || "both";
     settings.attendanceModes = {};
     attendanceToggles.forEach((toggle) => {
@@ -354,6 +365,42 @@
       showStatus(error.message || "Pengaturan global gagal disimpan.", "error");
     } finally {
       setBusy(saveDisplayButton, false);
+    }
+  });
+
+  uploadLogoButton?.addEventListener("click", async () => {
+    const file = logoFileInput?.files?.[0];
+    if (!file){
+      showStatus("Pilih file logo terlebih dahulu.", "error");
+      return;
+    }
+    const formData = new FormData();
+    formData.append("logo", file);
+    formData.append("csrf_token", csrfToken);
+    setBusy(uploadLogoButton, true);
+    showStatus("Mengunggah logo login...", "loading");
+    try {
+      const response = await fetch("/api/owner/login-logo", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {"X-CSRF-Token": csrfToken},
+        body: formData,
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || payload.ok === false){
+        throw new Error(payload.message || "Upload logo gagal.");
+      }
+      applyDisplayValues(payload.data?.display_settings || {});
+      if (logoFileInput) logoFileInput.value = "";
+      if (payload.data?.settings_revision && window.GMISettingsSync){
+        window.GMISettingsSync.setRevision(payload.data.settings_revision);
+      }
+      updateRevisionLabel(payload.data?.settings_revision);
+      showStatus("Logo login berhasil diunggah.", "success");
+    } catch (error){
+      showStatus(error.message || "Upload logo gagal.", "error");
+    } finally {
+      setBusy(uploadLogoButton, false);
     }
   });
 

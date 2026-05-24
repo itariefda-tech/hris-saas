@@ -1,3 +1,4 @@
+import io
 import sqlite3
 import sys
 from pathlib import Path
@@ -232,8 +233,37 @@ def test_platform_owner_can_update_owner_settings_without_modal_unlock(api_acces
         data = response.get_json()["data"]
         assert presensi.ADDON_PATROL in data["addons"]
         assert data["display_settings"]["companyLabel"] == "Owner Console Brand"
+        assert data["display_settings"]["logoUrl"] == "/static/img/gmi_logo.gif"
         assert data["display_settings"]["primaryKey"] == "email"
         assert presensi._attendance_owner_method_override() == "gps"
+
+
+def test_platform_owner_can_upload_login_logo(api_access_db, monkeypatch):
+    monkeypatch.setattr(
+        presensi,
+        "_save_upload",
+        lambda file_obj, subdir, max_size: "uploads/branding/login-logo.png",
+    )
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        _owner_session(client)
+
+        response = client.post(
+            "/api/owner/login-logo",
+            data={
+                "csrf_token": "csrf-test-token",
+                "logo": (io.BytesIO(b"fake-image"), "login-logo.png"),
+            },
+            content_type="multipart/form-data",
+            headers={"X-CSRF-Token": "csrf-test-token"},
+        )
+
+    assert response.status_code == 200
+    data = response.get_json()["data"]
+    assert data["logo_url"].startswith("/uploads/branding/login-logo.png?v=")
+    assert data["display_settings"]["logo"] is True
+    assert data["display_settings"]["logoUrl"].startswith("/uploads/branding/login-logo.png?v=")
 
 
 def test_owner_toggle_keeps_other_global_addons_when_api_access_changes(api_access_db):

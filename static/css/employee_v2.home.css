@@ -4,8 +4,12 @@
 }
 
 .employee-v2-main[data-v2-page="home"] .kpi-big-card,
+.dashboard-home .kpi-big-card {
+  border-radius: calc(var(--radius-medium) + 15px);
+  box-shadow: var(--shadow-soft);
+}
+
 .employee-v2-main[data-v2-page="home"] .kpi-small-card,
-.dashboard-home .kpi-big-card,
 .dashboard-home .kpi-small-card {
   border-radius: var(--radius-medium);
   box-shadow: var(--shadow-soft);
@@ -13,6 +17,11 @@
 
 .employee-v2-main[data-v2-page="home"] .facility-tile,
 .dashboard-home .facility-tile {
-  min-height: 72px;
-  border-radius: var(--radius-medium);
+  min-height: 0;
+  border-radius: calc(var(--radius-medium) + 15px);
+}
+
+.employee-v2-main[data-v2-page="home"] .facility-dot-menu,
+.dashboard-home .facility-dot-menu {
+  isolation: isolate;
 }

@@ -1,12 +1,76 @@
 (function(){
   const pageCache = new Map();
+  const inflightPages = new Map();
+  const groupOrders = {
+    attendance: [
+      "/dashboard/pegawai-enterprise/attendance",
+      "/dashboard/pegawai-enterprise/attendance/check",
+      "/dashboard/pegawai-enterprise/attendance/selfie",
+      "/dashboard/pegawai-enterprise/selfie",
+      "/dashboard/pegawai-enterprise/attendance/selfie-data-record",
+      "/dashboard/pegawai-enterprise/attendance/permission",
+      "/dashboard/pegawai-enterprise/attendance/report",
+    ],
+    patrol: [
+      "/dashboard/pegawai-enterprise/emergency",
+      "/dashboard/pegawai-enterprise/patrol",
+      "/dashboard/pegawai-enterprise/patrol/gate",
+      "/dashboard/pegawai-enterprise/patrol/incident",
+      "/dashboard/pegawai-enterprise/patrol/evidence",
+    ],
+    guardtur: [
+      "/dashboard/pegawai-enterprise/guardtur",
+      "/dashboard/pegawai-enterprise/guardtur/map",
+      "/dashboard/pegawai-enterprise/guardtur/scanner",
+      "/dashboard/pegawai-enterprise/guardtur/report",
+      "/dashboard/pegawai-enterprise/guardtur/setup",
+    ],
+    personal: [
+      "/dashboard/pegawai-enterprise/personal",
+      "/dashboard/pegawai-enterprise/personal/documents",
+      "/dashboard/pegawai-enterprise/personal/hr",
+      "/dashboard/pegawai-enterprise/personal/payroll",
+      "/dashboard/pegawai-enterprise/personal/settings",
+    ],
+  };
   const ttlMs = 45 * 1000;
   let activeController = null;
+  let pendingAnchor = null;
+  let warmHandle = null;
 
   function isEmployeeV2Url(url){
     return url.origin === window.location.origin
       && url.pathname.startsWith("/dashboard/pegawai-enterprise/")
       && url.pathname !== "/dashboard/pegawai-enterprise";
+  }
+
+  function groupFromPath(pathname){
+    if (pathname === "/dashboard/pegawai-enterprise/selfie"
+      || pathname.startsWith("/dashboard/pegawai-enterprise/attendance")) return "attendance";
+    if (pathname === "/dashboard/pegawai-enterprise/emergency"
+      || pathname.startsWith("/dashboard/pegawai-enterprise/patrol")) return "patrol";
+    if (pathname.startsWith("/dashboard/pegawai-enterprise/guardtur")) return "guardtur";
+    if (pathname.startsWith("/dashboard/pegawai-enterprise/personal")) return "personal";
+    return "";
+  }
+
+  function isSameGroupUrl(url){
+    const currentGroup = groupFromPath(window.location.pathname);
+    return Boolean(currentGroup) && currentGroup === groupFromPath(url.pathname);
+  }
+
+  function pageIndex(group, pathname){
+    const path = pathname.replace(/\/$/, "");
+    const order = groupOrders[group] || [];
+    const index = order.indexOf(path);
+    return index < 0 ? 0 : index;
+  }
+
+  function swapDirection(url){
+    const group = groupFromPath(window.location.pathname);
+    const fromIndex = pageIndex(group, window.location.pathname);
+    const toIndex = pageIndex(group, url.pathname);
+    return toIndex < fromIndex ? "back" : "forward";
   }
 
   function getCached(url){
@@ -22,14 +86,73 @@
   async function fetchPage(url, signal){
     const cached = getCached(url);
     if (cached) return cached;
-    const response = await fetch(url, {
+    if (inflightPages.has(url)) return inflightPages.get(url);
+    const request = fetch(url, {
       headers: { "X-Employee-V2-Prefetch": "1" },
       signal,
+    }).then((response) => {
+      if (!response.ok) throw new Error("Page fetch failed");
+      return response.text().then((html) => {
+        pageCache.set(url, { html, cachedAt: Date.now() });
+        return html;
+      });
     });
-    if (!response.ok) throw new Error("Page fetch failed");
-    const html = await response.text();
-    pageCache.set(url, { html, cachedAt: Date.now() });
-    return html;
+    if (!signal) {
+      inflightPages.set(url, request);
+      request.then(
+        () => inflightPages.delete(url),
+        () => inflightPages.delete(url)
+      );
+    }
+    return request;
+  }
+
+  function parseDocument(html){
+    return new DOMParser().parseFromString(html, "text/html");
+  }
+
+  function stylesheetLoaded(link){
+    try {
+      return Boolean(link.sheet);
+    } catch (err) {
+      return true;
+    }
+  }
+
+  function ensureStylesheet(sourceLink){
+    const rawHref = sourceLink.getAttribute("href");
+    if (!rawHref) return Promise.resolve();
+    const href = new URL(rawHref, window.location.href).href;
+    const existing = Array.from(document.querySelectorAll('link[rel~="stylesheet"]'))
+      .find((link) => {
+        try {
+          return new URL(link.getAttribute("href") || "", window.location.href).href === href;
+        } catch (err) {
+          return false;
+        }
+      });
+    if (existing) {
+      return stylesheetLoaded(existing)
+        ? Promise.resolve()
+        : new Promise((resolve) => {
+          existing.addEventListener("load", resolve, { once: true });
+          existing.addEventListener("error", resolve, { once: true });
+        });
+    }
+
+    const link = document.createElement("link");
+    Array.from(sourceLink.attributes).forEach((attr) => link.setAttribute(attr.name, attr.value));
+    link.href = href;
+    return new Promise((resolve) => {
+      link.addEventListener("load", resolve, { once: true });
+      link.addEventListener("error", resolve, { once: true });
+      document.head.appendChild(link);
+    });
+  }
+
+  async function syncPageStyles(doc){
+    const links = Array.from(doc.querySelectorAll('link[rel~="stylesheet"][href]'));
+    await Promise.all(links.map(ensureStylesheet));
   }
 
   function parsePayload(html){
@@ -42,9 +165,33 @@
     }
   }
 
+  function setSwapDirection(direction){
+    const root = document.documentElement;
+    const sign = direction === "back" ? "-1" : "1";
+    root.style.setProperty("--employee-v2-swap-enter-x", `calc(${sign} * 16px)`);
+    root.style.setProperty("--employee-v2-swap-exit-x", `calc(${sign} * -10px)`);
+    root.dataset.employeeV2SwapDirection = direction;
+  }
+
   function setLoading(isLoading){
     document.documentElement.classList.toggle("employee-v2-is-swapping", Boolean(isLoading));
     document.querySelector("[data-floating-bottom-nav]")?.classList.toggle("is-loading", Boolean(isLoading));
+  }
+
+  function setPendingAnchor(anchor){
+    if (pendingAnchor && pendingAnchor !== anchor) {
+      pendingAnchor.classList.remove("is-swap-pending");
+      pendingAnchor.removeAttribute("aria-busy");
+    }
+    pendingAnchor = anchor || null;
+    if (pendingAnchor) {
+      pendingAnchor.classList.add("is-swap-pending");
+      pendingAnchor.setAttribute("aria-busy", "true");
+    }
+  }
+
+  function clearPendingAnchor(){
+    setPendingAnchor(null);
   }
 
   function updateActiveNav(doc){
@@ -53,12 +200,20 @@
     if (nextNav && currentNav) currentNav.replaceWith(nextNav);
   }
 
-  function swapPage(html, url){
-    const doc = new DOMParser().parseFromString(html, "text/html");
+  function playSwapEnter(){
+    document.documentElement.classList.add("employee-v2-swap-enter");
+    window.setTimeout(() => {
+      document.documentElement.classList.remove("employee-v2-swap-enter");
+    }, 220);
+  }
+
+  async function swapPage(html, url){
+    const doc = parseDocument(html);
     const nextMain = doc.querySelector("#v2-page-main");
     const currentMain = document.querySelector("#v2-page-main");
     if (!nextMain || !currentMain) throw new Error("Missing page root");
 
+    await syncPageStyles(doc);
     window.dispatchEvent(new Event("employeev2:before-swap"));
     const payload = parsePayload(html);
     if (payload) {
@@ -76,29 +231,58 @@
     window.history.pushState({ employeeV2: true }, "", url);
     window.scrollTo({ top: 0, behavior: "instant" });
     window.EmployeeV2Pages?.init?.();
+    playSwapEnter();
+    scheduleWarmGroupCache();
   }
 
   function prefetch(anchor){
     const url = new URL(anchor.href, window.location.href);
-    if (!isEmployeeV2Url(url) || getCached(url.href)) return;
-    fetchPage(url.href).catch(() => {});
+    if (!isEmployeeV2Url(url) || !isSameGroupUrl(url) || url.href === window.location.href || getCached(url.href)) return;
+    fetchPage(url.href)
+      .then((html) => syncPageStyles(parseDocument(html)))
+      .catch(() => {});
+  }
+
+  function warmGroupCache(){
+    if (navigator.connection?.saveData) return;
+    const seen = new Set();
+    Array.from(document.querySelectorAll('a[href]')).forEach((anchor) => {
+      const url = new URL(anchor.href, window.location.href);
+      if (seen.has(url.href)) return;
+      seen.add(url.href);
+      if (isEmployeeV2Url(url) && isSameGroupUrl(url) && url.href !== window.location.href) prefetch(anchor);
+    });
+  }
+
+  function scheduleWarmGroupCache(){
+    if (warmHandle) return;
+    const run = () => {
+      warmHandle = null;
+      warmGroupCache();
+    };
+    warmHandle = window.requestIdleCallback
+      ? window.requestIdleCallback(run, { timeout: 900 })
+      : window.setTimeout(run, 480);
   }
 
   async function navigate(event, anchor){
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     const url = new URL(anchor.href, window.location.href);
-    if (!isEmployeeV2Url(url)) return;
+    if (!isEmployeeV2Url(url) || !isSameGroupUrl(url)) return;
     event.preventDefault();
+    setSwapDirection(swapDirection(url));
+    setPendingAnchor(anchor);
     activeController?.abort();
     activeController = new AbortController();
     setLoading(true);
     try {
       const html = await fetchPage(url.href, activeController.signal);
-      swapPage(html, url.href);
+      await swapPage(html, url.href);
     } catch (err) {
       window.location.href = url.href;
     } finally {
       setLoading(false);
+      clearPendingAnchor();
     }
   }
 
@@ -106,11 +290,6 @@
     const anchor = event.target.closest?.("a[href]");
     if (anchor) prefetch(anchor);
   }, true);
-
-  document.addEventListener("touchstart", (event) => {
-    const anchor = event.target.closest?.("a[href]");
-    if (anchor) prefetch(anchor);
-  }, { passive: true, capture: true });
 
   document.addEventListener("click", (event) => {
     const anchor = event.target.closest?.("a[href]");
@@ -120,4 +299,5 @@
   window.addEventListener("popstate", () => {
     window.location.reload();
   });
+  scheduleWarmGroupCache();
 })();

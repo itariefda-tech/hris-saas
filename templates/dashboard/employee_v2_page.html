@@ -15,11 +15,11 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.base.css', v='phase31-liquid-left-fix-20260519') }}" />
   <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.css', v='phase37-hrd-archive-center-20260521') }}" />
   {% if v2_page.key in attendance_page_keys %}
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.attendance.css', v='phase31-liquid-left-fix-20260519') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.attendance.css', v='phase38-child-menu-rhythm-20260524') }}" />
   {% elif v2_page.key in patrol_ops_page_keys or v2_page.key in guard_tour_page_keys %}
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.patrol.css', v='phase31-liquid-left-fix-20260519') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.patrol.css', v='phase39-group-hero-rhythm-20260524') }}" />
   {% elif v2_page.key in personal_page_keys or v2_page.key in ai_page_keys %}
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.personal.css', v='phase37-hrd-archive-center-20260521') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.personal.css', v='phase40-personal-hero-marquee-20260524') }}" />
   {% endif %}
 </head>
 {% set attendance_child_page_keys = ['attendance_check', 'attendance_selfie', 'attendance_permission', 'attendance_report', 'attendance_selfie_bank', 'selfie'] %}
