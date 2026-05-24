@@ -1354,8 +1354,8 @@ def test_employee_v2_final_hardening_assets_and_guardrails(employee_v2_db):
         attendance = client.get("/dashboard/pegawai-enterprise/attendance").get_data(as_text=True)
         guard_setup = client.get("/dashboard/pegawai-enterprise/guardtur/setup").get_data(as_text=True)
         guard_report = client.get("/dashboard/pegawai-enterprise/guardtur/report").get_data(as_text=True)
-        assert "css/employee_v2.css?v=phase37-hrd-archive-center-20260521" in home
-        assert "css/employee_v2.css?v=phase37-hrd-archive-center-20260521" in attendance
+        assert "css/employee_v2.css?v=phase41-unified-bg-cache-20260524" in home
+        assert "css/employee_v2.css?v=phase41-unified-bg-cache-20260524" in attendance
         base_css_text = (root / "static" / "css" / "employee_v2.base.css").read_text(encoding="utf-8")
         assert ".employee-v2-swap-enter #v2-page-main" in base_css_text
         assert "@keyframes employee-v2-page-swap-in" in base_css_text

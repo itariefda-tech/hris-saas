@@ -593,3 +593,78 @@ body.employee-v2-body,
   }
 }
 
+/* Forced mobile guard for HRD Archive & System Settings after split CSS. */
+@media (max-width: 430px) {
+  .employee-v2-body--smart-ops .employee-v2-main:is(
+    [data-v2-page="personal"],
+    [data-v2-page="personal_documents"],
+    [data-v2-page="personal_hr"],
+    [data-v2-page="personal_payroll"],
+    [data-v2-page="personal_settings"]
+  ) .patrol-ops-menu-grid.smart-ops-menu-grid {
+    display: grid !important;
+    grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+    gap: 7px !important;
+    margin: -16px 4px 12px !important;
+    overflow: visible !important;
+  }
+
+  .employee-v2-body--smart-ops .employee-v2-main:is(
+    [data-v2-page="personal"],
+    [data-v2-page="personal_documents"],
+    [data-v2-page="personal_hr"],
+    [data-v2-page="personal_payroll"],
+    [data-v2-page="personal_settings"]
+  ) .patrol-ops-menu-grid.smart-ops-menu-grid .patrol-ops-menu-card {
+    width: 100% !important;
+    height: 48px !important;
+    min-height: 48px !important;
+    max-height: 48px !important;
+    display: grid !important;
+    place-items: center !important;
+    align-content: center !important;
+    padding: 0 !important;
+  }
+
+  .employee-v2-body--smart-ops .employee-v2-main:is(
+    [data-v2-page="personal"],
+    [data-v2-page="personal_documents"],
+    [data-v2-page="personal_hr"],
+    [data-v2-page="personal_payroll"],
+    [data-v2-page="personal_settings"]
+  ) .patrol-ops-menu-grid.smart-ops-menu-grid .patrol-ops-menu-card::before {
+    width: 24px !important;
+    height: 24px !important;
+  }
+
+  .employee-v2-body--smart-ops .employee-v2-main:is(
+    [data-v2-page="personal"],
+    [data-v2-page="personal_documents"],
+    [data-v2-page="personal_hr"],
+    [data-v2-page="personal_payroll"],
+    [data-v2-page="personal_settings"]
+  ) .patrol-ops-menu-grid.smart-ops-menu-grid .patrol-ops-menu-card strong,
+  .employee-v2-body--smart-ops .employee-v2-main:is(
+    [data-v2-page="personal"],
+    [data-v2-page="personal_documents"],
+    [data-v2-page="personal_hr"],
+    [data-v2-page="personal_payroll"],
+    [data-v2-page="personal_settings"]
+  ) .patrol-ops-menu-grid.smart-ops-menu-grid .patrol-ops-menu-card small,
+  .employee-v2-body--smart-ops .employee-v2-main:is(
+    [data-v2-page="personal"],
+    [data-v2-page="personal_documents"],
+    [data-v2-page="personal_hr"],
+    [data-v2-page="personal_payroll"],
+    [data-v2-page="personal_settings"]
+  ) .patrol-ops-menu-grid.smart-ops-menu-grid .patrol-ops-menu-card em {
+    position: absolute !important;
+    width: 1px !important;
+    height: 1px !important;
+    overflow: hidden !important;
+    clip: rect(0 0 0 0) !important;
+    clip-path: inset(50%) !important;
+    white-space: nowrap !important;
+  }
+}
+
