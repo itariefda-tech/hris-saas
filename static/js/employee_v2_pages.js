@@ -434,11 +434,10 @@ function init(){
       : await safeFetch("/api/user/profile_photo", { method: "POST", body: formData });
     setStatus(status, result.message, result.ok);
     if (result.ok && result.data?.path) {
-      qsa("[data-v2-profile-photo]").forEach((node) => {
-        node.classList.add("has-photo");
-        node.classList.remove("is-photo-broken");
-        node.innerHTML = `<img src="${escapeHtml(result.data.path)}" alt="" loading="eager" decoding="async" fetchpriority="high" />`;
-      });
+      const profile = { ...(data.profile || {}), photo_url: result.data.path };
+      window.EmployeeV2Api?.state?.setDashboardPayload?.({ profile });
+      window.EmployeeV2Api?.cache?.invalidate?.("dashboard-v2");
+      window.EmployeeV2Shell?.renderProfilePhoto?.(profile);
     }
   }
 

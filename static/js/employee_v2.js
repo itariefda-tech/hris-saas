@@ -134,6 +134,19 @@
     bindProfilePhotoFallback();
   }
 
+  window.EmployeeV2Shell = {
+    ...(window.EmployeeV2Shell || {}),
+    renderProfilePhoto,
+    setDashboardData(payload){
+      dashboardData = {
+        ...(dashboardData || {}),
+        ...(payload || {}),
+      };
+      window.__EMPLOYEE_DASHBOARD_V2__ = dashboardData;
+      return dashboardData;
+    },
+  };
+
   function isMobileCameraDevice(){
     return window.matchMedia?.("(pointer: coarse)")?.matches
       || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || "");
@@ -150,6 +163,7 @@
     const input = document.querySelector("[data-v2-avatar-input]");
     if (!input || input.dataset.v2AvatarBound === "1") return;
     input.dataset.v2AvatarBound = "1";
+    let previewUrl = "";
 
     document.querySelectorAll("[data-v2-avatar-trigger]").forEach((trigger) => {
       trigger.addEventListener("click", () => {
@@ -168,11 +182,19 @@
       document.querySelectorAll("[data-v2-profile-photo]").forEach((node) => node.classList.add("is-uploading"));
       setAvatarStatus("Mengunggah foto...", false);
       try {
+        if (previewUrl) URL.revokeObjectURL(previewUrl);
+        previewUrl = URL.createObjectURL(file);
+        renderProfilePhoto({ ...(dashboardData.profile || {}), photo_url: previewUrl });
         const result = await sharedUtils.uploadProfilePhoto(file, csrfToken);
         if (!result.ok) throw new Error(result.message || "Foto profil gagal diperbarui.");
-        const photoUrl = result.data?.path || "";
+        const photoUrl = result.data?.path || result.data?.photo_url || "";
         if (photoUrl) {
           dashboardData.profile = { ...(dashboardData.profile || {}), photo_url: photoUrl };
+          window.__EMPLOYEE_DASHBOARD_V2__ = {
+            ...(window.__EMPLOYEE_DASHBOARD_V2__ || {}),
+            profile: dashboardData.profile,
+          };
+          window.EmployeeV2Api?.cache?.invalidate?.("dashboard-v2");
           renderProfilePhoto(dashboardData.profile);
         }
         setAvatarStatus(result.message || "Foto profil diperbarui.", false);
@@ -180,6 +202,12 @@
       } catch (err) {
         setAvatarStatus(err.message || "Foto profil gagal diperbarui.", true);
       } finally {
+        if (previewUrl) {
+          window.setTimeout(() => {
+            URL.revokeObjectURL(previewUrl);
+            previewUrl = "";
+          }, 2500);
+        }
         document.querySelectorAll("[data-v2-profile-photo]").forEach((node) => node.classList.remove("is-uploading"));
         input.value = "";
       }

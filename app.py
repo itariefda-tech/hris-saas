@@ -608,7 +608,13 @@ def create_app() -> Flask:
         _update_user_selfie_path(user.id, selfie_path)
         user.selfie_path = selfie_path
         _persist_user(user)
-        return jsonify(ok=True, message="Foto profil diperbarui.", path=_public_upload_url(selfie_path)), 200
+        photo_url = _public_upload_url(selfie_path)
+        return jsonify(
+            ok=True,
+            message="Foto profil diperbarui.",
+            path=photo_url,
+            data={"path": photo_url, "photo_url": photo_url},
+        ), 200
 
     @app.route("/api/employee/profile", methods=["POST"])
     def employee_profile_create():

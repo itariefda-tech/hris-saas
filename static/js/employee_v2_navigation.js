@@ -66,6 +66,12 @@
     return index < 0 ? 0 : index;
   }
 
+  function groupUrlAt(group, index){
+    const order = groupOrders[group] || [];
+    const path = order[index];
+    return path ? new URL(path, window.location.origin) : null;
+  }
+
   function swapDirection(url){
     const group = groupFromPath(window.location.pathname);
     const fromIndex = pageIndex(group, window.location.pathname);
@@ -270,8 +276,13 @@
     const url = new URL(anchor.href, window.location.href);
     if (!isEmployeeV2Url(url) || !isSameGroupUrl(url)) return;
     event.preventDefault();
-    setSwapDirection(swapDirection(url));
     setPendingAnchor(anchor);
+    navigateToUrl(url);
+  }
+
+  async function navigateToUrl(url){
+    if (!isEmployeeV2Url(url) || !isSameGroupUrl(url) || url.href === window.location.href) return;
+    setSwapDirection(swapDirection(url));
     activeController?.abort();
     activeController = new AbortController();
     setLoading(true);
@@ -284,6 +295,31 @@
       setLoading(false);
       clearPendingAnchor();
     }
+  }
+
+  function bindSwipeNavigation(){
+    let sx = 0, sy = 0, st = 0, pid = null, on = false;
+
+    document.addEventListener("pointerdown", (event) => {
+      if (event.pointerType === "mouse" || event.button !== 0 || event.target?.closest?.('input,textarea,select,button,video,[contenteditable="true"],[data-v2-no-swipe]')) return;
+      const group = groupFromPath(window.location.pathname);
+      if (!group) return;
+      on = true;
+      pid = event.pointerId;
+      sx = event.clientX;
+      sy = event.clientY;
+      st = Date.now();
+    }, { passive: true });
+
+    document.addEventListener("pointerup", (event) => {
+      if (!on || event.pointerId !== pid) return;
+      on = false;
+      const dx = event.clientX - sx, dy = event.clientY - sy;
+      if (Date.now() - st > 700 || Math.abs(dx) < 72 || Math.abs(dx) < Math.abs(dy) * 1.35) return;
+      const group = groupFromPath(window.location.pathname);
+      const nextUrl = groupUrlAt(group, pageIndex(group, window.location.pathname) + (dx < 0 ? 1 : -1));
+      if (nextUrl) navigateToUrl(nextUrl);
+    }, { passive: true });
   }
 
   document.addEventListener("pointerenter", (event) => {
@@ -299,5 +335,6 @@
   window.addEventListener("popstate", () => {
     window.location.reload();
   });
+  bindSwipeNavigation();
   scheduleWarmGroupCache();
 })();

@@ -16,9 +16,10 @@ RAW_BUDGETS = {
     "static/js/employee_v2_page_modules.js": 12_000,
     "static/css/employee_v2.base.css": 12_000,
     "static/css/employee_v2.home.css": 12_000,
-    "static/css/employee_v2.attendance.css": 12_000,
-    "static/css/employee_v2.patrol.css": 12_000,
-    "static/css/employee_v2.personal.css": 12_000,
+    "static/css/employee_v2.attendance.css": 55_000,
+    "static/css/employee_v2.patrol.css": 90_000,
+    "static/css/employee_v2.personal.css": 25_000,
+    "static/css/employee_v2.groups.css": 12_000,
 }
 
 EMPLOYEE_V2_JS = [

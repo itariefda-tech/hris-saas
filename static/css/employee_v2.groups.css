@@ -1,0 +1,287 @@
+/* Shared parent shell for Employee V2 group pages: Attendance, Patrol Ops, Guard Tour, and HRD. */
+body.employee-v2-body--group-shell {
+  --employee-v2-group-max: 430px;
+  --employee-v2-group-x: 14px;
+  --employee-v2-group-bottom: 30px;
+  --employee-v2-group-hero-h: 118px;
+  --employee-v2-group-menu-h: 48px;
+  --employee-v2-group-menu-gap: 7px;
+  --employee-v2-group-menu-offset: -16px 4px 12px;
+  overflow-x: hidden;
+}
+
+body.employee-v2-body--group-shell .employee-v2-layout {
+  width: min(var(--employee-v2-group-max), 100%) !important;
+  margin: 0 auto !important;
+  padding: 14px var(--employee-v2-group-x) calc(var(--v2-bottom-nav-height) + env(safe-area-inset-bottom, 0px) + var(--employee-v2-group-bottom)) !important;
+}
+
+body.employee-v2-body--group-shell .employee-v2-page {
+  min-width: 0;
+  overflow: visible;
+  padding-bottom: 0;
+}
+
+body.employee-v2-body--group-shell .employee-v2-page > section {
+  box-sizing: border-box;
+}
+
+body.employee-v2-body--group-shell .employee-v2-page > .page-hero {
+  position: relative;
+  box-sizing: border-box;
+  height: var(--employee-v2-group-hero-h) !important;
+  min-height: var(--employee-v2-group-hero-h) !important;
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) !important;
+  gap: 0 !important;
+  align-items: center !important;
+  margin: 12px 0 0 !important;
+  padding: 4px 12px 13px !important;
+  overflow: hidden !important;
+  border: 0 !important;
+  border-radius: 22px !important;
+  background:
+    radial-gradient(circle at 92% 20%, rgba(46, 204, 113, .12), transparent 27%),
+    linear-gradient(135deg, #0e2248, #123160 58%, #d4a24c 160%) !important;
+  box-shadow: 0 18px 38px rgba(14, 34, 72, .18) !important;
+  color: #fff !important;
+}
+
+body.employee-v2-body--group-shell .employee-v2-page > .page-hero::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  display: block !important;
+  background:
+    linear-gradient(110deg, transparent 0 48%, rgba(255, 255, 255, .12) 48% 50%, transparent 50%),
+    repeating-linear-gradient(135deg, rgba(255, 255, 255, .045) 0 1px, transparent 1px 16px);
+  pointer-events: none;
+}
+
+body.employee-v2-body--group-shell .employee-v2-page > .page-hero::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: -24px;
+  display: block !important;
+  width: 180px;
+  height: 100%;
+  background: linear-gradient(135deg, rgba(212, 162, 76, .16), rgba(220, 226, 232, .1));
+  clip-path: polygon(24% 0, 100% 0, 78% 100%, 0 100%);
+  pointer-events: none;
+}
+
+body.employee-v2-body--group-shell .employee-v2-page > .page-hero > div:first-child {
+  position: relative;
+  z-index: 1;
+  min-width: 0;
+}
+
+body.employee-v2-body--group-shell .employee-v2-page .page-hero__meta-row {
+  min-height: 24px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 5px;
+}
+
+body.employee-v2-body--group-shell.employee-v2-body--attendance .employee-v2-page .page-hero__meta-row {
+  grid-template-columns: minmax(0, 1fr) minmax(62px, auto) minmax(62px, auto);
+  gap: 6px;
+}
+
+body.employee-v2-body--group-shell .employee-v2-page .page-hero .section-kicker,
+body.employee-v2-body--group-shell .employee-v2-page .page-hero .attendance-duty-indicator,
+body.employee-v2-body--group-shell .employee-v2-page .page-hero .page-hero-clock {
+  box-sizing: border-box;
+  height: 24px;
+  min-height: 24px;
+  align-items: center;
+  margin: 0;
+}
+
+body.employee-v2-body--group-shell .employee-v2-page .page-hero .section-kicker {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  color: #d4a24c !important;
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 24px;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+body.employee-v2-body--group-shell .employee-v2-page .page-hero h1 {
+  max-width: none !important;
+  margin: 0 0 4px !important;
+  overflow: hidden;
+  color: transparent !important;
+  background:
+    linear-gradient(180deg, rgba(116, 80, 31, .2) 0%, #f7f9fb 35%, #d6dde4 72%, #f5f8fb 100%) !important;
+  -webkit-background-clip: text !important;
+  background-clip: text !important;
+  font-size: clamp(18px, 4vw, 24px) !important;
+  line-height: 1 !important;
+  text-overflow: ellipsis;
+  white-space: nowrap !important;
+}
+
+body.employee-v2-body--group-shell .employee-v2-page .page-hero__description {
+  max-width: 100%;
+  margin: 0 !important;
+  overflow: hidden;
+  color: rgba(255, 255, 255, .78) !important;
+  font-size: 15px !important;
+  line-height: 1.15 !important;
+  white-space: nowrap !important;
+}
+
+body.employee-v2-body--group-shell .employee-v2-page .page-hero__description span {
+  display: inline-block !important;
+  min-width: max-content !important;
+  padding-left: 100% !important;
+  animation: employeeV2HeroMarquee 16s linear infinite !important;
+}
+
+body.employee-v2-body--group-shell .employee-v2-page .page-hero .duty-pill {
+  display: none !important;
+}
+
+body.employee-v2-body--group-shell .employee-v2-page :is(.patrol-ops-menu-grid, .attendance-menu-grid) {
+  display: grid !important;
+  grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+  gap: var(--employee-v2-group-menu-gap) !important;
+  margin: var(--employee-v2-group-menu-offset) !important;
+  position: relative !important;
+  z-index: 2 !important;
+  overflow: visible !important;
+}
+
+body.employee-v2-body--group-shell .employee-v2-page :is(.patrol-ops-menu-card, .attendance-menu-card) {
+  position: relative !important;
+  width: 100% !important;
+  height: var(--employee-v2-group-menu-h) !important;
+  min-height: var(--employee-v2-group-menu-h) !important;
+  max-height: var(--employee-v2-group-menu-h) !important;
+  display: grid !important;
+  place-items: center !important;
+  align-content: center !important;
+  padding: 0 !important;
+  border: 1px solid rgba(212, 162, 76, .22) !important;
+  border-radius: 15px !important;
+  background: rgba(255, 252, 245, .9) !important;
+  color: #0e2248 !important;
+  box-shadow: 0 14px 26px rgba(48, 34, 17, .1) !important;
+  transform: none !important;
+}
+
+body.employee-v2-body--group-shell .employee-v2-page :is(.patrol-ops-menu-card, .attendance-menu-card)::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 10px;
+  right: 10px;
+  height: 2px;
+  border-radius: 999px;
+  background: #d4a24c;
+  box-shadow: 0 0 8px rgba(212, 162, 76, .45);
+  pointer-events: none;
+}
+
+body.employee-v2-body--group-shell .employee-v2-page .patrol-ops-menu-card::before,
+body.employee-v2-body--group-shell .employee-v2-page .attendance-menu-icon,
+body.employee-v2-body--group-shell .employee-v2-page .attendance-menu-icon::before {
+  width: 24px !important;
+  height: 24px !important;
+}
+
+body.employee-v2-body--group-shell .employee-v2-page .attendance-menu-icon {
+  border-radius: 0 !important;
+  background: transparent !important;
+  color: currentColor !important;
+  box-shadow: none !important;
+}
+
+body.employee-v2-body--group-shell .employee-v2-page .attendance-menu-icon::before {
+  background: currentColor !important;
+}
+
+body.employee-v2-body--group-shell .employee-v2-page :is(.patrol-ops-menu-card, .attendance-menu-card).is-active,
+body.employee-v2-body--group-shell .employee-v2-page :is(.patrol-ops-menu-card, .attendance-menu-card):hover,
+body.employee-v2-body--group-shell .employee-v2-page :is(.patrol-ops-menu-card, .attendance-menu-card):focus-visible {
+  border-color: rgba(212, 162, 76, .7) !important;
+  background: linear-gradient(145deg, #0e2248, #173f76) !important;
+  color: #fff !important;
+  box-shadow: 0 18px 34px rgba(14, 34, 72, .22) !important;
+}
+
+body.employee-v2-body--group-shell .employee-v2-page :is(.patrol-ops-menu-card, .attendance-menu-card) :is(strong, small, em) {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  overflow: hidden !important;
+  clip: rect(0 0 0 0) !important;
+  clip-path: inset(50%) !important;
+  white-space: nowrap !important;
+}
+
+body.employee-v2-body--group-shell.employee-v2-body--guardtur .employee-v2-page > .patrol-ops-strip {
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: var(--employee-v2-group-menu-gap) !important;
+  margin: -4px 4px 8px !important;
+  position: relative !important;
+  z-index: 2 !important;
+}
+
+body.employee-v2-body--group-shell.employee-v2-body--guardtur .employee-v2-page > .patrol-ops-strip article {
+  min-height: 48px !important;
+  padding: 7px 8px 6px !important;
+  border-radius: 15px !important;
+}
+
+body.employee-v2-body--group-shell.employee-v2-body--guardtur .employee-v2-main:is(
+  [data-v2-page="guardtur"],
+  [data-v2-page="guardtur_map"],
+  [data-v2-page="guardtur_scanner"],
+  [data-v2-page="guardtur_report"],
+  [data-v2-page="guardtur_setup"]
+) > :is(.ops-page-grid, .timeline-panel) {
+  margin-top: 0 !important;
+}
+
+body.employee-v2-body--group-shell.employee-v2-body--guardtur .employee-v2-main[data-v2-page="guardtur"] > .patrol-ops-strip + .ops-page-grid {
+  margin-top: 0 !important;
+}
+
+@media (max-width: 980px) {
+  body.employee-v2-body--group-shell .employee-v2-layout {
+    display: block !important;
+  }
+}
+
+@media (max-width: 430px) {
+  body.employee-v2-body--group-shell {
+    --employee-v2-group-x: 14px;
+  }
+
+  body.employee-v2-body--group-shell .employee-v2-page > .page-hero {
+    padding: 4px 10px 13px !important;
+  }
+}
+
+@media (max-width: 380px) {
+  body.employee-v2-body--group-shell {
+    --employee-v2-group-x: 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.employee-v2-body--group-shell .employee-v2-page .page-hero__description span {
+    min-width: 0 !important;
+    padding-left: 0 !important;
+    animation: none !important;
+  }
+}
