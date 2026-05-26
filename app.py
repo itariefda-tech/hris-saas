@@ -7213,6 +7213,7 @@ def _current_user() -> User | None:
         theme = row["theme_preference"] if "theme_preference" in row.keys() and row["theme_preference"] else data.get("theme", "silver_line")
         client_id = row["client_id"] if "client_id" in row.keys() else data.get("client_id")
         site_id = row["site_id"] if "site_id" in row.keys() else data.get("site_id")
+        selfie_path = row["selfie_path"] if "selfie_path" in row.keys() else data.get("selfie_path")
         if (site_id is None or site_id == "") and "branch_id" in row.keys():
             site_id = row["branch_id"]
     else:
@@ -7223,6 +7224,7 @@ def _current_user() -> User | None:
         theme = data.get("theme", "silver_line")
         client_id = data.get("client_id")
         site_id = data.get("site_id") or data.get("branch_id")
+        selfie_path = data.get("selfie_path")
     return User(
         id=int(data.get("id") or 0),
         email=email,
@@ -7230,7 +7232,7 @@ def _current_user() -> User | None:
         name=name,
         theme=_normalize_enabled_theme(theme),
         tier=_normalize_user_tier(str(tier or "basic")),
-        selfie_path=data.get("selfie_path"),
+        selfie_path=selfie_path,
         must_change_password=int(data.get("must_change_password") or 0),
         client_id=int(client_id) if str(client_id).isdigit() and int(client_id) > 0 else None,
         site_id=int(site_id) if str(site_id).isdigit() and int(site_id) > 0 else None,

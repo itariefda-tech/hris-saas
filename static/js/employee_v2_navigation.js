@@ -73,7 +73,7 @@
   }
 
   function isSwipeIgnoredTarget(target){
-    return Boolean(target?.closest?.('input,textarea,select,button,video,audio,[contenteditable="true"],[data-v2-no-swipe]'));
+    return Boolean(target?.closest?.('input,textarea,select,label,video,audio,[contenteditable="true"],[data-v2-no-swipe]'));
   }
 
   function swapDirection(url){
