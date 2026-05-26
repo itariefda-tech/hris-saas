@@ -597,6 +597,27 @@ Catatan:
 - Jika setelah cache-buster dan clear-cache splash hilang, penyebabnya cache asset lama.
 - Jika masih ada, fokus berikutnya adalah timing panel switch/runtime render, bukan lagi dekor swap.
 
+### Audit Perang CSS/JS Mobile Group - 2026-05-27
+
+Temuan:
+- Masih ada beberapa lapisan pengatur mobile yang aktif bersamaan:
+  - `employee_v2.css` mengatur mobile umum, bottom-nav liquid, ripple, transform, dan viewport listener.
+  - `employee_v2.groups.css` mengatur group shell dengan override `!important`.
+  - `employee_v2.attendance.css`, `employee_v2.patrol.css`, dan `employee_v2.personal.css` masih membawa aturan mobile/page masing-masing.
+- Sumber paling mencurigakan untuk flash tipis internal group:
+  - `content-visibility: auto` di `employee_v2.base.css` untuk section/article dapat membuat panel tersembunyi baru dipaint saat dibuka.
+  - bottom-nav liquid memakai blur, ripple, transform, pulse animation, dan JS pointer/viewport sync.
+  - hero description marquee tetap animasi di group shell.
+
+Patch uji:
+- Khusus group shell, bottom nav dipaksa memakai varian `lite` agar tidak menjalankan liquid/ripple/pulse mobile.
+- Khusus group shell, `content-visibility` dipaksa `visible` untuk section/article/panel group.
+- Khusus group shell, marquee hero dimatikan.
+
+Tujuan deploy berikutnya:
+- Jika splash hilang atau jauh berkurang, penyebabnya perang mobile paint: bottom-nav liquid, content-visibility lazy paint, atau marquee.
+- Jika masih sama, fokus lanjut ke runtime panel switch JS dan modul page init.
+
 ## Catatan Keputusan
 
 Model ini tidak mengejar satu DOM untuk seluruh Employee V2. Batasnya tetap per group agar initial load tetap masuk akal, risiko modul bentrok lebih rendah, dan proses migrasi bisa dilakukan bertahap tanpa mematikan semua halaman sekaligus.

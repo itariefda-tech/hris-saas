@@ -23,6 +23,13 @@ body.employee-v2-body--group-shell .employee-v2-page {
   padding-bottom: 0;
 }
 
+body.employee-v2-body--group-shell .employee-v2-main > section,
+body.employee-v2-body--group-shell .employee-v2-main > article,
+body.employee-v2-body--group-shell .employee-v2-group-panel {
+  content-visibility: visible !important;
+  contain-intrinsic-size: auto !important;
+}
+
 body.employee-v2-body--group-shell .employee-v2-page > section {
   box-sizing: border-box;
 }
@@ -142,9 +149,9 @@ body.employee-v2-body--group-shell .employee-v2-page .page-hero__description {
 
 body.employee-v2-body--group-shell .employee-v2-page .page-hero__description span {
   display: inline-block !important;
-  min-width: max-content !important;
-  padding-left: 100% !important;
-  animation: employeeV2HeroMarquee 16s linear infinite !important;
+  min-width: 0 !important;
+  padding-left: 0 !important;
+  animation: none !important;
 }
 
 body.employee-v2-body--group-shell .employee-v2-page .page-hero .duty-pill {

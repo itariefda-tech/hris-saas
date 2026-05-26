@@ -1420,6 +1420,8 @@ def test_employee_v2_attendance_group_shell_renders_child_panels_in_one_dom(empl
         assert 'data-v2-panel-key="attendance_permission"' in html
         assert 'data-v2-panel-key="attendance_report"' in html
         assert "employee_v2_group_shell.js" in html
+        assert 'data-fab-variant="lite"' in html
+        assert "employee-v2-bottom-nav--lite" in html
         assert "window.__EMPLOYEE_V2_GROUP_PAYLOADS__" in html
         assert 'data-v2-panel-link data-v2-panel-key="attendance_permission"' in html
 
@@ -1429,6 +1431,7 @@ def test_employee_v2_group_shell_scopes_page_module_selectors():
     pages_js = (root / "static" / "js" / "employee_v2_pages.js").read_text(encoding="utf-8")
     group_js = (root / "static" / "js" / "employee_v2_group_shell.js").read_text(encoding="utf-8")
     navigation_js = (root / "static" / "js" / "employee_v2_navigation.js").read_text(encoding="utf-8")
+    group_css = (root / "static" / "css" / "employee_v2.groups.css").read_text(encoding="utf-8")
 
     assert "window.EmployeeV2GroupShell?.qs?.(selector)" in pages_js
     assert "window.EmployeeV2GroupShell?.qsa?.(selector)" in pages_js
@@ -1437,6 +1440,8 @@ def test_employee_v2_group_shell_scopes_page_module_selectors():
     assert "owner && owner !== panel" in group_js
     assert "employeev2:group-panel-cleanup" in group_js
     assert "employeev2:group-panel-after-show" in group_js
+    assert "content-visibility: visible !important" in group_css
+    assert "animation: none !important" in group_css
     assert (
         "EmployeeV2GroupShell?.navigateToUrl?.(new URL(location.href), { push: false })"
         in navigation_js
@@ -1473,6 +1478,7 @@ def test_employee_v2_phase3_attendance_cutover_avoids_partial_html_swap(employee
             assert 'data-v2-group="attendance"' in html
             assert f'data-v2-active-panel="{active}"' in html
             assert "employee_v2_group_shell.js" in html
+            assert 'data-fab-variant="lite"' in html
             assert '"guard_setup_requests"' not in html.split("window.__EMPLOYEE_V2_GROUP_PAYLOADS__", 1)[1].split("</script>", 1)[0]
 
 
@@ -1502,6 +1508,7 @@ def test_employee_v2_batch1_personal_group_shell_renders_child_panels_in_one_dom
             assert 'data-v2-panel-key="personal_payroll"' in html
             assert 'data-v2-panel-key="personal_settings"' in html
             assert "employee_v2_group_shell.js" in html
+            assert 'data-fab-variant="lite"' in html
             assert "window.__EMPLOYEE_V2_GROUP_PAYLOADS__" in html
             group_payload_script = html.split("window.__EMPLOYEE_V2_GROUP_PAYLOADS__", 1)[1].split("</script>", 1)[0]
             assert '"guard_setup_requests"' not in group_payload_script
@@ -1535,6 +1542,7 @@ def test_employee_v2_batch2_patrol_group_shell_renders_child_panels_in_one_dom(e
             assert 'data-v2-panel-key="patrol_incident"' in html
             assert 'data-v2-panel-key="patrol_evidence"' in html
             assert "employee_v2_group_shell.js" in html
+            assert 'data-fab-variant="lite"' in html
             assert "window.__EMPLOYEE_V2_GROUP_PAYLOADS__" in html
             assert 'data-v2-panel-link data-v2-panel-key="patrol_incident"' in html
             group_payload_script = html.split("window.__EMPLOYEE_V2_GROUP_PAYLOADS__", 1)[1].split("</script>", 1)[0]
@@ -1577,6 +1585,7 @@ def test_employee_v2_batch3_guardtur_group_shell_renders_child_panels_in_one_dom
             assert 'data-v2-panel-key="guardtur_report"' in html
             assert 'data-v2-panel-key="guardtur_setup"' in html
             assert "employee_v2_group_shell.js" in html
+            assert 'data-fab-variant="lite"' in html
             assert "window.__EMPLOYEE_V2_GROUP_PAYLOADS__" in html
             assert '<a class="bottom-guardtur is-active" href="/dashboard/pegawai-enterprise/guardtur">' in html
             assert ("qrcode@1.5.3" in html) is (active == "guardtur_setup")
