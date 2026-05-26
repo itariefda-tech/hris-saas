@@ -122,13 +122,9 @@
     return new DOMParser().parseFromString(html, "text/html");
   }
 
-  function ensureStylesheet(){
-    return Promise.resolve();
-  }
+  function ensureStylesheet(){}
 
-  async function syncPageStyles(){
-    await ensureStylesheet();
-  }
+  function syncPageStyles(){}
 
   async function fetchPage(url, signal){
     const cached = getCached(url);
@@ -137,7 +133,7 @@
     const partialUrl = partialUrlFor(new URL(url, window.location.href));
     if (!partialUrl) throw new Error("Missing partial URL");
     const request = fetch(partialUrl, {
-      headers: { "Accept": "application/json", "X-Employee-V2-Partial": "1" },
+      headers: {"Accept":"application/json","X-Employee-V2-Partial":"1"},
       signal,
     }).then((response) => {
       if (!response.ok) throw new Error("Partial page fetch failed");
@@ -207,7 +203,7 @@
     const currentMain = document.querySelector("#v2-page-main");
     if (!nextMain || !currentMain) throw new Error("Missing page root");
 
-    await syncPageStyles();
+    syncPageStyles();
     window.dispatchEvent(new Event("employeev2:before-swap"));
     if (page.payload) {
       if (window.EmployeeV2Api?.state?.setDashboardPayload) {
@@ -323,7 +319,10 @@
     const anchor = event.target.closest?.("a[href]");
     if (anchor) navigate(event, anchor);
   });
-  window.addEventListener("popstate", () => window.location.reload());
+  window.addEventListener("popstate", () => {
+    if (window.EmployeeV2GroupShell?.navigateToUrl?.(new URL(location.href), { push: false })) return;
+    location.reload();
+  });
   bindSwipeNavigation();
   scheduleWarmGroupCache();
 })();

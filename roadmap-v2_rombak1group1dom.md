@@ -300,6 +300,37 @@ Checkpoint lanjut:
 - Profile/photo, documents, HR service, payroll, settings tetap render.
 - Tidak ada konflik dengan Attendance group.
 
+Status implementasi:
+- Selesai untuk Personal/HRD sebagai group kedua 1 DOM.
+- Route Personal berikut sekarang render shell group yang sama:
+  - `/dashboard/pegawai-enterprise/personal`
+  - `/dashboard/pegawai-enterprise/personal/documents`
+  - `/dashboard/pegawai-enterprise/personal/hr`
+  - `/dashboard/pegawai-enterprise/personal/payroll`
+  - `/dashboard/pegawai-enterprise/personal/settings`
+- Shell baru: `templates/dashboard/employee_v2_personal_group.html`.
+- Panel Personal yang sudah berada dalam satu DOM:
+  - `personal`
+  - `personal_documents`
+  - `personal_hr`
+  - `personal_payroll`
+  - `personal_settings`
+- Personal memakai `employee_v2_group_shell.js` yang sama dengan Attendance.
+- Payload group Personal dibuat compact dan tidak menduplikasi payload Patrol/Guard/Operations berat.
+- Partial HTML swap masih dipertahankan untuk Patrol Ops dan Guard Tour yang belum dimigrasi.
+
+Verifikasi:
+- `python -m py_compile app.py`
+- `node --check static/js/employee_v2_group_shell.js`
+- `npm run check:employee-v2`
+- `python -m pytest tests/test_employee_dashboard_v2.py::test_employee_v2_batch1_personal_group_shell_renders_child_panels_in_one_dom -q`
+- `python -m pytest tests/test_employee_dashboard_v2.py::test_employee_v2_attendance_group_shell_renders_child_panels_in_one_dom tests/test_employee_dashboard_v2.py::test_employee_v2_phase3_attendance_cutover_avoids_partial_html_swap tests/test_employee_dashboard_v2.py::test_employee_v2_batch1_personal_group_shell_renders_child_panels_in_one_dom tests/test_employee_dashboard_v2.py::test_employee_v2_group_shell_scopes_page_module_selectors -q`
+
+Catatan risiko:
+- Runtime/mobile test Personal belum dilakukan.
+- Form HR service dan profile photo memakai scoped selector dari group shell, tetapi belum diuji submit nyata setelah deploy.
+- Personal lebih ringan dari Attendance/Patrol, namun tetap perlu dicek manual agar panel hidden tidak mempengaruhi tampilan.
+
 ### Batch 2 - Migrasi Patrol Ops
 
 Alasan setelah Personal:
@@ -334,6 +365,43 @@ Checkpoint lanjut:
 - Emergency, gate, handover, incident, evidence bisa berpindah tanpa gap.
 - Submit form tidak salah masuk ke form panel hidden.
 - Timeline tidak auto-load dari panel hidden.
+
+Status implementasi:
+- Selesai untuk Patrol Ops sebagai group ketiga 1 DOM.
+- Route Patrol Ops berikut sekarang render shell group yang sama:
+  - `/dashboard/pegawai-enterprise/emergency`
+  - `/dashboard/pegawai-enterprise/patrol`
+  - `/dashboard/pegawai-enterprise/patrol/gate`
+  - `/dashboard/pegawai-enterprise/patrol/incident`
+  - `/dashboard/pegawai-enterprise/patrol/evidence`
+- Shell baru: `templates/dashboard/employee_v2_patrol_group.html`.
+- Panel Patrol Ops yang sudah berada dalam satu DOM:
+  - `emergency`
+  - `patrol_gate`
+  - `patrol`
+  - `patrol_incident`
+  - `patrol_evidence`
+- Patrol Ops memakai `employee_v2_group_shell.js` yang sama dengan Attendance dan Personal.
+- Payload group Patrol Ops dibuat compact:
+  - profile.
+  - assignment.
+  - attendance.
+  - capabilities.
+  - operations.
+- Payload Personal dan Guard setup tidak ikut diduplikasi ke setiap panel Patrol Ops.
+- Partial HTML swap masih dipertahankan untuk Guard Tour yang belum dimigrasi.
+
+Verifikasi:
+- `python -m py_compile app.py`
+- `node --check static/js/employee_v2_group_shell.js`
+- `npm run check:employee-v2`
+- `python -m pytest tests/test_employee_dashboard_v2.py::test_employee_v2_batch2_patrol_group_shell_renders_child_panels_in_one_dom -q`
+- `python -m pytest tests/test_employee_dashboard_v2.py::test_employee_v2_attendance_group_shell_renders_child_panels_in_one_dom tests/test_employee_dashboard_v2.py::test_employee_v2_batch1_personal_group_shell_renders_child_panels_in_one_dom tests/test_employee_dashboard_v2.py::test_employee_v2_batch2_patrol_group_shell_renders_child_panels_in_one_dom tests/test_employee_dashboard_v2.py::test_employee_v2_group_shell_scopes_page_module_selectors -q`
+
+Catatan risiko:
+- Runtime/mobile test Patrol Ops belum dilakukan.
+- Submit form Emergency/Gate/Handover/Incident perlu diuji nyata setelah deploy.
+- Timeline Ops memakai scoped selector, tetapi perlu dipastikan tidak refresh dari panel hidden di perangkat mobile nyata.
 
 ### Batch 3 - Migrasi Guard Tour
 
@@ -378,6 +446,44 @@ Checkpoint lanjut:
 - Map, scanner, report, setup tidak saling mengganggu state.
 - Failure lama Guard Tour sudah bersih.
 
+Status implementasi:
+- Selesai untuk Guard Tour sebagai group keempat 1 DOM.
+- Route Guard Tour berikut sekarang render shell group yang sama:
+  - `/dashboard/pegawai-enterprise/guardtur`
+  - `/dashboard/pegawai-enterprise/guardtur/map`
+  - `/dashboard/pegawai-enterprise/guardtur/scanner`
+  - `/dashboard/pegawai-enterprise/guardtur/report`
+  - `/dashboard/pegawai-enterprise/guardtur/setup`
+- Shell baru: `templates/dashboard/employee_v2_guardtur_group.html`.
+- Panel Guard Tour yang sudah berada dalam satu DOM:
+  - `guardtur`
+  - `guardtur_map`
+  - `guardtur_scanner`
+  - `guardtur_report`
+  - `guardtur_setup`
+- Guard Tour memakai `employee_v2_group_shell.js` yang sama dengan group lain.
+- Query `route_id` dipertahankan saat navigasi panel via group shell.
+- QR library tetap conditional:
+  - route awal `guardtur_setup` memuat `qrcode@1.5.3`.
+  - panel setup yang dibuka dari panel lain memicu lazy-load QR library dari group shell.
+  - route selain setup tidak memuat CDN QR langsung.
+- Selector route Map dan Scanner ditambahkan ke panel sumber agar route choice tetap scoped dan kompatibel dengan test lama.
+- Failure lama Guard Tour map selector saat add-on patrol aktif sudah hijau.
+
+Verifikasi:
+- `python -m py_compile app.py`
+- `node --check static/js/employee_v2_group_shell.js`
+- `npm run check:employee-v2`
+- `python -m pytest tests/test_employee_dashboard_v2.py::test_employee_v2_batch3_guardtur_group_shell_renders_child_panels_in_one_dom -q`
+- `python -m pytest tests/test_employee_dashboard_v2.py::test_employee_v2_guardtur_route_selector_is_route_input_toggle tests/test_employee_dashboard_v2.py::test_employee_v2_phase3_to_phase6_pages_are_capability_gated -q`
+- `python -m pytest tests/test_employee_dashboard_v2.py::test_employee_v2_attendance_group_shell_renders_child_panels_in_one_dom tests/test_employee_dashboard_v2.py::test_employee_v2_batch1_personal_group_shell_renders_child_panels_in_one_dom tests/test_employee_dashboard_v2.py::test_employee_v2_batch2_patrol_group_shell_renders_child_panels_in_one_dom tests/test_employee_dashboard_v2.py::test_employee_v2_batch3_guardtur_group_shell_renders_child_panels_in_one_dom tests/test_employee_dashboard_v2.py::test_employee_v2_group_shell_scopes_page_module_selectors -q`
+
+Catatan risiko:
+- Runtime/mobile test Guard Tour belum dilakukan.
+- Map, scanner, report, dan setup sudah scoped di DOM, tetapi alur nyata route selection -> scanner -> report tetap perlu diuji setelah deploy.
+- QR lazy-load saat masuk setup dari panel lain perlu diuji di browser nyata.
+- Guard Tour paling mungkin punya edge case state karena route id, checkpoint, QR/NFC, GPS, dan setup approval saling terkait.
+
 ### Batch 4 - Cutover Global dan Bersih-Bersih
 
 Pekerjaan:
@@ -400,6 +506,40 @@ Checkpoint final:
 - Transisi child internal terasa instan.
 - Partial fetch tidak terjadi untuk child internal group.
 - Semua test Employee V2 hijau, termasuk Guard Tour.
+
+Status implementasi:
+- Selesai untuk cutover global 1 group = 1 DOM.
+- Semua group utama sekarang punya shell DOM sendiri:
+  - Attendance: `templates/dashboard/employee_v2_attendance_group.html`
+  - Personal/HRD: `templates/dashboard/employee_v2_personal_group.html`
+  - Patrol Ops: `templates/dashboard/employee_v2_patrol_group.html`
+  - Guard Tour: `templates/dashboard/employee_v2_guardtur_group.html`
+- Semua route child utama sudah diarahkan ke shell group masing-masing.
+- `employee_v2_group_shell.js` menjadi navigator internal group:
+  - aktifkan panel tanpa fetch HTML.
+  - update URL/title/body class/hero.
+  - update payload aktif.
+  - scoped selector ke panel aktif.
+  - cleanup media/module via lifecycle event.
+- `employee_v2_navigation.js` tetap ada untuk fallback/route lama, tetapi:
+  - click internal group diambil alih oleh group shell.
+  - prefetch partial HTML di-skip saat berada dalam group shell.
+  - popstate tidak lagi memaksa reload jika URL masih bisa ditangani group shell.
+- Partial endpoint `/api/employee/dashboard-v2/partial/<page_key>` tetap dipertahankan sebagai fallback/kompatibilitas, bukan jalur utama child internal group.
+- Failure lama Guard Tour route selector sudah hijau.
+
+Verifikasi final:
+- `python -m py_compile app.py`
+- `node --check static/js/employee_v2_group_shell.js`
+- `node --check static/js/employee_v2_navigation.js`
+- `node --check static/js/employee_v2_pages.js`
+- `npm run check:employee-v2`
+- `python -m pytest tests/test_employee_dashboard_v2.py -q`
+
+Catatan final:
+- Runtime/mobile test baru terbukti untuk Attendance. Personal, Patrol Ops, dan Guard Tour perlu diuji deploy/mobile berikutnya.
+- Gesture swipe belum dikerjakan sesuai arahan; target batch ini adalah klik child internal group tanpa gap fetch.
+- Partial HTML swap belum dihapus total karena masih berguna sebagai fallback aman selama periode deploy/uji lapangan.
 
 ## Catatan Keputusan
 

@@ -819,13 +819,16 @@ def test_employee_v2_phase8_personal_center_and_payload(employee_v2_db):
         page = client.get("/dashboard/pegawai-enterprise/personal")
         assert page.status_code == 200
         html = page.get_data(as_text=True)
+        assert 'data-v2-page="personal"' in html
         assert "Profile Archive" in html
         assert "Employee Snapshot" in html
-        assert "Document Validation Status" not in html
+        assert "Document Validation Status" in html
+        assert 'data-v2-panel-key="personal_documents"' in html
 
         documents_page = client.get("/dashboard/pegawai-enterprise/personal/documents")
         assert documents_page.status_code == 200
         documents_html = documents_page.get_data(as_text=True)
+        assert 'data-v2-page="personal_documents"' in documents_html
         assert "Document Vault" in documents_html
         assert "Document Validation Status" in documents_html
         assert "Storage Usage" in documents_html
@@ -833,15 +836,16 @@ def test_employee_v2_phase8_personal_center_and_payload(employee_v2_db):
         hr_page = client.get("/dashboard/pegawai-enterprise/personal/hr")
         assert hr_page.status_code == 200
         hr_html = hr_page.get_data(as_text=True)
+        assert 'data-v2-page="personal_hr"' in hr_html
         assert "HR Service" in hr_html
         assert "Administrative Request" in hr_html
         assert "Permission History" in hr_html
         assert "Communication Center" in hr_html
-        assert "Payroll & Salary" not in hr_html
 
         payroll_page = client.get("/dashboard/pegawai-enterprise/personal/payroll")
         assert payroll_page.status_code == 200
         payroll_html = payroll_page.get_data(as_text=True)
+        assert 'data-v2-page="personal_payroll"' in payroll_html
         assert "Payroll &amp; Employment" in payroll_html
         assert "Attendance Report" in payroll_html
         assert "Payroll & Salary" in payroll_html
@@ -850,6 +854,7 @@ def test_employee_v2_phase8_personal_center_and_payload(employee_v2_db):
         settings_page = client.get("/dashboard/pegawai-enterprise/personal/settings")
         assert settings_page.status_code == 200
         settings_html = settings_page.get_data(as_text=True)
+        assert 'data-v2-page="personal_settings"' in settings_html
         assert "System Settings" in settings_html
         assert "Security & Account" in settings_html
         assert "Device & Patrol Health" in settings_html
@@ -1426,6 +1431,7 @@ def test_employee_v2_group_shell_scopes_page_module_selectors():
     root = Path(presensi.__file__).resolve().parent
     pages_js = (root / "static" / "js" / "employee_v2_pages.js").read_text(encoding="utf-8")
     group_js = (root / "static" / "js" / "employee_v2_group_shell.js").read_text(encoding="utf-8")
+    navigation_js = (root / "static" / "js" / "employee_v2_navigation.js").read_text(encoding="utf-8")
 
     assert "window.EmployeeV2GroupShell?.qs?.(selector)" in pages_js
     assert "window.EmployeeV2GroupShell?.qsa?.(selector)" in pages_js
@@ -1434,6 +1440,10 @@ def test_employee_v2_group_shell_scopes_page_module_selectors():
     assert "owner && owner !== panel" in group_js
     assert "employeev2:group-panel-cleanup" in group_js
     assert "employeev2:group-panel-after-show" in group_js
+    assert (
+        "EmployeeV2GroupShell?.navigateToUrl?.(new URL(location.href), { push: false })"
+        in navigation_js
+    )
 
 
 def test_employee_v2_phase3_attendance_cutover_avoids_partial_html_swap(employee_v2_db):
@@ -1467,6 +1477,116 @@ def test_employee_v2_phase3_attendance_cutover_avoids_partial_html_swap(employee
             assert f'data-v2-active-panel="{active}"' in html
             assert "employee_v2_group_shell.js" in html
             assert '"guard_setup_requests"' not in html.split("window.__EMPLOYEE_V2_GROUP_PAYLOADS__", 1)[1].split("</script>", 1)[0]
+
+
+def test_employee_v2_batch1_personal_group_shell_renders_child_panels_in_one_dom(employee_v2_db):
+    _seed_employee_v2_data(employee_v2_db)
+    _enable_employee_dashboard_v2_for_client()
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+
+    with flask_app.test_client() as client:
+        assert _login_employee(client).status_code == 200
+        for route, active in {
+            "/dashboard/pegawai-enterprise/personal": "personal",
+            "/dashboard/pegawai-enterprise/personal/documents": "personal_documents",
+            "/dashboard/pegawai-enterprise/personal/hr": "personal_hr",
+            "/dashboard/pegawai-enterprise/personal/payroll": "personal_payroll",
+            "/dashboard/pegawai-enterprise/personal/settings": "personal_settings",
+        }.items():
+            response = client.get(route)
+            assert response.status_code == 200
+            html = response.get_data(as_text=True)
+            assert 'data-v2-group="personal"' in html
+            assert f'data-v2-active-panel="{active}"' in html
+            assert 'data-v2-panel-key="personal"' in html
+            assert 'data-v2-panel-key="personal_documents"' in html
+            assert 'data-v2-panel-key="personal_hr"' in html
+            assert 'data-v2-panel-key="personal_payroll"' in html
+            assert 'data-v2-panel-key="personal_settings"' in html
+            assert "employee_v2_group_shell.js" in html
+            assert "window.__EMPLOYEE_V2_GROUP_PAYLOADS__" in html
+            group_payload_script = html.split("window.__EMPLOYEE_V2_GROUP_PAYLOADS__", 1)[1].split("</script>", 1)[0]
+            assert '"guard_setup_requests"' not in group_payload_script
+            assert '"operations"' not in group_payload_script
+            assert '"patrol"' not in group_payload_script
+
+
+def test_employee_v2_batch2_patrol_group_shell_renders_child_panels_in_one_dom(employee_v2_db):
+    _seed_employee_v2_data(employee_v2_db)
+    _enable_employee_dashboard_v2_for_client()
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+
+    with flask_app.test_client() as client:
+        assert _login_employee(client).status_code == 200
+        for route, active in {
+            "/dashboard/pegawai-enterprise/emergency": "emergency",
+            "/dashboard/pegawai-enterprise/patrol/gate": "patrol_gate",
+            "/dashboard/pegawai-enterprise/patrol": "patrol",
+            "/dashboard/pegawai-enterprise/patrol/incident": "patrol_incident",
+            "/dashboard/pegawai-enterprise/patrol/evidence": "patrol_evidence",
+        }.items():
+            response = client.get(route)
+            assert response.status_code == 200
+            html = response.get_data(as_text=True)
+            assert 'data-v2-group="patrol"' in html
+            assert f'data-v2-active-panel="{active}"' in html
+            assert 'data-v2-panel-key="emergency"' in html
+            assert 'data-v2-panel-key="patrol_gate"' in html
+            assert 'data-v2-panel-key="patrol"' in html
+            assert 'data-v2-panel-key="patrol_incident"' in html
+            assert 'data-v2-panel-key="patrol_evidence"' in html
+            assert "employee_v2_group_shell.js" in html
+            assert "window.__EMPLOYEE_V2_GROUP_PAYLOADS__" in html
+            assert 'data-v2-panel-link data-v2-panel-key="patrol_incident"' in html
+            group_payload_script = html.split("window.__EMPLOYEE_V2_GROUP_PAYLOADS__", 1)[1].split("</script>", 1)[0]
+            assert '"guard_setup_requests"' not in group_payload_script
+            assert '"personal"' not in group_payload_script
+
+
+def test_employee_v2_batch3_guardtur_group_shell_renders_child_panels_in_one_dom(employee_v2_db):
+    _seed_employee_v2_data(employee_v2_db)
+    presensi._set_global_addons([
+        presensi.ADDON_EMPLOYEE_DASHBOARD_ENTERPRISE,
+        presensi.ADDON_PATROL,
+    ])
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+
+    root = Path(presensi.__file__).resolve().parent
+    group_js = (root / "static" / "js" / "employee_v2_group_shell.js").read_text(encoding="utf-8")
+    assert "ensureGuardSetupScript" in group_js
+    assert "qrcode@1.5.3" in group_js
+    assert "options?.url" in group_js
+
+    with flask_app.test_client() as client:
+        assert _login_employee(client).status_code == 200
+        for route, active in {
+            "/dashboard/pegawai-enterprise/guardtur": "guardtur",
+            "/dashboard/pegawai-enterprise/guardtur/map?route_id=302": "guardtur_map",
+            "/dashboard/pegawai-enterprise/guardtur/scanner?route_id=302": "guardtur_scanner",
+            "/dashboard/pegawai-enterprise/guardtur/report?route_id=302": "guardtur_report",
+            "/dashboard/pegawai-enterprise/guardtur/setup": "guardtur_setup",
+        }.items():
+            response = client.get(route)
+            assert response.status_code == 200
+            html = response.get_data(as_text=True)
+            assert 'data-v2-group="guardtur"' in html
+            assert f'data-v2-active-panel="{active}"' in html
+            assert 'data-v2-panel-key="guardtur"' in html
+            assert 'data-v2-panel-key="guardtur_map"' in html
+            assert 'data-v2-panel-key="guardtur_scanner"' in html
+            assert 'data-v2-panel-key="guardtur_report"' in html
+            assert 'data-v2-panel-key="guardtur_setup"' in html
+            assert "employee_v2_group_shell.js" in html
+            assert "window.__EMPLOYEE_V2_GROUP_PAYLOADS__" in html
+            assert '<a class="bottom-guardtur is-active" href="/dashboard/pegawai-enterprise/guardtur">' in html
+            assert ("qrcode@1.5.3" in html) is (active == "guardtur_setup")
+            group_payload_script = html.split("window.__EMPLOYEE_V2_GROUP_PAYLOADS__", 1)[1].split("</script>", 1)[0]
+            assert '"personal"' not in group_payload_script
+            if "route_id=302" in route:
+                assert 'route_id=302' in html
 
 
 def test_employee_v2_page_specific_payload_keeps_subpages_light(employee_v2_db):

@@ -4338,3 +4338,28 @@ body.employee-v2-body--patrol::before,
     repeating-linear-gradient(90deg, rgba(14, 34, 72, .03) 0 1px, transparent 1px 74px),
     linear-gradient(180deg, rgba(255, 255, 255, .46), rgba(244, 238, 227, .72));
 }
+
+.guard-route-existing-table td:nth-child(1) {
+  width: 35%;
+  font-weight: 800;
+}
+
+.guard-route-existing-table td:nth-child(2) {
+  width: 30%;
+}
+
+.guard-route-existing-table td:nth-child(3) {
+  width: 35%;
+}
+
+.employee-v2-main[data-v2-page="guardtur_map"] .guard-map-checkpoint-list {
+  display: grid;
+}
+
+.employee-v2-main:is([data-v2-page="guardtur_map"], [data-v2-page="guardtur_scanner"]) .patrol-route-selector {
+  width: 100%;
+}
+
+[data-v2-page="guardtur_map"], [data-v2-page="guardtur_scanner"] {
+  scroll-margin-top: 0;
+}

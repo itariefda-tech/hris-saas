@@ -929,12 +929,31 @@
         <div class="command-panel guard-map-control-panel">
           <span class="section-kicker">Connected Workflow</span>
           <h2>Route Snapshot</h2>
+          <details class="patrol-route-selector patrol-route-filter" aria-label="Pilih route guard tour pada live map" data-v2-patrol-route-selector>
+            <summary>
+              <span data-v2-patrol-route-label>{{ dashboard_v2_payload.patrol.route.name if dashboard_v2_payload.patrol.route else "Pilih route" }}</span>
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m7 10 5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </summary>
+            <div class="patrol-route-filter-options">
+              {% if dashboard_v2_payload.patrol.routes %}
+                {% for route in dashboard_v2_payload.patrol.routes %}
+                <button class="patrol-route-option {% if dashboard_v2_payload.patrol.route and route.id == dashboard_v2_payload.patrol.route.id %}is-active{% endif %}" type="button" data-v2-patrol-route-choice data-route-id="{{ route.id }}" data-route-name="{{ route.name }}">
+                  <strong>{{ route.name }}</strong>
+                  <span>{{ route.scan_mode|upper }}{% if route.require_gps %} + GPS{% endif %}{% if route.require_selfie %} + Selfie{% endif %}</span>
+                </button>
+                {% endfor %}
+              {% else %}
+              <div class="patrol-route-empty">Belum ada route tersimpan dari setup guard tour.</div>
+              {% endif %}
+            </div>
+          </details>
           <div class="guard-map-route-summary">
             <span>Next checkpoint</span>
             <strong data-v2-map-next-name>{% if map_state.next_checkpoint %}#{{ map_state.next_checkpoint.sequence_no }} {{ map_state.next_checkpoint.name }}{% else %}Belum ada checkpoint aktif{% endif %}</strong>
             <small data-v2-patrol-route>{{ dashboard_v2_payload.patrol.route.name if dashboard_v2_payload.patrol.route else "Rute belum aktif" }}</small>
           </div>
           <div class="inline-status">Peta patrol memakai route, checkpoint, dan scan mode yang sama dengan halaman Guard Tour lainnya.</div>
+          <div class="inline-status">Map -> Scanner -> Report -> Setup</div>
         </div>
         <div class="timeline-panel guard-map-checkpoint-panel">
           <div class="section-head">
@@ -964,6 +983,24 @@
           <span class="section-kicker">Checkpoint Scanner</span>
           <h2>Scan Checkpoint</h2>
           <span class="section-kicker">Route</span>
+          <details class="patrol-route-selector patrol-route-filter" aria-label="Pilih route guard tour untuk scan" data-v2-patrol-route-selector>
+            <summary>
+              <span data-v2-patrol-route-label>{{ dashboard_v2_payload.patrol.route.name if dashboard_v2_payload.patrol.route else "Pilih route" }}</span>
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m7 10 5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </summary>
+            <div class="patrol-route-filter-options">
+              {% if dashboard_v2_payload.patrol.routes %}
+                {% for route in dashboard_v2_payload.patrol.routes %}
+                <button class="patrol-route-option {% if dashboard_v2_payload.patrol.route and route.id == dashboard_v2_payload.patrol.route.id %}is-active{% endif %}" type="button" data-v2-patrol-route-choice data-route-id="{{ route.id }}" data-route-name="{{ route.name }}">
+                  <strong>{{ route.name }}</strong>
+                  <span>{{ route.scan_mode|upper }}{% if route.require_gps %} + GPS{% endif %}{% if route.require_selfie %} + Selfie{% endif %}</span>
+                </button>
+                {% endfor %}
+              {% else %}
+              <div class="patrol-route-empty">Belum ada route tersimpan dari setup guard tour.</div>
+              {% endif %}
+            </div>
+          </details>
           <div class="patrol-selected-route" aria-label="Route aktif checkpoint scanner">
             <span>Route</span>
             <strong data-v2-patrol-route-label>{{ dashboard_v2_payload.patrol.route.name if dashboard_v2_payload.patrol.route else "Rute belum aktif" }}</strong>

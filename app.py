@@ -882,10 +882,7 @@ def create_app() -> Flask:
         _require_role(user, EMPLOYEE_ROLES)
         if not _employee_dashboard_enterprise_enabled(user):
             return redirect(url_for("dashboard_employee"))
-        return render_template(
-            "dashboard/employee_v2_page.html",
-            **_employee_dashboard_v2_page_context(user, "emergency"),
-        )
+        return _render_employee_v2_patrol_group(user, "emergency")
 
     @app.route("/dashboard/pegawai-enterprise/attendance", methods=["GET"])
     def dashboard_employee_enterprise_attendance():
@@ -953,10 +950,7 @@ def create_app() -> Flask:
         _require_role(user, EMPLOYEE_ROLES)
         if not _employee_dashboard_enterprise_enabled(user):
             return redirect(url_for("dashboard_employee"))
-        return render_template(
-            "dashboard/employee_v2_page.html",
-            **_employee_dashboard_v2_page_context(user, "patrol"),
-        )
+        return _render_employee_v2_patrol_group(user, "patrol")
 
     @app.route("/dashboard/pegawai-enterprise/patrol/gate", methods=["GET"])
     def dashboard_employee_enterprise_patrol_gate():
@@ -964,10 +958,7 @@ def create_app() -> Flask:
         _require_role(user, EMPLOYEE_ROLES)
         if not _employee_dashboard_enterprise_enabled(user):
             return redirect(url_for("dashboard_employee"))
-        return render_template(
-            "dashboard/employee_v2_page.html",
-            **_employee_dashboard_v2_page_context(user, "patrol_gate"),
-        )
+        return _render_employee_v2_patrol_group(user, "patrol_gate")
 
     @app.route("/dashboard/pegawai-enterprise/patrol/incident", methods=["GET"])
     def dashboard_employee_enterprise_patrol_incident():
@@ -975,10 +966,7 @@ def create_app() -> Flask:
         _require_role(user, EMPLOYEE_ROLES)
         if not _employee_dashboard_enterprise_enabled(user):
             return redirect(url_for("dashboard_employee"))
-        return render_template(
-            "dashboard/employee_v2_page.html",
-            **_employee_dashboard_v2_page_context(user, "patrol_incident"),
-        )
+        return _render_employee_v2_patrol_group(user, "patrol_incident")
 
     @app.route("/dashboard/pegawai-enterprise/patrol/evidence", methods=["GET"])
     def dashboard_employee_enterprise_patrol_evidence():
@@ -986,10 +974,7 @@ def create_app() -> Flask:
         _require_role(user, EMPLOYEE_ROLES)
         if not _employee_dashboard_enterprise_enabled(user):
             return redirect(url_for("dashboard_employee"))
-        return render_template(
-            "dashboard/employee_v2_page.html",
-            **_employee_dashboard_v2_page_context(user, "patrol_evidence"),
-        )
+        return _render_employee_v2_patrol_group(user, "patrol_evidence")
 
     @app.route("/dashboard/pegawai-enterprise/guardtur", methods=["GET"])
     def dashboard_employee_enterprise_guardtur():
@@ -997,10 +982,7 @@ def create_app() -> Flask:
         _require_role(user, EMPLOYEE_ROLES)
         if not _employee_dashboard_enterprise_enabled(user):
             return redirect(url_for("dashboard_employee"))
-        return render_template(
-            "dashboard/employee_v2_page.html",
-            **_employee_dashboard_v2_page_context(user, "guardtur"),
-        )
+        return _render_employee_v2_guardtur_group(user, "guardtur")
 
     @app.route("/dashboard/pegawai-enterprise/guardtur/map", methods=["GET"])
     def dashboard_employee_enterprise_guardtur_map():
@@ -1008,10 +990,7 @@ def create_app() -> Flask:
         _require_role(user, EMPLOYEE_ROLES)
         if not _employee_dashboard_enterprise_enabled(user):
             return redirect(url_for("dashboard_employee"))
-        return render_template(
-            "dashboard/employee_v2_page.html",
-            **_employee_dashboard_v2_page_context(user, "guardtur_map"),
-        )
+        return _render_employee_v2_guardtur_group(user, "guardtur_map")
 
     @app.route("/dashboard/pegawai-enterprise/guardtur/scanner", methods=["GET"])
     def dashboard_employee_enterprise_guardtur_scanner():
@@ -1019,10 +998,7 @@ def create_app() -> Flask:
         _require_role(user, EMPLOYEE_ROLES)
         if not _employee_dashboard_enterprise_enabled(user):
             return redirect(url_for("dashboard_employee"))
-        return render_template(
-            "dashboard/employee_v2_page.html",
-            **_employee_dashboard_v2_page_context(user, "guardtur_scanner"),
-        )
+        return _render_employee_v2_guardtur_group(user, "guardtur_scanner")
 
     @app.route("/dashboard/pegawai-enterprise/guardtur/report", methods=["GET"])
     def dashboard_employee_enterprise_guardtur_report():
@@ -1030,10 +1006,7 @@ def create_app() -> Flask:
         _require_role(user, EMPLOYEE_ROLES)
         if not _employee_dashboard_enterprise_enabled(user):
             return redirect(url_for("dashboard_employee"))
-        return render_template(
-            "dashboard/employee_v2_page.html",
-            **_employee_dashboard_v2_page_context(user, "guardtur_report"),
-        )
+        return _render_employee_v2_guardtur_group(user, "guardtur_report")
 
     @app.route("/dashboard/pegawai-enterprise/guardtur/setup", methods=["GET"])
     def dashboard_employee_enterprise_guardtur_setup():
@@ -1041,10 +1014,7 @@ def create_app() -> Flask:
         _require_role(user, EMPLOYEE_ROLES)
         if not _employee_dashboard_enterprise_enabled(user):
             return redirect(url_for("dashboard_employee"))
-        return render_template(
-            "dashboard/employee_v2_page.html",
-            **_employee_dashboard_v2_page_context(user, "guardtur_setup"),
-        )
+        return _render_employee_v2_guardtur_group(user, "guardtur_setup")
 
     @app.route("/dashboard/pegawai-enterprise/ai", methods=["GET"])
     def dashboard_employee_enterprise_ai():
@@ -1068,10 +1038,7 @@ def create_app() -> Flask:
         _require_role(user, EMPLOYEE_ROLES)
         if not _employee_dashboard_enterprise_enabled(user):
             return redirect(url_for("dashboard_employee"))
-        return render_template(
-            "dashboard/employee_v2_page.html",
-            **_employee_dashboard_v2_page_context(user, "personal"),
-        )
+        return _render_employee_v2_personal_group(user, "personal")
 
     @app.route("/dashboard/pegawai-enterprise/personal/documents", methods=["GET"])
     def dashboard_employee_enterprise_personal_documents():
@@ -1079,10 +1046,7 @@ def create_app() -> Flask:
         _require_role(user, EMPLOYEE_ROLES)
         if not _employee_dashboard_enterprise_enabled(user):
             return redirect(url_for("dashboard_employee"))
-        return render_template(
-            "dashboard/employee_v2_page.html",
-            **_employee_dashboard_v2_page_context(user, "personal_documents"),
-        )
+        return _render_employee_v2_personal_group(user, "personal_documents")
 
     @app.route("/dashboard/pegawai-enterprise/personal/hr", methods=["GET"])
     def dashboard_employee_enterprise_personal_hr():
@@ -1090,10 +1054,7 @@ def create_app() -> Flask:
         _require_role(user, EMPLOYEE_ROLES)
         if not _employee_dashboard_enterprise_enabled(user):
             return redirect(url_for("dashboard_employee"))
-        return render_template(
-            "dashboard/employee_v2_page.html",
-            **_employee_dashboard_v2_page_context(user, "personal_hr"),
-        )
+        return _render_employee_v2_personal_group(user, "personal_hr")
 
     @app.route("/dashboard/pegawai-enterprise/personal/payroll", methods=["GET"])
     def dashboard_employee_enterprise_personal_payroll():
@@ -1101,10 +1062,7 @@ def create_app() -> Flask:
         _require_role(user, EMPLOYEE_ROLES)
         if not _employee_dashboard_enterprise_enabled(user):
             return redirect(url_for("dashboard_employee"))
-        return render_template(
-            "dashboard/employee_v2_page.html",
-            **_employee_dashboard_v2_page_context(user, "personal_payroll"),
-        )
+        return _render_employee_v2_personal_group(user, "personal_payroll")
 
     @app.route("/dashboard/pegawai-enterprise/personal/settings", methods=["GET"])
     def dashboard_employee_enterprise_personal_settings():
@@ -1112,10 +1070,7 @@ def create_app() -> Flask:
         _require_role(user, EMPLOYEE_ROLES)
         if not _employee_dashboard_enterprise_enabled(user):
             return redirect(url_for("dashboard_employee"))
-        return render_template(
-            "dashboard/employee_v2_page.html",
-            **_employee_dashboard_v2_page_context(user, "personal_settings"),
-        )
+        return _render_employee_v2_personal_group(user, "personal_settings")
 
     @app.route("/api/employee/dashboard-v2", methods=["GET"])
     def employee_dashboard_v2_api():
@@ -18914,8 +18869,23 @@ def _employee_v2_group_panel_href(v2_page: dict, page_key: str) -> str:
         "attendance_selfie_bank": v2_page.get("attendance_selfie_bank_url"),
         "attendance_permission": v2_page.get("attendance_permission_url"),
         "attendance_report": v2_page.get("attendance_report_url"),
+        "personal": v2_page.get("personal_url"),
+        "personal_documents": v2_page.get("personal_documents_url"),
+        "personal_hr": v2_page.get("personal_hr_url"),
+        "personal_payroll": v2_page.get("personal_payroll_url"),
+        "personal_settings": v2_page.get("personal_settings_url"),
+        "emergency": v2_page.get("emergency_url"),
+        "patrol": v2_page.get("patrol_url"),
+        "patrol_gate": v2_page.get("patrol_gate_url"),
+        "patrol_incident": v2_page.get("patrol_incident_url"),
+        "patrol_evidence": v2_page.get("patrol_evidence_url"),
+        "guardtur": v2_page.get("guardtur_url"),
+        "guardtur_map": v2_page.get("guardtur_map_url"),
+        "guardtur_scanner": v2_page.get("guardtur_scanner_url"),
+        "guardtur_report": v2_page.get("guardtur_report_url"),
+        "guardtur_setup": v2_page.get("guardtur_setup_url"),
     }
-    return href_by_key.get(page_key) or v2_page.get("attendance_check_url") or "#"
+    return href_by_key.get(page_key) or v2_page.get("attendance_check_url") or v2_page.get("personal_url") or "#"
 
 
 def _employee_v2_compact_group_payload(payload: dict) -> dict:
@@ -18951,6 +18921,117 @@ def _render_employee_v2_attendance_group(user: User, active_page_key: str):
         }
     )
     return render_template("dashboard/employee_v2_attendance_group.html", **base_context)
+
+
+def _employee_v2_personal_group_payload(payload: dict, personal_payload: dict | None) -> dict:
+    compact = _employee_v2_compact_group_payload(payload)
+    if personal_payload:
+        compact["personal"] = {
+            key: personal_payload.get(key)
+            for key in ("profile", "employee", "archive", "leave", "payroll", "attendance_report", "schedule", "settings")
+            if key in personal_payload
+        }
+    return compact
+
+
+def _render_employee_v2_personal_group(user: User, active_page_key: str):
+    active_page_key = _employee_dashboard_v2_page_scope(active_page_key)
+    if active_page_key not in EMPLOYEE_V2_PERSONAL_PAGE_KEYS:
+        active_page_key = "personal"
+    panel_keys = [
+        "personal",
+        "personal_documents",
+        "personal_hr",
+        "personal_payroll",
+        "personal_settings",
+    ]
+    base_context = _employee_dashboard_v2_page_context(user, active_page_key)
+    menu_marker = '<section class="patrol-ops-menu-grid smart-ops-menu-grid"'
+    panels = [_employee_v2_render_panel_fragment(user, key, menu_marker) for key in panel_keys]
+    panel_payloads = {}
+    for panel in panels:
+        panel_personal = _employee_dashboard_v2_personal_payload(user, panel["payload"])
+        panel_payloads[panel["key"]] = _employee_v2_personal_group_payload(panel["payload"], panel_personal)
+    base_context.update(
+        {
+            "personal_group_active": active_page_key,
+            "personal_group_panels": panels,
+            "personal_group_payloads": panel_payloads,
+            "personal_group_phase1_enabled": True,
+        }
+    )
+    return render_template("dashboard/employee_v2_personal_group.html", **base_context)
+
+
+def _employee_v2_patrol_group_payload(payload: dict) -> dict:
+    compact = _employee_v2_compact_group_payload(payload)
+    for key in ("operations", "capabilities"):
+        if key in payload:
+            compact[key] = payload.get(key)
+    return compact
+
+
+def _render_employee_v2_patrol_group(user: User, active_page_key: str):
+    active_page_key = _employee_dashboard_v2_page_scope(active_page_key)
+    if active_page_key not in EMPLOYEE_V2_PATROL_OPS_PAGE_KEYS:
+        active_page_key = "emergency"
+    panel_keys = [
+        "emergency",
+        "patrol_gate",
+        "patrol",
+        "patrol_incident",
+        "patrol_evidence",
+    ]
+    base_context = _employee_dashboard_v2_page_context(user, active_page_key)
+    menu_marker = '<section class="patrol-ops-menu-grid"'
+    panels = [_employee_v2_render_panel_fragment(user, key, menu_marker) for key in panel_keys]
+    base_context.update(
+        {
+            "patrol_group_active": active_page_key,
+            "patrol_group_panels": panels,
+            "patrol_group_payloads": {panel["key"]: _employee_v2_patrol_group_payload(panel["payload"]) for panel in panels},
+            "patrol_group_phase1_enabled": True,
+        }
+    )
+    return render_template("dashboard/employee_v2_patrol_group.html", **base_context)
+
+
+def _employee_v2_guardtur_group_payload(payload: dict) -> dict:
+    compact = _employee_v2_patrol_group_payload(payload)
+    for key in ("patrol", "guard_setup_requests"):
+        if key in payload:
+            compact[key] = payload.get(key)
+    return compact
+
+
+def _render_employee_v2_guardtur_group(user: User, active_page_key: str):
+    active_page_key = _employee_dashboard_v2_page_scope(active_page_key)
+    if active_page_key not in EMPLOYEE_V2_GUARD_TOUR_PAGE_KEYS:
+        active_page_key = "guardtur"
+    preferred_route_id = _employee_dashboard_v2_preferred_route_id(active_page_key)
+    panel_keys = [
+        "guardtur",
+        "guardtur_map",
+        "guardtur_scanner",
+        "guardtur_report",
+        "guardtur_setup",
+    ]
+    base_context = _employee_dashboard_v2_page_context(user, active_page_key, preferred_route_id=preferred_route_id)
+    menu_marker = '<section class="patrol-ops-menu-grid guard-tour-menu-grid"'
+    panels = [
+        _employee_v2_render_panel_fragment(user, key, menu_marker)
+        for key in panel_keys
+    ]
+    base_context.update(
+        {
+            "guardtur_group_active": active_page_key,
+            "guardtur_group_panels": panels,
+            "guardtur_group_payloads": {panel["key"]: _employee_v2_guardtur_group_payload(panel["payload"]) for panel in panels},
+            "guardtur_group_route_id": preferred_route_id,
+            "guardtur_group_phase1_enabled": True,
+        }
+    )
+    return render_template("dashboard/employee_v2_guardtur_group.html", **base_context)
 
 
 def _employee_dashboard_v2_facility_href(key: str) -> str:

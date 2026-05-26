@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="id" data-theme="{{ theme }}">
+{% set patrol_ops_page_keys = ['emergency', 'patrol', 'patrol_gate', 'patrol_incident', 'patrol_evidence'] %}
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="csrf-token" content="{{ csrf_token }}" />
+  <title>{{ v2_page.title }} - Security Guard System</title>
+  <!-- legacy regression marker: phase10-bottom-nav-mobile-20260510 -->
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.base.css', v='phase31-liquid-left-fix-20260519') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.css', v='phase41-unified-bg-cache-20260524') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.patrol.css', v='phase47-patrol-one-dom-20260526') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.groups.css', v='phase47-patrol-one-dom-20260526') }}" />
+</head>
+<body class="{{ (patrol_group_panels|selectattr('key', 'equalto', patrol_group_active)|list|first).body_class if patrol_group_panels else 'employee-v2-body employee-v2-body--emergency employee-v2-body--group-shell employee-v2-body--patrol employee-v2-body--patrol-ops employee-v2-body--tactical' }}">
+  <script>
+    window.__GMI_OWNER_DISPLAY_SETTINGS = {{ owner_display_settings|default({}, true)|tojson }};
+    window.__GMI_SETTINGS_REVISION = "{{ global_settings_revision|default('0') }}";
+  </script>
+  <script>
+    window.__EMPLOYEE_DASHBOARD_V2__ = {{ dashboard_v2_payload|tojson }};
+    window.__EMPLOYEE_V2_PAGE__ = {{ v2_page|tojson }};
+    window.__EMPLOYEE_V2_GROUP_PAYLOADS__ = {{ patrol_group_payloads|tojson }};
+  </script>
+
+  <a class="skip-link" href="#v2-page-main">Lewati ke konten</a>
+  <div class="network-banner" data-v2-network-banner hidden role="status" aria-live="polite">Koneksi offline. Data terakhir tetap ditampilkan, beberapa action mungkin tertunda.</div>
+
+  <div class="employee-v2-layout" data-dashboard-v2-root data-dashboard-api="{{ url_for('employee_dashboard_v2_api') }}">
+    <main
+      class="employee-v2-main employee-v2-page"
+      id="v2-page-main"
+      data-v2-page="{{ patrol_group_active }}"
+      data-v2-group-root
+      data-v2-group="patrol"
+      data-v2-active-panel="{{ patrol_group_active }}"
+    >
+      {% include "dashboard/_employee_v2_page_topbar.html" %}
+
+      <section class="page-hero">
+        <div>
+          <div class="page-hero__meta-row">
+            <span class="section-kicker" data-v2-group-kicker>{{ v2_page.kicker }}</span>
+            <span class="page-hero-clock" data-v2-hero-clock aria-label="Jam digital">
+              <span data-v2-clock-hour>00</span><i data-v2-clock-separator>:</i><span data-v2-clock-minute>00</span>
+              <small data-v2-clock-second>00</small>
+            </span>
+          </div>
+          <h1 data-v2-group-title>{{ v2_page.title }}</h1>
+          <p class="page-hero__description"><span data-v2-group-description>{{ v2_page.description }}</span></p>
+        </div>
+        <div class="duty-pill" data-v2-duty-status>{{ dashboard_v2_payload.profile.duty_status }}</div>
+      </section>
+
+      <section class="patrol-ops-menu-grid" aria-label="Menu Patroli Operational" data-v2-group-menu>
+        <a class="patrol-ops-menu-card child-icon--emergency {% if patrol_group_active == 'emergency' %}is-active{% endif %}" href="{{ v2_page.emergency_url }}" aria-label="Emergency Command" data-v2-panel-link data-v2-panel-key="emergency">
+          <strong>Emergency Command</strong>
+          <small>Panic alert, broadcast, quick incident, dan emergency log.</small>
+          <em>01</em>
+        </a>
+        <a class="patrol-ops-menu-card child-icon--gate {% if patrol_group_active == 'patrol_gate' %}is-active{% endif %}" href="{{ v2_page.patrol_gate_url }}" aria-label="Gate Log & Visitor" data-v2-panel-link data-v2-panel-key="patrol_gate">
+          <strong>Gate Log & Visitor</strong>
+          <small>Visitor, kendaraan, check-in/out area, dan catatan barang.</small>
+          <em>02</em>
+        </a>
+        <a class="patrol-ops-menu-card child-icon--handover {% if patrol_group_active == 'patrol' %}is-active{% endif %}" href="{{ v2_page.patrol_url }}" aria-label="Handover Dinas" data-v2-panel-link data-v2-panel-key="patrol">
+          <strong>Handover Dinas</strong>
+          <small>Serah terima shift, laporan akhir dinas, dan pending issue.</small>
+          <em>03</em>
+        </a>
+        <a class="patrol-ops-menu-card child-icon--incident {% if patrol_group_active == 'patrol_incident' %}is-active{% endif %}" href="{{ v2_page.patrol_incident_url }}" aria-label="Insiden" data-v2-panel-link data-v2-panel-key="patrol_incident">
+          <strong>Insiden</strong>
+          <small>Kategori, prioritas, tindakan awal, dan status penanganan.</small>
+          <em>04</em>
+        </a>
+        <a class="patrol-ops-menu-card child-icon--evidence {% if patrol_group_active == 'patrol_evidence' %}is-active{% endif %}" href="{{ v2_page.patrol_evidence_url }}" aria-label="Evidence" data-v2-panel-link data-v2-panel-key="patrol_evidence">
+          <strong>Evidence</strong>
+          <small>Dokumentasi foto/video/dokumen dari aktivitas operasional.</small>
+          <em>05</em>
+        </a>
+      </section>
+
+      <div class="employee-v2-group-panels" data-v2-group-panels>
+        {% for panel in patrol_group_panels %}
+        <section
+          class="employee-v2-group-panel{% if panel.key == patrol_group_active %} is-active{% endif %}"
+          data-v2-panel
+          data-v2-panel-key="{{ panel.key }}"
+          data-v2-panel-title="{{ panel.title }}"
+          data-v2-panel-description="{{ panel.description }}"
+          data-v2-panel-kicker="{{ panel.kicker }}"
+          data-v2-panel-url="{{ panel.href }}"
+          data-v2-panel-body-class="{{ panel.body_class }}"
+          data-v2-panel-document-title="{{ panel.document_title }}"
+          {% if panel.key != patrol_group_active %}hidden{% endif %}
+        >
+          {{ panel.html|safe }}
+        </section>
+        {% endfor %}
+      </div>
+    </main>
+  </div>
+
+  {% set bottom_nav_active = "patrol" %}
+  {% include "dashboard/_employee_v2_bottom_nav.html" %}
+
+  <div class="panic-sheet" hidden data-v2-panic-sheet>
+    <div class="panic-panel" role="dialog" aria-modal="true" aria-labelledby="panicTitle">
+      <div>
+        <span class="section-kicker">Emergency</span>
+        <h2 id="panicTitle">Kirim SOS sekarang?</h2>
+        <p>Alert akan dikirim ke Patrol Ops memakai lokasi perangkat bila tersedia.</p>
+      </div>
+      <div class="panic-actions">
+        <button class="danger" type="button" data-v2-panic-send>Kirim SOS</button>
+        <button type="button" data-v2-panic-close>Batal</button>
+      </div>
+      <div class="panic-status" role="status" aria-live="polite" data-v2-panic-status></div>
+    </div>
+  </div>
+
+  <script defer src="{{ url_for('static', filename='js/employee_v2.js', v='phase42-avatar-mobile-20260525') }}"></script>
+  <script defer src="{{ url_for('static', filename='js/employee_v2_lifecycle.js', v='phase29-final-hardening-20260519') }}"></script>
+  <script defer src="{{ url_for('static', filename='js/employee_v2_api.js', v='phase29-final-hardening-20260519') }}"></script>
+  <script defer src="{{ url_for('static', filename='js/employee_v2_page_modules.js', v='phase37-hrd-archive-center-20260521') }}"></script>
+  <script defer src="{{ url_for('static', filename='js/employee_v2_pages.js', v='phase47-patrol-one-dom-20260526') }}"></script>
+  <script defer src="{{ url_for('static', filename='js/employee_v2_group_shell.js', v='phase47-patrol-one-dom-20260526') }}"></script>
+  <script defer src="{{ url_for('static', filename='js/employee_v2_navigation.js', v='phase44-group-swipe-touch-targets-20260526') }}"></script>
+  <script defer src="{{ url_for('static', filename='js/settings_sync.js') }}?v={{ boot_id|default('') }}"></script>
+</body>
+</html>

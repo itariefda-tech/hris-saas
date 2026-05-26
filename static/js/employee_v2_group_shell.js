@@ -61,6 +61,14 @@
     });
   }
 
+  function ensureGuardSetupScript(key){
+    if (key !== "guardtur_setup" || window.QRCode?.toDataURL || document.querySelector("[data-v2-qrcode-lib]")) return;
+    const script = document.createElement("script");
+    script.src = "https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js";
+    script.dataset.v2QrcodeLib = "1";
+    document.head.appendChild(script);
+  }
+
   function activatePanel(panel, options){
     const groupRoot = root();
     if (!groupRoot || !panel) return false;
@@ -90,8 +98,10 @@
     }
     delete groupRoot.dataset.v2PageInitialized;
     window.EmployeeV2Pages?.init?.();
-    if (options?.push !== false) window.history.pushState({ employeeV2Group: true, pageKey: key }, "", panel.dataset.v2PanelUrl || window.location.href);
+    const targetUrl = options?.url || panel.dataset.v2PanelUrl || window.location.href;
+    if (options?.push !== false) window.history.pushState({ employeeV2Group: true, pageKey: key }, "", targetUrl);
     window.scrollTo({ top: 0, behavior: "instant" });
+    ensureGuardSetupScript(key);
     window.dispatchEvent(new CustomEvent("employeev2:group-panel-after-show", { detail: { pageKey: key } }));
     return true;
   }
@@ -101,7 +111,7 @@
     const targetUrl = url instanceof URL ? url : new URL(url, window.location.href);
     if (targetUrl.origin !== window.location.origin) return false;
     const panel = samePanelUrl(targetUrl);
-    return panel ? activatePanel(panel, options) : false;
+    return panel ? activatePanel(panel, { ...options, url: targetUrl.href }) : false;
   }
 
   function primeHistoryState(){
@@ -125,5 +135,6 @@
   });
 
   primeHistoryState();
+  ensureGuardSetupScript(activePanel()?.dataset.v2PanelKey || "");
   window.EmployeeV2GroupShell = { navigateToUrl, qs, qsa };
 })();
