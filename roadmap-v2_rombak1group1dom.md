@@ -564,6 +564,39 @@ Catatan uji:
 - Target deploy berikutnya: cek apakah splash putih antar halaman internal group hilang setelah dekor swap dimatikan.
 - Loading antar group yang masih 2-3 detik belum disentuh sesuai arahan.
 
+### Audit Splash Putih Deploy - 2026-05-27
+
+Temuan:
+- Source lokal sudah bersih dari dekor swap visual:
+  - `employee-v2-is-swapping`
+  - `employee-v2-swap-enter`
+  - `employee-v2-page-swap-in`
+  - `is-swap-pending`
+  - `swapDirection`, `setSwapDirection`, `playSwapEnter`
+- Event `employeev2:before-swap` masih ada, tetapi fungsinya lifecycle cleanup kamera/media/module, bukan efek visual.
+- Penyebab paling kuat untuk beda `npm run dev` vs deploy adalah cache asset lama:
+  - template masih memakai query version lama untuk `employee_v2.base.css`.
+  - template masih memakai query version lama untuk `employee_v2_navigation.js`.
+  - jika browser/CDN/proxy menyimpan URL lama, deploy bisa tetap menjalankan CSS/JS lama walau source sudah dihapus.
+- Kemungkinan tambahan: flash putih dari paint browser bisa terlihat saat device/deploy lambat jika root `html` masih default putih.
+
+Perubahan debug:
+- Bump cache-buster `employee_v2.base.css` dan `employee_v2_navigation.js` ke `phase49-no-swap-cache-debug-20260527`.
+- Tambah `static/js/employee_v2_cache_debug.js`.
+- Cara pakai setelah deploy:
+  - buka `/dashboard/pegawai-enterprise/attendance?v2_clear_cache=1`
+  - atau route Employee V2 group lain dengan query yang sama.
+  - script akan clear CacheStorage/Service Worker terkait Employee V2, clear local/session key Employee V2, lalu reload dengan `v2_cache_bust`.
+- Tambah script audit deploy:
+  - `python scripts/audit_employee_v2_deploy_cache.py https://domain/dashboard/pegawai-enterprise/attendance`
+  - script mengecek HTML deploy sudah memakai cache-buster baru dan asset deploy tidak memuat marker swap lama.
+- Tambah background guard di `html` agar root paint tidak putih.
+
+Catatan:
+- Tool ini untuk membedakan cache lama vs problem runtime.
+- Jika setelah cache-buster dan clear-cache splash hilang, penyebabnya cache asset lama.
+- Jika masih ada, fokus berikutnya adalah timing panel switch/runtime render, bukan lagi dekor swap.
+
 ## Catatan Keputusan
 
 Model ini tidak mengejar satu DOM untuk seluruh Employee V2. Batasnya tetap per group agar initial load tetap masuk akal, risiko modul bentrok lebih rendah, dan proses migrasi bisa dilakukan bertahap tanpa mematikan semua halaman sekaligus.

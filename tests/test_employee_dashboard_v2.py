@@ -1290,6 +1290,7 @@ def test_employee_v2_final_hardening_assets_and_guardrails(employee_v2_db):
         root / "static" / "js" / "employee_v2_lifecycle.js",
         root / "static" / "js" / "employee_v2_navigation.js",
         root / "static" / "js" / "employee_v2_page_modules.js",
+        root / "static" / "js" / "employee_v2_cache_debug.js",
     ]
     css_files = [
         root / "static" / "css" / "employee_v2.css",
@@ -1329,6 +1330,8 @@ def test_employee_v2_final_hardening_assets_and_guardrails(employee_v2_db):
     assert "scheduleWarmGroupCache" in employee_v2_text
     assert "requestIdleCallback" in employee_v2_text
     assert "navigator.connection?.saveData" in employee_v2_text
+    assert "EmployeeV2CacheDebug" in employee_v2_text
+    assert "v2_clear_cache" in employee_v2_text
     assert "is-swap-pending" not in employee_v2_text
     assert "employee-v2-swap-enter" not in employee_v2_text
     assert "employee-v2-is-swapping" not in employee_v2_text
@@ -1364,6 +1367,8 @@ def test_employee_v2_final_hardening_assets_and_guardrails(employee_v2_db):
     assert "employee_v2_api.js" in home
     assert "employee_v2_lifecycle.js" in attendance
     assert "employee_v2_navigation.js" in attendance
+    assert "employee_v2_cache_debug.js" in home
+    assert "employee_v2_cache_debug.js" in attendance
     assert "qrcode@1.5.3" in guard_setup
     assert "qrcode@1.5.3" not in guard_report
     assert "employee_v2_mock" not in home + attendance + guard_setup

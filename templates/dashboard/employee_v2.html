@@ -6,7 +6,7 @@
   <meta name="csrf-token" content="{{ csrf_token }}" />
   <title>Security Guard System</title>
   <!-- legacy regression marker: phase10-bottom-nav-mobile-20260510 -->
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.base.css', v='phase31-liquid-left-fix-20260519') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.base.css', v='phase49-no-swap-cache-debug-20260527') }}" />
   <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.css', v='phase41-unified-bg-cache-20260524') }}" />
   <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.home.css', v='phase31-liquid-left-fix-20260519') }}" />
 </head>
@@ -139,6 +139,7 @@
   <script defer src="{{ url_for('static', filename='js/employee_v2.js', v='phase42-avatar-mobile-20260525') }}"></script>
   <script defer src="{{ url_for('static', filename='js/employee_v2_lifecycle.js', v='phase29-final-hardening-20260519') }}"></script>
   <script defer src="{{ url_for('static', filename='js/employee_v2_api.js', v='phase29-final-hardening-20260519') }}"></script>
+  <script defer src="{{ url_for('static', filename='js/employee_v2_cache_debug.js', v='phase49-no-swap-cache-debug-20260527') }}"></script>
   <script defer src="{{ url_for('static', filename='js/settings_sync.js') }}?v={{ boot_id|default('') }}"></script>
 </body>
 </html>
