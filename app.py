@@ -641,8 +641,12 @@ def create_app() -> Flask:
 
     @app.route("/uploads/<path:filename>", methods=["GET"])
     def uploaded_file(filename: str):
-        static_root = app.static_folder or os.path.join(app.root_path, "static")
-        return send_from_directory(os.path.join(static_root, "uploads"), filename)
+        upload_root = _upload_storage_root()
+        upload_path = os.path.abspath(os.path.join(upload_root, filename))
+        if upload_path.startswith(upload_root + os.sep) and os.path.exists(upload_path):
+            return send_from_directory(upload_root, filename)
+        static_upload_root = _static_upload_root()
+        return send_from_directory(static_upload_root, filename)
 
     def _list_hero_gallery_images() -> list[str]:
         static_root = app.static_folder or os.path.join(app.root_path, "static")
@@ -9044,12 +9048,55 @@ def _save_upload(file_obj, subdir: str, max_size: int) -> str:
     safe_name = secure_filename(file_obj.filename) or "upload.jpg"
     ts = datetime.now().strftime("%Y%m%d%H%M%S%f")
     filename = f"{ts}_{safe_name}"
-    base_dir = os.path.dirname(os.path.abspath(__file__))
-    folder = os.path.join(base_dir, "static", subdir)
+    normalized_subdir = str(subdir or "").strip().replace("\\", "/").strip("/")
+    if normalized_subdir == "uploads" or normalized_subdir.startswith("uploads/"):
+        folder = os.path.join(_upload_storage_root(), normalized_subdir[8:].strip("/"))
+    else:
+        folder = os.path.join(_static_root(), normalized_subdir)
     os.makedirs(folder, exist_ok=True)
     file_path = os.path.join(folder, filename)
     file_obj.save(file_path)
-    return f"{subdir}/{filename}"
+    return f"{normalized_subdir}/{filename}"
+
+
+def _static_root() -> str:
+    if has_request_context():
+        return current_app.static_folder or os.path.join(current_app.root_path, "static")
+    return os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
+
+
+def _static_upload_root() -> str:
+    return os.path.abspath(os.path.join(_static_root(), "uploads"))
+
+
+def _upload_storage_root() -> str:
+    configured = str(os.environ.get("PRESENSI_UPLOAD_ROOT") or "").strip()
+    root = configured or _static_upload_root()
+    return os.path.abspath(root)
+
+
+def _uploaded_file_path(path: str | None) -> str:
+    normalized = str(path or "").strip().replace("\\", "/").lstrip("/")
+    if not normalized:
+        return ""
+    if normalized.startswith("static/"):
+        normalized = normalized[7:]
+    if normalized.startswith("uploads/"):
+        relative = normalized[8:]
+        upload_root = _upload_storage_root()
+        target = os.path.abspath(os.path.join(upload_root, relative))
+        if target.startswith(upload_root + os.sep) and os.path.exists(target):
+            return target
+        static_upload_root = _static_upload_root()
+        fallback = os.path.abspath(os.path.join(static_upload_root, relative))
+        if fallback.startswith(static_upload_root + os.sep):
+            return fallback
+        return ""
+    static_root = os.path.abspath(_static_root())
+    target = os.path.abspath(os.path.join(static_root, normalized))
+    if not target.startswith(static_root + os.sep):
+        return ""
+    return target
 
 
 def _public_upload_url(path: str | None) -> str:
@@ -9062,12 +9109,7 @@ def _public_upload_url(path: str | None) -> str:
     if normalized.startswith("static/"):
         normalized = normalized[7:]
     if normalized.startswith("uploads/"):
-        static_root = ""
-        if has_request_context():
-            static_root = current_app.static_folder or os.path.join(current_app.root_path, "static")
-        else:
-            static_root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
-        file_path = os.path.join(static_root, normalized)
+        file_path = _uploaded_file_path(normalized)
         version = ""
         try:
             version = str(int(os.path.getmtime(file_path)))
@@ -11631,8 +11673,7 @@ def _update_user_selfie_path_with_conn(
 def _delete_uploaded_file(path: str) -> None:
     if not path:
         return
-    base_dir = os.path.dirname(os.path.abspath(__file__))
-    file_path = os.path.join(base_dir, "static", path)
+    file_path = _uploaded_file_path(path)
     try:
         if os.path.exists(file_path):
             os.remove(file_path)
@@ -24824,14 +24865,7 @@ def _attendance_selfie_duplicate_scope(selfie_sha256: str, employee_email: str) 
 
 
 def _static_upload_path(relative_path: str | None) -> str:
-    raw = str(relative_path or "").replace("\\", "/").strip().lstrip("/")
-    if not raw:
-        return ""
-    base_dir = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "static"))
-    target = os.path.abspath(os.path.join(base_dir, raw))
-    if not target.startswith(base_dir + os.sep):
-        return ""
-    return target
+    return _uploaded_file_path(relative_path)
 
 
 def _file_sha256(relative_path: str | None) -> str:

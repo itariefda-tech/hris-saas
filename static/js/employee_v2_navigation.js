@@ -72,6 +72,10 @@
     return path ? new URL(path, window.location.origin) : null;
   }
 
+  function isSwipeIgnoredTarget(target){
+    return Boolean(target?.closest?.('input,textarea,select,button,video,audio,[contenteditable="true"],[data-v2-no-swipe]'));
+  }
+
   function swapDirection(url){
     const group = groupFromPath(window.location.pathname);
     const fromIndex = pageIndex(group, window.location.pathname);
@@ -299,11 +303,31 @@
 
   function bindSwipeNavigation(){
     let sx = 0, sy = 0, st = 0, pid = null, on = false;
+    let lastSwipeNavAt = 0;
+
+    function reset(){
+      on = false;
+      pid = null;
+    }
+
+    function canSwipeFrom(target){
+      return Boolean(groupFromPath(window.location.pathname)) && !isSwipeIgnoredTarget(target);
+    }
+
+    function maybeNavigateByDelta(dx, dy, elapsed){
+      if (elapsed > 700 || Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy) * 1.2) return;
+      if (Date.now() - lastSwipeNavAt < 450) return;
+      const group = groupFromPath(window.location.pathname);
+      const currentIndex = pageIndex(group, window.location.pathname);
+      const nextUrl = groupUrlAt(group, currentIndex + (dx < 0 ? 1 : -1));
+      if (nextUrl) {
+        lastSwipeNavAt = Date.now();
+        navigateToUrl(nextUrl);
+      }
+    }
 
     document.addEventListener("pointerdown", (event) => {
-      if (event.pointerType === "mouse" || event.button !== 0 || event.target?.closest?.('input,textarea,select,button,video,[contenteditable="true"],[data-v2-no-swipe]')) return;
-      const group = groupFromPath(window.location.pathname);
-      if (!group) return;
+      if (event.pointerType === "mouse" || (event.button != null && event.button > 0) || !canSwipeFrom(event.target)) return;
       on = true;
       pid = event.pointerId;
       sx = event.clientX;
@@ -313,12 +337,54 @@
 
     document.addEventListener("pointerup", (event) => {
       if (!on || event.pointerId !== pid) return;
-      on = false;
+      reset();
       const dx = event.clientX - sx, dy = event.clientY - sy;
-      if (Date.now() - st > 700 || Math.abs(dx) < 72 || Math.abs(dx) < Math.abs(dy) * 1.35) return;
-      const group = groupFromPath(window.location.pathname);
-      const nextUrl = groupUrlAt(group, pageIndex(group, window.location.pathname) + (dx < 0 ? 1 : -1));
-      if (nextUrl) navigateToUrl(nextUrl);
+      maybeNavigateByDelta(dx, dy, Date.now() - st);
+    }, { passive: true });
+
+    document.addEventListener("pointercancel", reset, { passive: true });
+
+    let touchStartX = 0;
+    let touchStartY = 0;
+    let touchStartAt = 0;
+    let touchMoved = false;
+
+    document.addEventListener("touchstart", (event) => {
+      if (event.touches.length !== 1 || !canSwipeFrom(event.target)) return;
+      const touch = event.touches[0];
+      touchStartX = touch.clientX;
+      touchStartY = touch.clientY;
+      touchStartAt = Date.now();
+      touchMoved = false;
+    }, { passive: true });
+
+    document.addEventListener("touchmove", (event) => {
+      if (event.touches.length !== 1 || !touchStartAt) return;
+      const touch = event.touches[0];
+      const dx = touch.clientX - touchStartX;
+      const dy = touch.clientY - touchStartY;
+      if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 10) {
+        touchMoved = true;
+        event.preventDefault();
+      }
+    }, { passive: false });
+
+    document.addEventListener("touchend", (event) => {
+      if (!touchMoved || !touchStartAt) {
+        touchStartAt = 0;
+        return;
+      }
+      const touch = event.changedTouches[0];
+      const dx = touch.clientX - touchStartX;
+      const dy = touch.clientY - touchStartY;
+      const elapsed = Date.now() - touchStartAt;
+      touchStartAt = 0;
+      maybeNavigateByDelta(dx, dy, elapsed);
+    }, { passive: true });
+
+    document.addEventListener("touchcancel", () => {
+      touchStartAt = 0;
+      touchMoved = false;
     }, { passive: true });
   }
 

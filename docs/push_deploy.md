@@ -33,12 +33,14 @@ docker run -d --name presensi-app \
   -p 5050:5050 \
   --env-file /opt/presensi-app/.env \
   -e PRESENSI_DB_PATH=/data/presensi.db \
+  -e PRESENSI_UPLOAD_ROOT=/data/uploads \
   -v /opt/presensi-app/data:/data \
   presensi-app:latest
 ```
 
 Catatan:
 - Simpan seluruh secret produksi di `.env` pada VPS, bukan di repo.
+- Simpan upload runtime di volume persisten, misalnya `PRESENSI_UPLOAD_ROOT=/data/uploads`.
 - Jika VPS memakai reverse proxy atau tunnel, sambungkan service sesuai stack aktif di server, bukan dari contoh lama repo ini.
 
 ## Ringkas (harian)

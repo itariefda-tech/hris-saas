@@ -14,6 +14,7 @@
 
 - Run `_init_db()` migration on startup.
 - Back up SQLite before release.
+- Mount upload storage persistently and set `PRESENSI_UPLOAD_ROOT` outside the container image, for example `/data/uploads`.
 - Confirm Phase 16 tables exist: `roles`, `permissions`, `user_scopes`, `retention_policies`, `login_attempts`.
 - Confirm enterprise indexes exist for attendance, leave, audit, billing, contract.
 

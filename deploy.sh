@@ -45,6 +45,7 @@ docker network inspect "$NETWORK" >/dev/null 2>&1 || docker network create "$NET
 
 echo "==> Ensure data dir exists"
 mkdir -p "$DATA_DIR"
+mkdir -p "$DATA_DIR/uploads"
 chmod -R 777 "$DATA_DIR"
 
 echo "==> Run new container"
@@ -55,6 +56,7 @@ docker run -d --name "$CONTAINER" \
   "${ENV_OPTS[@]}" \
   -e FLASK_SECRET="super-secret-$(date +%s)" \
   -e PRESENSI_DB_PATH=/data/presensi.db \
+  -e PRESENSI_UPLOAD_ROOT=/data/uploads \
   -v "$DATA_DIR":/data \
   "$IMAGE"
 

@@ -21,7 +21,7 @@
   {% elif v2_page.key in personal_page_keys or v2_page.key in ai_page_keys %}
   <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.personal.css', v='phase41-hrd-mobile-force-20260524') }}" />
   {% endif %}
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.groups.css', v='phase42-shared-group-mobile-20260525') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.groups.css', v='phase43-group-swipe-touch-20260526') }}" />
 </head>
 {% set attendance_child_page_keys = ['attendance_check', 'attendance_selfie', 'attendance_permission', 'attendance_report', 'attendance_selfie_bank', 'selfie'] %}
 {% set attendance_page_keys = ['attendance', 'attendance_selfie'] + attendance_child_page_keys %}
@@ -1564,7 +1564,7 @@
   {% endif %}
   <script defer src="{{ url_for('static', filename='js/employee_v2_page_modules.js', v='phase37-hrd-archive-center-20260521') }}"></script>
   <script defer src="{{ url_for('static', filename='js/employee_v2_pages.js', v='phase42-avatar-mobile-20260525') }}"></script>
-  <script defer src="{{ url_for('static', filename='js/employee_v2_navigation.js', v='phase42-swipe-group-20260525') }}"></script>
+  <script defer src="{{ url_for('static', filename='js/employee_v2_navigation.js', v='phase43-group-swipe-touch-20260526') }}"></script>
   <script defer src="{{ url_for('static', filename='js/settings_sync.js') }}?v={{ boot_id|default('') }}"></script>
 </body>
 </html>

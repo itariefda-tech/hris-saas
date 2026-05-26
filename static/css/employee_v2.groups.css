@@ -14,6 +14,7 @@ body.employee-v2-body--group-shell .employee-v2-layout {
   width: min(var(--employee-v2-group-max), 100%) !important;
   margin: 0 auto !important;
   padding: 14px var(--employee-v2-group-x) calc(var(--v2-bottom-nav-height) + env(safe-area-inset-bottom, 0px) + var(--employee-v2-group-bottom)) !important;
+  touch-action: pan-y;
 }
 
 body.employee-v2-body--group-shell .employee-v2-page {
