@@ -1,36 +1,37 @@
 (function(){
   const pageCache = new Map();
   const inflightPages = new Map();
+  const B = "/dashboard/pegawai-enterprise";
   const groupOrders = {
     attendance: [
-      "/dashboard/pegawai-enterprise/attendance",
-      "/dashboard/pegawai-enterprise/attendance/check",
-      "/dashboard/pegawai-enterprise/attendance/selfie",
-      "/dashboard/pegawai-enterprise/selfie",
-      "/dashboard/pegawai-enterprise/attendance/selfie-data-record",
-      "/dashboard/pegawai-enterprise/attendance/permission",
-      "/dashboard/pegawai-enterprise/attendance/report",
+      `${B}/attendance`,
+      `${B}/attendance/check`,
+      `${B}/attendance/selfie`,
+      `${B}/selfie`,
+      `${B}/attendance/selfie-data-record`,
+      `${B}/attendance/permission`,
+      `${B}/attendance/report`,
     ],
     patrol: [
-      "/dashboard/pegawai-enterprise/emergency",
-      "/dashboard/pegawai-enterprise/patrol",
-      "/dashboard/pegawai-enterprise/patrol/gate",
-      "/dashboard/pegawai-enterprise/patrol/incident",
-      "/dashboard/pegawai-enterprise/patrol/evidence",
+      `${B}/emergency`,
+      `${B}/patrol`,
+      `${B}/patrol/gate`,
+      `${B}/patrol/incident`,
+      `${B}/patrol/evidence`,
     ],
     guardtur: [
-      "/dashboard/pegawai-enterprise/guardtur",
-      "/dashboard/pegawai-enterprise/guardtur/map",
-      "/dashboard/pegawai-enterprise/guardtur/scanner",
-      "/dashboard/pegawai-enterprise/guardtur/report",
-      "/dashboard/pegawai-enterprise/guardtur/setup",
+      `${B}/guardtur`,
+      `${B}/guardtur/map`,
+      `${B}/guardtur/scanner`,
+      `${B}/guardtur/report`,
+      `${B}/guardtur/setup`,
     ],
     personal: [
-      "/dashboard/pegawai-enterprise/personal",
-      "/dashboard/pegawai-enterprise/personal/documents",
-      "/dashboard/pegawai-enterprise/personal/hr",
-      "/dashboard/pegawai-enterprise/personal/payroll",
-      "/dashboard/pegawai-enterprise/personal/settings",
+      `${B}/personal`,
+      `${B}/personal/documents`,
+      `${B}/personal/hr`,
+      `${B}/personal/payroll`,
+      `${B}/personal/settings`,
     ],
   };
   const ttlMs = 45 * 1000;
@@ -40,17 +41,15 @@
 
   function isEmployeeV2Url(url){
     return url.origin === window.location.origin
-      && url.pathname.startsWith("/dashboard/pegawai-enterprise/")
-      && url.pathname !== "/dashboard/pegawai-enterprise";
+      && url.pathname.startsWith(`${B}/`)
+      && url.pathname !== B;
   }
 
   function groupFromPath(pathname){
-    if (pathname === "/dashboard/pegawai-enterprise/selfie"
-      || pathname.startsWith("/dashboard/pegawai-enterprise/attendance")) return "attendance";
-    if (pathname === "/dashboard/pegawai-enterprise/emergency"
-      || pathname.startsWith("/dashboard/pegawai-enterprise/patrol")) return "patrol";
-    if (pathname.startsWith("/dashboard/pegawai-enterprise/guardtur")) return "guardtur";
-    if (pathname.startsWith("/dashboard/pegawai-enterprise/personal")) return "personal";
+    if (pathname === `${B}/selfie` || pathname.startsWith(`${B}/attendance`)) return "attendance";
+    if (pathname === `${B}/emergency` || pathname.startsWith(`${B}/patrol`)) return "patrol";
+    if (pathname.startsWith(`${B}/guardtur`)) return "guardtur";
+    if (pathname.startsWith(`${B}/personal`)) return "personal";
     return "";
   }
 
@@ -60,16 +59,44 @@
   }
 
   function pageIndex(group, pathname){
-    const path = pathname.replace(/\/$/, "");
-    const order = groupOrders[group] || [];
-    const index = order.indexOf(path);
+    const index = (groupOrders[group] || []).indexOf(pathname.replace(/\/$/, ""));
     return index < 0 ? 0 : index;
   }
 
   function groupUrlAt(group, index){
-    const order = groupOrders[group] || [];
-    const path = order[index];
+    const path = (groupOrders[group] || [])[index];
     return path ? new URL(path, window.location.origin) : null;
+  }
+
+  function pageKeyFromPath(pathname){
+    const path = pathname.replace(/\/$/, "");
+    const base = `${B}/`;
+    if (path === `${B}/emergency`) return "emergency";
+    if (path === `${B}/selfie`) return "selfie";
+    if (path === `${B}/attendance` || path === `${B}/attendance/check`) return "attendance_check";
+    if (path.startsWith(`${B}/attendance/`)) {
+      return {
+        "selfie": "attendance_selfie",
+        "selfie-data-record": "attendance_selfie_bank",
+        "permission": "attendance_permission",
+        "report": "attendance_report",
+      }[path.slice(`${B}/attendance/`.length)] || "";
+    }
+    if (path === `${B}/patrol`) return "patrol";
+    if (path.startsWith(`${base}patrol/`)) return `patrol_${path.slice(`${base}patrol/`.length)}`.replace(/-/g, "_");
+    if (path === `${B}/guardtur`) return "guardtur";
+    if (path.startsWith(`${base}guardtur/`)) return `guardtur_${path.slice(`${base}guardtur/`.length)}`.replace(/-/g, "_");
+    if (path === `${B}/personal`) return "personal";
+    if (path.startsWith(`${base}personal/`)) return `personal_${path.slice(`${base}personal/`.length)}`.replace(/-/g, "_");
+    return "";
+  }
+
+  function partialUrlFor(url){
+    const pageKey = pageKeyFromPath(url.pathname);
+    if (!pageKey) return "";
+    const partial = new URL(`/api/employee/dashboard-v2/partial/${encodeURIComponent(pageKey)}`, window.location.origin);
+    url.searchParams.forEach((value, key) => partial.searchParams.set(key, value));
+    return partial.href;
   }
 
   function isSwipeIgnoredTarget(target){
@@ -78,9 +105,7 @@
 
   function swapDirection(url){
     const group = groupFromPath(window.location.pathname);
-    const fromIndex = pageIndex(group, window.location.pathname);
-    const toIndex = pageIndex(group, url.pathname);
-    return toIndex < fromIndex ? "back" : "forward";
+    return pageIndex(group, url.pathname) < pageIndex(group, window.location.pathname) ? "back" : "forward";
   }
 
   function getCached(url){
@@ -93,86 +118,47 @@
     return entry.html;
   }
 
-  async function fetchPage(url, signal){
-    const cached = getCached(url);
-    if (cached) return cached;
-    if (inflightPages.has(url)) return inflightPages.get(url);
-    const request = fetch(url, {
-      headers: { "X-Employee-V2-Prefetch": "1" },
-      signal,
-    }).then((response) => {
-      if (!response.ok) throw new Error("Page fetch failed");
-      return response.text().then((html) => {
-        pageCache.set(url, { html, cachedAt: Date.now() });
-        return html;
-      });
-    });
-    if (!signal) {
-      inflightPages.set(url, request);
-      request.then(
-        () => inflightPages.delete(url),
-        () => inflightPages.delete(url)
-      );
-    }
-    return request;
-  }
-
   function parseDocument(html){
     return new DOMParser().parseFromString(html, "text/html");
   }
 
-  function stylesheetLoaded(link){
-    try {
-      return Boolean(link.sheet);
-    } catch (err) {
-      return true;
-    }
+  function ensureStylesheet(){
+    return Promise.resolve();
   }
 
-  function ensureStylesheet(sourceLink){
-    const rawHref = sourceLink.getAttribute("href");
-    if (!rawHref) return Promise.resolve();
-    const href = new URL(rawHref, window.location.href).href;
-    const existing = Array.from(document.querySelectorAll('link[rel~="stylesheet"]'))
-      .find((link) => {
-        try {
-          return new URL(link.getAttribute("href") || "", window.location.href).href === href;
-        } catch (err) {
-          return false;
-        }
-      });
-    if (existing) {
-      return stylesheetLoaded(existing)
-        ? Promise.resolve()
-        : new Promise((resolve) => {
-          existing.addEventListener("load", resolve, { once: true });
-          existing.addEventListener("error", resolve, { once: true });
-        });
-    }
+  async function syncPageStyles(){
+    await ensureStylesheet();
+  }
 
-    const link = document.createElement("link");
-    Array.from(sourceLink.attributes).forEach((attr) => link.setAttribute(attr.name, attr.value));
-    link.href = href;
-    return new Promise((resolve) => {
-      link.addEventListener("load", resolve, { once: true });
-      link.addEventListener("error", resolve, { once: true });
-      document.head.appendChild(link);
+  async function fetchPage(url, signal){
+    const cached = getCached(url);
+    if (cached) return cached;
+    if (inflightPages.has(url)) return inflightPages.get(url);
+    const partialUrl = partialUrlFor(new URL(url, window.location.href));
+    if (!partialUrl) throw new Error("Missing partial URL");
+    const request = fetch(partialUrl, {
+      headers: { "Accept": "application/json", "X-Employee-V2-Partial": "1" },
+      signal,
+    }).then((response) => {
+      if (!response.ok) throw new Error("Partial page fetch failed");
+      return response.json();
+    }).then((json) => {
+      if (json?.ok === false || !json?.data?.html) throw new Error("Partial page payload failed");
+      const page = {
+        html: json.data.html || "",
+        bottomNav: json.data.bottom_nav || "",
+        bodyClass: json.data.body_class || "",
+        title: json.data.title || "",
+        payload: json.data.payload || null,
+      };
+      pageCache.set(url, { html: page, cachedAt: Date.now() });
+      return page;
     });
-  }
-
-  async function syncPageStyles(doc){
-    const links = Array.from(doc.querySelectorAll('link[rel~="stylesheet"][href]'));
-    await Promise.all(links.map(ensureStylesheet));
-  }
-
-  function parsePayload(html){
-    const match = html.match(/window\.__EMPLOYEE_DASHBOARD_V2__\s*=\s*(\{[\s\S]*?\});/);
-    if (!match) return null;
-    try {
-      return JSON.parse(match[1]);
-    } catch (err) {
-      return null;
+    if (!signal) {
+      inflightPages.set(url, request);
+      request.finally(() => inflightPages.delete(url));
     }
+    return request;
   }
 
   function setSwapDirection(direction){
@@ -212,32 +198,29 @@
 
   function playSwapEnter(){
     document.documentElement.classList.add("employee-v2-swap-enter");
-    window.setTimeout(() => {
-      document.documentElement.classList.remove("employee-v2-swap-enter");
-    }, 220);
+    window.setTimeout(() => document.documentElement.classList.remove("employee-v2-swap-enter"), 220);
   }
 
-  async function swapPage(html, url){
-    const doc = parseDocument(html);
+  async function swapPage(page, url){
+    const doc = parseDocument(page.html || "");
     const nextMain = doc.querySelector("#v2-page-main");
     const currentMain = document.querySelector("#v2-page-main");
     if (!nextMain || !currentMain) throw new Error("Missing page root");
 
-    await syncPageStyles(doc);
+    await syncPageStyles();
     window.dispatchEvent(new Event("employeev2:before-swap"));
-    const payload = parsePayload(html);
-    if (payload) {
+    if (page.payload) {
       if (window.EmployeeV2Api?.state?.setDashboardPayload) {
-        window.EmployeeV2Api.state.setDashboardPayload(payload);
+        window.EmployeeV2Api.state.setDashboardPayload(page.payload);
       } else {
-        window.__EMPLOYEE_DASHBOARD_V2__ = payload;
+        window.__EMPLOYEE_DASHBOARD_V2__ = page.payload;
       }
     }
 
-    document.title = doc.title || document.title;
-    document.body.className = doc.body.className;
+    document.title = page.title || document.title;
+    document.body.className = page.bodyClass || document.body.className;
     currentMain.replaceWith(nextMain);
-    updateActiveNav(doc);
+    if (page.bottomNav) updateActiveNav(parseDocument(page.bottomNav));
     window.history.pushState({ employeeV2: true }, "", url);
     window.scrollTo({ top: 0, behavior: "instant" });
     window.EmployeeV2Pages?.init?.();
@@ -247,10 +230,9 @@
 
   function prefetch(anchor){
     const url = new URL(anchor.href, window.location.href);
+    if (document.querySelector("[data-v2-group-root]") && isSameGroupUrl(url)) return;
     if (!isEmployeeV2Url(url) || !isSameGroupUrl(url) || url.href === window.location.href || getCached(url.href)) return;
-    fetchPage(url.href)
-      .then((html) => syncPageStyles(parseDocument(html)))
-      .catch(() => {});
+    fetchPage(url.href).catch(() => {});
   }
 
   function warmGroupCache(){
@@ -286,13 +268,13 @@
 
   async function navigateToUrl(url){
     if (!isEmployeeV2Url(url) || !isSameGroupUrl(url) || url.href === window.location.href) return;
+    if (window.EmployeeV2GroupShell?.navigateToUrl?.(url)) return;
     setSwapDirection(swapDirection(url));
     activeController?.abort();
     activeController = new AbortController();
     setLoading(true);
     try {
-      const html = await fetchPage(url.href, activeController.signal);
-      await swapPage(html, url.href);
+      await swapPage(await fetchPage(url.href, activeController.signal), url.href);
     } catch (err) {
       window.location.href = url.href;
     } finally {
@@ -302,30 +284,21 @@
   }
 
   function bindSwipeNavigation(){
-    let sx = 0, sy = 0, st = 0, pid = null, on = false;
-    let lastSwipeNavAt = 0;
-
-    function reset(){
+    let sx = 0, sy = 0, st = 0, pid = null, on = false, lastSwipeNavAt = 0;
+    const reset = () => {
       on = false;
       pid = null;
-    }
-
-    function canSwipeFrom(target){
-      return Boolean(groupFromPath(window.location.pathname)) && !isSwipeIgnoredTarget(target);
-    }
-
+    };
+    const canSwipeFrom = (target) => Boolean(groupFromPath(window.location.pathname)) && !isSwipeIgnoredTarget(target);
     function maybeNavigateByDelta(dx, dy, elapsed){
-      if (elapsed > 700 || Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy) * 1.2) return;
-      if (Date.now() - lastSwipeNavAt < 450) return;
+      if (elapsed > 700 || Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy) * 1.2 || Date.now() - lastSwipeNavAt < 450) return;
       const group = groupFromPath(window.location.pathname);
-      const currentIndex = pageIndex(group, window.location.pathname);
-      const nextUrl = groupUrlAt(group, currentIndex + (dx < 0 ? 1 : -1));
+      const nextUrl = groupUrlAt(group, pageIndex(group, window.location.pathname) + (dx < 0 ? 1 : -1));
       if (nextUrl) {
         lastSwipeNavAt = Date.now();
         navigateToUrl(nextUrl);
       }
     }
-
     document.addEventListener("pointerdown", (event) => {
       if (event.pointerType === "mouse" || (event.button != null && event.button > 0) || !canSwipeFrom(event.target)) return;
       on = true;
@@ -334,73 +307,23 @@
       sy = event.clientY;
       st = Date.now();
     }, { passive: true });
-
     document.addEventListener("pointerup", (event) => {
       if (!on || event.pointerId !== pid) return;
       reset();
-      const dx = event.clientX - sx, dy = event.clientY - sy;
-      maybeNavigateByDelta(dx, dy, Date.now() - st);
+      maybeNavigateByDelta(event.clientX - sx, event.clientY - sy, Date.now() - st);
     }, { passive: true });
-
     document.addEventListener("pointercancel", reset, { passive: true });
-
-    let touchStartX = 0;
-    let touchStartY = 0;
-    let touchStartAt = 0;
-    let touchMoved = false;
-
-    document.addEventListener("touchstart", (event) => {
-      if (event.touches.length !== 1 || !canSwipeFrom(event.target)) return;
-      const touch = event.touches[0];
-      touchStartX = touch.clientX;
-      touchStartY = touch.clientY;
-      touchStartAt = Date.now();
-      touchMoved = false;
-    }, { passive: true });
-
-    document.addEventListener("touchmove", (event) => {
-      if (event.touches.length !== 1 || !touchStartAt) return;
-      const touch = event.touches[0];
-      const dx = touch.clientX - touchStartX;
-      const dy = touch.clientY - touchStartY;
-      if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 10) {
-        touchMoved = true;
-        event.preventDefault();
-      }
-    }, { passive: false });
-
-    document.addEventListener("touchend", (event) => {
-      if (!touchMoved || !touchStartAt) {
-        touchStartAt = 0;
-        return;
-      }
-      const touch = event.changedTouches[0];
-      const dx = touch.clientX - touchStartX;
-      const dy = touch.clientY - touchStartY;
-      const elapsed = Date.now() - touchStartAt;
-      touchStartAt = 0;
-      maybeNavigateByDelta(dx, dy, elapsed);
-    }, { passive: true });
-
-    document.addEventListener("touchcancel", () => {
-      touchStartAt = 0;
-      touchMoved = false;
-    }, { passive: true });
   }
 
   document.addEventListener("pointerenter", (event) => {
     const anchor = event.target.closest?.("a[href]");
     if (anchor) prefetch(anchor);
   }, true);
-
   document.addEventListener("click", (event) => {
     const anchor = event.target.closest?.("a[href]");
     if (anchor) navigate(event, anchor);
   });
-
-  window.addEventListener("popstate", () => {
-    window.location.reload();
-  });
+  window.addEventListener("popstate", () => window.location.reload());
   bindSwipeNavigation();
   scheduleWarmGroupCache();
 })();

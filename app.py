@@ -893,10 +893,7 @@ def create_app() -> Flask:
         _require_role(user, EMPLOYEE_ROLES)
         if not _employee_dashboard_enterprise_enabled(user):
             return redirect(url_for("dashboard_employee"))
-        return render_template(
-            "dashboard/employee_v2_page.html",
-            **_employee_dashboard_v2_page_context(user, "attendance_check"),
-        )
+        return _render_employee_v2_attendance_group(user, "attendance_check")
 
     @app.route("/dashboard/pegawai-enterprise/attendance/check", methods=["GET"])
     def dashboard_employee_enterprise_attendance_check():
@@ -904,10 +901,7 @@ def create_app() -> Flask:
         _require_role(user, EMPLOYEE_ROLES)
         if not _employee_dashboard_enterprise_enabled(user):
             return redirect(url_for("dashboard_employee"))
-        return render_template(
-            "dashboard/employee_v2_page.html",
-            **_employee_dashboard_v2_page_context(user, "attendance_check"),
-        )
+        return _render_employee_v2_attendance_group(user, "attendance_check")
 
     @app.route("/dashboard/pegawai-enterprise/attendance/selfie-bank", methods=["GET"])
     def dashboard_employee_enterprise_attendance_selfie_bank_legacy():
@@ -919,10 +913,7 @@ def create_app() -> Flask:
         _require_role(user, EMPLOYEE_ROLES)
         if not _employee_dashboard_enterprise_enabled(user):
             return redirect(url_for("dashboard_employee"))
-        return render_template(
-            "dashboard/employee_v2_page.html",
-            **_employee_dashboard_v2_page_context(user, "attendance_selfie_bank"),
-        )
+        return _render_employee_v2_attendance_group(user, "attendance_selfie_bank")
 
     @app.route("/dashboard/pegawai-enterprise/attendance/selfie", methods=["GET"])
     def dashboard_employee_enterprise_attendance_selfie():
@@ -930,10 +921,7 @@ def create_app() -> Flask:
         _require_role(user, EMPLOYEE_ROLES)
         if not _employee_dashboard_enterprise_enabled(user):
             return redirect(url_for("dashboard_employee"))
-        return render_template(
-            "dashboard/employee_v2_page.html",
-            **_employee_dashboard_v2_page_context(user, "attendance_selfie"),
-        )
+        return _render_employee_v2_attendance_group(user, "attendance_selfie")
 
     @app.route("/dashboard/pegawai-enterprise/attendance/permission", methods=["GET"])
     def dashboard_employee_enterprise_attendance_permission():
@@ -941,10 +929,7 @@ def create_app() -> Flask:
         _require_role(user, EMPLOYEE_ROLES)
         if not _employee_dashboard_enterprise_enabled(user):
             return redirect(url_for("dashboard_employee"))
-        return render_template(
-            "dashboard/employee_v2_page.html",
-            **_employee_dashboard_v2_page_context(user, "attendance_permission"),
-        )
+        return _render_employee_v2_attendance_group(user, "attendance_permission")
 
     @app.route("/dashboard/pegawai-enterprise/attendance/report", methods=["GET"])
     def dashboard_employee_enterprise_attendance_report():
@@ -952,10 +937,7 @@ def create_app() -> Flask:
         _require_role(user, EMPLOYEE_ROLES)
         if not _employee_dashboard_enterprise_enabled(user):
             return redirect(url_for("dashboard_employee"))
-        return render_template(
-            "dashboard/employee_v2_page.html",
-            **_employee_dashboard_v2_page_context(user, "attendance_report"),
-        )
+        return _render_employee_v2_attendance_group(user, "attendance_report")
 
     @app.route("/dashboard/pegawai-enterprise/selfie", methods=["GET"])
     def dashboard_employee_enterprise_selfie():
@@ -963,10 +945,7 @@ def create_app() -> Flask:
         _require_role(user, EMPLOYEE_ROLES)
         if not _employee_dashboard_enterprise_enabled(user):
             return redirect(url_for("dashboard_employee"))
-        return render_template(
-            "dashboard/employee_v2_page.html",
-            **_employee_dashboard_v2_page_context(user, "selfie"),
-        )
+        return _render_employee_v2_attendance_group(user, "selfie")
 
     @app.route("/dashboard/pegawai-enterprise/patrol", methods=["GET"])
     def dashboard_employee_enterprise_patrol():
@@ -1185,6 +1164,8 @@ def create_app() -> Flask:
                 "page_key": page_key,
                 "html": main_html,
                 "bottom_nav": nav_html,
+                "body_class": _employee_v2_body_class_from_html(html),
+                "title": _employee_v2_title_from_html(html),
                 "payload": _employee_dashboard_v2_payload(user, page_key, preferred_route_id=preferred_route_id),
             },
         ), 200
@@ -18877,6 +18858,99 @@ def _extract_employee_v2_fragment(html: str, start_marker: str, end_marker: str)
     if end < 0:
         return ""
     return html[start:end + len(end_marker)]
+
+
+def _employee_v2_panel_body_from_full_page(html: str, menu_marker: str) -> str:
+    main_start = html.find('<main class="employee-v2-main employee-v2-page"')
+    if main_start < 0:
+        return ""
+    menu_start = html.find(menu_marker, main_start)
+    if menu_start < 0:
+        return ""
+    panel_start = html.find("</section>", menu_start)
+    main_end = html.find("</main>", main_start)
+    if panel_start < 0 or main_end < 0 or panel_start >= main_end:
+        return ""
+    return html[panel_start + len("</section>"):main_end].strip()
+
+
+def _employee_v2_body_class_from_html(html: str) -> str:
+    body_start = html.find("<body")
+    if body_start < 0:
+        return ""
+    body_tag_end = html.find(">", body_start)
+    if body_tag_end < 0:
+        return ""
+    body_class_match = re.search(r'class="([^"]*)"', html[body_start:body_tag_end])
+    return body_class_match.group(1) if body_class_match else ""
+
+
+def _employee_v2_title_from_html(html: str) -> str:
+    title_match = re.search(r"<title>(.*?)</title>", html, re.IGNORECASE | re.DOTALL)
+    return re.sub(r"\s+", " ", title_match.group(1)).strip() if title_match else ""
+
+
+def _employee_v2_render_panel_fragment(user: User, page_key: str, menu_marker: str) -> dict:
+    context = _employee_dashboard_v2_page_context(user, page_key)
+    html = render_template("dashboard/employee_v2_page.html", **context)
+    return {
+        "key": page_key,
+        "title": context["v2_page"]["title"],
+        "description": context["v2_page"]["description"],
+        "kicker": context["v2_page"]["kicker"],
+        "href": _employee_v2_group_panel_href(context["v2_page"], page_key),
+        "body_class": _employee_v2_body_class_from_html(html),
+        "document_title": _employee_v2_title_from_html(html),
+        "html": _employee_v2_panel_body_from_full_page(html, menu_marker),
+        "payload": context["dashboard_v2_payload"],
+    }
+
+
+def _employee_v2_group_panel_href(v2_page: dict, page_key: str) -> str:
+    href_by_key = {
+        "attendance_check": v2_page.get("attendance_check_url"),
+        "attendance_selfie": v2_page.get("attendance_selfie_url"),
+        "selfie": v2_page.get("selfie_url"),
+        "attendance_selfie_bank": v2_page.get("attendance_selfie_bank_url"),
+        "attendance_permission": v2_page.get("attendance_permission_url"),
+        "attendance_report": v2_page.get("attendance_report_url"),
+    }
+    return href_by_key.get(page_key) or v2_page.get("attendance_check_url") or "#"
+
+
+def _employee_v2_compact_group_payload(payload: dict) -> dict:
+    return {
+        key: payload.get(key)
+        for key in ("profile", "assignment", "attendance", "capabilities")
+        if key in payload
+    }
+
+
+def _render_employee_v2_attendance_group(user: User, active_page_key: str):
+    active_page_key = _employee_dashboard_v2_page_scope(active_page_key)
+    if active_page_key not in EMPLOYEE_V2_ATTENDANCE_PAGE_KEYS:
+        active_page_key = "attendance_check"
+    panel_keys = [
+        "attendance_check",
+        "attendance_selfie",
+        "attendance_selfie_bank",
+        "attendance_permission",
+        "attendance_report",
+    ]
+    if active_page_key == "selfie":
+        active_page_key = "attendance_selfie"
+    base_context = _employee_dashboard_v2_page_context(user, active_page_key)
+    menu_marker = '<section class="attendance-menu-grid'
+    panels = [_employee_v2_render_panel_fragment(user, key, menu_marker) for key in panel_keys]
+    base_context.update(
+        {
+            "attendance_group_active": active_page_key,
+            "attendance_group_panels": panels,
+            "attendance_group_payloads": {panel["key"]: _employee_v2_compact_group_payload(panel["payload"]) for panel in panels},
+            "attendance_group_phase1_enabled": True,
+        }
+    )
+    return render_template("dashboard/employee_v2_attendance_group.html", **base_context)
 
 
 def _employee_dashboard_v2_facility_href(key: str) -> str:

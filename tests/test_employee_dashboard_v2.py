@@ -1397,6 +1397,78 @@ def test_employee_v2_partial_endpoint_returns_main_fragment(employee_v2_db):
         assert missing.status_code == 404
 
 
+def test_employee_v2_attendance_group_shell_renders_child_panels_in_one_dom(employee_v2_db):
+    _seed_employee_v2_data(employee_v2_db)
+    _enable_employee_dashboard_v2_for_client()
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+
+    with flask_app.test_client() as client:
+        assert _login_employee(client).status_code == 200
+
+        response = client.get("/dashboard/pegawai-enterprise/attendance/permission")
+        assert response.status_code == 200
+        html = response.get_data(as_text=True)
+        assert "data-v2-group-root" in html
+        assert 'data-v2-group="attendance"' in html
+        assert 'data-v2-active-panel="attendance_permission"' in html
+        assert 'data-v2-panel-key="attendance_check"' in html
+        assert 'data-v2-panel-key="attendance_selfie"' in html
+        assert 'data-v2-panel-key="attendance_selfie_bank"' in html
+        assert 'data-v2-panel-key="attendance_permission"' in html
+        assert 'data-v2-panel-key="attendance_report"' in html
+        assert "employee_v2_group_shell.js" in html
+        assert "window.__EMPLOYEE_V2_GROUP_PAYLOADS__" in html
+        assert 'data-v2-panel-link data-v2-panel-key="attendance_permission"' in html
+
+
+def test_employee_v2_group_shell_scopes_page_module_selectors():
+    root = Path(presensi.__file__).resolve().parent
+    pages_js = (root / "static" / "js" / "employee_v2_pages.js").read_text(encoding="utf-8")
+    group_js = (root / "static" / "js" / "employee_v2_group_shell.js").read_text(encoding="utf-8")
+
+    assert "window.EmployeeV2GroupShell?.qs?.(selector)" in pages_js
+    assert "window.EmployeeV2GroupShell?.qsa?.(selector)" in pages_js
+    assert "function activePanel()" in group_js
+    assert "isInsideHiddenPanel" in group_js
+    assert "owner && owner !== panel" in group_js
+    assert "employeev2:group-panel-cleanup" in group_js
+    assert "employeev2:group-panel-after-show" in group_js
+
+
+def test_employee_v2_phase3_attendance_cutover_avoids_partial_html_swap(employee_v2_db):
+    _seed_employee_v2_data(employee_v2_db)
+    _enable_employee_dashboard_v2_for_client()
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    root = Path(presensi.__file__).resolve().parent
+    navigation_js = (root / "static" / "js" / "employee_v2_navigation.js").read_text(encoding="utf-8")
+    group_js = (root / "static" / "js" / "employee_v2_group_shell.js").read_text(encoding="utf-8")
+
+    assert "EmployeeV2GroupShell?.navigateToUrl?.(url)) return" in navigation_js
+    assert 'document.querySelector("[data-v2-group-root]") && isSameGroupUrl(url)' in navigation_js
+    assert "function primeHistoryState()" in group_js
+    assert "window.history.replaceState" in group_js
+    assert "window.location.reload()" in group_js
+
+    with flask_app.test_client() as client:
+        assert _login_employee(client).status_code == 200
+        for route, active in {
+            "/dashboard/pegawai-enterprise/attendance": "attendance_check",
+            "/dashboard/pegawai-enterprise/attendance/selfie": "attendance_selfie",
+            "/dashboard/pegawai-enterprise/attendance/selfie-data-record": "attendance_selfie_bank",
+            "/dashboard/pegawai-enterprise/attendance/permission": "attendance_permission",
+            "/dashboard/pegawai-enterprise/attendance/report": "attendance_report",
+        }.items():
+            response = client.get(route)
+            assert response.status_code == 200
+            html = response.get_data(as_text=True)
+            assert 'data-v2-group="attendance"' in html
+            assert f'data-v2-active-panel="{active}"' in html
+            assert "employee_v2_group_shell.js" in html
+            assert '"guard_setup_requests"' not in html.split("window.__EMPLOYEE_V2_GROUP_PAYLOADS__", 1)[1].split("</script>", 1)[0]
+
+
 def test_employee_v2_page_specific_payload_keeps_subpages_light(employee_v2_db):
     _seed_employee_v2_data(employee_v2_db)
     presensi._set_global_addons([

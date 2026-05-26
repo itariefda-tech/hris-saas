@@ -41,13 +41,12 @@ function init(){
   let cameraStream = null;
   let qrStream = null;
   let cameraFacing = "user";
-
   function qs(selector){
-    return document.querySelector(selector);
+    return window.EmployeeV2GroupShell?.qs?.(selector) || document.querySelector(selector);
   }
 
   function qsa(selector){
-    return Array.from(document.querySelectorAll(selector));
+    return window.EmployeeV2GroupShell?.qsa?.(selector) || Array.from(document.querySelectorAll(selector));
   }
 
   function setText(selector, value){
