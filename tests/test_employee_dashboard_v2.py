@@ -1324,20 +1324,14 @@ def test_employee_v2_final_hardening_assets_and_guardrails(employee_v2_db):
     assert "inflightPages" in employee_v2_text
     assert "groupFromPath" in employee_v2_text
     assert "isSameGroupUrl" in employee_v2_text
-    assert "playSwapEnter" in employee_v2_text
     assert "groupOrders" in employee_v2_text
-    assert "swapDirection" in employee_v2_text
-    assert "setSwapDirection" in employee_v2_text
-    assert "employeeV2SwapDirection" in employee_v2_text
     assert "warmGroupCache" in employee_v2_text
     assert "scheduleWarmGroupCache" in employee_v2_text
     assert "requestIdleCallback" in employee_v2_text
     assert "navigator.connection?.saveData" in employee_v2_text
-    assert "setPendingAnchor" in employee_v2_text
-    assert "clearPendingAnchor" in employee_v2_text
-    assert "is-swap-pending" in employee_v2_text
-    assert 'aria-busy", "true"' in employee_v2_text
-    assert "employee-v2-swap-enter" in employee_v2_text
+    assert "is-swap-pending" not in employee_v2_text
+    assert "employee-v2-swap-enter" not in employee_v2_text
+    assert "employee-v2-is-swapping" not in employee_v2_text
     assert 'document.addEventListener("touchstart"' not in employee_v2_text
     assert "registerMediaCleanup" in employee_v2_text
     assert "clearInterval" in employee_v2_text
@@ -1362,12 +1356,10 @@ def test_employee_v2_final_hardening_assets_and_guardrails(employee_v2_db):
         assert "css/employee_v2.css?v=phase41-unified-bg-cache-20260524" in home
         assert "css/employee_v2.css?v=phase41-unified-bg-cache-20260524" in attendance
         base_css_text = (root / "static" / "css" / "employee_v2.base.css").read_text(encoding="utf-8")
-        assert ".employee-v2-swap-enter #v2-page-main" in base_css_text
-        assert "@keyframes employee-v2-page-swap-in" in base_css_text
-        assert "--employee-v2-swap-enter-x" in base_css_text
-        assert "--employee-v2-swap-exit-x" in base_css_text
-        assert ".is-swap-pending" in base_css_text
-        assert ".is-swap-pending::after" in base_css_text
+        assert "employee-v2-page-swap-in" not in base_css_text
+        assert "employee-v2-swap-enter" not in base_css_text
+        assert "employee-v2-is-swapping" not in base_css_text
+        assert "is-swap-pending" not in base_css_text
 
     assert "employee_v2_api.js" in home
     assert "employee_v2_lifecycle.js" in attendance

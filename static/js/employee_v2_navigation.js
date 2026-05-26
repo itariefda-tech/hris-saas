@@ -36,7 +36,6 @@
   };
   const ttlMs = 45 * 1000;
   let activeController = null;
-  let pendingAnchor = null;
   let warmHandle = null;
 
   function isEmployeeV2Url(url){
@@ -103,11 +102,6 @@
     return Boolean(target?.closest?.('input,textarea,select,label,video,audio,[contenteditable="true"],[data-v2-no-swipe]'));
   }
 
-  function swapDirection(url){
-    const group = groupFromPath(window.location.pathname);
-    return pageIndex(group, url.pathname) < pageIndex(group, window.location.pathname) ? "back" : "forward";
-  }
-
   function getCached(url){
     const entry = pageCache.get(url);
     if (!entry) return null;
@@ -157,44 +151,14 @@
     return request;
   }
 
-  function setSwapDirection(direction){
-    const root = document.documentElement;
-    const sign = direction === "back" ? "-1" : "1";
-    root.style.setProperty("--employee-v2-swap-enter-x", `calc(${sign} * 16px)`);
-    root.style.setProperty("--employee-v2-swap-exit-x", `calc(${sign} * -10px)`);
-    root.dataset.employeeV2SwapDirection = direction;
-  }
-
   function setLoading(isLoading){
-    document.documentElement.classList.toggle("employee-v2-is-swapping", Boolean(isLoading));
     document.querySelector("[data-floating-bottom-nav]")?.classList.toggle("is-loading", Boolean(isLoading));
-  }
-
-  function setPendingAnchor(anchor){
-    if (pendingAnchor && pendingAnchor !== anchor) {
-      pendingAnchor.classList.remove("is-swap-pending");
-      pendingAnchor.removeAttribute("aria-busy");
-    }
-    pendingAnchor = anchor || null;
-    if (pendingAnchor) {
-      pendingAnchor.classList.add("is-swap-pending");
-      pendingAnchor.setAttribute("aria-busy", "true");
-    }
-  }
-
-  function clearPendingAnchor(){
-    setPendingAnchor(null);
   }
 
   function updateActiveNav(doc){
     const nextNav = doc.querySelector("[data-floating-bottom-nav]");
     const currentNav = document.querySelector("[data-floating-bottom-nav]");
     if (nextNav && currentNav) currentNav.replaceWith(nextNav);
-  }
-
-  function playSwapEnter(){
-    document.documentElement.classList.add("employee-v2-swap-enter");
-    window.setTimeout(() => document.documentElement.classList.remove("employee-v2-swap-enter"), 220);
   }
 
   async function swapPage(page, url){
@@ -220,7 +184,6 @@
     window.history.pushState({ employeeV2: true }, "", url);
     window.scrollTo({ top: 0, behavior: "instant" });
     window.EmployeeV2Pages?.init?.();
-    playSwapEnter();
     scheduleWarmGroupCache();
   }
 
@@ -258,14 +221,12 @@
     const url = new URL(anchor.href, window.location.href);
     if (!isEmployeeV2Url(url) || !isSameGroupUrl(url)) return;
     event.preventDefault();
-    setPendingAnchor(anchor);
     navigateToUrl(url);
   }
 
   async function navigateToUrl(url){
     if (!isEmployeeV2Url(url) || !isSameGroupUrl(url) || url.href === window.location.href) return;
     if (window.EmployeeV2GroupShell?.navigateToUrl?.(url)) return;
-    setSwapDirection(swapDirection(url));
     activeController?.abort();
     activeController = new AbortController();
     setLoading(true);
@@ -275,7 +236,6 @@
       window.location.href = url.href;
     } finally {
       setLoading(false);
-      clearPendingAnchor();
     }
   }
 

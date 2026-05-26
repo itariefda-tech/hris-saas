@@ -541,6 +541,29 @@ Catatan final:
 - Gesture swipe belum dikerjakan sesuai arahan; target batch ini adalah klik child internal group tanpa gap fetch.
 - Partial HTML swap belum dihapus total karena masih berguna sebagai fallback aman selama periode deploy/uji lapangan.
 
+### Uji Splash Putih Internal Group - 2026-05-26
+
+Tujuan:
+- Menguji dugaan splash putih mobile yang muncul saat pindah halaman di dalam group karena sisa dekor transisi swap.
+
+Perubahan:
+- Hapus dekor visual swap dari `employee_v2.base.css`:
+  - `.employee-v2-is-swapping`
+  - `.employee-v2-swap-enter`
+  - `.is-swap-pending`
+  - keyframe `employee-v2-page-swap-in`
+- Hapus pengatur arah/animasi swap dari `employee_v2_navigation.js`:
+  - `swapDirection`
+  - `setSwapDirection`
+  - `playSwapEnter`
+  - pending anchor `is-swap-pending`
+- Navigasi internal group tetap 1 DOM via `EmployeeV2GroupShell`.
+- Event lifecycle cleanup seperti `employeev2:before-swap` tetap dipertahankan karena masih dipakai untuk cleanup kamera/media/module, bukan dekor animasi.
+
+Catatan uji:
+- Target deploy berikutnya: cek apakah splash putih antar halaman internal group hilang setelah dekor swap dimatikan.
+- Loading antar group yang masih 2-3 detik belum disentuh sesuai arahan.
+
 ## Catatan Keputusan
 
 Model ini tidak mengejar satu DOM untuk seluruh Employee V2. Batasnya tetap per group agar initial load tetap masuk akal, risiko modul bentrok lebih rendah, dan proses migrasi bisa dilakukan bertahap tanpa mematikan semua halaman sekaligus.
