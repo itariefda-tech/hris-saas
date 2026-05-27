@@ -99,6 +99,10 @@ try:
     API_ACCESS_DAILY_LIMIT_PER_CLIENT = max(1, int(os.environ.get("API_ACCESS_DAILY_LIMIT_PER_CLIENT") or 5000))
 except ValueError:
     API_ACCESS_DAILY_LIMIT_PER_CLIENT = 5000
+try:
+    PAYMENT_DEFAULT_GRACE_DAYS = max(0, int(os.environ.get("PAYMENT_DEFAULT_GRACE_DAYS") or 7))
+except ValueError:
+    PAYMENT_DEFAULT_GRACE_DAYS = 7
 
 
 def _perf_log(label: str, start_time: float, extra: str = "") -> None:
@@ -149,6 +153,7 @@ def create_app() -> Flask:
             return None
         user = _current_user()
         if user:
+            _touch_user_session(session.get("session_record_id"))
             return None
         session.clear()
         if request.path.startswith("/api/"):
@@ -191,6 +196,7 @@ def create_app() -> Flask:
             "/api/auth/signup",
             "/api/auth/forgot",
             "/api/auth/reset",
+            "/api/payment/webhook",
         }:
             return None
         if not session.get("user"):
@@ -335,13 +341,19 @@ def create_app() -> Flask:
         _record_login_attempt(identifier, request.remote_addr, result.ok)
         if result.ok:
             user = _current_user()
+            session_record = _record_user_session(user)
             _log_audit_event(
                 entity_type="auth",
                 entity_id=user.id if user else None,
                 action="LOGIN",
                 actor=user,
                 summary="Login berhasil.",
-                details={"email": user.email if user else None, "role": user.role if user else None},
+                details={
+                    "email": user.email if user else None,
+                    "role": user.role if user else None,
+                    "tenant_id": _resolve_tenant_id_for_user(user) if user else None,
+                    "session_id": session_record.get("id") if session_record else None,
+                },
             )
         status = 200 if result.ok else 400
         return jsonify(result.__dict__), status
@@ -560,6 +572,14 @@ def create_app() -> Flask:
         )
         return jsonify(ok=True, message="Password berhasil diperbarui."), 200
 
+    @app.route("/api/payment/webhook", methods=["POST"])
+    def api_payment_webhook():
+        raw_body = request.get_data() or b""
+        signature = (request.headers.get("X-Payment-Signature") or "").strip()
+        result = _handle_payment_webhook(raw_body, signature)
+        status_code = int(result.pop("status_code", 200))
+        return jsonify(result), status_code
+
     @app.route("/api/auth/change_password", methods=["POST"])
     def change_password():
         user = _current_user()
@@ -637,7 +657,33 @@ def create_app() -> Flask:
 
     @app.route("/health", methods=["GET"])
     def health():
-        return jsonify(status="ok"), 200
+        summary = _platform_health_summary()
+        return jsonify(summary), 200
+
+    @app.route("/api/tenant/operational/snapshot", methods=["POST"])
+    def api_tenant_operational_snapshot():
+        user, denied = _require_login()
+        if denied:
+            return denied
+        role_denied = _require_api_role(user, ADMIN_ROLES | CLIENT_ROLES)
+        if role_denied:
+            return role_denied
+        tenant_id, denied = _require_tenant_context(user)
+        if denied:
+            return denied
+        denied = _require_module_access(user, MODULE_OPERATIONAL_MONITORING)
+        if denied:
+            return denied
+        denied = _require_permission(user, "view_ai_analysis")
+        if denied:
+            return denied
+        data = _get_json()
+        period_start = _normalize_date_input(data.get("period_start")) or _today_key()
+        period_end = _normalize_date_input(data.get("period_end")) or period_start
+        if period_start > period_end:
+            return jsonify(ok=False, message="Rentang snapshot tidak valid."), 400
+        snapshot = _refresh_operational_workforce_snapshot(tenant_id, period_start, period_end)
+        return jsonify(ok=True, data=snapshot), 200
 
     @app.route("/uploads/<path:filename>", methods=["GET"])
     def uploaded_file(filename: str):
@@ -1281,6 +1327,16 @@ def create_app() -> Flask:
         user = _current_user()
         _require_client_admin(user)
         _client_id, site_id, _site, _client = _client_site_context(user)
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles={"client_admin"},
+            module_key=MODULE_EMPLOYEE,
+            permission_keys=["manage_employees", "manage_employees_add"],
+            site_id=site_id,
+            strict_scope=True,
+        )
+        if denied:
+            return denied
         payload, error = _parse_employee_form(request.form or {})
         if error:
             flash(error)
@@ -1346,6 +1402,19 @@ def create_app() -> Flask:
                 message = "Pegawai berhasil ditambahkan. Assignment akan aktif setelah akun pegawai tersedia."
             except sqlite3.Error as exc:
                 message = f"Pegawai berhasil ditambahkan. Pending assignment gagal: {str(exc)}"
+        created = _employee_by_email(payload["email"], only_active=False)
+        _audit_sensitive_route_event(
+            "employee_create",
+            user,
+            target_resource=payload["email"],
+            action="client_employee_create",
+            entity_type="employee",
+            entity_id=int(created.get("id") or 0) if created else None,
+            client_id=_client_id,
+            site_id=site_id,
+            after_state=created,
+            severity="high",
+        )
         flash(message)
         return redirect(url_for("dashboard_client", _anchor="employees"))
 
@@ -1354,6 +1423,16 @@ def create_app() -> Flask:
         user = _current_user()
         _require_client_admin(user)
         _client_id, site_id, _site, _client = _client_site_context(user)
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles={"client_admin"},
+            module_key=MODULE_EMPLOYEE,
+            permission_keys=["manage_employees", "manage_employees_actions"],
+            site_id=site_id,
+            strict_scope=True,
+        )
+        if denied:
+            return denied
         employee = _employee_by_id(employee_id)
         if not employee or int(employee.get("site_id") or 0) != site_id:
             flash("Pegawai tidak ditemukan.")
@@ -1387,6 +1466,19 @@ def create_app() -> Flask:
         previous_email = (employee.get("email") or "").strip().lower()
         if previous_email and previous_email != payload["email"]:
             _move_pending_assignments_email(previous_email, payload["email"])
+        _audit_sensitive_route_event(
+            "employee_update",
+            user,
+            target_resource=payload["email"],
+            action="client_employee_update",
+            entity_type="employee",
+            entity_id=employee_id,
+            client_id=_client_id,
+            site_id=site_id,
+            before_state=employee,
+            after_state=_employee_by_id(employee_id),
+            severity="high",
+        )
         flash("Data pegawai berhasil diperbarui.")
         return redirect(url_for("dashboard_client", _anchor="employees"))
 
@@ -1395,6 +1487,16 @@ def create_app() -> Flask:
         user = _current_user()
         _require_client_admin(user)
         _client_id, site_id, _site, _client = _client_site_context(user)
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles={"client_admin"},
+            module_key=MODULE_EMPLOYEE,
+            permission_keys=["manage_employees", "manage_employees_actions"],
+            site_id=site_id,
+            strict_scope=True,
+        )
+        if denied:
+            return denied
         email = (request.form.get("email") or "").strip().lower()
         if not email:
             flash("Email pegawai tidak valid.")
@@ -1419,6 +1521,19 @@ def create_app() -> Flask:
             actor=user,
             summary=f"Pegawai {email} dihapus dari dashboard client.",
             details={"email": email, "site_id": site_id, "assignments_deleted": deleted},
+        )
+        _audit_sensitive_route_event(
+            "employee_delete",
+            user,
+            target_resource=email,
+            action="client_employee_delete",
+            entity_type="employee",
+            entity_id=int(employee.get("id") or 0),
+            client_id=_client_id,
+            site_id=site_id,
+            before_state=employee,
+            extra={"assignments_deleted": deleted},
+            severity="critical",
         )
         flash("Pegawai berhasil dihapus.")
         return redirect(url_for("dashboard_client", _anchor="employees"))
@@ -3197,6 +3312,14 @@ def create_app() -> Flask:
         forbidden = _require_api_role(user, ADMIN_ROLES)
         if forbidden:
             return forbidden
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_ATTENDANCE,
+            permission_keys=["manage_attendance", "approve_requests"],
+        )
+        if denied:
+            return denied
         if not _can_submit_manual(user):
             return _json_forbidden()
         if not _is_pro(user):
@@ -3231,6 +3354,14 @@ def create_app() -> Flask:
             reason=reason,
             created_by=user,
         )
+        _audit_sensitive_route_event(
+            "attendance_correction",
+            user,
+            target_resource=employee_email,
+            action="manual_attendance_request",
+            entity_type="attendance",
+            after_state={"employee_email": employee_email, "date": date_value, "action": action},
+        )
         return jsonify(ok=True, message="Pengajuan manual attendance terkirim."), 200
 
     @app.route("/api/attendance/pending", methods=["GET"])
@@ -3248,6 +3379,14 @@ def create_app() -> Flask:
         forbidden = _require_api_role(user, ADMIN_ROLES)
         if forbidden:
             return forbidden
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_EMPLOYEE,
+            permission_keys=["manage_employees", "manage_employees_view"],
+        )
+        if denied:
+            return denied
         employees = _employees()
         client_scope = _client_admin_client_id(user)
         if client_scope:
@@ -3664,7 +3803,7 @@ def create_app() -> Flask:
 
     @app.route("/api/admin/notifications", methods=["GET"])
     def api_get_notifications():
-        """Phase 9: Get user's notifications.
+        """Calendar/notification module: get user's notifications.
         Query params: unread_only (bool), limit (int)
         """
         user = _current_user()
@@ -3698,7 +3837,7 @@ def create_app() -> Flask:
 
     @app.route("/api/admin/notifications/<int:notification_id>/mark-read", methods=["POST"])
     def api_mark_notification_read(notification_id: int):
-        """Phase 9: Mark notification as read."""
+        """Calendar/notification module: mark notification as read."""
         user = _current_user()
         if not user:
             return _json_forbidden()
@@ -3718,7 +3857,7 @@ def create_app() -> Flask:
 
     @app.route("/api/admin/calendar/send-reminders", methods=["POST"])
     def api_send_reminders():
-        """Phase 9: Manually trigger reminder sending (for testing/cron).
+        """Calendar module: manually trigger reminder sending (for testing/cron).
         Future: can be automated via scheduled task/cron job.
         """
         user = _current_user()
@@ -3785,6 +3924,14 @@ def create_app() -> Flask:
         forbidden = _require_api_role(user, ADMIN_ROLES)
         if forbidden:
             return forbidden
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_GUARD_TOUR,
+            permission_keys=["manage_guard_tour", "view_patrol"],
+        )
+        if denied:
+            return denied
 
         addon_block = _require_admin_enterprise_addon(user, ADDON_PATROL, "Guard Tour")
         if addon_block:
@@ -3798,6 +3945,9 @@ def create_app() -> Flask:
         site = _get_site_by_id(site_id)
         if not site:
             return jsonify(ok=False, message="Site tidak ditemukan."), 404
+        denied = _require_site_scope(user, site_id)
+        if denied:
+            return denied
         client_id = int(_row_get(site, "client_id") or 0)
         if client_id <= 0:
             return jsonify(ok=False, message="Site belum terhubung ke client."), 400
@@ -3902,6 +4052,17 @@ def create_app() -> Flask:
                 "initial_checkpoint_id": initial_checkpoint_id,
             },
         )
+        _audit_sensitive_route_event(
+            "guard_tour_setup_change",
+            user,
+            target_resource=f"site:{site_id}",
+            action="upsert_guard_tour_route",
+            entity_type="patrol_route",
+            entity_id=route_id,
+            site_id=site_id,
+            client_id=client_id,
+            after_state={"route_id": route_id, "scan_mode": scan_mode, "strict_mode": strict_mode_flag},
+        )
         payload = _client_patrol_dashboard_payload(client_id=client_id, site_id=site_id, can_manage=True, route_id=route_id)
         return jsonify(ok=True, message="Setup route Guard Tour tersimpan dari admin.", data=payload), 200
 
@@ -3911,6 +4072,14 @@ def create_app() -> Flask:
         forbidden = _require_api_role(user, ADMIN_ROLES)
         if forbidden:
             return forbidden
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_GUARD_TOUR,
+            permission_keys=["manage_guard_tour", "view_patrol"],
+        )
+        if denied:
+            return denied
 
         addon_block = _require_admin_enterprise_addon(user, ADDON_PATROL, "Guard Tour")
         if addon_block:
@@ -3924,6 +4093,9 @@ def create_app() -> Flask:
         site = _get_site_by_id(site_id)
         if not site:
             return jsonify(ok=False, message="Site tidak ditemukan."), 404
+        denied = _require_site_scope(user, site_id)
+        if denied:
+            return denied
         client_id = int(_row_get(site, "client_id") or 0)
         if client_id <= 0:
             return jsonify(ok=False, message="Site belum terhubung ke client."), 400
@@ -3970,6 +4142,17 @@ def create_app() -> Flask:
             summary="Checkpoint guard tour ditambahkan dari dashboard admin.",
             details={"site_id": site_id, "client_id": client_id, "route_id": route_id, "name": name},
         )
+        _audit_sensitive_route_event(
+            "guard_tour_setup_change",
+            user,
+            target_resource=f"checkpoint:{checkpoint_id}",
+            action="create_guard_tour_checkpoint",
+            entity_type="patrol_checkpoint",
+            entity_id=checkpoint_id,
+            site_id=site_id,
+            client_id=client_id,
+            after_state={"route_id": route_id, "name": name},
+        )
         payload = _client_patrol_dashboard_payload(client_id=client_id, site_id=site_id, can_manage=True, route_id=route_id)
         return jsonify(ok=True, message="Checkpoint Guard Tour tersimpan dari admin.", data=payload), 200
 
@@ -3979,6 +4162,14 @@ def create_app() -> Flask:
         forbidden = _require_api_role(user, ADMIN_ROLES)
         if forbidden:
             return forbidden
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_GUARD_TOUR,
+            permission_keys=["manage_guard_tour", "view_patrol"],
+        )
+        if denied:
+            return denied
 
         addon_block = _require_admin_enterprise_addon(user, ADDON_PATROL, "Guard Tour")
         if addon_block:
@@ -3992,6 +4183,9 @@ def create_app() -> Flask:
         site = _get_site_by_id(site_id)
         if not site:
             return jsonify(ok=False, message="Site tidak ditemukan."), 404
+        denied = _require_site_scope(user, site_id)
+        if denied:
+            return denied
         client_id = int(_row_get(site, "client_id") or 0)
         if client_id <= 0:
             return jsonify(ok=False, message="Site belum terhubung ke client."), 400
@@ -4010,6 +4204,17 @@ def create_app() -> Flask:
                 "checkpoints_reset": result["checkpoints_reset"],
                 "setup_requests_reset": result["setup_requests_reset"],
             },
+        )
+        _audit_sensitive_route_event(
+            "guard_tour_setup_change",
+            user,
+            target_resource=f"site:{site_id}",
+            action="reset_guard_tour_routes",
+            entity_type="patrol_route",
+            entity_id=site_id,
+            site_id=site_id,
+            client_id=client_id,
+            after_state=result,
         )
         payload = _client_patrol_dashboard_payload(client_id=client_id, site_id=site_id, can_manage=True)
         return jsonify(
@@ -4055,11 +4260,17 @@ def create_app() -> Flask:
         if not user or user.role not in (ADMIN_ROLES | CLIENT_ROLES):
             return _json_forbidden()
         client_scope = _client_user_client_id(user) if user.role in CLIENT_ROLES else None
+        tenant_scope = _resolve_tenant_id_for_user(user) if user.role not in OWNER_ROLES else None
         if client_scope:
             client = _get_client_by_id(client_scope)
             clients = [dict(client)] if client else []
         else:
             clients = _clients()
+            if tenant_scope:
+                clients = [
+                    client for client in clients
+                    if int(client.get("tenant_id") or 0) == int(tenant_scope)
+                ]
         payload = [
             {
                 "id": client.get("id"),
@@ -4076,6 +4287,14 @@ def create_app() -> Flask:
         forbidden = _require_api_role(user, ADMIN_ROLES)
         if forbidden:
             return forbidden
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_ATTENDANCE,
+            permission_keys=["manage_attendance", "approve_requests"],
+        )
+        if denied:
+            return denied
         data = _get_json()
         rid = data.get("id")
         note = (data.get("note") or "").strip()
@@ -4093,6 +4312,15 @@ def create_app() -> Flask:
         ok, message = _approve_manual_request_atomic(request_id, user, note or None)
         if not ok:
             return jsonify(ok=False, message=message), 400
+        _audit_sensitive_route_event(
+            "attendance_approval",
+            user,
+            target_resource=f"manual_attendance:{request_id}",
+            action="approve_manual_attendance",
+            entity_type="attendance",
+            entity_id=request_id,
+            after_state={"status": "APPROVED", "note": note},
+        )
         return jsonify(ok=True, message="Manual attendance disetujui."), 200
 
     @app.route("/api/attendance/reject", methods=["POST"])
@@ -4101,6 +4329,14 @@ def create_app() -> Flask:
         forbidden = _require_api_role(user, ADMIN_ROLES)
         if forbidden:
             return forbidden
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_ATTENDANCE,
+            permission_keys=["manage_attendance", "approve_requests"],
+        )
+        if denied:
+            return denied
         data = _get_json()
         rid = data.get("id")
         note = (data.get("note") or "").strip()
@@ -4119,6 +4355,15 @@ def create_app() -> Flask:
             return _json_forbidden()
         if not _reject_manual_request(request_id, user, note):
             return jsonify(ok=False, message="Attendance sudah diproses."), 409
+        _audit_sensitive_route_event(
+            "attendance_approval",
+            user,
+            target_resource=f"manual_attendance:{request_id}",
+            action="reject_manual_attendance",
+            entity_type="attendance",
+            entity_id=request_id,
+            after_state={"status": "REJECTED", "note": note},
+        )
         return jsonify(ok=True, message="Manual attendance ditolak."), 200
 
     @app.route("/api/approval/pending", methods=["GET"])
@@ -4314,6 +4559,14 @@ def create_app() -> Flask:
         user = _current_user()
         if not user:
             return _json_forbidden()
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES | {"client_admin"},
+            module_key=MODULE_PAYROLL,
+            permission_keys=["manage_payroll", "view_payroll"],
+        )
+        if denied:
+            return denied
         is_client_admin = user.role == "client_admin"
         if user.role in ADMIN_ROLES:
             if not _is_pro(user):
@@ -4399,6 +4652,15 @@ def create_app() -> Flask:
                     summary="Payroll generated.",
                     details={"after_json": payroll_record},
                 )
+                _audit_sensitive_route_event(
+                    "payroll_update",
+                    user,
+                    target_resource=employee_email,
+                    action="generate_payroll",
+                    entity_type="payroll",
+                    entity_id=int(payroll_record.get("id") or 0),
+                    after_state=payroll_record,
+                )
             return jsonify(ok=True, message="Payroll berhasil dibuat.", data=payroll_record), 200
         except ValueError as err:
             return jsonify(ok=False, message=str(err)), 400
@@ -4410,6 +4672,14 @@ def create_app() -> Flask:
         user = _current_user()
         if not user:
             return _json_forbidden()
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES | CLIENT_ROLES,
+            module_key=MODULE_PAYROLL,
+            permission_keys="view_payroll",
+        )
+        if denied:
+            return denied
         if user.role in ADMIN_ROLES:
             if not _is_pro(user):
                 return _json_forbidden()
@@ -4465,6 +4735,16 @@ def create_app() -> Flask:
             payroll_schedule=schedule_filter,
             status=status_filter,
         )
+        _audit_sensitive_route_event(
+            "payroll_access",
+            user,
+            target_resource="payroll:list",
+            action="list_payroll",
+            entity_type="payroll",
+            client_id=client_filter,
+            site_id=site_id_val,
+            extra={"period": period, "status": status_filter},
+        )
         return jsonify(ok=True, data=payroll_list), 200
 
     @app.route("/api/payroll/profile", methods=["GET", "POST"])
@@ -4472,6 +4752,14 @@ def create_app() -> Flask:
         user = _current_user()
         if not user:
             return _json_forbidden()
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES | {"client_admin"},
+            module_key=MODULE_PAYROLL,
+            permission_keys=["manage_payroll", "view_payroll"],
+        )
+        if denied:
+            return denied
         if user.role in ADMIN_ROLES:
             if not _is_pro(user):
                 return _json_forbidden()
@@ -4572,6 +4860,15 @@ def create_app() -> Flask:
                 summary="Payroll profile saved.",
                 details={"after_json": profile},
             )
+            _audit_sensitive_route_event(
+                "payroll_update",
+                user,
+                target_resource=employee_email,
+                action="upsert_payroll_profile",
+                entity_type="payroll_profile",
+                entity_id=profile.get("employee_id"),
+                after_state=profile,
+            )
         return jsonify(ok=True, message="Profile payroll disimpan.", data=profile or {}), 200
 
     @app.route("/api/payroll/latest-input", methods=["GET"])
@@ -4579,6 +4876,14 @@ def create_app() -> Flask:
         user = _current_user()
         if not user:
             return _json_forbidden()
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES | CLIENT_ROLES,
+            module_key=MODULE_PAYROLL,
+            permission_keys="view_payroll",
+        )
+        if denied:
+            return denied
         if user.role in ADMIN_ROLES:
             if not _is_pro(user):
                 return _json_forbidden()
@@ -4645,14 +4950,25 @@ def create_app() -> Flask:
         if not user or user.role not in (ADMIN_ROLES | CLIENT_ROLES):
             return _json_forbidden()
         client_scope = _client_admin_client_id(user)
+        tenant_scope = _resolve_tenant_id_for_user(user) if user.role not in OWNER_ROLES else None
         client_filter_raw = (request.args.get("client_id") or "").strip()
         try:
             if client_scope:
                 sites = _list_sites_by_client(client_scope)
+                if user.site_id:
+                    sites = [
+                        site for site in sites
+                        if int(site.get("id") or 0) == int(user.site_id)
+                    ]
             elif client_filter_raw.isdigit():
                 sites = _list_sites_by_client(int(client_filter_raw))
             else:
                 sites = _list_sites()
+            if tenant_scope:
+                sites = [
+                    site for site in sites
+                    if int(site.get("tenant_id") or 0) == int(tenant_scope)
+                ]
             return jsonify(ok=True, data=sites), 200
         except Exception:
             return jsonify(ok=False, message="Gagal mengambil daftar site."), 500
@@ -4662,6 +4978,14 @@ def create_app() -> Flask:
         user = _current_user()
         if not user:
             return _json_forbidden()
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES | CLIENT_ROLES,
+            module_key=MODULE_PAYROLL,
+            permission_keys="view_payroll",
+        )
+        if denied:
+            return denied
         if user.role in ADMIN_ROLES:
             if not _is_pro(user):
                 return _json_forbidden()
@@ -4685,6 +5009,14 @@ def create_app() -> Flask:
             site_id=site_scope,
         ):
             return _json_forbidden()
+        _audit_sensitive_route_event(
+            "payroll_access",
+            user,
+            target_resource=f"payroll:{payroll_id}",
+            action="view_payroll_detail",
+            entity_type="payroll",
+            entity_id=payroll_id,
+        )
         return jsonify(ok=True, data=record), 200
 
     @app.route("/api/payroll/<int:payroll_id>/update", methods=["POST"])
@@ -4692,6 +5024,14 @@ def create_app() -> Flask:
         user = _current_user()
         if not user:
             return _json_forbidden()
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES | {"client_admin"},
+            module_key=MODULE_PAYROLL,
+            permission_keys=["manage_payroll", "view_payroll"],
+        )
+        if denied:
+            return denied
         if user.role in ADMIN_ROLES:
             if not _is_pro(user):
                 return _json_forbidden()
@@ -4735,6 +5075,16 @@ def create_app() -> Flask:
                 summary="Payroll adjustment updated.",
                 details={"before_json": record, "after_json": updated},
             )
+            _audit_sensitive_route_event(
+                "payroll_update",
+                user,
+                target_resource=f"payroll:{payroll_id}",
+                action="update_payroll_adjustment",
+                entity_type="payroll",
+                entity_id=payroll_id,
+                before_state=record,
+                after_state=updated,
+            )
         return jsonify(ok=True, message="Payroll diperbarui.", data=updated), 200
 
     @app.route("/api/payroll/<int:payroll_id>/approve", methods=["POST"])
@@ -4742,6 +5092,14 @@ def create_app() -> Flask:
         user = _current_user()
         if not user:
             return _json_forbidden()
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES | {"client_admin"},
+            module_key=MODULE_PAYROLL,
+            permission_keys=["manage_payroll", "approve_requests", "view_payroll"],
+        )
+        if denied:
+            return denied
         if user.role in ADMIN_ROLES:
             if not _is_pro(user):
                 return _json_forbidden()
@@ -4768,6 +5126,16 @@ def create_app() -> Flask:
         if (record.get("status") or "").lower() == "approved":
             return jsonify(ok=False, message="Payroll sudah approved."), 400
         approved = _approve_payroll_record(payroll_id, user)
+        _audit_sensitive_route_event(
+            "payroll_update",
+            user,
+            target_resource=f"payroll:{payroll_id}",
+            action="approve_payroll",
+            entity_type="payroll",
+            entity_id=payroll_id,
+            before_state=record,
+            after_state=approved,
+        )
         return jsonify(ok=True, message="Payroll approved.", data=approved), 200
     
     @app.route("/api/reports/attendance", methods=["GET"])
@@ -4969,6 +5337,14 @@ def create_app() -> Flask:
     @app.route("/api/report/export", methods=["GET"])
     def advanced_report_export():
         user = _current_user()
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES | CLIENT_ROLES,
+            module_key=MODULE_ADVANCED_REPORTING,
+            permission_keys=["export_reports", "view_reports"],
+        )
+        if denied:
+            return denied
         addon_block = _advanced_reporting_required_response(user)
         if addon_block:
             return addon_block
@@ -4987,6 +5363,17 @@ def create_app() -> Flask:
         if len(rows) > REPORT_EXPORT_MAX_ROWS:
             return jsonify(ok=False, message=f"Export dibatasi maksimal {REPORT_EXPORT_MAX_ROWS} baris. Persempit filter tanggal/client."), 400
         filename_base = f"advanced-report-{report_type}-{filters['start_date']}-{filters['end_date']}"
+        _audit_sensitive_route_event(
+            "report_export",
+            user,
+            target_resource=f"advanced_report:{report_type}",
+            action="advanced_report_export",
+            entity_type="report",
+            client_id=filters.get("client_id"),
+            site_id=filters.get("site_id"),
+            extra={"format": fmt, "filters": filters},
+            severity="high",
+        )
         if fmt == "pdf":
             return _simple_pdf_response(f"{filename_base}.pdf", f"Advanced Report - {report_type}", rows)
         if fmt == "excel":
@@ -4996,6 +5383,14 @@ def create_app() -> Flask:
     @app.route("/api/report/schedule", methods=["POST"])
     def advanced_report_schedule():
         user = _current_user()
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES | CLIENT_ROLES,
+            module_key=MODULE_ADVANCED_REPORTING,
+            permission_keys=["export_reports", "view_reports"],
+        )
+        if denied:
+            return denied
         addon_block = _advanced_reporting_required_response(user)
         if addon_block:
             return addon_block
@@ -5013,11 +5408,28 @@ def create_app() -> Flask:
         if output_format not in {"csv", "pdf", "excel"}:
             return jsonify(ok=False, message="format tidak valid."), 400
         schedule = _create_report_schedule(user, report_type, frequency, output_format, filters, data.get("recipient_email"))
+        _audit_sensitive_route_event(
+            "report_export",
+            user,
+            target_resource=f"report_schedule:{report_type}",
+            action="advanced_report_schedule",
+            entity_type="report",
+            after_state=schedule,
+            severity="medium",
+        )
         return jsonify(ok=True, message="Report schedule tersimpan.", data=schedule), 200
 
     @app.route("/api/report/custom", methods=["POST"])
     def advanced_report_custom():
         user = _current_user()
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES | CLIENT_ROLES,
+            module_key=MODULE_ADVANCED_REPORTING,
+            permission_keys="view_reports",
+        )
+        if denied:
+            return denied
         addon_block = _advanced_reporting_required_response(user)
         if addon_block:
             return addon_block
@@ -5058,6 +5470,14 @@ def create_app() -> Flask:
         forbidden = _require_api_role(user, ADMIN_ROLES)
         if forbidden:
             return forbidden
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_AI_ANALYSIS,
+            permission_keys=["view_ai_analysis", "view_audit"],
+        )
+        if denied:
+            return denied
         addon_block = _require_ai_analysis_feature(user)
         if addon_block:
             return addon_block
@@ -5065,6 +5485,14 @@ def create_app() -> Flask:
         if filters["start_date"] > filters["end_date"]:
             return jsonify(ok=False, message="Rentang tanggal tidak valid."), 400
         payload = _ai_analysis_payload(filters)
+        _audit_sensitive_route_event(
+            "security_config_change",
+            user,
+            target_resource="ai_analysis:summary",
+            action="view_ai_analysis_summary",
+            entity_type="ai_analysis",
+            extra={"filters": filters},
+        )
         return jsonify(ok=True, data=payload, filters=filters), 200
 
     @app.route("/admin/ai-analysis/recalculate", methods=["POST"])
@@ -5075,6 +5503,14 @@ def create_app() -> Flask:
         forbidden = _require_api_role(user, ADMIN_ROLES)
         if forbidden:
             return forbidden
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_AI_ANALYSIS,
+            permission_keys=["view_ai_analysis", "manage_security"],
+        )
+        if denied:
+            return denied
         addon_block = _require_ai_analysis_feature(user)
         if addon_block:
             return addon_block
@@ -5083,54 +5519,75 @@ def create_app() -> Flask:
             return jsonify(ok=False, message="Rentang tanggal tidak valid."), 400
         payload = _ai_analysis_payload(filters)
         snapshot_id = _save_ai_analysis_snapshot(filters, payload, user.id)
+        _audit_sensitive_route_event(
+            "security_config_change",
+            user,
+            target_resource=f"ai_analysis_snapshot:{snapshot_id}",
+            action="run_ai_analysis",
+            entity_type="ai_analysis",
+            entity_id=snapshot_id,
+            after_state={"snapshot_id": snapshot_id, "filters": filters},
+        )
         return jsonify(ok=True, data=payload, snapshot_id=snapshot_id, filters=filters), 200
+
+    def _ai_analysis_route_guard(user: User | None, *, permission_keys=None):
+        forbidden = _require_api_role(user, ADMIN_ROLES)
+        if forbidden:
+            return forbidden
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_AI_ANALYSIS,
+            permission_keys=permission_keys or ["view_ai_analysis"],
+        )
+        if denied:
+            return denied
+        addon_block = _require_ai_analysis_feature(user)
+        if addon_block:
+            return addon_block
+        return None
 
     @app.route("/admin/ai-analysis/history", methods=["GET"])
     @app.route("/api/admin/ai-analysis/history", methods=["GET"])
     def api_ai_analysis_history():
         user = _current_user()
-        forbidden = _require_api_role(user, ADMIN_ROLES)
-        if forbidden:
-            return forbidden
-        addon_block = _require_ai_analysis_feature(user)
-        if addon_block:
-            return addon_block
+        denied = _ai_analysis_route_guard(user)
+        if denied:
+            return denied
         limit = _calendar_int(request.args.get("limit")) or 10
+        _audit_sensitive_route_event("ai_analysis_access", user, target_resource="ai_analysis:history", action="view_ai_history", entity_type="ai_analysis")
         return jsonify(ok=True, data=_ai_analysis_history(min(limit, 50))), 200
 
     @app.route("/admin/ai-analysis/config", methods=["GET", "POST"])
     @app.route("/api/admin/ai-analysis/config", methods=["GET", "POST"])
     def api_ai_analysis_config():
         user = _current_user()
-        forbidden = _require_api_role(user, ADMIN_ROLES)
-        if forbidden:
-            return forbidden
-        addon_block = _require_ai_analysis_feature(user)
-        if addon_block:
-            return addon_block
+        denied = _ai_analysis_route_guard(user, permission_keys=["view_ai_analysis", "manage_security"])
+        if denied:
+            return denied
         if request.method == "GET":
             return jsonify(ok=True, data=_ai_analysis_config(), defaults=AI_ANALYSIS_CONFIG_DEFAULTS), 200
         data = request.get_json(silent=True) or {}
         config = _save_ai_analysis_config(data, user)
+        _audit_sensitive_route_event("security_config_change", user, target_resource="ai_analysis:config", action="save_ai_config", entity_type="ai_analysis", after_state=config, severity="high")
         return jsonify(ok=True, data=config), 200
 
     @app.route("/admin/ai-analysis/cases", methods=["GET", "POST"])
     @app.route("/api/admin/ai-analysis/cases", methods=["GET", "POST"])
     def api_ai_analysis_cases():
         user = _current_user()
-        forbidden = _require_api_role(user, ADMIN_ROLES)
-        if forbidden:
-            return forbidden
-        addon_block = _require_ai_analysis_feature(user)
-        if addon_block:
-            return addon_block
+        denied = _ai_analysis_route_guard(user)
+        if denied:
+            return denied
         if request.method == "GET":
             limit = _calendar_int(request.args.get("limit")) or 25
+            _audit_sensitive_route_event("ai_analysis_access", user, target_resource="ai_analysis:cases", action="view_ai_cases", entity_type="ai_analysis")
             return jsonify(ok=True, data=_ai_cases(min(limit, 100))), 200
         data = request.get_json(silent=True) or {}
         if not (data.get("employee_email") or "").strip():
             return jsonify(ok=False, message="employee_email wajib diisi."), 400
         case_id = _create_ai_case(data, user)
+        _audit_sensitive_route_event("ai_analysis_access", user, target_resource=f"ai_case:{case_id}", action="create_ai_case", entity_type="ai_analysis", entity_id=case_id, after_state=_ai_case_detail(case_id), severity="high")
         return jsonify(ok=True, case=_ai_case_detail(case_id)), 200
 
     @app.route("/admin/ai-analysis/cases/<int:case_id>/notes", methods=["POST"])
@@ -5227,12 +5684,9 @@ def create_app() -> Flask:
     @app.route("/api/admin/ai-analysis/employee/<int:employee_id>", methods=["GET"])
     def api_ai_analysis_employee_detail(employee_id: int):
         user = _current_user()
-        forbidden = _require_api_role(user, ADMIN_ROLES)
-        if forbidden:
-            return forbidden
-        addon_block = _require_ai_analysis_feature(user)
-        if addon_block:
-            return addon_block
+        denied = _ai_analysis_route_guard(user)
+        if denied:
+            return denied
         filters = _ai_scope_filters_for_user(_ai_analysis_filters_from_request(), user)
         detail = _ai_employee_detail_by_user_id(employee_id, filters)
         if not detail:
@@ -5245,38 +5699,41 @@ def create_app() -> Flask:
             "AI Analysis employee detail opened.",
             {"employee_id": employee_id, "rule_version": AI_ANALYSIS_RULE_VERSION},
         )
+        _audit_sensitive_route_event("ai_analysis_access", user, target_resource=f"employee:{employee_id}", action="view_ai_employee_detail", entity_type="ai_analysis", entity_id=employee_id, severity="high")
         return jsonify(ok=True, data=detail, filters=filters), 200
 
     @app.route("/admin/ai-analysis/client/<int:client_id>", methods=["GET"])
     @app.route("/api/admin/ai-analysis/client/<int:client_id>", methods=["GET"])
     def api_ai_analysis_client_detail(client_id: int):
         user = _current_user()
-        forbidden = _require_api_role(user, ADMIN_ROLES)
-        if forbidden:
-            return forbidden
-        addon_block = _require_ai_analysis_feature(user)
-        if addon_block:
-            return addon_block
+        denied = _ai_analysis_route_guard(user)
+        if denied:
+            return denied
+        scope_denied = _require_scope(user, client_id=client_id, strict=True)
+        if scope_denied:
+            return scope_denied
         filters = _ai_scope_filters_for_user(_ai_analysis_filters_from_request(), user)
         filters["client_id"] = client_id
         filters["site_id"] = None
         payload = _ai_analysis_payload(filters)
+        _audit_sensitive_route_event("ai_analysis_access", user, target_resource=f"client:{client_id}", action="view_ai_client_detail", entity_type="ai_analysis", client_id=client_id)
         return jsonify(ok=True, data={"summary": payload.get("summary", {}), "site_insights": payload.get("site_insights", [])}, filters=filters), 200
 
     @app.route("/admin/ai-analysis/location/<int:site_id>", methods=["GET"])
     @app.route("/api/admin/ai-analysis/location/<int:site_id>", methods=["GET"])
     def api_ai_analysis_location_detail(site_id: int):
         user = _current_user()
-        forbidden = _require_api_role(user, ADMIN_ROLES)
-        if forbidden:
-            return forbidden
-        addon_block = _require_ai_analysis_feature(user)
-        if addon_block:
-            return addon_block
+        denied = _ai_analysis_route_guard(user)
+        if denied:
+            return denied
+        scope_denied = _require_site_scope(user, site_id, strict=True)
+        if scope_denied:
+            return scope_denied
         filters = _ai_scope_filters_for_user(_ai_analysis_filters_from_request(), user)
         filters["site_id"] = site_id
         filters["client_id"] = None
         payload = _ai_analysis_payload(filters)
+        _audit_sensitive_route_event("ai_analysis_access", user, target_resource=f"site:{site_id}", action="view_ai_location_detail", entity_type="ai_analysis", site_id=site_id)
         return jsonify(ok=True, data={"summary": payload.get("summary", {}), "site_insights": payload.get("site_insights", [])}, filters=filters), 200
 
     @app.route("/admin/ai-analysis/department/<int:department_id>", methods=["GET"])
@@ -5301,12 +5758,9 @@ def create_app() -> Flask:
     @app.route("/api/admin/ai-analysis/audit-detail", methods=["POST"])
     def api_ai_analysis_audit_detail():
         user = _current_user()
-        forbidden = _require_api_role(user, ADMIN_ROLES)
-        if forbidden:
-            return forbidden
-        addon_block = _require_ai_analysis_feature(user)
-        if addon_block:
-            return addon_block
+        denied = _ai_analysis_route_guard(user)
+        if denied:
+            return denied
         data = request.get_json(silent=True) or {}
         _log_audit_event(
             "ai_analysis_employee_detail",
@@ -5316,18 +5770,16 @@ def create_app() -> Flask:
             "AI Analysis employee detail opened.",
             {"employee_email": data.get("employee_email"), "rule_version": AI_ANALYSIS_RULE_VERSION},
         )
+        _audit_sensitive_route_event("ai_analysis_access", user, target_resource=str(data.get("employee_email") or "unknown"), action="view_ai_audit_detail", entity_type="ai_analysis", extra={"employee_email": data.get("employee_email")}, severity="high")
         return jsonify(ok=True), 200
 
     @app.route("/admin/ai-analysis/export", methods=["GET"])
     @app.route("/api/admin/ai-analysis/export", methods=["GET"])
     def api_ai_analysis_export():
         user = _current_user()
-        forbidden = _require_api_role(user, ADMIN_ROLES)
-        if forbidden:
-            return forbidden
-        addon_block = _require_ai_analysis_feature(user)
-        if addon_block:
-            return addon_block
+        denied = _ai_analysis_route_guard(user, permission_keys=["view_ai_analysis", "export_reports"])
+        if denied:
+            return denied
         filters = _ai_scope_filters_for_user(_ai_analysis_filters_from_request(), user)
         if filters["start_date"] > filters["end_date"]:
             return jsonify(ok=False, message="Rentang tanggal tidak valid."), 400
@@ -5347,6 +5799,7 @@ def create_app() -> Flask:
             f"AI Analysis {report_type} exported.",
             {"format": fmt, "rule_version": AI_ANALYSIS_RULE_VERSION, **filters},
         )
+        _audit_sensitive_route_event("ai_analysis_access", user, target_resource=f"ai_export:{report_type}", action="export_ai_analysis", entity_type="ai_analysis", extra={"format": fmt, "filters": filters}, severity="high")
         if fmt == "pdf":
             return _simple_pdf_response(f"{filename_base}.pdf", f"AI Analysis - {report_type}", rows)
         return _csv_response(f"{filename_base}.csv", rows)
@@ -5511,6 +5964,42 @@ def create_app() -> Flask:
                 "date_from": date_from,
                 "date_to": date_to,
                 "records": rows,
+            },
+        ), 200
+
+    @app.route("/api/platform/attendance/summary", methods=["GET"])
+    def api_platform_attendance_summary():
+        key_row, denied, _reason = _require_api_key_scope("attendance")
+        if denied:
+            return denied
+        tenant_id = int(key_row["tenant_id"])
+        requested_tenant = (request.args.get("tenant_id") or "").strip()
+        if requested_tenant and requested_tenant.isdigit() and int(requested_tenant) != tenant_id:
+            return _guard_denied("API key tidak boleh mengakses tenant lain.", 403, "tenant_scope_denied")
+        return jsonify(
+            ok=True,
+            data={
+                "tenant_id": tenant_id,
+                "scope": "attendance",
+                "summary": _operational_metrics_for_tenant(tenant_id, _today_key(), _today_key()),
+            },
+        ), 200
+
+    @app.route("/api/platform/payroll/summary", methods=["GET"])
+    def api_platform_payroll_summary():
+        key_row, denied, _reason = _require_api_key_scope("payroll")
+        if denied:
+            return denied
+        tenant_id = int(key_row["tenant_id"])
+        requested_tenant = (request.args.get("tenant_id") or "").strip()
+        if requested_tenant and requested_tenant.isdigit() and int(requested_tenant) != tenant_id:
+            return _guard_denied("API key tidak boleh mengakses tenant lain.", 403, "tenant_scope_denied")
+        return jsonify(
+            ok=True,
+            data={
+                "tenant_id": tenant_id,
+                "scope": "payroll",
+                "status": "guarded_foundation",
             },
         ), 200
 
@@ -6738,6 +7227,16 @@ CLIENT_ROLE_OPTIONS = ["client_admin", "client_assistant", "client_supervisor", 
 ROLE_OPTIONS = OWNER_ROLE_OPTIONS + ADMIN_ROLE_OPTIONS + CLIENT_ROLE_OPTIONS + ["employee"]
 USER_TIER_OPTIONS = ["basic", "pro", "pro_plus", "enterprise"]
 HR_SETTINGS_TIER_OPTIONS = ["pro", "pro_plus", "enterprise"]
+TENANT_ORG_SINGLE_BRANCH = "single_branch"
+TENANT_ORG_MULTI_BRANCH = "multi_branch"
+TENANT_ORG_OUTSOURCING = "outsourcing_workforce"
+TENANT_ORG_TYPES = {
+    TENANT_ORG_SINGLE_BRANCH,
+    TENANT_ORG_MULTI_BRANCH,
+    TENANT_ORG_OUTSOURCING,
+}
+TENANT_DEFAULT_SLUG = "default-operator"
+TENANT_DEFAULT_NAME = "Default Workforce Operator"
 THEME_OPTIONS = ["dark", "light", "sage_calm", "silver_line", "noir_warm"]
 THEME_DEFAULT_OPTIONS = ["dark", "light"]
 THEME_SETTING_OPTIONS = ["sage_calm", "silver_line", "noir_warm"]
@@ -6793,11 +7292,20 @@ ROLE_PERMISSION_KEYS = [
     "manage_policies",
     "view_attendance",
     "view_reports",
+    "export_reports",
     "view_patrol",
     "view_payroll",
+    "manage_payroll",
     "view_billing",
     "view_contract",
     "approve_requests",
+    "manage_attendance",
+    "manage_employees",
+    "manage_guard_tour",
+    "view_audit",
+    "manage_security",
+    "manage_subscription",
+    "manage_api_keys",
     "manage_settings_codes",
     "manage_settings_password",
 ]
@@ -6816,11 +7324,20 @@ ROLE_PERMISSION_LABELS = {
     "manage_policies": "Policies",
     "view_attendance": "Attendance",
     "view_reports": "Reports",
+    "export_reports": "Reports: Export",
     "view_patrol": "Guard Tour",
     "view_payroll": "Payroll",
+    "manage_payroll": "Payroll: Aksi",
     "view_billing": "Billing",
     "view_contract": "Contract",
     "approve_requests": "Approvals",
+    "manage_attendance": "Attendance: Aksi",
+    "manage_employees": "Employees: Aksi Enterprise",
+    "manage_guard_tour": "Guard Tour: Aksi",
+    "view_audit": "Audit: Lihat",
+    "manage_security": "Security: Aksi",
+    "manage_subscription": "Subscription: Aksi",
+    "manage_api_keys": "API Key: Aksi",
     "manage_settings_codes": "Setting: Kode Reg",
     "manage_settings_password": "Setting: Password",
 }
@@ -7017,6 +7534,191 @@ CLIENT_PACKAGE_OPTIONS = {
     CLIENT_PACKAGE_ENTERPRISE,
 }
 CLIENT_ADDON_OPTIONS: dict[str, str] = {}
+SUBSCRIPTION_STATUS_TRIAL = "trial"
+SUBSCRIPTION_STATUS_ACTIVE = "active"
+SUBSCRIPTION_STATUS_PAST_DUE = "past_due"
+SUBSCRIPTION_STATUS_SUSPENDED = "suspended"
+SUBSCRIPTION_STATUS_EXPIRED = "expired"
+SUBSCRIPTION_STATUS_CANCELLED = "cancelled"
+SUBSCRIPTION_STATUS_OPTIONS = {
+    SUBSCRIPTION_STATUS_TRIAL,
+    SUBSCRIPTION_STATUS_ACTIVE,
+    SUBSCRIPTION_STATUS_PAST_DUE,
+    SUBSCRIPTION_STATUS_SUSPENDED,
+    SUBSCRIPTION_STATUS_EXPIRED,
+    SUBSCRIPTION_STATUS_CANCELLED,
+}
+SUBSCRIPTION_PACKAGE_BASIC = "BASIC"
+SUBSCRIPTION_PACKAGE_HRIS_PRO = "HRIS_PRO"
+SUBSCRIPTION_PACKAGE_HRIS_PRO_PLUS = "HRIS_PRO_PLUS"
+SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE = "HRIS_ENTERPRISE"
+SUBSCRIPTION_PACKAGE_OPTIONS = {
+    SUBSCRIPTION_PACKAGE_BASIC,
+    SUBSCRIPTION_PACKAGE_HRIS_PRO,
+    SUBSCRIPTION_PACKAGE_HRIS_PRO_PLUS,
+    SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE,
+}
+MODULE_ATTENDANCE = "attendance"
+MODULE_EMPLOYEE = "employee_management"
+MODULE_BASIC_REPORTING = "basic_reporting"
+MODULE_LEAVE = "leave"
+MODULE_PAYROLL = "payroll"
+MODULE_MULTI_BRANCH = "multi_branch"
+MODULE_BRANCH_POLICY = "branch_policy"
+MODULE_OPERATIONAL_MONITORING = "operational_monitoring"
+MODULE_CLIENT_ORGANIZATION = "client_organization"
+MODULE_PROJECT_SITE_HIERARCHY = "project_site_hierarchy"
+MODULE_WORKFORCE_ASSIGNMENT = "workforce_assignment"
+MODULE_ADVANCED_RBAC = "advanced_rbac"
+MODULE_AUDIT_LOGGING = "audit_logging"
+MODULE_GUARD_TOUR = "guard_tour"
+MODULE_API_ACCESS = "api_access"
+MODULE_ADVANCED_REPORTING = "advanced_reporting"
+MODULE_AI_ANALYSIS = "ai_analysis"
+SUBSCRIPTION_PACKAGE_MODULES = {
+    SUBSCRIPTION_PACKAGE_BASIC: {
+        MODULE_ATTENDANCE,
+        MODULE_EMPLOYEE,
+        MODULE_BASIC_REPORTING,
+        MODULE_WORKFORCE_ASSIGNMENT,
+        MODULE_AUDIT_LOGGING,
+    },
+    SUBSCRIPTION_PACKAGE_HRIS_PRO: {
+        MODULE_ATTENDANCE,
+        MODULE_EMPLOYEE,
+        MODULE_BASIC_REPORTING,
+        MODULE_LEAVE,
+        MODULE_PAYROLL,
+        MODULE_OPERATIONAL_MONITORING,
+        MODULE_WORKFORCE_ASSIGNMENT,
+        MODULE_AUDIT_LOGGING,
+    },
+    SUBSCRIPTION_PACKAGE_HRIS_PRO_PLUS: {
+        MODULE_ATTENDANCE,
+        MODULE_EMPLOYEE,
+        MODULE_BASIC_REPORTING,
+        MODULE_LEAVE,
+        MODULE_PAYROLL,
+        MODULE_MULTI_BRANCH,
+        MODULE_BRANCH_POLICY,
+        MODULE_OPERATIONAL_MONITORING,
+        MODULE_PROJECT_SITE_HIERARCHY,
+        MODULE_WORKFORCE_ASSIGNMENT,
+        MODULE_ADVANCED_RBAC,
+        MODULE_AUDIT_LOGGING,
+    },
+    SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE: {
+        MODULE_ATTENDANCE,
+        MODULE_EMPLOYEE,
+        MODULE_BASIC_REPORTING,
+        MODULE_LEAVE,
+        MODULE_PAYROLL,
+        MODULE_MULTI_BRANCH,
+        MODULE_BRANCH_POLICY,
+        MODULE_OPERATIONAL_MONITORING,
+        MODULE_CLIENT_ORGANIZATION,
+        MODULE_PROJECT_SITE_HIERARCHY,
+        MODULE_WORKFORCE_ASSIGNMENT,
+        MODULE_ADVANCED_RBAC,
+        MODULE_AUDIT_LOGGING,
+    },
+}
+SUBSCRIPTION_ADDON_MODULES = {
+    ADDON_PATROL: MODULE_GUARD_TOUR,
+    ADDON_API_ACCESS: MODULE_API_ACCESS,
+    ADDON_REPORTING_ADVANCED: MODULE_ADVANCED_REPORTING,
+    ADDON_AI: MODULE_AI_ANALYSIS,
+}
+PAYMENT_EVENT_CHECKOUT_COMPLETED = "checkout.completed"
+PAYMENT_EVENT_PAYMENT_SUCCEEDED = "payment.succeeded"
+PAYMENT_EVENT_PAYMENT_FAILED = "payment.failed"
+PAYMENT_EVENT_SUBSCRIPTION_CANCELLED = "subscription.cancelled"
+PAYMENT_EVENT_OPTIONS = {
+    PAYMENT_EVENT_CHECKOUT_COMPLETED,
+    PAYMENT_EVENT_PAYMENT_SUCCEEDED,
+    PAYMENT_EVENT_PAYMENT_FAILED,
+    PAYMENT_EVENT_SUBSCRIPTION_CANCELLED,
+}
+INVOICE_STATUS_OPEN = "open"
+INVOICE_STATUS_PAID = "paid"
+INVOICE_STATUS_PAST_DUE = "past_due"
+INVOICE_STATUS_VOID = "void"
+INVOICE_STATUS_OPTIONS = {
+    INVOICE_STATUS_OPEN,
+    INVOICE_STATUS_PAID,
+    INVOICE_STATUS_PAST_DUE,
+    INVOICE_STATUS_VOID,
+}
+TENANT_API_KEY_STATUS_ACTIVE = "active"
+TENANT_API_KEY_STATUS_SUSPENDED = "suspended"
+TENANT_API_KEY_STATUS_REVOKED = "revoked"
+TENANT_API_KEY_STATUS_OPTIONS = {
+    TENANT_API_KEY_STATUS_ACTIVE,
+    TENANT_API_KEY_STATUS_SUSPENDED,
+    TENANT_API_KEY_STATUS_REVOKED,
+}
+TENANT_API_SCOPES = {"attendance", "employee", "payroll", "reporting", "guard_tour"}
+TENANT_API_DEFAULT_DAILY_LIMIT = 1000
+TENANT_API_DEFAULT_TENANT_DAILY_LIMIT = 5000
+WEBHOOK_ENDPOINT_STATUS_ACTIVE = "active"
+WEBHOOK_ENDPOINT_STATUS_PAUSED = "paused"
+WEBHOOK_ENDPOINT_STATUS_REVOKED = "revoked"
+WEBHOOK_ENDPOINT_STATUS_OPTIONS = {
+    WEBHOOK_ENDPOINT_STATUS_ACTIVE,
+    WEBHOOK_ENDPOINT_STATUS_PAUSED,
+    WEBHOOK_ENDPOINT_STATUS_REVOKED,
+}
+INTEGRATION_STATUS_ACTIVE = "active"
+INTEGRATION_STATUS_PAUSED = "paused"
+INTEGRATION_STATUS_DISABLED = "disabled"
+INTEGRATION_STATUS_OPTIONS = {
+    INTEGRATION_STATUS_ACTIVE,
+    INTEGRATION_STATUS_PAUSED,
+    INTEGRATION_STATUS_DISABLED,
+}
+OPERATIONAL_SNAPSHOT_DAILY = "daily"
+OPERATIONAL_SNAPSHOT_ON_DEMAND = "on_demand"
+OPERATIONAL_RISK_LOW = "low"
+OPERATIONAL_RISK_MEDIUM = "medium"
+OPERATIONAL_RISK_HIGH = "high"
+OPERATIONAL_RISK_CRITICAL = "critical"
+SECURITY_DOCUMENT_PUBLIC = "public"
+SECURITY_DOCUMENT_INTERNAL = "internal"
+SECURITY_DOCUMENT_CONFIDENTIAL = "confidential"
+SECURITY_DOCUMENT_RESTRICTED = "restricted"
+SECURITY_DOCUMENT_CLASSIFICATIONS = {
+    SECURITY_DOCUMENT_PUBLIC,
+    SECURITY_DOCUMENT_INTERNAL,
+    SECURITY_DOCUMENT_CONFIDENTIAL,
+    SECURITY_DOCUMENT_RESTRICTED,
+}
+SECURITY_SESSION_ACTIVE = "active"
+SECURITY_SESSION_REVOKED = "revoked"
+SECURITY_SESSION_EXPIRED = "expired"
+SCALING_JOB_PENDING = "pending"
+SCALING_JOB_RUNNING = "running"
+SCALING_JOB_COMPLETED = "completed"
+SCALING_JOB_FAILED = "failed"
+SCALING_JOB_STATUS_OPTIONS = {
+    SCALING_JOB_PENDING,
+    SCALING_JOB_RUNNING,
+    SCALING_JOB_COMPLETED,
+    SCALING_JOB_FAILED,
+}
+SCALING_JOB_OPERATIONAL_SNAPSHOT = "operational_snapshot"
+SCALING_JOB_SECURITY_RETENTION = "security_retention"
+SCALING_JOB_LOGIN_MONITORING = "login_monitoring"
+SCALING_JOB_HEALTH_SNAPSHOT = "health_snapshot"
+SCALING_JOB_TYPE_OPTIONS = {
+    SCALING_JOB_OPERATIONAL_SNAPSHOT,
+    SCALING_JOB_SECURITY_RETENTION,
+    SCALING_JOB_LOGIN_MONITORING,
+    SCALING_JOB_HEALTH_SNAPSHOT,
+}
+SCALING_READINESS_READY = "ready"
+SCALING_READINESS_WARNING = "warning"
+SCALING_READINESS_BLOCKED = "blocked"
+DISASTER_RECOVERY_BACKUP_SQLITE = "sqlite_backup"
 BILLING_TYPE_PER_HEAD = "PER_HEAD"
 BILLING_TYPE_PER_SITE = "PER_SITE"
 BILLING_TYPE_PER_SHIFT = "PER_SHIFT"
@@ -7092,6 +7794,7 @@ class User:
     must_change_password: int = 0
     client_id: int | None = None
     site_id: int | None = None
+    tenant_id: int | None = None
 
 
 class DuplicateSubmissionError(ValueError):
@@ -7129,6 +7832,7 @@ def _persist_user(user: User) -> None:
         "client_id": user.client_id,
         "site_id": user.site_id,
         "branch_id": user.site_id,
+        "tenant_id": user.tenant_id,
     }
 
 
@@ -7149,6 +7853,7 @@ def _current_user() -> User | None:
         theme = row["theme_preference"] if "theme_preference" in row.keys() and row["theme_preference"] else data.get("theme", "silver_line")
         client_id = row["client_id"] if "client_id" in row.keys() else data.get("client_id")
         site_id = row["site_id"] if "site_id" in row.keys() else data.get("site_id")
+        tenant_id = row["tenant_id"] if "tenant_id" in row.keys() else data.get("tenant_id")
         selfie_path = row["selfie_path"] if "selfie_path" in row.keys() else data.get("selfie_path")
         if (site_id is None or site_id == "") and "branch_id" in row.keys():
             site_id = row["branch_id"]
@@ -7160,6 +7865,7 @@ def _current_user() -> User | None:
         theme = data.get("theme", "silver_line")
         client_id = data.get("client_id")
         site_id = data.get("site_id") or data.get("branch_id")
+        tenant_id = data.get("tenant_id")
         selfie_path = data.get("selfie_path")
     return User(
         id=int(data.get("id") or 0),
@@ -7172,6 +7878,7 @@ def _current_user() -> User | None:
         must_change_password=int(data.get("must_change_password") or 0),
         client_id=int(client_id) if str(client_id).isdigit() and int(client_id) > 0 else None,
         site_id=int(site_id) if str(site_id).isdigit() and int(site_id) > 0 else None,
+        tenant_id=int(tenant_id) if str(tenant_id).isdigit() and int(tenant_id) > 0 else None,
     )
 
 
@@ -7205,6 +7912,296 @@ def _require_api_role(user: User | None, allowed_roles: set[str]):
     if not user or user.role not in allowed_roles:
         return _json_forbidden()
     return None
+
+
+def _guard_denied(message: str, status_code: int = 403, reason: str | None = None):
+    payload = {"ok": False, "message": message}
+    if reason:
+        payload["reason"] = reason
+    return jsonify(payload), status_code
+
+
+def _require_login(user: User | None = None):
+    actor = user if user is not None else _current_user()
+    if not actor:
+        return None, _guard_denied("Login wajib dilakukan.", 401, "authentication_required")
+    return actor, None
+
+
+def _require_tenant_context(user: User | None) -> tuple[int | None, object | None]:
+    if user and user.role in OWNER_ROLES:
+        return None, None
+    tenant_id = _resolve_tenant_id_for_user(user)
+    if not tenant_id:
+        return None, _guard_denied("Tenant context tidak tersedia.", 403, "tenant_context_required")
+    tenant = _get_tenant_by_id(tenant_id)
+    if tenant and str(_row_get(tenant, "status") or "").lower() not in {"active", "trial"}:
+        return None, _guard_denied("Tenant tidak aktif.", 403, "tenant_inactive")
+    return tenant_id, None
+
+
+def _require_subscription_status(tenant_id: int | None, *, allow_platform_owner: bool = False) -> object | None:
+    if allow_platform_owner and not tenant_id:
+        return None
+    if not tenant_id:
+        return _guard_denied("Subscription tenant tidak tersedia.", 402, "subscription_required")
+    summary = _tenant_subscription_summary(tenant_id)
+    if not summary.get("subscription"):
+        return _guard_denied("Subscription tenant belum aktif.", 402, "subscription_required")
+    if not summary.get("access_allowed"):
+        return _guard_denied("Subscription tenant tidak mengizinkan akses fitur ini.", 402, "subscription_inactive")
+    return None
+
+
+def _require_module_access(user: User | None, module_key: str) -> object | None:
+    if user and user.role in OWNER_ROLES:
+        return None
+    tenant_id, denied = _require_tenant_context(user)
+    if denied:
+        return denied
+    denied = _require_subscription_status(tenant_id)
+    if denied:
+        return denied
+    if not _tenant_module_enabled(tenant_id, module_key):
+        return _guard_denied("Module tenant tidak aktif untuk fitur ini.", 403, "module_access_denied")
+    return None
+
+
+def _require_permission(user: User | None, permission_key: str | list[str] | tuple[str, ...] | set[str]) -> object | None:
+    if not user:
+        return _guard_denied("Login wajib dilakukan.", 401, "authentication_required")
+    if user.role in OWNER_ROLES:
+        return None
+    permission_keys = [permission_key] if isinstance(permission_key, str) else list(permission_key or [])
+    if not permission_keys:
+        return None
+    if not any(_tenant_user_has_permission(user, key) for key in permission_keys):
+        return _guard_denied("Role tidak memiliki permission untuk fitur ini.", 403, "permission_denied")
+    return None
+
+
+def _require_scope(
+    user: User | None,
+    *,
+    client_id: int | None = None,
+    branch_id: int | None = None,
+    project_id: int | None = None,
+    site_id: int | None = None,
+    strict: bool = False,
+) -> object | None:
+    if not user:
+        return _guard_denied("Login wajib dilakukan.", 401, "authentication_required")
+    if user.role in OWNER_ROLES:
+        return None
+    if client_id and not _tenant_scope_allows_client(user, client_id):
+        return _guard_denied("Scope tenant tidak mengizinkan akses client ini.", 403, "scope_denied")
+    if branch_id:
+        denied = _require_branch_scope(user, branch_id, strict=strict)
+        if denied:
+            return denied
+    if project_id:
+        denied = _require_project_scope(user, project_id, strict=strict)
+        if denied:
+            return denied
+    if site_id:
+        denied = _require_site_scope(user, site_id, strict=strict)
+        if denied:
+            return denied
+    return None
+
+
+def _require_branch_scope(user: User | None, branch_id: int | None, *, strict: bool = False) -> object | None:
+    if not user:
+        return _guard_denied("Login wajib dilakukan.", 401, "authentication_required")
+    if user.role in OWNER_ROLES or not branch_id:
+        return None
+    site = _get_site_by_id(branch_id)
+    if site:
+        return _require_site_scope(user, branch_id, strict=strict)
+    if strict:
+        return _guard_denied("Scope branch tidak tersedia untuk validasi strict.", 403, "scope_denied")
+    return None
+
+
+def _require_project_scope(user: User | None, project_id: int | None, *, strict: bool = False) -> object | None:
+    if not user:
+        return _guard_denied("Login wajib dilakukan.", 401, "authentication_required")
+    if user.role in OWNER_ROLES or not project_id:
+        return None
+    if strict:
+        return _guard_denied("Scope project belum tersedia untuk validasi strict.", 403, "scope_denied")
+    return None
+
+
+def _require_site_scope(user: User | None, site_id: int | None, *, strict: bool = False) -> object | None:
+    if not user:
+        return _guard_denied("Login wajib dilakukan.", 401, "authentication_required")
+    if user.role in OWNER_ROLES or not site_id:
+        return None
+    session_user = session.get("user") if has_request_context() and isinstance(session.get("user"), dict) else {}
+    if (
+        user.role in ADMIN_ROLES
+        and not session_user.get("tenant_id")
+        and not session_user.get("client_id")
+        and not session_user.get("site_id")
+    ):
+        return None
+    if user.role in ADMIN_ROLES and not strict and not _resolve_tenant_id_for_user(user):
+        return None
+    if not _tenant_scope_allows_site(user, site_id):
+        return _guard_denied("Scope tenant tidak mengizinkan akses site ini.", 403, "scope_denied")
+    return None
+
+
+def _require_self_or_admin_scope(
+    user: User | None,
+    target_user_id: int | None = None,
+    target_email: str | None = None,
+    *,
+    strict: bool = False,
+) -> object | None:
+    if not user:
+        return _guard_denied("Login wajib dilakukan.", 401, "authentication_required")
+    if user.role in OWNER_ROLES or user.role in ADMIN_ROLES or (user.role in CLIENT_ROLES and not strict):
+        return None
+    if target_user_id and int(target_user_id) == int(user.id):
+        return None
+    if target_email and (target_email or "").strip().lower() == (user.email or "").strip().lower():
+        return None
+    return _guard_denied("Scope user tidak mengizinkan akses resource ini.", 403, "scope_denied")
+
+
+def _audit_sensitive_route_event(
+    event_type: str,
+    user: User | None,
+    *,
+    target_resource: str,
+    action: str,
+    entity_type: str = "sensitive_route",
+    entity_id: int | None = None,
+    before_state: dict | None = None,
+    after_state: dict | None = None,
+    tenant_id: int | None = None,
+    client_id: int | None = None,
+    branch_id: int | None = None,
+    project_id: int | None = None,
+    site_id: int | None = None,
+    extra: dict | None = None,
+    severity: str = "medium",
+) -> None:
+    if not user:
+        return
+    _log_audit_event(
+        entity_type=entity_type,
+        entity_id=entity_id,
+        action=event_type,
+        actor=user,
+        summary=f"Sensitive route event: {action}.",
+        details={
+            "tenant_id": tenant_id or _resolve_tenant_id_for_user(user),
+            "client_id": client_id,
+            "branch_id": branch_id,
+            "project_id": project_id,
+            "site_id": site_id,
+            "target_resource": target_resource,
+            "target_id": entity_id,
+            "event_name": event_type,
+            "severity": severity,
+            "route_action": action,
+            "before_json": before_state,
+            "after_json": after_state,
+            **(extra or {}),
+        },
+    )
+
+
+def _require_enterprise_route_guard(
+    user: User | None,
+    *,
+    allowed_roles: set[str] | None = None,
+    module_key: str | None = None,
+    permission_keys: str | list[str] | tuple[str, ...] | set[str] | None = None,
+    client_id: int | None = None,
+    branch_id: int | None = None,
+    project_id: int | None = None,
+    site_id: int | None = None,
+    strict_scope: bool = False,
+) -> object | None:
+    if not user:
+        return _guard_denied("Login wajib dilakukan.", 401, "authentication_required")
+    if allowed_roles is not None and user.role not in allowed_roles:
+        return _json_forbidden()
+    session_user = session.get("user") if has_request_context() and isinstance(session.get("user"), dict) else {}
+    legacy_admin_session = (
+        user.role in ADMIN_ROLES
+        and not session_user.get("tenant_id")
+        and not session_user.get("client_id")
+        and not session_user.get("site_id")
+    )
+    if legacy_admin_session or (user.role in ADMIN_ROLES and not _resolve_tenant_id_for_user(user)):
+        if permission_keys:
+            denied = _require_permission(user, permission_keys)
+            if denied:
+                return denied
+        return _require_scope(user, client_id=client_id, branch_id=branch_id, project_id=project_id, site_id=site_id, strict=strict_scope)
+    tenant_id, denied = _require_tenant_context(user)
+    if denied:
+        return denied
+    denied = _require_subscription_status(tenant_id, allow_platform_owner=user.role in OWNER_ROLES)
+    if denied:
+        return denied
+    if module_key:
+        denied = _require_module_access(user, module_key)
+        if denied:
+            return denied
+    if permission_keys:
+        denied = _require_permission(user, permission_keys)
+        if denied:
+            return denied
+    return _require_scope(user, client_id=client_id, branch_id=branch_id, project_id=project_id, site_id=site_id, strict=strict_scope)
+
+
+def _request_api_token() -> str:
+    raw_token = (request.headers.get("X-API-Key") or "").strip()
+    auth_header = (request.headers.get("Authorization") or "").strip()
+    if not raw_token and auth_header.lower().startswith("bearer "):
+        raw_token = auth_header[7:].strip()
+    return raw_token
+
+
+def _tenant_api_error_status(reason: str | None) -> int:
+    return {
+        "invalid_api_key": 401,
+        "tenant_inactive": 403,
+        "subscription_inactive": 402,
+        "api_access_module_disabled": 403,
+        "scope_denied": 403,
+        "rate_limited": 429,
+    }.get(reason or "", 403)
+
+
+def _tenant_api_error_message(reason: str | None) -> str:
+    return {
+        "invalid_api_key": "API key tidak valid atau sudah nonaktif.",
+        "tenant_inactive": "Tenant API key tidak aktif.",
+        "subscription_inactive": "Subscription tenant tidak mengizinkan akses API.",
+        "api_access_module_disabled": "Module API Access belum aktif.",
+        "scope_denied": "Scope API key tidak mengizinkan endpoint ini.",
+        "rate_limited": "Limit harian API tenant tercapai.",
+    }.get(reason or "", "Akses API ditolak.")
+
+
+def _require_api_key_scope(scope: str, endpoint: str | None = None, method: str | None = None) -> tuple[dict | None, object | None, str | None]:
+    raw_token = _request_api_token()
+    ok, key_row, reason = _authorize_tenant_api_request(
+        raw_token,
+        scope,
+        endpoint or request.path,
+        method or request.method,
+    )
+    if ok:
+        return key_row, None, None
+    return None, _guard_denied(_tenant_api_error_message(reason), _tenant_api_error_status(reason), reason), reason
 
 
 def _require_admin(user: User | None) -> None:
@@ -7481,6 +8478,12 @@ def _default_role_permissions(role: str) -> dict[str, bool]:
     if role in CLIENT_ROLES:
         for key in ROLE_PERMISSION_KEYS:
             defaults[key] = False
+        if role == "client_admin":
+            defaults["manage_employees"] = True
+            defaults["manage_employees_view"] = True
+            defaults["manage_employees_add"] = True
+            defaults["manage_employees_actions"] = True
+            defaults["view_reports"] = True
     defaults["manage_settings_codes"] = False
     defaults["manage_settings_password"] = False
     return defaults
@@ -8867,6 +9870,11 @@ def _log_audit_event(
         details_payload = details or {}
         client_id = details_payload.get("client_id") if isinstance(details_payload, dict) else None
         branch_id = (details_payload.get("branch_id") or details_payload.get("site_id")) if isinstance(details_payload, dict) else None
+        tenant_id = details_payload.get("tenant_id") if isinstance(details_payload, dict) else None
+        if not tenant_id and actor:
+            tenant_id = _resolve_tenant_id_for_user(actor)
+        site_id = details_payload.get("site_id") if isinstance(details_payload, dict) else None
+        project_id = details_payload.get("project_id") if isinstance(details_payload, dict) else None
         created_at = _now_ts()
         if not _table_exists(conn, "audit_logs") and not _table_exists(conn, "logs"):
             return
@@ -8882,10 +9890,10 @@ def _log_audit_event(
                 """
                 INSERT INTO audit_logs (
                     entity_type, entity_id, action,
-                    actor_email, actor_user_id, client_id, branch_id,
+                    actor_email, actor_user_id, tenant_id, client_id, branch_id, project_id, site_id,
                     actor_role, summary, details_json,
                     before_json, after_json, ip_address, user_agent, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     entity_type,
@@ -8893,8 +9901,11 @@ def _log_audit_event(
                     action,
                     actor.email,
                     actor.id,
+                    tenant_id,
                     client_id,
                     branch_id,
+                    project_id,
+                    site_id,
                     actor.role,
                     summary,
                     json.dumps(details_payload, ensure_ascii=True),
@@ -9173,6 +10184,7 @@ def _user_row_to_user(row: sqlite3.Row, theme: str) -> User:
         must_change_password=int(row["must_change_password"] or 0),
         client_id=int(row["client_id"]) if "client_id" in row.keys() and row["client_id"] is not None else None,
         site_id=int(site_id) if site_id is not None and str(site_id).isdigit() else None,
+        tenant_id=int(row["tenant_id"]) if "tenant_id" in row.keys() and row["tenant_id"] is not None else None,
     )
 
 
@@ -11137,6 +12149,2928 @@ def _get_site_by_id(site_id: int | None) -> sqlite3.Row | None:
         conn.close()
 
 
+def _get_tenant_by_id(tenant_id: int | None) -> sqlite3.Row | None:
+    if not tenant_id:
+        return None
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "tenants"):
+            return None
+        return conn.execute("SELECT * FROM tenants WHERE id = ?", (tenant_id,)).fetchone()
+    finally:
+        conn.close()
+
+
+def _tenant_settings(tenant_id: int | None) -> dict:
+    if not tenant_id:
+        return {}
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "tenant_settings"):
+            return {}
+        row = conn.execute("SELECT * FROM tenant_settings WHERE tenant_id = ?", (tenant_id,)).fetchone()
+        return dict(row) if row else {}
+    finally:
+        conn.close()
+
+
+def _normalize_subscription_package(value: object) -> str:
+    package = str(value or "").strip().upper().replace("-", "_")
+    aliases = {
+        "BASIC": SUBSCRIPTION_PACKAGE_BASIC,
+        "TRIAL": SUBSCRIPTION_PACKAGE_BASIC,
+        "PRO": SUBSCRIPTION_PACKAGE_HRIS_PRO,
+        "HRIS_PRO": SUBSCRIPTION_PACKAGE_HRIS_PRO,
+        "PRO_PLUS": SUBSCRIPTION_PACKAGE_HRIS_PRO_PLUS,
+        "HRIS_PRO_PLUS": SUBSCRIPTION_PACKAGE_HRIS_PRO_PLUS,
+        "ENTERPRISE": SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE,
+        "HRIS_ENTERPRISE": SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE,
+    }
+    package = aliases.get(package, package)
+    return package if package in SUBSCRIPTION_PACKAGE_OPTIONS else SUBSCRIPTION_PACKAGE_HRIS_PRO
+
+
+def _normalize_subscription_status(value: object) -> str:
+    status = str(value or "").strip().lower().replace("-", "_")
+    return status if status in SUBSCRIPTION_STATUS_OPTIONS else SUBSCRIPTION_STATUS_TRIAL
+
+
+def _subscription_date(value: object) -> date | None:
+    raw = str(value or "").strip()
+    if not raw:
+        return None
+    for fmt in ("%Y-%m-%d", "%Y-%m-%d %H:%M:%S"):
+        try:
+            return datetime.strptime(raw[:19], fmt).date()
+        except ValueError:
+            continue
+    try:
+        return datetime.fromisoformat(raw.replace("Z", "+00:00")).date()
+    except ValueError:
+        return None
+
+
+def _subscription_package_modules(package_key: object) -> set[str]:
+    package = _normalize_subscription_package(package_key)
+    return set(SUBSCRIPTION_PACKAGE_MODULES.get(package, set()))
+
+
+def _subscription_addon_modules(addons: object) -> set[str]:
+    modules: set[str] = set()
+    for addon in _addons_from_value(addons):
+        module_key = SUBSCRIPTION_ADDON_MODULES.get(addon)
+        if module_key:
+            modules.add(module_key)
+    return modules
+
+
+def _subscription_access_allowed(subscription: dict | sqlite3.Row | None, today: date | None = None) -> bool:
+    if not subscription:
+        return False
+    current_day = today or date.today()
+    status = _normalize_subscription_status(_row_get(subscription, "status"))
+    if status in {SUBSCRIPTION_STATUS_TRIAL, SUBSCRIPTION_STATUS_ACTIVE}:
+        period_end = _subscription_date(_row_get(subscription, "current_period_end"))
+        return period_end is None or period_end >= current_day
+    if status == SUBSCRIPTION_STATUS_PAST_DUE:
+        grace_until = _subscription_date(_row_get(subscription, "grace_until"))
+        return bool(grace_until and grace_until >= current_day)
+    if status == SUBSCRIPTION_STATUS_CANCELLED:
+        period_end = _subscription_date(_row_get(subscription, "current_period_end"))
+        return bool(period_end and period_end >= current_day)
+    return False
+
+
+def _seed_subscription_catalog(conn: sqlite3.Connection, now: str | None = None) -> None:
+    if not _table_exists(conn, "subscription_packages") or not _table_exists(conn, "billing_plans"):
+        return
+    timestamp = now or _now_ts()
+    package_rows = [
+        (SUBSCRIPTION_PACKAGE_BASIC, "Basic", "Trial dan HRIS dasar terbatas."),
+        (SUBSCRIPTION_PACKAGE_HRIS_PRO, "HRIS Pro", "Paket operasional HRIS reguler."),
+        (SUBSCRIPTION_PACKAGE_HRIS_PRO_PLUS, "HRIS Pro Plus", "Paket multi-branch dan monitoring operasional."),
+        (SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE, "HRIS Enterprise", "Paket enterprise untuk workforce outsourcing dan integrasi."),
+    ]
+    for package_key, name, description in package_rows:
+        module_keys = sorted(_subscription_package_modules(package_key))
+        conn.execute(
+            """
+            INSERT INTO subscription_packages (
+                package_key, name, description, module_keys_json, is_active, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, 1, ?, ?)
+            ON CONFLICT(package_key) DO UPDATE SET
+                name = excluded.name,
+                description = excluded.description,
+                module_keys_json = excluded.module_keys_json,
+                is_active = 1,
+                updated_at = excluded.updated_at
+            """,
+            (package_key, name, description, json.dumps(module_keys, ensure_ascii=True), timestamp, timestamp),
+        )
+        plan_key = f"{package_key.lower()}_monthly"
+        conn.execute(
+            """
+            INSERT INTO billing_plans (
+                plan_key, package_key, billing_interval, currency, amount,
+                trial_days, is_active, created_at, updated_at
+            ) VALUES (?, ?, 'monthly', 'IDR', 0, ?, 1, ?, ?)
+            ON CONFLICT(plan_key) DO UPDATE SET
+                package_key = excluded.package_key,
+                billing_interval = excluded.billing_interval,
+                trial_days = excluded.trial_days,
+                is_active = 1,
+                updated_at = excluded.updated_at
+            """,
+            (plan_key, package_key, 14 if package_key == SUBSCRIPTION_PACKAGE_BASIC else 0, timestamp, timestamp),
+        )
+
+
+def _effective_subscription_modules(conn: sqlite3.Connection, subscription_id: int) -> set[str]:
+    subscription = conn.execute(
+        "SELECT * FROM subscriptions WHERE id = ?",
+        (subscription_id,),
+    ).fetchone()
+    if not subscription:
+        return set()
+    modules = _subscription_package_modules(subscription["package_key"])
+    addon_rows = conn.execute(
+        """
+        SELECT addon_key FROM subscription_addons
+        WHERE subscription_id = ? AND status = 'active'
+        """,
+        (subscription_id,),
+    ).fetchall()
+    modules.update(_subscription_addon_modules([row["addon_key"] for row in addon_rows]))
+    if not _subscription_access_allowed(subscription):
+        modules = {MODULE_BASIC_REPORTING} if MODULE_BASIC_REPORTING in modules else set()
+    return modules
+
+
+def _sync_tenant_modules_for_subscription(conn: sqlite3.Connection, subscription_id: int, now: str | None = None) -> None:
+    if not _table_exists(conn, "tenant_modules"):
+        return
+    subscription = conn.execute(
+        "SELECT tenant_id FROM subscriptions WHERE id = ?",
+        (subscription_id,),
+    ).fetchone()
+    if not subscription:
+        return
+    timestamp = now or _now_ts()
+    tenant_id = int(subscription["tenant_id"])
+    enabled_modules = _effective_subscription_modules(conn, subscription_id)
+    known_modules = set().union(*SUBSCRIPTION_PACKAGE_MODULES.values(), SUBSCRIPTION_ADDON_MODULES.values())
+    for module_key in sorted(known_modules):
+        conn.execute(
+            """
+            INSERT INTO tenant_modules (tenant_id, module_key, source, is_enabled, created_at, updated_at)
+            VALUES (?, ?, 'subscription', ?, ?, ?)
+            ON CONFLICT(tenant_id, module_key) DO UPDATE SET
+                source = CASE
+                    WHEN tenant_modules.source = 'manual' AND tenant_modules.is_enabled = 1 THEN tenant_modules.source
+                    ELSE 'subscription'
+                END,
+                is_enabled = CASE
+                    WHEN tenant_modules.source = 'manual' AND tenant_modules.is_enabled = 1 THEN tenant_modules.is_enabled
+                    ELSE excluded.is_enabled
+                END,
+                updated_at = excluded.updated_at
+            """,
+            (tenant_id, module_key, 1 if module_key in enabled_modules else 0, timestamp, timestamp),
+        )
+
+
+def _ensure_default_tenant_subscription(conn: sqlite3.Connection, tenant_id: int, now: str | None = None) -> None:
+    if not tenant_id or not _table_exists(conn, "subscriptions"):
+        return
+    existing = conn.execute(
+        "SELECT id FROM subscriptions WHERE tenant_id = ? AND is_current = 1 ORDER BY id DESC LIMIT 1",
+        (tenant_id,),
+    ).fetchone()
+    if existing:
+        _sync_tenant_modules_for_subscription(conn, int(existing["id"]), now)
+        return
+    timestamp = now or _now_ts()
+    conn.execute(
+        """
+        INSERT INTO subscriptions (
+            tenant_id, package_key, status, billing_plan_key,
+            current_period_start, current_period_end, source,
+            metadata_json, is_current, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, NULL, 'legacy_backfill', '{}', 1, ?, ?)
+        """,
+        (
+            tenant_id,
+            SUBSCRIPTION_PACKAGE_HRIS_PRO,
+            SUBSCRIPTION_STATUS_ACTIVE,
+            f"{SUBSCRIPTION_PACKAGE_HRIS_PRO.lower()}_monthly",
+            _today_key(),
+            timestamp,
+            timestamp,
+        ),
+    )
+    subscription_id = int(conn.execute("SELECT last_insert_rowid() AS id").fetchone()["id"])
+    _sync_tenant_modules_for_subscription(conn, subscription_id, timestamp)
+
+
+def _get_current_tenant_subscription(tenant_id: int | None) -> dict | None:
+    if not tenant_id:
+        return None
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "subscriptions"):
+            return None
+        row = conn.execute(
+            """
+            SELECT * FROM subscriptions
+            WHERE tenant_id = ? AND is_current = 1
+            ORDER BY id DESC
+            LIMIT 1
+            """,
+            (tenant_id,),
+        ).fetchone()
+        return dict(row) if row else None
+    finally:
+        conn.close()
+
+
+def _tenant_subscription_summary(tenant_id: int | None) -> dict:
+    subscription = _get_current_tenant_subscription(tenant_id)
+    if not tenant_id or not subscription:
+        return {
+            "tenant_id": tenant_id,
+            "subscription": None,
+            "addons": [],
+            "modules": [],
+            "access_allowed": False,
+        }
+    conn = _db_connect()
+    try:
+        addons = []
+        if _table_exists(conn, "subscription_addons"):
+            addons = [
+                row["addon_key"]
+                for row in conn.execute(
+                    """
+                    SELECT addon_key FROM subscription_addons
+                    WHERE subscription_id = ? AND status = 'active'
+                    ORDER BY addon_key
+                    """,
+                    (subscription["id"],),
+                ).fetchall()
+            ]
+        modules = []
+        if _table_exists(conn, "tenant_modules"):
+            modules = [
+                row["module_key"]
+                for row in conn.execute(
+                    """
+                    SELECT module_key FROM tenant_modules
+                    WHERE tenant_id = ? AND is_enabled = 1
+                    ORDER BY module_key
+                    """,
+                    (tenant_id,),
+                ).fetchall()
+            ]
+        return {
+            "tenant_id": tenant_id,
+            "subscription": subscription,
+            "addons": addons,
+            "modules": modules,
+            "access_allowed": _subscription_access_allowed(subscription),
+        }
+    finally:
+        conn.close()
+
+
+def _set_subscription_addons(
+    subscription_id: int,
+    addons: object,
+    source: str = "manual",
+    actor: User | None = None,
+) -> list[str]:
+    active_addons = [addon for addon in _addons_from_value(addons) if addon in SUBSCRIPTION_ADDON_MODULES]
+    now = _now_ts()
+    conn = _db_connect()
+    try:
+        subscription = conn.execute("SELECT tenant_id FROM subscriptions WHERE id = ?", (subscription_id,)).fetchone()
+        if not subscription:
+            return []
+        tenant_id = int(subscription["tenant_id"])
+        conn.execute(
+            """
+            UPDATE subscription_addons
+            SET status = 'inactive', deactivated_at = ?, updated_at = ?
+            WHERE subscription_id = ?
+            """,
+            (now, now, subscription_id),
+        )
+        for addon_key in active_addons:
+            conn.execute(
+                """
+                INSERT INTO subscription_addons (
+                    subscription_id, tenant_id, addon_key, status, activated_at,
+                    source, metadata_json, created_at, updated_at
+                ) VALUES (?, ?, ?, 'active', ?, ?, '{}', ?, ?)
+                ON CONFLICT(subscription_id, addon_key) DO UPDATE SET
+                    status = 'active',
+                    activated_at = COALESCE(subscription_addons.activated_at, excluded.activated_at),
+                    deactivated_at = NULL,
+                    source = excluded.source,
+                    updated_at = excluded.updated_at
+                """,
+                (subscription_id, tenant_id, addon_key, now, source, now, now),
+            )
+        _sync_tenant_modules_for_subscription(conn, subscription_id, now)
+    finally:
+        conn.commit()
+        conn.close()
+    if actor:
+        _log_audit_event(
+            "subscription",
+            subscription_id,
+            "ADDONS_UPDATE",
+            actor,
+            "Subscription add-ons updated.",
+            {"tenant_id": tenant_id, "addons": active_addons},
+        )
+    return active_addons
+
+
+def _activate_tenant_subscription(
+    tenant_id: int,
+    package_key: object,
+    status: object = SUBSCRIPTION_STATUS_ACTIVE,
+    addons: object | None = None,
+    period_start: str | None = None,
+    period_end: str | None = None,
+    grace_until: str | None = None,
+    billing_plan_key: str | None = None,
+    source: str = "manual",
+    metadata: dict | None = None,
+    actor: User | None = None,
+) -> dict:
+    package = _normalize_subscription_package(package_key)
+    normalized_status = _normalize_subscription_status(status)
+    now = _now_ts()
+    start = period_start or _today_key()
+    plan_key = billing_plan_key or f"{package.lower()}_monthly"
+    conn = _db_connect()
+    try:
+        conn.execute(
+            "UPDATE subscriptions SET is_current = 0, updated_at = ? WHERE tenant_id = ? AND is_current = 1",
+            (now, tenant_id),
+        )
+        conn.execute(
+            """
+            INSERT INTO subscriptions (
+                tenant_id, package_key, status, billing_plan_key,
+                current_period_start, current_period_end, grace_until,
+                source, metadata_json, is_current, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+            """,
+            (
+                tenant_id,
+                package,
+                normalized_status,
+                plan_key,
+                start,
+                period_end,
+                grace_until,
+                source,
+                json.dumps(metadata or {}, ensure_ascii=True),
+                now,
+                now,
+            ),
+        )
+        subscription_id = int(conn.execute("SELECT last_insert_rowid() AS id").fetchone()["id"])
+        conn.commit()
+    finally:
+        conn.close()
+    active_addons = _set_subscription_addons(subscription_id, addons or [], source=source)
+    if actor:
+        _log_audit_event(
+            "subscription",
+            subscription_id,
+            "ACTIVATE",
+            actor,
+            "Tenant subscription activated.",
+            {
+                "tenant_id": tenant_id,
+                "package_key": package,
+                "status": normalized_status,
+                "addons": active_addons,
+            },
+        )
+    summary = _tenant_subscription_summary(tenant_id)
+    return summary["subscription"] or {}
+
+
+def _set_tenant_subscription_status(
+    subscription_id: int,
+    status: object,
+    grace_until: str | None = None,
+    cancel_at_period_end: bool | None = None,
+    actor: User | None = None,
+) -> dict | None:
+    normalized_status = _normalize_subscription_status(status)
+    now = _now_ts()
+    conn = _db_connect()
+    try:
+        row = conn.execute("SELECT * FROM subscriptions WHERE id = ?", (subscription_id,)).fetchone()
+        if not row:
+            return None
+        tenant_id = int(row["tenant_id"])
+        cancelled_at = now if normalized_status == SUBSCRIPTION_STATUS_CANCELLED else row["cancelled_at"]
+        conn.execute(
+            """
+            UPDATE subscriptions
+            SET status = ?,
+                grace_until = COALESCE(?, grace_until),
+                cancel_at_period_end = COALESCE(?, cancel_at_period_end),
+                cancelled_at = ?,
+                updated_at = ?
+            WHERE id = ?
+            """,
+            (
+                normalized_status,
+                grace_until,
+                1 if cancel_at_period_end is True else 0 if cancel_at_period_end is False else None,
+                cancelled_at,
+                now,
+                subscription_id,
+            ),
+        )
+        _sync_tenant_modules_for_subscription(conn, subscription_id, now)
+        updated = conn.execute("SELECT * FROM subscriptions WHERE id = ?", (subscription_id,)).fetchone()
+    finally:
+        conn.commit()
+        conn.close()
+    if actor:
+        _log_audit_event(
+            "subscription",
+            subscription_id,
+            "STATUS_UPDATE",
+            actor,
+            f"Subscription status changed to {normalized_status}.",
+            {"tenant_id": tenant_id, "status": normalized_status},
+        )
+    return dict(updated) if updated else None
+
+
+def _tenant_module_enabled(tenant_id: int | None, module_key: str) -> bool:
+    if not tenant_id or not module_key:
+        return False
+    summary = _tenant_subscription_summary(tenant_id)
+    if not summary["access_allowed"]:
+        return False
+    return module_key in set(summary["modules"])
+
+
+def _payment_webhook_secret() -> str:
+    return (os.environ.get("PAYMENT_WEBHOOK_SECRET") or "").strip()
+
+
+def _payment_signature_digest(raw_body: bytes, secret: str) -> str:
+    return hmac.new(secret.encode("utf-8"), raw_body, hashlib.sha256).hexdigest()
+
+
+def _payment_signature_values(signature: str) -> set[str]:
+    raw = (signature or "").strip()
+    if not raw:
+        return set()
+    values = {raw}
+    for part in raw.split(","):
+        item = part.strip()
+        if "=" in item:
+            key, value = item.split("=", 1)
+            if key.strip().lower() in {"v1", "sha256", "signature"} and value.strip():
+                values.add(value.strip())
+    if raw.lower().startswith("sha256="):
+        values.add(raw.split("=", 1)[1].strip())
+    return values
+
+
+def _verify_payment_webhook_signature(raw_body: bytes, signature: str) -> bool:
+    secret = _payment_webhook_secret()
+    if not secret:
+        return False
+    expected = _payment_signature_digest(raw_body, secret)
+    return any(hmac.compare_digest(expected, value) for value in _payment_signature_values(signature))
+
+
+def _normalize_payment_event_type(value: object) -> str:
+    event_type = str(value or "").strip().lower()
+    return event_type if event_type in PAYMENT_EVENT_OPTIONS else ""
+
+
+def _normalize_invoice_status(value: object) -> str:
+    status = str(value or "").strip().lower().replace("-", "_")
+    return status if status in INVOICE_STATUS_OPTIONS else INVOICE_STATUS_OPEN
+
+
+def _grace_until_from_days(days: int | None = None) -> str:
+    grace_days = PAYMENT_DEFAULT_GRACE_DAYS if days is None else max(0, int(days or 0))
+    return (date.today() + timedelta(days=grace_days)).strftime("%Y-%m-%d")
+
+
+def _find_tenant_id_by_slug(slug: str | None) -> int | None:
+    tenant_slug = _tenant_slug(slug or "")
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "tenants"):
+            return None
+        row = conn.execute("SELECT id FROM tenants WHERE slug = ?", (tenant_slug,)).fetchone()
+        return int(row["id"]) if row else None
+    finally:
+        conn.close()
+
+
+def _first_client_id_for_tenant(tenant_id: int | None) -> int | None:
+    if not tenant_id:
+        return None
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "clients"):
+            return None
+        row = conn.execute(
+            "SELECT id FROM clients WHERE tenant_id = ? ORDER BY id LIMIT 1",
+            (tenant_id,),
+        ).fetchone()
+        return int(row["id"]) if row else None
+    finally:
+        conn.close()
+
+
+def _resolve_payment_tenant(data: dict) -> int:
+    tenant_id = data.get("tenant_id")
+    if str(tenant_id).isdigit() and int(tenant_id) > 0:
+        return int(tenant_id)
+    tenant_payload = data.get("tenant") if isinstance(data.get("tenant"), dict) else {}
+    tenant_slug = tenant_payload.get("slug") or data.get("tenant_slug")
+    existing_id = _find_tenant_id_by_slug(str(tenant_slug or "")) if tenant_slug else None
+    if existing_id:
+        return existing_id
+    tenant_name = (
+        tenant_payload.get("name")
+        or data.get("tenant_name")
+        or data.get("organization_name")
+        or "Payment Provisioned Tenant"
+    )
+    organization_type = tenant_payload.get("organization_type") or data.get("organization_type") or TENANT_ORG_OUTSOURCING
+    legal_name = tenant_payload.get("legal_name") or data.get("legal_name")
+    return _provision_tenant(
+        str(tenant_name),
+        str(organization_type),
+        legal_name=str(legal_name) if legal_name else None,
+        slug=str(tenant_slug) if tenant_slug else None,
+    )
+
+
+def _attach_payment_client_to_tenant(tenant_id: int, client_id: object) -> int | None:
+    if not str(client_id).isdigit() or int(client_id) <= 0:
+        return _first_client_id_for_tenant(tenant_id)
+    resolved_client_id = int(client_id)
+    now = _now_ts()
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "clients"):
+            return None
+        row = conn.execute("SELECT id FROM clients WHERE id = ?", (resolved_client_id,)).fetchone()
+        if not row:
+            return None
+        conn.execute(
+            "UPDATE clients SET tenant_id = ?, updated_at = COALESCE(updated_at, ?) WHERE id = ?",
+            (tenant_id, now, resolved_client_id),
+        )
+        return resolved_client_id
+    finally:
+        conn.commit()
+        conn.close()
+
+
+def _upsert_invoice(
+    tenant_id: int,
+    subscription_id: int | None,
+    external_invoice_id: str,
+    status: str,
+    amount_due: float,
+    amount_paid: float,
+    currency: str,
+    due_date: str | None = None,
+    paid_at: str | None = None,
+    period_start: str | None = None,
+    period_end: str | None = None,
+    metadata: dict | None = None,
+) -> dict:
+    invoice_key = (external_invoice_id or "").strip()
+    if not invoice_key:
+        invoice_key = f"manual-{tenant_id}-{int(time.time())}"
+    normalized_status = _normalize_invoice_status(status)
+    now = _now_ts()
+    conn = _db_connect()
+    try:
+        conn.execute(
+            """
+            INSERT INTO invoices (
+                tenant_id, subscription_id, external_invoice_id, status,
+                currency, amount_due, amount_paid, due_date, paid_at,
+                period_start, period_end, metadata_json, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(external_invoice_id) DO UPDATE SET
+                tenant_id = excluded.tenant_id,
+                subscription_id = excluded.subscription_id,
+                status = excluded.status,
+                currency = excluded.currency,
+                amount_due = excluded.amount_due,
+                amount_paid = excluded.amount_paid,
+                due_date = excluded.due_date,
+                paid_at = excluded.paid_at,
+                period_start = excluded.period_start,
+                period_end = excluded.period_end,
+                metadata_json = excluded.metadata_json,
+                updated_at = excluded.updated_at
+            """,
+            (
+                tenant_id,
+                subscription_id,
+                invoice_key,
+                normalized_status,
+                (currency or "IDR").upper(),
+                float(amount_due or 0),
+                float(amount_paid or 0),
+                due_date,
+                paid_at,
+                period_start,
+                period_end,
+                json.dumps(metadata or {}, ensure_ascii=True),
+                now,
+                now,
+            ),
+        )
+        row = conn.execute("SELECT * FROM invoices WHERE external_invoice_id = ?", (invoice_key,)).fetchone()
+        return dict(row) if row else {}
+    finally:
+        conn.commit()
+        conn.close()
+
+
+def _record_payment_event(
+    payload: dict,
+    signature_valid: bool,
+    processing_status: str = "received",
+    error_message: str | None = None,
+) -> tuple[dict | None, bool]:
+    event_id = str(payload.get("event_id") or payload.get("id") or "").strip()
+    event_type = _normalize_payment_event_type(payload.get("type") or payload.get("event_type"))
+    if not event_id or not event_type:
+        return None, False
+    now = _now_ts()
+    conn = _db_connect()
+    try:
+        existing = conn.execute(
+            "SELECT * FROM payment_webhook_events WHERE event_id = ?",
+            (event_id,),
+        ).fetchone()
+        if existing:
+            return dict(existing), True
+        conn.execute(
+            """
+            INSERT INTO payment_webhook_events (
+                gateway, event_id, event_type, signature_valid,
+                processing_status, payload_json, error_message,
+                created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                str(payload.get("gateway") or "generic")[:60],
+                event_id,
+                event_type,
+                1 if signature_valid else 0,
+                processing_status,
+                json.dumps(payload, ensure_ascii=True),
+                error_message,
+                now,
+                now,
+            ),
+        )
+        row = conn.execute("SELECT * FROM payment_webhook_events WHERE event_id = ?", (event_id,)).fetchone()
+        return dict(row) if row else None, False
+    finally:
+        conn.commit()
+        conn.close()
+
+
+def _update_payment_event_status(event_id: str, status: str, error_message: str | None = None) -> None:
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "payment_webhook_events"):
+            return
+        now = _now_ts()
+        conn.execute(
+            """
+            UPDATE payment_webhook_events
+            SET processing_status = ?, error_message = ?, processed_at = ?, updated_at = ?
+            WHERE event_id = ?
+            """,
+            (status, error_message, now, now, event_id),
+        )
+    finally:
+        conn.commit()
+        conn.close()
+
+
+def _generate_tenant_api_key(
+    tenant_id: int,
+    client_id: int | None = None,
+    label: str = "Payment Provisioned API Key",
+    scopes: list[str] | None = None,
+    source: str = "payment_webhook",
+) -> tuple[dict, str]:
+    token = _api_access_generate_token_value()
+    token_hash = _hash_token(token)
+    token_prefix = _api_access_token_prefix(token)
+    now = _now_ts()
+    normalized_scopes = [str(scope).strip() for scope in (scopes or ["attendance", "employee"]) if str(scope).strip()]
+    conn = _db_connect()
+    try:
+        conn.execute(
+            """
+            INSERT INTO tenant_api_keys (
+                tenant_id, client_id, label, token_hash, token_prefix,
+                scopes_json, status, source, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?, ?)
+            """,
+            (
+                tenant_id,
+                client_id,
+                (label or "Payment Provisioned API Key")[:120],
+                token_hash,
+                token_prefix,
+                json.dumps(normalized_scopes, ensure_ascii=True),
+                source,
+                now,
+                now,
+            ),
+        )
+        key_id = int(conn.execute("SELECT last_insert_rowid() AS id").fetchone()["id"])
+        row = conn.execute("SELECT * FROM tenant_api_keys WHERE id = ?", (key_id,)).fetchone()
+        return dict(row) if row else {}, token
+    finally:
+        conn.commit()
+        conn.close()
+
+
+def _auto_generate_payment_api_key(tenant_id: int, client_id: int | None, requested: bool) -> dict | None:
+    if not requested or not _tenant_module_enabled(tenant_id, MODULE_API_ACCESS):
+        return None
+    effective_client_id = client_id or _first_client_id_for_tenant(tenant_id)
+    tenant_key, plaintext = _generate_tenant_api_key(
+        tenant_id,
+        effective_client_id,
+        label="Auto-generated after payment activation",
+        scopes=["attendance", "employee", "reporting"],
+    )
+    client_token = None
+    if effective_client_id:
+        token_row, client_plaintext = _generate_client_api_token(
+            effective_client_id,
+            "Auto-generated after payment activation",
+        )
+        client_token = {
+            "id": token_row["id"],
+            "client_id": effective_client_id,
+            "masked_token": token_row["masked_token"],
+            "plaintext_token": client_plaintext,
+        }
+    return {
+        "tenant_key_id": tenant_key.get("id"),
+        "tenant_id": tenant_id,
+        "client_id": effective_client_id,
+        "masked_token": _mask_token_prefix(tenant_key.get("token_prefix")),
+        "plaintext_token": plaintext,
+        "client_token": client_token,
+    }
+
+
+def _process_payment_event(payload: dict) -> dict:
+    event_type = _normalize_payment_event_type(payload.get("type") or payload.get("event_type"))
+    if not event_type:
+        raise ValueError("Tipe event payment tidak dikenal.")
+    data = payload.get("data") if isinstance(payload.get("data"), dict) else {}
+    tenant_id = _resolve_payment_tenant(data)
+    client_id = _attach_payment_client_to_tenant(tenant_id, data.get("client_id"))
+    package_key = _normalize_subscription_package(data.get("package_key") or data.get("package"))
+    addons = data.get("addons") if isinstance(data.get("addons"), list) else []
+    invoice_key = str(data.get("invoice_id") or data.get("external_invoice_id") or payload.get("event_id") or payload.get("id") or "").strip()
+    amount = float(data.get("amount") or data.get("amount_paid") or data.get("amount_due") or 0)
+    currency = str(data.get("currency") or "IDR").upper()
+    period_start = data.get("period_start") or _today_key()
+    period_end = data.get("period_end")
+    grace_until = data.get("grace_until") or _grace_until_from_days(data.get("grace_days"))
+    metadata = {"payment_event_id": payload.get("event_id") or payload.get("id"), "gateway": payload.get("gateway") or "generic"}
+    api_key_info = None
+
+    if event_type in {PAYMENT_EVENT_CHECKOUT_COMPLETED, PAYMENT_EVENT_PAYMENT_SUCCEEDED}:
+        subscription = _activate_tenant_subscription(
+            tenant_id,
+            package_key,
+            status=data.get("subscription_status") or SUBSCRIPTION_STATUS_ACTIVE,
+            addons=addons,
+            period_start=str(period_start) if period_start else None,
+            period_end=str(period_end) if period_end else None,
+            billing_plan_key=data.get("billing_plan_key"),
+            source="payment_webhook",
+            metadata=metadata,
+        )
+        invoice = _upsert_invoice(
+            tenant_id,
+            int(subscription["id"]) if subscription else None,
+            invoice_key,
+            INVOICE_STATUS_PAID,
+            amount,
+            amount,
+            currency,
+            paid_at=data.get("paid_at") or _now_ts(),
+            period_start=str(period_start) if period_start else None,
+            period_end=str(period_end) if period_end else None,
+            metadata=metadata,
+        )
+        api_key_info = _auto_generate_payment_api_key(
+            tenant_id,
+            client_id,
+            bool(data.get("auto_generate_api_key")),
+        )
+    elif event_type == PAYMENT_EVENT_PAYMENT_FAILED:
+        current = _get_current_tenant_subscription(tenant_id)
+        if current:
+            subscription = _set_tenant_subscription_status(
+                int(current["id"]),
+                SUBSCRIPTION_STATUS_PAST_DUE,
+                grace_until=str(grace_until),
+            )
+        else:
+            subscription = _activate_tenant_subscription(
+                tenant_id,
+                package_key,
+                status=SUBSCRIPTION_STATUS_PAST_DUE,
+                addons=addons,
+                period_start=str(period_start) if period_start else None,
+                period_end=str(period_end) if period_end else None,
+                grace_until=str(grace_until),
+                source="payment_webhook",
+                metadata=metadata,
+            )
+        invoice = _upsert_invoice(
+            tenant_id,
+            int(subscription["id"]) if subscription else None,
+            invoice_key,
+            INVOICE_STATUS_PAST_DUE,
+            float(data.get("amount_due") or amount or 0),
+            float(data.get("amount_paid") or 0),
+            currency,
+            due_date=data.get("due_date"),
+            period_start=str(period_start) if period_start else None,
+            period_end=str(period_end) if period_end else None,
+            metadata=metadata,
+        )
+    else:
+        current = _get_current_tenant_subscription(tenant_id)
+        subscription = (
+            _set_tenant_subscription_status(
+                int(current["id"]),
+                SUBSCRIPTION_STATUS_CANCELLED,
+                cancel_at_period_end=bool(data.get("cancel_at_period_end", True)),
+            )
+            if current
+            else None
+        )
+        invoice = _upsert_invoice(
+            tenant_id,
+            int(subscription["id"]) if subscription else None,
+            invoice_key,
+            INVOICE_STATUS_VOID,
+            float(data.get("amount_due") or amount or 0),
+            float(data.get("amount_paid") or 0),
+            currency,
+            metadata=metadata,
+        )
+
+    return {
+        "tenant_id": tenant_id,
+        "client_id": client_id,
+        "subscription": subscription,
+        "invoice": invoice,
+        "api_key": api_key_info,
+    }
+
+
+def _handle_payment_webhook(raw_body: bytes, signature: str) -> dict:
+    try:
+        payload = json.loads(raw_body.decode("utf-8") or "{}")
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return {"ok": False, "message": "Payload webhook payment tidak valid.", "status_code": 400}
+    if not isinstance(payload, dict):
+        return {"ok": False, "message": "Payload webhook payment tidak valid.", "status_code": 400}
+    signature_valid = _verify_payment_webhook_signature(raw_body, signature)
+    event_row, duplicate = _record_payment_event(
+        payload,
+        signature_valid,
+        processing_status="received",
+        error_message=None if signature_valid else "Invalid signature",
+    )
+    if duplicate:
+        return {"ok": True, "duplicate": True, "event_id": payload.get("event_id") or payload.get("id"), "status_code": 200}
+    if not event_row:
+        return {"ok": False, "message": "Event webhook payment tidak lengkap.", "status_code": 400}
+    event_id = str(payload.get("event_id") or payload.get("id") or "")
+    if not signature_valid:
+        _update_payment_event_status(event_id, "rejected", "Invalid signature")
+        return {"ok": False, "message": "Signature webhook payment tidak valid.", "status_code": 401}
+    try:
+        result = _process_payment_event(payload)
+    except Exception as exc:
+        _update_payment_event_status(event_id, "failed", str(exc))
+        return {"ok": False, "message": str(exc), "event_id": event_id, "status_code": 400}
+    _update_payment_event_status(event_id, "processed")
+    return {"ok": True, "duplicate": False, "event_id": event_id, "result": result, "status_code": 200}
+
+
+def _normalize_tenant_api_key_status(value: object) -> str:
+    status = str(value or "").strip().lower().replace("-", "_")
+    return status if status in TENANT_API_KEY_STATUS_OPTIONS else TENANT_API_KEY_STATUS_ACTIVE
+
+
+def _normalize_tenant_api_scopes(scopes: object) -> list[str]:
+    source = scopes if isinstance(scopes, list) else [scopes] if scopes else []
+    normalized: list[str] = []
+    for scope in source:
+        key = str(scope or "").strip().lower()
+        if key in TENANT_API_SCOPES and key not in normalized:
+            normalized.append(key)
+    return normalized or ["attendance"]
+
+
+def _tenant_api_scopes_from_row(row: dict | sqlite3.Row | None) -> list[str]:
+    raw = _row_get(row, "scopes_json", "[]")
+    try:
+        parsed = json.loads(raw or "[]")
+    except (TypeError, json.JSONDecodeError):
+        parsed = []
+    return _normalize_tenant_api_scopes(parsed)
+
+
+def _list_tenant_api_keys(tenant_id: int | None, include_inactive: bool = False) -> list[dict]:
+    if not tenant_id:
+        return []
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "tenant_api_keys"):
+            return []
+        sql = "SELECT * FROM tenant_api_keys WHERE tenant_id = ?"
+        params: list[object] = [tenant_id]
+        if not include_inactive:
+            sql += " AND status = ? AND revoked_at IS NULL"
+            params.append(TENANT_API_KEY_STATUS_ACTIVE)
+        sql += " ORDER BY revoked_at IS NULL DESC, created_at DESC, id DESC"
+        rows = [dict(row) for row in conn.execute(sql, tuple(params)).fetchall()]
+        for row in rows:
+            row["masked_token"] = _mask_token_prefix(row.get("token_prefix"))
+            row["scopes"] = _tenant_api_scopes_from_row(row)
+            row.pop("token_hash", None)
+        return rows
+    finally:
+        conn.close()
+
+
+def _tenant_api_key_lookup(raw_token: str) -> dict | None:
+    token = (raw_token or "").strip()
+    if not token:
+        return None
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "tenant_api_keys"):
+            return None
+        row = conn.execute(
+            """
+            SELECT * FROM tenant_api_keys
+            WHERE token_hash = ? AND status = ? AND revoked_at IS NULL
+            LIMIT 1
+            """,
+            (_hash_token(token), TENANT_API_KEY_STATUS_ACTIVE),
+        ).fetchone()
+        if not row:
+            return None
+        result = dict(row)
+        result["scopes"] = _tenant_api_scopes_from_row(result)
+        result["masked_token"] = _mask_token_prefix(result.get("token_prefix"))
+        return result
+    finally:
+        conn.close()
+
+
+def _tenant_api_key_has_scope(key_row: dict | sqlite3.Row | None, scope: str) -> bool:
+    return str(scope or "").strip().lower() in _tenant_api_scopes_from_row(key_row)
+
+
+def _set_tenant_api_key_status(api_key_id: int, status: object) -> dict | None:
+    normalized = _normalize_tenant_api_key_status(status)
+    now = _now_ts()
+    revoked_at = now if normalized == TENANT_API_KEY_STATUS_REVOKED else None
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "tenant_api_keys"):
+            return None
+        row = conn.execute("SELECT * FROM tenant_api_keys WHERE id = ?", (api_key_id,)).fetchone()
+        if not row:
+            return None
+        conn.execute(
+            """
+            UPDATE tenant_api_keys
+            SET status = ?, revoked_at = COALESCE(?, revoked_at), updated_at = ?
+            WHERE id = ?
+            """,
+            (normalized, revoked_at, now, api_key_id),
+        )
+        updated = conn.execute("SELECT * FROM tenant_api_keys WHERE id = ?", (api_key_id,)).fetchone()
+        result = dict(updated) if updated else None
+        if result:
+            result["masked_token"] = _mask_token_prefix(result.get("token_prefix"))
+            result["scopes"] = _tenant_api_scopes_from_row(result)
+            result.pop("token_hash", None)
+        return result
+    finally:
+        conn.commit()
+        conn.close()
+
+
+def _revoke_tenant_api_key(api_key_id: int) -> dict | None:
+    return _set_tenant_api_key_status(api_key_id, TENANT_API_KEY_STATUS_REVOKED)
+
+
+def _suspend_tenant_api_key(api_key_id: int) -> dict | None:
+    return _set_tenant_api_key_status(api_key_id, TENANT_API_KEY_STATUS_SUSPENDED)
+
+
+def _rotate_tenant_api_key(api_key_id: int) -> tuple[dict | None, str | None]:
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "tenant_api_keys"):
+            return None, None
+        row = conn.execute("SELECT * FROM tenant_api_keys WHERE id = ?", (api_key_id,)).fetchone()
+        if not row or _row_get(row, "revoked_at"):
+            return None, None
+        scopes = _tenant_api_scopes_from_row(row)
+        tenant_id = int(row["tenant_id"])
+        client_id = int(row["client_id"]) if row["client_id"] is not None else None
+        label = f"{row['label']} (rotated)"
+    finally:
+        conn.close()
+    _revoke_tenant_api_key(api_key_id)
+    return _generate_tenant_api_key(
+        tenant_id,
+        client_id=client_id,
+        label=label,
+        scopes=scopes,
+        source="rotation",
+    )
+
+
+def _tenant_api_usage_count(
+    tenant_id: int | None,
+    api_key_id: int | None = None,
+    since_at: str | None = None,
+) -> int:
+    if not tenant_id:
+        return 0
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "tenant_api_usage_logs"):
+            return 0
+        sql = "SELECT COUNT(*) AS total FROM tenant_api_usage_logs WHERE tenant_id = ?"
+        params: list[object] = [tenant_id]
+        if api_key_id:
+            sql += " AND api_key_id = ?"
+            params.append(api_key_id)
+        if since_at:
+            sql += " AND created_at >= ?"
+            params.append(since_at)
+        row = conn.execute(sql, tuple(params)).fetchone()
+        return int(_row_get(row, "total", 0) or 0)
+    finally:
+        conn.close()
+
+
+def _tenant_api_rate_state(tenant_id: int | None, api_key_id: int | None = None) -> dict:
+    since_at = f"{_today_key()} 00:00:00"
+    tenant_total = _tenant_api_usage_count(tenant_id, since_at=since_at)
+    key_total = _tenant_api_usage_count(tenant_id, api_key_id=api_key_id, since_at=since_at) if api_key_id else 0
+    return {
+        "since_at": since_at,
+        "tenant_total": tenant_total,
+        "tenant_limit": TENANT_API_DEFAULT_TENANT_DAILY_LIMIT,
+        "tenant_blocked": tenant_total >= TENANT_API_DEFAULT_TENANT_DAILY_LIMIT,
+        "key_total": key_total,
+        "key_limit": TENANT_API_DEFAULT_DAILY_LIMIT,
+        "key_blocked": bool(api_key_id) and key_total >= TENANT_API_DEFAULT_DAILY_LIMIT,
+    }
+
+
+def _log_tenant_api_usage(
+    tenant_id: int,
+    api_key_id: int | None,
+    endpoint: str,
+    http_method: str,
+    status_code: int,
+    *,
+    client_id: int | None = None,
+    scope: str | None = None,
+    error_reason: str | None = None,
+) -> None:
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "tenant_api_usage_logs"):
+            return
+        ip_address = None
+        user_agent = None
+        if has_request_context():
+            ip_address = request.headers.get("X-Forwarded-For", request.remote_addr or "").split(",")[0].strip()
+            user_agent = request.headers.get("User-Agent", "")
+        conn.execute(
+            """
+            INSERT INTO tenant_api_usage_logs (
+                tenant_id, api_key_id, client_id, endpoint, http_method,
+                status_code, scope, error_reason, ip_address, user_agent, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                tenant_id,
+                api_key_id,
+                client_id,
+                endpoint,
+                http_method.upper(),
+                int(status_code),
+                scope,
+                error_reason,
+                ip_address,
+                user_agent,
+                _now_ts(),
+            ),
+        )
+    finally:
+        conn.commit()
+        conn.close()
+
+
+def _authorize_tenant_api_request(raw_token: str, scope: str, endpoint: str, method: str = "GET") -> tuple[bool, dict | None, str | None]:
+    key_row = _tenant_api_key_lookup(raw_token)
+    if not key_row:
+        return False, None, "invalid_api_key"
+    tenant_id = int(key_row["tenant_id"])
+    api_key_id = int(key_row["id"])
+    tenant = _get_tenant_by_id(tenant_id)
+    if tenant and str(_row_get(tenant, "status") or "").lower() not in {"active", "trial"}:
+        _log_tenant_api_usage(tenant_id, api_key_id, endpoint, method, 403, client_id=key_row.get("client_id"), scope=scope, error_reason="tenant_inactive")
+        return False, key_row, "tenant_inactive"
+    summary = _tenant_subscription_summary(tenant_id)
+    if not summary.get("access_allowed"):
+        _log_tenant_api_usage(tenant_id, api_key_id, endpoint, method, 402, client_id=key_row.get("client_id"), scope=scope, error_reason="subscription_inactive")
+        return False, key_row, "subscription_inactive"
+    if not _tenant_module_enabled(tenant_id, MODULE_API_ACCESS):
+        _log_tenant_api_usage(tenant_id, api_key_id, endpoint, method, 403, client_id=key_row.get("client_id"), scope=scope, error_reason="api_access_module_disabled")
+        return False, key_row, "api_access_module_disabled"
+    if not _tenant_api_key_has_scope(key_row, scope):
+        _log_tenant_api_usage(tenant_id, api_key_id, endpoint, method, 403, client_id=key_row.get("client_id"), scope=scope, error_reason="scope_denied")
+        return False, key_row, "scope_denied"
+    rate = _tenant_api_rate_state(tenant_id, api_key_id)
+    if rate["tenant_blocked"] or rate["key_blocked"]:
+        _log_tenant_api_usage(tenant_id, api_key_id, endpoint, method, 429, client_id=key_row.get("client_id"), scope=scope, error_reason="rate_limited")
+        return False, key_row, "rate_limited"
+    _log_tenant_api_usage(tenant_id, api_key_id, endpoint, method, 200, client_id=key_row.get("client_id"), scope=scope)
+    return True, key_row, None
+
+
+def _normalize_webhook_status(value: object) -> str:
+    status = str(value or "").strip().lower().replace("-", "_")
+    return status if status in WEBHOOK_ENDPOINT_STATUS_OPTIONS else WEBHOOK_ENDPOINT_STATUS_ACTIVE
+
+
+def _register_tenant_webhook_endpoint(
+    tenant_id: int,
+    name: str,
+    target_url: str,
+    event_types: object,
+    secret: str | None = None,
+) -> dict:
+    clean_url = str(target_url or "").strip()
+    if not clean_url.startswith(("https://", "http://localhost", "http://127.0.0.1")):
+        raise ValueError("Webhook target URL harus HTTPS, kecuali localhost untuk testing.")
+    now = _now_ts()
+    events = [str(item).strip() for item in (event_types if isinstance(event_types, list) else [event_types]) if str(item).strip()]
+    conn = _db_connect()
+    try:
+        conn.execute(
+            """
+            INSERT INTO tenant_webhook_endpoints (
+                tenant_id, name, target_url, event_types_json, secret_hash,
+                status, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, 'active', ?, ?)
+            """,
+            (
+                tenant_id,
+                (name or "Webhook Endpoint")[:120],
+                clean_url[:512],
+                json.dumps(events, ensure_ascii=True),
+                _hash_token(secret) if secret else None,
+                now,
+                now,
+            ),
+        )
+        endpoint_id = int(conn.execute("SELECT last_insert_rowid() AS id").fetchone()["id"])
+        row = conn.execute("SELECT * FROM tenant_webhook_endpoints WHERE id = ?", (endpoint_id,)).fetchone()
+        return dict(row) if row else {}
+    finally:
+        conn.commit()
+        conn.close()
+
+
+def _list_tenant_webhook_endpoints(tenant_id: int | None, include_inactive: bool = False) -> list[dict]:
+    if not tenant_id:
+        return []
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "tenant_webhook_endpoints"):
+            return []
+        sql = "SELECT * FROM tenant_webhook_endpoints WHERE tenant_id = ?"
+        params: list[object] = [tenant_id]
+        if not include_inactive:
+            sql += " AND status = ?"
+            params.append(WEBHOOK_ENDPOINT_STATUS_ACTIVE)
+        rows = [dict(row) for row in conn.execute(sql, tuple(params)).fetchall()]
+        for row in rows:
+            row.pop("secret_hash", None)
+            try:
+                row["event_types"] = json.loads(row.get("event_types_json") or "[]")
+            except json.JSONDecodeError:
+                row["event_types"] = []
+        return rows
+    finally:
+        conn.close()
+
+
+def _set_tenant_webhook_status(endpoint_id: int, status: object) -> dict | None:
+    normalized = _normalize_webhook_status(status)
+    now = _now_ts()
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "tenant_webhook_endpoints"):
+            return None
+        conn.execute(
+            """
+            UPDATE tenant_webhook_endpoints
+            SET status = ?, revoked_at = CASE WHEN ? = 'revoked' THEN ? ELSE revoked_at END,
+                updated_at = ?
+            WHERE id = ?
+            """,
+            (normalized, normalized, now, now, endpoint_id),
+        )
+        row = conn.execute("SELECT * FROM tenant_webhook_endpoints WHERE id = ?", (endpoint_id,)).fetchone()
+        if not row:
+            return None
+        result = dict(row)
+        result.pop("secret_hash", None)
+        return result
+    finally:
+        conn.commit()
+        conn.close()
+
+
+def _normalize_integration_status(value: object) -> str:
+    status = str(value or "").strip().lower().replace("-", "_")
+    return status if status in INTEGRATION_STATUS_OPTIONS else INTEGRATION_STATUS_ACTIVE
+
+
+def _upsert_tenant_integration(
+    tenant_id: int,
+    integration_key: str,
+    name: str,
+    provider: str = "custom",
+    status: object = INTEGRATION_STATUS_ACTIVE,
+    config: dict | None = None,
+) -> dict:
+    key = re.sub(r"[^a-z0-9_]+", "_", str(integration_key or "").strip().lower()).strip("_") or "custom"
+    now = _now_ts()
+    normalized_status = _normalize_integration_status(status)
+    conn = _db_connect()
+    try:
+        conn.execute(
+            """
+            INSERT INTO tenant_integrations (
+                tenant_id, integration_key, name, provider, status,
+                config_json, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(tenant_id, integration_key) DO UPDATE SET
+                name = excluded.name,
+                provider = excluded.provider,
+                status = excluded.status,
+                config_json = excluded.config_json,
+                updated_at = excluded.updated_at
+            """,
+            (
+                tenant_id,
+                key,
+                (name or key)[:120],
+                (provider or "custom")[:80],
+                normalized_status,
+                json.dumps(config or {}, ensure_ascii=True),
+                now,
+                now,
+            ),
+        )
+        row = conn.execute(
+            "SELECT * FROM tenant_integrations WHERE tenant_id = ? AND integration_key = ?",
+            (tenant_id, key),
+        ).fetchone()
+        return dict(row) if row else {}
+    finally:
+        conn.commit()
+        conn.close()
+
+
+def _list_tenant_integrations(tenant_id: int | None, include_inactive: bool = False) -> list[dict]:
+    if not tenant_id:
+        return []
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "tenant_integrations"):
+            return []
+        sql = "SELECT * FROM tenant_integrations WHERE tenant_id = ?"
+        params: list[object] = [tenant_id]
+        if not include_inactive:
+            sql += " AND status = ?"
+            params.append(INTEGRATION_STATUS_ACTIVE)
+        rows = [dict(row) for row in conn.execute(sql, tuple(params)).fetchall()]
+        for row in rows:
+            try:
+                row["config"] = json.loads(row.get("config_json") or "{}")
+            except json.JSONDecodeError:
+                row["config"] = {}
+        return rows
+    finally:
+        conn.close()
+
+
+def _safe_percent(numerator: int | float, denominator: int | float) -> float:
+    try:
+        den = float(denominator or 0)
+        if den <= 0:
+            return 0.0
+        return round((float(numerator or 0) / den) * 100, 2)
+    except (TypeError, ValueError, ZeroDivisionError):
+        return 0.0
+
+
+def _tenant_client_ids(conn: sqlite3.Connection, tenant_id: int) -> list[int]:
+    if not _table_exists(conn, "clients"):
+        return []
+    return [
+        int(row["id"])
+        for row in conn.execute(
+            "SELECT id FROM clients WHERE tenant_id = ?",
+            (tenant_id,),
+        ).fetchall()
+    ]
+
+
+def _tenant_site_ids(conn: sqlite3.Connection, tenant_id: int) -> list[int]:
+    if not _table_exists(conn, "sites"):
+        return []
+    return [
+        int(row["id"])
+        for row in conn.execute(
+            "SELECT id FROM sites WHERE tenant_id = ?",
+            (tenant_id,),
+        ).fetchall()
+    ]
+
+
+def _sql_in_clause(values: list[int]) -> tuple[str, list[int]]:
+    if not values:
+        return "(NULL)", []
+    return f"({','.join('?' for _ in values)})", list(values)
+
+
+def _operational_metrics_for_tenant(tenant_id: int, period_start: str, period_end: str) -> dict:
+    conn = _db_connect()
+    try:
+        client_ids = _tenant_client_ids(conn, tenant_id)
+        site_ids = _tenant_site_ids(conn, tenant_id)
+        client_clause, client_params = _sql_in_clause(client_ids)
+        site_clause, site_params = _sql_in_clause(site_ids)
+        active_clients = 0
+        active_sites = 0
+        active_assignments = 0
+        checkins = 0
+        late_count = 0
+        absent_count = 0
+        open_patrol_events = 0
+        critical_patrol_events = 0
+        active_patrol_tours = 0
+        security_failed_logins = 0
+
+        if client_ids and _table_exists(conn, "clients"):
+            active_clients = int(
+                conn.execute(
+                    f"SELECT COUNT(*) AS total FROM clients WHERE id IN {client_clause} AND COALESCE(is_active, 1) = 1",
+                    tuple(client_params),
+                ).fetchone()["total"]
+                or 0
+            )
+        if site_ids and _table_exists(conn, "sites"):
+            active_sites = int(
+                conn.execute(
+                    f"SELECT COUNT(*) AS total FROM sites WHERE id IN {site_clause} AND COALESCE(is_active, 1) = 1",
+                    tuple(site_params),
+                ).fetchone()["total"]
+                or 0
+            )
+        if site_ids and _table_exists(conn, "assignments"):
+            active_assignments = int(
+                conn.execute(
+                    f"""
+                    SELECT COUNT(*) AS total
+                    FROM assignments
+                    WHERE site_id IN {site_clause}
+                      AND status = 'ACTIVE'
+                      AND date(start_date) <= date(?)
+                      AND (end_date IS NULL OR date(end_date) >= date(?))
+                    """,
+                    tuple(site_params + [period_end, period_start]),
+                ).fetchone()["total"]
+                or 0
+            )
+        if client_ids and _table_exists(conn, "attendance"):
+            attendance_row = conn.execute(
+                f"""
+                SELECT
+                    COUNT(*) AS checkins,
+                    SUM(CASE WHEN COALESCE(late_flag, 0) = 1 THEN 1 ELSE 0 END) AS late_count,
+                    SUM(CASE WHEN lower(COALESCE(action, '')) = 'absent' THEN 1 ELSE 0 END) AS absent_count
+                FROM attendance
+                WHERE client_id IN {client_clause}
+                  AND date(date) BETWEEN date(?) AND date(?)
+                """,
+                tuple(client_params + [period_start, period_end]),
+            ).fetchone()
+            checkins = int(attendance_row["checkins"] or 0)
+            late_count = int(attendance_row["late_count"] or 0)
+            absent_count = int(attendance_row["absent_count"] or 0)
+        if site_ids and _table_exists(conn, "patrol_operational_events"):
+            patrol_ops_row = conn.execute(
+                f"""
+                SELECT
+                    SUM(CASE WHEN COALESCE(status, 'open') != 'resolved' THEN 1 ELSE 0 END) AS open_total,
+                    SUM(CASE WHEN severity = 'critical' OR is_emergency = 1 OR lower(COALESCE(event_type, '')) = 'emergency' THEN 1 ELSE 0 END) AS critical_total
+                FROM patrol_operational_events
+                WHERE site_id IN {site_clause}
+                  AND date(created_at) BETWEEN date(?) AND date(?)
+                """,
+                tuple(site_params + [period_start, period_end]),
+            ).fetchone()
+            open_patrol_events = int(patrol_ops_row["open_total"] or 0)
+            critical_patrol_events = int(patrol_ops_row["critical_total"] or 0)
+        if site_ids and _table_exists(conn, "patrol_tours"):
+            active_patrol_tours = int(
+                conn.execute(
+                    f"""
+                    SELECT COUNT(*) AS total
+                    FROM patrol_tours
+                    WHERE site_id IN {site_clause}
+                      AND status = 'ongoing'
+                      AND date(date) BETWEEN date(?) AND date(?)
+                    """,
+                    tuple(site_params + [period_start, period_end]),
+                ).fetchone()["total"]
+                or 0
+            )
+        if _table_exists(conn, "login_attempts") and _table_exists(conn, "users"):
+            security_failed_logins = int(
+                conn.execute(
+                    """
+                    SELECT COUNT(*) AS total
+                    FROM login_attempts la
+                    WHERE la.success = 0
+                      AND date(la.created_at) BETWEEN date(?) AND date(?)
+                      AND EXISTS (
+                          SELECT 1 FROM users u
+                          WHERE lower(u.email) = lower(la.identifier)
+                            AND u.tenant_id = ?
+                      )
+                    """,
+                    (period_start, period_end, tenant_id),
+                ).fetchone()["total"]
+                or 0
+            )
+        expected_attendance = max(active_assignments, checkins + absent_count)
+        return {
+            "tenant_id": tenant_id,
+            "period_start": period_start,
+            "period_end": period_end,
+            "active_clients": active_clients,
+            "active_sites": active_sites,
+            "active_assignments": active_assignments,
+            "checkins": checkins,
+            "attendance_rate": _safe_percent(checkins, expected_attendance),
+            "late_count": late_count,
+            "absent_count": absent_count,
+            "open_patrol_events": open_patrol_events,
+            "critical_patrol_events": critical_patrol_events,
+            "active_patrol_tours": active_patrol_tours,
+            "security_failed_logins": security_failed_logins,
+        }
+    finally:
+        conn.close()
+
+
+def _patrol_analytics_for_tenant(tenant_id: int, period_start: str, period_end: str) -> dict:
+    conn = _db_connect()
+    try:
+        site_ids = _tenant_site_ids(conn, tenant_id)
+        site_clause, site_params = _sql_in_clause(site_ids)
+        total_tours = 0
+        completed_tours = 0
+        incomplete_tours = 0
+        expected_checkpoints = 0
+        completed_checkpoints = 0
+        total_scans = 0
+        valid_scans = 0
+        route_count = 0
+        checkpoint_count = 0
+        if site_ids and _table_exists(conn, "patrol_routes"):
+            route_count = int(
+                conn.execute(
+                    f"SELECT COUNT(*) AS total FROM patrol_routes WHERE site_id IN {site_clause} AND COALESCE(is_active, 1) = 1",
+                    tuple(site_params),
+                ).fetchone()["total"]
+                or 0
+            )
+        if site_ids and _table_exists(conn, "patrol_checkpoints"):
+            checkpoint_count = int(
+                conn.execute(
+                    f"SELECT COUNT(*) AS total FROM patrol_checkpoints WHERE site_id IN {site_clause} AND COALESCE(is_active, 1) = 1",
+                    tuple(site_params),
+                ).fetchone()["total"]
+                or 0
+            )
+        if site_ids and _table_exists(conn, "patrol_tours"):
+            tour_row = conn.execute(
+                f"""
+                SELECT
+                    COUNT(*) AS total_tours,
+                    SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) AS completed_tours,
+                    SUM(CASE WHEN status IN ('incomplete', 'invalid') THEN 1 ELSE 0 END) AS incomplete_tours,
+                    SUM(COALESCE(total_checkpoints, 0)) AS expected_checkpoints,
+                    SUM(COALESCE(completed_checkpoints, 0)) AS completed_checkpoints
+                FROM patrol_tours
+                WHERE site_id IN {site_clause}
+                  AND date(date) BETWEEN date(?) AND date(?)
+                """,
+                tuple(site_params + [period_start, period_end]),
+            ).fetchone()
+            total_tours = int(tour_row["total_tours"] or 0)
+            completed_tours = int(tour_row["completed_tours"] or 0)
+            incomplete_tours = int(tour_row["incomplete_tours"] or 0)
+            expected_checkpoints = int(tour_row["expected_checkpoints"] or 0)
+            completed_checkpoints = int(tour_row["completed_checkpoints"] or 0)
+        if site_ids and _table_exists(conn, "patrol_scans") and _table_exists(conn, "patrol_tours"):
+            scan_row = conn.execute(
+                f"""
+                SELECT
+                    COUNT(*) AS total_scans,
+                    SUM(CASE WHEN s.validation_status = ? THEN 1 ELSE 0 END) AS valid_scans
+                FROM patrol_scans s
+                JOIN patrol_tours t ON t.id = s.tour_id
+                WHERE t.site_id IN {site_clause}
+                  AND date(t.date) BETWEEN date(?) AND date(?)
+                """,
+                tuple([PATROL_SCAN_VALID] + site_params + [period_start, period_end]),
+            ).fetchone()
+            total_scans = int(scan_row["total_scans"] or 0)
+            valid_scans = int(scan_row["valid_scans"] or 0)
+        missed_checkpoints = max(0, expected_checkpoints - completed_checkpoints)
+        return {
+            "tenant_id": tenant_id,
+            "period_start": period_start,
+            "period_end": period_end,
+            "route_count": route_count,
+            "checkpoint_count": checkpoint_count,
+            "total_tours": total_tours,
+            "completed_tours": completed_tours,
+            "incomplete_tours": incomplete_tours,
+            "total_scans": total_scans,
+            "valid_scans": valid_scans,
+            "missed_checkpoints": missed_checkpoints,
+            "completion_rate": _safe_percent(completed_checkpoints, expected_checkpoints),
+        }
+    finally:
+        conn.close()
+
+
+def _workforce_intelligence_from_metrics(metrics: dict, patrol: dict) -> dict:
+    attendance_score = max(0.0, min(100.0, float(metrics.get("attendance_rate") or 0)))
+    late_penalty = min(float(metrics.get("late_count") or 0) * 2.5, 25.0)
+    absent_penalty = min(float(metrics.get("absent_count") or 0) * 4.0, 35.0)
+    incident_penalty = min(float(metrics.get("critical_patrol_events") or 0) * 10.0 + float(metrics.get("open_patrol_events") or 0) * 3.0, 45.0)
+    security_penalty = min(float(metrics.get("security_failed_logins") or 0) * 3.0, 20.0)
+    patrol_score = max(0.0, min(100.0, float(patrol.get("completion_rate") or 0) if patrol.get("total_tours") else 100.0))
+    incident_score = max(0.0, 100.0 - incident_penalty)
+    workforce_score = round(max(0.0, min(100.0, (attendance_score * 0.45) + (patrol_score * 0.3) + (incident_score * 0.25) - late_penalty - absent_penalty - security_penalty)), 2)
+    if workforce_score < 45 or int(metrics.get("critical_patrol_events") or 0) >= 3 or int(metrics.get("security_failed_logins") or 0) >= 10:
+        risk_level = OPERATIONAL_RISK_CRITICAL
+    elif workforce_score < 65 or int(metrics.get("open_patrol_events") or 0) >= 5 or int(metrics.get("security_failed_logins") or 0) >= 5:
+        risk_level = OPERATIONAL_RISK_HIGH
+    elif workforce_score < 82 or int(metrics.get("late_count") or 0) >= 3 or int(metrics.get("security_failed_logins") or 0) >= 3:
+        risk_level = OPERATIONAL_RISK_MEDIUM
+    else:
+        risk_level = OPERATIONAL_RISK_LOW
+    insights = [
+        {
+            "title": "Attendance Health",
+            "value": metrics.get("attendance_rate", 0),
+            "unit": "percent",
+            "severity": _ai_severity(100 - float(metrics.get("attendance_rate") or 0)),
+        },
+        {
+            "title": "Patrol Completion",
+            "value": patrol.get("completion_rate", 0),
+            "unit": "percent",
+            "severity": _ai_severity(100 - float(patrol.get("completion_rate") or 0)) if patrol.get("total_tours") else "info",
+        },
+        {
+            "title": "Open Operational Events",
+            "value": metrics.get("open_patrol_events", 0),
+            "unit": "events",
+            "severity": "danger" if int(metrics.get("critical_patrol_events") or 0) else "warning" if int(metrics.get("open_patrol_events") or 0) else "success",
+        },
+        {
+            "title": "Login Security Signal",
+            "value": metrics.get("security_failed_logins", 0),
+            "unit": "failed_logins",
+            "severity": "danger" if int(metrics.get("security_failed_logins") or 0) >= 5 else "warning" if int(metrics.get("security_failed_logins") or 0) else "success",
+        },
+    ]
+    recommendations = []
+    if int(metrics.get("absent_count") or 0):
+        recommendations.append("Review workforce assignment dan absensi untuk site dengan absent tinggi.")
+    if int(metrics.get("late_count") or 0):
+        recommendations.append("Evaluasi shift, grace period, dan briefing kedisiplinan untuk pola keterlambatan.")
+    if int(patrol.get("missed_checkpoints") or 0):
+        recommendations.append("Prioritaskan patrol route dengan checkpoint terlewat dan cek beban rute.")
+    if int(metrics.get("critical_patrol_events") or 0):
+        recommendations.append("Escalate critical patrol event dan validasi SLA response supervisor.")
+    if int(metrics.get("security_failed_logins") or 0) >= 3:
+        recommendations.append("Review login monitoring dan sesi aktif untuk tenant dengan failed login mencurigakan.")
+    if not recommendations:
+        recommendations.append("Kondisi operasional stabil. Pertahankan monitoring periodik dan sampling audit.")
+    return {
+        "risk_level": risk_level,
+        "workforce_score": workforce_score,
+        "attendance_score": round(attendance_score, 2),
+        "patrol_score": round(patrol_score, 2),
+        "incident_score": round(incident_score, 2),
+        "insights": insights,
+        "recommendations": recommendations,
+    }
+
+
+def _save_operational_snapshot(tenant_id: int, period_start: str, period_end: str, snapshot_type: str, metrics: dict, patrol: dict, intelligence: dict) -> dict:
+    now = _now_ts()
+    conn = _db_connect()
+    try:
+        conn.execute(
+            """
+            INSERT INTO operational_metric_snapshots (
+                tenant_id, snapshot_type, period_start, period_end,
+                active_clients, active_sites, active_assignments, attendance_rate,
+                late_count, absent_count, open_patrol_events, critical_patrol_events,
+                active_patrol_tours, payload_json, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                tenant_id,
+                snapshot_type,
+                period_start,
+                period_end,
+                int(metrics.get("active_clients") or 0),
+                int(metrics.get("active_sites") or 0),
+                int(metrics.get("active_assignments") or 0),
+                float(metrics.get("attendance_rate") or 0),
+                int(metrics.get("late_count") or 0),
+                int(metrics.get("absent_count") or 0),
+                int(metrics.get("open_patrol_events") or 0),
+                int(metrics.get("critical_patrol_events") or 0),
+                int(metrics.get("active_patrol_tours") or 0),
+                json.dumps(metrics, ensure_ascii=True),
+                now,
+                now,
+            ),
+        )
+        operational_id = int(conn.execute("SELECT last_insert_rowid() AS id").fetchone()["id"])
+        conn.execute(
+            """
+            INSERT INTO patrol_analytics_snapshots (
+                tenant_id, period_start, period_end, total_tours, completed_tours,
+                incomplete_tours, total_scans, valid_scans, missed_checkpoints,
+                completion_rate, payload_json, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                tenant_id,
+                period_start,
+                period_end,
+                int(patrol.get("total_tours") or 0),
+                int(patrol.get("completed_tours") or 0),
+                int(patrol.get("incomplete_tours") or 0),
+                int(patrol.get("total_scans") or 0),
+                int(patrol.get("valid_scans") or 0),
+                int(patrol.get("missed_checkpoints") or 0),
+                float(patrol.get("completion_rate") or 0),
+                json.dumps(patrol, ensure_ascii=True),
+                now,
+                now,
+            ),
+        )
+        patrol_id = int(conn.execute("SELECT last_insert_rowid() AS id").fetchone()["id"])
+        conn.execute(
+            """
+            INSERT INTO workforce_intelligence_snapshots (
+                tenant_id, period_start, period_end, risk_level, workforce_score,
+                attendance_score, patrol_score, incident_score, insights_json,
+                recommendations_json, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                tenant_id,
+                period_start,
+                period_end,
+                intelligence.get("risk_level") or OPERATIONAL_RISK_LOW,
+                float(intelligence.get("workforce_score") or 0),
+                float(intelligence.get("attendance_score") or 0),
+                float(intelligence.get("patrol_score") or 0),
+                float(intelligence.get("incident_score") or 0),
+                json.dumps(intelligence.get("insights") or [], ensure_ascii=True),
+                json.dumps(intelligence.get("recommendations") or [], ensure_ascii=True),
+                now,
+                now,
+            ),
+        )
+        intelligence_id = int(conn.execute("SELECT last_insert_rowid() AS id").fetchone()["id"])
+        return {
+            "operational_snapshot_id": operational_id,
+            "patrol_snapshot_id": patrol_id,
+            "intelligence_snapshot_id": intelligence_id,
+        }
+    finally:
+        conn.commit()
+        conn.close()
+
+
+def _refresh_operational_workforce_snapshot(
+    tenant_id: int,
+    period_start: str | None = None,
+    period_end: str | None = None,
+    snapshot_type: str = OPERATIONAL_SNAPSHOT_ON_DEMAND,
+) -> dict:
+    start = _normalize_date_input(period_start) or _today_key()
+    end = _normalize_date_input(period_end) or start
+    if start > end:
+        raise ValueError("Rentang snapshot operasional tidak valid.")
+    metrics = _operational_metrics_for_tenant(tenant_id, start, end)
+    patrol = _patrol_analytics_for_tenant(tenant_id, start, end)
+    intelligence = _workforce_intelligence_from_metrics(metrics, patrol)
+    ids = _save_operational_snapshot(tenant_id, start, end, snapshot_type, metrics, patrol, intelligence)
+    return {
+        "tenant_id": tenant_id,
+        "period_start": start,
+        "period_end": end,
+        "snapshot_type": snapshot_type,
+        "metrics": metrics,
+        "patrol_analytics": patrol,
+        "workforce_intelligence": intelligence,
+        **ids,
+    }
+
+
+def _normalize_document_classification(value: object) -> str:
+    key = str(value or "").strip().lower()
+    return key if key in SECURITY_DOCUMENT_CLASSIFICATIONS else SECURITY_DOCUMENT_INTERNAL
+
+
+def _tenant_role_permissions(tenant_id: int | None, role_key: str) -> dict[str, bool]:
+    base = _get_role_permissions(role_key)
+    if not tenant_id:
+        return base
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "tenant_role_policies"):
+            return base
+        row = conn.execute(
+            """
+            SELECT permissions_json FROM tenant_role_policies
+            WHERE tenant_id = ? AND role_key = ? AND is_active = 1
+            LIMIT 1
+            """,
+            (tenant_id, _normalize_role(role_key)),
+        ).fetchone()
+        if not row:
+            return base
+        try:
+            overlay = json.loads(row["permissions_json"] or "{}")
+        except json.JSONDecodeError:
+            overlay = {}
+        merged = dict(base)
+        for key, value in overlay.items():
+            merged[str(key)] = bool(value)
+        return merged
+    finally:
+        conn.close()
+
+
+def _set_tenant_role_policy(
+    tenant_id: int,
+    role_key: str,
+    permissions: dict[str, bool],
+    scope_type: str = "TENANT",
+) -> dict:
+    normalized_role = _normalize_role(role_key)
+    payload = {str(key): bool(value) for key, value in (permissions or {}).items()}
+    normalized_scope = str(scope_type or "TENANT").strip().upper()
+    now = _now_ts()
+    conn = _db_connect()
+    try:
+        conn.execute(
+            """
+            INSERT INTO tenant_role_policies (
+                tenant_id, role_key, permissions_json, scope_type, is_active, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, 1, ?, ?)
+            ON CONFLICT(tenant_id, role_key) DO UPDATE SET
+                permissions_json = excluded.permissions_json,
+                scope_type = excluded.scope_type,
+                is_active = 1,
+                updated_at = excluded.updated_at
+            """,
+            (tenant_id, normalized_role, json.dumps(payload, ensure_ascii=True), normalized_scope, now, now),
+        )
+        row = conn.execute(
+            "SELECT * FROM tenant_role_policies WHERE tenant_id = ? AND role_key = ?",
+            (tenant_id, normalized_role),
+        ).fetchone()
+        return dict(row) if row else {}
+    finally:
+        conn.commit()
+        conn.close()
+
+
+def _tenant_user_has_permission(user: User | None, permission_key: str) -> bool:
+    if not user:
+        return False
+    if user.role in OWNER_ROLES:
+        return True
+    tenant_id = _resolve_tenant_id_for_user(user)
+    permissions = _tenant_role_permissions(tenant_id, user.role)
+    return bool(permissions.get(permission_key))
+
+
+def _session_fingerprint(user: User, ip_address: str | None, user_agent: str | None) -> str:
+    source = f"{user.id}|{user.email}|{ip_address or ''}|{user_agent or ''}"
+    return _hash_token(source)
+
+
+def _record_user_session(user: User | None) -> dict | None:
+    if not user:
+        return None
+    ip_address = None
+    user_agent = None
+    if has_request_context():
+        ip_address = request.headers.get("X-Forwarded-For", request.remote_addr or "").split(",")[0].strip()
+        user_agent = request.headers.get("User-Agent", "")
+    fingerprint = _session_fingerprint(user, ip_address, user_agent)
+    tenant_id = _resolve_tenant_id_for_user(user)
+    now = _now_ts()
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "user_sessions"):
+            return None
+        conn.execute(
+            """
+            INSERT INTO user_sessions (
+                user_id, tenant_id, session_fingerprint, ip_address, user_agent,
+                device_label, status, created_at, last_seen_at
+            ) VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?)
+            """,
+            (
+                user.id,
+                tenant_id,
+                fingerprint,
+                ip_address,
+                user_agent,
+                (user_agent or "Unknown device")[:120],
+                now,
+                now,
+            ),
+        )
+        session_id = int(conn.execute("SELECT last_insert_rowid() AS id").fetchone()["id"])
+        if has_request_context():
+            session["session_record_id"] = session_id
+        row = conn.execute("SELECT * FROM user_sessions WHERE id = ?", (session_id,)).fetchone()
+        return dict(row) if row else None
+    finally:
+        conn.commit()
+        conn.close()
+
+
+def _touch_user_session(session_id: int | None) -> None:
+    if not session_id:
+        return
+    conn = _db_connect()
+    try:
+        if _table_exists(conn, "user_sessions"):
+            conn.execute(
+                "UPDATE user_sessions SET last_seen_at = ? WHERE id = ? AND status = 'active'",
+                (_now_ts(), session_id),
+            )
+    finally:
+        conn.commit()
+        conn.close()
+
+
+def _list_user_sessions(user_id: int, active_only: bool = True) -> list[dict]:
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "user_sessions"):
+            return []
+        sql = "SELECT * FROM user_sessions WHERE user_id = ?"
+        params: list[object] = [user_id]
+        if active_only:
+            sql += " AND status = 'active'"
+        sql += " ORDER BY last_seen_at DESC, id DESC"
+        return [dict(row) for row in conn.execute(sql, tuple(params)).fetchall()]
+    finally:
+        conn.close()
+
+
+def _revoke_user_session(session_id: int) -> dict | None:
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "user_sessions"):
+            return None
+        conn.execute(
+            """
+            UPDATE user_sessions
+            SET status = 'revoked', revoked_at = ?, last_seen_at = ?
+            WHERE id = ?
+            """,
+            (_now_ts(), _now_ts(), session_id),
+        )
+        row = conn.execute("SELECT * FROM user_sessions WHERE id = ?", (session_id,)).fetchone()
+        return dict(row) if row else None
+    finally:
+        conn.commit()
+        conn.close()
+
+
+def _register_sensitive_document(
+    tenant_id: int,
+    title: str,
+    document_type: str,
+    storage_path: str | None = None,
+    content: bytes | str | None = None,
+    classification: str = SECURITY_DOCUMENT_INTERNAL,
+    owner_user_id: int | None = None,
+    employee_email: str | None = None,
+    access_policy: dict | None = None,
+) -> dict:
+    if isinstance(content, str):
+        content_bytes = content.encode("utf-8")
+    else:
+        content_bytes = content or b""
+    content_hash = hashlib.sha256(content_bytes).hexdigest() if content_bytes else None
+    now = _now_ts()
+    conn = _db_connect()
+    try:
+        conn.execute(
+            """
+            INSERT INTO sensitive_documents (
+                tenant_id, owner_user_id, employee_email, document_type, title,
+                storage_path, content_hash, classification, access_policy_json,
+                created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                tenant_id,
+                owner_user_id,
+                (employee_email or "").strip().lower() or None,
+                str(document_type or "document")[:80],
+                str(title or "Document")[:160],
+                storage_path,
+                content_hash,
+                _normalize_document_classification(classification),
+                json.dumps(access_policy or {}, ensure_ascii=True),
+                now,
+                now,
+            ),
+        )
+        doc_id = int(conn.execute("SELECT last_insert_rowid() AS id").fetchone()["id"])
+        row = conn.execute("SELECT * FROM sensitive_documents WHERE id = ?", (doc_id,)).fetchone()
+        return dict(row) if row else {}
+    finally:
+        conn.commit()
+        conn.close()
+
+
+def _document_access_allowed(user: User | None, document: dict | sqlite3.Row | None, action: str = "view") -> bool:
+    if not user or not document or _row_get(document, "revoked_at"):
+        return False
+    if user.role in OWNER_ROLES:
+        return True
+    doc_tenant_id = int(_row_get(document, "tenant_id") or 0)
+    user_tenant_id = _resolve_tenant_id_for_user(user)
+    if not user_tenant_id or user_tenant_id != doc_tenant_id:
+        return False
+    classification = _normalize_document_classification(_row_get(document, "classification"))
+    if classification == SECURITY_DOCUMENT_PUBLIC:
+        return True
+    if int(_row_get(document, "owner_user_id") or 0) == int(user.id):
+        return True
+    if (_row_get(document, "employee_email") or "").strip().lower() == user.email.strip().lower() and action == "view":
+        return True
+    permission = "sensitive_document.manage" if action != "view" else "sensitive_document.view"
+    if _tenant_user_has_permission(user, permission):
+        return True
+    if classification == SECURITY_DOCUMENT_INTERNAL and user.role in ADMIN_ROLES:
+        return True
+    return False
+
+
+def _retention_policy_status(tenant_id: int | None = None, as_of: str | None = None) -> list[dict]:
+    now_day = _normalize_date_input(as_of) or _today_key()
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "retention_policies"):
+            return []
+        policies = [dict(row) for row in conn.execute("SELECT * FROM retention_policies WHERE is_active = 1").fetchall()]
+        results: list[dict] = []
+        for policy in policies:
+            data_type = policy["data_type"]
+            days = int(policy["retention_days"] or 0)
+            cutoff = (datetime.strptime(now_day, "%Y-%m-%d") - timedelta(days=days)).strftime("%Y-%m-%d")
+            eligible = 0
+            if data_type == "audit_logs" and _table_exists(conn, "audit_logs"):
+                if tenant_id and "tenant_id" in _table_columns(conn, "audit_logs"):
+                    eligible = int(conn.execute("SELECT COUNT(*) AS total FROM audit_logs WHERE tenant_id = ? AND date(created_at) < date(?)", (tenant_id, cutoff)).fetchone()["total"] or 0)
+                elif not tenant_id:
+                    eligible = int(conn.execute("SELECT COUNT(*) AS total FROM audit_logs WHERE date(created_at) < date(?)", (cutoff,)).fetchone()["total"] or 0)
+            elif data_type == "password_reset_tokens" and _table_exists(conn, "password_reset_tokens"):
+                if tenant_id and _table_exists(conn, "users"):
+                    eligible = int(
+                        conn.execute(
+                            """
+                            SELECT COUNT(*) AS total
+                            FROM password_reset_tokens prt
+                            JOIN users u ON u.id = prt.user_id
+                            WHERE u.tenant_id = ? AND date(prt.created_at) < date(?)
+                            """,
+                            (tenant_id, cutoff),
+                        ).fetchone()["total"]
+                        or 0
+                    )
+                elif not tenant_id:
+                    eligible = int(conn.execute("SELECT COUNT(*) AS total FROM password_reset_tokens WHERE date(created_at) < date(?)", (cutoff,)).fetchone()["total"] or 0)
+            elif data_type == "attendance" and _table_exists(conn, "attendance"):
+                if tenant_id and "tenant_id" in _table_columns(conn, "attendance"):
+                    eligible = int(conn.execute("SELECT COUNT(*) AS total FROM attendance WHERE tenant_id = ? AND date(created_at) < date(?)", (tenant_id, cutoff)).fetchone()["total"] or 0)
+                elif not tenant_id:
+                    eligible = int(conn.execute("SELECT COUNT(*) AS total FROM attendance WHERE date(created_at) < date(?)", (cutoff,)).fetchone()["total"] or 0)
+            elif data_type == "patrol_reports" and _table_exists(conn, "patrol_reports"):
+                if tenant_id:
+                    eligible = int(
+                        conn.execute(
+                            """
+                            SELECT COUNT(*) AS total
+                            FROM patrol_reports pr
+                            WHERE date(pr.created_at) < date(?)
+                              AND (
+                                EXISTS (SELECT 1 FROM clients c WHERE c.id = pr.client_id AND c.tenant_id = ?)
+                                OR EXISTS (SELECT 1 FROM sites s WHERE s.id = pr.site_id AND s.tenant_id = ?)
+                                OR EXISTS (SELECT 1 FROM assignments a WHERE a.id = pr.assignment_id AND a.tenant_id = ?)
+                              )
+                            """,
+                            (cutoff, tenant_id, tenant_id, tenant_id),
+                        ).fetchone()["total"]
+                        or 0
+                    )
+                else:
+                    eligible = int(conn.execute("SELECT COUNT(*) AS total FROM patrol_reports WHERE date(created_at) < date(?)", (cutoff,)).fetchone()["total"] or 0)
+            results.append({**policy, "cutoff_date": cutoff, "eligible_count": eligible})
+        return results
+    finally:
+        conn.close()
+
+
+def _record_retention_evaluation(tenant_id: int | None = None, as_of: str | None = None) -> list[dict]:
+    statuses = _retention_policy_status(tenant_id, as_of)
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "security_retention_runs"):
+            return statuses
+        now = _now_ts()
+        for item in statuses:
+            conn.execute(
+                """
+                INSERT INTO security_retention_runs (
+                    tenant_id, data_type, action, eligible_count, status, details_json, created_at
+                ) VALUES (?, ?, ?, ?, 'evaluated', ?, ?)
+                """,
+                (
+                    tenant_id,
+                    item["data_type"],
+                    item["action"],
+                    int(item["eligible_count"] or 0),
+                    json.dumps(item, ensure_ascii=True),
+                    now,
+                ),
+            )
+        return statuses
+    finally:
+        conn.commit()
+        conn.close()
+
+
+def _login_monitoring_summary(
+    tenant_id: int | None = None,
+    identifier: str | None = None,
+    ip_address: str | None = None,
+    window_minutes: int = LOGIN_RATE_LIMIT_WINDOW_MINUTES,
+) -> dict:
+    window_end = _now_ts()
+    window_start = (datetime.now() - timedelta(minutes=max(1, int(window_minutes or 1)))).strftime("%Y-%m-%d %H:%M:%S")
+    clauses = ["la.created_at >= ?"]
+    params: list[object] = [window_start]
+    clean_identifier = (identifier or "").strip().lower()
+    if clean_identifier:
+        clauses.append("la.identifier = ?")
+        params.append(clean_identifier)
+    if ip_address:
+        clauses.append("la.ip_address = ?")
+        params.append(ip_address)
+    if tenant_id:
+        clauses.append(
+            """
+            EXISTS (
+                SELECT 1
+                FROM users u
+                WHERE lower(u.email) = lower(la.identifier)
+                  AND u.tenant_id = ?
+            )
+            """
+        )
+        params.append(tenant_id)
+    where_sql = " AND ".join(clauses)
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "login_attempts") or (tenant_id and not _table_exists(conn, "users")):
+            return {"failed_count": 0, "success_count": 0, "risk_level": OPERATIONAL_RISK_LOW}
+        row = conn.execute(
+            f"""
+            SELECT
+                SUM(CASE WHEN la.success = 0 THEN 1 ELSE 0 END) AS failed_count,
+                SUM(CASE WHEN la.success = 1 THEN 1 ELSE 0 END) AS success_count
+            FROM login_attempts la
+            WHERE {where_sql}
+            """,
+            tuple(params),
+        ).fetchone()
+        failed = int(row["failed_count"] or 0)
+        success = int(row["success_count"] or 0)
+        risk = OPERATIONAL_RISK_CRITICAL if failed >= 10 else OPERATIONAL_RISK_HIGH if failed >= 5 else OPERATIONAL_RISK_MEDIUM if failed >= 3 else OPERATIONAL_RISK_LOW
+        payload = {
+            "tenant_id": tenant_id,
+            "identifier": clean_identifier or None,
+            "ip_address": ip_address,
+            "window_start": window_start,
+            "window_end": window_end,
+            "failed_count": failed,
+            "success_count": success,
+            "risk_level": risk,
+        }
+        if _table_exists(conn, "login_monitoring_snapshots"):
+            conn.execute(
+                """
+                INSERT INTO login_monitoring_snapshots (
+                    tenant_id, identifier, ip_address, window_start, window_end,
+                    failed_count, success_count, risk_level, payload_json, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    tenant_id,
+                    clean_identifier or None,
+                    ip_address,
+                    window_start,
+                    window_end,
+                    failed,
+                    success,
+                    risk,
+                    json.dumps(payload, ensure_ascii=True),
+                    _now_ts(),
+                ),
+            )
+        return payload
+    finally:
+        conn.commit()
+        conn.close()
+
+
+def _database_driver() -> str:
+    configured = os.environ.get("DATABASE_URL") or os.environ.get("SQLALCHEMY_DATABASE_URI") or ""
+    if configured.startswith(("postgres://", "postgresql://")):
+        return "postgresql"
+    return "sqlite"
+
+
+def _json_dict(value: object) -> dict:
+    if isinstance(value, dict):
+        return value
+    if isinstance(value, str) and value.strip():
+        try:
+            parsed = json.loads(value)
+            return parsed if isinstance(parsed, dict) else {}
+        except json.JSONDecodeError:
+            return {}
+    return {}
+
+
+def _platform_health_summary() -> dict:
+    conn = _db_connect()
+    try:
+        tenant_count = int(conn.execute("SELECT COUNT(*) AS total FROM tenants").fetchone()["total"] or 0) if _table_exists(conn, "tenants") else 0
+        active_subscription_count = 0
+        if _table_exists(conn, "subscriptions"):
+            active_subscription_count = int(
+                conn.execute(
+                    """
+                    SELECT COUNT(*) AS total
+                    FROM subscriptions
+                    WHERE is_current = 1 AND status IN (?, ?)
+                    """,
+                    (SUBSCRIPTION_STATUS_TRIAL, SUBSCRIPTION_STATUS_ACTIVE),
+                ).fetchone()["total"] or 0
+            )
+        pending_job_count = int(conn.execute("SELECT COUNT(*) AS total FROM platform_background_jobs WHERE status = ?", (SCALING_JOB_PENDING,)).fetchone()["total"] or 0) if _table_exists(conn, "platform_background_jobs") else 0
+        failed_job_count = int(conn.execute("SELECT COUNT(*) AS total FROM platform_background_jobs WHERE status = ?", (SCALING_JOB_FAILED,)).fetchone()["total"] or 0) if _table_exists(conn, "platform_background_jobs") else 0
+        last_backup = None
+        if _table_exists(conn, "disaster_recovery_runs"):
+            row = conn.execute(
+                """
+                SELECT completed_at
+                FROM disaster_recovery_runs
+                WHERE status = 'completed'
+                ORDER BY completed_at DESC, id DESC
+                LIMIT 1
+                """
+            ).fetchone()
+            last_backup = row["completed_at"] if row else None
+        wal_enabled = 0
+        try:
+            pragma = conn.execute("PRAGMA journal_mode").fetchone()
+            wal_enabled = 1 if pragma and str(pragma[0]).lower() == "wal" else 0
+        except sqlite3.DatabaseError:
+            wal_enabled = 0
+        status = "ok"
+        if failed_job_count:
+            status = "degraded"
+        return {
+            "status": status,
+            "database_driver": _database_driver(),
+            "database_path": DB_PATH if _database_driver() == "sqlite" else None,
+            "sqlite_wal_enabled": wal_enabled,
+            "tenant_count": tenant_count,
+            "active_subscription_count": active_subscription_count,
+            "pending_job_count": pending_job_count,
+            "failed_job_count": failed_job_count,
+            "last_backup_at": last_backup,
+        }
+    finally:
+        conn.close()
+
+
+def _record_platform_health_snapshot() -> dict:
+    summary = _platform_health_summary()
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "platform_health_snapshots"):
+            return summary
+        conn.execute(
+            """
+            INSERT INTO platform_health_snapshots (
+                status, database_driver, database_path, sqlite_wal_enabled,
+                tenant_count, active_subscription_count, pending_job_count,
+                failed_job_count, last_backup_at, details_json, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                summary["status"],
+                summary["database_driver"],
+                summary["database_path"],
+                int(summary["sqlite_wal_enabled"] or 0),
+                int(summary["tenant_count"] or 0),
+                int(summary["active_subscription_count"] or 0),
+                int(summary["pending_job_count"] or 0),
+                int(summary["failed_job_count"] or 0),
+                summary.get("last_backup_at"),
+                json.dumps(summary, ensure_ascii=True),
+                _now_ts(),
+            ),
+        )
+        summary["snapshot_id"] = int(conn.execute("SELECT last_insert_rowid() AS id").fetchone()["id"])
+        return summary
+    finally:
+        conn.commit()
+        conn.close()
+
+
+def _postgresql_migration_readiness(target_database: str = "postgresql") -> dict:
+    required_tables = {
+        "tenants",
+        "tenant_settings",
+        "subscriptions",
+        "tenant_modules",
+        "tenant_api_keys",
+        "platform_background_jobs",
+        "platform_health_snapshots",
+        "disaster_recovery_runs",
+    }
+    checks: list[dict] = []
+    conn = _db_connect()
+    try:
+        tables = {
+            row[0]
+            for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'").fetchall()
+        }
+        missing = sorted(required_tables - tables)
+        checks.append({
+            "key": "required_tables",
+            "status": "blocker" if missing else "pass",
+            "message": "Required SaaS foundation tables are present." if not missing else f"Missing tables: {', '.join(missing)}",
+        })
+        tenant_columns_ok = True
+        for table in ("users", "clients", "sites", "assignments", "attendance", "audit_logs"):
+            if table not in tables:
+                tenant_columns_ok = False
+                break
+            columns = {row[1] for row in conn.execute(f"PRAGMA table_info({table})").fetchall()}
+            if "tenant_id" not in columns:
+                tenant_columns_ok = False
+                break
+        checks.append({
+            "key": "tenant_aware_columns",
+            "status": "pass" if tenant_columns_ok else "blocker",
+            "message": "Core entities include tenant_id." if tenant_columns_ok else "One or more core entities are not tenant-aware.",
+        })
+        database_url = os.environ.get("DATABASE_URL") or os.environ.get("SQLALCHEMY_DATABASE_URI")
+        checks.append({
+            "key": "postgres_connection_config",
+            "status": "pass" if database_url and str(database_url).startswith(("postgres://", "postgresql://")) else "warning",
+            "message": "PostgreSQL connection string configured." if database_url else "PostgreSQL connection string is not configured yet.",
+        })
+        checks.append({
+            "key": "migration_strategy",
+            "status": "warning",
+            "message": "Schema translation, data copy, validation, and rollback scripts still need a dedicated migration runner.",
+        })
+    finally:
+        conn.close()
+    passed = sum(1 for item in checks if item["status"] == "pass")
+    warnings = sum(1 for item in checks if item["status"] == "warning")
+    blockers = sum(1 for item in checks if item["status"] == "blocker")
+    status = SCALING_READINESS_BLOCKED if blockers else SCALING_READINESS_WARNING if warnings else SCALING_READINESS_READY
+    return {
+        "database_driver": _database_driver(),
+        "target_database": target_database,
+        "status": status,
+        "passed_count": passed,
+        "warning_count": warnings,
+        "blocker_count": blockers,
+        "checks": checks,
+    }
+
+
+def _record_scaling_readiness_check(target_database: str = "postgresql") -> dict:
+    result = _postgresql_migration_readiness(target_database)
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "platform_scaling_readiness_checks"):
+            return result
+        conn.execute(
+            """
+            INSERT INTO platform_scaling_readiness_checks (
+                database_driver, target_database, status, passed_count,
+                warning_count, blocker_count, checks_json, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                result["database_driver"],
+                result["target_database"],
+                result["status"],
+                result["passed_count"],
+                result["warning_count"],
+                result["blocker_count"],
+                json.dumps(result["checks"], ensure_ascii=True),
+                _now_ts(),
+            ),
+        )
+        result["check_id"] = int(conn.execute("SELECT last_insert_rowid() AS id").fetchone()["id"])
+        return result
+    finally:
+        conn.commit()
+        conn.close()
+
+
+def _enqueue_background_job(
+    job_type: str,
+    tenant_id: int | None = None,
+    payload: dict | None = None,
+    scheduled_for: str | None = None,
+    priority: int = 100,
+    max_attempts: int = 3,
+) -> dict:
+    normalized_type = str(job_type or "").strip()
+    if normalized_type not in SCALING_JOB_TYPE_OPTIONS:
+        raise ValueError("Tipe background job tidak dikenal.")
+    now = _now_ts()
+    conn = _db_connect()
+    try:
+        conn.execute(
+            """
+            INSERT INTO platform_background_jobs (
+                job_type, tenant_id, status, priority, scheduled_for,
+                max_attempts, payload_json, result_json, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, '{}', ?, ?)
+            """,
+            (
+                normalized_type,
+                tenant_id,
+                SCALING_JOB_PENDING,
+                int(priority or 100),
+                scheduled_for or now,
+                max(1, int(max_attempts or 1)),
+                json.dumps(payload or {}, ensure_ascii=True),
+                now,
+                now,
+            ),
+        )
+        job_id = int(conn.execute("SELECT last_insert_rowid() AS id").fetchone()["id"])
+        row = conn.execute("SELECT * FROM platform_background_jobs WHERE id = ?", (job_id,)).fetchone()
+        return dict(row) if row else {}
+    finally:
+        conn.commit()
+        conn.close()
+
+
+def _list_background_jobs(status: str | None = None, limit: int = 25) -> list[dict]:
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "platform_background_jobs"):
+            return []
+        sql = "SELECT * FROM platform_background_jobs"
+        params: list[object] = []
+        if status:
+            sql += " WHERE status = ?"
+            params.append(status)
+        sql += " ORDER BY priority ASC, scheduled_for ASC, id ASC LIMIT ?"
+        params.append(max(1, int(limit or 25)))
+        return [dict(row) for row in conn.execute(sql, tuple(params)).fetchall()]
+    finally:
+        conn.close()
+
+
+def _run_background_job(job_id: int) -> dict | None:
+    conn = _db_connect()
+    conn.row_factory = sqlite3.Row
+    job = None
+    try:
+        if not _table_exists(conn, "platform_background_jobs"):
+            return None
+        job = conn.execute("SELECT * FROM platform_background_jobs WHERE id = ?", (job_id,)).fetchone()
+        if not job:
+            return None
+        if job["status"] not in {SCALING_JOB_PENDING, SCALING_JOB_FAILED}:
+            return dict(job)
+        now = _now_ts()
+        conn.execute(
+            """
+            UPDATE platform_background_jobs
+            SET status = ?, started_at = ?, attempts = COALESCE(attempts, 0) + 1, updated_at = ?
+            WHERE id = ?
+            """,
+            (SCALING_JOB_RUNNING, now, now, job_id),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    payload = _json_dict(job["payload_json"] if job else "{}")
+    result: dict
+    try:
+        if job["job_type"] == SCALING_JOB_OPERATIONAL_SNAPSHOT:
+            period_start = payload.get("period_start") or _today_key()
+            period_end = payload.get("period_end") or period_start
+            result = _refresh_operational_workforce_snapshot(int(job["tenant_id"]), period_start, period_end, OPERATIONAL_SNAPSHOT_DAILY)
+        elif job["job_type"] == SCALING_JOB_SECURITY_RETENTION:
+            result = {"retention": _record_retention_evaluation(job["tenant_id"], payload.get("as_of") or _today_key())}
+        elif job["job_type"] == SCALING_JOB_LOGIN_MONITORING:
+            result = _login_monitoring_summary(job["tenant_id"], payload.get("identifier"), payload.get("ip_address"), int(payload.get("window_minutes") or LOGIN_RATE_LIMIT_WINDOW_MINUTES))
+        elif job["job_type"] == SCALING_JOB_HEALTH_SNAPSHOT:
+            result = _record_platform_health_snapshot()
+        else:
+            raise ValueError("Tipe background job tidak dikenal.")
+        status = SCALING_JOB_COMPLETED
+        error_message = None
+    except Exception as exc:  # pragma: no cover - persisted for operator review
+        result = {}
+        status = SCALING_JOB_FAILED
+        error_message = str(exc)
+
+    conn = _db_connect()
+    try:
+        completed_at = _now_ts()
+        conn.execute(
+            """
+            UPDATE platform_background_jobs
+            SET status = ?, completed_at = ?, result_json = ?, error_message = ?, updated_at = ?
+            WHERE id = ?
+            """,
+            (
+                status,
+                completed_at,
+                json.dumps(result, ensure_ascii=True),
+                error_message,
+                completed_at,
+                job_id,
+            ),
+        )
+        row = conn.execute("SELECT * FROM platform_background_jobs WHERE id = ?", (job_id,)).fetchone()
+        return dict(row) if row else None
+    finally:
+        conn.commit()
+        conn.close()
+
+
+def _run_due_background_jobs(limit: int = 10, now: str | None = None) -> list[dict]:
+    cutoff = now or _now_ts()
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "platform_background_jobs"):
+            return []
+        rows = conn.execute(
+            """
+            SELECT id
+            FROM platform_background_jobs
+            WHERE status = ?
+              AND COALESCE(scheduled_for, created_at) <= ?
+              AND COALESCE(attempts, 0) < COALESCE(max_attempts, 3)
+            ORDER BY priority ASC, scheduled_for ASC, id ASC
+            LIMIT ?
+            """,
+            (SCALING_JOB_PENDING, cutoff, max(1, int(limit or 10))),
+        ).fetchall()
+    finally:
+        conn.close()
+    results = []
+    for row in rows:
+        completed = _run_background_job(int(row["id"]))
+        if completed:
+            results.append(completed)
+    return results
+
+
+def _schedule_tenant_scaling_jobs(tenant_id: int, for_date: str | None = None) -> list[dict]:
+    day = _normalize_date_input(for_date) or _today_key()
+    return [
+        _enqueue_background_job(
+            SCALING_JOB_OPERATIONAL_SNAPSHOT,
+            tenant_id,
+            {"period_start": day, "period_end": day},
+            priority=20,
+        ),
+        _enqueue_background_job(
+            SCALING_JOB_SECURITY_RETENTION,
+            tenant_id,
+            {"as_of": day},
+            priority=70,
+        ),
+        _enqueue_background_job(
+            SCALING_JOB_LOGIN_MONITORING,
+            tenant_id,
+            {"window_minutes": LOGIN_RATE_LIMIT_WINDOW_MINUTES},
+            priority=40,
+        ),
+    ]
+
+
+def _create_disaster_recovery_backup(backup_dir: str | None = None) -> dict:
+    started_at = _now_ts()
+    details = {"database_driver": _database_driver(), "source": DB_PATH}
+    status = "completed"
+    error_message = None
+    backup_path = None
+    backup_size = 0
+    try:
+        if _database_driver() != "sqlite":
+            raise RuntimeError("Backup otomatis saat ini hanya mendukung SQLite.")
+        if not DB_PATH or not os.path.exists(DB_PATH):
+            raise FileNotFoundError("Database SQLite tidak ditemukan.")
+        root = backup_dir or os.path.join(os.path.dirname(os.path.abspath(DB_PATH)), "backups")
+        os.makedirs(root, exist_ok=True)
+        stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        backup_path = os.path.join(root, f"hris_saas_{stamp}.sqlite3")
+        source = sqlite3.connect(DB_PATH)
+        target = sqlite3.connect(backup_path)
+        try:
+            source.backup(target)
+        finally:
+            target.close()
+            source.close()
+        backup_size = os.path.getsize(backup_path)
+        details["backup_path"] = backup_path
+        details["backup_size_bytes"] = backup_size
+    except Exception as exc:
+        status = "failed"
+        error_message = str(exc)
+    completed_at = _now_ts()
+    conn = _db_connect()
+    try:
+        if _table_exists(conn, "disaster_recovery_runs"):
+            conn.execute(
+                """
+                INSERT INTO disaster_recovery_runs (
+                    run_type, status, backup_path, backup_size_bytes,
+                    started_at, completed_at, details_json, error_message, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    DISASTER_RECOVERY_BACKUP_SQLITE,
+                    status,
+                    backup_path,
+                    backup_size,
+                    started_at,
+                    completed_at,
+                    json.dumps(details, ensure_ascii=True),
+                    error_message,
+                    started_at,
+                ),
+            )
+            run_id = int(conn.execute("SELECT last_insert_rowid() AS id").fetchone()["id"])
+        else:
+            run_id = None
+    finally:
+        conn.commit()
+        conn.close()
+    return {
+        "run_id": run_id,
+        "run_type": DISASTER_RECOVERY_BACKUP_SQLITE,
+        "status": status,
+        "backup_path": backup_path,
+        "backup_size_bytes": backup_size,
+        "started_at": started_at,
+        "completed_at": completed_at,
+        "error_message": error_message,
+    }
+
+
+def _resolve_tenant_id_for_client(client_id: int | None) -> int | None:
+    client = _get_client_by_id(client_id)
+    if not client:
+        return None
+    tenant_id = _row_get(client, "tenant_id")
+    return int(tenant_id) if tenant_id is not None and str(tenant_id).isdigit() else None
+
+
+def _resolve_tenant_id_for_site(site_id: int | None) -> int | None:
+    site = _get_site_by_id(site_id)
+    if not site:
+        return None
+    tenant_id = _row_get(site, "tenant_id")
+    if tenant_id is not None and str(tenant_id).isdigit():
+        return int(tenant_id)
+    return _resolve_tenant_id_for_client(_row_get(site, "client_id"))
+
+
+def _resolve_tenant_id_for_assignment(assignment: dict | sqlite3.Row | None) -> int | None:
+    tenant_id = _row_get(assignment, "tenant_id")
+    if tenant_id is not None and str(tenant_id).isdigit():
+        return int(tenant_id)
+    return _resolve_tenant_id_for_site(_row_get(assignment, "site_id"))
+
+
+def _resolve_tenant_id_for_user(user: User | None) -> int | None:
+    if not user:
+        return None
+    if user.tenant_id:
+        return user.tenant_id
+    if user.client_id:
+        tenant_id = _resolve_tenant_id_for_client(user.client_id)
+        if tenant_id:
+            return tenant_id
+    if user.site_id:
+        tenant_id = _resolve_tenant_id_for_site(user.site_id)
+        if tenant_id:
+            return tenant_id
+    if user.role in EMPLOYEE_ROLES:
+        assignment = _get_active_assignment(user.id)
+        tenant_id = _resolve_tenant_id_for_assignment(assignment)
+        if tenant_id:
+            return tenant_id
+    return None
+
+
+def _tenant_scope_allows_client(user: User | None, client_id: int | None) -> bool:
+    if not user or not client_id:
+        return False
+    if user.role in OWNER_ROLES:
+        return True
+    user_tenant_id = _resolve_tenant_id_for_user(user)
+    client_tenant_id = _resolve_tenant_id_for_client(client_id)
+    if user_tenant_id and client_tenant_id and user_tenant_id != client_tenant_id:
+        return False
+    if user.role in CLIENT_ROLES and user.client_id:
+        return int(client_id) == int(user.client_id)
+    return bool(user_tenant_id and client_tenant_id and user_tenant_id == client_tenant_id)
+
+
+def _tenant_scope_allows_site(user: User | None, site_id: int | None) -> bool:
+    if not user or not site_id:
+        return False
+    if user.role in OWNER_ROLES:
+        return True
+    site = _get_site_by_id(site_id)
+    if not site:
+        return False
+    user_tenant_id = _resolve_tenant_id_for_user(user)
+    site_tenant_id = _resolve_tenant_id_for_site(site_id)
+    if user_tenant_id and site_tenant_id and user_tenant_id != site_tenant_id:
+        return False
+    if user.role in CLIENT_ROLES and user.client_id:
+        if int(_row_get(site, "client_id") or 0) != int(user.client_id):
+            return False
+        if user.site_id and int(site_id) != int(user.site_id):
+            return False
+    return bool(user_tenant_id and site_tenant_id and user_tenant_id == site_tenant_id)
+
+
+def _provision_tenant(
+    name: str,
+    organization_type: str = TENANT_ORG_OUTSOURCING,
+    legal_name: str | None = None,
+    owner_user_id: int | None = None,
+    status: str = "active",
+    slug: str | None = None,
+) -> int:
+    org_type = _normalize_tenant_org_type(organization_type)
+    tenant_slug = _tenant_slug(slug or name)
+    now = _now_ts()
+    conn = _db_connect()
+    try:
+        existing = conn.execute("SELECT id FROM tenants WHERE slug = ?", (tenant_slug,)).fetchone()
+        if existing:
+            tenant_id = int(existing["id"])
+            conn.execute(
+                """
+                UPDATE tenants
+                SET name = ?, legal_name = ?, organization_type = ?, status = ?,
+                    owner_user_id = COALESCE(?, owner_user_id), updated_at = ?
+                WHERE id = ?
+                """,
+                (name, legal_name, org_type, status, owner_user_id, now, tenant_id),
+            )
+        else:
+            conn.execute(
+                """
+                INSERT INTO tenants (
+                    name, legal_name, slug, organization_type, status,
+                    owner_user_id, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (name, legal_name, tenant_slug, org_type, status, owner_user_id, now, now),
+            )
+            tenant_id = int(conn.execute("SELECT id FROM tenants WHERE slug = ?", (tenant_slug,)).fetchone()["id"])
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO tenant_settings (
+                tenant_id, timezone, locale, attendance_policy_json,
+                payroll_policy_json, api_policy_json, module_preferences_json,
+                created_at, updated_at
+            ) VALUES (?, 'Asia/Jakarta', 'id-ID', '{}', '{}', '{}', '{}', ?, ?)
+            """,
+            (tenant_id, now, now),
+        )
+        if owner_user_id:
+            conn.execute("UPDATE users SET tenant_id = ? WHERE id = ?", (tenant_id, owner_user_id))
+        return tenant_id
+    finally:
+        conn.commit()
+        conn.close()
+
+
+def _onboard_tenant_organization(
+    tenant_name: str,
+    organization_type: str,
+    owner_user_id: int | None = None,
+    client_id: int | None = None,
+    default_site_name: str | None = None,
+) -> dict:
+    org_type = _normalize_tenant_org_type(organization_type)
+    tenant_id = _provision_tenant(tenant_name, org_type, owner_user_id=owner_user_id)
+    now = _now_ts()
+    result = {"tenant_id": tenant_id, "organization_type": org_type}
+    conn = _db_connect()
+    try:
+        if client_id:
+            conn.execute(
+                """
+                UPDATE clients
+                SET tenant_id = ?, updated_at = COALESCE(updated_at, ?)
+                WHERE id = ?
+                """,
+                (tenant_id, now, client_id),
+            )
+        if org_type in {TENANT_ORG_MULTI_BRANCH, TENANT_ORG_OUTSOURCING} and client_id:
+            branch_code = f"CLIENT-{client_id}-DEFAULT"
+            branch = conn.execute(
+                "SELECT id FROM branches WHERE tenant_id = ? AND code = ?",
+                (tenant_id, branch_code),
+            ).fetchone()
+            if branch:
+                branch_id = int(branch["id"])
+            else:
+                conn.execute(
+                    """
+                    INSERT INTO branches (tenant_id, client_id, name, code, status, created_at, updated_at)
+                    VALUES (?, ?, ?, ?, 'active', ?, ?)
+                    """,
+                    (tenant_id, client_id, "Default Branch", branch_code, now, now),
+                )
+                branch_id = int(conn.execute("SELECT id FROM branches WHERE tenant_id = ? AND code = ?", (tenant_id, branch_code)).fetchone()["id"])
+            result["branch_id"] = branch_id
+            project = conn.execute(
+                """
+                SELECT id FROM projects
+                WHERE tenant_id = ? AND client_id = ? AND branch_id = ? AND name = 'Default Project'
+                """,
+                (tenant_id, client_id, branch_id),
+            ).fetchone()
+            if project:
+                project_id = int(project["id"])
+            else:
+                conn.execute(
+                    """
+                    INSERT INTO projects (tenant_id, client_id, branch_id, name, status, created_at, updated_at)
+                    VALUES (?, ?, ?, 'Default Project', 'active', ?, ?)
+                    """,
+                    (tenant_id, client_id, branch_id, now, now),
+                )
+                project_id = int(
+                    conn.execute(
+                        """
+                        SELECT id FROM projects
+                        WHERE tenant_id = ? AND client_id = ? AND branch_id = ? AND name = 'Default Project'
+                        """,
+                        (tenant_id, client_id, branch_id),
+                    ).fetchone()["id"]
+                )
+            result["project_id"] = project_id
+        if client_id and default_site_name:
+            site = conn.execute(
+                "SELECT id FROM sites WHERE client_id = ? AND lower(name) = ?",
+                (client_id, default_site_name.lower()),
+            ).fetchone()
+            if site:
+                site_id = int(site["id"])
+            else:
+                conn.execute(
+                    """
+                    INSERT INTO sites (
+                        tenant_id, client_id, branch_id, project_id, name, is_active, created_at, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, 1, ?, ?)
+                    """,
+                    (tenant_id, client_id, result.get("branch_id"), result.get("project_id"), default_site_name, now, now),
+                )
+                site_id = int(conn.execute("SELECT last_insert_rowid() AS id").fetchone()["id"])
+            result["site_id"] = site_id
+        return result
+    finally:
+        conn.commit()
+        conn.close()
+
+
 def _get_active_assignment(user_id: int) -> dict | None:
     conn = _db_connect()
     try:
@@ -11700,7 +15634,7 @@ def _list_clients() -> list[dict]:
         cur = conn.execute(
             """
             SELECT
-                id, name, legal_name, address, office_email, office_phone,
+                id, tenant_id, name, legal_name, address, office_email, office_phone,
                 pic_name, pic_title, pic_phone, addons, client_theme, is_active, notes, created_at
             FROM clients
             ORDER BY created_at DESC
@@ -12528,6 +16462,7 @@ def _list_sites() -> list[dict]:
             """
             SELECT
                 s.id,
+                s.tenant_id,
                 s.client_id,
                 COALESCE(c.name, s.client_name) AS client_name,
                 s.name,
@@ -12565,6 +16500,7 @@ def _list_sites_by_client(client_id: int) -> list[dict]:
             """
             SELECT
                 s.id,
+                s.tenant_id,
                 s.client_id,
                 COALESCE(c.name, s.client_name) AS client_name,
                 s.name,
@@ -14422,6 +18358,846 @@ def _ensure_audit_actor_columns(conn: sqlite3.Connection, table: str) -> None:
     _ensure_column(conn, table, "created_by_user_id", "created_by_user_id INTEGER")
     _ensure_column(conn, table, "updated_by_user_id", "updated_by_user_id INTEGER")
     _ensure_column(conn, table, "updated_at", "updated_at TEXT")
+
+
+def _normalize_tenant_org_type(value: object) -> str:
+    key = str(value or "").strip().lower().replace("-", "_")
+    aliases = {
+        "single": TENANT_ORG_SINGLE_BRANCH,
+        "single_branch_company": TENANT_ORG_SINGLE_BRANCH,
+        "single_branch": TENANT_ORG_SINGLE_BRANCH,
+        "multi": TENANT_ORG_MULTI_BRANCH,
+        "multi_branch_company": TENANT_ORG_MULTI_BRANCH,
+        "multi_branch": TENANT_ORG_MULTI_BRANCH,
+        "outsourcing": TENANT_ORG_OUTSOURCING,
+        "workforce": TENANT_ORG_OUTSOURCING,
+        "outsourcing_workforce": TENANT_ORG_OUTSOURCING,
+        "security": TENANT_ORG_OUTSOURCING,
+        "manpower": TENANT_ORG_OUTSOURCING,
+    }
+    return aliases.get(key, key if key in TENANT_ORG_TYPES else TENANT_ORG_OUTSOURCING)
+
+
+def _tenant_slug(value: object) -> str:
+    raw = str(value or "").strip().lower()
+    slug = re.sub(r"[^a-z0-9]+", "-", raw).strip("-")
+    return slug or TENANT_DEFAULT_SLUG
+
+
+def _ensure_workforce_saas_core(conn: sqlite3.Connection) -> None:
+    """Additive Phase 2/3 SaaS bridge schema. Keeps legacy client/site flows intact."""
+    now = _now_ts()
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS tenants (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            legal_name TEXT,
+            slug TEXT UNIQUE NOT NULL,
+            organization_type TEXT NOT NULL DEFAULT 'outsourcing_workforce',
+            status TEXT NOT NULL DEFAULT 'active',
+            owner_user_id INTEGER,
+            created_at TEXT,
+            updated_at TEXT
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS tenant_settings (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            tenant_id INTEGER NOT NULL UNIQUE,
+            timezone TEXT DEFAULT 'Asia/Jakarta',
+            locale TEXT DEFAULT 'id-ID',
+            attendance_policy_json TEXT,
+            payroll_policy_json TEXT,
+            api_policy_json TEXT,
+            module_preferences_json TEXT,
+            created_at TEXT,
+            updated_at TEXT,
+            FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS branches (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            tenant_id INTEGER NOT NULL,
+            client_id INTEGER,
+            name TEXT NOT NULL,
+            code TEXT,
+            status TEXT NOT NULL DEFAULT 'active',
+            created_at TEXT,
+            updated_at TEXT,
+            UNIQUE(tenant_id, code),
+            FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE,
+            FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE SET NULL
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS projects (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            tenant_id INTEGER NOT NULL,
+            client_id INTEGER,
+            branch_id INTEGER,
+            name TEXT NOT NULL,
+            contract_ref TEXT,
+            status TEXT NOT NULL DEFAULT 'active',
+            start_date TEXT,
+            end_date TEXT,
+            created_at TEXT,
+            updated_at TEXT,
+            UNIQUE(tenant_id, client_id, branch_id, name),
+            FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE,
+            FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE SET NULL,
+            FOREIGN KEY (branch_id) REFERENCES branches(id) ON DELETE SET NULL
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS tenant_modules (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            tenant_id INTEGER NOT NULL,
+            module_key TEXT NOT NULL,
+            source TEXT NOT NULL DEFAULT 'manual',
+            is_enabled INTEGER DEFAULT 0,
+            created_at TEXT,
+            updated_at TEXT,
+            UNIQUE(tenant_id, module_key),
+            FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS subscription_packages (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            package_key TEXT UNIQUE NOT NULL,
+            name TEXT NOT NULL,
+            description TEXT,
+            module_keys_json TEXT NOT NULL DEFAULT '[]',
+            is_active INTEGER DEFAULT 1,
+            created_at TEXT,
+            updated_at TEXT
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS billing_plans (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            plan_key TEXT UNIQUE NOT NULL,
+            package_key TEXT NOT NULL,
+            billing_interval TEXT NOT NULL DEFAULT 'monthly',
+            currency TEXT NOT NULL DEFAULT 'IDR',
+            amount REAL DEFAULT 0,
+            trial_days INTEGER DEFAULT 0,
+            is_active INTEGER DEFAULT 1,
+            created_at TEXT,
+            updated_at TEXT
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS subscriptions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            tenant_id INTEGER NOT NULL,
+            package_key TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'trial',
+            billing_plan_key TEXT,
+            current_period_start TEXT,
+            current_period_end TEXT,
+            grace_until TEXT,
+            cancel_at_period_end INTEGER DEFAULT 0,
+            cancelled_at TEXT,
+            source TEXT NOT NULL DEFAULT 'manual',
+            metadata_json TEXT DEFAULT '{}',
+            is_current INTEGER DEFAULT 1,
+            created_at TEXT,
+            updated_at TEXT,
+            FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS subscription_addons (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            subscription_id INTEGER NOT NULL,
+            tenant_id INTEGER NOT NULL,
+            addon_key TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'active',
+            activated_at TEXT,
+            deactivated_at TEXT,
+            source TEXT NOT NULL DEFAULT 'manual',
+            metadata_json TEXT DEFAULT '{}',
+            created_at TEXT,
+            updated_at TEXT,
+            UNIQUE(subscription_id, addon_key),
+            FOREIGN KEY (subscription_id) REFERENCES subscriptions(id) ON DELETE CASCADE,
+            FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS payment_webhook_events (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            gateway TEXT NOT NULL DEFAULT 'generic',
+            event_id TEXT NOT NULL UNIQUE,
+            event_type TEXT NOT NULL,
+            signature_valid INTEGER DEFAULT 0,
+            processing_status TEXT NOT NULL DEFAULT 'received',
+            payload_json TEXT NOT NULL,
+            error_message TEXT,
+            processed_at TEXT,
+            created_at TEXT,
+            updated_at TEXT
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS invoices (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            tenant_id INTEGER NOT NULL,
+            subscription_id INTEGER,
+            external_invoice_id TEXT UNIQUE,
+            status TEXT NOT NULL DEFAULT 'open',
+            currency TEXT NOT NULL DEFAULT 'IDR',
+            amount_due REAL DEFAULT 0,
+            amount_paid REAL DEFAULT 0,
+            due_date TEXT,
+            paid_at TEXT,
+            period_start TEXT,
+            period_end TEXT,
+            metadata_json TEXT DEFAULT '{}',
+            created_at TEXT,
+            updated_at TEXT,
+            FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE,
+            FOREIGN KEY (subscription_id) REFERENCES subscriptions(id) ON DELETE SET NULL
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS tenant_api_keys (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            tenant_id INTEGER NOT NULL,
+            client_id INTEGER,
+            label TEXT NOT NULL,
+            token_hash TEXT NOT NULL UNIQUE,
+            token_prefix TEXT,
+            scopes_json TEXT NOT NULL DEFAULT '[]',
+            status TEXT NOT NULL DEFAULT 'active',
+            source TEXT NOT NULL DEFAULT 'manual',
+            created_at TEXT,
+            updated_at TEXT,
+            last_used_at TEXT,
+            revoked_at TEXT,
+            FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE,
+            FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE SET NULL
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS tenant_api_usage_logs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            tenant_id INTEGER NOT NULL,
+            api_key_id INTEGER,
+            client_id INTEGER,
+            endpoint TEXT NOT NULL,
+            http_method TEXT NOT NULL,
+            status_code INTEGER NOT NULL,
+            scope TEXT,
+            error_reason TEXT,
+            ip_address TEXT,
+            user_agent TEXT,
+            created_at TEXT,
+            FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE,
+            FOREIGN KEY (api_key_id) REFERENCES tenant_api_keys(id) ON DELETE SET NULL,
+            FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE SET NULL
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS tenant_webhook_endpoints (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            tenant_id INTEGER NOT NULL,
+            name TEXT NOT NULL,
+            target_url TEXT NOT NULL,
+            event_types_json TEXT NOT NULL DEFAULT '[]',
+            secret_hash TEXT,
+            status TEXT NOT NULL DEFAULT 'active',
+            created_at TEXT,
+            updated_at TEXT,
+            last_delivered_at TEXT,
+            revoked_at TEXT,
+            FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS tenant_integrations (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            tenant_id INTEGER NOT NULL,
+            integration_key TEXT NOT NULL,
+            name TEXT NOT NULL,
+            provider TEXT NOT NULL DEFAULT 'custom',
+            status TEXT NOT NULL DEFAULT 'active',
+            config_json TEXT NOT NULL DEFAULT '{}',
+            created_at TEXT,
+            updated_at TEXT,
+            UNIQUE(tenant_id, integration_key),
+            FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS operational_metric_snapshots (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            tenant_id INTEGER NOT NULL,
+            snapshot_type TEXT NOT NULL DEFAULT 'daily',
+            period_start TEXT NOT NULL,
+            period_end TEXT NOT NULL,
+            active_clients INTEGER DEFAULT 0,
+            active_sites INTEGER DEFAULT 0,
+            active_assignments INTEGER DEFAULT 0,
+            attendance_rate REAL DEFAULT 0,
+            late_count INTEGER DEFAULT 0,
+            absent_count INTEGER DEFAULT 0,
+            open_patrol_events INTEGER DEFAULT 0,
+            critical_patrol_events INTEGER DEFAULT 0,
+            active_patrol_tours INTEGER DEFAULT 0,
+            payload_json TEXT NOT NULL DEFAULT '{}',
+            created_at TEXT,
+            updated_at TEXT,
+            FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS patrol_analytics_snapshots (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            tenant_id INTEGER NOT NULL,
+            period_start TEXT NOT NULL,
+            period_end TEXT NOT NULL,
+            total_tours INTEGER DEFAULT 0,
+            completed_tours INTEGER DEFAULT 0,
+            incomplete_tours INTEGER DEFAULT 0,
+            total_scans INTEGER DEFAULT 0,
+            valid_scans INTEGER DEFAULT 0,
+            missed_checkpoints INTEGER DEFAULT 0,
+            completion_rate REAL DEFAULT 0,
+            payload_json TEXT NOT NULL DEFAULT '{}',
+            created_at TEXT,
+            updated_at TEXT,
+            FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS workforce_intelligence_snapshots (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            tenant_id INTEGER NOT NULL,
+            period_start TEXT NOT NULL,
+            period_end TEXT NOT NULL,
+            risk_level TEXT NOT NULL DEFAULT 'low',
+            workforce_score REAL DEFAULT 100,
+            attendance_score REAL DEFAULT 100,
+            patrol_score REAL DEFAULT 100,
+            incident_score REAL DEFAULT 100,
+            insights_json TEXT NOT NULL DEFAULT '[]',
+            recommendations_json TEXT NOT NULL DEFAULT '[]',
+            created_at TEXT,
+            updated_at TEXT,
+            FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS tenant_role_policies (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            tenant_id INTEGER NOT NULL,
+            role_key TEXT NOT NULL,
+            permissions_json TEXT NOT NULL DEFAULT '{}',
+            scope_type TEXT NOT NULL DEFAULT 'TENANT',
+            is_active INTEGER DEFAULT 1,
+            created_at TEXT,
+            updated_at TEXT,
+            UNIQUE(tenant_id, role_key),
+            FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS user_sessions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            tenant_id INTEGER,
+            session_fingerprint TEXT NOT NULL,
+            ip_address TEXT,
+            user_agent TEXT,
+            device_label TEXT,
+            status TEXT NOT NULL DEFAULT 'active',
+            created_at TEXT,
+            last_seen_at TEXT,
+            revoked_at TEXT,
+            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+            FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE SET NULL
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS sensitive_documents (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            tenant_id INTEGER NOT NULL,
+            owner_user_id INTEGER,
+            employee_email TEXT,
+            document_type TEXT NOT NULL,
+            title TEXT NOT NULL,
+            storage_path TEXT,
+            content_hash TEXT,
+            classification TEXT NOT NULL DEFAULT 'internal',
+            access_policy_json TEXT NOT NULL DEFAULT '{}',
+            created_at TEXT,
+            updated_at TEXT,
+            revoked_at TEXT,
+            FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE,
+            FOREIGN KEY (owner_user_id) REFERENCES users(id) ON DELETE SET NULL
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS security_retention_runs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            tenant_id INTEGER,
+            data_type TEXT NOT NULL,
+            action TEXT NOT NULL,
+            eligible_count INTEGER DEFAULT 0,
+            status TEXT NOT NULL DEFAULT 'evaluated',
+            details_json TEXT NOT NULL DEFAULT '{}',
+            created_at TEXT,
+            FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE SET NULL
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS login_monitoring_snapshots (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            tenant_id INTEGER,
+            identifier TEXT,
+            ip_address TEXT,
+            window_start TEXT NOT NULL,
+            window_end TEXT NOT NULL,
+            failed_count INTEGER DEFAULT 0,
+            success_count INTEGER DEFAULT 0,
+            risk_level TEXT NOT NULL DEFAULT 'low',
+            payload_json TEXT NOT NULL DEFAULT '{}',
+            created_at TEXT,
+            FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE SET NULL
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS platform_background_jobs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            job_type TEXT NOT NULL,
+            tenant_id INTEGER,
+            status TEXT NOT NULL DEFAULT 'pending',
+            priority INTEGER DEFAULT 100,
+            scheduled_for TEXT,
+            started_at TEXT,
+            completed_at TEXT,
+            attempts INTEGER DEFAULT 0,
+            max_attempts INTEGER DEFAULT 3,
+            payload_json TEXT NOT NULL DEFAULT '{}',
+            result_json TEXT NOT NULL DEFAULT '{}',
+            error_message TEXT,
+            created_at TEXT,
+            updated_at TEXT,
+            FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE SET NULL
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS platform_health_snapshots (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            status TEXT NOT NULL DEFAULT 'ok',
+            database_driver TEXT NOT NULL DEFAULT 'sqlite',
+            database_path TEXT,
+            sqlite_wal_enabled INTEGER DEFAULT 0,
+            tenant_count INTEGER DEFAULT 0,
+            active_subscription_count INTEGER DEFAULT 0,
+            pending_job_count INTEGER DEFAULT 0,
+            failed_job_count INTEGER DEFAULT 0,
+            last_backup_at TEXT,
+            details_json TEXT NOT NULL DEFAULT '{}',
+            created_at TEXT
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS platform_scaling_readiness_checks (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            database_driver TEXT NOT NULL DEFAULT 'sqlite',
+            target_database TEXT NOT NULL DEFAULT 'postgresql',
+            status TEXT NOT NULL DEFAULT 'warning',
+            passed_count INTEGER DEFAULT 0,
+            warning_count INTEGER DEFAULT 0,
+            blocker_count INTEGER DEFAULT 0,
+            checks_json TEXT NOT NULL DEFAULT '[]',
+            created_at TEXT
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS disaster_recovery_runs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            run_type TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'planned',
+            backup_path TEXT,
+            backup_size_bytes INTEGER DEFAULT 0,
+            started_at TEXT,
+            completed_at TEXT,
+            details_json TEXT NOT NULL DEFAULT '{}',
+            error_message TEXT,
+            created_at TEXT
+        )
+        """
+    )
+
+    for table, columns in {
+        "users": (("tenant_id", "tenant_id INTEGER"),),
+        "clients": (
+            ("tenant_id", "tenant_id INTEGER"),
+            ("organization_type", "organization_type TEXT DEFAULT 'client_organization'"),
+        ),
+        "sites": (
+            ("tenant_id", "tenant_id INTEGER"),
+            ("branch_id", "branch_id INTEGER"),
+            ("project_id", "project_id INTEGER"),
+        ),
+        "employees": (("tenant_id", "tenant_id INTEGER"),),
+        "assignments": (
+            ("tenant_id", "tenant_id INTEGER"),
+            ("project_id", "project_id INTEGER"),
+        ),
+        "attendance": (
+            ("tenant_id", "tenant_id INTEGER"),
+            ("project_id", "project_id INTEGER"),
+        ),
+        "audit_logs": (
+            ("tenant_id", "tenant_id INTEGER"),
+            ("project_id", "project_id INTEGER"),
+            ("site_id", "site_id INTEGER"),
+        ),
+        "user_scopes": (
+            ("tenant_id", "tenant_id INTEGER"),
+            ("branch_id", "branch_id INTEGER"),
+            ("project_id", "project_id INTEGER"),
+        ),
+    }.items():
+        if _table_exists(conn, table):
+            for _column, definition in columns:
+                _ensure_column(conn, table, _column, definition)
+
+    default_tenant_id = _ensure_default_tenant(conn)
+    _backfill_workforce_saas_bridge(conn, default_tenant_id, now)
+
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_clients_tenant_status ON clients(tenant_id, status)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_sites_tenant_hierarchy ON sites(tenant_id, client_id, branch_id, project_id, is_active)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_users_tenant_role ON users(tenant_id, role, is_active)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_employees_tenant_client_site ON employees(tenant_id, client_id, site_id, is_active)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_assignments_tenant_user_site ON assignments(tenant_id, employee_user_id, site_id, status)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_attendance_tenant_scope_date ON attendance(tenant_id, client_id, branch_id, site_id, date)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_audit_logs_tenant_created ON audit_logs(tenant_id, created_at)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_branches_tenant_client ON branches(tenant_id, client_id, status)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_projects_tenant_client_branch ON projects(tenant_id, client_id, branch_id, status)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_tenant_modules_tenant_key ON tenant_modules(tenant_id, module_key, is_enabled)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_subscriptions_tenant_current ON subscriptions(tenant_id, is_current, status)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_subscription_addons_tenant ON subscription_addons(tenant_id, addon_key, status)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_payment_events_type_status ON payment_webhook_events(event_type, processing_status, created_at)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_invoices_tenant_status ON invoices(tenant_id, status, created_at)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_tenant_api_keys_tenant ON tenant_api_keys(tenant_id, status, created_at)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_tenant_api_usage_key_created ON tenant_api_usage_logs(api_key_id, created_at)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_tenant_api_usage_tenant_created ON tenant_api_usage_logs(tenant_id, created_at)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_tenant_webhooks_tenant_status ON tenant_webhook_endpoints(tenant_id, status)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_tenant_integrations_tenant_status ON tenant_integrations(tenant_id, status)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_operational_snapshots_tenant_period ON operational_metric_snapshots(tenant_id, period_start, period_end)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_patrol_analytics_tenant_period ON patrol_analytics_snapshots(tenant_id, period_start, period_end)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_workforce_intel_tenant_period ON workforce_intelligence_snapshots(tenant_id, period_start, period_end)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_tenant_role_policies_tenant_role ON tenant_role_policies(tenant_id, role_key, is_active)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_user_sessions_user_status ON user_sessions(user_id, status, last_seen_at)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_sensitive_documents_tenant_class ON sensitive_documents(tenant_id, classification, revoked_at)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_security_retention_runs_tenant_type ON security_retention_runs(tenant_id, data_type, created_at)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_login_monitoring_tenant_created ON login_monitoring_snapshots(tenant_id, created_at)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_background_jobs_status_schedule ON platform_background_jobs(status, scheduled_for, priority)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_background_jobs_tenant_type ON platform_background_jobs(tenant_id, job_type, created_at)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_platform_health_created ON platform_health_snapshots(created_at)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_scaling_readiness_created ON platform_scaling_readiness_checks(created_at)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_disaster_recovery_created ON disaster_recovery_runs(run_type, status, created_at)")
+
+    _seed_subscription_catalog(conn, now)
+    _ensure_default_tenant_subscription(conn, default_tenant_id, now)
+
+
+def _ensure_default_tenant(conn: sqlite3.Connection) -> int:
+    now = _now_ts()
+    row = conn.execute("SELECT id FROM tenants WHERE slug = ?", (TENANT_DEFAULT_SLUG,)).fetchone()
+    if row:
+        tenant_id = int(row["id"])
+    else:
+        conn.execute(
+            """
+            INSERT INTO tenants (
+                name, legal_name, slug, organization_type, status, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, 'active', ?, ?)
+            """,
+            (
+                TENANT_DEFAULT_NAME,
+                TENANT_DEFAULT_NAME,
+                TENANT_DEFAULT_SLUG,
+                TENANT_ORG_OUTSOURCING,
+                now,
+                now,
+            ),
+        )
+        tenant_id = int(conn.execute("SELECT id FROM tenants WHERE slug = ?", (TENANT_DEFAULT_SLUG,)).fetchone()["id"])
+    conn.execute(
+        """
+        INSERT OR IGNORE INTO tenant_settings (
+            tenant_id, timezone, locale, attendance_policy_json,
+            payroll_policy_json, api_policy_json, module_preferences_json,
+            created_at, updated_at
+        ) VALUES (?, 'Asia/Jakarta', 'id-ID', '{}', '{}', '{}', '{}', ?, ?)
+        """,
+        (tenant_id, now, now),
+    )
+    return tenant_id
+
+
+def _backfill_workforce_saas_bridge(conn: sqlite3.Connection, default_tenant_id: int, now: str) -> None:
+    if _table_exists(conn, "clients"):
+        conn.execute("UPDATE clients SET tenant_id = ? WHERE tenant_id IS NULL", (default_tenant_id,))
+        conn.execute(
+            """
+            UPDATE clients
+            SET organization_type = 'client_organization'
+            WHERE organization_type IS NULL OR organization_type = ''
+            """
+        )
+    if _table_exists(conn, "users"):
+        conn.execute(
+            """
+            UPDATE users
+            SET tenant_id = (
+                SELECT c.tenant_id FROM clients c WHERE c.id = users.client_id
+            )
+            WHERE tenant_id IS NULL
+              AND client_id IS NOT NULL
+              AND EXISTS (SELECT 1 FROM clients c WHERE c.id = users.client_id AND c.tenant_id IS NOT NULL)
+            """
+        )
+        conn.execute(
+            "UPDATE users SET tenant_id = ? WHERE tenant_id IS NULL AND role NOT IN (?)",
+            (default_tenant_id, OWNER_ROLE_PLATFORM),
+        )
+    if _table_exists(conn, "sites"):
+        conn.execute(
+            """
+            UPDATE sites
+            SET tenant_id = (
+                SELECT c.tenant_id FROM clients c WHERE c.id = sites.client_id
+            )
+            WHERE tenant_id IS NULL
+              AND client_id IS NOT NULL
+              AND EXISTS (SELECT 1 FROM clients c WHERE c.id = sites.client_id AND c.tenant_id IS NOT NULL)
+            """
+        )
+        conn.execute("UPDATE sites SET tenant_id = ? WHERE tenant_id IS NULL", (default_tenant_id,))
+    if _table_exists(conn, "employees"):
+        conn.execute(
+            """
+            UPDATE employees
+            SET tenant_id = (
+                SELECT c.tenant_id FROM clients c WHERE c.id = employees.client_id
+            )
+            WHERE tenant_id IS NULL
+              AND client_id IS NOT NULL
+              AND EXISTS (SELECT 1 FROM clients c WHERE c.id = employees.client_id AND c.tenant_id IS NOT NULL)
+            """
+        )
+        conn.execute(
+            """
+            UPDATE employees
+            SET tenant_id = (
+                SELECT s.tenant_id FROM sites s WHERE s.id = COALESCE(employees.site_id, employees.branch_id)
+            )
+            WHERE tenant_id IS NULL
+              AND EXISTS (SELECT 1 FROM sites s WHERE s.id = COALESCE(employees.site_id, employees.branch_id) AND s.tenant_id IS NOT NULL)
+            """
+        )
+    _backfill_default_hierarchy(conn, default_tenant_id, now)
+    if _table_exists(conn, "assignments"):
+        conn.execute(
+            """
+            UPDATE assignments
+            SET tenant_id = (
+                SELECT s.tenant_id FROM sites s WHERE s.id = assignments.site_id
+            )
+            WHERE tenant_id IS NULL
+              AND EXISTS (SELECT 1 FROM sites s WHERE s.id = assignments.site_id AND s.tenant_id IS NOT NULL)
+            """
+        )
+        conn.execute(
+            """
+            UPDATE assignments
+            SET project_id = (
+                SELECT s.project_id FROM sites s WHERE s.id = assignments.site_id
+            )
+            WHERE project_id IS NULL
+              AND EXISTS (SELECT 1 FROM sites s WHERE s.id = assignments.site_id AND s.project_id IS NOT NULL)
+            """
+        )
+        conn.execute(
+            """
+            UPDATE assignments
+            SET branch_id = (
+                SELECT s.branch_id FROM sites s WHERE s.id = assignments.site_id
+            )
+            WHERE (branch_id IS NULL OR branch_id = site_id)
+              AND EXISTS (SELECT 1 FROM sites s WHERE s.id = assignments.site_id AND s.branch_id IS NOT NULL)
+            """
+        )
+    if _table_exists(conn, "attendance"):
+        conn.execute(
+            """
+            UPDATE attendance
+            SET tenant_id = (
+                SELECT c.tenant_id FROM clients c WHERE c.id = attendance.client_id
+            )
+            WHERE tenant_id IS NULL
+              AND client_id IS NOT NULL
+              AND EXISTS (SELECT 1 FROM clients c WHERE c.id = attendance.client_id AND c.tenant_id IS NOT NULL)
+            """
+        )
+        conn.execute(
+            """
+            UPDATE attendance
+            SET tenant_id = (
+                SELECT s.tenant_id FROM sites s WHERE s.id = COALESCE(attendance.site_id, attendance.branch_id)
+            )
+            WHERE tenant_id IS NULL
+              AND EXISTS (SELECT 1 FROM sites s WHERE s.id = COALESCE(attendance.site_id, attendance.branch_id) AND s.tenant_id IS NOT NULL)
+            """
+        )
+        conn.execute(
+            """
+            UPDATE attendance
+            SET project_id = (
+                SELECT s.project_id FROM sites s WHERE s.id = COALESCE(attendance.site_id, attendance.branch_id)
+            )
+            WHERE project_id IS NULL
+              AND EXISTS (SELECT 1 FROM sites s WHERE s.id = COALESCE(attendance.site_id, attendance.branch_id) AND s.project_id IS NOT NULL)
+            """
+        )
+    if _table_exists(conn, "audit_logs"):
+        conn.execute(
+            """
+            UPDATE audit_logs
+            SET tenant_id = (
+                SELECT c.tenant_id FROM clients c WHERE c.id = audit_logs.client_id
+            )
+            WHERE tenant_id IS NULL
+              AND client_id IS NOT NULL
+              AND EXISTS (SELECT 1 FROM clients c WHERE c.id = audit_logs.client_id AND c.tenant_id IS NOT NULL)
+            """
+        )
+        conn.execute("UPDATE audit_logs SET site_id = branch_id WHERE site_id IS NULL AND branch_id IS NOT NULL")
+
+
+def _backfill_default_hierarchy(conn: sqlite3.Connection, default_tenant_id: int, now: str) -> None:
+    if not (_table_exists(conn, "clients") and _table_exists(conn, "branches") and _table_exists(conn, "projects")):
+        return
+    for client in conn.execute("SELECT id, tenant_id, name FROM clients").fetchall():
+        client_id = int(client["id"])
+        tenant_id = int(client["tenant_id"] or default_tenant_id)
+        branch_code = f"CLIENT-{client_id}-DEFAULT"
+        branch = conn.execute(
+            "SELECT id FROM branches WHERE tenant_id = ? AND code = ?",
+            (tenant_id, branch_code),
+        ).fetchone()
+        if branch:
+            branch_id = int(branch["id"])
+        else:
+            conn.execute(
+                """
+                INSERT INTO branches (tenant_id, client_id, name, code, status, created_at, updated_at)
+                VALUES (?, ?, ?, ?, 'active', ?, ?)
+                """,
+                (tenant_id, client_id, f"{client['name'] or 'Client'} Default Branch", branch_code, now, now),
+            )
+            branch_id = int(conn.execute("SELECT id FROM branches WHERE tenant_id = ? AND code = ?", (tenant_id, branch_code)).fetchone()["id"])
+        project_name = f"{client['name'] or 'Client'} Default Project"
+        project = conn.execute(
+            """
+            SELECT id FROM projects
+            WHERE tenant_id = ? AND client_id = ? AND branch_id = ? AND name = ?
+            """,
+            (tenant_id, client_id, branch_id, project_name),
+        ).fetchone()
+        if project:
+            project_id = int(project["id"])
+        else:
+            conn.execute(
+                """
+                INSERT INTO projects (
+                    tenant_id, client_id, branch_id, name, status, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, 'active', ?, ?)
+                """,
+                (tenant_id, client_id, branch_id, project_name, now, now),
+            )
+            project_id = int(
+                conn.execute(
+                    """
+                    SELECT id FROM projects
+                    WHERE tenant_id = ? AND client_id = ? AND branch_id = ? AND name = ?
+                    """,
+                    (tenant_id, client_id, branch_id, project_name),
+                ).fetchone()["id"]
+            )
+        if _table_exists(conn, "sites"):
+            conn.execute(
+                """
+                UPDATE sites
+                SET branch_id = COALESCE(branch_id, ?),
+                    project_id = COALESCE(project_id, ?),
+                    tenant_id = COALESCE(tenant_id, ?)
+                WHERE client_id = ?
+                """,
+                (branch_id, project_id, tenant_id, client_id),
+            )
 
 
 def _ensure_phase16_hardening(conn: sqlite3.Connection) -> None:
@@ -17494,6 +22270,7 @@ def _init_db() -> None:
                         )
 
         _ensure_phase16_hardening(conn)
+        _ensure_workforce_saas_core(conn)
 
         if ENABLE_SEED_DATA:
             _seed_users(conn)
@@ -29167,6 +33944,27 @@ def admin_bp() -> Blueprint:
             permission = _permission_for_admin_endpoint(request.endpoint)
             if permission and not _has_role_permission(user.role, permission):
                 return abort(403)
+        endpoint = request.endpoint or ""
+        if endpoint in {
+            "admin.settings_subscription_update",
+            "admin.settings_subscription_api_token_create",
+            "admin.settings_subscription_api_token_revoke",
+        }:
+            denied = _require_enterprise_route_guard(
+                user,
+                allowed_roles=ADMIN_ROLES,
+                permission_keys=["manage_subscription", "manage_api_keys"],
+            )
+            if denied:
+                return denied
+        elif request.method == "POST" and endpoint.startswith("admin.settings"):
+            denied = _require_enterprise_route_guard(
+                user,
+                allowed_roles=ADMIN_ROLES,
+                permission_keys=["manage_security", "manage_api_keys", "manage_subscription", "manage_settings_codes", "manage_settings_password"],
+            )
+            if denied:
+                return denied
         if (request.endpoint or "").startswith("admin.calendar") and not _calendar_feature_enabled(user):
             return render_template(
                 "dashboard/upgrade_prompt.html",
@@ -30698,6 +35496,14 @@ def admin_bp() -> Blueprint:
     def employees_create():
         user = _current_user()
         _require_hr_superadmin(user)
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles={"hr_superadmin"},
+            module_key=MODULE_EMPLOYEE,
+            permission_keys=["manage_employees", "manage_employees_add"],
+        )
+        if denied:
+            return denied
         payload, error = _parse_employee_form(request.form or {})
         if error:
             flash(error)
@@ -30717,6 +35523,17 @@ def admin_bp() -> Blueprint:
             notes=payload["notes"],
             is_active=0,
         )
+        created = _employee_by_email(payload["email"], only_active=False)
+        _audit_sensitive_route_event(
+            "employee_create",
+            user,
+            target_resource=payload["email"],
+            action="admin_employee_create",
+            entity_type="employee",
+            entity_id=int(created.get("id") or 0) if created else None,
+            after_state=created,
+            severity="high",
+        )
         flash("Pegawai berhasil ditambahkan.")
         return redirect(url_for("admin.employees", _anchor="add-employee"))
 
@@ -30724,6 +35541,15 @@ def admin_bp() -> Blueprint:
     def employees_update(employee_id: int):
         user = _current_user()
         _require_hr_superadmin(user)
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles={"hr_superadmin"},
+            module_key=MODULE_EMPLOYEE,
+            permission_keys=["manage_employees", "manage_employees_actions"],
+        )
+        if denied:
+            return denied
+        before = _employee_by_id(employee_id)
         payload, error = _parse_employee_form(request.form or {})
         is_active = 1 if request.form.get("is_active") == "1" else 0
         if error:
@@ -30750,6 +35576,17 @@ def admin_bp() -> Blueprint:
             notes=payload["notes"],
             is_active=is_active,
         )
+        _audit_sensitive_route_event(
+            "employee_update",
+            user,
+            target_resource=payload["email"],
+            action="admin_employee_update",
+            entity_type="employee",
+            entity_id=employee_id,
+            before_state=before,
+            after_state=_employee_by_id(employee_id),
+            severity="high",
+        )
         flash("Data pegawai berhasil diperbarui.")
         return redirect(url_for("admin.employees"))
 
@@ -30757,6 +35594,14 @@ def admin_bp() -> Blueprint:
     def employees_delete(employee_id: int):
         user = _current_user()
         _require_hr_superadmin(user)
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles={"hr_superadmin"},
+            module_key=MODULE_EMPLOYEE,
+            permission_keys=["manage_employees", "manage_employees_actions"],
+        )
+        if denied:
+            return denied
         employee = _employee_by_id(employee_id)
         if not employee:
             flash("Pegawai tidak ditemukan.")
@@ -30775,6 +35620,16 @@ def admin_bp() -> Blueprint:
                 "email": employee_email,
                 "soft_deleted": True,
             },
+        )
+        _audit_sensitive_route_event(
+            "employee_delete",
+            user,
+            target_resource=employee_email,
+            action="admin_employee_delete",
+            entity_type="employee",
+            entity_id=employee_id,
+            before_state=employee,
+            severity="critical",
         )
         flash("Pegawai dinonaktifkan.")
         return redirect(url_for("admin.employees"))
@@ -31534,6 +36389,14 @@ def admin_bp() -> Blueprint:
     def settings_subscription_update():
         user = _current_user()
         _require_hr_superadmin(user)
+        _audit_sensitive_route_event(
+            "subscription_change",
+            user,
+            target_resource="legacy_client_subscription",
+            action="blocked_legacy_subscription_update",
+            entity_type="subscription",
+            severity="medium",
+        )
         flash("Subscription client sudah dinonaktifkan. Tier dan add-on hanya diatur dari Owner Console.")
         return redirect(url_for("admin.settings", tab="addons"))
 
@@ -31541,6 +36404,15 @@ def admin_bp() -> Blueprint:
     def settings_subscription_api_token_create(client_id: int):
         user = _current_user()
         _require_hr_superadmin(user)
+        _audit_sensitive_route_event(
+            "api_key_create",
+            user,
+            target_resource=f"client:{client_id}",
+            action="blocked_legacy_api_key_create",
+            entity_type="tenant_api_key",
+            client_id=client_id,
+            severity="high",
+        )
         flash("API key per client sudah dinonaktifkan.")
         return redirect(url_for("admin.settings", tab="addons"))
 
@@ -31548,6 +36420,16 @@ def admin_bp() -> Blueprint:
     def settings_subscription_api_token_revoke(client_id: int, token_id: int):
         user = _current_user()
         _require_hr_superadmin(user)
+        _audit_sensitive_route_event(
+            "api_key_revoke",
+            user,
+            target_resource=f"client:{client_id}:token:{token_id}",
+            action="blocked_legacy_api_key_revoke",
+            entity_type="tenant_api_key",
+            entity_id=token_id,
+            client_id=client_id,
+            severity="high",
+        )
         flash("API key per client sudah dinonaktifkan.")
         return redirect(url_for("admin.settings", tab="addons"))
 
