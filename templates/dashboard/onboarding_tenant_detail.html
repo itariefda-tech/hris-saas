@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Onboarding Tenant Detail</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}" />
+  <style>
+    .wrap{max-width:1000px;margin:0 auto;padding:24px}.nav{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 22px}
+    .nav a{padding:8px 10px;border:1px solid #d6dbe6;border-radius:6px;text-decoration:none;color:inherit}
+    .nav a.owner-return{border-color:#2563eb;background:#dbeafe;color:#1e3a8a;font-weight:700}
+    .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}.card{border:1px solid #d6dbe6;border-radius:8px;padding:14px}
+    .badge{display:inline-flex;align-items:center;gap:7px;min-height:24px;padding:3px 9px;border-radius:999px;border:1px solid #d1d5db;background:#f3f4f6;color:#374151;font-size:12px;font-weight:700;line-height:1;text-transform:capitalize;white-space:nowrap}
+    .badge::before{content:"";width:14px;height:14px;border-radius:999px;background:#9ca3af;box-shadow:0 0 0 3px rgba(156,163,175,.16)}
+    .badge.ok::before{background:#22c55e;box-shadow:0 0 0 3px rgba(34,197,94,.16)}
+    .badge.off{color:#4b5563}.badge.off::before{background:#6b7280;box-shadow:0 0 0 3px rgba(107,114,128,.14)}
+    table{width:100%;border-collapse:collapse;margin-top:12px}th,td{padding:9px;border-bottom:1px solid #e4e8f0;text-align:left}
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <h1>{{ payload.tenant.name }}</h1>
+    <nav class="nav">
+      <a href="{{ url_for('platform_console') }}">Platform Console</a>
+      <a href="{{ url_for('platform_onboarding') }}">Onboarding</a>
+      <a href="{{ url_for('platform_tenant_detail', tenant_id=payload.tenant.id) }}">Tenant Detail</a>
+      <a class="owner-return" href="{{ url_for('dashboard_owner') }}">Kembali ke Dashboard Owner</a>
+    </nav>
+    <section class="grid">
+      <div class="card"><div>Organization</div><strong>{{ payload.tenant.organization_type }}</strong></div>
+      <div class="card"><div>Recommended</div><strong>{{ payload.recommendation.recommended_package }}</strong></div>
+      <div class="card"><div>Subscription</div><strong>{{ payload.subscription.package_key or '-' }}</strong></div>
+      <div class="card"><div>Onboarding</div><span class="badge {{ 'ok' if payload.ready else 'off' }}">{{ payload.tenant.onboarding_state }}</span></div>
+      <div class="card"><div>Trial</div><span class="badge {{ 'ok' if payload.trial_status in ['active','warning'] else 'off' }}">{{ payload.trial_status }}</span></div>
+      <div class="card"><div>API keys</div><strong>{{ payload.api_keys|length }}</strong></div>
+    </section>
+    <h2>Modules</h2>
+    <table>
+      <thead><tr><th>Module</th></tr></thead>
+      <tbody>
+        {% for module in payload.modules %}
+        <tr><td>{{ module }}</td></tr>
+        {% else %}
+        <tr><td>No active modules.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </main>
+</body>
+</html>

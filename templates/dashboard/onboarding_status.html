@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Onboarding Status</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}" />
+  <style>
+    .wrap{max-width:900px;margin:0 auto;padding:24px}.nav{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 22px}
+    .nav a{padding:8px 10px;border:1px solid #d6dbe6;border-radius:6px;text-decoration:none;color:inherit}
+    .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}.card{border:1px solid #d6dbe6;border-radius:8px;padding:14px}
+    .badge{display:inline-flex;align-items:center;gap:7px;min-height:24px;padding:3px 9px;border-radius:999px;border:1px solid #d1d5db;background:#f3f4f6;color:#374151;font-size:12px;font-weight:700;line-height:1;text-transform:capitalize;white-space:nowrap}
+    .badge::before{content:"";width:14px;height:14px;border-radius:999px;background:#9ca3af;box-shadow:0 0 0 3px rgba(156,163,175,.16)}
+    .badge.ok::before{background:#22c55e;box-shadow:0 0 0 3px rgba(34,197,94,.16)}
+    .badge.off{color:#4b5563}.badge.off::before{background:#6b7280;box-shadow:0 0 0 3px rgba(107,114,128,.14)}
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <h1>Tenant Onboarding Status</h1>
+    <nav class="nav">
+      <a href="{{ url_for('tenant_console') }}">Tenant Console</a>
+      <a href="{{ url_for('tenant_modules_console') }}">Modules</a>
+      <a href="{{ url_for('tenant_onboarding_status') }}">Onboarding</a>
+    </nav>
+    <section class="grid">
+      <div class="card"><div>Tenant</div><strong>{{ payload.tenant.name }}</strong></div>
+      <div class="card"><div>Onboarding</div><span class="badge {{ 'ok' if payload.ready else 'off' }}">{{ payload.tenant.onboarding_state or 'draft' }}</span></div>
+      <div class="card"><div>Trial</div><span class="badge {{ 'ok' if payload.trial_status in ['active','warning'] else 'off' }}">{{ payload.trial_status }}</span></div>
+      <div class="card"><div>Trial expires</div><strong>{{ payload.tenant.trial_expires_at or '-' }}</strong></div>
+      <div class="card"><div>Package</div><strong>{{ payload.subscription.package_key or '-' }}</strong></div>
+      <div class="card"><div>Access</div><span class="badge {{ 'ok' if payload.access_allowed else 'off' }}">{{ 'On' if payload.access_allowed else 'Off' }}</span></div>
+    </section>
+  </main>
+</body>
+</html>

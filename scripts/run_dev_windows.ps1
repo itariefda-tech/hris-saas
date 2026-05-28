@@ -11,11 +11,6 @@ if (-not $Secret) {
 }
 $env:FLASK_SECRET = $Secret
 
-if (-not $env:OWNER_ADDON_PASSWORD) {
-    $env:OWNER_ADDON_PASSWORD = "owner123"
-    Write-Host "Using OWNER_ADDON_PASSWORD for dev session: $env:OWNER_ADDON_PASSWORD"
-}
-
 $resolvedDb = Resolve-Path -LiteralPath $DbPath -ErrorAction SilentlyContinue
 if (-not $resolvedDb) {
     $defaultDb = Resolve-Path -LiteralPath "presensi.db" -ErrorAction SilentlyContinue

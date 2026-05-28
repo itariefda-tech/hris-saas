@@ -86,3 +86,20 @@ Gap Phase 14:
 - Production subscription/API key management dan API key rotation.
 - Project strict validation penuh.
 - Support access workflow.
+
+## Phase 14 Update
+
+Route governance diperluas sebagai foundation:
+
+| Route / Area | Phase 14 required permission | Module | Scope |
+| --- | --- | --- | --- |
+| `/dashboard/admin/settings/roles/update` | `manage_roles` | Security Center | tenant |
+| `/dashboard/admin/settings/communication/update` | `manage_communication` | Communication | tenant/site |
+| `/dashboard/admin/calendar/*` mutation | `manage_schedule` | Scheduling | tenant/site |
+| `/dashboard/admin/assignments/*` mutation | `manage_project` | Workforce Assignment | tenant/client/site |
+| `/dashboard/admin/policies/*` mutation | `manage_security` | Security Center | tenant/client/site |
+| `/dashboard/admin/settings/subscription/update` | `manage_subscription` | Subscription Management | tenant |
+| `/dashboard/admin/settings/subscription/*/api-access/token*` | `manage_api_keys` | API Access | tenant/client |
+| `/api/report/export`, `/api/report/schedule`, AI export | `export_reports` | Advanced Reporting/AI Analysis | tenant/client/site |
+
+Support impersonation remains helper-only in Phase 14: no UI route is opened, but any future route must call support policy, tenant scope, expiration, and audit helpers.

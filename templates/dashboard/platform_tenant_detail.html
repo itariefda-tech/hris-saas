@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Tenant Detail</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}" />
+  <style>
+    .console-wrap{max-width:1180px;margin:0 auto;padding:24px}.console-nav{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 22px}
+    .console-nav a{padding:8px 10px;border:1px solid #d6dbe6;border-radius:6px;text-decoration:none;color:inherit}
+    .console-nav a.owner-return{border-color:#2563eb;background:#dbeafe;color:#1e3a8a;font-weight:700}
+    .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}.card{border:1px solid #d6dbe6;border-radius:8px;padding:14px}
+    .badge{display:inline-flex;align-items:center;gap:7px;min-height:24px;padding:3px 9px;border-radius:999px;border:1px solid #d1d5db;background:#f3f4f6;color:#374151;font-size:12px;font-weight:700;line-height:1;text-transform:capitalize;white-space:nowrap}
+    .badge::before{content:"";width:14px;height:14px;border-radius:999px;background:#9ca3af;box-shadow:0 0 0 3px rgba(156,163,175,.16)}
+    .badge.ok::before{background:#22c55e;box-shadow:0 0 0 3px rgba(34,197,94,.16)}
+    .badge.off{color:#4b5563}.badge.off::before{background:#6b7280;box-shadow:0 0 0 3px rgba(107,114,128,.14)}
+    table{width:100%;border-collapse:collapse;margin-top:12px}th,td{padding:9px;border-bottom:1px solid #e4e8f0;text-align:left}
+  </style>
+</head>
+<body>
+  <main class="console-wrap">
+    <h1>{{ tenant.name }}</h1>
+    <nav class="console-nav">
+      <a href="{{ url_for('platform_console') }}">Overview</a>
+      <a href="{{ url_for('platform_tenants') }}">Tenants</a>
+      <a href="{{ url_for('platform_api_keys') }}">API Keys</a>
+      <a href="{{ url_for('platform_security') }}">Security</a>
+      <a class="owner-return" href="{{ url_for('dashboard_owner') }}">Kembali ke Dashboard Owner</a>
+    </nav>
+    <section class="grid">
+      <div class="card"><div>Package</div><strong>{{ payload.subscription.package_key or '-' }}</strong></div>
+      <div class="card"><div>Subscription</div><span class="badge {{ 'ok' if payload.access_allowed else 'off' }}">{{ payload.subscription_status }}</span></div>
+      <div class="card"><div>Clients</div><strong>{{ payload.counts.clients }}</strong></div>
+      <div class="card"><div>Sites</div><strong>{{ payload.counts.sites }}</strong></div>
+      <div class="card"><div>Employees</div><strong>{{ payload.counts.employees }}</strong></div>
+    </section>
+    <h2>Module Access</h2>
+    <table>
+      <thead><tr><th>Module</th><th>Status</th></tr></thead>
+      <tbody>
+        {% for module in payload.modules %}
+        <tr><td>{{ module.module_key }}</td><td><span class="badge {{ 'ok' if module.enabled else 'off' }}">{{ 'On' if module.enabled else 'Off' }}</span></td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </main>
+</body>
+</html>

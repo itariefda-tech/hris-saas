@@ -15,6 +15,16 @@ Platform ini dirancang untuk:
 - Manpower operation
 - Organisasi enterprise lainnya
 
+## Local Dev Server
+
+Untuk uji coba lokal:
+
+- `python app.py` menjalankan Flask di `http://127.0.0.1:5000` dan membuat `FLASK_SECRET` dev-only untuk sesi lokal jika belum di-set.
+- `npm run dev` menjalankan BrowserSync jika dependency npm lokal sudah terpasang. Jika belum, script otomatis fallback ke Flask-only di `http://127.0.0.1:5000`.
+- `OWNER_ADDON_PASSWORD` tidak lagi dibuat otomatis. Credential lama `owner123` untuk toggle modal brand/hero sudah tidak digunakan.
+
+---
+
 Platform menggunakan model:
 
 - Multi-tenant SaaS
@@ -290,6 +300,37 @@ API architecture mendukung:
 - Tenant management
 - API management
 - Module access control
+- Lightweight Platform Owner console
+- Lightweight Tenant Admin console
+
+---
+
+## Roadmap Status
+
+Phase 15 adds a small SaaS Admin Console Foundation and Operational Control Center:
+
+- `/platform/console`
+- `/platform/tenants`
+- `/platform/api-keys`
+- `/platform/security`
+- `/tenant/console`
+- `/tenant/modules`
+- `/tenant/api-keys`
+- `/tenant/security`
+
+Phase 16.1 adds SaaS Lifecycle and Onboarding Orchestration Foundation:
+
+- organization type selection;
+- package recommendation;
+- tenant provisioning;
+- default hierarchy, module, and role provisioning;
+- trial lifecycle;
+- starter API key provisioning;
+- tenant ready state.
+
+Phase 16.2 is the final End-to-End QA, Demo Flow, and Regression Stabilization phase. PostgreSQL cutover, real payment vendor integration, external workers, and production observability are future backlog items after the roadmap is demo-ready.
+
+Phase 16.2 closes the main roadmap. The platform is now a demo-ready Workforce Operations Enterprise SaaS Platform foundation, not just a regular HRIS CRUD application.
 
 ---
 

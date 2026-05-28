@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Platform Tenants</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}" />
+  <style>
+    .console-wrap{max-width:1180px;margin:0 auto;padding:24px}.console-nav{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 22px}
+    .console-nav a{padding:8px 10px;border:1px solid #d6dbe6;border-radius:6px;text-decoration:none;color:inherit}
+    .console-nav a.owner-return{border-color:#2563eb;background:#dbeafe;color:#1e3a8a;font-weight:700}
+    .badge{display:inline-flex;align-items:center;gap:7px;min-height:24px;padding:3px 9px;border-radius:999px;border:1px solid #d1d5db;background:#f3f4f6;color:#374151;font-size:12px;font-weight:700;line-height:1;text-transform:capitalize;white-space:nowrap}
+    .badge::before{content:"";width:14px;height:14px;border-radius:999px;background:#9ca3af;box-shadow:0 0 0 3px rgba(156,163,175,.16)}
+    .badge.ok::before{background:#22c55e;box-shadow:0 0 0 3px rgba(34,197,94,.16)}
+    .badge.off{color:#4b5563}.badge.off::before{background:#6b7280;box-shadow:0 0 0 3px rgba(107,114,128,.14)}
+    table{width:100%;border-collapse:collapse}th,td{padding:9px;border-bottom:1px solid #e4e8f0;text-align:left}
+  </style>
+</head>
+<body>
+  <main class="console-wrap">
+    <h1>Tenant List</h1>
+    <nav class="console-nav">
+      <a href="{{ url_for('platform_console') }}">Overview</a>
+      <a href="{{ url_for('platform_tenants') }}">Tenants</a>
+      <a href="{{ url_for('platform_api_keys') }}">API Keys</a>
+      <a href="{{ url_for('platform_security') }}">Security</a>
+      <a class="owner-return" href="{{ url_for('dashboard_owner') }}">Kembali ke Dashboard Owner</a>
+    </nav>
+    <table>
+      <thead><tr><th>Name</th><th>Slug</th><th>Organization</th><th>Subscription</th><th>Access</th></tr></thead>
+      <tbody>
+        {% for tenant in tenants %}
+        <tr>
+          <td><a href="{{ url_for('platform_tenant_detail', tenant_id=tenant.id) }}">{{ tenant.name }}</a></td>
+          <td>{{ tenant.slug }}</td>
+          <td>{{ tenant.organization_type }}</td>
+          <td>{{ tenant.package_key }} / {{ tenant.subscription_status }}</td>
+          <td><span class="badge {{ 'ok' if tenant.access_allowed else 'off' }}">{{ 'On' if tenant.access_allowed else 'Off' }}</span></td>
+        </tr>
+        {% else %}
+        <tr><td colspan="5">Belum ada tenant.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </main>
+</body>
+</html>

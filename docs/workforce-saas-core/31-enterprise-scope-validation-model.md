@@ -47,3 +47,9 @@ Branch/site scoped user tidak boleh melebar ke site lain. Untuk user client/site
 - Branch scope masih fallback ke site untuk sebagian legacy data.
 - Route blueprint form perlu migration guard bertahap agar redirect/error UX tetap stabil.
 - Phase 13 sudah memulai strict site/client guard untuk employee legacy form dan AI detail; strict project penuh masih Phase 14 gap.
+
+## Phase 14 Alignment
+
+Permission final tidak mengubah scope rule. `manage_branch`, `manage_project`, `manage_site`, `manage_roles`, `manage_communication`, dan `manage_schedule` hanya sah setelah tenant, subscription, module, dan scope lolos.
+
+Support operator tidak boleh memakai impersonation untuk melewati tenant isolation. Jika support actor berada di tenant A, target tenant harus tenant A, access harus punya expiry maksimal satu jam, dan event wajib masuk audit log.

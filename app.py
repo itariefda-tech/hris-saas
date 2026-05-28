@@ -323,6 +323,7 @@ def create_app() -> Flask:
 
     app.register_blueprint(admin_bp())
     _init_db()
+    _ensure_demo_trial_tenant_from_env()
 
     @app.route("/api/auth/login", methods=["POST"])
     def login():
@@ -738,15 +739,17 @@ def create_app() -> Flask:
         user = _current_user()
         if not _is_platform_owner(user):
             return jsonify(ok=False, message="Owner Console wajib memakai role platform_owner."), 403
+        tenant_id = _owner_console_target_tenant_id()
         return (
             jsonify(
                 ok=True,
                 data={
-                    "addons": _global_addons(),
-                    "extra_themes_enabled": _extra_themes_enabled(),
+                    "tenant_id": tenant_id,
+                    "addons": _owner_console_addons(tenant_id),
+                    "extra_themes_enabled": _owner_console_extra_themes_enabled(tenant_id),
                     "enabled_extra_themes": _enabled_extra_themes(),
-                    "employee_v2_premium_fab_enabled": _employee_v2_premium_fab_enabled(),
-                    "display_settings": _owner_display_settings(),
+                    "employee_v2_premium_fab_enabled": _owner_console_premium_fab_enabled(tenant_id),
+                    "display_settings": _owner_console_display_settings(tenant_id),
                     "settings_revision": _global_settings_revision(),
                     "unlocked": True,
                 },
@@ -769,6 +772,7 @@ def create_app() -> Flask:
         user = _current_user()
         if not _is_platform_owner(user):
             return jsonify(ok=False, message="Owner Console wajib memakai role platform_owner."), 403
+        tenant_id = _owner_console_target_tenant_id()
         logo_file = request.files.get("logo")
         if not logo_file or not logo_file.filename:
             return jsonify(ok=False, message="File logo wajib diunggah."), 400
@@ -777,15 +781,16 @@ def create_app() -> Flask:
         except ValueError as err:
             return jsonify(ok=False, message=str(err)), 400
         logo_url = _public_upload_url(saved_path)
-        settings = _owner_display_settings()
+        settings = _owner_console_display_settings(tenant_id)
         settings["logoUrl"] = logo_url
         settings["logo"] = True
-        settings = _set_owner_display_settings(settings)
+        settings = _set_owner_console_display_settings(settings, tenant_id)
         return (
             jsonify(
                 ok=True,
                 message="Logo login berhasil diunggah.",
                 data={
+                    "tenant_id": tenant_id,
                     "logo_url": logo_url,
                     "display_settings": settings,
                     "settings_revision": _global_settings_revision(),
@@ -809,31 +814,33 @@ def create_app() -> Flask:
         if not _is_platform_owner(user):
             return jsonify(ok=False, message="Owner Console wajib memakai role platform_owner."), 403
         data = _get_json()
+        tenant_id = _owner_console_target_tenant_id(data)
         addons = (
-            _set_global_addons(data.get("addons", []))
+            _set_owner_console_addons(data.get("addons", []), tenant_id)
             if "addons" in data
-            else _global_addons()
+            else _owner_console_addons(tenant_id)
         )
         extra_themes_enabled = (
-            _set_extra_themes_enabled(data.get("extra_themes_enabled"))
+            _set_owner_console_extra_themes_enabled(data.get("extra_themes_enabled"), tenant_id)
             if "extra_themes_enabled" in data
-            else _extra_themes_enabled()
+            else _owner_console_extra_themes_enabled(tenant_id)
         )
         employee_v2_premium_fab_enabled = (
-            _set_employee_v2_premium_fab_enabled(data.get("employee_v2_premium_fab_enabled"))
+            _set_owner_console_premium_fab_enabled(data.get("employee_v2_premium_fab_enabled"), tenant_id)
             if "employee_v2_premium_fab_enabled" in data
-            else _employee_v2_premium_fab_enabled()
+            else _owner_console_premium_fab_enabled(tenant_id)
         )
         display_settings = (
-            _set_owner_display_settings(data.get("display_settings"))
+            _set_owner_console_display_settings(data.get("display_settings"), tenant_id)
             if "display_settings" in data
-            else _owner_display_settings()
+            else _owner_console_display_settings(tenant_id)
         )
         enabled_extra_themes = _enabled_extra_themes()
         return jsonify(
             ok=True,
             message="Pengaturan owner tersimpan.",
             data={
+                "tenant_id": tenant_id,
                 "addons": addons,
                 "extra_themes_enabled": extra_themes_enabled,
                 "enabled_extra_themes": enabled_extra_themes,
@@ -882,11 +889,258 @@ def create_app() -> Flask:
             "dashboard/owner_console.html",
             user=user,
             addon_cards=addon_cards,
-            owner_addons=_global_addons(),
-            display_settings=_owner_display_settings(),
-            extra_themes_enabled=_extra_themes_enabled(),
-            employee_v2_premium_fab_enabled=_employee_v2_premium_fab_enabled(),
+            owner_addons=_owner_console_addons(None),
+            display_settings=_owner_console_display_settings(None),
+            extra_themes_enabled=_owner_console_extra_themes_enabled(None),
+            employee_v2_premium_fab_enabled=_owner_console_premium_fab_enabled(None),
+            owner_tenants=_owner_console_tenant_options(),
         )
+
+    @app.route("/platform/console", methods=["GET"])
+    def platform_console():
+        user = _current_user()
+        _require_platform_owner(user)
+        return render_template(
+            "dashboard/platform_console.html",
+            user=user,
+            active_page="console",
+            payload=_platform_console_payload(),
+        )
+
+    @app.route("/platform/tenants", methods=["GET"])
+    def platform_tenants():
+        user = _current_user()
+        _require_platform_owner(user)
+        return render_template(
+            "dashboard/platform_tenants.html",
+            user=user,
+            active_page="tenants",
+            tenants=_platform_tenant_rows(),
+        )
+
+    @app.route("/platform/tenants/<int:tenant_id>", methods=["GET"])
+    def platform_tenant_detail(tenant_id: int):
+        user = _current_user()
+        _require_platform_owner(user)
+        tenant = _get_tenant_by_id(tenant_id)
+        if not tenant:
+            abort(404)
+        return render_template(
+            "dashboard/platform_tenant_detail.html",
+            user=user,
+            active_page="tenants",
+            tenant=dict(tenant),
+            payload=_tenant_console_payload(tenant_id),
+        )
+
+    @app.route("/platform/security", methods=["GET", "POST"])
+    def platform_security():
+        user = _current_user()
+        _require_platform_owner(user)
+        if request.method == "POST":
+            target_tenant_raw = (request.form.get("tenant_id") or "").strip()
+            target_user_raw = (request.form.get("target_user_id") or "").strip()
+            reason = (request.form.get("reason") or "tenant_approved").strip().lower()
+            expires_at = (request.form.get("expires_at") or "").strip()
+            target_tenant_id = int(target_tenant_raw) if target_tenant_raw.isdigit() else None
+            target_user_id = int(target_user_raw) if target_user_raw.isdigit() else None
+            _record_support_impersonation_attempt(
+                user,
+                target_user_id=target_user_id,
+                target_tenant_id=target_tenant_id,
+                reason=reason,
+                expires_at=expires_at,
+                allowed=False,
+                denial_reason="console_record_only",
+            )
+            flash("Support access attempt dicatat untuk audit.")
+            return redirect(url_for("platform_security"))
+        return render_template(
+            "dashboard/platform_security.html",
+            user=user,
+            active_page="security",
+            audit_logs=_console_audit_logs(limit=50),
+            tenants=_platform_tenant_rows(),
+        )
+
+    @app.route("/platform/onboarding", methods=["GET"])
+    def platform_onboarding():
+        user = _current_user()
+        _require_platform_owner(user)
+        return render_template(
+            "dashboard/onboarding_create.html",
+            user=user,
+            org_types=_onboarding_org_type_options(),
+            package_options=[
+                SUBSCRIPTION_PACKAGE_BASIC,
+                SUBSCRIPTION_PACKAGE_HRIS_PRO,
+                SUBSCRIPTION_PACKAGE_HRIS_PRO_PLUS,
+                SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE,
+            ],
+            recommendation=None,
+        )
+
+    @app.route("/platform/onboarding/create", methods=["POST"])
+    def platform_onboarding_create():
+        user = _current_user()
+        _require_platform_owner(user)
+        tenant_name = (request.form.get("tenant_name") or "").strip()
+        org_type = _normalize_tenant_org_type(request.form.get("organization_type"))
+        selected_package = (request.form.get("package_key") or "").strip()
+        trial_days_raw = (request.form.get("trial_days") or "14").strip()
+        try:
+            trial_days = int(trial_days_raw)
+        except ValueError:
+            trial_days = 14
+        if not tenant_name:
+            flash("Nama tenant wajib diisi.")
+            return redirect(url_for("platform_onboarding"))
+        result = _provision_tenant_foundation(
+            tenant_name=tenant_name,
+            organization_type=org_type,
+            selected_package=selected_package,
+            trial_days=trial_days,
+            actor=user,
+        )
+        if not result.get("ok"):
+            flash(result.get("message") or "Provisioning tenant tidak dapat dilanjutkan.")
+            return render_template(
+                "dashboard/onboarding_create.html",
+                user=user,
+                org_types=_onboarding_org_type_options(),
+                package_options=[
+                    SUBSCRIPTION_PACKAGE_BASIC,
+                    SUBSCRIPTION_PACKAGE_HRIS_PRO,
+                    SUBSCRIPTION_PACKAGE_HRIS_PRO_PLUS,
+                    SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE,
+                ],
+                recommendation=result.get("recommendation"),
+                attempted={"tenant_name": tenant_name, "organization_type": org_type, "package_key": selected_package},
+            ), 400
+        return redirect(url_for("platform_onboarding_detail", tenant_id=result["tenant_id"]))
+
+    @app.route("/platform/onboarding/<int:tenant_id>", methods=["GET"])
+    def platform_onboarding_detail(tenant_id: int):
+        user = _current_user()
+        _require_platform_owner(user)
+        tenant = _get_tenant_by_id(tenant_id)
+        if not tenant:
+            abort(404)
+        return render_template(
+            "dashboard/onboarding_tenant_detail.html",
+            user=user,
+            payload=_tenant_onboarding_payload(tenant_id),
+        )
+
+    @app.route("/platform/api-keys", methods=["GET"])
+    def platform_api_keys():
+        user = _current_user()
+        _require_platform_owner(user)
+        return render_template(
+            "dashboard/platform_api_keys.html",
+            user=user,
+            active_page="api_keys",
+            api_keys=_platform_api_key_rows(),
+        )
+
+    @app.route("/tenant/console", methods=["GET"])
+    def tenant_console():
+        user = _current_user()
+        tenant_id, denied = _require_tenant_console_access(user, permission_keys="view_overview")
+        if denied:
+            return denied
+        return render_template(
+            "dashboard/tenant_console.html",
+            user=user,
+            active_page="console",
+            payload=_tenant_console_payload(tenant_id),
+        )
+
+    @app.route("/tenant/onboarding/status", methods=["GET"])
+    def tenant_onboarding_status():
+        user = _current_user()
+        tenant_id, denied = _require_tenant_console_access(user, permission_keys="view_overview")
+        if denied:
+            return denied
+        return render_template(
+            "dashboard/onboarding_status.html",
+            user=user,
+            payload=_tenant_onboarding_payload(tenant_id),
+        )
+
+    @app.route("/tenant/modules", methods=["GET"])
+    def tenant_modules_console():
+        user = _current_user()
+        tenant_id, denied = _require_tenant_console_access(user, permission_keys="manage_subscription")
+        if denied:
+            return denied
+        return render_template(
+            "dashboard/tenant_modules.html",
+            user=user,
+            active_page="modules",
+            payload=_tenant_console_payload(tenant_id),
+        )
+
+    @app.route("/tenant/security", methods=["GET"])
+    def tenant_security_console():
+        user = _current_user()
+        tenant_id, denied = _require_tenant_console_access(user, permission_keys=["view_audit", "manage_security"])
+        if denied:
+            return denied
+        return render_template(
+            "dashboard/tenant_security.html",
+            user=user,
+            active_page="security",
+            payload=_tenant_console_payload(tenant_id),
+            audit_logs=_console_audit_logs(tenant_id=tenant_id, limit=50),
+        )
+
+    @app.route("/tenant/api-keys", methods=["GET"])
+    def tenant_api_keys_console():
+        user = _current_user()
+        tenant_id, denied = _require_tenant_console_access(user, permission_keys="manage_api_keys")
+        if denied:
+            return denied
+        return render_template(
+            "dashboard/tenant_api_keys.html",
+            user=user,
+            active_page="api_keys",
+            payload=_tenant_console_payload(tenant_id),
+        )
+
+    @app.route("/tenant/api-keys/<int:api_key_id>/revoke", methods=["POST"])
+    def tenant_api_key_revoke_console(api_key_id: int):
+        user = _current_user()
+        tenant_id, denied = _require_tenant_console_access(user, permission_keys="manage_api_keys")
+        if denied:
+            return denied
+        key_row = _get_tenant_api_key_by_id(api_key_id)
+        if not key_row or int(key_row.get("tenant_id") or 0) != int(tenant_id or 0):
+            abort(404)
+        before_state = {
+            "id": key_row.get("id"),
+            "status": key_row.get("status"),
+            "masked_token": key_row.get("masked_token"),
+        }
+        revoked = _revoke_tenant_api_key(api_key_id)
+        _audit_sensitive_route_event(
+            "api_key_revoke",
+            user,
+            target_resource=f"tenant_api_key:{api_key_id}",
+            action="tenant_console_api_key_revoke",
+            entity_type="tenant_api_key",
+            entity_id=api_key_id,
+            before_state=before_state,
+            after_state={
+                "id": revoked.get("id") if revoked else api_key_id,
+                "status": revoked.get("status") if revoked else TENANT_API_KEY_STATUS_REVOKED,
+                "masked_token": revoked.get("masked_token") if revoked else before_state.get("masked_token"),
+            },
+            tenant_id=tenant_id,
+            severity="critical",
+        )
+        flash("API key direvoke.")
+        return redirect(url_for("tenant_api_keys_console"))
 
     @app.route("/dashboard/pegawai", methods=["GET"])
     def dashboard_employee():
@@ -5341,7 +5595,7 @@ def create_app() -> Flask:
             user,
             allowed_roles=ADMIN_ROLES | CLIENT_ROLES,
             module_key=MODULE_ADVANCED_REPORTING,
-            permission_keys=["export_reports", "view_reports"],
+            permission_keys="export_reports",
         )
         if denied:
             return denied
@@ -5387,7 +5641,7 @@ def create_app() -> Flask:
             user,
             allowed_roles=ADMIN_ROLES | CLIENT_ROLES,
             module_key=MODULE_ADVANCED_REPORTING,
-            permission_keys=["export_reports", "view_reports"],
+            permission_keys="export_reports",
         )
         if denied:
             return denied
@@ -5777,7 +6031,7 @@ def create_app() -> Flask:
     @app.route("/api/admin/ai-analysis/export", methods=["GET"])
     def api_ai_analysis_export():
         user = _current_user()
-        denied = _ai_analysis_route_guard(user, permission_keys=["view_ai_analysis", "export_reports"])
+        denied = _ai_analysis_route_guard(user, permission_keys="export_reports")
         if denied:
             return denied
         filters = _ai_scope_filters_for_user(_ai_analysis_filters_from_request(), user)
@@ -7219,6 +7473,22 @@ if OWNER_USERNAME or OWNER_PASSWORD:
                 "tier": "enterprise",
             }
         )
+DEMO_TENANT_ENABLED = (os.environ.get("DEMO_TENANT_ENABLED") or "").strip().lower() in {"1", "true", "yes", "on"}
+DEMO_TENANT_NAME = (os.environ.get("DEMO_TENANT_NAME") or "").strip()
+DEMO_TENANT_ORGANIZATION_TYPE = (os.environ.get("DEMO_TENANT_ORGANIZATION_TYPE") or "outsourcing_workforce").strip()
+DEMO_TENANT_PACKAGE = (os.environ.get("DEMO_TENANT_PACKAGE") or "HRIS_ENTERPRISE").strip()
+try:
+    DEMO_TENANT_TRIAL_DAYS = int(os.environ.get("DEMO_TENANT_TRIAL_DAYS") or 30)
+except ValueError:
+    DEMO_TENANT_TRIAL_DAYS = 30
+DEMO_TENANT_ADMIN_NAME = (os.environ.get("DEMO_TENANT_ADMIN_NAME") or "Demo Tenant Admin").strip() or "Demo Tenant Admin"
+DEMO_TENANT_ADMIN_USERNAME = (
+    os.environ.get("DEMO_TENANT_ADMIN_USERNAME")
+    or os.environ.get("DEMO_TENANT_USERNAME")
+    or ""
+).strip().lower()
+DEMO_TENANT_ADMIN_PASSWORD = os.environ.get("DEMO_TENANT_ADMIN_PASSWORD") or os.environ.get("DEMO_TENANT_PASSWORD") or ""
+DEMO_TENANT_ADMIN_ROLE = (os.environ.get("DEMO_TENANT_ADMIN_ROLE") or "hr_superadmin").strip() or "hr_superadmin"
 SEED_EMPLOYEES = [
 ]
 OWNER_ROLE_OPTIONS = [OWNER_ROLE_PLATFORM]
@@ -7234,6 +7504,30 @@ TENANT_ORG_TYPES = {
     TENANT_ORG_SINGLE_BRANCH,
     TENANT_ORG_MULTI_BRANCH,
     TENANT_ORG_OUTSOURCING,
+}
+ONBOARDING_STATE_DRAFT = "draft"
+ONBOARDING_STATE_RECOMMENDED = "recommended"
+ONBOARDING_STATE_PROVISIONING = "provisioning"
+ONBOARDING_STATE_READY = "ready"
+ONBOARDING_STATE_RESTRICTED = "restricted"
+ONBOARDING_STATE_FAILED = "failed"
+ONBOARDING_STATES = {
+    ONBOARDING_STATE_DRAFT,
+    ONBOARDING_STATE_RECOMMENDED,
+    ONBOARDING_STATE_PROVISIONING,
+    ONBOARDING_STATE_READY,
+    ONBOARDING_STATE_RESTRICTED,
+    ONBOARDING_STATE_FAILED,
+}
+TRIAL_STATUS_ACTIVE = "active"
+TRIAL_STATUS_WARNING = "warning"
+TRIAL_STATUS_EXPIRED = "expired"
+TRIAL_STATUS_RESTRICTED = "restricted"
+TRIAL_STATUS_OPTIONS = {
+    TRIAL_STATUS_ACTIVE,
+    TRIAL_STATUS_WARNING,
+    TRIAL_STATUS_EXPIRED,
+    TRIAL_STATUS_RESTRICTED,
 }
 TENANT_DEFAULT_SLUG = "default-operator"
 TENANT_DEFAULT_NAME = "Default Workforce Operator"
@@ -7306,6 +7600,14 @@ ROLE_PERMISSION_KEYS = [
     "manage_security",
     "manage_subscription",
     "manage_api_keys",
+    "manage_branch",
+    "manage_project",
+    "manage_site",
+    "manage_roles",
+    "impersonate_support_access",
+    "manage_audit_center",
+    "manage_communication",
+    "manage_schedule",
     "manage_settings_codes",
     "manage_settings_password",
 ]
@@ -7338,6 +7640,14 @@ ROLE_PERMISSION_LABELS = {
     "manage_security": "Security: Aksi",
     "manage_subscription": "Subscription: Aksi",
     "manage_api_keys": "API Key: Aksi",
+    "manage_branch": "Branch: Aksi",
+    "manage_project": "Project: Aksi",
+    "manage_site": "Site: Aksi",
+    "manage_roles": "Roles: Aksi",
+    "impersonate_support_access": "Support Access: Impersonasi",
+    "manage_audit_center": "Audit Center: Aksi",
+    "manage_communication": "Communication: Aksi",
+    "manage_schedule": "Schedule: Aksi",
     "manage_settings_codes": "Setting: Kode Reg",
     "manage_settings_password": "Setting: Password",
 }
@@ -7575,6 +7885,12 @@ MODULE_GUARD_TOUR = "guard_tour"
 MODULE_API_ACCESS = "api_access"
 MODULE_ADVANCED_REPORTING = "advanced_reporting"
 MODULE_AI_ANALYSIS = "ai_analysis"
+MODULE_REPORTING = "reporting"
+MODULE_SUBSCRIPTION_MANAGEMENT = "subscription_management"
+MODULE_SECURITY_CENTER = "security_center"
+MODULE_AUDIT_CENTER = "audit_center"
+MODULE_COMMUNICATION = "communication"
+MODULE_SCHEDULING = "scheduling"
 SUBSCRIPTION_PACKAGE_MODULES = {
     SUBSCRIPTION_PACKAGE_BASIC: {
         MODULE_ATTENDANCE,
@@ -7582,6 +7898,7 @@ SUBSCRIPTION_PACKAGE_MODULES = {
         MODULE_BASIC_REPORTING,
         MODULE_WORKFORCE_ASSIGNMENT,
         MODULE_AUDIT_LOGGING,
+        MODULE_REPORTING,
     },
     SUBSCRIPTION_PACKAGE_HRIS_PRO: {
         MODULE_ATTENDANCE,
@@ -7592,6 +7909,9 @@ SUBSCRIPTION_PACKAGE_MODULES = {
         MODULE_OPERATIONAL_MONITORING,
         MODULE_WORKFORCE_ASSIGNMENT,
         MODULE_AUDIT_LOGGING,
+        MODULE_REPORTING,
+        MODULE_COMMUNICATION,
+        MODULE_SCHEDULING,
     },
     SUBSCRIPTION_PACKAGE_HRIS_PRO_PLUS: {
         MODULE_ATTENDANCE,
@@ -7606,6 +7926,9 @@ SUBSCRIPTION_PACKAGE_MODULES = {
         MODULE_WORKFORCE_ASSIGNMENT,
         MODULE_ADVANCED_RBAC,
         MODULE_AUDIT_LOGGING,
+        MODULE_REPORTING,
+        MODULE_COMMUNICATION,
+        MODULE_SCHEDULING,
     },
     SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE: {
         MODULE_ATTENDANCE,
@@ -7621,6 +7944,12 @@ SUBSCRIPTION_PACKAGE_MODULES = {
         MODULE_WORKFORCE_ASSIGNMENT,
         MODULE_ADVANCED_RBAC,
         MODULE_AUDIT_LOGGING,
+        MODULE_REPORTING,
+        MODULE_SUBSCRIPTION_MANAGEMENT,
+        MODULE_SECURITY_CENTER,
+        MODULE_AUDIT_CENTER,
+        MODULE_COMMUNICATION,
+        MODULE_SCHEDULING,
     },
 }
 SUBSCRIPTION_ADDON_MODULES = {
@@ -8363,39 +8692,49 @@ def _enabled_extra_themes() -> list[str]:
 
 
 def _extra_themes_enabled() -> bool:
-    value = _get_app_setting("extra_themes_enabled", True)
-    if isinstance(value, bool):
-        return value
-    if isinstance(value, str):
-        return value.strip().lower() not in {"0", "false", "off", "no"}
-    return bool(value)
+    return _owner_console_extra_themes_enabled(_resolve_request_tenant_setting_id())
 
 
 def _employee_v2_premium_fab_enabled() -> bool:
-    value = _get_app_setting("employee_v2_premium_fab_enabled", True)
-    if isinstance(value, bool):
-        return value
-    if isinstance(value, str):
-        return value.strip().lower() not in {"0", "false", "off", "no"}
-    return bool(value)
+    return _owner_console_premium_fab_enabled(_resolve_request_tenant_setting_id())
 
 
 def _set_employee_v2_premium_fab_enabled(enabled: object) -> bool:
-    if isinstance(enabled, str):
-        next_enabled = enabled.strip().lower() not in {"0", "false", "off", "no"}
-    else:
-        next_enabled = bool(enabled)
-    _set_app_setting("employee_v2_premium_fab_enabled", next_enabled)
+    return _set_owner_console_premium_fab_enabled(enabled, None)
+
+
+def _set_extra_themes_enabled(enabled: object) -> bool:
+    return _set_owner_console_extra_themes_enabled(enabled, None)
+
+
+def _owner_console_extra_themes_enabled(tenant_id: int | None = None) -> bool:
+    value = _get_app_setting(_tenant_app_setting_key(tenant_id, "extra_themes_enabled"), None)
+    if value is None and tenant_id:
+        value = _get_app_setting("extra_themes_enabled", True)
+    return _bool_setting(value, True)
+
+
+def _set_owner_console_extra_themes_enabled(enabled: object, tenant_id: int | None = None) -> bool:
+    next_enabled = _bool_setting(enabled, False)
+    _set_app_setting(_tenant_app_setting_key(tenant_id, "extra_themes_enabled"), next_enabled)
+    if not tenant_id:
+        _set_app_setting("enabled_extra_themes", THEME_SETTING_OPTIONS.copy() if next_enabled else [])
+    if not next_enabled:
+        _reset_extra_theme_preferences()
     _touch_global_settings_revision()
     return next_enabled
 
 
-def _set_extra_themes_enabled(enabled: object) -> bool:
-    next_enabled = bool(enabled)
-    _set_app_setting("extra_themes_enabled", next_enabled)
-    _set_app_setting("enabled_extra_themes", THEME_SETTING_OPTIONS.copy() if next_enabled else [])
-    if not next_enabled:
-        _reset_extra_theme_preferences()
+def _owner_console_premium_fab_enabled(tenant_id: int | None = None) -> bool:
+    value = _get_app_setting(_tenant_app_setting_key(tenant_id, "employee_v2_premium_fab_enabled"), None)
+    if value is None and tenant_id:
+        value = _get_app_setting("employee_v2_premium_fab_enabled", True)
+    return _bool_setting(value, True)
+
+
+def _set_owner_console_premium_fab_enabled(enabled: object, tenant_id: int | None = None) -> bool:
+    next_enabled = _bool_setting(enabled, False)
+    _set_app_setting(_tenant_app_setting_key(tenant_id, "employee_v2_premium_fab_enabled"), next_enabled)
     _touch_global_settings_revision()
     return next_enabled
 
@@ -8472,8 +8811,14 @@ def _default_role_permissions(role: str) -> dict[str, bool]:
     if role in OWNER_ROLES:
         for key in ROLE_PERMISSION_KEYS:
             defaults[key] = False
+        defaults["manage_subscription"] = True
+        defaults["manage_api_keys"] = True
+        defaults["manage_security"] = True
+        defaults["manage_audit_center"] = True
+        defaults["manage_roles"] = True
         return defaults
     if role == "hr_superadmin":
+        defaults["impersonate_support_access"] = False
         return defaults
     if role in CLIENT_ROLES:
         for key in ROLE_PERMISSION_KEYS:
@@ -8484,6 +8829,9 @@ def _default_role_permissions(role: str) -> dict[str, bool]:
             defaults["manage_employees_add"] = True
             defaults["manage_employees_actions"] = True
             defaults["view_reports"] = True
+            defaults["manage_site"] = True
+            defaults["manage_schedule"] = True
+            defaults["manage_communication"] = True
     defaults["manage_settings_codes"] = False
     defaults["manage_settings_password"] = False
     return defaults
@@ -8547,18 +8895,19 @@ def _permission_for_admin_endpoint(endpoint: str | None) -> str | None:
     mapping = {
         "admin.overview": "view_overview",
         "admin.calendar_page": "view_calendar",
-        "admin.calendar_events_create": "view_calendar",
-        "admin.calendar_events_update": "view_calendar",
-        "admin.calendar_events_delete": "view_calendar",
-        "admin.calendar_tasks_create": "view_calendar",
-        "admin.calendar_tasks_update": "view_calendar",
-        "admin.calendar_tasks_delete": "view_calendar",
-        "admin.calendar_schedules_create": "view_calendar",
-        "admin.calendar_schedules_update": "view_calendar",
-        "admin.calendar_schedules_delete": "view_calendar",
-        "admin.calendar_notes_create": "view_calendar",
-        "admin.calendar_notes_update": "view_calendar",
-        "admin.calendar_notes_delete": "view_calendar",
+        "admin.calendar_events_create": "manage_schedule",
+        "admin.calendar_events_update": "manage_schedule",
+        "admin.calendar_events_delete": "manage_schedule",
+        "admin.calendar_tasks_create": "manage_schedule",
+        "admin.calendar_tasks_update": "manage_schedule",
+        "admin.calendar_tasks_delete": "manage_schedule",
+        "admin.calendar_schedules_create": "manage_schedule",
+        "admin.calendar_schedules_bulk_create": "manage_schedule",
+        "admin.calendar_schedules_update": "manage_schedule",
+        "admin.calendar_schedules_delete": "manage_schedule",
+        "admin.calendar_notes_create": "manage_schedule",
+        "admin.calendar_notes_update": "manage_schedule",
+        "admin.calendar_notes_delete": "manage_schedule",
         "admin.ai_analysis": "view_ai_analysis",
         "admin.clients": "manage_clients_view",
         "admin.client_profile": "manage_clients_view",
@@ -8569,22 +8918,24 @@ def _permission_for_admin_endpoint(endpoint: str | None) -> str | None:
         "admin.client_contacts_update": "manage_clients_actions",
         "admin.client_contacts_primary": "manage_clients_actions",
         "admin.client_contacts_delete": "manage_clients_actions",
-        "admin.sites": "manage_sites",
-        "admin.settings_sites_create": "manage_sites",
-        "admin.settings_sites_update": "manage_sites",
-        "admin.settings_sites_toggle": "manage_sites",
+        "admin.sites": "manage_site",
+        "admin.settings_sites_create": "manage_site",
+        "admin.settings_sites_update": "manage_site",
+        "admin.settings_sites_toggle": "manage_site",
         "admin.employees": "manage_employees_view",
         "admin.employees_create": "manage_employees_add",
         "admin.employees_update": "manage_employees_actions",
         "admin.employees_delete": "manage_employees_actions",
         "admin.assignments": "manage_assignments",
-        "admin.assignments_create": "manage_assignments",
-        "admin.assignments_update": "manage_assignments",
-        "admin.assignments_end": "manage_assignments",
+        "admin.assignments_create": "manage_project",
+        "admin.assignments_update": "manage_project",
+        "admin.assignments_end": "manage_project",
+        "admin.assignments_delete": "manage_project",
         "admin.policies": "manage_policies",
-        "admin.policies_create": "manage_policies",
-        "admin.policies_update": "manage_policies",
-        "admin.policies_end": "manage_policies",
+        "admin.policies_create": "manage_security",
+        "admin.policies_update": "manage_security",
+        "admin.policies_end": "manage_security",
+        "admin.policies_delete": "manage_security",
         "admin.attendance": "view_attendance",
         "admin.reports": "view_reports",
         "admin.patroli_ops": "view_patrol",
@@ -8593,6 +8944,11 @@ def _permission_for_admin_endpoint(endpoint: str | None) -> str | None:
         "admin.contract": "view_contract",
         "admin.approvals": "approve_requests",
         "admin.settings_registration_codes_create": "manage_settings_codes",
+        "admin.settings_roles_update": "manage_roles",
+        "admin.settings_communication_update": "manage_communication",
+        "admin.settings_subscription_update": "manage_subscription",
+        "admin.settings_subscription_api_token_create": "manage_api_keys",
+        "admin.settings_subscription_api_token_revoke": "manage_api_keys",
     }
     return mapping.get(endpoint)
 
@@ -9958,6 +10314,667 @@ def _fetch_audit_logs(limit: int = 50) -> list[dict]:
         return [dict(row) for row in cur.fetchall()]
     finally:
         conn.close()
+
+
+def _list_tenants() -> list[dict]:
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "tenants"):
+            return []
+        rows = conn.execute(
+            """
+            SELECT *
+            FROM tenants
+            ORDER BY created_at DESC, id DESC
+            """
+        ).fetchall()
+        return [dict(row) for row in rows]
+    finally:
+        conn.close()
+
+
+def _console_count(table: str, where: str = "", params: tuple[object, ...] = ()) -> int:
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, table):
+            return 0
+        sql = f"SELECT COUNT(*) AS total FROM {table}"
+        if where:
+            sql += f" WHERE {where}"
+        return int(conn.execute(sql, params).fetchone()["total"] or 0)
+    finally:
+        conn.close()
+
+
+def _console_count_tenant_table(table: str, tenant_id: int | None) -> int:
+    if not tenant_id:
+        return 0
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, table) or "tenant_id" not in _table_columns(conn, table):
+            return 0
+        return int(
+            conn.execute(
+                f"SELECT COUNT(*) AS total FROM {table} WHERE tenant_id = ?",
+                (tenant_id,),
+            ).fetchone()["total"]
+            or 0
+        )
+    finally:
+        conn.close()
+
+
+def _console_module_catalog() -> list[str]:
+    modules: set[str] = set()
+    for package_modules in SUBSCRIPTION_PACKAGE_MODULES.values():
+        modules.update(package_modules)
+    modules.update(SUBSCRIPTION_ADDON_MODULES.values())
+    modules.update(
+        {
+            MODULE_REPORTING,
+            MODULE_SUBSCRIPTION_MANAGEMENT,
+            MODULE_SECURITY_CENTER,
+            MODULE_AUDIT_CENTER,
+            MODULE_COMMUNICATION,
+            MODULE_SCHEDULING,
+        }
+    )
+    return sorted(modules)
+
+
+def _console_audit_logs(tenant_id: int | None = None, limit: int = 50) -> list[dict]:
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "audit_logs"):
+            return []
+        params: list[object] = []
+        where = ""
+        if tenant_id:
+            where = "WHERE tenant_id = ?"
+            params.append(tenant_id)
+        params.append(limit)
+        rows = conn.execute(
+            f"""
+            SELECT *
+            FROM audit_logs
+            {where}
+            ORDER BY created_at DESC, id DESC
+            LIMIT ?
+            """,
+            tuple(params),
+        ).fetchall()
+        return [dict(row) for row in rows]
+    finally:
+        conn.close()
+
+
+def _platform_tenant_rows() -> list[dict]:
+    rows = []
+    for tenant in _list_tenants():
+        tenant_id = int(tenant["id"])
+        summary = _tenant_subscription_summary(tenant_id)
+        subscription = summary.get("subscription") or {}
+        rows.append(
+            {
+                **tenant,
+                "subscription_status": subscription.get("status") or "none",
+                "package_key": subscription.get("package_key") or "-",
+                "access_allowed": bool(summary.get("access_allowed")),
+                "module_count": len(summary.get("modules") or []),
+                "api_key_count": len(_list_tenant_api_keys(tenant_id, include_inactive=True)),
+            }
+        )
+    return rows
+
+
+def _platform_api_key_rows() -> list[dict]:
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "tenant_api_keys"):
+            return []
+        tenant_name_expr = "t.name" if _table_exists(conn, "tenants") else "NULL"
+        join_sql = "LEFT JOIN tenants t ON t.id = k.tenant_id" if _table_exists(conn, "tenants") else ""
+        rows = conn.execute(
+            f"""
+            SELECT k.*, {tenant_name_expr} AS tenant_name
+            FROM tenant_api_keys k
+            {join_sql}
+            ORDER BY k.revoked_at IS NULL DESC, k.created_at DESC, k.id DESC
+            """
+        ).fetchall()
+        result = []
+        for row in rows:
+            item = dict(row)
+            item["masked_token"] = _mask_token_prefix(item.get("token_prefix"))
+            item["scopes"] = _tenant_api_scopes_from_row(item)
+            item.pop("token_hash", None)
+            result.append(item)
+        return result
+    finally:
+        conn.close()
+
+
+def _get_tenant_api_key_by_id(api_key_id: int) -> dict | None:
+    if api_key_id <= 0:
+        return None
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "tenant_api_keys"):
+            return None
+        row = conn.execute("SELECT * FROM tenant_api_keys WHERE id = ?", (api_key_id,)).fetchone()
+        if not row:
+            return None
+        result = dict(row)
+        result["masked_token"] = _mask_token_prefix(result.get("token_prefix"))
+        result["scopes"] = _tenant_api_scopes_from_row(result)
+        result.pop("token_hash", None)
+        return result
+    finally:
+        conn.close()
+
+
+def _onboarding_org_type_options() -> list[dict]:
+    return [
+        {
+            "key": TENANT_ORG_SINGLE_BRANCH,
+            "label": "Single Branch Company",
+            "description": "Rekomendasi HRIS Pro.",
+        },
+        {
+            "key": TENANT_ORG_MULTI_BRANCH,
+            "label": "Multi Branch Company",
+            "description": "Rekomendasi HRIS Pro Plus.",
+        },
+        {
+            "key": TENANT_ORG_OUTSOURCING,
+            "label": "Outsourcing / Workforce Company",
+            "description": "Wajib HRIS Enterprise.",
+        },
+    ]
+
+
+def _package_recommendation_for_org_type(organization_type: object) -> dict:
+    org_type = _normalize_tenant_org_type(organization_type)
+    if org_type == TENANT_ORG_SINGLE_BRANCH:
+        return {
+            "organization_type": org_type,
+            "recommended_package": SUBSCRIPTION_PACKAGE_HRIS_PRO,
+            "allowed_packages": [
+                SUBSCRIPTION_PACKAGE_HRIS_PRO,
+                SUBSCRIPTION_PACKAGE_HRIS_PRO_PLUS,
+                SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE,
+            ],
+            "mandatory_package": None,
+            "reason": "Single branch membutuhkan HRIS dasar, attendance, payroll, dan reporting operasional.",
+        }
+    if org_type == TENANT_ORG_MULTI_BRANCH:
+        return {
+            "organization_type": org_type,
+            "recommended_package": SUBSCRIPTION_PACKAGE_HRIS_PRO_PLUS,
+            "allowed_packages": [
+                SUBSCRIPTION_PACKAGE_HRIS_PRO_PLUS,
+                SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE,
+            ],
+            "mandatory_package": None,
+            "reason": "Multi branch membutuhkan branch policy, hierarchy, dan advanced RBAC.",
+        }
+    return {
+        "organization_type": TENANT_ORG_OUTSOURCING,
+        "recommended_package": SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE,
+        "allowed_packages": [SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE],
+        "mandatory_package": SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE,
+        "reason": "Outsourcing/workforce membutuhkan client, project, site, API, audit, dan security boundary enterprise.",
+    }
+
+
+def _validate_onboarding_package(organization_type: object, selected_package: object | None = None) -> tuple[bool, str, dict]:
+    recommendation = _package_recommendation_for_org_type(organization_type)
+    package = _normalize_subscription_package(selected_package or recommendation["recommended_package"])
+    if package not in recommendation["allowed_packages"]:
+        return False, package, recommendation
+    return True, package, recommendation
+
+
+def _normalize_trial_days(value: object) -> int:
+    try:
+        days = int(value or 14)
+    except (TypeError, ValueError):
+        days = 14
+    return min(30, max(14, days))
+
+
+def _trial_status_for_dates(trial_started_at: object, trial_expires_at: object, today_value: date | None = None) -> str:
+    expires = _subscription_date(trial_expires_at)
+    if not expires:
+        return TRIAL_STATUS_RESTRICTED
+    current = today_value or date.today()
+    if expires < current:
+        return TRIAL_STATUS_EXPIRED
+    if expires <= current + timedelta(days=3):
+        return TRIAL_STATUS_WARNING
+    return TRIAL_STATUS_ACTIVE
+
+
+def _update_tenant_onboarding_state(
+    tenant_id: int | None,
+    *,
+    onboarding_state: str | None = None,
+    recommended_package: str | None = None,
+    trial_started_at: str | None = None,
+    trial_expires_at: str | None = None,
+    trial_status: str | None = None,
+    tenant_ready_at: str | None = None,
+) -> None:
+    if not tenant_id:
+        return
+    assignments = []
+    params: list[object] = []
+    if onboarding_state:
+        assignments.append("onboarding_state = ?")
+        params.append(onboarding_state if onboarding_state in ONBOARDING_STATES else ONBOARDING_STATE_DRAFT)
+    if recommended_package:
+        assignments.append("recommended_package = ?")
+        params.append(_normalize_subscription_package(recommended_package))
+    if trial_started_at is not None:
+        assignments.append("trial_started_at = ?")
+        params.append(trial_started_at)
+    if trial_expires_at is not None:
+        assignments.append("trial_expires_at = ?")
+        params.append(trial_expires_at)
+    if trial_status:
+        assignments.append("trial_status = ?")
+        params.append(trial_status if trial_status in TRIAL_STATUS_OPTIONS else TRIAL_STATUS_RESTRICTED)
+    if tenant_ready_at is not None:
+        assignments.append("tenant_ready_at = ?")
+        params.append(tenant_ready_at)
+    if not assignments:
+        return
+    assignments.append("updated_at = ?")
+    params.append(_now_ts())
+    params.append(tenant_id)
+    conn = _db_connect()
+    try:
+        conn.execute(f"UPDATE tenants SET {', '.join(assignments)} WHERE id = ?", tuple(params))
+    finally:
+        conn.commit()
+        conn.close()
+
+
+def _record_provisioning_event(
+    event_name: str,
+    actor: User | None,
+    *,
+    tenant_id: int | None = None,
+    summary: str | None = None,
+    details: dict | None = None,
+    severity: str = "medium",
+) -> None:
+    _audit_sensitive_route_event(
+        event_name,
+        actor,
+        target_resource=f"tenant:{tenant_id or 0}",
+        action=event_name,
+        entity_type="tenant_onboarding",
+        entity_id=tenant_id,
+        tenant_id=tenant_id,
+        extra=details or {},
+        severity=severity,
+    )
+
+
+def _provision_default_branch_site(tenant_id: int, organization_type: object) -> dict:
+    org_type = _normalize_tenant_org_type(organization_type)
+    now = _now_ts()
+    conn = _db_connect()
+    try:
+        client_id = None
+        branch_id = None
+        project_id = None
+        site_id = None
+        if org_type == TENANT_ORG_OUTSOURCING:
+            row = conn.execute("SELECT id FROM clients WHERE tenant_id = ? ORDER BY id LIMIT 1", (tenant_id,)).fetchone()
+            if row:
+                client_id = int(row["id"])
+            else:
+                conn.execute(
+                    """
+                    INSERT INTO clients (
+                        tenant_id, name, address, office_email, office_phone,
+                        pic_name, pic_title, pic_phone, organization_type, created_at
+                    ) VALUES (?, 'Default Client', '-', 'client@example.test', '-', 'PIC', 'Operations', '-', 'client_organization', ?)
+                    """,
+                    (tenant_id, now),
+                )
+                client_id = int(conn.execute("SELECT last_insert_rowid() AS id").fetchone()["id"])
+        if org_type in {TENANT_ORG_MULTI_BRANCH, TENANT_ORG_OUTSOURCING}:
+            branch_code = "DEFAULT"
+            row = conn.execute("SELECT id FROM branches WHERE tenant_id = ? AND code = ?", (tenant_id, branch_code)).fetchone()
+            if row:
+                branch_id = int(row["id"])
+            else:
+                conn.execute(
+                    """
+                    INSERT INTO branches (tenant_id, client_id, name, code, status, created_at, updated_at)
+                    VALUES (?, ?, 'Default Branch', ?, 'active', ?, ?)
+                    """,
+                    (tenant_id, client_id, branch_code, now, now),
+                )
+                branch_id = int(conn.execute("SELECT last_insert_rowid() AS id").fetchone()["id"])
+        if org_type == TENANT_ORG_OUTSOURCING:
+            row = conn.execute(
+                """
+                SELECT id FROM projects
+                WHERE tenant_id = ? AND client_id = ? AND branch_id = ? AND name = 'Default Project'
+                """,
+                (tenant_id, client_id, branch_id),
+            ).fetchone()
+            if row:
+                project_id = int(row["id"])
+            else:
+                conn.execute(
+                    """
+                    INSERT INTO projects (tenant_id, client_id, branch_id, name, status, created_at, updated_at)
+                    VALUES (?, ?, ?, 'Default Project', 'active', ?, ?)
+                    """,
+                    (tenant_id, client_id, branch_id, now, now),
+                )
+                project_id = int(conn.execute("SELECT last_insert_rowid() AS id").fetchone()["id"])
+        row = conn.execute("SELECT id FROM sites WHERE tenant_id = ? ORDER BY id LIMIT 1", (tenant_id,)).fetchone()
+        if row:
+            site_id = int(row["id"])
+        else:
+            conn.execute(
+                """
+                INSERT INTO sites (
+                    tenant_id, client_id, branch_id, project_id, name, is_active, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, 'Default Site', 1, ?, ?)
+                """,
+                (tenant_id, client_id, branch_id, project_id, now, now),
+            )
+            site_id = int(conn.execute("SELECT last_insert_rowid() AS id").fetchone()["id"])
+        return {"client_id": client_id, "branch_id": branch_id, "project_id": project_id, "site_id": site_id}
+    finally:
+        conn.commit()
+        conn.close()
+
+
+def _provision_default_roles(tenant_id: int, actor: User | None = None) -> dict:
+    default_policies = {
+        "hr_superadmin": {"manage_subscription": True, "manage_api_keys": True, "manage_roles": True},
+        "admin_asistent": {"view_reports": True, "manage_employees_view": True},
+        "supervisor": {"view_attendance": True, "approve_requests": True},
+        "client_admin": {"manage_employees": True, "view_reports": True},
+    }
+    rows = {}
+    for role_key, permissions in default_policies.items():
+        rows[role_key] = _set_tenant_role_policy(tenant_id, role_key, permissions)
+    return {"roles": sorted(rows)}
+
+
+def _provision_default_modules(tenant_id: int, package_key: object, addons: object | None = None) -> dict:
+    subscription = _activate_tenant_subscription(
+        tenant_id,
+        _normalize_subscription_package(package_key),
+        status=SUBSCRIPTION_STATUS_TRIAL,
+        addons=addons or [],
+        period_start=_today_key(),
+        period_end=None,
+        source="onboarding",
+    )
+    return {"subscription_id": subscription.get("id"), "package_key": subscription.get("package_key")}
+
+
+def _provision_starter_api_key(tenant_id: int, package_key: object, actor: User | None = None) -> dict | None:
+    if _normalize_subscription_package(package_key) != SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE:
+        return None
+    key_row, plaintext = _generate_tenant_api_key(
+        tenant_id,
+        label="Starter Integration Key",
+        scopes=["attendance", "employee", "reporting"],
+        source="onboarding",
+    )
+    masked = _mask_token_prefix(key_row.get("token_prefix"))
+    return {"id": key_row.get("id"), "masked_token": masked, "plaintext_token": plaintext}
+
+
+def _provision_tenant_foundation(
+    *,
+    tenant_name: str,
+    organization_type: object,
+    selected_package: object | None = None,
+    trial_days: int = 14,
+    actor: User | None = None,
+) -> dict:
+    ok, package_key, recommendation = _validate_onboarding_package(organization_type, selected_package)
+    if not ok:
+        _record_provisioning_event(
+            "onboarding_package_selected",
+            actor,
+            details={
+                "organization_type": recommendation["organization_type"],
+                "selected_package": package_key,
+                "recommended_package": recommendation["recommended_package"],
+                "allowed_packages": recommendation["allowed_packages"],
+                "blocked": True,
+            },
+            severity="high",
+        )
+        return {
+            "ok": False,
+            "reason": "package_restricted",
+            "message": "Organization type ini wajib memakai package Enterprise.",
+            "recommendation": recommendation,
+        }
+    tenant_id = None
+    normalized_trial_days = _normalize_trial_days(trial_days)
+    trial_started_at = _today_key()
+    trial_expires_at = (date.today() + timedelta(days=normalized_trial_days)).strftime("%Y-%m-%d")
+    try:
+        tenant_id = _provision_tenant(
+            tenant_name,
+            recommendation["organization_type"],
+            status="trial",
+        )
+        _update_tenant_onboarding_state(
+            tenant_id,
+            onboarding_state=ONBOARDING_STATE_PROVISIONING,
+            recommended_package=recommendation["recommended_package"],
+            trial_started_at=trial_started_at,
+            trial_expires_at=trial_expires_at,
+            trial_status=TRIAL_STATUS_ACTIVE,
+        )
+        _record_provisioning_event(
+            "tenant_provision_started",
+            actor,
+            tenant_id=tenant_id,
+            details={"organization_type": recommendation["organization_type"], "package_key": package_key},
+        )
+        _record_provisioning_event(
+            "onboarding_package_selected",
+            actor,
+            tenant_id=tenant_id,
+            details={"selected_package": package_key, "recommended_package": recommendation["recommended_package"]},
+        )
+        _provision_default_modules(tenant_id, package_key, addons=[ADDON_API_ACCESS] if package_key == SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE else [])
+        subscription = _get_current_tenant_subscription(tenant_id)
+        if subscription:
+            _set_tenant_subscription_status(
+                int(subscription["id"]),
+                SUBSCRIPTION_STATUS_TRIAL,
+                actor=actor,
+            )
+            conn = _db_connect()
+            try:
+                conn.execute(
+                    """
+                    UPDATE subscriptions
+                    SET current_period_start = ?, current_period_end = ?, updated_at = ?
+                    WHERE id = ?
+                    """,
+                    (trial_started_at, trial_expires_at, _now_ts(), int(subscription["id"])),
+                )
+                _sync_tenant_modules_for_subscription(conn, int(subscription["id"]), _now_ts())
+            finally:
+                conn.commit()
+                conn.close()
+        hierarchy = _provision_default_branch_site(tenant_id, recommendation["organization_type"])
+        roles = _provision_default_roles(tenant_id, actor=actor)
+        api_key = _provision_starter_api_key(tenant_id, package_key, actor=actor)
+        _record_provisioning_event(
+            "onboarding_trial_started",
+            actor,
+            tenant_id=tenant_id,
+            details={"trial_started_at": trial_started_at, "trial_expires_at": trial_expires_at, "trial_days": normalized_trial_days},
+        )
+        _update_tenant_onboarding_state(
+            tenant_id,
+            onboarding_state=ONBOARDING_STATE_READY,
+            trial_status=TRIAL_STATUS_ACTIVE,
+            tenant_ready_at=_now_ts(),
+        )
+        _record_provisioning_event(
+            "tenant_provision_completed",
+            actor,
+            tenant_id=tenant_id,
+            details={"hierarchy": hierarchy, "roles": roles, "starter_api_key": bool(api_key)},
+            severity="high",
+        )
+        return {
+            "ok": True,
+            "tenant_id": tenant_id,
+            "recommendation": recommendation,
+            "package_key": package_key,
+            "trial_started_at": trial_started_at,
+            "trial_expires_at": trial_expires_at,
+            "hierarchy": hierarchy,
+            "roles": roles,
+            "starter_api_key": api_key,
+        }
+    except Exception as exc:
+        if tenant_id:
+            _update_tenant_onboarding_state(tenant_id, onboarding_state=ONBOARDING_STATE_FAILED, trial_status=TRIAL_STATUS_RESTRICTED)
+        _record_provisioning_event(
+            "tenant_provision_failed",
+            actor,
+            tenant_id=tenant_id,
+            details={"error": str(exc), "tenant_name": tenant_name},
+            severity="critical",
+        )
+        return {"ok": False, "reason": "provisioning_failed", "message": str(exc), "tenant_id": tenant_id}
+
+
+def _refresh_tenant_trial_status(tenant_id: int | None) -> str:
+    tenant = _get_tenant_by_id(tenant_id)
+    if not tenant:
+        return TRIAL_STATUS_RESTRICTED
+    status = _trial_status_for_dates(_row_get(tenant, "trial_started_at"), _row_get(tenant, "trial_expires_at"))
+    if status != _row_get(tenant, "trial_status"):
+        state = ONBOARDING_STATE_RESTRICTED if status == TRIAL_STATUS_EXPIRED else _row_get(tenant, "onboarding_state", ONBOARDING_STATE_READY)
+        _update_tenant_onboarding_state(tenant_id, onboarding_state=state, trial_status=status)
+    return status
+
+
+def _tenant_onboarding_payload(tenant_id: int | None) -> dict:
+    tenant_row = _get_tenant_by_id(tenant_id)
+    tenant = dict(tenant_row) if tenant_row else {}
+    trial_status = _refresh_tenant_trial_status(tenant_id)
+    summary = _tenant_subscription_summary(tenant_id)
+    return {
+        "tenant": tenant,
+        "recommendation": _package_recommendation_for_org_type(tenant.get("organization_type")),
+        "subscription": dict(summary.get("subscription") or {}),
+        "modules": summary.get("modules") or [],
+        "api_keys": _list_tenant_api_keys(tenant_id, include_inactive=True),
+        "trial_status": trial_status,
+        "access_allowed": bool(summary.get("access_allowed")),
+        "ready": tenant.get("onboarding_state") == ONBOARDING_STATE_READY,
+    }
+
+
+def _tenant_console_payload(tenant_id: int | None) -> dict:
+    tenant = dict(_get_tenant_by_id(tenant_id) or {})
+    trial_status = _refresh_tenant_trial_status(tenant_id)
+    summary = _tenant_subscription_summary(tenant_id)
+    subscription = dict(summary.get("subscription") or {})
+    enabled_modules = set(summary.get("modules") or [])
+    module_rows = [
+        {
+            "module_key": module_key,
+            "enabled": module_key in enabled_modules,
+        }
+        for module_key in _console_module_catalog()
+    ]
+    api_keys = _list_tenant_api_keys(tenant_id, include_inactive=True)
+    support_logs = [
+        row
+        for row in _console_audit_logs(tenant_id=tenant_id, limit=20)
+        if row.get("action") in {"support_access", "support_impersonation_access"}
+    ]
+    return {
+        "tenant": tenant,
+        "onboarding_state": tenant.get("onboarding_state") or ONBOARDING_STATE_DRAFT,
+        "trial_status": trial_status,
+        "trial_expires_at": tenant.get("trial_expires_at"),
+        "subscription": subscription,
+        "subscription_status": subscription.get("status") or "none",
+        "access_allowed": bool(summary.get("access_allowed")),
+        "addons": summary.get("addons") or [],
+        "modules": module_rows,
+        "api_keys": api_keys,
+        "active_api_key_count": len([key for key in api_keys if key.get("status") == TENANT_API_KEY_STATUS_ACTIVE and not key.get("revoked_at")]),
+        "revoked_api_key_count": len([key for key in api_keys if key.get("status") == TENANT_API_KEY_STATUS_REVOKED or key.get("revoked_at")]),
+        "counts": {
+            "clients": _console_count_tenant_table("clients", tenant_id),
+            "branches": _console_count_tenant_table("branches", tenant_id),
+            "projects": _console_count_tenant_table("projects", tenant_id),
+            "sites": _console_count_tenant_table("sites", tenant_id),
+            "employees": _console_count_tenant_table("users", tenant_id),
+            "attendance": _console_count_tenant_table("attendance", tenant_id),
+            "payroll": _console_count_tenant_table("payroll_records", tenant_id),
+        },
+        "security": {
+            "audit_count": _console_count_tenant_table("audit_logs", tenant_id),
+            "support_logs": support_logs,
+        },
+        "health": _platform_health_summary(),
+    }
+
+
+def _platform_console_payload() -> dict:
+    tenants = _platform_tenant_rows()
+    api_keys = _platform_api_key_rows()
+    return {
+        "health": _platform_health_summary(),
+        "tenants": tenants[:10],
+        "tenant_count": len(tenants),
+        "blocked_tenant_count": len([row for row in tenants if not row.get("access_allowed")]),
+        "active_api_key_count": len([key for key in api_keys if key.get("status") == TENANT_API_KEY_STATUS_ACTIVE and not key.get("revoked_at")]),
+        "revoked_api_key_count": len([key for key in api_keys if key.get("status") == TENANT_API_KEY_STATUS_REVOKED or key.get("revoked_at")]),
+        "recent_audit_logs": _console_audit_logs(limit=10),
+    }
+
+
+def _require_tenant_console_access(
+    user: User | None,
+    *,
+    permission_keys: str | list[str] | tuple[str, ...] | set[str] | None = None,
+) -> tuple[int | None, object | None]:
+    actor, denied = _require_login(user)
+    if denied:
+        return None, denied
+    if actor.role in OWNER_ROLES or actor.role not in (ADMIN_ROLES | CLIENT_ROLES):
+        return None, _guard_denied("Tenant console hanya untuk admin tenant.", 403, "role_denied")
+    tenant_id, denied = _require_tenant_context(actor)
+    if denied:
+        return None, denied
+    requested_tenant = (request.args.get("tenant_id") or "").strip() if has_request_context() else ""
+    if requested_tenant and requested_tenant.isdigit() and int(requested_tenant) != int(tenant_id or 0):
+        return None, _guard_denied("Tenant console tidak dapat membuka tenant lain.", 403, "tenant_scope_denied")
+    if permission_keys:
+        denied = _require_permission(actor, permission_keys)
+        if denied:
+            return None, denied
+    return tenant_id, None
 
 
 def _validate_upload(file_obj, max_size: int) -> None:
@@ -14038,6 +15055,111 @@ def _tenant_user_has_permission(user: User | None, permission_key: str) -> bool:
     tenant_id = _resolve_tenant_id_for_user(user)
     permissions = _tenant_role_permissions(tenant_id, user.role)
     return bool(permissions.get(permission_key))
+
+
+SUPPORT_ACCESS_MAX_MINUTES = 60
+SUPPORT_ACCESS_ALLOWED_REASONS = {"emergency", "investigation", "tenant_approved"}
+SUPPORT_FORBIDDEN_ACTIONS = {
+    "change_subscription",
+    "rotate_api_key",
+    "revoke_api_key",
+    "change_roles",
+    "export_payroll",
+    "delete_employee",
+}
+
+
+def _support_access_policy(
+    user: User | None,
+    *,
+    tenant_id: int | None,
+    target_tenant_id: int | None = None,
+    expires_at: str | None = None,
+    reason: str | None = None,
+) -> tuple[bool, str]:
+    if not user:
+        return False, "authentication_required"
+    if not _tenant_user_has_permission(user, "impersonate_support_access"):
+        return False, "permission_denied"
+    if user.role in OWNER_ROLES:
+        return False, "support_role_required"
+    if not tenant_id or not target_tenant_id or int(tenant_id) != int(target_tenant_id):
+        return False, "tenant_scope_denied"
+    if (reason or "").strip().lower() not in SUPPORT_ACCESS_ALLOWED_REASONS:
+        return False, "support_reason_required"
+    if not expires_at:
+        return False, "expiration_required"
+    try:
+        expires_dt = datetime.strptime(expires_at, "%Y-%m-%d %H:%M:%S")
+    except ValueError:
+        return False, "invalid_expiration"
+    now_dt = datetime.now()
+    if expires_dt <= now_dt:
+        return False, "expired_support_access"
+    if expires_dt > now_dt + timedelta(minutes=SUPPORT_ACCESS_MAX_MINUTES):
+        return False, "expiration_too_long"
+    return True, "allowed"
+
+
+def _record_support_impersonation_attempt(
+    user: User | None,
+    *,
+    target_user_id: int | None,
+    target_tenant_id: int | None,
+    reason: str | None,
+    expires_at: str | None,
+    allowed: bool,
+    denial_reason: str | None = None,
+) -> None:
+    if not user:
+        return
+    _audit_sensitive_route_event(
+        "support_impersonation_access",
+        user,
+        target_resource=f"user:{target_user_id or 0}",
+        action="support_impersonation_allowed" if allowed else "support_impersonation_denied",
+        entity_type="support_access",
+        entity_id=target_user_id,
+        tenant_id=target_tenant_id,
+        extra={
+            "support_reason": reason,
+            "expires_at": expires_at,
+            "allowed": allowed,
+            "denial_reason": denial_reason,
+            "time_limited": bool(expires_at),
+        },
+        severity="critical" if allowed else "high",
+    )
+
+
+def _require_support_impersonation_access(
+    user: User | None,
+    *,
+    target_user_id: int | None,
+    target_tenant_id: int | None,
+    expires_at: str | None,
+    reason: str | None,
+) -> object | None:
+    tenant_id = _resolve_tenant_id_for_user(user)
+    allowed, denial_reason = _support_access_policy(
+        user,
+        tenant_id=tenant_id,
+        target_tenant_id=target_tenant_id,
+        expires_at=expires_at,
+        reason=reason,
+    )
+    _record_support_impersonation_attempt(
+        user,
+        target_user_id=target_user_id,
+        target_tenant_id=target_tenant_id,
+        reason=reason,
+        expires_at=expires_at,
+        allowed=allowed,
+        denial_reason=None if allowed else denial_reason,
+    )
+    if allowed:
+        return None
+    return _guard_denied("Support access ditolak.", 403, denial_reason)
 
 
 def _session_fingerprint(user: User, ip_address: str | None, user_agent: str | None) -> str:
@@ -18888,6 +20010,14 @@ def _ensure_workforce_saas_core(conn: sqlite3.Connection) -> None:
     )
 
     for table, columns in {
+        "tenants": (
+            ("recommended_package", "recommended_package TEXT"),
+            ("onboarding_state", "onboarding_state TEXT DEFAULT 'draft'"),
+            ("trial_started_at", "trial_started_at TEXT"),
+            ("trial_expires_at", "trial_expires_at TEXT"),
+            ("trial_status", "trial_status TEXT DEFAULT 'active'"),
+            ("tenant_ready_at", "tenant_ready_at TEXT"),
+        ),
         "users": (("tenant_id", "tenant_id INTEGER"),),
         "clients": (
             ("tenant_id", "tenant_id INTEGER"),
@@ -19345,6 +20475,10 @@ def _ensure_phase16_hardening(conn: sqlite3.Connection) -> None:
         ("site.manage", "Mengelola site"),
         ("audit.view", "Melihat audit log"),
         ("settings.manage", "Mengelola settings"),
+        ("support.impersonate", "Mengakses impersonasi support terbatas waktu"),
+        ("role.manage", "Mengelola role dan permission"),
+        ("api_key.manage", "Mengelola API key tenant"),
+        ("subscription.manage", "Mengelola subscription tenant"),
     ]
     for permission_key, description in permission_rows:
         conn.execute(
@@ -22271,10 +23405,183 @@ def _init_db() -> None:
 
         _ensure_phase16_hardening(conn)
         _ensure_workforce_saas_core(conn)
+        _ensure_platform_owner_from_env(conn)
 
         if ENABLE_SEED_DATA:
             _seed_users(conn)
             _seed_employees(conn)
+    finally:
+        conn.commit()
+        conn.close()
+
+
+def _ensure_platform_owner_from_env(conn: sqlite3.Connection) -> None:
+    if not OWNER_USERNAME and not OWNER_PASSWORD:
+        return
+    if not OWNER_USERNAME or not OWNER_PASSWORD:
+        raise RuntimeError("OWNER_USERNAME dan OWNER_PASSWORD wajib diisi bersamaan.")
+    now = _now_ts()
+    row = conn.execute("SELECT id FROM users WHERE email = ?", (OWNER_USERNAME,)).fetchone()
+    if row:
+        conn.execute(
+            """
+            UPDATE users
+            SET name = COALESCE(NULLIF(?, ''), name),
+                role = ?,
+                password_hash = ?,
+                is_active = 1,
+                updated_at = ?,
+                must_change_password = 0,
+                tier = ?
+            WHERE id = ?
+            """,
+            (
+                OWNER_NAME,
+                OWNER_ROLE_PLATFORM,
+                generate_password_hash(OWNER_PASSWORD),
+                now,
+                "enterprise",
+                int(row["id"]),
+            ),
+        )
+        return
+    conn.execute(
+        """
+        INSERT INTO users (
+            name, email, role, password_hash, is_active,
+            created_at, updated_at, must_change_password, client_id, tier
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            OWNER_NAME,
+            OWNER_USERNAME,
+            OWNER_ROLE_PLATFORM,
+            generate_password_hash(OWNER_PASSWORD),
+            1,
+            now,
+            now,
+            0,
+            None,
+            "enterprise",
+        ),
+    )
+
+
+def _ensure_demo_trial_tenant_from_env() -> None:
+    if not DEMO_TENANT_ENABLED:
+        return
+    if not DEMO_TENANT_NAME:
+        raise RuntimeError("DEMO_TENANT_NAME wajib diisi saat DEMO_TENANT_ENABLED=true.")
+    if not DEMO_TENANT_ADMIN_USERNAME or not DEMO_TENANT_ADMIN_PASSWORD:
+        raise RuntimeError("DEMO_TENANT_ADMIN_USERNAME dan DEMO_TENANT_ADMIN_PASSWORD wajib diisi untuk tenant demo.")
+    organization_type = _normalize_tenant_org_type(DEMO_TENANT_ORGANIZATION_TYPE)
+    package_key = _normalize_subscription_package(DEMO_TENANT_PACKAGE)
+    if organization_type == TENANT_ORG_OUTSOURCING:
+        package_key = SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE
+    trial_days = _normalize_trial_days(DEMO_TENANT_TRIAL_DAYS)
+    trial_started_at = _today_key()
+    trial_expires_at = (date.today() + timedelta(days=trial_days)).strftime("%Y-%m-%d")
+    tenant_id = _provision_tenant(
+        DEMO_TENANT_NAME,
+        organization_type,
+        status="trial",
+    )
+    _update_tenant_onboarding_state(
+        tenant_id,
+        onboarding_state=ONBOARDING_STATE_READY,
+        recommended_package=package_key,
+        trial_started_at=trial_started_at,
+        trial_expires_at=trial_expires_at,
+        trial_status=TRIAL_STATUS_ACTIVE,
+        tenant_ready_at=_now_ts(),
+    )
+    subscription = _get_current_tenant_subscription(tenant_id)
+    if not subscription or subscription.get("package_key") != package_key:
+        subscription = _activate_tenant_subscription(
+            tenant_id,
+            package_key,
+            status=SUBSCRIPTION_STATUS_TRIAL,
+            addons=[ADDON_API_ACCESS] if package_key == SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE else [],
+            period_start=trial_started_at,
+            period_end=trial_expires_at,
+            source="demo_bootstrap",
+        )
+    else:
+        subscription_id = int(subscription["id"])
+        _set_subscription_addons(
+            subscription_id,
+            [ADDON_API_ACCESS] if package_key == SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE else [],
+            source="demo_bootstrap",
+        )
+        conn = _db_connect()
+        try:
+            conn.execute(
+                """
+                UPDATE subscriptions
+                SET status = ?, current_period_start = ?, current_period_end = ?,
+                    source = COALESCE(NULLIF(source, ''), 'demo_bootstrap'), updated_at = ?
+                WHERE id = ?
+                """,
+                (SUBSCRIPTION_STATUS_TRIAL, trial_started_at, trial_expires_at, _now_ts(), subscription_id),
+            )
+            _sync_tenant_modules_for_subscription(conn, subscription_id, _now_ts())
+        finally:
+            conn.commit()
+            conn.close()
+    _provision_default_branch_site(tenant_id, organization_type)
+    _provision_default_roles(tenant_id)
+    _ensure_demo_tenant_admin_user(tenant_id)
+
+
+def _ensure_demo_tenant_admin_user(tenant_id: int) -> int:
+    now = _now_ts()
+    role = _normalize_role(DEMO_TENANT_ADMIN_ROLE)
+    if role not in ADMIN_ROLES:
+        role = "hr_superadmin"
+    conn = _db_connect()
+    try:
+        row = conn.execute("SELECT id FROM users WHERE email = ?", (DEMO_TENANT_ADMIN_USERNAME,)).fetchone()
+        if row:
+            user_id = int(row["id"])
+            conn.execute(
+                """
+                UPDATE users
+                SET name = ?, role = ?, password_hash = ?, is_active = 1,
+                    tenant_id = ?, client_id = NULL, site_id = NULL,
+                    tier = ?, must_change_password = 0, updated_at = ?
+                WHERE id = ?
+                """,
+                (
+                    DEMO_TENANT_ADMIN_NAME,
+                    role,
+                    generate_password_hash(DEMO_TENANT_ADMIN_PASSWORD),
+                    tenant_id,
+                    "enterprise",
+                    now,
+                    user_id,
+                ),
+            )
+            return user_id
+        cur = conn.execute(
+            """
+            INSERT INTO users (
+                name, email, role, password_hash, is_active,
+                created_at, updated_at, must_change_password,
+                client_id, site_id, tenant_id, tier
+            ) VALUES (?, ?, ?, ?, 1, ?, ?, 0, NULL, NULL, ?, ?)
+            """,
+            (
+                DEMO_TENANT_ADMIN_NAME,
+                DEMO_TENANT_ADMIN_USERNAME,
+                role,
+                generate_password_hash(DEMO_TENANT_ADMIN_PASSWORD),
+                now,
+                now,
+                tenant_id,
+                "enterprise",
+            ),
+        )
+        return int(cur.lastrowid)
     finally:
         conn.commit()
         conn.close()
@@ -22463,6 +23770,43 @@ def _set_app_setting(key: str, value: object) -> None:
         conn.close()
 
 
+def _tenant_app_setting_key(tenant_id: int | None, key: str) -> str:
+    if tenant_id:
+        return f"tenant:{int(tenant_id)}:{key}"
+    return key
+
+
+def _owner_console_target_tenant_id(data: dict | None = None) -> int | None:
+    raw = None
+    if isinstance(data, dict):
+        raw = data.get("tenant_id")
+    if raw is None and has_request_context():
+        raw = request.args.get("tenant_id")
+    text = str(raw or "").strip()
+    if not text or text.lower() in {"global", "all", "none", "0"}:
+        return None
+    if not text.isdigit():
+        abort(400)
+    tenant_id = int(text)
+    if not _get_tenant_by_id(tenant_id):
+        abort(404)
+    return tenant_id
+
+
+def _owner_console_tenant_options() -> list[dict]:
+    return [
+        {
+            "id": row.get("id"),
+            "name": row.get("name"),
+            "slug": row.get("slug"),
+            "organization_type": row.get("organization_type"),
+            "package_key": row.get("package_key"),
+            "subscription_status": row.get("subscription_status"),
+        }
+        for row in _platform_tenant_rows()
+    ]
+
+
 def _global_settings_revision() -> str:
     revision = _get_app_setting("global_settings_revision", "0")
     return str(revision or "0")
@@ -22541,14 +23885,27 @@ def _normalize_owner_display_settings(value: object) -> dict[str, object]:
 
 
 def _owner_display_settings() -> dict[str, object]:
-    return _normalize_owner_display_settings(_get_app_setting("owner_display_settings", OWNER_DISPLAY_DEFAULTS))
+    tenant_id = _resolve_request_tenant_setting_id()
+    return _owner_console_display_settings(tenant_id)
 
 
 def _set_owner_display_settings(settings: object) -> dict[str, object]:
+    return _set_owner_console_display_settings(settings, None)
+
+
+def _owner_console_display_settings(tenant_id: int | None = None) -> dict[str, object]:
+    key = _tenant_app_setting_key(tenant_id, "owner_display_settings")
+    value = _get_app_setting(key, None)
+    if value is None and tenant_id:
+        value = _get_app_setting("owner_display_settings", OWNER_DISPLAY_DEFAULTS)
+    return _normalize_owner_display_settings(value if value is not None else OWNER_DISPLAY_DEFAULTS)
+
+
+def _set_owner_console_display_settings(settings: object, tenant_id: int | None = None) -> dict[str, object]:
     normalized = _normalize_owner_display_settings(settings)
-    _set_app_setting("owner_display_settings", normalized)
+    _set_app_setting(_tenant_app_setting_key(tenant_id, "owner_display_settings"), normalized)
     _set_app_setting(
-        "attendance_method_policy",
+        _tenant_app_setting_key(tenant_id, "attendance_method_policy"),
         {"method": _owner_display_effective_attendance_method(normalized)},
     )
     _touch_global_settings_revision()
@@ -22669,14 +24026,38 @@ def _payroll_tax_config() -> dict[str, object]:
 
 
 def _global_addons() -> list[str]:
-    return _normalize_global_addons(_get_app_setting("global_addons", []))
+    tenant_id = _resolve_request_tenant_setting_id()
+    return _owner_console_addons(tenant_id)
 
 
 def _set_global_addons(addons: object) -> list[str]:
+    return _set_owner_console_addons(addons, None)
+
+
+def _owner_console_addons(tenant_id: int | None = None) -> list[str]:
+    value = _get_app_setting(_tenant_app_setting_key(tenant_id, "global_addons"), None)
+    if value is None and tenant_id:
+        value = _get_app_setting("global_addons", [])
+    return _normalize_global_addons(value if value is not None else [])
+
+
+def _set_owner_console_addons(addons: object, tenant_id: int | None = None) -> list[str]:
     normalized = _normalize_global_addons(addons)
-    _set_app_setting("global_addons", normalized)
+    _set_app_setting(_tenant_app_setting_key(tenant_id, "global_addons"), normalized)
     _touch_global_settings_revision()
     return normalized
+
+
+def _resolve_request_tenant_setting_id() -> int | None:
+    if not has_request_context():
+        return None
+    try:
+        user = _current_user()
+    except Exception:
+        return None
+    if not user or user.role in OWNER_ROLES:
+        return None
+    return _resolve_tenant_id_for_user(user)
 
 
 def _normalize_client_package(value: object) -> str:
@@ -33950,10 +35331,27 @@ def admin_bp() -> Blueprint:
             "admin.settings_subscription_api_token_create",
             "admin.settings_subscription_api_token_revoke",
         }:
+            permission = _permission_for_admin_endpoint(endpoint)
             denied = _require_enterprise_route_guard(
                 user,
                 allowed_roles=ADMIN_ROLES,
-                permission_keys=["manage_subscription", "manage_api_keys"],
+                permission_keys=permission or ["manage_subscription", "manage_api_keys"],
+            )
+            if denied:
+                return denied
+        elif endpoint == "admin.settings_roles_update":
+            denied = _require_enterprise_route_guard(
+                user,
+                allowed_roles=ADMIN_ROLES,
+                permission_keys="manage_roles",
+            )
+            if denied:
+                return denied
+        elif endpoint == "admin.settings_communication_update":
+            denied = _require_enterprise_route_guard(
+                user,
+                allowed_roles=ADMIN_ROLES,
+                permission_keys="manage_communication",
             )
             if denied:
                 return denied
@@ -37364,5 +38762,8 @@ def _leave_status_by_email_for_date(today: str, emails: set[str]) -> dict[str, d
 
 
 if __name__ == "__main__":
+    if not (os.environ.get("FLASK_SECRET") or "").strip():
+        os.environ["FLASK_SECRET"] = f"dev-{secrets.token_urlsafe(32)}"
+        print("Generated FLASK_SECRET for this local dev session.")
     app = create_app()
-   
+    app.run(host="127.0.0.1", port=5000, debug=True)

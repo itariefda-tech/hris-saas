@@ -56,6 +56,24 @@ Dokumen di folder ini wajib dibaca sebelum memulai perubahan SaaS, terutama peru
 36. `35-enterprise-audit-taxonomy-finalization.md`
 37. `36-strict-scope-validation-hardening.md`
 38. `37-phase-13-hardening-execution-record.md`
+39. `38-enterprise-permission-matrix.md`
+40. `39-role-module-scope-governance.md`
+41. `40-support-access-and-impersonation-policy.md`
+42. `41-subscription-and-api-key-governance.md`
+43. `42-phase-14-permission-governance-execution-record.md`
+44. `43-phase-15-saas-admin-console-plan.md`
+45. `44-platform-owner-console-ui-map.md`
+46. `45-tenant-admin-console-ui-map.md`
+47. `46-phase-15-admin-console-execution-record.md`
+48. `47-saas-onboarding-lifecycle.md`
+49. `48-organization-type-and-package-recommendation.md`
+50. `49-tenant-provisioning-foundation.md`
+51. `50-basic-trial-lifecycle-foundation.md`
+52. `51-phase-16-1-onboarding-orchestration-execution-record.md`
+53. `52-end-to-end-demo-flow.md`
+54. `53-regression-and-smoke-test-plan.md`
+55. `54-demo-readiness-summary.md`
+56. `55-phase-16-2-final-stabilization-execution-record.md`
 
 ## Dokumen Core
 
@@ -99,6 +117,24 @@ Dokumen di folder ini wajib dibaca sebelum memulai perubahan SaaS, terutama peru
 | `35-enterprise-audit-taxonomy-finalization.md` | Finalisasi taxonomy audit event enterprise untuk employee, payroll, attendance, report, AI, API key, subscription, dan support access. |
 | `36-strict-scope-validation-hardening.md` | Menjelaskan soft vs strict scope validation serta strategi branch/project/site hardening. |
 | `37-phase-13-hardening-execution-record.md` | Mencatat hasil eksekusi Legacy Form Guard, Admin Blueprint Hardening & Audit Taxonomy Finalization Phase 13. |
+| `38-enterprise-permission-matrix.md` | Finalisasi permission matrix enterprise per role, module, permission type, security, dan API access. |
+| `39-role-module-scope-governance.md` | Menetapkan hubungan role, module, permission, package, add-on, inheritance, escalation, dan tenant isolation. |
+| `40-support-access-and-impersonation-policy.md` | Menetapkan support access, emergency access, impersonation restriction, approval, audit, dan forbidden action. |
+| `41-subscription-and-api-key-governance.md` | Menetapkan lifecycle API key production, subscription governance, downgrade/upgrade, suspension, trial, grace, dan rollback. |
+| `42-phase-14-permission-governance-execution-record.md` | Mencatat hasil eksekusi Enterprise Permission Matrix & SaaS Administration Control Layer Phase 14. |
+| `43-phase-15-saas-admin-console-plan.md` | Menetapkan rencana console admin ringan, halaman minimal, role akses, action, dan batasan Phase 15. |
+| `44-platform-owner-console-ui-map.md` | Memetakan halaman Platform Owner Console untuk tenant, subscription, module, API key, security, audit, dan support log. |
+| `45-tenant-admin-console-ui-map.md` | Memetakan halaman Tenant Admin Console untuk organisasi, branch/site, employee, attendance, payroll, module, API, dan security. |
+| `46-phase-15-admin-console-execution-record.md` | Mencatat hasil eksekusi SaaS Admin Console Foundation & Operational Control Center Phase 15. |
+| `47-saas-onboarding-lifecycle.md` | Menetapkan lifecycle onboarding SaaS dari organization type sampai tenant ready state. |
+| `48-organization-type-and-package-recommendation.md` | Menetapkan mapping organization type ke package recommendation dan business logic. |
+| `49-tenant-provisioning-foundation.md` | Menjelaskan provisioning otomatis tenant, hierarchy, role, module, API key, settings, rollback, dan audit. |
+| `50-basic-trial-lifecycle-foundation.md` | Menjelaskan trial 14-30 hari, warning/expired/restricted state, upgrade, dan module restriction. |
+| `51-phase-16-1-onboarding-orchestration-execution-record.md` | Mencatat hasil eksekusi SaaS Lifecycle & Onboarding Orchestration Foundation Phase 16.1. |
+| `52-end-to-end-demo-flow.md` | Menetapkan demo flow end-to-end dari Platform Owner sampai tenant operations, audit, API, dan trial restriction. |
+| `53-regression-and-smoke-test-plan.md` | Menetapkan checklist regression, smoke, onboarding, gating, API, audit, permission, dan trial lifecycle. |
+| `54-demo-readiness-summary.md` | Merangkum demo readiness, mock/foundation area, future backlog, batasan, dan kelebihan arsitektur. |
+| `55-phase-16-2-final-stabilization-execution-record.md` | Mencatat hasil final End-to-End QA, Demo Flow & Regression Stabilization Phase 16.2. |
 
 ## Istilah Standar
 
@@ -123,7 +159,7 @@ Istilah berikut dipakai konsisten di seluruh dokumen:
 
 Phase 1 berada pada status foundation documentation ready.
 
-Phase 2, Phase 3, Phase 4, Phase 5, Phase 6, Phase 7, Phase 8, Phase 9, Phase 9.1, Phase 10, Phase 11, Phase 12, dan Phase 13 berada pada status implemented as additive foundation.
+Phase 2, Phase 3, Phase 4, Phase 5, Phase 6, Phase 7, Phase 8, Phase 9, Phase 9.1, Phase 10, Phase 11, Phase 12, Phase 13, Phase 14, Phase 15, Phase 16.1, dan Phase 16.2 berada pada status implemented as additive foundation.
 
 Artinya:
 
@@ -151,4 +187,8 @@ Artinya:
 - Phase 11 menambahkan enterprise management foundation untuk Platform Owner, tenant administration, subscription/module management, security administration, route mapping, permission mapping, tenant/client/site API scoping, dan API key tenant-boundary regression.
 - Phase 12 memperluas guard legacy untuk payroll, attendance approval/manual correction, employee API foundation, Guard Tour setup, AI summary/run, enterprise scope helper, dan sensitive route audit logging.
 - Phase 13 memperluas guard ke legacy employee forms, admin employee forms, report/export, AI detail/export/case foundation, disabled subscription/API key legacy actions, strict scope mode, dan audit taxonomy final.
+- Phase 14 finalisasi permission matrix enterprise, role-module-scope governance, admin blueprint permission mapping, support impersonation boundary, dan subscription/API key governance production foundation.
+- Phase 15 menambahkan admin console Jinja ringan untuk Platform Owner dan Tenant Admin dengan subscription/module/API/security/readiness visibility serta action terbatas revoke API key dan support access audit record.
+- Phase 16.1 menambahkan onboarding orchestration foundation untuk organization type selection, package recommendation, tenant provisioning, default hierarchy/module/role, trial lifecycle, starter API key, dan tenant ready state.
+- Phase 16.2 menyelesaikan End-to-End QA, Demo Flow & Regression Stabilization sekaligus menutup roadmap utama. Platform sudah demo-ready foundation; PostgreSQL cutover, payment vendor real, worker eksternal, observability production, dan orchestration production adalah future scaling backlog.
 - Beberapa keputusan final sebelum coding masih harus ditutup di `08-implementation-readiness-checklist.md`.

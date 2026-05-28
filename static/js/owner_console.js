@@ -15,6 +15,8 @@
   const statusBox = document.querySelector("[data-owner-console-status]");
   const saveAddonsButton = document.querySelector("[data-owner-save-addons]");
   const saveDisplayButton = document.querySelector("[data-owner-save-display]");
+  const tenantSelect = document.querySelector("[data-owner-tenant-select]");
+  const scopeLabel = document.querySelector("[data-owner-scope-label]");
   const toolCards = Array.from(document.querySelectorAll("[data-owner-tool-card]"));
   const suiteLabel = document.querySelector("[data-owner-suite-label]");
   const toolCount = document.querySelector("[data-owner-tool-count]");
@@ -50,6 +52,28 @@
       qr: true,
     },
   };
+  let selectedTenantId = initial.tenantId || "";
+  const tenantMap = new Map((initial.tenants || []).map((tenant) => [String(tenant.id), tenant]));
+
+  function ownerApiUrl(path){
+    if (!selectedTenantId) return path;
+    const separator = path.includes("?") ? "&" : "?";
+    return `${path}${separator}tenant_id=${encodeURIComponent(selectedTenantId)}`;
+  }
+
+  function ownerRequestBody(payload){
+    return selectedTenantId ? {...payload, tenant_id: selectedTenantId} : payload;
+  }
+
+  function updateScopeLabel(){
+    if (!scopeLabel) return;
+    if (!selectedTenantId){
+      scopeLabel.textContent = "Global default";
+      return;
+    }
+    const tenant = tenantMap.get(String(selectedTenantId));
+    scopeLabel.textContent = tenant?.name ? `Tenant: ${tenant.name}` : `Tenant #${selectedTenantId}`;
+  }
 
   function showStatus(message, state){
     if (!statusBox) return;
@@ -305,7 +329,9 @@
 
   async function loadOwnerState(){
     try {
-      const payload = await requestJson("/api/owner/addons", { method: "GET" });
+      updateScopeLabel();
+      showStatus(selectedTenantId ? "Memuat pengaturan tenant..." : "Memuat pengaturan global...", "loading");
+      const payload = await requestJson(ownerApiUrl("/api/owner/addons"), { method: "GET" });
       applyAddonValues(payload.data?.addons || []);
       applyDisplayValues(payload.data?.display_settings || initial.displaySettings || {});
       if (extraThemesToggle) extraThemesToggle.checked = Boolean(payload.data?.extra_themes_enabled);
@@ -314,6 +340,7 @@
         window.GMISettingsSync.setRevision(payload.data.settings_revision);
       }
       updateRevisionLabel(payload.data?.settings_revision);
+      showStatus("", "");
     } catch (error){
       showStatus(error.message || "Owner Console belum dapat memuat data.", "error");
     }
@@ -325,14 +352,14 @@
     try {
       const payload = await requestJson("/api/owner/addons", {
         method: "POST",
-        body: JSON.stringify({ addons: selectedAddons() }),
+        body: JSON.stringify(ownerRequestBody({ addons: selectedAddons() })),
       });
       applyAddonValues(payload.data?.addons || []);
       if (payload.data?.settings_revision && window.GMISettingsSync){
         window.GMISettingsSync.setRevision(payload.data.settings_revision);
       }
       updateToolBuilderSummary(payload.data?.settings_revision);
-      showStatus("Tool Builder tersimpan global.", "success");
+      showStatus(selectedTenantId ? "Tool Builder tenant tersimpan." : "Tool Builder tersimpan global.", "success");
     } catch (error){
       showStatus(error.message || "Tool Builder gagal disimpan.", "error");
     } finally {
@@ -347,11 +374,11 @@
     try {
       const payload = await requestJson("/api/owner/addons", {
         method: "POST",
-        body: JSON.stringify({
+        body: JSON.stringify(ownerRequestBody({
           display_settings: currentDisplaySettings(),
           extra_themes_enabled: Boolean(extraThemesToggle?.checked),
           employee_v2_premium_fab_enabled: Boolean(premiumFabToggle?.checked),
-        }),
+        })),
       });
       applyDisplayValues(payload.data?.display_settings || {});
       if (extraThemesToggle) extraThemesToggle.checked = Boolean(payload.data?.extra_themes_enabled);
@@ -360,7 +387,7 @@
         window.GMISettingsSync.setRevision(payload.data.settings_revision);
       }
       updateRevisionLabel(payload.data?.settings_revision);
-      showStatus("Pengaturan global diterapkan.", "success");
+      showStatus(selectedTenantId ? "Pengaturan tenant diterapkan." : "Pengaturan global diterapkan.", "success");
     } catch (error){
       showStatus(error.message || "Pengaturan global gagal disimpan.", "error");
     } finally {
@@ -377,10 +404,11 @@
     const formData = new FormData();
     formData.append("logo", file);
     formData.append("csrf_token", csrfToken);
+    if (selectedTenantId) formData.append("tenant_id", selectedTenantId);
     setBusy(uploadLogoButton, true);
     showStatus("Mengunggah logo login...", "loading");
     try {
-      const response = await fetch("/api/owner/login-logo", {
+      const response = await fetch(ownerApiUrl("/api/owner/login-logo"), {
         method: "POST",
         credentials: "same-origin",
         headers: {"X-CSRF-Token": csrfToken},
@@ -414,7 +442,13 @@
   attendanceToggles.forEach((toggle) => {
     toggle.addEventListener("change", () => enforceAttendanceModes(toggle));
   });
+  tenantSelect?.addEventListener("change", () => {
+    selectedTenantId = tenantSelect.value || "";
+    loadOwnerState();
+  });
 
+  if (tenantSelect) tenantSelect.value = selectedTenantId;
+  updateScopeLabel();
   applyAddonValues(initial.addons || []);
   applyDisplayValues(initial.displaySettings || {});
   if (extraThemesToggle) extraThemesToggle.checked = Boolean(initial.extraThemesEnabled);

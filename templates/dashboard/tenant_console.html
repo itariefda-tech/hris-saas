@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Tenant Console</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}" />
+  <style>
+    .console-wrap{max-width:1180px;margin:0 auto;padding:24px}.console-nav{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 22px}
+    .console-nav a{padding:8px 10px;border:1px solid #d6dbe6;border-radius:6px;text-decoration:none;color:inherit}
+    .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}.card{border:1px solid #d6dbe6;border-radius:8px;padding:14px}
+    .metric{font-size:24px;font-weight:700;margin-top:8px}.badge{display:inline-block;padding:3px 8px;border-radius:999px;border:1px solid #c8d2e1;font-size:12px}.ok{background:#e8f7ef}.off{background:#f6e8e8}
+  </style>
+</head>
+<body>
+  <main class="console-wrap">
+    <h1>Tenant Admin Console</h1>
+    <nav class="console-nav">
+      <a href="{{ url_for('tenant_console') }}">Overview</a>
+      <a href="{{ url_for('tenant_modules_console') }}">Modules</a>
+      <a href="{{ url_for('tenant_api_keys_console') }}">API Keys</a>
+      <a href="{{ url_for('tenant_security_console') }}">Security</a>
+      <a href="{{ url_for('admin.overview') }}">Admin Dashboard</a>
+    </nav>
+    <section class="grid">
+      <div class="card"><div>Organization</div><strong>{{ payload.tenant.name or '-' }}</strong></div>
+      <div class="card"><div>Subscription</div><span class="badge {{ 'ok' if payload.access_allowed else 'off' }}">{{ payload.subscription_status }}</span></div>
+      <div class="card"><div>Branches</div><div class="metric">{{ payload.counts.branches }}</div></div>
+      <div class="card"><div>Sites</div><div class="metric">{{ payload.counts.sites }}</div></div>
+      <div class="card"><div>Employees</div><div class="metric">{{ payload.counts.employees }}</div></div>
+      <div class="card"><div>Attendance records</div><div class="metric">{{ payload.counts.attendance }}</div></div>
+      <div class="card"><div>Payroll records</div><div class="metric">{{ payload.counts.payroll }}</div></div>
+      <div class="card"><div>Active API keys</div><div class="metric">{{ payload.active_api_key_count }}</div></div>
+    </section>
+  </main>
+</body>
+</html>

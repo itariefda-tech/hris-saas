@@ -1672,6 +1672,936 @@ def test_phase13_subscription_and_api_key_disabled_routes_write_audit(workforce_
     assert actions == {"subscription_change", "api_key_create"}
 
 
+def test_phase14_support_operator_cannot_bypass_tenant_isolation(workforce_saas_baseline_db):
+    tenant_a = presensi._provision_tenant("Support Tenant A", "outsourcing", slug="support-tenant-a")
+    tenant_b = presensi._provision_tenant("Support Tenant B", "outsourcing", slug="support-tenant-b")
+    presensi._set_tenant_role_policy(
+        tenant_a,
+        "admin_asistent",
+        {"impersonate_support_access": True},
+    )
+    conn = sqlite3.connect(workforce_saas_baseline_db)
+    try:
+        conn.execute(
+            """
+            INSERT INTO users (
+                id, email, name, role, password_hash, is_active,
+                tier, tenant_id, created_at
+            ) VALUES (961, 'support.operator@test.local', 'Support Operator',
+                'admin_asistent', 'hash', 1, 'enterprise', ?, '2026-05-01 00:00:00')
+            """,
+            (tenant_a,),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    user = presensi.User(
+        id=961,
+        email="support.operator@test.local",
+        name="Support Operator",
+        role="admin_asistent",
+        tier="enterprise",
+        tenant_id=tenant_a,
+    )
+    allowed, reason = presensi._support_access_policy(
+        user,
+        tenant_id=tenant_a,
+        target_tenant_id=tenant_b,
+        expires_at=(presensi.datetime.now() + presensi.timedelta(minutes=15)).strftime("%Y-%m-%d %H:%M:%S"),
+        reason="emergency",
+    )
+
+    assert allowed is False
+    assert reason == "tenant_scope_denied"
+
+
+def test_phase14_employee_cannot_access_admin_blueprint(workforce_saas_baseline_db):
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        _session_user(client, user_id=300, email="worker@test.local", role="employee", client_id=1, site_id=10)
+        response = client.get("/dashboard/admin/settings")
+
+    assert response.status_code in {302, 403}
+    assert response.status_code != 200
+
+
+def test_phase14_branch_admin_cannot_manage_tenant_global_setting(workforce_saas_baseline_db):
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        _session_user(client, user_id=100, email="alpha-admin@test.local", role="client_admin", client_id=1, site_id=10)
+        response = client.post(
+            "/dashboard/admin/settings/theme/update",
+            data={"csrf_token": "csrf-workforce-saas-baseline", "theme_preference": "light"},
+        )
+
+    assert response.status_code in {302, 403}
+    assert response.status_code != 200
+
+
+def test_phase14_tenant_admin_cannot_access_platform_owner_route(workforce_saas_baseline_db):
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        _session_user(client, user_id=200, email="global-admin@test.local", role="hr_superadmin")
+        response = client.get("/api/owner/addons")
+
+    assert response.status_code == 403
+
+
+def test_phase14_api_key_revoked_is_rejected(workforce_saas_baseline_db):
+    tenant_id = presensi._provision_tenant("Revoked API Tenant", "outsourcing", slug="revoked-api-tenant")
+    presensi._activate_tenant_subscription(
+        tenant_id,
+        presensi.SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE,
+        addons=[presensi.ADDON_API_ACCESS],
+        source="test",
+    )
+    key_row, plaintext = presensi._generate_tenant_api_key(
+        tenant_id,
+        label="Revoked Key",
+        scopes=["attendance"],
+        source="test",
+    )
+    presensi._revoke_tenant_api_key(key_row["id"])
+
+    ok, _key, reason = presensi._authorize_tenant_api_request(plaintext, "attendance", "/api/platform/attendance/summary")
+
+    assert ok is False
+    assert reason == "invalid_api_key"
+
+
+def test_phase14_api_key_rotate_invalidates_old_key(workforce_saas_baseline_db):
+    tenant_id = presensi._provision_tenant("Rotate API Tenant", "outsourcing", slug="rotate-api-tenant")
+    presensi._activate_tenant_subscription(
+        tenant_id,
+        presensi.SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE,
+        addons=[presensi.ADDON_API_ACCESS],
+        source="test",
+    )
+    key_row, plaintext = presensi._generate_tenant_api_key(
+        tenant_id,
+        label="Rotate Key",
+        scopes=["attendance"],
+        source="test",
+    )
+    rotated, rotated_plaintext = presensi._rotate_tenant_api_key(key_row["id"])
+
+    assert rotated is not None
+    assert presensi._tenant_api_key_lookup(plaintext) is None
+    assert presensi._tenant_api_key_lookup(rotated_plaintext)["id"] == rotated["id"]
+
+
+def test_phase14_impersonation_support_requires_audit_log(workforce_saas_baseline_db):
+    tenant_id = presensi._provision_tenant("Support Audit Tenant", "outsourcing", slug="support-audit-tenant")
+    presensi._activate_tenant_subscription(tenant_id, presensi.SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE, source="test")
+    presensi._set_tenant_role_policy(tenant_id, "admin_asistent", {"impersonate_support_access": True})
+    conn = sqlite3.connect(workforce_saas_baseline_db)
+    try:
+        conn.execute(
+            """
+            INSERT INTO users (
+                id, email, name, role, password_hash, is_active,
+                tier, tenant_id, created_at
+            ) VALUES (962, 'support.audit@test.local', 'Support Audit',
+                'admin_asistent', 'hash', 1, 'enterprise', ?, '2026-05-01 00:00:00')
+            """,
+            (tenant_id,),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_request_context("/support/impersonate"):
+        user = presensi.User(
+            id=962,
+            email="support.audit@test.local",
+            name="Support Audit",
+            role="admin_asistent",
+            tier="enterprise",
+            tenant_id=tenant_id,
+        )
+        denied = presensi._require_support_impersonation_access(
+            user,
+            target_user_id=300,
+            target_tenant_id=tenant_id,
+            expires_at=(presensi.datetime.now() + presensi.timedelta(minutes=15)).strftime("%Y-%m-%d %H:%M:%S"),
+            reason="emergency",
+        )
+
+    assert denied is None
+    conn = sqlite3.connect(workforce_saas_baseline_db)
+    try:
+        row = conn.execute(
+            "SELECT action FROM audit_logs WHERE action = 'support_impersonation_access' ORDER BY id DESC LIMIT 1"
+        ).fetchone()
+    finally:
+        conn.close()
+    assert row == ("support_impersonation_access",)
+
+
+def test_phase14_export_reports_permission_required_for_export_route(workforce_saas_baseline_db):
+    tenant_id = presensi._provision_tenant("Export Permission Tenant", "outsourcing", slug="export-permission-tenant")
+    presensi._activate_tenant_subscription(
+        tenant_id,
+        presensi.SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE,
+        addons=[presensi.ADDON_REPORTING_ADVANCED],
+        source="test",
+    )
+    presensi._set_global_addons([presensi.ADDON_REPORTING_ADVANCED])
+    presensi._set_tenant_role_policy(tenant_id, "hr_superadmin", {"view_reports": True, "export_reports": False})
+    conn = sqlite3.connect(workforce_saas_baseline_db)
+    try:
+        conn.execute(
+            """
+            INSERT INTO users (
+                id, email, name, role, password_hash, is_active,
+                tier, tenant_id, created_at
+            ) VALUES (963, 'export.no@test.local', 'No Export',
+                'hr_superadmin', 'hash', 1, 'enterprise', ?, '2026-05-01 00:00:00')
+            """,
+            (tenant_id,),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        _session_user(client, user_id=963, email="export.no@test.local", role="hr_superadmin", tenant_id=tenant_id)
+        response = client.get("/api/report/export")
+
+    assert response.status_code == 403
+    assert response.get_json()["reason"] == "permission_denied"
+
+
+def test_phase14_manage_roles_required_for_role_management_route(workforce_saas_baseline_db):
+    tenant_id = presensi._provision_tenant("Role Permission Tenant", "outsourcing", slug="role-permission-tenant")
+    presensi._activate_tenant_subscription(tenant_id, presensi.SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE, source="test")
+    presensi._set_tenant_role_policy(tenant_id, "hr_superadmin", {"manage_roles": False})
+    conn = sqlite3.connect(workforce_saas_baseline_db)
+    try:
+        conn.execute(
+            """
+            INSERT INTO users (
+                id, email, name, role, password_hash, is_active,
+                tier, tenant_id, created_at
+            ) VALUES (964, 'roles.no@test.local', 'No Roles',
+                'hr_superadmin', 'hash', 1, 'enterprise', ?, '2026-05-01 00:00:00')
+            """,
+            (tenant_id,),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        _session_user(client, user_id=964, email="roles.no@test.local", role="hr_superadmin", tenant_id=tenant_id)
+        response = client.post(
+            "/dashboard/admin/settings/roles/update",
+            data={"csrf_token": "csrf-workforce-saas-baseline", "role": "admin_asistent"},
+        )
+
+    assert response.status_code == 403
+    assert response.get_json()["reason"] == "permission_denied"
+
+
+def _owner_console_session(client):
+    with client.session_transaction() as sess:
+        sess["user"] = {
+            "id": 0,
+            "email": "owner@test.local",
+            "role": presensi.OWNER_ROLE_PLATFORM,
+            "name": "Owner",
+            "tier": "enterprise",
+        }
+        sess["csrf_token"] = "csrf-workforce-saas-baseline"
+
+
+def _seed_phase15_tenant(db_path, *, tenant_id: int, user_id: int, email: str, status: str = "active"):
+    conn = sqlite3.connect(db_path)
+    try:
+        conn.execute(
+            """
+            INSERT INTO users (
+                id, email, name, role, password_hash, is_active,
+                tier, tenant_id, created_at
+            ) VALUES (?, ?, 'Tenant Admin', 'hr_superadmin',
+                'hash', 1, 'enterprise', ?, '2026-05-01 00:00:00')
+            """,
+            (user_id, email, tenant_id),
+        )
+        conn.execute(
+            """
+            INSERT INTO clients (
+                id, tenant_id, name, address, office_email, office_phone,
+                pic_name, pic_title, pic_phone, created_at
+            ) VALUES (?, ?, ?, 'Jakarta', ?, '021', 'PIC', 'Ops', '0811', '2026-05-01 00:00:00')
+            """,
+            (7000 + tenant_id, tenant_id, f"Tenant Client {tenant_id}", f"client{tenant_id}@test.local"),
+        )
+        conn.execute(
+            """
+            INSERT INTO sites (id, tenant_id, client_id, name, is_active, created_at)
+            VALUES (?, ?, ?, ?, 1, '2026-05-01 00:00:00')
+            """,
+            (8000 + tenant_id, tenant_id, 7000 + tenant_id, f"Tenant Site {tenant_id}"),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    subscription = presensi._activate_tenant_subscription(
+        tenant_id,
+        presensi.SUBSCRIPTION_PACKAGE_BASIC,
+        status=status,
+        source="test",
+    )
+    return subscription
+
+
+def test_phase15_employee_cannot_access_platform_console(workforce_saas_baseline_db):
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        _session_user(client, user_id=300, email="worker@test.local", role="employee", client_id=1, site_id=10)
+        response = client.get("/platform/console")
+
+    assert response.status_code == 403
+
+
+def test_phase15_tenant_admin_cannot_access_platform_console(workforce_saas_baseline_db):
+    tenant_id = presensi._provision_tenant("Phase15 Tenant Admin", "outsourcing", slug="phase15-tenant-admin")
+    _seed_phase15_tenant(workforce_saas_baseline_db, tenant_id=tenant_id, user_id=971, email="phase15.admin@test.local")
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        _session_user(client, user_id=971, email="phase15.admin@test.local", role="hr_superadmin", tenant_id=tenant_id)
+        response = client.get("/platform/console")
+
+    assert response.status_code == 403
+
+
+def test_phase15_platform_owner_can_access_platform_console(workforce_saas_baseline_db):
+    tenant_id = presensi._provision_tenant("Phase15 Owner Tenant", "outsourcing", slug="phase15-owner-tenant")
+    _seed_phase15_tenant(workforce_saas_baseline_db, tenant_id=tenant_id, user_id=972, email="phase15.owner.tenant@test.local")
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        _owner_console_session(client)
+        response = client.get("/platform/console")
+
+    assert response.status_code == 200
+    html = response.get_data(as_text=True)
+    assert "Platform Owner Console" in html
+    assert "Phase15 Owner Tenant" in html
+
+
+def test_phase15_tenant_admin_can_access_own_tenant_console(workforce_saas_baseline_db):
+    tenant_id = presensi._provision_tenant("Phase15 Tenant Console", "outsourcing", slug="phase15-tenant-console")
+    _seed_phase15_tenant(workforce_saas_baseline_db, tenant_id=tenant_id, user_id=973, email="phase15.tenant.console@test.local")
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        _session_user(client, user_id=973, email="phase15.tenant.console@test.local", role="hr_superadmin", tenant_id=tenant_id)
+        response = client.get("/tenant/console")
+
+    assert response.status_code == 200
+    html = response.get_data(as_text=True)
+    assert "Tenant Admin Console" in html
+    assert "Phase15 Tenant Console" in html
+
+
+def test_phase15_tenant_admin_cannot_access_other_tenant_console(workforce_saas_baseline_db):
+    tenant_a = presensi._provision_tenant("Phase15 Tenant A", "outsourcing", slug="phase15-tenant-a")
+    tenant_b = presensi._provision_tenant("Phase15 Tenant B", "outsourcing", slug="phase15-tenant-b")
+    _seed_phase15_tenant(workforce_saas_baseline_db, tenant_id=tenant_a, user_id=974, email="phase15.tenant.a@test.local")
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        _session_user(client, user_id=974, email="phase15.tenant.a@test.local", role="hr_superadmin", tenant_id=tenant_a)
+        response = client.get(f"/tenant/console?tenant_id={tenant_b}")
+
+    assert response.status_code == 403
+    assert response.get_json()["reason"] == "tenant_scope_denied"
+
+
+def test_phase15_revoked_api_key_visible_and_rejected(workforce_saas_baseline_db):
+    tenant_id = presensi._provision_tenant("Phase15 API Tenant", "outsourcing", slug="phase15-api-tenant")
+    _seed_phase15_tenant(workforce_saas_baseline_db, tenant_id=tenant_id, user_id=975, email="phase15.api@test.local")
+    presensi._activate_tenant_subscription(
+        tenant_id,
+        presensi.SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE,
+        addons=[presensi.ADDON_API_ACCESS],
+        source="test",
+    )
+    key_row, plaintext = presensi._generate_tenant_api_key(
+        tenant_id,
+        label="Phase15 Revoked",
+        scopes=["attendance"],
+        source="test",
+    )
+    presensi._revoke_tenant_api_key(key_row["id"])
+
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        _session_user(client, user_id=975, email="phase15.api@test.local", role="hr_superadmin", tenant_id=tenant_id)
+        response = client.get("/tenant/api-keys")
+
+    assert response.status_code == 200
+    html = response.get_data(as_text=True)
+    assert "Phase15 Revoked" in html
+    assert "revoked" in html
+    assert presensi._tenant_api_key_lookup(plaintext) is None
+
+
+def test_phase15_suspended_subscription_displays_blocked(workforce_saas_baseline_db):
+    tenant_id = presensi._provision_tenant("Phase15 Suspended Tenant", "outsourcing", slug="phase15-suspended-tenant")
+    _seed_phase15_tenant(
+        workforce_saas_baseline_db,
+        tenant_id=tenant_id,
+        user_id=976,
+        email="phase15.suspended@test.local",
+        status=presensi.SUBSCRIPTION_STATUS_SUSPENDED,
+    )
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        _session_user(client, user_id=976, email="phase15.suspended@test.local", role="hr_superadmin", tenant_id=tenant_id)
+        response = client.get("/tenant/console")
+
+    assert response.status_code == 200
+    html = response.get_data(as_text=True)
+    assert "suspended" in html
+
+
+def test_phase15_module_disabled_displays_disabled(workforce_saas_baseline_db):
+    tenant_id = presensi._provision_tenant("Phase15 Module Tenant", "outsourcing", slug="phase15-module-tenant")
+    _seed_phase15_tenant(workforce_saas_baseline_db, tenant_id=tenant_id, user_id=977, email="phase15.module@test.local")
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        _session_user(client, user_id=977, email="phase15.module@test.local", role="hr_superadmin", tenant_id=tenant_id)
+        response = client.get("/tenant/modules")
+
+    assert response.status_code == 200
+    html = response.get_data(as_text=True)
+    assert presensi.MODULE_API_ACCESS in html
+    assert "disabled" in html
+
+
+def test_phase15_support_access_attempt_records_audit(workforce_saas_baseline_db):
+    tenant_id = presensi._provision_tenant("Phase15 Support Tenant", "outsourcing", slug="phase15-support-tenant")
+    _seed_phase15_tenant(workforce_saas_baseline_db, tenant_id=tenant_id, user_id=978, email="phase15.support@test.local")
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        _owner_console_session(client)
+        response = client.post(
+            "/platform/security",
+            data={
+                "csrf_token": "csrf-workforce-saas-baseline",
+                "tenant_id": str(tenant_id),
+                "target_user_id": "978",
+                "reason": "tenant_approved",
+                "expires_at": "2026-05-01 01:00:00",
+            },
+        )
+
+    assert response.status_code == 302
+    conn = sqlite3.connect(workforce_saas_baseline_db)
+    try:
+        row = conn.execute(
+            """
+            SELECT action, tenant_id
+            FROM audit_logs
+            WHERE action = 'support_impersonation_access'
+            ORDER BY id DESC
+            LIMIT 1
+            """
+        ).fetchone()
+    finally:
+        conn.close()
+    assert row == ("support_impersonation_access", tenant_id)
+
+
+def test_phase16_1_single_branch_recommends_pro(workforce_saas_baseline_db):
+    recommendation = presensi._package_recommendation_for_org_type(presensi.TENANT_ORG_SINGLE_BRANCH)
+
+    assert recommendation["recommended_package"] == presensi.SUBSCRIPTION_PACKAGE_HRIS_PRO
+    assert presensi.SUBSCRIPTION_PACKAGE_HRIS_PRO_PLUS in recommendation["allowed_packages"]
+    assert presensi.SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE in recommendation["allowed_packages"]
+
+
+def test_phase16_1_multi_branch_recommends_pro_plus(workforce_saas_baseline_db):
+    recommendation = presensi._package_recommendation_for_org_type(presensi.TENANT_ORG_MULTI_BRANCH)
+
+    assert recommendation["recommended_package"] == presensi.SUBSCRIPTION_PACKAGE_HRIS_PRO_PLUS
+    assert presensi.SUBSCRIPTION_PACKAGE_HRIS_PRO not in recommendation["allowed_packages"]
+    assert presensi.SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE in recommendation["allowed_packages"]
+
+
+def test_phase16_1_outsource_requires_enterprise(workforce_saas_baseline_db):
+    ok, package_key, recommendation = presensi._validate_onboarding_package(
+        presensi.TENANT_ORG_OUTSOURCING,
+        presensi.SUBSCRIPTION_PACKAGE_HRIS_PRO_PLUS,
+    )
+
+    assert ok is False
+    assert package_key == presensi.SUBSCRIPTION_PACKAGE_HRIS_PRO_PLUS
+    assert recommendation["mandatory_package"] == presensi.SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE
+
+
+def test_phase16_1_tenant_provisioning_creates_default_hierarchy(workforce_saas_baseline_db):
+    result = presensi._provision_tenant_foundation(
+        tenant_name="Phase16.1 Hierarchy Tenant",
+        organization_type=presensi.TENANT_ORG_OUTSOURCING,
+        selected_package=presensi.SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE,
+        trial_days=14,
+    )
+
+    assert result["ok"] is True
+    hierarchy = result["hierarchy"]
+    assert hierarchy["client_id"]
+    assert hierarchy["branch_id"]
+    assert hierarchy["project_id"]
+    assert hierarchy["site_id"]
+
+
+def test_phase16_1_tenant_provisioning_creates_default_roles(workforce_saas_baseline_db):
+    result = presensi._provision_tenant_foundation(
+        tenant_name="Phase16.1 Roles Tenant",
+        organization_type=presensi.TENANT_ORG_SINGLE_BRANCH,
+        selected_package=presensi.SUBSCRIPTION_PACKAGE_HRIS_PRO,
+        trial_days=14,
+    )
+
+    assert result["ok"] is True
+    conn = sqlite3.connect(workforce_saas_baseline_db)
+    try:
+        roles = {
+            row[0]
+            for row in conn.execute(
+                "SELECT role_key FROM tenant_role_policies WHERE tenant_id = ?",
+                (result["tenant_id"],),
+            ).fetchall()
+        }
+    finally:
+        conn.close()
+    assert {"hr_superadmin", "admin_asistent", "supervisor", "client_admin"} <= roles
+
+
+def test_phase16_1_tenant_provisioning_creates_starter_api_key(workforce_saas_baseline_db):
+    result = presensi._provision_tenant_foundation(
+        tenant_name="Phase16.1 API Tenant",
+        organization_type=presensi.TENANT_ORG_OUTSOURCING,
+        selected_package=presensi.SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE,
+        trial_days=14,
+    )
+
+    assert result["ok"] is True
+    assert result["starter_api_key"]["plaintext_token"].startswith("gmi_")
+    keys = presensi._list_tenant_api_keys(result["tenant_id"], include_inactive=True)
+    assert len(keys) == 1
+    assert keys[0]["label"] == "Starter Integration Key"
+
+
+def test_phase16_1_basic_trial_creates_expire_date(workforce_saas_baseline_db):
+    result = presensi._provision_tenant_foundation(
+        tenant_name="Phase16.1 Trial Tenant",
+        organization_type=presensi.TENANT_ORG_SINGLE_BRANCH,
+        selected_package=presensi.SUBSCRIPTION_PACKAGE_HRIS_PRO,
+        trial_days=14,
+    )
+
+    tenant = dict(presensi._get_tenant_by_id(result["tenant_id"]))
+    assert tenant["trial_started_at"]
+    assert tenant["trial_expires_at"]
+    assert tenant["trial_status"] == presensi.TRIAL_STATUS_ACTIVE
+
+
+def test_phase16_1_expired_trial_restricts_premium_module(workforce_saas_baseline_db):
+    result = presensi._provision_tenant_foundation(
+        tenant_name="Phase16.1 Expired Tenant",
+        organization_type=presensi.TENANT_ORG_OUTSOURCING,
+        selected_package=presensi.SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE,
+        trial_days=14,
+    )
+    tenant_id = result["tenant_id"]
+    subscription = presensi._get_current_tenant_subscription(tenant_id)
+    yesterday = (presensi.date.today() - presensi.timedelta(days=1)).strftime("%Y-%m-%d")
+    conn = sqlite3.connect(workforce_saas_baseline_db)
+    try:
+        conn.execute("UPDATE tenants SET trial_expires_at = ?, trial_status = 'expired' WHERE id = ?", (yesterday, tenant_id))
+        conn.execute("UPDATE subscriptions SET current_period_end = ? WHERE id = ?", (yesterday, subscription["id"]))
+        conn.commit()
+    finally:
+        conn.close()
+
+    assert presensi._refresh_tenant_trial_status(tenant_id) == presensi.TRIAL_STATUS_EXPIRED
+    assert presensi._tenant_module_enabled(tenant_id, presensi.MODULE_API_ACCESS) is False
+
+
+def test_phase16_1_tenant_onboarding_route_is_tenant_scoped(workforce_saas_baseline_db):
+    tenant_a = presensi._provision_tenant_foundation(
+        tenant_name="Phase16.1 Scoped A",
+        organization_type=presensi.TENANT_ORG_SINGLE_BRANCH,
+        selected_package=presensi.SUBSCRIPTION_PACKAGE_HRIS_PRO,
+    )["tenant_id"]
+    tenant_b = presensi._provision_tenant_foundation(
+        tenant_name="Phase16.1 Scoped B",
+        organization_type=presensi.TENANT_ORG_SINGLE_BRANCH,
+        selected_package=presensi.SUBSCRIPTION_PACKAGE_HRIS_PRO,
+    )["tenant_id"]
+    _seed_phase15_tenant(workforce_saas_baseline_db, tenant_id=tenant_a, user_id=979, email="phase16.scoped@test.local")
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        _session_user(client, user_id=979, email="phase16.scoped@test.local", role="hr_superadmin", tenant_id=tenant_a)
+        own = client.get("/tenant/onboarding/status")
+        other = client.get(f"/tenant/onboarding/status?tenant_id={tenant_b}")
+
+    assert own.status_code == 200
+    assert "Tenant Onboarding Status" in own.get_data(as_text=True)
+    assert other.status_code == 403
+    assert other.get_json()["reason"] == "tenant_scope_denied"
+
+
+def test_phase16_1_onboarding_audit_log_recorded(workforce_saas_baseline_db):
+    actor = presensi.User(
+        id=0,
+        email="owner@test.local",
+        role=presensi.OWNER_ROLE_PLATFORM,
+        name="Owner",
+        tier="enterprise",
+    )
+    result = presensi._provision_tenant_foundation(
+        tenant_name="Phase16.1 Audit Tenant",
+        organization_type=presensi.TENANT_ORG_OUTSOURCING,
+        selected_package=presensi.SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE,
+        actor=actor,
+    )
+
+    assert result["ok"] is True
+    conn = sqlite3.connect(workforce_saas_baseline_db)
+    try:
+        actions = {
+            row[0]
+            for row in conn.execute(
+                """
+                SELECT action
+                FROM audit_logs
+                WHERE tenant_id = ?
+                  AND action IN (
+                    'tenant_provision_started',
+                    'tenant_provision_completed',
+                    'onboarding_package_selected',
+                    'onboarding_trial_started'
+                  )
+                """,
+                (result["tenant_id"],),
+            ).fetchall()
+        }
+    finally:
+        conn.close()
+    assert {
+        "tenant_provision_started",
+        "tenant_provision_completed",
+        "onboarding_package_selected",
+        "onboarding_trial_started",
+    } <= actions
+
+
+def _insert_phase16_tenant_admin(db_path, *, tenant_id: int, user_id: int, email: str) -> None:
+    conn = sqlite3.connect(db_path)
+    try:
+        conn.execute(
+            """
+            INSERT INTO users (
+                id, email, name, role, password_hash, is_active,
+                tier, tenant_id, created_at
+            ) VALUES (?, ?, 'Phase16 Tenant Admin', 'hr_superadmin',
+                'hash', 1, 'enterprise', ?, '2026-05-01 00:00:00')
+            """,
+            (user_id, email, tenant_id),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def test_phase16_2_onboarding_full_flow_and_console_smoke(workforce_saas_baseline_db):
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        _owner_console_session(client)
+        create = client.post(
+            "/platform/onboarding/create",
+            data={
+                "csrf_token": "csrf-workforce-saas-baseline",
+                "tenant_name": "Phase16.2 Demo Tenant",
+                "organization_type": presensi.TENANT_ORG_SINGLE_BRANCH,
+                "package_key": presensi.SUBSCRIPTION_PACKAGE_HRIS_PRO,
+                "trial_days": "14",
+            },
+        )
+        assert create.status_code == 302
+        detail_path = create.headers["Location"]
+        detail = client.get(detail_path)
+        platform_console = client.get("/platform/console")
+        platform_tenants = client.get("/platform/tenants")
+        onboarding_form = client.get("/platform/onboarding")
+
+    assert detail.status_code == 200
+    assert platform_console.status_code == 200
+    assert platform_tenants.status_code == 200
+    assert onboarding_form.status_code == 200
+    assert "Phase16.2 Demo Tenant" in detail.get_data(as_text=True)
+    tenant_id = int(detail_path.rstrip("/").split("/")[-1])
+    tenant = dict(presensi._get_tenant_by_id(tenant_id))
+    assert tenant["onboarding_state"] == presensi.ONBOARDING_STATE_READY
+
+    _insert_phase16_tenant_admin(
+        workforce_saas_baseline_db,
+        tenant_id=tenant_id,
+        user_id=981,
+        email="phase16.2.admin@test.local",
+    )
+    with flask_app.test_client() as client:
+        _session_user(client, user_id=981, email="phase16.2.admin@test.local", role="hr_superadmin", tenant_id=tenant_id)
+        tenant_console = client.get("/tenant/console")
+        tenant_modules = client.get("/tenant/modules")
+        tenant_security = client.get("/tenant/security")
+        tenant_status = client.get("/tenant/onboarding/status")
+
+    assert tenant_console.status_code == 200
+    assert tenant_modules.status_code == 200
+    assert tenant_security.status_code == 200
+    assert tenant_status.status_code == 200
+    assert "Tenant Admin Console" in tenant_console.get_data(as_text=True)
+    assert "Tenant Onboarding Status" in tenant_status.get_data(as_text=True)
+
+
+def test_phase16_2_package_module_trial_gating_final(workforce_saas_baseline_db):
+    single = presensi._provision_tenant_foundation(
+        tenant_name="Phase16.2 Single",
+        organization_type=presensi.TENANT_ORG_SINGLE_BRANCH,
+        selected_package=presensi.SUBSCRIPTION_PACKAGE_HRIS_PRO,
+    )
+    multi = presensi._provision_tenant_foundation(
+        tenant_name="Phase16.2 Multi",
+        organization_type=presensi.TENANT_ORG_MULTI_BRANCH,
+        selected_package=presensi.SUBSCRIPTION_PACKAGE_HRIS_PRO_PLUS,
+    )
+    restricted = presensi._provision_tenant_foundation(
+        tenant_name="Phase16.2 Outsource Restricted",
+        organization_type=presensi.TENANT_ORG_OUTSOURCING,
+        selected_package=presensi.SUBSCRIPTION_PACKAGE_HRIS_PRO,
+    )
+    enterprise = presensi._provision_tenant_foundation(
+        tenant_name="Phase16.2 Enterprise",
+        organization_type=presensi.TENANT_ORG_OUTSOURCING,
+        selected_package=presensi.SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE,
+    )
+
+    assert single["ok"] is True
+    assert multi["ok"] is True
+    assert enterprise["ok"] is True
+    assert restricted["ok"] is False
+    assert restricted["reason"] == "package_restricted"
+    assert presensi._tenant_module_enabled(single["tenant_id"], presensi.MODULE_CLIENT_ORGANIZATION) is False
+    assert presensi._tenant_module_enabled(multi["tenant_id"], presensi.MODULE_MULTI_BRANCH) is True
+    assert presensi._tenant_module_enabled(enterprise["tenant_id"], presensi.MODULE_API_ACCESS) is True
+
+    subscription = presensi._get_current_tenant_subscription(enterprise["tenant_id"])
+    yesterday = (presensi.date.today() - presensi.timedelta(days=1)).strftime("%Y-%m-%d")
+    conn = sqlite3.connect(workforce_saas_baseline_db)
+    try:
+        conn.execute(
+            "UPDATE tenants SET trial_expires_at = ?, trial_status = 'expired' WHERE id = ?",
+            (yesterday, enterprise["tenant_id"]),
+        )
+        conn.execute(
+            "UPDATE subscriptions SET current_period_end = ? WHERE id = ?",
+            (yesterday, subscription["id"]),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    assert presensi._refresh_tenant_trial_status(enterprise["tenant_id"]) == presensi.TRIAL_STATUS_EXPIRED
+    assert presensi._tenant_module_enabled(enterprise["tenant_id"], presensi.MODULE_API_ACCESS) is False
+
+
+def test_phase16_2_api_lifecycle_scope_and_audit_final(workforce_saas_baseline_db):
+    result = presensi._provision_tenant_foundation(
+        tenant_name="Phase16.2 API Lifecycle",
+        organization_type=presensi.TENANT_ORG_OUTSOURCING,
+        selected_package=presensi.SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE,
+    )
+    tenant_id = result["tenant_id"]
+    key = presensi._list_tenant_api_keys(tenant_id, include_inactive=True)[0]
+    plaintext = result["starter_api_key"]["plaintext_token"]
+
+    ok, _row, reason = presensi._authorize_tenant_api_request(plaintext, "attendance", "/api/platform/attendance/summary")
+    assert ok is True
+    assert reason is None
+
+    ok, _row, reason = presensi._authorize_tenant_api_request(plaintext, "payroll", "/api/platform/payroll/summary")
+    assert ok is False
+    assert reason == "scope_denied"
+
+    rotated, rotated_plaintext = presensi._rotate_tenant_api_key(key["id"])
+    assert rotated is not None
+    assert presensi._tenant_api_key_lookup(plaintext) is None
+    assert presensi._tenant_api_key_lookup(rotated_plaintext)["id"] == rotated["id"]
+
+    _insert_phase16_tenant_admin(
+        workforce_saas_baseline_db,
+        tenant_id=tenant_id,
+        user_id=982,
+        email="phase16.2.api.admin@test.local",
+    )
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        _session_user(client, user_id=982, email="phase16.2.api.admin@test.local", role="hr_superadmin", tenant_id=tenant_id)
+        revoke = client.post(
+            f"/tenant/api-keys/{rotated['id']}/revoke",
+            data={"csrf_token": "csrf-workforce-saas-baseline"},
+        )
+
+    assert revoke.status_code == 302
+    assert presensi._tenant_api_key_lookup(rotated_plaintext) is None
+    conn = sqlite3.connect(workforce_saas_baseline_db)
+    try:
+        row = conn.execute(
+            "SELECT action FROM audit_logs WHERE tenant_id = ? AND action = 'api_key_revoke' ORDER BY id DESC LIMIT 1",
+            (tenant_id,),
+        ).fetchone()
+    finally:
+        conn.close()
+    assert row == ("api_key_revoke",)
+
+
+def test_phase16_2_tenant_isolation_and_support_audit_final(workforce_saas_baseline_db):
+    tenant_a = presensi._provision_tenant_foundation(
+        tenant_name="Phase16.2 Isolation A",
+        organization_type=presensi.TENANT_ORG_SINGLE_BRANCH,
+        selected_package=presensi.SUBSCRIPTION_PACKAGE_HRIS_PRO,
+    )["tenant_id"]
+    tenant_b = presensi._provision_tenant_foundation(
+        tenant_name="Phase16.2 Isolation B",
+        organization_type=presensi.TENANT_ORG_SINGLE_BRANCH,
+        selected_package=presensi.SUBSCRIPTION_PACKAGE_HRIS_PRO,
+    )["tenant_id"]
+    _insert_phase16_tenant_admin(
+        workforce_saas_baseline_db,
+        tenant_id=tenant_a,
+        user_id=983,
+        email="phase16.2.isolation@test.local",
+    )
+    presensi._set_tenant_role_policy(tenant_a, "admin_asistent", {"impersonate_support_access": True})
+    support_user = presensi.User(
+        id=983,
+        email="phase16.2.isolation@test.local",
+        role="admin_asistent",
+        name="Support",
+        tier="enterprise",
+        tenant_id=tenant_a,
+    )
+
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        _session_user(client, user_id=983, email="phase16.2.isolation@test.local", role="hr_superadmin", tenant_id=tenant_a)
+        own = client.get("/tenant/onboarding/status")
+        other = client.get(f"/tenant/onboarding/status?tenant_id={tenant_b}")
+
+    assert own.status_code == 200
+    assert other.status_code == 403
+    assert other.get_json()["reason"] == "tenant_scope_denied"
+
+    with flask_app.test_request_context("/support/impersonate"):
+        denied = presensi._require_support_impersonation_access(
+            support_user,
+            target_user_id=300,
+            target_tenant_id=tenant_b,
+            expires_at=(presensi.datetime.now() + presensi.timedelta(minutes=15)).strftime("%Y-%m-%d %H:%M:%S"),
+            reason="emergency",
+        )
+
+    assert denied[1] == 403
+    conn = sqlite3.connect(workforce_saas_baseline_db)
+    try:
+        row = conn.execute(
+            """
+            SELECT action
+            FROM audit_logs
+            WHERE actor_user_id = ? AND action = 'support_impersonation_access'
+            ORDER BY id DESC
+            LIMIT 1
+            """,
+            (983,),
+        ).fetchone()
+    finally:
+        conn.close()
+    assert row == ("support_impersonation_access",)
+
+
+def test_phase16_2_final_ui_jinja_smoke_routes(workforce_saas_baseline_db):
+    result = presensi._provision_tenant_foundation(
+        tenant_name="Phase16.2 Smoke Tenant",
+        organization_type=presensi.TENANT_ORG_OUTSOURCING,
+        selected_package=presensi.SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE,
+    )
+    tenant_id = result["tenant_id"]
+    _insert_phase16_tenant_admin(
+        workforce_saas_baseline_db,
+        tenant_id=tenant_id,
+        user_id=984,
+        email="phase16.2.smoke@test.local",
+    )
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        _owner_console_session(client)
+        platform_routes = [
+            "/platform/console",
+            "/platform/tenants",
+            f"/platform/tenants/{tenant_id}",
+            "/platform/security",
+            "/platform/api-keys",
+            "/platform/onboarding",
+            f"/platform/onboarding/{tenant_id}",
+        ]
+        platform_responses = [client.get(route) for route in platform_routes]
+
+    assert all(response.status_code == 200 for response in platform_responses)
+    assert all("Traceback" not in response.get_data(as_text=True) for response in platform_responses)
+
+    with flask_app.test_client() as client:
+        _session_user(client, user_id=984, email="phase16.2.smoke@test.local", role="hr_superadmin", tenant_id=tenant_id)
+        tenant_routes = [
+            "/tenant/console",
+            "/tenant/modules",
+            "/tenant/security",
+            "/tenant/api-keys",
+            "/tenant/onboarding/status",
+        ]
+        tenant_responses = [client.get(route) for route in tenant_routes]
+
+    assert all(response.status_code == 200 for response in tenant_responses)
+    assert all("Traceback" not in response.get_data(as_text=True) for response in tenant_responses)
+
+
 def test_phase8_operational_workforce_snapshot_rolls_up_attendance_patrol_and_intelligence(workforce_saas_baseline_db):
     tenant_id = presensi._provision_tenant("Operations Tenant", "outsourcing", slug="operations-tenant")
     presensi._activate_tenant_subscription(

@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>SaaS Onboarding</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}" />
+  <style>
+    .wrap{max-width:900px;margin:0 auto;padding:24px}.nav{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 22px}
+    .nav a{padding:8px 10px;border:1px solid #d6dbe6;border-radius:6px;text-decoration:none;color:inherit}
+    .nav a.owner-return{border-color:#2563eb;background:#dbeafe;color:#1e3a8a;font-weight:700}
+    .panel{border:1px solid #d6dbe6;border-radius:8px;padding:16px;margin-bottom:16px}label{display:block;margin:10px 0 5px}
+    input,select{padding:9px;width:100%;max-width:420px}.badge{display:inline-flex;align-items:center;gap:7px;min-height:24px;padding:3px 9px;border-radius:999px;border:1px solid #d1d5db;background:#f3f4f6;color:#374151;font-size:12px;font-weight:700;line-height:1;white-space:nowrap}.badge::before{content:"";width:14px;height:14px;border-radius:999px;background:#6b7280;box-shadow:0 0 0 3px rgba(107,114,128,.14)}
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <h1>SaaS Onboarding</h1>
+    <nav class="nav">
+      <a href="{{ url_for('platform_console') }}">Platform Console</a>
+      <a href="{{ url_for('platform_tenants') }}">Tenants</a>
+      <a href="{{ url_for('platform_onboarding') }}">Onboarding</a>
+      <a class="owner-return" href="{{ url_for('dashboard_owner') }}">Kembali ke Dashboard Owner</a>
+    </nav>
+    {% if recommendation %}
+    <section class="panel">
+      <strong class="badge">Package restricted</strong>
+      <p>{{ recommendation.reason }}</p>
+      <p>Recommended package: {{ recommendation.recommended_package }}</p>
+    </section>
+    {% endif %}
+    <section class="panel">
+      <form method="post" action="{{ url_for('platform_onboarding_create') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <label for="tenant_name">Tenant name</label>
+        <input id="tenant_name" name="tenant_name" value="{{ attempted.tenant_name if attempted is defined else '' }}" required />
+        <label for="organization_type">Organization type</label>
+        <select id="organization_type" name="organization_type">
+          {% for item in org_types %}
+          <option value="{{ item.key }}">{{ item.label }} - {{ item.description }}</option>
+          {% endfor %}
+        </select>
+        <label for="package_key">Package</label>
+        <select id="package_key" name="package_key">
+          {% for package in package_options %}
+          <option value="{{ package }}">{{ package }}</option>
+          {% endfor %}
+        </select>
+        <label for="trial_days">Trial days</label>
+        <input id="trial_days" name="trial_days" inputmode="numeric" value="14" />
+        <button type="submit">Create Tenant Foundation</button>
+      </form>
+    </section>
+  </main>
+</body>
+</html>

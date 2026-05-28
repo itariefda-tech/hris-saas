@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Tenant Security</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}" />
+  <style>
+    .console-wrap{max-width:1180px;margin:0 auto;padding:24px}.console-nav{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 22px}
+    .console-nav a{padding:8px 10px;border:1px solid #d6dbe6;border-radius:6px;text-decoration:none;color:inherit}
+    table{width:100%;border-collapse:collapse}th,td{padding:9px;border-bottom:1px solid #e4e8f0;text-align:left}
+  </style>
+</head>
+<body>
+  <main class="console-wrap">
+    <h1>Security Alerts</h1>
+    <nav class="console-nav">
+      <a href="{{ url_for('tenant_console') }}">Overview</a>
+      <a href="{{ url_for('tenant_modules_console') }}">Modules</a>
+      <a href="{{ url_for('tenant_api_keys_console') }}">API Keys</a>
+      <a href="{{ url_for('tenant_security_console') }}">Security</a>
+    </nav>
+    <p>Audit events: {{ payload.security.audit_count }}</p>
+    <table>
+      <thead><tr><th>Time</th><th>Action</th><th>Actor</th><th>Summary</th></tr></thead>
+      <tbody>
+        {% for row in audit_logs %}
+        <tr><td>{{ row.created_at }}</td><td>{{ row.action }}</td><td>{{ row.actor_email }}</td><td>{{ row.summary }}</td></tr>
+        {% else %}
+        <tr><td colspan="4">Belum ada audit log.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </main>
+</body>
+</html>

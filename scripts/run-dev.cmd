@@ -35,16 +35,15 @@ if not defined FLASK_SECRET (
   )
 )
 
-set "OWNER_ADDON_GENERATED="
-if not defined OWNER_ADDON_PASSWORD (
-  set "OWNER_ADDON_GENERATED=1"
-  set "OWNER_ADDON_PASSWORD=owner123"
-)
-if defined OWNER_ADDON_GENERATED call echo Using OWNER_ADDON_PASSWORD for this dev session: %%OWNER_ADDON_PASSWORD%%
-
 set "COMSPEC_PATH=%ComSpec%"
 if not defined COMSPEC_PATH set "COMSPEC_PATH=C:\Windows\System32\cmd.exe"
 if not exist "%COMSPEC_PATH%" set "COMSPEC_PATH=C:\Windows\Sysnative\cmd.exe"
 if not exist "%COMSPEC_PATH%" set "COMSPEC_PATH=cmd.exe"
 
-call concurrently --shell "%COMSPEC_PATH%" -n flask,sync -c blue,green "%FLASK_PY% -m flask --app app:create_app --debug run --host 127.0.0.1 --port 5000" "wait-on tcp:127.0.0.1:5000 && browser-sync start --config bs-config.js"
+if exist "node_modules\.bin\concurrently.cmd" if exist "node_modules\.bin\wait-on.cmd" if exist "node_modules\.bin\browser-sync.cmd" (
+  call "node_modules\.bin\concurrently.cmd" --shell "%COMSPEC_PATH%" -n flask,sync -c blue,green "%FLASK_PY% -m flask --app app:create_app --debug run --host 127.0.0.1 --port 5000" "node_modules\.bin\wait-on.cmd tcp:127.0.0.1:5000 && node_modules\.bin\browser-sync.cmd start --config bs-config.js"
+  exit /b %ERRORLEVEL%
+)
+
+echo Optional BrowserSync dependencies are not installed. Starting Flask only on http://127.0.0.1:5000
+"%FLASK_PY%" -m flask --app app:create_app --debug run --host 127.0.0.1 --port 5000

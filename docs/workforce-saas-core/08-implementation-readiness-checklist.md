@@ -91,6 +91,18 @@ Status ini berarti:
 - [x] Legacy employee form guard dan admin employee form guard foundation tersedia.
 - [x] Report/export dan AI detail/export/case guard foundation tersedia.
 - [x] Disabled subscription/API key legacy action audit foundation tersedia.
+- [x] Enterprise permission matrix final Phase 14 tersedia.
+- [x] Role-permission-module-scope mapping Phase 14 tersedia.
+- [x] SaaS administration role boundary untuk subscription/API key/support access tersedia sebagai foundation.
+- [x] Admin blueprint permission mapping diperluas untuk settings, calendar/task/policy, assignment, communication, role management, export, subscription, dan API key route.
+- [x] Platform Owner Console foundation tersedia untuk tenant, subscription, module, API key, security, support access log, dan readiness visibility.
+- [x] Tenant Admin Console foundation tersedia untuk organization, branch/site, employee, attendance, payroll, module, API, dan security visibility.
+- [x] Action terbatas Phase 15 tersedia untuk revoke API key dan record support access attempt.
+- [x] Organization type selection foundation tersedia.
+- [x] Package recommendation engine tersedia untuk single branch, multi branch, dan outsourcing/workforce.
+- [x] Tenant provisioning orchestration foundation tersedia.
+- [x] Default hierarchy, module, role, trial, starter API key, dan tenant ready state tersedia.
+- [x] Onboarding route/template foundation tersedia untuk Platform Owner dan Tenant Admin.
 - [x] Enterprise administration permission mapping foundation tersedia di route mapping Phase 11.
 - [x] Strategy backward compatibility untuk owner toggle dan client add-on dipertahankan sebagai fallback foundation.
 - [x] Strategy audit event awal untuk subscription/module/API key tersedia melalui tenant-aware audit enrichment.
@@ -111,8 +123,9 @@ Status ini berarti:
 - [ ] Navigation/menu gating berdasarkan module access dirancang.
 - [ ] UX package/add-on/subscription settings dirancang.
 - [ ] UX tenant onboarding dirancang.
-- [ ] UX Platform Owner console untuk provisioning dirancang.
-- [ ] UX API credential management dirancang ulang sesuai model SaaS.
+- [x] UX Platform Owner console foundation ringan tersedia.
+- [x] UX onboarding tenant foundation ringan tersedia.
+- [x] UX API credential management visibility dan revoke action foundation tersedia.
 - [ ] UX role policy, session/device, sensitive document, login monitoring, queue, health, readiness, dan backup dirancang.
 - [ ] Copywriting untuk disabled feature dan upgrade path disiapkan.
 
@@ -124,8 +137,8 @@ Status ini berarti:
 - [x] Tenant role policy overlay, session registry, sensitive document metadata, retention evaluation, dan login monitoring foundation tersedia.
 - [ ] Threat model tenant isolation dibuat.
 - [x] Policy boundary Platform Owner support access terdokumentasi sebagai foundation.
-- [ ] Policy Platform Owner support access final dibuat dan disetujui.
-- [ ] API key lifecycle final disetujui.
+- [x] Policy support access final dibuat sebagai Phase 14 foundation.
+- [x] API key lifecycle final dibuat sebagai Phase 14 foundation.
 - [ ] API rate limit per package disetujui.
 - [ ] Sensitive payroll/reporting/API export policy dibuat.
 - [ ] Incident response untuk API key leak dibuat.
@@ -150,7 +163,7 @@ Status ini berarti:
 - [x] API Access existing sudah memiliki konsep token hash, revoke, usage log, dan scope attendance.
 - [x] Tenant API key lifecycle, scope check, usage log, rate limit, webhook registry, dan integration registry foundation tersedia.
 - [x] API scope working tersedia untuk attendance, employee, payroll, reporting, dan guard tour.
-- [ ] API scope final disetujui untuk attendance, employee, payroll, reporting, dan guard tour.
+- [x] API scope governance final foundation tersedia untuk attendance, employee, payroll, reporting, dan guard tour.
 - [ ] Endpoint public/integration final dipilih dan dibuka.
 - [ ] API versioning policy dibuat.
 - [ ] Error response contract dibuat.
@@ -173,6 +186,10 @@ Status: **GO untuk additive foundation**.
 - [x] API key lifecycle dan scope foundation tersedia.
 - [x] Platform Owner dan Tenant Admin management foundation tersedia.
 - [x] Enterprise management route/permission mapping foundation tersedia.
+- [x] Phase 14 permission governance, support access governance, subscription/API key governance, dan execution record tersedia.
+- [x] Phase 15 admin console foundation dan operational control center tersedia.
+- [x] Phase 16.1 SaaS lifecycle dan onboarding orchestration foundation tersedia.
+- [x] Phase 16.2 final demo flow, smoke test, gating, tenant isolation, API lifecycle, audit, dan regression stabilization tersedia.
 
 ### Production Rollout
 
@@ -184,7 +201,24 @@ Status: **NO-GO untuk production cutover penuh sampai item berikut selesai**.
 - [x] Phase 12 legacy hardening foundation tersedia untuk payroll, attendance approval/manual correction, employee API, Guard Tour setup, dan AI summary/run.
 - [x] Login monitoring dan retention evaluation foundation dipastikan tenant-scoped untuk mode helper dan scheduled job.
 - [ ] Retention purge/archive production workflow belum dibuat.
-- [ ] PostgreSQL migration runner, data validation, rollback drill, dan backup production selesai.
-- [ ] Worker eksternal, scheduler, observability, dan alerting production tersedia.
-- [ ] UI Platform Owner dan tenant admin untuk subscription, API key, security, queue, health, dan backup tersedia.
+- [ ] PostgreSQL migration runner, data validation, rollback drill, dan backup production menjadi backlog future setelah Phase 16 demo-ready.
+- [ ] Worker eksternal, scheduler, observability, dan alerting production menjadi backlog future setelah Phase 16 demo-ready.
+- [x] UI Platform Owner dan tenant admin foundation untuk subscription, API key, security, dan readiness tersedia.
 - [ ] Threat model, incident response, support access policy, dan API documentation final disetujui.
+- [x] Support access policy foundation dibuat; approval workflow production tetap perlu UI/ops SOP.
+
+## Phase 16.2 Final Status
+
+Phase 16.2 adalah **End-to-End QA, Demo Flow & Regression Stabilization** sekaligus penutup roadmap utama.
+
+- [x] Demo flow Platform Owner sampai Tenant Admin.
+- [x] Demo flow onboarding sampai tenant ready state.
+- [x] Package/module gating diuji.
+- [x] API key lifecycle diuji.
+- [x] Tenant isolation diuji.
+- [x] Audit log diuji.
+- [x] UI/Jinja utama diuji.
+- [x] Regression test dirapikan.
+- [x] Roadmap final demo-ready.
+
+Setelah Phase 16.2, roadmap utama selesai. Platform sudah layak disebut **Workforce Operations Enterprise SaaS Platform - Demo-Ready Enterprise Foundation**. PostgreSQL cutover, payment vendor real, worker eksternal, observability production, dan scaling production menjadi future backlog.

@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Tenant Modules</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}" />
+  <style>
+    .console-wrap{max-width:1180px;margin:0 auto;padding:24px}.console-nav{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 22px}
+    .console-nav a{padding:8px 10px;border:1px solid #d6dbe6;border-radius:6px;text-decoration:none;color:inherit}
+    .badge{display:inline-block;padding:3px 8px;border-radius:999px;border:1px solid #c8d2e1;font-size:12px}.ok{background:#e8f7ef}.off{background:#f6e8e8}
+    table{width:100%;border-collapse:collapse}th,td{padding:9px;border-bottom:1px solid #e4e8f0;text-align:left}
+  </style>
+</head>
+<body>
+  <main class="console-wrap">
+    <h1>Module Access Status</h1>
+    <nav class="console-nav">
+      <a href="{{ url_for('tenant_console') }}">Overview</a>
+      <a href="{{ url_for('tenant_modules_console') }}">Modules</a>
+      <a href="{{ url_for('tenant_api_keys_console') }}">API Keys</a>
+      <a href="{{ url_for('tenant_security_console') }}">Security</a>
+    </nav>
+    <p>Package: {{ payload.subscription.package_key or '-' }} / {{ payload.subscription_status }}</p>
+    <table>
+      <thead><tr><th>Module</th><th>Status</th></tr></thead>
+      <tbody>
+        {% for module in payload.modules %}
+        <tr><td>{{ module.module_key }}</td><td><span class="badge {{ 'ok' if module.enabled else 'off' }}">{{ 'enabled' if module.enabled else 'disabled' }}</span></td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </main>
+</body>
+</html>

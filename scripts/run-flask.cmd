@@ -38,11 +38,4 @@ if not defined FLASK_SECRET (
   )
 )
 
-set "OWNER_ADDON_GENERATED="
-if not defined OWNER_ADDON_PASSWORD (
-  set "OWNER_ADDON_GENERATED=1"
-  set "OWNER_ADDON_PASSWORD=owner123"
-)
-if defined OWNER_ADDON_GENERATED call echo Using OWNER_ADDON_PASSWORD for this dev session: %%OWNER_ADDON_PASSWORD%%
-
 "%FLASK_PY%" -m flask --app app:create_app --debug run --host 127.0.0.1 --port 5000

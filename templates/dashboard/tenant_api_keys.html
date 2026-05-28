@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Tenant API Keys</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}" />
+  <style>
+    .console-wrap{max-width:1180px;margin:0 auto;padding:24px}.console-nav{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 22px}
+    .console-nav a{padding:8px 10px;border:1px solid #d6dbe6;border-radius:6px;text-decoration:none;color:inherit}
+    .badge{display:inline-block;padding:3px 8px;border-radius:999px;border:1px solid #c8d2e1;font-size:12px}.ok{background:#e8f7ef}.off{background:#f6e8e8}
+    table{width:100%;border-collapse:collapse}th,td{padding:9px;border-bottom:1px solid #e4e8f0;text-align:left}button{padding:7px 10px}
+  </style>
+</head>
+<body>
+  <main class="console-wrap">
+    <h1>API Access Status</h1>
+    <nav class="console-nav">
+      <a href="{{ url_for('tenant_console') }}">Overview</a>
+      <a href="{{ url_for('tenant_modules_console') }}">Modules</a>
+      <a href="{{ url_for('tenant_api_keys_console') }}">API Keys</a>
+      <a href="{{ url_for('tenant_security_console') }}">Security</a>
+    </nav>
+    <p>Active: {{ payload.active_api_key_count }} / Revoked: {{ payload.revoked_api_key_count }}</p>
+    <table>
+      <thead><tr><th>Label</th><th>Token</th><th>Scopes</th><th>Status</th><th>Last used</th><th>Action</th></tr></thead>
+      <tbody>
+        {% for key in payload.api_keys %}
+        <tr>
+          <td>{{ key.label }}</td>
+          <td>{{ key.masked_token }}</td>
+          <td>{{ key.scopes|join(', ') }}</td>
+          <td><span class="badge {{ 'ok' if key.status == 'active' and not key.revoked_at else 'off' }}">{{ key.status }}</span></td>
+          <td>{{ key.last_used_at or '-' }}</td>
+          <td>
+            {% if key.status == 'active' and not key.revoked_at %}
+            <form method="post" action="{{ url_for('tenant_api_key_revoke_console', api_key_id=key.id) }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+              <button type="submit">Revoke</button>
+            </form>
+            {% else %}
+            read-only
+            {% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6">Belum ada API key.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </main>
+</body>
+</html>

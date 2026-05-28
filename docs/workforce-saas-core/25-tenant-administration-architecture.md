@@ -66,3 +66,15 @@ Permission inheritance mengikuti role policy overlay tenant. Scope inheritance m
 ## Phase 11 Foundation
 
 Phase 11 mempertegas tenant/client/site API scoping dan API key tenant mismatch denial. Phase 12 mulai menerapkan mapping tersebut pada payroll, attendance approval/manual correction, employee API, Guard Tour setup, dan AI summary/run; Phase 13 menambahkan legacy employee form dan report/AI export hardening.
+
+## Phase 14 Administration Control Layer
+
+Phase 14 menetapkan permission matrix final untuk Tenant Owner, Tenant Admin, Branch Admin, Client Admin, HR Admin, Payroll Admin, Site Supervisor, dan Employee. Tenant administration sekarang memakai rule berikut:
+
+- role hanya memberi permission kandidat, bukan bypass scope;
+- module harus aktif dari package/add-on sebelum permission dipakai;
+- scope sempit seperti branch/project/site tidak boleh naik menjadi tenant-wide;
+- `manage_roles` wajib untuk role management route;
+- `export_reports` wajib untuk export route;
+- support access bukan tenant permission default dan wajib time-limited serta audited;
+- subscription/API key administration tenant-local tidak boleh membuka platform owner route.

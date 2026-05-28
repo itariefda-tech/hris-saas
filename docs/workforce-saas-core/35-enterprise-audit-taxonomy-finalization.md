@@ -23,6 +23,7 @@
 | `ai_analysis_access` | Admin/Analyst | AI analysis resource | High | Yes | No | Optional | AI output can reveal workforce risk profile |
 | `report_export` | Admin/Analyst | Report/export | High | Yes | No | Export metadata | Store filters/format, not exported file |
 | `support_access` | Support/Platform | Tenant support session | Critical | Yes | Optional | Yes | Requires explicit support policy and expiry |
+| `support_impersonation_access` | Support Operator | Target user support session | Critical | Yes | Optional | Yes | Mandatory audit for allowed and denied impersonation attempts |
 
 ## Implementation Notes
 
@@ -30,4 +31,4 @@ Phase 13 stores taxonomy through `_audit_sensitive_route_event(...)`, which writ
 
 ## Production Gap
 
-Support access workflow, API key rotation production flow, and module access production UI are still pending. Their taxonomy is finalized here so Phase 14 can implement without renaming events.
+Phase 14 adds support impersonation audit foundation and keeps production UI pending. API key rotation/revoke remains audited via tenant API key lifecycle helpers; production console route can reuse the taxonomy without renaming events.
