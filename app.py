@@ -747,7 +747,7 @@ def create_app() -> Flask:
                     "tenant_id": tenant_id,
                     "addons": _owner_console_addons(tenant_id),
                     "extra_themes_enabled": _owner_console_extra_themes_enabled(tenant_id),
-                    "enabled_extra_themes": _enabled_extra_themes(),
+                    "enabled_extra_themes": _enabled_extra_themes_for_tenant(tenant_id),
                     "employee_v2_premium_fab_enabled": _owner_console_premium_fab_enabled(tenant_id),
                     "display_settings": _owner_console_display_settings(tenant_id),
                     "settings_revision": _global_settings_revision(),
@@ -835,7 +835,7 @@ def create_app() -> Flask:
             if "display_settings" in data
             else _owner_console_display_settings(tenant_id)
         )
-        enabled_extra_themes = _enabled_extra_themes()
+        enabled_extra_themes = _enabled_extra_themes_for_tenant(tenant_id)
         return jsonify(
             ok=True,
             message="Pengaturan owner tersimpan.",
@@ -856,6 +856,23 @@ def create_app() -> Flask:
             "index.html",
             theme="dark",
             hero_gallery_images=_list_hero_gallery_images(),
+        )
+
+    @app.route("/tenant/register", methods=["GET", "POST"])
+    def tenant_register():
+        submitted = None
+        error = None
+        attempted = {}
+        if request.method == "POST":
+            attempted = (request.form or {}).to_dict()
+            submitted, error = _create_tenant_registration_request(request.form or {})
+        return render_template(
+            "tenant_register.html",
+            theme="dark",
+            org_types=_onboarding_org_type_options(),
+            submitted=submitted,
+            error=error,
+            attempted=attempted,
         )
 
     @app.route("/reset-password", methods=["GET"])
@@ -963,10 +980,87 @@ def create_app() -> Flask:
             tenants=_platform_tenant_rows(),
         )
 
+    @app.route("/platform/tenant-requests", methods=["GET"])
+    def platform_tenant_requests():
+        user = _current_user()
+        _require_platform_owner(user)
+        status = (request.args.get("status") or "").strip()
+        if status and status not in TENANT_REGISTRATION_STATUSES:
+            status = ""
+        return render_template(
+            "dashboard/platform_tenant_requests.html",
+            user=user,
+            active_page="tenant_requests",
+            requests=_list_tenant_registration_requests(status or None),
+            selected_status=status,
+            status_options=[
+                TENANT_REGISTRATION_PENDING,
+                TENANT_REGISTRATION_APPROVED,
+                TENANT_REGISTRATION_REJECTED,
+                TENANT_REGISTRATION_CONVERTED,
+            ],
+        )
+
+    @app.route("/platform/tenant-requests/<int:request_id>", methods=["GET"])
+    def platform_tenant_request_detail(request_id: int):
+        user = _current_user()
+        _require_platform_owner(user)
+        registration = _get_tenant_registration_request(request_id)
+        if not registration:
+            abort(404)
+        return render_template(
+            "dashboard/platform_tenant_request_detail.html",
+            user=user,
+            active_page="tenant_requests",
+            request=registration,
+        )
+
+    @app.route("/platform/tenant-requests/<int:request_id>/approve", methods=["POST"])
+    def platform_tenant_request_approve(request_id: int):
+        user = _current_user()
+        _require_platform_owner(user)
+        registration = _review_tenant_registration_request(request_id, TENANT_REGISTRATION_APPROVED, user)
+        if not registration:
+            abort(404)
+        flash("Request tenant disetujui.")
+        return redirect(url_for("platform_tenant_request_detail", request_id=request_id))
+
+    @app.route("/platform/tenant-requests/<int:request_id>/reject", methods=["POST"])
+    def platform_tenant_request_reject(request_id: int):
+        user = _current_user()
+        _require_platform_owner(user)
+        registration = _review_tenant_registration_request(request_id, TENANT_REGISTRATION_REJECTED, user)
+        if not registration:
+            abort(404)
+        flash("Request tenant ditolak.")
+        return redirect(url_for("platform_tenant_request_detail", request_id=request_id))
+
+    @app.route("/platform/tenant-requests/<int:request_id>/convert-to-onboarding", methods=["POST"])
+    def platform_tenant_request_convert_to_onboarding(request_id: int):
+        user = _current_user()
+        _require_platform_owner(user)
+        registration = _review_tenant_registration_request(request_id, TENANT_REGISTRATION_CONVERTED, user)
+        if not registration:
+            abort(404)
+        flash("Request tenant dikirim ke provisioning internal.")
+        return redirect(url_for("platform_onboarding", registration_request_id=request_id))
+
     @app.route("/platform/onboarding", methods=["GET"])
     def platform_onboarding():
         user = _current_user()
         _require_platform_owner(user)
+        registration_request_id = request.args.get("registration_request_id")
+        registration = None
+        attempted = {}
+        if registration_request_id and registration_request_id.isdigit():
+            registration = _get_tenant_registration_request(int(registration_request_id))
+            if registration:
+                attempted = {
+                    "tenant_name": registration.get("company_name") or "",
+                    "organization_type": registration.get("organization_type") or TENANT_ORG_OUTSOURCING,
+                    "package_key": registration.get("recommended_package") or SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE,
+                    "registration_request_id": registration.get("id"),
+                }
         return render_template(
             "dashboard/onboarding_create.html",
             user=user,
@@ -978,6 +1072,8 @@ def create_app() -> Flask:
                 SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE,
             ],
             recommendation=None,
+            registration_request=registration,
+            attempted=attempted,
         )
 
     @app.route("/platform/onboarding/create", methods=["POST"])
@@ -1015,8 +1111,16 @@ def create_app() -> Flask:
                     SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE,
                 ],
                 recommendation=result.get("recommendation"),
-                attempted={"tenant_name": tenant_name, "organization_type": org_type, "package_key": selected_package},
+                attempted={
+                    "tenant_name": tenant_name,
+                    "organization_type": org_type,
+                    "package_key": selected_package,
+                    "registration_request_id": request.form.get("registration_request_id"),
+                },
             ), 400
+        registration_request_id = (request.form.get("registration_request_id") or "").strip()
+        if registration_request_id.isdigit():
+            _mark_tenant_registration_provisioned(int(registration_request_id), result["tenant_id"], user)
         return redirect(url_for("platform_onboarding_detail", tenant_id=result["tenant_id"]))
 
     @app.route("/platform/onboarding/<int:tenant_id>", methods=["GET"])
@@ -7505,6 +7609,16 @@ TENANT_ORG_TYPES = {
     TENANT_ORG_MULTI_BRANCH,
     TENANT_ORG_OUTSOURCING,
 }
+TENANT_REGISTRATION_PENDING = "pending_review"
+TENANT_REGISTRATION_APPROVED = "approved"
+TENANT_REGISTRATION_REJECTED = "rejected"
+TENANT_REGISTRATION_CONVERTED = "converted"
+TENANT_REGISTRATION_STATUSES = {
+    TENANT_REGISTRATION_PENDING,
+    TENANT_REGISTRATION_APPROVED,
+    TENANT_REGISTRATION_REJECTED,
+    TENANT_REGISTRATION_CONVERTED,
+}
 ONBOARDING_STATE_DRAFT = "draft"
 ONBOARDING_STATE_RECOMMENDED = "recommended"
 ONBOARDING_STATE_PROVISIONING = "provisioning"
@@ -8688,7 +8802,11 @@ def _normalize_theme(value: str | None) -> str:
 
 
 def _enabled_extra_themes() -> list[str]:
-    return THEME_SETTING_OPTIONS.copy() if _extra_themes_enabled() else []
+    return _enabled_extra_themes_for_tenant(_resolve_request_tenant_setting_id())
+
+
+def _enabled_extra_themes_for_tenant(tenant_id: int | None = None) -> list[str]:
+    return THEME_SETTING_OPTIONS.copy() if _owner_console_extra_themes_enabled(tenant_id) else []
 
 
 def _extra_themes_enabled() -> bool:
@@ -8719,7 +8837,7 @@ def _set_owner_console_extra_themes_enabled(enabled: object, tenant_id: int | No
     _set_app_setting(_tenant_app_setting_key(tenant_id, "extra_themes_enabled"), next_enabled)
     if not tenant_id:
         _set_app_setting("enabled_extra_themes", THEME_SETTING_OPTIONS.copy() if next_enabled else [])
-    if not next_enabled:
+    if not next_enabled and not tenant_id:
         _reset_extra_theme_preferences()
     _touch_global_settings_revision()
     return next_enabled
@@ -10533,6 +10651,235 @@ def _validate_onboarding_package(organization_type: object, selected_package: ob
     if package not in recommendation["allowed_packages"]:
         return False, package, recommendation
     return True, package, recommendation
+
+
+def _tenant_registration_actor() -> User:
+    return User(
+        id=0,
+        email="public-tenant-registration@system.local",
+        role="public",
+        name="Public Tenant Registration",
+        tier="basic",
+    )
+
+
+def _record_tenant_registration_event(
+    action: str,
+    actor: User | None,
+    *,
+    request_id: int | None,
+    summary: str,
+    details: dict | None = None,
+) -> None:
+    _log_audit_event(
+        entity_type="tenant_registration_request",
+        entity_id=request_id,
+        action=action,
+        actor=actor or _tenant_registration_actor(),
+        summary=summary,
+        details=details or {},
+    )
+
+
+def _int_form_value(value: object, default: int = 0, max_value: int = 100000) -> int:
+    try:
+        number = int(str(value or "").strip() or default)
+    except (TypeError, ValueError):
+        number = default
+    return min(max_value, max(0, number))
+
+
+def _tenant_registration_payload(data: object) -> tuple[dict, str | None]:
+    source = data if isinstance(data, dict) else (data.to_dict() if hasattr(data, "to_dict") else dict(data or {}))
+    company_name = re.sub(r"\s+", " ", str(source.get("company_name") or "").strip())[:120]
+    org_type = _normalize_tenant_org_type(source.get("organization_type"))
+    recommendation = _package_recommendation_for_org_type(org_type)
+    contact_name = re.sub(r"\s+", " ", str(source.get("contact_name") or "").strip())[:120]
+    contact_email = str(source.get("contact_email") or source.get("email") or "").strip().lower()[:160]
+    contact_phone = str(source.get("contact_phone") or source.get("phone") or "").strip()[:40]
+    notes = re.sub(r"\s+", " ", str(source.get("notes") or "").strip())[:1000]
+    needs_guard_tour_raw = str(source.get("needs_guard_tour") or "").strip().lower()
+    needs_guard_tour = needs_guard_tour_raw in {"1", "true", "yes", "on", "y"}
+
+    if not company_name:
+        return {}, "Nama perusahaan wajib diisi."
+    if not contact_name:
+        return {}, "Nama contact person wajib diisi."
+    if not _looks_like_email(contact_email):
+        return {}, "Email contact person tidak valid."
+    if not contact_phone:
+        return {}, "No HP/WhatsApp wajib diisi."
+
+    return {
+        "company_name": company_name,
+        "organization_type": org_type,
+        "recommended_package": recommendation["recommended_package"],
+        "estimated_employees": _int_form_value(source.get("estimated_employees"), max_value=1000000),
+        "estimated_branches": _int_form_value(source.get("estimated_branches"), max_value=10000),
+        "needs_guard_tour": 1 if needs_guard_tour else 0,
+        "contact_name": contact_name,
+        "contact_email": contact_email,
+        "contact_phone": contact_phone,
+        "notes": notes,
+        "status": TENANT_REGISTRATION_PENDING,
+    }, None
+
+
+def _create_tenant_registration_request(data: object) -> tuple[dict | None, str | None]:
+    payload, error = _tenant_registration_payload(data)
+    if error:
+        return None, error
+    now = _now_ts()
+    conn = _db_connect()
+    try:
+        conn.execute(
+            """
+            INSERT INTO tenant_registration_requests (
+                company_name, organization_type, recommended_package,
+                estimated_employees, estimated_branches, needs_guard_tour,
+                contact_name, contact_email, contact_phone, notes, status,
+                created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                payload["company_name"],
+                payload["organization_type"],
+                payload["recommended_package"],
+                payload["estimated_employees"],
+                payload["estimated_branches"],
+                payload["needs_guard_tour"],
+                payload["contact_name"],
+                payload["contact_email"],
+                payload["contact_phone"],
+                payload["notes"],
+                payload["status"],
+                now,
+                now,
+            ),
+        )
+        request_id = int(conn.execute("SELECT last_insert_rowid() AS id").fetchone()["id"])
+        conn.commit()
+    finally:
+        conn.close()
+    row = _get_tenant_registration_request(request_id)
+    _record_tenant_registration_event(
+        "tenant_registration_submitted",
+        None,
+        request_id=request_id,
+        summary="Public tenant registration submitted.",
+        details={"company_name": payload["company_name"], "organization_type": payload["organization_type"]},
+    )
+    return row, None
+
+
+def _tenant_registration_row_to_dict(row: sqlite3.Row | None) -> dict | None:
+    if not row:
+        return None
+    result = dict(row)
+    result["needs_guard_tour"] = bool(result.get("needs_guard_tour"))
+    result["recommendation"] = _package_recommendation_for_org_type(result.get("organization_type"))
+    return result
+
+
+def _get_tenant_registration_request(request_id: int | None) -> dict | None:
+    if not request_id:
+        return None
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "tenant_registration_requests"):
+            return None
+        row = conn.execute(
+            "SELECT * FROM tenant_registration_requests WHERE id = ?",
+            (request_id,),
+        ).fetchone()
+        return _tenant_registration_row_to_dict(row)
+    finally:
+        conn.close()
+
+
+def _list_tenant_registration_requests(status: str | None = None) -> list[dict]:
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "tenant_registration_requests"):
+            return []
+        params: list[object] = []
+        where = ""
+        if status:
+            where = "WHERE status = ?"
+            params.append(status)
+        rows = conn.execute(
+            f"""
+            SELECT r.*, u.email AS reviewed_by_email
+            FROM tenant_registration_requests r
+            LEFT JOIN users u ON u.id = r.reviewed_by
+            {where}
+            ORDER BY r.created_at DESC, r.id DESC
+            """,
+            params,
+        ).fetchall()
+        return [_tenant_registration_row_to_dict(row) or {} for row in rows]
+    finally:
+        conn.close()
+
+
+def _review_tenant_registration_request(request_id: int, status: str, actor: User | None) -> dict | None:
+    if status not in {TENANT_REGISTRATION_APPROVED, TENANT_REGISTRATION_REJECTED, TENANT_REGISTRATION_CONVERTED}:
+        return None
+    existing = _get_tenant_registration_request(request_id)
+    if not existing:
+        return None
+    now = _now_ts()
+    reviewed_by = actor.id if actor and int(actor.id or 0) > 0 and _get_user_by_id(int(actor.id)) else None
+    conn = _db_connect()
+    try:
+        conn.execute(
+            """
+            UPDATE tenant_registration_requests
+            SET status = ?, reviewed_by = ?, reviewed_at = ?, updated_at = ?
+            WHERE id = ?
+            """,
+            (status, reviewed_by, now, now, request_id),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    updated = _get_tenant_registration_request(request_id)
+    action = {
+        TENANT_REGISTRATION_APPROVED: "tenant_registration_approved",
+        TENANT_REGISTRATION_REJECTED: "tenant_registration_rejected",
+        TENANT_REGISTRATION_CONVERTED: "tenant_registration_converted_to_onboarding",
+    }[status]
+    _record_tenant_registration_event(
+        action,
+        actor,
+        request_id=request_id,
+        summary=f"Tenant registration {status}.",
+        details={"before_status": existing.get("status"), "after_status": status},
+    )
+    return updated
+
+
+def _mark_tenant_registration_provisioned(request_id: int | None, tenant_id: int | None, actor: User | None = None) -> None:
+    if not request_id or not tenant_id:
+        return
+    now = _now_ts()
+    reviewed_by = actor.id if actor and int(actor.id or 0) > 0 and _get_user_by_id(int(actor.id)) else None
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "tenant_registration_requests"):
+            return
+        conn.execute(
+            """
+            UPDATE tenant_registration_requests
+            SET status = ?, converted_tenant_id = ?, reviewed_by = COALESCE(reviewed_by, ?),
+                reviewed_at = COALESCE(reviewed_at, ?), updated_at = ?
+            WHERE id = ?
+            """,
+            (TENANT_REGISTRATION_CONVERTED, tenant_id, reviewed_by, now, now, request_id),
+        )
+    finally:
+        conn.commit()
+        conn.close()
 
 
 def _normalize_trial_days(value: object) -> int:
@@ -19526,6 +19873,31 @@ def _ensure_workforce_saas_core(conn: sqlite3.Connection) -> None:
     )
     conn.execute(
         """
+        CREATE TABLE IF NOT EXISTS tenant_registration_requests (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            company_name TEXT NOT NULL,
+            organization_type TEXT NOT NULL,
+            recommended_package TEXT NOT NULL,
+            estimated_employees INTEGER DEFAULT 0,
+            estimated_branches INTEGER DEFAULT 0,
+            needs_guard_tour INTEGER DEFAULT 0,
+            contact_name TEXT NOT NULL,
+            contact_email TEXT NOT NULL,
+            contact_phone TEXT,
+            notes TEXT,
+            status TEXT NOT NULL DEFAULT 'pending_review',
+            reviewed_by INTEGER,
+            reviewed_at TEXT,
+            converted_tenant_id INTEGER,
+            created_at TEXT,
+            updated_at TEXT,
+            FOREIGN KEY (reviewed_by) REFERENCES users(id) ON DELETE SET NULL,
+            FOREIGN KEY (converted_tenant_id) REFERENCES tenants(id) ON DELETE SET NULL
+        )
+        """
+    )
+    conn.execute(
+        """
         CREATE TABLE IF NOT EXISTS tenant_settings (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             tenant_id INTEGER NOT NULL UNIQUE,
@@ -20056,6 +20428,8 @@ def _ensure_workforce_saas_core(conn: sqlite3.Connection) -> None:
     _backfill_workforce_saas_bridge(conn, default_tenant_id, now)
 
     conn.execute("CREATE INDEX IF NOT EXISTS idx_clients_tenant_status ON clients(tenant_id, status)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_tenant_registration_status_created ON tenant_registration_requests(status, created_at)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_tenant_registration_email ON tenant_registration_requests(contact_email, created_at)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_sites_tenant_hierarchy ON sites(tenant_id, client_id, branch_id, project_id, is_active)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_users_tenant_role ON users(tenant_id, role, is_active)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_employees_tenant_client_site ON employees(tenant_id, client_id, site_id, is_active)")
@@ -24051,13 +24425,43 @@ def _set_owner_console_addons(addons: object, tenant_id: int | None = None) -> l
 def _resolve_request_tenant_setting_id() -> int | None:
     if not has_request_context():
         return None
-    try:
-        user = _current_user()
-    except Exception:
+    data = session.get("user") or {}
+    if not data:
         return None
-    if not user or user.role in OWNER_ROLES:
+    role = _normalize_role(data.get("role", ""))
+    if role in OWNER_ROLES:
         return None
-    return _resolve_tenant_id_for_user(user)
+    tenant_id = data.get("tenant_id")
+    if tenant_id is not None and str(tenant_id).isdigit() and int(tenant_id) > 0:
+        return int(tenant_id)
+    user_id = data.get("id")
+    if user_id is not None and str(user_id).isdigit() and int(user_id) > 0:
+        row = _get_user_by_id(int(user_id))
+        if row:
+            row_tenant_id = _row_get(row, "tenant_id")
+            if row_tenant_id is not None and str(row_tenant_id).isdigit() and int(row_tenant_id) > 0:
+                return int(row_tenant_id)
+            client_id = _row_get(row, "client_id")
+            if client_id is not None and str(client_id).isdigit() and int(client_id) > 0:
+                tenant_id = _resolve_tenant_id_for_client(int(client_id))
+                if tenant_id:
+                    return tenant_id
+            site_id = _row_get(row, "site_id", _row_get(row, "branch_id"))
+            if site_id is not None and str(site_id).isdigit() and int(site_id) > 0:
+                tenant_id = _resolve_tenant_id_for_site(int(site_id))
+                if tenant_id:
+                    return tenant_id
+    client_id = data.get("client_id")
+    if client_id is not None and str(client_id).isdigit() and int(client_id) > 0:
+        tenant_id = _resolve_tenant_id_for_client(int(client_id))
+        if tenant_id:
+            return tenant_id
+    site_id = data.get("site_id") or data.get("branch_id")
+    if site_id is not None and str(site_id).isdigit() and int(site_id) > 0:
+        tenant_id = _resolve_tenant_id_for_site(int(site_id))
+        if tenant_id:
+            return tenant_id
+    return None
 
 
 def _normalize_client_package(value: object) -> str:

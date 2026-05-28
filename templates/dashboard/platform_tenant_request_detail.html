@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Tenant Request Detail</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}" />
+  <style>
+    .console-wrap{max-width:960px;margin:0 auto;padding:24px}.console-nav,.actions{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 22px}
+    .console-nav a{padding:8px 10px;border:1px solid #d6dbe6;border-radius:6px;text-decoration:none;color:inherit}
+    .console-nav a.owner-return{border-color:#2563eb;background:#dbeafe;color:#1e3a8a;font-weight:700}
+    .panel{border:1px solid #d6dbe6;border-radius:8px;padding:16px;margin-bottom:16px;background:var(--panel,#fff)}
+    .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}.item span{display:block;color:#64748b;font-size:12px}.item strong{display:block;margin-top:3px}
+    .badge{display:inline-flex;align-items:center;min-height:24px;padding:3px 9px;border-radius:999px;border:1px solid #d1d5db;background:#f3f4f6;color:#374151;font-size:12px;font-weight:700;text-transform:capitalize}
+    .actions form{margin:0}.actions button{padding:9px 12px;border:1px solid #d6dbe6;border-radius:6px;background:#fff;cursor:pointer}.actions .primary{border-color:#2563eb;background:#2563eb;color:#fff}.actions .danger{border-color:#dc2626;background:#fee2e2;color:#991b1b}
+  </style>
+</head>
+<body>
+  <main class="console-wrap">
+    <h1>{{ request.company_name }}</h1>
+    <nav class="console-nav">
+      <a href="{{ url_for('platform_tenant_requests') }}">Tenant Requests</a>
+      <a href="{{ url_for('platform_onboarding') }}">Onboarding</a>
+      <a href="{{ url_for('platform_console') }}">Platform Console</a>
+      <a class="owner-return" href="{{ url_for('dashboard_owner') }}">Kembali ke Dashboard Owner</a>
+    </nav>
+
+    <section class="panel">
+      <span class="badge">{{ request.status }}</span>
+      <div class="grid">
+        <div class="item"><span>Organization type</span><strong>{{ request.organization_type }}</strong></div>
+        <div class="item"><span>Recommended package</span><strong>{{ request.recommended_package }}</strong></div>
+        <div class="item"><span>Estimated employees</span><strong>{{ request.estimated_employees }}</strong></div>
+        <div class="item"><span>Estimated branches</span><strong>{{ request.estimated_branches }}</strong></div>
+        <div class="item"><span>Guard Tour</span><strong>{{ 'Needed' if request.needs_guard_tour else 'No' }}</strong></div>
+        <div class="item"><span>Created</span><strong>{{ request.created_at }}</strong></div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>Contact</h2>
+      <div class="grid">
+        <div class="item"><span>Name</span><strong>{{ request.contact_name }}</strong></div>
+        <div class="item"><span>Email</span><strong>{{ request.contact_email }}</strong></div>
+        <div class="item"><span>Phone / WhatsApp</span><strong>{{ request.contact_phone }}</strong></div>
+      </div>
+      <p>{{ request.notes or 'Tidak ada catatan.' }}</p>
+    </section>
+
+    {% if request.converted_tenant_id %}
+    <section class="panel">
+      <h2>Converted Tenant</h2>
+      <p><a href="{{ url_for('platform_tenant_detail', tenant_id=request.converted_tenant_id) }}">Buka tenant #{{ request.converted_tenant_id }}</a></p>
+    </section>
+    {% endif %}
+
+    <section class="actions" aria-label="Review actions">
+      <form method="post" action="{{ url_for('platform_tenant_request_approve', request_id=request.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <button class="primary" type="submit">Approve</button>
+      </form>
+      <form method="post" action="{{ url_for('platform_tenant_request_reject', request_id=request.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <button class="danger" type="submit">Reject</button>
+      </form>
+      <form method="post" action="{{ url_for('platform_tenant_request_convert_to_onboarding', request_id=request.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <button type="submit">Convert to Onboarding</button>
+      </form>
+    </section>
+  </main>
+</body>
+</html>

@@ -2389,6 +2389,209 @@ def test_phase16_2_onboarding_full_flow_and_console_smoke(workforce_saas_baselin
     assert "Tenant Onboarding Status" in tenant_status.get_data(as_text=True)
 
 
+def test_tenant_registration_public_submit_and_owner_review_flow(workforce_saas_baseline_db):
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    conn = sqlite3.connect(workforce_saas_baseline_db)
+    try:
+        before_tenant_count = conn.execute("SELECT COUNT(*) FROM tenants").fetchone()[0]
+    finally:
+        conn.close()
+
+    with flask_app.test_client() as client:
+        public_page = client.get("/tenant/register")
+        submit = client.post(
+            "/tenant/register",
+            data={
+                "company_name": "Tenant Registration Single",
+                "organization_type": presensi.TENANT_ORG_SINGLE_BRANCH,
+                "estimated_employees": "42",
+                "estimated_branches": "1",
+                "needs_guard_tour": "1",
+                "contact_name": "PIC Single",
+                "contact_email": "pic.single@test.local",
+                "contact_phone": "08123456789",
+                "notes": "Need attendance first.",
+            },
+        )
+
+    assert public_page.status_code == 200
+    assert submit.status_code == 200
+    assert "Request diterima" in submit.get_data(as_text=True)
+
+    conn = sqlite3.connect(workforce_saas_baseline_db)
+    try:
+        after_tenant_count = conn.execute("SELECT COUNT(*) FROM tenants").fetchone()[0]
+        row = conn.execute(
+            """
+            SELECT id, company_name, organization_type, recommended_package, status
+            FROM tenant_registration_requests
+            WHERE contact_email = 'pic.single@test.local'
+            """
+        ).fetchone()
+        submitted_audit = conn.execute(
+            """
+            SELECT 1 FROM audit_logs
+            WHERE action = 'tenant_registration_submitted'
+            ORDER BY id DESC LIMIT 1
+            """
+        ).fetchone()
+    finally:
+        conn.close()
+
+    assert after_tenant_count == before_tenant_count
+    assert row is not None
+    request_id = row[0]
+    assert row[2] == presensi.TENANT_ORG_SINGLE_BRANCH
+    assert row[3] == presensi.SUBSCRIPTION_PACKAGE_HRIS_PRO
+    assert row[4] == presensi.TENANT_REGISTRATION_PENDING
+    assert submitted_audit is not None
+
+    with flask_app.test_client() as client:
+        _session_user(client, user_id=200, email="global-admin@test.local", role="hr_superadmin")
+        blocked = client.get("/platform/tenant-requests")
+
+    assert blocked.status_code == 403
+
+    with flask_app.test_client() as client:
+        _owner_console_session(client)
+        listing = client.get("/platform/tenant-requests")
+        detail = client.get(f"/platform/tenant-requests/{request_id}")
+        approve = client.post(
+            f"/platform/tenant-requests/{request_id}/approve",
+            data={"csrf_token": "csrf-workforce-saas-baseline"},
+        )
+        convert = client.post(
+            f"/platform/tenant-requests/{request_id}/convert-to-onboarding",
+            data={"csrf_token": "csrf-workforce-saas-baseline"},
+        )
+        onboarding_prefill = client.get(convert.headers["Location"])
+
+    assert listing.status_code == 200
+    assert detail.status_code == 200
+    assert approve.status_code == 302
+    assert convert.status_code == 302
+    assert f"/platform/onboarding?registration_request_id={request_id}" in convert.headers["Location"]
+    assert onboarding_prefill.status_code == 200
+    assert "Tenant Registration Single" in onboarding_prefill.get_data(as_text=True)
+
+    with flask_app.test_client() as client:
+        _owner_console_session(client)
+        provision = client.post(
+            "/platform/onboarding/create",
+            data={
+                "csrf_token": "csrf-workforce-saas-baseline",
+                "registration_request_id": str(request_id),
+                "tenant_name": "Tenant Registration Single",
+                "organization_type": presensi.TENANT_ORG_SINGLE_BRANCH,
+                "package_key": presensi.SUBSCRIPTION_PACKAGE_HRIS_PRO,
+                "trial_days": "14",
+            },
+        )
+
+    assert provision.status_code == 302
+
+    conn = sqlite3.connect(workforce_saas_baseline_db)
+    try:
+        converted = conn.execute(
+            """
+            SELECT status, converted_tenant_id
+            FROM tenant_registration_requests
+            WHERE id = ?
+            """,
+            (request_id,),
+        ).fetchone()
+        audit_actions = {
+            row[0]
+            for row in conn.execute(
+                """
+                SELECT action FROM audit_logs
+                WHERE action IN (
+                    'tenant_registration_approved',
+                    'tenant_registration_converted_to_onboarding'
+                )
+                """
+            ).fetchall()
+        }
+    finally:
+        conn.close()
+
+    assert converted[0] == presensi.TENANT_REGISTRATION_CONVERTED
+    assert converted[1] is not None
+    assert "tenant_registration_approved" in audit_actions
+    assert "tenant_registration_converted_to_onboarding" in audit_actions
+
+
+def test_tenant_registration_recommendations_and_reject(workforce_saas_baseline_db):
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        multi = client.post(
+            "/tenant/register",
+            data={
+                "company_name": "Tenant Registration Multi",
+                "organization_type": presensi.TENANT_ORG_MULTI_BRANCH,
+                "contact_name": "PIC Multi",
+                "contact_email": "pic.multi@test.local",
+                "contact_phone": "08120000001",
+            },
+        )
+        outsource = client.post(
+            "/tenant/register",
+            data={
+                "company_name": "Tenant Registration Outsource",
+                "organization_type": presensi.TENANT_ORG_OUTSOURCING,
+                "contact_name": "PIC Outsource",
+                "contact_email": "pic.outsource@test.local",
+                "contact_phone": "08120000002",
+            },
+        )
+
+    assert multi.status_code == 200
+    assert outsource.status_code == 200
+
+    conn = sqlite3.connect(workforce_saas_baseline_db)
+    try:
+        multi_row = conn.execute(
+            "SELECT id, recommended_package FROM tenant_registration_requests WHERE contact_email = 'pic.multi@test.local'"
+        ).fetchone()
+        outsource_row = conn.execute(
+            "SELECT recommended_package FROM tenant_registration_requests WHERE contact_email = 'pic.outsource@test.local'"
+        ).fetchone()
+    finally:
+        conn.close()
+
+    assert multi_row[1] == presensi.SUBSCRIPTION_PACKAGE_HRIS_PRO_PLUS
+    assert outsource_row[0] == presensi.SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE
+
+    with flask_app.test_client() as client:
+        _owner_console_session(client)
+        reject = client.post(
+            f"/platform/tenant-requests/{multi_row[0]}/reject",
+            data={"csrf_token": "csrf-workforce-saas-baseline"},
+        )
+
+    assert reject.status_code == 302
+    conn = sqlite3.connect(workforce_saas_baseline_db)
+    try:
+        rejected = conn.execute(
+            "SELECT status FROM tenant_registration_requests WHERE id = ?",
+            (multi_row[0],),
+        ).fetchone()
+        rejected_audit = conn.execute(
+            """
+            SELECT 1 FROM audit_logs
+            WHERE action = 'tenant_registration_rejected'
+            ORDER BY id DESC LIMIT 1
+            """
+        ).fetchone()
+    finally:
+        conn.close()
+
+    assert rejected[0] == presensi.TENANT_REGISTRATION_REJECTED
+    assert rejected_audit is not None
+
+
 def test_phase16_2_package_module_trial_gating_final(workforce_saas_baseline_db):
     single = presensi._provision_tenant_foundation(
         tenant_name="Phase16.2 Single",

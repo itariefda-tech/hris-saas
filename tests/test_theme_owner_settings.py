@@ -117,6 +117,81 @@ def test_owner_suite_modes_control_global_addons_and_brand(theme_db):
     assert presensi.ADDON_REPORTING_ADVANCED in enterprise_addons
 
 
+def test_owner_console_tenant_filter_isolates_runtime_settings(theme_db, monkeypatch):
+    monkeypatch.setenv("FLASK_SECRET", "test-secret-owner-tenant-filter")
+    tenant_a = presensi._provision_tenant("Tenant Filter A", "outsourcing", slug="tenant-filter-a")
+    tenant_b = presensi._provision_tenant("Tenant Filter B", "outsourcing", slug="tenant-filter-b")
+    presensi._set_global_addons([presensi.ADDON_HRIS_PRO])
+    presensi._set_owner_console_display_settings({"companyLabel": "Global Brand"}, None)
+    presensi._set_owner_console_extra_themes_enabled(True, None)
+
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        with client.session_transaction() as sess:
+            sess["user"] = {
+                "id": 0,
+                "email": "owner@test.local",
+                "role": presensi.OWNER_ROLE_PLATFORM,
+                "name": "Owner",
+                "tier": "enterprise",
+            }
+            sess["csrf_token"] = "csrf-owner-tenant-filter"
+
+        update = client.post(
+            "/api/owner/addons",
+            json={
+                "csrf_token": "csrf-owner-tenant-filter",
+                "tenant_id": tenant_a,
+                "addons": [presensi.ADDON_HRIS_PRO_PLUS, presensi.ADDON_AI],
+                "display_settings": {
+                    "companyLabel": "Tenant A Brand",
+                    "attendanceModes": {"gps_selfie": True, "gps": False, "qr": True},
+                },
+                "extra_themes_enabled": False,
+                "employee_v2_premium_fab_enabled": False,
+            },
+        )
+        tenant_a_payload = client.get(f"/api/owner/addons?tenant_id={tenant_a}").get_json()["data"]
+        tenant_b_payload = client.get(f"/api/owner/addons?tenant_id={tenant_b}").get_json()["data"]
+
+    assert update.status_code == 200
+    assert tenant_a_payload["tenant_id"] == tenant_a
+    assert presensi.ADDON_AI in tenant_a_payload["addons"]
+    assert tenant_a_payload["display_settings"]["companyLabel"] == "Tenant A Brand"
+    assert tenant_a_payload["extra_themes_enabled"] is False
+    assert tenant_a_payload["enabled_extra_themes"] == []
+    assert presensi.ADDON_AI not in tenant_b_payload["addons"]
+    assert tenant_b_payload["display_settings"]["companyLabel"] == "Global Brand"
+    assert tenant_b_payload["enabled_extra_themes"] == presensi.THEME_SETTING_OPTIONS
+
+    with flask_app.test_request_context("/dashboard/admin"):
+        presensi.session["user"] = {
+            "id": 501,
+            "email": "tenant-a@test.local",
+            "role": "hr_superadmin",
+            "name": "Tenant A",
+            "tier": "enterprise",
+            "tenant_id": tenant_a,
+        }
+        assert presensi.ADDON_AI in presensi._global_addons()
+        assert presensi._owner_display_settings()["companyLabel"] == "Tenant A Brand"
+        assert presensi._enabled_extra_themes() == []
+
+    with flask_app.test_request_context("/dashboard/admin"):
+        presensi.session["user"] = {
+            "id": 502,
+            "email": "tenant-b@test.local",
+            "role": "hr_superadmin",
+            "name": "Tenant B",
+            "tier": "enterprise",
+            "tenant_id": tenant_b,
+        }
+        assert presensi.ADDON_AI not in presensi._global_addons()
+        assert presensi._owner_display_settings()["companyLabel"] == "Global Brand"
+        assert presensi._enabled_extra_themes() == presensi.THEME_SETTING_OPTIONS
+
+
 def test_admin_employee_page_hides_addon_nav_when_owner_mode_is_hris_pro(theme_db, monkeypatch):
     monkeypatch.setenv("FLASK_SECRET", "test-secret-for-employee-nav")
     presensi._set_global_addons([presensi.ADDON_HRIS_PRO])

@@ -370,7 +370,7 @@
   saveDisplayButton?.addEventListener("click", async () => {
     enforceAttendanceModes(null);
     setBusy(saveDisplayButton, true);
-    showStatus("Menerapkan pengaturan global...", "loading");
+    showStatus(selectedTenantId ? "Menerapkan pengaturan tenant..." : "Menerapkan pengaturan global...", "loading");
     try {
       const payload = await requestJson("/api/owner/addons", {
         method: "POST",

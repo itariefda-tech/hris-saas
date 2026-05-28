@@ -1,0 +1,171 @@
+{% extends "base.html" %}
+{% block head_extra %}
+<style>
+  .tenant-register-shell{padding:clamp(18px,4vw,42px)}
+  .tenant-register-shell .auth{width:min(1080px,100%);overflow:visible}
+  .tenant-register-card{min-height:auto}
+  .tenant-register-card form{padding:18px clamp(16px,3vw,28px) 22px}
+  .tenant-register-card .topbar{padding:14px clamp(14px,2.6vw,24px)}
+  .tenant-register-card .title{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:16px}
+  .tenant-register-card .title h3{margin:0;font-size:24px;line-height:1.1}
+  .tenant-register-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  .tenant-register-card select{width:100%;border:0;outline:0;background:transparent;color:var(--text);font:inherit;min-height:26px}
+  .tenant-register-card select option{color:#0f172a}
+  .tenant-register-card .field{min-height:48px}
+  .tenant-register-card .field input{height:auto}
+  .tenant-register-card .is-hidden{display:none}
+  .tenant-register-card .btn{margin-top:2px}
+  .tenant-register-card .pane.active{padding:20px clamp(16px,3vw,28px) 24px}
+  @media (max-width: 520px){
+    .tenant-register-shell{padding:16px 14px;place-items:start center}
+    .tenant-register-grid{grid-template-columns:1fr}
+    .tenant-register-card .title h3{font-size:22px}
+  }
+</style>
+{% endblock %}
+{% block body %}
+<main class="shell tenant-register-shell">
+  <section class="auth" aria-label="Tenant registration">
+    <section class="brand" aria-label="Tenant registration overview">
+      <div class="brand-circles" aria-hidden="true">
+        <span class="brand-circle bc1"></span>
+      </div>
+      <div class="headline">
+        <h2>Tenant Registration</h2>
+        <p>Daftarkan organisasi untuk review Platform Owner. Request ini belum membuat tenant aktif dan belum membuka admin console.</p>
+      </div>
+      <div class="features-box">
+        <ul class="features">
+          <li><div class="dot"></div><div><b>Review dulu</b><span> - data masuk pending review.</span></div></li>
+          <li><div class="dot"></div><div><b>Package recommendation</b><span> - mengikuti jenis organisasi.</span></div></li>
+          <li><div class="dot"></div><div><b>Provisioning internal</b><span> - hanya Platform Owner yang membuat tenant.</span></div></li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="card tenant-register-card" aria-label="Form tenant registration">
+      <div class="topbar">
+        <div class="logo">
+          <div class="mark" aria-hidden="true"><img src="/static/img/gmi_logo.gif" alt="" /></div>
+          <div>
+            <h1>{{ hris_brand_title or "HRIS PRO" }}</h1>
+            <div class="clock">Tenant Request</div>
+          </div>
+        </div>
+      </div>
+
+      {% if submitted %}
+      <div class="pane active">
+        <h3>Request diterima</h3>
+        <p class="muted">Status: {{ submitted.status }}. Tim platform akan review sebelum tenant dibuat.</p>
+        <div class="toast success" aria-live="polite">Registration request #{{ submitted.id }} tersimpan.</div>
+        <button class="btn secondary" type="button" onclick="window.location.href='{{ url_for('index') }}'">Kembali</button>
+      </div>
+      {% else %}
+      <form class="tall-fields" method="post" action="{{ url_for('tenant_register') }}" autocomplete="off">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <div class="title">
+          <div>
+            <h3>Daftar Tenant</h3>
+          </div>
+        </div>
+        {% if error %}
+        <div class="toast error" aria-live="polite">{{ error }}</div>
+        {% endif %}
+        <div>
+          <label for="tenantCompany">Nama perusahaan / organisasi</label>
+          <div class="field">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M4 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16h-4v-4H8v4H4Zm4-12h2V7H8v2Zm0 4h2v-2H8v2Zm4-4h2V7h-2v2Zm0 4h2v-2h-2v2Zm6 8v-9h2a2 2 0 0 1 2 2v7h-4Z" fill="currentColor" opacity=".85"/>
+            </svg>
+            <input id="tenantCompany" name="company_name" required maxlength="120" placeholder="PT Contoh Sejahtera" value="{{ attempted.company_name or '' }}" />
+          </div>
+        </div>
+
+        <div>
+          <label for="tenantOrgType">Jenis organisasi</label>
+          <div class="field">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M12 3 3 8l9 5 9-5-9-5Zm-7 8.2v4.6l7 3.9 7-3.9v-4.6l-7 3.9-7-3.9Z" fill="currentColor" opacity=".85"/>
+            </svg>
+            {% set selected_org = attempted.organization_type or 'single_branch' %}
+            <select id="tenantOrgType" name="organization_type" required data-tenant-org-type>
+            {% for item in org_types %}
+              <option value="{{ item.key }}" {% if selected_org == item.key %}selected{% endif %}>{{ item.label }}</option>
+            {% endfor %}
+            </select>
+          </div>
+        </div>
+
+        <div class="tenant-register-grid">
+          <div>
+            <label for="tenantEmployees">Estimasi employee</label>
+            <div class="field">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M8 11a4 4 0 1 1 0-8 4 4 0 0 1 0 8Zm8.5 1a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7ZM2 21v-2a6 6 0 0 1 12 0v2H2Zm12.5 0v-2.2a7.6 7.6 0 0 0-1.2-4.1A5 5 0 0 1 22 18v3h-7.5Z" fill="currentColor" opacity=".85"/>
+              </svg>
+              <input id="tenantEmployees" name="estimated_employees" inputmode="numeric" placeholder="50" value="{{ attempted.estimated_employees or '' }}" />
+            </div>
+          </div>
+          <div data-branch-estimate-wrap>
+            <label for="tenantBranches">Estimasi branch</label>
+            <div class="field">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M4 21V4h7v5h9v12h-6v-4H10v4H4Zm3-12h2V7H7v2Zm0 4h2v-2H7v2Zm8 0h2v-2h-2v2Z" fill="currentColor" opacity=".85"/>
+              </svg>
+              <input id="tenantBranches" name="estimated_branches" inputmode="numeric" placeholder="3" value="{{ attempted.estimated_branches or '' }}" data-branch-estimate-input />
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <label for="tenantContact">Contact person</label>
+          <div class="field">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10Zm-9 9a9 9 0 0 1 18 0H3Z" fill="currentColor" opacity=".85"/>
+            </svg>
+            <input id="tenantContact" name="contact_name" required maxlength="120" placeholder="Nama PIC" value="{{ attempted.contact_name or '' }}" />
+          </div>
+        </div>
+        <div>
+          <label for="tenantEmail">Email</label>
+          <div class="field">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M20 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2Zm0 4-8 5L4 8V6l8 5 8-5Z" fill="currentColor" opacity=".85"/>
+            </svg>
+            <input id="tenantEmail" name="contact_email" type="email" required maxlength="160" placeholder="pic@perusahaan.com" value="{{ attempted.contact_email or '' }}" />
+          </div>
+        </div>
+        <div>
+          <label for="tenantPhone">Phone / WhatsApp</label>
+          <div class="field">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M6.6 3h2.7l1.5 4.4-1.6 1.2a14 14 0 0 0 6.2 6.2l1.2-1.6 4.4 1.5v2.7c0 .7-.6 1.3-1.3 1.3C10.4 19.7 4.3 13.6 4.3 6.6c0-.7.6-1.3 1.3-1.3Z" fill="currentColor" opacity=".85"/>
+            </svg>
+            <input id="tenantPhone" name="contact_phone" required maxlength="40" placeholder="08xx-xxxx-xxxx" value="{{ attempted.contact_phone or '' }}" />
+          </div>
+        </div>
+        <button class="btn" type="submit">Kirim Request</button>
+        <button class="btn secondary" type="button" onclick="window.location.href='{{ url_for('index') }}'">Kembali ke Login</button>
+      </form>
+      {% endif %}
+    </section>
+  </section>
+</main>
+<script>
+  (function(){
+    var orgSelect = document.querySelector("[data-tenant-org-type]");
+    var branchWrap = document.querySelector("[data-branch-estimate-wrap]");
+    var branchInput = document.querySelector("[data-branch-estimate-input]");
+    if (!orgSelect || !branchWrap || !branchInput) return;
+    function syncBranchField(){
+      var show = orgSelect.value === "multi_branch";
+      branchWrap.classList.toggle("is-hidden", !show);
+      branchInput.disabled = !show;
+      if (!show) branchInput.value = "";
+    }
+    orgSelect.addEventListener("change", syncBranchField);
+    syncBranchField();
+  })();
+</script>
+{% endblock %}

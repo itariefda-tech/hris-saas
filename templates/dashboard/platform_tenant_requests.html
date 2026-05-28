@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Tenant Requests</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}" />
+  <style>
+    .console-wrap{max-width:1180px;margin:0 auto;padding:24px}.console-nav{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 22px}
+    .console-nav a{padding:8px 10px;border:1px solid #d6dbe6;border-radius:6px;text-decoration:none;color:inherit}
+    .console-nav a.owner-return{border-color:#2563eb;background:#dbeafe;color:#1e3a8a;font-weight:700}
+    .filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}.filters a{padding:7px 10px;border:1px solid #d6dbe6;border-radius:999px;text-decoration:none;color:inherit}
+    .filters a.active{border-color:#2563eb;background:#dbeafe;color:#1e3a8a;font-weight:700}
+    .badge{display:inline-flex;align-items:center;gap:7px;min-height:24px;padding:3px 9px;border-radius:999px;border:1px solid #d1d5db;background:#f3f4f6;color:#374151;font-size:12px;font-weight:700;line-height:1;text-transform:capitalize;white-space:nowrap}
+    table{width:100%;border-collapse:collapse}th,td{padding:9px;border-bottom:1px solid #e4e8f0;text-align:left;vertical-align:top}
+  </style>
+</head>
+<body>
+  <main class="console-wrap">
+    <h1>Tenant Registration Requests</h1>
+    <nav class="console-nav">
+      <a href="{{ url_for('platform_console') }}">Overview</a>
+      <a href="{{ url_for('platform_tenants') }}">Tenants</a>
+      <a href="{{ url_for('platform_tenant_requests') }}">Tenant Requests</a>
+      <a href="{{ url_for('platform_onboarding') }}">Onboarding</a>
+      <a href="{{ url_for('platform_api_keys') }}">API Keys</a>
+      <a href="{{ url_for('platform_security') }}">Security</a>
+      <a class="owner-return" href="{{ url_for('dashboard_owner') }}">Kembali ke Dashboard Owner</a>
+    </nav>
+
+    <div class="filters" aria-label="Filter status request">
+      <a class="{{ 'active' if not selected_status else '' }}" href="{{ url_for('platform_tenant_requests') }}">All</a>
+      {% for status in status_options %}
+      <a class="{{ 'active' if selected_status == status else '' }}" href="{{ url_for('platform_tenant_requests', status=status) }}">{{ status }}</a>
+      {% endfor %}
+    </div>
+
+    <table>
+      <thead><tr><th>Company</th><th>Organization</th><th>Recommendation</th><th>Contact</th><th>Status</th><th>Created</th></tr></thead>
+      <tbody>
+        {% for item in requests %}
+        <tr>
+          <td><a href="{{ url_for('platform_tenant_request_detail', request_id=item.id) }}">{{ item.company_name }}</a></td>
+          <td>{{ item.organization_type }}<br />{{ item.estimated_employees }} employees / {{ item.estimated_branches }} branches</td>
+          <td>{{ item.recommended_package }}{% if item.needs_guard_tour %}<br />Guard Tour needed{% endif %}</td>
+          <td>{{ item.contact_name }}<br />{{ item.contact_email }}<br />{{ item.contact_phone }}</td>
+          <td><span class="badge">{{ item.status }}</span></td>
+          <td>{{ item.created_at }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6">Belum ada request tenant.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </main>
+</body>
+</html>
