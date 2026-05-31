@@ -26,7 +26,7 @@
     </nav>
 
     <section class="panel">
-      <span class="badge">{{ request.status }}</span>
+      <span class="badge">{{ 'approved+converted' if request.status == 'converted' else request.status }}</span>
       <div class="grid">
         <div class="item"><span>Organization type</span><strong>{{ request.organization_type }}</strong></div>
         <div class="item"><span>Recommended package</span><strong>{{ request.recommended_package }}</strong></div>
@@ -55,18 +55,18 @@
     {% endif %}
 
     <section class="actions" aria-label="Review actions">
+      {% if not request.converted_tenant_id and request.status != 'rejected' %}
       <form method="post" action="{{ url_for('platform_tenant_request_approve', request_id=request.id) }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-        <button class="primary" type="submit">Approve</button>
+        <button class="primary" type="submit">Approve & Start Trial</button>
       </form>
+      {% endif %}
+      {% if not request.converted_tenant_id and request.status != 'rejected' %}
       <form method="post" action="{{ url_for('platform_tenant_request_reject', request_id=request.id) }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
         <button class="danger" type="submit">Reject</button>
       </form>
-      <form method="post" action="{{ url_for('platform_tenant_request_convert_to_onboarding', request_id=request.id) }}">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-        <button type="submit">Convert to Onboarding</button>
-      </form>
+      {% endif %}
     </section>
   </main>
 </body>

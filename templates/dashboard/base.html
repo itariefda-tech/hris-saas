@@ -182,14 +182,6 @@
           <span class="nav-label" data-i18n="nav.payroll">Payroll</span>
         </a>
         {% endif %}
-        {% if user.role != "hr_superadmin" %}
-        <a href="{{ url_for('manual_attendance') }}" class="{% if active == 'manual_attendance' %}active{% endif %}" title="Manual Attendance" data-i18n-title="nav.manual_attendance">
-          <span class="nav-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none"><path d="M4 6h9M4 10h9M4 14h6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="m14 14 5-5 2 2-5 5-3 1 1-3Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
-          </span>
-          <span class="nav-label" data-i18n="nav.manual_attendance">Manual Attendance Request</span>
-        </a>
-        {% endif %}
         {% if user.role in ["hr_superadmin", "manager_operational", "supervisor", "admin_asistent"] %}
         <a href="{{ url_for('admin.settings') }}" class="{% if active == 'settings' %}active{% endif %}" title="Settings" data-i18n-title="nav.settings">
           <span class="nav-icon" aria-hidden="true">

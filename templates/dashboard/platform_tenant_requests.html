@@ -31,7 +31,7 @@
     <div class="filters" aria-label="Filter status request">
       <a class="{{ 'active' if not selected_status else '' }}" href="{{ url_for('platform_tenant_requests') }}">All</a>
       {% for status in status_options %}
-      <a class="{{ 'active' if selected_status == status else '' }}" href="{{ url_for('platform_tenant_requests', status=status) }}">{{ status }}</a>
+      <a class="{{ 'active' if selected_status == status else '' }}" href="{{ url_for('platform_tenant_requests', status=status) }}">{{ 'approved+converted' if status == 'converted' else status }}</a>
       {% endfor %}
     </div>
 
@@ -44,7 +44,7 @@
           <td>{{ item.organization_type }}<br />{{ item.estimated_employees }} employees / {{ item.estimated_branches }} branches</td>
           <td>{{ item.recommended_package }}{% if item.needs_guard_tour %}<br />Guard Tour needed{% endif %}</td>
           <td>{{ item.contact_name }}<br />{{ item.contact_email }}<br />{{ item.contact_phone }}</td>
-          <td><span class="badge">{{ item.status }}</span></td>
+          <td><span class="badge">{{ 'approved+converted' if item.status == 'converted' else item.status }}</span></td>
           <td>{{ item.created_at }}</td>
         </tr>
         {% else %}

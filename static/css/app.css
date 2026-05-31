@@ -273,12 +273,14 @@ html[data-theme="light"] .brand{
 .brand-track{
   display:flex;
   width:300%;
+  height:100%;
   transform: translateX(0);
   transition: transform .42s cubic-bezier(.2,.9,.2,1);
 }
 .brand-page{
   width:33.3333%;
   flex:0 0 33.3333%;
+  min-height:100%;
   display:flex;
   flex-direction:column;
   justify-content:flex-start;
@@ -293,7 +295,7 @@ html[data-theme="light"] .brand{
   display:flex;
   align-items:center;
   gap:8px;
-  margin-top:12px;
+  margin-top:8px;
   padding:8px;
   border:1px solid rgba(255,255,255,.18);
   border-radius:18px;
@@ -610,7 +612,7 @@ html[data-theme="light"] .hero-tab.active{
   display:block;
 }
 .hero-shot.hero-shot-main{
-  height: clamp(160px, 30vh, 260px);
+  height: clamp(130px, calc(30vh - 30px), 230px);
 }
 .hero-shot img{
   display:block;
@@ -1063,7 +1065,8 @@ html[data-theme="light"] .auth-alert[data-state="busy"]{
 /* Track */
 .track{
   display:flex;
-  width:300%; /* 3 panes */
+  width:300%;
+  height:100%;
   align-items:flex-start;
   transform: translateX(0%);
   transition: transform .35s cubic-bezier(.2,.9,.2,1);
@@ -1071,6 +1074,7 @@ html[data-theme="light"] .auth-alert[data-state="busy"]{
 
 .pane{
   width:33.3333%;
+  min-height:100%;
   padding: clamp(10px, 2.2vw, 16px);
   display:flex;
   flex-direction:column;
@@ -1122,6 +1126,74 @@ form{ display:grid; gap: 6px; }
 form#form-emp{ gap: 20px; }
 form#form-signup{ gap: 12px; }
 form#form-forgot{ gap: 18px; }
+form#form-tenant{ gap: 10px; }
+
+.pane-scrollable{
+  height:100%;
+  min-height:0;
+}
+.pane-scroll{
+  min-height:0;
+  flex:1 1 auto;
+  overflow-y:auto;
+  overscroll-behavior: contain;
+  padding-right: 4px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(56,189,248,.55) transparent;
+}
+.pane-scroll::-webkit-scrollbar{
+  width: 7px;
+}
+.pane-scroll::-webkit-scrollbar-track{
+  background: transparent;
+}
+.pane-scroll::-webkit-scrollbar-thumb{
+  border-radius: 999px;
+  background: rgba(56,189,248,.45);
+}
+.tenant-inline-grid{
+  display:grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap:8px;
+}
+.textarea{
+  width:100%;
+  resize:vertical;
+  min-height:76px;
+  max-height:132px;
+  border: 1px solid rgba(255,255,255,.14);
+  border-radius: 16px;
+  padding: 10px 12px;
+  background: transparent;
+  color: var(--text);
+  outline:none;
+  font: inherit;
+  font-size: 13px;
+  line-height:1.45;
+}
+.textarea:focus{
+  border-color: rgba(56,189,248,.40);
+  box-shadow: var(--focus);
+}
+.textarea::placeholder{
+  color: rgba(255,255,255,.42);
+}
+.tenant-inline-check{
+  align-items:flex-start;
+  color: var(--muted);
+  font-size: 12px;
+  line-height:1.35;
+}
+.tenant-inline-check input{
+  margin-top:2px;
+  flex:0 0 16px;
+}
+html[data-theme="light"] .textarea{
+  border-color: rgba(15,23,42,.12);
+}
+html[data-theme="light"] .textarea::placeholder{
+  color: rgba(15,23,42,.42);
+}
 
 .autofill-trap{
   position:absolute;
@@ -1376,6 +1448,38 @@ html[data-theme="light"] .toast{
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap:10px;
 }
+.auth-action-grid{
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.auth-links{
+  display:flex;
+  justify-content:flex-end;
+  align-items:center;
+  min-height:20px;
+}
+.link-button{
+  border:0;
+  padding:0;
+  background:transparent;
+  color: rgba(56,189,248,.95);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 800;
+  text-decoration: none;
+  cursor:pointer;
+}
+.link-button:hover{
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.link-button:focus-visible{
+  outline:none;
+  box-shadow: var(--focus);
+  border-radius: 6px;
+}
+html[data-theme="light"] .link-button{
+  color: rgba(2,132,199,.95);
+}
 .toast.marquee-hidden:empty{
   display: none;
 }
@@ -1499,14 +1603,15 @@ html[data-theme="light"] .toast{
   .clock .date{ display:none; }
   .topbar{ padding: 8px 10px; }
   .btn-grid{ grid-template-columns: 1fr; }
-  form#form-emp > .btn-grid{
+  .tenant-inline-grid{ grid-template-columns: 1fr; }
+  form#form-emp > .auth-action-grid{
     display:grid !important;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important;
     grid-auto-flow: column;
     grid-auto-columns: minmax(0, 1fr);
     gap: 8px;
   }
-  form#form-emp > .btn-grid .btn{
+  form#form-emp > .auth-action-grid .btn{
     min-width: 0;
     width: 100%;
     padding-left: 8px;

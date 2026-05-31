@@ -28,18 +28,25 @@
       <a class="owner-return" href="{{ url_for('dashboard_owner') }}">Kembali ke Dashboard Owner</a>
     </nav>
     <table>
-      <thead><tr><th>Name</th><th>Slug</th><th>Organization</th><th>Subscription</th><th>Access</th></tr></thead>
+      <thead><tr><th>Name</th><th>Slug</th><th>Email PIC/Request</th><th>Organization</th><th>Subscription</th><th>Access</th></tr></thead>
       <tbody>
         {% for tenant in tenants %}
         <tr>
           <td><a href="{{ url_for('platform_tenant_detail', tenant_id=tenant.id) }}">{{ tenant.name }}</a></td>
           <td>{{ tenant.slug }}</td>
+          <td>
+            {% if tenant.request_contact_email %}
+              <a href="mailto:{{ tenant.request_contact_email }}">{{ tenant.request_contact_email }}</a>
+            {% else %}
+              -
+            {% endif %}
+          </td>
           <td>{{ tenant.organization_type }}</td>
           <td>{{ tenant.package_key }} / {{ tenant.subscription_status }}</td>
           <td><span class="badge {{ 'ok' if tenant.access_allowed else 'off' }}">{{ 'On' if tenant.access_allowed else 'Off' }}</span></td>
         </tr>
         {% else %}
-        <tr><td colspan="5">Belum ada tenant.</td></tr>
+        <tr><td colspan="6">Belum ada tenant.</td></tr>
         {% endfor %}
       </tbody>
     </table>

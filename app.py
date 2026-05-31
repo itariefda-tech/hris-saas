@@ -323,6 +323,7 @@ def create_app() -> Flask:
 
     app.register_blueprint(admin_bp())
     _init_db()
+    _ensure_initial_tenant_admins_for_converted_requests()
     _ensure_demo_trial_tenant_from_env()
 
     @app.route("/api/auth/login", methods=["POST"])
@@ -856,6 +857,7 @@ def create_app() -> Flask:
             "index.html",
             theme="dark",
             hero_gallery_images=_list_hero_gallery_images(),
+            org_types=_onboarding_org_type_options(),
         )
 
     @app.route("/tenant/register", methods=["GET", "POST"])
@@ -874,6 +876,17 @@ def create_app() -> Flask:
             error=error,
             attempted=attempted,
         )
+
+    @app.route("/api/tenant/register", methods=["POST"])
+    def tenant_register_api():
+        submitted, error = _create_tenant_registration_request(_get_json())
+        if error:
+            return jsonify(ok=False, message=error), 400
+        return jsonify(
+            ok=True,
+            message=f"Request tenant #{submitted.get('id')} berhasil dikirim untuk review.",
+            data=submitted,
+        ), 200
 
     @app.route("/reset-password", methods=["GET"])
     def reset_password_page():
@@ -998,7 +1011,6 @@ def create_app() -> Flask:
             selected_status=status,
             status_options=[
                 TENANT_REGISTRATION_PENDING,
-                TENANT_REGISTRATION_APPROVED,
                 TENANT_REGISTRATION_REJECTED,
                 TENANT_REGISTRATION_CONVERTED,
             ],
@@ -1022,11 +1034,42 @@ def create_app() -> Flask:
     def platform_tenant_request_approve(request_id: int):
         user = _current_user()
         _require_platform_owner(user)
-        registration = _review_tenant_registration_request(request_id, TENANT_REGISTRATION_APPROVED, user)
+        registration = _get_tenant_registration_request(request_id)
         if not registration:
             abort(404)
-        flash("Request tenant disetujui.")
-        return redirect(url_for("platform_tenant_request_detail", request_id=request_id))
+        if registration.get("converted_tenant_id"):
+            initial_admin = _ensure_initial_tenant_admin_for_registration(registration, actor=user)
+            if initial_admin and initial_admin.get("password"):
+                flash(f"Login tenant: {initial_admin.get('email')} / {initial_admin.get('password')}")
+            flash("Request tenant sudah dibuat menjadi trial tenant.")
+            return redirect(url_for("platform_tenant_detail", tenant_id=registration["converted_tenant_id"]))
+        if registration.get("status") == TENANT_REGISTRATION_REJECTED:
+            flash("Request tenant yang sudah ditolak tidak dapat diprovision.")
+            return redirect(url_for("platform_tenant_request_detail", request_id=request_id))
+
+        _review_tenant_registration_request(request_id, TENANT_REGISTRATION_APPROVED, user)
+        result = _provision_tenant_foundation(
+            tenant_name=registration.get("company_name") or "",
+            organization_type=registration.get("organization_type") or TENANT_ORG_OUTSOURCING,
+            selected_package=registration.get("recommended_package") or SUBSCRIPTION_PACKAGE_HRIS_PRO,
+            trial_days=30,
+            initial_admin_email=registration.get("contact_email") or "",
+            initial_admin_name=registration.get("contact_name") or "",
+            actor=user,
+        )
+        if not result.get("ok"):
+            flash(result.get("message") or "Provisioning tenant tidak dapat dilanjutkan.")
+            return redirect(url_for("platform_tenant_request_detail", request_id=request_id))
+        _mark_tenant_registration_provisioned(request_id, result["tenant_id"], user)
+        initial_admin = result.get("initial_admin") or {}
+        if initial_admin:
+            flash(
+                "Request tenant disetujui. Trial tenant 30 hari sudah dibuat. "
+                f"Login tenant: {initial_admin.get('email')} / trial1234"
+            )
+        else:
+            flash("Request tenant disetujui. Trial tenant 30 hari sudah dibuat.")
+        return redirect(url_for("platform_tenant_detail", tenant_id=result["tenant_id"]))
 
     @app.route("/platform/tenant-requests/<int:request_id>/reject", methods=["POST"])
     def platform_tenant_request_reject(request_id: int):
@@ -1042,11 +1085,7 @@ def create_app() -> Flask:
     def platform_tenant_request_convert_to_onboarding(request_id: int):
         user = _current_user()
         _require_platform_owner(user)
-        registration = _review_tenant_registration_request(request_id, TENANT_REGISTRATION_CONVERTED, user)
-        if not registration:
-            abort(404)
-        flash("Request tenant dikirim ke provisioning internal.")
-        return redirect(url_for("platform_onboarding", registration_request_id=request_id))
+        return platform_tenant_request_approve(request_id)
 
     @app.route("/platform/onboarding", methods=["GET"])
     def platform_onboarding():
@@ -1086,19 +1125,25 @@ def create_app() -> Flask:
         tenant_name = (request.form.get("tenant_name") or "").strip()
         org_type = _normalize_tenant_org_type(request.form.get("organization_type"))
         selected_package = (request.form.get("package_key") or "").strip()
-        trial_days_raw = (request.form.get("trial_days") or "14").strip()
+        trial_days_raw = (request.form.get("trial_days") or "30").strip()
         try:
             trial_days = int(trial_days_raw)
         except ValueError:
-            trial_days = 14
+            trial_days = 30
         if not tenant_name:
             flash("Nama tenant wajib diisi.")
             return redirect(url_for("platform_onboarding"))
+        registration = None
+        registration_request_id = (request.form.get("registration_request_id") or "").strip()
+        if registration_request_id.isdigit():
+            registration = _get_tenant_registration_request(int(registration_request_id))
         result = _provision_tenant_foundation(
             tenant_name=tenant_name,
             organization_type=org_type,
             selected_package=selected_package,
             trial_days=trial_days,
+            initial_admin_email=(registration.get("contact_email") if registration else "") or "",
+            initial_admin_name=(registration.get("contact_name") if registration else "") or "",
             actor=user,
         )
         if not result.get("ok"):
@@ -1121,7 +1166,6 @@ def create_app() -> Flask:
                     "registration_request_id": request.form.get("registration_request_id"),
                 },
             ), 400
-        registration_request_id = (request.form.get("registration_request_id") or "").strip()
         if registration_request_id.isdigit():
             _mark_tenant_registration_provisioned(int(registration_request_id), result["tenant_id"], user)
         return redirect(url_for("platform_onboarding_detail", tenant_id=result["tenant_id"]))
@@ -3101,6 +3145,8 @@ def create_app() -> Flask:
         user = _current_user()
         if not user or not _can_submit_manual(user):
             return abort(403)
+        if request.method == "GET":
+            return redirect(url_for("admin.attendance", _anchor="manual-attendance-requests"))
         
         # Check tier access - manual attendance requires PRO
         if not _is_pro(user):
@@ -10539,13 +10585,18 @@ def _console_audit_logs(tenant_id: int | None = None, limit: int = 50) -> list[d
 
 def _platform_tenant_rows() -> list[dict]:
     rows = []
-    for tenant in _list_tenants():
+    tenants = _list_tenants()
+    request_contacts = _tenant_request_contacts_by_tenant_ids([int(tenant["id"]) for tenant in tenants])
+    for tenant in tenants:
         tenant_id = int(tenant["id"])
         summary = _tenant_subscription_summary(tenant_id)
         subscription = summary.get("subscription") or {}
+        request_contact = request_contacts.get(tenant_id) or {}
         rows.append(
             {
                 **tenant,
+                "request_contact_name": request_contact.get("contact_name") or "",
+                "request_contact_email": request_contact.get("contact_email") or "",
                 "subscription_status": subscription.get("status") or "none",
                 "package_key": subscription.get("package_key") or "-",
                 "access_allowed": bool(summary.get("access_allowed")),
@@ -10554,6 +10605,34 @@ def _platform_tenant_rows() -> list[dict]:
             }
         )
     return rows
+
+
+def _tenant_request_contacts_by_tenant_ids(tenant_ids: list[int]) -> dict[int, dict]:
+    clean_ids = sorted({int(tenant_id) for tenant_id in tenant_ids if int(tenant_id or 0) > 0})
+    if not clean_ids:
+        return {}
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "tenant_registration_requests"):
+            return {}
+        placeholders = ",".join("?" for _ in clean_ids)
+        rows = conn.execute(
+            f"""
+            SELECT converted_tenant_id, contact_name, contact_email
+            FROM tenant_registration_requests
+            WHERE converted_tenant_id IN ({placeholders})
+            ORDER BY updated_at DESC, id DESC
+            """,
+            tuple(clean_ids),
+        ).fetchall()
+        contacts: dict[int, dict] = {}
+        for row in rows:
+            tenant_id = int(row["converted_tenant_id"] or 0)
+            if tenant_id and tenant_id not in contacts:
+                contacts[tenant_id] = dict(row)
+        return contacts
+    finally:
+        conn.close()
 
 
 def _platform_api_key_rows() -> list[dict]:
@@ -10895,10 +10974,10 @@ def _mark_tenant_registration_provisioned(request_id: int | None, tenant_id: int
 
 def _normalize_trial_days(value: object) -> int:
     try:
-        days = int(value or 14)
+        days = int(value or 30)
     except (TypeError, ValueError):
-        days = 14
-    return min(30, max(14, days))
+        days = 30
+    return min(30, max(1, days))
 
 
 def _trial_status_for_dates(trial_started_at: object, trial_expires_at: object, today_value: date | None = None) -> str:
@@ -11082,17 +11161,136 @@ def _provision_default_modules(tenant_id: int, package_key: object, addons: obje
     return {"subscription_id": subscription.get("id"), "package_key": subscription.get("package_key")}
 
 
-def _provision_starter_api_key(tenant_id: int, package_key: object, actor: User | None = None) -> dict | None:
-    if _normalize_subscription_package(package_key) != SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE:
+INITIAL_TENANT_ADMIN_PASSWORD = "trial1234"
+
+
+def _initial_tenant_admin_role(organization_type: object) -> str:
+    org_type = _normalize_tenant_org_type(organization_type)
+    if org_type in {TENANT_ORG_MULTI_BRANCH, TENANT_ORG_OUTSOURCING}:
+        return "hr_superadmin"
+    return "admin_asistent"
+
+
+def _validate_initial_tenant_admin_email(email: str) -> str | None:
+    normalized = (email or "").strip().lower()
+    if not _looks_like_email(normalized):
+        return "Email PIC tenant tidak valid untuk akun login awal."
+    existing = _get_user_by_email(normalized)
+    if existing:
+        return "Email PIC tenant sudah dipakai user lain. Gunakan email lain sebelum approve."
+    return None
+
+
+def _provision_initial_tenant_admin(
+    tenant_id: int,
+    organization_type: object,
+    email: str,
+    name: str | None = None,
+    actor: User | None = None,
+) -> dict:
+    normalized_email = (email or "").strip().lower()
+    error = _validate_initial_tenant_admin_email(normalized_email)
+    if error:
+        raise ValueError(error)
+    role = _initial_tenant_admin_role(organization_type)
+    display_name = re.sub(r"\s+", " ", str(name or "").strip()) or normalized_email.split("@")[0]
+    now = _now_ts()
+    conn = _db_connect()
+    try:
+        cur = conn.execute(
+            """
+            INSERT INTO users (
+                name, email, role, password_hash, is_active,
+                created_at, updated_at, must_change_password, selfie_path,
+                client_id, site_id, branch_id, tenant_id, tier
+            ) VALUES (?, ?, ?, ?, 1, ?, ?, 0, NULL, NULL, NULL, NULL, ?, ?)
+            """,
+            (
+                display_name,
+                normalized_email,
+                role,
+                generate_password_hash(INITIAL_TENANT_ADMIN_PASSWORD),
+                now,
+                now,
+                tenant_id,
+                "enterprise",
+            ),
+        )
+        user_id = int(cur.lastrowid)
+        conn.execute(
+            "UPDATE tenants SET owner_user_id = COALESCE(owner_user_id, ?), updated_at = ? WHERE id = ?",
+            (user_id, now, tenant_id),
+        )
+    finally:
+        conn.commit()
+        conn.close()
+    if actor:
+        _log_audit_event(
+            "tenant_user",
+            user_id,
+            "INITIAL_ADMIN_CREATE",
+            actor,
+            "Initial tenant admin user created.",
+            {"tenant_id": tenant_id, "email": normalized_email, "role": role},
+        )
+    return {
+        "id": user_id,
+        "email": normalized_email,
+        "role": role,
+        "password": INITIAL_TENANT_ADMIN_PASSWORD,
+    }
+
+
+def _ensure_initial_tenant_admin_for_registration(registration: dict | None, actor: User | None = None) -> dict | None:
+    if not registration:
         return None
-    key_row, plaintext = _generate_tenant_api_key(
-        tenant_id,
-        label="Starter Integration Key",
-        scopes=["attendance", "employee", "reporting"],
-        source="onboarding",
-    )
-    masked = _mask_token_prefix(key_row.get("token_prefix"))
-    return {"id": key_row.get("id"), "masked_token": masked, "plaintext_token": plaintext}
+    tenant_id = int(registration.get("converted_tenant_id") or 0)
+    email = str(registration.get("contact_email") or "").strip().lower()
+    if tenant_id <= 0 or not _looks_like_email(email):
+        return None
+    existing = _get_user_by_email(email)
+    if existing:
+        if int(existing["tenant_id"] or 0) == tenant_id:
+            return {
+                "id": int(existing["id"]),
+                "email": email,
+                "role": existing["role"],
+                "password": None,
+                "already_exists": True,
+            }
+        return None
+    tenant = _get_tenant_by_id(tenant_id)
+    organization_type = (tenant["organization_type"] if tenant else None) or registration.get("organization_type")
+    try:
+        return _provision_initial_tenant_admin(
+            tenant_id,
+            organization_type,
+            email,
+            registration.get("contact_name"),
+            actor=actor,
+        )
+    except (ValueError, sqlite3.IntegrityError):
+        return None
+
+
+def _ensure_initial_tenant_admins_for_converted_requests() -> None:
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "tenant_registration_requests"):
+            return
+        rows = conn.execute(
+            """
+            SELECT *
+            FROM tenant_registration_requests
+            WHERE converted_tenant_id IS NOT NULL
+              AND COALESCE(contact_email, '') != ''
+            ORDER BY updated_at DESC, id DESC
+            """
+        ).fetchall()
+    finally:
+        conn.close()
+    for row in rows:
+        _ensure_initial_tenant_admin_for_registration(_tenant_registration_row_to_dict(row), actor=None)
 
 
 def _provision_tenant_foundation(
@@ -11100,7 +11298,9 @@ def _provision_tenant_foundation(
     tenant_name: str,
     organization_type: object,
     selected_package: object | None = None,
-    trial_days: int = 14,
+    trial_days: int = 30,
+    initial_admin_email: str | None = None,
+    initial_admin_name: str | None = None,
     actor: User | None = None,
 ) -> dict:
     ok, package_key, recommendation = _validate_onboarding_package(organization_type, selected_package)
@@ -11123,6 +11323,15 @@ def _provision_tenant_foundation(
             "message": "Organization type ini wajib memakai package Enterprise.",
             "recommendation": recommendation,
         }
+    if initial_admin_email:
+        admin_error = _validate_initial_tenant_admin_email(initial_admin_email)
+        if admin_error:
+            return {
+                "ok": False,
+                "reason": "initial_admin_email_unavailable",
+                "message": admin_error,
+                "recommendation": recommendation,
+            }
     tenant_id = None
     normalized_trial_days = _normalize_trial_days(trial_days)
     trial_started_at = _today_key()
@@ -11131,7 +11340,7 @@ def _provision_tenant_foundation(
         tenant_id = _provision_tenant(
             tenant_name,
             recommendation["organization_type"],
-            status="trial",
+            status="active",
         )
         _update_tenant_onboarding_state(
             tenant_id,
@@ -11177,7 +11386,16 @@ def _provision_tenant_foundation(
                 conn.close()
         hierarchy = _provision_default_branch_site(tenant_id, recommendation["organization_type"])
         roles = _provision_default_roles(tenant_id, actor=actor)
-        api_key = _provision_starter_api_key(tenant_id, package_key, actor=actor)
+        initial_admin = None
+        if initial_admin_email:
+            initial_admin = _provision_initial_tenant_admin(
+                tenant_id,
+                recommendation["organization_type"],
+                initial_admin_email,
+                initial_admin_name,
+                actor=actor,
+            )
+        api_key = None
         _record_provisioning_event(
             "onboarding_trial_started",
             actor,
@@ -11194,7 +11412,7 @@ def _provision_tenant_foundation(
             "tenant_provision_completed",
             actor,
             tenant_id=tenant_id,
-            details={"hierarchy": hierarchy, "roles": roles, "starter_api_key": bool(api_key)},
+            details={"hierarchy": hierarchy, "roles": roles, "initial_admin": bool(initial_admin), "starter_api_key": bool(api_key)},
             severity="high",
         )
         return {
@@ -11206,6 +11424,7 @@ def _provision_tenant_foundation(
             "trial_expires_at": trial_expires_at,
             "hierarchy": hierarchy,
             "roles": roles,
+            "initial_admin": initial_admin,
             "starter_api_key": api_key,
         }
     except Exception as exc:
@@ -14346,6 +14565,10 @@ def _process_payment_event(payload: dict) -> dict:
     api_key_info = None
 
     if event_type in {PAYMENT_EVENT_CHECKOUT_COMPLETED, PAYMENT_EVENT_PAYMENT_SUCCEEDED}:
+        auto_api_raw = data.get("auto_generate_api_key", True)
+        auto_api_requested = str(auto_api_raw).strip().lower() not in {"0", "false", "no", "off"}
+        if auto_api_requested and ADDON_API_ACCESS not in addons:
+            addons = [*addons, ADDON_API_ACCESS]
         subscription = _activate_tenant_subscription(
             tenant_id,
             package_key,
@@ -14373,7 +14596,7 @@ def _process_payment_event(payload: dict) -> dict:
         api_key_info = _auto_generate_payment_api_key(
             tenant_id,
             client_id,
-            bool(data.get("auto_generate_api_key")),
+            auto_api_requested,
         )
     elif event_type == PAYMENT_EVENT_PAYMENT_FAILED:
         current = _get_current_tenant_subscription(tenant_id)
@@ -23869,7 +24092,7 @@ def _ensure_demo_trial_tenant_from_env() -> None:
     tenant_id = _provision_tenant(
         DEMO_TENANT_NAME,
         organization_type,
-        status="trial",
+        status="active",
     )
     _update_tenant_onboarding_state(
         tenant_id,

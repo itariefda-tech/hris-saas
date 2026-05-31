@@ -1,11 +1,12 @@
 /* =========================
    SLIDER NAV
-   order: 0 emp, 1 admin, 2 signup, 3 forgot
+   order: 0 login, 1 signup, 2 forgot, 3 tenant
 ========================= */
 const track = document.getElementById("track");
 const formViewport = document.querySelector(".card .viewport");
 const brandViewport = document.querySelector(".brand-viewport");
 const panes = Array.from(document.querySelectorAll(".pane"));
+const heightReferencePanes = panes.filter(pane => !pane.classList.contains("pane-scrollable"));
 const paneCount = panes.length || 1;
 let index = 0;
 const authShell = document.querySelector(".auth");
@@ -13,6 +14,15 @@ const brandPanel = document.querySelector(".brand");
 const formPanel = document.querySelector(".card");
 const mobileAuthToggles = Array.from(document.querySelectorAll("[data-mobile-auth-toggle]"));
 const mobileAuthMedia = window.matchMedia("(max-width: 900px)");
+
+if (track && paneCount){
+  track.style.width = `${paneCount * 100}%`;
+  panes.forEach(pane => {
+    const basis = `${100 / paneCount}%`;
+    pane.style.width = basis;
+    pane.style.flex = `0 0 ${basis}`;
+  });
+}
 
 function setMobileBrandVisible(showBrand){
   if (!authShell) return;
@@ -343,13 +353,33 @@ function brandGo(key){
 
 function updateAuthPageHeights(){
   window.requestAnimationFrame(() => {
-    const measuredPages = [...panes, ...brandPages];
-    const tallest = measuredPages.reduce((maxHeight, page) => {
+    const formHeightPages = heightReferencePanes.length ? heightReferencePanes : panes;
+    const tallestFormPage = formHeightPages.reduce((maxHeight, page) => {
       return Math.max(maxHeight, page ? page.offsetHeight : 0);
     }, 0);
-    if (!tallest) return;
-    if (formViewport) formViewport.style.height = `${tallest}px`;
-    if (brandViewport) brandViewport.style.height = `${tallest}px`;
+    const tallestBrandPage = brandPages.reduce((maxHeight, page) => {
+      return Math.max(maxHeight, page ? page.offsetHeight : 0);
+    }, 0);
+    const tallestPage = Math.max(tallestFormPage, tallestBrandPage);
+    if (!tallestPage) return;
+
+    const formChrome = formPanel && formViewport
+      ? Math.max(0, formPanel.offsetHeight - formViewport.offsetHeight)
+      : 0;
+    const brandChrome = brandPanel && brandViewport
+      ? Math.max(0, brandPanel.offsetHeight - brandViewport.offsetHeight)
+      : 0;
+    const targetPanelHeight = Math.max(
+      tallestFormPage + formChrome,
+      tallestBrandPage + brandChrome
+    );
+    const nextFormHeight = Math.max(tallestPage, targetPanelHeight - formChrome);
+    const nextBrandHeight = Math.max(tallestBrandPage, tallestPage);
+
+    if (formViewport) formViewport.style.height = `${nextFormHeight}px`;
+    if (brandViewport) brandViewport.style.height = `${nextBrandHeight}px`;
+    if (formPanel) formPanel.style.minHeight = `${targetPanelHeight}px`;
+    if (brandPanel) brandPanel.style.minHeight = `${targetPanelHeight}px`;
   });
 }
 
@@ -750,6 +780,10 @@ function bindForm(formId, toastId, buildPayload, endpoint){
       if (formId === "form-emp"){
         setAssistAlert("loginAssistAlert", result.message, result.ok ? "ok" : "err");
       }
+      if (formId === "form-tenant"){
+        setAssistAlert("tenantAssistAlert", result.message, result.ok ? "ok" : "err");
+        if (result.ok) form.reset();
+      }
       toast(toastEl, result.message, result.ok ? "ok" : "err");
       if(result.ok && result.next){
         setTimeout(() => { window.location.href = result.next; }, 350);
@@ -897,6 +931,47 @@ bindForm(
   },
   "/api/auth/forgot"
 );
+
+bindForm(
+  "form-tenant",
+  "toast-tenant",
+  () => {
+    const payload = {
+      company_name: getValue("tenantCompanyInline"),
+      organization_type: getValue("tenantOrgTypeInline"),
+      estimated_employees: getValue("tenantEmployeesInline"),
+      estimated_branches: getValue("tenantBranchesInline"),
+      contact_name: getValue("tenantContactInline"),
+      contact_email: getValue("tenantEmailInline"),
+      contact_phone: getValue("tenantPhoneInline"),
+      needs_guard_tour: document.getElementById("tenantGuardTourInline")?.checked || false,
+      notes: getValue("tenantNotesInline"),
+      theme: currentTheme(),
+    };
+    if (!payload.company_name || !payload.contact_name || !payload.contact_email || !payload.contact_phone){
+      const msg = "Nama organisasi, PIC, email, dan WhatsApp wajib diisi.";
+      setAssistAlert("tenantAssistAlert", msg, "err");
+      toast(document.getElementById("toast-tenant"), msg, "err");
+      return null;
+    }
+    setAssistAlert("tenantAssistAlert", "Mengirim request tenant.", "busy");
+    return payload;
+  },
+  "/api/tenant/register"
+);
+
+function syncTenantBranchField(){
+  const orgSelect = document.querySelector("[data-tenant-org-type-inline]");
+  const branchWrap = document.querySelector("[data-tenant-branch-wrap-inline]");
+  const branchInput = document.querySelector("[data-tenant-branch-input-inline]");
+  if (!orgSelect || !branchWrap || !branchInput) return;
+  const show = orgSelect.value === "multi_branch";
+  branchWrap.classList.toggle("is-hidden", !show);
+  branchInput.disabled = !show;
+  if (!show) branchInput.value = "";
+}
+document.querySelector("[data-tenant-org-type-inline]")?.addEventListener("change", syncTenantBranchField);
+syncTenantBranchField();
 
 bindSignupMultipart();
 
