@@ -19,11 +19,11 @@ echo "==> Stop container lama jika ada"
 docker stop "$CONTAINER_NAME" 2>/dev/null || true
 docker rm "$CONTAINER_NAME" 2>/dev/null || true
 
-echo "==> Jalankan container baru"
 docker run -d \
   --name "$CONTAINER_NAME" \
   --restart unless-stopped \
   --network "$NETWORK_NAME" \
+  --env-file "$REPO_DIR/.env" \
   -p "$APP_PORT:$APP_PORT" \
   "$IMAGE_NAME:latest"
 
