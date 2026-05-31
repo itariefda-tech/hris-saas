@@ -14,4 +14,4 @@ COPY . .
 
 EXPOSE 5010
 
-CMD ["gunicorn", "-b", "0.0.0.0:5010", "app:app"]
+CMD ["gunicorn", "-b", "0.0.0.0:5010", "app:create_app()"]
