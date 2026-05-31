@@ -1,64 +1,38 @@
-#!/usr/bin/env bash
-set -euo pipefail
+#!/bin/bash
+set -e
 
-# =========================
-# CONFIG VPS
-# =========================
-APP_DIR="/opt/presensi-app"
-IMAGE="presensi-app:latest"
-CONTAINER="presensi-app"
-NETWORK="hosting_web"
-PORT="5050"
+APP_NAME="hris-saas"
+CONTAINER_NAME="hris-saas"
+IMAGE_NAME="hris-saas-app"
+APP_PORT="5010"
+REPO_DIR="/opt/apps/hris-saas"
+NETWORK_NAME="hosting_web"
 
-# Path data di VPS
-DATA_DIR="/opt/presensi-app/data"
+echo "==> Masuk repo"
+cd "$REPO_DIR"
 
-ENV_FILE="$APP_DIR/.env"
-ENV_OPTS=()
-if [ -f "$ENV_FILE" ]; then
-  ENV_OPTS+=(--env-file "$ENV_FILE")
-fi
 
-# =========================
-# START
-# =========================
-cd "$APP_DIR"
+echo "==> Build Docker image"
+docker build -t "$IMAGE_NAME:latest" .
 
-echo "==> Git pull"
-git pull origin main || true
+echo "==> Stop container lama jika ada"
+docker stop "$CONTAINER_NAME" 2>/dev/null || true
+docker rm "$CONTAINER_NAME" 2>/dev/null || true
 
-echo "==> Git status"
-git status -sb
+echo "==> Jalankan container baru"
+docker run -d \
+  --name "$CONTAINER_NAME" \
+  --restart unless-stopped \
+  --network "$NETWORK_NAME" \
+  -p "$APP_PORT:$APP_PORT" \
+  "$IMAGE_NAME:latest"
 
-echo "==> Git head"
-git log -1 --oneline
+echo "==> Cek container"
+docker ps | grep "$CONTAINER_NAME"
 
-echo "==> Build image"
-docker build --no-cache -t "$IMAGE" .
+echo "==> Health check lokal"
+sleep 3
+curl -I "http://127.0.0.1:$APP_PORT" || true
 
-echo "==> Stop/remove old container (if exists)"
-docker stop "$CONTAINER" >/dev/null 2>&1 || true
-docker rm "$CONTAINER" >/dev/null 2>&1 || true
-
-echo "==> Ensure network exists"
-docker network inspect "$NETWORK" >/dev/null 2>&1 || docker network create "$NETWORK"
-
-echo "==> Ensure data dir exists"
-mkdir -p "$DATA_DIR"
-mkdir -p "$DATA_DIR/uploads"
-chmod -R 777 "$DATA_DIR"
-
-echo "==> Run new container"
-docker run -d --name "$CONTAINER" \
-  --user 0:0 \
-  --network "$NETWORK" \
-  -p "${PORT}:5050" \
-  "${ENV_OPTS[@]}" \
-  -e FLASK_SECRET="super-secret-$(date +%s)" \
-  -e PRESENSI_DB_PATH=/data/presensi.db \
-  -e PRESENSI_UPLOAD_ROOT=/data/uploads \
-  -v "$DATA_DIR":/data \
-  "$IMAGE"
-
-echo "==> Done"
-docker ps --filter "name=$CONTAINER"
+echo "==> Deploy selesai"
+echo "Aplikasi jalan di port $APP_PORT"
