@@ -52,8 +52,9 @@
       qr: true,
     },
   };
-  let selectedTenantId = initial.tenantId || "";
   const tenantMap = new Map((initial.tenants || []).map((tenant) => [String(tenant.id), tenant]));
+  const fallbackTenant = (initial.tenants || []).find((tenant) => tenant.is_default_fallback) || (initial.tenants || [])[0] || null;
+  let selectedTenantId = initial.tenantId || (fallbackTenant?.id ? String(fallbackTenant.id) : "");
 
   function ownerApiUrl(path){
     if (!selectedTenantId) return path;
@@ -68,10 +69,14 @@
   function updateScopeLabel(){
     if (!scopeLabel) return;
     if (!selectedTenantId){
-      scopeLabel.textContent = "Global default";
+      scopeLabel.textContent = "Tidak ada tenant fallback";
       return;
     }
     const tenant = tenantMap.get(String(selectedTenantId));
+    if (tenant?.is_default_fallback){
+      scopeLabel.textContent = `Fallback: ${tenant.name}`;
+      return;
+    }
     scopeLabel.textContent = tenant?.name ? `Tenant: ${tenant.name}` : `Tenant #${selectedTenantId}`;
   }
 
@@ -103,9 +108,7 @@
     toolCards.forEach((card) => {
       const input = card.querySelector("[data-owner-addon]");
       const enabled = Boolean(input?.checked);
-      const state = card.querySelector("[data-owner-tool-state]");
       card.classList.toggle("is-enabled", enabled);
-      if (state) state.textContent = enabled ? "Aktif" : "Off";
     });
     if (suiteLabel) suiteLabel.textContent = currentSuiteLabel();
     if (toolCount) toolCount.textContent = `${activeFeatureCount}/${features.length}`;
@@ -330,7 +333,7 @@
   async function loadOwnerState(){
     try {
       updateScopeLabel();
-      showStatus(selectedTenantId ? "Memuat pengaturan tenant..." : "Memuat pengaturan global...", "loading");
+      showStatus("Memuat pengaturan tenant...", "loading");
       const payload = await requestJson(ownerApiUrl("/api/owner/addons"), { method: "GET" });
       applyAddonValues(payload.data?.addons || []);
       applyDisplayValues(payload.data?.display_settings || initial.displaySettings || {});
@@ -359,7 +362,7 @@
         window.GMISettingsSync.setRevision(payload.data.settings_revision);
       }
       updateToolBuilderSummary(payload.data?.settings_revision);
-      showStatus(selectedTenantId ? "Tool Builder tenant tersimpan." : "Tool Builder tersimpan global.", "success");
+      showStatus("Tool Builder tenant tersimpan.", "success");
     } catch (error){
       showStatus(error.message || "Tool Builder gagal disimpan.", "error");
     } finally {
@@ -370,7 +373,7 @@
   saveDisplayButton?.addEventListener("click", async () => {
     enforceAttendanceModes(null);
     setBusy(saveDisplayButton, true);
-    showStatus(selectedTenantId ? "Menerapkan pengaturan tenant..." : "Menerapkan pengaturan global...", "loading");
+    showStatus("Menerapkan pengaturan tenant...", "loading");
     try {
       const payload = await requestJson("/api/owner/addons", {
         method: "POST",
@@ -387,9 +390,9 @@
         window.GMISettingsSync.setRevision(payload.data.settings_revision);
       }
       updateRevisionLabel(payload.data?.settings_revision);
-      showStatus(selectedTenantId ? "Pengaturan tenant diterapkan." : "Pengaturan global diterapkan.", "success");
+      showStatus("Pengaturan tenant diterapkan.", "success");
     } catch (error){
-      showStatus(error.message || "Pengaturan global gagal disimpan.", "error");
+      showStatus(error.message || "Pengaturan tenant gagal disimpan.", "error");
     } finally {
       setBusy(saveDisplayButton, false);
     }

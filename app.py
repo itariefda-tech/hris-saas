@@ -902,15 +902,18 @@ def create_app() -> Flask:
             {"key": ADDON_COMMUNICATION_ANNOUNCEMENT, "label": "Announcement", "group": "Communication"},
             {"key": ADDON_COMMUNICATION_INCIDENT, "label": "Incident System", "group": "Communication"},
         ]
+        owner_tenants = _owner_console_tenant_options()
+        owner_default_tenant_id = _owner_console_default_tenant_id(owner_tenants)
         return render_template(
             "dashboard/owner_console.html",
             user=user,
             addon_cards=addon_cards,
-            owner_addons=_owner_console_addons(None),
-            display_settings=_owner_console_display_settings(None),
-            extra_themes_enabled=_owner_console_extra_themes_enabled(None),
-            employee_v2_premium_fab_enabled=_owner_console_premium_fab_enabled(None),
-            owner_tenants=_owner_console_tenant_options(),
+            owner_addons=_owner_console_addons(owner_default_tenant_id),
+            display_settings=_owner_console_display_settings(owner_default_tenant_id),
+            extra_themes_enabled=_owner_console_extra_themes_enabled(owner_default_tenant_id),
+            employee_v2_premium_fab_enabled=_owner_console_premium_fab_enabled(owner_default_tenant_id),
+            owner_tenants=owner_tenants,
+            owner_default_tenant_id=owner_default_tenant_id,
         )
 
     @app.route("/platform/console", methods=["GET"])
@@ -8828,6 +8831,10 @@ def _set_extra_themes_enabled(enabled: object) -> bool:
 def _owner_console_extra_themes_enabled(tenant_id: int | None = None) -> bool:
     value = _get_app_setting(_tenant_app_setting_key(tenant_id, "extra_themes_enabled"), None)
     if value is None and tenant_id:
+        default_tenant_id = _default_tenant_id()
+        if default_tenant_id and int(default_tenant_id) != int(tenant_id):
+            value = _get_app_setting(_tenant_app_setting_key(default_tenant_id, "extra_themes_enabled"), None)
+    if value is None and tenant_id:
         value = _get_app_setting("extra_themes_enabled", True)
     return _bool_setting(value, True)
 
@@ -8845,6 +8852,10 @@ def _set_owner_console_extra_themes_enabled(enabled: object, tenant_id: int | No
 
 def _owner_console_premium_fab_enabled(tenant_id: int | None = None) -> bool:
     value = _get_app_setting(_tenant_app_setting_key(tenant_id, "employee_v2_premium_fab_enabled"), None)
+    if value is None and tenant_id:
+        default_tenant_id = _default_tenant_id()
+        if default_tenant_id and int(default_tenant_id) != int(tenant_id):
+            value = _get_app_setting(_tenant_app_setting_key(default_tenant_id, "employee_v2_premium_fab_enabled"), None)
     if value is None and tenant_id:
         value = _get_app_setting("employee_v2_premium_fab_enabled", True)
     return _bool_setting(value, True)
@@ -24158,7 +24169,7 @@ def _owner_console_target_tenant_id(data: dict | None = None) -> int | None:
         raw = request.args.get("tenant_id")
     text = str(raw or "").strip()
     if not text or text.lower() in {"global", "all", "none", "0"}:
-        return None
+        return _default_tenant_id()
     if not text.isdigit():
         abort(400)
     tenant_id = int(text)
@@ -24168,17 +24179,38 @@ def _owner_console_target_tenant_id(data: dict | None = None) -> int | None:
 
 
 def _owner_console_tenant_options() -> list[dict]:
-    return [
+    rows = [
         {
             "id": row.get("id"),
             "name": row.get("name"),
             "slug": row.get("slug"),
+            "is_default_fallback": row.get("slug") == TENANT_DEFAULT_SLUG,
             "organization_type": row.get("organization_type"),
             "package_key": row.get("package_key"),
             "subscription_status": row.get("subscription_status"),
         }
         for row in _platform_tenant_rows()
     ]
+    rows.sort(key=lambda row: (0 if row.get("is_default_fallback") else 1, str(row.get("name") or "").lower()))
+    return rows
+
+
+def _default_tenant_id() -> int | None:
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "tenants"):
+            return None
+        row = conn.execute("SELECT id FROM tenants WHERE slug = ?", (TENANT_DEFAULT_SLUG,)).fetchone()
+        return int(row["id"]) if row else None
+    finally:
+        conn.close()
+
+
+def _owner_console_default_tenant_id(options: list[dict] | None = None) -> int | None:
+    for row in options or []:
+        if row.get("is_default_fallback") and row.get("id"):
+            return int(row["id"])
+    return _default_tenant_id()
 
 
 def _global_settings_revision() -> str:
@@ -24270,6 +24302,10 @@ def _set_owner_display_settings(settings: object) -> dict[str, object]:
 def _owner_console_display_settings(tenant_id: int | None = None) -> dict[str, object]:
     key = _tenant_app_setting_key(tenant_id, "owner_display_settings")
     value = _get_app_setting(key, None)
+    if value is None and tenant_id:
+        default_tenant_id = _default_tenant_id()
+        if default_tenant_id and int(default_tenant_id) != int(tenant_id):
+            value = _get_app_setting(_tenant_app_setting_key(default_tenant_id, "owner_display_settings"), None)
     if value is None and tenant_id:
         value = _get_app_setting("owner_display_settings", OWNER_DISPLAY_DEFAULTS)
     return _normalize_owner_display_settings(value if value is not None else OWNER_DISPLAY_DEFAULTS)
@@ -24410,6 +24446,10 @@ def _set_global_addons(addons: object) -> list[str]:
 
 def _owner_console_addons(tenant_id: int | None = None) -> list[str]:
     value = _get_app_setting(_tenant_app_setting_key(tenant_id, "global_addons"), None)
+    if value is None and tenant_id:
+        default_tenant_id = _default_tenant_id()
+        if default_tenant_id and int(default_tenant_id) != int(tenant_id):
+            value = _get_app_setting(_tenant_app_setting_key(default_tenant_id, "global_addons"), None)
     if value is None and tenant_id:
         value = _get_app_setting("global_addons", [])
     return _normalize_global_addons(value if value is not None else [])

@@ -117,6 +117,8 @@
     html[data-theme="sage_calm"] .owner-logout-button:focus-visible { background:linear-gradient(135deg, #ffe4e6, #fecdd3 52%, #fed7aa); color:#881337; }
     .owner-panel-head h2 { margin:0; font-size:18px; line-height:1.2; }
     .owner-panel-head p { margin:4px 0 0; color:var(--muted); font-size:13px; line-height:1.45; max-width:64ch; }
+    .owner-panel-subsection { display:grid; gap:10px; padding-top:4px; }
+    .owner-panel-subsection h2 { margin:0; font-size:18px; line-height:1.2; }
     .owner-tool-grid { display:grid; grid-template-columns:minmax(0, 3fr) minmax(122px, 2fr); grid-auto-flow:row dense; gap:10px; align-items:start; }
     .owner-tool { border:1px solid var(--border); border-radius:8px; display:grid; gap:8px; background:rgba(255,255,255,.02); min-width:0; transition:border-color .18s ease, background .18s ease; }
     .owner-tool--wide { grid-column:1; }
@@ -218,7 +220,7 @@
       employeeV2PremiumFabEnabled: {{ employee_v2_premium_fab_enabled|default(true)|tojson }},
       settingsRevision: "{{ global_settings_revision|default('0') }}",
       tenants: {{ owner_tenants|default([], true)|tojson }},
-      tenantId: null
+      tenantId: "{{ owner_default_tenant_id or '' }}"
     };
   </script>
   <main class="owner-console-shell">
@@ -249,12 +251,10 @@
     <section class="owner-tenant-filter" aria-label="Filter tenant Owner Console">
       <div class="owner-tenant-filter-title">
         <strong>Tenant scope</strong>
-        <span>Tool Builder, Brand & Display, dan Attendance Method mengikuti tenant terpilih.</span>
       </div>
       <div class="owner-tenant-select-wrap">
-        <span class="owner-scope-badge" data-owner-scope-label>Global default</span>
+        <span class="owner-scope-badge" data-owner-scope-label>Default fallback</span>
         <select class="input" data-owner-tenant-select>
-          <option value="">Global default</option>
           {% for tenant in owner_tenants %}
           <option value="{{ tenant.id }}">{{ tenant.name }} - {{ tenant.package_key or 'No package' }}</option>
           {% endfor %}
@@ -286,9 +286,8 @@
         <div class="owner-panel-head">
           <div class="owner-panel-title">
             <h2>Tool Builder</h2>
-            <p>Atur modul untuk scope yang dipilih. Layer suite mengontrol bundle fitur utama.</p>
           </div>
-          <button class="btn primary owner-panel-action owner-panel-action--tools" type="button" data-owner-save-addons>Simpan Tool</button>
+          <button class="btn primary owner-panel-action owner-panel-action--tools" type="button" data-owner-save-addons>Apply</button>
         </div>
         <div class="owner-tool-grid">
           {% for item in addon_cards %}
@@ -299,7 +298,6 @@
                 <strong>{{ item.label }}</strong>
                 <span class="owner-tool-meta">
                   <span>{{ item.group }}</span>
-                  <span data-owner-tool-state>Off</span>
                 </span>
               </span>
             </label>
@@ -313,9 +311,8 @@
           <div class="owner-panel-head">
             <div class="owner-panel-title">
               <h2>Brand & Display</h2>
-              <p>Pengaturan ini mengikuti scope tenant yang dipilih dan akan me-refresh dashboard yang sedang aktif.</p>
             </div>
-            <button class="btn primary owner-panel-action owner-panel-action--display" type="button" data-owner-save-display>Terapkan</button>
+            <button class="btn primary owner-panel-action owner-panel-action--display" type="button" data-owner-save-display>Apply</button>
           </div>
           <div class="owner-display-grid">
             <label class="owner-check owner-check--wide"><input type="checkbox" data-owner-display="logo" /> Logo perusahaan</label>
@@ -358,19 +355,13 @@
               </div>
             </div>
           </div>
-        </section>
-
-        <section class="owner-panel" aria-label="Metode Attendance">
-          <div class="owner-panel-head">
-            <div class="owner-panel-title">
-              <h2>Attendance Method</h2>
-              <p>Metode aktif menjadi policy attendance untuk scope tenant yang dipilih.</p>
+          <div class="owner-panel-subsection">
+            <h2>Attendance Method</h2>
+            <div class="owner-attendance-grid">
+              <label class="owner-check"><input type="checkbox" data-owner-attendance-mode="gps_selfie" /> GPS + Selfie</label>
+              <label class="owner-check"><input type="checkbox" data-owner-attendance-mode="gps" /> GPS</label>
+              <label class="owner-check"><input type="checkbox" data-owner-attendance-mode="qr" /> QR</label>
             </div>
-          </div>
-          <div class="owner-attendance-grid">
-            <label class="owner-check"><input type="checkbox" data-owner-attendance-mode="gps_selfie" /> GPS + Selfie</label>
-            <label class="owner-check"><input type="checkbox" data-owner-attendance-mode="gps" /> GPS</label>
-            <label class="owner-check"><input type="checkbox" data-owner-attendance-mode="qr" /> QR</label>
           </div>
         </section>
 
