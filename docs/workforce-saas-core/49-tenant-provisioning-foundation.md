@@ -12,7 +12,7 @@ Provisioning helper `_provision_tenant_foundation` orchestrates:
 - default role policy;
 - default modules through subscription sync;
 - onboarding state;
-- starter API key when Enterprise;
+- initial tenant admin login;
 - trial lifecycle fields.
 
 ## Helper Map
@@ -23,8 +23,34 @@ Provisioning helper `_provision_tenant_foundation` orchestrates:
 | `_provision_default_roles` | Creates tenant role policy foundation. |
 | `_provision_default_modules` | Activates package/add-on module foundation. |
 | `_provision_default_branch_site` | Creates default hierarchy based on organization type. |
-| `_provision_starter_api_key` | Creates Enterprise starter API key. |
+| `_provision_initial_tenant_admin` | Creates first tenant login from request PIC email. |
+| `_ensure_initial_tenant_admins_for_converted_requests` | Repairs converted tenant requests that do not yet have PIC login users. |
 | `_record_provisioning_event` | Writes onboarding/provisioning audit events. |
+
+## Tenant Request Approval
+
+Platform Owner approval and conversion are combined. When a tenant request is approved, provisioning:
+
+- creates tenant foundation;
+- starts a 30 day trial subscription;
+- creates default hierarchy, modules, and role policy;
+- creates first tenant user from request PIC email;
+- marks the request as `converted`, shown in UI as `approved+converted`.
+
+## Initial Login
+
+Initial login is intentionally manual until email delivery is built:
+
+- username: request PIC email;
+- password: `trial1234`;
+- single branch role: `admin_asistent`;
+- multi branch and outsourcing/workforce role: `hr_superadmin`.
+
+If the PIC email already belongs to another user outside that tenant, provisioning blocks the approval to avoid cross-tenant account collision.
+
+## API Key Timing
+
+Provisioning does not issue API keys during trial. API key creation is deferred to successful payment/subscription activation.
 
 ## Default Hierarchy
 

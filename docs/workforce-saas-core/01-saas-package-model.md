@@ -22,7 +22,7 @@ Target user:
 
 Durasi:
 
-- Trial 14-30 hari.
+- Trial tenant request default 30 hari.
 
 Module aktif:
 
@@ -178,7 +178,7 @@ Fitur:
 | API Access | Not included | Add-on optional by policy | Add-on optional | Add-on eligible |
 | Advanced Reporting | Not included | Add-on optional | Add-on optional | Add-on eligible |
 | AI Analysis | Not included | Not included | Add-on optional by policy | Add-on eligible |
-| Trial 14-30 hari | Included | Not applicable | Not applicable | Custom contract |
+| Trial tenant request 30 hari | Included | Not applicable | Not applicable | Custom contract |
 
 ## Prinsip Gating Package
 

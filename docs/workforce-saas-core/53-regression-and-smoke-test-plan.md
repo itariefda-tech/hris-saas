@@ -25,6 +25,10 @@ Status: Phase 16.2 final.
 - [x] Platform Owner can create onboarding tenant.
 - [x] Tenant detail renders after provisioning.
 - [x] Tenant onboarding status renders for tenant admin.
+- [x] Public inline tenant request can submit from index.
+- [x] Platform Owner can approve+convert tenant request.
+- [x] Converted request creates or repairs initial PIC login.
+- [x] PIC email can login with temporary password `trial1234`.
 
 ## Tenant Isolation Smoke
 
@@ -44,7 +48,8 @@ Status: Phase 16.2 final.
 
 ## API Key Lifecycle Smoke
 
-- [x] Starter API key generated for Enterprise onboarding.
+- [x] Trial provisioning does not issue starter API key.
+- [x] Payment/subscription activation can auto-generate tenant API key.
 - [x] API key is tenant-scoped.
 - [x] Revoked API key is blocked.
 - [x] Rotated key invalidates old key.
@@ -63,6 +68,7 @@ Status: Phase 16.2 final.
 - [x] `/tenant/api-keys`
 - [x] `/tenant/security`
 - [x] `/tenant/onboarding/status`
+- [x] `/dashboard/manual_attendance` redirects to `/dashboard/admin/attendance#manual-attendance-requests`
 
 ## Audit Smoke
 
@@ -83,6 +89,7 @@ Status: Phase 16.2 final.
 ## Trial Lifecycle Smoke
 
 - [x] Trial start and expiration are stored.
+- [x] Tenant request approval starts 30 day trial.
 - [x] Warning/expired/restricted status can be derived.
 - [x] Expired trial restricts premium module access.
 - [x] Tenant console remains visible for status.

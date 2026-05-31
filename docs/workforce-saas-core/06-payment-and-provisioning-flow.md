@@ -23,8 +23,8 @@ Checkout
 -> Webhook Verification
 -> Subscription Activated
 -> Tenant Provisioned
--> API Key Generated
 -> Module Access Enabled
+-> API Key Generated when package/add-on policy allows it
 ```
 
 ### Checkout
@@ -71,6 +71,8 @@ Sistem membuat tenant dan konfigurasi awal:
 
 API key dibuat otomatis hanya jika package/add-on dan policy mengizinkan.
 
+Tenant trial dari public request tidak menerima starter API key. API key diberikan setelah payment/subscription activation dan API Access efektif.
+
 ### Module Access Enabled
 
 Module access diaktifkan berdasarkan subscription package dan add-on.
@@ -106,7 +108,7 @@ Tenant sedang dalam masa trial.
 Aturan:
 
 - Biasanya berlaku untuk Basic.
-- Durasi 14-30 hari.
+- Public tenant request memakai default 30 hari.
 - Module dan quota dibatasi.
 - Payment belum wajib.
 

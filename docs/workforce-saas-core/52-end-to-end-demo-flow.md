@@ -11,10 +11,10 @@ Status: Phase 16.2 final demo-ready flow.
 2. Open Platform Console
    |
    v
-3. Create onboarding tenant
+3. Submit or select tenant request
    |
    v
-4. Select organization type
+4. Approve+convert tenant request
    |
    v
 5. Package recommendation / restriction validation
@@ -26,7 +26,7 @@ Status: Phase 16.2 final demo-ready flow.
 7. Trial activation
    |
    v
-8. Starter API key provisioning where eligible
+8. Initial PIC login provisioning
    |
    v
 9. Tenant Admin login
@@ -56,7 +56,7 @@ Status: Phase 16.2 final demo-ready flow.
 17. Audit log visibility
    |
    v
-18. API key revoke
+18. Payment/subscription activation and API key provisioning
    |
    v
 19. Trial restriction behavior
@@ -66,11 +66,11 @@ Status: Phase 16.2 final demo-ready flow.
 
 ```text
 Platform Owner
-  -> Create Tenant
+  -> Approve+convert Tenant Request
   -> Single Branch Company
   -> Recommended HRIS Pro
   -> Provision Tenant
-  -> Tenant Admin Login
+  -> PIC Login with trial1234
   -> Employee CRUD
   -> Attendance
   -> Payroll
@@ -82,6 +82,7 @@ Validation points:
 
 - recommendation returns HRIS Pro;
 - tenant becomes ready;
+- PIC tenant admin login succeeds;
 - tenant admin console renders;
 - core HR modules are available according to package;
 - audit events record provisioning.
@@ -90,7 +91,7 @@ Validation points:
 
 ```text
 Platform Owner
-  -> Create Tenant
+  -> Approve+convert Tenant Request
   -> Multi Branch Company
   -> Recommended HRIS Pro Plus
   -> Provision Branch Structure
@@ -111,7 +112,7 @@ Validation points:
 
 ```text
 Platform Owner
-  -> Create Tenant
+  -> Approve+convert Tenant Request
   -> Outsource Company
   -> Mandatory Enterprise
   -> Client / Project / Site hierarchy
@@ -125,6 +126,6 @@ Validation points:
 
 - non-Enterprise package is rejected;
 - client/project/site hierarchy is created;
-- starter API key is generated;
+- API key is deferred until payment/subscription activation;
 - API scope and tenant isolation are enforced;
 - audit log captures provisioning and API key actions.

@@ -4,7 +4,7 @@ Status: Phase 16.1 additive orchestration foundation.
 
 ## Trial Window
 
-Phase 16.1 supports a 14-30 day onboarding trial. The helper normalizes any requested value into that range.
+The current tenant request flow starts a 30 day onboarding trial. The helper normalizes any requested value into the supported 1-30 day range, with 30 days as the default.
 
 ## Stored Fields
 
@@ -25,7 +25,7 @@ Phase 16.1 supports a 14-30 day onboarding trial. The helper normalizes any requ
 
 ## Warning State
 
-Warning state keeps modules available while showing status for upgrade flow.
+Warning state starts when the trial is within three days of expiration. Modules remain available while the UI/payment flow can prompt upgrade.
 
 ## Expired State
 
@@ -42,6 +42,10 @@ Upgrade recommendation follows organization type:
 - Single Branch: HRIS Pro, upgrade to Pro Plus/Enterprise.
 - Multi Branch: HRIS Pro Plus, upgrade to Enterprise.
 - Outsourcing/Workforce: Enterprise mandatory.
+
+## Payment and API Key
+
+Trial does not issue an API key. API key provisioning happens after payment/subscription activation, so integration credentials are only available for paid or activated tenants.
 
 ## Module Restriction Behavior
 

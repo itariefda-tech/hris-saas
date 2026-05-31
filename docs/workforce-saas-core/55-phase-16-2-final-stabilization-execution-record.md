@@ -37,7 +37,7 @@ Tenant routes reject cross-tenant requests. API keys remain tenant-scoped. Suppo
 
 ## API Lifecycle Summary
 
-Starter API key can be generated, scopes are enforced, rotation invalidates old key, revoke blocks access, and revoke writes audit.
+API key lifecycle foundation exists: scopes are enforced, rotation invalidates old key, revoke blocks access, and revoke writes audit. Post Phase 16.2 tenant request flow defers first API key until payment/subscription activation.
 
 ## Package Gating Summary
 

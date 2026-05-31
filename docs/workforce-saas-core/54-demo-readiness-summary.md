@@ -11,7 +11,9 @@ Status: Phase 16.2 final.
 - Default hierarchy provisioning.
 - Default role/module provisioning.
 - Trial lifecycle foundation.
-- Starter API key provisioning for Enterprise onboarding.
+- Public tenant request and Platform Owner approve+converted flow.
+- Initial PIC tenant login with temporary password.
+- API key provisioning after payment/subscription activation.
 - Tenant Admin console foundation.
 - Package/module gating.
 - Tenant isolation foundation.
@@ -30,6 +32,7 @@ The platform has become a **Workforce Operations Enterprise SaaS Platform founda
 - Admin console is lightweight and operational, not final enterprise UX.
 - Provisioning is single-process additive, not distributed orchestration.
 - Trial/upgrade CTA is foundation-level.
+- Email delivery for tenant credentials is not yet implemented; temporary credential flow is manual.
 
 ## Future Production Scaling Backlog
 

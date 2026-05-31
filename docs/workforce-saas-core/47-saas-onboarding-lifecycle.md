@@ -8,6 +8,9 @@ Status: Phase 16.1 additive orchestration foundation.
 Platform Owner
   |
   v
+Tenant Request Review
+  |
+  v
 Organization Type Selection
   |
   v
@@ -31,14 +34,23 @@ Default Role Provisioning
 Trial Lifecycle Started
   |
   v
-Starter API Key Provisioning
+Initial Tenant Admin Provisioning
   |
   v
 Tenant Ready State
   |
   v
-Phase 16.2 Demo Flow / QA
+Payment Activation
+  |
+  v
+API Key Provisioning
 ```
+
+## Public Tenant Request
+
+Tenant onboarding can start from the public login page through inline `Daftar Tenant`.
+
+The request is stored as `tenant_registration_requests` with `pending_review`. Platform Owner reviews the request and uses a combined approve+convert action. The internal final status remains `converted`, while UI labels it as `approved+converted`.
 
 ## Organization Type Selection
 
@@ -56,7 +68,7 @@ The recommendation engine stores `recommended_package` and validates whether sel
 
 ## Tenant Provisioning
 
-Provisioning creates or updates the tenant, tenant settings, subscription/trial metadata, module sync, default hierarchy, role policy foundation, starter API key when eligible, and ready state.
+Provisioning creates or updates the tenant, tenant settings, subscription/trial metadata, module sync, default hierarchy, role policy foundation, initial tenant admin user, and ready state.
 
 ## Onboarding State
 
@@ -71,7 +83,18 @@ Provisioning creates or updates the tenant, tenant settings, subscription/trial 
 
 ## API Key Provisioning
 
-Starter API key is created for Enterprise onboarding with tenant scopes attendance, employee, and reporting. Plaintext is returned once by helper; UI stores only masked status.
+Starter API key is no longer created during trial provisioning. API key provisioning is deferred until payment/subscription activation so trial tenants can evaluate the product without receiving integration credentials too early.
+
+## Initial Tenant Admin Login
+
+Until email delivery is implemented, provisioning creates an initial tenant login manually:
+
+- username: request PIC email;
+- password: `trial1234`;
+- single branch role: `admin_asistent`;
+- multi branch or outsourcing/workforce role: `hr_superadmin`.
+
+Repair logic creates the initial tenant admin for already converted requests that were approved before this flow existed.
 
 ## Tenant Activation State
 
@@ -83,4 +106,4 @@ Trial state is derived from `trial_started_at`, `trial_expires_at`, and `trial_s
 
 ## Tenant Ready State
 
-Tenant is ready when tenant, hierarchy, module, role, trial, and optional starter API key foundations are complete.
+Tenant is ready when tenant, hierarchy, module, role, trial, and initial admin foundations are complete. API key readiness is tied to payment activation.

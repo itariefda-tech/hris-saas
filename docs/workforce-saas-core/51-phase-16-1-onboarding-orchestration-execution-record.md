@@ -37,7 +37,7 @@ Phase 16.1 implements SaaS lifecycle and onboarding orchestration foundation. It
 
 ## Onboarding Flow Summary
 
-Platform Owner selects organization type and package. The recommendation engine validates the selection. Valid selection provisions tenant foundation, default hierarchy, modules, role policies, trial metadata, optional starter API key, audit events, and ready state.
+Platform Owner selects organization type and package. The recommendation engine validates the selection. Valid selection provisions tenant foundation, default hierarchy, modules, role policies, trial metadata, audit events, and ready state. Post Phase 16.2 tenant request flow adds initial PIC login and defers API key until payment/subscription activation.
 
 ## Package Recommendation Summary
 

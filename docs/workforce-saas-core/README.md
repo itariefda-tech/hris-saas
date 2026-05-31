@@ -128,13 +128,15 @@ Dokumen di folder ini wajib dibaca sebelum memulai perubahan SaaS, terutama peru
 | `46-phase-15-admin-console-execution-record.md` | Mencatat hasil eksekusi SaaS Admin Console Foundation & Operational Control Center Phase 15. |
 | `47-saas-onboarding-lifecycle.md` | Menetapkan lifecycle onboarding SaaS dari organization type sampai tenant ready state. |
 | `48-organization-type-and-package-recommendation.md` | Menetapkan mapping organization type ke package recommendation dan business logic. |
-| `49-tenant-provisioning-foundation.md` | Menjelaskan provisioning otomatis tenant, hierarchy, role, module, API key, settings, rollback, dan audit. |
-| `50-basic-trial-lifecycle-foundation.md` | Menjelaskan trial 14-30 hari, warning/expired/restricted state, upgrade, dan module restriction. |
+| `49-tenant-provisioning-foundation.md` | Menjelaskan provisioning otomatis tenant, hierarchy, role, module, initial admin, settings, rollback, dan audit. |
+| `50-basic-trial-lifecycle-foundation.md` | Menjelaskan trial tenant request 30 hari, warning/expired/restricted state, upgrade, dan module restriction. |
 | `51-phase-16-1-onboarding-orchestration-execution-record.md` | Mencatat hasil eksekusi SaaS Lifecycle & Onboarding Orchestration Foundation Phase 16.1. |
 | `52-end-to-end-demo-flow.md` | Menetapkan demo flow end-to-end dari Platform Owner sampai tenant operations, audit, API, dan trial restriction. |
 | `53-regression-and-smoke-test-plan.md` | Menetapkan checklist regression, smoke, onboarding, gating, API, audit, permission, dan trial lifecycle. |
 | `54-demo-readiness-summary.md` | Merangkum demo readiness, mock/foundation area, future backlog, batasan, dan kelebihan arsitektur. |
 | `55-phase-16-2-final-stabilization-execution-record.md` | Mencatat hasil final End-to-End QA, Demo Flow & Regression Stabilization Phase 16.2. |
+| `56-tenant-registration-flow.md` | Menjelaskan public tenant registration/request, approve+converted, dan boundary Platform Owner. |
+| `57-platform-tenant-request-core-update.md` | Mencatat update core public tenant request, trial 30 hari, login PIC awal, API key setelah payment, deploy secret, dan cleanup manual attendance legacy. |
 
 ## Istilah Standar
 
@@ -159,7 +161,7 @@ Istilah berikut dipakai konsisten di seluruh dokumen:
 
 Phase 1 berada pada status foundation documentation ready.
 
-Phase 2, Phase 3, Phase 4, Phase 5, Phase 6, Phase 7, Phase 8, Phase 9, Phase 9.1, Phase 10, Phase 11, Phase 12, Phase 13, Phase 14, Phase 15, Phase 16.1, dan Phase 16.2 berada pada status implemented as additive foundation.
+Phase 2, Phase 3, Phase 4, Phase 5, Phase 6, Phase 7, Phase 8, Phase 9, Phase 9.1, Phase 10, Phase 11, Phase 12, Phase 13, Phase 14, Phase 15, Phase 16.1, dan Phase 16.2 berada pada status implemented as additive foundation. Post Phase 16.2 tenant request core update sudah diterapkan.
 
 Artinya:
 
@@ -189,6 +191,7 @@ Artinya:
 - Phase 13 memperluas guard ke legacy employee forms, admin employee forms, report/export, AI detail/export/case foundation, disabled subscription/API key legacy actions, strict scope mode, dan audit taxonomy final.
 - Phase 14 finalisasi permission matrix enterprise, role-module-scope governance, admin blueprint permission mapping, support impersonation boundary, dan subscription/API key governance production foundation.
 - Phase 15 menambahkan admin console Jinja ringan untuk Platform Owner dan Tenant Admin dengan subscription/module/API/security/readiness visibility serta action terbatas revoke API key dan support access audit record.
-- Phase 16.1 menambahkan onboarding orchestration foundation untuk organization type selection, package recommendation, tenant provisioning, default hierarchy/module/role, trial lifecycle, starter API key, dan tenant ready state.
+- Phase 16.1 menambahkan onboarding orchestration foundation untuk organization type selection, package recommendation, tenant provisioning, default hierarchy/module/role, trial lifecycle, dan tenant ready state.
 - Phase 16.2 menyelesaikan End-to-End QA, Demo Flow & Regression Stabilization sekaligus menutup roadmap utama. Platform sudah demo-ready foundation; PostgreSQL cutover, payment vendor real, worker eksternal, observability production, dan orchestration production adalah future scaling backlog.
+- Post Phase 16.2 tenant request core update menambahkan inline public tenant request, approve+converted Platform Owner, initial PIC login, 30 day trial, API key setelah payment/subscription activation, deploy secret alignment, dan cleanup Manual Attendance Request legacy.
 - Beberapa keputusan final sebelum coding masih harus ditutup di `08-implementation-readiness-checklist.md`.

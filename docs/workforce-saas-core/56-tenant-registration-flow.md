@@ -20,15 +20,27 @@ Provisioning:
 
 - Platform Owner route.
 - Login and `platform_owner` role required.
-- Uses existing `/platform/onboarding` flow.
-- Creates tenant, subscription/trial, modules, hierarchy, roles, and starter API key when eligible.
+- Uses combined approve+convert flow from tenant request detail.
+- Creates tenant, subscription/trial, modules, hierarchy, roles, and initial PIC login.
+- Defers API key until payment/subscription activation.
 
 ## Request Lifecycle
 
 - `pending_review`: public request submitted and waiting for Platform Owner review.
-- `approved`: Platform Owner accepted the request for follow-up.
+- `approved`: legacy transitional status, no longer exposed as a separate UI table.
 - `rejected`: Platform Owner rejected the request.
-- `converted`: Platform Owner moved the request into internal onboarding/provisioning flow.
+- `converted`: Platform Owner approved and provisioned the request. UI labels this as `approved+converted`.
+
+## Initial Tenant Login
+
+Until email delivery exists, approve+convert creates first tenant login manually:
+
+- username: request PIC email;
+- password: `trial1234`;
+- single branch role: `admin_asistent`;
+- multi branch and outsourcing/workforce role: `hr_superadmin`.
+
+Converted requests are repaired on app start if the PIC login user is missing.
 
 ## Routes
 
@@ -43,7 +55,7 @@ Platform Owner:
 - `GET /platform/tenant-requests/<request_id>`
 - `POST /platform/tenant-requests/<request_id>/approve`
 - `POST /platform/tenant-requests/<request_id>/reject`
-- `POST /platform/tenant-requests/<request_id>/convert-to-onboarding`
+- `POST /platform/tenant-requests/<request_id>/convert-to-onboarding` compatibility route; delegates to approve+convert
 - `GET /platform/onboarding?registration_request_id=<request_id>`
 
 Tenant Admin:

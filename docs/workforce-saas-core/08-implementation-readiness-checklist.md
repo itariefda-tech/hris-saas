@@ -53,6 +53,7 @@ Status ini berarti:
 - [x] Phase 13 legacy form/admin blueprint hardening plan tersedia.
 - [x] Enterprise audit taxonomy finalization tersedia.
 - [x] Strict scope validation hardening tersedia.
+- [x] Platform tenant request core update tersedia di `docs/workforce-saas-core/57-platform-tenant-request-core-update.md`.
 - [ ] Package matrix final disetujui oleh product owner.
 - [ ] Role mapping final dari role lama ke role enterprise disetujui.
 - [ ] Module catalog final disetujui.
@@ -101,8 +102,12 @@ Status ini berarti:
 - [x] Organization type selection foundation tersedia.
 - [x] Package recommendation engine tersedia untuk single branch, multi branch, dan outsourcing/workforce.
 - [x] Tenant provisioning orchestration foundation tersedia.
-- [x] Default hierarchy, module, role, trial, starter API key, dan tenant ready state tersedia.
+- [x] Default hierarchy, module, role, trial, initial tenant admin, dan tenant ready state tersedia.
 - [x] Onboarding route/template foundation tersedia untuk Platform Owner dan Tenant Admin.
+- [x] Public tenant request inline, approve+converted Platform Owner, dan initial PIC login tersedia.
+- [x] Trial tenant request default 30 hari tersedia dengan H-3 warning behavior.
+- [x] API key tenant request ditunda sampai payment/subscription activation.
+- [x] Converted tenant request repair logic tersedia untuk membuat akun PIC yang belum ada.
 - [x] Enterprise administration permission mapping foundation tersedia di route mapping Phase 11.
 - [x] Strategy backward compatibility untuk owner toggle dan client add-on dipertahankan sebagai fallback foundation.
 - [x] Strategy audit event awal untuk subscription/module/API key tersedia melalui tenant-aware audit enrichment.
@@ -125,6 +130,8 @@ Status ini berarti:
 - [ ] UX tenant onboarding dirancang.
 - [x] UX Platform Owner console foundation ringan tersedia.
 - [x] UX onboarding tenant foundation ringan tersedia.
+- [x] UX public tenant request inline di index tersedia.
+- [x] Manual Attendance Request legacy sidebar dihapus dan diarahkan ke Attendance group.
 - [x] UX API credential management visibility dan revoke action foundation tersedia.
 - [ ] UX role policy, session/device, sensitive document, login monitoring, queue, health, readiness, dan backup dirancang.
 - [ ] Copywriting untuk disabled feature dan upgrade path disiapkan.
@@ -149,6 +156,7 @@ Status ini berarti:
 - [x] Konsep package Basic, HRIS Pro, HRIS Pro Plus, dan HRIS Enterprise tersedia.
 - [x] Konsep hybrid provisioning tersedia.
 - [x] Subscription engine, invoice ledger, generic payment webhook, grace period, dan auto API key foundation tersedia.
+- [x] Trial tenant request tidak menerima API key sebelum payment/subscription activation.
 - [ ] Pricing dan quota final tiap package ditentukan.
 - [ ] Payment gateway target dipilih.
 - [x] Webhook verification strategy foundation tersedia berbasis generic HMAC.
@@ -190,6 +198,7 @@ Status: **GO untuk additive foundation**.
 - [x] Phase 15 admin console foundation dan operational control center tersedia.
 - [x] Phase 16.1 SaaS lifecycle dan onboarding orchestration foundation tersedia.
 - [x] Phase 16.2 final demo flow, smoke test, gating, tenant isolation, API lifecycle, audit, dan regression stabilization tersedia.
+- [x] Platform tenant request core update tersedia: request publik, approve+converted, trial 30 hari, akun PIC awal, dan API key setelah payment.
 
 ### Production Rollout
 

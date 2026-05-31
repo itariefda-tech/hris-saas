@@ -552,7 +552,7 @@ Implemented as lightweight admin console foundation. Phase 15 membuka route read
 
 ### Goal
 
-Menjahit foundation SaaS menjadi lifecycle onboarding end-to-end: organization type selection, package recommendation, tenant provisioning, default hierarchy, default modules, default roles, trial lifecycle, starter API key, dan tenant ready state.
+Menjahit foundation SaaS menjadi lifecycle onboarding end-to-end: organization type selection, package recommendation, tenant provisioning, default hierarchy, default modules, default roles, trial lifecycle, dan tenant ready state.
 
 ### Checklist
 
@@ -563,7 +563,7 @@ Menjahit foundation SaaS menjadi lifecycle onboarding end-to-end: organization t
 - [x] Default module provisioning
 - [x] Default role provisioning
 - [x] Trial lifecycle foundation
-- [x] Starter API key provisioning
+- [x] API key lifecycle foundation
 - [x] Tenant ready state
 - [x] Onboarding route/template foundation
 - [x] Provisioning audit events
@@ -625,13 +625,61 @@ Phase 16.2 adalah penutup roadmap utama untuk demo end-to-end. PostgreSQL cutove
 
 ---
 
+## Post Phase 16.2 - Platform Tenant Request Core Update
+
+### Goal
+
+Menyambungkan request tenant publik ke lifecycle Platform Owner, trial, login tenant awal, payment/API key, dan cleanup navigasi legacy yang mengganggu tenant baru.
+
+### Checklist
+
+- [x] Inline `Daftar Tenant` di index/login.
+- [x] API public tenant request.
+- [x] Platform Owner tenant request list/detail.
+- [x] Approve dan convert digabung menjadi flow `approved+converted`.
+- [x] Tenant request approval otomatis membuat trial 30 hari.
+- [x] Initial tenant admin dibuat dari email PIC/request dengan password sementara `trial1234`.
+- [x] Role awal single branch adalah `admin_asistent`.
+- [x] Role awal multi branch dan outsourcing/workforce adalah `hr_superadmin`.
+- [x] Repair logic untuk converted request yang belum memiliki user PIC.
+- [x] API key tidak dibuat saat trial dan ditunda sampai payment/subscription activation.
+- [x] `/platform/tenants` menampilkan email PIC/request.
+- [x] Deploy script menyinkronkan `.env` dan `FLASK_SECRET`.
+- [x] Link legacy `Manual Attendance Request` di sidebar admin dihapus.
+- [x] GET `/dashboard/manual_attendance` redirect ke Attendance group.
+
+### Output
+
+- `docs/workforce-saas-core/57-platform-tenant-request-core-update.md`
+- `docs/workforce-saas-core/08-implementation-readiness-checklist.md`
+- `docs/workforce-saas-core/47-saas-onboarding-lifecycle.md`
+- `docs/workforce-saas-core/49-tenant-provisioning-foundation.md`
+- `docs/workforce-saas-core/50-basic-trial-lifecycle-foundation.md`
+- `docs/workforce-saas-core/53-regression-and-smoke-test-plan.md`
+- `Dockerfile`
+- `deploy.sh`
+- `app.py`
+- `static/css/app.css`
+- `static/js/app.js`
+- `templates/index.html`
+- `templates/dashboard/base.html`
+- `templates/dashboard/platform_tenant_requests.html`
+- `templates/dashboard/platform_tenant_request_detail.html`
+- `templates/dashboard/platform_tenants.html`
+
+### Status
+
+Implemented as core lifecycle update after Phase 16.2. Flow tenant request sekarang siap diuji dari public form sampai login PIC tenant trial. Production email delivery, payment vendor real, invoice portal, dan production API key rotation policy tetap future backlog.
+
+---
+
 ## Final Target
 
 Platform berkembang menjadi:
 
 > Enterprise Workforce Operations SaaS Platform
 
-Status roadmap utama: **selesai di Phase 16.2**.
+Status roadmap utama: **selesai di Phase 16.2**, dengan post-phase core update untuk Platform Tenant Request tercatat setelahnya.
 
 Dengan karakter:
 
