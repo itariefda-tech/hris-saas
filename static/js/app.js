@@ -3,14 +3,56 @@
    order: 0 emp, 1 admin, 2 signup, 3 forgot
 ========================= */
 const track = document.getElementById("track");
+const formViewport = document.querySelector(".card .viewport");
+const brandViewport = document.querySelector(".brand-viewport");
 const panes = Array.from(document.querySelectorAll(".pane"));
 const paneCount = panes.length || 1;
 let index = 0;
+const authShell = document.querySelector(".auth");
+const brandPanel = document.querySelector(".brand");
+const formPanel = document.querySelector(".card");
+const mobileAuthToggles = Array.from(document.querySelectorAll("[data-mobile-auth-toggle]"));
+const mobileAuthMedia = window.matchMedia("(max-width: 900px)");
+
+function setMobileBrandVisible(showBrand){
+  if (!authShell) return;
+  const isMobile = mobileAuthMedia.matches;
+  const active = Boolean(showBrand && isMobile);
+  authShell.classList.toggle("show-brand", active);
+  if (brandPanel) brandPanel.setAttribute("aria-hidden", isMobile && !active ? "true" : "false");
+  if (formPanel) formPanel.setAttribute("aria-hidden", isMobile && active ? "true" : "false");
+  mobileAuthToggles.forEach(button => {
+    button.setAttribute("aria-expanded", active ? "true" : "false");
+  });
+  if (active) {
+    moveAuthCircles();
+  } else {
+    randomizeCircles();
+    updateAuthPageHeights();
+  }
+}
+
+mobileAuthToggles.forEach(button => {
+  button.addEventListener("click", () => {
+    setMobileBrandVisible(!authShell?.classList.contains("show-brand"));
+  });
+});
+
+if (mobileAuthMedia.addEventListener){
+  mobileAuthMedia.addEventListener("change", event => {
+    if (!event.matches) setMobileBrandVisible(false);
+  });
+} else if (mobileAuthMedia.addListener){
+  mobileAuthMedia.addListener(event => {
+    if (!event.matches) setMobileBrandVisible(false);
+  });
+}
 
 function go(i){
   index = Math.max(0, Math.min(paneCount - 1, i));
   const step = 100 / paneCount;
   track.style.transform = `translateX(-${index * step}%)`;
+  updateAuthPageHeights();
   if (window.matchMedia("(max-width: 900px)").matches) {
     document.querySelector(".card").scrollIntoView({behavior:"smooth", block:"start"});
   }
@@ -265,6 +307,63 @@ function loadDisplaySettings(){
 
 loadDisplaySettings();
 
+const brandTrack = document.getElementById("brandTrack");
+const brandPages = brandTrack ? Array.from(brandTrack.querySelectorAll("[data-brand-page]")) : [];
+const brandPageButtons = Array.from(document.querySelectorAll("[data-brand-go]"));
+const brandPageKeys = brandPages.map(page => page.dataset.brandPage).filter(Boolean);
+let brandPageIndex = 0;
+
+if (brandTrack && brandPages.length){
+  brandTrack.style.width = `${brandPages.length * 100}%`;
+  brandPages.forEach(page => {
+    const basis = `${100 / brandPages.length}%`;
+    page.style.width = basis;
+    page.style.flex = `0 0 ${basis}`;
+  });
+}
+
+function brandGo(key){
+  if (!brandTrack || !brandPages.length) return;
+  const routeKey = brandPageKeys.includes(key) ? key : "brand1";
+  brandPageIndex = Math.max(0, brandPageKeys.indexOf(routeKey));
+  const step = 100 / brandPages.length;
+  brandTrack.style.transform = `translateX(-${brandPageIndex * step}%)`;
+  brandTrack.dataset.brandRoute = routeKey;
+  brandPages.forEach(page => {
+    page.classList.toggle("active", page.dataset.brandPage === routeKey);
+  });
+  brandPageButtons.forEach(button => {
+    const active = button.dataset.brandGo === routeKey;
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-selected", active ? "true" : "false");
+  });
+  updateAuthPageHeights();
+  moveAuthCircles();
+}
+
+function updateAuthPageHeights(){
+  window.requestAnimationFrame(() => {
+    const measuredPages = [...panes, ...brandPages];
+    const tallest = measuredPages.reduce((maxHeight, page) => {
+      return Math.max(maxHeight, page ? page.offsetHeight : 0);
+    }, 0);
+    if (!tallest) return;
+    if (formViewport) formViewport.style.height = `${tallest}px`;
+    if (brandViewport) brandViewport.style.height = `${tallest}px`;
+  });
+}
+
+if (window.ResizeObserver && (panes.length || brandPages.length)){
+  const authPageResizeObserver = new ResizeObserver(() => updateAuthPageHeights());
+  [...panes, ...brandPages].forEach(page => authPageResizeObserver.observe(page));
+}
+
+window.addEventListener("resize", updateAuthPageHeights);
+
+brandPageButtons.forEach(button => {
+  button.addEventListener("click", () => brandGo(button.dataset.brandGo));
+});
+
 const heroTrack = document.getElementById("heroTrack");
 const heroTabs = Array.from(document.querySelectorAll("[data-hero-go]"));
 const heroPanes = heroTrack ? Array.from(heroTrack.children) : [];
@@ -428,6 +527,7 @@ document.addEventListener("visibilitychange", () => {
   }
 });
 
+brandGo("brand1");
 heroGo(0);
 
 /* =========================

@@ -46,4 +46,5 @@ if exist "node_modules\.bin\concurrently.cmd" if exist "node_modules\.bin\wait-o
 )
 
 echo Optional BrowserSync dependencies are not installed. Starting Flask only on http://127.0.0.1:5000
+start "" "microsoft-edge:http://127.0.0.1:5000"
 "%FLASK_PY%" -m flask --app app:create_app --debug run --host 127.0.0.1 --port 5000

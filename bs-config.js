@@ -1,3 +1,15 @@
+const fs = require("fs");
+
+function findEdge() {
+  const candidates = [
+    process.env.EDGE_BROWSER,
+    process.env.ProgramFiles && `${process.env.ProgramFiles}\\Microsoft\\Edge\\Application\\msedge.exe`,
+    process.env["ProgramFiles(x86)"] && `${process.env["ProgramFiles(x86)"]}\\Microsoft\\Edge\\Application\\msedge.exe`
+  ].filter(Boolean);
+
+  return candidates.find((candidate) => fs.existsSync(candidate)) || "microsoft-edge";
+}
+
 module.exports = {
   proxy: "http://127.0.0.1:5000",
   files: [
@@ -7,7 +19,7 @@ module.exports = {
   ],
   port: 3000,
   open: "local",
-  browser: "C:\\\\Program Files (x86)\\\\Microsoft\\\\Edge\\\\Application\\\\msedge.exe",
+  browser: findEdge(),
   notify: false,
   reloadDelay: 200
 };
