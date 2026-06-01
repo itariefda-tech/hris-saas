@@ -1,27 +1,50 @@
 <!doctype html>
-<html lang="id">
+<html lang="id" data-theme="{{ theme|default('silver_line') }}">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>SaaS Onboarding</title>
+  <meta name="csrf-token" content="{{ csrf_token }}" />
+  <script>
+    (function(){
+      try {
+        var enabled = ["dark", "light"];
+        var saved = "{{ theme|default('silver_line') }}" || localStorage.getItem("gmi_theme") || localStorage.getItem("theme") || "dark";
+        if (enabled.indexOf(saved) === -1) saved = enabled.indexOf("dark") !== -1 ? "dark" : enabled[0] || "dark";
+        window.__GMI_ENABLED_THEMES = enabled;
+        document.documentElement.setAttribute("data-theme", saved);
+      } catch (e) {}
+    })();
+  </script>
+  <title>Owner Platform - SaaS Onboarding</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}" />
   <style>
-    .wrap{max-width:900px;margin:0 auto;padding:24px}.nav{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 22px}
-    .nav a{padding:8px 10px;border:1px solid #d6dbe6;border-radius:6px;text-decoration:none;color:inherit}
-    .nav a.owner-return{border-color:#2563eb;background:#dbeafe;color:#1e3a8a;font-weight:700}
-    .panel{border:1px solid #d6dbe6;border-radius:8px;padding:16px;margin-bottom:16px}label{display:block;margin:10px 0 5px}
-    input,select{padding:9px;width:100%;max-width:420px}.badge{display:inline-flex;align-items:center;gap:7px;min-height:24px;padding:3px 9px;border-radius:999px;border:1px solid #d1d5db;background:#f3f4f6;color:#374151;font-size:12px;font-weight:700;line-height:1;white-space:nowrap}.badge::before{content:"";width:14px;height:14px;border-radius:999px;background:#6b7280;box-shadow:0 0 0 3px rgba(107,114,128,.14)}
+    .panel{border:1px solid #d6dbe6;border-radius:8px;padding:16px;margin-bottom:16px}
+    .onboarding-form{display:grid;gap:12px}
+    .onboarding-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+    label{display:grid;gap:6px;margin:0;font-weight:700;font-size:13px}
+    input,select,textarea{padding:9px;width:100%;border:1px solid #d6dbe6;border-radius:7px;background:rgba(255,255,255,.94);color:#0f172a}
+    .onboarding-hint{padding:10px 12px;border:1px solid rgba(37,99,235,.24);border-radius:8px;background:rgba(37,99,235,.08);font-size:13px;line-height:1.45}
+    .badge{display:inline-flex;align-items:center;gap:7px;min-height:24px;padding:3px 9px;border-radius:999px;border:1px solid #d1d5db;background:#f3f4f6;color:#374151;font-size:12px;font-weight:700;line-height:1;white-space:nowrap}
+    .badge::before{content:"";width:14px;height:14px;border-radius:999px;background:#6b7280;box-shadow:0 0 0 3px rgba(107,114,128,.14)}
+    @media (max-width:760px){.onboarding-grid{grid-template-columns:1fr}}
   </style>
 </head>
-<body>
-  <main class="wrap">
+<body class="platform-console-body">
+  <main class="console-wrap">
     <h1>SaaS Onboarding</h1>
-    <nav class="nav">
-      <a href="{{ url_for('platform_console') }}">Platform Console</a>
+    <div class="console-actions">
+      <button type="button" class="themeToggle toggle" aria-label="Ubah tema" data-theme-toggle><div class="handle"></div><span>Theme</span></button>
+      <a class="owner-return" href="{{ url_for('dashboard_owner') }}">Owner Console</a>
+      <form method="post" action="{{ url_for('logout') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}" /><button class="platform-logout-button" type="submit">Logout</button></form>
+    </div>
+    <nav class="console-nav">
+      <a href="{{ url_for('platform_console') }}">Overview</a>
+      <a href="{{ url_for('platform_setup') }}">Setup</a>
       <a href="{{ url_for('platform_tenants') }}">Tenants</a>
       <a href="{{ url_for('platform_tenant_requests') }}">Tenant Requests</a>
       <a href="{{ url_for('platform_onboarding') }}">Onboarding</a>
-      <a class="owner-return" href="{{ url_for('dashboard_owner') }}">Kembali ke Dashboard Owner</a>
+      <a href="{{ url_for('platform_api_keys') }}">API Keys</a>
+      <a href="{{ url_for('platform_security') }}">Security</a>
     </nav>
     {% if registration_request %}
     <section class="panel">
@@ -38,30 +61,76 @@
     </section>
     {% endif %}
     <section class="panel">
-      <form method="post" action="{{ url_for('platform_onboarding_create') }}">
+      <form class="onboarding-form" method="post" action="{{ url_for('platform_onboarding_create') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
         {% if attempted.registration_request_id %}
         <input type="hidden" name="registration_request_id" value="{{ attempted.registration_request_id }}" />
         {% endif %}
-        <label for="tenant_name">Tenant name</label>
-        <input id="tenant_name" name="tenant_name" value="{{ attempted.tenant_name if attempted is defined else '' }}" required />
-        <label for="organization_type">Organization type</label>
-        <select id="organization_type" name="organization_type">
-          {% for item in org_types %}
-          <option value="{{ item.key }}" {% if attempted is defined and attempted.organization_type == item.key %}selected{% endif %}>{{ item.label }} - {{ item.description }}</option>
-          {% endfor %}
-        </select>
-        <label for="package_key">Package</label>
-        <select id="package_key" name="package_key">
-          {% for package in package_options %}
-          <option value="{{ package }}" {% if attempted is defined and attempted.package_key == package %}selected{% endif %}>{{ package }}</option>
-          {% endfor %}
-        </select>
-        <label for="trial_days">Trial days</label>
-        <input id="trial_days" name="trial_days" inputmode="numeric" value="14" />
+        <div class="onboarding-hint">Initial tenant admin akan dibuat dari email contact person. Password login default tetap <strong>trial1234</strong>.</div>
+        <label for="tenant_name">Nama perusahaan / organisasi
+          <input id="tenant_name" name="tenant_name" value="{{ attempted.tenant_name if attempted is defined else '' }}" required />
+        </label>
+        <div class="onboarding-grid">
+          <label for="organization_type">Jenis organisasi
+            <select id="organization_type" name="organization_type" data-onboarding-org-type>
+              {% for item in org_types %}
+              <option value="{{ item.key }}" {% if attempted is defined and attempted.organization_type == item.key %}selected{% endif %}>{{ item.label }} - {{ item.description }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <label for="package_key">Package
+            <select id="package_key" name="package_key">
+              {% for package in package_options %}
+              <option value="{{ package }}" {% if attempted is defined and attempted.package_key == package %}selected{% endif %}>{{ package }}</option>
+              {% endfor %}
+            </select>
+          </label>
+        </div>
+        <div class="onboarding-grid">
+          <label for="estimated_employees">Estimasi employee
+            <input id="estimated_employees" name="estimated_employees" inputmode="numeric" placeholder="50" value="{{ attempted.estimated_employees if attempted is defined else '' }}" />
+          </label>
+          <label for="estimated_branches" data-branch-estimate-wrap>Estimasi branch
+            <input id="estimated_branches" name="estimated_branches" inputmode="numeric" placeholder="3" value="{{ attempted.estimated_branches if attempted is defined else '' }}" data-branch-estimate-input />
+          </label>
+        </div>
+        <label for="contact_name">Contact person
+          <input id="contact_name" name="contact_name" required maxlength="120" placeholder="Nama PIC" value="{{ attempted.contact_name if attempted is defined else '' }}" />
+        </label>
+        <div class="onboarding-grid">
+          <label for="contact_email">Email login tenant admin
+            <input id="contact_email" name="contact_email" type="email" required maxlength="160" placeholder="pic@perusahaan.com" value="{{ attempted.contact_email if attempted is defined else '' }}" />
+          </label>
+          <label for="contact_phone">Phone / WhatsApp
+            <input id="contact_phone" name="contact_phone" required maxlength="40" placeholder="08xx-xxxx-xxxx" value="{{ attempted.contact_phone if attempted is defined else '' }}" />
+          </label>
+        </div>
+        <label for="trial_days">Trial days
+          <input id="trial_days" name="trial_days" inputmode="numeric" value="{{ attempted.trial_days if attempted is defined and attempted.trial_days else '14' }}" />
+        </label>
+        <label for="notes">Catatan kebutuhan
+          <textarea id="notes" name="notes" rows="3" placeholder="Contoh: multi site, payroll, approval cuti, atau kebutuhan implementasi.">{{ attempted.notes if attempted is defined else '' }}</textarea>
+        </label>
         <button type="submit">Create Tenant Foundation</button>
       </form>
     </section>
   </main>
+  <script>
+    (function(){
+      var orgSelect = document.querySelector("[data-onboarding-org-type]");
+      var branchWrap = document.querySelector("[data-branch-estimate-wrap]");
+      var branchInput = document.querySelector("[data-branch-estimate-input]");
+      if (!orgSelect || !branchWrap || !branchInput) return;
+      function syncBranchField(){
+        var show = orgSelect.value === "multi_branch";
+        branchWrap.style.display = show ? "grid" : "none";
+        branchInput.disabled = !show;
+        if (!show) branchInput.value = "";
+      }
+      orgSelect.addEventListener("change", syncBranchField);
+      syncBranchField();
+    })();
+  </script>
+  <script src="{{ url_for('static', filename='js/dashboard_theme.js') }}"></script>
 </body>
 </html>

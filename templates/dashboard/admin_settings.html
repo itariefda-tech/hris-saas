@@ -605,9 +605,9 @@
 
   {% if tab == 'addons' and user.role == "hr_superadmin" %}
   <div class="card" style="margin-top:12px;">
-    <div style="font-weight:700; margin-bottom:8px;">Owner Console</div>
-    <div class="muted" style="margin-bottom:12px;">Layer suite, add-on, brand display, dan policy attendance sekarang dikelola global dari dashboard owner. Admin settings hanya menampilkan status, bukan membuka credential owner.</div>
-    <div class="alert info">Login dengan akun role platform_owner dari form utama untuk mengubah konfigurasi global. Perubahan yang diterapkan dari Owner Console akan tersinkron ke desktop dan ponsel yang sedang aktif.</div>
+    <div style="font-weight:700; margin-bottom:8px;">Owner Platform</div>
+    <div class="muted" style="margin-bottom:12px;">Layer suite, add-on, brand display, dan policy attendance sekarang dikelola global dari Owner Platform Setup. Admin settings hanya menampilkan status, bukan membuka credential owner.</div>
+    <div class="alert info">Login dengan akun role platform_owner dari form utama untuk mengubah konfigurasi global. Perubahan yang diterapkan dari Owner Platform akan tersinkron ke desktop dan ponsel yang sedang aktif.</div>
   </div>
   {% endif %}
 
@@ -689,7 +689,7 @@
     <label class="label">Tema</label>
     <div class="admin-theme-toggle" role="radiogroup" aria-label="Pilih tema admin">
       {% if not theme_setting_options %}
-      <div class="muted">Tema tambahan sedang nonaktif. Aktifkan dari Owner Console bagian Brand & Display.</div>
+      <div class="muted">Tema tambahan sedang nonaktif. Aktifkan dari Owner Platform Setup bagian Brand & Display.</div>
       {% endif %}
       {% for option in theme_setting_options %}
       <label class="admin-theme-pill">

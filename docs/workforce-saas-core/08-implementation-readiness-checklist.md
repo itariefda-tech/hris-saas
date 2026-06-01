@@ -96,7 +96,7 @@ Status ini berarti:
 - [x] Role-permission-module-scope mapping Phase 14 tersedia.
 - [x] SaaS administration role boundary untuk subscription/API key/support access tersedia sebagai foundation.
 - [x] Admin blueprint permission mapping diperluas untuk settings, calendar/task/policy, assignment, communication, role management, export, subscription, dan API key route.
-- [x] Platform Owner Console foundation tersedia untuk tenant, subscription, module, API key, security, support access log, dan readiness visibility.
+- [x] Owner Console dan Owner Platform dipisahkan sebagai dua halaman owner: console untuk Tool Builder/add-on tenant, platform untuk setup global, tenant, onboarding, API key, security, support access log, dan readiness visibility.
 - [x] Tenant Admin Console foundation tersedia untuk organization, branch/site, employee, attendance, payroll, module, API, dan security visibility.
 - [x] Action terbatas Phase 15 tersedia untuk revoke API key dan record support access attempt.
 - [x] Organization type selection foundation tersedia.
@@ -108,6 +108,8 @@ Status ini berarti:
 - [x] Trial tenant request default 30 hari tersedia dengan H-3 warning behavior.
 - [x] API key tenant request ditunda sampai payment/subscription activation.
 - [x] Converted tenant request repair logic tersedia untuk membuat akun PIC yang belum ada.
+- [x] Owner Platform Setup tersedia untuk brand/display global, logo aplikasi, label form login, direct owner password internal, dan attendance method default global.
+- [x] Attendance method global berperan sebagai default awal tenant; setelah tenant membuat/memperbarui policy attendance, policy tenant menjadi locked source dan global tidak menimpa database/metode tenant.
 - [x] Enterprise administration permission mapping foundation tersedia di route mapping Phase 11.
 - [x] Strategy backward compatibility untuk owner toggle dan client add-on dipertahankan sebagai fallback foundation.
 - [x] Strategy audit event awal untuk subscription/module/API key tersedia melalui tenant-aware audit enrichment.
@@ -128,11 +130,12 @@ Status ini berarti:
 - [ ] Navigation/menu gating berdasarkan module access dirancang.
 - [ ] UX package/add-on/subscription settings dirancang.
 - [ ] UX tenant onboarding dirancang.
-- [x] UX Platform Owner console foundation ringan tersedia.
+- [x] UX Owner Console dan Owner Platform foundation ringan tersedia dengan route owner yang jelas.
 - [x] UX onboarding tenant foundation ringan tersedia.
 - [x] UX public tenant request inline di index tersedia.
 - [x] Manual Attendance Request legacy sidebar dihapus dan diarahkan ke Attendance group.
 - [x] UX API credential management visibility dan revoke action foundation tersedia.
+- [x] UX Platform Setup memuat Brand & Display global dan catatan bahwa attendance method hanya default sampai tenant policy aktif.
 - [ ] UX role policy, session/device, sensitive document, login monitoring, queue, health, readiness, dan backup dirancang.
 - [ ] Copywriting untuk disabled feature dan upgrade path disiapkan.
 

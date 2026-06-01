@@ -509,11 +509,13 @@ Implemented as additive governance foundation. Permission key enterprise, route 
 
 ### Goal
 
-Membuat UI/Jinja foundation ringan untuk Platform Owner Console dan Tenant Admin Console yang bisa diuji end-to-end tanpa membuat dashboard enterprise besar.
+Membuat UI/Jinja foundation ringan untuk Owner Console, Owner Platform, dan Tenant Admin Console yang bisa diuji end-to-end tanpa membuat dashboard enterprise besar.
 
 ### Checklist
 
-- [x] Platform Owner console foundation
+- [x] Owner Console foundation
+- [x] Owner Platform foundation
+- [x] Owner Platform Setup untuk brand/display global, logo aplikasi, label form login, dan direct owner password internal
 - [x] Tenant Admin console foundation
 - [x] Subscription visibility
 - [x] Module access visibility
@@ -531,6 +533,7 @@ Membuat UI/Jinja foundation ringan untuk Platform Owner Console dan Tenant Admin
 - `docs/workforce-saas-core/45-tenant-admin-console-ui-map.md`
 - `docs/workforce-saas-core/46-phase-15-admin-console-execution-record.md`
 - `templates/dashboard/platform_console.html`
+- `templates/dashboard/platform_setup.html`
 - `templates/dashboard/platform_tenants.html`
 - `templates/dashboard/platform_tenant_detail.html`
 - `templates/dashboard/platform_security.html`
@@ -544,7 +547,7 @@ Membuat UI/Jinja foundation ringan untuk Platform Owner Console dan Tenant Admin
 
 ### Status
 
-Implemented as lightweight admin console foundation. Phase 15 membuka route read-only dan action terbatas yang sudah punya guard untuk operational control center. PostgreSQL cutover, payment vendor real, worker eksternal, dan observability production dipindahkan ke backlog future, bukan syarat Phase 16.
+Implemented as lightweight admin console foundation. Owner memiliki dua halaman jelas: Owner Console untuk Tool Builder/add-on tenant dan Owner Platform untuk setup global, tenant, onboarding, API key, security, dan readiness. Phase 15 membuka route read-only dan action terbatas yang sudah punya guard untuk operational control center. PostgreSQL cutover, payment vendor real, worker eksternal, dan observability production dipindahkan ke backlog future, bukan syarat Phase 16.
 
 ---
 
@@ -673,13 +676,47 @@ Implemented as core lifecycle update after Phase 16.2. Flow tenant request sekar
 
 ---
 
+## Post-Phase Core Update - Owner Platform Setup & Attendance Policy Boundary
+
+### Goal
+
+Meratakan pemisahan Owner Console dan Owner Platform, memindahkan setup brand/display global ke platform, serta memastikan attendance method global hanya menjadi default awal sebelum tenant policy aktif.
+
+### Checklist
+
+- [x] Route owner dirapihkan menjadi `/owner/console` dan `/owner/platform` dengan alias lama tetap kompatibel.
+- [x] Label UI platform dibersihkan dari istilah console agar halaman platform konsisten sebagai Owner Platform.
+- [x] Brand & Display global dipindahkan ke Owner Platform Setup, termasuk logo aplikasi dan label form login.
+- [x] Direct owner password tersedia di Owner Platform Setup untuk fase internal/pre-launch.
+- [x] SaaS onboarding platform disamakan dengan register tenant, termasuk contact email untuk login admin trial.
+- [x] Attendance method Owner Platform menjadi default global awal tenant.
+- [x] Setelah tenant membuat/memperbarui attendance policy, policy tenant menjadi locked source dan global tidak lagi menimpa metode tenant.
+
+### Output
+
+- `app.py`
+- `templates/dashboard/platform_setup.html`
+- `templates/dashboard/platform_console.html`
+- `templates/dashboard/owner_console.html`
+- `templates/dashboard/onboarding_create.html`
+- `templates/dashboard/onboarding_tenant_detail.html`
+- `static/css/dashboard.css`
+- `static/css/app.css`
+- `static/js/owner_console.js`
+
+### Status
+
+Implemented as post-phase operational refinement. Owner Console sekarang diposisikan untuk Tool Builder/add-on tenant, sedangkan Owner Platform mengelola setup global dan lifecycle platform. Attendance method global hanya menjadi fallback/default untuk tenant tanpa policy aktif; policy tenant menjadi sumber final setelah diperbarui tenant.
+
+---
+
 ## Final Target
 
 Platform berkembang menjadi:
 
 > Enterprise Workforce Operations SaaS Platform
 
-Status roadmap utama: **selesai di Phase 16.2**, dengan post-phase core update untuk Platform Tenant Request tercatat setelahnya.
+Status roadmap utama: **selesai di Phase 16.2**, dengan post-phase core update untuk Platform Tenant Request, Owner Platform Setup, dan attendance policy boundary tercatat setelahnya.
 
 Dengan karakter:
 

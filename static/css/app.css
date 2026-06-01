@@ -1079,7 +1079,7 @@ html[data-theme="light"] .auth-alert[data-state="busy"]{
 .pane{
   width:33.3333%;
   min-height:100%;
-  padding: clamp(10px, 2.2vw, 16px);
+  padding: 20px 23px 23px;
   display:flex;
   flex-direction:column;
   justify-content:flex-start;
@@ -1608,7 +1608,7 @@ html[data-theme="light"] .link-button{
 }
 @media (max-width: 420px){
   .shell{ padding: 12px; }
-  .pane{ padding: 14px; }
+  .pane{ padding: 17px 19px 19px; }
   .clock .date{ display:none; }
   .topbar{ padding: 8px 10px; }
   .btn-grid{ grid-template-columns: 1fr; }

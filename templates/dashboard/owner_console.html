@@ -31,8 +31,8 @@
     .owner-console-brand p { margin:0; color:var(--muted); max-width:72ch; line-height:1.45; }
     .owner-console-actions { display:flex; gap:10px; align-items:center; flex-wrap:wrap; width:100%; }
     .owner-console-actions form { margin:0; }
-    .owner-top-action-left { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
-    .owner-top-action-clock { margin-left:auto; }
+    .owner-top-action-left { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-left:auto; }
+    .owner-top-action-clock { margin-left:0; }
     .owner-top-clock { display:grid; gap:2px; min-width:132px; padding:8px 11px; border:1px solid rgba(148, 163, 184, .24); border-radius:8px; background:linear-gradient(135deg, rgba(15, 23, 42, .46), rgba(30, 41, 59, .24)); box-shadow:0 10px 22px rgba(2, 6, 23, .10); text-align:right; }
     .owner-top-clock__date { color:var(--muted); font-size:11px; font-weight:700; line-height:1.2; white-space:nowrap; }
     .owner-top-clock__time { color:var(--text); font-size:18px; font-weight:850; line-height:1; font-variant-numeric:tabular-nums; letter-spacing:0; }
@@ -65,7 +65,7 @@
     .owner-tenant-select-wrap { display:flex; gap:8px; align-items:center; flex-wrap:wrap; flex:1 1 360px; justify-content:flex-end; }
     .owner-tenant-select-wrap .input { width:min(420px, 100%); }
     .owner-scope-badge { display:inline-flex; align-items:center; min-height:32px; padding:7px 10px; border:1px solid rgba(148, 163, 184, .28); border-radius:999px; color:var(--muted); font-size:12px; font-weight:700; }
-    .owner-console-grid { display:grid; grid-template-columns:minmax(0, 1.05fr) minmax(320px, .95fr); gap:14px; align-items:start; }
+    .owner-console-grid { display:grid; grid-template-columns:1fr; gap:14px; align-items:start; }
     .owner-panel { border:1px solid var(--border); background:var(--card); border-radius:10px; padding:16px; display:grid; gap:14px; min-width:0; }
     .owner-panel-head { display:flex; justify-content:space-between; gap:12px; align-items:flex-start; flex-wrap:wrap; }
     .owner-panel-title { min-width:0; flex:1 1 260px; }
@@ -129,12 +129,12 @@
     .owner-tool label { display:flex; align-items:flex-start; gap:10px; cursor:pointer; min-width:0; padding:12px; }
     .owner-tool input { margin-top:2px; flex:0 0 auto; accent-color:var(--accent); }
     .owner-tool label > span { min-width:0; flex:1; }
-    .owner-tool strong { display:block; line-height:1.2; }
+    .owner-tool strong { display:block; font-size:13px; line-height:1.2; }
     .owner-tool span { display:block; color:var(--muted); font-size:12px; margin-top:2px; }
     .owner-tool-meta { display:flex; justify-content:space-between; gap:8px; align-items:center; }
     .owner-display-grid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); grid-auto-flow:row dense; gap:10px; }
     .owner-attendance-grid { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:10px; }
-    .owner-check { display:flex; gap:9px; align-items:center; min-height:42px; border:1px solid var(--border); border-radius:8px; padding:9px 10px; background:rgba(255,255,255,.02); cursor:pointer; line-height:1.25; }
+    .owner-check { display:flex; gap:9px; align-items:center; min-height:42px; border:1px solid var(--border); border-radius:8px; padding:9px 10px; background:rgba(255,255,255,.02); cursor:pointer; font-size:13px; line-height:1.25; }
     .owner-check--wide { grid-column:1; }
     .owner-check--compact { grid-column:2; }
     .owner-check input { flex:0 0 auto; accent-color:var(--accent); }
@@ -142,13 +142,6 @@
     .owner-inline { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:10px; }
     .owner-inline label { min-width:0; }
     .owner-inline .input { width:100%; }
-    .owner-logo-control { display:grid; grid-template-columns:64px minmax(0, 1fr); gap:12px; align-items:center; padding:11px; border:1px solid var(--border); border-radius:8px; background:rgba(255,255,255,.02); }
-    .owner-logo-preview { width:64px; height:64px; border:1px solid var(--border); border-radius:8px; background:#fff; display:grid; place-items:center; overflow:hidden; }
-    .owner-logo-preview img { width:100%; height:100%; object-fit:contain; }
-    .owner-logo-fields { min-width:0; display:grid; gap:8px; }
-    .owner-logo-actions { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
-    .owner-logo-file { width:100%; min-width:0; font-size:12px; color:var(--muted); }
-    .owner-logo-url { width:100%; }
     .owner-status { display:none; }
     .owner-status.is-visible { display:block; }
     @media (max-width: 860px) {
@@ -172,7 +165,7 @@
       .owner-tool-grid { grid-template-columns:minmax(0, 3fr) minmax(112px, 2fr); gap:8px; }
       .owner-display-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px; }
       .owner-attendance-grid { grid-template-columns:repeat(3, minmax(0, 1fr)); gap:8px; }
-      .owner-display-grid .owner-check { font-size:12px; }
+      .owner-check { font-size:12px; }
       .owner-console-grid { gap:12px; }
       .owner-panel { border-radius:8px; padding:12px; gap:12px; }
       .owner-panel-head { gap:10px; }
@@ -180,13 +173,11 @@
       .owner-panel-action { width:100%; min-height:42px; justify-content:center; }
       .owner-tool-grid, .owner-display-grid { gap:8px; }
       .owner-tool label { min-height:48px; padding:10px; gap:8px; }
-      .owner-tool strong { font-size:13px; overflow-wrap:anywhere; }
+      .owner-tool strong { font-size:12px; overflow-wrap:anywhere; }
       .owner-tool span { font-size:11px; }
       .owner-tool-meta { align-items:flex-start; flex-direction:column; gap:2px; }
       .owner-check { min-height:46px; }
       .owner-inline { gap:12px; }
-      .owner-logo-control { grid-template-columns:56px minmax(0, 1fr); }
-      .owner-logo-preview { width:56px; height:56px; }
     }
     @media (max-width: 420px) {
       .owner-console-shell { padding:12px 10px; }
@@ -202,7 +193,7 @@
       .owner-attendance-grid .owner-check { font-size:11px; padding:9px 7px; gap:6px; }
       .owner-tool label { padding:9px 8px; gap:7px; }
       .owner-tool input { transform:scale(.92); transform-origin:top left; }
-      .owner-tool strong { font-size:12px; }
+      .owner-tool strong { font-size:11px; }
       .owner-top-clock { min-width:118px; }
     }
     @media (max-width: 360px) {
@@ -230,20 +221,20 @@
         <p>Tool Builder dan pengaturan tenant untuk add-on, tampilan, metode login, dan metode attendance.</p>
       </div>
       <div class="owner-console-actions">
+        <div class="owner-top-clock owner-top-action-clock" aria-label="Hari tanggal dan jam saat ini">
+          <span class="owner-top-clock__date" data-owner-clock-date>Memuat tanggal</span>
+          <time class="owner-top-clock__time" data-owner-clock-time datetime="">00:00:00</time>
+        </div>
         <div class="owner-top-action-left">
           <button type="button" class="btn secondary themeToggle toggle" aria-label="Ubah tema" data-theme-toggle>
             <div class="handle"></div>
             <span>Theme</span>
           </button>
-          <a class="btn primary owner-platform-button" href="{{ url_for('platform_console') }}">Platform</a>
+          <a class="btn primary owner-platform-button" href="{{ url_for('platform_console') }}">Owner Platform</a>
           <form method="post" action="{{ url_for('logout') }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
             <button class="btn secondary owner-logout-button" type="submit">Logout</button>
           </form>
-        </div>
-        <div class="owner-top-clock owner-top-action-clock" aria-label="Hari tanggal dan jam saat ini">
-          <span class="owner-top-clock__date" data-owner-clock-date>Memuat tanggal</span>
-          <time class="owner-top-clock__time" data-owner-clock-time datetime="">00:00:00</time>
         </div>
       </div>
     </header>
@@ -304,67 +295,6 @@
           </article>
           {% endfor %}
         </div>
-      </div>
-
-      <div class="owner-setting-stack">
-        <section class="owner-panel" aria-label="Brand dan Display">
-          <div class="owner-panel-head">
-            <div class="owner-panel-title">
-              <h2>Brand & Display</h2>
-            </div>
-            <button class="btn primary owner-panel-action owner-panel-action--display" type="button" data-owner-save-display>Apply</button>
-          </div>
-          <div class="owner-display-grid">
-            <label class="owner-check owner-check--wide"><input type="checkbox" data-owner-display="logo" /> Logo perusahaan</label>
-            <label class="owner-check owner-check--compact"><input type="checkbox" data-owner-display="label" /> Label perusahaan</label>
-            <label class="owner-check owner-check--wide"><input type="checkbox" data-owner-display="invite" /> Kode undangan</label>
-            <label class="owner-check owner-check--compact"><input type="checkbox" data-owner-display="clock" /> Tanggal + jam</label>
-            <label class="owner-check owner-check--wide"><input type="checkbox" data-owner-display="notice" /> Notifikasi</label>
-            <label class="owner-check owner-check--compact"><input type="checkbox" data-owner-display="heroCircles" /> Circle Hero</label>
-            <label class="owner-check owner-check--wide"><input type="checkbox" data-owner-display="formCircles" /> Lingkaran form</label>
-            <label class="owner-check owner-check--compact"><input type="checkbox" data-owner-display="lockCircles" /> Stop gerak circle</label>
-            <label class="owner-check owner-check--wide"><input type="checkbox" data-owner-extra-themes /> Tema tambahan</label>
-            <label class="owner-check owner-check--compact"><input type="checkbox" data-owner-premium-fab /> FAB v2</label>
-          </div>
-          <div class="owner-inline">
-            <label>
-              <span class="label">Label perusahaan</span>
-              <input class="input" type="text" data-owner-company-label maxlength="80" />
-            </label>
-            <label>
-              <span class="label">Primary login</span>
-              <select class="input" data-owner-primary-key>
-                <option value="both">Email + No. Telp</option>
-                <option value="email">Email</option>
-                <option value="phone">No. Telp</option>
-              </select>
-            </label>
-          </div>
-          <div class="owner-logo-control">
-            <div class="owner-logo-preview" aria-hidden="true">
-              <img src="/static/img/gmi_logo.gif" alt="" data-owner-logo-preview />
-            </div>
-            <div class="owner-logo-fields">
-              <label>
-                <span class="label">Logo form login</span>
-                <input class="input owner-logo-url" type="text" data-owner-logo-url maxlength="512" placeholder="/static/img/gmi_logo.gif" />
-              </label>
-              <div class="owner-logo-actions">
-                <input class="owner-logo-file" type="file" accept="image/*" data-owner-logo-file />
-                <button class="btn secondary" type="button" data-owner-upload-logo>Upload Logo</button>
-              </div>
-            </div>
-          </div>
-          <div class="owner-panel-subsection">
-            <h2>Attendance Method</h2>
-            <div class="owner-attendance-grid">
-              <label class="owner-check"><input type="checkbox" data-owner-attendance-mode="gps_selfie" /> GPS + Selfie</label>
-              <label class="owner-check"><input type="checkbox" data-owner-attendance-mode="gps" /> GPS</label>
-              <label class="owner-check"><input type="checkbox" data-owner-attendance-mode="qr" /> QR</label>
-            </div>
-          </div>
-        </section>
-
         <div class="alert info owner-status" data-owner-console-status role="status" aria-live="polite"></div>
       </div>
     </section>

@@ -1,9 +1,21 @@
 <!doctype html>
-<html lang="id">
+<html lang="id" data-theme="{{ theme|default('silver_line') }}">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>Tenant Request Detail</title>
+  <meta name="csrf-token" content="{{ csrf_token }}" />
+  <script>
+    (function(){
+      try {
+        var enabled = ["dark", "light"];
+        var saved = "{{ theme|default('silver_line') }}" || localStorage.getItem("gmi_theme") || localStorage.getItem("theme") || "dark";
+        if (enabled.indexOf(saved) === -1) saved = enabled.indexOf("dark") !== -1 ? "dark" : enabled[0] || "dark";
+        window.__GMI_ENABLED_THEMES = enabled;
+        document.documentElement.setAttribute("data-theme", saved);
+      } catch (e) {}
+    })();
+  </script>
+  <title>Owner Platform - Tenant Request Detail</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}" />
   <style>
     .console-wrap{max-width:960px;margin:0 auto;padding:24px}.console-nav,.actions{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 22px}
@@ -15,14 +27,19 @@
     .actions form{margin:0}.actions button{padding:9px 12px;border:1px solid #d6dbe6;border-radius:6px;background:#fff;cursor:pointer}.actions .primary{border-color:#2563eb;background:#2563eb;color:#fff}.actions .danger{border-color:#dc2626;background:#fee2e2;color:#991b1b}
   </style>
 </head>
-<body>
+<body class="platform-console-body">
   <main class="console-wrap">
     <h1>{{ request.company_name }}</h1>
+    <div class="console-actions">
+      <button type="button" class="themeToggle toggle" aria-label="Ubah tema" data-theme-toggle><div class="handle"></div><span>Theme</span></button>
+      <a class="owner-return" href="{{ url_for('dashboard_owner') }}">Owner Console</a>
+      <form method="post" action="{{ url_for('logout') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}" /><button class="platform-logout-button" type="submit">Logout</button></form>
+    </div>
     <nav class="console-nav">
+      <a href="{{ url_for('platform_setup') }}">Setup</a>
       <a href="{{ url_for('platform_tenant_requests') }}">Tenant Requests</a>
       <a href="{{ url_for('platform_onboarding') }}">Onboarding</a>
-      <a href="{{ url_for('platform_console') }}">Platform Console</a>
-      <a class="owner-return" href="{{ url_for('dashboard_owner') }}">Kembali ke Dashboard Owner</a>
+      <a href="{{ url_for('platform_console') }}">Overview</a>
     </nav>
 
     <section class="panel">
@@ -69,5 +86,6 @@
       {% endif %}
     </section>
   </main>
+  <script src="{{ url_for('static', filename='js/dashboard_theme.js') }}"></script>
 </body>
 </html>

@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="id" data-theme="{{ theme|default('silver_line') }}">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta name="csrf-token" content="{{ csrf_token }}" />
+  <script>
+    (function(){
+      try {
+        var enabled = ["dark", "light"];
+        var saved = "{{ theme|default('silver_line') }}" || localStorage.getItem("gmi_theme") || localStorage.getItem("theme") || "dark";
+        if (enabled.indexOf(saved) === -1) saved = enabled.indexOf("dark") !== -1 ? "dark" : enabled[0] || "dark";
+        window.__GMI_ENABLED_THEMES = enabled;
+        document.documentElement.setAttribute("data-theme", saved);
+      } catch (e) {}
+    })();
+  </script>
+  <title>Owner Platform - Setup</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}" />
+  <style>
+    body{background:var(--bg,#f4f7fb);color:var(--text,#0f172a)}
+    .console-wrap{width:min(1180px,100%);margin:0 auto;padding:24px;display:grid;gap:18px}
+    .console-head{display:grid;gap:6px}
+    .console-head h1{margin:0;font-size:28px;line-height:1.15}
+    .console-nav{display:flex;gap:8px;flex-wrap:wrap;margin:0}
+    .console-nav a{padding:9px 11px;border:1px solid var(--border,#d6dbe6);border-radius:7px;text-decoration:none;color:inherit;background:rgba(255,255,255,.5)}
+    .console-nav a.owner-return{border-color:#2563eb;background:#dbeafe;color:#1e3a8a;font-weight:700}
+    .setup-grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(320px,.75fr);gap:16px;align-items:start}
+    .panel{border:1px solid var(--border,#d6dbe6);border-radius:8px;padding:18px;background:var(--panel,#fff);display:grid;gap:16px;box-shadow:0 14px 32px rgba(15,23,42,.08)}
+    .panel h2{margin:0;font-size:20px;line-height:1.2}
+    .panel-title{display:grid;gap:5px}
+    .muted{color:var(--muted,#64748b);font-size:13px;line-height:1.45}
+    .alert{border:1px solid #f59e0b;background:#fffbeb;color:#92400e;border-radius:8px;padding:12px 14px;font-size:13px;line-height:1.45}
+    .flash{border:1px solid #22c55e;background:#f0fdf4;color:#166534;border-radius:8px;padding:11px 13px}
+    .form-stack{display:grid;gap:14px}
+    .field-grid{display:grid;grid-template-columns:96px minmax(0,1fr);gap:14px;align-items:center}
+    .input-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+    label{display:grid;gap:7px;font-size:13px;font-weight:700;min-width:0}
+    input,select{width:100%;padding:10px 11px;border:1px solid #d6dbe6;border-radius:7px;background:rgba(255,255,255,.94);color:#0f172a;min-height:40px}
+    .check-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+    .attendance-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+    .check{display:flex;align-items:center;gap:9px;min-height:42px;padding:10px 11px;border:1px solid #d6dbe6;border-radius:8px;background:rgba(255,255,255,.45);font-weight:700;font-size:13px;line-height:1.25}
+    .check input{width:auto}
+    .section-block{display:grid;gap:10px;padding-top:2px}
+    .section-block h3{margin:0;font-size:15px}
+    .btn-row{display:flex;gap:10px;flex-wrap:wrap}
+    button{padding:10px 13px;border:1px solid #2563eb;border-radius:7px;background:#2563eb;color:#fff;font-weight:800;cursor:pointer;min-height:40px}
+    .preview{width:96px;height:96px;border:1px solid #d6dbe6;border-radius:8px;background:#fff;display:grid;place-items:center;overflow:hidden}
+    .preview img{width:100%;height:100%;object-fit:contain}
+    .audit-panel{display:grid;gap:10px}
+    table{width:100%;border-collapse:collapse}th,td{padding:9px;border-bottom:1px solid #e4e8f0;text-align:left;font-size:13px}
+    @media (max-width: 860px){.setup-grid,.input-grid,.field-grid{grid-template-columns:1fr}.console-wrap{padding:16px}.check-grid,.attendance-grid{grid-template-columns:1fr}.preview{width:84px;height:84px}}
+  </style>
+</head>
+<body class="platform-console-body">
+  <main class="console-wrap">
+    <header class="console-head">
+      <h1>Owner Platform Setup</h1>
+      <div class="muted">Setup global untuk branding aplikasi, tampilan login, dan akses owner internal.</div>
+    </header>
+    <div class="console-actions">
+      <button type="button" class="themeToggle toggle" aria-label="Ubah tema" data-theme-toggle><div class="handle"></div><span>Theme</span></button>
+      <a class="owner-return" href="{{ url_for('dashboard_owner') }}">Owner Console</a>
+      <form method="post" action="{{ url_for('logout') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}" /><button class="platform-logout-button" type="submit">Logout</button></form>
+    </div>
+    <nav class="console-nav">
+      <a href="{{ url_for('platform_console') }}">Overview</a>
+      <a href="{{ url_for('platform_setup') }}">Setup</a>
+      <a href="{{ url_for('platform_tenants') }}">Tenants</a>
+      <a href="{{ url_for('platform_tenant_requests') }}">Tenant Requests</a>
+      <a href="{{ url_for('platform_onboarding') }}">Onboarding</a>
+      <a href="{{ url_for('platform_api_keys') }}">API Keys</a>
+      <a href="{{ url_for('platform_security') }}">Security</a>
+    </nav>
+
+    {% with messages = get_flashed_messages() %}
+      {% if messages %}
+        {% for message in messages %}
+        <div class="flash">{{ message }}</div>
+        {% endfor %}
+      {% endif %}
+    {% endwith %}
+
+    <div class="alert">
+      Direct owner password hanya untuk fase internal sebelum launch. Saat aplikasi siap public dan mulai dijual, pindahkan kembali ke flow reset password berbasis token/email/OTP dengan approval dan audit yang lebih ketat.
+    </div>
+
+    <section class="setup-grid">
+      <article class="panel">
+        <div class="panel-title">
+          <h2>Brand & Display Global</h2>
+          <div class="muted">Semua pengaturan di sini berlaku global untuk aplikasi, bukan per tenant.</div>
+        </div>
+        {% set ds = display_settings %}
+        <div class="preview" aria-label="Preview logo aplikasi">
+          <img src="{{ app_logo_url }}" alt="" />
+        </div>
+        <form class="form-stack" method="post" action="{{ url_for('platform_setup') }}" enctype="multipart/form-data">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+          <input type="hidden" name="action" value="branding" />
+          <div class="input-grid">
+            <label>
+              Label aplikasi
+              <input name="company_label" value="{{ app_company_label }}" maxlength="80" required />
+            </label>
+            <label>
+              Primary login
+              <select name="primary_key">
+                <option value="both" {% if ds.primaryKey == 'both' %}selected{% endif %}>Email + No. Telp</option>
+                <option value="email" {% if ds.primaryKey == 'email' %}selected{% endif %}>Email</option>
+                <option value="phone" {% if ds.primaryKey == 'phone' %}selected{% endif %}>No. Telp</option>
+              </select>
+            </label>
+          </div>
+          <div class="input-grid">
+            <label>
+              URL logo
+              <input name="logo_url" value="{{ app_logo_url }}" maxlength="512" placeholder="/static/img/gmi_logo.gif" />
+            </label>
+            <label>
+              Upload logo
+              <input name="logo" type="file" accept="image/*" />
+            </label>
+          </div>
+          <div class="section-block">
+            <h3>Display Login</h3>
+            <div class="check-grid">
+              <label class="check"><input name="display_logo" value="1" type="checkbox" {% if ds.logo %}checked{% endif %} /> Logo perusahaan</label>
+              <label class="check"><input name="display_label" value="1" type="checkbox" {% if ds.label %}checked{% endif %} /> Label perusahaan</label>
+              <label class="check"><input name="display_invite" value="1" type="checkbox" {% if ds.invite %}checked{% endif %} /> Kode undangan</label>
+              <label class="check"><input name="display_clock" value="1" type="checkbox" {% if ds.clock %}checked{% endif %} /> Tanggal + jam</label>
+              <label class="check"><input name="display_notice" value="1" type="checkbox" {% if ds.notice %}checked{% endif %} /> Notifikasi</label>
+              <label class="check"><input name="display_hero_circles" value="1" type="checkbox" {% if ds.heroCircles %}checked{% endif %} /> Circle Hero</label>
+              <label class="check"><input name="display_form_circles" value="1" type="checkbox" {% if ds.formCircles %}checked{% endif %} /> Lingkaran form</label>
+              <label class="check"><input name="display_lock_circles" value="1" type="checkbox" {% if ds.lockCircles %}checked{% endif %} /> Stop gerak circle</label>
+              <label class="check"><input name="extra_themes_enabled" value="1" type="checkbox" {% if extra_themes_enabled %}checked{% endif %} /> Tema tambahan</label>
+              <label class="check"><input name="premium_fab_enabled" value="1" type="checkbox" {% if premium_fab_enabled %}checked{% endif %} /> FAB v2</label>
+            </div>
+          </div>
+          <div class="section-block">
+            <h3>Attendance Method</h3>
+            <div class="muted">Default global untuk tenant yang belum memiliki policy aktif. Setelah tenant membuat atau memperbarui policy, metode presensi mengikuti policy tenant tersebut.</div>
+            <div class="attendance-grid">
+              <label class="check"><input name="attendance_gps_selfie" value="1" type="checkbox" data-attendance-mode="gps_selfie" {% if ds.attendanceModes.gps_selfie %}checked{% endif %} /> GPS + Selfie</label>
+              <label class="check"><input name="attendance_gps" value="1" type="checkbox" data-attendance-mode="gps" {% if ds.attendanceModes.gps %}checked{% endif %} /> GPS</label>
+              <label class="check"><input name="attendance_qr" value="1" type="checkbox" data-attendance-mode="qr" {% if ds.attendanceModes.qr %}checked{% endif %} /> QR</label>
+            </div>
+          </div>
+          <div class="btn-row">
+            <button type="submit">Simpan Brand & Display</button>
+          </div>
+        </form>
+      </article>
+
+      <article class="panel">
+        <div class="panel-title">
+          <h2>Direct Owner Password</h2>
+          <div class="muted">Ubah password akun owner langsung tanpa email reset. Gunakan hanya untuk setup/internal testing.</div>
+        </div>
+        <form class="form-stack" method="post" action="{{ url_for('platform_setup') }}" autocomplete="off">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+          <input type="hidden" name="action" value="direct_password" />
+          <label>
+            Email owner
+            <input name="email" type="email" autocomplete="off" required />
+          </label>
+          <label>
+            Password baru
+            <input name="new_password" type="password" autocomplete="new-password" required minlength="6" />
+          </label>
+          <label>
+            Konfirmasi password baru
+            <input name="new_password2" type="password" autocomplete="new-password" required minlength="6" />
+          </label>
+          <label class="check">
+            <input name="must_change_password" value="1" type="checkbox" checked />
+            Paksa owner ganti password setelah login
+          </label>
+          <div class="btn-row">
+            <button type="submit">Ubah Password</button>
+          </div>
+        </form>
+      </article>
+    </section>
+
+    <section class="panel audit-panel">
+      <h2>Audit Terbaru</h2>
+      <table>
+        <thead><tr><th>Time</th><th>Action</th><th>Actor</th><th>Summary</th></tr></thead>
+        <tbody>
+          {% for row in audit_logs %}
+          <tr><td>{{ row.created_at }}</td><td>{{ row.action }}</td><td>{{ row.actor_email }}</td><td>{{ row.summary }}</td></tr>
+          {% else %}
+          <tr><td colspan="4">Belum ada audit log.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </section>
+  </main>
+  <script src="{{ url_for('static', filename='js/dashboard_theme.js') }}"></script>
+  <script>
+    (function(){
+      var gpsSelfie = document.querySelector('[data-attendance-mode="gps_selfie"]');
+      var gps = document.querySelector('[data-attendance-mode="gps"]');
+      if (!gpsSelfie || !gps) return;
+
+      function syncExclusive(changed){
+        if (!changed || !changed.checked) return;
+        if (changed === gpsSelfie) gps.checked = false;
+        if (changed === gps) gpsSelfie.checked = false;
+      }
+
+      if (gpsSelfie.checked && gps.checked) gps.checked = false;
+      gpsSelfie.addEventListener("change", function(){ syncExclusive(gpsSelfie); });
+      gps.addEventListener("change", function(){ syncExclusive(gps); });
+    })();
+  </script>
+</body>
+</html>

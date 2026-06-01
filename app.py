@@ -773,7 +773,6 @@ def create_app() -> Flask:
         user = _current_user()
         if not _is_platform_owner(user):
             return jsonify(ok=False, message="Owner Console wajib memakai role platform_owner."), 403
-        tenant_id = _owner_console_target_tenant_id()
         logo_file = request.files.get("logo")
         if not logo_file or not logo_file.filename:
             return jsonify(ok=False, message="File logo wajib diunggah."), 400
@@ -782,18 +781,14 @@ def create_app() -> Flask:
         except ValueError as err:
             return jsonify(ok=False, message=str(err)), 400
         logo_url = _public_upload_url(saved_path)
-        settings = _owner_console_display_settings(tenant_id)
-        settings["logoUrl"] = logo_url
-        settings["logo"] = True
-        settings = _set_owner_console_display_settings(settings, tenant_id)
+        _set_application_logo_url(logo_url)
         return (
             jsonify(
                 ok=True,
-                message="Logo login berhasil diunggah.",
+                message="Logo aplikasi berhasil diunggah.",
                 data={
-                    "tenant_id": tenant_id,
                     "logo_url": logo_url,
-                    "display_settings": settings,
+                    "display_settings": _owner_display_settings(),
                     "settings_revision": _global_settings_revision(),
                 },
             ),
@@ -894,6 +889,7 @@ def create_app() -> Flask:
         return render_template("reset_password.html", token=token, theme="dark")
 
     @app.route("/dashboard/owner", methods=["GET"])
+    @app.route("/owner/console", methods=["GET"])
     def dashboard_owner():
         user = _current_user()
         _require_platform_owner(user)
@@ -930,14 +926,136 @@ def create_app() -> Flask:
         )
 
     @app.route("/platform/console", methods=["GET"])
+    @app.route("/owner/platform", methods=["GET"])
     def platform_console():
         user = _current_user()
         _require_platform_owner(user)
         return render_template(
             "dashboard/platform_console.html",
             user=user,
-            active_page="console",
+            active_page="overview",
             payload=_platform_console_payload(),
+        )
+
+    @app.route("/platform/setup", methods=["GET", "POST"])
+    def platform_setup():
+        user = _current_user()
+        _require_platform_owner(user)
+        if request.method == "POST":
+            action = (request.form.get("action") or "").strip()
+            if action == "branding":
+                company_label = (request.form.get("company_label") or "").strip()
+                logo_url = (request.form.get("logo_url") or "").strip()
+                logo_file = request.files.get("logo")
+                if logo_file and logo_file.filename:
+                    try:
+                        saved_path = _save_upload(logo_file, "uploads/branding", 10 * 1024 * 1024)
+                    except ValueError as err:
+                        flash(str(err))
+                        return redirect(url_for("platform_setup"))
+                    logo_url = _public_upload_url(saved_path)
+                if not company_label:
+                    flash("Label aplikasi wajib diisi.")
+                    return redirect(url_for("platform_setup"))
+                if not logo_url:
+                    flash("Isi URL logo atau upload file logo.")
+                    return redirect(url_for("platform_setup"))
+                saved_label = _set_application_company_label(company_label)
+                saved_logo_url = _set_application_logo_url(logo_url)
+                display_settings = {
+                    "logo": request.form.get("display_logo") == "1",
+                    "label": request.form.get("display_label") == "1",
+                    "clock": request.form.get("display_clock") == "1",
+                    "notice": request.form.get("display_notice") == "1",
+                    "invite": request.form.get("display_invite") == "1",
+                    "heroCircles": request.form.get("display_hero_circles") == "1",
+                    "formCircles": request.form.get("display_form_circles") == "1",
+                    "lockCircles": request.form.get("display_lock_circles") == "1",
+                    "companyLabel": saved_label,
+                    "logoUrl": saved_logo_url,
+                    "primaryKey": (request.form.get("primary_key") or "both").strip(),
+                    "attendanceModes": {
+                        "gps_selfie": request.form.get("attendance_gps_selfie") == "1",
+                        "gps": request.form.get("attendance_gps") == "1",
+                        "qr": request.form.get("attendance_qr") == "1",
+                    },
+                }
+                saved_display_settings = _set_owner_console_display_settings(display_settings, None)
+                saved_extra_themes_enabled = _set_owner_console_extra_themes_enabled(
+                    request.form.get("extra_themes_enabled") == "1",
+                    None,
+                )
+                saved_premium_fab_enabled = _set_owner_console_premium_fab_enabled(
+                    request.form.get("premium_fab_enabled") == "1",
+                    None,
+                )
+                _log_audit_event(
+                    entity_type="platform_setup",
+                    entity_id=0,
+                    action="UPDATE_APP_BRANDING",
+                    actor=user,
+                    summary="Branding aplikasi diperbarui dari Platform Setup.",
+                    details={
+                        "after_json": {
+                        "company_label": saved_label,
+                        "logo_url": saved_logo_url,
+                        "display_settings": saved_display_settings,
+                        "extra_themes_enabled": saved_extra_themes_enabled,
+                        "employee_v2_premium_fab_enabled": saved_premium_fab_enabled,
+                        },
+                    },
+                )
+                flash("Brand & Display aplikasi berhasil diperbarui.")
+                return redirect(url_for("platform_setup"))
+            if action == "direct_password":
+                email = (request.form.get("email") or "").strip().lower()
+                new_password = request.form.get("new_password", "")
+                new_password2 = request.form.get("new_password2", "")
+                must_change_password = 1 if request.form.get("must_change_password") == "1" else 0
+                if not _looks_like_email(email):
+                    flash("Email user wajib valid.")
+                    return redirect(url_for("platform_setup"))
+                if len(new_password) < 6:
+                    flash("Password baru minimal 6 karakter.")
+                    return redirect(url_for("platform_setup"))
+                if new_password != new_password2:
+                    flash("Konfirmasi password tidak sama.")
+                    return redirect(url_for("platform_setup"))
+                target = _get_user_by_email(email)
+                if not target:
+                    flash("Owner target tidak ditemukan.")
+                    return redirect(url_for("platform_setup"))
+                if str(target["role"]) not in OWNER_ROLES:
+                    flash("Direct password di halaman ini hanya untuk akun owner.")
+                    return redirect(url_for("platform_setup"))
+                _update_user_password(int(target["id"]), new_password, must_change_password)
+                _log_audit_event(
+                    entity_type="auth",
+                    entity_id=int(target["id"]),
+                    action="PLATFORM_DIRECT_PASSWORD_CHANGE",
+                    actor=user,
+                    summary="Password owner diubah langsung dari Platform Setup.",
+                    details={
+                        "after_json": {
+                        "owner_email": email,
+                        "must_change_password": bool(must_change_password),
+                        },
+                    },
+                )
+                flash("Password owner berhasil diubah langsung.")
+                return redirect(url_for("platform_setup"))
+            flash("Aksi setup tidak dikenal.")
+            return redirect(url_for("platform_setup"))
+        return render_template(
+            "dashboard/platform_setup.html",
+            user=user,
+            active_page="setup",
+            app_company_label=_application_company_label(),
+            app_logo_url=_application_logo_url(),
+            display_settings=_owner_console_display_settings(None),
+            extra_themes_enabled=_owner_console_extra_themes_enabled(None),
+            premium_fab_enabled=_owner_console_premium_fab_enabled(None),
+            audit_logs=_console_audit_logs(limit=12),
         )
 
     @app.route("/platform/tenants", methods=["GET"])
@@ -1102,6 +1220,12 @@ def create_app() -> Flask:
                     "organization_type": registration.get("organization_type") or TENANT_ORG_OUTSOURCING,
                     "package_key": registration.get("recommended_package") or SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE,
                     "registration_request_id": registration.get("id"),
+                    "estimated_employees": registration.get("estimated_employees") or "",
+                    "estimated_branches": registration.get("estimated_branches") or "",
+                    "contact_name": registration.get("contact_name") or "",
+                    "contact_email": registration.get("contact_email") or "",
+                    "contact_phone": registration.get("contact_phone") or "",
+                    "notes": registration.get("notes") or "",
                 }
         return render_template(
             "dashboard/onboarding_create.html",
@@ -1125,6 +1249,12 @@ def create_app() -> Flask:
         tenant_name = (request.form.get("tenant_name") or "").strip()
         org_type = _normalize_tenant_org_type(request.form.get("organization_type"))
         selected_package = (request.form.get("package_key") or "").strip()
+        contact_name = (request.form.get("contact_name") or "").strip()
+        contact_email = (request.form.get("contact_email") or "").strip().lower()
+        contact_phone = (request.form.get("contact_phone") or "").strip()
+        estimated_employees = (request.form.get("estimated_employees") or "").strip()
+        estimated_branches = (request.form.get("estimated_branches") or "").strip()
+        notes = (request.form.get("notes") or "").strip()
         trial_days_raw = (request.form.get("trial_days") or "30").strip()
         try:
             trial_days = int(trial_days_raw)
@@ -1132,6 +1262,15 @@ def create_app() -> Flask:
             trial_days = 30
         if not tenant_name:
             flash("Nama tenant wajib diisi.")
+            return redirect(url_for("platform_onboarding"))
+        if not contact_name:
+            flash("Contact person wajib diisi.")
+            return redirect(url_for("platform_onboarding"))
+        if not _looks_like_email(contact_email):
+            flash("Email contact person wajib valid untuk login tenant admin.")
+            return redirect(url_for("platform_onboarding"))
+        if not contact_phone:
+            flash("Phone / WhatsApp wajib diisi.")
             return redirect(url_for("platform_onboarding"))
         registration = None
         registration_request_id = (request.form.get("registration_request_id") or "").strip()
@@ -1142,8 +1281,8 @@ def create_app() -> Flask:
             organization_type=org_type,
             selected_package=selected_package,
             trial_days=trial_days,
-            initial_admin_email=(registration.get("contact_email") if registration else "") or "",
-            initial_admin_name=(registration.get("contact_name") if registration else "") or "",
+            initial_admin_email=contact_email,
+            initial_admin_name=contact_name,
             actor=user,
         )
         if not result.get("ok"):
@@ -1164,6 +1303,12 @@ def create_app() -> Flask:
                     "organization_type": org_type,
                     "package_key": selected_package,
                     "registration_request_id": request.form.get("registration_request_id"),
+                    "estimated_employees": estimated_employees,
+                    "estimated_branches": estimated_branches,
+                    "contact_name": contact_name,
+                    "contact_email": contact_email,
+                    "contact_phone": contact_phone,
+                    "notes": notes,
                 },
             ), 400
         if registration_request_id.isdigit():
@@ -3236,8 +3381,7 @@ def create_app() -> Flask:
             site.get("client_id"),
             assignment.get("shift_id") if assignment else None,
         )
-        owner_method = _attendance_owner_method_override()
-        if not policy.get("allow_gps", 1) and method != owner_method:
+        if not policy.get("allow_gps", 1):
             return jsonify(ok=False, message="Metode GPS tidak diizinkan."), 400
         proof = _build_attendance_proof(user=user, assignment=assignment, site=site, action=action, method=method)
         return jsonify(ok=True, data={"attendance_proof": proof["value"], "expires_at": proof["expires_at"]}), 200
@@ -3347,10 +3491,9 @@ def create_app() -> Flask:
             return jsonify(ok=False, message="Metode presensi tidak dikenal."), 400
         if method == "qr" and not _is_pro(user):
             return _pro_required_response("QR attendance")
-        owner_method = _attendance_owner_method_override()
-        if not policy.get("allow_gps", 1) and method in {"gps", "gps_selfie"} and method != owner_method:
+        if not policy.get("allow_gps", 1) and method in {"gps", "gps_selfie"}:
             return jsonify(ok=False, message="Metode GPS tidak diizinkan."), 400
-        if not policy.get("allow_qr", 1) and method == "qr" and method != owner_method:
+        if not policy.get("allow_qr", 1) and method == "qr":
             return jsonify(ok=False, message="Metode QR tidak diizinkan."), 400
         
         # Validate location for GPS-based methods only
@@ -3517,10 +3660,9 @@ def create_app() -> Flask:
             return jsonify(ok=False, message="Metode presensi tidak dikenal."), 400
         if method == "qr" and not _is_pro(user):
             return _pro_required_response("QR attendance")
-        owner_method = _attendance_owner_method_override()
-        if not policy.get("allow_gps", 1) and method in {"gps", "gps_selfie"} and method != owner_method:
+        if not policy.get("allow_gps", 1) and method in {"gps", "gps_selfie"}:
             return jsonify(ok=False, message="Metode GPS tidak diizinkan."), 400
-        if not policy.get("allow_qr", 1) and method == "qr" and method != owner_method:
+        if not policy.get("allow_qr", 1) and method == "qr":
             return jsonify(ok=False, message="Metode QR tidak diizinkan."), 400
         
         # Validate location for GPS-based methods only
@@ -7557,7 +7699,7 @@ def _validate_login(data: Dict[str, str]) -> AuthResult:
     _persist_user(user)
 
     if user.role in OWNER_ROLES:
-        target = "/dashboard/owner"
+        target = "/owner/console"
     elif user.role in CLIENT_ROLES:
         target = "/dashboard/client"
     elif user.role in ADMIN_ROLES:
@@ -16991,6 +17133,53 @@ def _policy_with_defaults(row: sqlite3.Row | None) -> dict:
     return policy
 
 
+def _attendance_modes_to_policy_defaults(modes: object) -> dict:
+    normalized = _normalize_owner_attendance_modes(modes)
+    defaults = DEFAULT_ATTENDANCE_POLICY.copy()
+    gps_selfie_enabled = bool(normalized.get("gps_selfie"))
+    gps_enabled = bool(normalized.get("gps"))
+    qr_enabled = bool(normalized.get("qr"))
+    defaults["allow_gps"] = 1 if gps_selfie_enabled or gps_enabled else 0
+    defaults["require_selfie"] = 1 if gps_selfie_enabled else 0
+    defaults["allow_qr"] = 1 if qr_enabled else 0
+    defaults["policy_source"] = "owner_platform_default"
+    defaults["policy_locked"] = 0
+    return defaults
+
+
+def _owner_platform_default_attendance_policy() -> dict:
+    display_settings = _owner_console_display_settings(None)
+    return _attendance_modes_to_policy_defaults(display_settings.get("attendanceModes"))
+
+
+def _attendance_policy_to_display_modes(policy: dict) -> dict[str, bool]:
+    allow_gps = int(policy.get("allow_gps") or 0) == 1
+    require_selfie = int(policy.get("require_selfie") or 0) == 1
+    allow_qr = int(policy.get("allow_qr") or 0) == 1
+    return {
+        "gps_selfie": bool(allow_gps and require_selfie),
+        "gps": bool(allow_gps and not require_selfie),
+        "qr": bool(allow_qr),
+    }
+
+
+def _owner_display_settings_for_employee(user: User | None) -> dict[str, object]:
+    settings = _owner_console_display_settings(None)
+    if not user:
+        return settings
+    assignment = _get_active_assignment(user.id)
+    site = _get_site_by_id(_row_get(assignment, "site_id")) if assignment else None
+    policy = _resolve_attendance_policy(
+        _row_get(site, "id") if site else None,
+        _row_get(site, "client_id") if site else None,
+        _row_get(assignment, "shift_id") if assignment else None,
+    )
+    settings["attendanceModes"] = _attendance_policy_to_display_modes(policy)
+    settings["attendancePolicySource"] = policy.get("policy_source") or "owner_platform_default"
+    settings["attendancePolicyLocked"] = bool(int(policy.get("policy_locked") or 0))
+    return settings
+
+
 def _resolve_attendance_policy(
     site_id: int | None,
     client_id: int | None,
@@ -17000,7 +17189,7 @@ def _resolve_attendance_policy(
     conn = _db_connect()
     try:
         if not _table_exists(conn, "attendance_policies"):
-            return DEFAULT_ATTENDANCE_POLICY.copy()
+            return _owner_platform_default_attendance_policy()
         today = _normalize_date_input(as_of_date) or _today_key()
         if site_id:
             cur = conn.execute(
@@ -17019,7 +17208,10 @@ def _resolve_attendance_policy(
             )
             row = cur.fetchone()
             if row:
-                return _policy_with_defaults(row)
+                policy = _policy_with_defaults(row)
+                policy["policy_source"] = "tenant_site_policy"
+                policy["policy_locked"] = 1
+                return policy
         if client_id:
             cur = conn.execute(
                 """
@@ -17037,7 +17229,10 @@ def _resolve_attendance_policy(
             )
             row = cur.fetchone()
             if row:
-                return _policy_with_defaults(row)
+                policy = _policy_with_defaults(row)
+                policy["policy_source"] = "tenant_client_policy"
+                policy["policy_locked"] = 1
+                return policy
         cur = conn.execute(
             """
             SELECT *
@@ -17053,8 +17248,11 @@ def _resolve_attendance_policy(
         )
         row = cur.fetchone()
         if row:
-            return _policy_with_defaults(row)
-        return DEFAULT_ATTENDANCE_POLICY.copy()
+            policy = _policy_with_defaults(row)
+            policy["policy_source"] = "global_policy"
+            policy["policy_locked"] = 1
+            return policy
+        return _owner_platform_default_attendance_policy()
     finally:
         conn.close()
 
@@ -24080,6 +24278,9 @@ def _ensure_demo_trial_tenant_from_env() -> None:
         return
     if not DEMO_TENANT_NAME:
         raise RuntimeError("DEMO_TENANT_NAME wajib diisi saat DEMO_TENANT_ENABLED=true.")
+    demo_tenant_key = re.sub(r"[^a-z0-9]+", "-", DEMO_TENANT_NAME.strip().lower()).strip("-")
+    if demo_tenant_key == "pt-gmi":
+        return
     if not DEMO_TENANT_ADMIN_USERNAME or not DEMO_TENANT_ADMIN_PASSWORD:
         raise RuntimeError("DEMO_TENANT_ADMIN_USERNAME dan DEMO_TENANT_ADMIN_PASSWORD wajib diisi untuk tenant demo.")
     organization_type = _normalize_tenant_org_type(DEMO_TENANT_ORGANIZATION_TYPE)
@@ -24513,6 +24714,54 @@ def _normalize_owner_display_settings(value: object) -> dict[str, object]:
     return settings
 
 
+def _normalize_public_asset_url(value: object, fallback: str | None = None) -> str:
+    default_url = fallback or OWNER_DISPLAY_DEFAULTS["logoUrl"]
+    url = str(value or default_url).strip()
+    if not url.startswith(("/", "http://", "https://")):
+        return default_url
+    return url[:512] or default_url
+
+
+def _application_logo_url() -> str:
+    logo_url = _get_app_setting("application_logo_url", None)
+    if not logo_url:
+        legacy_settings = _get_app_setting("owner_display_settings", {})
+        if isinstance(legacy_settings, dict):
+            logo_url = legacy_settings.get("logoUrl") or legacy_settings.get("logo_url")
+    return _normalize_public_asset_url(logo_url)
+
+
+def _application_company_label() -> str:
+    label = _get_app_setting("application_company_label", None)
+    if not label:
+        legacy_settings = _get_app_setting("owner_display_settings", {})
+        if isinstance(legacy_settings, dict):
+            label = legacy_settings.get("companyLabel") or legacy_settings.get("company_label")
+    label = str(label or OWNER_DISPLAY_DEFAULTS["companyLabel"]).strip()
+    return label[:80] or OWNER_DISPLAY_DEFAULTS["companyLabel"]
+
+
+def _set_application_company_label(label: object) -> str:
+    normalized_label = str(label or OWNER_DISPLAY_DEFAULTS["companyLabel"]).strip()
+    normalized_label = normalized_label[:80] or OWNER_DISPLAY_DEFAULTS["companyLabel"]
+    _set_app_setting("application_company_label", normalized_label)
+    global_display_settings = _owner_console_display_settings(None)
+    global_display_settings["companyLabel"] = normalized_label
+    _set_app_setting("owner_display_settings", global_display_settings)
+    _touch_global_settings_revision()
+    return normalized_label
+
+
+def _set_application_logo_url(logo_url: object) -> str:
+    normalized_logo_url = _normalize_public_asset_url(logo_url)
+    _set_app_setting("application_logo_url", normalized_logo_url)
+    global_display_settings = _owner_console_display_settings(None)
+    global_display_settings["logoUrl"] = normalized_logo_url
+    _set_app_setting("owner_display_settings", global_display_settings)
+    _touch_global_settings_revision()
+    return normalized_logo_url
+
+
 def _owner_display_settings() -> dict[str, object]:
     tenant_id = _resolve_request_tenant_setting_id()
     return _owner_console_display_settings(tenant_id)
@@ -24531,16 +24780,17 @@ def _owner_console_display_settings(tenant_id: int | None = None) -> dict[str, o
             value = _get_app_setting(_tenant_app_setting_key(default_tenant_id, "owner_display_settings"), None)
     if value is None and tenant_id:
         value = _get_app_setting("owner_display_settings", OWNER_DISPLAY_DEFAULTS)
-    return _normalize_owner_display_settings(value if value is not None else OWNER_DISPLAY_DEFAULTS)
+    settings = _normalize_owner_display_settings(value if value is not None else OWNER_DISPLAY_DEFAULTS)
+    settings["companyLabel"] = _application_company_label()
+    settings["logoUrl"] = _application_logo_url()
+    return settings
 
 
 def _set_owner_console_display_settings(settings: object, tenant_id: int | None = None) -> dict[str, object]:
     normalized = _normalize_owner_display_settings(settings)
-    _set_app_setting(_tenant_app_setting_key(tenant_id, "owner_display_settings"), normalized)
-    _set_app_setting(
-        _tenant_app_setting_key(tenant_id, "attendance_method_policy"),
-        {"method": _owner_display_effective_attendance_method(normalized)},
-    )
+    normalized["companyLabel"] = _application_company_label()
+    normalized["logoUrl"] = _application_logo_url()
+    _set_app_setting("owner_display_settings", normalized)
     _touch_global_settings_revision()
     return normalized
 
@@ -25127,6 +25377,7 @@ def _employee_dashboard_context(user: User) -> dict:
         "employee_access_summary": employee_access_summary,
         "employee_role_options": _employee_chat_role_options(user),
         "theme": _normalize_enabled_theme(_row_get(client, "client_theme", user.theme) if client else user.theme),
+        "owner_display_settings": _owner_display_settings_for_employee(user),
     }
 
 
@@ -25172,9 +25423,7 @@ def _employee_dashboard_v2_attendance_method_config(user: User, today: str) -> d
     elif not int(policy.get("allow_gps") or 0):
         policy_method = "qr"
 
-    owner_method = _attendance_owner_method_override()
-
-    effective_method = owner_method or policy_method
+    effective_method = policy_method
     method_labels = {
         "gps_selfie": "GPS + Selfie",
         "gps": "GPS Only",
@@ -25183,9 +25432,9 @@ def _employee_dashboard_v2_attendance_method_config(user: User, today: str) -> d
     return {
         "effective_method": effective_method,
         "label": method_labels.get(effective_method, "GPS + Selfie"),
-        "source": "credential_owner" if owner_method else "policy",
-        "source_label": "Owner Console" if owner_method else "Policy",
-        "owner_method": owner_method,
+        "source": policy.get("policy_source") or "policy",
+        "source_label": "Owner Platform Default" if not int(policy.get("policy_locked") or 0) else "Tenant Policy",
+        "owner_method": None,
         "policy_method": policy_method,
         "policy": {
             "policy_id": policy.get("policy_id"),
@@ -25197,21 +25446,6 @@ def _employee_dashboard_v2_attendance_method_config(user: User, today: str) -> d
             "client_id": _row_get(client, "id") if client else None,
         },
     }
-
-
-def _attendance_owner_method_override() -> str | None:
-    owner_setting = _get_app_setting("attendance_method_policy", {}) or {}
-    owner_method = None
-    if isinstance(owner_setting, str):
-        owner_method = _normalize_attendance_method(owner_setting)
-    elif isinstance(owner_setting, dict):
-        raw_owner_method = (
-            owner_setting.get("method")
-            or owner_setting.get("attendance_method")
-            or owner_setting.get("employee_method")
-        )
-        owner_method = _normalize_attendance_method(raw_owner_method)
-    return owner_method if owner_method in {"gps_selfie", "gps", "qr"} else None
 
 
 def _employee_dashboard_v2_selfie_bank_payload(user: User) -> dict:

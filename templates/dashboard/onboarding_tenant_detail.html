@@ -1,14 +1,23 @@
 <!doctype html>
-<html lang="id">
+<html lang="id" data-theme="{{ theme|default('silver_line') }}">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>Onboarding Tenant Detail</title>
+  <meta name="csrf-token" content="{{ csrf_token }}" />
+  <script>
+    (function(){
+      try {
+        var enabled = ["dark", "light"];
+        var saved = "{{ theme|default('silver_line') }}" || localStorage.getItem("gmi_theme") || localStorage.getItem("theme") || "dark";
+        if (enabled.indexOf(saved) === -1) saved = enabled.indexOf("dark") !== -1 ? "dark" : enabled[0] || "dark";
+        window.__GMI_ENABLED_THEMES = enabled;
+        document.documentElement.setAttribute("data-theme", saved);
+      } catch (e) {}
+    })();
+  </script>
+  <title>Owner Platform - Onboarding Tenant Detail</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}" />
   <style>
-    .wrap{max-width:1000px;margin:0 auto;padding:24px}.nav{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 22px}
-    .nav a{padding:8px 10px;border:1px solid #d6dbe6;border-radius:6px;text-decoration:none;color:inherit}
-    .nav a.owner-return{border-color:#2563eb;background:#dbeafe;color:#1e3a8a;font-weight:700}
     .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}.card{border:1px solid #d6dbe6;border-radius:8px;padding:14px}
     .badge{display:inline-flex;align-items:center;gap:7px;min-height:24px;padding:3px 9px;border-radius:999px;border:1px solid #d1d5db;background:#f3f4f6;color:#374151;font-size:12px;font-weight:700;line-height:1;text-transform:capitalize;white-space:nowrap}
     .badge::before{content:"";width:14px;height:14px;border-radius:999px;background:#9ca3af;box-shadow:0 0 0 3px rgba(156,163,175,.16)}
@@ -17,14 +26,23 @@
     table{width:100%;border-collapse:collapse;margin-top:12px}th,td{padding:9px;border-bottom:1px solid #e4e8f0;text-align:left}
   </style>
 </head>
-<body>
-  <main class="wrap">
+<body class="platform-console-body">
+  <main class="console-wrap">
     <h1>{{ payload.tenant.name }}</h1>
-    <nav class="nav">
-      <a href="{{ url_for('platform_console') }}">Platform Console</a>
+    <div class="console-actions">
+      <button type="button" class="themeToggle toggle" aria-label="Ubah tema" data-theme-toggle><div class="handle"></div><span>Theme</span></button>
+      <a class="owner-return" href="{{ url_for('dashboard_owner') }}">Owner Console</a>
+      <form method="post" action="{{ url_for('logout') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}" /><button class="platform-logout-button" type="submit">Logout</button></form>
+    </div>
+    <nav class="console-nav">
+      <a href="{{ url_for('platform_console') }}">Overview</a>
+      <a href="{{ url_for('platform_setup') }}">Setup</a>
+      <a href="{{ url_for('platform_tenants') }}">Tenants</a>
+      <a href="{{ url_for('platform_tenant_requests') }}">Tenant Requests</a>
       <a href="{{ url_for('platform_onboarding') }}">Onboarding</a>
+      <a href="{{ url_for('platform_api_keys') }}">API Keys</a>
+      <a href="{{ url_for('platform_security') }}">Security</a>
       <a href="{{ url_for('platform_tenant_detail', tenant_id=payload.tenant.id) }}">Tenant Detail</a>
-      <a class="owner-return" href="{{ url_for('dashboard_owner') }}">Kembali ke Dashboard Owner</a>
     </nav>
     <section class="grid">
       <div class="card"><div>Organization</div><strong>{{ payload.tenant.organization_type }}</strong></div>
@@ -46,5 +64,6 @@
       </tbody>
     </table>
   </main>
+  <script src="{{ url_for('static', filename='js/dashboard_theme.js') }}"></script>
 </body>
 </html>
