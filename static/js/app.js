@@ -6,7 +6,6 @@ const track = document.getElementById("track");
 const formViewport = document.querySelector(".card .viewport");
 const brandViewport = document.querySelector(".brand-viewport");
 const panes = Array.from(document.querySelectorAll(".pane"));
-const heightReferencePanes = panes.filter(pane => !pane.classList.contains("pane-scrollable"));
 const paneCount = panes.length || 1;
 let index = 0;
 const authShell = document.querySelector(".auth");
@@ -351,35 +350,35 @@ function brandGo(key){
   moveAuthCircles();
 }
 
+function getOuterBlockHeight(element){
+  if (!element) return 0;
+  const style = window.getComputedStyle(element);
+  const marginTop = parseFloat(style.marginTop) || 0;
+  const marginBottom = parseFloat(style.marginBottom) || 0;
+  return element.getBoundingClientRect().height + marginTop + marginBottom;
+}
+
+function getPanelPaddingY(element){
+  if (!element) return 0;
+  const style = window.getComputedStyle(element);
+  return (parseFloat(style.paddingTop) || 0) + (parseFloat(style.paddingBottom) || 0);
+}
+
 function updateAuthPageHeights(){
   window.requestAnimationFrame(() => {
-    const formHeightPages = heightReferencePanes.length ? heightReferencePanes : panes;
-    const tallestFormPage = formHeightPages.reduce((maxHeight, page) => {
-      return Math.max(maxHeight, page ? page.offsetHeight : 0);
-    }, 0);
-    const tallestBrandPage = brandPages.reduce((maxHeight, page) => {
-      return Math.max(maxHeight, page ? page.offsetHeight : 0);
-    }, 0);
-    const tallestPage = Math.max(tallestFormPage, tallestBrandPage);
-    if (!tallestPage) return;
+    if (formPanel && formViewport) {
+      const topbar = formPanel.querySelector(".topbar");
+      const formChrome = getOuterBlockHeight(topbar);
+      const nextFormHeight = Math.max(0, formPanel.clientHeight - formChrome);
+      formViewport.style.height = `${nextFormHeight}px`;
+    }
 
-    const formChrome = formPanel && formViewport
-      ? Math.max(0, formPanel.offsetHeight - formViewport.offsetHeight)
-      : 0;
-    const brandChrome = brandPanel && brandViewport
-      ? Math.max(0, brandPanel.offsetHeight - brandViewport.offsetHeight)
-      : 0;
-    const targetPanelHeight = Math.max(
-      tallestFormPage + formChrome,
-      tallestBrandPage + brandChrome
-    );
-    const nextFormHeight = Math.max(tallestPage, targetPanelHeight - formChrome);
-    const nextBrandHeight = Math.max(tallestBrandPage, tallestPage);
-
-    if (formViewport) formViewport.style.height = `${nextFormHeight}px`;
-    if (brandViewport) brandViewport.style.height = `${nextBrandHeight}px`;
-    if (formPanel) formPanel.style.minHeight = `${targetPanelHeight}px`;
-    if (brandPanel) brandPanel.style.minHeight = `${targetPanelHeight}px`;
+    if (brandPanel && brandViewport) {
+      const brandPager = brandPanel.querySelector(".brand-pager");
+      const brandChrome = getPanelPaddingY(brandPanel) + getOuterBlockHeight(brandPager);
+      const nextBrandHeight = Math.max(0, brandPanel.clientHeight - brandChrome);
+      brandViewport.style.height = `${nextBrandHeight}px`;
+    }
   });
 }
 

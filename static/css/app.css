@@ -5,6 +5,7 @@
   --radius: 22px;
   --shadow: 0 30px 70px rgba(0,0,0,.45);
   --focus: 0 0 0 4px rgba(56,189,248,.18);
+  --auth-panel-height: 554px;
   --brand1:#22c55e;
   --brand2:#38bdf8;
   --danger:#fb7185;
@@ -186,6 +187,9 @@ html[data-theme="dark"] .brand-circle{
 .card{
   position: relative;
   z-index: 1;
+  height: var(--auth-panel-height);
+  min-height: var(--auth-panel-height);
+  max-height: var(--auth-panel-height);
 }
 @keyframes auth-float{
   0%{ transform: translate(0, 0); opacity:.45; }
@@ -1595,6 +1599,11 @@ html[data-theme="light"] .link-button{
   }
   .themePick{
     margin-left:auto;
+  }
+}
+@media (max-height: 620px){
+  .shell{
+    place-items:start center;
   }
 }
 @media (max-width: 420px){
