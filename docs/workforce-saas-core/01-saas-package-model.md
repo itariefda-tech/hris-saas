@@ -4,11 +4,19 @@
 
 SaaS Package Model mendefinisikan bagaimana HRIS GMI dijual sebagai Workforce Operations Enterprise SaaS Platform. Package menentukan fitur inti yang tersedia, add-on yang dapat diaktifkan, limitasi trial, dan eligibility untuk API Access serta module enterprise.
 
-Istilah resmi:
+Istilah resmi setelah package/tier refactor:
 
 - Subscription Package: paket berlangganan tenant.
+- Commercial Bundle: perluasan komersial di atas package utama, misalnya Pro Plus Bundle.
 - Add-on Module: modul tambahan yang dapat diaktifkan di luar package utama.
-- Module Access Control: mekanisme gating fitur berdasarkan package, add-on, role, scope, dan API scope.
+- Experience Profile: bentuk pengalaman dashboard tenant berdasarkan package, organization type, bundle, dan add-on.
+- Module Access Control: mekanisme gating fitur berdasarkan package, bundle, add-on, role, scope, dan API scope.
+
+Keputusan produk saat ini:
+
+- Package utama adalah `BASIC`, `HRIS_PRO`, dan `HRIS_ENTERPRISE`.
+- `HRIS_PRO_PLUS` tetap ada sebagai compatibility key di database/code, tetapi bahasa produk diarahkan menjadi **Pro Plus Bundle** di atas HRIS Pro.
+- Outsourcing/workforce tetap wajib HRIS Enterprise.
 
 ## Package
 
@@ -61,20 +69,27 @@ Limitasi:
 - Reporting masih basic.
 - Guard Tour, API Access, Advanced Reporting, dan AI Analysis tetap add-on atau tidak tersedia sesuai kebijakan produk.
 
-### HRIS Pro Plus
+### Pro Plus Bundle
 
 Target user:
 
 - Perusahaan reguler multi branch.
 - Organisasi yang membutuhkan pemisahan operasional per cabang.
 
-Module aktif:
+Posisi produk:
+
+- Bundle komersial di atas HRIS Pro.
+- Compatibility key existing tetap `HRIS_PRO_PLUS`.
+- Direkomendasikan untuk `multi_branch` internal, bukan outsourcing/workforce.
+
+Module / capability aktif:
 
 - Semua module HRIS Pro
 - Multi branch
 - Branch policy
 - Branch reporting
 - Operational monitoring
+- Advanced RBAC lite
 
 Limitasi:
 
@@ -92,7 +107,7 @@ Target user:
 
 Module aktif:
 
-- Semua module HRIS Pro Plus
+- Semua capability HRIS Pro + Pro Plus Bundle
 - Multi client / Client Organization
 - Project/site hierarchy
 - Workforce assignment
@@ -157,32 +172,46 @@ Fitur:
 - Patrol trend analysis
 - Executive recommendation
 
-## Package Matrix
+## Package, Bundle, and Add-on Matrix
 
-| Module / Capability | Basic | HRIS Pro | HRIS Pro Plus | HRIS Enterprise |
+| Module / Capability | Basic | HRIS Pro | Pro Plus Bundle | HRIS Enterprise |
 | --- | --- | --- | --- | --- |
 | Employee management | Limited | Included | Included | Included |
 | Attendance basic | Included | Included | Included | Included |
 | Leave | Not included | Included | Included | Included |
 | Payroll basic | Not included | Included | Included | Included |
 | Basic reporting | Limited | Included | Included | Included |
-| Multi branch | Not included | Limited | Included | Included |
-| Branch policy | Not included | Not included | Included | Included |
+| Multi branch | Not included | Bundle only | Included | Included |
+| Branch policy | Not included | Bundle only | Included | Included |
 | Operational monitoring | Not included | Limited | Included | Included |
 | Client Organization | Not included | Not included | Not included | Included |
-| Project/site hierarchy | Not included | Not included | Limited | Included |
-| Workforce assignment | Limited | Included | Included | Included |
+| Project/site hierarchy | Not included | Not included | Internal branch/location only | Included |
+| Workforce assignment backend bridge | Limited | Included as backend bridge | Branch-aware only | Included as workflow |
 | Advanced RBAC | Not included | Limited | Included | Included |
 | Audit logging | Limited | Basic | Included | Included |
-| Guard Tour | Add-on unavailable | Add-on optional | Add-on optional | Add-on eligible |
+| Guard Tour | Add-on unavailable | Custom only | Custom/policy-gated | Add-on eligible |
 | API Access | Not included | Add-on optional by policy | Add-on optional | Add-on eligible |
 | Advanced Reporting | Not included | Add-on optional | Add-on optional | Add-on eligible |
 | AI Analysis | Not included | Not included | Add-on optional by policy | Add-on eligible |
 | Trial tenant request 30 hari | Included | Not applicable | Not applicable | Custom contract |
 
+## Experience Profile Matrix
+
+| Organization Type | Package / Bundle | Experience Profile | Dashboard Direction |
+| --- | --- | --- | --- |
+| `single_branch` | HRIS Pro | `single_company_pro` | Simple company HRIS dashboard. |
+| `multi_branch` | HRIS Pro + Pro Plus Bundle / `HRIS_PRO_PLUS` compatibility | `multi_branch_pro_bundle` | Branch-aware internal dashboard. |
+| `outsourcing_workforce` | HRIS Enterprise | `enterprise_workforce_ops` | Enterprise workforce operations dashboard. |
+
+Catatan:
+
+- `BASIC + single_branch` memakai `starter_basic`.
+- Client/Site/Assignment backend bridge boleh tetap ada untuk compatibility.
+- UI single branch menyembunyikan kompleksitas enterprise.
+
 ## Prinsip Gating Package
 
-Package tidak boleh hanya menjadi label UI. Package harus menjadi sumber keputusan untuk:
+Package tidak boleh hanya menjadi label UI. Package, bundle, add-on, dan experience profile harus menjadi sumber keputusan untuk:
 
 - Menu yang tampil.
 - Endpoint yang dapat dipakai.
@@ -195,12 +224,19 @@ Untuk kompatibilitas HRIS GMI existing, owner toggle lama tetap dapat dipakai se
 
 ## Implementasi Phase 4
 
-Phase 4 membuat catalog package SaaS tenant-level secara additive:
+Phase 4 lama membuat catalog package SaaS tenant-level secara additive:
 
 - `BASIC`
 - `HRIS_PRO`
 - `HRIS_PRO_PLUS`
 - `HRIS_ENTERPRISE`
+
+Setelah refactor package/tier, interpretasi produk berubah:
+
+- `BASIC`: starter/trial atau paid-light terbatas.
+- `HRIS_PRO`: package utama untuk single branch internal.
+- `HRIS_PRO_PLUS`: compatibility key untuk Pro Plus Bundle.
+- `HRIS_ENTERPRISE`: package enterprise untuk outsourcing/workforce.
 
 Package catalog disimpan di `subscription_packages`, sedangkan billing plan awal disimpan di `billing_plans`. Amount masih `0` sebagai placeholder karena pricing final dan payment gateway belum masuk Phase 4.
 

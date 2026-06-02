@@ -13,7 +13,7 @@ Model hybrid penting karena HRIS GMI harus dapat melayani self-service SaaS dan 
 
 ## Automated Provisioning
 
-Automated provisioning dipakai untuk package yang dapat dibeli langsung, misalnya Basic trial, HRIS Pro, dan HRIS Pro Plus.
+Automated provisioning dipakai untuk package/bundle yang dapat dibeli langsung, misalnya Basic trial, HRIS Pro, dan HRIS Pro + Pro Plus Bundle.
 
 Flow:
 

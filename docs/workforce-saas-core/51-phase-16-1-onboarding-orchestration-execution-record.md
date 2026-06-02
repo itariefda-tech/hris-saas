@@ -42,7 +42,7 @@ Platform Owner selects organization type and package. The recommendation engine 
 ## Package Recommendation Summary
 
 - Single Branch Company -> HRIS Pro.
-- Multi Branch Company -> HRIS Pro Plus.
+- Multi Branch Company -> HRIS Pro + Pro Plus Bundle (`HRIS_PRO_PLUS` compatibility key).
 - Outsourcing / Workforce Company -> HRIS Enterprise mandatory.
 
 ## Trial Lifecycle Summary

@@ -7,7 +7,7 @@
   <script>
     (function(){
       try {
-        var enabled = ["dark", "light"];
+        var enabled = {{ enabled_theme_options|default(['dark','light','sage_calm','silver_line','noir_warm'])|tojson }};
         var saved = "{{ theme|default('silver_line') }}" || localStorage.getItem("gmi_theme") || localStorage.getItem("theme") || "dark";
         if (enabled.indexOf(saved) === -1) saved = enabled.indexOf("dark") !== -1 ? "dark" : enabled[0] || "dark";
         window.__GMI_ENABLED_THEMES = enabled;
@@ -15,7 +15,7 @@
       } catch (e) {}
     })();
   </script>
-  <title>Owner Platform</title>
+  <title>Owner Dashboard - Platform Owner Console</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}" />
   <style>
     .console-wrap{max-width:1180px;margin:0 auto;padding:24px}
@@ -31,10 +31,11 @@
     .badge.off{color:#4b5563}.badge.off::before{background:#6b7280;box-shadow:0 0 0 3px rgba(107,114,128,.14)}
     table{width:100%;border-collapse:collapse;margin-top:12px}th,td{padding:9px;border-bottom:1px solid #e4e8f0;text-align:left}
   </style>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/owner_platform.css') }}" />
 </head>
 <body class="platform-console-body">
   <main class="console-wrap">
-    <h1>Owner Platform</h1>
+    <h1>Owner Dashboard: Platform</h1>
     <div class="console-actions">
       <button type="button" class="themeToggle toggle" aria-label="Ubah tema" data-theme-toggle><div class="handle"></div><span>Theme</span></button>
       <a class="owner-return" href="{{ url_for('dashboard_owner') }}">Owner Console</a>

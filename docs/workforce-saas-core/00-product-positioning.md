@@ -64,7 +64,7 @@ Kebutuhan utama:
 
 Package utama:
 
-- HRIS Pro Plus
+- HRIS Pro + Pro Plus Bundle
 
 ### Perusahaan Outsourcing, Security, dan Manpower
 

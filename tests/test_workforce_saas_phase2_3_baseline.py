@@ -6,6 +6,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from flask import session
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -2136,6 +2137,8 @@ def test_phase16_1_single_branch_recommends_pro(workforce_saas_baseline_db):
     recommendation = presensi._package_recommendation_for_org_type(presensi.TENANT_ORG_SINGLE_BRANCH)
 
     assert recommendation["recommended_package"] == presensi.SUBSCRIPTION_PACKAGE_HRIS_PRO
+    assert recommendation["recommended_bundle"] is None
+    assert recommendation["experience_profile"] == presensi.EXPERIENCE_PROFILE_SINGLE_COMPANY_PRO
     assert presensi.SUBSCRIPTION_PACKAGE_HRIS_PRO_PLUS in recommendation["allowed_packages"]
     assert presensi.SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE in recommendation["allowed_packages"]
 
@@ -2144,6 +2147,9 @@ def test_phase16_1_multi_branch_recommends_pro_plus(workforce_saas_baseline_db):
     recommendation = presensi._package_recommendation_for_org_type(presensi.TENANT_ORG_MULTI_BRANCH)
 
     assert recommendation["recommended_package"] == presensi.SUBSCRIPTION_PACKAGE_HRIS_PRO_PLUS
+    assert recommendation["recommended_bundle"] == presensi.PRODUCT_BUNDLE_PRO_PLUS
+    assert recommendation["experience_profile"] == presensi.EXPERIENCE_PROFILE_MULTI_BRANCH_PRO_BUNDLE
+    assert any(addon["key"] == presensi.PRODUCT_BUNDLE_PRO_PLUS for addon in recommendation["eligible_addons"])
     assert presensi.SUBSCRIPTION_PACKAGE_HRIS_PRO not in recommendation["allowed_packages"]
     assert presensi.SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE in recommendation["allowed_packages"]
 
@@ -2157,6 +2163,8 @@ def test_phase16_1_outsource_requires_enterprise(workforce_saas_baseline_db):
     assert ok is False
     assert package_key == presensi.SUBSCRIPTION_PACKAGE_HRIS_PRO_PLUS
     assert recommendation["mandatory_package"] == presensi.SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE
+    assert recommendation["experience_profile"] == presensi.EXPERIENCE_PROFILE_ENTERPRISE_WORKFORCE_OPS
+    assert any(addon["key"] == presensi.ADDON_BILLING_ENGINE for addon in recommendation["eligible_addons"])
 
 
 def test_phase16_1_tenant_provisioning_creates_default_hierarchy(workforce_saas_baseline_db):
@@ -2590,6 +2598,266 @@ def test_tenant_registration_recommendations_and_reject(workforce_saas_baseline_
 
     assert rejected[0] == presensi.TENANT_REGISTRATION_REJECTED
     assert rejected_audit is not None
+
+
+def test_phase6_onboarding_prefill_shows_recommendation_profile(workforce_saas_baseline_db):
+    registration, error = presensi._create_tenant_registration_request(
+        {
+            "company_name": "Phase6 Multi Prefill",
+            "organization_type": presensi.TENANT_ORG_MULTI_BRANCH,
+            "contact_name": "PIC Phase6",
+            "contact_email": "pic.phase6@test.local",
+            "contact_phone": "0812666000",
+        }
+    )
+    assert error is None
+    assert registration is not None
+
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        _owner_console_session(client)
+        response = client.get(f"/platform/onboarding?registration_request_id={registration['id']}")
+
+    assert response.status_code == 200
+    html = response.get_data(as_text=True)
+    assert "Phase6 Multi Prefill" in html
+    assert presensi.EXPERIENCE_PROFILE_MULTI_BRANCH_PRO_BUNDLE in html
+    assert presensi.PRODUCT_BUNDLE_PRO_PLUS in html
+
+
+def test_phase2_experience_profile_resolver_maps_package_org_and_bundle():
+    basic = presensi._tenant_experience_profile(
+        presensi.SUBSCRIPTION_PACKAGE_BASIC,
+        presensi.TENANT_ORG_SINGLE_BRANCH,
+    )
+    single_pro = presensi._tenant_experience_profile(
+        presensi.SUBSCRIPTION_PACKAGE_HRIS_PRO,
+        presensi.TENANT_ORG_SINGLE_BRANCH,
+    )
+    pro_bundle = presensi._tenant_experience_profile(
+        presensi.SUBSCRIPTION_PACKAGE_HRIS_PRO,
+        presensi.TENANT_ORG_SINGLE_BRANCH,
+        addons=[presensi.PRODUCT_BUNDLE_PRO_PLUS],
+    )
+    multi = presensi._tenant_experience_profile(
+        presensi.SUBSCRIPTION_PACKAGE_HRIS_PRO_PLUS,
+        presensi.TENANT_ORG_MULTI_BRANCH,
+    )
+    enterprise = presensi._tenant_experience_profile(
+        presensi.SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE,
+        presensi.TENANT_ORG_OUTSOURCING,
+    )
+
+    assert basic["key"] == presensi.EXPERIENCE_PROFILE_STARTER_BASIC
+    assert single_pro["key"] == presensi.EXPERIENCE_PROFILE_SINGLE_COMPANY_PRO
+    assert pro_bundle["key"] == presensi.EXPERIENCE_PROFILE_MULTI_BRANCH_PRO_BUNDLE
+    assert pro_bundle["bundle_key"] == presensi.PRODUCT_BUNDLE_PRO_PLUS
+    assert multi["key"] == presensi.EXPERIENCE_PROFILE_MULTI_BRANCH_PRO_BUNDLE
+    assert multi["bundle_key"] == presensi.PRODUCT_BUNDLE_PRO_PLUS
+    assert enterprise["key"] == presensi.EXPERIENCE_PROFILE_ENTERPRISE_WORKFORCE_OPS
+    assert enterprise["is_enterprise_workforce"] is True
+    assert enterprise["notes"]["menu_behavior_changed"] is False
+    assert enterprise["notes"]["route_behavior_changed"] is False
+
+
+def test_phase3_dashboard_menu_masking_uses_experience_profile(workforce_saas_baseline_db):
+    basic = presensi._provision_tenant(
+        "Phase3 Basic Menu",
+        organization_type=presensi.TENANT_ORG_SINGLE_BRANCH,
+        slug="phase3-basic-menu",
+    )
+    presensi._activate_tenant_subscription(
+        basic,
+        presensi.SUBSCRIPTION_PACKAGE_BASIC,
+        source="test",
+    )
+    single = presensi._provision_tenant_foundation(
+        tenant_name="Phase3 Single Menu",
+        organization_type=presensi.TENANT_ORG_SINGLE_BRANCH,
+        selected_package=presensi.SUBSCRIPTION_PACKAGE_HRIS_PRO,
+    )["tenant_id"]
+    multi = presensi._provision_tenant_foundation(
+        tenant_name="Phase3 Multi Menu",
+        organization_type=presensi.TENANT_ORG_MULTI_BRANCH,
+        selected_package=presensi.SUBSCRIPTION_PACKAGE_HRIS_PRO_PLUS,
+    )["tenant_id"]
+    enterprise = presensi._provision_tenant_foundation(
+        tenant_name="Phase3 Enterprise Menu",
+        organization_type=presensi.TENANT_ORG_OUTSOURCING,
+        selected_package=presensi.SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE,
+    )["tenant_id"]
+    for user_id, tenant_id, email in [
+        (990, basic, "phase3.basic@test.local"),
+        (991, single, "phase3.single@test.local"),
+        (992, multi, "phase3.multi@test.local"),
+        (993, enterprise, "phase3.enterprise@test.local"),
+    ]:
+        _insert_phase16_tenant_admin(
+            workforce_saas_baseline_db,
+            tenant_id=tenant_id,
+            user_id=user_id,
+            email=email,
+        )
+
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        _session_user(client, user_id=990, email="phase3.basic@test.local", role="hr_superadmin", tenant_id=basic)
+        basic_response = client.get("/dashboard/admin/")
+        _session_user(client, user_id=991, email="phase3.single@test.local", role="hr_superadmin", tenant_id=single)
+        single_response = client.get("/dashboard/admin/")
+        _session_user(client, user_id=992, email="phase3.multi@test.local", role="hr_superadmin", tenant_id=multi)
+        multi_response = client.get("/dashboard/admin/")
+        _session_user(client, user_id=993, email="phase3.enterprise@test.local", role="hr_superadmin", tenant_id=enterprise)
+        enterprise_response = client.get("/dashboard/admin/")
+
+    assert basic_response.status_code == 200
+    assert single_response.status_code == 200
+    assert multi_response.status_code == 200
+    assert enterprise_response.status_code == 200
+    basic_html = basic_response.get_data(as_text=True)
+    single_html = single_response.get_data(as_text=True)
+    multi_html = multi_response.get_data(as_text=True)
+    enterprise_html = enterprise_response.get_data(as_text=True)
+
+    assert "/dashboard/admin/clients" not in basic_html
+    assert "/dashboard/admin/sites" not in basic_html
+    assert "/dashboard/admin/assignments" not in basic_html
+    assert "/dashboard/admin/payroll" not in basic_html
+    assert "/dashboard/admin/attendance" in basic_html
+
+    assert "/dashboard/admin/clients" not in single_html
+    assert "/dashboard/admin/sites" not in single_html
+    assert "/dashboard/admin/assignments" not in single_html
+    assert "/dashboard/admin/billing" not in single_html
+    assert "/dashboard/admin/contract" not in single_html
+    assert "/dashboard/admin/clients" not in multi_html
+    assert "/dashboard/admin/sites" in multi_html
+    assert "Work Locations" in multi_html
+    assert "/dashboard/admin/assignments" not in multi_html
+
+    assert "/dashboard/admin/clients" in enterprise_html
+    assert "/dashboard/admin/sites" in enterprise_html
+    assert "/dashboard/admin/assignments" in enterprise_html
+
+    single_visibility = presensi._dashboard_menu_visibility_for_profile(
+        presensi._tenant_experience_profile(
+            presensi.SUBSCRIPTION_PACKAGE_HRIS_PRO,
+            presensi.TENANT_ORG_SINGLE_BRANCH,
+        )
+    )
+    enterprise_visibility = presensi._dashboard_menu_visibility_for_profile(
+        presensi._tenant_experience_profile(
+            presensi.SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE,
+            presensi.TENANT_ORG_OUTSOURCING,
+        )
+    )
+    assert single_visibility["billing"] is False
+    assert single_visibility["contract"] is False
+    assert enterprise_visibility["billing"] is True
+    assert enterprise_visibility["contract"] is True
+
+
+def test_phase5_admin_routes_follow_experience_profile_visibility(workforce_saas_baseline_db):
+    single = presensi._provision_tenant_foundation(
+        tenant_name="Phase5 Single Guard",
+        organization_type=presensi.TENANT_ORG_SINGLE_BRANCH,
+        selected_package=presensi.SUBSCRIPTION_PACKAGE_HRIS_PRO,
+    )["tenant_id"]
+    multi = presensi._provision_tenant_foundation(
+        tenant_name="Phase5 Multi Guard",
+        organization_type=presensi.TENANT_ORG_MULTI_BRANCH,
+        selected_package=presensi.SUBSCRIPTION_PACKAGE_HRIS_PRO_PLUS,
+    )["tenant_id"]
+    enterprise = presensi._provision_tenant_foundation(
+        tenant_name="Phase5 Enterprise Guard",
+        organization_type=presensi.TENANT_ORG_OUTSOURCING,
+        selected_package=presensi.SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE,
+    )["tenant_id"]
+    for user_id, tenant_id, email in [
+        (994, single, "phase5.single@test.local"),
+        (995, multi, "phase5.multi@test.local"),
+        (996, enterprise, "phase5.enterprise@test.local"),
+    ]:
+        _insert_phase16_tenant_admin(
+            workforce_saas_baseline_db,
+            tenant_id=tenant_id,
+            user_id=user_id,
+            email=email,
+        )
+
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        _session_user(client, user_id=994, email="phase5.single@test.local", role="hr_superadmin", tenant_id=single)
+        single_clients = client.get("/dashboard/admin/clients")
+        single_sites = client.get("/dashboard/admin/sites")
+        single_assignments = client.get("/dashboard/admin/assignments")
+
+        _session_user(client, user_id=995, email="phase5.multi@test.local", role="hr_superadmin", tenant_id=multi)
+        multi_clients = client.get("/dashboard/admin/clients")
+        multi_sites = client.get("/dashboard/admin/sites")
+        multi_assignments = client.get("/dashboard/admin/assignments")
+
+        _session_user(client, user_id=996, email="phase5.enterprise@test.local", role="hr_superadmin", tenant_id=enterprise)
+        enterprise_clients = client.get("/dashboard/admin/clients")
+        enterprise_sites = client.get("/dashboard/admin/sites")
+        enterprise_assignments = client.get("/dashboard/admin/assignments")
+
+    assert single_clients.status_code == 403
+    assert single_clients.get_json()["reason"] == "experience_profile_denied"
+    assert single_sites.status_code == 403
+    assert single_assignments.status_code == 403
+
+    assert multi_clients.status_code == 403
+    assert multi_sites.status_code == 200
+    assert multi_assignments.status_code == 403
+
+    assert enterprise_clients.status_code == 200
+    assert enterprise_sites.status_code == 200
+    assert enterprise_assignments.status_code == 200
+
+
+def test_phase8_product_access_context_prefers_subscription_with_manual_override(workforce_saas_baseline_db):
+    tenant_id = presensi._provision_tenant_foundation(
+        tenant_name="Phase8 Source Tenant",
+        organization_type=presensi.TENANT_ORG_SINGLE_BRANCH,
+        selected_package=presensi.SUBSCRIPTION_PACKAGE_HRIS_PRO,
+    )["tenant_id"]
+    subscription = presensi._get_current_tenant_subscription(tenant_id)
+    assert subscription is not None
+    presensi._set_subscription_addons(
+        int(subscription["id"]),
+        [presensi.ADDON_REPORTING_ADVANCED],
+        source="test",
+    )
+    presensi._set_owner_console_addons([presensi.ADDON_CALENDAR], tenant_id)
+
+    context = presensi._tenant_product_access_context(tenant_id)
+    assert context["source_of_truth"] == "subscription_package_bundle_addon"
+    assert context["package_key"] == presensi.SUBSCRIPTION_PACKAGE_HRIS_PRO
+    assert presensi.ADDON_HRIS_PRO in context["package_baseline"]
+    assert presensi.ADDON_REPORTING_ADVANCED in context["subscription_addons"]
+    assert context["manual_override_active"] is True
+    assert presensi.ADDON_CALENDAR in context["manual_overrides"]
+    assert presensi.ADDON_REPORTING_ADVANCED in context["effective_addons"]
+    assert presensi.ADDON_CALENDAR in context["effective_addons"]
+
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_request_context("/dashboard/admin/"):
+        session["user"] = {
+            "id": 997,
+            "email": "phase8.source@test.local",
+            "role": "hr_superadmin",
+            "tenant_id": tenant_id,
+        }
+        request_addons = presensi._global_addons()
+
+    assert presensi.ADDON_HRIS_PRO in request_addons
+    assert presensi.ADDON_REPORTING_ADVANCED in request_addons
+    assert presensi.ADDON_CALENDAR in request_addons
 
 
 def test_phase16_2_package_module_trial_gating_final(workforce_saas_baseline_db):

@@ -197,7 +197,7 @@ Contoh limit awal:
 
 - Basic: tidak ada API Access.
 - HRIS Pro: API optional dengan limit rendah jika diizinkan.
-- HRIS Pro Plus: limit menengah.
+- HRIS Pro + Pro Plus Bundle: limit menengah jika policy API mengizinkan.
 - HRIS Enterprise: limit berdasarkan kontrak.
 
 ## Hubungan Dengan Existing API Access

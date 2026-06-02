@@ -16,6 +16,12 @@ Organization Type Selection
   v
 Package Recommendation
   |
+  v
+Bundle / Add-on Eligibility Draft
+  |
+  v
+Experience Profile Resolution
+  |
   +-- restricted package? --> Stop normal provisioning and show warning
   |
   v
@@ -64,7 +70,21 @@ The selected type is stored as `organization_type`.
 
 ## Package Recommendation
 
-The recommendation engine stores `recommended_package` and validates whether selected package can continue provisioning.
+The recommendation engine stores legacy `recommended_package` and returns additive product context:
+
+- `recommended_bundle`
+- `eligible_addons`
+- `experience_profile`
+- `experience_label`
+- `product_language`
+
+Mapping:
+
+- Single Branch Company -> HRIS Pro + `single_company_pro`.
+- Multi Branch Company -> HRIS Pro + Pro Plus Bundle language, stored as `HRIS_PRO_PLUS` compatibility key, with `multi_branch_pro_bundle`.
+- Outsourcing / Workforce Company -> HRIS Enterprise mandatory + `enterprise_workforce_ops`.
+
+Validation still uses `allowed_packages` and `mandatory_package` to preserve existing provisioning behavior.
 
 ## Tenant Provisioning
 

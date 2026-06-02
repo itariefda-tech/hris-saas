@@ -183,6 +183,26 @@ def test_platform_owner_login_opens_owner_console(api_access_db):
         assert 'data-owner-tool-count' in html
 
 
+def test_owner_tool_builder_shows_package_bundle_addon_taxonomy(api_access_db):
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        _owner_session(client)
+        page = client.get("/dashboard/owner")
+
+    assert page.status_code == 200
+    html = page.get_data(as_text=True)
+    assert "Package baseline" in html
+    assert "Pro Plus Bundle" in html
+    assert "Enabled by bundle" in html
+    assert "Optional add-on" in html
+    assert "Enterprise only" in html
+    assert "Policy-gated" in html
+    assert 'data-owner-tool-status' in html
+    assert 'data-owner-tool-type="bundle"' in html
+    assert 'data-owner-tool-type="enterprise_addon"' in html
+
+
 def test_owner_credential_modal_is_removed_from_landing(api_access_db):
     flask_app = presensi.create_app()
     flask_app.config.update(TESTING=True)

@@ -19,7 +19,7 @@
       } catch (e) {}
     })();
   </script>
-  <title>Owner Console</title>
+  <title>Owner Dashboard - Owner Console</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}" />
   <style>
     .owner-console-body { min-height:100vh; background:var(--bg); color:var(--text); }
@@ -201,6 +201,7 @@
       .owner-attendance-grid .owner-check { font-size:10px; }
     }
   </style>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/owner_platform.css') }}" />
 </head>
 <body class="owner-console-body">
   <script>
@@ -217,7 +218,7 @@
   <main class="owner-console-shell">
     <header class="owner-console-topbar">
       <div class="owner-console-brand">
-        <h1>Owner Console</h1>
+        <h1>Owner Dashboard: Console</h1>
         <p>Tool Builder dan pengaturan tenant untuk add-on, tampilan, metode login, dan metode attendance.</p>
       </div>
       <div class="owner-console-actions">
@@ -277,19 +278,23 @@
         <div class="owner-panel-head">
           <div class="owner-panel-title">
             <h2>Tool Builder</h2>
+            <p>Provision package baseline, Pro Plus Bundle, add-on eligible, enterprise-only add-on, dan manual override per tenant.</p>
           </div>
           <button class="btn primary owner-panel-action owner-panel-action--tools" type="button" data-owner-save-addons>Apply</button>
         </div>
         <div class="owner-tool-grid">
           {% for item in addon_cards %}
-          <article class="owner-tool {% if item.label|length > 12 or item.label in ['Announcement', 'SLA Tracking'] %}owner-tool--wide{% else %}owner-tool--compact{% endif %}" data-owner-tool-card data-owner-tool-group="{{ item.group }}">
+          <article class="owner-tool {% if item.label|length > 12 or item.label in ['Announcement', 'SLA Tracking', 'Pro Plus Bundle', 'Billing + Contract'] %}owner-tool--wide{% else %}owner-tool--compact{% endif %}" data-owner-tool-card data-owner-tool-group="{{ item.group }}" data-owner-tool-type="{{ item.tool_type }}" data-owner-tool-status-default="{{ item.status_label }}">
             <label>
               <input type="checkbox" data-owner-addon value="{{ item.key }}" {% if item.key in owner_addons %}checked{% endif %} />
               <span>
                 <strong>{{ item.label }}</strong>
+                <span class="owner-tool-description">{{ item.description }}</span>
                 <span class="owner-tool-meta">
-                  <span>{{ item.group }}</span>
+                  <span class="owner-tool-group">{{ item.group }}</span>
+                  <span class="owner-tool-status" data-owner-tool-status>{{ item.status_label }}</span>
                 </span>
+                <span class="owner-tool-eligibility">{{ item.eligibility_label }}</span>
               </span>
             </label>
           </article>

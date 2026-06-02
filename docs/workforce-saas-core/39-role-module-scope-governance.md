@@ -23,8 +23,8 @@ Role grants a permission candidate. Module grants feature availability. Scope gr
 | --- | --- |
 | Basic package | Attendance, employee management, reporting foundation, audit logging foundation. |
 | HRIS Pro | Basic plus leave, payroll, operational monitoring. |
-| HRIS Pro Plus | Pro plus multi-branch, branch policy, project/site hierarchy, advanced RBAC. |
-| HRIS Enterprise | Pro Plus plus client organization, subscription management, security center, audit center, communication, scheduling foundation. |
+| Pro Plus Bundle | Extension above HRIS Pro for multi-branch, branch policy, branch reporting, operational monitoring, advanced RBAC lite. |
+| HRIS Enterprise | HRIS Pro + Pro Plus Bundle plus client organization, subscription management, security center, audit center, communication, scheduling foundation. |
 | Add-on API Access | API key module and API scopes. |
 | Add-on Advanced Reporting | Advanced reporting module and export routes when `export_reports` exists. |
 | Add-on AI | AI analysis module when `view_ai_analysis` exists. |

@@ -104,7 +104,7 @@ def test_owner_suite_modes_control_global_addons_and_brand(theme_db):
     presensi._set_global_addons([presensi.ADDON_HRIS_PRO_PLUS, presensi.ADDON_PATROL, presensi.ADDON_BILLING_ENGINE])
     pro_plus_addons = set(presensi._global_addons())
     assert presensi._owner_suite_mode() == presensi.OWNER_SUITE_PRO_PLUS
-    assert presensi._hris_brand_title() == "HRIS PRO PLUS"
+    assert presensi._hris_brand_title() == "HRIS PRO + PRO PLUS BUNDLE"
     assert presensi.ADDON_PATROL in pro_plus_addons
     assert presensi.ADDON_BILLING_ENGINE in pro_plus_addons
     assert presensi.ADDON_CONTRACT_MANAGEMENT in pro_plus_addons

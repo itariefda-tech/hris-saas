@@ -25,6 +25,7 @@
 </head>
 <body data-dashboard-home="{{ url_for('admin.overview') }}">
   {% set permissions = permissions if permissions is defined else {} %}
+  {% set menu_visibility = dashboard_menu_visibility if dashboard_menu_visibility is defined else {} %}
   <div class="shell">
     <aside class="sidebar">
       <div class="brand">
@@ -40,7 +41,7 @@
         </button>
       </div>
       <nav class="nav">
-        {% if permissions.get("view_overview") %}
+        {% if permissions.get("view_overview") and menu_visibility.get("overview", true) %}
         <a href="{{ url_for('admin.overview') }}" class="{% if active == 'overview' %}active{% endif %}" title="Dashboard" data-i18n-title="nav.dashboard">
           <span class="nav-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none"><path d="M4 12 12 5l8 7v7a2 2 0 0 1-2 2h-3v-5H9v5H6a2 2 0 0 1-2-2v-7Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
@@ -48,7 +49,7 @@
           <span class="nav-label" data-i18n="nav.dashboard">Dashboard</span>
         </a>
         {% endif %}
-        {% if permissions.get("manage_clients_view") %}
+        {% if permissions.get("manage_clients_view") and menu_visibility.get("clients", true) %}
         <a href="{{ url_for('admin.clients') }}" class="{% if active == 'clients' %}active{% endif %}" title="Client" data-i18n-title="nav.client">
           <span class="nav-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none"><path d="M4 7h16v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7Zm4-2h8v2H8V5Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
@@ -56,15 +57,15 @@
           <span class="nav-label" data-i18n="nav.client">Client</span>
         </a>
         {% endif %}
-        {% if permissions.get("manage_sites") %}
-        <a href="{{ url_for('admin.sites') }}" class="{% if active == 'sites' %}active{% endif %}" title="Sites" data-i18n-title="nav.sites">
+        {% if permissions.get("manage_sites") and menu_visibility.get("sites", true) %}
+        <a href="{{ url_for('admin.sites') }}" class="{% if active == 'sites' %}active{% endif %}" title="{{ menu_visibility.get('site_label', 'Sites') }}" data-i18n-title="nav.sites">
           <span class="nav-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none"><path d="M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><circle cx="12" cy="10" r="2.5" stroke="currentColor" stroke-width="1.6"/></svg>
           </span>
-          <span class="nav-label" data-i18n="nav.sites">Sites</span>
+          <span class="nav-label" data-i18n="nav.sites">{{ menu_visibility.get('site_label', 'Sites') }}</span>
         </a>
         {% endif %}
-        {% if permissions.get("manage_employees_view") %}
+        {% if permissions.get("manage_employees_view") and menu_visibility.get("employees", true) %}
         <a href="{{ url_for('admin.employees') }}" class="{% if active == 'employees' %}active{% endif %}" title="Employee" data-i18n-title="nav.employee">
           <span class="nav-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none"><path d="M16 19c0-2.2-2.7-4-4-4s-4 1.8-4 4m8-10a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
@@ -72,7 +73,7 @@
           <span class="nav-label" data-i18n="nav.employee">Employee</span>
         </a>
         {% endif %}
-        {% if permissions.get("manage_assignments") %}
+        {% if permissions.get("manage_assignments") and menu_visibility.get("assignments", true) %}
         <a href="{{ url_for('admin.assignments') }}" class="{% if active == 'assignments' %}active{% endif %}" title="Assignments" data-i18n-title="nav.assignments">
           <span class="nav-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none"><path d="M4 7h7v10H4V7Zm9 0h7v4h-7V7Zm0 6h7v4h-7v-4Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
@@ -80,7 +81,7 @@
           <span class="nav-label" data-i18n="nav.assignments">Assignments</span>
         </a>
         {% endif %}
-        {% if permissions.get("view_calendar") %}
+        {% if permissions.get("view_calendar") and menu_visibility.get("calendar", true) %}
         <a href="{{ url_for('admin.calendar_page') }}" class="{% if active == 'calendar' %}active{% endif %}" title="Calendar">
           <span class="nav-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none"><path d="M7 4v3M17 4v3M4 9h16M6 6h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 13h3v3H8v-3Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
@@ -88,7 +89,7 @@
           <span class="nav-label">Calendar</span>
         </a>
         {% endif %}
-        {% if permissions.get("manage_policies") %}
+        {% if permissions.get("manage_policies") and menu_visibility.get("policies", true) %}
         <a href="{{ url_for('admin.policies') }}" class="{% if active == 'policies' %}active{% endif %}" title="Policies" data-i18n-title="nav.policies">
           <span class="nav-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none"><path d="M4 6h16v4H4V6Zm0 6h10v6H4v-6Zm12 0h4v6h-4v-6Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
@@ -96,13 +97,15 @@
           <span class="nav-label" data-i18n="nav.policies">Policies</span>
         </a>
         {% endif %}
+        {% if menu_visibility.get("barcode", true) %}
         <a href="{{ url_for('admin.qr_page') }}" class="{% if active == 'qr' %}active{% endif %}" title="Barcode" data-i18n-title="nav.barcode">
           <span class="nav-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none"><path d="M4 4h6v6H4V4Zm10 0h6v6h-6V4ZM4 14h6v6H4v-6Zm10 4h2m4-4v6h-6v-6h6Z" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
           </span>
           <span class="nav-label" data-i18n="nav.barcode">Barcode</span>
         </a>
-        {% if permissions.get("view_attendance") %}
+        {% endif %}
+        {% if permissions.get("view_attendance") and menu_visibility.get("attendance", true) %}
         <a href="{{ url_for('admin.attendance') }}" class="{% if active == 'attendance' %}active{% endif %}" title="Attendance" data-i18n-title="nav.attendance">
           <span class="nav-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none"><path d="M7 4v3M17 4v3M4 9h16M6 6h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
@@ -110,7 +113,7 @@
           <span class="nav-label" data-i18n="nav.attendance">Attendance</span>
         </a>
         {% endif %}
-        {% if permissions.get("approve_requests") %}
+        {% if permissions.get("approve_requests") and menu_visibility.get("approvals", true) %}
         <a href="{{ url_for('admin.approvals') }}" class="{% if active == 'approvals' %}active{% endif %}" title="Approvals" data-i18n-title="nav.approvals">
           <span class="nav-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none"><path d="M5 13l4 4L19 7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -118,7 +121,7 @@
           <span class="nav-label" data-i18n="nav.approvals">Approval</span>
         </a>
         {% endif %}
-        {% if user.role in ["hr_superadmin", "manager_operational", "supervisor", "admin_asistent"] %}
+        {% if user.role in ["hr_superadmin", "manager_operational", "supervisor", "admin_asistent"] and menu_visibility.get("communication", true) %}
         <a href="{{ url_for('admin.communication') }}" class="{% if active == 'communication' %}active{% endif %}" title="Communication">
           <span class="nav-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none"><path d="M7 9h10M7 13h7M6 20l-2 1V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-3 2Z" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -126,7 +129,7 @@
           <span class="nav-label">Communication</span>
         </a>
         {% endif %}
-        {% if permissions.get("view_ai_analysis") %}
+        {% if permissions.get("view_ai_analysis") and menu_visibility.get("ai_analysis", true) %}
         <a href="{{ url_for('admin.ai_analysis') }}" class="{% if active == 'ai_analysis' %}active{% endif %}" title="AI Analysis">
           <span class="nav-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none"><path d="M12 3v3m0 12v3M4.9 4.9 7 7m10 10 2.1 2.1M3 12h3m12 0h3M4.9 19.1 7 17m10-10 2.1-2.1" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M9 10.5 12 8l3 2.5V15l-3 2-3-2v-4.5Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
@@ -134,7 +137,7 @@
           <span class="nav-label">AI Analysis</span>
         </a>
         {% endif %}
-        {% if permissions.get("view_reports") %}
+        {% if permissions.get("view_reports") and menu_visibility.get("reports", true) %}
         <a href="{{ url_for('admin.reports') }}" class="{% if active == 'reports' %}active{% endif %}" title="Reports" data-i18n-title="nav.reports">
           <span class="nav-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none"><path d="M5 19V5m0 14h15M9 16v-5m4 5V8m4 8v-3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -142,14 +145,14 @@
           <span class="nav-label" data-i18n="nav.reports">Reports</span>
         </a>
         {% endif %}
-        {% if permissions.get("view_patrol") %}
+        {% if permissions.get("view_patrol") and menu_visibility.get("guard_tour", true) %}
         <a href="{{ url_for('admin.guard_tour') }}" class="{% if active == 'guard_tour' %}active{% endif %}" title="Guard Tour" data-i18n-title="nav.guard_tour">
           <span class="nav-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm0-13c-2.76 0-5 2.24-5 5s2.24 5 5 5 5-2.24 5-5-2.24-5-5-5z" fill="currentColor"/></svg>
           </span>
           <span class="nav-label" data-i18n="nav.guard_tour">Guard Tour</span>
         </a>
-        {% if permissions.get("view_patrol_ops") %}
+        {% if permissions.get("view_patrol_ops") and menu_visibility.get("patroli_ops", true) %}
         <a href="{{ url_for('admin.patroli_ops') }}" class="{% if active == 'patroli_ops' %}active{% endif %}" title="Patroli Ops">
           <span class="nav-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none"><path d="M5 4h14v16H5V4Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M8 8h8M8 12h5M8 16h7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
@@ -158,7 +161,7 @@
         </a>
         {% endif %}
         {% endif %}
-        {% if permissions.get("view_billing") %}
+        {% if permissions.get("view_billing") and menu_visibility.get("billing", true) %}
         <a href="{{ url_for('admin.billing') }}" class="{% if active == 'billing' %}active{% endif %}" title="Billing" data-i18n-title="nav.billing">
           <span class="nav-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none"><path d="M4 6h16v12H4V6Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M4 10h16M8 14h8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
@@ -166,7 +169,7 @@
           <span class="nav-label" data-i18n="nav.billing">Billing</span>
         </a>
         {% endif %}
-        {% if permissions.get("view_contract") %}
+        {% if permissions.get("view_contract") and menu_visibility.get("contract", true) %}
         <a href="{{ url_for('admin.contract') }}" class="{% if active == 'contract' %}active{% endif %}" title="Contract" data-i18n-title="nav.contract">
           <span class="nav-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none"><path d="M6 2h12a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M9 7h6M9 11h6M9 15h3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
@@ -174,7 +177,7 @@
           <span class="nav-label" data-i18n="nav.contract">Contract</span>
         </a>
         {% endif %}
-        {% if permissions.get("view_payroll") %}
+        {% if permissions.get("view_payroll") and menu_visibility.get("payroll", true) %}
         <a href="{{ url_for('admin.payroll') }}" class="{% if active == 'payroll' %}active{% endif %}" title="Payroll" data-i18n-title="nav.payroll">
           <span class="nav-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none"><path d="M6 4h12v16H6V4Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M9 8h6M9 12h6M9 16h3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
@@ -182,7 +185,7 @@
           <span class="nav-label" data-i18n="nav.payroll">Payroll</span>
         </a>
         {% endif %}
-        {% if user.role in ["hr_superadmin", "manager_operational", "supervisor", "admin_asistent"] %}
+        {% if user.role in ["hr_superadmin", "manager_operational", "supervisor", "admin_asistent"] and menu_visibility.get("settings", true) %}
         <a href="{{ url_for('admin.settings') }}" class="{% if active == 'settings' %}active{% endif %}" title="Settings" data-i18n-title="nav.settings">
           <span class="nav-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none"><path d="M12 8.7a3.3 3.3 0 1 0 0 6.6 3.3 3.3 0 0 0 0-6.6Zm9 3.3c0-.4 0-.7-.1-1.1l2-1.6-2-3.5-2.4 1a8.5 8.5 0 0 0-1.8-1l-.4-2.6h-4l-.4 2.6a8.5 8.5 0 0 0-1.8 1l-2.4-1-2 3.5 2 1.6c0 .4-.1.7-.1 1.1 0 .4 0 .7.1 1.1l-2 1.6 2 3.5 2.4-1a8.5 8.5 0 0 0 1.8 1l.4 2.6h4l.4-2.6a8.5 8.5 0 0 0 1.8-1l2.4 1 2-3.5-2-1.6c.1-.4.1-.7.1-1.1Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>

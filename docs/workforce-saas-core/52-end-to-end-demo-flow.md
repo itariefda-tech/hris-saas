@@ -93,7 +93,7 @@ Validation points:
 Platform Owner
   -> Approve+convert Tenant Request
   -> Multi Branch Company
-  -> Recommended HRIS Pro Plus
+  -> Recommended HRIS Pro + Pro Plus Bundle
   -> Provision Branch Structure
   -> Branch Admin Flow
   -> Attendance / Payroll
@@ -103,7 +103,7 @@ Platform Owner
 
 Validation points:
 
-- recommendation returns HRIS Pro Plus;
+- recommendation returns HRIS Pro + Pro Plus Bundle language with `HRIS_PRO_PLUS` compatibility key;
 - branch/module foundation is enabled;
 - branch-scoped governance remains isolated;
 - audit route visibility is available.

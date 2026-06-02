@@ -11,7 +11,9 @@ Dalam HRIS GMI existing, beberapa fitur sudah dikendalikan oleh package, add-on,
 Module aktif berdasarkan kombinasi:
 
 - Subscription package
+- Commercial bundle
 - Add-on
+- Experience profile
 - Role permission
 - Tenant scope
 - API scope
@@ -29,6 +31,8 @@ Contoh:
 
 ```txt
 Subscription
+-> Bundle/Add-on
+-> Experience Profile
 -> Module Access
 -> Role Permission
 -> Scope Validation
@@ -50,15 +54,47 @@ Jika subscription tidak valid, fitur berbayar harus ditolak atau masuk grace beh
 
 ### 2. Module Access
 
+### 2a. Bundle / Add-on
+
+Validasi apakah capability berasal dari package, bundle, add-on, atau manual override.
+
+Sumber:
+
+- Package baseline.
+- Pro Plus Bundle.
+- Add-on eligible.
+- Enterprise-only add-on.
+- Manual provisioning oleh Platform Owner.
+
+### 2b. Experience Profile
+
+Validasi apakah bentuk pengalaman tenant memang boleh melihat atau memakai workflow tersebut.
+
+Profile awal:
+
+- `starter_basic`
+- `single_company_pro`
+- `multi_branch_pro_bundle`
+- `enterprise_workforce_ops`
+
+Contoh:
+
+- `single_company_pro` tidak melihat Client/Sites/Assignments sebagai workflow utama dan route admin terkait ditolak.
+- `multi_branch_pro_bundle` boleh memakai Work Locations, tetapi tidak mendapat Client Organization outsourcing.
+- `enterprise_workforce_ops` tetap boleh memakai Client, Site, Assignment, Billing, Contract, Guard Tour, API, dan audit/security sesuai permission dan add-on.
+
+### 3. Module Access
+
 Validasi apakah module tersedia untuk tenant.
 
 Sumber:
 
 - Subscription Package
+- Bundle
 - Add-on Module
 - Manual provisioning oleh Platform Owner
 
-### 3. Role Permission
+### 4. Role Permission
 
 Validasi apakah role user memiliki permission untuk action.
 
@@ -71,7 +107,7 @@ Contoh permission:
 - `api_key.manage`
 - `audit.view`
 
-### 4. Scope Validation
+### 5. Scope Validation
 
 Validasi apakah user boleh mengakses data dalam scope tertentu.
 
@@ -85,7 +121,7 @@ Scope:
 - Site
 - Self
 
-### 5. Feature Access
+### 6. Feature Access
 
 Jika semua validasi lolos, feature dapat digunakan.
 
@@ -107,7 +143,7 @@ Feature access harus diterapkan di:
 | Employee Management | Basic+ | Core | Tenant/Branch/Site | Limited pada Basic |
 | Leave | HRIS Pro+ | Core | Tenant/Self | Tidak aktif pada Basic |
 | Payroll | HRIS Pro+ | Core | Tenant/Branch | Basic payroll pada HRIS Pro |
-| Multi Branch | HRIS Pro Plus+ | Package | Tenant/Branch | Branch policy dan branch reporting |
+| Multi Branch | Pro Plus Bundle / `HRIS_PRO_PLUS` compatibility | Bundle | Tenant/Branch | Branch policy dan branch reporting |
 | Client Organization | HRIS Enterprise | Package | Tenant/Client | Untuk outsourcing/security/manpower |
 | Project/Site Hierarchy | HRIS Enterprise | Package | Project/Site | Site existing tetap dipakai |
 | Guard Tour | Eligible Enterprise | Add-on | Site/Project | Add-on operasional security |
@@ -135,6 +171,8 @@ Namun, owner toggle lama tidak boleh menjadi satu-satunya source of truth jangka
 Target baru:
 
 - Package menentukan eligibility.
+- Bundle memperluas package untuk capability komersial seperti Pro Plus Bundle.
+- Experience profile menentukan bentuk UX/menu dan sebagian route expectation.
 - Add-on menentukan aktivasi modul.
 - Role menentukan action.
 - Scope menentukan data.

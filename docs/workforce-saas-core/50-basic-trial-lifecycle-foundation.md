@@ -39,8 +39,8 @@ Restricted state is used for failed provisioning or invalid trial metadata. Prem
 
 Upgrade recommendation follows organization type:
 
-- Single Branch: HRIS Pro, upgrade to Pro Plus/Enterprise.
-- Multi Branch: HRIS Pro Plus, upgrade to Enterprise.
+- Single Branch: HRIS Pro, upgrade to Pro Plus Bundle or Enterprise.
+- Multi Branch: HRIS Pro + Pro Plus Bundle, upgrade to Enterprise.
 - Outsourcing/Workforce: Enterprise mandatory.
 
 ## Payment and API Key

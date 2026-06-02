@@ -229,8 +229,11 @@ def create_app() -> Flask:
     def _inject_permissions():
         user = _current_user()
         if not user:
-            return {"permissions": {}}
-        return {"permissions": _effective_permissions_for(user)}
+            return {"permissions": {}, "dashboard_menu_visibility": _dashboard_menu_visibility_for_user(None)}
+        return {
+            "permissions": _effective_permissions_for(user),
+            "dashboard_menu_visibility": _dashboard_menu_visibility_for_user(user),
+        }
 
     @app.context_processor
     def _inject_notifications():
@@ -747,6 +750,7 @@ def create_app() -> Flask:
                 data={
                     "tenant_id": tenant_id,
                     "addons": _owner_console_addons(tenant_id),
+                    "product_access_context": _tenant_product_access_context(tenant_id),
                     "extra_themes_enabled": _owner_console_extra_themes_enabled(tenant_id),
                     "enabled_extra_themes": _enabled_extra_themes_for_tenant(tenant_id),
                     "employee_v2_premium_fab_enabled": _owner_console_premium_fab_enabled(tenant_id),
@@ -811,11 +815,26 @@ def create_app() -> Flask:
             return jsonify(ok=False, message="Owner Console wajib memakai role platform_owner."), 403
         data = _get_json()
         tenant_id = _owner_console_target_tenant_id(data)
+        previous_addons = _owner_console_addons(tenant_id)
         addons = (
             _set_owner_console_addons(data.get("addons", []), tenant_id)
             if "addons" in data
             else _owner_console_addons(tenant_id)
         )
+        if "addons" in data and addons != previous_addons:
+            _log_audit_event(
+                entity_type="owner_tool_builder",
+                entity_id=tenant_id,
+                action="OWNER_MANUAL_OVERRIDE_UPDATE",
+                actor=user,
+                summary="Owner Tool Builder manual override updated.",
+                details={
+                    "tenant_id": tenant_id,
+                    "before_json": {"addons": previous_addons},
+                    "after_json": {"addons": addons},
+                    "source_of_truth": "manual_override",
+                },
+            )
         extra_themes_enabled = (
             _set_owner_console_extra_themes_enabled(data.get("extra_themes_enabled"), tenant_id)
             if "extra_themes_enabled" in data
@@ -838,6 +857,7 @@ def create_app() -> Flask:
             data={
                 "tenant_id": tenant_id,
                 "addons": addons,
+                "product_access_context": _tenant_product_access_context(tenant_id),
                 "extra_themes_enabled": extra_themes_enabled,
                 "enabled_extra_themes": enabled_extra_themes,
                 "employee_v2_premium_fab_enabled": employee_v2_premium_fab_enabled,
@@ -893,24 +913,7 @@ def create_app() -> Flask:
     def dashboard_owner():
         user = _current_user()
         _require_platform_owner(user)
-        addon_cards = [
-            {"key": ADDON_ENTERPRISE_TIER, "label": "HRIS Enterprise", "group": "Suite"},
-            {"key": ADDON_HRIS_PRO, "label": "HRIS Pro", "group": "Suite"},
-            {"key": ADDON_HRIS_PRO_PLUS, "label": "HRIS Pro Plus", "group": "Suite"},
-            {"key": ADDON_PATROL, "label": "Guard Tour", "group": "Operations"},
-            {"key": ADDON_PATROL_OPS, "label": "Patroli Ops", "group": "Operations"},
-            {"key": ADDON_CALENDAR, "label": "Calendar", "group": "Operations"},
-            {"key": ADDON_REPORTING_ADVANCED, "label": "Reporting Advanced", "group": "Analytics"},
-            {"key": ADDON_EMPLOYEE_DASHBOARD_ENTERPRISE, "label": "Dashboard Employee V2", "group": "Experience"},
-            {"key": ADDON_API_ACCESS, "label": "API Access", "group": "Integration"},
-            {"key": ADDON_PAYROLL, "label": "Payroll", "group": "Finance"},
-            {"key": ADDON_AI, "label": "AI Analysis", "group": "Analytics"},
-            {"key": ADDON_BILLING_ENGINE, "label": "Billing + Contract", "group": "Finance"},
-            {"key": ADDON_SLA_TRACKING, "label": "SLA Tracking", "group": "Operations"},
-            {"key": ADDON_COMMUNICATION_CHAT, "label": "Live Chat", "group": "Communication"},
-            {"key": ADDON_COMMUNICATION_ANNOUNCEMENT, "label": "Announcement", "group": "Communication"},
-            {"key": ADDON_COMMUNICATION_INCIDENT, "label": "Incident System", "group": "Communication"},
-        ]
+        addon_cards = _owner_tool_builder_cards()
         owner_tenants = _owner_console_tenant_options()
         owner_default_tenant_id = _owner_console_default_tenant_id(owner_tenants)
         return render_template(
@@ -7699,7 +7702,7 @@ def _validate_login(data: Dict[str, str]) -> AuthResult:
     _persist_user(user)
 
     if user.role in OWNER_ROLES:
-        target = "/owner/console"
+        target = "/dashboard/owner"
     elif user.role in CLIENT_ROLES:
         target = "/dashboard/client"
     elif user.role in ADMIN_ROLES:
@@ -7800,6 +7803,17 @@ TENANT_ORG_TYPES = {
     TENANT_ORG_MULTI_BRANCH,
     TENANT_ORG_OUTSOURCING,
 }
+EXPERIENCE_PROFILE_STARTER_BASIC = "starter_basic"
+EXPERIENCE_PROFILE_SINGLE_COMPANY_PRO = "single_company_pro"
+EXPERIENCE_PROFILE_MULTI_BRANCH_PRO_BUNDLE = "multi_branch_pro_bundle"
+EXPERIENCE_PROFILE_ENTERPRISE_WORKFORCE_OPS = "enterprise_workforce_ops"
+EXPERIENCE_PROFILE_OPTIONS = {
+    EXPERIENCE_PROFILE_STARTER_BASIC,
+    EXPERIENCE_PROFILE_SINGLE_COMPANY_PRO,
+    EXPERIENCE_PROFILE_MULTI_BRANCH_PRO_BUNDLE,
+    EXPERIENCE_PROFILE_ENTERPRISE_WORKFORCE_OPS,
+}
+PRODUCT_BUNDLE_PRO_PLUS = "pro_plus_bundle"
 TENANT_REGISTRATION_PENDING = "pending_review"
 TENANT_REGISTRATION_APPROVED = "approved"
 TENANT_REGISTRATION_REJECTED = "rejected"
@@ -10833,7 +10847,7 @@ def _onboarding_org_type_options() -> list[dict]:
         {
             "key": TENANT_ORG_MULTI_BRANCH,
             "label": "Multi Branch Company",
-            "description": "Rekomendasi HRIS Pro Plus.",
+            "description": "Rekomendasi HRIS Pro + Pro Plus Bundle.",
         },
         {
             "key": TENANT_ORG_OUTSOURCING,
@@ -10843,12 +10857,259 @@ def _onboarding_org_type_options() -> list[dict]:
     ]
 
 
+def _experience_feature_keys(value: object) -> set[str]:
+    if value is None:
+        return set()
+    payload: object = value
+    if isinstance(value, str):
+        raw = value.strip()
+        if not raw:
+            return set()
+        try:
+            payload = json.loads(raw)
+        except json.JSONDecodeError:
+            payload = [part.strip() for part in raw.split(",")]
+    if isinstance(payload, dict):
+        items = [key for key, enabled in payload.items() if enabled]
+    elif isinstance(payload, (list, tuple, set)):
+        items = list(payload)
+    else:
+        items = []
+    keys: set[str] = set()
+    for item in items:
+        key = str(item or "").strip().lower().replace("-", "_")
+        if key:
+            keys.add(key)
+    return keys
+
+
+def _tenant_experience_profile(
+    package_key: object,
+    organization_type: object,
+    *,
+    addons: object = None,
+) -> dict:
+    package = _normalize_subscription_package(package_key)
+    org_type = _normalize_tenant_org_type(organization_type)
+    feature_keys = _experience_feature_keys(addons)
+    has_pro_plus_bundle = package == SUBSCRIPTION_PACKAGE_HRIS_PRO_PLUS or any(
+        key in feature_keys
+        for key in {
+            PRODUCT_BUNDLE_PRO_PLUS,
+            "hris_pro_plus",
+            "pro_plus",
+            "multi_branch",
+            MODULE_MULTI_BRANCH,
+            ADDON_HRIS_PRO_PLUS,
+        }
+    )
+
+    if org_type == TENANT_ORG_OUTSOURCING or package == SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE:
+        profile_key = EXPERIENCE_PROFILE_ENTERPRISE_WORKFORCE_OPS
+        profile_label = "Enterprise Workforce Operations"
+        dashboard_shape = "enterprise_workforce"
+        bundle_key = None
+    elif package == SUBSCRIPTION_PACKAGE_BASIC:
+        profile_key = EXPERIENCE_PROFILE_STARTER_BASIC
+        profile_label = "Starter Basic"
+        dashboard_shape = "starter_simple"
+        bundle_key = None
+    elif org_type == TENANT_ORG_MULTI_BRANCH or has_pro_plus_bundle:
+        profile_key = EXPERIENCE_PROFILE_MULTI_BRANCH_PRO_BUNDLE
+        profile_label = "Multi Branch Pro Bundle"
+        dashboard_shape = "multi_branch_internal"
+        bundle_key = PRODUCT_BUNDLE_PRO_PLUS
+    else:
+        profile_key = EXPERIENCE_PROFILE_SINGLE_COMPANY_PRO
+        profile_label = "Single Company Pro"
+        dashboard_shape = "single_company"
+        bundle_key = None
+
+    return {
+        "key": profile_key,
+        "label": profile_label,
+        "package_key": package,
+        "organization_type": org_type,
+        "bundle_key": bundle_key,
+        "dashboard_shape": dashboard_shape,
+        "is_basic": profile_key == EXPERIENCE_PROFILE_STARTER_BASIC,
+        "is_single_company": profile_key == EXPERIENCE_PROFILE_SINGLE_COMPANY_PRO,
+        "is_multi_branch": profile_key == EXPERIENCE_PROFILE_MULTI_BRANCH_PRO_BUNDLE,
+        "is_enterprise_workforce": profile_key == EXPERIENCE_PROFILE_ENTERPRISE_WORKFORCE_OPS,
+        "notes": {
+            "menu_behavior_changed": False,
+            "route_behavior_changed": False,
+        },
+    }
+
+
+def _default_dashboard_menu_visibility() -> dict[str, object]:
+    return {
+        "overview": True,
+        "clients": True,
+        "sites": True,
+        "employees": True,
+        "assignments": True,
+        "calendar": True,
+        "policies": True,
+        "barcode": True,
+        "attendance": True,
+        "approvals": True,
+        "communication": True,
+        "ai_analysis": True,
+        "reports": True,
+        "guard_tour": True,
+        "patroli_ops": True,
+        "billing": True,
+        "contract": True,
+        "payroll": True,
+        "settings": True,
+        "site_label": "Sites",
+        "profile_key": None,
+    }
+
+
+def _dashboard_menu_visibility_for_profile(profile: dict | None) -> dict[str, object]:
+    visibility = _default_dashboard_menu_visibility()
+    profile_key = (profile or {}).get("key")
+    visibility["profile_key"] = profile_key
+    if profile_key == EXPERIENCE_PROFILE_STARTER_BASIC:
+        allowed = {"overview", "employees", "attendance", "reports", "settings"}
+        for key in list(visibility):
+            if key not in {"site_label", "profile_key"}:
+                visibility[key] = key in allowed
+    elif profile_key == EXPERIENCE_PROFILE_SINGLE_COMPANY_PRO:
+        hidden = {
+            "clients",
+            "sites",
+            "assignments",
+            "ai_analysis",
+            "guard_tour",
+            "patroli_ops",
+            "billing",
+            "contract",
+        }
+        for key in hidden:
+            visibility[key] = False
+        visibility["site_label"] = "Work Location"
+    elif profile_key == EXPERIENCE_PROFILE_MULTI_BRANCH_PRO_BUNDLE:
+        hidden = {
+            "clients",
+            "assignments",
+            "ai_analysis",
+            "guard_tour",
+            "patroli_ops",
+            "billing",
+            "contract",
+        }
+        for key in hidden:
+            visibility[key] = False
+        visibility["site_label"] = "Work Locations"
+    return visibility
+
+
+def _dashboard_menu_visibility_for_user(user: "User | None") -> dict[str, object]:
+    if not user or user.role in OWNER_ROLES:
+        return _default_dashboard_menu_visibility()
+    tenant_id = _resolve_tenant_id_for_user(user)
+    if not tenant_id:
+        return _default_dashboard_menu_visibility()
+    tenant = _get_tenant_by_id(tenant_id)
+    summary = _tenant_subscription_summary(tenant_id)
+    subscription = summary.get("subscription") or {}
+    if not subscription:
+        return _default_dashboard_menu_visibility()
+    profile = _tenant_experience_profile(
+        subscription.get("package_key"),
+        _row_get(tenant, "organization_type") if tenant else None,
+        addons=summary.get("addons"),
+    )
+    return _dashboard_menu_visibility_for_profile(profile)
+
+
+def _admin_endpoint_menu_key(endpoint: str | None) -> str | None:
+    if not endpoint:
+        return None
+    mapping = {
+        "admin.overview": "overview",
+        "admin.clients": "clients",
+        "admin.client_profile": "clients",
+        "admin.clients_create": "clients",
+        "admin.clients_update": "clients",
+        "admin.clients_delete": "clients",
+        "admin.client_contract_save": "clients",
+        "admin.client_billing_save": "clients",
+        "admin.client_contacts_create": "clients",
+        "admin.client_contacts_update": "clients",
+        "admin.client_contacts_primary": "clients",
+        "admin.client_contacts_delete": "clients",
+        "admin.sites": "sites",
+        "admin.settings_sites_create": "sites",
+        "admin.settings_sites_update": "sites",
+        "admin.settings_sites_toggle": "sites",
+        "admin.settings_sites_delete": "sites",
+        "admin.employees": "employees",
+        "admin.employees_create": "employees",
+        "admin.employees_update": "employees",
+        "admin.employees_delete": "employees",
+        "admin.assignments": "assignments",
+        "admin.assignments_create": "assignments",
+        "admin.assignments_update": "assignments",
+        "admin.assignments_end": "assignments",
+        "admin.assignments_delete": "assignments",
+        "admin.calendar_page": "calendar",
+        "admin.policies": "policies",
+        "admin.policies_create": "policies",
+        "admin.policies_update": "policies",
+        "admin.policies_end": "policies",
+        "admin.policies_delete": "policies",
+        "admin.qr_page": "barcode",
+        "admin.attendance": "attendance",
+        "admin.approvals": "approvals",
+        "admin.communication": "communication",
+        "admin.ai_analysis": "ai_analysis",
+        "admin.reports": "reports",
+        "admin.guard_tour": "guard_tour",
+        "admin.patroli_ops": "patroli_ops",
+        "admin.billing": "billing",
+        "admin.contract": "contract",
+        "admin.payroll": "payroll",
+        "admin.settings": "settings",
+    }
+    return mapping.get(endpoint)
+
+
+def _require_admin_menu_visibility(user: "User | None", endpoint: str | None):
+    menu_key = _admin_endpoint_menu_key(endpoint)
+    if not menu_key:
+        return None
+    visibility = _dashboard_menu_visibility_for_user(user)
+    if visibility.get(menu_key, True):
+        return None
+    return _guard_denied(
+        "Fitur ini tidak tersedia untuk package atau experience profile tenant saat ini.",
+        403,
+        "experience_profile_denied",
+    )
+
+
 def _package_recommendation_for_org_type(organization_type: object) -> dict:
     org_type = _normalize_tenant_org_type(organization_type)
     if org_type == TENANT_ORG_SINGLE_BRANCH:
+        profile = _tenant_experience_profile(SUBSCRIPTION_PACKAGE_HRIS_PRO, org_type)
         return {
             "organization_type": org_type,
             "recommended_package": SUBSCRIPTION_PACKAGE_HRIS_PRO,
+            "recommended_bundle": None,
+            "experience_profile": profile["key"],
+            "experience_label": profile["label"],
+            "product_language": "HRIS Pro untuk single branch internal",
+            "eligible_addons": [
+                {"key": ADDON_CALENDAR, "label": "Calendar", "policy": "optional"},
+                {"key": ADDON_PAYROLL, "label": "Payroll", "policy": "included_or_optional"},
+                {"key": ADDON_REPORTING_ADVANCED, "label": "Advanced Reporting", "policy": "limited_optional"},
+                {"key": ADDON_API_ACCESS, "label": "API Access", "policy": "policy_gated"},
+            ],
             "allowed_packages": [
                 SUBSCRIPTION_PACKAGE_HRIS_PRO,
                 SUBSCRIPTION_PACKAGE_HRIS_PRO_PLUS,
@@ -10858,9 +11119,21 @@ def _package_recommendation_for_org_type(organization_type: object) -> dict:
             "reason": "Single branch membutuhkan HRIS dasar, attendance, payroll, dan reporting operasional.",
         }
     if org_type == TENANT_ORG_MULTI_BRANCH:
+        profile = _tenant_experience_profile(SUBSCRIPTION_PACKAGE_HRIS_PRO_PLUS, org_type)
         return {
             "organization_type": org_type,
             "recommended_package": SUBSCRIPTION_PACKAGE_HRIS_PRO_PLUS,
+            "recommended_bundle": PRODUCT_BUNDLE_PRO_PLUS,
+            "experience_profile": profile["key"],
+            "experience_label": profile["label"],
+            "product_language": "HRIS Pro + Pro Plus Bundle untuk multi branch internal",
+            "eligible_addons": [
+                {"key": PRODUCT_BUNDLE_PRO_PLUS, "label": "Pro Plus Bundle", "policy": "recommended_bundle"},
+                {"key": ADDON_REPORTING_ADVANCED, "label": "Advanced Reporting", "policy": "optional"},
+                {"key": ADDON_API_ACCESS, "label": "API Access", "policy": "policy_gated"},
+                {"key": ADDON_AI, "label": "AI Analysis", "policy": "policy_gated"},
+                {"key": ADDON_PATROL, "label": "Guard Tour", "policy": "custom_policy"},
+            ],
             "allowed_packages": [
                 SUBSCRIPTION_PACKAGE_HRIS_PRO_PLUS,
                 SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE,
@@ -10868,9 +11141,23 @@ def _package_recommendation_for_org_type(organization_type: object) -> dict:
             "mandatory_package": None,
             "reason": "Multi branch membutuhkan branch policy, hierarchy, dan advanced RBAC.",
         }
+    profile = _tenant_experience_profile(SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE, TENANT_ORG_OUTSOURCING)
     return {
         "organization_type": TENANT_ORG_OUTSOURCING,
         "recommended_package": SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE,
+        "recommended_bundle": None,
+        "experience_profile": profile["key"],
+        "experience_label": profile["label"],
+        "product_language": "HRIS Enterprise untuk outsourcing/workforce operations",
+        "eligible_addons": [
+            {"key": ADDON_API_ACCESS, "label": "API Access", "policy": "eligible"},
+            {"key": ADDON_PATROL, "label": "Guard Tour", "policy": "eligible"},
+            {"key": ADDON_PATROL_OPS, "label": "Patroli Ops", "policy": "eligible"},
+            {"key": ADDON_REPORTING_ADVANCED, "label": "Advanced Reporting", "policy": "eligible"},
+            {"key": ADDON_AI, "label": "AI Analysis", "policy": "eligible"},
+            {"key": ADDON_BILLING_ENGINE, "label": "Billing + Contract", "policy": "eligible"},
+            {"key": ADDON_SLA_TRACKING, "label": "SLA Tracking", "policy": "eligible"},
+        ],
         "allowed_packages": [SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE],
         "mandatory_package": SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE,
         "reason": "Outsourcing/workforce membutuhkan client, project, site, API, audit, dan security boundary enterprise.",
@@ -13984,7 +14271,7 @@ def _seed_subscription_catalog(conn: sqlite3.Connection, now: str | None = None)
     package_rows = [
         (SUBSCRIPTION_PACKAGE_BASIC, "Basic", "Trial dan HRIS dasar terbatas."),
         (SUBSCRIPTION_PACKAGE_HRIS_PRO, "HRIS Pro", "Paket operasional HRIS reguler."),
-        (SUBSCRIPTION_PACKAGE_HRIS_PRO_PLUS, "HRIS Pro Plus", "Paket multi-branch dan monitoring operasional."),
+        (SUBSCRIPTION_PACKAGE_HRIS_PRO_PLUS, "Pro Plus Bundle", "Bundle multi-branch dan monitoring operasional di atas HRIS Pro."),
         (SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE, "HRIS Enterprise", "Paket enterprise untuk workforce outsourcing dan integrasi."),
     ]
     for package_key, name, description in package_rows:
@@ -24619,6 +24906,155 @@ def _owner_console_tenant_options() -> list[dict]:
     return rows
 
 
+def _owner_tool_builder_cards() -> list[dict]:
+    return [
+        {
+            "key": ADDON_HRIS_PRO,
+            "label": "HRIS Pro",
+            "group": "Package baseline",
+            "tool_type": "package",
+            "status_label": "Included by package",
+            "eligibility_label": "Single branch internal",
+            "description": "Baseline HRIS untuk employee, attendance, payroll, schedule, dan reports.",
+        },
+        {
+            "key": ADDON_HRIS_PRO_PLUS,
+            "label": "Pro Plus Bundle",
+            "group": "Bundle",
+            "tool_type": "bundle",
+            "status_label": "Enabled by bundle",
+            "eligibility_label": "Multi branch internal",
+            "description": "Bundle multi branch, branch policy, branch reporting, dan RBAC lite.",
+        },
+        {
+            "key": ADDON_ENTERPRISE_TIER,
+            "label": "HRIS Enterprise",
+            "group": "Package baseline",
+            "tool_type": "package",
+            "status_label": "Included by package",
+            "eligibility_label": "Outsourcing/workforce",
+            "description": "Paket enterprise untuk client, project/site, assignment, audit, API, dan SLA.",
+        },
+        {
+            "key": ADDON_PATROL,
+            "label": "Guard Tour",
+            "group": "Enterprise add-on",
+            "tool_type": "enterprise_addon",
+            "status_label": "Enterprise only",
+            "eligibility_label": "Enterprise-first",
+            "description": "Workflow guard tour dan checkpoint untuk operasi security.",
+        },
+        {
+            "key": ADDON_PATROL_OPS,
+            "label": "Patroli Ops",
+            "group": "Enterprise add-on",
+            "tool_type": "enterprise_addon",
+            "status_label": "Enterprise only",
+            "eligibility_label": "Enterprise-first",
+            "description": "Operasional patroli, monitoring, dan koordinasi lapangan.",
+        },
+        {
+            "key": ADDON_CALENDAR,
+            "label": "Calendar",
+            "group": "Optional add-on",
+            "tool_type": "addon",
+            "status_label": "Optional add-on",
+            "eligibility_label": "Pro+",
+            "description": "Kalender operasional untuk jadwal, task, event, dan catatan.",
+        },
+        {
+            "key": ADDON_REPORTING_ADVANCED,
+            "label": "Reporting Advanced",
+            "group": "Optional add-on",
+            "tool_type": "addon",
+            "status_label": "Optional add-on",
+            "eligibility_label": "Pro Plus / Enterprise",
+            "description": "Analitik lanjutan, export, dan reporting operasional.",
+        },
+        {
+            "key": ADDON_EMPLOYEE_DASHBOARD_ENTERPRISE,
+            "label": "Dashboard Employee V2",
+            "group": "Optional add-on",
+            "tool_type": "addon",
+            "status_label": "Optional add-on",
+            "eligibility_label": "Pro+",
+            "description": "Pengalaman employee dashboard modern dan modular.",
+        },
+        {
+            "key": ADDON_API_ACCESS,
+            "label": "API Access",
+            "group": "Optional add-on",
+            "tool_type": "addon",
+            "status_label": "Optional add-on",
+            "eligibility_label": "Policy-gated",
+            "description": "Integrasi eksternal dengan API key, scope, dan audit.",
+        },
+        {
+            "key": ADDON_PAYROLL,
+            "label": "Payroll",
+            "group": "Optional add-on",
+            "tool_type": "addon",
+            "status_label": "Optional add-on",
+            "eligibility_label": "Pro+",
+            "description": "Payroll enablement untuk tenant yang membutuhkan proses gaji.",
+        },
+        {
+            "key": ADDON_AI,
+            "label": "AI Analysis",
+            "group": "Enterprise add-on",
+            "tool_type": "enterprise_addon",
+            "status_label": "Enterprise only",
+            "eligibility_label": "Enterprise-first",
+            "description": "Insight enterprise, anomaly, dan workforce intelligence.",
+        },
+        {
+            "key": ADDON_BILLING_ENGINE,
+            "label": "Billing + Contract",
+            "group": "Enterprise add-on",
+            "tool_type": "enterprise_addon",
+            "status_label": "Enterprise only",
+            "eligibility_label": "Enterprise-first",
+            "description": "Billing, contract, dan commercial workflow untuk enterprise.",
+        },
+        {
+            "key": ADDON_SLA_TRACKING,
+            "label": "SLA Tracking",
+            "group": "Enterprise add-on",
+            "tool_type": "enterprise_addon",
+            "status_label": "Enterprise only",
+            "eligibility_label": "Enterprise-first",
+            "description": "Pemantauan SLA untuk operasi client/project/site.",
+        },
+        {
+            "key": ADDON_COMMUNICATION_CHAT,
+            "label": "Live Chat",
+            "group": "Optional add-on",
+            "tool_type": "addon",
+            "status_label": "Optional add-on",
+            "eligibility_label": "Pro+",
+            "description": "Percakapan operasional antar role.",
+        },
+        {
+            "key": ADDON_COMMUNICATION_ANNOUNCEMENT,
+            "label": "Announcement",
+            "group": "Optional add-on",
+            "tool_type": "addon",
+            "status_label": "Optional add-on",
+            "eligibility_label": "Requires Live Chat",
+            "description": "Pengumuman tenant dan komunikasi terarah.",
+        },
+        {
+            "key": ADDON_COMMUNICATION_INCIDENT,
+            "label": "Incident System",
+            "group": "Enterprise add-on",
+            "tool_type": "enterprise_addon",
+            "status_label": "Enterprise only",
+            "eligibility_label": "Requires Announcement",
+            "description": "Incident workflow dengan dependensi announcement dan chat.",
+        },
+    ]
+
+
 def _default_tenant_id() -> int | None:
     conn = _db_connect()
     try:
@@ -24781,16 +25217,18 @@ def _owner_console_display_settings(tenant_id: int | None = None) -> dict[str, o
     if value is None and tenant_id:
         value = _get_app_setting("owner_display_settings", OWNER_DISPLAY_DEFAULTS)
     settings = _normalize_owner_display_settings(value if value is not None else OWNER_DISPLAY_DEFAULTS)
-    settings["companyLabel"] = _application_company_label()
-    settings["logoUrl"] = _application_logo_url()
+    if not tenant_id:
+        settings["companyLabel"] = _application_company_label()
+        settings["logoUrl"] = _application_logo_url()
     return settings
 
 
 def _set_owner_console_display_settings(settings: object, tenant_id: int | None = None) -> dict[str, object]:
     normalized = _normalize_owner_display_settings(settings)
-    normalized["companyLabel"] = _application_company_label()
-    normalized["logoUrl"] = _application_logo_url()
-    _set_app_setting("owner_display_settings", normalized)
+    if not tenant_id:
+        normalized["companyLabel"] = _set_application_company_label(normalized.get("companyLabel"))
+        normalized["logoUrl"] = _set_application_logo_url(normalized.get("logoUrl"))
+    _set_app_setting(_tenant_app_setting_key(tenant_id, "owner_display_settings"), normalized)
     _touch_global_settings_revision()
     return normalized
 
@@ -24910,6 +25348,10 @@ def _payroll_tax_config() -> dict[str, object]:
 
 def _global_addons() -> list[str]:
     tenant_id = _resolve_request_tenant_setting_id()
+    if tenant_id:
+        context = _tenant_product_access_context(tenant_id)
+        if context.get("has_subscription"):
+            return context["effective_addons"]
     return _owner_console_addons(tenant_id)
 
 
@@ -24918,6 +25360,11 @@ def _set_global_addons(addons: object) -> list[str]:
 
 
 def _owner_console_addons(tenant_id: int | None = None) -> list[str]:
+    value = _owner_console_addon_setting_value(tenant_id)
+    return _normalize_global_addons(value if value is not None else [])
+
+
+def _owner_console_addon_setting_value(tenant_id: int | None = None) -> object:
     value = _get_app_setting(_tenant_app_setting_key(tenant_id, "global_addons"), None)
     if value is None and tenant_id:
         default_tenant_id = _default_tenant_id()
@@ -24925,12 +25372,111 @@ def _owner_console_addons(tenant_id: int | None = None) -> list[str]:
             value = _get_app_setting(_tenant_app_setting_key(default_tenant_id, "global_addons"), None)
     if value is None and tenant_id:
         value = _get_app_setting("global_addons", [])
-    return _normalize_global_addons(value if value is not None else [])
+    return value
+
+
+def _subscription_package_owner_addons(package_key: object) -> list[str]:
+    package = _normalize_subscription_package(package_key)
+    if package == SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE:
+        return [ADDON_ENTERPRISE_TIER]
+    if package == SUBSCRIPTION_PACKAGE_HRIS_PRO_PLUS:
+        return [ADDON_HRIS_PRO_PLUS]
+    if package == SUBSCRIPTION_PACKAGE_HRIS_PRO:
+        return [ADDON_HRIS_PRO]
+    return []
+
+
+def _tenant_effective_product_addons(
+    package_baseline: object,
+    subscription_addons: object,
+    manual_overrides: object,
+    explicit_manual_modes: object = None,
+) -> list[str]:
+    baseline = _normalize_global_addons(package_baseline)
+    subscription_keys = [key for key in _addons_from_value(subscription_addons) if key not in ADDON_OWNER_MODE_KEYS]
+    manual_keys = _addons_from_value(manual_overrides)
+    manual_mode_keys = [
+        key
+        for key in _addons_from_value(explicit_manual_modes)
+        if key in {ADDON_HRIS_PRO_PLUS, ADDON_ENTERPRISE_TIER}
+    ]
+    if manual_mode_keys:
+        baseline = _normalize_global_addons(manual_mode_keys)
+    effective = [*baseline]
+    for key in [*subscription_keys, *(key for key in manual_keys if key not in ADDON_OWNER_MODE_KEYS)]:
+        if key not in effective:
+            effective.append(key)
+    if ADDON_BILLING_ENGINE in effective or ADDON_CONTRACT_MANAGEMENT in effective:
+        for key in (ADDON_BILLING_ENGINE, ADDON_CONTRACT_MANAGEMENT):
+            if key not in effective:
+                effective.append(key)
+    if ADDON_COMMUNICATION_INCIDENT in effective:
+        for key in (ADDON_COMMUNICATION_ANNOUNCEMENT, ADDON_COMMUNICATION_CHAT):
+            if key not in effective:
+                effective.append(key)
+    if ADDON_COMMUNICATION_ANNOUNCEMENT in effective and ADDON_COMMUNICATION_CHAT not in effective:
+        effective.append(ADDON_COMMUNICATION_CHAT)
+    return [key for key in ADDON_OWNER_ORDER if key in effective]
+
+
+def _tenant_product_access_context(tenant_id: int | None) -> dict[str, object]:
+    manual_raw = _owner_console_addon_setting_value(tenant_id)
+    manual_overrides = _owner_console_addons(tenant_id)
+    if not tenant_id:
+        return {
+            "tenant_id": None,
+            "source_of_truth": "owner_global_manual_override",
+            "has_subscription": False,
+            "package_key": None,
+            "subscription_addons": [],
+            "manual_overrides": manual_overrides,
+            "manual_override_active": bool(manual_overrides),
+            "effective_addons": manual_overrides,
+        }
+
+    summary = _tenant_subscription_summary(tenant_id)
+    subscription = summary.get("subscription") or {}
+    if not subscription:
+        return {
+            "tenant_id": tenant_id,
+            "source_of_truth": "owner_tenant_manual_override",
+            "has_subscription": False,
+            "package_key": None,
+            "subscription_addons": [],
+            "manual_overrides": manual_overrides,
+            "manual_override_active": bool(manual_overrides),
+            "effective_addons": manual_overrides,
+        }
+
+    package_key = _normalize_subscription_package(subscription.get("package_key"))
+    subscription_addons = _addons_from_value(summary.get("addons") or [])
+    package_baseline = _subscription_package_owner_addons(package_key)
+    effective = _tenant_effective_product_addons(
+        package_baseline,
+        subscription_addons,
+        manual_overrides,
+        explicit_manual_modes=manual_raw,
+    )
+    return {
+        "tenant_id": tenant_id,
+        "source_of_truth": "subscription_package_bundle_addon",
+        "has_subscription": True,
+        "subscription_id": subscription.get("id"),
+        "subscription_status": subscription.get("status"),
+        "package_key": package_key,
+        "package_baseline": package_baseline,
+        "subscription_addons": subscription_addons,
+        "manual_overrides": manual_overrides,
+        "manual_override_active": bool(manual_overrides),
+        "effective_addons": effective,
+        "access_allowed": bool(summary.get("access_allowed")),
+    }
 
 
 def _set_owner_console_addons(addons: object, tenant_id: int | None = None) -> list[str]:
-    normalized = _normalize_global_addons(addons)
-    _set_app_setting(_tenant_app_setting_key(tenant_id, "global_addons"), normalized)
+    explicit_addons = _addons_from_value(addons)
+    normalized = _normalize_global_addons(explicit_addons)
+    _set_app_setting(_tenant_app_setting_key(tenant_id, "global_addons"), explicit_addons)
     _touch_global_settings_revision()
     return normalized
 
@@ -26941,7 +27487,7 @@ def _hris_brand_title() -> str:
     if mode == OWNER_SUITE_ENTERPRISE:
         return "HRIS ENTERPRISE"
     if mode == OWNER_SUITE_PRO_PLUS:
-        return "HRIS PRO PLUS"
+        return "HRIS PRO + PRO PLUS BUNDLE"
     return "HRIS PRO"
 
 
@@ -36226,6 +36772,9 @@ def admin_bp() -> Blueprint:
             permission = _permission_for_admin_endpoint(request.endpoint)
             if permission and not _has_role_permission(user.role, permission):
                 return abort(403)
+        menu_denied = _require_admin_menu_visibility(user, request.endpoint)
+        if menu_denied:
+            return menu_denied
         endpoint = request.endpoint or ""
         if endpoint in {
             "admin.settings_subscription_update",

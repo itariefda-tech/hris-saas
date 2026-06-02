@@ -7,7 +7,7 @@
   <script>
     (function(){
       try {
-        var enabled = ["dark", "light"];
+        var enabled = {{ enabled_theme_options|default(['dark','light','sage_calm','silver_line','noir_warm'])|tojson }};
         var saved = "{{ theme|default('silver_line') }}" || localStorage.getItem("gmi_theme") || localStorage.getItem("theme") || "dark";
         if (enabled.indexOf(saved) === -1) saved = enabled.indexOf("dark") !== -1 ? "dark" : enabled[0] || "dark";
         window.__GMI_ENABLED_THEMES = enabled;
@@ -28,6 +28,7 @@
     .badge::before{content:"";width:14px;height:14px;border-radius:999px;background:#6b7280;box-shadow:0 0 0 3px rgba(107,114,128,.14)}
     @media (max-width:760px){.onboarding-grid{grid-template-columns:1fr}}
   </style>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/owner_platform.css') }}" />
 </head>
 <body class="platform-console-body">
   <main class="console-wrap">
@@ -51,6 +52,13 @@
       <strong class="badge">Prefill dari tenant request #{{ registration_request.id }}</strong>
       <p>{{ registration_request.company_name }} - {{ registration_request.contact_name }} / {{ registration_request.contact_email }}</p>
       <p>Recommended package: {{ registration_request.recommended_package }}</p>
+      {% set request_recommendation = registration_request.recommendation if registration_request.recommendation is defined else none %}
+      {% if request_recommendation %}
+      <p>Experience profile: {{ request_recommendation.experience_profile }}</p>
+      {% if request_recommendation.recommended_bundle %}
+      <p>Recommended bundle: {{ request_recommendation.recommended_bundle }}</p>
+      {% endif %}
+      {% endif %}
     </section>
     {% endif %}
     {% if recommendation %}
@@ -58,6 +66,19 @@
       <strong class="badge">Package restricted</strong>
       <p>{{ recommendation.reason }}</p>
       <p>Recommended package: {{ recommendation.recommended_package }}</p>
+      <p>Experience profile: {{ recommendation.experience_profile }}</p>
+      <p>Product direction: {{ recommendation.product_language }}</p>
+      {% if recommendation.recommended_bundle %}
+      <p>Recommended bundle: {{ recommendation.recommended_bundle }}</p>
+      {% endif %}
+      {% if recommendation.eligible_addons %}
+      <div class="onboarding-hint">
+        <strong>Eligible add-ons:</strong>
+        {% for addon in recommendation.eligible_addons %}
+          <span class="badge">{{ addon.label }} · {{ addon.policy }}</span>
+        {% endfor %}
+      </div>
+      {% endif %}
     </section>
     {% endif %}
     <section class="panel">
@@ -111,7 +132,23 @@
         <label for="notes">Catatan kebutuhan
           <textarea id="notes" name="notes" rows="3" placeholder="Contoh: multi site, payroll, approval cuti, atau kebutuhan implementasi.">{{ attempted.notes if attempted is defined else '' }}</textarea>
         </label>
-        <button type="submit">Create Tenant Foundation</button>
+        <button class="tenant-foundation-button" type="submit">
+          <span class="tenant-foundation-button__icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none">
+              <path d="M4 20V8l8-4 8 4v12" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+              <path d="M8 20v-7h8v7M8 9h.01M12 9h.01M16 9h.01" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </span>
+          <span class="tenant-foundation-button__text">
+            <strong>Create Tenant Foundation</strong>
+            <small>Provision tenant, admin, trial, and starter hierarchy</small>
+          </span>
+          <span class="tenant-foundation-button__arrow" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none">
+              <path d="M5 12h14m0 0-5-5m5 5-5 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </span>
+        </button>
       </form>
     </section>
   </main>

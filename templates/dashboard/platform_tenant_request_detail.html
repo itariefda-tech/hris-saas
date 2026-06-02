@@ -7,7 +7,7 @@
   <script>
     (function(){
       try {
-        var enabled = ["dark", "light"];
+        var enabled = {{ enabled_theme_options|default(['dark','light','sage_calm','silver_line','noir_warm'])|tojson }};
         var saved = "{{ theme|default('silver_line') }}" || localStorage.getItem("gmi_theme") || localStorage.getItem("theme") || "dark";
         if (enabled.indexOf(saved) === -1) saved = enabled.indexOf("dark") !== -1 ? "dark" : enabled[0] || "dark";
         window.__GMI_ENABLED_THEMES = enabled;
@@ -15,7 +15,7 @@
       } catch (e) {}
     })();
   </script>
-  <title>Owner Platform - Tenant Request Detail</title>
+  <title>Owner Dashboard - Platform Tenant Request Detail</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}" />
   <style>
     .console-wrap{max-width:960px;margin:0 auto;padding:24px}.console-nav,.actions{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 22px}
@@ -26,6 +26,7 @@
     .badge{display:inline-flex;align-items:center;min-height:24px;padding:3px 9px;border-radius:999px;border:1px solid #d1d5db;background:#f3f4f6;color:#374151;font-size:12px;font-weight:700;text-transform:capitalize}
     .actions form{margin:0}.actions button{padding:9px 12px;border:1px solid #d6dbe6;border-radius:6px;background:#fff;cursor:pointer}.actions .primary{border-color:#2563eb;background:#2563eb;color:#fff}.actions .danger{border-color:#dc2626;background:#fee2e2;color:#991b1b}
   </style>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/owner_platform.css') }}" />
 </head>
 <body class="platform-console-body">
   <main class="console-wrap">

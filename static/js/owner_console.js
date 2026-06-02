@@ -65,8 +65,33 @@
 
   function currentSuiteLabel(){
     if (addonToggles.find((toggle) => toggle.value === enterpriseKey)?.checked) return "HRIS Enterprise";
-    if (addonToggles.find((toggle) => toggle.value === proPlusKey)?.checked) return "HRIS Pro Plus";
+    if (addonToggles.find((toggle) => toggle.value === proPlusKey)?.checked) return "Pro Plus Bundle";
     return "HRIS Pro";
+  }
+
+  function updateToolStatus(card, enabled){
+    const statusNode = card.querySelector("[data-owner-tool-status]");
+    if (!statusNode) return;
+    const type = card.dataset.ownerToolType || "addon";
+    const defaultStatus = card.dataset.ownerToolStatusDefault || "Optional add-on";
+    let nextStatus = defaultStatus;
+    let nextClass = "";
+    if (enabled && type === "bundle"){
+      nextStatus = "Enabled by bundle";
+      nextClass = "is-bundle";
+    } else if (enabled && type === "package"){
+      nextStatus = "Included by package";
+    } else if (enabled){
+      nextStatus = "Manual override active";
+      nextClass = "is-manual";
+    } else if (type === "enterprise_addon"){
+      nextStatus = "Enterprise only";
+      nextClass = "is-enterprise";
+    }
+    statusNode.textContent = nextStatus;
+    statusNode.classList.toggle("is-manual", nextClass === "is-manual");
+    statusNode.classList.toggle("is-enterprise", nextClass === "is-enterprise");
+    statusNode.classList.toggle("is-bundle", nextClass === "is-bundle");
   }
 
   function updateToolBuilderSummary(revision){
@@ -79,6 +104,7 @@
       const input = card.querySelector("[data-owner-addon]");
       const enabled = Boolean(input?.checked);
       card.classList.toggle("is-enabled", enabled);
+      updateToolStatus(card, enabled);
     });
     if (suiteLabel) suiteLabel.textContent = currentSuiteLabel();
     if (toolCount) toolCount.textContent = `${activeFeatureCount}/${features.length}`;

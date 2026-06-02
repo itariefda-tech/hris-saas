@@ -34,12 +34,12 @@ Status dokumen: Phase 11 foundation. Pricing final, billing vendor production, q
 | --- | --- | --- |
 | Basic | Tenant kecil | Attendance, employee management, basic reporting |
 | HRIS Pro | HR/ops menengah | Leave, payroll, operational monitoring |
-| HRIS Pro Plus | Multi-site | Multi-branch, branch policy, project/site hierarchy |
+| Pro Plus Bundle | Multi-branch internal | Multi-branch, branch policy, branch reporting, operational monitoring |
 | HRIS Enterprise | Enterprise workforce operations | Client organization, advanced RBAC, enterprise operational foundation |
 
 ## Package-Module Matrix
 
-| Module | Basic | HRIS Pro | HRIS Pro Plus | HRIS Enterprise |
+| Module | Basic | HRIS Pro | Pro Plus Bundle | HRIS Enterprise |
 | --- | --- | --- | --- | --- |
 | Attendance | Yes | Yes | Yes | Yes |
 | Employee Management | Yes | Yes | Yes | Yes |

@@ -18,7 +18,7 @@ Status dokumen: Phase 11 foundation. Implementasi production console, support im
 ## Management Scope
 
 - Global tenant management: membuat, mengaktifkan, menonaktifkan, memulihkan, dan membaca metadata tenant.
-- SaaS package management: menjaga katalog Basic, HRIS Pro, HRIS Pro Plus, dan HRIS Enterprise sebagai source of truth package.
+- SaaS package management: menjaga katalog Basic, HRIS Pro, Pro Plus Bundle compatibility `HRIS_PRO_PLUS`, dan HRIS Enterprise sebagai source of truth package/bundle.
 - Subscription lifecycle: trial, active, past due, suspended, expired, cancelled, dan reactivation.
 - Manual provisioning: legacy owner toggle tetap dipertahankan sebagai mode provisioning manual.
 - API provisioning: API key tenant dibuat, direvoke, dan divalidasi terhadap tenant, subscription, module, scope, dan status key.

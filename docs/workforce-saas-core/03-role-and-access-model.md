@@ -180,7 +180,7 @@ Contoh:
 
 - Basic membuka attendance basic dan employee management limited.
 - HRIS Pro membuka leave dan payroll basic.
-- HRIS Pro Plus membuka multi branch dan branch reporting.
+- Pro Plus Bundle membuka multi branch dan branch reporting di atas HRIS Pro.
 - HRIS Enterprise membuka client/project/site hierarchy dan eligibility add-on enterprise.
 
 ## API Key Based Access

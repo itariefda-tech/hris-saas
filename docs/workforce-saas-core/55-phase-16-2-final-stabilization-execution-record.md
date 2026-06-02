@@ -41,7 +41,7 @@ API key lifecycle foundation exists: scopes are enforced, rotation invalidates o
 
 ## Package Gating Summary
 
-Single Branch recommends HRIS Pro, Multi Branch recommends HRIS Pro Plus, Outsourcing/Workforce requires Enterprise, and expired/suspended/disabled states block premium modules.
+Single Branch recommends HRIS Pro, Multi Branch recommends HRIS Pro + Pro Plus Bundle with `HRIS_PRO_PLUS` compatibility key, Outsourcing/Workforce requires Enterprise, and expired/suspended/disabled states block premium modules.
 
 ## Audit Validation Summary
 

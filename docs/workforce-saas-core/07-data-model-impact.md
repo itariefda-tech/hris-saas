@@ -107,7 +107,7 @@ Package awal:
 
 - Basic
 - HRIS Pro
-- HRIS Pro Plus
+- HRIS Pro + Pro Plus Bundle (`HRIS_PRO_PLUS` compatibility key)
 - HRIS Enterprise
 
 Implementasi Phase 4:

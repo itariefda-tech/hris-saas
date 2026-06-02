@@ -38,7 +38,7 @@ Status ini berarti:
 - [x] Phase 1 foundation record tersedia di `docs/workforce-saas-core/09-phase-1-foundation-record.md`.
 - [x] Glossary working standard tersedia untuk istilah core SaaS.
 - [x] Glossary final untuk istilah Tenant, Client Organization, Branch, Project, Site, dan Assignment disetujui sebagai working implementation glossary.
-- [x] Package matrix working tersedia untuk Basic, HRIS Pro, HRIS Pro Plus, dan HRIS Enterprise.
+- [x] Package matrix working tersedia untuk Basic, HRIS Pro, Pro Plus Bundle compatibility `HRIS_PRO_PLUS`, dan HRIS Enterprise.
 - [x] Role mapping working tersedia sebagai kompatibilitas role lama plus tenant role policy overlay.
 - [x] Module catalog working tersedia melalui `tenant_modules`.
 - [x] API scope working tersedia untuk tenant API key foundation.
@@ -54,7 +54,7 @@ Status ini berarti:
 - [x] Enterprise audit taxonomy finalization tersedia.
 - [x] Strict scope validation hardening tersedia.
 - [x] Platform tenant request core update tersedia di `docs/workforce-saas-core/57-platform-tenant-request-core-update.md`.
-- [ ] Package matrix final disetujui oleh product owner.
+- [x] Package matrix final working disetujui untuk arah refactor: 3 package utama + Pro Plus Bundle.
 - [ ] Role mapping final dari role lama ke role enterprise disetujui.
 - [ ] Module catalog final disetujui.
 - [ ] API scope final disetujui.
@@ -100,7 +100,7 @@ Status ini berarti:
 - [x] Tenant Admin Console foundation tersedia untuk organization, branch/site, employee, attendance, payroll, module, API, dan security visibility.
 - [x] Action terbatas Phase 15 tersedia untuk revoke API key dan record support access attempt.
 - [x] Organization type selection foundation tersedia.
-- [x] Package recommendation engine tersedia untuk single branch, multi branch, dan outsourcing/workforce.
+- [x] Package recommendation engine tersedia untuk single branch, multi branch, dan outsourcing/workforce dengan output package, bundle, eligible add-ons, dan experience profile.
 - [x] Tenant provisioning orchestration foundation tersedia.
 - [x] Default hierarchy, module, role, trial, initial tenant admin, dan tenant ready state tersedia.
 - [x] Onboarding route/template foundation tersedia untuk Platform Owner dan Tenant Admin.
@@ -127,9 +127,9 @@ Status ini berarti:
 ## Frontend Readiness
 
 - [x] Frontend current Jinja2, custom CSS, dan Vanilla JS sudah terdokumentasi.
-- [ ] Navigation/menu gating berdasarkan module access dirancang.
-- [ ] UX package/add-on/subscription settings dirancang.
-- [ ] UX tenant onboarding dirancang.
+- [x] Navigation/menu gating berdasarkan experience profile diterapkan untuk admin sidebar dan route prioritas tinggi.
+- [x] UX package/add-on/subscription settings dirancang sebagai Tool Builder taxonomy package/bundle/add-on/manual override.
+- [x] UX tenant onboarding dirancang dengan recommendation output package, bundle, eligible add-ons, dan experience profile.
 - [x] UX Owner Console dan Owner Platform foundation ringan tersedia dengan route owner yang jelas.
 - [x] UX onboarding tenant foundation ringan tersedia.
 - [x] UX public tenant request inline di index tersedia.
@@ -156,11 +156,11 @@ Status ini berarti:
 
 ## Billing Readiness
 
-- [x] Konsep package Basic, HRIS Pro, HRIS Pro Plus, dan HRIS Enterprise tersedia.
+- [x] Konsep package Basic, HRIS Pro, Pro Plus Bundle compatibility `HRIS_PRO_PLUS`, dan HRIS Enterprise tersedia.
 - [x] Konsep hybrid provisioning tersedia.
 - [x] Subscription engine, invoice ledger, generic payment webhook, grace period, dan auto API key foundation tersedia.
 - [x] Trial tenant request tidak menerima API key sebelum payment/subscription activation.
-- [ ] Pricing dan quota final tiap package ditentukan.
+- [ ] Pricing dan quota final tiap package ditentukan. Product language sudah aligned; angka harga/kuota masih pending.
 - [ ] Payment gateway target dipilih.
 - [x] Webhook verification strategy foundation tersedia berbasis generic HMAC.
 - [x] Subscription status transition working foundation tersedia.
@@ -207,7 +207,7 @@ Status: **GO untuk additive foundation**.
 
 Status: **NO-GO untuk production cutover penuh sampai item berikut selesai**.
 
-- [ ] Product owner menyetujui package, pricing, quota, dan module catalog final.
+- [ ] Product owner menyetujui angka pricing, quota, dan module catalog final. Package/bundle direction sudah disetujui sebagai working final.
 - [ ] Route guard tenant/module/RBAC diterapkan penuh ke semua route existing yang sensitif.
 - [x] Route guard foundation dan Phase 11 tenant/client/site scoping route prioritas tersedia.
 - [x] Phase 12 legacy hardening foundation tersedia untuk payroll, attendance approval/manual correction, employee API, Guard Tour setup, dan AI summary/run.
