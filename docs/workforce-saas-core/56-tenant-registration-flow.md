@@ -37,8 +37,9 @@ Until email delivery exists, approve+convert creates first tenant login manually
 
 - username: request PIC email;
 - password: `trial1234`;
-- single branch role: `admin_asistent`;
-- multi branch and outsourcing/workforce role: `hr_superadmin`.
+- all organization types role: `hr_superadmin`.
+
+PIC email diperlakukan sebagai HRD/PIC HR / Superadmin HR untuk tenant HRIS. Single branch tidak boleh diprovision sebagai `admin_asistent` karena role tersebut tidak merepresentasikan kuasa penuh kepegawaian.
 
 Converted requests are repaired on app start if the PIC login user is missing.
 

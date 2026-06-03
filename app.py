@@ -1207,6 +1207,7 @@ def create_app() -> Flask:
             organization_type=registration.get("organization_type") or TENANT_ORG_OUTSOURCING,
             selected_package=registration.get("recommended_package") or SUBSCRIPTION_PACKAGE_HRIS_PRO,
             trial_days=30,
+            needs_guard_tour=registration.get("needs_guard_tour"),
             initial_admin_email=registration.get("contact_email") or "",
             initial_admin_name=registration.get("contact_name") or "",
             actor=user,
@@ -1317,6 +1318,7 @@ def create_app() -> Flask:
             organization_type=org_type,
             selected_package=selected_package,
             trial_days=trial_days,
+            needs_guard_tour=(registration or {}).get("needs_guard_tour"),
             initial_admin_email=contact_email,
             initial_admin_name=contact_name,
             actor=user,
@@ -1726,13 +1728,7 @@ def create_app() -> Flask:
         forbidden = _require_api_role(user, EMPLOYEE_ROLES)
         if forbidden:
             return forbidden
-        allowed_pages = (
-            EMPLOYEE_V2_ATTENDANCE_PAGE_KEYS
-            | EMPLOYEE_V2_PATROL_OPS_PAGE_KEYS
-            | EMPLOYEE_V2_GUARD_TOUR_PAGE_KEYS
-            | EMPLOYEE_V2_AI_PAGE_KEYS
-            | EMPLOYEE_V2_PERSONAL_PAGE_KEYS
-        )
+        allowed_pages = _employee_dashboard_v2_allowed_page_keys(user)
         page_key = _employee_dashboard_v2_page_scope(page_key)
         if page_key not in allowed_pages:
             return jsonify(ok=False, message="Page Employee V2 tidak dikenal."), 404
@@ -7828,6 +7824,18 @@ OWNER_ROLE_OPTIONS = [OWNER_ROLE_PLATFORM]
 ADMIN_ROLE_OPTIONS = ["hr_superadmin", "manager_operational", "supervisor", "admin_asistent"]
 CLIENT_ROLE_OPTIONS = ["client_admin", "client_assistant", "client_supervisor", "client_operational"]
 ROLE_OPTIONS = OWNER_ROLE_OPTIONS + ADMIN_ROLE_OPTIONS + CLIENT_ROLE_OPTIONS + ["employee"]
+ROLE_DISPLAY_LABELS = {
+    "platform_owner": "Platform Owner",
+    "hr_superadmin": "HRD/PIC HR - Superadmin HR",
+    "manager_operational": "Branch/Site Admin",
+    "supervisor": "Site Supervisor",
+    "admin_asistent": "HR Assistant",
+    "client_admin": "Client Admin / PIC Client",
+    "client_assistant": "Client Assistant",
+    "client_supervisor": "Client Supervisor",
+    "client_operational": "Client Operational",
+    "employee": "Employee",
+}
 USER_TIER_OPTIONS = ["basic", "pro", "pro_plus", "enterprise"]
 HR_SETTINGS_TIER_OPTIONS = ["pro", "pro_plus", "enterprise"]
 TENANT_ORG_SINGLE_BRANCH = "single_branch"
@@ -8139,6 +8147,8 @@ ADDON_OWNER_MODE_KEYS = {ADDON_ENTERPRISE_TIER, ADDON_HRIS_PRO, ADDON_HRIS_PRO_P
 ADDON_ENTERPRISE_AUTO_ENABLED = {
     addon for addon in ADDON_OWNER_ORDER if addon not in ADDON_OWNER_MODE_KEYS
 }
+ADDON_VERTICAL_SECURITY = {ADDON_PATROL, ADDON_PATROL_OPS}
+ADDON_ENTERPRISE_AUTO_ENABLED -= ADDON_VERTICAL_SECURITY
 ADDON_PRO_AUTO_DISABLED = ADDON_ENTERPRISE_AUTO_ENABLED.copy()
 OWNER_TOOL_ENTERPRISE_ADDONS = {
     ADDON_PATROL,
@@ -8246,6 +8256,7 @@ MODULE_WORKFORCE_ASSIGNMENT = "workforce_assignment"
 MODULE_ADVANCED_RBAC = "advanced_rbac"
 MODULE_AUDIT_LOGGING = "audit_logging"
 MODULE_GUARD_TOUR = "guard_tour"
+MODULE_PATROL_OPS = "patrol_ops"
 MODULE_API_ACCESS = "api_access"
 MODULE_ADVANCED_REPORTING = "advanced_reporting"
 MODULE_AI_ANALYSIS = "ai_analysis"
@@ -8318,6 +8329,7 @@ SUBSCRIPTION_PACKAGE_MODULES = {
 }
 SUBSCRIPTION_ADDON_MODULES = {
     ADDON_PATROL: MODULE_GUARD_TOUR,
+    ADDON_PATROL_OPS: MODULE_PATROL_OPS,
     ADDON_API_ACCESS: MODULE_API_ACCESS,
     ADDON_REPORTING_ADVANCED: MODULE_ADVANCED_REPORTING,
     ADDON_AI: MODULE_AI_ANALYSIS,
@@ -10981,6 +10993,9 @@ def _tenant_experience_profile(
         "is_single_company": profile_key == EXPERIENCE_PROFILE_SINGLE_COMPANY_PRO,
         "is_multi_branch": profile_key == EXPERIENCE_PROFILE_MULTI_BRANCH_PRO_BUNDLE,
         "is_enterprise_workforce": profile_key == EXPERIENCE_PROFILE_ENTERPRISE_WORKFORCE_OPS,
+        "active_addons": sorted(feature_keys),
+        "guard_tour_active": ADDON_PATROL in feature_keys,
+        "patrol_ops_active": ADDON_PATROL_OPS in feature_keys,
         "notes": {
             "menu_behavior_changed": False,
             "route_behavior_changed": False,
@@ -11018,6 +11033,8 @@ def _dashboard_menu_visibility_for_profile(profile: dict | None) -> dict[str, ob
     visibility = _default_dashboard_menu_visibility()
     profile_key = (profile or {}).get("key")
     visibility["profile_key"] = profile_key
+    visibility["guard_tour"] = bool((profile or {}).get("guard_tour_active"))
+    visibility["patroli_ops"] = bool((profile or {}).get("patrol_ops_active"))
     if profile_key == EXPERIENCE_PROFILE_STARTER_BASIC:
         allowed = {"overview", "employees", "attendance", "reports", "settings"}
         for key in list(visibility):
@@ -11064,10 +11081,11 @@ def _dashboard_menu_visibility_for_user(user: "User | None") -> dict[str, object
     subscription = summary.get("subscription") or {}
     if not subscription:
         return _default_dashboard_menu_visibility()
+    access_context = _tenant_product_access_context(tenant_id)
     profile = _tenant_experience_profile(
         subscription.get("package_key"),
         _row_get(tenant, "organization_type") if tenant else None,
-        addons=summary.get("addons"),
+        addons=access_context.get("effective_addons") or summary.get("addons"),
     )
     return _dashboard_menu_visibility_for_profile(profile)
 
@@ -11138,14 +11156,37 @@ def _require_admin_menu_visibility(user: "User | None", endpoint: str | None):
     )
 
 
-def _package_recommendation_for_org_type(organization_type: object) -> dict:
+def _normalize_workforce_use_case(value: object = None, *, needs_guard_tour: object = None) -> str:
+    raw = str(value or "").strip().lower().replace("-", "_").replace(" ", "_")
+    if raw in {"security", "guard", "guarding", "satpam", "patrol", "patroli"}:
+        return "security"
+    if raw in {"cleaning", "facility", "facility_service"}:
+        return "cleaning"
+    if raw in {"sales", "marketing", "sales_marketing", "field_sales"}:
+        return "sales_marketing"
+    if raw in {"manpower", "general", "outsourcing", "workforce"}:
+        return "general"
+    if needs_guard_tour is not None and _bool_setting(needs_guard_tour, False):
+        return "security"
+    return "general"
+
+
+def _package_recommendation_for_org_type(
+    organization_type: object,
+    workforce_use_case: object = None,
+    *,
+    needs_guard_tour: object = None,
+) -> dict:
     org_type = _normalize_tenant_org_type(organization_type)
+    use_case = _normalize_workforce_use_case(workforce_use_case, needs_guard_tour=needs_guard_tour)
     if org_type == TENANT_ORG_SINGLE_BRANCH:
         profile = _tenant_experience_profile(SUBSCRIPTION_PACKAGE_HRIS_PRO, org_type)
         return {
             "organization_type": org_type,
+            "workforce_use_case": use_case,
             "recommended_package": SUBSCRIPTION_PACKAGE_HRIS_PRO,
             "recommended_bundle": None,
+            "recommended_addons": [],
             "experience_profile": profile["key"],
             "experience_label": profile["label"],
             "product_language": "HRIS Pro untuk single branch internal",
@@ -11167,8 +11208,10 @@ def _package_recommendation_for_org_type(organization_type: object) -> dict:
         profile = _tenant_experience_profile(SUBSCRIPTION_PACKAGE_HRIS_PRO_PLUS, org_type)
         return {
             "organization_type": org_type,
+            "workforce_use_case": use_case,
             "recommended_package": SUBSCRIPTION_PACKAGE_HRIS_PRO_PLUS,
             "recommended_bundle": PRODUCT_BUNDLE_PRO_PLUS,
+            "recommended_addons": [],
             "experience_profile": profile["key"],
             "experience_label": profile["label"],
             "product_language": "HRIS Pro + Pro Plus Bundle untuk multi branch internal",
@@ -11187,17 +11230,28 @@ def _package_recommendation_for_org_type(organization_type: object) -> dict:
             "reason": "Multi branch membutuhkan branch policy, hierarchy, dan advanced RBAC.",
         }
     profile = _tenant_experience_profile(SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE, TENANT_ORG_OUTSOURCING)
+    recommended_addons = [ADDON_PATROL, ADDON_PATROL_OPS] if use_case == "security" else []
     return {
         "organization_type": TENANT_ORG_OUTSOURCING,
+        "workforce_use_case": use_case,
         "recommended_package": SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE,
         "recommended_bundle": None,
+        "recommended_addons": recommended_addons,
         "experience_profile": profile["key"],
         "experience_label": profile["label"],
         "product_language": "HRIS Enterprise untuk outsourcing/workforce operations",
         "eligible_addons": [
             {"key": ADDON_API_ACCESS, "label": "API Access", "policy": "eligible"},
-            {"key": ADDON_PATROL, "label": "Guard Tour", "policy": "eligible"},
-            {"key": ADDON_PATROL_OPS, "label": "Patroli Ops", "policy": "eligible"},
+            {
+                "key": ADDON_PATROL,
+                "label": "Guard Tour",
+                "policy": "recommended_vertical_addon" if ADDON_PATROL in recommended_addons else "eligible",
+            },
+            {
+                "key": ADDON_PATROL_OPS,
+                "label": "Patroli Ops",
+                "policy": "recommended_vertical_addon" if ADDON_PATROL_OPS in recommended_addons else "eligible",
+            },
             {"key": ADDON_REPORTING_ADVANCED, "label": "Advanced Reporting", "policy": "eligible"},
             {"key": ADDON_AI, "label": "AI Analysis", "policy": "eligible"},
             {"key": ADDON_BILLING_ENGINE, "label": "Billing + Contract", "policy": "eligible"},
@@ -11257,13 +11311,13 @@ def _tenant_registration_payload(data: object) -> tuple[dict, str | None]:
     source = data if isinstance(data, dict) else (data.to_dict() if hasattr(data, "to_dict") else dict(data or {}))
     company_name = re.sub(r"\s+", " ", str(source.get("company_name") or "").strip())[:120]
     org_type = _normalize_tenant_org_type(source.get("organization_type"))
-    recommendation = _package_recommendation_for_org_type(org_type)
+    needs_guard_tour_raw = str(source.get("needs_guard_tour") or "").strip().lower()
+    needs_guard_tour = needs_guard_tour_raw in {"1", "true", "yes", "on", "y"}
+    recommendation = _package_recommendation_for_org_type(org_type, needs_guard_tour=needs_guard_tour)
     contact_name = re.sub(r"\s+", " ", str(source.get("contact_name") or "").strip())[:120]
     contact_email = str(source.get("contact_email") or source.get("email") or "").strip().lower()[:160]
     contact_phone = str(source.get("contact_phone") or source.get("phone") or "").strip()[:40]
     notes = re.sub(r"\s+", " ", str(source.get("notes") or "").strip())[:1000]
-    needs_guard_tour_raw = str(source.get("needs_guard_tour") or "").strip().lower()
-    needs_guard_tour = needs_guard_tour_raw in {"1", "true", "yes", "on", "y"}
 
     if not company_name:
         return {}, "Nama perusahaan wajib diisi."
@@ -11341,7 +11395,10 @@ def _tenant_registration_row_to_dict(row: sqlite3.Row | None) -> dict | None:
         return None
     result = dict(row)
     result["needs_guard_tour"] = bool(result.get("needs_guard_tour"))
-    result["recommendation"] = _package_recommendation_for_org_type(result.get("organization_type"))
+    result["recommendation"] = _package_recommendation_for_org_type(
+        result.get("organization_type"),
+        needs_guard_tour=result["needs_guard_tour"],
+    )
     return result
 
 
@@ -11655,10 +11712,9 @@ INITIAL_TENANT_ADMIN_PASSWORD = "trial1234"
 
 
 def _initial_tenant_admin_role(organization_type: object) -> str:
-    org_type = _normalize_tenant_org_type(organization_type)
-    if org_type in {TENANT_ORG_MULTI_BRANCH, TENANT_ORG_OUTSOURCING}:
-        return "hr_superadmin"
-    return "admin_asistent"
+    _normalize_tenant_org_type(organization_type)
+    # HRIS tenant authority starts from the HRD/PIC HR, not a business owner role.
+    return "hr_superadmin"
 
 
 def _validate_initial_tenant_admin_email(email: str) -> str | None:
@@ -11789,11 +11845,19 @@ def _provision_tenant_foundation(
     organization_type: object,
     selected_package: object | None = None,
     trial_days: int = 30,
+    workforce_use_case: object = None,
+    needs_guard_tour: object = None,
     initial_admin_email: str | None = None,
     initial_admin_name: str | None = None,
     actor: User | None = None,
 ) -> dict:
-    ok, package_key, recommendation = _validate_onboarding_package(organization_type, selected_package)
+    recommendation = _package_recommendation_for_org_type(
+        organization_type,
+        workforce_use_case,
+        needs_guard_tour=needs_guard_tour,
+    )
+    package_key = _normalize_subscription_package(selected_package or recommendation["recommended_package"])
+    ok = package_key in recommendation["allowed_packages"]
     if not ok:
         _record_provisioning_event(
             "onboarding_package_selected",
@@ -11852,7 +11916,13 @@ def _provision_tenant_foundation(
             tenant_id=tenant_id,
             details={"selected_package": package_key, "recommended_package": recommendation["recommended_package"]},
         )
-        _provision_default_modules(tenant_id, package_key, addons=[ADDON_API_ACCESS] if package_key == SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE else [])
+        initial_addons = []
+        if package_key == SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE:
+            initial_addons.append(ADDON_API_ACCESS)
+        for addon in recommendation.get("recommended_addons") or []:
+            if addon not in initial_addons:
+                initial_addons.append(addon)
+        _provision_default_modules(tenant_id, package_key, addons=initial_addons)
         subscription = _get_current_tenant_subscription(tenant_id)
         if subscription:
             _set_tenant_subscription_status(
@@ -13083,6 +13153,8 @@ def _communication_role_room_name(role_name: str) -> str:
 
 def _chat_role_label(role_name: str) -> str:
     role_name = (role_name or "").strip().lower()
+    if role_name in ROLE_DISPLAY_LABELS:
+        return ROLE_DISPLAY_LABELS[role_name]
     label_source = role_name.removeprefix("client_") if role_name in CLIENT_ROLES else role_name
     return label_source.replace("_", " ").title()
 
@@ -21948,10 +22020,10 @@ def _ensure_phase16_hardening(conn: sqlite3.Connection) -> None:
     now = _now_ts()
     role_rows = [
         ("owner", "Owner", "GLOBAL"),
-        ("hr_superadmin", "Superadmin", "GLOBAL"),
-        ("admin_asistent", "HR Admin", "GLOBAL"),
-        ("manager_operational", "HR Admin", "GLOBAL"),
-        ("client_admin", "Client Admin", "CLIENT"),
+        ("hr_superadmin", "HRD/PIC HR - Superadmin HR", "GLOBAL"),
+        ("admin_asistent", "HR Assistant", "GLOBAL"),
+        ("manager_operational", "Branch/Site Admin", "GLOBAL"),
+        ("client_admin", "Client Admin / PIC Client", "CLIENT"),
         ("client_assistant", "Client Assistant", "CLIENT"),
         ("client_supervisor", "Client Supervisor", "SITE"),
         ("supervisor", "Supervisor", "SITE"),
@@ -26416,6 +26488,18 @@ def _employee_dashboard_enterprise_enabled(user: User | None, client_id: int | N
     )
 
 
+def _employee_vertical_addon_enabled(user: User | None, addon_key: str, client_id: int | None = None) -> bool:
+    if not user:
+        return False
+    tenant_id = _resolve_tenant_id_for_user(user)
+    if not tenant_id and client_id:
+        tenant_id = _resolve_tenant_id_for_client(client_id)
+    if tenant_id:
+        context = _tenant_product_access_context(tenant_id)
+        return _normalize_addon_key(addon_key) in set(context.get("effective_addons") or [])
+    return has_addon(None, addon_key)
+
+
 def _employee_dashboard_context(user: User) -> dict:
     employee = _employee_by_email(user.email, only_active=False)
     assignment = _get_active_assignment(user.id) if user else None
@@ -26934,6 +27018,15 @@ def _employee_dashboard_v2_page_scope(page_key: str | None) -> str:
     return normalized or "home"
 
 
+def _employee_dashboard_v2_allowed_page_keys(user: User | None, client_id: int | None = None) -> set[str]:
+    allowed_pages = EMPLOYEE_V2_ATTENDANCE_PAGE_KEYS | EMPLOYEE_V2_AI_PAGE_KEYS | EMPLOYEE_V2_PERSONAL_PAGE_KEYS
+    if _employee_vertical_addon_enabled(user, ADDON_PATROL_OPS, client_id):
+        allowed_pages = allowed_pages | EMPLOYEE_V2_PATROL_OPS_PAGE_KEYS
+    if _employee_vertical_addon_enabled(user, ADDON_PATROL, client_id):
+        allowed_pages = allowed_pages | EMPLOYEE_V2_GUARD_TOUR_PAGE_KEYS
+    return allowed_pages
+
+
 def _extract_employee_v2_fragment(html: str, start_marker: str, end_marker: str) -> str:
     start = html.find(start_marker)
     if start < 0:
@@ -27101,6 +27194,8 @@ def _employee_v2_patrol_group_payload(payload: dict) -> dict:
 
 
 def _render_employee_v2_patrol_group(user: User, active_page_key: str):
+    if not _employee_vertical_addon_enabled(user, ADDON_PATROL_OPS):
+        return redirect(url_for("dashboard_employee_enterprise"))
     active_page_key = _employee_dashboard_v2_page_scope(active_page_key)
     if active_page_key not in EMPLOYEE_V2_PATROL_OPS_PAGE_KEYS:
         active_page_key = "emergency"
@@ -27134,6 +27229,8 @@ def _employee_v2_guardtur_group_payload(payload: dict) -> dict:
 
 
 def _render_employee_v2_guardtur_group(user: User, active_page_key: str):
+    if not _employee_vertical_addon_enabled(user, ADDON_PATROL):
+        return redirect(url_for("dashboard_employee_enterprise"))
     active_page_key = _employee_dashboard_v2_page_scope(active_page_key)
     if active_page_key not in EMPLOYEE_V2_GUARD_TOUR_PAGE_KEYS:
         active_page_key = "guardtur"
@@ -27279,8 +27376,8 @@ def _employee_dashboard_v2_payload(user: User, page_key: str = "home", preferred
     site_id = int(_row_get(site, "id") or 0) if site else None
     capabilities = {
         "employee_dashboard_enterprise": _employee_dashboard_enterprise_enabled(user, client_id),
-        "guard_tour": _client_feature_enabled(user, ADDON_PATROL, client_id),
-        "patrol_ops": _client_feature_enabled(user, ADDON_PATROL_OPS, client_id),
+        "guard_tour": _employee_vertical_addon_enabled(user, ADDON_PATROL, client_id),
+        "patrol_ops": _employee_vertical_addon_enabled(user, ADDON_PATROL_OPS, client_id),
         "ai_analysis": _client_feature_enabled(user, ADDON_AI, client_id),
         "calendar": _client_feature_enabled(user, ADDON_CALENDAR, client_id),
         "payroll": _payroll_enabled(user, client_id),
@@ -27328,15 +27425,20 @@ def _employee_dashboard_v2_payload(user: User, page_key: str = "home", preferred
     profile_photo_url = _public_upload_url(profile_photo)
     shift_label = _row_get(shift, "name") or _row_get(assignment, "shift_name") or "Belum ada shift"
     site_name = _row_get(site, "name") or "Site belum aktif"
-    job_title = _row_get(assignment, "job_title") or _row_get(employee, "job_title") or "Security Officer"
-    kpi_big = [
-        {
-            "key": "patrol",
-            "label": "Patroli Hari Ini",
-            "value": _row_get(patrol, "progress", {}).get("label", "0/0"),
-            "meta": "Checkpoint selesai",
-            "tone": "blue",
-        },
+    job_title = _row_get(assignment, "job_title") or _row_get(employee, "job_title") or "Employee"
+    kpi_big = []
+    if capabilities["guard_tour"]:
+        kpi_big.append(
+            {
+                "key": "patrol",
+                "label": "Patroli Hari Ini",
+                "value": _row_get(patrol, "progress", {}).get("label", "0/0"),
+                "meta": "Checkpoint selesai",
+                "tone": "blue",
+            }
+        )
+    kpi_big.extend(
+        [
         {
             "key": "duty_hours",
             "label": "Jam Dinas",
@@ -27345,53 +27447,74 @@ def _employee_dashboard_v2_payload(user: User, page_key: str = "home", preferred
             "tone": "green" if attendance["duty_status"] == "ON DUTY" else "muted",
         },
         {
-            "key": "incident",
-            "label": "Laporan Kejadian",
-            "value": f"{int(today_ops_summary.get('open') or 0)} Open",
-            "meta": f"{int(today_ops_summary.get('critical_open') or 0)} critical aktif",
-            "tone": "red" if int(today_ops_summary.get("critical_open") or 0) else "amber",
-        },
-        {
             "key": "attendance",
             "label": "Kehadiran",
             "value": "Hadir" if attendance["checkin_exists"] else "Belum IN",
             "meta": f"IN {attendance['checkin_time']} / OUT {attendance['checkout_time']}",
             "tone": "green" if attendance["checkin_exists"] else "amber",
         },
-    ]
+        ]
+    )
+    if capabilities["patrol_ops"]:
+        kpi_big.append(
+            {
+                "key": "incident",
+                "label": "Laporan Kejadian",
+                "value": f"{int(today_ops_summary.get('open') or 0)} Open",
+                "meta": f"{int(today_ops_summary.get('critical_open') or 0)} critical aktif",
+                "tone": "red" if int(today_ops_summary.get("critical_open") or 0) else "amber",
+            }
+        )
     kpi_small = [
         {"key": "shift", "label": "Shift Hari Ini", "value": shift_label},
-        {"key": "checkpoint", "label": "Checkpoint", "value": _row_get(patrol, "progress", {}).get("label", "0/0")},
-        {"key": "alert", "label": "Alert Aktif", "value": str(int(today_ops_summary.get("critical_open") or 0))},
-        {"key": "team", "label": "Rekan Online", "value": str(team_online)},
-        {"key": "sos", "label": "SOS Digunakan", "value": str(len(employee_emergency_rows))},
-        {"key": "performance", "label": "Performa Tim", "value": f"{int(_row_get(patrol, 'progress', {}).get('percent') or 0)}%"},
-        {"key": "incident_month", "label": "Jumlah Insiden", "value": str(int(month_ops_summary.get("incident") or 0))},
-        {"key": "documentation", "label": "Dokumentasi", "value": str(_employee_dashboard_v2_photo_count(today_ops_rows))},
         {"key": "violation", "label": "Pelanggaran", "value": str(int(attendance_summary.get("late") or 0))},
     ]
+    if capabilities["guard_tour"]:
+        kpi_small.extend(
+            [
+                {"key": "checkpoint", "label": "Checkpoint", "value": _row_get(patrol, "progress", {}).get("label", "0/0")},
+                {"key": "performance", "label": "Progress Patrol", "value": f"{int(_row_get(patrol, 'progress', {}).get('percent') or 0)}%"},
+            ]
+        )
+    if capabilities["patrol_ops"]:
+        kpi_small.extend(
+            [
+                {"key": "alert", "label": "Alert Aktif", "value": str(int(today_ops_summary.get("critical_open") or 0))},
+                {"key": "team", "label": "Rekan Online", "value": str(team_online)},
+                {"key": "sos", "label": "SOS Digunakan", "value": str(len(employee_emergency_rows))},
+                {"key": "incident_month", "label": "Jumlah Insiden", "value": str(int(month_ops_summary.get("incident") or 0))},
+                {"key": "documentation", "label": "Dokumentasi", "value": str(_employee_dashboard_v2_photo_count(today_ops_rows))},
+            ]
+        )
     facilities = [
         {"key": "attendance_check", "label": "Check In / Check Out", "href": url_for("dashboard_employee_enterprise_attendance"), "enabled": True},
         {"key": "page_9", "label": "Selfie Validation", "href": _employee_dashboard_v2_facility_href("page_9"), "enabled": True},
         {"key": "attendance_selfie", "label": "Data record selfie", "href": url_for("dashboard_employee_enterprise_attendance_selfie_bank"), "enabled": True},
         {"key": "attendance_permission", "label": "Attendance Permission", "href": url_for("dashboard_employee_enterprise_attendance_permission"), "enabled": True},
         {"key": "attendance_report", "label": "Attendance Report", "href": url_for("dashboard_employee_enterprise_attendance_report"), "enabled": True},
-        {"key": "emergency_command", "label": "Emergency Command", "href": _employee_dashboard_v2_facility_href("emergency_command"), "enabled": capabilities["patrol_ops"]},
-        {"key": "patrol_gate", "label": "Gate Log & Visitor", "href": _employee_dashboard_v2_facility_href("patrol_gate"), "enabled": capabilities["patrol_ops"]},
-        {"key": "patrol_handover", "label": "Handover Dinas", "href": _employee_dashboard_v2_facility_href("patrol_handover"), "enabled": capabilities["patrol_ops"]},
-        {"key": "patrol_incident", "label": "Insiden", "href": _employee_dashboard_v2_facility_href("patrol_incident"), "enabled": capabilities["patrol_ops"]},
-        {"key": "patrol_evidence", "label": "Evidence Gallery", "href": _employee_dashboard_v2_facility_href("patrol_evidence"), "enabled": capabilities["patrol_ops"]},
-        {"key": "guard_mission", "label": "Mission Control", "href": _employee_dashboard_v2_facility_href("guard_mission"), "enabled": capabilities["guard_tour"]},
-        {"key": "guard_map", "label": "Live Patrol Map", "href": _employee_dashboard_v2_facility_href("guard_map"), "enabled": capabilities["guard_tour"]},
-        {"key": "guard_scanner", "label": "Checkpoint Scan", "href": _employee_dashboard_v2_facility_href("guard_scanner"), "enabled": capabilities["guard_tour"]},
-        {"key": "guard_report", "label": "Patrol Report", "href": _employee_dashboard_v2_facility_href("guard_report"), "enabled": capabilities["guard_tour"]},
-        {"key": "guard_setup", "label": "Guard Setup", "href": _employee_dashboard_v2_facility_href("guard_setup"), "enabled": capabilities["guard_tour"]},
         {"key": "personal_profile", "label": "Profile Archive", "href": _employee_dashboard_v2_facility_href("personal_profile"), "enabled": True},
         {"key": "personal_documents", "label": "Document Vault", "href": _employee_dashboard_v2_facility_href("personal_documents"), "enabled": True},
         {"key": "personal_hr", "label": "HR Service", "href": _employee_dashboard_v2_facility_href("personal_hr"), "enabled": True},
         {"key": "personal_payroll", "label": "Payroll & Employment", "href": _employee_dashboard_v2_facility_href("personal_payroll"), "enabled": True},
         {"key": "personal_settings", "label": "System Settings", "href": _employee_dashboard_v2_facility_href("personal_settings"), "enabled": True},
     ]
+    if capabilities["patrol_ops"]:
+        facilities[5:5] = [
+            {"key": "emergency_command", "label": "Emergency Command", "href": _employee_dashboard_v2_facility_href("emergency_command"), "enabled": True},
+            {"key": "patrol_gate", "label": "Gate Log & Visitor", "href": _employee_dashboard_v2_facility_href("patrol_gate"), "enabled": True},
+            {"key": "patrol_handover", "label": "Handover Dinas", "href": _employee_dashboard_v2_facility_href("patrol_handover"), "enabled": True},
+            {"key": "patrol_incident", "label": "Insiden", "href": _employee_dashboard_v2_facility_href("patrol_incident"), "enabled": True},
+            {"key": "patrol_evidence", "label": "Evidence Gallery", "href": _employee_dashboard_v2_facility_href("patrol_evidence"), "enabled": True},
+        ]
+    if capabilities["guard_tour"]:
+        insert_at = 10 if capabilities["patrol_ops"] else 5
+        facilities[insert_at:insert_at] = [
+            {"key": "guard_mission", "label": "Mission Control", "href": _employee_dashboard_v2_facility_href("guard_mission"), "enabled": True},
+            {"key": "guard_map", "label": "Live Patrol Map", "href": _employee_dashboard_v2_facility_href("guard_map"), "enabled": True},
+            {"key": "guard_scanner", "label": "Checkpoint Scan", "href": _employee_dashboard_v2_facility_href("guard_scanner"), "enabled": True},
+            {"key": "guard_report", "label": "Patrol Report", "href": _employee_dashboard_v2_facility_href("guard_report"), "enabled": True},
+            {"key": "guard_setup", "label": "Guard Setup", "href": _employee_dashboard_v2_facility_href("guard_setup"), "enabled": True},
+        ]
     latest_activity = today_ops_rows[0] if today_ops_rows else (attendance["records"][0] if attendance["records"] else None)
     return {
         "profile": {
@@ -27755,7 +27878,7 @@ def _employee_dashboard_v2_page_context(
             **extra_payload,
             "v2_page": {
                 "key": page_key,
-                "title": page_meta.get("title", "Security Guard System"),
+                "title": page_meta.get("title", "Employee HRIS"),
                 "kicker": page_meta.get("kicker", "Enterprise V2"),
                 "theme": page_meta.get("theme", "light"),
                 "description": page_meta.get("description", ""),
@@ -27818,7 +27941,7 @@ def _admin_enterprise_addon_enabled(user: User | None, feature: str) -> bool:
         return False
     feature_key = _normalize_addon_key(feature)
     active_addons = _global_addons()
-    if ADDON_ENTERPRISE_TIER in active_addons and feature_key in {ADDON_PATROL, ADDON_CALENDAR, ADDON_PATROL_OPS}:
+    if ADDON_ENTERPRISE_TIER in active_addons and feature_key in {ADDON_CALENDAR}:
         return True
     return feature_key in active_addons
 
@@ -27828,8 +27951,6 @@ def _patrol_ops_admin_enabled(user: User | None) -> bool:
         return False
     active_addons = _global_addons()
     if ADDON_PATROL_OPS in active_addons and _is_pro(user):
-        return True
-    if ADDON_ENTERPRISE_TIER in active_addons and _is_enterprise(user):
         return True
     return _is_enterprise(user) and ADDON_PATROL_OPS in active_addons
 
@@ -27841,7 +27962,7 @@ def _require_patrol_ops_admin_addon(user: User | None):
         return (
             jsonify(
                 ok=False,
-                message="Patroli Notes & Report membutuhkan add-on Patrol Ops aktif untuk tier Pro, atau paket Enterprise.",
+                message="Patroli Notes & Report membutuhkan add-on Patrol Ops aktif.",
             ),
             403,
         )
@@ -39168,7 +39289,7 @@ def admin_bp() -> Blueprint:
     @bp.route("/guard-tour", methods=["GET"])
     def guard_tour():
         """Render the Guard Tour admin page (separate from reports).
-        Requires Enterprise tier and the global Guard Tour add-on.
+        Requires Enterprise eligibility and active Guard Tour add-on.
         """
         user = _current_user()
         if not _is_enterprise(user):
@@ -39176,7 +39297,7 @@ def admin_bp() -> Blueprint:
                 "dashboard/iklan.html",
                 user=user,
                 feature="Guard Tour",
-                message="Guard Tour admin hanya tersedia untuk tier Enterprise.",
+                message="Guard Tour eligible untuk tenant Enterprise dan wajib add-on aktif.",
                 current_suite=_owner_suite_mode(),
             )
         if not _admin_enterprise_addon_enabled(user, ADDON_PATROL):
@@ -39184,7 +39305,7 @@ def admin_bp() -> Blueprint:
                 "dashboard/iklan.html",
                 user=user,
                 feature="Guard Tour",
-                message="Aktifkan add-on Guard Tour di Settings Add-on Enterprise.",
+                message="Aktifkan add-on Guard Tour untuk tenant ini.",
                 current_suite=_owner_suite_mode(),
             )
         return render_template("dashboard/admin_guard_tour.html", user=user)
@@ -39197,14 +39318,14 @@ def admin_bp() -> Blueprint:
                 "dashboard/upgrade_prompt.html",
                 user=user,
                 feature="Patroli Notes & Report",
-                message="Patroli Notes & Report hanya tersedia untuk tier Pro add-on atau Enterprise.",
+                message="Patroli Notes & Report membutuhkan add-on Patrol Ops aktif.",
             )
         if not _patrol_ops_admin_enabled(user):
             return render_template(
                 "dashboard/upgrade_prompt.html",
                 user=user,
                 feature="Patroli Notes & Report",
-                message="Aktifkan add-on Patrol Ops di Settings Add-on owner, atau aktifkan paket Enterprise.",
+                message="Aktifkan add-on Patrol Ops untuk tenant ini.",
             )
         return render_template("dashboard/admin_patroli_ops.html", user=user)
 
@@ -39632,6 +39753,7 @@ def admin_bp() -> Blueprint:
             supervisor_sites=supervisor_sites,
             registration_codes=registration_codes,
             role_options=ADMIN_ROLE_OPTIONS,
+            role_labels=ROLE_DISPLAY_LABELS,
             role_permissions=role_permissions,
             permission_labels=ROLE_PERMISSION_LABELS,
             permission_keys=ROLE_PERMISSION_KEYS,

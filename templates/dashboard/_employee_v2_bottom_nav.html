@@ -3,37 +3,46 @@
     "key": "patrol",
     "label": "Operasi",
     "href": url_for("dashboard_employee_enterprise_emergency"),
-    "icon": "siren"
+    "icon": "siren",
+    "enabled": dashboard_v2_payload.capabilities.patrol_ops
   },
   {
     "key": "attendance",
     "label": "Absensi",
     "href": url_for("dashboard_employee_enterprise_attendance"),
-    "icon": "fingerprint"
+    "icon": "fingerprint",
+    "enabled": true
   },
   {
     "key": "home",
     "label": "Home",
     "href": url_for("dashboard_employee_enterprise") if not is_dashboard_v2_preview else "#dashboard",
-    "icon": "gauge"
+    "icon": "gauge",
+    "enabled": true
   },
   {
     "key": "guardtur",
     "label": "Guard Tur",
     "href": url_for("dashboard_employee_enterprise_guardtur"),
-    "icon": "shield"
+    "icon": "shield",
+    "enabled": dashboard_v2_payload.capabilities.guard_tour
   },
   {
     "key": "report",
     "label": "HRD",
     "href": url_for("dashboard_employee_enterprise_personal"),
-    "icon": "archive"
+    "icon": "archive",
+    "enabled": true
   }
 ] %}
 {% set active_index = namespace(value=2) %}
+{% set visible_index = namespace(value=0) %}
 {% for item in employee_v2_nav_items %}
+  {% if item.enabled %}
   {% if item.key == bottom_nav_active %}
-    {% set active_index.value = loop.index0 %}
+    {% set active_index.value = visible_index.value %}
+  {% endif %}
+  {% set visible_index.value = visible_index.value + 1 %}
   {% endif %}
 {% endfor %}
 {% set premium_fab_enabled = employee_v2_premium_fab_enabled|default(true) %}
@@ -46,11 +55,13 @@
   style="--nav-active-index: {{ active_index.value }};"
 >
   <span hidden><a class="bottom-home" href="{{ url_for('dashboard_employee_enterprise') if not is_dashboard_v2_preview else '#dashboard' }}">Home</a></span>
-  {% if bottom_nav_active == "guardtur" %}
+  {% if bottom_nav_active == "guardtur" and dashboard_v2_payload.capabilities.guard_tour %}
   <span hidden><a class="bottom-guardtur is-active" href="{{ url_for('dashboard_employee_enterprise_guardtur') }}">Guard Tur</a></span>
   {% endif %}
   <span class="bottom-nav-liquid" aria-hidden="true"></span>
+  {% set render_index = namespace(value=0) %}
   {% for item in employee_v2_nav_items %}
+    {% if item.enabled %}
     {% set is_active = item.key == bottom_nav_active %}
     <a
       class="bottom-nav-item bottom-nav-item--{{ item.key }}{% if is_active %} is-active{% endif %}"
@@ -59,7 +70,7 @@
       {% if is_active %}aria-current="page"{% endif %}
       data-nav-item
       data-nav-key="{{ item.key }}"
-      data-nav-index="{{ loop.index0 }}"
+      data-nav-index="{{ render_index.value }}"
     >
       <span class="bottom-nav-ripple" aria-hidden="true"></span>
       <span class="nav-icon nav-icon--{{ item.icon }}{% if item.key in ['patrol', 'guardtur'] %} nav-icon--patrol{% elif item.key == 'attendance' %} nav-icon--attendance{% elif item.key == 'home' %} nav-icon--home{% elif item.key == 'report' %} nav-icon--report{% endif %}" aria-hidden="true">
@@ -92,5 +103,7 @@
       </span>
       <strong class="nav-label">{{ item.label }}</strong>
     </a>
+    {% set render_index.value = render_index.value + 1 %}
+    {% endif %}
   {% endfor %}
 </nav>

@@ -94,6 +94,16 @@ def _enable_employee_dashboard_v2_for_client(client_id: int = 1) -> None:
     presensi._set_global_addons([presensi.ADDON_EMPLOYEE_DASHBOARD_ENTERPRISE])
 
 
+def _enable_employee_dashboard_v2_security_addons() -> None:
+    presensi._set_global_addons(
+        [
+            presensi.ADDON_EMPLOYEE_DASHBOARD_ENTERPRISE,
+            presensi.ADDON_PATROL_OPS,
+            presensi.ADDON_PATROL,
+        ]
+    )
+
+
 def test_employee_without_enterprise_capability_stays_on_standard_dashboard(employee_v2_db):
     _seed_employee_v2_data(employee_v2_db)
     flask_app = presensi.create_app()
@@ -110,7 +120,7 @@ def test_employee_without_enterprise_capability_stays_on_standard_dashboard(empl
 
         preview = client.get("/dashboard/pegawai?v=2")
         assert preview.status_code == 200
-        assert "Security Guard System" in preview.get_data(as_text=True)
+        assert "Employee HRIS" in preview.get_data(as_text=True)
 
 
 def test_dashboard_v2_requires_only_owner_toggle_not_client_package(employee_v2_db):
@@ -162,15 +172,20 @@ def test_employee_with_enterprise_capability_uses_v2_dashboard_and_payload(emplo
         assert page.status_code == 200
         html = page.get_data(as_text=True)
         assert 'data-dashboard-v2-root' in html
-        assert "Patroli Hari Ini" in html
-        assert "Laporan Kejadian" in html
-        assert "Jumlah Insiden" in html
+        assert "Employee HRIS" in html
+        assert "Patroli Hari Ini" not in html
+        assert "Laporan Kejadian" not in html
+        assert "Jumlah Insiden" not in html
+        assert 'href="/dashboard/pegawai-enterprise/guardtur"' not in html
+        assert 'href="/dashboard/pegawai-enterprise/emergency"' not in html
 
         payload = client.get("/api/employee/dashboard-v2")
         assert payload.status_code == 200
         data = payload.get_json()["data"]
         assert data["profile"]["site"] == "Gate Barat"
         assert data["capabilities"]["employee_dashboard_enterprise"] is True
+        assert data["capabilities"]["patrol_ops"] is False
+        assert data["capabilities"]["guard_tour"] is False
         facility_keys = [item["key"] for item in data["facilities"]]
         assert facility_keys[1] == "page_9"
         assert facility_keys[:5] == [
@@ -180,6 +195,43 @@ def test_employee_with_enterprise_capability_uses_v2_dashboard_and_payload(emplo
             "attendance_permission",
             "attendance_report",
         ]
+        assert facility_keys[5:10] == [
+            "personal_profile",
+            "personal_documents",
+            "personal_hr",
+            "personal_payroll",
+            "personal_settings",
+        ]
+        assert "emergency_command" not in facility_keys
+        assert "guard_mission" not in facility_keys
+        assert len(data["facilities"]) == 10
+        assert {item["key"] for item in data["kpi_big"]} == {
+            "duty_hours",
+            "attendance",
+        }
+        assert not any(item["key"] == "incident_month" for item in data["kpi_small"])
+
+
+def test_employee_v2_security_addons_expose_vertical_surfaces(employee_v2_db):
+    _seed_employee_v2_data(employee_v2_db)
+    _enable_employee_dashboard_v2_security_addons()
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+
+    with flask_app.test_client() as client:
+        assert _login_employee(client).status_code == 200
+        page = client.get("/dashboard/pegawai-enterprise")
+        assert page.status_code == 200
+        html = page.get_data(as_text=True)
+        assert "Patroli Hari Ini" in html
+        assert "Laporan Kejadian" in html
+        assert 'href="/dashboard/pegawai-enterprise/guardtur"' in html
+        assert 'href="/dashboard/pegawai-enterprise/emergency"' in html
+
+        payload = client.get("/api/employee/dashboard-v2")
+        assert payload.status_code == 200
+        data = payload.get_json()["data"]
+        facility_keys = [item["key"] for item in data["facilities"]]
         assert facility_keys[5:10] == [
             "emergency_command",
             "patrol_gate",
@@ -235,7 +287,7 @@ def test_employee_with_enterprise_capability_uses_v2_dashboard_and_payload(emplo
 
 def test_employee_v2_owner_can_switch_bottom_nav_to_lite_fab(employee_v2_db):
     _seed_employee_v2_data(employee_v2_db)
-    _enable_employee_dashboard_v2_for_client()
+    _enable_employee_dashboard_v2_security_addons()
     presensi._set_employee_v2_premium_fab_enabled(False)
     flask_app = presensi.create_app()
     flask_app.config.update(TESTING=True)
@@ -285,7 +337,7 @@ def test_employee_v2_phase3_to_phase6_pages_are_capability_gated(employee_v2_db)
             assert response.status_code == 302
             assert response.headers["Location"].endswith("/dashboard/pegawai")
 
-    _enable_employee_dashboard_v2_for_client()
+    _enable_employee_dashboard_v2_security_addons()
     flask_app = presensi.create_app()
     flask_app.config.update(TESTING=True)
     with flask_app.test_client() as client:

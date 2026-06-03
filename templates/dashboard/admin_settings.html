@@ -181,7 +181,7 @@
     <form class="card" method="post" action="{{ url_for('admin.settings_roles_update') }}" style="margin-top:12px;{% if role == 'hr_superadmin' %}display:none;{% endif %}">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
       <input type="hidden" name="role" value="{{ role }}" />
-      <div style="font-weight:700; margin-bottom:8px;">{{ role|replace('_',' ')|title }}</div>
+      <div style="font-weight:700; margin-bottom:8px;">{{ role_labels.get(role, role|replace('_',' ')|title) }}</div>
       <div class="form-grid" style="grid-template-columns: repeat(3, minmax(220px, 1fr));">
         {% for key in permission_keys %}
         <label class="check">

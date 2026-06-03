@@ -43,8 +43,9 @@ Initial login is intentionally manual until email delivery is built:
 
 - username: request PIC email;
 - password: `trial1234`;
-- single branch role: `admin_asistent`;
-- multi branch and outsourcing/workforce role: `hr_superadmin`.
+- all organization types role: `hr_superadmin`.
+
+PIC email dipetakan sebagai HRD/PIC HR / Superadmin HR. Single branch tidak boleh memakai `admin_asistent` sebagai admin awal karena role tersebut adalah role turunan/operasional, bukan kuasa penuh HRIS.
 
 If the PIC email already belongs to another user outside that tenant, provisioning blocks the approval to avoid cross-tenant account collision.
 
@@ -52,7 +53,28 @@ If the PIC email already belongs to another user outside that tenant, provisioni
 
 Provisioning does not issue API keys during trial. API key creation is deferred to successful payment/subscription activation.
 
-## Default Hierarchy
+## Current Default Authority Hierarchy
+
+```text
+Single Branch
+HRD/PIC HR / Superadmin HR
+`-- Employee
+
+Multi Branch
+HRD Pusat / Superadmin HR
+`-- Branch Admin / Site Admin
+    `-- Employee
+
+Outsource
+HRD Provider / Superadmin HR
+`-- Client Admin / PIC Client
+    `-- Branch Admin / Site Admin
+        `-- Employee
+```
+
+## Legacy Default Hierarchy
+
+Status: superseded by the HRIS core authority decision in `69-hris-core-authority-hierarchy-decision.md`.
 
 ```text
 Single Branch

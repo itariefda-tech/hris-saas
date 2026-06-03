@@ -23,7 +23,7 @@ Struktur ini harus tetap kompatibel dengan `clients`, `sites`, `users`, `employe
 Hierarchy:
 
 ```txt
-Tenant Organization
+HRD/PIC HR / Superadmin HR
 `-- Default Site
     `-- Employee
 ```
@@ -31,7 +31,7 @@ Tenant Organization
 Kebutuhan:
 
 - Default site untuk attendance radius/policy.
-- Tenant Admin mengelola employee.
+- HRD/PIC HR (`hr_superadmin`) mengelola employee dan konfigurasi HRIS single branch.
 - Branch/project tidak wajib.
 
 ### Multi Branch Company
@@ -39,16 +39,18 @@ Kebutuhan:
 Hierarchy:
 
 ```txt
-Tenant Organization
-`-- Branch
-    `-- Site
-        `-- Employee
+HRD Pusat / Superadmin HR
+`-- Branch Admin / Site Admin
+    `-- Branch
+        `-- Site
+            `-- Employee
 ```
 
 Kebutuhan:
 
 - Branch master.
-- Branch Admin scope.
+- HRD pusat memiliki kuasa penuh atas semua branch/site.
+- Branch Admin scope berada di bawah persetujuan HRD pusat.
 - Site berada di bawah branch.
 - Report dapat difilter per branch.
 
@@ -57,12 +59,14 @@ Kebutuhan:
 Hierarchy:
 
 ```txt
-Tenant Organization
-`-- Client Organization
-    `-- Branch
-        `-- Project
-            `-- Site
-                `-- Workforce Employee
+HRD Provider / Superadmin HR
+`-- Client Admin / PIC Client
+    `-- Client Organization
+        `-- Branch Admin / Site Admin
+            `-- Branch
+                `-- Project
+                    `-- Site
+                        `-- Workforce Employee
 ```
 
 Kebutuhan:
@@ -72,6 +76,7 @@ Kebutuhan:
 - Project dapat berada di bawah branch/client.
 - Site menjadi unit kerja final untuk assignment dan attendance.
 - Workforce Employee ditempatkan melalui assignment.
+- Client Admin/PIC Client dan Branch/Site Admin adalah kuasa turunan dari HRD Provider, bukan pemilik tenant.
 
 Implementation status:
 
@@ -159,7 +164,7 @@ Pilihan:
 Sistem menyiapkan:
 
 - Tenant Organization
-- Tenant Admin
+- HRD/PIC HR / Superadmin HR
 - Default Site
 - Default attendance policy
 
@@ -168,7 +173,7 @@ Sistem menyiapkan:
 Sistem menyiapkan:
 
 - Tenant Organization
-- Tenant Owner
+- HRD Pusat / Superadmin HR
 - Branch master awal
 - Branch Admin optional
 - Default site per branch optional
@@ -178,8 +183,9 @@ Sistem menyiapkan:
 Sistem menyiapkan:
 
 - Tenant Organization
-- Tenant Owner
+- HRD Provider / Superadmin HR
 - Client Organization awal
+- Client Admin / PIC Client optional
 - Branch optional
 - Project optional
 - Site awal

@@ -17,6 +17,7 @@ Keputusan produk saat ini:
 - Package utama adalah `BASIC`, `HRIS_PRO`, dan `HRIS_ENTERPRISE`.
 - `HRIS_PRO_PLUS` tetap ada sebagai compatibility key di database/code, tetapi bahasa produk diarahkan menjadi **Pro Plus Bundle** di atas HRIS Pro.
 - Outsourcing/workforce tetap wajib HRIS Enterprise.
+- Patrol Ops dan Guard Tour bukan default HRIS pure. Keduanya adalah vertical/custom operational add-on yang eligible/recommended hanya untuk tenant dengan kebutuhan tertentu, terutama outsourcing/workforce security.
 
 ## Package
 
@@ -113,7 +114,7 @@ Module aktif:
 - Workforce assignment
 - Advanced RBAC
 - Audit logging
-- Guard Tour eligibility
+- Patrol Ops / Guard Tour eligibility, not active by default
 - API Access eligibility
 - Advanced Reporting eligibility
 - AI Analysis eligibility
@@ -126,7 +127,7 @@ Catatan:
 
 ### Guard Tour
 
-Dipakai untuk security operation dan patrol workflow.
+Dipakai untuk security operation dan patrol workflow. Guard Tour adalah vertical/custom add-on, bukan default module semua tenant.
 
 Fitur:
 
@@ -134,6 +135,17 @@ Fitur:
 - Patrol operation
 - Patrol analytics
 - Realtime patrol map
+
+### Patrol Ops
+
+Dipakai untuk operasi patroli security yang membutuhkan penugasan, monitoring, dan kontrol lapangan.
+
+Fitur:
+
+- Patrol assignment
+- Patrol checkpoint status
+- Security incident workflow
+- Patrol operational dashboard
 
 ### API Access
 
@@ -189,7 +201,8 @@ Fitur:
 | Workforce assignment backend bridge | Limited | Included as backend bridge | Branch-aware only | Included as workflow |
 | Advanced RBAC | Not included | Limited | Included | Included |
 | Audit logging | Limited | Basic | Included | Included |
-| Guard Tour | Add-on unavailable | Custom only | Custom/policy-gated | Add-on eligible |
+| Patrol Ops | Add-on unavailable | Custom only | Custom/policy-gated | Add-on eligible, inactive by default |
+| Guard Tour | Add-on unavailable | Custom only | Custom/policy-gated | Add-on eligible, inactive by default |
 | API Access | Not included | Add-on optional by policy | Add-on optional | Add-on eligible |
 | Advanced Reporting | Not included | Add-on optional | Add-on optional | Add-on eligible |
 | AI Analysis | Not included | Not included | Add-on optional by policy | Add-on eligible |
@@ -208,6 +221,8 @@ Catatan:
 - `BASIC + single_branch` memakai `starter_basic`.
 - Client/Site/Assignment backend bridge boleh tetap ada untuk compatibility.
 - UI single branch menyembunyikan kompleksitas enterprise.
+- Patrol Ops dan Guard Tour tidak tampil pada default HRIS dashboard kecuali add-on aktif.
+- `outsourcing_workforce` tidak otomatis berarti security; security vertical/use-case hanya membuat Patrol Ops dan Guard Tour recommended, bukan default global.
 
 ## Prinsip Gating Package
 

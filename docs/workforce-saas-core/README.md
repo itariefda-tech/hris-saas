@@ -15,6 +15,41 @@ Dokumen di folder ini wajib dibaca sebelum memulai perubahan SaaS, terutama peru
 - Jangan membuat migration sebelum `07-data-model-impact.md` dan checklist readiness disepakati.
 - Jangan refactor `app.py` hanya karena target arsitektur berubah.
 - Jangan mengganti istilah core tanpa memperbarui glossary dan dokumen terkait.
+- Jangan memakai Tenant Owner sebagai aktor core tenant HRIS; kuasa penuh HRIS tenant berada pada HRD/PIC HR (`hr_superadmin`).
+
+## Keputusan Core Authority
+
+Domain tenant HRIS memakai HRD/PIC HR / Superadmin HR sebagai pemegang kuasa penuh operasional kepegawaian. Istilah Tenant Owner tidak dipakai sebagai role tenant HRIS karena di lapangan pemilik bisnis/perusahaan biasanya sudah memberi mandat pengelolaan kepegawaian kepada HRD/PIC HR.
+
+Skema core:
+
+```text
+Single Branch:
+HRD/PIC HR / Superadmin HR -> Employee
+
+Multi Branch:
+HRD Pusat / Superadmin HR -> Branch/Site Admin -> Employee
+
+Outsource:
+HRD Provider / Superadmin HR -> Client Admin / PIC Client -> Branch/Site Admin -> Employee
+```
+
+Backend provisioning harus membuat PIC awal tenant sebagai `hr_superadmin` untuk semua organization type, termasuk `single_branch`. Detail keputusan ada di `69-hris-core-authority-hierarchy-decision.md`.
+
+## Keputusan Vertical Add-on
+
+Default product tetap HRIS SaaS global / HRIS pure. Patrol Ops dan Guard Tour bukan default fasilitas semua tenant, tetapi vertical/custom operational add-on untuk kebutuhan spesifik, terutama outsourcing/workforce security.
+
+Prinsip:
+
+```text
+HRIS package = core HRIS capacity
+Organization type = shape of company/workforce hierarchy
+Industry vertical / use-case = custom operational context
+Add-on activation = actual feature availability
+```
+
+HRIS Enterprise memberi eligibility untuk Patrol Ops dan Guard Tour, tetapi fitur hanya tampil/aktif jika add-on diaktifkan. Public tenant registration tidak menampilkan toggle Guard Tour/Patrol Ops agar tenant non-security tidak membaca modul security sebagai default. Employee V2 default tetap HRIS pure. Detail keputusan ada di `70-vertical-add-on-patrol-guard-tour-decision.md`.
 
 ## Urutan Baca
 
@@ -74,6 +109,8 @@ Dokumen di folder ini wajib dibaca sebelum memulai perubahan SaaS, terutama peru
 54. `53-regression-and-smoke-test-plan.md`
 55. `54-demo-readiness-summary.md`
 56. `55-phase-16-2-final-stabilization-execution-record.md`
+57. `69-hris-core-authority-hierarchy-decision.md`
+58. `70-vertical-add-on-patrol-guard-tour-decision.md`
 
 ## Dokumen Core
 
@@ -137,6 +174,8 @@ Dokumen di folder ini wajib dibaca sebelum memulai perubahan SaaS, terutama peru
 | `55-phase-16-2-final-stabilization-execution-record.md` | Mencatat hasil final End-to-End QA, Demo Flow & Regression Stabilization Phase 16.2. |
 | `56-tenant-registration-flow.md` | Menjelaskan public tenant registration/request, approve+converted, dan boundary Platform Owner. |
 | `57-platform-tenant-request-core-update.md` | Mencatat update core public tenant request, trial 30 hari, login PIC awal, API key setelah payment, deploy secret, dan cleanup manual attendance legacy. |
+| `69-hris-core-authority-hierarchy-decision.md` | Menetapkan HRD/PIC HR (`hr_superadmin`) sebagai kuasa penuh tenant HRIS dan menggantikan konsep Tenant Owner di domain tenant HRIS. |
+| `70-vertical-add-on-patrol-guard-tour-decision.md` | Menetapkan Patrol Ops dan Guard Tour sebagai vertical/custom add-on, bukan default HRIS pure semua tenant. |
 
 ## Istilah Standar
 
@@ -144,6 +183,13 @@ Istilah berikut dipakai konsisten di seluruh dokumen:
 
 - Platform Owner
 - Tenant Organization
+- HRD/PIC HR / Superadmin HR
+- Branch/Site Admin
+- Client Admin / PIC Client
+- Industry Vertical / Workforce Use Case
+- Vertical Add-on
+- Patrol Ops
+- Guard Tour
 - Subscription Package
 - Module Access Control
 - Tenant Provisioning

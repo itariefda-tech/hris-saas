@@ -2,9 +2,9 @@
 
 ## Ringkasan
 
-Role And Access Model mendefinisikan perbedaan antara role platform, role tenant, role operasional enterprise, dan akses berbasis API key.
+Role And Access Model mendefinisikan perbedaan antara role platform, role tenant HRIS, role operasional enterprise, dan akses berbasis API key.
 
-HRIS GMI existing sudah memiliki role dan scope seperti owner, hr_superadmin, manager_operational, client_admin, supervisor, finance, auditor, dan employee. Model baru perlu mempertahankan kompatibilitas tersebut sambil mengarah ke role enterprise yang lebih eksplisit.
+HRIS GMI existing sudah memiliki role dan scope seperti platform owner, hr_superadmin, manager_operational, client_admin, supervisor, finance, auditor, dan employee. Model baru perlu mempertahankan kompatibilitas tersebut sambil mengarah ke role enterprise yang lebih eksplisit.
 
 ## Platform Role vs Tenant Role
 
@@ -60,25 +60,16 @@ Tanggung jawab:
 - Melakukan support lintas tenant sesuai scope.
 - Melihat status provisioning, billing, dan usage tanpa akses penuh ke data sensitif.
 
-### Tenant Owner
+### HRD/PIC HR / Superadmin HR
 
-Pemilik akun tenant.
-
-Tanggung jawab:
-
-- Mengelola konfigurasi tenant.
-- Mengelola package/add-on yang tersedia untuk tenant.
-- Mengelola admin tenant, branch, client, project, dan site.
-- Melihat laporan tenant-level.
-
-### Tenant Admin
-
-Admin utama tenant.
+Pemegang kuasa tertinggi operasional HRIS dalam satu perusahaan/tenant. Istilah Tenant Owner tidak dipakai sebagai aktor tenant HRIS karena di lapangan pemilik bisnis biasanya sudah memberi mandat pengelolaan kepegawaian kepada HRD/PIC HR.
 
 Tanggung jawab:
 
 - Mengelola employee, attendance, leave, payroll, reporting, dan settings dalam tenant.
-- Mengelola branch atau site sesuai permission.
+- Mengelola konfigurasi tenant HRIS, admin bawahan, branch/site/client/project sesuai organization type.
+- Melihat laporan tenant-level.
+- Mengelola package/add-on tenant-local bila fitur tersebut diberikan oleh platform.
 
 ### Branch Admin
 
@@ -169,6 +160,7 @@ Subscription Package
 Contoh:
 
 - HR Admin memiliki permission report, tetapi Advanced Reporting tetap tidak muncul bila package/add-on tidak aktif.
+- HRD/PIC HR (`hr_superadmin`) adalah authority tenant HRIS penuh, tetapi tetap melewati package/module eligibility.
 - Client Admin memiliki akses attendance, tetapi hanya untuk Client Organization miliknya.
 - Employee hanya dapat melihat data self walaupun endpoint attendance tersedia.
 
@@ -222,8 +214,8 @@ Foundation ini sudah dipakai untuk akses dokumen sensitif dan menjadi basis untu
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Platform Owner | Full | Support | Support | Support | Support | Support | Support | Support | Configure | Global | Full | Full | Global |
 | Platform Operator | Limited | Support | Support | Support | None | None | Support | Support | None | Limited | Limited | Limited | Limited |
-| Tenant Owner | None | Full | Full | Full | Full | Full | Full | Full | Manage if active | Full if active | Tenant | Manage if active | Tenant |
-| Tenant Admin | None | Manage | Full | Full | Full | Limited | Full | Limited | Manage if active | Full if active | View | Request/Manage by policy | Tenant |
+| HRD/PIC HR / Superadmin HR | None | Full | Full | Full | Full | Full | Full | Full by org type | Manage if active | Full if active | Tenant | Manage if active | Tenant |
+| HR Assistant | None | Manage by policy | Policy | Policy | Policy | Limited | Policy | Limited | Manage if active by policy | Reports by policy | View | None | Tenant |
 | Branch Admin | None | None | Branch | Branch | Branch | View/Export by policy | Branch | None | Branch if active | Branch | None | None | Branch |
 | Client Admin | None | None | Client view | Client view | None | None | Site view | Client view | Client if active | Client | None | None | Client |
 | Project Manager | None | None | Project view | Project view | None | None | Project/Site | Project | Project if active | Project | None | None | Project |
@@ -234,6 +226,6 @@ Foundation ini sudah dipakai untuk akses dokumen sensitif dan menjadi basis untu
 
 Catatan:
 
-- "Support" berarti akses platform untuk kebutuhan support harus dibatasi, diaudit, dan tidak otomatis setara owner tenant.
+- "Support" berarti akses platform untuk kebutuhan support harus dibatasi, diaudit, dan tidak otomatis setara HRD/PIC HR tenant.
 - Matrix ini adalah rancangan awal, bukan implementasi final.
 - Mapping role lama perlu dibuat sebelum coding route guard baru.

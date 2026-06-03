@@ -95,6 +95,64 @@ def _session_user(client, *, user_id: int, email: str, role: str, client_id=None
         sess["csrf_token"] = "csrf-workforce-saas-baseline"
 
 
+@pytest.mark.parametrize(
+    "organization_type",
+    [
+        "single_branch",
+        "multi_branch",
+        "outsourcing_workforce",
+    ],
+)
+def test_initial_tenant_admin_is_hr_superadmin_for_all_org_types(organization_type):
+    assert presensi._initial_tenant_admin_role(organization_type) == "hr_superadmin"
+
+
+def test_enterprise_suite_does_not_auto_enable_vertical_security_addons():
+    addons = presensi._normalize_global_addons([presensi.ADDON_ENTERPRISE_TIER])
+
+    assert presensi.ADDON_ENTERPRISE_TIER in addons
+    assert presensi.ADDON_PATROL not in addons
+    assert presensi.ADDON_PATROL_OPS not in addons
+
+
+def test_outsourcing_security_recommends_patrol_and_guard_tour_addons():
+    recommendation = presensi._package_recommendation_for_org_type(
+        presensi.TENANT_ORG_OUTSOURCING,
+        needs_guard_tour=True,
+    )
+
+    assert recommendation["recommended_package"] == presensi.SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE
+    assert recommendation["workforce_use_case"] == "security"
+    assert recommendation["recommended_addons"] == [
+        presensi.ADDON_PATROL,
+        presensi.ADDON_PATROL_OPS,
+    ]
+
+
+def test_enterprise_profile_hides_vertical_menu_without_active_addons():
+    profile = presensi._tenant_experience_profile(
+        presensi.SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE,
+        presensi.TENANT_ORG_OUTSOURCING,
+        addons=[],
+    )
+    visibility = presensi._dashboard_menu_visibility_for_profile(profile)
+
+    assert visibility["guard_tour"] is False
+    assert visibility["patroli_ops"] is False
+
+
+def test_enterprise_profile_shows_vertical_menu_with_active_addons():
+    profile = presensi._tenant_experience_profile(
+        presensi.SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE,
+        presensi.TENANT_ORG_OUTSOURCING,
+        addons=[presensi.ADDON_PATROL, presensi.ADDON_PATROL_OPS],
+    )
+    visibility = presensi._dashboard_menu_visibility_for_profile(profile)
+
+    assert visibility["guard_tour"] is True
+    assert visibility["patroli_ops"] is True
+
+
 def test_client_admin_clients_api_is_limited_to_own_client(workforce_saas_baseline_db):
     flask_app = presensi.create_app()
     flask_app.config.update(TESTING=True)

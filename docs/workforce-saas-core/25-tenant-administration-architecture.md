@@ -10,26 +10,28 @@ Status dokumen: Phase 11 foundation. UI tenant admin lengkap dan route guard pen
 
 | Role | Scope utama | Boundary |
 | --- | --- | --- |
-| Tenant Owner | Akses tertinggi dalam satu tenant | Tidak bisa akses tenant lain atau platform route |
-| Tenant Admin | Administrasi tenant, user, site, employee, operational visibility | Tidak mengubah package global |
+| HRD/PIC HR / Superadmin HR | Akses HRIS tertinggi dalam satu tenant/perusahaan | Tidak bisa akses tenant lain atau platform route |
+| HR Assistant | Administrasi HR sesuai permission yang diberikan HRD/PIC HR | Tidak otomatis punya kuasa penuh |
 | Branch Admin | Administrasi branch/project/site yang ditugaskan | Tidak bisa melihat branch/site lain |
-| Client Admin | Operasi client organization tertentu | Tidak bisa akses client organization lain |
+| Client Admin / PIC Client | Operasi client organization tertentu | Tidak bisa akses client organization lain |
 | HR Admin | Employee lifecycle, attendance/leave/admin HR | Payroll tetap perlu permission/module payroll |
 | Payroll Admin | Payroll generation, approval, payroll profile | Tidak otomatis melihat security/admin global |
 | Site Supervisor | Approval dan visibility site operasional | Tidak bisa melakukan tenant configuration global |
 
 ## Tenant Management Hierarchy
 
-Tenant Owner berada di atas Tenant Admin untuk satu tenant. Tenant Admin mengelola konfigurasi tenant, user, role policy overlay, module visibility, dan operational visibility sesuai subscription aktif.
+HRD/PIC HR (`hr_superadmin`) berada di puncak hirarki HRIS untuk satu tenant/perusahaan. Istilah Tenant Owner tidak dipakai sebagai aktor tenant HRIS karena pemilik bisnis di lapangan biasanya menyerahkan kuasa pengelolaan kepegawaian kepada HRD/PIC HR.
+
+HRD/PIC HR mengelola konfigurasi tenant HRIS, user, role policy overlay, module visibility, dan operational visibility sesuai subscription aktif.
 
 Branch Admin menerima scope dari `branch_id`/site assignment. Client Admin menerima scope dari `client_id`. Site Supervisor menerima scope dari `site_id` atau assignment supervisor-sites.
 
 ## Employee Management Hierarchy
 
-- Tenant Owner/Tenant Admin: employee tenant-wide jika permission dan module employee aktif.
+- HRD/PIC HR / Superadmin HR: employee tenant-wide jika module employee aktif.
 - HR Admin: employee CRUD dalam tenant sesuai policy.
 - Branch Admin: employee pada branch/project/site yang menjadi scope.
-- Client Admin: employee pada client organization miliknya.
+- Client Admin/PIC Client: employee pada client organization miliknya.
 - Site Supervisor: visibility operasional site, bukan full employee administration.
 
 ## Branch, Project, dan Site Scope
@@ -69,7 +71,7 @@ Phase 11 mempertegas tenant/client/site API scoping dan API key tenant mismatch 
 
 ## Phase 14 Administration Control Layer
 
-Phase 14 menetapkan permission matrix final untuk Tenant Owner, Tenant Admin, Branch Admin, Client Admin, HR Admin, Payroll Admin, Site Supervisor, dan Employee. Tenant administration sekarang memakai rule berikut:
+Phase 14 menetapkan permission matrix final untuk HRD/PIC HR/Superadmin HR, HR Assistant, Branch Admin, Client Admin/PIC Client, HR Admin, Payroll Admin, Site Supervisor, dan Employee. Tenant administration sekarang memakai rule berikut:
 
 - role hanya memberi permission kandidat, bukan bypass scope;
 - module harus aktif dari package/add-on sebelum permission dipakai;

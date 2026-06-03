@@ -50,7 +50,7 @@
         <div class="item"><span>Recommended package</span><strong>{{ request.recommended_package }}</strong></div>
         <div class="item"><span>Estimated employees</span><strong>{{ request.estimated_employees }}</strong></div>
         <div class="item"><span>Estimated branches</span><strong>{{ request.estimated_branches }}</strong></div>
-        <div class="item"><span>Guard Tour</span><strong>{{ 'Needed' if request.needs_guard_tour else 'No' }}</strong></div>
+        <div class="item"><span>Vertical add-on request</span><strong>{{ 'Security operations' if request.needs_guard_tour else 'None' }}</strong></div>
         <div class="item"><span>Created</span><strong>{{ request.created_at }}</strong></div>
       </div>
     </section>

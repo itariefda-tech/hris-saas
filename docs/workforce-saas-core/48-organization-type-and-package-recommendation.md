@@ -2,6 +2,8 @@
 
 Status: Package/tier refactor Phase 7 aligned.
 
+Update 2026-06-03: vertical/use-case layer for Patrol Ops and Guard Tour is mapped to backend recommendation baseline. `needs_guard_tour` acts as the current security use-case signal until a dedicated `industry_vertical` field is introduced.
+
 ## Mapping
 
 | Organization type | Recommended package | Recommended bundle | Experience profile | Restriction |
@@ -9,6 +11,20 @@ Status: Package/tier refactor Phase 7 aligned.
 | Single Branch Company | HRIS Pro | None | `single_company_pro` | Cannot downgrade below HRIS Pro in onboarding. |
 | Multi Branch Company | `HRIS_PRO_PLUS` compatibility key | Pro Plus Bundle | `multi_branch_pro_bundle` | Product language is HRIS Pro + Pro Plus Bundle. |
 | Outsourcing / Workforce Company | HRIS Enterprise | None | `enterprise_workforce_ops` | Mandatory Enterprise. |
+
+## Vertical / Use-Case Layer
+
+Organization type tidak boleh dipakai untuk menyimpulkan semua kebutuhan vertical. Khususnya, `outsourcing_workforce` tidak otomatis berarti security.
+
+Layer tambahan yang dirancang:
+
+| Organization type | Industry vertical / use-case | Package implication | Add-on implication |
+| --- | --- | --- | --- |
+| `single_branch` | `general` | HRIS Pro | Patrol Ops/Guard Tour not default. |
+| `multi_branch` | `general` | HRIS Pro + Pro Plus Bundle | Patrol Ops/Guard Tour not default. |
+| `outsourcing_workforce` | `general` / `manpower` | HRIS Enterprise | Patrol Ops/Guard Tour eligible only if custom activated. |
+| `outsourcing_workforce` | `security` | HRIS Enterprise | Patrol Ops and Guard Tour recommended add-ons. |
+| any eligible tenant | future custom vertical | Depends on package | Future custom add-on policy. |
 
 ## Single Branch Company
 
@@ -40,9 +56,11 @@ Permission implication: Branch Admin can manage branch-scoped workflows without 
 
 Business logic: outsourcing companies manage clients, projects, sites, contracts, API integration, audit, and strict tenant/client/site isolation.
 
+Vertical clarification: outsourcing/workforce company is not always a security company. Security is an industry/use-case layer that can recommend Patrol Ops and Guard Tour, but it must not activate those features globally for all outsourcing tenants.
+
 Module implication: HRIS Enterprise is mandatory because client organization, project/site hierarchy, audit center, security center, API access, communication, and scheduling foundation are needed.
 
-Experience implication: dashboard uses `enterprise_workforce_ops`, so Client, Project/Site, Assignment, Guard Tour, Billing, Contract, SLA, API, Audit/Security, Advanced Reporting, and AI can be available according to permission and add-on eligibility.
+Experience implication: dashboard uses `enterprise_workforce_ops`, so Client, Project/Site, Assignment, Billing, Contract, SLA, API, Audit/Security, Advanced Reporting, and AI can be available according to permission and add-on eligibility. Patrol Ops and Guard Tour appear only when the vertical add-on is active.
 
 Hierarchy implication: Tenant -> Client -> Project -> Site -> Employee.
 
@@ -56,6 +74,8 @@ The recommendation helper now returns:
 - `recommended_package`
 - `recommended_bundle`
 - `eligible_addons`
+- `recommended_addons`
+- `industry_vertical` / `workforce_use_case`
 - `experience_profile`
 - `experience_label`
 - `product_language`
@@ -67,3 +87,4 @@ Compatibility note:
 
 - Tenant registration still stores `recommended_package`.
 - `recommended_bundle` and `experience_profile` are derived from organization type during recommendation rendering.
+- Patrol Ops and Guard Tour are derived from vertical/use-case and add-on activation, not from organization type alone.

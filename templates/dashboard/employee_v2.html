@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="csrf-token" content="{{ csrf_token }}" />
-  <title>Security Guard System</title>
+  <title>Employee HRIS</title>
   <!-- legacy regression marker: phase10-bottom-nav-mobile-20260510 -->
   <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.base.css', v='phase49-no-swap-cache-debug-20260527') }}" />
   <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.css', v='phase41-unified-bg-cache-20260524') }}" />
@@ -67,10 +67,17 @@
           </div>
         </div>
         <div class="profile-command__action">
+          {% if dashboard_v2_payload.capabilities.patrol_ops %}
           <a class="front-panic-button" href="{{ url_for('dashboard_employee_enterprise_emergency') }}" aria-label="Buka halaman Emergency Command Center">
             <span>SOS</span>
             <strong>Emergency</strong>
           </a>
+          {% else %}
+          <a class="front-panic-button" href="{{ url_for('dashboard_employee_enterprise_attendance') }}" aria-label="Buka halaman presensi">
+            <span>IN</span>
+            <strong>Presensi</strong>
+          </a>
+          {% endif %}
         </div>
       </section>
 
@@ -114,21 +121,31 @@
       </section>
 
       <section class="operations-strip" aria-label="Status operasional">
+        {% if dashboard_v2_payload.capabilities.guard_tour %}
         <article id="patrol">
           <span>Patrol</span>
           <strong data-v2-patrol-status>{{ dashboard_v2_payload.patrol.status|title }}</strong>
           <small data-v2-patrol-route>{{ dashboard_v2_payload.patrol.route.name if dashboard_v2_payload.patrol.route else "Rute belum aktif" }}</small>
         </article>
+        {% endif %}
         <article id="attendance">
           <span>Attendance</span>
           <strong data-v2-attendance-status>{{ dashboard_v2_payload.attendance.duty_status }}</strong>
           <small>IN {{ dashboard_v2_payload.attendance.checkin_time }} / OUT {{ dashboard_v2_payload.attendance.checkout_time }}</small>
         </article>
+        {% if dashboard_v2_payload.capabilities.patrol_ops %}
         <article id="incident">
           <span>Incident</span>
           <strong data-v2-incident-open>{{ dashboard_v2_payload.operations.today.open }} open</strong>
           <small>{{ dashboard_v2_payload.operations.today.critical_open }} critical aktif</small>
         </article>
+        {% else %}
+        <article id="hr-service">
+          <span>HR Service</span>
+          <strong>{{ dashboard_v2_payload.kpi_small|length }} fasilitas</strong>
+          <small>Self service pegawai aktif</small>
+        </article>
+        {% endif %}
       </section>
     </main>
   </div>

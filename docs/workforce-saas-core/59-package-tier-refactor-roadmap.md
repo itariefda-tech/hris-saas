@@ -493,7 +493,7 @@ Menjadikan package + bundle + add-on sebagai source of truth utama.
 
 - [ ] Basic tenant tidak melihat Pro/Enterprise menu.
 - [ ] Pro single branch tidak melihat Client/Site/Assignment sebagai menu utama.
-- [ ] Pro single branch bisa memakai employee.
+- [x] Pro single branch bisa memakai employee.
 - [ ] Pro single branch bisa memakai attendance.
 - [ ] Pro single branch bisa memakai leave.
 - [ ] Pro single branch bisa memakai payroll.
@@ -519,3 +519,42 @@ Menjadikan package + bundle + add-on sebagai source of truth utama.
 - [x] Test profile matrix tersedia.
 - [x] Tool Builder membaca package/bundle/add-on/eligibility/manual override.
 - [x] Dokumen package model diperbarui setelah working decision Phase 7/8.
+
+## Addendum: HRIS Core Authority Decision
+
+Status: **approved and mapped to backend baseline**. See `docs/workforce-saas-core/69-hris-core-authority-hierarchy-decision.md`.
+
+Keputusan final diskusi 2026-06-03:
+
+- Tenant Owner tidak dipakai sebagai aktor core tenant HRIS.
+- Kuasa penuh operasional kepegawaian berada pada HRD/PIC HR (`hr_superadmin`).
+- Single branch: HRD/PIC HR / Superadmin HR -> Employee.
+- Multi branch: HRD Pusat / Superadmin HR -> Branch/Site Admin -> Employee.
+- Outsource: HRD Provider / Superadmin HR -> Client Admin/PIC Client -> Branch/Site Admin -> Employee.
+- Initial admin untuk semua organization type harus `hr_superadmin`, termasuk `single_branch`.
+
+## Addendum: Patrol Ops and Guard Tour Vertical Add-on Decision
+
+Status: **approved and mapped to backend/Jinja baseline**. See `docs/workforce-saas-core/70-vertical-add-on-patrol-guard-tour-decision.md`.
+
+Keputusan final diskusi 2026-06-03:
+
+- Default product tetap HRIS SaaS global / HRIS pure.
+- Patrol Ops dan Guard Tour tidak masuk skema default semua tenant.
+- Patrol Ops dan Guard Tour adalah vertical/custom operational add-on.
+- HRIS Enterprise memberi eligibility, bukan activation otomatis.
+- `outsourcing_workforce` tidak otomatis berarti security.
+- `outsourcing_workforce + security` dapat merekomendasikan Patrol Ops dan Guard Tour.
+- Dashboard/Jinja dan backend guard harus menyembunyikan/menolak Patrol Ops dan Guard Tour jika add-on tidak aktif.
+- Future vertical seperti sales/marketing dicatat sebagai future concern, bukan scope implementasi saat ini.
+
+Implementation baseline:
+
+- [x] Enterprise no longer auto-enables Patrol Ops/Guard Tour.
+- [x] Recommendation helper returns `workforce_use_case` and `recommended_addons`.
+- [x] Tenant registration `needs_guard_tour` provisions security vertical add-ons.
+- [x] Dashboard menu visibility requires active add-on.
+- [x] Jinja sidebar separates Guard Tour and Patrol Ops visibility.
+- [x] Public tenant registration no longer exposes a Guard Tour on/off toggle.
+- [x] Employee V2 dashboard defaults to pure HRIS and hides Patrol Ops/Guard Tour unless explicit add-ons are active.
+- [x] Targeted regression tests added.

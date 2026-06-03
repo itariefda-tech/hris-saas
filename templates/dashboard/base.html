@@ -152,6 +152,7 @@
           </span>
           <span class="nav-label" data-i18n="nav.guard_tour">Guard Tour</span>
         </a>
+        {% endif %}
         {% if permissions.get("view_patrol_ops") and menu_visibility.get("patroli_ops", true) %}
         <a href="{{ url_for('admin.patroli_ops') }}" class="{% if active == 'patroli_ops' %}active{% endif %}" title="Patroli Ops">
           <span class="nav-icon" aria-hidden="true">
@@ -159,7 +160,6 @@
           </span>
           <span class="nav-label">Patroli Ops</span>
         </a>
-        {% endif %}
         {% endif %}
         {% if permissions.get("view_billing") and menu_visibility.get("billing", true) %}
         <a href="{{ url_for('admin.billing') }}" class="{% if active == 'billing' %}active{% endif %}" title="Billing" data-i18n-title="nav.billing">

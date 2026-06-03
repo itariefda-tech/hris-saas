@@ -58,7 +58,7 @@ Platform diarahkan untuk menangani:
 - Operational workforce
 - Attendance
 - Assignment
-- Guard tour
+- Vertical add-on eligibility
 - Branch operation
 - Project/site management
 - Audit
@@ -80,6 +80,26 @@ Setiap perusahaan dianggap sebagai **Tenant Organization** yang memiliki:
 - API access
 - Operational policy
 - Enterprise configuration sendiri
+
+---
+
+## HRIS Core Authority
+
+Dalam domain tenant HRIS, kuasa penuh operasional kepegawaian berada pada **HRD/PIC HR / Superadmin HR** (`hr_superadmin`), bukan Tenant Owner. PIC awal tenant diprovision sebagai `hr_superadmin` untuk single branch, multi branch, dan outsource/workforce.
+
+Skema core: Single Branch = HRD/PIC HR -> Employee; Multi Branch = HRD Pusat -> Branch/Site Admin -> Employee; Outsource = HRD Provider -> Client Admin/PIC Client -> Branch/Site Admin -> Employee.
+
+Detail keputusan ada di `docs/workforce-saas-core/69-hris-core-authority-hierarchy-decision.md`.
+
+---
+
+## Vertical Add-ons
+
+Default product adalah HRIS SaaS global / HRIS pure. **Patrol Ops** dan **Guard Tour** bukan fitur default semua tenant; keduanya adalah vertical/custom operational add-on untuk kebutuhan spesifik seperti outsourcing/workforce security.
+
+HRIS Enterprise memberi eligibility, bukan aktivasi otomatis. Fitur Patrol Ops dan Guard Tour hanya tampil dan aktif jika add-on tenant diaktifkan. Public tenant registration tidak memakai toggle Guard Tour/Patrol Ops, dan dashboard Employee V2 default tetap HRIS pure.
+
+Detail keputusan ada di `docs/workforce-saas-core/70-vertical-add-on-patrol-guard-tour-decision.md`.
 
 ---
 
@@ -144,7 +164,7 @@ Setiap perusahaan dianggap sebagai **Tenant Organization** yang memiliki:
 - Multi client
 - Multi branch
 - Project/site hierarchy
-- Guard tour
+- Vertical add-on eligibility
 - Advanced RBAC
 - Audit logging
 - AI operational analysis
@@ -173,8 +193,8 @@ Tenant Admin
 **Structure:**
 
 ```txt
-Tenant Owner
-└── Branch Admin
+HRD Pusat / Superadmin HR
+└── Branch/Site Admin
     └── Employee
 ```
 
@@ -183,12 +203,10 @@ Tenant Owner
 **Structure:**
 
 ```txt
-Tenant Owner
-└── Client Organization
-    └── Branch
-        └── Project
-            └── Site
-                └── Employee
+HRD Provider / Superadmin HR
+└── Client Admin / PIC Client
+    └── Branch/Site Admin
+        └── Employee
 ```
 
 ---
@@ -276,7 +294,7 @@ API architecture mendukung:
 - Site management
 - Operational monitoring
 
-### Guard Tour
+### Vertical Add-on: Guard Tour
 
 - Checkpoint validation
 - Patrol operation
