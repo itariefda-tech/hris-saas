@@ -12,16 +12,12 @@
   <meta name="csrf-token" content="{{ csrf_token }}" />
   <title>{{ v2_page.title }} - Employee HRIS</title>
   <!-- legacy regression marker: phase10-bottom-nav-mobile-20260510 -->
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.base.css', v='phase49-no-swap-cache-debug-20260527') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.base.css', v='phase49-one-pool-20260604') }}" />
   <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.css', v='phase41-unified-bg-cache-20260524') }}" />
-  {% if v2_page.key in attendance_page_keys %}
   <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.attendance.css', v='phase38-child-menu-rhythm-20260524') }}" />
-  {% elif v2_page.key in patrol_ops_page_keys or v2_page.key in guard_tour_page_keys %}
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.patrol.css', v='phase39-group-hero-rhythm-20260524') }}" />
-  {% elif v2_page.key in personal_page_keys or v2_page.key in ai_page_keys %}
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.personal.css', v='phase41-hrd-mobile-force-20260524') }}" />
-  {% endif %}
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.groups.css', v='phase43-group-swipe-touch-20260526') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.patrol.css', v='phase49-one-pool-20260604') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.personal.css', v='phase49-one-pool-20260604') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.groups.css', v='phase49-one-pool-20260604') }}" />
 </head>
 {% set attendance_child_page_keys = ['attendance_check', 'attendance_selfie', 'attendance_permission', 'attendance_report', 'attendance_selfie_bank', 'selfie'] %}
 {% set attendance_page_keys = ['attendance', 'attendance_selfie'] + attendance_child_page_keys %}
@@ -1601,8 +1597,8 @@
   {% endif %}
   <script defer src="{{ url_for('static', filename='js/employee_v2_page_modules.js', v='phase37-hrd-archive-center-20260521') }}"></script>
   <script defer src="{{ url_for('static', filename='js/employee_v2_pages.js', v='phase42-avatar-mobile-20260525') }}"></script>
-  <script defer src="{{ url_for('static', filename='js/employee_v2_navigation.js', v='phase49-no-swap-cache-debug-20260527') }}"></script>
-  <script defer src="{{ url_for('static', filename='js/employee_v2_cache_debug.js', v='phase49-no-swap-cache-debug-20260527') }}"></script>
+  <script defer src="{{ url_for('static', filename='js/employee_v2_navigation.js', v='phase49-one-pool-20260604') }}"></script>
+  <script defer src="{{ url_for('static', filename='js/employee_v2_cache_debug.js', v='phase49-one-pool-20260604') }}"></script>
   <script defer src="{{ url_for('static', filename='js/settings_sync.js') }}?v={{ boot_id|default('') }}"></script>
 </body>
 </html>

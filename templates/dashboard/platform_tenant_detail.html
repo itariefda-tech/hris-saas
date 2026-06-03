@@ -27,6 +27,10 @@
     .badge.ok::before{background:#22c55e;box-shadow:0 0 0 3px rgba(34,197,94,.16)}
     .badge.off{color:#4b5563}.badge.off::before{background:#6b7280;box-shadow:0 0 0 3px rgba(107,114,128,.14)}
     table{width:100%;border-collapse:collapse;margin-top:12px}th,td{padding:9px;border-bottom:1px solid #e4e8f0;text-align:left}
+    .danger-zone{margin-top:24px;border:1px solid #fecaca;background:#fff1f2;border-radius:8px;padding:16px;color:#7f1d1d}
+    .danger-zone h2{margin:0 0 8px;color:#991b1b}.danger-zone p{margin:0 0 14px;max-width:720px}
+    .danger-zone button{border:1px solid #dc2626;background:#dc2626;color:#fff;border-radius:6px;padding:9px 12px;font-weight:800;cursor:pointer}
+    .danger-zone button:hover{background:#b91c1c}
   </style>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/owner_platform.css') }}" />
 </head>
@@ -63,6 +67,16 @@
         {% endfor %}
       </tbody>
     </table>
+    {% if tenant.slug != 'default-operator' %}
+    <section class="danger-zone">
+      <h2>Hapus Bersih Tenant</h2>
+      <p>Menghapus tenant ini akan menghapus data terkait tenant, termasuk employee, client, site, attendance, payroll, subscription, API key, module, audit tenant, dan pengaturan tenant.</p>
+      <form method="post" action="{{ url_for('platform_tenant_wipe', tenant_id=tenant.id) }}" onsubmit="return confirm('Hapus bersih tenant {{ tenant.name }} beserta seluruh data terkaitnya? Aksi ini tidak dapat dibatalkan.');">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <button type="submit">Hapus Bersih Tenant</button>
+      </form>
+    </section>
+    {% endif %}
   </main>
   <script src="{{ url_for('static', filename='js/dashboard_theme.js') }}"></script>
 </body>

@@ -40,8 +40,7 @@
 
   function isEmployeeV2Url(url){
     return url.origin === window.location.origin
-      && url.pathname.startsWith(`${B}/`)
-      && url.pathname !== B;
+      && (url.pathname === B || url.pathname.startsWith(`${B}/`));
   }
 
   function groupFromPath(pathname){
@@ -70,6 +69,7 @@
   function pageKeyFromPath(pathname){
     const path = pathname.replace(/\/$/, "");
     const base = `${B}/`;
+    if (path === B) return "home";
     if (path === `${B}/emergency`) return "emergency";
     if (path === `${B}/selfie`) return "selfie";
     if (path === `${B}/attendance` || path === `${B}/attendance/check`) return "attendance_check";
@@ -96,6 +96,10 @@
     const partial = new URL(`/api/employee/dashboard-v2/partial/${encodeURIComponent(pageKey)}`, window.location.origin);
     url.searchParams.forEach((value, key) => partial.searchParams.set(key, value));
     return partial.href;
+  }
+
+  function canUsePartialNavigation(url){
+    return isEmployeeV2Url(url) && Boolean(partialUrlFor(url));
   }
 
   function isSwipeIgnoredTarget(target){
@@ -161,10 +165,10 @@
     if (nextNav && currentNav) currentNav.replaceWith(nextNav);
   }
 
-  async function swapPage(page, url){
+  async function swapPage(page, url, options){
     const doc = parseDocument(page.html || "");
-    const nextMain = doc.querySelector("#v2-page-main");
-    const currentMain = document.querySelector("#v2-page-main");
+    const nextMain = doc.querySelector("#v2-page-main") || doc.querySelector("#dashboard");
+    const currentMain = document.querySelector("#v2-page-main") || document.querySelector("#dashboard");
     if (!nextMain || !currentMain) throw new Error("Missing page root");
 
     syncPageStyles();
@@ -181,7 +185,7 @@
     document.body.className = page.bodyClass || document.body.className;
     currentMain.replaceWith(nextMain);
     if (page.bottomNav) updateActiveNav(parseDocument(page.bottomNav));
-    window.history.pushState({ employeeV2: true }, "", url);
+    if (options?.push !== false) window.history.pushState({ employeeV2: true }, "", url);
     window.scrollTo({ top: 0, behavior: "instant" });
     window.EmployeeV2Pages?.init?.();
     scheduleWarmGroupCache();
@@ -190,7 +194,7 @@
   function prefetch(anchor){
     const url = new URL(anchor.href, window.location.href);
     if (document.querySelector("[data-v2-group-root]") && isSameGroupUrl(url)) return;
-    if (!isEmployeeV2Url(url) || !isSameGroupUrl(url) || url.href === window.location.href || getCached(url.href)) return;
+    if (!canUsePartialNavigation(url) || url.href === window.location.href || getCached(url.href)) return;
     fetchPage(url.href).catch(() => {});
   }
 
@@ -201,7 +205,7 @@
       const url = new URL(anchor.href, window.location.href);
       if (seen.has(url.href)) return;
       seen.add(url.href);
-      if (isEmployeeV2Url(url) && isSameGroupUrl(url) && url.href !== window.location.href) prefetch(anchor);
+      if (canUsePartialNavigation(url) && url.href !== window.location.href) prefetch(anchor);
     });
   }
 
@@ -219,19 +223,19 @@
   async function navigate(event, anchor){
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     const url = new URL(anchor.href, window.location.href);
-    if (!isEmployeeV2Url(url) || !isSameGroupUrl(url)) return;
+    if (!canUsePartialNavigation(url)) return;
     event.preventDefault();
     navigateToUrl(url);
   }
 
-  async function navigateToUrl(url){
-    if (!isEmployeeV2Url(url) || !isSameGroupUrl(url) || url.href === window.location.href) return;
+  async function navigateToUrl(url, options){
+    if (!canUsePartialNavigation(url) || (url.href === window.location.href && !options?.force)) return;
     if (window.EmployeeV2GroupShell?.navigateToUrl?.(url)) return;
     activeController?.abort();
     activeController = new AbortController();
     setLoading(true);
     try {
-      await swapPage(await fetchPage(url.href, activeController.signal), url.href);
+      await swapPage(await fetchPage(url.href, activeController.signal), url.href, options);
     } catch (err) {
       window.location.href = url.href;
     } finally {
@@ -280,7 +284,12 @@
     if (anchor) navigate(event, anchor);
   });
   window.addEventListener("popstate", () => {
-    if (window.EmployeeV2GroupShell?.navigateToUrl?.(new URL(location.href), { push: false })) return;
+    const url = new URL(location.href);
+    if (window.EmployeeV2GroupShell?.navigateToUrl?.(url, { push: false })) return;
+    if (canUsePartialNavigation(url)) {
+      navigateToUrl(url, { push: false, force: true });
+      return;
+    }
     location.reload();
   });
   bindSwipeNavigation();

@@ -61,6 +61,63 @@
     });
   }
 
+  function partialUrlForKey(key, sourceUrl){
+    const url = new URL(`/api/employee/dashboard-v2/partial/${encodeURIComponent(key)}`, window.location.origin);
+    const current = sourceUrl ? new URL(sourceUrl, window.location.href) : new URL(window.location.href);
+    current.searchParams.forEach((value, name) => {
+      if (name === "route_id") url.searchParams.set(name, value);
+    });
+    return url.href;
+  }
+
+  function stripGroupChrome(main){
+    const clone = main.cloneNode(true);
+    clone.querySelector(".employee-v2-topbar")?.remove();
+    clone.querySelector(".page-hero")?.remove();
+    clone.querySelector("[data-v2-group-menu]")?.remove();
+    clone.querySelector(".attendance-menu-grid")?.remove();
+    clone.querySelector(".patrol-ops-menu-grid")?.remove();
+    return clone.innerHTML.trim();
+  }
+
+  async function loadLazyPanel(panel, key, options){
+    if (!panel || panel.dataset.v2PanelLazy !== "1") return true;
+    panel.dataset.v2PanelLazy = "loading";
+    panel.classList.add("is-loading");
+    try {
+      const response = await fetch(partialUrlForKey(key, options?.url), {
+        credentials: "same-origin",
+        headers: { "X-Requested-With": "XMLHttpRequest" },
+      });
+      const json = await response.json().catch(() => null);
+      if (!response.ok || !json?.ok || !json.data?.html) throw new Error(json?.message || "Gagal memuat panel.");
+      const doc = new DOMParser().parseFromString(json.data.html, "text/html");
+      const main = doc.querySelector("#v2-page-main") || doc.querySelector("main");
+      if (!main) throw new Error("Fragment panel tidak valid.");
+      const bodyHtml = stripGroupChrome(main);
+      if (!bodyHtml) throw new Error("Konten panel kosong.");
+      panel.innerHTML = bodyHtml;
+      const page = json.data.v2_page || {};
+      panel.dataset.v2PanelTitle = page.title || main.querySelector("h1")?.textContent?.trim() || panel.dataset.v2PanelTitle || "";
+      panel.dataset.v2PanelDescription = page.description || main.querySelector(".page-hero__description")?.textContent?.trim() || panel.dataset.v2PanelDescription || "";
+      panel.dataset.v2PanelKicker = page.kicker || main.querySelector(".section-kicker")?.textContent?.trim() || panel.dataset.v2PanelKicker || "";
+      panel.dataset.v2PanelBodyClass = json.data.body_class || panel.dataset.v2PanelBodyClass || "";
+      panel.dataset.v2PanelDocumentTitle = json.data.title || panel.dataset.v2PanelDocumentTitle || document.title;
+      if (json.data.payload) {
+        window.__EMPLOYEE_V2_GROUP_PAYLOADS__ = window.__EMPLOYEE_V2_GROUP_PAYLOADS__ || {};
+        window.__EMPLOYEE_V2_GROUP_PAYLOADS__[key] = json.data.payload;
+      }
+      panel.dataset.v2PanelLazy = "0";
+      return true;
+    } catch (err) {
+      panel.dataset.v2PanelLazy = "1";
+      console.warn("[EmployeeV2GroupShell] lazy panel failed", err);
+      return false;
+    } finally {
+      panel.classList.remove("is-loading");
+    }
+  }
+
   function ensureGuardSetupScript(key){
     if (key !== "guardtur_setup" || window.QRCode?.toDataURL || document.querySelector("[data-v2-qrcode-lib]")) return;
     const script = document.createElement("script");
@@ -69,12 +126,17 @@
     document.head.appendChild(script);
   }
 
-  function activatePanel(panel, options){
+  async function activatePanel(panel, options){
     const groupRoot = root();
     if (!groupRoot || !panel) return false;
     const key = panel.dataset.v2PanelKey || "";
     const previous = groupRoot.querySelector("[data-v2-panel].is-active");
     if (previous === panel) return true;
+    const loaded = await loadLazyPanel(panel, key, options);
+    if (!loaded) {
+      window.location.href = options?.url || panel.dataset.v2PanelUrl || window.location.href;
+      return false;
+    }
     window.dispatchEvent(new CustomEvent("employeev2:group-panel-before-hide", { detail: { pageKey: previous?.dataset.v2PanelKey || "" } }));
     window.dispatchEvent(new CustomEvent("employeev2:group-panel-cleanup", { detail: { pageKey: previous?.dataset.v2PanelKey || "" } }));
     window.dispatchEvent(new Event("employeev2:before-swap"));
@@ -111,7 +173,9 @@
     const targetUrl = url instanceof URL ? url : new URL(url, window.location.href);
     if (targetUrl.origin !== window.location.origin) return false;
     const panel = samePanelUrl(targetUrl);
-    return panel ? activatePanel(panel, { ...options, url: targetUrl.href }) : false;
+    if (!panel) return false;
+    activatePanel(panel, { ...options, url: targetUrl.href });
+    return true;
   }
 
   function primeHistoryState(){
@@ -131,7 +195,10 @@
   }, true);
 
   window.addEventListener("popstate", () => {
-    if (!navigateToUrl(new URL(window.location.href), { push: false })) window.location.reload();
+    const targetUrl = new URL(window.location.href);
+    if (navigateToUrl(targetUrl, { push: false })) return;
+    if (targetUrl.pathname.startsWith("/dashboard/pegawai-enterprise/")) return;
+    window.location.reload();
   });
 
   primeHistoryState();

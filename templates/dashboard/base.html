@@ -201,6 +201,12 @@
         <div>
           <h2 style="margin:0">{{ heading or "Dashboard" }}</h2>
           {% if subtitle %}<div style="color:var(--muted); font-size:14px;">{{ subtitle }}</div>{% endif %}
+          {% if current_tenant_company_code %}
+          <div class="tenant-code-label">
+            <span>Kode perusahaan</span>
+            <strong>{{ current_tenant_company_code }}</strong>
+          </div>
+          {% endif %}
         </div>
         <div class="user">
           {% set avatar_src = user.selfie_path and url_for('static', filename=user.selfie_path) or url_for('static', filename='img/gmi_logo.gif') %}

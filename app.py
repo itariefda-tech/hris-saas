@@ -278,6 +278,16 @@ def create_app() -> Flask:
             "hris_brand_title": hris_brand_title,
         }
 
+    @app.context_processor
+    def _inject_current_tenant_context():
+        user = _current_user()
+        tenant_id = _resolve_tenant_id_for_user(user) if user else None
+        tenant = dict(_get_tenant_by_id(tenant_id) or {}) if tenant_id else {}
+        return {
+            "current_tenant": tenant,
+            "current_tenant_company_code": tenant.get("company_code") or "",
+        }
+
     def _parse_display_datetime(value: str | None) -> datetime | None:
         if not value:
             return None
@@ -458,8 +468,12 @@ def create_app() -> Flask:
                     message="Data master pegawai sudah ada. Gunakan kode SUDAHBYADMIN.",
                 ), 400
 
-        if _get_user_by_email(email):
-            return jsonify(ok=False, message="Email sudah terdaftar."), 400
+        existing_user = _get_user_by_email(email)
+        if existing_user:
+            existing_role = _normalize_role(existing_user["role"] if "role" in existing_user.keys() else "")
+            existing_tenant_id = _resolve_tenant_id_for_user(_user_row_to_user(existing_user, _resolve_theme_preference(None)))
+            if existing_role != "employee" or (existing_tenant_id and int(existing_tenant_id) == int(tenant_id)):
+                return jsonify(ok=False, message="Email sudah terdaftar."), 400
 
         try:
             _validate_upload(selfie_file, 10 * 1024 * 1024)
@@ -473,10 +487,18 @@ def create_app() -> Flask:
         try:
             conn.execute("BEGIN IMMEDIATE")
             existing = conn.execute(
-                "SELECT 1 FROM users WHERE email = ?",
+                "SELECT * FROM users WHERE email = ?",
                 (email.lower(),),
             ).fetchone()
+            existing_user_id = None
             if existing:
+                existing_role = _normalize_role(existing["role"] if "role" in existing.keys() else "")
+                existing_tenant = existing["tenant_id"] if "tenant_id" in existing.keys() else None
+                if existing_role != "employee" or (existing_tenant and int(existing_tenant) == int(tenant_id)):
+                    conn.rollback()
+                    return jsonify(ok=False, message="Email sudah terdaftar."), 400
+                existing_user_id = int(existing["id"])
+            if existing and not existing_user_id:
                 conn.rollback()
                 return jsonify(ok=False, message="Email sudah terdaftar."), 400
             if not is_manual_code:
@@ -490,17 +512,48 @@ def create_app() -> Flask:
                 conn.rollback()
                 return jsonify(ok=False, message="Data pegawai tidak cocok dengan kode perusahaan."), 400
             employee_scope["tenant_id"] = tenant_id
-            user_id = _create_user_with_conn(
-                conn,
-                name=email.split("@")[0],
-                email=email,
-                role="employee",
-                password=p1,
-                selfie_path=None,
-                client_id=employee_scope["client_id"],
-                site_id=employee_scope["site_id"],
-                tenant_id=employee_scope["tenant_id"],
-            )
+            if existing_user_id:
+                update_columns = [
+                    "name = ?",
+                    "role = ?",
+                    "password_hash = ?",
+                    "is_active = 1",
+                    "must_change_password = 0",
+                    "client_id = ?",
+                    "site_id = ?",
+                    "tier = ?",
+                    "updated_at = ?",
+                ]
+                update_values: list[object] = [
+                    email.split("@")[0],
+                    "employee",
+                    generate_password_hash(p1),
+                    employee_scope["client_id"],
+                    employee_scope["site_id"],
+                    "basic",
+                    _now_ts(),
+                ]
+                if "tenant_id" in _table_columns(conn, "users"):
+                    update_columns.append("tenant_id = ?")
+                    update_values.append(employee_scope["tenant_id"])
+                update_values.append(existing_user_id)
+                conn.execute(
+                    f"UPDATE users SET {', '.join(update_columns)} WHERE id = ?",
+                    tuple(update_values),
+                )
+                user_id = existing_user_id
+            else:
+                user_id = _create_user_with_conn(
+                    conn,
+                    name=email.split("@")[0],
+                    email=email,
+                    role="employee",
+                    password=p1,
+                    selfie_path=None,
+                    client_id=employee_scope["client_id"],
+                    site_id=employee_scope["site_id"],
+                    tenant_id=employee_scope["tenant_id"],
+                )
             try:
                 selfie_path = _save_upload(selfie_file, "uploads/selfies", 10 * 1024 * 1024)
             except ValueError as err:
@@ -511,7 +564,7 @@ def create_app() -> Flask:
                 return jsonify(ok=False, message="Gagal menyimpan file selfie."), 400
             _update_user_selfie_path_with_conn(conn, user_id, selfie_path)
             if is_manual_code:
-                _set_employee_active_with_conn(conn, email, 1)
+                _set_employee_active_with_conn(conn, email, 1, tenant_id=tenant_id)
             attached_assignments = _attach_pending_assignments_for_user_with_conn(
                 conn,
                 email,
@@ -681,10 +734,15 @@ def create_app() -> Flask:
             return jsonify(ok=False, message="Email tidak sesuai akun."), 400
         if _employee_by_email(user.email, only_active=False):
             return jsonify(ok=False, message="Data master pegawai sudah terdaftar."), 400
-        conflict = _employee_conflict(payload["email"], payload["nik"], payload["no_hp"])
+        conflict = _employee_conflict(
+            payload["email"],
+            payload["nik"],
+            payload["no_hp"],
+            tenant_id=_resolve_tenant_id_for_user(user),
+        )
         if conflict:
             return jsonify(ok=False, message=conflict), 400
-        _create_employee(**payload)
+        _create_employee(**payload, tenant_id=_resolve_tenant_id_for_user(user))
         return jsonify(ok=True, message="Data pegawai berhasil disimpan."), 200
 
     @app.route("/health", methods=["GET"])
@@ -1120,6 +1178,19 @@ def create_app() -> Flask:
             payload=_tenant_console_payload(tenant_id),
         )
 
+    @app.route("/platform/tenants/<int:tenant_id>/wipe", methods=["POST"])
+    def platform_tenant_wipe(tenant_id: int):
+        user = _current_user()
+        _require_platform_owner(user)
+        result = _wipe_tenant_completely(tenant_id, user)
+        if not result.get("ok"):
+            flash(result.get("message") or "Tenant tidak dapat dihapus.")
+            return redirect(url_for("platform_tenant_detail", tenant_id=tenant_id))
+        counts = result.get("deleted_counts") or {}
+        total_deleted = sum(int(value or 0) for value in counts.values())
+        flash(f"Tenant dihapus bersih. {total_deleted} baris data terkait tenant ikut dihapus.")
+        return redirect(url_for("platform_tenants"))
+
     @app.route("/platform/security", methods=["GET", "POST"])
     def platform_security():
         user = _current_user()
@@ -1210,6 +1281,7 @@ def create_app() -> Flask:
             needs_guard_tour=registration.get("needs_guard_tour"),
             initial_admin_email=registration.get("contact_email") or "",
             initial_admin_name=registration.get("contact_name") or "",
+            pic_name=registration.get("contact_name") or "",
             actor=user,
         )
         if not result.get("ok"):
@@ -1321,6 +1393,7 @@ def create_app() -> Flask:
             needs_guard_tour=(registration or {}).get("needs_guard_tour"),
             initial_admin_email=contact_email,
             initial_admin_name=contact_name,
+            pic_name=contact_name,
             actor=user,
         )
         if not result.get("ok"):
@@ -1730,14 +1803,23 @@ def create_app() -> Flask:
             return forbidden
         allowed_pages = _employee_dashboard_v2_allowed_page_keys(user)
         page_key = _employee_dashboard_v2_page_scope(page_key)
-        if page_key not in allowed_pages:
+        if page_key not in allowed_pages and page_key not in EMPLOYEE_V2_HOME_PAGE_KEYS:
             return jsonify(ok=False, message="Page Employee V2 tidak dikenal."), 404
         preferred_route_id = _employee_dashboard_v2_preferred_route_id(page_key)
-        html = render_template(
-            "dashboard/employee_v2_page.html",
-            **_employee_dashboard_v2_page_context(user, page_key, preferred_route_id=preferred_route_id),
-        )
-        main_html = _extract_employee_v2_fragment(html, '<main class="employee-v2-main employee-v2-page"', "</main>")
+        if page_key in EMPLOYEE_V2_HOME_PAGE_KEYS:
+            context = _employee_dashboard_context(user)
+            context["dashboard_v2_payload"] = _employee_dashboard_v2_payload(user, "home")
+            context["is_dashboard_v2_preview"] = False
+            html = render_template("dashboard/employee_v2.html", **context)
+            main_html = _extract_employee_v2_fragment(html, '<main class="employee-v2-main dashboard-home"', "</main>")
+            payload = context["dashboard_v2_payload"]
+            v2_page = {"key": "home", "title": "Employee HRIS", "kicker": "Enterprise V2", "description": ""}
+        else:
+            context = _employee_dashboard_v2_page_context(user, page_key, preferred_route_id=preferred_route_id)
+            html = render_template("dashboard/employee_v2_page.html", **context)
+            main_html = _extract_employee_v2_fragment(html, '<main class="employee-v2-main employee-v2-page"', "</main>")
+            payload = context["dashboard_v2_payload"]
+            v2_page = context["v2_page"]
         nav_html = _extract_employee_v2_fragment(html, '<nav\r\n  class="employee-v2-bottom-nav', "</nav>")
         if not nav_html:
             nav_html = _extract_employee_v2_fragment(html, '<nav\n  class="employee-v2-bottom-nav', "</nav>")
@@ -1749,7 +1831,8 @@ def create_app() -> Flask:
                 "bottom_nav": nav_html,
                 "body_class": _employee_v2_body_class_from_html(html),
                 "title": _employee_v2_title_from_html(html),
-                "payload": _employee_dashboard_v2_payload(user, page_key, preferred_route_id=preferred_route_id),
+                "payload": payload,
+                "v2_page": v2_page,
             },
         ), 200
 
@@ -1923,7 +2006,13 @@ def create_app() -> Flask:
         if error:
             flash(error)
             return redirect(url_for("dashboard_client", _anchor="employees"))
-        conflict = _employee_conflict(payload["email"], payload["nik"], payload["no_hp"])
+        target_tenant_id = _resolve_tenant_id_for_site(site_id)
+        conflict = _employee_conflict(
+            payload["email"],
+            payload["nik"],
+            payload["no_hp"],
+            tenant_id=target_tenant_id,
+        )
         if conflict:
             flash(conflict)
             return redirect(url_for("dashboard_client", _anchor="employees"))
@@ -1946,7 +2035,7 @@ def create_app() -> Flask:
             is_active=1,
             site_id=site_id,
             client_id=_client_id,
-            tenant_id=_resolve_tenant_id_for_site(site_id),
+            tenant_id=target_tenant_id,
         )
         message = "Pegawai berhasil ditambahkan."
         user_row = _get_user_by_email(payload["email"])
@@ -2030,6 +2119,7 @@ def create_app() -> Flask:
             payload["nik"],
             payload["no_hp"],
             exclude_id=int(employee.get("id") or 0),
+            tenant_id=_resolve_tenant_id_for_site(site_id),
         )
         if conflict:
             flash(conflict)
@@ -11849,6 +11939,7 @@ def _provision_tenant_foundation(
     needs_guard_tour: object = None,
     initial_admin_email: str | None = None,
     initial_admin_name: str | None = None,
+    pic_name: str | None = None,
     actor: User | None = None,
 ) -> dict:
     recommendation = _package_recommendation_for_org_type(
@@ -11895,6 +11986,8 @@ def _provision_tenant_foundation(
             tenant_name,
             recommendation["organization_type"],
             status="active",
+            pic_name=pic_name or initial_admin_name,
+            registered_at=trial_started_at,
         )
         _update_tenant_onboarding_state(
             tenant_id,
@@ -12075,6 +12168,265 @@ def _tenant_console_payload(tenant_id: int | None) -> dict:
         },
         "health": _platform_health_summary(),
     }
+
+
+def _sqlite_identifier(name: str) -> str:
+    return '"' + str(name).replace('"', '""') + '"'
+
+
+def _ids_for_tenant(conn: sqlite3.Connection, table: str, tenant_id: int) -> list[int]:
+    if not _table_exists(conn, table):
+        return []
+    columns = _table_columns(conn, table)
+    if "id" not in columns or "tenant_id" not in columns:
+        return []
+    return [
+        int(row["id"])
+        for row in conn.execute(
+            f"SELECT id FROM {_sqlite_identifier(table)} WHERE tenant_id = ?",
+            (tenant_id,),
+        ).fetchall()
+    ]
+
+
+def _scoped_ids(
+    conn: sqlite3.Connection,
+    table: str,
+    *,
+    tenant_id: int | None = None,
+    user_ids: list[int] | None = None,
+    client_ids: list[int] | None = None,
+    site_ids: list[int] | None = None,
+    employee_emails: list[str] | None = None,
+) -> list[int]:
+    if not _table_exists(conn, table):
+        return []
+    columns = _table_columns(conn, table)
+    if "id" not in columns:
+        return []
+    clauses = []
+    params: list[object] = []
+    if tenant_id and "tenant_id" in columns:
+        clauses.append("tenant_id = ?")
+        params.append(tenant_id)
+    if client_ids and "client_id" in columns:
+        clauses.append(f"client_id IN ({','.join('?' for _ in client_ids)})")
+        params.extend(client_ids)
+    for site_column in ("site_id", "branch_id"):
+        if site_ids and site_column in columns:
+            clauses.append(f"{site_column} IN ({','.join('?' for _ in site_ids)})")
+            params.extend(site_ids)
+    for user_column in ("user_id", "employee_user_id", "created_by_user_id", "updated_by_user_id", "owner_user_id"):
+        if user_ids and user_column in columns:
+            clauses.append(f"{user_column} IN ({','.join('?' for _ in user_ids)})")
+            params.extend(user_ids)
+    for email_column in ("email", "employee_email"):
+        if employee_emails and email_column in columns:
+            lowered = [email.lower() for email in employee_emails if email]
+            if lowered:
+                clauses.append(f"lower({email_column}) IN ({','.join('?' for _ in lowered)})")
+                params.extend(lowered)
+    if not clauses:
+        return []
+    rows = conn.execute(
+        f"SELECT id FROM {_sqlite_identifier(table)} WHERE {' OR '.join(f'({clause})' for clause in clauses)}",
+        tuple(params),
+    ).fetchall()
+    return sorted({int(row["id"]) for row in rows})
+
+
+def _emails_for_user_ids(conn: sqlite3.Connection, user_ids: list[int]) -> list[str]:
+    if not user_ids or not _table_exists(conn, "users") or "email" not in _table_columns(conn, "users"):
+        return []
+    emails: set[str] = set()
+    for start in range(0, len(user_ids), 500):
+        batch = user_ids[start : start + 500]
+        placeholders = ",".join("?" for _ in batch)
+        rows = conn.execute(f"SELECT email FROM users WHERE id IN ({placeholders})", tuple(batch)).fetchall()
+        emails.update(str(row["email"] or "").strip().lower() for row in rows if row["email"])
+    return sorted(emails)
+
+
+def _delete_where_in(conn: sqlite3.Connection, table: str, column: str, values: list[int], counts: dict[str, int]) -> None:
+    if not values or not _table_exists(conn, table) or column not in _table_columns(conn, table):
+        return
+    total = 0
+    for start in range(0, len(values), 500):
+        batch = values[start : start + 500]
+        placeholders = ",".join("?" for _ in batch)
+        cursor = conn.execute(
+            f"DELETE FROM {_sqlite_identifier(table)} WHERE {_sqlite_identifier(column)} IN ({placeholders})",
+            tuple(batch),
+        )
+        total += int(cursor.rowcount if cursor.rowcount is not None else 0)
+    counts[table] = counts.get(table, 0) + total
+
+
+def _delete_where_text_in(conn: sqlite3.Connection, table: str, column: str, values: list[str], counts: dict[str, int]) -> None:
+    clean_values = sorted({str(value or "").strip().lower() for value in values if str(value or "").strip()})
+    if not clean_values or not _table_exists(conn, table) or column not in _table_columns(conn, table):
+        return
+    total = 0
+    for start in range(0, len(clean_values), 500):
+        batch = clean_values[start : start + 500]
+        placeholders = ",".join("?" for _ in batch)
+        cursor = conn.execute(
+            f"DELETE FROM {_sqlite_identifier(table)} WHERE lower({_sqlite_identifier(column)}) IN ({placeholders})",
+            tuple(batch),
+        )
+        total += int(cursor.rowcount if cursor.rowcount is not None else 0)
+    counts[table] = counts.get(table, 0) + total
+
+
+def _delete_by_tenant_id(conn: sqlite3.Connection, table: str, tenant_id: int, counts: dict[str, int]) -> None:
+    if not _table_exists(conn, table) or "tenant_id" not in _table_columns(conn, table):
+        return
+    cursor = conn.execute(
+        f"DELETE FROM {_sqlite_identifier(table)} WHERE tenant_id = ?",
+        (tenant_id,),
+    )
+    counts[table] = counts.get(table, 0) + int(cursor.rowcount if cursor.rowcount is not None else 0)
+
+
+def _tenant_scoped_tables(conn: sqlite3.Connection) -> list[str]:
+    rows = conn.execute("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").fetchall()
+    tables = []
+    for row in rows:
+        table = str(row["name"])
+        if table == "tenants" or table.startswith("sqlite_"):
+            continue
+        if "tenant_id" in _table_columns(conn, table):
+            tables.append(table)
+    return tables
+
+
+def _wipe_tenant_completely(tenant_id: int, actor: User | None = None) -> dict:
+    tenant = _get_tenant_by_id(tenant_id)
+    if not tenant:
+        return {"ok": False, "message": "Tenant tidak ditemukan."}
+    if tenant["slug"] == TENANT_DEFAULT_SLUG:
+        return {"ok": False, "message": "Default tenant tidak boleh dihapus bersih."}
+
+    conn = _db_connect()
+    counts: dict[str, int] = {}
+    try:
+        tenant_snapshot = dict(tenant)
+        client_ids = _ids_for_tenant(conn, "clients", tenant_id)
+        branch_ids = _ids_for_tenant(conn, "branches", tenant_id)
+        site_ids = _ids_for_tenant(conn, "sites", tenant_id)
+        assignment_ids = _ids_for_tenant(conn, "assignments", tenant_id)
+        user_ids = _scoped_ids(
+            conn,
+            "users",
+            tenant_id=tenant_id,
+            client_ids=client_ids,
+            site_ids=site_ids,
+        )
+        assignment_user_ids = _scoped_ids(
+            conn,
+            "assignments",
+            tenant_id=tenant_id,
+            client_ids=client_ids,
+            site_ids=site_ids + branch_ids,
+        )
+        assignment_ids = sorted({*assignment_ids, *assignment_user_ids})
+        if assignment_ids and _table_exists(conn, "assignments") and "employee_user_id" in _table_columns(conn, "assignments"):
+            for start in range(0, len(assignment_ids), 500):
+                batch = assignment_ids[start : start + 500]
+                placeholders = ",".join("?" for _ in batch)
+                rows = conn.execute(
+                    f"SELECT employee_user_id FROM assignments WHERE id IN ({placeholders})",
+                    tuple(batch),
+                ).fetchall()
+                user_ids.extend(int(row["employee_user_id"]) for row in rows if row["employee_user_id"])
+        user_ids = sorted({int(user_id) for user_id in user_ids if int(user_id or 0) > 0})
+        employee_emails = _emails_for_user_ids(conn, user_ids)
+        employee_ids = _scoped_ids(
+            conn,
+            "employees",
+            tenant_id=tenant_id,
+            user_ids=user_ids,
+            client_ids=client_ids,
+            site_ids=site_ids + branch_ids,
+            employee_emails=employee_emails,
+        )
+
+        conn.execute("PRAGMA foreign_keys = OFF")
+        conn.execute("BEGIN")
+
+        for table, column, values in (
+            ("password_reset_tokens", "user_id", user_ids),
+            ("notifications", "user_id", user_ids),
+            ("user_sessions", "user_id", user_ids),
+            ("employee_site", "employee_user_id", user_ids),
+            ("supervisor_sites", "supervisor_user_id", user_ids),
+            ("employee_site", "site_id", site_ids),
+            ("supervisor_sites", "site_id", site_ids),
+            ("api_client_tokens", "client_id", client_ids),
+            ("api_access_logs", "client_id", client_ids),
+            ("billing_configs", "client_id", client_ids),
+            ("client_packages", "client_id", client_ids),
+            ("client_addons", "client_id", client_ids),
+            ("client_contracts", "client_id", client_ids),
+            ("client_contacts", "client_id", client_ids),
+            ("payroll", "employee_id", employee_ids),
+            ("payroll_employee_profiles", "employee_id", employee_ids),
+            ("report_schedules", "created_by_user_id", user_ids),
+            ("report_templates", "created_by_user_id", user_ids),
+            ("leave_requests", "assignment_id", assignment_ids),
+        ):
+            _delete_where_in(conn, table, column, values, counts)
+        for table, column in (
+            ("attendance", "employee_email"),
+            ("payroll", "employee_email"),
+            ("leave_requests", "employee_email"),
+            ("manual_attendance_requests", "employee_email"),
+            ("employees", "email"),
+        ):
+            _delete_where_text_in(conn, table, column, employee_emails, counts)
+        _delete_where_in(conn, "employees", "id", employee_ids, counts)
+        _delete_where_in(conn, "users", "id", user_ids, counts)
+
+        for table in _tenant_scoped_tables(conn):
+            _delete_by_tenant_id(conn, table, tenant_id, counts)
+
+        if _table_exists(conn, "tenant_registration_requests") and "converted_tenant_id" in _table_columns(conn, "tenant_registration_requests"):
+            cursor = conn.execute(
+                """
+                UPDATE tenant_registration_requests
+                SET converted_tenant_id = NULL, updated_at = ?
+                WHERE converted_tenant_id = ?
+                """,
+                (_now_ts(), tenant_id),
+            )
+            counts["tenant_registration_requests_unlinked"] = int(cursor.rowcount if cursor.rowcount is not None else 0)
+
+        if _table_exists(conn, "app_settings"):
+            cursor = conn.execute("DELETE FROM app_settings WHERE key LIKE ?", (f"tenant:{tenant_id}:%",))
+            counts["app_settings"] = counts.get("app_settings", 0) + int(cursor.rowcount if cursor.rowcount is not None else 0)
+
+        cursor = conn.execute("DELETE FROM tenants WHERE id = ?", (tenant_id,))
+        counts["tenants"] = int(cursor.rowcount if cursor.rowcount is not None else 0)
+        conn.commit()
+        conn.execute("PRAGMA foreign_keys = ON")
+
+        _log_audit_event(
+            entity_type="tenant",
+            entity_id=tenant_id,
+            action="TENANT_WIPED",
+            actor=actor,
+            summary=f"Tenant {tenant_snapshot.get('name')} dihapus bersih dari Platform Tenants.",
+            details={"tenant": tenant_snapshot, "deleted_counts": counts, "tenant_id": None},
+        )
+        return {"ok": True, "deleted_counts": counts}
+    except Exception as exc:
+        conn.rollback()
+        return {"ok": False, "message": f"Gagal menghapus tenant: {exc}"}
+    finally:
+        try:
+            conn.execute("PRAGMA foreign_keys = ON")
+        finally:
+            conn.close()
 
 
 def _platform_console_payload() -> dict:
@@ -17251,6 +17603,8 @@ def _provision_tenant(
     owner_user_id: int | None = None,
     status: str = "active",
     slug: str | None = None,
+    pic_name: str | None = None,
+    registered_at: object | None = None,
 ) -> int:
     org_type = _normalize_tenant_org_type(organization_type)
     tenant_slug = _tenant_slug(slug or name)
@@ -17267,7 +17621,7 @@ def _provision_tenant(
                 else ""
             )
             if not company_code:
-                company_code = _generate_company_code_for_tenant(conn, name, tenant_slug)
+                company_code = _generate_company_code_for_tenant(conn, name, pic_name, registered_at, tenant_id=tenant_id)
             conn.execute(
                 """
                 UPDATE tenants
@@ -17278,7 +17632,7 @@ def _provision_tenant(
                 (name, legal_name, org_type, status, owner_user_id, company_code, now, tenant_id),
             )
         else:
-            company_code = _generate_company_code_for_tenant(conn, name, tenant_slug)
+            company_code = _generate_company_code_for_tenant(conn, name, pic_name, registered_at)
             conn.execute(
                 """
                 INSERT INTO tenants (
@@ -18062,6 +18416,7 @@ def _list_employees(
     query: str | None = None,
     limit: int | None = None,
     offset: int = 0,
+    tenant_id: int | None = None,
 ) -> list[dict]:
     start = time.perf_counter()
     if limit is None and ADMIN_LIST_LIMIT > 0:
@@ -18078,6 +18433,46 @@ def _list_employees(
         """
         clauses = []
         params: list = []
+        employee_columns = _table_columns(conn, "employees")
+        if tenant_id:
+            tenant_clauses = []
+            if "tenant_id" in employee_columns:
+                tenant_clauses.append("tenant_id = ?")
+                params.append(tenant_id)
+            if "client_id" in employee_columns and _table_exists(conn, "clients"):
+                tenant_clauses.append(
+                    "client_id IN (SELECT id FROM clients WHERE tenant_id = ?)"
+                )
+                params.append(tenant_id)
+            if "site_id" in employee_columns and _table_exists(conn, "sites"):
+                tenant_clauses.append(
+                    "site_id IN (SELECT id FROM sites WHERE tenant_id = ?)"
+                )
+                params.append(tenant_id)
+            if "branch_id" in employee_columns:
+                if _table_exists(conn, "sites"):
+                    tenant_clauses.append(
+                        "branch_id IN (SELECT id FROM sites WHERE tenant_id = ?)"
+                    )
+                    params.append(tenant_id)
+                if _table_exists(conn, "branches"):
+                    tenant_clauses.append(
+                        "branch_id IN (SELECT id FROM branches WHERE tenant_id = ?)"
+                    )
+                    params.append(tenant_id)
+            if _table_exists(conn, "users") and "email" in employee_columns and "tenant_id" in _table_columns(conn, "users"):
+                tenant_clauses.append(
+                    """
+                    lower(email) IN (
+                        SELECT lower(email)
+                        FROM users
+                        WHERE tenant_id = ? AND role = 'employee'
+                    )
+                    """
+                )
+                params.append(tenant_id)
+            if tenant_clauses:
+                clauses.append("(" + " OR ".join(tenant_clauses) + ")")
         if query:
             like = f"%{query.strip().lower()}%"
             clauses.append("(lower(name) LIKE ? OR lower(email) LIKE ? OR no_hp LIKE ?)")
@@ -18198,6 +18593,7 @@ def _create_employee(
             ).fetchone()
             if client and client["tenant_id"] is not None:
                 tenant_id = int(client["tenant_id"])
+        _purge_stale_employee_identity_for_tenant(conn, email, nik, no_hp, tenant_id)
         columns = [
             "nik",
             "name",
@@ -18239,6 +18635,77 @@ def _create_employee(
     finally:
         conn.commit()
         conn.close()
+
+
+def _employee_row_has_explicit_scope(conn: sqlite3.Connection, employee: dict) -> bool:
+    tenant_id = employee.get("tenant_id")
+    if tenant_id is not None and str(tenant_id).isdigit():
+        tenant_exists = conn.execute("SELECT 1 FROM tenants WHERE id = ? LIMIT 1", (int(tenant_id),)).fetchone() if _table_exists(conn, "tenants") else None
+        return bool(tenant_exists)
+    client_id = employee.get("client_id")
+    if client_id is not None and str(client_id).isdigit():
+        client_exists = conn.execute("SELECT 1 FROM clients WHERE id = ? LIMIT 1", (int(client_id),)).fetchone() if _table_exists(conn, "clients") else None
+        return bool(client_exists)
+    for site_column, table in (("site_id", "sites"), ("branch_id", "sites"), ("branch_id", "branches")):
+        site_id = employee.get(site_column)
+        if site_id is not None and str(site_id).isdigit() and _table_exists(conn, table):
+            row = conn.execute(f"SELECT 1 FROM {table} WHERE id = ? LIMIT 1", (int(site_id),)).fetchone()
+            if row:
+                return True
+    return False
+
+
+def _purge_stale_employee_identity_for_tenant(
+    conn: sqlite3.Connection,
+    email: str | None,
+    nik: str | None,
+    no_hp: str | None,
+    tenant_id: int | None,
+) -> None:
+    if not tenant_id or not _table_exists(conn, "employees"):
+        return
+    columns = _table_columns(conn, "employees")
+    select_columns = ["id", "email", "nik", "no_hp"]
+    for column in ("tenant_id", "client_id", "site_id", "branch_id"):
+        if column in columns:
+            select_columns.append(column)
+    clauses = []
+    params: list[object] = []
+    if email:
+        clauses.append("lower(email) = ?")
+        params.append(email.lower())
+    if nik:
+        clauses.append("nik = ?")
+        params.append(nik)
+    normalized_phone = _normalize_phone(no_hp or "")
+    if no_hp:
+        clauses.append("no_hp = ?")
+        params.append(no_hp)
+    if not clauses:
+        return
+    rows = conn.execute(
+        f"SELECT {', '.join(select_columns)} FROM employees WHERE {' OR '.join(f'({clause})' for clause in clauses)}",
+        tuple(params),
+    ).fetchall()
+    stale_ids = []
+    for row in rows:
+        employee = dict(row)
+        phone_matches = bool(normalized_phone and _normalize_phone(employee.get("no_hp")) == normalized_phone)
+        identity_matches = (
+            (email and str(employee.get("email") or "").strip().lower() == email.lower())
+            or (nik and str(employee.get("nik") or "").strip() == str(nik).strip())
+            or phone_matches
+        )
+        if not identity_matches or _employee_matches_tenant(employee, tenant_id):
+            continue
+        if _employee_row_has_explicit_scope(conn, employee):
+            continue
+        stale_ids.append(int(employee["id"]))
+    if not stale_ids:
+        return
+    for table in ("payroll", "payroll_employee_profiles", "leave_requests", "manual_attendance_requests", "patrol_reports", "patrol_sessions", "patrol_tours", "patrol_operational_events"):
+        _delete_where_in(conn, table, "employee_id", stale_ids, {})
+    _delete_where_in(conn, "employees", "id", stale_ids, {})
 
 
 def _parse_employee_form(form: dict) -> tuple[dict, str | None]:
@@ -18365,7 +18832,22 @@ def _normalize_site_shift_config(site: dict) -> dict:
     return site
 
 
-def _set_employee_active_with_conn(conn: sqlite3.Connection, email: str, is_active: int) -> None:
+def _set_employee_active_with_conn(
+    conn: sqlite3.Connection,
+    email: str,
+    is_active: int,
+    tenant_id: int | None = None,
+) -> None:
+    if tenant_id and _table_exists(conn, "employees") and "tenant_id" in _table_columns(conn, "employees"):
+        conn.execute(
+            """
+            UPDATE employees
+            SET is_active = ?
+            WHERE lower(email) = ? AND tenant_id = ?
+            """,
+            (is_active, email.lower(), tenant_id),
+        )
+        return
     conn.execute(
         "UPDATE employees SET is_active = ? WHERE LOWER(email) = ?",
         (is_active, email.lower()),
@@ -21000,25 +21482,88 @@ def _normalize_company_code(value: object) -> str:
     return code[:16]
 
 
-def _company_code_prefix(value: object) -> str:
-    slug = _tenant_slug(value)
-    compact = re.sub(r"[^a-z0-9]", "", slug).upper()
-    return (compact[:5] or "TNT").ljust(3, "X")
+def _compact_code_letters(value: object) -> str:
+    return re.sub(r"[^A-Z0-9]+", "", str(value or "").upper())
+
+
+def _company_name_letter_source(company_name: object) -> str:
+    tokens = re.findall(r"[A-Z]+", str(company_name or "").upper())
+    legal_prefixes = {
+        "PT",
+        "CV",
+        "UD",
+        "PD",
+        "TBK",
+        "PERSERO",
+        "KOPERASI",
+        "YAYASAN",
+        "PERUM",
+        "FIRMA",
+        "FA",
+    }
+    while tokens and tokens[0] in legal_prefixes:
+        tokens.pop(0)
+    return "".join(tokens)
+
+
+def _company_code_name_part(company_name: object) -> str:
+    letters = _company_name_letter_source(company_name)
+    return letters[:3].ljust(3, "X")
+
+
+def _company_code_pic_part(pic_name: object) -> str:
+    compact = _compact_code_letters(pic_name)
+    return compact[:2].ljust(2, "X")
+
+
+def _company_code_date_parts(registered_at: object | None = None) -> tuple[str, str]:
+    if isinstance(registered_at, datetime):
+        value = registered_at.date()
+    elif isinstance(registered_at, date):
+        value = registered_at
+    else:
+        value = None
+        raw = str(registered_at or "").strip()
+        if raw:
+            try:
+                value = datetime.fromisoformat(raw[:19]).date()
+            except ValueError:
+                try:
+                    value = datetime.strptime(raw[:10], "%Y-%m-%d").date()
+                except ValueError:
+                    value = None
+    value = value or date.today()
+    return f"{value.day:02d}", f"{value.year % 100:02d}"
 
 
 def _generate_company_code_for_tenant(
     conn: sqlite3.Connection,
     name: object,
-    slug: object | None = None,
+    pic_name: object | None = None,
+    registered_at: object | None = None,
+    tenant_id: int | None = None,
 ) -> str:
-    prefix = _company_code_prefix(slug or name)
-    for _ in range(40):
-        suffix = "".join(secrets.choice(string.ascii_uppercase + string.digits) for _ in range(4))
-        code = _normalize_company_code(f"{prefix}{suffix}")
-        exists = conn.execute("SELECT 1 FROM tenants WHERE company_code = ? LIMIT 1", (code,)).fetchone()
+    day_part, year_part = _company_code_date_parts(registered_at)
+    base_code = _normalize_company_code(
+        f"{_company_code_name_part(name)}{day_part}{_company_code_pic_part(pic_name)}{year_part}"
+    )
+    candidates = [base_code]
+    candidates.extend(_normalize_company_code(f"{base_code}{seq:02d}") for seq in range(1, 100))
+    for code in candidates:
+        exists = conn.execute(
+            """
+            SELECT 1
+            FROM tenants
+            WHERE company_code = ?
+              AND (? IS NULL OR id != ?)
+            LIMIT 1
+            """,
+            (code, tenant_id, tenant_id),
+        ).fetchone()
         if not exists:
             return code
-    return _normalize_company_code(f"{prefix}{int(time.time() * 1000) % 1000000:06d}")
+    suffix = int(time.time() * 1000) % 100000
+    return _normalize_company_code(f"{base_code}{suffix:05d}")
 
 
 def _ensure_tenant_company_codes(conn: sqlite3.Connection) -> None:
@@ -21026,7 +21571,7 @@ def _ensure_tenant_company_codes(conn: sqlite3.Connection) -> None:
         return
     rows = conn.execute(
         """
-        SELECT id, name, slug, company_code
+        SELECT id, name, slug, company_code, created_at
         FROM tenants
         WHERE company_code IS NULL OR trim(company_code) = ''
         ORDER BY id
@@ -21036,9 +21581,9 @@ def _ensure_tenant_company_codes(conn: sqlite3.Connection) -> None:
         if row["slug"] == TENANT_DEFAULT_SLUG:
             code = TENANT_DEFAULT_COMPANY_CODE
             if conn.execute("SELECT 1 FROM tenants WHERE company_code = ? AND id != ? LIMIT 1", (code, row["id"])).fetchone():
-                code = _generate_company_code_for_tenant(conn, row["name"], row["slug"])
+                code = _generate_company_code_for_tenant(conn, row["name"], None, row["created_at"], tenant_id=int(row["id"]))
         else:
-            code = _generate_company_code_for_tenant(conn, row["name"], row["slug"])
+            code = _generate_company_code_for_tenant(conn, row["name"], None, row["created_at"], tenant_id=int(row["id"]))
         conn.execute(
             "UPDATE tenants SET company_code = ?, updated_at = COALESCE(updated_at, ?) WHERE id = ?",
             (code, _now_ts(), row["id"]),
@@ -25077,6 +25622,8 @@ def _ensure_demo_trial_tenant_from_env() -> None:
         DEMO_TENANT_NAME,
         organization_type,
         status="active",
+        pic_name=DEMO_TENANT_ADMIN_NAME,
+        registered_at=trial_started_at,
     )
     _update_tenant_onboarding_state(
         tenant_id,
@@ -27067,8 +27614,31 @@ def _employee_v2_title_from_html(html: str) -> str:
     return re.sub(r"\s+", " ", title_match.group(1)).strip() if title_match else ""
 
 
-def _employee_v2_render_panel_fragment(user: User, page_key: str, menu_marker: str) -> dict:
-    context = _employee_dashboard_v2_page_context(user, page_key)
+EMPLOYEE_V2_LAZY_PANEL_META = {
+    "attendance_check": {"title": "Masuk / Pulang", "kicker": "Attendance Ops", "description": "Presensi masuk dan pulang memakai shared attendance API dan proof anti-fraud."},
+    "attendance_selfie": {"title": "Attendance Selfie", "kicker": "Live Capture", "description": "Capture selfie live untuk attendance proof sebelum Masuk/Pulang."},
+    "attendance_selfie_bank": {"title": "Data record selfie", "kicker": "Attendance Evidence", "description": "Data record selfie attendance bulan berjalan, status verifikasi, dan reset payroll."},
+    "attendance_permission": {"title": "Perizinan", "kicker": "Attendance Permission", "description": "Pengajuan izin pribadi untuk terlambat, pulang cepat, tidak masuk, sakit, dan izin khusus."},
+    "attendance_report": {"title": "Attendance Report", "kicker": "Resume Dinas", "description": "Resume attendance pribadi, periode, total hadir, telat, izin, absen, jam kerja, dan log duty."},
+    "personal": {"title": "Profile Archive", "kicker": "HRD Archive", "description": "Pusat identitas pegawai, profil aktif, foto, dan ringkasan arsip pribadi yang ringan untuk dibuka harian."},
+    "personal_documents": {"title": "Document Vault", "kicker": "Archive Center", "description": "Ruang arsip dokumen pegawai untuk status validasi, timeline dokumen, kesiapan upload, dan storage usage."},
+    "personal_hr": {"title": "HR Service", "kicker": "HR Service", "description": "Self-service HR untuk administrative request, riwayat izin, dan komunikasi internal agar urusan personal tidak menumpuk."},
+    "personal_payroll": {"title": "Payroll & Employment", "kicker": "Employment Center", "description": "Ringkasan attendance, payroll, schedule, asset logistic, BPJS, pajak, dan informasi employment pribadi."},
+    "personal_settings": {"title": "System Settings", "kicker": "System Center", "description": "Pengaturan akun, security, device management, theme, notification, language, dan device health dalam satu halaman."},
+    "emergency": {"title": "Emergency Command Center", "kicker": "Emergency Ops", "description": "SOS, incident critical, readiness, dan timeline aktivitas lapangan."},
+    "patrol_gate": {"title": "Gate Log & Visitor", "kicker": "Patrol Operations", "description": "Kontrol keluar-masuk gerbang, visitor, kendaraan, dan catatan barang operasional."},
+    "patrol": {"title": "Handover & Laporan Dinas", "kicker": "Patrol Operations", "description": "Serah terima shift, laporan akhir dinas, kondisi area, pending issue, dan arahan shift berikutnya."},
+    "patrol_incident": {"title": "Insiden dan Penanganan", "kicker": "Patrol Operations", "description": "Pencatatan insiden operasional, prioritas, tindakan awal, dan status tindak lanjut."},
+    "patrol_evidence": {"title": "Evidence Gallery", "kicker": "Patrol Operations", "description": "Pusat dokumentasi evidence dari emergency, gate log, handover, laporan dinas, dan insiden."},
+    "guardtur": {"title": "Guard Tur", "kicker": "Guard Tour", "description": "Mission Control Guard Tour untuk monitoring patroli aktif, progress checkpoint, timer, dan quick action tactical."},
+    "guardtur_map": {"title": "Live Patrol Map", "kicker": "Guard Tour", "description": "Visual realtime posisi guard, checkpoint, route line, hotspot, dan nearby incident."},
+    "guardtur_scanner": {"title": "Checkpoint Scanner", "kicker": "Guard Tour", "description": "Validasi checkpoint patroli memakai QR/NFC, GPS, evidence upload, notes, dan checklist lingkungan."},
+    "guardtur_report": {"title": "Patrol Report", "kicker": "Guard Tour", "description": "Resume patroli audit-ready: KPI checkpoint, missed point, timeline, incident, notes, dan export report."},
+    "guardtur_setup": {"title": "Guard Tour Setup", "kicker": "Guard Tour", "description": "Konfigurasi route, checkpoint, geofence, schedule, simulasi jalur, dan device binding. Default employee disabled."},
+}
+
+
+def _employee_v2_render_panel_fragment_from_context(context: dict, page_key: str, menu_marker: str) -> dict:
     html = render_template("dashboard/employee_v2_page.html", **context)
     return {
         "key": page_key,
@@ -27081,6 +27651,37 @@ def _employee_v2_render_panel_fragment(user: User, page_key: str, menu_marker: s
         "html": _employee_v2_panel_body_from_full_page(html, menu_marker),
         "payload": context["dashboard_v2_payload"],
     }
+
+
+def _employee_v2_render_panel_fragment(user: User, page_key: str, menu_marker: str) -> dict:
+    context = _employee_dashboard_v2_page_context(user, page_key)
+    return _employee_v2_render_panel_fragment_from_context(context, page_key, menu_marker)
+
+
+def _employee_v2_lazy_panel_fragment(v2_page: dict, page_key: str) -> dict:
+    meta = EMPLOYEE_V2_LAZY_PANEL_META.get(page_key, {})
+    return {
+        "key": page_key,
+        "title": meta.get("title", page_key.replace("_", " ").title()),
+        "description": meta.get("description", ""),
+        "kicker": meta.get("kicker", "Enterprise V2"),
+        "href": _employee_v2_group_panel_href(v2_page, page_key),
+        "body_class": "",
+        "document_title": "",
+        "html": "",
+        "payload": None,
+        "lazy": True,
+    }
+
+
+def _employee_v2_group_panels(panel_keys: list[str], active_page_key: str, menu_marker: str, base_context: dict) -> list[dict]:
+    panels = []
+    for key in panel_keys:
+        if key == active_page_key:
+            panels.append(_employee_v2_render_panel_fragment_from_context(base_context, key, menu_marker))
+        else:
+            panels.append(_employee_v2_lazy_panel_fragment(base_context["v2_page"], key))
+    return panels
 
 
 def _employee_v2_group_panel_href(v2_page: dict, page_key: str) -> str:
@@ -27133,12 +27734,16 @@ def _render_employee_v2_attendance_group(user: User, active_page_key: str):
         active_page_key = "attendance_selfie"
     base_context = _employee_dashboard_v2_page_context(user, active_page_key)
     menu_marker = '<section class="attendance-menu-grid'
-    panels = [_employee_v2_render_panel_fragment(user, key, menu_marker) for key in panel_keys]
+    panels = _employee_v2_group_panels(panel_keys, active_page_key, menu_marker, base_context)
     base_context.update(
         {
             "attendance_group_active": active_page_key,
             "attendance_group_panels": panels,
-            "attendance_group_payloads": {panel["key"]: _employee_v2_compact_group_payload(panel["payload"]) for panel in panels},
+            "attendance_group_payloads": {
+                panel["key"]: _employee_v2_compact_group_payload(panel["payload"])
+                for panel in panels
+                if panel.get("payload")
+            },
             "attendance_group_phase1_enabled": True,
         }
     )
@@ -27169,11 +27774,15 @@ def _render_employee_v2_personal_group(user: User, active_page_key: str):
     ]
     base_context = _employee_dashboard_v2_page_context(user, active_page_key)
     menu_marker = '<section class="patrol-ops-menu-grid smart-ops-menu-grid"'
-    panels = [_employee_v2_render_panel_fragment(user, key, menu_marker) for key in panel_keys]
+    panels = _employee_v2_group_panels(panel_keys, active_page_key, menu_marker, base_context)
     panel_payloads = {}
     for panel in panels:
-        panel_personal = _employee_dashboard_v2_personal_payload(user, panel["payload"])
-        panel_payloads[panel["key"]] = _employee_v2_personal_group_payload(panel["payload"], panel_personal)
+        if not panel.get("payload"):
+            continue
+        panel_payloads[panel["key"]] = _employee_v2_personal_group_payload(
+            panel["payload"],
+            base_context.get("employee_personal_payload"),
+        )
     base_context.update(
         {
             "personal_group_active": active_page_key,
@@ -27208,12 +27817,16 @@ def _render_employee_v2_patrol_group(user: User, active_page_key: str):
     ]
     base_context = _employee_dashboard_v2_page_context(user, active_page_key)
     menu_marker = '<section class="patrol-ops-menu-grid"'
-    panels = [_employee_v2_render_panel_fragment(user, key, menu_marker) for key in panel_keys]
+    panels = _employee_v2_group_panels(panel_keys, active_page_key, menu_marker, base_context)
     base_context.update(
         {
             "patrol_group_active": active_page_key,
             "patrol_group_panels": panels,
-            "patrol_group_payloads": {panel["key"]: _employee_v2_patrol_group_payload(panel["payload"]) for panel in panels},
+            "patrol_group_payloads": {
+                panel["key"]: _employee_v2_patrol_group_payload(panel["payload"])
+                for panel in panels
+                if panel.get("payload")
+            },
             "patrol_group_phase1_enabled": True,
         }
     )
@@ -27244,15 +27857,16 @@ def _render_employee_v2_guardtur_group(user: User, active_page_key: str):
     ]
     base_context = _employee_dashboard_v2_page_context(user, active_page_key, preferred_route_id=preferred_route_id)
     menu_marker = '<section class="patrol-ops-menu-grid guard-tour-menu-grid"'
-    panels = [
-        _employee_v2_render_panel_fragment(user, key, menu_marker)
-        for key in panel_keys
-    ]
+    panels = _employee_v2_group_panels(panel_keys, active_page_key, menu_marker, base_context)
     base_context.update(
         {
             "guardtur_group_active": active_page_key,
             "guardtur_group_panels": panels,
-            "guardtur_group_payloads": {panel["key"]: _employee_v2_guardtur_group_payload(panel["payload"]) for panel in panels},
+            "guardtur_group_payloads": {
+                panel["key"]: _employee_v2_guardtur_group_payload(panel["payload"])
+                for panel in panels
+                if panel.get("payload")
+            },
             "guardtur_group_route_id": preferred_route_id,
             "guardtur_group_phase1_enabled": True,
         }
@@ -32837,46 +33451,57 @@ def _employee_conflict(
     nik: str,
     no_hp: str,
     exclude_id: int | None = None,
+    tenant_id: int | None = None,
 ) -> str | None:
+    def _row_matches_scope(row: sqlite3.Row) -> bool:
+        if not tenant_id:
+            return True
+        return _employee_matches_tenant(dict(row), tenant_id)
+
     conn = _db_connect()
     try:
         if not _table_exists(conn, "employees"):
             return None
+        employee_columns = _table_columns(conn, "employees")
+        columns = ["id", "email", "nik", "no_hp"]
+        for column in ("tenant_id", "client_id", "site_id", "branch_id"):
+            if column in employee_columns:
+                columns.append(column)
         params = {"exclude_id": exclude_id or 0}
         if email:
-            row = conn.execute(
-                """
-                SELECT id FROM employees
+            rows = conn.execute(
+                f"""
+                SELECT {", ".join(columns)} FROM employees
                 WHERE lower(email) = ? AND id != ?
-                LIMIT 1
                 """,
                 (email.lower(), params["exclude_id"]),
-            ).fetchone()
-            if row:
-                return "Email pegawai sudah terdaftar."
+            ).fetchall()
+            for row in rows:
+                if _row_matches_scope(row):
+                    return "Email pegawai sudah terdaftar."
         if nik:
-            row = conn.execute(
-                """
-                SELECT id FROM employees
+            rows = conn.execute(
+                f"""
+                SELECT {", ".join(columns)} FROM employees
                 WHERE nik = ? AND id != ?
-                LIMIT 1
                 """,
                 (nik, params["exclude_id"]),
-            ).fetchone()
-            if row:
-                return "NIK pegawai sudah terdaftar."
+            ).fetchall()
+            for row in rows:
+                if _row_matches_scope(row):
+                    return "NIK pegawai sudah terdaftar."
         normalized = _normalize_phone(no_hp)
         if normalized:
             cur = conn.execute(
-                """
-                SELECT id, no_hp
+                f"""
+                SELECT {", ".join(columns)}
                 FROM employees
                 WHERE id != ?
                 """,
                 (params["exclude_id"],),
             )
             for row in cur.fetchall():
-                if _normalize_phone(row["no_hp"]) == normalized:
+                if _normalize_phone(row["no_hp"]) == normalized and _row_matches_scope(row):
                     return "No telp pegawai sudah terdaftar."
         return None
     finally:
@@ -39001,7 +39626,13 @@ def admin_bp() -> Blueprint:
         if error:
             flash(error)
             return redirect(url_for("admin.employees", _anchor="add-employee"))
-        conflict = _employee_conflict(payload["email"], payload["nik"], payload["no_hp"])
+        target_tenant_id = _resolve_tenant_id_for_user(user)
+        conflict = _employee_conflict(
+            payload["email"],
+            payload["nik"],
+            payload["no_hp"],
+            tenant_id=target_tenant_id,
+        )
         if conflict:
             flash(conflict)
             return redirect(url_for("admin.employees", _anchor="add-employee"))
@@ -39015,7 +39646,7 @@ def admin_bp() -> Blueprint:
             status_nikah=payload["status_nikah"],
             notes=payload["notes"],
             is_active=0,
-            tenant_id=_resolve_tenant_id_for_user(user),
+            tenant_id=target_tenant_id,
         )
         created = _employee_by_email(payload["email"], only_active=False)
         _audit_sensitive_route_event(
@@ -39054,6 +39685,7 @@ def admin_bp() -> Blueprint:
             payload["nik"],
             payload["no_hp"],
             exclude_id=employee_id,
+            tenant_id=_resolve_tenant_id_for_user(user),
         )
         if conflict:
             flash(conflict)
@@ -40355,7 +40987,9 @@ def _clients():
 
 
 def _employees(query: str | None = None, limit: int | None = None, offset: int = 0):
-    return _list_employees(query=query, limit=limit, offset=offset)
+    user = _current_user()
+    tenant_id = _resolve_tenant_id_for_user(user) if user and user.role not in OWNER_ROLES else None
+    return _list_employees(query=query, limit=limit, offset=offset, tenant_id=tenant_id)
 
 
 def _client_name_by_id(client_id: int | None) -> str | None:
