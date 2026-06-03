@@ -766,6 +766,7 @@ def test_signup_with_existing_admin_session_is_not_blocked_by_csrf(flow_db):
     response = client.post(
         "/api/auth/signup",
         data={
+            "company_code": presensi.TENANT_DEFAULT_COMPANY_CODE,
             "invite_code": "SUDAHBYADMIN",
             "login_type": "email",
             "identifier": "signup.employee@test.local",

@@ -390,6 +390,7 @@ def create_app() -> Flask:
     @app.route("/api/auth/signup", methods=["POST"])
     def signup():
         data = request.form or {}
+        company_code = _normalize_company_code(data.get("company_code") or "")
         invite = (data.get("invite_code") or "").strip()
         login_type = (data.get("login_type") or "email").strip().lower()
         identifier = (data.get("identifier") or data.get("email") or data.get("phone") or "").strip()
@@ -398,15 +399,27 @@ def create_app() -> Flask:
         p2 = data.get("password2", "")
         selfie_file = request.files.get("selfie")
 
+        tenant = _get_tenant_by_company_code(company_code)
+        if not company_code:
+            return jsonify(ok=False, message="Kode perusahaan wajib diisi."), 400
+        if not tenant:
+            return jsonify(ok=False, message="Kode perusahaan tidak dikenal."), 400
+        tenant_id = int(tenant["id"])
+        tenant_status = str(_row_get(tenant, "status") or "").strip().lower()
+        if tenant_status not in {"active", "trial"}:
+            return jsonify(ok=False, message="Perusahaan belum aktif untuk registrasi pegawai."), 403
+        subscription_summary = _tenant_subscription_summary(tenant_id)
+        if subscription_summary.get("subscription") and not subscription_summary.get("access_allowed"):
+            return jsonify(ok=False, message="Subscription perusahaan belum mengizinkan registrasi pegawai."), 402
         if not invite:
             return jsonify(ok=False, message="Kode undangan wajib."), 400
         if login_type == "phone":
             phone = _normalize_phone(identifier)
             if not phone:
                 return jsonify(ok=False, message="No telp wajib diisi."), 400
-            employee = _employee_by_phone(phone, only_active=False)
+            employee = _employee_by_phone_for_tenant(phone, tenant_id, only_active=False)
             if not employee:
-                return jsonify(ok=False, message="No telp tidak ditemukan."), 400
+                return jsonify(ok=False, message="No telp tidak ditemukan di perusahaan ini."), 400
             email = (employee.get("email") or "").strip()
             if not email:
                 return jsonify(ok=False, message="Email akun tidak ditemukan."), 400
@@ -424,16 +437,22 @@ def create_app() -> Flask:
         invite = invite.strip().upper()
         normalized_invite = invite.replace(" ", "")
         is_manual_code = normalized_invite == "SUDAHBYADMIN"
+        master_employee = _employee_by_email(email, only_active=False)
+        if master_employee and not _employee_matches_tenant(master_employee, tenant_id):
+            return jsonify(
+                ok=False,
+                message="Data pegawai tidak cocok dengan kode perusahaan.",
+            ), 400
         if is_manual_code:
-            if not _employee_by_email(email, only_active=False):
+            if not master_employee:
                 return jsonify(
                     ok=False,
-                    message="Data master pegawai belum ada. Hubungi admin untuk input data.",
+                    message="Data master pegawai belum ada di perusahaan ini. Hubungi admin untuk input data.",
                 ), 400
         else:
             if not _looks_like_employee_invite(invite):
                 return jsonify(ok=False, message="Format kode undangan tidak valid."), 400
-            if _employee_by_email(email, only_active=False):
+            if master_employee:
                 return jsonify(
                     ok=False,
                     message="Data master pegawai sudah ada. Gunakan kode SUDAHBYADMIN.",
@@ -466,6 +485,11 @@ def create_app() -> Flask:
                     conn.rollback()
                     return jsonify(ok=False, message=message), 400
 
+            employee_scope = _employee_scope_from_email_with_conn(conn, email)
+            if employee_scope["tenant_id"] and int(employee_scope["tenant_id"]) != int(tenant_id):
+                conn.rollback()
+                return jsonify(ok=False, message="Data pegawai tidak cocok dengan kode perusahaan."), 400
+            employee_scope["tenant_id"] = tenant_id
             user_id = _create_user_with_conn(
                 conn,
                 name=email.split("@")[0],
@@ -473,6 +497,9 @@ def create_app() -> Flask:
                 role="employee",
                 password=p1,
                 selfie_path=None,
+                client_id=employee_scope["client_id"],
+                site_id=employee_scope["site_id"],
+                tenant_id=employee_scope["tenant_id"],
             )
             try:
                 selfie_path = _save_upload(selfie_file, "uploads/selfies", 10 * 1024 * 1024)
@@ -751,6 +778,7 @@ def create_app() -> Flask:
                     "tenant_id": tenant_id,
                     "addons": _owner_console_addons(tenant_id),
                     "product_access_context": _tenant_product_access_context(tenant_id),
+                    "tool_builder_context": _owner_tool_builder_context(tenant_id),
                     "extra_themes_enabled": _owner_console_extra_themes_enabled(tenant_id),
                     "enabled_extra_themes": _enabled_extra_themes_for_tenant(tenant_id),
                     "employee_v2_premium_fab_enabled": _owner_console_premium_fab_enabled(tenant_id),
@@ -816,6 +844,10 @@ def create_app() -> Flask:
         data = _get_json()
         tenant_id = _owner_console_target_tenant_id(data)
         previous_addons = _owner_console_addons(tenant_id)
+        if "addons" in data:
+            valid, reason, message = _validate_owner_tool_builder_addons(data.get("addons", []), tenant_id)
+            if not valid:
+                return jsonify(ok=False, message=message, reason=reason), 422
         addons = (
             _set_owner_console_addons(data.get("addons", []), tenant_id)
             if "addons" in data
@@ -858,6 +890,7 @@ def create_app() -> Flask:
                 "tenant_id": tenant_id,
                 "addons": addons,
                 "product_access_context": _tenant_product_access_context(tenant_id),
+                "tool_builder_context": _owner_tool_builder_context(tenant_id),
                 "extra_themes_enabled": extra_themes_enabled,
                 "enabled_extra_themes": enabled_extra_themes,
                 "employee_v2_premium_fab_enabled": employee_v2_premium_fab_enabled,
@@ -1916,6 +1949,8 @@ def create_app() -> Flask:
             notes=payload["notes"],
             is_active=1,
             site_id=site_id,
+            client_id=_client_id,
+            tenant_id=_resolve_tenant_id_for_site(site_id),
         )
         message = "Pegawai berhasil ditambahkan."
         user_row = _get_user_by_email(payload["email"])
@@ -7850,6 +7885,7 @@ TRIAL_STATUS_OPTIONS = {
 }
 TENANT_DEFAULT_SLUG = "default-operator"
 TENANT_DEFAULT_NAME = "Default Workforce Operator"
+TENANT_DEFAULT_COMPANY_CODE = "DEFAULT"
 THEME_OPTIONS = ["dark", "light", "sage_calm", "silver_line", "noir_warm"]
 THEME_DEFAULT_OPTIONS = ["dark", "light"]
 THEME_SETTING_OPTIONS = ["sage_calm", "silver_line", "noir_warm"]
@@ -8104,6 +8140,15 @@ ADDON_ENTERPRISE_AUTO_ENABLED = {
     addon for addon in ADDON_OWNER_ORDER if addon not in ADDON_OWNER_MODE_KEYS
 }
 ADDON_PRO_AUTO_DISABLED = ADDON_ENTERPRISE_AUTO_ENABLED.copy()
+OWNER_TOOL_ENTERPRISE_ADDONS = {
+    ADDON_PATROL,
+    ADDON_PATROL_OPS,
+    ADDON_AI,
+    ADDON_BILLING_ENGINE,
+    ADDON_CONTRACT_MANAGEMENT,
+    ADDON_SLA_TRACKING,
+    ADDON_COMMUNICATION_INCIDENT,
+}
 OWNER_SUITE_PRO = "pro"
 OWNER_SUITE_PRO_PLUS = "pro_plus"
 OWNER_SUITE_ENTERPRISE = "enterprise"
@@ -11433,6 +11478,22 @@ def _update_tenant_onboarding_state(
 ) -> None:
     if not tenant_id:
         return
+    conn = _db_connect()
+    try:
+        if _table_exists(conn, "tenants"):
+            for column, definition in (
+                ("onboarding_state", "onboarding_state TEXT DEFAULT 'draft'"),
+                ("recommended_package", "recommended_package TEXT"),
+                ("trial_started_at", "trial_started_at TEXT"),
+                ("trial_expires_at", "trial_expires_at TEXT"),
+                ("trial_status", "trial_status TEXT DEFAULT 'none'"),
+                ("tenant_ready_at", "tenant_ready_at TEXT"),
+                ("updated_at", "updated_at TEXT"),
+            ):
+                _ensure_column(conn, "tenants", column, definition)
+    finally:
+        conn.commit()
+        conn.close()
     assignments = []
     params: list[object] = []
     if onboarding_state:
@@ -14708,6 +14769,35 @@ def _find_tenant_id_by_slug(slug: str | None) -> int | None:
         conn.close()
 
 
+def _get_tenant_by_company_code(company_code: str | None) -> sqlite3.Row | None:
+    code = _normalize_company_code(company_code)
+    if not code:
+        return None
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "tenants") or "company_code" not in _table_columns(conn, "tenants"):
+            return None
+        return conn.execute(
+            "SELECT * FROM tenants WHERE upper(company_code) = ? LIMIT 1",
+            (code,),
+        ).fetchone()
+    finally:
+        conn.close()
+
+
+def _get_tenant_by_company_code_with_conn(
+    conn: sqlite3.Connection,
+    company_code: str | None,
+) -> sqlite3.Row | None:
+    code = _normalize_company_code(company_code)
+    if not code or not _table_exists(conn, "tenants") or "company_code" not in _table_columns(conn, "tenants"):
+        return None
+    return conn.execute(
+        "SELECT * FROM tenants WHERE upper(company_code) = ? LIMIT 1",
+        (code,),
+    ).fetchone()
+
+
 def _first_client_id_for_tenant(tenant_id: int | None) -> int | None:
     if not tenant_id:
         return None
@@ -17003,6 +17093,27 @@ def _resolve_tenant_id_for_assignment(assignment: dict | sqlite3.Row | None) -> 
     return _resolve_tenant_id_for_site(_row_get(assignment, "site_id"))
 
 
+def _employee_scope_from_email(email: str | None) -> dict[str, int | None]:
+    employee = _employee_by_email(email or "", only_active=False)
+    if not employee:
+        return {"tenant_id": None, "client_id": None, "site_id": None}
+    site_id = _row_get(employee, "site_id", _row_get(employee, "branch_id"))
+    client_id = _row_get(employee, "client_id")
+    tenant_id = _row_get(employee, "tenant_id")
+    if site_id and not client_id:
+        site = _get_site_by_id(site_id)
+        client_id = _row_get(site, "client_id") if site else None
+    if tenant_id is None and site_id:
+        tenant_id = _resolve_tenant_id_for_site(site_id)
+    if tenant_id is None and client_id:
+        tenant_id = _resolve_tenant_id_for_client(client_id)
+    return {
+        "tenant_id": int(tenant_id) if tenant_id is not None and str(tenant_id).isdigit() else None,
+        "client_id": int(client_id) if client_id is not None and str(client_id).isdigit() else None,
+        "site_id": int(site_id) if site_id is not None and str(site_id).isdigit() else None,
+    }
+
+
 def _resolve_tenant_id_for_user(user: User | None) -> int | None:
     if not user:
         return None
@@ -17021,6 +17132,9 @@ def _resolve_tenant_id_for_user(user: User | None) -> int | None:
         tenant_id = _resolve_tenant_id_for_assignment(assignment)
         if tenant_id:
             return tenant_id
+        scope = _employee_scope_from_email(user.email)
+        if scope["tenant_id"]:
+            return scope["tenant_id"]
     return None
 
 
@@ -17074,24 +17188,33 @@ def _provision_tenant(
         existing = conn.execute("SELECT id FROM tenants WHERE slug = ?", (tenant_slug,)).fetchone()
         if existing:
             tenant_id = int(existing["id"])
+            existing_code = conn.execute("SELECT company_code FROM tenants WHERE id = ?", (tenant_id,)).fetchone()
+            company_code = (
+                _normalize_company_code(existing_code["company_code"])
+                if existing_code and "company_code" in existing_code.keys()
+                else ""
+            )
+            if not company_code:
+                company_code = _generate_company_code_for_tenant(conn, name, tenant_slug)
             conn.execute(
                 """
                 UPDATE tenants
                 SET name = ?, legal_name = ?, organization_type = ?, status = ?,
-                    owner_user_id = COALESCE(?, owner_user_id), updated_at = ?
+                    owner_user_id = COALESCE(?, owner_user_id), company_code = ?, updated_at = ?
                 WHERE id = ?
                 """,
-                (name, legal_name, org_type, status, owner_user_id, now, tenant_id),
+                (name, legal_name, org_type, status, owner_user_id, company_code, now, tenant_id),
             )
         else:
+            company_code = _generate_company_code_for_tenant(conn, name, tenant_slug)
             conn.execute(
                 """
                 INSERT INTO tenants (
-                    name, legal_name, slug, organization_type, status,
+                    name, legal_name, slug, company_code, organization_type, status,
                     owner_user_id, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-                (name, legal_name, tenant_slug, org_type, status, owner_user_id, now, now),
+                (name, legal_name, tenant_slug, company_code, org_type, status, owner_user_id, now, now),
             )
             tenant_id = int(conn.execute("SELECT id FROM tenants WHERE slug = ?", (tenant_slug,)).fetchone()["id"])
         conn.execute(
@@ -17555,30 +17678,45 @@ def _create_user(
     client_id: int | None = None,
     site_id: int | None = None,
     tier: str = "basic",
+    tenant_id: int | None = None,
 ) -> int:
     conn = _db_connect()
     try:
+        columns = [
+            "name",
+            "email",
+            "role",
+            "password_hash",
+            "is_active",
+            "created_at",
+            "updated_at",
+            "must_change_password",
+            "selfie_path",
+            "client_id",
+            "site_id",
+            "tier",
+        ]
+        values = [
+            name,
+            email.lower(),
+            _normalize_role(role),
+            generate_password_hash(password),
+            is_active,
+            _now_ts(),
+            _now_ts(),
+            must_change_password,
+            selfie_path,
+            client_id,
+            site_id,
+            _normalize_user_tier(tier),
+        ]
+        if "tenant_id" in _table_columns(conn, "users"):
+            columns.append("tenant_id")
+            values.append(tenant_id)
+        placeholders = ", ".join("?" for _ in columns)
         cur = conn.execute(
-            """
-            INSERT INTO users (
-                name, email, role, password_hash, is_active,
-                created_at, updated_at, must_change_password, selfie_path, client_id, site_id, tier
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                name,
-                email.lower(),
-                _normalize_role(role),
-                generate_password_hash(password),
-                is_active,
-                _now_ts(),
-                _now_ts(),
-                must_change_password,
-                selfie_path,
-                client_id,
-                site_id,
-                _normalize_user_tier(tier),
-            ),
+            f"INSERT INTO users ({', '.join(columns)}) VALUES ({placeholders})",
+            tuple(values),
         )
         return int(cur.lastrowid)
     finally:
@@ -17598,28 +17736,43 @@ def _create_user_with_conn(
     client_id: int | None = None,
     site_id: int | None = None,
     tier: str = "basic",
+    tenant_id: int | None = None,
 ) -> int:
+    columns = [
+        "name",
+        "email",
+        "role",
+        "password_hash",
+        "is_active",
+        "created_at",
+        "updated_at",
+        "must_change_password",
+        "selfie_path",
+        "client_id",
+        "site_id",
+        "tier",
+    ]
+    values = [
+        name,
+        email.lower(),
+        _normalize_role(role),
+        generate_password_hash(password),
+        is_active,
+        _now_ts(),
+        _now_ts(),
+        must_change_password,
+        selfie_path,
+        client_id,
+        site_id,
+        _normalize_user_tier(tier),
+    ]
+    if "tenant_id" in _table_columns(conn, "users"):
+        columns.append("tenant_id")
+        values.append(tenant_id)
+    placeholders = ", ".join("?" for _ in columns)
     cur = conn.execute(
-        """
-        INSERT INTO users (
-            name, email, role, password_hash, is_active,
-            created_at, updated_at, must_change_password, selfie_path, client_id, site_id, tier
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """,
-        (
-            name,
-            email.lower(),
-            _normalize_role(role),
-            generate_password_hash(password),
-            is_active,
-            _now_ts(),
-            _now_ts(),
-            must_change_password,
-            selfie_path,
-            client_id,
-            site_id,
-            _normalize_user_tier(tier),
-        ),
+        f"INSERT INTO users ({', '.join(columns)}) VALUES ({placeholders})",
+        tuple(values),
     )
     return int(cur.lastrowid)
 
@@ -17953,30 +18106,63 @@ def _create_employee(
     notes: str | None,
     is_active: int = 1,
     site_id: int | None = None,
+    client_id: int | None = None,
+    tenant_id: int | None = None,
 ) -> None:
     conn = _db_connect()
     try:
+        if site_id and (not client_id or not tenant_id):
+            site = conn.execute(
+                "SELECT client_id, tenant_id FROM sites WHERE id = ? LIMIT 1",
+                (site_id,),
+            ).fetchone() if _table_exists(conn, "sites") else None
+            if site:
+                client_id = client_id or (int(site["client_id"]) if site["client_id"] is not None else None)
+                tenant_id = tenant_id or (int(site["tenant_id"]) if site["tenant_id"] is not None else None)
+        if client_id and not tenant_id and _table_exists(conn, "clients"):
+            client = conn.execute(
+                "SELECT tenant_id FROM clients WHERE id = ? LIMIT 1",
+                (client_id,),
+            ).fetchone()
+            if client and client["tenant_id"] is not None:
+                tenant_id = int(client["tenant_id"])
+        columns = [
+            "nik",
+            "name",
+            "email",
+            "no_hp",
+            "address",
+            "gender",
+            "status_nikah",
+            "notes",
+            "is_active",
+            "created_at",
+            "site_id",
+        ]
+        values = [
+            nik,
+            name,
+            email,
+            no_hp,
+            address,
+            gender,
+            status_nikah,
+            notes or None,
+            is_active,
+            _now_ts(),
+            site_id,
+        ]
+        employee_columns = _table_columns(conn, "employees")
+        if "client_id" in employee_columns:
+            columns.append("client_id")
+            values.append(client_id)
+        if "tenant_id" in employee_columns:
+            columns.append("tenant_id")
+            values.append(tenant_id)
+        placeholders = ", ".join("?" for _ in columns)
         conn.execute(
-            """
-            INSERT INTO employees (
-                nik, name, email, no_hp, address, gender,
-                status_nikah, notes, is_active, created_at, site_id
-            )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                nik,
-                name,
-                email,
-                no_hp,
-                address,
-                gender,
-                status_nikah,
-                notes or None,
-                is_active,
-                _now_ts(),
-                site_id,
-            ),
+            f"INSERT INTO employees ({', '.join(columns)}) VALUES ({placeholders})",
+            tuple(values),
         )
     finally:
         conn.commit()
@@ -18320,12 +18506,26 @@ def _employee_by_email(email: str, only_active: bool = False) -> dict | None:
         if not _table_exists(conn, "employees"):
             return None
         clause = "AND is_active = 1" if only_active else ""
+        columns = [
+            "id",
+            "nik",
+            "name",
+            "email",
+            "no_hp",
+            "address",
+            "gender",
+            "status_nikah",
+            "notes",
+            "is_active",
+            "created_at",
+        ]
+        employee_columns = _table_columns(conn, "employees")
+        for column in ("tenant_id", "client_id", "site_id", "branch_id"):
+            if column in employee_columns:
+                columns.append(column)
         cur = conn.execute(
             f"""
-            SELECT
-                id, nik, name, email, no_hp, address,
-                gender, status_nikah, notes, is_active, created_at,
-                client_id, site_id, branch_id
+            SELECT {", ".join(columns)}
             FROM employees
             WHERE lower(email) = ? {clause}
             LIMIT 1
@@ -18347,11 +18547,26 @@ def _employee_by_phone(phone: str, only_active: bool = False) -> dict | None:
         if not _table_exists(conn, "employees"):
             return None
         clause = "WHERE is_active = 1" if only_active else ""
+        columns = [
+            "id",
+            "nik",
+            "name",
+            "email",
+            "no_hp",
+            "address",
+            "gender",
+            "status_nikah",
+            "notes",
+            "is_active",
+            "created_at",
+        ]
+        employee_columns = _table_columns(conn, "employees")
+        for column in ("tenant_id", "client_id", "site_id", "branch_id"):
+            if column in employee_columns:
+                columns.append(column)
         cur = conn.execute(
             f"""
-            SELECT
-                id, nik, name, email, no_hp, address,
-                gender, status_nikah, notes, is_active, created_at
+            SELECT {", ".join(columns)}
             FROM employees
             {clause}
             """
@@ -18360,6 +18575,69 @@ def _employee_by_phone(phone: str, only_active: bool = False) -> dict | None:
         for row in rows:
             if _normalize_phone(row["no_hp"]) == normalized:
                 return dict(row)
+        return None
+    finally:
+        conn.close()
+
+
+def _employee_matches_tenant(employee: dict | None, tenant_id: int | None) -> bool:
+    if not employee or not tenant_id:
+        return False
+    employee_tenant_id = _row_get(employee, "tenant_id")
+    if employee_tenant_id is not None and str(employee_tenant_id).isdigit():
+        return int(employee_tenant_id) == int(tenant_id)
+    site_id = _row_get(employee, "site_id", _row_get(employee, "branch_id"))
+    if site_id:
+        resolved = _resolve_tenant_id_for_site(site_id)
+        if resolved:
+            return int(resolved) == int(tenant_id)
+    client_id = _row_get(employee, "client_id")
+    if client_id:
+        resolved = _resolve_tenant_id_for_client(client_id)
+        if resolved:
+            return int(resolved) == int(tenant_id)
+    default_tenant_id = _default_tenant_id()
+    if default_tenant_id and int(default_tenant_id) == int(tenant_id):
+        return True
+    return False
+
+
+def _employee_by_phone_for_tenant(phone: str, tenant_id: int | None, only_active: bool = False) -> dict | None:
+    normalized = _normalize_phone(phone)
+    if not normalized or not tenant_id:
+        return None
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "employees"):
+            return None
+        employee_columns = _table_columns(conn, "employees")
+        columns = [
+            "id",
+            "nik",
+            "name",
+            "email",
+            "no_hp",
+            "address",
+            "gender",
+            "status_nikah",
+            "notes",
+            "is_active",
+            "created_at",
+        ]
+        for column in ("tenant_id", "client_id", "site_id", "branch_id"):
+            if column in employee_columns:
+                columns.append(column)
+        clauses = []
+        params: list[object] = []
+        if only_active:
+            clauses.append("is_active = 1")
+        query = f"SELECT {', '.join(columns)} FROM employees"
+        if clauses:
+            query += " WHERE " + " AND ".join(clauses)
+        for row in conn.execute(query, tuple(params)).fetchall():
+            employee = dict(row)
+            if _normalize_phone(employee.get("no_hp")) == normalized and _employee_matches_tenant(employee, tenant_id):
+                return employee
         return None
     finally:
         conn.close()
@@ -19398,6 +19676,78 @@ def _create_pending_assignment_with_conn(
         ),
     )
     return int(cur.lastrowid)
+
+
+def _employee_scope_from_email_with_conn(
+    conn: sqlite3.Connection,
+    employee_email: str | None,
+) -> dict[str, int | None]:
+    email = (employee_email or "").strip().lower()
+    scope: dict[str, int | None] = {"tenant_id": None, "client_id": None, "site_id": None}
+    if not email:
+        return scope
+
+    def _apply_site(site_id: int | None) -> None:
+        if not site_id or not _table_exists(conn, "sites"):
+            return
+        site = conn.execute(
+            "SELECT id, client_id, tenant_id FROM sites WHERE id = ? LIMIT 1",
+            (site_id,),
+        ).fetchone()
+        if not site:
+            return
+        scope["site_id"] = int(site["id"])
+        if site["client_id"] is not None:
+            scope["client_id"] = int(site["client_id"])
+        if site["tenant_id"] is not None:
+            scope["tenant_id"] = int(site["tenant_id"])
+
+    if _table_exists(conn, "employees"):
+        columns = _table_columns(conn, "employees")
+        select_columns = ["id"]
+        for column in ("tenant_id", "client_id", "site_id", "branch_id"):
+            if column in columns:
+                select_columns.append(column)
+        employee = conn.execute(
+            f"SELECT {', '.join(select_columns)} FROM employees WHERE lower(email) = ? LIMIT 1",
+            (email,),
+        ).fetchone()
+        if employee:
+            if "tenant_id" in employee.keys() and employee["tenant_id"] is not None:
+                scope["tenant_id"] = int(employee["tenant_id"])
+            if "client_id" in employee.keys() and employee["client_id"] is not None:
+                scope["client_id"] = int(employee["client_id"])
+            site_id = None
+            if "site_id" in employee.keys() and employee["site_id"] is not None:
+                site_id = int(employee["site_id"])
+            elif "branch_id" in employee.keys() and employee["branch_id"] is not None:
+                site_id = int(employee["branch_id"])
+            _apply_site(site_id)
+
+    if not scope["site_id"] and _table_exists(conn, "pending_employee_assignments"):
+        pending = conn.execute(
+            """
+            SELECT site_id
+            FROM pending_employee_assignments
+            WHERE lower(employee_email) = ?
+              AND consumed_at IS NULL
+              AND site_id IS NOT NULL
+            ORDER BY created_at ASC, id ASC
+            LIMIT 1
+            """,
+            (email,),
+        ).fetchone()
+        if pending:
+            _apply_site(int(pending["site_id"]))
+
+    if not scope["tenant_id"] and scope["client_id"] and _table_exists(conn, "clients"):
+        client = conn.execute(
+            "SELECT tenant_id FROM clients WHERE id = ? LIMIT 1",
+            (scope["client_id"],),
+        ).fetchone()
+        if client and client["tenant_id"] is not None:
+            scope["tenant_id"] = int(client["tenant_id"])
+    return scope
 
 
 def _attach_pending_assignments_for_user_with_conn(
@@ -20572,6 +20922,57 @@ def _tenant_slug(value: object) -> str:
     return slug or TENANT_DEFAULT_SLUG
 
 
+def _normalize_company_code(value: object) -> str:
+    raw = str(value or "").strip().upper()
+    code = re.sub(r"[^A-Z0-9]+", "", raw)
+    return code[:16]
+
+
+def _company_code_prefix(value: object) -> str:
+    slug = _tenant_slug(value)
+    compact = re.sub(r"[^a-z0-9]", "", slug).upper()
+    return (compact[:5] or "TNT").ljust(3, "X")
+
+
+def _generate_company_code_for_tenant(
+    conn: sqlite3.Connection,
+    name: object,
+    slug: object | None = None,
+) -> str:
+    prefix = _company_code_prefix(slug or name)
+    for _ in range(40):
+        suffix = "".join(secrets.choice(string.ascii_uppercase + string.digits) for _ in range(4))
+        code = _normalize_company_code(f"{prefix}{suffix}")
+        exists = conn.execute("SELECT 1 FROM tenants WHERE company_code = ? LIMIT 1", (code,)).fetchone()
+        if not exists:
+            return code
+    return _normalize_company_code(f"{prefix}{int(time.time() * 1000) % 1000000:06d}")
+
+
+def _ensure_tenant_company_codes(conn: sqlite3.Connection) -> None:
+    if not _table_exists(conn, "tenants") or "company_code" not in _table_columns(conn, "tenants"):
+        return
+    rows = conn.execute(
+        """
+        SELECT id, name, slug, company_code
+        FROM tenants
+        WHERE company_code IS NULL OR trim(company_code) = ''
+        ORDER BY id
+        """
+    ).fetchall()
+    for row in rows:
+        if row["slug"] == TENANT_DEFAULT_SLUG:
+            code = TENANT_DEFAULT_COMPANY_CODE
+            if conn.execute("SELECT 1 FROM tenants WHERE company_code = ? AND id != ? LIMIT 1", (code, row["id"])).fetchone():
+                code = _generate_company_code_for_tenant(conn, row["name"], row["slug"])
+        else:
+            code = _generate_company_code_for_tenant(conn, row["name"], row["slug"])
+        conn.execute(
+            "UPDATE tenants SET company_code = ?, updated_at = COALESCE(updated_at, ?) WHERE id = ?",
+            (code, _now_ts(), row["id"]),
+        )
+
+
 def _ensure_workforce_saas_core(conn: sqlite3.Connection) -> None:
     """Additive Phase 2/3 SaaS bridge schema. Keeps legacy client/site flows intact."""
     now = _now_ts()
@@ -20582,6 +20983,7 @@ def _ensure_workforce_saas_core(conn: sqlite3.Connection) -> None:
             name TEXT NOT NULL,
             legal_name TEXT,
             slug TEXT UNIQUE NOT NULL,
+            company_code TEXT UNIQUE,
             organization_type TEXT NOT NULL DEFAULT 'outsourcing_workforce',
             status TEXT NOT NULL DEFAULT 'active',
             owner_user_id INTEGER,
@@ -21109,6 +21511,7 @@ def _ensure_workforce_saas_core(conn: sqlite3.Connection) -> None:
             ("trial_status", "trial_status TEXT DEFAULT 'active'"),
             ("tenant_ready_at", "tenant_ready_at TEXT"),
         ),
+        "tenants": (("company_code", "company_code TEXT"),),
         "users": (("tenant_id", "tenant_id INTEGER"),),
         "clients": (
             ("tenant_id", "tenant_id INTEGER"),
@@ -21143,8 +21546,17 @@ def _ensure_workforce_saas_core(conn: sqlite3.Connection) -> None:
             for _column, definition in columns:
                 _ensure_column(conn, table, _column, definition)
 
+    _ensure_tenant_company_codes(conn)
     default_tenant_id = _ensure_default_tenant(conn)
+    _ensure_tenant_company_codes(conn)
     _backfill_workforce_saas_bridge(conn, default_tenant_id, now)
+    conn.execute(
+        """
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_tenants_company_code
+        ON tenants(company_code)
+        WHERE company_code IS NOT NULL AND trim(company_code) != ''
+        """
+    )
 
     conn.execute("CREATE INDEX IF NOT EXISTS idx_clients_tenant_status ON clients(tenant_id, status)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_tenant_registration_status_created ON tenant_registration_requests(status, created_at)")
@@ -21190,21 +21602,33 @@ def _ensure_default_tenant(conn: sqlite3.Connection) -> int:
     row = conn.execute("SELECT id FROM tenants WHERE slug = ?", (TENANT_DEFAULT_SLUG,)).fetchone()
     if row:
         tenant_id = int(row["id"])
+        if "company_code" in _table_columns(conn, "tenants"):
+            conn.execute(
+                """
+                UPDATE tenants
+                SET company_code = COALESCE(NULLIF(trim(company_code), ''), ?)
+                WHERE id = ?
+                """,
+                (TENANT_DEFAULT_COMPANY_CODE, tenant_id),
+            )
     else:
+        columns = ["name", "legal_name", "slug", "organization_type", "status", "created_at", "updated_at"]
+        values = [
+            TENANT_DEFAULT_NAME,
+            TENANT_DEFAULT_NAME,
+            TENANT_DEFAULT_SLUG,
+            TENANT_ORG_OUTSOURCING,
+            "active",
+            now,
+            now,
+        ]
+        if "company_code" in _table_columns(conn, "tenants"):
+            columns.insert(3, "company_code")
+            values.insert(3, TENANT_DEFAULT_COMPANY_CODE)
+        placeholders = ", ".join("?" for _ in columns)
         conn.execute(
-            """
-            INSERT INTO tenants (
-                name, legal_name, slug, organization_type, status, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, 'active', ?, ?)
-            """,
-            (
-                TENANT_DEFAULT_NAME,
-                TENANT_DEFAULT_NAME,
-                TENANT_DEFAULT_SLUG,
-                TENANT_ORG_OUTSOURCING,
-                now,
-                now,
-            ),
+            f"INSERT INTO tenants ({', '.join(columns)}) VALUES ({placeholders})",
+            tuple(values),
         )
         tenant_id = int(conn.execute("SELECT id FROM tenants WHERE slug = ?", (TENANT_DEFAULT_SLUG,)).fetchone()["id"])
     conn.execute(
@@ -24895,6 +25319,7 @@ def _owner_console_tenant_options() -> list[dict]:
             "id": row.get("id"),
             "name": row.get("name"),
             "slug": row.get("slug"),
+            "company_code": row.get("company_code"),
             "is_default_fallback": row.get("slug") == TENANT_DEFAULT_SLUG,
             "organization_type": row.get("organization_type"),
             "package_key": row.get("package_key"),
@@ -25116,6 +25541,10 @@ def _owner_display_effective_attendance_method(settings: dict[str, object]) -> s
         if modes.get(method):
             return method
     return "gps_selfie"
+
+
+def _attendance_owner_method_override() -> str:
+    return _owner_display_effective_attendance_method(_owner_display_settings())
 
 
 def _normalize_owner_display_settings(value: object) -> dict[str, object]:
@@ -25471,6 +25900,94 @@ def _tenant_product_access_context(tenant_id: int | None) -> dict[str, object]:
         "effective_addons": effective,
         "access_allowed": bool(summary.get("access_allowed")),
     }
+
+
+def _owner_tool_builder_profile_for_tenant(tenant_id: int | None, context: dict | None = None) -> dict | None:
+    if not tenant_id:
+        return None
+    tenant = _get_tenant_by_id(tenant_id)
+    if not tenant:
+        return None
+    package_key = (context or {}).get("package_key")
+    if not package_key:
+        summary = _tenant_subscription_summary(tenant_id)
+        subscription = summary.get("subscription") or {}
+        package_key = subscription.get("package_key")
+        addons = summary.get("addons")
+    else:
+        addons = (context or {}).get("effective_addons")
+    if not package_key:
+        return None
+    return _tenant_experience_profile(
+        package_key,
+        _row_get(tenant, "organization_type"),
+        addons=addons,
+    )
+
+
+def _owner_tool_builder_context(tenant_id: int | None) -> dict[str, object]:
+    access_context = _tenant_product_access_context(tenant_id)
+    profile = _owner_tool_builder_profile_for_tenant(tenant_id, access_context)
+    profile_key = (profile or {}).get("key")
+    subscription_disabled = bool(access_context.get("has_subscription")) and not bool(access_context.get("access_allowed"))
+    tools: dict[str, dict[str, object]] = {}
+    for card in _owner_tool_builder_cards():
+        key = card["key"]
+        tool_type = card.get("tool_type")
+        status_label = card.get("status_label")
+        disabled = False
+        reason = None
+        message = None
+        if subscription_disabled:
+            disabled = True
+            reason = "disabled_by_subscription_status"
+            status_label = "Disabled by subscription status"
+            message = "Subscription tenant tidak aktif untuk perubahan Tool Builder."
+        elif access_context.get("has_subscription") and (
+            key in OWNER_TOOL_ENTERPRISE_ADDONS
+            or key == ADDON_ENTERPRISE_TIER
+            or tool_type == "enterprise_addon"
+        ) and profile_key != EXPERIENCE_PROFILE_ENTERPRISE_WORKFORCE_OPS:
+            disabled = True
+            reason = "not_eligible_for_organization_type"
+            status_label = "Not eligible for this organization type"
+            message = "Fitur enterprise hanya eligible untuk tenant Enterprise Workforce Operations."
+        tools[key] = {
+            "disabled": disabled,
+            "reason": reason,
+            "status_label": status_label,
+            "message": message,
+        }
+    return {
+        "tenant_id": tenant_id,
+        "source_of_truth": access_context.get("source_of_truth"),
+        "experience_profile": profile_key,
+        "subscription_status": access_context.get("subscription_status"),
+        "access_allowed": access_context.get("access_allowed"),
+        "tools": tools,
+    }
+
+
+def _validate_owner_tool_builder_addons(addons: object, tenant_id: int | None) -> tuple[bool, str | None, str | None]:
+    context = _tenant_product_access_context(tenant_id)
+    if not context.get("has_subscription"):
+        return True, None, None
+    if not context.get("access_allowed"):
+        return False, "disabled_by_subscription_status", "Tool Builder disabled karena subscription tenant tidak aktif."
+    profile = _owner_tool_builder_profile_for_tenant(tenant_id, context)
+    profile_key = (profile or {}).get("key")
+    requested = set(_addons_from_value(addons))
+    blocked = sorted(
+        requested
+        & (OWNER_TOOL_ENTERPRISE_ADDONS | {ADDON_ENTERPRISE_TIER})
+    )
+    if blocked and profile_key != EXPERIENCE_PROFILE_ENTERPRISE_WORKFORCE_OPS:
+        return (
+            False,
+            "not_eligible_for_organization_type",
+            "Enterprise add-on hanya bisa diaktifkan untuk tenant Enterprise Workforce Operations.",
+        )
+    return True, None, None
 
 
 def _set_owner_console_addons(addons: object, tenant_id: int | None = None) -> list[str]:
@@ -25885,7 +26402,14 @@ def _client_for_addon_scope(user: User | None, client_id: int | None = None) -> 
 def _employee_dashboard_enterprise_enabled(user: User | None, client_id: int | None = None) -> bool:
     if not user:
         return False
-    active_global = set(_global_addons())
+    tenant_id = _resolve_tenant_id_for_user(user)
+    if not tenant_id and client_id:
+        tenant_id = _resolve_tenant_id_for_client(client_id)
+    if tenant_id:
+        context = _tenant_product_access_context(tenant_id)
+        active_global = set(context.get("effective_addons") or [])
+    else:
+        active_global = set(_global_addons())
     return (
         ADDON_ENTERPRISE_TIER in active_global
         or ADDON_EMPLOYEE_DASHBOARD_ENTERPRISE in active_global
@@ -38343,10 +38867,10 @@ def admin_bp() -> Blueprint:
     @bp.route("/employees/create", methods=["POST"])
     def employees_create():
         user = _current_user()
-        _require_hr_superadmin(user)
+        _require_admin(user)
         denied = _require_enterprise_route_guard(
             user,
-            allowed_roles={"hr_superadmin"},
+            allowed_roles=ADMIN_ROLES,
             module_key=MODULE_EMPLOYEE,
             permission_keys=["manage_employees", "manage_employees_add"],
         )
@@ -38370,6 +38894,7 @@ def admin_bp() -> Blueprint:
             status_nikah=payload["status_nikah"],
             notes=payload["notes"],
             is_active=0,
+            tenant_id=_resolve_tenant_id_for_user(user),
         )
         created = _employee_by_email(payload["email"], only_active=False)
         _audit_sensitive_route_event(
@@ -38388,10 +38913,10 @@ def admin_bp() -> Blueprint:
     @bp.route("/employees/<int:employee_id>/update", methods=["POST"])
     def employees_update(employee_id: int):
         user = _current_user()
-        _require_hr_superadmin(user)
+        _require_admin(user)
         denied = _require_enterprise_route_guard(
             user,
-            allowed_roles={"hr_superadmin"},
+            allowed_roles=ADMIN_ROLES,
             module_key=MODULE_EMPLOYEE,
             permission_keys=["manage_employees", "manage_employees_actions"],
         )
@@ -38441,10 +38966,10 @@ def admin_bp() -> Blueprint:
     @bp.route("/employees/<int:employee_id>/delete", methods=["POST"])
     def employees_delete(employee_id: int):
         user = _current_user()
-        _require_hr_superadmin(user)
+        _require_admin(user)
         denied = _require_enterprise_route_guard(
             user,
-            allowed_roles={"hr_superadmin"},
+            allowed_roles=ADMIN_ROLES,
             module_key=MODULE_EMPLOYEE,
             permission_keys=["manage_employees", "manage_employees_actions"],
         )

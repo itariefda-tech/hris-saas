@@ -61,18 +61,19 @@
 
     <h2>Tenant Snapshot</h2>
     <table>
-      <thead><tr><th>Tenant</th><th>Package</th><th>Status</th><th>Modules</th><th>API keys</th></tr></thead>
+      <thead><tr><th>Tenant</th><th>Kode</th><th>Package</th><th>Status</th><th>Modules</th><th>API keys</th></tr></thead>
       <tbody>
         {% for tenant in payload.tenants %}
         <tr>
           <td><a href="{{ url_for('platform_tenant_detail', tenant_id=tenant.id) }}">{{ tenant.name }}</a></td>
+          <td><strong>{{ tenant.company_code or '-' }}</strong></td>
           <td>{{ tenant.package_key }}</td>
           <td><span class="badge {{ 'ok' if tenant.access_allowed else 'off' }}">{{ tenant.subscription_status }}</span></td>
           <td>{{ tenant.module_count }}</td>
           <td>{{ tenant.api_key_count }}</td>
         </tr>
         {% else %}
-        <tr><td colspan="5">Belum ada tenant.</td></tr>
+        <tr><td colspan="6">Belum ada tenant.</td></tr>
         {% endfor %}
       </tbody>
     </table>

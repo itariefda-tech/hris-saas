@@ -47,6 +47,7 @@
       <a href="{{ url_for('platform_security') }}">Security</a>
     </nav>
     <section class="grid">
+      <div class="card"><div>Kode perusahaan</div><strong>{{ tenant.company_code or '-' }}</strong></div>
       <div class="card"><div>Package</div><strong>{{ payload.subscription.package_key or '-' }}</strong></div>
       <div class="card"><div>Subscription</div><span class="badge {{ 'ok' if payload.access_allowed else 'off' }}">{{ payload.subscription_status }}</span></div>
       <div class="card"><div>Clients</div><strong>{{ payload.counts.clients }}</strong></div>

@@ -314,6 +314,20 @@
   background:rgba(14,165,233,.12) !important;
 }
 
+.owner-console-body .owner-tool.is-disabled{
+  opacity:.68 !important;
+}
+
+.owner-console-body .owner-tool.is-disabled input{
+  cursor:not-allowed !important;
+}
+
+.owner-console-body .owner-tool-status.is-disabled{
+  border-color:rgba(148,163,184,.34) !important;
+  color:#cbd5e1 !important;
+  background:rgba(100,116,139,.14) !important;
+}
+
 html[data-theme="light"] .owner-console-body .owner-tool-eligibility,
 html[data-theme="silver_line"] .owner-console-body .owner-tool-eligibility,
 html[data-theme="sage_calm"] .owner-console-body .owner-tool-eligibility{
@@ -352,6 +366,14 @@ html[data-theme="sage_calm"] .owner-console-body .owner-tool-status.is-bundle{
   color:#075985 !important;
   background:#e0f2fe !important;
   border-color:rgba(14,116,144,.22) !important;
+}
+
+html[data-theme="light"] .owner-console-body .owner-tool-status.is-disabled,
+html[data-theme="silver_line"] .owner-console-body .owner-tool-status.is-disabled,
+html[data-theme="sage_calm"] .owner-console-body .owner-tool-status.is-disabled{
+  color:#475569 !important;
+  background:#f1f5f9 !important;
+  border-color:rgba(71,85,105,.20) !important;
 }
 
 .platform-console-body .card,

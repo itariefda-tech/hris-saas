@@ -203,6 +203,66 @@ def test_owner_tool_builder_shows_package_bundle_addon_taxonomy(api_access_db):
     assert 'data-owner-tool-type="enterprise_addon"' in html
 
 
+def test_owner_tool_builder_blocks_enterprise_addon_for_non_eligible_tenant(api_access_db):
+    tenant_id = presensi._provision_tenant_foundation(
+        tenant_name="Tool Builder Single",
+        organization_type=presensi.TENANT_ORG_SINGLE_BRANCH,
+        selected_package=presensi.SUBSCRIPTION_PACKAGE_HRIS_PRO,
+    )["tenant_id"]
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        _owner_session(client)
+        context_response = client.get(f"/api/owner/addons?tenant_id={tenant_id}")
+        response = client.post(
+            "/api/owner/addons",
+            json={
+                "tenant_id": tenant_id,
+                "addons": [presensi.ADDON_HRIS_PRO, presensi.ADDON_PATROL],
+            },
+            headers={"X-CSRF-Token": "csrf-test-token"},
+        )
+
+    assert context_response.status_code == 200
+    tool_context = context_response.get_json()["data"]["tool_builder_context"]
+    assert tool_context["tools"][presensi.ADDON_PATROL]["disabled"] is True
+    assert tool_context["tools"][presensi.ADDON_PATROL]["reason"] == "not_eligible_for_organization_type"
+    assert response.status_code == 422
+    assert response.get_json()["reason"] == "not_eligible_for_organization_type"
+
+
+def test_owner_tool_builder_blocks_changes_when_subscription_disabled(api_access_db):
+    tenant_id = presensi._provision_tenant_foundation(
+        tenant_name="Tool Builder Suspended",
+        organization_type=presensi.TENANT_ORG_MULTI_BRANCH,
+        selected_package=presensi.SUBSCRIPTION_PACKAGE_HRIS_PRO_PLUS,
+    )["tenant_id"]
+    subscription = presensi._get_current_tenant_subscription(tenant_id)
+    assert subscription is not None
+    presensi._set_tenant_subscription_status(int(subscription["id"]), presensi.SUBSCRIPTION_STATUS_SUSPENDED)
+
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        _owner_session(client)
+        context_response = client.get(f"/api/owner/addons?tenant_id={tenant_id}")
+        response = client.post(
+            "/api/owner/addons",
+            json={
+                "tenant_id": tenant_id,
+                "addons": [presensi.ADDON_HRIS_PRO_PLUS, presensi.ADDON_REPORTING_ADVANCED],
+            },
+            headers={"X-CSRF-Token": "csrf-test-token"},
+        )
+
+    assert context_response.status_code == 200
+    tool_context = context_response.get_json()["data"]["tool_builder_context"]
+    assert tool_context["tools"][presensi.ADDON_REPORTING_ADVANCED]["disabled"] is True
+    assert tool_context["tools"][presensi.ADDON_REPORTING_ADVANCED]["reason"] == "disabled_by_subscription_status"
+    assert response.status_code == 422
+    assert response.get_json()["reason"] == "disabled_by_subscription_status"
+
+
 def test_owner_credential_modal_is_removed_from_landing(api_access_db):
     flask_app = presensi.create_app()
     flask_app.config.update(TESTING=True)

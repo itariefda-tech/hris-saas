@@ -47,11 +47,12 @@
       <a href="{{ url_for('platform_security') }}">Security</a>
     </nav>
     <table>
-      <thead><tr><th>Name</th><th>Slug</th><th>Email PIC/Request</th><th>Organization</th><th>Subscription</th><th>Access</th></tr></thead>
+      <thead><tr><th>Name</th><th>Kode</th><th>Slug</th><th>Email PIC/Request</th><th>Organization</th><th>Subscription</th><th>Access</th></tr></thead>
       <tbody>
         {% for tenant in tenants %}
         <tr>
           <td><a href="{{ url_for('platform_tenant_detail', tenant_id=tenant.id) }}">{{ tenant.name }}</a></td>
+          <td><strong>{{ tenant.company_code or '-' }}</strong></td>
           <td>{{ tenant.slug }}</td>
           <td>
             {% if tenant.request_contact_email %}
@@ -65,7 +66,7 @@
           <td><span class="badge {{ 'ok' if tenant.access_allowed else 'off' }}">{{ 'On' if tenant.access_allowed else 'Off' }}</span></td>
         </tr>
         {% else %}
-        <tr><td colspan="6">Belum ada tenant.</td></tr>
+        <tr><td colspan="7">Belum ada tenant.</td></tr>
         {% endfor %}
       </tbody>
     </table>

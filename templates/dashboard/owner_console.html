@@ -248,7 +248,7 @@
         <span class="owner-scope-badge" data-owner-scope-label>Default fallback</span>
         <select class="input" data-owner-tenant-select>
           {% for tenant in owner_tenants %}
-          <option value="{{ tenant.id }}">{{ tenant.name }} - {{ tenant.package_key or 'No package' }}</option>
+          <option value="{{ tenant.id }}">{{ tenant.name }} - {{ tenant.company_code or tenant.slug }} - {{ tenant.package_key or 'No package' }}</option>
           {% endfor %}
         </select>
       </div>

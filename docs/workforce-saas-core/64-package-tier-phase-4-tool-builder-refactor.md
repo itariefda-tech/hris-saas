@@ -37,7 +37,9 @@ Status label yang sudah tampil:
 - Enabled by bundle
 - Optional add-on
 - Enterprise only
+- Not eligible for this organization type
 - Manual override active
+- Disabled by subscription status
 
 Eligibility copy yang sudah tampil:
 
@@ -58,6 +60,8 @@ Eligibility copy yang sudah tampil:
 - `HRIS Enterprise` ditampilkan sebagai Package baseline untuk outsourcing/workforce.
 - Add-on sensitif seperti Guard Tour, Patroli Ops, AI Analysis, Billing + Contract, SLA Tracking, dan Incident System diberi label Enterprise only.
 - Toggle aktif non-suite diberi status dinamis `Manual override active`.
+- Tenant non-eligible mendapat status `Not eligible for this organization type` dan perubahan ditolak backend.
+- Tenant dengan subscription tidak aktif mendapat status `Disabled by subscription status` dan perubahan ditolak backend.
 - Billing + Contract tetap memakai normalisasi legacy yang menyimpan billing dan contract bersama.
 - Communication dependency legacy tetap dipertahankan:
   - Incident mengaktifkan Announcement dan Live Chat.
@@ -69,7 +73,7 @@ Eligibility copy yang sudah tampil:
 - Legacy global/tenant owner add-on tetap dibaca dan disimpan.
 - Enterprise auto-enable behavior existing tetap dipertahankan.
 - Pro Plus compatibility key `hris_pro_plus` tetap dipakai.
-- Refactor ini belum menjadi security boundary.
+- Refactor ini menjadi eligibility boundary untuk perubahan Owner Tool Builder. Route/module guard tetap memakai Phase 5.
 
 ## Tests
 
@@ -87,6 +91,8 @@ Coverage:
 - Owner Console menampilkan Policy-gated.
 - Tool card punya `data-owner-tool-status`.
 - Bundle dan enterprise add-on punya `data-owner-tool-type`.
+- Single branch Pro tenant ditolak saat mencoba mengaktifkan enterprise add-on.
+- Suspended subscription tenant ditolak saat mencoba mengubah Tool Builder.
 
 ## Gate Status
 
@@ -97,7 +103,7 @@ Coverage:
 - [x] Manual override active tampil secara dinamis saat toggle aktif.
 - [x] Legacy owner add-on tetap dibaca sebagai fallback.
 - [x] Tool Builder regression test ditambahkan.
-- [ ] Eligibility backend hardening. Target Phase 5.
+- [x] Eligibility backend hardening untuk Owner Tool Builder.
 - [x] Audit event khusus manual override. Implemented in Phase 8 as `OWNER_MANUAL_OVERRIDE_UPDATE`.
 
 ## Post Phase 8 Closure
@@ -111,4 +117,4 @@ Completed follow-up:
 
 Remaining outside Phase 4:
 
-- Full backend eligibility enforcement for every enterprise add-on activation path.
+- Full backend eligibility enforcement for non-Tool Builder activation paths.

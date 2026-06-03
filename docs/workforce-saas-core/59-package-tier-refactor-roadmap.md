@@ -336,17 +336,17 @@ Menjadikan Tool Builder pusat provisioning yang konsisten dengan package, bundle
 - [x] Enabled by bundle
 - [x] Optional add-on
 - [x] Enterprise only
-- [ ] Not eligible for this organization type. Target backend eligibility Phase 5.
+- [x] Not eligible for this organization type.
 - [x] Manual override active
-- [ ] Disabled by subscription status. Target backend eligibility Phase 5.
+- [x] Disabled by subscription status.
 
 ### Expected Behavior
 
 - [x] `single_branch + HRIS_PRO` tidak menampilkan Client Organization sebagai toggle normal.
 - [x] `multi_branch + HRIS_PRO + multi_branch_bundle` diposisikan sebagai Pro Plus Bundle.
 - [x] `outsourcing_workforce + HRIS_ENTERPRISE` melihat enterprise-first eligibility copy untuk Guard Tour, API, Billing/Contract, dan SLA.
-- [ ] Tool Builder memberi alasan saat fitur tidak bisa diaktifkan. Target Phase 5.
-- [ ] Tool Builder tidak membuka enterprise feature tanpa eligibility check. Target Phase 5.
+- [x] Tool Builder memberi alasan saat fitur tidak bisa diaktifkan.
+- [x] Tool Builder tidak membuka enterprise feature tanpa eligibility check.
 - [x] Semua perubahan Tool Builder tercatat audit untuk manual override. Implemented in Phase 8.
 
 ### Output
@@ -359,7 +359,7 @@ Menjadikan Tool Builder pusat provisioning yang konsisten dengan package, bundle
 
 - [x] Legacy owner add-on tetap dibaca sebagai fallback.
 - [x] Tool Builder pass regression test.
-- [ ] Enterprise add-on tidak bocor ke tenant non-eligible. Target Phase 5 route/backend hardening.
+- [x] Enterprise add-on tidak bocor ke tenant non-eligible melalui Owner Tool Builder.
 
 ## Phase 5: Module Access and Route Guard Tightening
 
@@ -475,13 +475,13 @@ Menjadikan package + bundle + add-on sebagai source of truth utama.
 - [ ] Test matrix lengkap.
 - [x] Rollback jelas.
 - [x] Tidak ada route guard gap untuk route prioritas Phase 5.
-- [ ] Tool Builder sudah stabil.
+- [x] Tool Builder sudah stabil untuk taxonomy, manual override audit, dan eligibility save guard.
 - [ ] Product owner menyetujui cutover.
 
 ## Risk Checklist
 
 - [ ] Menu disembunyikan tetapi endpoint masih terbuka.
-- [ ] Tool Builder membuka fitur di luar eligibility.
+- [x] Tool Builder membuka fitur di luar eligibility.
 - [ ] Single branch kehilangan data karena client/site default disembunyikan.
 - [ ] Pro Plus tetap kabur antara package dan add-on.
 - [ ] Enterprise flow rusak saat masking single branch.
@@ -504,7 +504,7 @@ Menjadikan package + bundle + add-on sebagai source of truth utama.
 - [x] Tool Builder menampilkan Included by package.
 - [x] Tool Builder menampilkan Enabled by bundle.
 - [x] Tool Builder menampilkan Optional add-on.
-- [ ] Tool Builder menampilkan Not eligible.
+- [x] Tool Builder menampilkan Not eligible.
 - [x] Tool Builder menampilkan Manual override.
 - [x] Onboarding single branch menghasilkan Pro/simple profile.
 - [x] Onboarding multi branch menghasilkan HRIS Pro + Pro Plus Bundle language dengan `HRIS_PRO_PLUS` compatibility.

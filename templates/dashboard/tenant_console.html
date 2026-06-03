@@ -24,6 +24,7 @@
     </nav>
     <section class="grid">
       <div class="card"><div>Organization</div><strong>{{ payload.tenant.name or '-' }}</strong></div>
+      <div class="card"><div>Kode perusahaan</div><strong>{{ payload.tenant.company_code or '-' }}</strong></div>
       <div class="card"><div>Subscription</div><span class="badge {{ 'ok' if payload.access_allowed else 'off' }}">{{ payload.subscription_status }}</span></div>
       <div class="card"><div>Branches</div><div class="metric">{{ payload.counts.branches }}</div></div>
       <div class="card"><div>Sites</div><div class="metric">{{ payload.counts.sites }}</div></div>

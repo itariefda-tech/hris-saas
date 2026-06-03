@@ -1,5 +1,6 @@
 import hashlib
 import hmac
+import io
 import json
 import sqlite3
 import sys
@@ -2858,6 +2859,203 @@ def test_phase8_product_access_context_prefers_subscription_with_manual_override
     assert presensi.ADDON_HRIS_PRO in request_addons
     assert presensi.ADDON_REPORTING_ADVANCED in request_addons
     assert presensi.ADDON_CALENDAR in request_addons
+
+
+def test_single_branch_admin_can_create_employee(workforce_saas_baseline_db):
+    tenant_id = presensi._provision_tenant_foundation(
+        tenant_name="Single Employee Create",
+        organization_type=presensi.TENANT_ORG_SINGLE_BRANCH,
+        selected_package=presensi.SUBSCRIPTION_PACKAGE_HRIS_PRO,
+    )["tenant_id"]
+    conn = sqlite3.connect(workforce_saas_baseline_db)
+    try:
+        conn.execute(
+            """
+            INSERT INTO users (
+                id, email, name, role, password_hash, is_active,
+                tier, tenant_id, created_at
+            ) VALUES (998, 'single.employee.admin@test.local', 'Single Admin', 'admin_asistent',
+                'hash', 1, 'pro', ?, '2026-05-01 00:00:00')
+            """,
+            (tenant_id,),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        _session_user(
+            client,
+            user_id=998,
+            email="single.employee.admin@test.local",
+            role="admin_asistent",
+            tenant_id=tenant_id,
+        )
+        response = client.post(
+            "/dashboard/admin/employees/create",
+            data=_employee_form_payload(
+                nik="NIK-SINGLE-001",
+                name="Single Branch Employee",
+                email="single.branch.employee@test.local",
+                no_hp="081288801",
+            ),
+        )
+
+    assert response.status_code == 302
+    created = presensi._employee_by_email("single.branch.employee@test.local", only_active=False)
+    assert created is not None
+
+
+def test_single_branch_employee_login_uses_tenant_dashboard_v2_override(workforce_saas_baseline_db):
+    tenant_id = presensi._provision_tenant_foundation(
+        tenant_name="Single Employee V2",
+        organization_type=presensi.TENANT_ORG_SINGLE_BRANCH,
+        selected_package=presensi.SUBSCRIPTION_PACKAGE_HRIS_PRO_PLUS,
+    )["tenant_id"]
+    tenant = presensi._get_tenant_by_id(tenant_id)
+    company_code = tenant["company_code"]
+    assert company_code
+    presensi._set_owner_console_addons(
+        [presensi.ADDON_HRIS_PRO_PLUS, presensi.ADDON_EMPLOYEE_DASHBOARD_ENTERPRISE],
+        tenant_id,
+    )
+    conn = sqlite3.connect(workforce_saas_baseline_db)
+    try:
+        conn.execute(
+            """
+            INSERT INTO users (
+                id, email, name, role, password_hash, is_active,
+                tier, tenant_id, created_at
+            ) VALUES (999, 'single.employee.v2.admin@test.local', 'Single V2 Admin', 'admin_asistent',
+                'hash', 1, 'pro_plus', ?, '2026-05-01 00:00:00')
+            """,
+            (tenant_id,),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    selfie_path = None
+    with flask_app.test_client() as client:
+        _session_user(
+            client,
+            user_id=999,
+            email="single.employee.v2.admin@test.local",
+            role="admin_asistent",
+            tenant_id=tenant_id,
+        )
+        create = client.post(
+            "/dashboard/admin/employees/create",
+            data=_employee_form_payload(
+                nik="NIK-SINGLE-V2-001",
+                name="Single Branch V2 Employee",
+                email="single.branch.v2.employee@test.local",
+                no_hp="081288802",
+            ),
+        )
+        assert create.status_code == 302
+
+        signup = client.post(
+            "/api/auth/signup",
+            data={
+                "company_code": company_code,
+                "invite_code": "SUDAHBYADMIN",
+                "login_type": "email",
+                "identifier": "single.branch.v2.employee@test.local",
+                "email": "single.branch.v2.employee@test.local",
+                "password": "secret123",
+                "password2": "secret123",
+                "selfie": (io.BytesIO(b"\xff\xd8\xff\xe0testjpeg\xff\xd9"), "selfie.jpg"),
+            },
+            content_type="multipart/form-data",
+        )
+        assert signup.status_code == 200
+        assert signup.get_json()["ok"] is True
+
+        login = client.post(
+            "/api/auth/login",
+            json={
+                "login_type": "email",
+                "identifier": "single.branch.v2.employee@test.local",
+                "password": "secret123",
+            },
+        )
+        assert login.status_code == 200
+        assert login.get_json()["next_url"] == "/dashboard/pegawai-enterprise"
+
+    conn = sqlite3.connect(workforce_saas_baseline_db)
+    conn.row_factory = sqlite3.Row
+    try:
+        employee = conn.execute(
+            "SELECT tenant_id FROM employees WHERE lower(email) = ?",
+            ("single.branch.v2.employee@test.local",),
+        ).fetchone()
+        user = conn.execute(
+            "SELECT tenant_id, selfie_path FROM users WHERE lower(email) = ?",
+            ("single.branch.v2.employee@test.local",),
+        ).fetchone()
+    finally:
+        conn.close()
+    assert employee is not None
+    assert int(employee["tenant_id"]) == tenant_id
+    assert user is not None
+    assert int(user["tenant_id"]) == tenant_id
+    selfie_path = user["selfie_path"]
+    if selfie_path:
+        saved_file = Path(presensi.__file__).resolve().parent / "static" / selfie_path
+        if saved_file.exists():
+            saved_file.unlink()
+
+
+def test_employee_signup_rejects_wrong_company_code(workforce_saas_baseline_db):
+    tenant_a = presensi._provision_tenant_foundation(
+        tenant_name="Company Code A",
+        organization_type=presensi.TENANT_ORG_SINGLE_BRANCH,
+        selected_package=presensi.SUBSCRIPTION_PACKAGE_HRIS_PRO,
+    )["tenant_id"]
+    tenant_b = presensi._provision_tenant_foundation(
+        tenant_name="Company Code B",
+        organization_type=presensi.TENANT_ORG_SINGLE_BRANCH,
+        selected_package=presensi.SUBSCRIPTION_PACKAGE_HRIS_PRO,
+    )["tenant_id"]
+    code_b = presensi._get_tenant_by_id(tenant_b)["company_code"]
+    presensi._create_employee(
+        nik="NIK-CODE-A-001",
+        name="Company Code Employee",
+        email="company.code.employee@test.local",
+        no_hp="081288803",
+        address="Jakarta",
+        gender="L",
+        status_nikah="single",
+        notes=None,
+        is_active=0,
+        tenant_id=tenant_a,
+    )
+
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        response = client.post(
+            "/api/auth/signup",
+            data={
+                "company_code": code_b,
+                "invite_code": "SUDAHBYADMIN",
+                "login_type": "email",
+                "identifier": "company.code.employee@test.local",
+                "email": "company.code.employee@test.local",
+                "password": "secret123",
+                "password2": "secret123",
+                "selfie": (io.BytesIO(b"\xff\xd8\xff\xe0testjpeg\xff\xd9"), "selfie.jpg"),
+            },
+            content_type="multipart/form-data",
+        )
+
+    assert response.status_code == 400
+    assert response.get_json()["message"] == "Data pegawai tidak cocok dengan kode perusahaan."
 
 
 def test_phase16_2_package_module_trial_gating_final(workforce_saas_baseline_db):

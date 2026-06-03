@@ -25,6 +25,7 @@
   const tenantMap = new Map((initial.tenants || []).map((tenant) => [String(tenant.id), tenant]));
   const fallbackTenant = (initial.tenants || []).find((tenant) => tenant.is_default_fallback) || (initial.tenants || [])[0] || null;
   let selectedTenantId = initial.tenantId || (fallbackTenant?.id ? String(fallbackTenant.id) : "");
+  let currentToolContext = {};
 
   function ownerApiUrl(path){
     if (!selectedTenantId) return path;
@@ -72,11 +73,14 @@
   function updateToolStatus(card, enabled){
     const statusNode = card.querySelector("[data-owner-tool-status]");
     if (!statusNode) return;
+    const statusOverride = card.dataset.ownerToolStatusOverride || "";
     const type = card.dataset.ownerToolType || "addon";
     const defaultStatus = card.dataset.ownerToolStatusDefault || "Optional add-on";
-    let nextStatus = defaultStatus;
+    let nextStatus = statusOverride || defaultStatus;
     let nextClass = "";
-    if (enabled && type === "bundle"){
+    if (statusOverride){
+      nextClass = "is-disabled";
+    } else if (enabled && type === "bundle"){
       nextStatus = "Enabled by bundle";
       nextClass = "is-bundle";
     } else if (enabled && type === "package"){
@@ -92,6 +96,22 @@
     statusNode.classList.toggle("is-manual", nextClass === "is-manual");
     statusNode.classList.toggle("is-enterprise", nextClass === "is-enterprise");
     statusNode.classList.toggle("is-bundle", nextClass === "is-bundle");
+    statusNode.classList.toggle("is-disabled", nextClass === "is-disabled");
+  }
+
+  function applyToolContext(context){
+    currentToolContext = context?.tools || {};
+    toolCards.forEach((card) => {
+      const input = card.querySelector("[data-owner-addon]");
+      const tool = input?.value ? currentToolContext[input.value] : null;
+      const disabled = Boolean(tool?.disabled);
+      card.classList.toggle("is-disabled", disabled);
+      card.dataset.ownerToolStatusOverride = disabled ? (tool.status_label || "") : "";
+      if (input) input.disabled = disabled;
+      if (tool?.message) card.title = tool.message;
+      else card.removeAttribute("title");
+    });
+    updateToolBuilderSummary();
   }
 
   function updateToolBuilderSummary(revision){
@@ -242,6 +262,7 @@
     const selected = [];
     addonToggles.forEach((toggle) => {
       if (!toggle.checked || !toggle.value || toggle.value === contractKey) return;
+      if (toggle.disabled) return;
       if (toggle.value === billingKey){
         selected.push(billingKey, contractKey);
         return;
@@ -257,6 +278,7 @@
       showStatus("Memuat pengaturan tenant...", "loading");
       const payload = await requestJson(ownerApiUrl("/api/owner/addons"), { method: "GET" });
       applyAddonValues(payload.data?.addons || []);
+      applyToolContext(payload.data?.tool_builder_context);
       if (payload.data?.settings_revision && window.GMISettingsSync){
         window.GMISettingsSync.setRevision(payload.data.settings_revision);
       }
@@ -276,6 +298,7 @@
         body: JSON.stringify(ownerRequestBody({ addons: selectedAddons() })),
       });
       applyAddonValues(payload.data?.addons || []);
+      applyToolContext(payload.data?.tool_builder_context);
       if (payload.data?.settings_revision && window.GMISettingsSync){
         window.GMISettingsSync.setRevision(payload.data.settings_revision);
       }

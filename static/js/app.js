@@ -829,6 +829,7 @@ function bindSignupMultipart(){
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     const method = getLoginMethod("form-signup");
+    const companyCode = getValue("companyCode").toUpperCase().replace(/[^A-Z0-9]/g, "");
     const inv = getValue("inviteCode");
     const identifier = method === "phone" ? getValue("suPhone") : getValue("suEmail");
     const p1 = getValue("suPass");
@@ -836,6 +837,11 @@ function bindSignupMultipart(){
     const selfieInput = document.getElementById("suSelfie");
     const selfieFile = selfieInput?.files?.[0];
 
+    if(!companyCode){
+      setAssistAlert("signupAssistAlert", "Kode perusahaan wajib diisi.", "err");
+      toast(toastEl, "Kode perusahaan wajib.", "err");
+      return;
+    }
     if(!inv){
       setAssistAlert("signupAssistAlert", "Kode undangan wajib diisi.", "err");
       toast(toastEl, "Kode undangan wajib.", "err");
@@ -867,6 +873,7 @@ function bindSignupMultipart(){
     setAssistAlert("signupAssistAlert", "Foto selfie siap dikirim.", "ok");
 
     const formData = new FormData();
+    formData.append("company_code", companyCode);
     formData.append("invite_code", inv);
     formData.append("login_type", method);
     formData.append("identifier", identifier);
