@@ -104,6 +104,32 @@ def _enable_employee_dashboard_v2_security_addons() -> None:
     )
 
 
+def _attach_seed_employee_to_tenant(db_path: Path, *, organization_type: str, tenant_name: str) -> int:
+    package_key = (
+        presensi.SUBSCRIPTION_PACKAGE_HRIS_PRO
+        if organization_type == presensi.TENANT_ORG_SINGLE_BRANCH
+        else presensi.SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE
+    )
+    tenant_id = presensi._provision_tenant_foundation(
+        tenant_name=tenant_name,
+        organization_type=organization_type,
+        selected_package=package_key,
+    )["tenant_id"]
+    conn = sqlite3.connect(db_path)
+    try:
+        conn.execute("UPDATE clients SET tenant_id = ? WHERE id = 1", (tenant_id,))
+        conn.execute("UPDATE sites SET tenant_id = ?, client_id = 1 WHERE id = 1", (tenant_id,))
+        conn.execute("UPDATE users SET tenant_id = ?, client_id = 1, site_id = 1 WHERE id = 10", (tenant_id,))
+        conn.execute(
+            "UPDATE assignments SET tenant_id = ?, client_id = 1, site_id = 1 WHERE employee_user_id = 10",
+            (tenant_id,),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    return tenant_id
+
+
 def test_employee_without_enterprise_capability_stays_on_standard_dashboard(employee_v2_db):
     _seed_employee_v2_data(employee_v2_db)
     flask_app = presensi.create_app()
@@ -214,6 +240,109 @@ def test_employee_with_enterprise_capability_uses_v2_dashboard_and_payload(emplo
         ]
         assert len(data["kpi_small"]) == 9
         assert not any(item["key"] == "incident_month" for item in data["kpi_small"])
+
+
+def test_single_branch_employee_dashboards_use_company_and_work_location_labels(employee_v2_db):
+    _seed_employee_v2_data(employee_v2_db)
+    _attach_seed_employee_to_tenant(
+        employee_v2_db,
+        organization_type=presensi.TENANT_ORG_SINGLE_BRANCH,
+        tenant_name="Single Branch Tenant",
+    )
+    _enable_employee_dashboard_v2_for_client()
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+
+    with flask_app.test_client() as client:
+        assert _login_employee(client).status_code == 200
+
+        legacy = client.get("/dashboard/pegawai")
+        assert legacy.status_code == 200
+        legacy_html = legacy.get_data(as_text=True)
+        assert "Single Branch Tenant" in legacy_html
+        assert "LOKASI KERJA" in legacy_html
+        assert "Group Lokasi Kerja" in legacy_html
+        assert "Acme Security" not in legacy_html
+        assert "Client belum ditetapkan" not in legacy_html
+
+        payload = client.get("/api/employee/dashboard-v2").get_json()["data"]
+        assert payload["profile"]["client"] == "Single Branch Tenant"
+        assert payload["profile"]["site"] == "Gate Barat"
+        assert payload["profile"]["scope"]["primary_label"] == "Perusahaan"
+        assert payload["profile"]["scope"]["secondary_label"] == "Lokasi Kerja"
+        assert payload["profile"]["scope"]["show_client"] is False
+
+        v2_page = client.get("/dashboard/pegawai-enterprise")
+        assert v2_page.status_code == 200
+        v2_html = v2_page.get_data(as_text=True)
+        assert "Single Branch Tenant" in v2_html
+        assert "Acme Security" not in v2_html
+
+
+def test_single_branch_employee_v2_uses_user_site_when_assignment_missing(employee_v2_db):
+    _seed_employee_v2_data(employee_v2_db)
+    _attach_seed_employee_to_tenant(
+        employee_v2_db,
+        organization_type=presensi.TENANT_ORG_SINGLE_BRANCH,
+        tenant_name="Single Branch Tenant",
+    )
+    conn = sqlite3.connect(employee_v2_db)
+    try:
+        conn.execute("DELETE FROM assignments WHERE employee_user_id = 10")
+        conn.execute("UPDATE users SET client_id = NULL, site_id = NULL WHERE id = 10")
+        conn.execute("UPDATE employees SET site_id = NULL WHERE id = 10")
+        conn.commit()
+    finally:
+        conn.close()
+    _enable_employee_dashboard_v2_for_client()
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+
+    with flask_app.test_client() as client:
+        assert _login_employee(client).status_code == 200
+        payload = client.get("/api/employee/dashboard-v2").get_json()["data"]
+        labels = {item["key"]: item["label"] for item in payload["kpi_small"]}
+        values = {item["key"]: item["value"] for item in payload["kpi_small"]}
+
+        assert payload["profile"]["client"] == "Single Branch Tenant"
+        assert payload["profile"]["site"] == "Gate Barat"
+        assert payload["profile"]["scope"]["secondary_label"] == "Lokasi Kerja"
+        assert "Site belum aktif" not in str(payload)
+        assert "Client belum ditetapkan" not in str(payload)
+        assert labels["site"] == "Lokasi Kerja"
+        assert values["site"] == "Gate Barat"
+        assert labels["organization"] == "Perusahaan"
+        assert values["organization"] == "Single Branch Tenant"
+
+
+def test_multi_branch_employee_dashboards_use_company_and_branch_site_labels(employee_v2_db):
+    _seed_employee_v2_data(employee_v2_db)
+    _attach_seed_employee_to_tenant(
+        employee_v2_db,
+        organization_type=presensi.TENANT_ORG_MULTI_BRANCH,
+        tenant_name="Multi Branch Tenant",
+    )
+    _enable_employee_dashboard_v2_for_client()
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+
+    with flask_app.test_client() as client:
+        assert _login_employee(client).status_code == 200
+
+        legacy = client.get("/dashboard/pegawai")
+        assert legacy.status_code == 200
+        legacy_html = legacy.get_data(as_text=True)
+        assert "Multi Branch Tenant" in legacy_html
+        assert "CABANG / SITE" in legacy_html
+        assert "Group Cabang / Site" in legacy_html
+        assert "Acme Security" not in legacy_html
+
+        payload = client.get("/api/employee/dashboard-v2").get_json()["data"]
+        assert payload["profile"]["client"] == "Multi Branch Tenant"
+        assert payload["profile"]["site"] == "Gate Barat"
+        assert payload["profile"]["scope"]["primary_label"] == "Perusahaan"
+        assert payload["profile"]["scope"]["secondary_label"] == "Cabang / Site"
+        assert payload["profile"]["scope"]["show_client"] is False
 
 
 def test_employee_v2_security_addons_expose_vertical_surfaces(employee_v2_db):

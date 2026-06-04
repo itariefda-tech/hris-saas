@@ -2,8 +2,8 @@
   <a class="app-title" href="{{ v2_page.home_url }}" aria-label="Dashboard pegawai">
     <span class="app-shield"><img src="{{ url_for('static', filename='img/gmi_logo.gif') }}" alt="" /></span>
     <span>
-      <strong data-v2-client>{{ dashboard_v2_payload.profile.client }}</strong>
-      <small data-v2-site>{{ dashboard_v2_payload.profile.site }}</small>
+      <strong data-v2-client data-v2-primary-label="{{ dashboard_v2_payload.profile.scope.primary_label }}">{{ dashboard_v2_payload.profile.client }}</strong>
+      <small data-v2-site data-v2-secondary-label="{{ dashboard_v2_payload.profile.scope.secondary_label }}">{{ dashboard_v2_payload.profile.site }}</small>
     </span>
   </a>
   <div class="topbar-actions">

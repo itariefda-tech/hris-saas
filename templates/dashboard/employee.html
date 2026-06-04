@@ -20,7 +20,7 @@
       } catch (e) {}
     })();
   </script>
-  <title>{{ (active_client.name.split(',')[0] if active_client and active_client.name else "Pegawai") }}</title>
+  <title>{{ (employee_scope_display.primary_value.split(',')[0] if employee_scope_display and employee_scope_display.primary_value else "Pegawai") }}</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}" />
   <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_mobile.css', v='patrolops-alert-20260507') }}" />
 </head>
@@ -29,7 +29,7 @@
     <header class="employee-header">
       <div class="header-top">
         <div class="header-col header-left">
-          <div class="profile-name">{{ (active_client.name.split(',')[0] if active_client and active_client.name else "Pegawai GMI") }}</div>
+          <div class="profile-name">{{ (employee_scope_display.primary_value.split(',')[0] if employee_scope_display and employee_scope_display.primary_value else "Pegawai GMI") }}</div>
           <div class="profile-email header-meta">
             <span class="header-meta-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none">
@@ -133,13 +133,15 @@
                   </div>
                 </article>
                 <article class="kpi-card" data-card="site">
-                  <div class="kpi-card__label" data-i18n="employee.site">SITE</div>
-                  <div class="kpi-card__value" id="kpiSiteName"{% if not active_site %} data-i18n="employee.no_site"{% endif %}>{{ active_site.name if active_site else "Belum ada site" }}</div>
+                  <div class="kpi-card__label" data-i18n="employee.site">{{ employee_scope_display.site_label if employee_scope_display else "SITE" }}</div>
+                  <div class="kpi-card__value" id="kpiSiteName"{% if not active_site %} data-i18n="employee.no_site"{% endif %}>{{ employee_scope_display.site_value if employee_scope_display else (active_site.name if active_site else "Belum ada site") }}</div>
                   <div class="kpi-card__meta">
-                    {% if active_client and active_client.name %}
+                    {% if employee_scope_display and employee_scope_display.site_meta %}
+                      {{ employee_scope_display.site_meta }}
+                    {% elif active_client and active_client.name %}
                       {{ active_client.name }}
                     {% else %}
-                      <span data-i18n="employee.client_unassigned">Client belum ditetapkan</span>
+                      <span data-i18n="employee.client_unassigned">{{ employee_scope_display.unassigned_meta if employee_scope_display else "Client belum ditetapkan" }}</span>
                     {% endif %}
                   </div>
                 </article>
@@ -576,7 +578,7 @@
                   <div class="employee-comm-title">Room</div>
                 </div>
                 <div class="mode-chips employee-comm-tabs" id="employeeChatRoomTabs" role="tablist" aria-label="Kategori room chat">
-                  <button class="chip active" type="button" data-room-filter="site" aria-pressed="true">Group Site</button>
+                  <button class="chip active" type="button" data-room-filter="site" aria-pressed="true">Group {{ employee_scope_display.secondary_label if employee_scope_display else 'Site' }}</button>
                   <button class="chip" type="button" data-room-filter="shift" aria-pressed="false">Group Shift</button>
                   <button class="chip" type="button" data-room-filter="role" aria-pressed="false">Role</button>
                   <button class="chip" type="button" data-room-filter="incident" aria-pressed="false">Kejadian</button>
@@ -960,7 +962,7 @@
       function roomTypeLabel(type) {
         const normalized = String(type || "").toLowerCase();
         return {
-          site: "Group Site",
+          site: "Group {{ employee_scope_display.secondary_label if employee_scope_display else 'Site' }}",
           shift: "Group Shift",
           role: "Role",
           incident: "Kejadian",

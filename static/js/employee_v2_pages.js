@@ -507,11 +507,13 @@ function init(){
     const items = Array.isArray(summary.items) ? summary.items : [];
     const latest = items[0] || null;
     const pending = Number(summary.pending || 0);
+    const scope = payload.profile?.scope || {};
+    const approvalActor = scope.show_client === false ? "Koordinator Site / admin operasional" : "Client Admin";
     setText("[data-v2-setup-kpi-title]", latest?.checkpoint_name || "Belum ada checkpoint draft");
     setText(
       "[data-v2-setup-kpi-note]",
       pending > 0
-        ? "Checkpoint terakhir tersimpan sebagai draft database dan menunggu keputusan approval Manager Operasional atau Client Admin."
+        ? `Checkpoint terakhir tersimpan sebagai draft database dan menunggu keputusan approval Manager Operasional atau ${approvalActor}.`
         : latest
           ? `Tidak ada approval yang sedang menunggu. Status terakhir: ${latest.status_label || statusLabel(latest.status || "selesai")}.`
           : "Belum ada request setup guard tour dari akun ini."
@@ -871,7 +873,9 @@ function init(){
 
     if (list) {
       if (!checkpoints.length) {
-        list.innerHTML = '<div class="muted-line">Checkpoint belum tersedia. Ajukan dari Setup atau tunggu admin/client mengaktifkan route.</div>';
+        const scope = (window.__EMPLOYEE_DASHBOARD_V2__ || {}).profile?.scope || {};
+        const approvalActor = scope.show_client === false ? "Koordinator Site / admin operasional" : "Client Admin";
+        list.innerHTML = `<div class="muted-line">Checkpoint belum tersedia. Ajukan dari Setup atau tunggu ${escapeHtml(approvalActor)} mengaktifkan route.</div>`;
       } else {
         list.innerHTML = checkpoints.slice(0, 10).map((checkpoint) => {
           const status = String(checkpoint.status || "pending").toLowerCase().replace(/[^a-z_-]/g, "") || "pending";

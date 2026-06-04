@@ -3059,6 +3059,7 @@ html:has(body.employee-v2-home) {
 .employee-v2-home .kpi-symbol--shift { --kpi-icon: var(--lucide-calendar-clock); }
 .employee-v2-home .kpi-symbol--site { --kpi-icon: var(--lucide-map-pin); }
 .employee-v2-home .kpi-symbol--client { --kpi-icon: var(--lucide-briefcase); }
+.employee-v2-home .kpi-symbol--organization { --kpi-icon: var(--lucide-briefcase); }
 .employee-v2-home .kpi-symbol--profile { --kpi-icon: var(--lucide-users); }
 
 .employee-v2-home .kpi-small-icon--shift { --small-icon: var(--lucide-calendar-clock); }
@@ -3075,6 +3076,7 @@ html:has(body.employee-v2-home) {
 .employee-v2-home .kpi-small-icon--duty_status { --small-icon: var(--lucide-user-check); }
 .employee-v2-home .kpi-small-icon--site { --small-icon: var(--lucide-map-pin); }
 .employee-v2-home .kpi-small-icon--client { --small-icon: var(--lucide-briefcase); }
+.employee-v2-home .kpi-small-icon--organization { --small-icon: var(--lucide-briefcase); }
 .employee-v2-home .kpi-small-icon--job_title { --small-icon: var(--lucide-users); }
 .employee-v2-home .kpi-small-icon--payroll_status,
 .employee-v2-home .kpi-small-icon--calendar_status { --small-icon: var(--lucide-calendar-clock); }

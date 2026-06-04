@@ -27252,8 +27252,7 @@ def _employee_vertical_addon_enabled(user: User | None, addon_key: str, client_i
 def _employee_dashboard_context(user: User) -> dict:
     employee = _employee_by_email(user.email, only_active=False)
     assignment = _get_active_assignment(user.id) if user else None
-    site = _get_site_by_id(_row_get(assignment, "site_id")) if assignment else None
-    client = _get_client_by_id(_row_get(site, "client_id")) if site else None
+    site, client = _employee_site_client_context(user, employee, assignment)
     client_id = int(_row_get(client, "id") or 0) if client else None
     site_id = int(_row_get(site, "id") or 0) if site else None
     employee_subscription = _phase15_subscription(client_id) if client_id else {"package": CLIENT_PACKAGE_PRO, "addons": []}
@@ -27277,10 +27276,106 @@ def _employee_dashboard_context(user: User) -> dict:
         "active_assignment": assignment,
         "active_site": site,
         "active_client": client,
+        "employee_scope_display": _employee_scope_display(site, client, tenant_id=_resolve_tenant_id_for_user(user)),
         "employee_access_summary": employee_access_summary,
         "employee_role_options": _employee_chat_role_options(user),
         "theme": _normalize_enabled_theme(_row_get(client, "client_theme", user.theme) if client else user.theme),
         "owner_display_settings": _owner_display_settings_for_employee(user),
+    }
+
+
+def _employee_default_site_for_tenant(tenant_id: int | None) -> dict | None:
+    if not tenant_id:
+        return None
+    sites = _list_sites_for_tenant(tenant_id)
+    active_sites = [site for site in sites if int(site.get("is_active") or 0) == 1]
+    return (
+        next(
+            (
+                site for site in active_sites
+                if str(site.get("name") or "").strip().lower() != "default site"
+            ),
+            active_sites[0] if active_sites else None,
+        )
+        or (sites[0] if sites else None)
+    )
+
+
+def _employee_site_client_context(
+    user: User,
+    employee: dict | sqlite3.Row | None = None,
+    assignment: dict | sqlite3.Row | None = None,
+) -> tuple[dict | sqlite3.Row | None, dict | sqlite3.Row | None]:
+    site = _get_site_by_id(_row_get(assignment, "site_id")) if assignment else None
+    if not site:
+        site = _get_site_by_id(user.site_id or _row_get(employee, "site_id"))
+    tenant_id = _resolve_tenant_id_for_user(user)
+    if not site:
+        site = _employee_default_site_for_tenant(tenant_id)
+    client = _get_client_by_id(_row_get(site, "client_id")) if site else None
+    if not client:
+        client = _get_client_by_id(_row_get(assignment, "client_id") or user.client_id)
+    if not client and tenant_id:
+        tenant_clients = _list_clients_for_tenant(tenant_id)
+        client = tenant_clients[0] if tenant_clients else None
+    return site, client
+
+
+def _employee_scope_display(
+    site: dict | sqlite3.Row | None,
+    client: dict | sqlite3.Row | None,
+    *,
+    tenant_id: int | None = None,
+) -> dict:
+    site_id = int(_row_get(site, "id") or 0) if site else None
+    client_id = int(_row_get(client, "id") or _row_get(site, "client_id") or 0) if site or client else None
+    resolved_tenant_id = _resolve_tenant_id_for_site(site_id) if site_id else None
+    if not resolved_tenant_id and client_id:
+        resolved_tenant_id = _resolve_tenant_id_for_client(client_id)
+    if not resolved_tenant_id:
+        resolved_tenant_id = tenant_id
+    tenant = _get_tenant_by_id(resolved_tenant_id) if resolved_tenant_id else None
+    org_type = _normalize_tenant_org_type(_row_get(tenant, "organization_type") if tenant else None)
+    site_name = _row_get(site, "name") or "Lokasi kerja belum aktif"
+    tenant_name = _row_get(tenant, "name") or _row_get(client, "name") or "Perusahaan"
+    client_name = _row_get(client, "name") or "Client belum ditetapkan"
+    if org_type == TENANT_ORG_OUTSOURCING:
+        return {
+            "organization_type": org_type,
+            "primary_label": "Client",
+            "primary_value": client_name,
+            "secondary_label": "Site",
+            "secondary_value": site_name,
+            "site_label": "SITE",
+            "site_value": site_name,
+            "site_meta": client_name,
+            "unassigned_meta": "Client belum ditetapkan",
+            "show_client": True,
+        }
+    if org_type == TENANT_ORG_MULTI_BRANCH:
+        return {
+            "organization_type": org_type,
+            "primary_label": "Perusahaan",
+            "primary_value": tenant_name,
+            "secondary_label": "Cabang / Site",
+            "secondary_value": site_name,
+            "site_label": "CABANG / SITE",
+            "site_value": site_name,
+            "site_meta": tenant_name,
+            "unassigned_meta": "Perusahaan belum ditetapkan",
+            "show_client": False,
+        }
+    return {
+        "organization_type": org_type,
+        "primary_label": "Perusahaan",
+        "primary_value": tenant_name,
+        "secondary_label": "Lokasi Kerja",
+        "secondary_value": site_name,
+        "site_label": "LOKASI KERJA",
+        "site_value": site_name,
+        "site_meta": tenant_name,
+        "unassigned_meta": "Perusahaan belum ditetapkan",
+        "show_client": False,
     }
 
 
@@ -28178,6 +28273,8 @@ def _employee_dashboard_v2_normalize_home_kpis(
     shift_label: str,
     site_name: str,
     client_name: str,
+    site_label: str = "Lokasi Kerja",
+    organization_label: str = "Organisasi",
     job_title: str,
     attendance: dict,
     capabilities: dict,
@@ -28192,14 +28289,14 @@ def _employee_dashboard_v2_normalize_home_kpis(
         },
         {
             "key": "site",
-            "label": "Lokasi Kerja",
+            "label": site_label,
             "value": site_name,
-            "meta": "Site aktif",
+            "meta": f"{site_label} aktif",
             "tone": "muted",
         },
         {
-            "key": "client",
-            "label": "Organisasi",
+            "key": "organization",
+            "label": organization_label,
             "value": client_name,
             "meta": "Unit kerja",
             "tone": "muted",
@@ -28216,8 +28313,8 @@ def _employee_dashboard_v2_normalize_home_kpis(
         {"key": "checkin_time", "label": "Jam Masuk", "value": attendance.get("checkin_time") or "-"},
         {"key": "checkout_time", "label": "Jam Pulang", "value": attendance.get("checkout_time") or "-"},
         {"key": "duty_status", "label": "Status Dinas", "value": attendance.get("duty_status") or "OFF DUTY"},
-        {"key": "site", "label": "Site", "value": site_name},
-        {"key": "client", "label": "Organisasi", "value": client_name},
+        {"key": "site", "label": site_label, "value": site_name},
+        {"key": "organization", "label": organization_label, "value": client_name},
         {"key": "job_title", "label": "Posisi", "value": job_title},
         {"key": "payroll_status", "label": "Payroll", "value": "Aktif" if capabilities.get("payroll") else "Standar"},
         {"key": "calendar_status", "label": "Kalender", "value": "Aktif" if capabilities.get("calendar") else "Standar"},
@@ -28254,8 +28351,7 @@ def _employee_dashboard_v2_payload(user: User, page_key: str = "home", preferred
     today = _today_key()
     employee = _employee_by_email(user.email, only_active=False)
     assignment = _get_active_assignment(user.id)
-    site = _get_site_by_id(_row_get(assignment, "site_id")) if assignment else None
-    client = _get_client_by_id(_row_get(site, "client_id")) if site else None
+    site, client = _employee_site_client_context(user, employee, assignment)
     shift = _get_shift_by_id(_row_get(assignment, "shift_id")) if assignment else None
     client_id = int(_row_get(client, "id") or 0) if client else None
     site_id = int(_row_get(site, "id") or 0) if site else None
@@ -28309,8 +28405,9 @@ def _employee_dashboard_v2_payload(user: User, page_key: str = "home", preferred
     profile_photo = str(user.selfie_path or _row_get(employee, "photo_path") or "").strip().replace("\\", "/")
     profile_photo_url = _public_upload_url(profile_photo)
     shift_label = _row_get(shift, "name") or _row_get(assignment, "shift_name") or "Belum ada shift"
-    site_name = _row_get(site, "name") or "Site belum aktif"
-    client_name = _row_get(client, "name") or "Client belum ditetapkan"
+    scope_display = _employee_scope_display(site, client, tenant_id=_resolve_tenant_id_for_user(user))
+    site_name = scope_display["secondary_value"]
+    client_name = scope_display["primary_value"]
     job_title = _row_get(assignment, "job_title") or _row_get(employee, "job_title") or "Employee"
     kpi_big = []
     if capabilities["guard_tour"]:
@@ -28382,6 +28479,8 @@ def _employee_dashboard_v2_payload(user: User, page_key: str = "home", preferred
             job_title=job_title,
             attendance=attendance,
             capabilities=capabilities,
+            site_label=scope_display["secondary_label"],
+            organization_label=scope_display["primary_label"],
         )
     facilities = [
         {"key": "attendance_check", "label": "Check In / Check Out", "href": url_for("dashboard_employee_enterprise_attendance"), "enabled": True},
@@ -28419,8 +28518,9 @@ def _employee_dashboard_v2_payload(user: User, page_key: str = "home", preferred
             "email": user.email,
             "photo_url": profile_photo_url,
             "job_title": job_title,
-            "site": site_name,
-            "client": client_name,
+            "site": scope_display["secondary_value"],
+            "client": scope_display["primary_value"],
+            "scope": scope_display,
             "guard_id": guard_id,
             "duty_status": attendance["duty_status"],
         },
