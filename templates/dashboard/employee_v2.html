@@ -7,7 +7,7 @@
   <title>Employee HRIS</title>
   <!-- legacy regression marker: phase10-bottom-nav-mobile-20260510 -->
   <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.base.css', v='phase49-no-swap-cache-debug-20260527') }}" />
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.css', v='phase56-scope-labels-20260605') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.css', v='phase57-kpi-cards-20260605') }}" />
   <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.home.css', v='phase31-liquid-left-fix-20260519') }}" />
   <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.attendance.css', v='phase38-child-menu-rhythm-20260524') }}" />
   <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.patrol.css', v='phase49-one-pool-20260604') }}" />
@@ -99,7 +99,7 @@
       </section>
 
       <section class="kpi-small-grid" aria-label="KPI ringkas" data-v2-kpi-small>
-        {% set small_icons = {"shift": "SH", "checkpoint": "CP", "alert": "AL", "team": "RO", "sos": "SOS", "performance": "TM", "incident_month": "IN", "documentation": "DK", "violation": "PL"} %}
+        {% set small_icons = {"shift": "SH", "checkpoint": "CP", "alert": "AL", "team": "RO", "sos": "SOS", "performance": "TM", "incident_month": "IN", "documentation": "DK", "late_days": "TL", "absence_days": "AB", "present_days": "HD"} %}
         {% for item in dashboard_v2_payload.kpi_small %}
         <article data-kpi-key="{{ item.key }}">
           <div class="kpi-small-row">
@@ -157,7 +157,7 @@
   {% set bottom_nav_active = "home" %}
   {% include "dashboard/_employee_v2_bottom_nav.html" %}
 
-  <script defer src="{{ url_for('static', filename='js/employee_v2.js', v='phase42-avatar-mobile-20260525') }}"></script>
+  <script defer src="{{ url_for('static', filename='js/employee_v2.js', v='phase57-kpi-cards-20260605') }}"></script>
   <script defer src="{{ url_for('static', filename='js/employee_v2_lifecycle.js', v='phase29-final-hardening-20260519') }}"></script>
   <script defer src="{{ url_for('static', filename='js/employee_v2_api.js', v='phase29-final-hardening-20260519') }}"></script>
   <script defer src="{{ url_for('static', filename='js/employee_v2_page_modules.js', v='phase37-hrd-archive-center-20260521') }}"></script>

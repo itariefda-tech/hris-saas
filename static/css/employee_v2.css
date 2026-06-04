@@ -3057,6 +3057,7 @@ html:has(body.employee-v2-home) {
 .employee-v2-home .kpi-symbol--incident { --kpi-icon: var(--lucide-file-text); }
 .employee-v2-home .kpi-symbol--attendance { --kpi-icon: var(--lucide-user-check); }
 .employee-v2-home .kpi-symbol--shift { --kpi-icon: var(--lucide-calendar-clock); }
+.employee-v2-home .kpi-symbol--attendance_method { --kpi-icon: var(--lucide-clock-check); }
 .employee-v2-home .kpi-symbol--site { --kpi-icon: var(--lucide-map-pin); }
 .employee-v2-home .kpi-symbol--client { --kpi-icon: var(--lucide-briefcase); }
 .employee-v2-home .kpi-symbol--organization { --kpi-icon: var(--lucide-briefcase); }
@@ -3071,9 +3072,12 @@ html:has(body.employee-v2-home) {
 .employee-v2-home .kpi-small-icon--incident_month { --small-icon: var(--lucide-clipboard-list); }
 .employee-v2-home .kpi-small-icon--documentation { --small-icon: var(--lucide-camera); }
 .employee-v2-home .kpi-small-icon--violation { --small-icon: var(--lucide-shield-alert); }
+.employee-v2-home .kpi-small-icon--late_days { --small-icon: var(--lucide-shield-alert); }
 .employee-v2-home .kpi-small-icon--checkin_time { --small-icon: var(--lucide-clock-check); }
 .employee-v2-home .kpi-small-icon--checkout_time { --small-icon: var(--lucide-clock); }
 .employee-v2-home .kpi-small-icon--duty_status { --small-icon: var(--lucide-user-check); }
+.employee-v2-home .kpi-small-icon--absence_days { --small-icon: var(--lucide-alert-triangle); }
+.employee-v2-home .kpi-small-icon--present_days { --small-icon: var(--lucide-user-check); }
 .employee-v2-home .kpi-small-icon--site { --small-icon: var(--lucide-map-pin); }
 .employee-v2-home .kpi-small-icon--client { --small-icon: var(--lucide-briefcase); }
 .employee-v2-home .kpi-small-icon--organization { --small-icon: var(--lucide-briefcase); }
@@ -3164,7 +3168,9 @@ html:has(body.employee-v2-home) {
 .employee-v2-home .facility-tile[data-facility-key="sos"] span,
 .employee-v2-home .kpi-small-icon--alert,
 .employee-v2-home .kpi-small-icon--sos,
-.employee-v2-home .kpi-small-icon--violation {
+.employee-v2-home .kpi-small-icon--violation,
+.employee-v2-home .kpi-small-icon--late_days,
+.employee-v2-home .kpi-small-icon--absence_days {
   color: #e74c3c;
   background: #ffe8e5;
   border-color: rgba(231, 76, 60, .24);

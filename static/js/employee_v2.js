@@ -216,12 +216,19 @@
 
   function renderKpiBig(items){
     if (!Array.isArray(items)) return;
-    items.forEach((item) => {
-      const card = document.querySelector(`[data-v2-kpi-big] [data-kpi-key="${item.key}"]`);
+    const cards = Array.from(document.querySelectorAll("[data-v2-kpi-big] [data-kpi-key]"));
+    items.forEach((item, index) => {
+      const key = String(item.key || "");
+      const card = document.querySelector(`[data-v2-kpi-big] [data-kpi-key="${key}"]`) || cards[index];
       if (!card) return;
+      card.dataset.kpiKey = key;
       card.className = `kpi-big-card tone-${item.tone || "muted"}`;
+      const symbol = card.querySelector(".kpi-symbol");
+      const label = card.querySelector("small");
       const strong = card.querySelector("strong");
       const meta = card.querySelector("span:not(.kpi-symbol)");
+      if (symbol) symbol.className = `kpi-symbol kpi-symbol--${key}`;
+      if (label) label.textContent = item.label || "";
       if (strong) strong.textContent = item.value || "-";
       if (meta) meta.textContent = item.meta || "";
     });
@@ -229,10 +236,18 @@
 
   function renderKpiSmall(items){
     if (!Array.isArray(items)) return;
-    items.forEach((item) => {
-      const card = document.querySelector(`[data-v2-kpi-small] [data-kpi-key="${item.key}"]`);
+    const cards = Array.from(document.querySelectorAll("[data-v2-kpi-small] [data-kpi-key]"));
+    items.forEach((item, index) => {
+      const key = String(item.key || "");
+      const card = document.querySelector(`[data-v2-kpi-small] [data-kpi-key="${key}"]`) || cards[index];
+      if (!card) return;
+      card.dataset.kpiKey = key;
+      const icon = card.querySelector(".kpi-small-icon");
       const value = card?.querySelector("strong");
+      const label = Array.from(card.children).find((child) => child.tagName === "SPAN");
+      if (icon) icon.className = `kpi-small-icon kpi-small-icon--${key}`;
       if (value) value.textContent = item.value || "-";
+      if (label) label.textContent = item.label || "";
     });
   }
 

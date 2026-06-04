@@ -28271,14 +28271,15 @@ def _employee_dashboard_v2_normalize_home_kpis(
     kpi_small: list[dict],
     *,
     shift_label: str,
-    site_name: str,
-    client_name: str,
-    site_label: str = "Lokasi Kerja",
-    organization_label: str = "Organisasi",
     job_title: str,
     attendance: dict,
+    attendance_summary: dict,
     capabilities: dict,
 ) -> tuple[list[dict], list[dict]]:
+    method_config = attendance.get("method_config") or {}
+    attendance_method = attendance.get("method")
+    if not attendance_method or attendance_method == "-":
+        attendance_method = method_config.get("label") or method_config.get("effective_method") or "-"
     big_fillers = [
         {
             "key": "shift",
@@ -28288,17 +28289,10 @@ def _employee_dashboard_v2_normalize_home_kpis(
             "tone": "blue",
         },
         {
-            "key": "site",
-            "label": site_label,
-            "value": site_name,
-            "meta": f"{site_label} aktif",
-            "tone": "muted",
-        },
-        {
-            "key": "organization",
-            "label": organization_label,
-            "value": client_name,
-            "meta": "Unit kerja",
+            "key": "attendance_method",
+            "label": "Metode Presensi",
+            "value": attendance_method,
+            "meta": method_config.get("source_label") or "Policy absensi",
             "tone": "muted",
         },
         {
@@ -28313,8 +28307,8 @@ def _employee_dashboard_v2_normalize_home_kpis(
         {"key": "checkin_time", "label": "Jam Masuk", "value": attendance.get("checkin_time") or "-"},
         {"key": "checkout_time", "label": "Jam Pulang", "value": attendance.get("checkout_time") or "-"},
         {"key": "duty_status", "label": "Status Dinas", "value": attendance.get("duty_status") or "OFF DUTY"},
-        {"key": "site", "label": site_label, "value": site_name},
-        {"key": "organization", "label": organization_label, "value": client_name},
+        {"key": "absence_days", "label": "Tidak Masuk", "value": str(int(attendance_summary.get("absent") or 0))},
+        {"key": "present_days", "label": "Kehadiran", "value": str(int(attendance_summary.get("present") or 0))},
         {"key": "job_title", "label": "Posisi", "value": job_title},
         {"key": "payroll_status", "label": "Payroll", "value": "Aktif" if capabilities.get("payroll") else "Standar"},
         {"key": "calendar_status", "label": "Kalender", "value": "Aktif" if capabilities.get("calendar") else "Standar"},
@@ -28450,7 +28444,7 @@ def _employee_dashboard_v2_payload(user: User, page_key: str = "home", preferred
         )
     kpi_small = [
         {"key": "shift", "label": "Shift Hari Ini", "value": shift_label},
-        {"key": "violation", "label": "Pelanggaran", "value": str(int(attendance_summary.get("late") or 0))},
+        {"key": "late_days", "label": "Hari Telat", "value": str(int(attendance_summary.get("late") or 0))},
     ]
     if capabilities["guard_tour"]:
         kpi_small.extend(
@@ -28474,13 +28468,10 @@ def _employee_dashboard_v2_payload(user: User, page_key: str = "home", preferred
             kpi_big,
             kpi_small,
             shift_label=shift_label,
-            site_name=site_name,
-            client_name=client_name,
             job_title=job_title,
             attendance=attendance,
+            attendance_summary=attendance_summary,
             capabilities=capabilities,
-            site_label=scope_display["secondary_label"],
-            organization_label=scope_display["primary_label"],
         )
     facilities = [
         {"key": "attendance_check", "label": "Check In / Check Out", "href": url_for("dashboard_employee_enterprise_attendance"), "enabled": True},

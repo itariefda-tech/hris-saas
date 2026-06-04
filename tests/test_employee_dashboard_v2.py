@@ -236,7 +236,7 @@ def test_employee_with_enterprise_capability_uses_v2_dashboard_and_payload(emplo
             "duty_hours",
             "attendance",
             "shift",
-            "site",
+            "attendance_method",
         ]
         assert len(data["kpi_small"]) == 9
         assert not any(item["key"] == "incident_month" for item in data["kpi_small"])
@@ -266,11 +266,17 @@ def test_single_branch_employee_dashboards_use_company_and_work_location_labels(
         assert "Client belum ditetapkan" not in legacy_html
 
         payload = client.get("/api/employee/dashboard-v2").get_json()["data"]
+        big_labels = {item["key"]: item["label"] for item in payload["kpi_big"]}
+        small_labels = {item["key"]: item["label"] for item in payload["kpi_small"]}
         assert payload["profile"]["client"] == "Single Branch Tenant"
         assert payload["profile"]["site"] == "Gate Barat"
         assert payload["profile"]["scope"]["primary_label"] == "Perusahaan"
         assert payload["profile"]["scope"]["secondary_label"] == "Lokasi Kerja"
         assert payload["profile"]["scope"]["show_client"] is False
+        assert big_labels["attendance_method"] == "Metode Presensi"
+        assert small_labels["late_days"] == "Hari Telat"
+        assert small_labels["absence_days"] == "Tidak Masuk"
+        assert small_labels["present_days"] == "Kehadiran"
 
         v2_page = client.get("/dashboard/pegawai-enterprise")
         assert v2_page.status_code == 200
@@ -309,10 +315,10 @@ def test_single_branch_employee_v2_uses_user_site_when_assignment_missing(employ
         assert payload["profile"]["scope"]["secondary_label"] == "Lokasi Kerja"
         assert "Site belum aktif" not in str(payload)
         assert "Client belum ditetapkan" not in str(payload)
-        assert labels["site"] == "Lokasi Kerja"
-        assert values["site"] == "Gate Barat"
-        assert labels["organization"] == "Perusahaan"
-        assert values["organization"] == "Single Branch Tenant"
+        assert labels["absence_days"] == "Tidak Masuk"
+        assert values["absence_days"] == "0"
+        assert labels["present_days"] == "Kehadiran"
+        assert labels["late_days"] == "Hari Telat"
 
 
 def test_multi_branch_employee_dashboards_use_company_and_branch_site_labels(employee_v2_db):
