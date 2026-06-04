@@ -205,10 +205,14 @@ def test_employee_with_enterprise_capability_uses_v2_dashboard_and_payload(emplo
         assert "emergency_command" not in facility_keys
         assert "guard_mission" not in facility_keys
         assert len(data["facilities"]) == 10
-        assert {item["key"] for item in data["kpi_big"]} == {
+        assert len(data["kpi_big"]) == 4
+        assert [item["key"] for item in data["kpi_big"]] == [
             "duty_hours",
             "attendance",
-        }
+            "shift",
+            "site",
+        ]
+        assert len(data["kpi_small"]) == 9
         assert not any(item["key"] == "incident_month" for item in data["kpi_small"])
 
 
@@ -282,6 +286,8 @@ def test_employee_v2_security_addons_expose_vertical_surfaces(employee_v2_db):
             "incident",
             "attendance",
         }
+        assert len(data["kpi_big"]) == 4
+        assert len(data["kpi_small"]) == 9
         assert any(item["key"] == "incident_month" and item["label"] == "Jumlah Insiden" for item in data["kpi_small"])
 
 
@@ -1408,8 +1414,8 @@ def test_employee_v2_final_hardening_assets_and_guardrails(employee_v2_db):
         attendance = client.get("/dashboard/pegawai-enterprise/attendance").get_data(as_text=True)
         guard_setup = client.get("/dashboard/pegawai-enterprise/guardtur/setup").get_data(as_text=True)
         guard_report = client.get("/dashboard/pegawai-enterprise/guardtur/report").get_data(as_text=True)
-        assert "css/employee_v2.css?v=phase41-unified-bg-cache-20260524" in home
-        assert "css/employee_v2.css?v=phase41-unified-bg-cache-20260524" in attendance
+        assert "css/employee_v2.css?v=phase55-permanent-kpi-grid-20260605" in home
+        assert "css/employee_v2.css?v=phase55-permanent-kpi-grid-20260605" in attendance
         base_css_text = (root / "static" / "css" / "employee_v2.base.css").read_text(encoding="utf-8")
         assert "employee-v2-page-swap-in" not in base_css_text
         assert "employee-v2-swap-enter" not in base_css_text
@@ -1424,6 +1430,32 @@ def test_employee_v2_final_hardening_assets_and_guardrails(employee_v2_db):
     assert "qrcode@1.5.3" in guard_setup
     assert "qrcode@1.5.3" not in guard_report
     assert "employee_v2_mock" not in home + attendance + guard_setup
+
+
+def test_employee_v2_bottom_nav_css_defaults_to_fixed_three_icon_fab():
+    css = (Path(presensi.__file__).resolve().parent / "static" / "css" / "employee_v2.css").read_text(encoding="utf-8")
+
+    assert "FAB reset step: fixed 3-icon dock" in css
+    assert "--dock-item-width: 58px !important" in css
+    assert "grid-template-columns: repeat(3, 58px) !important" in css
+    assert "--dock-width: calc(8px + 58px + 6px + 58px + 6px + 58px + 8px)" in css
+    assert ".employee-v2-body .employee-v2-bottom-nav[data-floating-bottom-nav] .bottom-nav-liquid" in css
+    assert "transform: none !important" in css
+
+
+def test_employee_v2_home_shell_matches_group_page_horizontal_padding():
+    css = (Path(presensi.__file__).resolve().parent / "static" / "css" / "employee_v2.css").read_text(encoding="utf-8")
+    groups_css = (Path(presensi.__file__).resolve().parent / "static" / "css" / "employee_v2.groups.css").read_text(encoding="utf-8")
+
+    assert "--employee-v2-group-x: 14px;" in groups_css
+    assert "--employee-v2-group-x: 12px;" in groups_css
+    assert "Home shell alignment with Employee V2 group pages" in css
+    assert "body.employee-v2-home .employee-v2-layout" in css
+    assert "width: min(var(--employee-v2-group-max), 100%) !important" in css
+    assert "padding-left: var(--employee-v2-group-x) !important" in css
+    assert "padding-right: var(--employee-v2-group-x) !important" in css
+    assert "body.employee-v2-home > .employee-v2-bottom-nav[data-floating-bottom-nav]" in css
+    assert "left: 50% !important" in css
 
 
 def test_employee_v2_partial_endpoint_returns_main_fragment(employee_v2_db):

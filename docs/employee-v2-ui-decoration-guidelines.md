@@ -79,9 +79,9 @@ Targetnya:
 
 ## Aturan Transisi Mobile
 
-Transisi mobile dipakai agar swap tidak terasa patah.
+Transisi mobile hanya dipakai kalau benar-benar halus di device real. Jika animasi swap terasa patah, berat, atau membuat klik terasa terlambat, dekor tersebut harus dihapus dan performa diprioritaskan.
 
-Pola yang dipakai:
+Pola yang boleh dicoba:
 
 - durasi sekitar 200-260ms
 - transform `translate3d`
@@ -102,6 +102,8 @@ Yang dihindari:
 - blur berat
 - animasi shadow berlebihan
 - animasi yang membuat scroll position terasa lompat
+
+Catatan implementasi 2026-06-04: animasi swap mobile Employee V2 dicabut setelah uji perangkat karena terasa patah. Optimasi yang dipertahankan adalah prefetch, cache partial, dan warm lazy panel karena lebih membantu performa tanpa menambah beban visual.
 
 ## Dekorasi Visual
 

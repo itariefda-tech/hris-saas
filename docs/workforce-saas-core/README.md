@@ -23,7 +23,7 @@ Domain tenant HRIS memakai HRD/PIC HR / Superadmin HR sebagai pemegang kuasa pen
 
 Skema core:
 
-```text
+```
 Single Branch:
 HRD/PIC HR / Superadmin HR -> Employee
 
@@ -50,6 +50,12 @@ Add-on activation = actual feature availability
 ```
 
 HRIS Enterprise memberi eligibility untuk Patrol Ops dan Guard Tour, tetapi fitur hanya tampil/aktif jika add-on diaktifkan. Public tenant registration tidak menampilkan toggle Guard Tour/Patrol Ops agar tenant non-security tidak membaca modul security sebagai default. Employee V2 default tetap HRIS pure. Detail keputusan ada di `70-vertical-add-on-patrol-guard-tour-decision.md`.
+
+## Future Core Backlog: Workmode
+
+Workmode (`onsite`, `hybrid`, `remote`) adalah calon modul core yang potensial dibutuhkan tenant, tetapi belum menjadi scope implementasi sekarang. Saat ini workmode masih bersifat informasi/mock administratif dan belum memengaruhi policy attendance, GPS, payroll, schedule, atau routing.
+
+Catatan arah masa depan: workmode kemungkinan memiliki hirarki aturan panjang. Contoh: mode `remote` dapat membuka aturan GPS absensi yang lebih fleksibel dibanding `onsite`. Desain final perlu dipikirkan sebagai modul/policy tersendiri, bukan sekadar field label di site setup. Detail backlog dicatat di `59-package-tier-refactor-roadmap.md`.
 
 ## Urutan Baca
 

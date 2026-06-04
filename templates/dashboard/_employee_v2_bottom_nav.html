@@ -52,7 +52,8 @@
   data-floating-bottom-nav
   data-fab-variant="{{ 'liquid' if premium_fab_enabled else 'lite' }}"
   data-nav-active-index="{{ active_index.value }}"
-  style="--nav-active-index: {{ active_index.value }};"
+  data-nav-item-count="{{ visible_index.value }}"
+  style="--nav-active-index: {{ active_index.value }}; --nav-item-count: {{ visible_index.value }};"
 >
   <span hidden><a class="bottom-home" href="{{ url_for('dashboard_employee_enterprise') if not is_dashboard_v2_preview else '#dashboard' }}">Home</a></span>
   {% if bottom_nav_active == "guardtur" and dashboard_v2_payload.capabilities.guard_tour %}

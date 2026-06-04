@@ -12,6 +12,27 @@ Fokus refactor:
 - [x] Tool Builder menjadi pusat package, bundle, add-on, eligibility, dan manual override.
 - [x] Refactor dilakukan bertahap, additive, dan tidak mengganggu flow yang tidak berkaitan.
 
+## Future Core Backlog: Workmode Module
+
+Status: **future PR / not current implementation scope**.
+
+Workmode (`onsite`, `hybrid`, `remote`) saat ini masih dipakai sebagai informasi/setup administratif dan belum menjadi modul yang memengaruhi behavior sistem. Field workmode yang ada belum boleh dianggap sebagai policy engine final.
+
+Catatan produk:
+
+- [ ] Workmode berpotensi menjadi modul core tersendiri yang dibutuhkan tenant.
+- [ ] Workmode dapat memiliki hirarki dan cabang aturan panjang di bawahnya.
+- [ ] Contoh cabang: jika workmode `remote`, aturan titik GPS absensi dapat dibuat lebih fleksibel daripada `onsite`.
+- [ ] Workmode dapat beririsan dengan attendance policy, site/location policy, approval, shift, schedule, payroll interpretation, dan employee mobility.
+- [ ] Desain final harus memisahkan workmode sebagai konsep/policy dari sekadar label informasi di form site.
+- [ ] Jangan menganggap workmode existing sebagai source of truth operasional sampai modul workmode dirancang.
+
+Keputusan sementara:
+
+- [x] Workmode dicatat sebagai PR masa depan.
+- [x] Tidak ada perubahan behavior attendance, GPS, payroll, schedule, atau routing pada fase ini.
+- [x] Implementasi saat ini tetap memperlakukan workmode sebagai informasi/mock administratif.
+
 ## Aturan Utama
 
 - [x] Jangan hapus package legacy sebelum mapping baru stabil.

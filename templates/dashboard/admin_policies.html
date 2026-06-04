@@ -1,7 +1,20 @@
 {% extends "dashboard/base.html" %}
 {% set active = "policies" %}
 {% set heading = "Policies" %}
-{% set subtitle = "Aturan presensi per client/site" %}
+{% set policy_context = policy_context or {} %}
+{% set policy_scope_options = policy_context.scope_options or [
+  {"value": "GLOBAL", "label": "Global Tenant"},
+  {"value": "CLIENT", "label": "Client"},
+  {"value": "SITE", "label": "Site"}
+] %}
+{% set default_policy_scope = policy_context.default_scope or "CLIENT" %}
+{% set show_policy_client = policy_context.show_client_selector %}
+{% set show_policy_site = policy_context.show_site_selector %}
+{% set show_policy_client_column = policy_context.show_client_column %}
+{% set show_policy_site_column = policy_context.show_site_column %}
+{% set policy_client_label = policy_context.client_label or "Client" %}
+{% set policy_site_label = policy_context.site_label or "Site" %}
+{% set subtitle = "Aturan presensi " ~ ("per client/site" if show_policy_client else "per perusahaan/cabang") %}
 
 {% block body %}
 <div class="card card-collapsible is-collapsed" id="add-policy" data-collapsible>
@@ -23,29 +36,33 @@
     <div class="form-row">
       <label class="label" for="policy-scope">Scope :</label>
       <select class="input" id="policy-scope" name="scope_type" required>
-        <option value="GLOBAL">GLOBAL</option>
-        <option value="CLIENT" selected>CLIENT</option>
-        <option value="SITE">SITE</option>
+        {% for option in policy_scope_options %}
+        <option value="{{ option.value }}" {% if option.value == default_policy_scope %}selected{% endif %}>{{ option.label }}</option>
+        {% endfor %}
       </select>
     </div>
+    {% if show_policy_client %}
     <div class="form-row">
-      <label class="label" for="policy-client">Client :</label>
+      <label class="label" for="policy-client">{{ policy_client_label }} :</label>
       <select class="input" id="policy-client" name="client_id">
-        <option value="" selected>Pilih client</option>
+        <option value="" selected>Pilih {{ policy_client_label|lower }}</option>
         {% for c in clients %}
         <option value="{{ c.id }}">{{ c.name }}</option>
         {% endfor %}
       </select>
     </div>
+    {% endif %}
+    {% if show_policy_site %}
     <div class="form-row">
-      <label class="label" for="policy-site">Site :</label>
+      <label class="label" for="policy-site">{{ policy_site_label }} :</label>
       <select class="input" id="policy-site" name="site_id">
-        <option value="" selected>Pilih site</option>
+        <option value="" selected>Pilih {{ policy_site_label|lower }}</option>
         {% for s in sites %}
-        <option value="{{ s.id }}">{{ s.client_name or '-' }} - {{ s.name }}</option>
+        <option value="{{ s.id }}">{% if show_policy_client_column %}{{ s.client_name or '-' }} - {% endif %}{{ s.name }}</option>
         {% endfor %}
       </select>
     </div>
+    {% endif %}
     <div class="form-row">
       <label class="label" for="policy-from">Berlaku Mulai :</label>
       <input class="input" id="policy-from" type="text" name="effective_from" placeholder="DD-MM-YYYY" required data-policy-date />
@@ -121,8 +138,8 @@
   <table class="table table-wide policy-list-table" aria-label="Daftar policy">
     <thead>
       <tr>
-        <th>Scope<br><span class="attendance-head-sub">Client</span></th>
-        <th>Site<br><span class="attendance-head-sub">Periode</span></th>
+        <th>Scope{% if show_policy_client_column %}<br><span class="attendance-head-sub">{{ policy_client_label }}</span>{% endif %}</th>
+        <th>{% if show_policy_site_column %}{{ policy_site_label }}<br><span class="attendance-head-sub">Periode</span>{% else %}Periode{% endif %}</th>
         <th>Durasi kerja<br><span class="attendance-head-sub">Toleransi telat</span></th>
         <th>Aturan<br><span class="attendance-head-sub">Payroll</span></th>
         <th>Aksi</th>
@@ -140,17 +157,25 @@
               <strong>{{ p.scope_type }}</strong>
             </div>
             <div class="attendance-cell-sub">
+              {% if show_policy_client_column %}
               <strong>{{ p.client_name or '-' }}</strong>
+              {% endif %}
             </div>
           </div>
         </td>
         <td>
           <div class="attendance-cell-pair">
             <div class="attendance-cell-main">
+              {% if show_policy_site_column %}
               <strong>{{ p.site_name or '-' }}</strong>
+              {% else %}
+              <strong>{{ p.effective_from|ddmmyyyy }}{% if p.effective_to %} - {{ p.effective_to|ddmmyyyy }}{% endif %}</strong>
+              {% endif %}
             </div>
             <div class="attendance-cell-sub">
+              {% if show_policy_site_column %}
               <strong>{{ p.effective_from|ddmmyyyy }}{% if p.effective_to %} - {{ p.effective_to|ddmmyyyy }}{% endif %}</strong>
+              {% endif %}
             </div>
           </div>
         </td>
@@ -210,29 +235,33 @@
         <div class="form-row">
           <label class="label" for="policy-scope-{{ p.id }}">Scope</label>
           <select class="input" id="policy-scope-{{ p.id }}" name="scope_type" required>
-            <option value="GLOBAL" {% if p.scope_type == "GLOBAL" %}selected{% endif %}>GLOBAL</option>
-            <option value="CLIENT" {% if p.scope_type == "CLIENT" %}selected{% endif %}>CLIENT</option>
-            <option value="SITE" {% if p.scope_type == "SITE" %}selected{% endif %}>SITE</option>
+            {% for option in policy_scope_options %}
+            <option value="{{ option.value }}" {% if p.scope_type == option.value %}selected{% endif %}>{{ option.label }}</option>
+            {% endfor %}
           </select>
         </div>
+        {% if show_policy_client %}
         <div class="form-row">
-          <label class="label" for="policy-client-{{ p.id }}">Client</label>
+          <label class="label" for="policy-client-{{ p.id }}">{{ policy_client_label }}</label>
           <select class="input" id="policy-client-{{ p.id }}" name="client_id">
-            <option value="" {% if not p.client_id %}selected{% endif %}>Pilih client</option>
+            <option value="" {% if not p.client_id %}selected{% endif %}>Pilih {{ policy_client_label|lower }}</option>
             {% for c in clients %}
             <option value="{{ c.id }}" {% if p.client_id == c.id %}selected{% endif %}>{{ c.name }}</option>
             {% endfor %}
           </select>
         </div>
+        {% endif %}
+        {% if show_policy_site %}
         <div class="form-row">
-          <label class="label" for="policy-site-{{ p.id }}">Site</label>
+          <label class="label" for="policy-site-{{ p.id }}">{{ policy_site_label }}</label>
           <select class="input" id="policy-site-{{ p.id }}" name="site_id">
-            <option value="" {% if not p.site_id %}selected{% endif %}>Pilih site</option>
+            <option value="" {% if not p.site_id %}selected{% endif %}>Pilih {{ policy_site_label|lower }}</option>
             {% for s in sites %}
-            <option value="{{ s.id }}" {% if p.site_id == s.id %}selected{% endif %}>{{ s.client_name or '-' }} - {{ s.name }}</option>
+            <option value="{{ s.id }}" {% if p.site_id == s.id %}selected{% endif %}>{% if show_policy_client_column %}{{ s.client_name or '-' }} - {% endif %}{{ s.name }}</option>
             {% endfor %}
           </select>
         </div>
+        {% endif %}
           <div class="form-row">
             <label class="label" for="policy-from-{{ p.id }}">Berlaku Mulai</label>
             <input class="input" id="policy-from-{{ p.id }}" type="text" name="effective_from" value="{{ p.effective_from|ddmmyyyy }}" placeholder="DD-MM-YYYY" required data-policy-date />
@@ -313,23 +342,32 @@
       const suffix = scopeSelect.id.replace("policy-scope", "");
       const clientSelect = document.getElementById(`policy-client${suffix}`);
       const siteSelect = document.getElementById(`policy-site${suffix}`);
-      if (!clientSelect || !siteSelect) {
-        return;
-      }
       const scope = scopeSelect.value;
       if (scope === "GLOBAL") {
-        clientSelect.disabled = true;
-        clientSelect.value = "";
-        siteSelect.disabled = true;
-        siteSelect.value = "";
+        if (clientSelect) {
+          clientSelect.disabled = true;
+          clientSelect.value = "";
+        }
+        if (siteSelect) {
+          siteSelect.disabled = true;
+          siteSelect.value = "";
+        }
       } else if (scope === "CLIENT") {
-        clientSelect.disabled = false;
-        siteSelect.disabled = true;
-        siteSelect.value = "";
+        if (clientSelect) {
+          clientSelect.disabled = false;
+        }
+        if (siteSelect) {
+          siteSelect.disabled = true;
+          siteSelect.value = "";
+        }
       } else {
-        clientSelect.disabled = true;
-        clientSelect.value = "";
-        siteSelect.disabled = false;
+        if (clientSelect) {
+          clientSelect.disabled = true;
+          clientSelect.value = "";
+        }
+        if (siteSelect) {
+          siteSelect.disabled = false;
+        }
       }
     }
 

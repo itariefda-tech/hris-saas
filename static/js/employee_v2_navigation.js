@@ -167,36 +167,6 @@
     if (nextNav && currentNav) currentNav.replaceWith(nextNav);
   }
 
-  function currentNavIndex(){
-    const raw = document.querySelector("[data-floating-bottom-nav]")?.dataset.navActiveIndex;
-    const value = Number.parseInt(raw || "", 10);
-    return Number.isFinite(value) ? value : 0;
-  }
-
-  function nextNavIndex(doc){
-    const raw = doc?.querySelector("[data-floating-bottom-nav]")?.dataset.navActiveIndex;
-    const value = Number.parseInt(raw || "", 10);
-    return Number.isFinite(value) ? value : currentNavIndex();
-  }
-
-  function swapDirectionClass(doc){
-    return nextNavIndex(doc) >= currentNavIndex()
-      ? "employee-v2-swap-enter--forward"
-      : "employee-v2-swap-enter--back";
-  }
-
-  function animateNextMain(nextMain, bottomNavDoc){
-    if (!nextMain || !window.matchMedia("(max-width: 900px)").matches) return;
-    nextMain.classList.add("employee-v2-swap-enter", swapDirectionClass(bottomNavDoc));
-    window.setTimeout(() => {
-      nextMain.classList.remove(
-        "employee-v2-swap-enter",
-        "employee-v2-swap-enter--forward",
-        "employee-v2-swap-enter--back"
-      );
-    }, 280);
-  }
-
   async function swapPage(page, url, options){
     const doc = parseDocument(page.html || "");
     const nextMain = doc.querySelector("#v2-page-main") || doc.querySelector("#dashboard");
@@ -216,7 +186,6 @@
 
     document.title = page.title || document.title;
     document.body.className = page.bodyClass || document.body.className;
-    animateNextMain(nextMain, bottomNavDoc);
     currentMain.replaceWith(nextMain);
     if (bottomNavDoc) updateActiveNav(bottomNavDoc);
     if (options?.push !== false) window.history.pushState({ employeeV2: true }, "", url);

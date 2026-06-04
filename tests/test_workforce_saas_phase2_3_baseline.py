@@ -2787,7 +2787,8 @@ def test_phase3_dashboard_menu_masking_uses_experience_profile(workforce_saas_ba
     assert "/dashboard/admin/attendance" in basic_html
 
     assert "/dashboard/admin/clients" not in single_html
-    assert "/dashboard/admin/sites" not in single_html
+    assert "/dashboard/admin/sites" in single_html
+    assert "Work Location" in single_html
     assert "/dashboard/admin/assignments" not in single_html
     assert "/dashboard/admin/billing" not in single_html
     assert "/dashboard/admin/contract" not in single_html
@@ -2866,16 +2867,121 @@ def test_phase5_admin_routes_follow_experience_profile_visibility(workforce_saas
 
     assert single_clients.status_code == 403
     assert single_clients.get_json()["reason"] == "experience_profile_denied"
-    assert single_sites.status_code == 403
+    assert single_sites.status_code == 200
+    single_sites_html = single_sites.get_data(as_text=True)
+    assert "Lokasi kerja dan titik GPS absensi" in single_sites_html
+    assert "Setup site baru dinonaktifkan untuk single branch" in single_sites_html
+    assert "Koordinator Site" in single_sites_html
+    assert 'for="site-client"' not in single_sites_html
+    assert "Pilih client" not in single_sites_html
+    assert "site-edit-" in single_sites_html
     assert single_assignments.status_code == 403
 
     assert multi_clients.status_code == 403
     assert multi_sites.status_code == 200
+    multi_sites_html = multi_sites.get_data(as_text=True)
+    assert "Koordinator Site" in multi_sites_html
+    assert "Koordinator Site adalah penanggung jawab operasional lokasi kerja internal." in multi_sites_html
+    assert 'for="site-client"' not in multi_sites_html
+    assert "Pilih client" not in multi_sites_html
     assert multi_assignments.status_code == 403
 
     assert enterprise_clients.status_code == 200
     assert enterprise_sites.status_code == 200
+    enterprise_sites_html = enterprise_sites.get_data(as_text=True)
+    assert "Koordinator Site" in enterprise_sites_html
+    assert 'for="site-client"' in enterprise_sites_html
+    assert "Pilih client" in enterprise_sites_html
     assert enterprise_assignments.status_code == 200
+
+
+def test_single_branch_site_setup_is_required_once_and_blocks_extra_site(workforce_saas_baseline_db):
+    tenant_id = presensi._provision_tenant_foundation(
+        tenant_name="Single Site Setup Guard",
+        organization_type=presensi.TENANT_ORG_SINGLE_BRANCH,
+        selected_package=presensi.SUBSCRIPTION_PACKAGE_HRIS_PRO,
+    )["tenant_id"]
+    _insert_phase16_tenant_admin(
+        workforce_saas_baseline_db,
+        tenant_id=tenant_id,
+        user_id=997,
+        email="single.site.setup@test.local",
+    )
+
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        _session_user(client, user_id=997, email="single.site.setup@test.local", role="hr_superadmin", tenant_id=tenant_id)
+        page = client.get("/dashboard/admin/sites")
+        assert page.status_code == 200
+        html = page.get_data(as_text=True)
+        assert "Site adalah lokasi kerja yang digunakan sebagai titik point GPS absensi. Paket Single branch hanya memiliki satu lokasi kerja." in html
+        assert "Setup Site Baru" in html
+        assert "Koordinator Site" in html
+        assert 'for="site-client"' not in html
+        assert "Pilih client" not in html
+        assert "site-coordinate-grid" in html
+        assert "site-location-button" in html
+        assert 'data-target-radius="site-radius"' in html
+        assert 'data-target-radius="site-radius-' in html
+        assert "initialSetupModal" in html
+        assert "Setup site baru dinonaktifkan untuk single branch" in html
+
+        conn = sqlite3.connect(workforce_saas_baseline_db)
+        conn.row_factory = sqlite3.Row
+        try:
+            site = conn.execute(
+                "SELECT id, client_id FROM sites WHERE tenant_id = ? ORDER BY id LIMIT 1",
+                (tenant_id,),
+            ).fetchone()
+        finally:
+            conn.close()
+        update = client.post(
+            f"/dashboard/admin/settings/sites/{site['id']}/update",
+            data={
+                "csrf_token": "csrf-workforce-saas-baseline",
+                "client_id": str(site["client_id"] or ""),
+                "name": "Kantor Utama",
+                "pic_name": "Koordinator Kantor",
+                "pic_email": "koordinator.kantor@test.local",
+                "timezone": "Asia/Jakarta",
+                "work_mode": "ONSITE",
+                "shift_mode": "2",
+                "latitude": "-6.200000",
+                "longitude": "106.800000",
+                "radius_meters": "100",
+                "notes": "Lokasi absensi utama",
+            },
+            follow_redirects=True,
+        )
+        assert update.status_code == 200
+        updated_html = update.get_data(as_text=True)
+        assert "initialSetupModal" not in updated_html
+        assert "Kantor Utama" in updated_html
+
+        blocked = client.post(
+            "/dashboard/admin/settings/sites/create",
+            data={
+                "csrf_token": "csrf-workforce-saas-baseline",
+                "client_id": "1",
+                "name": "Lokasi Tambahan",
+                "pic_email": "pic.extra@test.local",
+                "latitude": "-6.2",
+                "longitude": "106.8",
+                "radius_meters": "100",
+            },
+            follow_redirects=True,
+        )
+        assert blocked.status_code == 200
+        assert "Paket Single branch hanya memiliki satu lokasi kerja" in blocked.get_data(as_text=True)
+
+    conn = sqlite3.connect(workforce_saas_baseline_db)
+    conn.row_factory = sqlite3.Row
+    try:
+        count = conn.execute("SELECT COUNT(*) AS total FROM sites WHERE tenant_id = ?", (tenant_id,)).fetchone()["total"]
+    finally:
+        conn.close()
+    assert count == 1
 
 
 def test_phase8_product_access_context_prefers_subscription_with_manual_override(workforce_saas_baseline_db):
@@ -3327,6 +3433,71 @@ def test_phase16_2_final_ui_jinja_smoke_routes(workforce_saas_baseline_db):
 
     assert all(response.status_code == 200 for response in tenant_responses)
     assert all("Traceback" not in response.get_data(as_text=True) for response in tenant_responses)
+
+
+def test_single_branch_admin_policy_setup_hides_outsource_fields_and_saves_tenant_global(
+    workforce_saas_baseline_db,
+):
+    result = presensi._provision_tenant_foundation(
+        tenant_name="Single Branch Policy Tenant",
+        organization_type=presensi.TENANT_ORG_SINGLE_BRANCH,
+        selected_package=presensi.SUBSCRIPTION_PACKAGE_HRIS_PRO,
+    )
+    tenant_id = result["tenant_id"]
+    _insert_phase16_tenant_admin(
+        workforce_saas_baseline_db,
+        tenant_id=tenant_id,
+        user_id=985,
+        email="single.policy@test.local",
+    )
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+
+    with flask_app.test_client() as client:
+        _session_user(client, user_id=985, email="single.policy@test.local", role="hr_superadmin", tenant_id=tenant_id)
+        page = client.get("/dashboard/admin/policies")
+        html = page.get_data(as_text=True)
+
+        assert page.status_code == 200
+        assert "Perusahaan" in html
+        assert 'for="policy-client"' not in html
+        assert 'for="policy-site"' not in html
+
+        created = client.post(
+            "/dashboard/admin/policies/create",
+            data={
+                "csrf_token": "csrf-workforce-saas-baseline",
+                "scope_type": "CLIENT",
+                "client_id": "999",
+                "site_id": "999",
+                "effective_from": "2026-06-01",
+                "work_duration_minutes": "480",
+                "grace_minutes": "10",
+                "allow_gps": "1",
+                "require_selfie": "0",
+                "allow_qr": "1",
+                "auto_checkout": "0",
+                "payroll_scheme": presensi.PAYROLL_SCHEME_PRORATED,
+                "payroll_schedule": presensi.PAYROLL_SCHEDULE_MONTH_END,
+            },
+        )
+
+    assert created.status_code == 302
+    conn = sqlite3.connect(workforce_saas_baseline_db)
+    try:
+        row = conn.execute(
+            """
+            SELECT tenant_id, scope_type, client_id, site_id, work_duration_minutes
+            FROM attendance_policies
+            WHERE tenant_id = ?
+            ORDER BY id DESC
+            LIMIT 1
+            """,
+            (tenant_id,),
+        ).fetchone()
+    finally:
+        conn.close()
+    assert row == (tenant_id, "GLOBAL", None, None, 480)
 
 
 def test_phase8_operational_workforce_snapshot_rolls_up_attendance_patrol_and_intelligence(workforce_saas_baseline_db):

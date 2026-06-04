@@ -4,9 +4,45 @@
 {% set subtitle = "Kelola lokasi kantor utama dan cabang" %}
 
 {% block body %}
+{% set site_context = site_context if site_context is defined else {} %}
+{% set single_branch_site_locked = site_context.get("is_single_branch") and sites|length >= 1 %}
+{% set create_form_disabled = site_context.get("disable_create_form") %}
+<style>
+  .site-coordinate-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(128px, auto);
+    gap: 8px;
+    align-items: stretch;
+  }
+  .site-location-button {
+    display: grid;
+    grid-template-rows: 1fr 1fr;
+    align-items: center;
+    justify-items: center;
+    min-height: 42px;
+    line-height: 1.05;
+    white-space: normal;
+  }
+  @media (max-width: 640px) {
+    .site-coordinate-grid {
+      grid-template-columns: 1fr 1fr;
+    }
+    .site-location-button {
+      grid-column: 1 / -1;
+    }
+  }
+</style>
+<div class="card" style="margin-bottom:12px;">
+  <div style="font-weight:800; margin-bottom:6px;">Lokasi kerja dan titik GPS absensi</div>
+  <div class="muted">
+    Site adalah lokasi kerja yang digunakan sebagai titik point GPS absensi. Paket Single branch hanya memiliki satu lokasi kerja.
+    Jika ingin menambah lokasi kerja titik point gps absensi lebih dari satu, silakan upgrade ke organisasi multi branch/site.
+  </div>
+</div>
+
 <div class="card card-collapsible is-collapsed" id="add-site" data-collapsible>
     <div class="card-header-collapsible">
-    <div>Tambah Site</div>
+    <div>Setup Site Baru</div>
     <div class="card-header-actions">
       <button class="btn secondary collapse-reset" type="button" data-collapse-reset aria-label="Batal input">
         <span aria-hidden="true">×</span>
@@ -18,28 +54,36 @@
     </div>
   </div>
   <div class="card-body-collapsible" id="add-site-body">
+    {% if create_form_disabled %}
+    <div class="muted" style="margin-bottom:12px;">
+      Setup site baru dinonaktifkan untuk single branch. Silakan edit lokasi kerja yang sudah ada, atau upgrade ke organisasi multi branch/site untuk menambah lokasi kerja titik point gps absensi lebih dari satu.
+    </div>
+    {% endif %}
     <form class="form-grid site-form-compact" style="grid-template-columns: repeat(2, minmax(260px, 1fr));" method="post" action="{{ url_for('admin.settings_sites_create') }}" data-site-shift-form data-shift-max="4">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-    <div class="form-row">
-      <label class="label" for="site-client">Client :</label>
-      <select class="input" id="site-client" name="client_id" required>
-        <option value="" selected>Pilih client</option>
-        {% for c in clients %}
-          <option value="{{ c.id }}">{{ c.name }}</option>
-        {% endfor %}
-      </select>
-    </div>
+  <fieldset {% if create_form_disabled %}disabled{% endif %} style="display:contents; border:0; margin:0; padding:0;">
+    {% if site_context.get("show_client_selector") %}
+      <div class="form-row">
+        <label class="label" for="site-client">Client :</label>
+        <select class="input" id="site-client" name="client_id" required>
+          <option value="" selected>Pilih client</option>
+          {% for c in clients %}
+            <option value="{{ c.id }}">{{ c.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+    {% endif %}
     <div class="form-row">
       <label class="label" for="site-name">Nama site :</label>
       <input class="input" id="site-name" type="text" name="name" placeholder="Nama site" required />
     </div>
     <div class="form-row">
-      <label class="label" for="site-pic-name">Nama PIC :</label>
-      <input class="input" id="site-pic-name" type="text" name="pic_name" placeholder="Nama PIC (opsional)" />
+      <label class="label" for="site-pic-name">Nama Koordinator Site :</label>
+      <input class="input" id="site-pic-name" type="text" name="pic_name" placeholder="Nama koordinator site (opsional)" />
     </div>
     <div class="form-row">
-      <label class="label" for="site-pic-email">PIC Email :</label>
-      <input class="input" id="site-pic-email" type="email" name="pic_email" placeholder="email PIC untuk login" required />
+      <label class="label" for="site-pic-email">Email Koordinator Site :</label>
+      <input class="input" id="site-pic-email" type="email" name="pic_email" placeholder="email koordinator site untuk login" required />
     </div>
     <div class="form-row">
       <label class="label" for="site-timezone">Timezone :</label>
@@ -78,10 +122,13 @@
     </div>
     <div class="form-row">
       <label class="label" for="site-lat">Koordinat</label>
-      <div class="form-inline">
+      <div class="site-coordinate-grid">
         <input class="input" id="site-lat" type="number" name="latitude" placeholder="Latitude" step="0.000001" required />
         <input class="input" id="site-lon" type="number" name="longitude" placeholder="Longitude" step="0.000001" required />
-        <button class="btn secondary" type="button" data-get-site-location data-target-lat="site-lat" data-target-lon="site-lon">Ambil Lokasi sini</button>
+        <button class="btn secondary site-location-button" type="button" data-get-site-location data-target-lat="site-lat" data-target-lon="site-lon" data-target-radius="site-radius">
+          <span>Ambil Lokasi</span>
+          <span>Sini</span>
+        </button>
       </div>
     </div>
     <div class="form-row">
@@ -95,11 +142,18 @@
     <div class="form-row single" style="grid-column: 1 / -1;">
       <div class="form-inline" style="align-items:center; justify-content:space-between; gap:12px;">
         <div class="muted">
-          Catatan : PIC sebagai client superadmin di dashboard Client, Password awal default: <strong>client@123</strong> (harap segera diganti demi keamanan).
+          {% if site_context.get("is_single_branch") %}
+          Site single branch adalah lokasi kerja utama untuk validasi GPS absensi.
+          {% elif site_context.get("is_multi_branch") %}
+          Koordinator Site adalah penanggung jawab operasional lokasi kerja internal.
+          {% else %}
+          Catatan : Koordinator Site sebagai penanggung jawab operasional site, Password awal default: <strong>client@123</strong> (harap segera diganti demi keamanan).
+          {% endif %}
         </div>
-        <button class="btn primary btn-fixed-100" type="submit">Tambah</button>
+        <button class="btn primary btn-fixed-100" type="submit" {% if create_form_disabled %}disabled{% endif %}>Setup Site Baru</button>
       </div>
     </div>
+    </fieldset>
     </form>
   </div>
 </div>
@@ -121,10 +175,10 @@
     <table class="table site-list-table" aria-label="Site list">
       <thead>
         <tr>
-          <th>Site<br><span class="attendance-head-sub">Client</span></th>
+          <th>Site<br><span class="attendance-head-sub">{{ site_context.get("parent_label", "Perusahaan") }}</span></th>
           <th>Timezone<br><span class="attendance-head-sub">Work mode</span></th>
           <th>Koordinat<br><span class="attendance-head-sub">Radius (m)</span></th>
-          <th>PIC<br><span class="attendance-head-sub">Email</span></th>
+          <th>Koordinator Site<br><span class="attendance-head-sub">Email</span></th>
           <th>Compliance</th>
           <th>Jumlah Shift<br><span class="attendance-head-sub">Status</span></th>
           <th>Aksi</th>
@@ -142,7 +196,7 @@
                 <strong>{{ s.name }}</strong>
               </div>
               <div class="attendance-cell-sub">
-                <strong>{{ s.client_name or "-" }}</strong>
+                <strong>{% if site_context.get("show_client_selector") %}{{ s.client_name or "-" }}{% else %}{{ site_context.get("tenant_name") or "Perusahaan" }}{% endif %}</strong>
                 {% if s.is_orphan %}
                 <span>Orphan</span>
                 {% endif %}
@@ -211,11 +265,11 @@
                 <button class="btn secondary" type="button" data-modal-open="site-edit-{{ s.id }}">Edit</button>
                 <form method="post" action="{{ url_for('admin.settings_sites_toggle', site_id=s.id) }}" onsubmit="return confirm('Toggle status site ini?');">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-                  <button class="btn secondary" type="submit">{% if s.is_active %}Disable{% else %}Enable{% endif %}</button>
+                  <button class="btn secondary" type="submit" {% if single_branch_site_locked and s.is_active %}disabled title="Site single branch wajib aktif untuk titik GPS absensi"{% endif %}>{% if s.is_active %}Disable{% else %}Enable{% endif %}</button>
                 </form>
                 <form method="post" action="{{ url_for('admin.settings_sites_delete', site_id=s.id) }}" onsubmit="return confirm('Hapus site ini?');">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-                  <button class="btn secondary" type="submit">Delete</button>
+                  <button class="btn secondary" type="submit" {% if single_branch_site_locked %}disabled title="Site single branch wajib ada untuk titik GPS absensi"{% endif %}>Delete</button>
                 </form>
               </div>
             </details>
@@ -233,25 +287,29 @@
     <div class="stack">
       <form id="site-edit-form-{{ s.id }}" method="post" action="{{ url_for('admin.settings_sites_update', site_id=s.id) }}" data-site-shift-form data-shift-max="4">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-        <div class="form-row">
-          <label class="label" for="site-client-{{ s.id }}">Client</label>
-          <select class="input" id="site-client-{{ s.id }}" name="client_id" required>
-            <option value="" {% if not s.client_id %}selected{% endif %}>Pilih client</option>
-            {% for c in clients %}
-            <option value="{{ c.id }}" {% if s.client_id == c.id %}selected{% endif %}>{{ c.name }}</option>
-            {% endfor %}
-          </select>
-        </div>
+        {% if site_context.get("show_client_selector") %}
+          <div class="form-row">
+            <label class="label" for="site-client-{{ s.id }}">Client</label>
+            <select class="input" id="site-client-{{ s.id }}" name="client_id" required>
+              <option value="" {% if not s.client_id %}selected{% endif %}>Pilih client</option>
+              {% for c in clients %}
+              <option value="{{ c.id }}" {% if s.client_id == c.id %}selected{% endif %}>{{ c.name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+        {% else %}
+          <input type="hidden" name="client_id" value="{{ s.client_id or '' }}" />
+        {% endif %}
         <div class="form-row">
           <label class="label" for="site-name-{{ s.id }}">Nama Site</label>
           <input class="input" id="site-name-{{ s.id }}" type="text" name="name" value="{{ s.name }}" required />
         </div>
         <div class="form-row">
-          <label class="label" for="site-pic-name-{{ s.id }}">Nama PIC</label>
+          <label class="label" for="site-pic-name-{{ s.id }}">Nama Koordinator Site</label>
           <input class="input" id="site-pic-name-{{ s.id }}" type="text" name="pic_name" value="{{ s.pic_name or '' }}" />
         </div>
         <div class="form-row">
-          <label class="label" for="site-pic-email-{{ s.id }}">PIC Email</label>
+          <label class="label" for="site-pic-email-{{ s.id }}">Email Koordinator Site</label>
           <input class="input" id="site-pic-email-{{ s.id }}" type="email" name="pic_email" value="{{ s.pic_email or '' }}" required />
         </div>
         <div class="form-row">
@@ -307,10 +365,13 @@
         </div>
         <div class="form-row">
           <label class="label" for="site-lat-{{ s.id }}">Koordinat</label>
-          <div class="form-inline">
+          <div class="site-coordinate-grid">
             <input class="input" id="site-lat-{{ s.id }}" type="number" name="latitude" value="{{ s.latitude or '' }}" step="0.000001" required />
             <input class="input" id="site-lon-{{ s.id }}" type="number" name="longitude" value="{{ s.longitude or '' }}" step="0.000001" required />
-            <button class="btn secondary" type="button" data-get-site-location data-target-lat="site-lat-{{ s.id }}" data-target-lon="site-lon-{{ s.id }}">Ambil Lokasi sini</button>
+            <button class="btn secondary site-location-button" type="button" data-get-site-location data-target-lat="site-lat-{{ s.id }}" data-target-lon="site-lon-{{ s.id }}" data-target-radius="site-radius-{{ s.id }}">
+              <span>Ambil Lokasi</span>
+              <span>Sini</span>
+            </button>
           </div>
         </div>
         <div class="form-row">
@@ -323,7 +384,11 @@
         </div>
         <div class="btn-row" style="display:flex; align-items:center; justify-content:space-between; gap:12px;">
           <div class="muted">
-            Catatan : PIC sebagai client superadmin di dashboard Client, Password awal default: <strong>client@123</strong> (harap segera diganti demi keamanan).
+            {% if site_context.get("show_client_selector") %}
+            Catatan : Koordinator Site sebagai penanggung jawab operasional client site, Password awal default: <strong>client@123</strong> (harap segera diganti demi keamanan).
+            {% else %}
+            Koordinator Site adalah penanggung jawab operasional lokasi kerja internal.
+            {% endif %}
           </div>
           <button class="btn primary btn-fixed-100" type="submit">Simpan</button>
         </div>
@@ -348,6 +413,13 @@
         modal.classList.add("show");
       });
     });
+    {% if site_context.get("show_initial_setup_modal") and site_context.get("single_site") %}
+    const initialSetupModal = document.getElementById("site-edit-{{ site_context.get('single_site').id }}");
+    if (initialSetupModal) {
+      initialSetupModal.setAttribute("aria-hidden", "false");
+      initialSetupModal.classList.add("show");
+    }
+    {% endif %}
     closeButtons.forEach((btn) => {
       btn.addEventListener("click", () => {
         const modal = btn.closest(".modal");
@@ -401,7 +473,7 @@
       });
       const restoreButtonLabel = (button) => {
         if (!button) return;
-        button.textContent = button.dataset.defaultLabel || button.textContent;
+        button.innerHTML = button.dataset.defaultHtml || button.textContent;
       };
       const showTemporaryLabel = (button, message) => {
         if (!button) return;
@@ -416,12 +488,14 @@
         }, 1500);
       };
       locationButtons.forEach((button) => {
-        button.dataset.defaultLabel = button.dataset.defaultLabel || button.textContent;
+        button.dataset.defaultHtml = button.dataset.defaultHtml || button.innerHTML;
         button.addEventListener("click", async () => {
           const latId = button.dataset.targetLat;
           const lonId = button.dataset.targetLon;
+          const radiusId = button.dataset.targetRadius;
           const latInput = document.getElementById(latId);
           const lonInput = document.getElementById(lonId);
+          const radiusInput = radiusId ? document.getElementById(radiusId) : null;
           if (!latInput || !lonInput) return;
           button.disabled = true;
           button.textContent = "Mengambil lokasi...";
@@ -429,6 +503,11 @@
             const pos = await requestCoordinates();
             latInput.value = pos.coords.latitude.toFixed(6);
             lonInput.value = pos.coords.longitude.toFixed(6);
+            if (radiusInput) {
+              const accuracy = Number(pos.coords.accuracy || 0);
+              radiusInput.value = String(Math.max(100, Math.ceil(accuracy || 100)));
+              radiusInput.dispatchEvent(new Event("input", { bubbles: true }));
+            }
             showTemporaryLabel(button, "Lokasi terisi");
           } catch (err) {
             showTemporaryLabel(button, "Gagal ambil lokasi");
