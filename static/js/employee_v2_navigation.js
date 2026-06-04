@@ -34,9 +34,10 @@
       `${B}/personal/settings`,
     ],
   };
-  const ttlMs = 45 * 1000;
+  const ttlMs = 5 * 60 * 1000;
   let activeController = null;
   let warmHandle = null;
+  let warmRunning = false;
 
   function isEmployeeV2Url(url){
     return url.origin === window.location.origin
@@ -131,6 +132,7 @@
     const partialUrl = partialUrlFor(new URL(url, window.location.href));
     if (!partialUrl) throw new Error("Missing partial URL");
     const request = fetch(partialUrl, {
+      credentials: "same-origin",
       headers: {"Accept":"application/json","X-Employee-V2-Partial":"1"},
       signal,
     }).then((response) => {
@@ -165,11 +167,42 @@
     if (nextNav && currentNav) currentNav.replaceWith(nextNav);
   }
 
+  function currentNavIndex(){
+    const raw = document.querySelector("[data-floating-bottom-nav]")?.dataset.navActiveIndex;
+    const value = Number.parseInt(raw || "", 10);
+    return Number.isFinite(value) ? value : 0;
+  }
+
+  function nextNavIndex(doc){
+    const raw = doc?.querySelector("[data-floating-bottom-nav]")?.dataset.navActiveIndex;
+    const value = Number.parseInt(raw || "", 10);
+    return Number.isFinite(value) ? value : currentNavIndex();
+  }
+
+  function swapDirectionClass(doc){
+    return nextNavIndex(doc) >= currentNavIndex()
+      ? "employee-v2-swap-enter--forward"
+      : "employee-v2-swap-enter--back";
+  }
+
+  function animateNextMain(nextMain, bottomNavDoc){
+    if (!nextMain || !window.matchMedia("(max-width: 900px)").matches) return;
+    nextMain.classList.add("employee-v2-swap-enter", swapDirectionClass(bottomNavDoc));
+    window.setTimeout(() => {
+      nextMain.classList.remove(
+        "employee-v2-swap-enter",
+        "employee-v2-swap-enter--forward",
+        "employee-v2-swap-enter--back"
+      );
+    }, 280);
+  }
+
   async function swapPage(page, url, options){
     const doc = parseDocument(page.html || "");
     const nextMain = doc.querySelector("#v2-page-main") || doc.querySelector("#dashboard");
     const currentMain = document.querySelector("#v2-page-main") || document.querySelector("#dashboard");
     if (!nextMain || !currentMain) throw new Error("Missing page root");
+    const bottomNavDoc = page.bottomNav ? parseDocument(page.bottomNav) : null;
 
     syncPageStyles();
     window.dispatchEvent(new Event("employeev2:before-swap"));
@@ -183,30 +216,70 @@
 
     document.title = page.title || document.title;
     document.body.className = page.bodyClass || document.body.className;
+    animateNextMain(nextMain, bottomNavDoc);
     currentMain.replaceWith(nextMain);
-    if (page.bottomNav) updateActiveNav(parseDocument(page.bottomNav));
+    if (bottomNavDoc) updateActiveNav(bottomNavDoc);
     if (options?.push !== false) window.history.pushState({ employeeV2: true }, "", url);
     window.scrollTo({ top: 0, behavior: "instant" });
     window.EmployeeV2Pages?.init?.();
     scheduleWarmGroupCache();
   }
 
-  function prefetch(anchor){
-    const url = new URL(anchor.href, window.location.href);
+  function prefetchUrl(url, options){
     if (document.querySelector("[data-v2-group-root]") && isSameGroupUrl(url)) return;
-    if (!canUsePartialNavigation(url) || url.href === window.location.href || getCached(url.href)) return;
+    if (!canUsePartialNavigation(url) || (!options?.force && url.href === window.location.href) || getCached(url.href)) return;
     fetchPage(url.href).catch(() => {});
   }
 
-  function warmGroupCache(){
-    if (navigator.connection?.saveData) return;
+  function prefetch(anchor){
+    prefetchUrl(new URL(anchor.href, window.location.href));
+  }
+
+  function navPriority(key){
+    const currentGroup = groupFromPath(window.location.pathname);
+    const orders = {
+      attendance: ["report", "home", "patrol", "guardtur"],
+      personal: ["attendance", "home", "patrol", "guardtur"],
+      patrol: ["attendance", "guardtur", "report", "home"],
+      guardtur: ["attendance", "patrol", "report", "home"],
+      "": ["attendance", "report", "patrol", "guardtur"],
+    };
+    const order = orders[currentGroup] || orders[""];
+    const index = order.indexOf(key || "");
+    return index < 0 ? 50 : index;
+  }
+
+  function warmCandidates(){
     const seen = new Set();
-    Array.from(document.querySelectorAll('a[href]')).forEach((anchor) => {
-      const url = new URL(anchor.href, window.location.href);
-      if (seen.has(url.href)) return;
-      seen.add(url.href);
-      if (canUsePartialNavigation(url) && url.href !== window.location.href) prefetch(anchor);
-    });
+    return Array.from(document.querySelectorAll('a[href]'))
+      .map((anchor) => {
+        const url = new URL(anchor.href, window.location.href);
+        return { anchor, url, key: anchor.dataset.navKey || "" };
+      })
+      .filter((item) => {
+        if (seen.has(item.url.href)) return false;
+        seen.add(item.url.href);
+        return canUsePartialNavigation(item.url)
+          && item.url.href !== window.location.href
+          && !getCached(item.url.href)
+          && !(document.querySelector("[data-v2-group-root]") && isSameGroupUrl(item.url));
+      })
+      .sort((a, b) => navPriority(a.key) - navPriority(b.key));
+  }
+
+  async function warmGroupCache(){
+    if (navigator.connection?.saveData) return;
+    if (warmRunning) return;
+    warmRunning = true;
+    const candidates = warmCandidates();
+    try {
+      for (const item of candidates) {
+        fetchPage(item.url.href).catch(() => {});
+        await new Promise((resolve) => window.setTimeout(resolve, 90));
+      }
+    } finally {
+      warmRunning = false;
+    }
   }
 
   function scheduleWarmGroupCache(){
@@ -216,8 +289,8 @@
       warmGroupCache();
     };
     warmHandle = window.requestIdleCallback
-      ? window.requestIdleCallback(run, { timeout: 900 })
-      : window.setTimeout(run, 480);
+      ? window.requestIdleCallback(run, { timeout: 450 })
+      : window.setTimeout(run, 180);
   }
 
   async function navigate(event, anchor){
@@ -276,6 +349,18 @@
   }
 
   document.addEventListener("pointerenter", (event) => {
+    const anchor = event.target.closest?.("a[href]");
+    if (anchor) prefetch(anchor);
+  }, true);
+  document.addEventListener("pointerdown", (event) => {
+    const anchor = event.target.closest?.("a[href]");
+    if (anchor) prefetch(anchor);
+  }, { capture: true, passive: true });
+  document.addEventListener("touchstart", (event) => {
+    const anchor = event.target.closest?.("a[href]");
+    if (anchor) prefetch(anchor);
+  }, { capture: true, passive: true });
+  document.addEventListener("focusin", (event) => {
     const anchor = event.target.closest?.("a[href]");
     if (anchor) prefetch(anchor);
   }, true);

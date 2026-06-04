@@ -61,6 +61,25 @@
     });
   }
 
+  function panelIndex(panel){
+    return Array.from(root()?.querySelectorAll("[data-v2-panel]") || []).indexOf(panel);
+  }
+
+  function animatePanelEnter(panel, previous){
+    if (!panel || !window.matchMedia("(max-width: 900px)").matches) return;
+    const direction = panelIndex(panel) >= panelIndex(previous)
+      ? "employee-v2-panel-enter--forward"
+      : "employee-v2-panel-enter--back";
+    panel.classList.add("employee-v2-panel-enter", direction);
+    window.setTimeout(() => {
+      panel.classList.remove(
+        "employee-v2-panel-enter",
+        "employee-v2-panel-enter--forward",
+        "employee-v2-panel-enter--back"
+      );
+    }, 260);
+  }
+
   function partialUrlForKey(key, sourceUrl){
     const url = new URL(`/api/employee/dashboard-v2/partial/${encodeURIComponent(key)}`, window.location.origin);
     const current = sourceUrl ? new URL(sourceUrl, window.location.href) : new URL(window.location.href);
@@ -145,6 +164,7 @@
       item.hidden = !active;
       item.classList.toggle("is-active", active);
     });
+    animatePanelEnter(panel, previous);
     groupRoot.dataset.v2ActivePanel = key;
     groupRoot.dataset.v2Page = key;
     document.title = panel.dataset.v2PanelDocumentTitle || document.title;
@@ -178,6 +198,24 @@
     return true;
   }
 
+  function scheduleWarmLazyPanels(){
+    if (navigator.connection?.saveData) return;
+    const run = async () => {
+      const groupRoot = root();
+      if (!groupRoot) return;
+      const panels = Array.from(groupRoot.querySelectorAll('[data-v2-panel][data-v2-panel-lazy="1"]'));
+      for (const panel of panels) {
+        await loadLazyPanel(panel, panel.dataset.v2PanelKey || "");
+        await new Promise((resolve) => window.setTimeout(resolve, 120));
+      }
+    };
+    if (window.requestIdleCallback) {
+      window.requestIdleCallback(run, { timeout: 1200 });
+    } else {
+      window.setTimeout(run, 650);
+    }
+  }
+
   function primeHistoryState(){
     const panel = activePanel();
     if (!panel || !window.history?.replaceState) return;
@@ -203,5 +241,6 @@
 
   primeHistoryState();
   ensureGuardSetupScript(activePanel()?.dataset.v2PanelKey || "");
+  scheduleWarmLazyPanels();
   window.EmployeeV2GroupShell = { navigateToUrl, qs, qsa };
 })();

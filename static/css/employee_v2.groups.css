@@ -23,6 +23,32 @@ body.employee-v2-body--group-shell .employee-v2-page {
   padding-bottom: 0;
 }
 
+@media (max-width: 900px) {
+  body.employee-v2-body--group-shell .employee-v2-group-panel.employee-v2-panel-enter {
+    animation: employeeV2GroupPanelIn 220ms cubic-bezier(.2, .82, .2, 1) both;
+    will-change: transform, opacity;
+  }
+
+  body.employee-v2-body--group-shell .employee-v2-group-panel.employee-v2-panel-enter--forward {
+    --employee-v2-panel-x: 22px;
+  }
+
+  body.employee-v2-body--group-shell .employee-v2-group-panel.employee-v2-panel-enter--back {
+    --employee-v2-panel-x: -22px;
+  }
+}
+
+@keyframes employeeV2GroupPanelIn {
+  from {
+    opacity: .74;
+    transform: translate3d(var(--employee-v2-panel-x, 20px), 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
 body.employee-v2-body--group-shell .employee-v2-main > section,
 body.employee-v2-body--group-shell .employee-v2-main > article,
 body.employee-v2-body--group-shell .employee-v2-group-panel {
@@ -287,6 +313,10 @@ body.employee-v2-body--group-shell.employee-v2-body--guardtur .employee-v2-main[
 }
 
 @media (prefers-reduced-motion: reduce) {
+  body.employee-v2-body--group-shell .employee-v2-group-panel.employee-v2-panel-enter {
+    animation: none !important;
+  }
+
   body.employee-v2-body--group-shell .employee-v2-page .page-hero__description span {
     min-width: 0 !important;
     padding-left: 0 !important;
