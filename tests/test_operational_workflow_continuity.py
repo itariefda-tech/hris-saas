@@ -1,0 +1,918 @@
+import sqlite3
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import app as presensi
+
+
+CSRF = "csrf-operational-workflow"
+
+
+@pytest.fixture()
+def operational_workflow_db(tmp_path, monkeypatch):
+    db_path = tmp_path / "operational_workflow.db"
+    monkeypatch.setattr(presensi, "DB_PATH", str(db_path))
+    monkeypatch.setenv("FLASK_SECRET", "test-secret-operational-workflow")
+    presensi._init_db()
+    return db_path
+
+
+def _session_user(client, *, user_id: int, email: str, role: str, tenant_id=None, client_id=None, site_id=None):
+    with client.session_transaction() as sess:
+        sess["user"] = {
+            "id": user_id,
+            "email": email,
+            "role": role,
+            "name": email,
+            "tier": "enterprise",
+            "tenant_id": tenant_id,
+            "client_id": client_id,
+            "site_id": site_id,
+        }
+        sess["csrf_token"] = CSRF
+
+
+def _one(db_path, query: str, params: tuple = ()):  # noqa: ANN001
+    conn = sqlite3.connect(db_path)
+    conn.row_factory = sqlite3.Row
+    try:
+        return conn.execute(query, params).fetchone()
+    finally:
+        conn.close()
+
+
+def _employee_payload(**overrides):
+    payload = {
+        "csrf_token": CSRF,
+        "nik": "NIK-E2E-001",
+        "name": "E2E Employee",
+        "email": "e2e.employee@test.local",
+        "no_hp": "0812000001",
+        "address": "Jakarta",
+        "gender": "L",
+        "status_nikah": "single",
+        "start_date": "2026-06-01",
+        "status": "ACTIVE",
+    }
+    payload.update(overrides)
+    return payload
+
+
+def test_single_branch_registration_to_report_operational_workflow(operational_workflow_db):
+    owner_id = presensi._create_user(
+        name="Workflow Owner",
+        email="workflow.owner@test.local",
+        role=presensi.OWNER_ROLE_PLATFORM,
+        password="secret123",
+        tier="enterprise",
+    )
+    presensi._set_global_addons([])
+
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        registration = client.post(
+            "/api/tenant/register",
+            json={
+                "company_name": "E2E Workflow Tenant",
+                "organization_type": presensi.TENANT_ORG_SINGLE_BRANCH,
+                "estimated_employees": 12,
+                "estimated_branches": 1,
+                "contact_name": "E2E PIC",
+                "contact_email": "e2e.pic@test.local",
+                "contact_phone": "0812000000",
+                "notes": "E2E operational continuity smoke.",
+            },
+        )
+        assert registration.status_code == 200
+        request_id = registration.get_json()["data"]["id"]
+
+        _session_user(client, user_id=owner_id, email="workflow.owner@test.local", role=presensi.OWNER_ROLE_PLATFORM)
+        request_page = client.get(f"/platform/tenant-requests/{request_id}")
+        approved = client.post(
+            f"/platform/tenant-requests/{request_id}/approve",
+            data={"csrf_token": CSRF},
+        )
+        assert request_page.status_code == 200
+        assert approved.status_code == 302
+
+        provisioned = presensi._get_tenant_registration_request(request_id)
+        tenant_id = provisioned["converted_tenant_id"]
+        assert tenant_id
+        assert presensi._tenant_module_enabled(tenant_id, presensi.MODULE_PAYROLL) is True
+
+        pic = presensi._get_user_by_email("e2e.pic@test.local")
+        assert pic is not None
+        pic_id = int(pic["id"])
+        site = _one(
+            operational_workflow_db,
+            "SELECT id, client_id FROM sites WHERE tenant_id = ? ORDER BY id LIMIT 1",
+            (tenant_id,),
+        )
+        assert site is not None
+
+        _session_user(client, user_id=pic_id, email="e2e.pic@test.local", role="hr_superadmin", tenant_id=tenant_id)
+        assert client.get("/tenant/console").status_code == 200
+        assert client.get("/dashboard/admin/").status_code == 200
+
+        role_setup = client.post(
+            "/dashboard/admin/settings/roles/update",
+            data={
+                "csrf_token": CSRF,
+                "role": "admin_asistent",
+                "view_attendance": "1",
+                "manage_employees": "1",
+                "manage_payroll": "1",
+                "view_reports": "1",
+            },
+        )
+        assert role_setup.status_code == 302
+
+        site_update = client.post(
+            f"/dashboard/admin/settings/sites/{site['id']}/update",
+            data={
+                "csrf_token": CSRF,
+                "client_id": str(site["client_id"] or ""),
+                "name": "Kantor Utama E2E",
+                "pic_name": "Koordinator E2E",
+                "pic_email": "koordinator.e2e@test.local",
+                "timezone": "Asia/Jakarta",
+                "work_mode": "ONSITE",
+                "shift_mode": "2",
+                "latitude": "-6.200000",
+                "longitude": "106.800000",
+                "radius_meters": "100",
+                "notes": "Lokasi utama E2E.",
+            },
+        )
+        assert site_update.status_code == 302
+
+        policy = client.post(
+            "/dashboard/admin/policies/create",
+            data={
+                "csrf_token": CSRF,
+                "scope_type": "GLOBAL",
+                "effective_from": "2026-06-01",
+                "work_duration_minutes": "480",
+                "grace_minutes": "15",
+                "allow_gps": "1",
+                "allow_qr": "0",
+                "require_selfie": "0",
+                "auto_checkout": "0",
+                "payroll_scheme": presensi.PAYROLL_SCHEME_PRORATED,
+                "payroll_schedule": presensi.PAYROLL_SCHEDULE_MONTH_END,
+                "strict_proof_required": "0",
+                "high_risk_behavior": "allow_with_flag",
+            },
+        )
+        assert policy.status_code == 302
+
+        employee_create = client.post(
+            "/dashboard/admin/employees/create",
+            data=_employee_payload(),
+        )
+        assert employee_create.status_code == 302
+
+        employee_user = presensi._get_user_by_email("e2e.employee@test.local")
+        assert employee_user is not None
+        employee_user_id = int(employee_user["id"])
+        assignment = presensi._get_active_assignment(employee_user_id)
+        assert assignment is not None
+        assert int(assignment["tenant_id"]) == int(tenant_id)
+
+        _session_user(
+            client,
+            user_id=employee_user_id,
+            email="e2e.employee@test.local",
+            role="employee",
+            tenant_id=tenant_id,
+            client_id=site["client_id"],
+            site_id=site["id"],
+        )
+        readiness = client.get("/api/attendance/readiness?action=checkin&method=gps")
+        assert readiness.status_code == 200
+        readiness_data = readiness.get_json()["data"]
+        assert readiness_data["ready"] is True
+        assert readiness_data["blockers"] == []
+        assert readiness_data["requires"]["location"] is True
+        proof = client.get("/api/attendance/proof?action=checkin&method=gps")
+        assert proof.status_code == 200
+        assert proof.get_json()["data"]["readiness"]["ready"] is True
+        checkin = client.post(
+            "/api/attendance/checkin",
+            data={
+                "csrf_token": CSRF,
+                "method": "gps",
+                "lat": "-6.200000",
+                "lng": "106.800000",
+                "accuracy": "5",
+                "attendance_proof": proof.get_json()["data"]["attendance_proof"],
+            },
+        )
+        assert checkin.status_code == 200
+        checkout_proof = client.get("/api/attendance/proof?action=checkout&method=gps")
+        checkout = client.post(
+            "/api/attendance/checkout",
+            data={
+                "csrf_token": CSRF,
+                "method": "gps",
+                "lat": "-6.200000",
+                "lng": "106.800000",
+                "accuracy": "5",
+                "attendance_proof": checkout_proof.get_json()["data"]["attendance_proof"],
+            },
+        )
+        assert checkout.status_code == 200
+        today_payload = client.get("/api/attendance/today?method=gps")
+        assert today_payload.status_code == 200
+        assert today_payload.get_json()["readiness"]["attendance_state"]["checked_in"] is True
+        presensi._set_owner_console_addons([presensi.ADDON_EMPLOYEE_DASHBOARD_ENTERPRISE], tenant_id)
+        attendance_page = client.get("/dashboard/pegawai-enterprise/attendance")
+        assert attendance_page.status_code == 200
+        page_html = attendance_page.get_data(as_text=True)
+        assert "data-v2-attendance-readiness-panel" in page_html
+        assert "data-v2-attendance-readiness-list" in page_html
+        assert "data-v2-attendance-action=\"checkin\"" in page_html
+
+        attendance_date = checkin.get_json()["data"]["date"]
+        period = attendance_date[:7]
+
+        _session_user(client, user_id=pic_id, email="e2e.pic@test.local", role="hr_superadmin", tenant_id=tenant_id)
+        generated = client.post(
+            "/api/payroll/generate",
+            json={
+                "csrf_token": CSRF,
+                "period": period,
+                "employee_email": "e2e.employee@test.local",
+                "salary_base": 3500000,
+            },
+        )
+        assert generated.status_code == 200
+        payroll_id = generated.get_json()["data"]["id"]
+        listed = client.get(f"/api/payroll/list?period={period}")
+        detail = client.get(f"/api/payroll/{payroll_id}")
+        report = client.get(f"/api/reports/attendance?start_date={attendance_date}&end_date={attendance_date}&site_id={site['id']}")
+        summary = client.get(f"/api/reports/summary?start_date={attendance_date}&end_date={attendance_date}&site_id={site['id']}")
+        report_page = client.get("/dashboard/admin/reports")
+
+    assert listed.status_code == 200
+    assert [row["employee_email"] for row in listed.get_json()["data"]] == ["e2e.employee@test.local"]
+    assert detail.status_code == 200
+    assert detail.get_json()["data"]["employee_email"] == "e2e.employee@test.local"
+    assert report.status_code == 200
+    assert [row["employee_email"] for row in report.get_json()["data"]] == ["e2e.employee@test.local"]
+    assert summary.status_code == 200
+    assert summary.get_json()["data"]["total_checkins"] == 1
+    assert report_page.status_code == 200
+
+
+def test_attendance_readiness_reports_assignment_blocker_before_checkin(operational_workflow_db):
+    tenant_id = presensi._provision_tenant_foundation(
+        tenant_name="Readiness Blocker Tenant",
+        organization_type=presensi.TENANT_ORG_SINGLE_BRANCH,
+        selected_package=presensi.SUBSCRIPTION_PACKAGE_HRIS_PRO,
+    )["tenant_id"]
+    employee_user_id = presensi._create_user(
+        name="Readiness No Assignment",
+        email="readiness.no.assignment@test.local",
+        role="employee",
+        password="secret123",
+        tenant_id=tenant_id,
+        tier="pro",
+    )
+    presensi._create_employee(
+        nik="READY-NO-ASSIGN",
+        name="Readiness No Assignment",
+        email="readiness.no.assignment@test.local",
+        no_hp="081288804",
+        address="Jakarta",
+        gender="L",
+        status_nikah="single",
+        notes=None,
+        is_active=1,
+        tenant_id=tenant_id,
+    )
+
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        _session_user(
+            client,
+            user_id=employee_user_id,
+            email="readiness.no.assignment@test.local",
+            role="employee",
+            tenant_id=tenant_id,
+        )
+        readiness = client.get("/api/attendance/readiness?action=checkin&method=gps")
+        proof = client.get("/api/attendance/proof?action=checkin&method=gps")
+
+    assert readiness.status_code == 409
+    payload = readiness.get_json()
+    assert payload["ok"] is False
+    assert payload["data"]["ready"] is False
+    assert payload["data"]["blockers"][0]["code"] == "assignment_missing"
+    assert "penempatan aktif" in payload["message"]
+    assert proof.status_code == 400
+    assert proof.get_json()["data"]["readiness"]["blockers"][0]["code"] == "assignment_missing"
+
+def test_summary_report_site_filter_does_not_mix_tenant_sites(operational_workflow_db):
+    tenant_a = presensi._provision_tenant_foundation(
+        tenant_name="Summary Site A",
+        organization_type=presensi.TENANT_ORG_SINGLE_BRANCH,
+        selected_package=presensi.SUBSCRIPTION_PACKAGE_HRIS_PRO,
+    )["tenant_id"]
+    tenant_b = presensi._provision_tenant_foundation(
+        tenant_name="Summary Site B",
+        organization_type=presensi.TENANT_ORG_SINGLE_BRANCH,
+        selected_package=presensi.SUBSCRIPTION_PACKAGE_HRIS_PRO,
+    )["tenant_id"]
+    site_a = _one(
+        operational_workflow_db,
+        "SELECT id, client_id FROM sites WHERE tenant_id = ? ORDER BY id LIMIT 1",
+        (tenant_a,),
+    )
+    site_b = _one(
+        operational_workflow_db,
+        "SELECT id, client_id FROM sites WHERE tenant_id = ? ORDER BY id LIMIT 1",
+        (tenant_b,),
+    )
+
+    user_a = presensi._create_user(
+        name="Summary Employee A",
+        email="summary.employee.a@test.local",
+        role="employee",
+        password="secret123",
+        tenant_id=tenant_a,
+        site_id=site_a["id"],
+        client_id=site_a["client_id"],
+        tier="pro",
+    )
+    user_b = presensi._create_user(
+        name="Summary Employee B",
+        email="summary.employee.b@test.local",
+        role="employee",
+        password="secret123",
+        tenant_id=tenant_b,
+        site_id=site_b["id"],
+        client_id=site_b["client_id"],
+        tier="pro",
+    )
+    presensi._create_employee(
+        nik="SUMMARY-A",
+        name="Summary Employee A",
+        email="summary.employee.a@test.local",
+        no_hp="0812000011",
+        address="Jakarta",
+        gender="L",
+        status_nikah="single",
+        notes=None,
+        is_active=1,
+        site_id=site_a["id"],
+        client_id=site_a["client_id"],
+        tenant_id=tenant_a,
+    )
+    presensi._create_employee(
+        nik="SUMMARY-B",
+        name="Summary Employee B",
+        email="summary.employee.b@test.local",
+        no_hp="0812000012",
+        address="Jakarta",
+        gender="L",
+        status_nikah="single",
+        notes=None,
+        is_active=1,
+        site_id=site_b["id"],
+        client_id=site_b["client_id"],
+        tenant_id=tenant_b,
+    )
+    presensi._create_assignment(user_a, site_a["id"], None, "Staff", "2026-06-01", None, "ACTIVE")
+    presensi._create_assignment(user_b, site_b["id"], None, "Staff", "2026-06-01", None, "ACTIVE")
+
+    site_a_summary = presensi._generate_summary_report("2026-06-10", "2026-06-10", site_id=site_a["id"])
+    all_sites_summary = presensi._generate_summary_report("2026-06-10", "2026-06-10")
+
+    assert site_a_summary["total_employees"] == 1
+    assert site_a_summary["total_absent"] == 1
+    assert all_sites_summary["total_employees"] == 2
+
+
+def test_multi_branch_site_selected_employee_workflow_reaches_report(operational_workflow_db):
+    result = presensi._provision_tenant_foundation(
+        tenant_name="Multi Branch Workflow Tenant",
+        organization_type=presensi.TENANT_ORG_MULTI_BRANCH,
+        selected_package=presensi.SUBSCRIPTION_PACKAGE_HRIS_PRO_PLUS,
+    )
+    tenant_id = result["tenant_id"]
+    admin_id = presensi._create_user(
+        name="Multi Branch Admin",
+        email="multi.branch.admin@test.local",
+        role="hr_superadmin",
+        password="secret123",
+        tenant_id=tenant_id,
+        tier="enterprise",
+    )
+    default_site = _one(
+        operational_workflow_db,
+        "SELECT id, client_id FROM sites WHERE tenant_id = ? ORDER BY id LIMIT 1",
+        (tenant_id,),
+    )
+    assert default_site is not None
+
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        _session_user(
+            client,
+            user_id=admin_id,
+            email="multi.branch.admin@test.local",
+            role="hr_superadmin",
+            tenant_id=tenant_id,
+        )
+        default_update = client.post(
+            f"/dashboard/admin/settings/sites/{default_site['id']}/update",
+            data={
+                "csrf_token": CSRF,
+                "client_id": str(default_site["client_id"] or ""),
+                "name": "Cabang Utama",
+                "pic_name": "Koordinator Utama",
+                "pic_email": "koordinator.utama.multi@test.local",
+                "timezone": "Asia/Jakarta",
+                "work_mode": "ONSITE",
+                "shift_mode": "2",
+                "latitude": "-6.200000",
+                "longitude": "106.800000",
+                "radius_meters": "120",
+            },
+        )
+        branch_create = client.post(
+            "/dashboard/admin/settings/sites/create",
+            data={
+                "csrf_token": CSRF,
+                "name": "Cabang Selatan",
+                "pic_name": "Koordinator Selatan",
+                "pic_email": "koordinator.selatan.multi@test.local",
+                "timezone": "Asia/Jakarta",
+                "work_mode": "ONSITE",
+                "shift_mode": "2",
+                "latitude": "-6.210000",
+                "longitude": "106.810000",
+                "radius_meters": "120",
+            },
+        )
+
+    assert default_update.status_code == 302
+    assert branch_create.status_code == 302
+    target_site = _one(
+        operational_workflow_db,
+        "SELECT id, client_id FROM sites WHERE tenant_id = ? AND name = ? ORDER BY id DESC LIMIT 1",
+        (tenant_id, "Cabang Selatan"),
+    )
+    assert target_site is not None
+
+    with flask_app.test_client() as client:
+        _session_user(
+            client,
+            user_id=admin_id,
+            email="multi.branch.admin@test.local",
+            role="hr_superadmin",
+            tenant_id=tenant_id,
+        )
+        policy = client.post(
+            "/dashboard/admin/policies/create",
+            data={
+                "csrf_token": CSRF,
+                "scope_type": "SITE",
+                "site_id": str(target_site["id"]),
+                "effective_from": "2026-06-01",
+                "work_duration_minutes": "480",
+                "grace_minutes": "15",
+                "allow_gps": "1",
+                "allow_qr": "0",
+                "require_selfie": "0",
+                "auto_checkout": "0",
+                "payroll_scheme": presensi.PAYROLL_SCHEME_PRORATED,
+                "payroll_schedule": presensi.PAYROLL_SCHEDULE_MONTH_END,
+                "strict_proof_required": "0",
+                "high_risk_behavior": "allow_with_flag",
+            },
+        )
+        employee_create = client.post(
+            "/dashboard/admin/employees/create",
+            data=_employee_payload(
+                nik="NIK-MULTI-001",
+                name="Multi Branch Employee",
+                email="multi.branch.employee@test.local",
+                no_hp="081288802",
+                site_id=str(target_site["id"]),
+            ),
+        )
+
+    assert policy.status_code == 302
+    assert employee_create.status_code == 302
+    employee_user = presensi._get_user_by_email("multi.branch.employee@test.local")
+    assert employee_user is not None
+    assignment = presensi._get_active_assignment(int(employee_user["id"]))
+    assert assignment is not None
+    assert int(assignment["tenant_id"]) == tenant_id
+    assert int(assignment["site_id"]) == int(target_site["id"])
+
+    with flask_app.test_client() as client:
+        _session_user(
+            client,
+            user_id=int(employee_user["id"]),
+            email="multi.branch.employee@test.local",
+            role="employee",
+            tenant_id=tenant_id,
+            client_id=target_site["client_id"],
+            site_id=target_site["id"],
+        )
+        proof = client.get("/api/attendance/proof?action=checkin&method=gps")
+        checkin = client.post(
+            "/api/attendance/checkin",
+            data={
+                "csrf_token": CSRF,
+                "method": "gps",
+                "lat": "-6.210000",
+                "lng": "106.810000",
+                "accuracy": "5",
+                "attendance_proof": proof.get_json()["data"]["attendance_proof"],
+            },
+        )
+        checkout_proof = client.get("/api/attendance/proof?action=checkout&method=gps")
+        checkout = client.post(
+            "/api/attendance/checkout",
+            data={
+                "csrf_token": CSRF,
+                "method": "gps",
+                "lat": "-6.210000",
+                "lng": "106.810000",
+                "accuracy": "5",
+                "attendance_proof": checkout_proof.get_json()["data"]["attendance_proof"],
+            },
+        )
+
+    assert proof.status_code == 200
+    assert checkin.status_code == 200
+    assert checkout.status_code == 200
+    attendance_date = checkin.get_json()["data"]["date"]
+    period = attendance_date[:7]
+
+    with flask_app.test_client() as client:
+        _session_user(
+            client,
+            user_id=admin_id,
+            email="multi.branch.admin@test.local",
+            role="hr_superadmin",
+            tenant_id=tenant_id,
+        )
+        generated = client.post(
+            "/api/payroll/generate",
+            json={
+                "csrf_token": CSRF,
+                "period": period,
+                "employee_email": "multi.branch.employee@test.local",
+                "salary_base": 3600000,
+            },
+        )
+        listed = client.get(f"/api/payroll/list?period={period}&site_id={target_site['id']}")
+        attendance_report = client.get(
+            f"/api/reports/attendance?start_date={attendance_date}&end_date={attendance_date}&site_id={target_site['id']}"
+        )
+        summary = client.get(
+            f"/api/reports/summary?start_date={attendance_date}&end_date={attendance_date}&site_id={target_site['id']}"
+        )
+
+    assert generated.status_code == 200
+    assert generated.get_json()["data"]["attendance_days"] == 1
+    assert listed.status_code == 200
+    assert [row["employee_email"] for row in listed.get_json()["data"]] == ["multi.branch.employee@test.local"]
+    assert attendance_report.status_code == 200
+    assert [row["employee_email"] for row in attendance_report.get_json()["data"]] == ["multi.branch.employee@test.local"]
+    assert summary.status_code == 200
+    assert summary.get_json()["data"]["total_checkins"] == 1
+
+
+def test_outsource_client_site_employee_workflow_reaches_report(operational_workflow_db):
+    result = presensi._provision_tenant_foundation(
+        tenant_name="Outsource Workflow Tenant",
+        organization_type=presensi.TENANT_ORG_OUTSOURCING,
+        selected_package=presensi.SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE,
+    )
+    tenant_id = result["tenant_id"]
+    admin_id = presensi._create_user(
+        name="Outsource Admin",
+        email="outsource.admin@test.local",
+        role="hr_superadmin",
+        password="secret123",
+        tenant_id=tenant_id,
+        tier="enterprise",
+    )
+    client_row = _one(
+        operational_workflow_db,
+        "SELECT id FROM clients WHERE tenant_id = ? ORDER BY id LIMIT 1",
+        (tenant_id,),
+    )
+    assert client_row is not None
+    site = _one(
+        operational_workflow_db,
+        "SELECT id, client_id FROM sites WHERE tenant_id = ? ORDER BY id LIMIT 1",
+        (tenant_id,),
+    )
+    assert site is not None
+    assert int(site["client_id"]) == int(client_row["id"])
+
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        _session_user(
+            client,
+            user_id=admin_id,
+            email="outsource.admin@test.local",
+            role="hr_superadmin",
+            tenant_id=tenant_id,
+        )
+        site_update = client.post(
+            f"/dashboard/admin/settings/sites/{site['id']}/update",
+            data={
+                "csrf_token": CSRF,
+                "client_id": str(client_row["id"]),
+                "name": "Site Outsource Utama",
+                "pic_name": "Koordinator Outsource",
+                "pic_email": "koordinator.outsource@test.local",
+                "timezone": "Asia/Jakarta",
+                "work_mode": "ONSITE",
+                "shift_mode": "2",
+                "latitude": "-6.220000",
+                "longitude": "106.820000",
+                "radius_meters": "150",
+            },
+        )
+        policy = client.post(
+            "/dashboard/admin/policies/create",
+            data={
+                "csrf_token": CSRF,
+                "scope_type": "CLIENT",
+                "client_id": str(client_row["id"]),
+                "effective_from": "2026-06-01",
+                "work_duration_minutes": "480",
+                "grace_minutes": "15",
+                "allow_gps": "1",
+                "allow_qr": "0",
+                "require_selfie": "0",
+                "auto_checkout": "0",
+                "payroll_scheme": presensi.PAYROLL_SCHEME_PRORATED,
+                "payroll_schedule": presensi.PAYROLL_SCHEDULE_MONTH_END,
+                "strict_proof_required": "0",
+                "high_risk_behavior": "allow_with_flag",
+            },
+        )
+        employee_create = client.post(
+            "/dashboard/admin/employees/create",
+            data=_employee_payload(
+                nik="NIK-OUTSOURCE-001",
+                name="Outsource Employee",
+                email="outsource.employee@test.local",
+                no_hp="081288803",
+                site_id=str(site["id"]),
+            ),
+        )
+
+    assert site_update.status_code == 302
+    assert policy.status_code == 302
+    assert employee_create.status_code == 302
+    employee_user = presensi._get_user_by_email("outsource.employee@test.local")
+    assert employee_user is not None
+    assignment = presensi._get_active_assignment(int(employee_user["id"]))
+    assert assignment is not None
+    assert int(assignment["tenant_id"]) == tenant_id
+    assert int(assignment["client_id"]) == int(client_row["id"])
+    assert int(assignment["site_id"]) == int(site["id"])
+
+    with flask_app.test_client() as client:
+        _session_user(
+            client,
+            user_id=int(employee_user["id"]),
+            email="outsource.employee@test.local",
+            role="employee",
+            tenant_id=tenant_id,
+            client_id=client_row["id"],
+            site_id=site["id"],
+        )
+        proof = client.get("/api/attendance/proof?action=checkin&method=gps")
+        checkin = client.post(
+            "/api/attendance/checkin",
+            data={
+                "csrf_token": CSRF,
+                "method": "gps",
+                "lat": "-6.220000",
+                "lng": "106.820000",
+                "accuracy": "5",
+                "attendance_proof": proof.get_json()["data"]["attendance_proof"],
+            },
+        )
+        checkout_proof = client.get("/api/attendance/proof?action=checkout&method=gps")
+        checkout = client.post(
+            "/api/attendance/checkout",
+            data={
+                "csrf_token": CSRF,
+                "method": "gps",
+                "lat": "-6.220000",
+                "lng": "106.820000",
+                "accuracy": "5",
+                "attendance_proof": checkout_proof.get_json()["data"]["attendance_proof"],
+            },
+        )
+
+    assert proof.status_code == 200
+    assert checkin.status_code == 200
+    assert checkout.status_code == 200
+    attendance_date = checkin.get_json()["data"]["date"]
+    period = attendance_date[:7]
+
+    with flask_app.test_client() as client:
+        _session_user(
+            client,
+            user_id=admin_id,
+            email="outsource.admin@test.local",
+            role="hr_superadmin",
+            tenant_id=tenant_id,
+        )
+        generated = client.post(
+            "/api/payroll/generate",
+            json={
+                "csrf_token": CSRF,
+                "period": period,
+                "employee_email": "outsource.employee@test.local",
+                "salary_base": 3700000,
+            },
+        )
+        listed = client.get(f"/api/payroll/list?period={period}&client_id={client_row['id']}&site_id={site['id']}")
+        attendance_report = client.get(
+            f"/api/reports/attendance?start_date={attendance_date}&end_date={attendance_date}&client_id={client_row['id']}&site_id={site['id']}"
+        )
+        summary = client.get(
+            f"/api/reports/summary?start_date={attendance_date}&end_date={attendance_date}&client_id={client_row['id']}&site_id={site['id']}"
+        )
+
+    assert generated.status_code == 200
+    assert generated.get_json()["data"]["attendance_days"] == 1
+    assert listed.status_code == 200
+    assert [row["employee_email"] for row in listed.get_json()["data"]] == ["outsource.employee@test.local"]
+    assert attendance_report.status_code == 200
+    assert [row["employee_email"] for row in attendance_report.get_json()["data"]] == ["outsource.employee@test.local"]
+    assert summary.status_code == 200
+    assert summary.get_json()["data"]["total_checkins"] == 1
+
+def test_operational_orphan_repair_is_idempotent(operational_workflow_db):
+    tenant_id = presensi._provision_tenant_foundation(
+        tenant_name="Orphan Repair Tenant",
+        organization_type=presensi.TENANT_ORG_SINGLE_BRANCH,
+        selected_package=presensi.SUBSCRIPTION_PACKAGE_HRIS_PRO,
+    )["tenant_id"]
+    site = _one(
+        operational_workflow_db,
+        "SELECT id, client_id FROM sites WHERE tenant_id = ? ORDER BY id LIMIT 1",
+        (tenant_id,),
+    )
+    assert site is not None
+    conn = sqlite3.connect(operational_workflow_db)
+    conn.row_factory = sqlite3.Row
+    try:
+        conn.execute("DELETE FROM attendance_policies WHERE tenant_id = ?", (tenant_id,))
+        conn.execute(
+            """
+            INSERT INTO employees (
+                nik, name, email, no_hp, address, gender, status_nikah,
+                notes, is_active, created_at, tenant_id
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+            """,
+            (
+                "ORPHAN-EMP-1",
+                "Orphan Employee No User",
+                "orphan.no.user@test.local",
+                "0812777001",
+                "Jakarta",
+                "L",
+                "single",
+                None,
+                "2026-06-01 08:00:00",
+                tenant_id,
+            ),
+        )
+        conn.execute(
+            """
+            INSERT INTO users (
+                email, name, role, password_hash, is_active, tier, tenant_id,
+                site_id, client_id, created_at, updated_at
+            ) VALUES (?, ?, 'employee', 'hash', 1, 'pro', ?, ?, ?, ?, ?)
+            """,
+            (
+                "orphan.no.assignment@test.local",
+                "Orphan No Assignment",
+                tenant_id,
+                site["id"],
+                site["client_id"],
+                "2026-06-01 08:00:00",
+                "2026-06-01 08:00:00",
+            ),
+        )
+        lower_status_user = conn.execute(
+            """
+            INSERT INTO users (
+                email, name, role, password_hash, is_active, tier, tenant_id,
+                site_id, client_id, created_at, updated_at
+            ) VALUES (?, ?, 'employee', 'hash', 1, 'pro', ?, ?, ?, ?, ?)
+            RETURNING id
+            """,
+            (
+                "orphan.lower.status@test.local",
+                "Orphan Lower Status",
+                tenant_id,
+                site["id"],
+                site["client_id"],
+                "2026-06-01 08:00:00",
+                "2026-06-01 08:00:00",
+            ),
+        ).fetchone()["id"]
+        conn.execute(
+            """
+            INSERT INTO assignments (
+                employee_user_id, client_id, site_id, branch_id, shift_id,
+                job_title, start_date, end_date, status, tenant_id, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, NULL, 'Staff', ?, NULL, 'active', NULL, ?, ?)
+            """,
+            (
+                lower_status_user,
+                site["client_id"],
+                site["id"],
+                site["id"],
+                "2026-06-01",
+                "2026-06-01 08:00:00",
+                "2026-06-01 08:00:00",
+            ),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    before = presensi._scan_operational_orphans(tenant_id)
+    assert before["counts"]["employees_without_user"] == 1
+    assert before["counts"]["employee_users_without_assignment"] >= 1
+    assert before["counts"]["assignments_missing_tenant"] == 1
+    assert before["counts"]["assignments_invalid_status"] == 1
+    assert before["counts"]["sites_without_policy"] == 1
+    readiness = presensi._tenant_operational_readiness(tenant_id)
+    assert readiness["ready"] is False
+    assert readiness["next_action"] is not None
+
+    admin_id = presensi._create_user(
+        name="Repair Admin",
+        email="repair.admin@test.local",
+        role="hr_superadmin",
+        password="secret123",
+        tenant_id=tenant_id,
+        tier="enterprise",
+    )
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        _session_user(client, user_id=admin_id, email="repair.admin@test.local", role="hr_superadmin", tenant_id=tenant_id)
+        status_page = client.get("/tenant/onboarding/status")
+        console_page = client.get("/tenant/console")
+        admin_overview = client.get("/dashboard/admin/")
+        repaired_response = client.post("/tenant/onboarding/repair", data={"csrf_token": CSRF})
+
+    assert status_page.status_code == 200
+    assert "Operational Readiness" in status_page.get_data(as_text=True)
+    assert "Repair" in status_page.get_data(as_text=True)
+    assert console_page.status_code == 200
+    assert "Operational Readiness" in console_page.get_data(as_text=True)
+    assert admin_overview.status_code == 200
+    assert "Operational Readiness" in admin_overview.get_data(as_text=True)
+    assert repaired_response.status_code == 302
+
+    repaired = {"after": presensi._scan_operational_orphans(tenant_id), "repairs": {"links": {}, "policy": {}}}
+    after = repaired["after"]
+    assert after["counts"]["employees_without_user"] == 0
+    assert after["counts"]["employee_users_without_assignment"] == 0
+    assert after["counts"]["assignments_missing_tenant"] == 0
+    assert after["counts"]["assignments_invalid_status"] == 0
+    assert after["counts"]["sites_without_policy"] == 0
+    assert presensi._tenant_operational_readiness(tenant_id)["ready"] is True
+
+    employee_user = presensi._get_user_by_email("orphan.no.user@test.local")
+    assert employee_user is not None
+    assert presensi._get_active_assignment(int(employee_user["id"])) is not None
+
+    second = presensi._repair_operational_orphans(tenant_id)
+    assert second["after"]["counts"]["employees_without_user"] == 0
+    assert second["after"]["counts"]["employee_users_without_assignment"] == 0
+    assert second["after"]["counts"]["assignments_missing_tenant"] == 0
+    assert second["after"]["counts"]["assignments_invalid_status"] == 0
+    assert second["repairs"]["links"]["created_users"] == 0
+    assert second["repairs"]["links"]["created_assignments"] == 0
+    assert second["repairs"]["policy"]["created_policy"] is False

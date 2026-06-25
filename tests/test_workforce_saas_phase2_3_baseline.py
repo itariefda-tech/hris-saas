@@ -1361,6 +1361,161 @@ def test_phase12_package_without_payroll_module_denied(workforce_saas_baseline_d
     assert response.get_json()["reason"] == "module_access_denied"
 
 
+def test_phase6_hris_pro_payroll_module_generates_and_lists_without_legacy_addon(workforce_saas_baseline_db):
+    result = presensi._provision_tenant_foundation(
+        tenant_name="Phase 6 Payroll Tenant",
+        organization_type=presensi.TENANT_ORG_SINGLE_BRANCH,
+        selected_package=presensi.SUBSCRIPTION_PACKAGE_HRIS_PRO,
+    )
+    tenant_id = result["tenant_id"]
+    presensi._set_global_addons([])
+
+    conn = sqlite3.connect(workforce_saas_baseline_db)
+    conn.row_factory = sqlite3.Row
+    try:
+        site = conn.execute(
+            "SELECT id, client_id FROM sites WHERE tenant_id = ? ORDER BY id LIMIT 1",
+            (tenant_id,),
+        ).fetchone()
+    finally:
+        conn.close()
+
+    admin_id = presensi._create_user(
+        name="Phase 6 Payroll Admin",
+        email="phase6.payroll.admin@test.local",
+        role="hr_superadmin",
+        password="secret123",
+        tier="enterprise",
+        tenant_id=tenant_id,
+    )
+    employee_user_id = presensi._create_user(
+        name="Phase 6 Payroll Employee",
+        email="phase6.payroll.employee@test.local",
+        role="employee",
+        password="secret123",
+        client_id=site["client_id"],
+        site_id=site["id"],
+        tier="pro",
+        tenant_id=tenant_id,
+    )
+    presensi._create_employee(
+        nik="NIK-PHASE6-PAYROLL",
+        name="Phase 6 Payroll Employee",
+        email="phase6.payroll.employee@test.local",
+        no_hp="0812666006",
+        address="Jakarta",
+        gender="L",
+        status_nikah="single",
+        notes=None,
+        is_active=1,
+        site_id=site["id"],
+        client_id=site["client_id"],
+        tenant_id=tenant_id,
+    )
+    assignment_id = presensi._create_assignment(
+        employee_user_id=employee_user_id,
+        site_id=site["id"],
+        shift_id=None,
+        job_title="Staff",
+        start_date="2026-06-01",
+        end_date=None,
+        status="active",
+    )
+
+    conn = sqlite3.connect(workforce_saas_baseline_db)
+    try:
+        employee_id = conn.execute(
+            "SELECT id FROM employees WHERE email = ?",
+            ("phase6.payroll.employee@test.local",),
+        ).fetchone()[0]
+        conn.execute(
+            """
+            INSERT INTO attendance (
+                employee_id, client_id, branch_id, site_id, assignment_id,
+                employee_name, employee_email, date, time, action, method,
+                source, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                employee_id,
+                site["client_id"],
+                site["id"],
+                site["id"],
+                assignment_id,
+                "Phase 6 Payroll Employee",
+                "phase6.payroll.employee@test.local",
+                "2026-06-10",
+                "08:00",
+                "checkin",
+                "manual",
+                "test",
+                "2026-06-10 08:00:00",
+            ),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        _session_user(
+            client,
+            user_id=admin_id,
+            email="phase6.payroll.admin@test.local",
+            role="hr_superadmin",
+            tenant_id=tenant_id,
+        )
+        generated = client.post(
+            "/api/payroll/generate",
+            json={
+                "csrf_token": "csrf-workforce-saas-baseline",
+                "period": "2026-06",
+                "employee_email": "phase6.payroll.employee@test.local",
+                "salary_base": 3100000,
+            },
+        )
+        listed = client.get("/api/payroll/list?period=2026-06")
+        payroll_id = (generated.get_json() or {}).get("data", {}).get("id")
+        detail = client.get(f"/api/payroll/{payroll_id}")
+        updated = client.post(
+            f"/api/payroll/{payroll_id}/update",
+            json={
+                "csrf_token": "csrf-workforce-saas-baseline",
+                "potongan_lain": 25000,
+                "tunjangan": 50000,
+            },
+        )
+        approved = client.post(
+            f"/api/payroll/{payroll_id}/approve",
+            json={"csrf_token": "csrf-workforce-saas-baseline"},
+        )
+        update_after_approve = client.post(
+            f"/api/payroll/{payroll_id}/update",
+            json={
+                "csrf_token": "csrf-workforce-saas-baseline",
+                "potongan_lain": 10000,
+                "tunjangan": 10000,
+            },
+        )
+
+    assert presensi._tenant_module_enabled(tenant_id, presensi.MODULE_PAYROLL) is True
+    assert presensi.ADDON_PAYROLL not in presensi._global_addons()
+    assert generated.status_code == 200
+    assert generated.get_json()["data"]["attendance_days"] == 1
+    assert listed.status_code == 200
+    rows = listed.get_json()["data"]
+    assert [row["employee_email"] for row in rows] == ["phase6.payroll.employee@test.local"]
+    assert detail.status_code == 200
+    assert detail.get_json()["data"]["employee_email"] == "phase6.payroll.employee@test.local"
+    assert updated.status_code == 200
+    assert updated.get_json()["data"]["potongan_lain"] == 25000
+    assert approved.status_code == 200
+    assert approved.get_json()["data"]["status"] == "approved"
+    assert update_after_approve.status_code == 400
+    assert update_after_approve.get_json()["message"] == "Payroll approved tidak dapat diubah."
+
+
 def test_phase12_attendance_approval_requires_permission(workforce_saas_baseline_db):
     tenant_id = presensi._provision_tenant("Approval Permission Tenant", "outsourcing", slug="approval-permission-tenant")
     presensi._activate_tenant_subscription(tenant_id, presensi.SUBSCRIPTION_PACKAGE_HRIS_PRO, source="test")
@@ -3070,6 +3225,31 @@ def test_single_branch_admin_can_create_employee(workforce_saas_baseline_db):
     assert response.status_code == 302
     created = presensi._employee_by_email("single.branch.employee@test.local", only_active=False)
     assert created is not None
+    assert created["is_active"] == 1
+    assert created["tenant_id"] == tenant_id
+    created_user = presensi._get_user_by_email("single.branch.employee@test.local")
+    assert created_user is not None
+    assert created_user["role"] == "employee"
+    assert created_user["tenant_id"] == tenant_id
+    conn = sqlite3.connect(workforce_saas_baseline_db)
+    conn.row_factory = sqlite3.Row
+    try:
+        assignment = conn.execute(
+            """
+            SELECT *
+            FROM assignments
+            WHERE employee_user_id = ?
+            ORDER BY id DESC
+            LIMIT 1
+            """,
+            (int(created_user["id"]),),
+        ).fetchone()
+    finally:
+        conn.close()
+    assert assignment is not None
+    assert assignment["tenant_id"] == tenant_id
+    assert assignment["status"] == "ACTIVE"
+    assert presensi._get_active_assignment(int(created_user["id"])) is not None
 
 
 def test_single_branch_employee_login_uses_tenant_dashboard_v2_override(workforce_saas_baseline_db):

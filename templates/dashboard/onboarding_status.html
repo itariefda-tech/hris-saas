@@ -13,6 +13,7 @@
     .badge::before{content:"";width:14px;height:14px;border-radius:999px;background:#9ca3af;box-shadow:0 0 0 3px rgba(156,163,175,.16)}
     .badge.ok::before{background:#22c55e;box-shadow:0 0 0 3px rgba(34,197,94,.16)}
     .badge.off{color:#4b5563}.badge.off::before{background:#6b7280;box-shadow:0 0 0 3px rgba(107,114,128,.14)}
+    .readiness{margin-top:18px;border:1px solid #d6dbe6;border-radius:8px;padding:16px}.readiness-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap}.readiness-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px;margin-top:12px}.readiness-item{border:1px solid #e5e7eb;border-radius:8px;padding:10px}.readiness-item strong{display:block}.readiness-item small{display:block;color:#64748b;margin-top:4px}.readiness-actions{display:flex;gap:8px;flex-wrap:wrap}.btn{border:1px solid #c8d2e1;border-radius:6px;padding:8px 10px;background:#fff;color:inherit;text-decoration:none;cursor:pointer}.btn.primary{background:#111827;color:#fff;border-color:#111827}
   </style>
 </head>
 <body>
@@ -30,6 +31,34 @@
       <div class="card"><div>Trial expires</div><strong>{{ payload.tenant.trial_expires_at or '-' }}</strong></div>
       <div class="card"><div>Package</div><strong>{{ payload.subscription.package_key or '-' }}</strong></div>
       <div class="card"><div>Access</div><span class="badge {{ 'ok' if payload.access_allowed else 'off' }}">{{ 'On' if payload.access_allowed else 'Off' }}</span></div>
+    </section>
+    <section class="readiness">
+      <div class="readiness-head">
+        <div>
+          <h2>Operational Readiness</h2>
+          <p>{{ 'Tenant siap untuk employee, attendance, payroll, dan report.' if payload.readiness.ready else 'Tenant ready, tetapi masih ada dependency operasional yang perlu dilengkapi.' }}</p>
+        </div>
+        <div class="readiness-actions">
+          {% if payload.readiness.next_action %}
+          <a class="btn" href="{{ payload.readiness.next_action.href }}">{{ payload.readiness.next_action.action_label }}</a>
+          {% endif %}
+          {% if not payload.readiness.ready %}
+          <form method="post" action="{{ url_for('tenant_onboarding_repair') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+            <button class="btn primary" type="submit">Repair</button>
+          </form>
+          {% endif %}
+        </div>
+      </div>
+      <div class="readiness-list">
+        {% for item in payload.readiness['items'] %}
+        <div class="readiness-item">
+          <span class="badge {{ 'ok' if item.ok else 'off' }}">{{ 'OK' if item.ok else ('Warning' if item.warning_only else 'Action') }}</span>
+          <strong>{{ item.label }}</strong>
+          <small>{{ item.detail }}</small>
+        </div>
+        {% endfor %}
+      </div>
     </section>
   </main>
 </body>

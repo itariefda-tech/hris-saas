@@ -38,6 +38,7 @@ function init(){
     wait: "Wait",
   };
   let lastPosition = null;
+  const attendanceReadinessByAction = {};
   let cameraStream = null;
   let qrStream = null;
   let cameraFacing = "user";
@@ -213,6 +214,80 @@ function init(){
     updateNetworkBanner();
   }
 
+  function renderAttendanceReadiness(action, readiness){
+    const panel = qs("[data-v2-attendance-readiness-panel]");
+    const title = qs("[data-v2-attendance-readiness-title]");
+    const list = qs("[data-v2-attendance-readiness-list]");
+    if (!panel || !title || !list || !readiness) return;
+    const blockers = Array.isArray(readiness.blockers) ? readiness.blockers : [];
+    const warnings = Array.isArray(readiness.warnings) ? readiness.warnings : [];
+    const ready = Boolean(readiness.ready);
+    panel.classList.toggle("is-ready", ready);
+    panel.classList.toggle("is-blocked", !ready);
+    title.textContent = ready
+      ? `${action === "checkout" ? "Pulang" : "Masuk"} siap dipakai`
+      : (blockers[0]?.message || "Presensi belum siap.");
+    const chips = [];
+    if (ready) chips.push({ cls: "is-ok", text: "Assignment aktif" });
+    if (readiness.site?.name) chips.push({ cls: "is-ok", text: `Site: ${readiness.site.name}` });
+    if (readiness.policy?.source) chips.push({ cls: readiness.policy.locked ? "is-ok" : "is-warning", text: `Policy: ${String(readiness.policy.source).replaceAll("_", " ")}` });
+    blockers.forEach((item) => chips.push({ cls: "is-blocker", text: item.message || item.code || "Blocker" }));
+    warnings.forEach((item) => chips.push({ cls: "is-warning", text: item.message || item.code || "Warning" }));
+    if (!chips.length) chips.push({ cls: "", text: "Menunggu status readiness." });
+    list.innerHTML = chips.map((chip) => `<span class="${chip.cls}">${escapeHtml(chip.text)}</span>`).join("");
+  }
+
+  function applyAttendanceActionLocks(){
+    const method = qs("[data-v2-att-method]")?.value || "gps_selfie";
+    const hasQrPayload = Boolean((qs("[data-v2-qr-data]")?.value || "").trim());
+    qsa("[data-v2-attendance-action]").forEach((button) => {
+      const action = button.dataset.v2AttendanceAction || "checkin";
+      const readiness = attendanceReadinessByAction[action];
+      const qrLocked = method === "qr" && !hasQrPayload;
+      const readinessLocked = readiness ? !readiness.ready : false;
+      const locked = qrLocked || readinessLocked;
+      button.disabled = locked;
+      button.classList.toggle("is-locked", locked);
+      if (readinessLocked) {
+        const firstBlocker = readiness.blockers?.[0]?.message || "Presensi belum siap.";
+        button.title = firstBlocker;
+      } else if (qrLocked) {
+        button.title = "Scan QR terlebih dahulu.";
+      } else {
+        button.removeAttribute("title");
+      }
+    });
+  }
+
+  async function loadAttendanceReadiness(action = "checkin", render = true){
+    const method = qs("[data-v2-att-method]")?.value || "gps_selfie";
+    const params = new URLSearchParams({ action, method });
+    const result = await safeFetch(`/api/attendance/readiness?${params.toString()}`);
+    const readiness = result.data?.data || result.data || null;
+    if (readiness) {
+      attendanceReadinessByAction[action] = readiness;
+      if (render) renderAttendanceReadiness(action, readiness);
+      applyAttendanceActionLocks();
+      return readiness;
+    }
+    if (render) {
+      renderAttendanceReadiness(action, {
+        ready: false,
+        blockers: [{ message: result.message || "Gagal memuat readiness presensi." }],
+        warnings: [],
+      });
+    }
+    applyAttendanceActionLocks();
+    return null;
+  }
+
+  async function refreshAttendanceReadiness(preferredAction = "checkin"){
+    const firstAction = preferredAction === "checkout" ? "checkout" : "checkin";
+    const secondAction = firstAction === "checkout" ? "checkin" : "checkout";
+    await loadAttendanceReadiness(firstAction, true);
+    await loadAttendanceReadiness(secondAction, false);
+  }
+
   function updateNetworkBanner(){
     if (!networkBanner) return;
     networkBanner.hidden = navigator.onLine !== false;
@@ -265,6 +340,12 @@ function init(){
     const endpoint = action === "checkout" ? "/api/attendance/checkout" : "/api/attendance/checkin";
     const selfie = null;
     const liveSelfie = readLiveSelfie();
+
+    const readiness = await loadAttendanceReadiness(action, true);
+    if (readiness && !readiness.ready) {
+      setStatus(status, readiness.blockers?.[0]?.message || "Presensi belum siap.", false);
+      return;
+    }
 
     if (method === "gps_selfie" && !selfie && !liveSelfie) {
       setStatus(status, "Menyiapkan GPS dan membuka Selfie Validation...", null);
@@ -330,6 +411,7 @@ function init(){
       window.sessionStorage?.removeItem(pak);
       renderLiveSelfieReady();
       await loadAttendanceToday();
+      await refreshAttendanceReadiness(action === "checkin" ? "checkout" : "checkin");
     }
   }
 
@@ -338,6 +420,12 @@ function init(){
     if (!list) return;
     const result = api.attendance?.today ? await api.attendance.today() : await safeFetch("/api/attendance/today");
     if (!result.ok) return;
+    const readiness = result.readiness || result.data?.readiness;
+    if (readiness) {
+      attendanceReadinessByAction[readiness.action || "checkin"] = readiness;
+      renderAttendanceReadiness(readiness.action || "checkin", readiness);
+      applyAttendanceActionLocks();
+    }
     const rows = Array.isArray(result.data) ? result.data : [];
     list.innerHTML = "";
     if (!rows.length) {
@@ -720,12 +808,7 @@ function init(){
   }
 
   function syncQrActionState(){
-    const method = qs("[data-v2-att-method]")?.value || "gps_selfie";
-    const hasPayload = Boolean((qs("[data-v2-qr-data]")?.value || "").trim());
-    qsa("[data-v2-attendance-action]").forEach((button) => {
-      button.disabled = method === "qr" && !hasPayload;
-      button.classList.toggle("is-locked", method === "qr" && !hasPayload);
-    });
+    applyAttendanceActionLocks();
   }
 
   function normalizePatrolScanMode(value){
@@ -1497,6 +1580,7 @@ function init(){
   if (pageKey === "guardtur" && initialPatrolRouteId) storeParentPatrolRoute(initialPatrolRouteId);
   if (G) syncPatrolScanner();
   if (A) renderLiveSelfieReady();
+  if (pageKey === "attendance_check") refreshAttendanceReadiness();
   if (O) loadOpsTimeline();
   if (["guardtur_map", "guardtur_scanner", "guardtur_report"].includes(pageKey)) loadPatrolStatus();
   if (pageKey === "personal") loadLeaveHistory();

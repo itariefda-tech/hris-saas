@@ -1,6 +1,14 @@
 const fs = require("fs");
 
-function findEdge() {
+function findBrowser() {
+  if (process.env.BROWSER) {
+    return process.env.BROWSER;
+  }
+
+  if (process.platform !== "win32") {
+    return undefined;
+  }
+
   const candidates = [
     process.env.EDGE_BROWSER,
     process.env.ProgramFiles && `${process.env.ProgramFiles}\\Microsoft\\Edge\\Application\\msedge.exe`,
@@ -19,7 +27,7 @@ module.exports = {
   ],
   port: 3000,
   open: "local",
-  browser: findEdge(),
+  browser: findBrowser(),
   notify: false,
   reloadDelay: 200
 };

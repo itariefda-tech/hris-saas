@@ -63,6 +63,13 @@ def _load_local_env() -> None:
 _load_local_env()
 
 
+PASSWORD_HASH_METHOD = "pbkdf2:sha256"
+
+
+def _generate_password_hash(password: str) -> str:
+    return generate_password_hash(password, method=PASSWORD_HASH_METHOD)
+
+
 @dataclass
 class AuthResult:
     ok: bool
@@ -527,7 +534,7 @@ def create_app() -> Flask:
                 update_values: list[object] = [
                     email.split("@")[0],
                     "employee",
-                    generate_password_hash(p1),
+                    _generate_password_hash(p1),
                     employee_scope["client_id"],
                     employee_scope["site_id"],
                     "basic",
@@ -1474,6 +1481,21 @@ def create_app() -> Flask:
             user=user,
             payload=_tenant_onboarding_payload(tenant_id),
         )
+
+    @app.route("/tenant/onboarding/repair", methods=["POST"])
+    def tenant_onboarding_repair():
+        user = _current_user()
+        tenant_id, denied = _require_tenant_console_access(user, permission_keys="manage_employees")
+        if denied:
+            return denied
+        result = _repair_operational_orphans(tenant_id)
+        after_counts = (result.get("after") or {}).get("counts") or {}
+        remaining = sum(int(value or 0) for value in after_counts.values())
+        if remaining:
+            flash("Repair dijalankan. Masih ada item readiness yang perlu ditangani manual.")
+        else:
+            flash("Repair operasional selesai. Tenant siap melanjutkan workflow inti.")
+        return redirect(url_for("tenant_onboarding_status"))
 
     @app.route("/tenant/modules", methods=["GET"])
     def tenant_modules_console():
@@ -3488,27 +3510,32 @@ def create_app() -> Flask:
             return jsonify(ok=False, message="Aksi presensi tidak valid."), 400
         if method not in {"gps", "gps_selfie"}:
             return jsonify(ok=False, message="Proof hanya untuk GPS attendance."), 400
-        employee = _employee_by_email(user.email, only_active=False)
-        if not employee:
-            return jsonify(ok=False, message="Lengkapi data master pegawai terlebih dahulu."), 400
-        assignment = _get_active_assignment(user.id)
-        if not assignment:
-            return jsonify(ok=False, message="Belum ada penempatan aktif. Hubungi admin."), 400
-        site = _get_site_by_id(assignment.get("site_id"))
-        if not site:
-            return jsonify(ok=False, message="Site penempatan tidak ditemukan. Hubungi admin."), 400
-        site = dict(site) if hasattr(site, "keys") else site
-        if int(site.get("is_active") or 0) != 1:
-            return jsonify(ok=False, message="Site penempatan sedang nonaktif."), 400
-        policy = _resolve_attendance_policy(
-            site.get("id"),
-            site.get("client_id"),
-            assignment.get("shift_id") if assignment else None,
-        )
-        if not policy.get("allow_gps", 1):
-            return jsonify(ok=False, message="Metode GPS tidak diizinkan."), 400
+        readiness = _attendance_readiness_for_user(user, action=action, method=method)
+        if not readiness.get("ready"):
+            message = (readiness.get("blockers") or [{}])[0].get("message") or "Presensi belum siap."
+            return jsonify(ok=False, message=message, data={"readiness": readiness}), 400
+        assignment = readiness.get("assignment") or {}
+        site = readiness.get("site") or {}
         proof = _build_attendance_proof(user=user, assignment=assignment, site=site, action=action, method=method)
-        return jsonify(ok=True, data={"attendance_proof": proof["value"], "expires_at": proof["expires_at"]}), 200
+        return jsonify(ok=True, data={"attendance_proof": proof["value"], "expires_at": proof["expires_at"], "readiness": readiness}), 200
+
+    @app.route("/api/attendance/readiness", methods=["GET"])
+    def attendance_readiness():
+        user = _current_user()
+        forbidden = _require_api_role(user, EMPLOYEE_ROLES)
+        if forbidden:
+            return forbidden
+        readiness = _attendance_readiness_for_user(
+            user,
+            action=request.args.get("action"),
+            method=request.args.get("method"),
+            date_key=request.args.get("date"),
+        )
+        status_code = 200 if readiness.get("ready") else 409
+        message = "Presensi siap."
+        if not readiness.get("ready"):
+            message = (readiness.get("blockers") or [{}])[0].get("message") or "Presensi belum siap."
+        return jsonify(ok=bool(readiness.get("ready")), message=message, data=readiness), status_code
 
     @app.route("/api/attendance/checkin", methods=["POST"])
     def attendance_checkin():
@@ -3897,16 +3924,18 @@ def create_app() -> Flask:
     @app.route("/api/attendance/today", methods=["GET"])
     def attendance_today():
         user = _current_user()
-        print("[API] /api/attendance/today user:", user.email if user else None)
         forbidden = _require_api_role(user, EMPLOYEE_ROLES)
         if forbidden:
-            print("[API] Forbidden for user", user.email if user else None)
             return forbidden
         today = _today_key()
-        print("[API] Today key:", today)
         records = _list_attendance_today(user.email, today, limit=10)
-        print(f"[API] Attendance records for {user.email} on {today}: {records}")
-        return jsonify(ok=True, data=records), 200
+        readiness = _attendance_readiness_for_user(
+            user,
+            action=request.args.get("action") or ATTENDANCE_ACTION_CHECKIN,
+            method=request.args.get("method") or "gps",
+            date_key=today,
+        )
+        return jsonify(ok=True, data=records, readiness=readiness), 200
 
     @app.route("/api/attendance/summary", methods=["GET"])
     def attendance_summary():
@@ -5863,6 +5892,7 @@ def create_app() -> Flask:
         start_date = _normalize_date_input(request.args.get("start_date"))
         end_date = _normalize_date_input(request.args.get("end_date"))
         client_id_raw = (request.args.get("client_id") or "").strip()
+        site_id_raw = (request.args.get("site_id") or request.args.get("branch_id") or "").strip()
         
         if not start_date or not end_date:
             # Default to current month
@@ -5873,16 +5903,27 @@ def create_app() -> Flask:
             return jsonify(ok=False, message="Rentang tanggal tidak valid."), 400
         
         client_id = None
+        site_id = None
         try:
             if client_id_raw:
                 client_id = int(client_id_raw)
+            if site_id_raw:
+                site_id = int(site_id_raw)
         except (TypeError, ValueError):
-            return jsonify(ok=False, message="client_id tidak valid."), 400
+            return jsonify(ok=False, message="client_id/site_id tidak valid."), 400
+        if site_id:
+            site = _get_site_by_id(site_id)
+            if not site:
+                return jsonify(ok=False, message="site_id tidak terdaftar."), 400
+            site_client_id = int(_row_get(site, "client_id") or 0)
+            if client_id and site_client_id != int(client_id):
+                return jsonify(ok=False, message="site_id tidak berada dalam client ini."), 400
+            client_id = client_id or site_client_id
         if not _advanced_reporting_enabled(user, client_id):
             return _addon_required_response("Advanced reporting")
         
         try:
-            report_data = _generate_late_report(start_date, end_date, client_id)
+            report_data = _generate_late_report(start_date, end_date, client_id, site_id)
             return jsonify(ok=True, data=report_data), 200
         except Exception:
             return jsonify(ok=False, message="Failed to generate late report"), 500
@@ -5896,6 +5937,7 @@ def create_app() -> Flask:
         start_date = _normalize_date_input(request.args.get("start_date"))
         end_date = _normalize_date_input(request.args.get("end_date"))
         client_id_raw = (request.args.get("client_id") or "").strip()
+        site_id_raw = (request.args.get("site_id") or request.args.get("branch_id") or "").strip()
         
         if not start_date or not end_date:
             # Default to current month
@@ -5906,16 +5948,27 @@ def create_app() -> Flask:
             return jsonify(ok=False, message="Rentang tanggal tidak valid."), 400
         
         client_id = None
+        site_id = None
         try:
             if client_id_raw:
                 client_id = int(client_id_raw)
+            if site_id_raw:
+                site_id = int(site_id_raw)
         except (TypeError, ValueError):
-            return jsonify(ok=False, message="client_id tidak valid."), 400
+            return jsonify(ok=False, message="client_id/site_id tidak valid."), 400
+        if site_id:
+            site = _get_site_by_id(site_id)
+            if not site:
+                return jsonify(ok=False, message="site_id tidak terdaftar."), 400
+            site_client_id = int(_row_get(site, "client_id") or 0)
+            if client_id and site_client_id != int(client_id):
+                return jsonify(ok=False, message="site_id tidak berada dalam client ini."), 400
+            client_id = client_id or site_client_id
         if not _advanced_reporting_enabled(user, client_id):
             return _addon_required_response("Advanced reporting")
         
         try:
-            report_data = _generate_absent_report(start_date, end_date, client_id)
+            report_data = _generate_absent_report(start_date, end_date, client_id, site_id)
             return jsonify(ok=True, data=report_data), 200
         except Exception:
             return jsonify(ok=False, message="Failed to generate absent report"), 500
@@ -5929,6 +5982,7 @@ def create_app() -> Flask:
         start_date = _normalize_date_input(request.args.get("start_date"))
         end_date = _normalize_date_input(request.args.get("end_date"))
         client_id_raw = (request.args.get("client_id") or "").strip()
+        site_id_raw = (request.args.get("site_id") or request.args.get("branch_id") or "").strip()
         
         if not start_date or not end_date:
             # Default to current month
@@ -5939,14 +5993,25 @@ def create_app() -> Flask:
             return jsonify(ok=False, message="Rentang tanggal tidak valid."), 400
         
         client_id = None
+        site_id = None
         try:
             if client_id_raw:
                 client_id = int(client_id_raw)
+            if site_id_raw:
+                site_id = int(site_id_raw)
         except (TypeError, ValueError):
-            return jsonify(ok=False, message="client_id tidak valid."), 400
+            return jsonify(ok=False, message="client_id/site_id tidak valid."), 400
+        if site_id:
+            site = _get_site_by_id(site_id)
+            if not site:
+                return jsonify(ok=False, message="site_id tidak terdaftar."), 400
+            site_client_id = int(_row_get(site, "client_id") or 0)
+            if client_id and site_client_id != int(client_id):
+                return jsonify(ok=False, message="site_id tidak berada dalam client ini."), 400
+            client_id = client_id or site_client_id
         
         try:
-            summary_data = _generate_summary_report(start_date, end_date, client_id)
+            summary_data = _generate_summary_report(start_date, end_date, client_id, site_id)
             return jsonify(ok=True, data=summary_data), 200
         except Exception:
             return jsonify(ok=False, message="Failed to generate summary report"), 500
@@ -10029,7 +10094,7 @@ def _list_active_assignments(today: str) -> list[dict]:
             JOIN users u ON u.id = a.employee_user_id
             JOIN sites s ON s.id = a.site_id
             LEFT JOIN clients c ON c.id = s.client_id
-            WHERE a.status = 'ACTIVE'
+            WHERE upper(COALESCE(a.status, 'ACTIVE')) = 'ACTIVE'
               AND a.start_date <= ?
               AND (a.end_date IS NULL OR a.end_date = '' OR a.end_date >= ?)
             """,
@@ -10054,7 +10119,7 @@ def _active_assignment_counts(today: str) -> dict[int, int]:
             """
             SELECT site_id, COUNT(*) AS total
             FROM assignments
-            WHERE status = 'ACTIVE'
+            WHERE upper(COALESCE(status, 'ACTIVE')) = 'ACTIVE'
               AND start_date <= ?
               AND (end_date IS NULL OR end_date = '' OR end_date >= ?)
             GROUP BY site_id
@@ -10597,7 +10662,7 @@ def _list_expired_assignments(today: str) -> list[dict]:
             JOIN users u ON u.id = a.employee_user_id
             JOIN sites s ON s.id = a.site_id
             LEFT JOIN clients c ON c.id = s.client_id
-            WHERE a.status = 'ACTIVE'
+            WHERE upper(COALESCE(a.status, 'ACTIVE')) = 'ACTIVE'
               AND a.end_date IS NOT NULL
               AND a.end_date != ''
               AND a.end_date < ?
@@ -11844,7 +11909,7 @@ def _provision_initial_tenant_admin(
                 display_name,
                 normalized_email,
                 role,
-                generate_password_hash(INITIAL_TENANT_ADMIN_PASSWORD),
+                _generate_password_hash(INITIAL_TENANT_ADMIN_PASSWORD),
                 now,
                 now,
                 tenant_id,
@@ -12108,6 +12173,7 @@ def _tenant_onboarding_payload(tenant_id: int | None) -> dict:
     tenant = dict(tenant_row) if tenant_row else {}
     trial_status = _refresh_tenant_trial_status(tenant_id)
     summary = _tenant_subscription_summary(tenant_id)
+    readiness = _tenant_operational_readiness(tenant_id)
     return {
         "tenant": tenant,
         "recommendation": _package_recommendation_for_org_type(tenant.get("organization_type")),
@@ -12116,7 +12182,8 @@ def _tenant_onboarding_payload(tenant_id: int | None) -> dict:
         "api_keys": _list_tenant_api_keys(tenant_id, include_inactive=True),
         "trial_status": trial_status,
         "access_allowed": bool(summary.get("access_allowed")),
-        "ready": tenant.get("onboarding_state") == ONBOARDING_STATE_READY,
+        "ready": tenant.get("onboarding_state") == ONBOARDING_STATE_READY and readiness.get("ready"),
+        "readiness": readiness,
     }
 
 
@@ -12139,6 +12206,7 @@ def _tenant_console_payload(tenant_id: int | None) -> dict:
         for row in _console_audit_logs(tenant_id=tenant_id, limit=20)
         if row.get("action") in {"support_access", "support_impersonation_access"}
     ]
+    readiness = _tenant_operational_readiness(tenant_id)
     return {
         "tenant": tenant,
         "onboarding_state": tenant.get("onboarding_state") or ONBOARDING_STATE_DRAFT,
@@ -12165,6 +12233,7 @@ def _tenant_console_payload(tenant_id: int | None) -> dict:
             "audit_count": _console_count_tenant_table("audit_logs", tenant_id),
             "support_logs": support_logs,
         },
+        "readiness": readiness,
         "health": _platform_health_summary(),
     }
 
@@ -13712,7 +13781,7 @@ def _chat_private_targets_for_supervisor(user: User | None) -> list[dict]:
                 FROM assignments a
                 JOIN users u ON u.id = a.employee_user_id
                 WHERE a.site_id IN ({placeholders})
-                  AND a.status = 'ACTIVE'
+                  AND upper(COALESCE(a.status, 'ACTIVE')) = 'ACTIVE'
                   AND u.is_active = 1
                 ORDER BY u.name, u.email
                 """,
@@ -16140,7 +16209,7 @@ def _operational_metrics_for_tenant(tenant_id: int, period_start: str, period_en
                     SELECT COUNT(*) AS total
                     FROM assignments
                     WHERE site_id IN {site_clause}
-                      AND status = 'ACTIVE'
+                      AND upper(COALESCE(status, 'ACTIVE')) = 'ACTIVE'
                       AND date(start_date) <= date(?)
                       AND (end_date IS NULL OR date(end_date) >= date(?))
                     """,
@@ -17761,7 +17830,7 @@ def _get_active_assignment(user_id: int) -> dict | None:
             SELECT *
             FROM assignments
             WHERE employee_user_id = ?
-              AND status = 'ACTIVE'
+              AND upper(COALESCE(status, 'ACTIVE')) = 'ACTIVE'
             ORDER BY start_date DESC, created_at DESC, id DESC
             """,
             (user_id,),
@@ -17831,6 +17900,148 @@ def _active_assignment_context(user: User | None, date_key: str | None = None) -
         as_of_date=date_key,
     )
     return assignment, site, client, employee, policy
+
+def _attendance_readiness_for_user(
+    user: User | None,
+    *,
+    action: str | None = None,
+    method: str | None = None,
+    date_key: str | None = None,
+) -> dict:
+    action_norm = _normalize_attendance_action(action or ATTENDANCE_ACTION_CHECKIN)
+    method_norm = _normalize_attendance_method(method or "gps")
+    target_date = _normalize_date_input(date_key) or _today_key()
+    blockers: list[dict[str, str]] = []
+    warnings: list[dict[str, str]] = []
+
+    def block(code: str, message: str) -> None:
+        blockers.append({"code": code, "message": message})
+
+    def warn(code: str, message: str) -> None:
+        warnings.append({"code": code, "message": message})
+
+    payload = {
+        "ready": False,
+        "action": action_norm,
+        "method": method_norm,
+        "date": target_date,
+        "blockers": blockers,
+        "warnings": warnings,
+        "allowed_methods": [],
+        "requires": {"location": False, "selfie": False, "qr": False, "proof": False},
+        "employee": None,
+        "assignment": None,
+        "site": None,
+        "client": None,
+        "policy": None,
+        "attendance_state": {"checked_in": False, "checked_out": False},
+    }
+    if not user:
+        block("not_authenticated", "Session employee tidak ditemukan. Silakan login ulang.")
+        return payload
+    if action_norm not in {ATTENDANCE_ACTION_CHECKIN, ATTENDANCE_ACTION_CHECKOUT}:
+        block("invalid_action", "Aksi presensi tidak valid.")
+        return payload
+    if method_norm not in {"gps", "gps_selfie", "qr"}:
+        block("invalid_method", "Metode presensi tidak dikenal.")
+        return payload
+
+    employee = _employee_by_email(user.email, only_active=False)
+    if not employee:
+        block("employee_missing", "Lengkapi data master pegawai terlebih dahulu.")
+        return payload
+    payload["employee"] = {
+        "id": int(_row_get(employee, "id") or 0) or None,
+        "email": _row_get(employee, "email") or user.email,
+        "is_active": int(_row_get(employee, "is_active") or 0),
+    }
+    if int(_row_get(employee, "is_active") or 0) != 1:
+        block("employee_inactive", "Data pegawai belum aktif. Hubungi admin.")
+
+    assignment, site, client, _employee_context, policy = _active_assignment_context(user, target_date)
+    if not assignment:
+        block("assignment_missing", "Belum ada penempatan aktif. Hubungi admin.")
+        return payload
+    payload["assignment"] = {
+        "id": int(_row_get(assignment, "id") or 0) or None,
+        "tenant_id": int(_row_get(assignment, "tenant_id") or 0) or None,
+        "client_id": int(_row_get(assignment, "client_id") or 0) or None,
+        "site_id": int(_row_get(assignment, "site_id") or 0) or None,
+        "status": _row_get(assignment, "status") or "ACTIVE",
+        "start_date": _row_get(assignment, "start_date"),
+        "end_date": _row_get(assignment, "end_date"),
+    }
+    if not site:
+        block("site_missing", "Site penempatan tidak ditemukan. Hubungi admin.")
+        return payload
+    payload["site"] = {
+        "id": int(_row_get(site, "id") or 0) or None,
+        "name": _row_get(site, "name"),
+        "client_id": int(_row_get(site, "client_id") or 0) or None,
+        "tenant_id": int(_row_get(site, "tenant_id") or 0) or None,
+        "is_active": int(_row_get(site, "is_active") or 0),
+        "latitude": _row_get(site, "latitude"),
+        "longitude": _row_get(site, "longitude"),
+        "radius_meters": _row_get(site, "radius_meters"),
+    }
+    if client:
+        payload["client"] = {"id": int(_row_get(client, "id") or 0) or None, "name": _row_get(client, "name")}
+    if int(_row_get(site, "is_active") or 0) != 1:
+        block("site_inactive", "Site penempatan sedang nonaktif.")
+    if not _row_get(site, "latitude") or not _row_get(site, "longitude") or not _row_get(site, "radius_meters"):
+        warn("site_coordinate_missing", "Koordinat/radius site belum lengkap. GPS dapat gagal sampai lokasi site dilengkapi.")
+
+    policy = policy or _policy_with_defaults(None)
+    payload["policy"] = {
+        "id": int(policy.get("policy_id") or 0) or None,
+        "source": policy.get("policy_source") or "owner_platform_default",
+        "locked": bool(int(policy.get("policy_locked") or 0)),
+        "allow_gps": int(policy.get("allow_gps") or 0),
+        "allow_qr": int(policy.get("allow_qr") or 0),
+        "require_selfie": int(policy.get("require_selfie") or 0),
+        "strict_proof_required": int(policy.get("strict_proof_required") or 0),
+    }
+    if not payload["policy"]["locked"]:
+        warn("tenant_policy_missing", "Belum ada policy tenant/site aktif; sistem memakai default platform sementara.")
+    allowed_methods: list[str] = []
+    if int(policy.get("allow_gps") or 0) == 1:
+        allowed_methods.extend(["gps", "gps_selfie"])
+    if int(policy.get("allow_qr") or 0) == 1:
+        allowed_methods.append("qr")
+    payload["allowed_methods"] = allowed_methods
+    payload["requires"] = {
+        "location": method_norm in {"gps", "gps_selfie"},
+        "selfie": method_norm == "gps_selfie" and int(policy.get("require_selfie") or 0) == 1,
+        "qr": method_norm == "qr",
+        "proof": method_norm in {"gps", "gps_selfie"} and int(policy.get("strict_proof_required") or 0) == 1,
+    }
+    if method_norm in {"gps", "gps_selfie"} and int(policy.get("allow_gps") or 0) != 1:
+        block("gps_not_allowed", "Metode GPS tidak diizinkan.")
+    if method_norm == "qr" and int(policy.get("allow_qr") or 0) != 1:
+        block("qr_not_allowed", "Metode QR tidak diizinkan.")
+    if method_norm == "qr" and not _is_pro(user):
+        block("qr_requires_pro", "QR attendance hanya tersedia untuk HRIS PRO dan Enterprise.")
+
+    checked_in = _attendance_action_exists(user.email, target_date, "checkin")
+    checked_out = _attendance_action_exists(user.email, target_date, "checkout")
+    payload["attendance_state"] = {"checked_in": checked_in, "checked_out": checked_out}
+    approved_leave = _approved_leave_for_user_date(user.id, target_date)
+    if action_norm == ATTENDANCE_ACTION_CHECKIN:
+        if approved_leave:
+            block("leave_approved", "Check-in diblokir karena ada Leave approved pada tanggal ini.")
+            payload["leave"] = {"id": approved_leave.get("id"), "attendance_status": "excused"}
+        if checked_in:
+            block("already_checked_in", "Sudah check-in hari ini.")
+        if checked_out:
+            block("already_checked_out", "Check-out sudah tercatat hari ini.")
+    else:
+        if not checked_in:
+            block("checkin_missing", "Belum ada check-in hari ini.")
+        if checked_out:
+            block("already_checked_out", "Check-out sudah tercatat hari ini.")
+
+    payload["ready"] = not blockers
+    return payload
 
 
 def _assignment_working_period_contains(assignment: dict | None, timestamp_value: str | None) -> bool:
@@ -18149,7 +18360,7 @@ def _create_user(
             name,
             email.lower(),
             _normalize_role(role),
-            generate_password_hash(password),
+            _generate_password_hash(password),
             is_active,
             _now_ts(),
             _now_ts(),
@@ -18205,7 +18416,7 @@ def _create_user_with_conn(
         name,
         email.lower(),
         _normalize_role(role),
-        generate_password_hash(password),
+        _generate_password_hash(password),
         is_active,
         _now_ts(),
         _now_ts(),
@@ -18278,7 +18489,7 @@ def _update_user_password(user_id: int, password: str, must_change_password: int
             SET password_hash = ?, must_change_password = ?, updated_at = ?
             WHERE id = ?
             """,
-            (generate_password_hash(password), must_change_password, _now_ts(), user_id),
+            (_generate_password_hash(password), must_change_password, _now_ts(), user_id),
         )
     finally:
         conn.commit()
@@ -18558,7 +18769,7 @@ def _list_employees_by_site(site_id: int) -> list[dict]:
                     JOIN users u ON u.id = a.employee_user_id
                     LEFT JOIN employees e ON lower(e.email) = lower(u.email)
                     WHERE a.site_id = ?
-                      AND a.status = 'ACTIVE'
+                      AND upper(COALESCE(a.status, 'ACTIVE')) = 'ACTIVE'
                       AND a.start_date <= ?
                       AND (a.end_date IS NULL OR a.end_date = '' OR a.end_date >= ?)
                 )
@@ -18739,6 +18950,7 @@ def _parse_employee_form(form: dict) -> tuple[dict, str | None]:
     address = (form.get("address") or "").strip()
     gender = (form.get("gender") or "").strip()
     status_nikah = (form.get("status_nikah") or "").strip()
+    site_id_raw = (form.get("site_id") or "").strip()
     notes = (form.get("notes") or "").strip()
     if not nik:
         return {}, "NIK wajib diisi."
@@ -18756,6 +18968,11 @@ def _parse_employee_form(form: dict) -> tuple[dict, str | None]:
         return {}, "Jenis kelamin wajib dipilih."
     if not status_nikah:
         return {}, "Status nikah wajib dipilih."
+    site_id = None
+    if site_id_raw:
+        if not site_id_raw.isdigit():
+            return {}, "Site tidak valid."
+        site_id = int(site_id_raw)
     return {
         "nik": nik,
         "name": name,
@@ -18764,6 +18981,7 @@ def _parse_employee_form(form: dict) -> tuple[dict, str | None]:
         "address": address,
         "gender": gender,
         "status_nikah": status_nikah,
+        "site_id": site_id,
         "notes": notes or None,
     }, None
 
@@ -19938,6 +20156,643 @@ def _list_sites_for_user_scope(user: User | None, client_scope: int | None = Non
     return sites
 
 
+def _default_assignment_site_for_user(user: User | None) -> dict | None:
+    sites = [
+        site
+        for site in _list_sites_for_user_scope(user)
+        if int(site.get("is_active") or 0) == 1
+    ]
+    if len(sites) == 1:
+        return sites[0]
+    tenant_id = _resolve_tenant_id_for_user(user)
+    tenant = _get_tenant_by_id(tenant_id) if tenant_id else None
+    if _normalize_tenant_org_type(_row_get(tenant, "organization_type") if tenant else None) == TENANT_ORG_SINGLE_BRANCH:
+        return sites[0] if sites else None
+    return None
+
+
+def _set_employee_operational_scope(
+    email: str,
+    *,
+    site_id: int | None,
+    client_id: int | None,
+    tenant_id: int | None,
+    is_active: int = 1,
+) -> None:
+    if not email:
+        return
+    conn = _db_connect()
+    try:
+        columns = _table_columns(conn, "employees")
+        updates = ["is_active = ?"]
+        params: list[object] = [is_active]
+        if "site_id" in columns:
+            updates.append("site_id = ?")
+            params.append(site_id)
+        if "branch_id" in columns:
+            updates.append("branch_id = ?")
+            params.append(site_id)
+        if "client_id" in columns:
+            updates.append("client_id = ?")
+            params.append(client_id)
+        if "tenant_id" in columns:
+            updates.append("tenant_id = ?")
+            params.append(tenant_id)
+        params.append(email.strip().lower())
+        conn.execute(
+            f"UPDATE employees SET {', '.join(updates)} WHERE lower(email) = ?",
+            tuple(params),
+        )
+    finally:
+        conn.commit()
+        conn.close()
+
+
+def _ensure_admin_employee_operational_ready(
+    actor: User | None,
+    payload: dict,
+    tenant_id: int | None,
+) -> dict:
+    requested_site_id = payload.get("site_id")
+    site = dict(_get_site_by_id(requested_site_id) or {}) if requested_site_id else None
+    if site:
+        actor_tenant_id = tenant_id or _resolve_tenant_id_for_user(actor)
+        site_tenant_id = int(site.get("tenant_id") or 0) or _resolve_tenant_id_for_site(site.get("id"))
+        if actor_tenant_id and site_tenant_id and int(actor_tenant_id) != int(site_tenant_id):
+            return {
+                "ok": False,
+                "reason": "site_out_of_scope",
+                "message": "Pegawai dibuat, tetapi site yang dipilih tidak berada dalam tenant ini.",
+            }
+    if not site:
+        site = _default_assignment_site_for_user(actor)
+    if not site:
+        return {
+            "ok": False,
+            "reason": "site_not_determined",
+            "message": "Pegawai dibuat. Lanjutkan dengan memilih site dan membuat assignment aktif.",
+        }
+    site_id = int(site.get("id") or 0)
+    if not site_id:
+        return {
+            "ok": False,
+            "reason": "site_not_determined",
+            "message": "Pegawai dibuat. Site default belum valid untuk assignment.",
+        }
+    client_id = int(site.get("client_id") or 0) or None
+    resolved_tenant_id = tenant_id or int(site.get("tenant_id") or 0) or None
+    existing_user = _get_user_by_email(payload["email"])
+    created_user = False
+    temporary_password = (os.environ.get("EMPLOYEE_INITIAL_PASSWORD") or "employee123").strip() or "employee123"
+    if existing_user:
+        if _normalize_role(_row_get(existing_user, "role")) != "employee":
+            return {
+                "ok": False,
+                "reason": "email_used_by_non_employee_user",
+                "message": "Pegawai dibuat, tetapi email sudah dipakai user non-employee. Buat assignment manual setelah email diperbaiki.",
+            }
+        employee_user_id = int(existing_user["id"])
+    else:
+        employee_user_id = _create_user(
+            name=payload["name"],
+            email=payload["email"],
+            role="employee",
+            password=temporary_password,
+            must_change_password=1,
+            client_id=client_id,
+            site_id=site_id,
+            tenant_id=resolved_tenant_id,
+            tier="pro",
+        )
+        created_user = True
+    active_assignment = _get_active_assignment(employee_user_id)
+    assignment_id = None
+    if not active_assignment:
+        assignment_id = _create_assignment_with_log(
+            actor=actor,
+            employee_user_id=employee_user_id,
+            site_id=site_id,
+            shift_id=None,
+            job_title=None,
+            start_date=_today_key(),
+            end_date=None,
+            status="ACTIVE",
+            summary=f"Assignment otomatis dibuat dari tambah pegawai untuk {payload['email']}.",
+            portal="admin_employee_create",
+            extra_details={"source": "admin_employee_auto_activation"},
+        )
+    _set_employee_operational_scope(
+        payload["email"],
+        site_id=site_id,
+        client_id=client_id,
+        tenant_id=resolved_tenant_id,
+        is_active=1,
+    )
+    return {
+        "ok": True,
+        "employee_user_id": employee_user_id,
+        "created_user": created_user,
+        "assignment_id": assignment_id or int(active_assignment.get("id") or 0),
+        "temporary_password": temporary_password if created_user else None,
+        "site_id": site_id,
+    }
+
+
+def _tenant_default_site_for_repair(conn: sqlite3.Connection, tenant_id: int | None) -> sqlite3.Row | None:
+    if not tenant_id or not _table_exists(conn, "sites"):
+        return None
+    return conn.execute(
+        """
+        SELECT *
+        FROM sites
+        WHERE tenant_id = ?
+          AND COALESCE(is_active, 1) = 1
+        ORDER BY id
+        LIMIT 1
+        """,
+        (tenant_id,),
+    ).fetchone()
+
+
+def _tenant_has_attendance_policy_with_conn(conn: sqlite3.Connection, tenant_id: int | None) -> bool:
+    if not tenant_id or not _table_exists(conn, "attendance_policies"):
+        return False
+    columns = _table_columns(conn, "attendance_policies")
+    if "tenant_id" in columns:
+        row = conn.execute(
+            """
+            SELECT 1
+            FROM attendance_policies
+            WHERE tenant_id = ?
+              AND (effective_to IS NULL OR effective_to = '' OR effective_to >= ?)
+            LIMIT 1
+            """,
+            (tenant_id, _today_key()),
+        ).fetchone()
+        if row:
+            return True
+    return False
+
+
+def _scan_operational_orphans(tenant_id: int | None) -> dict:
+    tenant_id = int(tenant_id or 0) or None
+    result = {
+        "tenant_id": tenant_id,
+        "employees_without_user": [],
+        "employee_users_without_assignment": [],
+        "assignments_missing_tenant": [],
+        "assignments_invalid_status": [],
+        "sites_without_policy": [],
+        "payroll_profile_missing": [],
+        "counts": {},
+    }
+    if not tenant_id:
+        result["counts"] = {key: 0 for key in result if key not in {"tenant_id", "counts"}}
+        return result
+    conn = _db_connect()
+    conn.row_factory = sqlite3.Row
+    try:
+        if _table_exists(conn, "employees"):
+            employee_columns = _table_columns(conn, "employees")
+            tenant_filter = "e.tenant_id = ?" if "tenant_id" in employee_columns else "1 = 0"
+            rows = conn.execute(
+                f"""
+                SELECT e.*
+                FROM employees e
+                LEFT JOIN users u ON lower(u.email) = lower(e.email) AND u.role = 'employee'
+                WHERE {tenant_filter}
+                  AND COALESCE(e.is_active, 1) = 1
+                  AND e.email IS NOT NULL
+                  AND trim(e.email) != ''
+                  AND u.id IS NULL
+                ORDER BY e.id
+                """,
+                (tenant_id,),
+            ).fetchall()
+            result["employees_without_user"] = [dict(row) for row in rows]
+            if _table_exists(conn, "payroll_employee_profiles"):
+                rows = conn.execute(
+                    f"""
+                    SELECT e.*
+                    FROM employees e
+                    LEFT JOIN payroll_employee_profiles pep ON pep.employee_id = e.id
+                    WHERE {tenant_filter}
+                      AND COALESCE(e.is_active, 1) = 1
+                      AND pep.id IS NULL
+                    ORDER BY e.id
+                    """,
+                    (tenant_id,),
+                ).fetchall()
+                result["payroll_profile_missing"] = [dict(row) for row in rows]
+        if _table_exists(conn, "users"):
+            user_columns = _table_columns(conn, "users")
+            tenant_filter = "u.tenant_id = ?" if "tenant_id" in user_columns else "1 = 0"
+            rows = conn.execute(
+                f"""
+                SELECT u.*
+                FROM users u
+                WHERE {tenant_filter}
+                  AND u.role = 'employee'
+                  AND COALESCE(u.is_active, 1) = 1
+                  AND NOT EXISTS (
+                      SELECT 1
+                      FROM assignments a
+                      WHERE a.employee_user_id = u.id
+                        AND upper(COALESCE(a.status, 'ACTIVE')) = 'ACTIVE'
+                        AND a.start_date <= ?
+                        AND (a.end_date IS NULL OR a.end_date = '' OR a.end_date >= ?)
+                  )
+                ORDER BY u.id
+                """,
+                (tenant_id, _today_key(), _today_key()),
+            ).fetchall()
+            result["employee_users_without_assignment"] = [dict(row) for row in rows]
+        if _table_exists(conn, "assignments"):
+            assignment_columns = _table_columns(conn, "assignments")
+            tenant_expr = "a.tenant_id" if "tenant_id" in assignment_columns else "NULL"
+            rows = conn.execute(
+                f"""
+                SELECT a.*, s.tenant_id AS inferred_tenant_id
+                FROM assignments a
+                JOIN sites s ON s.id = a.site_id
+                WHERE s.tenant_id = ?
+                  AND ({tenant_expr} IS NULL OR {tenant_expr} = '' OR {tenant_expr} = 0)
+                ORDER BY a.id
+                """,
+                (tenant_id,),
+            ).fetchall()
+            result["assignments_missing_tenant"] = [dict(row) for row in rows]
+            rows = conn.execute(
+                f"""
+                SELECT a.*, s.tenant_id AS inferred_tenant_id
+                FROM assignments a
+                JOIN sites s ON s.id = a.site_id
+                WHERE s.tenant_id = ?
+                  AND COALESCE(a.status, '') NOT IN ('ACTIVE', 'ENDED')
+                ORDER BY a.id
+                """,
+                (tenant_id,),
+            ).fetchall()
+            result["assignments_invalid_status"] = [dict(row) for row in rows]
+        if _table_exists(conn, "sites"):
+            rows = conn.execute(
+                """
+                SELECT s.*
+                FROM sites s
+                WHERE s.tenant_id = ?
+                  AND COALESCE(s.is_active, 1) = 1
+                ORDER BY s.id
+                """,
+                (tenant_id,),
+            ).fetchall()
+            has_policy = _tenant_has_attendance_policy_with_conn(conn, tenant_id)
+            result["sites_without_policy"] = [] if has_policy else [dict(row) for row in rows]
+    finally:
+        conn.close()
+    result["counts"] = {
+        key: len(value)
+        for key, value in result.items()
+        if isinstance(value, list)
+    }
+    return result
+
+
+def _repair_assignment_tenant_context(tenant_id: int | None) -> dict:
+    tenant_id = int(tenant_id or 0) or None
+    result = {"tenant_id": tenant_id, "updated_tenant": 0, "normalized_status": 0}
+    if not tenant_id:
+        return result
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "assignments") or "tenant_id" not in _table_columns(conn, "assignments"):
+            return result
+        cur = conn.execute(
+            """
+            UPDATE assignments
+            SET tenant_id = (
+                    SELECT s.tenant_id FROM sites s WHERE s.id = assignments.site_id
+                ),
+                client_id = COALESCE(client_id, (
+                    SELECT s.client_id FROM sites s WHERE s.id = assignments.site_id
+                )),
+                branch_id = COALESCE(branch_id, site_id),
+                updated_at = ?
+            WHERE EXISTS (
+                SELECT 1 FROM sites s WHERE s.id = assignments.site_id AND s.tenant_id = ?
+            )
+              AND (tenant_id IS NULL OR tenant_id = '' OR tenant_id = 0)
+            """,
+            (_now_ts(), tenant_id),
+        )
+        result["updated_tenant"] = int(cur.rowcount or 0)
+        rows = conn.execute(
+            """
+            SELECT a.id, a.status
+            FROM assignments a
+            JOIN sites s ON s.id = a.site_id
+            WHERE s.tenant_id = ?
+              AND COALESCE(a.status, '') NOT IN ('ACTIVE', 'ENDED')
+            """,
+            (tenant_id,),
+        ).fetchall()
+        for row in rows:
+            normalized = (row["status"] or "ACTIVE").strip().upper()
+            if normalized not in {"ACTIVE", "ENDED"}:
+                normalized = "ACTIVE"
+            conn.execute(
+                "UPDATE assignments SET status = ?, updated_at = ? WHERE id = ?",
+                (normalized, _now_ts(), row["id"]),
+            )
+        result["normalized_status"] = len(rows)
+    finally:
+        conn.commit()
+        conn.close()
+    return result
+
+
+def _repair_default_policy_if_missing(tenant_id: int | None) -> dict:
+    tenant_id = int(tenant_id or 0) or None
+    result = {"tenant_id": tenant_id, "created_policy": False, "policy_id": None}
+    if not tenant_id:
+        return result
+    conn = _db_connect()
+    try:
+        if _tenant_has_attendance_policy_with_conn(conn, tenant_id):
+            return result
+    finally:
+        conn.close()
+    policy_id = _create_policy(
+        scope_type="GLOBAL",
+        client_id=None,
+        site_id=None,
+        shift_id=None,
+        effective_from=_today_key(),
+        effective_to=None,
+        work_duration_minutes=480,
+        grace_minutes=15,
+        late_threshold_minutes=None,
+        allow_gps=1,
+        require_selfie=0,
+        allow_qr=0,
+        auto_checkout=0,
+        cutoff_time=None,
+        payroll_scheme=PAYROLL_SCHEME_PRORATED,
+        payroll_schedule=PAYROLL_SCHEDULE_MONTH_END,
+        strict_proof_required=0,
+        tenant_id=tenant_id,
+    )
+    result.update({"created_policy": True, "policy_id": policy_id})
+    return result
+
+
+def _repair_employee_user_assignment_links(tenant_id: int | None) -> dict:
+    tenant_id = int(tenant_id or 0) or None
+    result = {"tenant_id": tenant_id, "created_users": 0, "updated_users": 0, "created_assignments": 0, "updated_employees": 0}
+    if not tenant_id:
+        return result
+    conn = _db_connect()
+    conn.row_factory = sqlite3.Row
+    try:
+        default_site = _tenant_default_site_for_repair(conn, tenant_id)
+        default_site_id = int(default_site["id"]) if default_site else None
+        default_client_id = int(default_site["client_id"]) if default_site and default_site["client_id"] is not None else None
+        if _table_exists(conn, "employees"):
+            employee_columns = _table_columns(conn, "employees")
+            rows = conn.execute(
+                """
+                SELECT *
+                FROM employees
+                WHERE tenant_id = ?
+                  AND COALESCE(is_active, 1) = 1
+                  AND email IS NOT NULL
+                  AND trim(email) != ''
+                ORDER BY id
+                """,
+                (tenant_id,),
+            ).fetchall()
+            for employee in rows:
+                email = (employee["email"] or "").strip().lower()
+                site_id = int(employee["site_id"] or employee["branch_id"] or default_site_id or 0) or None
+                client_id = int(employee["client_id"] or default_client_id or 0) or None
+                user = conn.execute("SELECT * FROM users WHERE lower(email) = ?", (email,)).fetchone()
+                if not user:
+                    cur = conn.execute(
+                        """
+                        INSERT INTO users (
+                            name, email, role, password_hash, is_active, created_at, updated_at,
+                            must_change_password, client_id, site_id, tier, tenant_id
+                        ) VALUES (?, ?, 'employee', ?, 1, ?, ?, 1, ?, ?, 'pro', ?)
+                        """,
+                        (employee["name"] or email, email, _generate_password_hash("employee123"), _now_ts(), _now_ts(), client_id, site_id, tenant_id),
+                    )
+                    user_id = int(cur.lastrowid)
+                    result["created_users"] += 1
+                else:
+                    user_id = int(user["id"])
+                    updates = []
+                    params: list[object] = []
+                    if "tenant_id" in user.keys() and not user["tenant_id"]:
+                        updates.append("tenant_id = ?")
+                        params.append(tenant_id)
+                    if site_id and "site_id" in user.keys() and not user["site_id"]:
+                        updates.append("site_id = ?")
+                        params.append(site_id)
+                    if client_id and "client_id" in user.keys() and not user["client_id"]:
+                        updates.append("client_id = ?")
+                        params.append(client_id)
+                    if updates:
+                        params.append(user_id)
+                        conn.execute(f"UPDATE users SET {', '.join(updates)}, updated_at = ? WHERE id = ?", tuple(params[:-1] + [_now_ts(), params[-1]]))
+                        result["updated_users"] += 1
+                employee_updates = []
+                employee_params: list[object] = []
+                if site_id and "site_id" in employee_columns and not employee["site_id"]:
+                    employee_updates.append("site_id = ?")
+                    employee_params.append(site_id)
+                if site_id and "branch_id" in employee_columns and not employee["branch_id"]:
+                    employee_updates.append("branch_id = ?")
+                    employee_params.append(site_id)
+                if client_id and "client_id" in employee_columns and not employee["client_id"]:
+                    employee_updates.append("client_id = ?")
+                    employee_params.append(client_id)
+                if employee_updates:
+                    employee_params.append(employee["id"])
+                    conn.execute(f"UPDATE employees SET {', '.join(employee_updates)} WHERE id = ?", tuple(employee_params))
+                    result["updated_employees"] += 1
+                active = conn.execute(
+                    """
+                    SELECT 1
+                    FROM assignments
+                    WHERE employee_user_id = ?
+                      AND upper(COALESCE(status, 'ACTIVE')) = 'ACTIVE'
+                      AND start_date <= ?
+                      AND (end_date IS NULL OR end_date = '' OR end_date >= ?)
+                    LIMIT 1
+                    """,
+                    (user_id, _today_key(), _today_key()),
+                ).fetchone()
+                if not active and site_id:
+                    _create_assignment_with_conn(
+                        conn,
+                        employee_user_id=user_id,
+                        site_id=site_id,
+                        shift_id=None,
+                        job_title=None,
+                        start_date=_today_key(),
+                        end_date=None,
+                        status="ACTIVE",
+                    )
+                    result["created_assignments"] += 1
+        if _table_exists(conn, "users"):
+            users = conn.execute(
+                """
+                SELECT *
+                FROM users
+                WHERE tenant_id = ?
+                  AND role = 'employee'
+                  AND COALESCE(is_active, 1) = 1
+                ORDER BY id
+                """,
+                (tenant_id,),
+            ).fetchall()
+            for user in users:
+                active = conn.execute(
+                    """
+                    SELECT 1
+                    FROM assignments
+                    WHERE employee_user_id = ?
+                      AND upper(COALESCE(status, 'ACTIVE')) = 'ACTIVE'
+                      AND start_date <= ?
+                      AND (end_date IS NULL OR end_date = '' OR end_date >= ?)
+                    LIMIT 1
+                    """,
+                    (user["id"], _today_key(), _today_key()),
+                ).fetchone()
+                if active:
+                    continue
+                site_id = int(user["site_id"] or default_site_id or 0) or None
+                if site_id:
+                    _create_assignment_with_conn(
+                        conn,
+                        employee_user_id=int(user["id"]),
+                        site_id=site_id,
+                        shift_id=None,
+                        job_title=None,
+                        start_date=_today_key(),
+                        end_date=None,
+                        status="ACTIVE",
+                    )
+                    result["created_assignments"] += 1
+    finally:
+        conn.commit()
+        conn.close()
+    _repair_assignment_tenant_context(tenant_id)
+    return result
+
+
+def _repair_operational_orphans(tenant_id: int | None) -> dict:
+    before = _scan_operational_orphans(tenant_id)
+    policy = _repair_default_policy_if_missing(tenant_id)
+    assignment = _repair_assignment_tenant_context(tenant_id)
+    links = _repair_employee_user_assignment_links(tenant_id)
+    after = _scan_operational_orphans(tenant_id)
+    return {
+        "tenant_id": int(tenant_id or 0) or None,
+        "before": before,
+        "after": after,
+        "repairs": {
+            "policy": policy,
+            "assignment": assignment,
+            "links": links,
+        },
+    }
+
+
+def _tenant_operational_readiness(tenant_id: int | None) -> dict:
+    tenant_id = int(tenant_id or 0) or None
+    scan = _scan_operational_orphans(tenant_id)
+    counts = scan.get("counts") or {}
+    sites = _list_sites_for_tenant(tenant_id)
+    active_sites = [site for site in sites if int(site.get("is_active") or 0) == 1]
+    employee_count = _console_count_tenant_table("employees", tenant_id)
+    tenant = _get_tenant_by_id(tenant_id)
+    org_type = _normalize_tenant_org_type(_row_get(tenant, "organization_type") if tenant else None)
+    payroll_enabled = _tenant_module_enabled(tenant_id, MODULE_PAYROLL) if tenant_id else False
+    items = [
+        {
+            "key": "site_baseline",
+            "label": "Default site aktif",
+            "ok": bool(active_sites),
+            "detail": f"{len(active_sites)} site aktif" if active_sites else "Belum ada site aktif untuk policy, assignment, attendance, payroll, dan report.",
+            "href": "/dashboard/admin/sites",
+            "action_label": "Setup site",
+        },
+        {
+            "key": "policy_effective",
+            "label": "Policy attendance/payroll",
+            "ok": int(counts.get("sites_without_policy") or 0) == 0,
+            "detail": "Policy efektif tersedia" if int(counts.get("sites_without_policy") or 0) == 0 else "Ada site aktif tanpa policy tenant efektif.",
+            "href": "/dashboard/admin/policies",
+            "action_label": "Setup policy",
+        },
+        {
+            "key": "employee_login",
+            "label": "Employee login",
+            "ok": int(counts.get("employees_without_user") or 0) == 0,
+            "detail": "Semua employee aktif punya user login" if int(counts.get("employees_without_user") or 0) == 0 else f"{counts.get('employees_without_user')} employee belum punya login.",
+            "href": "/dashboard/admin/employees",
+            "action_label": "Cek employee",
+        },
+        {
+            "key": "assignment_ready",
+            "label": "Assignment aktif",
+            "ok": int(counts.get("employee_users_without_assignment") or 0) == 0
+            and int(counts.get("assignments_missing_tenant") or 0) == 0
+            and int(counts.get("assignments_invalid_status") or 0) == 0,
+            "detail": "Assignment aktif dan tenant-aware" if (
+                int(counts.get("employee_users_without_assignment") or 0) == 0
+                and int(counts.get("assignments_missing_tenant") or 0) == 0
+                and int(counts.get("assignments_invalid_status") or 0) == 0
+            ) else "Ada user tanpa assignment aktif atau assignment legacy yang perlu direpair.",
+            "href": "/dashboard/admin/employees" if org_type in {TENANT_ORG_SINGLE_BRANCH, TENANT_ORG_MULTI_BRANCH} else "/dashboard/admin/assignments",
+            "action_label": "Cek assignment",
+        },
+        {
+            "key": "payroll_module",
+            "label": "Payroll module",
+            "ok": payroll_enabled,
+            "detail": "Payroll enabled untuk tenant" if payroll_enabled else "Module payroll belum aktif untuk package/subscription tenant.",
+            "href": "/tenant/modules",
+            "action_label": "Cek module",
+        },
+        {
+            "key": "payroll_profile",
+            "label": "Payroll profile",
+            "ok": int(counts.get("payroll_profile_missing") or 0) == 0,
+            "warning_only": True,
+            "detail": "Payroll profile tersedia" if int(counts.get("payroll_profile_missing") or 0) == 0 else f"{counts.get('payroll_profile_missing')} employee belum punya profile payroll manual; generate payroll tetap memakai fallback.",
+            "href": "/dashboard/admin/payroll",
+            "action_label": "Cek payroll",
+        },
+    ]
+    blocking_items = [item for item in items if not item.get("ok") and not item.get("warning_only")]
+    warning_items = [item for item in items if not item.get("ok") and item.get("warning_only")]
+    return {
+        "tenant_id": tenant_id,
+        "organization_type": org_type,
+        "status": "ready" if not blocking_items else "needs_setup",
+        "ready": not blocking_items,
+        "blocking_count": len(blocking_items),
+        "warning_count": len(warning_items),
+        "employee_count": employee_count,
+        "site_count": len(sites),
+        "active_site_count": len(active_sites),
+        "items": items,
+        "next_action": blocking_items[0] if blocking_items else (warning_items[0] if warning_items else None),
+        "scan": scan,
+    }
+
+
 def _admin_site_context_for_user(user: User | None, sites: list[dict], client_scope: int | None = None) -> dict:
     tenant_id = _resolve_tenant_id_for_user(user) if user and user.role not in OWNER_ROLES else None
     tenant = dict(_get_tenant_by_id(tenant_id) or {}) if tenant_id else {}
@@ -20273,6 +21128,9 @@ def _create_assignment_with_conn(
     end_date: str | None,
     status: str,
 ) -> int:
+    status = (status or "ACTIVE").strip().upper()
+    if status not in {"ACTIVE", "ENDED"}:
+        status = "ACTIVE"
     if status == "ENDED" and not end_date:
         end_date = start_date
     if status == "ACTIVE":
@@ -20280,20 +21138,26 @@ def _create_assignment_with_conn(
             """
             UPDATE assignments
             SET status = 'ENDED', end_date = ?, updated_at = ?
-            WHERE employee_user_id = ? AND status = 'ACTIVE'
+            WHERE employee_user_id = ? AND upper(COALESCE(status, 'ACTIVE')) = 'ACTIVE'
             """,
             (start_date, _now_ts(), employee_user_id),
         )
-    site_row = conn.execute("SELECT client_id FROM sites WHERE id = ?", (site_id,)).fetchone()
+    site_row = conn.execute("SELECT client_id, tenant_id FROM sites WHERE id = ?", (site_id,)).fetchone()
     client_id = site_row["client_id"] if site_row else None
+    tenant_id = site_row["tenant_id"] if site_row and "tenant_id" in site_row.keys() else None
+    assignment_columns = _table_columns(conn, "assignments")
+    tenant_column = "tenant_id, " if "tenant_id" in assignment_columns else ""
+    tenant_placeholder = "?, " if "tenant_id" in assignment_columns else ""
+    tenant_values = (tenant_id,) if "tenant_id" in assignment_columns else ()
     cur = conn.execute(
-        """
+        f"""
         INSERT INTO assignments (
-            employee_user_id, client_id, site_id, branch_id, shift_id, job_title, start_date, end_date,
+            {tenant_column}employee_user_id, client_id, site_id, branch_id, shift_id, job_title, start_date, end_date,
             status, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ) VALUES ({tenant_placeholder}?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
-        (
+        tenant_values
+        + (
             employee_user_id,
             client_id,
             site_id,
@@ -20575,7 +21439,7 @@ def _active_assignment_exists_with_conn(
         SELECT 1
         FROM assignments
         WHERE employee_user_id = ?
-          AND status = 'ACTIVE'
+          AND upper(COALESCE(status, 'ACTIVE')) = 'ACTIVE'
           AND start_date <= ?
           AND (end_date IS NULL OR end_date = '' OR end_date >= ?)
         LIMIT 1
@@ -20648,6 +21512,9 @@ def _update_assignment(
     end_date: str | None,
     status: str,
 ) -> None:
+    status = (status or "ACTIVE").strip().upper()
+    if status not in {"ACTIVE", "ENDED"}:
+        status = "ACTIVE"
     if status == "ENDED" and not end_date:
         end_date = start_date
     conn = _db_connect()
@@ -20658,19 +21525,27 @@ def _update_assignment(
                 """
                 UPDATE assignments
                 SET status = 'ENDED', end_date = ?, updated_at = ?
-                WHERE employee_user_id = ? AND status = 'ACTIVE' AND id != ?
+                WHERE employee_user_id = ? AND upper(COALESCE(status, 'ACTIVE')) = 'ACTIVE' AND id != ?
                 """,
                 (start_date, _now_ts(), employee_user_id, assignment_id),
             )
+        site_row = conn.execute("SELECT client_id, tenant_id FROM sites WHERE id = ?", (site_id,)).fetchone()
+        client_id = site_row["client_id"] if site_row else None
+        tenant_id = site_row["tenant_id"] if site_row and "tenant_id" in site_row.keys() else None
+        assignment_columns = _table_columns(conn, "assignments")
+        tenant_assignment = "tenant_id = ?, client_id = ?, " if "tenant_id" in assignment_columns else "client_id = ?, "
+        tenant_values = (tenant_id, client_id) if "tenant_id" in assignment_columns else (client_id,)
         conn.execute(
-            """
+            f"""
             UPDATE assignments
-            SET employee_user_id = ?, site_id = ?, shift_id = ?, job_title = ?, start_date = ?, end_date = ?,
+            SET {tenant_assignment}employee_user_id = ?, site_id = ?, branch_id = ?, shift_id = ?, job_title = ?, start_date = ?, end_date = ?,
                 status = ?, updated_at = ?
             WHERE id = ?
             """,
-            (
+            tenant_values
+            + (
                 employee_user_id,
+                site_id,
                 site_id,
                 shift_id,
                 job_title,
@@ -20826,7 +21701,7 @@ def _calendar_employee_filter_options(filters: dict) -> list[dict]:
                 JOIN users u ON u.id = a.employee_user_id
                 WHERE u.role = 'employee'
                   AND a.site_id = ?
-                  AND a.status = 'ACTIVE'
+                  AND upper(COALESCE(a.status, 'ACTIVE')) = 'ACTIVE'
                   AND a.start_date <= ?
                   AND (a.end_date IS NULL OR a.end_date = '' OR a.end_date >= ?)
                 ORDER BY u.name, u.email
@@ -20843,7 +21718,7 @@ def _calendar_employee_filter_options(filters: dict) -> list[dict]:
                 JOIN sites s ON s.id = a.site_id
                 WHERE u.role = 'employee'
                   AND s.client_id = ?
-                  AND a.status = 'ACTIVE'
+                  AND upper(COALESCE(a.status, 'ACTIVE')) = 'ACTIVE'
                   AND a.start_date <= ?
                   AND (a.end_date IS NULL OR a.end_date = '' OR a.end_date >= ?)
                 ORDER BY u.name, u.email
@@ -24956,13 +25831,16 @@ def _init_db() -> None:
             _ensure_column(conn, "users", "client_id", "client_id INTEGER")
             _ensure_column(conn, "users", "site_id", "site_id INTEGER")
             _ensure_column(conn, "users", "branch_id", "branch_id INTEGER")
+            _ensure_column(conn, "users", "tenant_id", "tenant_id INTEGER")
         if _table_exists(conn, "employees"):
             _ensure_column(conn, "employees", "site_id", "site_id INTEGER")
             _ensure_column(conn, "employees", "client_id", "client_id INTEGER")
             _ensure_column(conn, "employees", "branch_id", "branch_id INTEGER")
+            _ensure_column(conn, "employees", "tenant_id", "tenant_id INTEGER")
         if _table_exists(conn, "assignments"):
             _ensure_column(conn, "assignments", "client_id", "client_id INTEGER")
             _ensure_column(conn, "assignments", "branch_id", "branch_id INTEGER")
+            _ensure_column(conn, "assignments", "tenant_id", "tenant_id INTEGER")
         if _table_exists(conn, "leave_requests"):
             _ensure_column(conn, "leave_requests", "employee_id", "employee_id INTEGER")
             _ensure_column(conn, "leave_requests", "employee_user_id", "employee_user_id INTEGER")
@@ -25005,7 +25883,7 @@ def _init_db() -> None:
                     SET assignment_id = (
                         SELECT a.id FROM assignments a
                         WHERE a.employee_user_id = leave_requests.employee_user_id
-                          AND a.status = 'ACTIVE'
+                          AND upper(COALESCE(a.status, 'ACTIVE')) = 'ACTIVE'
                           AND a.start_date <= leave_requests.date_from
                           AND (a.end_date IS NULL OR a.end_date = '' OR a.end_date >= leave_requests.date_from)
                         ORDER BY a.start_date DESC, a.id DESC
@@ -25418,6 +26296,7 @@ def _init_db() -> None:
             _ensure_column(conn, "employees", "is_active", "is_active INTEGER DEFAULT 1")
             _ensure_column(conn, "employees", "created_at", "created_at TEXT")
             _ensure_column(conn, "employees", "site_id", "site_id INTEGER")
+            _ensure_column(conn, "employees", "tenant_id", "tenant_id INTEGER")
             _dedupe_employees(conn)
             try:
                 conn.execute(
@@ -25445,6 +26324,7 @@ def _init_db() -> None:
                 pass
         if _table_exists(conn, "assignments"):
             _ensure_column(conn, "assignments", "shift_id", "shift_id INTEGER")
+            _ensure_column(conn, "assignments", "tenant_id", "tenant_id INTEGER")
         if _table_exists(conn, "pending_employee_assignments"):
             _ensure_column(conn, "pending_employee_assignments", "shift_id", "shift_id INTEGER")
             _ensure_column(conn, "pending_employee_assignments", "source", "source TEXT")
@@ -25774,7 +26654,7 @@ def _ensure_platform_owner_from_env(conn: sqlite3.Connection) -> None:
             (
                 OWNER_NAME,
                 OWNER_ROLE_PLATFORM,
-                generate_password_hash(OWNER_PASSWORD),
+                _generate_password_hash(OWNER_PASSWORD),
                 now,
                 "enterprise",
                 int(row["id"]),
@@ -25792,7 +26672,7 @@ def _ensure_platform_owner_from_env(conn: sqlite3.Connection) -> None:
             OWNER_NAME,
             OWNER_USERNAME,
             OWNER_ROLE_PLATFORM,
-            generate_password_hash(OWNER_PASSWORD),
+            _generate_password_hash(OWNER_PASSWORD),
             1,
             now,
             now,
@@ -25895,7 +26775,7 @@ def _ensure_demo_tenant_admin_user(tenant_id: int) -> int:
                 (
                     DEMO_TENANT_ADMIN_NAME,
                     role,
-                    generate_password_hash(DEMO_TENANT_ADMIN_PASSWORD),
+                    _generate_password_hash(DEMO_TENANT_ADMIN_PASSWORD),
                     tenant_id,
                     "enterprise",
                     now,
@@ -25915,7 +26795,7 @@ def _ensure_demo_tenant_admin_user(tenant_id: int) -> int:
                 DEMO_TENANT_ADMIN_NAME,
                 DEMO_TENANT_ADMIN_USERNAME,
                 role,
-                generate_password_hash(DEMO_TENANT_ADMIN_PASSWORD),
+                _generate_password_hash(DEMO_TENANT_ADMIN_PASSWORD),
                 now,
                 now,
                 tenant_id,
@@ -25945,7 +26825,7 @@ def _seed_users(conn: sqlite3.Connection) -> None:
                 seed.get("name") or "",
                 email,
                 _normalize_role(seed["role"]),
-                generate_password_hash(seed["password"]),
+                _generate_password_hash(seed["password"]),
                 1,
                 _now_ts(),
                 _now_ts(),
@@ -29028,10 +29908,13 @@ def _client_feature_enabled(
 
 
 def _payroll_enabled(user: User | None, client_id: int | None = None) -> bool:
-    if ADDON_PAYROLL not in _global_addons():
-        return False
-    if user and user.role in ADMIN_ROLES and client_id is None:
+    tenant_id = _resolve_tenant_id_for_user(user)
+    if not tenant_id and client_id:
+        tenant_id = _resolve_tenant_id_for_client(client_id)
+    if tenant_id and _tenant_module_enabled(tenant_id, MODULE_PAYROLL):
         return True
+    if user and user.role in ADMIN_ROLES and client_id is None:
+        return ADDON_PAYROLL in _global_addons()
     return _client_feature_enabled(user, ADDON_PAYROLL, client_id)
 
 
@@ -29039,7 +29922,7 @@ def _payroll_required_response():
     return (
         jsonify(
             ok=False,
-            message="Payroll membutuhkan add-on Payroll aktif.",
+            message="Payroll membutuhkan module tenant Payroll atau add-on Payroll aktif.",
         ),
         403,
     )
@@ -29223,7 +30106,7 @@ def _get_supervisor_shift_ids(user_id: int) -> set[tuple[int, int]]:
             f"""
             SELECT DISTINCT shift_id, site_id
             FROM assignments
-            WHERE status = 'ACTIVE'
+            WHERE upper(COALESCE(status, 'ACTIVE')) = 'ACTIVE'
               AND shift_id IS NOT NULL
               AND site_id IN ({placeholders})
             """,
@@ -29626,7 +30509,7 @@ def _assignment_for_employee_date_with_conn(
             JOIN sites s ON s.id = a.site_id
             LEFT JOIN shifts sh ON sh.id = a.shift_id
             WHERE lower(u.email) = ?
-              AND a.status = 'ACTIVE'
+              AND upper(COALESCE(a.status, 'ACTIVE')) = 'ACTIVE'
               AND a.start_date <= ?
               AND (a.end_date IS NULL OR a.end_date = '' OR a.end_date >= ?)
             ORDER BY a.start_date DESC, a.id DESC
@@ -30816,9 +31699,14 @@ def _generate_attendance_report(
         conn.close()
 
 
-def _generate_late_report(start_date: str, end_date: str, client_id: int | None = None) -> list[dict]:
+def _generate_late_report(
+    start_date: str,
+    end_date: str,
+    client_id: int | None = None,
+    site_id: int | None = None,
+) -> list[dict]:
     """Generate late attendance report."""
-    attendance_rows = _generate_attendance_report(start_date, end_date, client_id)
+    attendance_rows = _generate_attendance_report(start_date, end_date, client_id, site_id)
     conn = _db_connect()
     try:
         rows: list[dict] = []
@@ -30848,7 +31736,12 @@ def _generate_late_report(start_date: str, end_date: str, client_id: int | None 
         conn.close()
 
 
-def _generate_absent_report(start_date: str, end_date: str, client_id: int | None = None) -> list[dict]:
+def _generate_absent_report(
+    start_date: str,
+    end_date: str,
+    client_id: int | None = None,
+    site_id: int | None = None,
+) -> list[dict]:
     """Generate absent report from assignment-active dates."""
     start = time.perf_counter()
     start_dt = datetime.strptime(start_date, "%Y-%m-%d").date()
@@ -30889,6 +31782,8 @@ def _generate_absent_report(start_date: str, end_date: str, client_id: int | Non
                     continue
                 if client_id and int(assignment.get("client_id") or 0) != int(client_id):
                     continue
+                if site_id and int(assignment.get("site_id") or 0) != int(site_id):
+                    continue
                 if (email, date_key) in attendance_records:
                     continue
                 on_leave = _leave_active_for_email_date_with_conn(conn, email, date_key)
@@ -30899,6 +31794,7 @@ def _generate_absent_report(start_date: str, end_date: str, client_id: int | Non
                         "employee_name": employee.get("name") or email,
                         "status": "ON_LEAVE" if on_leave else "ABSENT",
                         "client_id": assignment.get("client_id"),
+                        "site_id": assignment.get("site_id"),
                         "site_name": assignment.get("site_name") or "-",
                     }
                 )
@@ -30908,10 +31804,15 @@ def _generate_absent_report(start_date: str, end_date: str, client_id: int | Non
         conn.close()
 
 
-def _generate_summary_report(start_date: str, end_date: str, client_id: int | None = None) -> dict:
+def _generate_summary_report(
+    start_date: str,
+    end_date: str,
+    client_id: int | None = None,
+    site_id: int | None = None,
+) -> dict:
     """Generate summary statistics report."""
-    attendance_rows = _generate_attendance_report(start_date, end_date, client_id)
-    absent_rows = _generate_absent_report(start_date, end_date, client_id)
+    attendance_rows = _generate_attendance_report(start_date, end_date, client_id, site_id)
+    absent_rows = _generate_absent_report(start_date, end_date, client_id, site_id)
     total_checkins = len(attendance_rows)
     total_late = sum(1 for row in attendance_rows if row.get("status") == "LATE")
     total_leave = sum(1 for row in absent_rows if row.get("status") == "ON_LEAVE")
@@ -33961,7 +34862,7 @@ def _enterprise_scope_for_employee_email(email: str | None) -> tuple[int | None,
                 JOIN users u ON u.id = a.employee_user_id
                 JOIN sites s ON s.id = a.site_id
                 WHERE lower(u.email) = ?
-                  AND a.status = 'ACTIVE'
+                  AND upper(COALESCE(a.status, 'ACTIVE')) = 'ACTIVE'
                 ORDER BY a.start_date DESC, a.created_at DESC, a.id DESC
                 LIMIT 1
                 """,
@@ -38577,6 +39478,7 @@ def admin_bp() -> Blueprint:
         calendar_tasks_summary = _calendar_today_tasks_summary() if calendar_enabled else {}
         calendar_upcoming_events = _calendar_upcoming_events(days_ahead=7) if calendar_enabled else []
         calendar_alerts = _calendar_alerts() if calendar_enabled else []
+        tenant_id = _resolve_tenant_id_for_user(user) if user and user.role not in OWNER_ROLES else None
         return render_template(
             "dashboard/admin_overview.html",
             user=user,
@@ -38590,6 +39492,7 @@ def admin_bp() -> Blueprint:
             calendar_upcoming_events=calendar_upcoming_events,
             calendar_alerts=calendar_alerts,
             calendar_enabled=calendar_enabled,
+            operational_readiness=_tenant_operational_readiness(tenant_id) if tenant_id else None,
         )
 
     @bp.route("/ai-analysis", methods=["GET"])
@@ -40005,6 +40908,7 @@ def admin_bp() -> Blueprint:
             "dashboard/admin_employees.html",
             user=user,
             employees=employees,
+            sites=_list_sites_for_user_scope(user),
             permissions=permissions,
         )
 
@@ -40047,6 +40951,7 @@ def admin_bp() -> Blueprint:
             tenant_id=target_tenant_id,
         )
         created = _employee_by_email(payload["email"], only_active=False)
+        readiness = _ensure_admin_employee_operational_ready(user, payload, target_tenant_id)
         _audit_sensitive_route_event(
             "employee_create",
             user,
@@ -40054,10 +40959,19 @@ def admin_bp() -> Blueprint:
             action="admin_employee_create",
             entity_type="employee",
             entity_id=int(created.get("id") or 0) if created else None,
-            after_state=created,
+            after_state={**(created or {}), "operational_readiness": readiness},
             severity="high",
         )
-        flash("Pegawai berhasil ditambahkan.")
+        if readiness.get("ok"):
+            if readiness.get("created_user"):
+                flash(
+                    "Pegawai berhasil ditambahkan, login employee dibuat, dan assignment aktif tersambung. "
+                    f"Password awal: {readiness.get('temporary_password')}"
+                )
+            else:
+                flash("Pegawai berhasil ditambahkan dan assignment aktif tersambung.")
+        else:
+            flash(readiness.get("message") or "Pegawai berhasil ditambahkan. Lanjutkan setup assignment.")
         return redirect(url_for("admin.employees", _anchor="add-employee"))
 
     @bp.route("/employees/<int:employee_id>/update", methods=["POST"])

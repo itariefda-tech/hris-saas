@@ -1,0 +1,46 @@
+#!/bin/sh
+set -eu
+
+FLASK_PY="${FLASK_PY:-}"
+
+if [ -z "$FLASK_PY" ] && [ -x ".venv/bin/python" ]; then
+  FLASK_PY=".venv/bin/python"
+fi
+
+if [ -z "$FLASK_PY" ] && command -v python3 >/dev/null 2>&1; then
+  FLASK_PY="python3"
+fi
+
+if [ -z "$FLASK_PY" ] && command -v python >/dev/null 2>&1; then
+  FLASK_PY="python"
+fi
+
+if [ -z "$FLASK_PY" ]; then
+  echo "Python is not installed or not found on PATH."
+  exit 1
+fi
+
+if [ -z "${FLASK_SECRET:-}" ] && [ -f ".env" ]; then
+  while IFS= read -r line || [ -n "$line" ]; do
+    case "$line" in
+      FLASK_SECRET=*)
+        FLASK_SECRET=${line#FLASK_SECRET=}
+        FLASK_SECRET=$(printf '%s' "$FLASK_SECRET" | sed "s/^[[:space:]]*//;s/[[:space:]]*$//;s/^['\"]//;s/['\"]$//")
+        export FLASK_SECRET
+        break
+        ;;
+    esac
+  done < ".env"
+fi
+
+if [ -z "${FLASK_SECRET:-}" ]; then
+  if command -v openssl >/dev/null 2>&1; then
+    FLASK_SECRET="dev-$(openssl rand -hex 32)"
+  else
+    FLASK_SECRET="dev-$(date +%s)-$$"
+  fi
+  export FLASK_SECRET
+  echo "Generated FLASK_SECRET for this dev session."
+fi
+
+exec "$FLASK_PY" -m flask --app app:create_app --debug run --host 127.0.0.1 --port 5000

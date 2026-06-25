@@ -120,6 +120,68 @@
   color: #0e2248;
 }
 
+.employee-v2-body--attendance .attendance-readiness-panel {
+  display: grid;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 14px;
+  border: 1px solid rgba(14, 34, 72, .1);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, .88);
+  box-shadow: 0 10px 24px rgba(38, 27, 12, .06);
+}
+
+.employee-v2-body--attendance .attendance-readiness-panel.is-ready {
+  border-color: rgba(20, 148, 93, .28);
+  background: linear-gradient(145deg, rgba(244, 255, 249, .96), #fff);
+}
+
+.employee-v2-body--attendance .attendance-readiness-panel.is-blocked {
+  border-color: rgba(192, 74, 57, .28);
+  background: linear-gradient(145deg, rgba(255, 247, 244, .96), #fff);
+}
+
+.employee-v2-body--attendance .attendance-readiness-panel strong {
+  display: block;
+  margin-top: 3px;
+  color: #0e2248;
+  font-size: 15px;
+  line-height: 1.25;
+}
+
+.employee-v2-body--attendance .attendance-readiness-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.employee-v2-body--attendance .attendance-readiness-list span {
+  display: inline-flex;
+  min-height: 30px;
+  align-items: center;
+  padding: 6px 9px;
+  border-radius: 999px;
+  background: rgba(14, 34, 72, .07);
+  color: #334155;
+  font-size: 12px;
+  line-height: 1.2;
+}
+
+.employee-v2-body--attendance .attendance-readiness-list span.is-blocker {
+  background: rgba(192, 74, 57, .12);
+  color: #8f2f20;
+}
+
+.employee-v2-body--attendance .attendance-readiness-list span.is-warning {
+  background: rgba(212, 162, 76, .14);
+  color: #765018;
+}
+
+.employee-v2-body--attendance .attendance-readiness-list span.is-ok {
+  background: rgba(20, 148, 93, .12);
+  color: #0f6d49;
+}
+
 .employee-v2-body--attendance .profile-mini {
   display: grid;
   gap: 6px;

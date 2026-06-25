@@ -117,6 +117,8 @@ Catatan arah masa depan: workmode kemungkinan memiliki hirarki aturan panjang. C
 56. `55-phase-16-2-final-stabilization-execution-record.md`
 57. `69-hris-core-authority-hierarchy-decision.md`
 58. `70-vertical-add-on-patrol-guard-tour-decision.md`
+59. `71-operational-workflow-continuity-audit-roadmap.md`
+60. `72-operational-workflow-route-map.md`
 
 ## Dokumen Core
 

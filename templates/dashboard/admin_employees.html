@@ -64,6 +64,17 @@
       <label class="label" for="employee-notes">Keterangan :</label>
       <input class="input" id="employee-notes" type="text" name="notes" placeholder="Catatan tambahan (opsional)" {% if not can_add %}disabled{% endif %} />
     </div>
+    {% if sites %}
+    <div class="form-row">
+      <label class="label" for="employee-site">Site :</label>
+      <select class="input" id="employee-site" name="site_id" {% if not can_add %}disabled{% endif %}>
+        <option value="">Auto / pilih nanti</option>
+        {% for site in sites %}
+        <option value="{{ site.id }}">{{ site.name or ('Site ' ~ site.id) }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    {% endif %}
     <div class="form-row single" style="grid-column: 1 / -1;">
       <div class="form-inline">
         <button class="btn primary btn-fixed-100" type="submit" {% if not can_add %}disabled{% endif %}>Simpan</button>
