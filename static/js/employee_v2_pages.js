@@ -214,6 +214,26 @@ function init(){
     updateNetworkBanner();
   }
 
+  function attendanceReadinessMessage(item){
+    const code = String(item?.code || "").toLowerCase();
+    const message = item?.message || item?.code || "Presensi belum siap.";
+    const copy = {
+      assignment_missing: "Belum ada penempatan aktif. Hubungi HR/admin agar assignment dibuat atau diperbaiki dari Employee readiness.",
+      site_missing: "Site penempatan tidak ditemukan. Hubungi HR/admin untuk cek assignment dan site.",
+      site_inactive: "Site penempatan sedang nonaktif. HR/admin perlu mengaktifkan site sebelum presensi.",
+      site_coordinate_missing: "Koordinat/radius site belum lengkap. HR/admin perlu mengisi lokasi site agar GPS bisa divalidasi.",
+      tenant_policy_missing: "Policy attendance tenant/site belum aktif; sistem memakai default sementara. HR/admin sebaiknya membuat policy aktif hari ini.",
+      gps_not_allowed: "Metode GPS tidak diizinkan oleh policy aktif. Pilih metode lain atau minta HR/admin cek policy attendance.",
+      qr_not_allowed: "Metode QR tidak diizinkan oleh policy aktif. Pilih GPS atau minta HR/admin cek policy attendance.",
+      checkin_missing: "Belum ada check-in hari ini. Lakukan check-in sebelum pulang.",
+      already_checked_in: "Check-in hari ini sudah tercatat.",
+      already_checked_out: "Check-out hari ini sudah tercatat.",
+      employee_missing: "Data master pegawai belum lengkap. Hubungi HR/admin agar akun ditautkan ke data employee.",
+      employee_inactive: "Data pegawai belum aktif. Hubungi HR/admin untuk aktivasi.",
+    };
+    return copy[code] || message;
+  }
+
   function renderAttendanceReadiness(action, readiness){
     const panel = qs("[data-v2-attendance-readiness-panel]");
     const title = qs("[data-v2-attendance-readiness-title]");
@@ -226,13 +246,13 @@ function init(){
     panel.classList.toggle("is-blocked", !ready);
     title.textContent = ready
       ? `${action === "checkout" ? "Pulang" : "Masuk"} siap dipakai`
-      : (blockers[0]?.message || "Presensi belum siap.");
+      : attendanceReadinessMessage(blockers[0]);
     const chips = [];
     if (ready) chips.push({ cls: "is-ok", text: "Assignment aktif" });
     if (readiness.site?.name) chips.push({ cls: "is-ok", text: `Site: ${readiness.site.name}` });
     if (readiness.policy?.source) chips.push({ cls: readiness.policy.locked ? "is-ok" : "is-warning", text: `Policy: ${String(readiness.policy.source).replaceAll("_", " ")}` });
-    blockers.forEach((item) => chips.push({ cls: "is-blocker", text: item.message || item.code || "Blocker" }));
-    warnings.forEach((item) => chips.push({ cls: "is-warning", text: item.message || item.code || "Warning" }));
+    blockers.forEach((item) => chips.push({ cls: "is-blocker", text: attendanceReadinessMessage(item) }));
+    warnings.forEach((item) => chips.push({ cls: "is-warning", text: attendanceReadinessMessage(item) }));
     if (!chips.length) chips.push({ cls: "", text: "Menunggu status readiness." });
     list.innerHTML = chips.map((chip) => `<span class="${chip.cls}">${escapeHtml(chip.text)}</span>`).join("");
   }
@@ -249,7 +269,7 @@ function init(){
       button.disabled = locked;
       button.classList.toggle("is-locked", locked);
       if (readinessLocked) {
-        const firstBlocker = readiness.blockers?.[0]?.message || "Presensi belum siap.";
+        const firstBlocker = attendanceReadinessMessage(readiness.blockers?.[0]);
         button.title = firstBlocker;
       } else if (qrLocked) {
         button.title = "Scan QR terlebih dahulu.";

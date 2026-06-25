@@ -14,6 +14,8 @@
 {% set show_policy_site_column = policy_context.show_site_column %}
 {% set policy_client_label = policy_context.client_label or "Client" %}
 {% set policy_site_label = policy_context.site_label or "Site" %}
+{% set has_active_policy = policy_context.has_active_policy %}
+{% set active_policy_count = policy_context.active_policy_count or 0 %}
 {% set subtitle = "Aturan presensi " ~ ("per client/site" if show_policy_client else "per perusahaan/cabang") %}
 
 {% block body %}
@@ -135,11 +137,25 @@
 </div>
 
 <div class="card" style="margin-top:12px;">
+  <div class="policy-readiness-banner {% if has_active_policy %}is-ready{% else %}is-blocked{% endif %}" data-admin-policy-readiness>
+    <div>
+      <strong>{% if has_active_policy %}Policy attendance aktif hari ini{% else %}Policy attendance belum aktif{% endif %}</strong>
+      <span>
+        {% if has_active_policy %}
+        {{ active_policy_count }} policy dapat dipakai attendance hari ini.
+        {% else %}
+        Buat policy aktif sebelum employee mulai presensi agar check-in tidak jatuh ke fallback/default.
+        {% endif %}
+      </span>
+    </div>
+    <a class="btn secondary" href="#add-policy">Tambah policy</a>
+  </div>
   <table class="table table-wide policy-list-table" aria-label="Daftar policy">
     <thead>
       <tr>
         <th>Scope{% if show_policy_client_column %}<br><span class="attendance-head-sub">{{ policy_client_label }}</span>{% endif %}</th>
         <th>{% if show_policy_site_column %}{{ policy_site_label }}<br><span class="attendance-head-sub">Periode</span>{% else %}Periode{% endif %}</th>
+        <th>Status<br><span class="attendance-head-sub">Efektif</span></th>
         <th>Durasi kerja<br><span class="attendance-head-sub">Toleransi telat</span></th>
         <th>Aturan<br><span class="attendance-head-sub">Payroll</span></th>
         <th>Aksi</th>
@@ -147,7 +163,7 @@
     </thead>
     <tbody>
       {% if not policies %}
-      <tr><td colspan="5" class="muted">Belum ada policy.</td></tr>
+      <tr><td colspan="6" class="muted">Belum ada policy. Tambahkan policy aktif agar attendance memakai aturan tenant/site yang benar.</td></tr>
       {% endif %}
       {% for p in policies %}
       <tr>
@@ -177,6 +193,12 @@
               <strong>{{ p.effective_from|ddmmyyyy }}{% if p.effective_to %} - {{ p.effective_to|ddmmyyyy }}{% endif %}</strong>
               {% endif %}
             </div>
+          </div>
+        </td>
+        <td>
+          <div class="policy-status-cell" data-admin-policy-status="{{ p.effective_status or 'active' }}">
+            <span class="policy-status-badge is-{{ p.effective_status or 'active' }}">{{ p.effective_status_label or 'Aktif hari ini' }}</span>
+            <span>{{ p.effective_status_help or 'Policy dapat dipakai attendance hari ini.' }}</span>
           </div>
         </td>
         <td>

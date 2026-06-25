@@ -302,16 +302,17 @@ Checklist:
 - [x] Single branch policy default ke tenant/global atau default site, bukan client.
 - [x] Multi branch policy mendukung site/branch sesuai hierarchy.
 - [x] Outsource policy tetap mendukung client/site.
-- [ ] Normalisasi date input policy di admin blueprint dan client dashboard.
+- [x] Normalisasi date input policy di admin blueprint.
+- [ ] Normalisasi date input policy di client dashboard.
 - [x] Pastikan policy yang dibuat bisa ditemukan oleh `_resolve_attendance_policy` untuk single branch.
 - [x] Pastikan payroll scheme dan payroll schedule tersimpan dan dipakai payroll pada single branch E2E.
-- [ ] Tambahkan empty state bila policy belum ada sebelum employee mulai attendance.
+- [x] Tambahkan empty state bila policy belum ada sebelum employee mulai attendance.
 
 Potential fixes:
 
-- [ ] Audit `_normalize_admin_policy_scope_for_user`.
-- [ ] Audit `_admin_policy_context_for_user`.
-- [ ] Audit `_resolve_attendance_policy`.
+- [x] Audit `_normalize_admin_policy_scope_for_user`.
+- [x] Audit `_admin_policy_context_for_user`.
+- [x] Audit `_resolve_attendance_policy`.
 - [x] Tambahkan test policy single branch -> attendance policy resolution.
 
 Exit criteria:
@@ -324,6 +325,8 @@ Phase 2 partial verification note:
 - [x] Single branch policy continuity is covered by `tests/test_operational_workflow_continuity.py`: admin policy create uses `GLOBAL` tenant scope, attendance proof/checkin resolves the policy, and payroll generation completes for the same employee period.
 - [x] Multi branch site policy is covered by `test_multi_branch_site_selected_employee_workflow_reaches_report`: admin creates a `SITE` policy for the selected branch/site, employee attendance resolves it, then payroll and reports stay scoped to that site.
 - [x] Outsource client/site policy is covered by `test_outsource_client_site_employee_workflow_reaches_report`: client policy resolves for the assigned site, then attendance, payroll, and reports stay scoped by client/site.
+- [x] Admin policy create/update now normalizes backend date input, validates end date ordering, and keeps single branch forced to tenant `GLOBAL` scope without `client_id`.
+- [x] Policy page now shows active/scheduled/ended state and an empty readiness banner before attendance starts.
 
 ## Phase 3 - Role And User Setup Continuity
 
@@ -331,23 +334,31 @@ Goal: PIC HR bisa membuat role/user kerja harian tanpa keluar dari flow.
 
 Checklist:
 
-- [ ] Pastikan default role tenant cukup untuk employee management, attendance, payroll, report.
-- [ ] Pastikan role permission UI menyimpan permission yang benar untuk workflow biasa.
-- [ ] Pastikan user admin baru mendapat `tenant_id`.
-- [ ] Pastikan user admin single branch tidak membutuhkan `client_id`.
-- [ ] Pastikan user employee bisa dibuat dari employee flow atau signup flow yang jelas.
-- [ ] Pastikan `must_change_password` tidak memblokir flow tanpa instruksi UI.
+- [x] Pastikan default role tenant cukup untuk employee management, attendance, payroll, report.
+- [x] Pastikan role permission UI menyimpan permission yang benar untuk workflow biasa.
+- [x] Pastikan user admin baru mendapat `tenant_id`.
+- [x] Pastikan user admin single branch tidak membutuhkan `client_id`.
+- [x] Pastikan user employee bisa dibuat dari employee flow atau signup flow yang jelas.
+- [x] Pastikan `must_change_password` tidak memblokir flow tanpa instruksi UI.
 
 Potential fixes:
 
-- [ ] Tambahkan tenant propagation di `_create_user` calls dari admin settings.
-- [ ] Tambahkan "Create login" setelah employee dibuat.
-- [ ] Tambahkan repair helper untuk employee tanpa user.
+- [x] Tambahkan tenant propagation di `_create_user` calls dari admin settings.
+- [x] Tambahkan "Create login" setelah employee dibuat.
+- [x] Tambahkan repair helper untuk employee tanpa user.
 
 Exit criteria:
 
-- [ ] PIC HR dapat membuat admin/operator dan employee login dalam UI normal.
-- [ ] Tidak ada user operasional baru tanpa tenant context.
+- [x] PIC HR dapat membuat admin/operator dan employee login dalam UI normal.
+- [x] Tidak ada user operasional baru tanpa tenant context.
+
+Phase 3 implementation note:
+
+- [x] Admin Settings user create now assigns `tenant_id`, leaves `client_id` empty for single branch, and marks `must_change_password` with explicit first-login copy.
+- [x] Admin Settings user list/action scope is tenant-bound so PIC HR does not see or mutate admin users from another tenant.
+- [x] Role permission UI now reads/writes tenant role policy overlays instead of mutating global role permissions for SaaS tenants.
+- [x] Tenant default role provisioning now grants the normal workflow permissions needed for employee management, policies, attendance, payroll, and reports.
+- [x] Regression coverage confirms tenant-aware admin/operator creation and tenant-scoped role permission persistence.
 
 ## Phase 4 - Employee To Assignment Continuity
 
@@ -416,7 +427,7 @@ Phase 4 remaining alarm:
 
 - [x] Multi-site tenants now have explicit UI selection for assignment if no single default site can be safely inferred.
 - [x] Orphan repair helper is still needed for existing employee rows created before this fix.
-- [ ] Employee list UI should show attendance-readiness status and action when assignment/user is missing.
+- [x] Employee list UI should show attendance-readiness status and action when assignment/user is missing.
 
 ## Phase 5 - Attendance Continuity
 
@@ -424,23 +435,23 @@ Goal: checkin/checkout berjalan dari employee biasa tanpa setup tersembunyi.
 
 Checklist:
 
-- [ ] Employee dashboard menampilkan alasan jika belum bisa attendance: no policy, no assignment, no site coordinate, no method.
+- [x] Employee dashboard menampilkan alasan jika belum bisa attendance: no policy, no assignment, no site coordinate, no method.
 - [x] Attendance proof/checkin/checkout bekerja untuk default single branch site.
 - [ ] GPS policy fallback jelas untuk default site.
-- [ ] Attendance record menyimpan employee, site, tenant, policy snapshot.
+- [x] Attendance record menyimpan employee, site, tenant, policy snapshot.
 - [x] Checkout memakai record checkin yang sama dan tidak membuat state ambigu.
-- [ ] Attendance summary dan today endpoint membaca data tenant/site dengan benar.
+- [x] Attendance summary dan today endpoint membaca data tenant/site dengan benar.
 
 Potential fixes:
 
 - [x] Tambahkan preflight endpoint/payload untuk attendance readiness.
-- [ ] Tambahkan `tenant_id` ke attendance record bila belum konsisten.
+- [x] Tambahkan `tenant_id` ke attendance record bila belum konsisten.
 - [x] Tambahkan test employee login -> proof -> checkin -> checkout.
 
 Exit criteria:
 
 - [x] Employee tenant baru bisa checkin/checkout setelah assignment aktif.
-- [ ] Admin bisa melihat attendance record tenant baru.
+- [x] Admin bisa melihat attendance record tenant baru.
 
 Phase 5 partial verification note:
 
@@ -451,7 +462,10 @@ Phase 5 partial verification note:
 - [x] Attendance proof now returns the same readiness payload and blocks with structured readiness data when setup is incomplete.
 - [x] `/api/attendance/today` now includes readiness context alongside today's records.
 - [x] Runtime coverage confirms a ready employee has no blockers and an employee without active assignment receives `assignment_missing` before checkin.
-- [ ] Employee dashboard rendering of those readiness reasons, GPS fallback UI copy, attendance `tenant_id` consistency audit, and admin UI visibility remain open.
+- [x] Employee dashboard and admin employee list now render readiness reasons/status for missing setup.
+- [x] GPS/policy/assignment blocker copy in the employee dashboard now explains the required HR/admin action.
+- [x] Attendance schema, checkin/checkout insert, manual approval insert, and tenant/site backfill path now keep `tenant_id` on attendance records.
+- [x] Admin attendance and CSV export use tenant-aware site scope and show the newly-created tenant record in the single branch E2E smoke.
 
 ## Phase 6 - Payroll Continuity
 
@@ -519,13 +533,13 @@ Checklist:
 - [x] Late/absent/summary reports memakai scope tenant/site di helper dan route dasar.
 - [x] Payroll report/list selaras dengan payroll generated.
 - [x] Advanced report tidak menjadi blocker untuk report dasar.
-- [ ] Report export tidak memerlukan add-on lanjutan bila report dasar cukup.
-- [ ] Empty report membedakan "tidak ada data" vs "scope salah".
+- [x] Report export tidak memerlukan add-on lanjutan bila report dasar cukup.
+- [x] Empty report membedakan "tidak ada data" vs "scope salah".
 
 Potential fixes:
 
 - [x] Audit `/api/reports/attendance`, `/api/reports/late`, `/api/reports/absent`, `/api/reports/summary`.
-- [ ] Audit `/api/report/*` agar tenant/site single branch tidak hilang.
+- [x] Audit `/api/report/*` agar tenant/site single branch tidak hilang.
 - [x] Tambahkan test attendance record -> report endpoint.
 
 Exit criteria:
@@ -540,6 +554,9 @@ Phase 7 implementation note:
 - [x] `_generate_late_report`, `_generate_absent_report`, and `_generate_summary_report` now accept `site_id` and filter via assignment/site scope.
 - [x] Basic attendance and summary report endpoints are covered by the one true E2E smoke test for single branch, multi branch site scope, and outsource client/site scope.
 - [x] Added site-scope regression coverage so summary/absent calculations do not mix employees from another tenant/site.
+- [x] Basic report endpoints now return `meta.empty`, `empty_reason`, `empty_message`, and `scope_status`, while wrong tenant/site scope returns forbidden instead of an empty payload.
+- [x] Advanced `/api/report/*` filter normalization validates tenant/site scope without forcing single branch sites into `client_id`.
+- [x] Admin attendance CSV remains the basic export path and is covered without enabling the Advanced Reporting add-on.
 
 Phase 7 output record:
 
@@ -687,8 +704,8 @@ Checklist:
 
 - [x] Tenant onboarding status menampilkan next action.
 - [x] Admin dashboard menampilkan setup checklist.
-- [ ] Employee page menampilkan status: no login, no assignment, attendance-ready.
-- [ ] Policy page menampilkan apakah policy aktif hari ini.
+- [x] Employee page menampilkan status: no login, no assignment, attendance-ready.
+- [x] Policy page menampilkan apakah policy aktif hari ini.
 - [ ] Attendance page menampilkan employee yang belum bisa presensi dan alasannya.
 - [ ] Payroll page menampilkan blocker payroll per employee.
 - [ ] Reports page menampilkan empty state yang informatif.
@@ -701,7 +718,10 @@ Phase 10 partial implementation note:
 
 - [x] Tenant onboarding status, Tenant Console, and Admin Overview now expose operational readiness and next action.
 - [x] Repair action is available from readiness surfaces when blockers are detected.
-- [ ] Per-page readiness polish remains open for Employee, Policy, Attendance, Payroll, and Reports pages.
+- [x] Admin Employee list now exposes per-employee attendance readiness with `Attendance ready`, login-missing, assignment-missing, site, assignment id, and a repair action.
+- [x] Regression coverage confirms an orphan employee shows readiness blockers before repair and `Attendance ready` after repair.
+- [x] Policy page now exposes active/scheduled/ended state and an empty readiness banner when no active policy exists.
+- [ ] Per-page readiness polish remains open for Attendance, Payroll, and Reports pages.
 
 ## Priority Order
 
@@ -730,7 +750,7 @@ Candidate B: employee activation flow.
 - [x] For single branch, auto-select default site.
 - [x] For multi branch, require site selection.
 - [x] For outsource, require client/site selection runtime proof.
-- [ ] Add UI marker `Attendance ready`.
+- [x] Add UI marker `Attendance ready`.
 
 Candidate C: payroll SaaS module gate.
 

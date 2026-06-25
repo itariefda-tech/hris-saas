@@ -1208,7 +1208,7 @@
       .then(response => {
         if (response.ok) {
           currentReports.attendance = response.data;
-          renderAttendanceTable(response.data);
+          renderAttendanceTable(response.data, response.meta);
         } else {
           throw new Error(response.message || 'Failed to load attendance report');
         }
@@ -1229,7 +1229,7 @@
       .then(response => {
         if (response.ok) {
           currentReports.late = response.data;
-          renderLateTable(response.data);
+          renderLateTable(response.data, response.meta);
         } else {
           currentReports.late = [];
           document.getElementById('lateRows').innerHTML = `<tr><td colspan="7" class="muted">${response.message || 'Advanced reporting add-on is required.'}</td></tr>`;
@@ -1251,7 +1251,7 @@
       .then(response => {
         if (response.ok) {
           currentReports.absent = response.data;
-          renderAbsentTable(response.data);
+          renderAbsentTable(response.data, response.meta);
         } else {
           currentReports.absent = [];
           document.getElementById('absentRows').innerHTML = `<tr><td colspan="5" class="muted">${response.message || 'Advanced reporting add-on is required.'}</td></tr>`;
@@ -1280,11 +1280,18 @@
   }
   
   // Render attendance table
-  function renderAttendanceTable(data) {
+  function reportEmptyMessage(meta, fallback) {
+    if (meta && meta.empty && meta.scope_status === 'valid') {
+      return meta.empty_message || 'Tidak ada data untuk scope dan rentang tanggal ini.';
+    }
+    return fallback;
+  }
+
+  function renderAttendanceTable(data, meta) {
     const tbody = document.getElementById('attendanceRows');
     
     if (!data || data.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="6" class="muted">No attendance records found</td></tr>';
+      tbody.innerHTML = `<tr><td colspan="6" class="muted">${reportEmptyMessage(meta, 'No attendance records found')}</td></tr>`;
       return;
     }
     
@@ -1301,11 +1308,11 @@
   }
   
   // Render late table
-  function renderLateTable(data) {
+  function renderLateTable(data, meta) {
     const tbody = document.getElementById('lateRows');
     
     if (!data || data.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="7" class="muted">No late records found</td></tr>';
+      tbody.innerHTML = `<tr><td colspan="7" class="muted">${reportEmptyMessage(meta, 'No late records found')}</td></tr>`;
       return;
     }
     
@@ -1323,11 +1330,11 @@
   }
   
   // Render absent table
-  function renderAbsentTable(data) {
+  function renderAbsentTable(data, meta) {
     const tbody = document.getElementById('absentRows');
     
     if (!data || data.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="5" class="muted">No absent records found</td></tr>';
+      tbody.innerHTML = `<tr><td colspan="5" class="muted">${reportEmptyMessage(meta, 'No absent records found')}</td></tr>`;
       return;
     }
     

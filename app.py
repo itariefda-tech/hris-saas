@@ -5868,6 +5868,9 @@ def create_app() -> Flask:
                 site_id = int(site_id_raw)
         except (TypeError, ValueError):
             return jsonify(ok=False, message="client_id/site_id tidak valid."), 400
+        scope_error = _report_scope_error_response(user, client_id, site_id)
+        if scope_error:
+            return scope_error
         if site_id:
             site = _get_site_by_id(site_id)
             if not site:
@@ -5879,7 +5882,11 @@ def create_app() -> Flask:
         
         try:
             report_data = _generate_attendance_report(start_date, end_date, client_id, site_id)
-            return jsonify(ok=True, data=report_data), 200
+            return jsonify(
+                ok=True,
+                data=report_data,
+                meta=_basic_report_empty_meta(report_data, start_date, end_date, client_id, site_id),
+            ), 200
         except Exception:
             return jsonify(ok=False, message="Failed to generate attendance report"), 500
     
@@ -5911,6 +5918,9 @@ def create_app() -> Flask:
                 site_id = int(site_id_raw)
         except (TypeError, ValueError):
             return jsonify(ok=False, message="client_id/site_id tidak valid."), 400
+        scope_error = _report_scope_error_response(user, client_id, site_id)
+        if scope_error:
+            return scope_error
         if site_id:
             site = _get_site_by_id(site_id)
             if not site:
@@ -5924,7 +5934,11 @@ def create_app() -> Flask:
         
         try:
             report_data = _generate_late_report(start_date, end_date, client_id, site_id)
-            return jsonify(ok=True, data=report_data), 200
+            return jsonify(
+                ok=True,
+                data=report_data,
+                meta=_basic_report_empty_meta(report_data, start_date, end_date, client_id, site_id),
+            ), 200
         except Exception:
             return jsonify(ok=False, message="Failed to generate late report"), 500
     
@@ -5956,6 +5970,9 @@ def create_app() -> Flask:
                 site_id = int(site_id_raw)
         except (TypeError, ValueError):
             return jsonify(ok=False, message="client_id/site_id tidak valid."), 400
+        scope_error = _report_scope_error_response(user, client_id, site_id)
+        if scope_error:
+            return scope_error
         if site_id:
             site = _get_site_by_id(site_id)
             if not site:
@@ -5969,7 +5986,11 @@ def create_app() -> Flask:
         
         try:
             report_data = _generate_absent_report(start_date, end_date, client_id, site_id)
-            return jsonify(ok=True, data=report_data), 200
+            return jsonify(
+                ok=True,
+                data=report_data,
+                meta=_basic_report_empty_meta(report_data, start_date, end_date, client_id, site_id),
+            ), 200
         except Exception:
             return jsonify(ok=False, message="Failed to generate absent report"), 500
     
@@ -6001,6 +6022,9 @@ def create_app() -> Flask:
                 site_id = int(site_id_raw)
         except (TypeError, ValueError):
             return jsonify(ok=False, message="client_id/site_id tidak valid."), 400
+        scope_error = _report_scope_error_response(user, client_id, site_id)
+        if scope_error:
+            return scope_error
         if site_id:
             site = _get_site_by_id(site_id)
             if not site:
@@ -6012,7 +6036,11 @@ def create_app() -> Flask:
         
         try:
             summary_data = _generate_summary_report(start_date, end_date, client_id, site_id)
-            return jsonify(ok=True, data=summary_data), 200
+            return jsonify(
+                ok=True,
+                data=summary_data,
+                meta=_basic_report_empty_meta(summary_data, start_date, end_date, client_id, site_id),
+            ), 200
         except Exception:
             return jsonify(ok=False, message="Failed to generate summary report"), 500
 
@@ -9375,6 +9403,9 @@ def _default_role_permissions(role: str) -> dict[str, bool]:
             defaults["manage_site"] = True
             defaults["manage_schedule"] = True
             defaults["manage_communication"] = True
+            defaults["view_attendance"] = True
+            defaults["view_payroll"] = True
+            defaults["manage_payroll"] = True
     defaults["manage_settings_codes"] = False
     defaults["manage_settings_password"] = False
     return defaults
@@ -11838,10 +11869,79 @@ def _provision_default_branch_site(tenant_id: int, organization_type: object) ->
 
 def _provision_default_roles(tenant_id: int, actor: User | None = None) -> dict:
     default_policies = {
-        "hr_superadmin": {"manage_subscription": True, "manage_api_keys": True, "manage_roles": True},
-        "admin_asistent": {"view_reports": True, "manage_employees_view": True},
-        "supervisor": {"view_attendance": True, "approve_requests": True},
-        "client_admin": {"manage_employees": True, "view_reports": True},
+        "hr_superadmin": {
+            "view_overview": True,
+            "manage_subscription": True,
+            "manage_api_keys": True,
+            "manage_roles": True,
+            "manage_policies": True,
+            "manage_security": True,
+            "manage_employees": True,
+            "manage_employees_view": True,
+            "manage_employees_add": True,
+            "manage_employees_actions": True,
+            "manage_assignments": True,
+            "view_attendance": True,
+            "manage_attendance": True,
+            "view_payroll": True,
+            "manage_payroll": True,
+            "view_reports": True,
+            "export_reports": True,
+        },
+        "admin_asistent": {
+            "view_overview": True,
+            "manage_policies": True,
+            "manage_employees": True,
+            "manage_employees_view": True,
+            "manage_employees_add": True,
+            "manage_employees_actions": True,
+            "manage_assignments": True,
+            "view_attendance": True,
+            "manage_attendance": True,
+            "view_payroll": True,
+            "manage_payroll": True,
+            "view_reports": True,
+            "export_reports": True,
+        },
+        "manager_operational": {
+            "view_overview": True,
+            "manage_sites": True,
+            "manage_site": True,
+            "manage_policies": True,
+            "manage_employees": True,
+            "manage_employees_view": True,
+            "manage_employees_add": True,
+            "manage_employees_actions": True,
+            "manage_assignments": True,
+            "view_attendance": True,
+            "manage_attendance": True,
+            "view_payroll": True,
+            "manage_payroll": True,
+            "view_reports": True,
+            "export_reports": True,
+        },
+        "supervisor": {
+            "view_overview": True,
+            "view_attendance": True,
+            "manage_attendance": True,
+            "approve_requests": True,
+            "manage_employees_view": True,
+            "view_reports": True,
+        },
+        "client_admin": {
+            "manage_employees": True,
+            "manage_employees_view": True,
+            "manage_employees_add": True,
+            "manage_employees_actions": True,
+            "manage_site": True,
+            "manage_policies": True,
+            "view_attendance": True,
+            "manage_attendance": True,
+            "view_payroll": True,
+            "manage_payroll": True,
+            "view_reports": True,
+            "export_reports": True,
+        },
     }
     rows = {}
     for role_key, permissions in default_policies.items():
@@ -18447,6 +18547,8 @@ def _update_user_basic(
     update_client_id: bool = False,
     site_id: int | None = None,
     update_site_id: bool = False,
+    tenant_id: int | None = None,
+    update_tenant_id: bool = False,
     tier: str | None = None,
     update_tier: bool = False,
 ) -> None:
@@ -18463,6 +18565,9 @@ def _update_user_basic(
         if update_site_id:
             updates.append("site_id = ?")
             params.append(site_id)
+        if update_tenant_id:
+            updates.append("tenant_id = ?")
+            params.append(tenant_id)
         if update_tier:
             updates.append("tier = ?")
             params.append(_normalize_user_tier(tier))
@@ -18592,6 +18697,7 @@ def _list_users() -> list[dict]:
                 u.must_change_password,
                 u.client_id,
                 u.site_id,
+                u.tenant_id,
                 c.name AS client_name,
                 s.name AS site_name
             FROM users u
@@ -18622,6 +18728,35 @@ def _active_hr_superadmin_count(exclude_user_id: int | None = None) -> int:
                 "SELECT COUNT(*) AS total FROM users WHERE role = 'hr_superadmin' AND is_active = 1"
             )
         row = cur.fetchone()
+        return int(row["total"] if row else 0)
+    finally:
+        conn.close()
+
+
+def _active_hr_superadmin_count_for_tenant(
+    tenant_id: int | None,
+    exclude_user_id: int | None = None,
+) -> int:
+    if not tenant_id:
+        return _active_hr_superadmin_count(exclude_user_id=exclude_user_id)
+    conn = _db_connect()
+    try:
+        params: list[object] = [tenant_id]
+        clause = ""
+        if exclude_user_id:
+            clause = "AND id != ?"
+            params.append(exclude_user_id)
+        row = conn.execute(
+            f"""
+            SELECT COUNT(*) AS total
+            FROM users
+            WHERE role = 'hr_superadmin'
+              AND is_active = 1
+              AND tenant_id = ?
+              {clause}
+            """,
+            tuple(params),
+        ).fetchone()
         return int(row["total"] if row else 0)
     finally:
         conn.close()
@@ -20298,6 +20433,145 @@ def _ensure_admin_employee_operational_ready(
     }
 
 
+def _employee_attendance_readiness_map(
+    employees: list[dict],
+    tenant_id: int | None,
+) -> dict[str, dict]:
+    emails = sorted({
+        (employee.get("email") or "").strip().lower()
+        for employee in employees
+        if (employee.get("email") or "").strip()
+    })
+    if not emails:
+        return {}
+    today = _today_key()
+    conn = _db_connect()
+    conn.row_factory = sqlite3.Row
+    try:
+        placeholders = ",".join("?" for _ in emails)
+        users_by_email: dict[str, sqlite3.Row] = {}
+        if _table_exists(conn, "users"):
+            for row in conn.execute(
+                f"""
+                SELECT *
+                FROM users
+                WHERE lower(email) IN ({placeholders})
+                  AND role = 'employee'
+                ORDER BY COALESCE(tenant_id, 0) DESC, id DESC
+                """,
+                tuple(emails),
+            ).fetchall():
+                row_tenant_id = int(row["tenant_id"] or 0) if "tenant_id" in row.keys() else 0
+                if tenant_id and row_tenant_id and row_tenant_id != int(tenant_id):
+                    continue
+                email_key = (row["email"] or "").strip().lower()
+                if email_key not in users_by_email or (tenant_id and row_tenant_id == int(tenant_id)):
+                    users_by_email[email_key] = row
+
+        active_assignments_by_user: dict[int, sqlite3.Row] = {}
+        if users_by_email and _table_exists(conn, "assignments"):
+            user_ids = sorted({int(row["id"]) for row in users_by_email.values()})
+            user_placeholders = ",".join("?" for _ in user_ids)
+            rows = conn.execute(
+                f"""
+                SELECT a.*, s.name AS site_name, s.tenant_id AS site_tenant_id
+                FROM assignments a
+                LEFT JOIN sites s ON s.id = a.site_id
+                WHERE a.employee_user_id IN ({user_placeholders})
+                  AND upper(COALESCE(a.status, 'ACTIVE')) = 'ACTIVE'
+                  AND a.start_date <= ?
+                  AND (a.end_date IS NULL OR a.end_date = '' OR a.end_date >= ?)
+                ORDER BY a.start_date DESC, a.created_at DESC, a.id DESC
+                """,
+                tuple(user_ids + [today, today]),
+            ).fetchall()
+            for row in rows:
+                user_id = int(row["employee_user_id"])
+                active_assignments_by_user.setdefault(user_id, row)
+
+        site_names_by_id: dict[int, str] = {}
+        if _table_exists(conn, "sites"):
+            site_ids = sorted({
+                int(employee.get("site_id") or employee.get("branch_id") or 0)
+                for employee in employees
+                if int(employee.get("site_id") or employee.get("branch_id") or 0)
+            })
+            if site_ids:
+                site_placeholders = ",".join("?" for _ in site_ids)
+                for row in conn.execute(
+                    f"SELECT id, name FROM sites WHERE id IN ({site_placeholders})",
+                    tuple(site_ids),
+                ).fetchall():
+                    site_names_by_id[int(row["id"])] = row["name"] or f"Site {row['id']}"
+
+        policy_ready_by_tenant: dict[int, bool] = {}
+        resolved_tenant_ids = {
+            int(tenant_id or 0),
+            *[
+                int(employee.get("tenant_id") or 0)
+                for employee in employees
+                if int(employee.get("tenant_id") or 0)
+            ],
+        }
+        for candidate_tenant_id in sorted(tid for tid in resolved_tenant_ids if tid):
+            policy_ready_by_tenant[candidate_tenant_id] = _tenant_has_attendance_policy_with_conn(conn, candidate_tenant_id)
+
+        readiness: dict[str, dict] = {}
+        for employee in employees:
+            email = (employee.get("email") or "").strip().lower()
+            if not email:
+                continue
+            blockers: list[dict] = []
+            warnings: list[dict] = []
+            user = users_by_email.get(email)
+            assignment = active_assignments_by_user.get(int(user["id"])) if user else None
+            effective_tenant_id = int(
+                employee.get("tenant_id")
+                or (user["tenant_id"] if user and "tenant_id" in user.keys() else 0)
+                or (assignment["tenant_id"] if assignment and "tenant_id" in assignment.keys() else 0)
+                or (assignment["site_tenant_id"] if assignment and "site_tenant_id" in assignment.keys() else 0)
+                or tenant_id
+                or 0
+            ) or None
+            site_id = int(
+                (assignment["site_id"] if assignment and assignment["site_id"] is not None else 0)
+                or employee.get("site_id")
+                or employee.get("branch_id")
+                or 0
+            ) or None
+            site_name = (
+                (assignment["site_name"] if assignment and "site_name" in assignment.keys() else None)
+                or (site_names_by_id.get(site_id) if site_id else None)
+            )
+            if not int(employee.get("is_active") if employee.get("is_active") is not None else 1):
+                blockers.append({"code": "employee_inactive", "message": "Pegawai nonaktif."})
+            if not user:
+                blockers.append({"code": "login_missing", "message": "Login employee belum ada."})
+            if user and not assignment:
+                blockers.append({"code": "assignment_missing", "message": "Belum ada assignment aktif."})
+            if assignment and not int(assignment["tenant_id"] or assignment["site_tenant_id"] or 0):
+                blockers.append({"code": "assignment_tenant_missing", "message": "Assignment belum punya tenant context."})
+            if not site_id:
+                blockers.append({"code": "site_missing", "message": "Site/penempatan belum jelas."})
+            if effective_tenant_id and not policy_ready_by_tenant.get(effective_tenant_id, False):
+                warnings.append({"code": "policy_missing", "message": "Policy attendance tenant belum aktif."})
+            ready = not blockers and not warnings
+            readiness[email] = {
+                "ready": ready,
+                "label": "Attendance ready" if ready else "Belum siap presensi",
+                "status": "ready" if ready else "blocked",
+                "blockers": blockers,
+                "warnings": warnings,
+                "user_id": int(user["id"]) if user else None,
+                "assignment_id": int(assignment["id"]) if assignment else None,
+                "site_id": site_id,
+                "site_name": site_name,
+            }
+        return readiness
+    finally:
+        conn.close()
+
+
 def _tenant_default_site_for_repair(conn: sqlite3.Connection, tenant_id: int | None) -> sqlite3.Row | None:
     if not tenant_id or not _table_exists(conn, "sites"):
         return None
@@ -20852,6 +21126,8 @@ def _admin_policy_context_for_user(user: User | None) -> dict:
     org_type = _normalize_tenant_org_type(tenant.get("organization_type"))
     options = _admin_policy_scope_options(org_type)
     option_values = {option["value"] for option in options}
+    policies = _annotate_policy_statuses(_list_policies_for_tenant(tenant_id))
+    active_policy_count = sum(1 for policy in policies if policy.get("effective_status") == "active")
     return {
         "tenant_id": tenant_id,
         "organization_type": org_type,
@@ -20865,8 +21141,42 @@ def _admin_policy_context_for_user(user: User | None) -> dict:
         "site_label": "Cabang / Site" if org_type == TENANT_ORG_MULTI_BRANCH else "Site",
         "clients": _list_clients_for_tenant(tenant_id),
         "sites": _list_sites_for_tenant(tenant_id),
-        "policies": _list_policies_for_tenant(tenant_id),
+        "policies": policies,
+        "active_policy_count": active_policy_count,
+        "has_active_policy": active_policy_count > 0,
     }
+
+
+def _policy_effective_status(policy: dict, today: str | None = None) -> dict:
+    today_key = _normalize_date_input(today) or _today_key()
+    effective_from = _normalize_date_input(policy.get("effective_from"))
+    effective_to = _normalize_date_input(policy.get("effective_to"))
+    if effective_from and effective_from > today_key:
+        return {
+            "effective_status": "scheduled",
+            "effective_status_label": "Belum aktif",
+            "effective_status_help": f"Aktif mulai {effective_from}.",
+        }
+    if effective_to and effective_to < today_key:
+        return {
+            "effective_status": "ended",
+            "effective_status_label": "Tidak aktif",
+            "effective_status_help": f"Berakhir {effective_to}.",
+        }
+    return {
+        "effective_status": "active",
+        "effective_status_label": "Aktif hari ini",
+        "effective_status_help": "Policy dapat dipakai attendance hari ini.",
+    }
+
+
+def _annotate_policy_statuses(policies: list[dict], today: str | None = None) -> list[dict]:
+    annotated = []
+    for policy in policies:
+        item = dict(policy)
+        item.update(_policy_effective_status(item, today=today))
+        annotated.append(item)
+    return annotated
 
 
 def _normalize_admin_policy_scope_for_user(
@@ -25708,6 +26018,7 @@ def _init_db() -> None:
                 """
                 CREATE TABLE IF NOT EXISTS attendance (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    tenant_id INTEGER,
                     employee_id INTEGER,
                     client_id INTEGER,
                     branch_id INTEGER,
@@ -25947,6 +26258,7 @@ def _init_db() -> None:
             _ensure_column(conn, "report_templates", "updated_at", "updated_at TEXT")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_report_templates_creator ON report_templates(created_by_email, created_at)")
         if _table_exists(conn, "attendance"):
+            _ensure_column(conn, "attendance", "tenant_id", "tenant_id INTEGER")
             _ensure_column(conn, "attendance", "client_id", "client_id INTEGER")
             _ensure_column(conn, "attendance", "branch_id", "branch_id INTEGER")
             _ensure_column(conn, "attendance", "assignment_id", "assignment_id INTEGER")
@@ -31836,10 +32148,57 @@ def _generate_summary_report(
     }
 
 
+def _report_scope_error_response(user: User | None, client_id: int | None, site_id: int | None):
+    if not user or user.role in OWNER_ROLES:
+        return None
+    if client_id and not _tenant_scope_allows_client(user, client_id):
+        return _json_forbidden()
+    if site_id and _get_site_by_id(site_id) and not _tenant_scope_allows_site(user, site_id):
+        return _json_forbidden()
+    return None
+
+
+def _basic_report_empty_meta(
+    data,
+    start_date: str,
+    end_date: str,
+    client_id: int | None = None,
+    site_id: int | None = None,
+) -> dict:
+    if isinstance(data, list):
+        empty = len(data) == 0
+    elif isinstance(data, dict):
+        empty = not any(
+            bool(value)
+            for key, value in data.items()
+            if key not in {"period", "attendance_rate", "late_rate"}
+        )
+    else:
+        empty = data in (None, "")
+    scope_selected = bool(client_id or site_id)
+    return {
+        "empty": empty,
+        "empty_reason": "no_data" if empty else None,
+        "empty_message": (
+            "Tidak ada data untuk scope dan rentang tanggal ini."
+            if empty and scope_selected
+            else "Tidak ada data untuk rentang tanggal ini."
+            if empty
+            else None
+        ),
+        "scope_status": "valid",
+        "scope": {"client_id": client_id, "site_id": site_id},
+        "period": {"start_date": start_date, "end_date": end_date},
+    }
+
+
 def _advanced_report_filters_from_request(user: User) -> tuple[dict | None, tuple]:
     filters, error_response = _report_filters_from_request()
     if error_response:
         return None, error_response
+    scope_error = _report_scope_error_response(user, filters.get("client_id"), filters.get("site_id"))
+    if scope_error:
+        return None, scope_error
     client_scope = get_current_client_scope(user)
     if client_scope:
         requested_client_id = filters.get("client_id")
@@ -32884,6 +33243,9 @@ def _advanced_filters_from_payload(user: User, data: dict) -> tuple[dict | None,
         return None, (jsonify(ok=False, message="Rentang tanggal tidak valid."), 400)
     if filters["role"] and filters["role"] not in {"employee", "client_admin", "admin", "hr_superadmin", "owner"}:
         return None, (jsonify(ok=False, message="role tidak valid."), 400)
+    scope_error = _report_scope_error_response(user, filters.get("client_id"), filters.get("site_id"))
+    if scope_error:
+        return None, scope_error
     client_scope = get_current_client_scope(user)
     if client_scope:
         if filters.get("client_id") and int(filters["client_id"]) != int(client_scope):
@@ -34691,9 +35053,15 @@ def _approve_manual_request_atomic(
         branch_id = row["branch_id"] if "branch_id" in row.keys() else None
         if client_id is None and branch_id is None:
             client_id, branch_id = _enterprise_scope_for_employee_email(row["employee_email"])
+        tenant_id = None
+        if branch_id:
+            tenant_id = _resolve_tenant_id_for_site(branch_id)
+        if not tenant_id and client_id:
+            tenant_id = _resolve_tenant_id_for_client(client_id)
         conn.execute(
-            "INSERT INTO attendance (employee_id, client_id, branch_id, employee_name, employee_email, date, time, action, method, selfie_path, source, manual_request_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO attendance (tenant_id, employee_id, client_id, branch_id, employee_name, employee_email, date, time, action, method, selfie_path, source, manual_request_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
+                tenant_id,
                 row["employee_id"],
                 client_id,
                 branch_id,
@@ -34803,16 +35171,20 @@ def _reject_manual_request(request_id: int, reviewer: User, note: str) -> bool:
 def _insert_manual_attendance_record(request_row: dict) -> None:
     action = _normalize_attendance_action(request_row.get("action"))
     client_id, branch_id = _enterprise_scope_for_employee_email(request_row.get("employee_email"))
+    tenant_id = _resolve_tenant_id_for_site(branch_id) if branch_id else None
+    if not tenant_id and client_id:
+        tenant_id = _resolve_tenant_id_for_client(client_id)
     conn = _db_connect()
     try:
         conn.execute(
             """
             INSERT INTO attendance (
-                employee_id, client_id, branch_id, employee_name, employee_email,
+                tenant_id, employee_id, client_id, branch_id, employee_name, employee_email,
                 date, time, action, method, selfie_path, source, manual_request_id, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
+                tenant_id,
                 request_row.get("employee_id"),
                 client_id,
                 branch_id,
@@ -35490,10 +35862,21 @@ def _create_attendance_record(
     assignment_id = int(_row_get(assignment, "id") or 0) if assignment else None
     site_id = int(_row_get(site, "id") or _row_get(assignment, "site_id") or 0) if (site or assignment) else None
     client_id = int(_row_get(site, "client_id") or _row_get(assignment, "client_id") or 0) if (site or assignment) else None
+    tenant_id = int(
+        _row_get(site, "tenant_id")
+        or _row_get(assignment, "tenant_id")
+        or (employee or {}).get("tenant_id")
+        or 0
+    ) or None
     if not client_id:
         client_id, branch_id = _enterprise_scope_for_employee_email(employee_email)
     else:
         branch_id = site_id
+    if not tenant_id:
+        if site_id:
+            tenant_id = _resolve_tenant_id_for_site(site_id)
+        elif client_id:
+            tenant_id = _resolve_tenant_id_for_client(client_id)
     policy_snapshot = json.dumps(policy or {}, ensure_ascii=True, sort_keys=True)
     created_at = _now_ts()
     action_minutes = _extract_minutes(time_value, created_at)
@@ -35543,7 +35926,7 @@ def _create_attendance_record(
         cur = conn.execute(
             """
             INSERT INTO attendance (
-                employee_id, client_id, branch_id, employee_name, employee_email,
+                tenant_id, employee_id, client_id, branch_id, employee_name, employee_email,
                 date, time, action, method, selfie_path, source, device_time, accuracy, created_at
                 , assignment_id, site_id, policy_snapshot, lat, lng, gps_distance_m,
                 late_flag, early_checkout_flag, inside_radius_flag, near_radius_flag, suspicious_location_flag,
@@ -35553,9 +35936,10 @@ def _create_attendance_record(
                 selfie_capture_mode, selfie_captured_at, selfie_upload_delta_seconds,
                 gallery_selfie_fallback_flag, face_match_score, face_match_status, face_match_reason,
                 risk_score, risk_level, risk_flags_json, review_status, high_risk_action
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
+                tenant_id,
                 employee_id,
                 client_id,
                 branch_id,
@@ -35623,6 +36007,7 @@ def _create_attendance_record(
         "assignment_id": assignment_id,
         "site_id": site_id,
         "client_id": client_id,
+        "tenant_id": tenant_id,
         "late_flag": late_flag,
         "early_checkout_flag": early_checkout_flag,
         "inside_radius_flag": location_metrics["inside_radius"],
@@ -40260,7 +40645,7 @@ def admin_bp() -> Blueprint:
             user=user,
             clients=policy_context["clients"] if not client_scope else [dict(client_row)] if client_row else [],
             sites=policy_context["sites"] if not client_scope else _list_sites_by_client(client_scope),
-            policies=policy_context["policies"] if not client_scope else _list_policies_by_client(client_scope),
+            policies=policy_context["policies"] if not client_scope else _annotate_policy_statuses(_list_policies_by_client(client_scope)),
             policy_context=policy_context,
         )
 
@@ -40644,6 +41029,17 @@ def admin_bp() -> Blueprint:
         if not effective_from:
             flash("Tanggal mulai wajib diisi.")
             return redirect(url_for("admin.policies", _anchor="add-policy"))
+        normalized_effective_from = _normalize_date_input(effective_from)
+        if not normalized_effective_from:
+            flash("Tanggal mulai wajib format DD-MM-YYYY, YYYY-MM-DD, atau nama bulan yang valid.")
+            return redirect(url_for("admin.policies", _anchor="add-policy"))
+        normalized_effective_to = _normalize_date_input(effective_to) if effective_to else None
+        if effective_to and not normalized_effective_to:
+            flash("Tanggal selesai wajib format DD-MM-YYYY, YYYY-MM-DD, atau nama bulan yang valid.")
+            return redirect(url_for("admin.policies", _anchor="add-policy"))
+        if normalized_effective_to and normalized_effective_to < normalized_effective_from:
+            flash("Tanggal selesai tidak boleh lebih awal dari tanggal mulai.")
+            return redirect(url_for("admin.policies", _anchor="add-policy"))
 
         client_id = int(client_id_raw) if client_id_raw.isdigit() else None
         site_id = int(site_id_raw) if site_id_raw.isdigit() else None
@@ -40676,8 +41072,8 @@ def admin_bp() -> Blueprint:
             client_id=client_id,
             site_id=site_id,
             shift_id=None,
-            effective_from=effective_from,
-            effective_to=effective_to or None,
+            effective_from=normalized_effective_from,
+            effective_to=normalized_effective_to,
             work_duration_minutes=work_duration,
             grace_minutes=grace_minutes,
             late_threshold_minutes=late_minutes,
@@ -40702,8 +41098,8 @@ def admin_bp() -> Blueprint:
                 "client_id": client_id,
                 "site_id": site_id,
                 "shift_id": None,
-                "effective_from": effective_from,
-                "effective_to": effective_to or None,
+                "effective_from": normalized_effective_from,
+                "effective_to": normalized_effective_to,
                 "work_duration_minutes": work_duration,
                 "grace_minutes": grace_minutes,
                 "late_threshold_minutes": late_minutes,
@@ -40746,6 +41142,17 @@ def admin_bp() -> Blueprint:
         if not effective_from:
             flash("Tanggal mulai wajib diisi.")
             return redirect(url_for("admin.policies"))
+        normalized_effective_from = _normalize_date_input(effective_from)
+        if not normalized_effective_from:
+            flash("Tanggal mulai wajib format DD-MM-YYYY, YYYY-MM-DD, atau nama bulan yang valid.")
+            return redirect(url_for("admin.policies"))
+        normalized_effective_to = _normalize_date_input(effective_to) if effective_to else None
+        if effective_to and not normalized_effective_to:
+            flash("Tanggal selesai wajib format DD-MM-YYYY, YYYY-MM-DD, atau nama bulan yang valid.")
+            return redirect(url_for("admin.policies"))
+        if normalized_effective_to and normalized_effective_to < normalized_effective_from:
+            flash("Tanggal selesai tidak boleh lebih awal dari tanggal mulai.")
+            return redirect(url_for("admin.policies"))
 
         client_id = int(client_id_raw) if client_id_raw.isdigit() else None
         site_id = int(site_id_raw) if site_id_raw.isdigit() else None
@@ -40787,8 +41194,8 @@ def admin_bp() -> Blueprint:
             client_id=client_id,
             site_id=site_id,
             shift_id=None,
-            effective_from=effective_from,
-            effective_to=effective_to or None,
+            effective_from=normalized_effective_from,
+            effective_to=normalized_effective_to,
             work_duration_minutes=work_duration,
             grace_minutes=grace_minutes,
             late_threshold_minutes=late_minutes,
@@ -40815,8 +41222,8 @@ def admin_bp() -> Blueprint:
                     "client_id": client_id,
                     "site_id": site_id,
                     "shift_id": None,
-                    "effective_from": effective_from,
-                    "effective_to": effective_to or None,
+                    "effective_from": normalized_effective_from,
+                    "effective_to": normalized_effective_to,
                     "work_duration_minutes": work_duration,
                     "grace_minutes": grace_minutes,
                     "late_threshold_minutes": late_minutes,
@@ -40904,12 +41311,29 @@ def admin_bp() -> Blueprint:
                 for e in employees
                 if (e.get("email") or "").lower() in scoped_emails
             ]
+        tenant_id = _resolve_tenant_id_for_user(user)
+        readiness_by_email = _employee_attendance_readiness_map(employees, tenant_id)
+        has_readiness_blockers = False
+        for employee in employees:
+            email_key = (employee.get("email") or "").strip().lower()
+            readiness = readiness_by_email.get(email_key) or {
+                "ready": False,
+                "label": "Belum siap presensi",
+                "status": "blocked",
+                "blockers": [{"code": "email_missing", "message": "Email employee belum valid."}],
+                "warnings": [],
+            }
+            employee["attendance_readiness"] = readiness
+            if not readiness.get("ready"):
+                has_readiness_blockers = True
         return render_template(
             "dashboard/admin_employees.html",
             user=user,
             employees=employees,
             sites=_list_sites_for_user_scope(user),
             permissions=permissions,
+            employee_readiness_repair_enabled=bool(tenant_id),
+            has_employee_readiness_blockers=has_readiness_blockers,
         )
 
     @bp.route("/employees/create", methods=["POST"])
@@ -41077,7 +41501,7 @@ def admin_bp() -> Blueprint:
         user = _current_user()
         limit = ADMIN_LIST_LIMIT or 200
         client_scope = _client_admin_client_id(user)
-        sites = _list_sites_by_client(client_scope) if client_scope else _list_sites()
+        sites = _list_sites_for_user_scope(user, client_scope)
         site_id_raw = (request.args.get("site_id") or "").strip()
         selected_site = None
         if site_id_raw.isdigit():
@@ -41168,6 +41592,10 @@ def admin_bp() -> Blueprint:
                 if records:
                     helper_text = (
                         f"{len(records)} record ditampilkan dari {filter_range_from} s/d {filter_range_to}."
+                    )
+                elif not selected_site_emails:
+                    helper_text = (
+                        "Tidak ada pegawai aktif pada site ini. Periksa assignment/employee readiness sebelum presensi."
                     )
                 else:
                     helper_text = (
@@ -41365,7 +41793,8 @@ def admin_bp() -> Blueprint:
     @bp.route("/attendance/csv", methods=["GET"])
     def attendance_csv():
         user = _current_user()
-        sites = _list_sites()
+        client_scope = _client_admin_client_id(user)
+        sites = _list_sites_for_user_scope(user, client_scope)
         site_id_raw = (request.args.get("site_id") or "").strip()
         selected_site = None
         if site_id_raw.isdigit():
@@ -41377,7 +41806,6 @@ def admin_bp() -> Blueprint:
         if not selected_site:
             flash("Site tidak ditemukan.")
             return redirect(url_for("admin.attendance"))
-        client_scope = _client_admin_client_id(user)
         client_scope_emails = None
         if client_scope:
             today = _today_key()
@@ -41592,9 +42020,15 @@ def admin_bp() -> Blueprint:
                 return abort(403)
             if tab not in allowed_tabs:
                 tab = allowed_tabs[0]
+        tenant_id = _resolve_tenant_id_for_user(user)
         users = [u for u in _list_users() if u.get("role") in ADMIN_ROLES]
-        sites = _list_sites()
-        clients = _clients()
+        if tenant_id and user.role not in OWNER_ROLES:
+            users = [
+                u for u in users
+                if int(u.get("tenant_id") or 0) == int(tenant_id)
+            ]
+        sites = _list_sites_for_user_scope(user)
+        clients = _list_clients_for_tenant(tenant_id) if tenant_id and user.role not in OWNER_ROLES else _clients()
         api_access_log_filters = _api_access_log_filters(
             request.args.get("api_log_from"),
             request.args.get("api_log_to"),
@@ -41664,7 +42098,8 @@ def admin_bp() -> Blueprint:
         supervisor_sites = _get_supervisor_sites_map()
         registration_codes = _list_employee_registration_codes()
         role_permissions = {
-            role: _get_role_permissions(role) for role in ADMIN_ROLE_OPTIONS
+            role: _tenant_role_permissions(tenant_id, role) if tenant_id else _get_role_permissions(role)
+            for role in ADMIN_ROLE_OPTIONS
         }
         generated_api_tokens = _api_access_last_flash_tokens()
         communication_announcements = _list_announcements_for_user(user, include_all=True) if tab == "communication" else []
@@ -41914,6 +42349,7 @@ def admin_bp() -> Blueprint:
         email = (request.form.get("email") or "").strip().lower()
         role = (request.form.get("role") or "admin_asistent").strip()
         password = (request.form.get("password") or "").strip()
+        tenant_id = _resolve_tenant_id_for_user(user)
 
         if not _looks_like_email(email):
             flash("Email tidak valid.")
@@ -41921,7 +42357,7 @@ def admin_bp() -> Blueprint:
         if role not in ADMIN_ROLE_OPTIONS:
             flash("Role tidak valid.")
             return redirect(url_for("admin.settings", tab="users"))
-        if role == "hr_superadmin" and _active_hr_superadmin_count():
+        if role == "hr_superadmin" and _active_hr_superadmin_count_for_tenant(tenant_id):
             flash("HR Superadmin aktif sudah ada.")
             return redirect(url_for("admin.settings", tab="users"))
         if _get_user_by_email(email):
@@ -41930,8 +42366,16 @@ def admin_bp() -> Blueprint:
         if len(password) < 6:
             flash("Password awal minimal 6 karakter.")
             return redirect(url_for("admin.settings", tab="users"))
-        _create_user(name=name, email=email, role=role, password=password, tier="pro")
-        flash("User berhasil ditambahkan.")
+        _create_user(
+            name=name,
+            email=email,
+            role=role,
+            password=password,
+            must_change_password=1,
+            tenant_id=tenant_id,
+            tier="pro",
+        )
+        flash("User berhasil ditambahkan. User wajib mengganti password saat login pertama.")
         return redirect(url_for("admin.settings", tab="users"))
 
     @bp.route("/settings/users/<int:user_id>/update", methods=["POST"])
@@ -41941,6 +42385,10 @@ def admin_bp() -> Blueprint:
         target = _get_user_by_id(user_id)
         if not target:
             flash("User tidak ditemukan.")
+            return redirect(url_for("admin.settings", tab="users"))
+        tenant_id = _resolve_tenant_id_for_user(user)
+        if tenant_id and int(_row_get(target, "tenant_id") or 0) != int(tenant_id):
+            flash("User tidak berada dalam tenant ini.")
             return redirect(url_for("admin.settings", tab="users"))
         if _row_get(target, "role") not in ADMIN_ROLES:
             flash("User bukan admin.")
@@ -41959,7 +42407,7 @@ def admin_bp() -> Blueprint:
         if user_id == user.id and role != "hr_superadmin":
             flash("HR Superadmin tidak boleh mengubah role sendiri.")
             return redirect(url_for("admin.settings", tab="users"))
-        if role == "hr_superadmin" and _active_hr_superadmin_count(exclude_user_id=user_id):
+        if role == "hr_superadmin" and _active_hr_superadmin_count_for_tenant(tenant_id, exclude_user_id=user_id):
             flash("HR Superadmin aktif sudah ada.")
             return redirect(url_for("admin.settings", tab="users"))
         if user_id == user.id and is_active == 0:
@@ -41976,6 +42424,8 @@ def admin_bp() -> Blueprint:
             role=role,
             is_active=is_active,
             email=email,
+            tenant_id=tenant_id,
+            update_tenant_id=bool(tenant_id),
         )
         flash("User berhasil diperbarui.")
         return redirect(url_for("admin.settings", tab="users"))
@@ -41988,6 +42438,10 @@ def admin_bp() -> Blueprint:
         if not target:
             flash("User tidak ditemukan.")
             return redirect(url_for("admin.settings", tab="users"))
+        tenant_id = _resolve_tenant_id_for_user(user)
+        if tenant_id and int(_row_get(target, "tenant_id") or 0) != int(tenant_id):
+            flash("User tidak berada dalam tenant ini.")
+            return redirect(url_for("admin.settings", tab="users"))
         if _row_get(target, "role") not in ADMIN_ROLES:
             flash("User bukan admin.")
             return redirect(url_for("admin.settings", tab="users"))
@@ -41995,10 +42449,17 @@ def admin_bp() -> Blueprint:
             flash("HR Superadmin tidak boleh dinonaktifkan.")
             return redirect(url_for("admin.settings", tab="users"))
         is_active = 0 if int(target["is_active"] or 0) == 1 else 1
-        if target["role"] == "hr_superadmin" and is_active == 1 and _active_hr_superadmin_count(exclude_user_id=user_id):
+        if target["role"] == "hr_superadmin" and is_active == 1 and _active_hr_superadmin_count_for_tenant(tenant_id, exclude_user_id=user_id):
             flash("HR Superadmin aktif sudah ada.")
             return redirect(url_for("admin.settings", tab="users"))
-        _update_user_basic(user_id=user_id, name=target["name"] or "", role=target["role"], is_active=is_active)
+        _update_user_basic(
+            user_id=user_id,
+            name=target["name"] or "",
+            role=target["role"],
+            is_active=is_active,
+            tenant_id=tenant_id,
+            update_tenant_id=bool(tenant_id),
+        )
         flash("Status user diperbarui.")
         return redirect(url_for("admin.settings", tab="users"))
 
@@ -42009,6 +42470,10 @@ def admin_bp() -> Blueprint:
         target = _get_user_by_id(user_id)
         if not target:
             flash("User tidak ditemukan.")
+            return redirect(url_for("admin.settings", tab="users"))
+        tenant_id = _resolve_tenant_id_for_user(user)
+        if tenant_id and int(_row_get(target, "tenant_id") or 0) != int(tenant_id):
+            flash("User tidak berada dalam tenant ini.")
             return redirect(url_for("admin.settings", tab="users"))
         if _row_get(target, "role") not in ADMIN_ROLES:
             flash("User bukan admin.")
@@ -42038,6 +42503,10 @@ def admin_bp() -> Blueprint:
         if not target:
             flash("User tidak ditemukan.")
             return redirect(url_for("admin.settings", tab="users"))
+        tenant_id = _resolve_tenant_id_for_user(user)
+        if tenant_id and int(_row_get(target, "tenant_id") or 0) != int(tenant_id):
+            flash("User tidak berada dalam tenant ini.")
+            return redirect(url_for("admin.settings", tab="users"))
         if _row_get(target, "role") not in ADMIN_ROLES:
             flash("User bukan admin.")
             return redirect(url_for("admin.settings", tab="users"))
@@ -42045,7 +42514,7 @@ def admin_bp() -> Blueprint:
             flash("HR Superadmin tidak boleh menghapus akun sendiri.")
             return redirect(url_for("admin.settings", tab="users"))
         if target["role"] == "hr_superadmin" and int(target["is_active"] or 0) == 1:
-            if _active_hr_superadmin_count(exclude_user_id=user_id) == 0:
+            if _active_hr_superadmin_count_for_tenant(tenant_id, exclude_user_id=user_id) == 0:
                 flash("HR Superadmin terakhir tidak boleh dihapus.")
                 return redirect(url_for("admin.settings", tab="users"))
         _delete_user(user_id)
@@ -42060,13 +42529,26 @@ def admin_bp() -> Blueprint:
         if not target:
             flash("User tidak ditemukan.")
             return redirect(url_for("admin.settings", tab="users"))
+        tenant_id = _resolve_tenant_id_for_user(user)
+        if tenant_id and int(_row_get(target, "tenant_id") or 0) != int(tenant_id):
+            flash("User tidak berada dalam tenant ini.")
+            return redirect(url_for("admin.settings", tab="users"))
         if _row_get(target, "role") not in ADMIN_ROLES:
             flash("User bukan admin.")
             return redirect(url_for("admin.settings", tab="users"))
         if target["role"] != "supervisor":
             flash("Assign sites hanya untuk supervisor.")
             return redirect(url_for("admin.settings", tab="users"))
-        site_ids = [int(sid) for sid in request.form.getlist("site_ids") if sid.isdigit()]
+        allowed_site_ids = {
+            int(site["id"])
+            for site in _list_sites_for_user_scope(user)
+            if int(site.get("id") or 0)
+        }
+        site_ids = [
+            int(sid)
+            for sid in request.form.getlist("site_ids")
+            if sid.isdigit() and int(sid) in allowed_site_ids
+        ]
         _set_supervisor_sites(user_id, site_ids)
         flash("Site assignment diperbarui.")
         return redirect(url_for("admin.settings", tab="users"))
@@ -42082,7 +42564,11 @@ def admin_bp() -> Blueprint:
         permissions: dict[str, bool] = {}
         for key in ROLE_PERMISSION_KEYS:
             permissions[key] = request.form.get(key) == "1"
-        _set_role_permissions(role, permissions)
+        tenant_id = _resolve_tenant_id_for_user(user)
+        if tenant_id:
+            _set_tenant_role_policy(tenant_id, role, permissions)
+        else:
+            _set_role_permissions(role, permissions)
         flash("Role permissions diperbarui.")
         return redirect(url_for("admin.settings", tab="roles"))
 
@@ -42369,7 +42855,7 @@ def _attendance_live(
         if _table_exists(conn, "attendance"):
             base_query = """
                 SELECT
-                    id, employee_name, employee_email, client_id, branch_id,
+                    id, tenant_id, employee_name, employee_email, client_id, site_id, branch_id,
                     date, time, action, method, source, created_at,
                     lat, lng, gps_distance_m, gps_accuracy_m, device_time,
                     device_time_delta_seconds, selfie_sha256, selfie_duplicate_flag,
@@ -42419,8 +42905,13 @@ def _attendance_live(
                         "employee": name,
                         "email": row["employee_email"] or "-",
                         "attendance_id": row["id"],
+                        "tenant_id": row["tenant_id"] if "tenant_id" in row.keys() else None,
                         "client_id": row["client_id"] if "client_id" in row.keys() else None,
-                        "site_id": row["branch_id"] if "branch_id" in row.keys() else None,
+                        "site_id": (
+                            row["site_id"] if "site_id" in row.keys() and row["site_id"] else row["branch_id"]
+                            if "branch_id" in row.keys()
+                            else None
+                        ),
                         "branch_id": row["branch_id"] if "branch_id" in row.keys() else None,
                         "date": date,
                         "time": time_value,
@@ -42525,6 +43016,7 @@ def _aggregate_attendance_records(rows: list[dict]) -> list[dict]:
             entry = {
                 "employee": row.get("employee") or "-",
                 "email": row.get("email") or "-",
+                "tenant_id": row.get("tenant_id"),
                 "client_id": row.get("client_id"),
                 "site_id": row.get("site_id") or row.get("branch_id"),
                 "branch_id": row.get("branch_id"),

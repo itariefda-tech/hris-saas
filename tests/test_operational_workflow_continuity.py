@@ -240,6 +240,19 @@ def test_single_branch_registration_to_report_operational_workflow(operational_w
 
         attendance_date = checkin.get_json()["data"]["date"]
         period = attendance_date[:7]
+        attendance_row = _one(
+            operational_workflow_db,
+            """
+            SELECT tenant_id, site_id, branch_id
+            FROM attendance
+            WHERE lower(employee_email) = ? AND lower(action) = 'checkin'
+            ORDER BY id DESC LIMIT 1
+            """,
+            ("e2e.employee@test.local",),
+        )
+        assert attendance_row is not None
+        assert int(attendance_row["tenant_id"]) == int(tenant_id)
+        assert int(attendance_row["site_id"] or attendance_row["branch_id"]) == int(site["id"])
 
         _session_user(client, user_id=pic_id, email="e2e.pic@test.local", role="hr_superadmin", tenant_id=tenant_id)
         generated = client.post(
@@ -257,6 +270,9 @@ def test_single_branch_registration_to_report_operational_workflow(operational_w
         detail = client.get(f"/api/payroll/{payroll_id}")
         report = client.get(f"/api/reports/attendance?start_date={attendance_date}&end_date={attendance_date}&site_id={site['id']}")
         summary = client.get(f"/api/reports/summary?start_date={attendance_date}&end_date={attendance_date}&site_id={site['id']}")
+        empty_report = client.get(f"/api/reports/attendance?start_date=2026-01-01&end_date=2026-01-01&site_id={site['id']}")
+        admin_attendance = client.get(f"/dashboard/admin/attendance?site_id={site['id']}&from={attendance_date}&to={attendance_date}")
+        attendance_csv = client.get(f"/dashboard/admin/attendance/csv?site_id={site['id']}&from={attendance_date}&to={attendance_date}")
         report_page = client.get("/dashboard/admin/reports")
 
     assert listed.status_code == 200
@@ -265,8 +281,17 @@ def test_single_branch_registration_to_report_operational_workflow(operational_w
     assert detail.get_json()["data"]["employee_email"] == "e2e.employee@test.local"
     assert report.status_code == 200
     assert [row["employee_email"] for row in report.get_json()["data"]] == ["e2e.employee@test.local"]
+    assert report.get_json()["meta"]["empty"] is False
+    assert empty_report.status_code == 200
+    assert empty_report.get_json()["meta"]["empty"] is True
+    assert empty_report.get_json()["meta"]["empty_reason"] == "no_data"
     assert summary.status_code == 200
     assert summary.get_json()["data"]["total_checkins"] == 1
+    assert admin_attendance.status_code == 200
+    assert "e2e.employee@test.local" in admin_attendance.get_data(as_text=True)
+    assert attendance_csv.status_code == 200
+    assert attendance_csv.mimetype == "text/csv"
+    assert "e2e.employee@test.local" in attendance_csv.get_data(as_text=True)
     assert report_page.status_code == 200
 
 
@@ -884,7 +909,9 @@ def test_operational_orphan_repair_is_idempotent(operational_workflow_db):
         status_page = client.get("/tenant/onboarding/status")
         console_page = client.get("/tenant/console")
         admin_overview = client.get("/dashboard/admin/")
+        employees_before_repair = client.get("/dashboard/admin/employees")
         repaired_response = client.post("/tenant/onboarding/repair", data={"csrf_token": CSRF})
+        employees_after_repair = client.get("/dashboard/admin/employees")
 
     assert status_page.status_code == 200
     assert "Operational Readiness" in status_page.get_data(as_text=True)
@@ -893,7 +920,14 @@ def test_operational_orphan_repair_is_idempotent(operational_workflow_db):
     assert "Operational Readiness" in console_page.get_data(as_text=True)
     assert admin_overview.status_code == 200
     assert "Operational Readiness" in admin_overview.get_data(as_text=True)
+    assert employees_before_repair.status_code == 200
+    employees_before_html = employees_before_repair.get_data(as_text=True)
+    assert "Belum siap presensi" in employees_before_html
+    assert "Login employee belum ada" in employees_before_html
+    assert "Repair readiness" in employees_before_html
     assert repaired_response.status_code == 302
+    assert employees_after_repair.status_code == 200
+    assert "Attendance ready" in employees_after_repair.get_data(as_text=True)
 
     repaired = {"after": presensi._scan_operational_orphans(tenant_id), "repairs": {"links": {}, "policy": {}}}
     after = repaired["after"]
@@ -916,3 +950,142 @@ def test_operational_orphan_repair_is_idempotent(operational_workflow_db):
     assert second["repairs"]["links"]["created_users"] == 0
     assert second["repairs"]["links"]["created_assignments"] == 0
     assert second["repairs"]["policy"]["created_policy"] is False
+
+
+def test_phase3_admin_user_create_is_tenant_aware_and_role_permissions_are_tenant_scoped(operational_workflow_db):
+    tenant_a = presensi._provision_tenant_foundation(
+        tenant_name="Phase 3 Tenant A",
+        organization_type=presensi.TENANT_ORG_SINGLE_BRANCH,
+        selected_package=presensi.SUBSCRIPTION_PACKAGE_HRIS_PRO,
+    )["tenant_id"]
+    tenant_b = presensi._provision_tenant_foundation(
+        tenant_name="Phase 3 Tenant B",
+        organization_type=presensi.TENANT_ORG_SINGLE_BRANCH,
+        selected_package=presensi.SUBSCRIPTION_PACKAGE_HRIS_PRO,
+    )["tenant_id"]
+    admin_a = presensi._create_user(
+        name="Phase 3 HR A",
+        email="phase3.hr.a@test.local",
+        role="hr_superadmin",
+        password="secret123",
+        tenant_id=tenant_a,
+        tier="enterprise",
+    )
+    presensi._create_user(
+        name="Phase 3 HR B",
+        email="phase3.hr.b@test.local",
+        role="admin_asistent",
+        password="secret123",
+        tenant_id=tenant_b,
+        tier="enterprise",
+    )
+
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        _session_user(client, user_id=admin_a, email="phase3.hr.a@test.local", role="hr_superadmin", tenant_id=tenant_a)
+        settings_before = client.get("/dashboard/admin/settings?tab=users")
+        created = client.post(
+            "/dashboard/admin/settings/users/create",
+            data={
+                "csrf_token": CSRF,
+                "name": "Tenant A Operator",
+                "email": "tenant.a.operator@test.local",
+                "role": "admin_asistent",
+                "password": "secret123",
+            },
+        )
+        role_update = client.post(
+            "/dashboard/admin/settings/roles/update",
+            data={
+                "csrf_token": CSRF,
+                "role": "admin_asistent",
+                "view_overview": "1",
+                "manage_employees": "1",
+                "manage_employees_view": "1",
+                "manage_employees_add": "1",
+                "manage_assignments": "1",
+                "manage_policies": "1",
+                "view_attendance": "1",
+                "view_payroll": "1",
+                "manage_payroll": "1",
+                "view_reports": "1",
+            },
+        )
+
+    assert settings_before.status_code == 200
+    settings_html = settings_before.get_data(as_text=True)
+    assert "phase3.hr.b@test.local" not in settings_html
+    assert created.status_code == 302
+    operator = presensi._get_user_by_email("tenant.a.operator@test.local")
+    assert operator is not None
+    assert int(operator["tenant_id"]) == tenant_a
+    assert operator["client_id"] is None
+    assert int(operator["must_change_password"]) == 1
+    assert role_update.status_code == 302
+    permissions = presensi._tenant_role_permissions(tenant_a, "admin_asistent")
+    assert permissions["manage_employees_add"] is True
+    assert permissions["manage_policies"] is True
+    assert permissions["manage_payroll"] is True
+    assert permissions["view_reports"] is True
+
+
+def test_phase2_single_branch_policy_normalizes_dates_and_shows_active_state(operational_workflow_db):
+    tenant_id = presensi._provision_tenant_foundation(
+        tenant_name="Phase 2 Policy Tenant",
+        organization_type=presensi.TENANT_ORG_SINGLE_BRANCH,
+        selected_package=presensi.SUBSCRIPTION_PACKAGE_HRIS_PRO,
+    )["tenant_id"]
+    admin_id = presensi._create_user(
+        name="Phase 2 Policy Admin",
+        email="phase2.policy.admin@test.local",
+        role="hr_superadmin",
+        password="secret123",
+        tenant_id=tenant_id,
+        tier="enterprise",
+    )
+
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        _session_user(client, user_id=admin_id, email="phase2.policy.admin@test.local", role="hr_superadmin", tenant_id=tenant_id)
+        before_page = client.get("/dashboard/admin/policies")
+        created = client.post(
+            "/dashboard/admin/policies/create",
+            data={
+                "csrf_token": CSRF,
+                "scope_type": "CLIENT",
+                "client_id": "9999",
+                "site_id": "9999",
+                "effective_from": "01-06-2026",
+                "effective_to": "",
+                "work_duration_minutes": "480",
+                "grace_minutes": "15",
+                "allow_gps": "1",
+                "allow_qr": "0",
+                "require_selfie": "0",
+                "auto_checkout": "0",
+                "payroll_scheme": presensi.PAYROLL_SCHEME_PRORATED,
+                "payroll_schedule": presensi.PAYROLL_SCHEDULE_MONTH_END,
+            },
+        )
+        after_page = client.get("/dashboard/admin/policies")
+
+    assert before_page.status_code == 200
+    assert "Policy attendance belum aktif" in before_page.get_data(as_text=True)
+    assert created.status_code == 302
+    policy = _one(
+        operational_workflow_db,
+        "SELECT scope_type, client_id, site_id, tenant_id, effective_from FROM attendance_policies WHERE tenant_id = ? ORDER BY id DESC LIMIT 1",
+        (tenant_id,),
+    )
+    assert policy is not None
+    assert policy["scope_type"] == "GLOBAL"
+    assert policy["client_id"] is None
+    assert policy["site_id"] is None
+    assert int(policy["tenant_id"]) == tenant_id
+    assert policy["effective_from"] == "2026-06-01"
+    assert after_page.status_code == 200
+    after_html = after_page.get_data(as_text=True)
+    assert "Policy attendance aktif hari ini" in after_html
+    assert "Aktif hari ini" in after_html

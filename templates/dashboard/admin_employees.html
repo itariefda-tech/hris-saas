@@ -87,6 +87,18 @@
   {% if not can_view %}
   <div class="muted">Anda tidak memiliki akses melihat daftar pegawai.</div>
   {% else %}
+  {% if has_employee_readiness_blockers and employee_readiness_repair_enabled and can_actions %}
+  <div class="employee-readiness-banner" data-admin-employee-readiness-banner>
+    <div>
+      <strong>Ada pegawai belum siap presensi.</strong>
+      <span>Repair akan membuat login employee, melengkapi assignment aktif, dan menormalkan link tenant bila aman.</span>
+    </div>
+    <form method="post" action="{{ url_for('tenant_onboarding_repair') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+      <button class="btn secondary" type="submit">Repair readiness</button>
+    </form>
+  </div>
+  {% endif %}
   <table class="table table-wide employee-list-table" aria-label="Daftar pegawai">
     <thead>
       <tr>
@@ -94,14 +106,18 @@
         <th>Email<br><span class="attendance-head-sub">No HP</span></th>
         <th>Jenis Kelamin<br><span class="attendance-head-sub">Alamat</span></th>
         <th>Status<br><span class="attendance-head-sub">Keterangan</span></th>
+        <th>Readiness<br><span class="attendance-head-sub">Presensi</span></th>
         <th>Aksi</th>
       </tr>
     </thead>
     <tbody>
       {% if not employees %}
-      <tr><td colspan="5" class="muted">Belum ada pegawai.</td></tr>
+      <tr><td colspan="6" class="muted">Belum ada pegawai.</td></tr>
       {% endif %}
       {% for e in employees %}
+      {% set readiness = e.attendance_readiness or {} %}
+      {% set blockers = readiness.blockers or [] %}
+      {% set warnings = readiness.warnings or [] %}
       <tr>
         <td>
           <div class="attendance-cell-pair">
@@ -140,6 +156,30 @@
             </div>
             <div class="attendance-cell-sub">
               <strong>{{ e.notes or "-" }}</strong>
+            </div>
+          </div>
+        </td>
+        <td>
+          <div class="employee-readiness-cell" data-admin-employee-readiness="{{ readiness.status or 'blocked' }}">
+            <span class="employee-readiness-badge {% if readiness.ready %}is-ready{% else %}is-blocked{% endif %}">
+              {{ readiness.label or "Belum siap presensi" }}
+            </span>
+            <div class="employee-readiness-meta">
+              {% if readiness.site_name %}
+              <span>Site: {{ readiness.site_name }}</span>
+              {% endif %}
+              {% if readiness.assignment_id %}
+              <span>Assignment #{{ readiness.assignment_id }}</span>
+              {% endif %}
+              {% for item in blockers[:2] %}
+              <span>{{ item.message }}</span>
+              {% endfor %}
+              {% for item in warnings[:1] %}
+              <span>{{ item.message }}</span>
+              {% endfor %}
+              {% if blockers|length > 2 %}
+              <span>+{{ blockers|length - 2 }} blocker lain</span>
+              {% endif %}
             </div>
           </div>
         </td>

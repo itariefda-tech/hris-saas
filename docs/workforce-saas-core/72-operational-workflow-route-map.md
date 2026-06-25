@@ -75,7 +75,7 @@ Dokumen ini bukan security audit. Route guard hanya dicatat bila response/guard 
 | Step | Source | Endpoint | Method | Required data | Output data | Expected response | Next step | Phase 0 status |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Policy page | Admin Blueprint | `/dashboard/admin/policies` | GET | admin session, tenant/site context | policy UI | HTML 200 | create policy | Ready |
-| Create policy | Admin Blueprint | `/dashboard/admin/policies/create` | POST | scope, effective date, attendance controls, payroll scheme/schedule | `attendance_policies` row | Redirect to policies | employee/attendance setup | Ready, but single branch scope normalization must be verified in Phase 2. |
+| Create policy | Admin Blueprint | `/dashboard/admin/policies/create` | POST | scope, normalized effective date, attendance controls, payroll scheme/schedule | tenant-scoped `attendance_policies` row with active/scheduled/ended UI state | Redirect to policies | employee/attendance setup | Phase 2 fixed: single branch is forced to tenant `GLOBAL`, backend dates are normalized, and policy page shows active/empty readiness. |
 | Update policy | Admin Blueprint | `/dashboard/admin/policies/<policy_id>/update` | POST | policy id, policy fields | updated policy | Redirect | attendance/payroll | Ready |
 | End policy | Admin Blueprint | `/dashboard/admin/policies/<policy_id>/end` | POST | policy id | ended policy | Redirect | policy replacement | Ready |
 | Client site policy create | Client Dashboard | `/client/policies/create` | POST | client admin site context, policy fields | site policy | Redirect to client dashboard | employee/attendance setup | Legacy/client surface; outsource/client path only. |
@@ -85,11 +85,11 @@ Dokumen ini bukan security audit. Route guard hanya dicatat bila response/guard 
 | Step | Source | Endpoint | Method | Required data | Output data | Expected response | Next step | Phase 0 status |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Settings page | Admin Blueprint | `/dashboard/admin/settings` | GET | HR superadmin session | users/roles/settings UI | HTML 200 | create/update users/roles | Ready |
-| Create admin user | Admin Blueprint | `/dashboard/admin/settings/users/create` | POST | name, email, role, password | `users` admin row | Redirect to settings | operator can work | Alarm: tenant propagation must be verified/fixed in Phase 3. |
+| Create admin user | Admin Blueprint | `/dashboard/admin/settings/users/create` | POST | name, email, tenant admin role, password | tenant-aware `users` admin row, `must_change_password` first-login flag | Redirect to settings | operator can work | Phase 3 fixed: tenant propagation, single-branch no-client admin user, first-login copy, and tenant-scoped role permissions. |
 | Update admin user | Admin Blueprint | `/dashboard/admin/settings/users/<user_id>/update` | POST | user id, user fields | updated user | Redirect | operator can work | Ready |
 | Toggle admin user | Admin Blueprint | `/dashboard/admin/settings/users/<user_id>/toggle` | POST | user id | active/inactive user | Redirect | operator availability | Ready |
 | Assign supervisor sites | Admin Blueprint | `/dashboard/admin/settings/users/<user_id>/assign_sites` | POST | supervisor id, site ids | supervisor site scope | Redirect | approvals/attendance supervision | Ready, but branch/site model needs Phase 3/5 test. |
-| Update role permissions | Admin Blueprint | `/dashboard/admin/settings/roles/update` | POST | role key, permission flags | `role_permissions` row | Redirect to roles tab | user can access workflow | Ready |
+| Update role permissions | Admin Blueprint | `/dashboard/admin/settings/roles/update` | POST | role key, permission flags | tenant role policy overlay for SaaS tenants, global fallback otherwise | Redirect to roles tab | user can access workflow | Phase 3 fixed for tenant-scoped workflow permissions. |
 | Client user create | Client Dashboard | `/client/users/create` | POST | client/site context, role, email/password | client user | Redirect | client operator flow | Legacy/client surface; outsource/client path only. |
 
 ### Employee And Assignment
@@ -139,11 +139,12 @@ Dokumen ini bukan security audit. Route guard hanya dicatat bila response/guard 
 | Step | Source | Endpoint | Method | Required data | Output data | Expected response | Next step | Phase 0 status |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Reports page | Admin Blueprint | `/dashboard/admin/reports` | GET | admin session | report UI | HTML 200 | report APIs | Ready |
-| Attendance report | API | `/api/reports/attendance` | GET | date range, optional client/site | attendance report payload | JSON 200/4xx | final report | Runtime covered for single branch, multi branch site scope, and outsource client/site scope. |
-| Summary report | API | `/api/reports/summary` | GET | date range, optional client/site | summary payload | JSON 200/4xx | final report | Runtime covered for single branch, multi branch site scope, and outsource client/site scope. |
-| Late report | API | `/api/reports/late` | GET | date range, optional client | late payload | JSON 200/4xx | advanced report | Advanced/add-on route, not core report. |
-| Absent report | API | `/api/reports/absent` | GET | date range, optional client | absent payload | JSON 200/4xx | advanced report | Advanced/add-on route, not core report. |
-| Advanced report APIs | API | `/api/report/*` | GET/POST | advanced reporting enabled, filters | advanced payload/export | JSON/file response | advanced reporting | Optional; not required for core workflow continuity. |
+| Attendance report | API | `/api/reports/attendance` | GET | date range, optional client/site | attendance report payload plus empty/scope meta | JSON 200/4xx | final report | Runtime covered for single branch, multi branch site scope, outsource client/site scope, and empty-state meta. |
+| Summary report | API | `/api/reports/summary` | GET | date range, optional client/site | summary payload plus empty/scope meta | JSON 200/4xx | final report | Runtime covered for single branch, multi branch site scope, and outsource client/site scope. |
+| Late report | API | `/api/reports/late` | GET | date range, optional client/site | late payload plus empty/scope meta | JSON 200/4xx | advanced report | Advanced/add-on route, now tenant/site aware when enabled. |
+| Absent report | API | `/api/reports/absent` | GET | date range, optional client/site | absent payload plus empty/scope meta | JSON 200/4xx | advanced report | Advanced/add-on route, now tenant/site aware when enabled. |
+| Basic attendance CSV | Admin Blueprint | `/dashboard/admin/attendance/csv` | GET | site and date range | CSV file | text/csv or redirect | report/export | Basic export path; tenant-aware and not gated by Advanced Reporting add-on. |
+| Advanced report APIs | API | `/api/report/*` | GET/POST | advanced reporting enabled, filters | advanced payload/export | JSON/file response | advanced reporting | Optional; tenant/site scope validated without forcing single branch into client scope. |
 
 ## Production Workflow Routes
 
@@ -238,8 +239,8 @@ These alarms are intentionally left unresolved in Phase 0 so they are not forgot
 - [ ] Alarm P2: single branch must remain tenant/site based, not forced into client outsourcing model.
 - [x] Alarm P2 resolved: multi branch full workflow has runtime proof.
 - [x] Alarm P2 resolved: outsource full workflow has runtime proof after single branch chain is stable.
-- [ ] Alarm P2: UI should expose setup checklist so PIC HR knows the next action.
-- [ ] Alarm P2: existing employee/user/assignment orphan rows still need scanner and repair helper.
+- [x] Alarm P2 resolved: UI exposes setup checklist and per-employee readiness so PIC HR knows the next action.
+- [x] Alarm P2 resolved: existing employee/user/assignment orphan rows have scanner, repair helper, and employee-list repair action.
 
 ## Phase 0 Exit Summary
 
