@@ -998,12 +998,16 @@ function randomizeCircles(){
   const el = wrap.querySelector(".circle");
   if(!el) return;
   const size = el.offsetWidth || 0;
-  const minX = -0.2 * w;
-  const maxX = w - size * 0.3;
-  const minY = -0.2 * h;
-  const maxY = h - size * 0.3;
-  const x = Math.round(minX + Math.random() * (maxX - minX));
-  const y = Math.round(minY + Math.random() * (maxY - minY));
+  const rand = (min, max) => min + Math.random() * (max - min);
+  const edgeBand = [
+    () => ({ x: rand(size * -0.76, size * -0.60), y: rand(size * -0.34, h - size * 0.24) }),
+    () => ({ x: rand(w - size * 0.40, w - size * 0.24), y: rand(size * -0.34, h - size * 0.24) }),
+    () => ({ x: rand(size * -0.34, w - size * 0.24), y: rand(size * -0.76, size * -0.60) }),
+    () => ({ x: rand(size * -0.34, w - size * 0.24), y: rand(h - size * 0.40, h - size * 0.24) }),
+  ];
+  const point = edgeBand[Math.floor(Math.random() * edgeBand.length)]();
+  const x = Math.round(point.x);
+  const y = Math.round(point.y);
   requestAnimationFrame(() => {
     el.style.left = `${x}px`;
     el.style.top = `${y}px`;

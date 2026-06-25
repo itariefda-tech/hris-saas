@@ -25,6 +25,71 @@ def test_disabled_extra_theme_falls_back_to_dark(theme_db):
     assert presensi._normalize_enabled_theme("light") == "light"
 
 
+def test_initial_tenant_admin_uses_dark_theme_default(theme_db):
+    tenant_id = presensi._provision_tenant(
+        "Theme Default Tenant",
+        presensi.TENANT_ORG_OUTSOURCING,
+        slug="theme-default-tenant",
+    )
+
+    admin = presensi._provision_initial_tenant_admin(
+        tenant_id,
+        presensi.TENANT_ORG_OUTSOURCING,
+        "theme-admin@test.local",
+        name="Theme Admin",
+    )
+
+    conn = sqlite3.connect(theme_db)
+    try:
+        theme = conn.execute(
+            "SELECT theme_preference FROM users WHERE id = ?",
+            (admin["id"],),
+        ).fetchone()[0]
+    finally:
+        conn.close()
+
+    assert theme == "dark"
+
+
+def test_admin_dashboard_bootstrap_normalizes_disabled_extra_theme(theme_db, monkeypatch):
+    monkeypatch.setenv("FLASK_SECRET", "test-secret-for-theme-bootstrap")
+    presensi._set_extra_themes_enabled(False)
+    conn = sqlite3.connect(theme_db)
+    try:
+        conn.execute(
+            """
+            INSERT INTO users (
+                id, email, name, role, password_hash, is_active,
+                tier, theme_preference, created_at
+            ) VALUES (1, 'admin@test.local', 'Admin', 'hr_superadmin',
+                'hash', 1, 'pro', 'silver_line', '2026-01-01 00:00:00')
+            """
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        with client.session_transaction() as sess:
+            sess["user"] = {
+                "id": 1,
+                "email": "admin@test.local",
+                "role": "hr_superadmin",
+                "name": "Admin",
+                "tier": "pro",
+                "theme": "silver_line",
+            }
+
+        response = client.get("/dashboard/admin/")
+        html = response.get_data(as_text=True)
+
+    assert response.status_code == 200
+    assert 'var initial = "dark";' in html
+    assert 'var enabled = ["dark", "light"];' in html
+
+
 def test_extra_theme_toggle_enables_all_or_none(theme_db):
     presensi._set_extra_themes_enabled(True)
     assert presensi._enabled_extra_themes() == ["sage_calm", "silver_line", "noir_warm"]

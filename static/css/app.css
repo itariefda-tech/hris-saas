@@ -209,6 +209,11 @@ html[data-theme="dark"] .brand-circle{
   background: radial-gradient(circle at 28% 28%, rgba(15,23,42,.4), rgba(15,23,42,.2), rgba(15,23,42,.4));
   filter: blur(0px);
 }
+html[data-theme="light"] .decor-circles .circle{
+  background:
+    radial-gradient(circle at 28% 28%, rgba(37,99,235,.29), rgba(30,64,175,.24) 42%, rgba(15,23,42,.22) 100%);
+  opacity: .50;
+}
 .decor-circles .c1{
   width: 680px;
   height: 680px;
@@ -220,6 +225,9 @@ html[data-theme="dark"] .brand-circle{
 .decor-circles .circle.animate{
   transform: scale(1.04);
   opacity: 0.85;
+}
+html[data-theme="light"] .decor-circles .circle.animate{
+  opacity: .56;
 }
 
 /* =========================
@@ -1214,7 +1222,11 @@ label{
   margin: 0 0 3px 0;
   font-weight:700;
 }
-
+html[data-theme="light"] label,
+html[data-theme="light"] .themeLabel,
+html[data-theme="light"] .selfie-label{
+  color: rgba(0,0,0,.80);
+}
 .field{
   border: 1px solid rgba(255,255,255,.14);
   background: transparent;
@@ -1231,12 +1243,18 @@ html[data-theme="dark"] .field{
   border-color: rgba(192,192,192,.7);
 }
 html[data-theme="light"] .field{
-  border-color: rgba(15,23,42,.12);
+  border-color: rgba(120,70,18,.58);
 }
 .field:focus-within{
   border-color: rgba(56,189,248,.40);
   box-shadow: var(--focus);
   background: transparent;
+}
+html[data-theme="light"] .field:focus-within{
+  border-color: rgba(161,98,7,.78);
+  box-shadow:
+    0 0 0 4px rgba(161,98,7,.16),
+    0 0 0 1px rgba(202,138,4,.34);
 }
 
 .field input, .field select{
@@ -1285,7 +1303,7 @@ html[data-theme="light"] .field input:autofill{
   font-size: 12px;
 }
 .field input::placeholder{ color: rgba(255,255,255,.42); }
-html[data-theme="light"] .field input::placeholder{ color: rgba(15,23,42,.42); }
+html[data-theme="light"] .field input::placeholder{ color: rgba(0,0,0,.80); }
 
 .icon{
   width:18px;height:18px;

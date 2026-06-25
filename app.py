@@ -8676,7 +8676,7 @@ class User:
     email: str
     role: str
     name: str = ""
-    theme: str = "silver_line"
+    theme: str = "dark"
     tier: str = "basic"
     selfie_path: str | None = None
     must_change_password: int = 0
@@ -8738,7 +8738,7 @@ def _current_user() -> User | None:
         email = row["email"] if "email" in row.keys() else data.get("email", "")
         name = row["name"] if "name" in row.keys() else data.get("name", "")
         tier = row["tier"] if "tier" in row.keys() else data.get("tier", "basic")
-        theme = row["theme_preference"] if "theme_preference" in row.keys() and row["theme_preference"] else data.get("theme", "silver_line")
+        theme = row["theme_preference"] if "theme_preference" in row.keys() and row["theme_preference"] else data.get("theme", "dark")
         client_id = row["client_id"] if "client_id" in row.keys() else data.get("client_id")
         site_id = row["site_id"] if "site_id" in row.keys() else data.get("site_id")
         tenant_id = row["tenant_id"] if "tenant_id" in row.keys() else data.get("tenant_id")
@@ -8750,7 +8750,7 @@ def _current_user() -> User | None:
         email = data.get("email", "")
         name = data.get("name", "")
         tier = data.get("tier", "basic")
-        theme = data.get("theme", "silver_line")
+        theme = data.get("theme", "dark")
         client_id = data.get("client_id")
         site_id = data.get("site_id") or data.get("branch_id")
         tenant_id = data.get("tenant_id")
@@ -12009,8 +12009,8 @@ def _provision_initial_tenant_admin(
             INSERT INTO users (
                 name, email, role, password_hash, is_active,
                 created_at, updated_at, must_change_password, selfie_path,
-                client_id, site_id, branch_id, tenant_id, tier
-            ) VALUES (?, ?, ?, ?, 1, ?, ?, 0, NULL, NULL, NULL, NULL, ?, ?)
+                client_id, site_id, branch_id, tenant_id, tier, theme_preference
+            ) VALUES (?, ?, ?, ?, 1, ?, ?, 0, NULL, NULL, NULL, NULL, ?, ?, 'dark')
             """,
             (
                 display_name,
@@ -18477,6 +18477,7 @@ def _create_user(
             "client_id",
             "site_id",
             "tier",
+            "theme_preference",
         ]
         values = [
             name,
@@ -18491,6 +18492,7 @@ def _create_user(
             client_id,
             site_id,
             _normalize_user_tier(tier),
+            "dark",
         ]
         if "tenant_id" in _table_columns(conn, "users"):
             columns.append("tenant_id")
@@ -18533,6 +18535,7 @@ def _create_user_with_conn(
         "client_id",
         "site_id",
         "tier",
+        "theme_preference",
     ]
     values = [
         name,
@@ -18547,6 +18550,7 @@ def _create_user_with_conn(
         client_id,
         site_id,
         _normalize_user_tier(tier),
+        "dark",
     ]
     if "tenant_id" in _table_columns(conn, "users"):
         columns.append("tenant_id")
@@ -19649,7 +19653,7 @@ def _create_client(
     pic_phone: str,
     notes: str | None,
     addons: list[str] | str | None = None,
-    client_theme: str = "silver_line",
+    client_theme: str = "dark",
 ) -> None:
     addons_json = _addons_json(addons)
     theme = _normalize_theme(client_theme)
@@ -24939,7 +24943,7 @@ def _init_db() -> None:
                 site_id INTEGER,
                 branch_id INTEGER,
                 tier TEXT DEFAULT 'pro',
-                theme_preference TEXT DEFAULT 'silver_line'
+                theme_preference TEXT DEFAULT 'dark'
             )
             """
         )
@@ -24956,13 +24960,13 @@ def _init_db() -> None:
                 conn.execute("UPDATE users SET tier = 'pro' WHERE tier IS NULL")
             except sqlite3.OperationalError:
                 pass  # Column already exists
-            _ensure_column(conn, "users", "theme_preference", "theme_preference TEXT DEFAULT 'silver_line'")
+            _ensure_column(conn, "users", "theme_preference", "theme_preference TEXT DEFAULT 'dark'")
             conn.execute(
                 "UPDATE users SET tier = 'pro' WHERE tier IS NULL OR lower(tier) NOT IN ('basic', 'pro', 'pro_plus', 'enterprise')"
             )
             conn.execute("UPDATE users SET tier = 'pro' WHERE lower(tier) = 'basic'")
             conn.execute(
-                "UPDATE users SET theme_preference = 'silver_line' WHERE theme_preference IS NULL OR lower(theme_preference) NOT IN ('dark', 'light', 'sage_calm', 'silver_line', 'noir_warm')"
+                "UPDATE users SET theme_preference = 'dark' WHERE theme_preference IS NULL OR lower(theme_preference) NOT IN ('dark', 'light', 'sage_calm', 'silver_line', 'noir_warm')"
             )
         conn.execute(
             """
@@ -24982,7 +24986,7 @@ def _init_db() -> None:
                 pic_title TEXT NOT NULL,
                 pic_phone TEXT NOT NULL,
                 addons TEXT DEFAULT '[]',
-                client_theme TEXT DEFAULT 'silver_line',
+                client_theme TEXT DEFAULT 'dark',
                 communication_enabled INTEGER DEFAULT 0,
                 communication_tier TEXT DEFAULT 'pro',
                 communication_message_limit_per_day INTEGER DEFAULT 300,
@@ -24995,13 +24999,13 @@ def _init_db() -> None:
             """
         )
         if _table_exists(conn, "clients"):
-            _ensure_column(conn, "clients", "client_theme", "client_theme TEXT DEFAULT 'silver_line'")
+            _ensure_column(conn, "clients", "client_theme", "client_theme TEXT DEFAULT 'dark'")
             _ensure_column(conn, "clients", "communication_enabled", "communication_enabled INTEGER DEFAULT 0")
             _ensure_column(conn, "clients", "communication_tier", "communication_tier TEXT DEFAULT 'pro'")
             _ensure_column(conn, "clients", "communication_message_limit_per_day", "communication_message_limit_per_day INTEGER DEFAULT 300")
             _ensure_column(conn, "clients", "communication_attachment_limit_mb", "communication_attachment_limit_mb INTEGER DEFAULT 5")
             conn.execute(
-                "UPDATE clients SET client_theme = 'silver_line' WHERE client_theme IS NULL OR lower(client_theme) NOT IN ('dark', 'light', 'sage_calm', 'silver_line', 'noir_warm')"
+                "UPDATE clients SET client_theme = 'dark' WHERE client_theme IS NULL OR lower(client_theme) NOT IN ('dark', 'light', 'sage_calm', 'silver_line', 'noir_warm')"
             )
             conn.execute(
                 "UPDATE clients SET communication_tier = 'pro' WHERE communication_tier IS NULL OR lower(communication_tier) NOT IN ('basic', 'pro', 'pro_plus', 'enterprise')"
@@ -34788,7 +34792,7 @@ def _save_ai_analysis_snapshot(filters: dict, payload: dict, user_id: int | None
         "ai_analysis_snapshot",
         snapshot_id,
         "CREATE",
-        _user_row_to_user(actor_row, "silver_line") if actor_row else None,
+        _user_row_to_user(actor_row, "dark") if actor_row else None,
         "AI Analysis snapshot generated.",
         {
             "range_start": filters["start_date"],
