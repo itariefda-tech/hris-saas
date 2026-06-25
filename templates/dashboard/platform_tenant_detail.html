@@ -54,10 +54,25 @@
       <div class="card"><div>Kode perusahaan</div><strong>{{ tenant.company_code or '-' }}</strong></div>
       <div class="card"><div>Package</div><strong>{{ payload.subscription.package_key or '-' }}</strong></div>
       <div class="card"><div>Subscription</div><span class="badge {{ 'ok' if payload.access_allowed else 'off' }}">{{ payload.subscription_status }}</span></div>
+      <div class="card"><div>Operational Readiness</div><span class="badge {{ 'ok' if payload.readiness.ready else 'off' }}">{{ 'Ready' if payload.readiness.ready else 'Needs setup' }}</span><br><small>{{ payload.readiness.blocking_count }} blocker / {{ payload.readiness.warning_count }} warning</small></div>
       <div class="card"><div>Clients</div><strong>{{ payload.counts.clients }}</strong></div>
       <div class="card"><div>Sites</div><strong>{{ payload.counts.sites }}</strong></div>
       <div class="card"><div>Employees</div><strong>{{ payload.counts.employees }}</strong></div>
     </section>
+    <h2>Operational Readiness</h2>
+    <table>
+      <thead><tr><th>Step</th><th>Status</th><th>Detail</th><th>Action</th></tr></thead>
+      <tbody>
+        {% for item in payload.readiness['items'] %}
+        <tr>
+          <td>{{ item.label }}</td>
+          <td><span class="badge {{ 'ok' if item.ok else 'off' }}">{{ 'OK' if item.ok else ('Warning' if item.warning_only else 'Blocker') }}</span></td>
+          <td>{{ item.detail }}</td>
+          <td>{% if item.href %}<a href="{{ item.href }}">{{ item.action_label or 'Open' }}</a>{% else %}-{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
     <h2>Module Access</h2>
     <table>
       <thead><tr><th>Module</th><th>Status</th></tr></thead>

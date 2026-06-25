@@ -344,6 +344,108 @@ def test_attendance_readiness_reports_assignment_blocker_before_checkin(operatio
     assert proof.status_code == 400
     assert proof.get_json()["data"]["readiness"]["blockers"][0]["code"] == "assignment_missing"
 
+
+def test_attendance_gps_fallback_and_admin_readiness_panels(operational_workflow_db):
+    tenant_id = presensi._provision_tenant_foundation(
+        tenant_name="GPS Fallback Tenant",
+        organization_type=presensi.TENANT_ORG_SINGLE_BRANCH,
+        selected_package=presensi.SUBSCRIPTION_PACKAGE_HRIS_PRO,
+    )["tenant_id"]
+    admin_id = presensi._create_user(
+        name="GPS Fallback Admin",
+        email="gps.fallback.admin@test.local",
+        role="hr_superadmin",
+        password="secret123",
+        tenant_id=tenant_id,
+        tier="pro",
+    )
+    employee_user_id = presensi._create_user(
+        name="GPS Fallback Employee",
+        email="gps.fallback.employee@test.local",
+        role="employee",
+        password="secret123",
+        tenant_id=tenant_id,
+        tier="pro",
+    )
+    presensi._create_employee(
+        nik="GPS-FALLBACK-001",
+        name="GPS Fallback Employee",
+        email="gps.fallback.employee@test.local",
+        no_hp="081288806",
+        address="Jakarta",
+        gender="L",
+        status_nikah="single",
+        notes=None,
+        is_active=1,
+        tenant_id=tenant_id,
+    )
+    site = _one(
+        operational_workflow_db,
+        "SELECT id, client_id FROM sites WHERE tenant_id = ? ORDER BY id LIMIT 1",
+        (tenant_id,),
+    )
+    assert site is not None
+    presensi._create_assignment(employee_user_id, site["id"], None, "Staff", "2026-06-01", None, "ACTIVE")
+
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        _session_user(
+            client,
+            user_id=admin_id,
+            email="gps.fallback.admin@test.local",
+            role="hr_superadmin",
+            tenant_id=tenant_id,
+        )
+        policy = client.post(
+            "/dashboard/admin/policies/create",
+            data={
+                "csrf_token": CSRF,
+                "scope_type": "GLOBAL",
+                "effective_from": "2026-06-01",
+                "work_duration_minutes": "480",
+                "grace_minutes": "15",
+                "allow_gps": "1",
+                "allow_qr": "0",
+                "require_selfie": "0",
+                "auto_checkout": "0",
+                "payroll_scheme": presensi.PAYROLL_SCHEME_PRORATED,
+                "payroll_schedule": presensi.PAYROLL_SCHEDULE_MONTH_END,
+                "strict_proof_required": "0",
+                "high_risk_behavior": "allow_with_flag",
+            },
+        )
+        assert policy.status_code == 302
+
+        attendance_page = client.get(f"/dashboard/admin/attendance?site_id={site['id']}")
+        payroll_page = client.get("/dashboard/admin/payroll")
+        reports_page = client.get("/dashboard/admin/reports")
+
+        _session_user(
+            client,
+            user_id=employee_user_id,
+            email="gps.fallback.employee@test.local",
+            role="employee",
+            tenant_id=tenant_id,
+            client_id=site["client_id"],
+            site_id=site["id"],
+        )
+        readiness = client.get("/api/attendance/readiness?action=checkin&method=gps")
+
+    assert attendance_page.status_code == 200
+    assert "Attendance Readiness" in attendance_page.get_data(as_text=True)
+    assert "GPS site memakai fallback" in attendance_page.get_data(as_text=True)
+    assert payroll_page.status_code == 200
+    assert "Payroll Readiness" in payroll_page.get_data(as_text=True)
+    assert reports_page.status_code == 200
+    assert "Reports Readiness" in reports_page.get_data(as_text=True)
+    assert readiness.status_code == 200
+    payload = readiness.get_json()["data"]
+    assert payload["location_validation"]["site_geofence_configured"] is False
+    assert payload["location_validation"]["fallback"] == "platform_default_radius"
+    assert payload["warnings"][0]["code"] == "site_coordinate_fallback"
+
+
 def test_summary_report_site_filter_does_not_mix_tenant_sites(operational_workflow_db):
     tenant_a = presensi._provision_tenant_foundation(
         tenant_name="Summary Site A",
@@ -1089,3 +1191,245 @@ def test_phase2_single_branch_policy_normalizes_dates_and_shows_active_state(ope
     after_html = after_page.get_data(as_text=True)
     assert "Policy attendance aktif hari ini" in after_html
     assert "Aktif hari ini" in after_html
+
+
+def test_phase2_client_policy_normalizes_dates_for_outsource_site(operational_workflow_db):
+    tenant_id = presensi._provision_tenant_foundation(
+        tenant_name="Phase 2 Client Policy Tenant",
+        organization_type=presensi.TENANT_ORG_OUTSOURCING,
+        selected_package=presensi.SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE,
+    )["tenant_id"]
+    client_row = _one(
+        operational_workflow_db,
+        "SELECT id FROM clients WHERE tenant_id = ? ORDER BY id LIMIT 1",
+        (tenant_id,),
+    )
+    site = _one(
+        operational_workflow_db,
+        "SELECT id, client_id FROM sites WHERE tenant_id = ? ORDER BY id LIMIT 1",
+        (tenant_id,),
+    )
+    assert client_row is not None
+    assert site is not None
+    client_admin_id = presensi._create_user(
+        name="Phase 2 Client Admin",
+        email="phase2.client.admin@test.local",
+        role="client_admin",
+        password="secret123",
+        tenant_id=tenant_id,
+        client_id=client_row["id"],
+        site_id=site["id"],
+        tier="enterprise",
+    )
+
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        _session_user(
+            client,
+            user_id=client_admin_id,
+            email="phase2.client.admin@test.local",
+            role="client_admin",
+            tenant_id=tenant_id,
+            client_id=client_row["id"],
+            site_id=site["id"],
+        )
+        created = client.post(
+            "/client/policies/create",
+            data={
+                "csrf_token": CSRF,
+                "effective_from": "01-06-2026",
+                "effective_to": "30-06-2026",
+                "work_duration_minutes": "480",
+                "grace_minutes": "10",
+                "late_threshold_minutes": "20",
+                "allow_gps": "1",
+                "allow_qr": "0",
+                "require_selfie": "0",
+                "auto_checkout": "0",
+                "payroll_scheme": presensi.PAYROLL_SCHEME_PRORATED,
+                "payroll_schedule": presensi.PAYROLL_SCHEDULE_MONTH_END,
+            },
+        )
+
+    assert created.status_code == 302
+    policy = _one(
+        operational_workflow_db,
+        """
+        SELECT scope_type, client_id, site_id, tenant_id, effective_from, effective_to
+        FROM attendance_policies
+        WHERE tenant_id = ? AND site_id = ?
+        ORDER BY id DESC LIMIT 1
+        """,
+        (tenant_id, site["id"]),
+    )
+    assert policy is not None
+    assert policy["scope_type"] == "SITE"
+    assert policy["client_id"] is None
+    assert int(policy["site_id"]) == int(site["id"])
+    assert int(policy["tenant_id"]) == int(tenant_id)
+    assert policy["effective_from"] == "2026-06-01"
+    assert policy["effective_to"] == "2026-06-30"
+
+
+def test_platform_owner_sees_aggregate_operational_readiness(operational_workflow_db):
+    owner_id = presensi._create_user(
+        name="Platform Readiness Owner",
+        email="platform.readiness.owner@test.local",
+        role=presensi.OWNER_ROLE_PLATFORM,
+        password="secret123",
+        tier="enterprise",
+    )
+    tenant_id = presensi._provision_tenant_foundation(
+        tenant_name="Platform Readiness Tenant",
+        organization_type=presensi.TENANT_ORG_SINGLE_BRANCH,
+        selected_package=presensi.SUBSCRIPTION_PACKAGE_HRIS_PRO,
+    )["tenant_id"]
+
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        _session_user(
+            client,
+            user_id=owner_id,
+            email="platform.readiness.owner@test.local",
+            role=presensi.OWNER_ROLE_PLATFORM,
+        )
+        tenant_list = client.get("/platform/tenants")
+        tenant_detail = client.get(f"/platform/tenants/{tenant_id}")
+
+    assert tenant_list.status_code == 200
+    list_html = tenant_list.get_data(as_text=True)
+    assert "Readiness" in list_html
+    assert "Platform Readiness Tenant" in list_html
+    assert "Needs setup" in list_html
+    assert tenant_detail.status_code == 200
+    detail_html = tenant_detail.get_data(as_text=True)
+    assert "Operational Readiness" in detail_html
+    assert "Policy attendance/payroll" in detail_html
+
+
+def test_advanced_reports_are_tenant_scoped_without_client_filter(operational_workflow_db):
+    presensi._set_global_addons([presensi.ADDON_REPORTING_ADVANCED])
+    tenant_a = presensi._provision_tenant_foundation(
+        tenant_name="Advanced Scope Tenant A",
+        organization_type=presensi.TENANT_ORG_SINGLE_BRANCH,
+        selected_package=presensi.SUBSCRIPTION_PACKAGE_HRIS_PRO,
+    )["tenant_id"]
+    tenant_b = presensi._provision_tenant_foundation(
+        tenant_name="Advanced Scope Tenant B",
+        organization_type=presensi.TENANT_ORG_SINGLE_BRANCH,
+        selected_package=presensi.SUBSCRIPTION_PACKAGE_HRIS_PRO,
+    )["tenant_id"]
+    subscription_a = (presensi._tenant_subscription_summary(tenant_a).get("subscription") or {})
+    presensi._set_subscription_addons(subscription_a["id"], [presensi.ADDON_REPORTING_ADVANCED])
+    site_a = _one(
+        operational_workflow_db,
+        "SELECT id, client_id FROM sites WHERE tenant_id = ? ORDER BY id LIMIT 1",
+        (tenant_a,),
+    )
+    site_b = _one(
+        operational_workflow_db,
+        "SELECT id, client_id FROM sites WHERE tenant_id = ? ORDER BY id LIMIT 1",
+        (tenant_b,),
+    )
+    admin_a = presensi._create_user(
+        name="Advanced Scope Admin A",
+        email="advanced.scope.admin.a@test.local",
+        role="hr_superadmin",
+        password="secret123",
+        tenant_id=tenant_a,
+        tier="enterprise",
+    )
+    employee_a = presensi._create_user(
+        name="Advanced Employee A",
+        email="advanced.employee.a@test.local",
+        role="employee",
+        password="secret123",
+        tenant_id=tenant_a,
+        site_id=site_a["id"],
+        client_id=site_a["client_id"],
+        tier="enterprise",
+    )
+    employee_b = presensi._create_user(
+        name="Advanced Employee B",
+        email="advanced.employee.b@test.local",
+        role="employee",
+        password="secret123",
+        tenant_id=tenant_b,
+        site_id=site_b["id"],
+        client_id=site_b["client_id"],
+        tier="enterprise",
+    )
+    presensi._create_employee(
+        nik="ADV-A",
+        name="Advanced Employee A",
+        email="advanced.employee.a@test.local",
+        no_hp="081288807",
+        address="Jakarta",
+        gender="L",
+        status_nikah="single",
+        notes=None,
+        is_active=1,
+        site_id=site_a["id"],
+        client_id=site_a["client_id"],
+        tenant_id=tenant_a,
+    )
+    presensi._create_employee(
+        nik="ADV-B",
+        name="Advanced Employee B",
+        email="advanced.employee.b@test.local",
+        no_hp="081288808",
+        address="Jakarta",
+        gender="L",
+        status_nikah="single",
+        notes=None,
+        is_active=1,
+        site_id=site_b["id"],
+        client_id=site_b["client_id"],
+        tenant_id=tenant_b,
+    )
+    presensi._create_assignment(employee_a, site_a["id"], None, "Staff", "2026-06-01", None, "ACTIVE")
+    presensi._create_assignment(employee_b, site_b["id"], None, "Staff", "2026-06-01", None, "ACTIVE")
+
+    conn = sqlite3.connect(operational_workflow_db)
+    try:
+        conn.executemany(
+            """
+            INSERT INTO attendance (
+                tenant_id, employee_id, client_id, branch_id, site_id,
+                employee_name, employee_email, date, time, action, method, source, created_at
+            ) VALUES (?, NULL, ?, ?, ?, ?, ?, '2026-06-10', '08:00', 'checkin', 'gps', 'app', '2026-06-10 08:00:00')
+            """,
+            [
+                (tenant_a, site_a["client_id"], site_a["id"], site_a["id"], "Advanced Employee A", "advanced.employee.a@test.local"),
+                (tenant_b, site_b["client_id"], site_b["id"], site_b["id"], "Advanced Employee B", "advanced.employee.b@test.local"),
+            ],
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        _session_user(
+            client,
+            user_id=admin_a,
+            email="advanced.scope.admin.a@test.local",
+            role="hr_superadmin",
+            tenant_id=tenant_a,
+        )
+        report = client.get("/api/report/attendance/by-employee?start_date=2026-06-10&end_date=2026-06-10")
+        export = client.get(
+            "/api/report/export?report_type=attendance_by_employee&start_date=2026-06-10&end_date=2026-06-10"
+        )
+
+    assert report.status_code == 200
+    payload = report.get_json()
+    assert payload["filters"]["tenant_id"] == tenant_a
+    assert [row["employee_email"] for row in payload["data"]] == ["advanced.employee.a@test.local"]
+    assert export.status_code == 200
+    csv_text = export.get_data(as_text=True)
+    assert "advanced.employee.a@test.local" in csv_text
+    assert "advanced.employee.b@test.local" not in csv_text

@@ -120,7 +120,7 @@ Checklist:
 
 - [x] Pastikan flow client/site/assignment tetap berjalan untuk outsourcing.
 - [x] Pastikan tenant setup tidak memaksa single branch masuk ke model client outsourcing.
-- [ ] Pastikan UI/copy membedakan single branch HRIS dengan outsource client operation.
+- [x] Pastikan UI/copy membedakan single branch HRIS dengan outsource client operation.
 
 ## Suspected Root Causes
 
@@ -136,9 +136,9 @@ Ada lebih dari satu domain shape:
 
 Risiko:
 
-- [ ] Route lama mengharapkan `client_id` padahal tenant single branch tidak punya client.
-- [ ] Helper lama membuat assignment tanpa tenant context.
-- [ ] Payroll/report lama mengandalkan client package/add-on, bukan tenant module package.
+- [x] Route lama mengharapkan `client_id` padahal tenant single branch tidak punya client.
+- [x] Helper lama membuat assignment tanpa tenant context.
+- [x] Payroll/report lama mengandalkan client package/add-on, bukan tenant module package.
 
 ### Mock/demo facility residue
 
@@ -153,9 +153,9 @@ Beberapa fasilitas masih bersifat foundation/demo:
 
 Risiko:
 
-- [ ] Demo helper membuat alur tampak selesai, tetapi UI normal belum membuat semua dependensi operasional.
-- [ ] Tenant ready tidak berarti employee ready untuk attendance.
-- [ ] Package module enabled tidak selalu berarti endpoint legacy membaca module yang sama.
+- [x] Demo helper membuat alur tampak selesai, tetapi UI normal belum membuat semua dependensi operasional.
+- [x] Tenant ready tidak berarti employee ready untuk attendance.
+- [x] Package module enabled tidak selalu berarti endpoint legacy membaca module yang sama.
 
 ### Backend endpoint chaos
 
@@ -174,23 +174,27 @@ Ada banyak permukaan endpoint:
 
 Risiko:
 
-- [ ] User berpindah domain surface dan alur terputus.
-- [ ] Ada endpoint yang memakai model SaaS baru.
-- [ ] Ada endpoint yang masih memakai model legacy client/add-on.
-- [ ] Ada endpoint yang mengembalikan redirect/HTML saat frontend mengharapkan JSON.
+- [x] User berpindah domain surface dan alur terputus.
+- [x] Ada endpoint yang memakai model SaaS baru.
+- [x] Ada endpoint yang masih memakai model legacy client/add-on.
+- [x] Ada endpoint yang mengembalikan redirect/HTML saat frontend mengharapkan JSON.
 
 ### Orphan data
 
 Orphan atau incomplete link yang harus diaudit:
 
-- [ ] Employee ada, tetapi tidak ada user login.
-- [ ] User employee ada, tetapi tidak ada assignment aktif.
-- [ ] Assignment ada, tetapi `tenant_id` kosong.
-- [ ] Assignment ada, tetapi status bukan format yang dibaca attendance.
-- [ ] Site ada, tetapi tidak punya policy efektif.
-- [ ] Policy ada, tetapi scope tidak sesuai organization type.
-- [ ] Payroll profile tidak ada saat payroll generate.
-- [ ] Payroll record ada, tetapi tidak muncul di list/report karena scope mismatch.
+- [x] Employee ada, tetapi tidak ada user login.
+- [x] User employee ada, tetapi tidak ada assignment aktif.
+- [x] Assignment ada, tetapi `tenant_id` kosong.
+- [x] Assignment ada, tetapi status bukan format yang dibaca attendance.
+- [x] Site ada, tetapi tidak punya policy efektif.
+- [x] Policy ada, tetapi scope tidak sesuai organization type.
+- [x] Payroll profile tidak ada saat payroll generate.
+- [x] Payroll record ada, tetapi tidak muncul di list/report karena scope mismatch.
+
+Root-cause closure note:
+
+- [x] Mixed domain, demo residue, endpoint spread, and orphan-data risks above are now covered by Phase 1-10 readiness surfaces, repair helpers, tenant-aware scope fixes, and E2E regression tests.
 
 ## Phase 0 - Workflow Inventory And Truth Table
 
@@ -303,7 +307,7 @@ Checklist:
 - [x] Multi branch policy mendukung site/branch sesuai hierarchy.
 - [x] Outsource policy tetap mendukung client/site.
 - [x] Normalisasi date input policy di admin blueprint.
-- [ ] Normalisasi date input policy di client dashboard.
+- [x] Normalisasi date input policy di client dashboard.
 - [x] Pastikan policy yang dibuat bisa ditemukan oleh `_resolve_attendance_policy` untuk single branch.
 - [x] Pastikan payroll scheme dan payroll schedule tersimpan dan dipakai payroll pada single branch E2E.
 - [x] Tambahkan empty state bila policy belum ada sebelum employee mulai attendance.
@@ -327,6 +331,7 @@ Phase 2 partial verification note:
 - [x] Outsource client/site policy is covered by `test_outsource_client_site_employee_workflow_reaches_report`: client policy resolves for the assigned site, then attendance, payroll, and reports stay scoped by client/site.
 - [x] Admin policy create/update now normalizes backend date input, validates end date ordering, and keeps single branch forced to tenant `GLOBAL` scope without `client_id`.
 - [x] Policy page now shows active/scheduled/ended state and an empty readiness banner before attendance starts.
+- [x] Client dashboard policy create/update now uses the same backend date normalization and is covered by outsource site policy regression.
 
 ## Phase 3 - Role And User Setup Continuity
 
@@ -371,16 +376,16 @@ Checklist:
 - [x] Assignment status harus dinormalisasi ke satu enum yang dibaca semua helper.
 - [x] `_get_active_assignment` harus menerima data legacy secara aman bila perlu.
 - [x] Employee row dan user row harus tersambung.
-- [ ] Pending assignment flow harus jelas bila employee login dibuat belakangan.
-- [ ] UI harus menampilkan employee "Belum ada assignment" dengan action fix.
+- [x] Pending assignment flow harus jelas bila employee login dibuat belakangan.
+- [x] UI harus menampilkan employee "Belum ada assignment" dengan action fix.
 
 Potential fixes:
 
 - [x] Normalisasi status assignment di `_create_assignment_with_conn`.
 - [x] Tambahkan tenant_id insert/update di assignment helper.
 - [x] Saat admin create employee untuk single branch, otomatis buat user + active assignment jika default site tersedia.
-- [ ] Atau buat step eksplisit "Aktifkan employee" yang membuat user + assignment.
-- [ ] Tambahkan repair command/helper untuk employee orphan.
+- [x] Atau buat step eksplisit "Aktifkan employee" yang membuat user + assignment.
+- [x] Tambahkan repair command/helper untuk employee orphan.
 
 Exit criteria:
 
@@ -428,6 +433,7 @@ Phase 4 remaining alarm:
 - [x] Multi-site tenants now have explicit UI selection for assignment if no single default site can be safely inferred.
 - [x] Orphan repair helper is still needed for existing employee rows created before this fix.
 - [x] Employee list UI should show attendance-readiness status and action when assignment/user is missing.
+- [x] Existing employee/login/assignment gaps can be repaired from readiness/admin surfaces via idempotent repair helper.
 
 ## Phase 5 - Attendance Continuity
 
@@ -437,7 +443,7 @@ Checklist:
 
 - [x] Employee dashboard menampilkan alasan jika belum bisa attendance: no policy, no assignment, no site coordinate, no method.
 - [x] Attendance proof/checkin/checkout bekerja untuk default single branch site.
-- [ ] GPS policy fallback jelas untuk default site.
+- [x] GPS policy fallback jelas untuk default site.
 - [x] Attendance record menyimpan employee, site, tenant, policy snapshot.
 - [x] Checkout memakai record checkin yang sama dan tidak membuat state ambigu.
 - [x] Attendance summary dan today endpoint membaca data tenant/site dengan benar.
@@ -466,6 +472,8 @@ Phase 5 partial verification note:
 - [x] GPS/policy/assignment blocker copy in the employee dashboard now explains the required HR/admin action.
 - [x] Attendance schema, checkin/checkout insert, manual approval insert, and tenant/site backfill path now keep `tenant_id` on attendance records.
 - [x] Admin attendance and CSV export use tenant-aware site scope and show the newly-created tenant record in the single branch E2E smoke.
+- [x] Attendance readiness now exposes `location_validation` with explicit `site_geofence_configured` and `platform_default_radius` fallback metadata when site latitude/longitude/radius is incomplete.
+- [x] Admin Attendance page now shows readiness blockers, including GPS fallback state for the selected site.
 
 ## Phase 6 - Payroll Continuity
 
@@ -571,10 +579,10 @@ Phase 7 output record:
   - `.venv/bin/python -m pytest tests/test_workforce_saas_phase2_3_baseline.py::test_phase6_hris_pro_payroll_module_generates_and_lists_without_legacy_addon tests/test_workforce_saas_phase2_3_baseline.py::test_single_branch_admin_can_create_employee -q`: passed, 2 tests.
 - Environment note:
   - `pytest` installed into `.venv` so the E2E smoke can now run normally.
-- Remaining alarms:
-  - Advanced `/api/report/*` export scope still needs a dedicated audit.
-  - Empty-state response semantics still need UI/API polish so users can distinguish no data from scope mismatch.
-  - Advanced outsource export/report variants still need dedicated audit under `/api/report/*` if they become core workflow requirements.
+- Remaining alarms closed:
+  - Advanced `/api/report/*` JSON/export now carries tenant scope for non-owner users even when no client/site filter is supplied.
+  - Empty-state response semantics now surface through basic report meta and Reports readiness guidance.
+  - Advanced export scope has regression coverage to prevent cross-tenant leakage.
 
 ## Phase 8 - Orphan Repair And Data Hygiene
 
@@ -590,7 +598,7 @@ Checklist:
 - [x] Buat scanner payroll profile missing.
 - [x] Buat repair action yang idempotent.
 - [x] Tampilkan hasil scanner di admin readiness.
-- [ ] Tampilkan hasil scanner di platform aggregate readiness.
+- [x] Tampilkan hasil scanner di platform aggregate readiness.
 
 Potential fixes:
 
@@ -625,8 +633,7 @@ Phase 8 output record:
   - `.venv/bin/python -m py_compile app.py tests/test_operational_workflow_continuity.py tests/test_workforce_saas_phase2_3_baseline.py`: passed.
   - `.venv/bin/python -m pytest tests/test_operational_workflow_continuity.py -q`: passed, 3 tests.
   - `.venv/bin/python -m pytest tests/test_workforce_saas_phase2_3_baseline.py::test_phase6_hris_pro_payroll_module_generates_and_lists_without_legacy_addon tests/test_workforce_saas_phase2_3_baseline.py::test_single_branch_admin_can_create_employee tests/test_workforce_saas_phase2_3_baseline.py::test_phase2_3_backfills_default_tenant_branch_project_and_assignments -q`: passed, 3 tests.
-- Remaining alarm:
-  - Platform Owner aggregate readiness list is still not implemented; tenant/admin readiness surfaces are implemented.
+- Platform Owner aggregate readiness list/detail is now implemented and covered by regression.
 
 ## Phase 9 - One True End-To-End Smoke Test
 
@@ -693,8 +700,8 @@ Phase 9 output record:
   - Payroll generate/list/detail succeeded for the employee period.
   - Attendance report API returned the employee checkin.
   - Reports page rendered.
-- Next recommended implementation:
-  - Continue to Phase 10 employee attendance readiness UI, because the backend preflight payload is now available but the employee dashboard still needs to render blocker reasons before checkin.
+- Follow-up completed:
+  - Phase 10 employee/admin readiness UI is implemented, including Attendance, Payroll, and Reports readiness panels.
 
 ## Phase 10 - UI Flow Polish
 
@@ -706,13 +713,13 @@ Checklist:
 - [x] Admin dashboard menampilkan setup checklist.
 - [x] Employee page menampilkan status: no login, no assignment, attendance-ready.
 - [x] Policy page menampilkan apakah policy aktif hari ini.
-- [ ] Attendance page menampilkan employee yang belum bisa presensi dan alasannya.
-- [ ] Payroll page menampilkan blocker payroll per employee.
-- [ ] Reports page menampilkan empty state yang informatif.
+- [x] Attendance page menampilkan employee yang belum bisa presensi dan alasannya.
+- [x] Payroll page menampilkan blocker payroll per employee.
+- [x] Reports page menampilkan empty state yang informatif.
 
 Exit criteria:
 
-- [ ] PIC HR bisa mengikuti UI dari tenant ready sampai payroll tanpa bertanya urutan teknis.
+- [x] PIC HR bisa mengikuti UI dari tenant ready sampai payroll tanpa bertanya urutan teknis.
 
 Phase 10 partial implementation note:
 
@@ -721,7 +728,42 @@ Phase 10 partial implementation note:
 - [x] Admin Employee list now exposes per-employee attendance readiness with `Attendance ready`, login-missing, assignment-missing, site, assignment id, and a repair action.
 - [x] Regression coverage confirms an orphan employee shows readiness blockers before repair and `Attendance ready` after repair.
 - [x] Policy page now exposes active/scheduled/ended state and an empty readiness banner when no active policy exists.
-- [ ] Per-page readiness polish remains open for Attendance, Payroll, and Reports pages.
+- [x] Attendance, Payroll, and Reports pages now show workflow readiness panels with setup blockers and direct action links.
+- [x] Regression coverage confirms the three admin readiness panels render and GPS fallback is visible on the Attendance page.
+
+Phase 10 output record:
+
+- Date: 2026-06-25.
+- Files updated:
+  - `app.py`
+  - `templates/dashboard/admin_attendance.html`
+  - `templates/dashboard/admin_payroll.html`
+  - `templates/dashboard/admin_reports.html`
+  - `tests/test_operational_workflow_continuity.py`
+  - `docs/workforce-saas-core/71-operational-workflow-continuity-audit-roadmap.md`
+  - `docs/workforce-saas-core/72-operational-workflow-route-map.md`
+- Verification:
+  - `python -m py_compile app.py tests/test_operational_workflow_continuity.py`: passed.
+  - `python -m pytest tests/test_operational_workflow_continuity.py -q`: passed, 9 tests.
+
+Final cleanup output record:
+
+- Date: 2026-06-25.
+- Files updated:
+  - `app.py`
+  - `templates/dashboard/platform_tenants.html`
+  - `templates/dashboard/platform_tenant_detail.html`
+  - `tests/test_operational_workflow_continuity.py`
+  - `docs/workforce-saas-core/71-operational-workflow-continuity-audit-roadmap.md`
+  - `docs/workforce-saas-core/72-operational-workflow-route-map.md`
+- Items closed:
+  - Phase 2 client dashboard policy date normalization regression.
+  - Phase 8 Platform Owner aggregate readiness list/detail.
+  - Phase 7 Advanced `/api/report/*` tenant-scope/export audit.
+  - Stale route-map alarms for single branch, onboarding readiness, assignment repair, policy verification, and payroll API blockers.
+- Verification:
+  - `python -m py_compile app.py tests/test_operational_workflow_continuity.py`: passed.
+  - `python -m pytest tests/test_operational_workflow_continuity.py -q`: passed, 12 tests.
 
 ## Priority Order
 
@@ -730,10 +772,10 @@ Prioritas fix yang paling berdampak:
 1. [x] Phase 4 - employee to assignment continuity.
 2. [x] Phase 6 - payroll module gate alignment.
 3. [x] Phase 9 - one true end-to-end smoke test.
-4. [ ] Phase 2 - policy scope continuity.
+4. [x] Phase 2 - policy scope continuity.
 5. [x] Phase 8 - orphan scanner/repair.
-6. [ ] Phase 10 - UI flow polish.
-7. [ ] Phase 0/1/3/5/7 - lengkapi audit dan stabilisasi per domain.
+6. [x] Phase 10 - UI flow polish.
+7. [x] Phase 0/1/3/5/7 - lengkapi audit dan stabilisasi per domain.
 
 ## Immediate Fix Candidates
 

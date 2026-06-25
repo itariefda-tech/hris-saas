@@ -25,6 +25,34 @@
   </div>
 </section>
 
+{% if workflow_readiness %}
+<section class="card" data-admin-workflow-readiness style="margin-bottom:16px;">
+  <div class="card-header-actions" style="justify-content:space-between;">
+    <div>
+      <h4>Attendance Readiness</h4>
+      <div class="muted small">{{ workflow_readiness.active_employee_count }} employee aktif{% if selected_site %} pada site ini{% endif %}.</div>
+    </div>
+    <span class="badge {{ 'approved' if workflow_readiness.ok else 'pending' }}">{{ 'Siap presensi' if workflow_readiness.ok else 'Perlu setup' }}</span>
+  </div>
+  {% if workflow_readiness.blockers %}
+  <div class="table-wrap" style="margin-top:10px;">
+    <table class="table" aria-label="Attendance readiness blockers">
+      <tbody>
+        {% for blocker in workflow_readiness.blockers %}
+        <tr>
+          <td><strong>{{ blocker.label }}</strong><br><span class="muted">{{ blocker.detail }}</span></td>
+          <td style="text-align:right;"><a class="btn small secondary" href="{{ blocker.href }}">Buka</a></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted small" style="margin:10px 0 0;">Employee, assignment, policy, dan scope site sudah siap untuk presensi.</p>
+  {% endif %}
+</section>
+{% endif %}
+
 {% if not selected_site %}
 <div class="card site-placeholder">
   <p class="muted" style="margin:0; font-size:14px;">

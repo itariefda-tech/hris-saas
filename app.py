@@ -10991,6 +10991,7 @@ def _platform_tenant_rows() -> list[dict]:
         summary = _tenant_subscription_summary(tenant_id)
         subscription = summary.get("subscription") or {}
         request_contact = request_contacts.get(tenant_id) or {}
+        readiness = _tenant_operational_readiness(tenant_id)
         rows.append(
             {
                 **tenant,
@@ -11001,6 +11002,12 @@ def _platform_tenant_rows() -> list[dict]:
                 "access_allowed": bool(summary.get("access_allowed")),
                 "module_count": len(summary.get("modules") or []),
                 "api_key_count": len(_list_tenant_api_keys(tenant_id, include_inactive=True)),
+                "operational_readiness": readiness,
+                "readiness_status": readiness.get("status") or "needs_setup",
+                "readiness_ready": bool(readiness.get("ready")),
+                "readiness_blocking_count": int(readiness.get("blocking_count") or 0),
+                "readiness_warning_count": int(readiness.get("warning_count") or 0),
+                "readiness_next_action": readiness.get("next_action"),
             }
         )
     return rows
@@ -18034,6 +18041,11 @@ def _attendance_readiness_for_user(
         "site": None,
         "client": None,
         "policy": None,
+        "location_validation": {
+            "site_geofence_configured": False,
+            "fallback": "platform_default_radius",
+            "message": "Koordinat site belum lengkap; validasi GPS memakai fallback platform sementara.",
+        },
         "attendance_state": {"checked_in": False, "checked_out": False},
     }
     if not user:
@@ -18088,8 +18100,18 @@ def _attendance_readiness_for_user(
         payload["client"] = {"id": int(_row_get(client, "id") or 0) or None, "name": _row_get(client, "name")}
     if int(_row_get(site, "is_active") or 0) != 1:
         block("site_inactive", "Site penempatan sedang nonaktif.")
-    if not _row_get(site, "latitude") or not _row_get(site, "longitude") or not _row_get(site, "radius_meters"):
-        warn("site_coordinate_missing", "Koordinat/radius site belum lengkap. GPS dapat gagal sampai lokasi site dilengkapi.")
+    site_geofence_configured = _site_has_gps_geofence(site)
+    payload["location_validation"] = {
+        "site_geofence_configured": site_geofence_configured,
+        "fallback": None if site_geofence_configured else "platform_default_radius",
+        "message": (
+            "GPS memakai koordinat dan radius site."
+            if site_geofence_configured
+            else "Koordinat/radius site belum lengkap; GPS tetap memakai fallback platform sampai lokasi site dilengkapi."
+        ),
+    }
+    if not site_geofence_configured:
+        warn("site_coordinate_fallback", payload["location_validation"]["message"])
 
     policy = policy or _policy_with_defaults(None)
     payload["policy"] = {
@@ -21064,6 +21086,109 @@ def _tenant_operational_readiness(tenant_id: int | None) -> dict:
         "items": items,
         "next_action": blocking_items[0] if blocking_items else (warning_items[0] if warning_items else None),
         "scan": scan,
+    }
+
+
+def _admin_workflow_page_readiness(user: User | None, site_id: int | None = None) -> dict:
+    tenant_id = _resolve_tenant_id_for_user(user)
+    tenant_readiness = _tenant_operational_readiness(tenant_id)
+    counts = (tenant_readiness.get("scan") or {}).get("counts") or {}
+    active_sites = [
+        site
+        for site in _list_sites_for_user_scope(user)
+        if int(site.get("is_active") or 0) == 1
+    ]
+    selected_site = None
+    if site_id:
+        selected_site = next(
+            (site for site in active_sites if int(site.get("id") or 0) == int(site_id)),
+            None,
+        )
+    today = _today_key()
+    assignments = _list_active_assignments(today)
+    if tenant_id:
+        tenant_site_ids = {
+            int(site.get("id") or 0)
+            for site in _list_sites_for_user_scope(user)
+            if int(site.get("id") or 0)
+        }
+        assignments = [
+            item for item in assignments
+            if int(item.get("site_id") or 0) in tenant_site_ids
+        ]
+    if site_id:
+        assignments = [
+            item for item in assignments
+            if int(item.get("site_id") or 0) == int(site_id)
+        ]
+    active_employee_emails = {
+        (item.get("employee_email") or "").strip().lower()
+        for item in assignments
+        if item.get("employee_email")
+    }
+    blockers: list[dict[str, object]] = []
+
+    def add_blocker(code: str, label: str, detail: str, href: str) -> None:
+        blockers.append({"code": code, "label": label, "detail": detail, "href": href})
+
+    if not active_sites:
+        add_blocker(
+            "site_missing",
+            "Site aktif belum tersedia",
+            "Setup site diperlukan sebelum policy, assignment, presensi, payroll, dan report bisa berjalan.",
+            "/dashboard/admin/sites",
+        )
+    if int(counts.get("sites_without_policy") or 0) > 0:
+        add_blocker(
+            "policy_missing",
+            "Policy aktif belum lengkap",
+            f"{counts.get('sites_without_policy')} site aktif belum punya attendance/payroll policy efektif.",
+            "/dashboard/admin/policies",
+        )
+    orphan_total = (
+        int(counts.get("employees_without_user") or 0)
+        + int(counts.get("employee_users_without_assignment") or 0)
+        + int(counts.get("assignments_missing_tenant") or 0)
+        + int(counts.get("assignments_invalid_status") or 0)
+    )
+    if orphan_total:
+        add_blocker(
+            "employee_assignment_not_ready",
+            "Employee belum attendance-ready",
+            "Ada employee/login/assignment yang perlu dibuat atau direpair sebelum presensi dan payroll.",
+            "/dashboard/admin/employees",
+        )
+    if site_id and selected_site and not _site_has_gps_geofence(selected_site):
+        add_blocker(
+            "site_gps_fallback",
+            "GPS site memakai fallback",
+            "Lengkapi latitude, longitude, dan radius site agar validasi presensi memakai geofence site, bukan fallback platform.",
+            "/dashboard/admin/settings",
+        )
+    if not active_employee_emails:
+        add_blocker(
+            "active_assignment_empty",
+            "Belum ada employee aktif pada scope ini",
+            "Buat employee dan assignment aktif sebelum presensi, payroll, atau report menampilkan data.",
+            "/dashboard/admin/employees",
+        )
+    payroll_enabled = _payroll_enabled(user) if user else False
+    if user and _is_pro(user) and not payroll_enabled:
+        add_blocker(
+            "payroll_module_disabled",
+            "Payroll belum aktif",
+            "Aktifkan module Payroll tenant atau add-on legacy sebelum generate payroll.",
+            "/tenant/modules",
+        )
+    return {
+        "ok": not blockers,
+        "tenant_id": tenant_id,
+        "selected_site_id": site_id,
+        "active_site_count": len(active_sites),
+        "active_employee_count": len(active_employee_emails),
+        "payroll_enabled": payroll_enabled,
+        "blockers": blockers,
+        "tenant_readiness": tenant_readiness,
     }
 
 
@@ -32199,6 +32324,8 @@ def _advanced_report_filters_from_request(user: User) -> tuple[dict | None, tupl
     scope_error = _report_scope_error_response(user, filters.get("client_id"), filters.get("site_id"))
     if scope_error:
         return None, scope_error
+    if user.role not in OWNER_ROLES:
+        filters["tenant_id"] = _resolve_tenant_id_for_user(user)
     client_scope = get_current_client_scope(user)
     if client_scope:
         requested_client_id = filters.get("client_id")
@@ -32209,9 +32336,13 @@ def _advanced_report_filters_from_request(user: User) -> tuple[dict | None, tupl
         site = _get_site_by_id(filters["site_id"])
         if not site:
             return None, (jsonify(ok=False, message="site_id tidak terdaftar."), 400)
-        if client_scope and int(_row_get(site, "client_id") or 0) != int(client_scope):
+        site_client_id = int(_row_get(site, "client_id") or 0)
+        requested_client_id = filters.get("client_id")
+        if requested_client_id and site_client_id and int(requested_client_id) != site_client_id:
+            return None, (jsonify(ok=False, message="site_id tidak berada dalam client ini."), 400)
+        if client_scope and site_client_id != int(client_scope):
             return None, _json_forbidden()
-        filters["client_id"] = int(_row_get(site, "client_id") or 0) or filters.get("client_id")
+        filters["client_id"] = site_client_id or filters.get("client_id")
     return filters, ()
 
 
@@ -32236,6 +32367,7 @@ def get_attendance_by_range(
     site_id: int | None = None,
     employee_id: int | None = None,
     role: str | None = None,
+    tenant_id: int | None = None,
 ) -> list[dict]:
     conn = _db_connect()
     try:
@@ -32249,6 +32381,7 @@ def get_attendance_by_range(
                 COALESCE(e.name, u.name, a.employee_name, a.employee_email) AS employee_name,
                 COALESCE(a.site_id, a.branch_id, e.site_id, e.branch_id) AS resolved_site_id,
                 COALESCE(a.client_id, e.client_id, s.client_id) AS resolved_client_id,
+                COALESCE(a.tenant_id, e.tenant_id, u.tenant_id, s.tenant_id, c.tenant_id, assign.tenant_id, assign_site.tenant_id, assign_client.tenant_id) AS resolved_tenant_id,
                 COALESCE(s.name, assign_site.name) AS site_name,
                 COALESCE(c.name, assign_client.name) AS client_name,
                 u.id AS user_id,
@@ -32274,9 +32407,12 @@ def get_attendance_by_range(
             assignment = _assignment_for_employee_date_with_conn(conn, email, date_key)
             resolved_client_id = int(item.get("resolved_client_id") or (assignment or {}).get("client_id") or 0)
             resolved_site_id = int(item.get("resolved_site_id") or (assignment or {}).get("site_id") or 0)
+            resolved_tenant_id = int(item.get("resolved_tenant_id") or (assignment or {}).get("tenant_id") or 0)
             if client_id and resolved_client_id != int(client_id):
                 continue
             if site_id and resolved_site_id != int(site_id):
+                continue
+            if tenant_id and resolved_tenant_id != int(tenant_id):
                 continue
             if employee_id and int(item.get("user_id") or 0) != int(employee_id):
                 continue
@@ -32291,6 +32427,7 @@ def get_attendance_by_range(
                     "employee_name": item.get("employee_name") or email,
                     "client_id": resolved_client_id or None,
                     "site_id": resolved_site_id or None,
+                    "tenant_id": resolved_tenant_id or None,
                     "client_name": item.get("client_name") or item.get("assign_client.name") or "-",
                     "site_name": item.get("site_name") or (assignment or {}).get("site_name") or "-",
                     "role": item.get("user_role") or "-",
@@ -32405,6 +32542,7 @@ def _advanced_filter_args(filters: dict) -> dict:
         "site_id": filters.get("site_id"),
         "employee_id": filters.get("employee_id"),
         "role": filters.get("role"),
+        "tenant_id": filters.get("tenant_id"),
     }
 
 
@@ -32465,6 +32603,14 @@ def _advanced_leave_rows(filters: dict) -> list[dict]:
             return []
         clauses = ["lr.date_from <= ?", "lr.date_to >= ?", "lr.status != 'rejected'"]
         params: list = [filters["end_date"], filters["start_date"]]
+        leave_columns = _table_columns(conn, "leave_requests")
+        if filters.get("tenant_id"):
+            tenant_parts = ["u.tenant_id = ?", "s.tenant_id = ?", "c.tenant_id = ?"]
+            params.extend([filters["tenant_id"], filters["tenant_id"], filters["tenant_id"]])
+            if "tenant_id" in leave_columns:
+                tenant_parts.insert(0, "lr.tenant_id = ?")
+                params.insert(2, filters["tenant_id"])
+            clauses.append("(" + " OR ".join(tenant_parts) + ")")
         if filters.get("client_id"):
             clauses.append("COALESCE(lr.client_id_snapshot, lr.client_id) = ?")
             params.append(filters["client_id"])
@@ -32788,7 +32934,8 @@ def _advanced_client_performance(filters: dict) -> list[dict]:
             leave_by_client[client_id] = leave_by_client.get(client_id, 0) + 1
 
     clients = []
-    for client in _clients():
+    client_rows = _list_clients_for_tenant(filters.get("tenant_id")) if filters.get("tenant_id") else _clients()
+    for client in client_rows:
         client_id = int(client.get("id") or 0)
         if filters.get("client_id") and client_id != int(filters["client_id"]):
             continue
@@ -33172,6 +33319,7 @@ def _report_filters_from_request() -> tuple[dict | None, tuple]:
         "site_id": _calendar_int(request.args.get("site_id")),
         "employee_id": _calendar_int(request.args.get("employee_id")),
         "role": (request.args.get("role") or "").strip().lower(),
+        "tenant_id": None,
     }
     if filters["role"] and filters["role"] not in {"employee", "client_admin", "admin", "hr_superadmin", "owner"}:
         return None, (jsonify(ok=False, message="role tidak valid."), 400)
@@ -33238,6 +33386,7 @@ def _advanced_filters_from_payload(user: User, data: dict) -> tuple[dict | None,
         "site_id": _calendar_int(data.get("site_id")),
         "employee_id": _calendar_int(data.get("employee_id")),
         "role": (data.get("role") or "").strip().lower(),
+        "tenant_id": None,
     }
     if filters["start_date"] > filters["end_date"]:
         return None, (jsonify(ok=False, message="Rentang tanggal tidak valid."), 400)
@@ -33246,6 +33395,8 @@ def _advanced_filters_from_payload(user: User, data: dict) -> tuple[dict | None,
     scope_error = _report_scope_error_response(user, filters.get("client_id"), filters.get("site_id"))
     if scope_error:
         return None, scope_error
+    if user.role not in OWNER_ROLES:
+        filters["tenant_id"] = _resolve_tenant_id_for_user(user)
     client_scope = get_current_client_scope(user)
     if client_scope:
         if filters.get("client_id") and int(filters["client_id"]) != int(client_scope):
@@ -33256,6 +33407,9 @@ def _advanced_filters_from_payload(user: User, data: dict) -> tuple[dict | None,
         if not site:
             return None, (jsonify(ok=False, message="site_id tidak terdaftar."), 400)
         site_client_id = int(_row_get(site, "client_id") or 0)
+        requested_client_id = filters.get("client_id")
+        if requested_client_id and site_client_id and int(requested_client_id) != site_client_id:
+            return None, (jsonify(ok=False, message="site_id tidak berada dalam client ini."), 400)
         if client_scope and site_client_id != int(client_scope):
             return None, _json_forbidden()
         filters["client_id"] = site_client_id or filters.get("client_id")
@@ -36135,22 +36289,39 @@ def _within_radius(lat: float, lng: float) -> bool:
     return (r * c) <= radius_m
 
 
+def _site_has_gps_geofence(site: sqlite3.Row | dict | None) -> bool:
+    if not site:
+        return False
+    try:
+        center_lat = _row_get(site, "latitude")
+        center_lng = _row_get(site, "longitude")
+        radius_m = _row_get(site, "radius_meters")
+        return (
+            center_lat not in {None, ""}
+            and center_lng not in {None, ""}
+            and radius_m not in {None, ""}
+            and float(radius_m) > 0
+        )
+    except (TypeError, ValueError):
+        return False
+
+
 def _within_site_radius(lat: float, lng: float, site: sqlite3.Row | dict | None) -> bool:
     if not site:
         return _within_radius(lat, lng)
-    center_lat = site.get("latitude") if isinstance(site, dict) else site["latitude"]
-    center_lng = site.get("longitude") if isinstance(site, dict) else site["longitude"]
-    radius_m = site.get("radius_meters") if isinstance(site, dict) else site["radius_meters"]
-    if center_lat is None or center_lng is None or radius_m is None:
+    if not _site_has_gps_geofence(site):
         return _within_radius(lat, lng)
+    center_lat = _row_get(site, "latitude")
+    center_lng = _row_get(site, "longitude")
+    radius_m = _row_get(site, "radius_meters")
     r = 6371000
-    phi1 = math.radians(center_lat)
+    phi1 = math.radians(float(center_lat))
     phi2 = math.radians(lat)
-    dphi = math.radians(lat - center_lat)
-    dlambda = math.radians(lng - center_lng)
+    dphi = math.radians(lat - float(center_lat))
+    dlambda = math.radians(lng - float(center_lng))
     a = math.sin(dphi / 2) ** 2 + math.cos(phi1) * math.cos(phi2) * math.sin(dlambda / 2) ** 2
     c = 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a))
-    return (r * c) <= radius_m
+    return (r * c) <= float(radius_m)
 
 
 def _site_location_metrics(lat: float | None, lng: float | None, site: sqlite3.Row | dict | None) -> dict:
@@ -41555,6 +41726,7 @@ def admin_bp() -> Blueprint:
             )
         if normalized_from and normalized_to and normalized_from > normalized_to:
             helper_text = "Rentang tanggal tidak valid. Tanggal awal harus sebelum tanggal akhir."
+            selected_site_id = int(selected_site.get("id") or 0) if selected_site else None
             return render_template(
                 "dashboard/admin_attendance.html",
                 user=user,
@@ -41571,6 +41743,7 @@ def admin_bp() -> Blueprint:
                 manual_status=manual_status,
                 manual_pending_count=manual_pending_count,
                 can_approve_manual=_can_approve_manual(user),
+                workflow_readiness=_admin_workflow_page_readiness(user, selected_site_id),
             )
         if selected_site and normalized_from and normalized_to:
             records = _attendance_live(
@@ -41617,6 +41790,10 @@ def admin_bp() -> Blueprint:
             manual_status=manual_status,
             manual_pending_count=manual_pending_count,
             can_approve_manual=_can_approve_manual(user),
+            workflow_readiness=_admin_workflow_page_readiness(
+                user,
+                int(selected_site.get("id") or 0) if selected_site else None,
+            ),
         )
 
     @bp.route("/reports", methods=["GET"])
@@ -41638,6 +41815,7 @@ def admin_bp() -> Blueprint:
             clients=_clients(),
             sites=_list_sites(),
             employees=_list_employee_users(),
+            workflow_readiness=_admin_workflow_page_readiness(user),
         )
 
     @bp.route("/reports/client-performance", methods=["GET"])
@@ -41722,6 +41900,7 @@ def admin_bp() -> Blueprint:
             "dashboard/admin_payroll.html",
             user=user,
             payroll_enabled=_payroll_enabled(user),
+            workflow_readiness=_admin_workflow_page_readiness(user),
         )
 
     @bp.route("/billing", methods=["GET"])

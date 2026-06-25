@@ -4,6 +4,34 @@
 {% set subtitle = "Generate and manage employee payroll" %}
 
 {% block body %}
+{% if workflow_readiness %}
+<div class="card" data-admin-workflow-readiness style="margin-bottom:16px;">
+  <div class="card-header-actions" style="justify-content:space-between;">
+    <div>
+      <h3>Payroll Readiness</h3>
+      <p class="muted" style="margin:4px 0 0;">{{ workflow_readiness.active_employee_count }} employee aktif siap dihitung pada scope tenant.</p>
+    </div>
+    <span class="badge {{ 'approved' if workflow_readiness.ok else 'pending' }}">{{ 'Siap payroll' if workflow_readiness.ok else 'Ada blocker payroll' }}</span>
+  </div>
+  {% if workflow_readiness.blockers %}
+  <div class="table-wrap" style="margin-top:12px;">
+    <table class="table" aria-label="Payroll readiness blockers">
+      <tbody>
+        {% for blocker in workflow_readiness.blockers %}
+        <tr>
+          <td><strong>{{ blocker.label }}</strong><br><span class="muted">{{ blocker.detail }}</span></td>
+          <td style="text-align:right;"><a class="btn small secondary" href="{{ blocker.href }}">Buka</a></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted" style="margin:12px 0 0;">Policy, employee login, assignment, dan module payroll sudah cukup untuk generate payroll.</p>
+  {% endif %}
+</div>
+{% endif %}
+
 <!-- Generate Payroll Form -->
 <div class="card payroll-setup-card is-collapsed" id="payrollSetupCard">
   <div class="card-header payroll-setup-header">

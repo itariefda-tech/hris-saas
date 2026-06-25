@@ -47,7 +47,7 @@
       <a href="{{ url_for('platform_security') }}">Security</a>
     </nav>
     <table>
-      <thead><tr><th>Name</th><th>Kode</th><th>Slug</th><th>Email PIC/Request</th><th>Organization</th><th>Subscription</th><th>Access</th></tr></thead>
+      <thead><tr><th>Name</th><th>Kode</th><th>Slug</th><th>Email PIC/Request</th><th>Organization</th><th>Subscription</th><th>Readiness</th><th>Access</th></tr></thead>
       <tbody>
         {% for tenant in tenants %}
         <tr>
@@ -63,10 +63,19 @@
           </td>
           <td>{{ tenant.organization_type }}</td>
           <td>{{ tenant.package_key }} / {{ tenant.subscription_status }}</td>
+          <td>
+            <span class="badge {{ 'ok' if tenant.readiness_ready else 'off' }}">{{ 'Ready' if tenant.readiness_ready else 'Needs setup' }}</span>
+            <div style="margin-top:6px;font-size:12px;color:#64748b;">
+              {{ tenant.readiness_blocking_count }} blocker / {{ tenant.readiness_warning_count }} warning
+              {% if tenant.readiness_next_action %}
+                <br>Next: {{ tenant.readiness_next_action.label }}
+              {% endif %}
+            </div>
+          </td>
           <td><span class="badge {{ 'ok' if tenant.access_allowed else 'off' }}">{{ 'On' if tenant.access_allowed else 'Off' }}</span></td>
         </tr>
         {% else %}
-        <tr><td colspan="7">Belum ada tenant.</td></tr>
+        <tr><td colspan="8">Belum ada tenant.</td></tr>
         {% endfor %}
       </tbody>
     </table>

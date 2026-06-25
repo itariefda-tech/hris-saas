@@ -26,7 +26,7 @@ Dokumen ini bukan security audit. Route guard hanya dicatat bila response/guard 
 
 | Organization type | Primary shape | Required baseline | Client row required | Normal operational surface | Known Phase 0 alarm |
 | --- | --- | --- | --- | --- | --- |
-| `single_branch` | `tenant -> default site -> employee` | tenant, default site, PIC HR admin, modules, role policy | No | Tenant Console, Admin Dashboard, Employee Dashboard, API attendance/payroll/reports | Some legacy routes still expect `client_id`; employee create does not automatically produce attendance-ready employee. |
+| `single_branch` | `tenant -> default site -> employee` | tenant, default site, PIC HR admin, modules, role policy | No | Tenant Console, Admin Dashboard, Employee Dashboard, API attendance/payroll/reports | Runtime proof covers attendance-ready employee creation without forcing `client_id`. |
 | `multi_branch` | `tenant -> branch/site -> employee` | tenant, branch/site baseline, PIC HR admin, modules, role policy | No unless mapped to outsourcing/client | Tenant Console, Admin Dashboard, Employee Dashboard, API attendance/payroll/reports | Phase 9 runtime proof now covers branch/site policy, selected-site employee activation, attendance, payroll, and reports. |
 | `outsourcing` | `tenant -> client/project/site -> employee` | tenant, client organization, project/branch, site, PIC HR admin, modules, role policy | Yes | Platform onboarding, Admin Dashboard, Client Dashboard, Employee Dashboard, API attendance/payroll/reports | Phase 9 runtime proof now covers client/site policy, selected-site employee activation, attendance, payroll, and reports. |
 
@@ -67,7 +67,7 @@ Dokumen ini bukan security audit. Route guard hanya dicatat bila response/guard 
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Login | API | `/api/auth/login` | POST | PIC email/password | session user | JSON 200/4xx | tenant console/admin dashboard | Route exists; Phase 0 did not retest credential delivery. |
 | Tenant console | Tenant Console | `/tenant/console` | GET | PIC HR tenant session | tenant overview payload | HTML 200 | onboarding status/admin dashboard | Ready |
-| Tenant onboarding status | Tenant Console | `/tenant/onboarding/status` | GET | tenant session | readiness/status payload | HTML 200 | admin setup | Ready but needs operational checklist in Phase 1. |
+| Tenant onboarding status | Tenant Console | `/tenant/onboarding/status` | GET | tenant session | readiness/status payload | HTML 200 | admin setup | Ready; operational checklist and repair action are available. |
 | Admin dashboard | Admin Blueprint | `/dashboard/admin/` | GET | tenant admin session | operational overview | HTML 200 | setup policy/user/employee | Ready |
 
 ### Setup Policy
@@ -78,7 +78,7 @@ Dokumen ini bukan security audit. Route guard hanya dicatat bila response/guard 
 | Create policy | Admin Blueprint | `/dashboard/admin/policies/create` | POST | scope, normalized effective date, attendance controls, payroll scheme/schedule | tenant-scoped `attendance_policies` row with active/scheduled/ended UI state | Redirect to policies | employee/attendance setup | Phase 2 fixed: single branch is forced to tenant `GLOBAL`, backend dates are normalized, and policy page shows active/empty readiness. |
 | Update policy | Admin Blueprint | `/dashboard/admin/policies/<policy_id>/update` | POST | policy id, policy fields | updated policy | Redirect | attendance/payroll | Ready |
 | End policy | Admin Blueprint | `/dashboard/admin/policies/<policy_id>/end` | POST | policy id | ended policy | Redirect | policy replacement | Ready |
-| Client site policy create | Client Dashboard | `/client/policies/create` | POST | client admin site context, policy fields | site policy | Redirect to client dashboard | employee/attendance setup | Legacy/client surface; outsource/client path only. |
+| Client site policy create | Client Dashboard | `/client/policies/create` | POST | client admin site context, normalized policy fields | site policy | Redirect to client dashboard | employee/attendance setup | Outsource/client path; Phase 2 regression covers date normalization. |
 
 ### Setup Role And User
 
@@ -88,7 +88,7 @@ Dokumen ini bukan security audit. Route guard hanya dicatat bila response/guard 
 | Create admin user | Admin Blueprint | `/dashboard/admin/settings/users/create` | POST | name, email, tenant admin role, password | tenant-aware `users` admin row, `must_change_password` first-login flag | Redirect to settings | operator can work | Phase 3 fixed: tenant propagation, single-branch no-client admin user, first-login copy, and tenant-scoped role permissions. |
 | Update admin user | Admin Blueprint | `/dashboard/admin/settings/users/<user_id>/update` | POST | user id, user fields | updated user | Redirect | operator can work | Ready |
 | Toggle admin user | Admin Blueprint | `/dashboard/admin/settings/users/<user_id>/toggle` | POST | user id | active/inactive user | Redirect | operator availability | Ready |
-| Assign supervisor sites | Admin Blueprint | `/dashboard/admin/settings/users/<user_id>/assign_sites` | POST | supervisor id, site ids | supervisor site scope | Redirect | approvals/attendance supervision | Ready, but branch/site model needs Phase 3/5 test. |
+| Assign supervisor sites | Admin Blueprint | `/dashboard/admin/settings/users/<user_id>/assign_sites` | POST | supervisor id, site ids | supervisor site scope | Redirect | approvals/attendance supervision | Ready; branch/site workflow is covered by multi-branch runtime proof. |
 | Update role permissions | Admin Blueprint | `/dashboard/admin/settings/roles/update` | POST | role key, permission flags | tenant role policy overlay for SaaS tenants, global fallback otherwise | Redirect to roles tab | user can access workflow | Phase 3 fixed for tenant-scoped workflow permissions. |
 | Client user create | Client Dashboard | `/client/users/create` | POST | client/site context, role, email/password | client user | Redirect | client operator flow | Legacy/client surface; outsource/client path only. |
 
@@ -113,18 +113,18 @@ Dokumen ini bukan security audit. Route guard hanya dicatat bila response/guard 
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Employee attendance UI | Employee Dashboard | `/dashboard/pegawai-enterprise/attendance` | GET | employee session | attendance UI | HTML 200 | proof/checkin | Ready |
 | Attendance proof | API | `/api/attendance/proof` | GET | employee session, action/method | attendance proof token | JSON 200 | checkin/checkout | Ready |
-| Checkin | API | `/api/attendance/checkin` | POST | employee session, active assignment, policy, method/proof | attendance checkin row | JSON 200/4xx | checkout/payroll/report | Phase 4 smoke passed after admin employee create; still needs readiness UI for missing assignment cases. |
+| Checkin | API | `/api/attendance/checkin` | POST | employee session, active assignment, policy, method/proof | attendance checkin row | JSON 200/4xx | checkout/payroll/report | Phase 5/10 fixed: employee readiness exposes blockers and GPS fallback metadata; admin Attendance page shows setup blockers for selected site. |
 | Checkout | API | `/api/attendance/checkout` | POST | employee session, active assignment, prior checkin context, proof | attendance checkout row | JSON 200/4xx | payroll/report | Ready if active assignment exists. |
 | Today | API | `/api/attendance/today` | GET | employee session | today attendance state | JSON 200 | employee dashboard | Ready |
 | Summary | API | `/api/attendance/summary` | GET | employee session | attendance summary | JSON 200 | employee dashboard/report | Ready |
-| Admin attendance page | Admin Blueprint | `/dashboard/admin/attendance` | GET | admin session | attendance records/manual requests UI | HTML 200 | reports/payroll | Ready |
+| Admin attendance page | Admin Blueprint | `/dashboard/admin/attendance` | GET | admin session | attendance records/manual requests UI plus readiness blockers | HTML 200 | reports/payroll | Ready; Phase 10 readiness panel shows employee/assignment/policy/GPS fallback blockers. |
 | Manual attendance | API/Admin | `/api/attendance/manual` | POST | employee/admin context | manual request/record | JSON 200/4xx | approvals | Secondary workflow, not primary Phase 0 chain. |
 
 ### Payroll
 
 | Step | Source | Endpoint | Method | Required data | Output data | Expected response | Next step | Phase 0 status |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Payroll page | Admin Blueprint | `/dashboard/admin/payroll` | GET | admin session, payroll enabled | payroll UI | HTML 200 or upgrade prompt | generate payroll | Alarm: page still references legacy add-on wording. |
+| Payroll page | Admin Blueprint | `/dashboard/admin/payroll` | GET | admin session, payroll enabled | payroll UI plus readiness blockers | HTML 200 or upgrade prompt | generate payroll | Phase 10 readiness panel shows employee/assignment/policy/module blockers before generate. |
 | Payroll profile | API | `/api/payroll/profile` | GET/POST | employee email, salary/profile fields | payroll profile | JSON 200/4xx | generate payroll | Phase 6 baseline verified generate fallback when no manual profile exists. |
 | Latest input | API | `/api/payroll/latest-input` | GET | employee email | latest/profile defaults | JSON 200/4xx | generate payroll | Ready |
 | Generate payroll | API | `/api/payroll/generate` | POST | period, employee email, salary base | payroll row | JSON 200/4xx expected | Phase 6 fixed: tenant module `payroll` enables endpoint, legacy add-on is fallback. |
@@ -138,7 +138,7 @@ Dokumen ini bukan security audit. Route guard hanya dicatat bila response/guard 
 
 | Step | Source | Endpoint | Method | Required data | Output data | Expected response | Next step | Phase 0 status |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Reports page | Admin Blueprint | `/dashboard/admin/reports` | GET | admin session | report UI | HTML 200 | report APIs | Ready |
+| Reports page | Admin Blueprint | `/dashboard/admin/reports` | GET | admin session | report UI plus readiness/empty-state context | HTML 200 | report APIs | Ready; Phase 10 readiness panel distinguishes setup blockers from no-data filter results. |
 | Attendance report | API | `/api/reports/attendance` | GET | date range, optional client/site | attendance report payload plus empty/scope meta | JSON 200/4xx | final report | Runtime covered for single branch, multi branch site scope, outsource client/site scope, and empty-state meta. |
 | Summary report | API | `/api/reports/summary` | GET | date range, optional client/site | summary payload plus empty/scope meta | JSON 200/4xx | final report | Runtime covered for single branch, multi branch site scope, and outsource client/site scope. |
 | Late report | API | `/api/reports/late` | GET | date range, optional client/site | late payload plus empty/scope meta | JSON 200/4xx | advanced report | Advanced/add-on route, now tenant/site aware when enabled. |
@@ -209,8 +209,8 @@ Keep these routes working, but do not use them as the first workflow path for ne
 | `clients` | legacy/outsource client flow | client dashboard, outsource reporting/payroll scope | Not required for single branch. Alarm if route assumes client exists. |
 | `users` | initial PIC provisioning, settings user create, signup, Phase 4 admin employee auto-activation | login/session, admin operations, employee dashboard | Phase 4 baseline fixed for admin employee create when default site is clear. |
 | `employees` | admin/client employee create | HR records, payroll profile lookup, reports | Phase 4 baseline fixed: admin-created employee can be activated to attendance-ready path. |
-| `assignments` | assignment create, client employee create, signup pending attach, Phase 4 admin employee auto-activation | attendance active assignment, payroll/report scope | Phase 4 baseline fixed for new assignments; old orphan assignments still need repair scanner. |
-| `attendance_policies` | policy create | attendance policy resolution, payroll schedule/scheme | Needs Phase 2 verification per org type. |
+| `assignments` | assignment create, client employee create, signup pending attach, Phase 4 admin employee auto-activation | attendance active assignment, payroll/report scope | Phase 4/8 fixed for new assignments and existing orphan repair. |
+| `attendance_policies` | policy create | attendance policy resolution, payroll schedule/scheme | Phase 2 verified for single branch, multi branch, and outsource/client site policy. |
 | `attendance` | checkin/checkout/manual attendance | payroll, reports | Ready if assignment exists. |
 | `payroll_profiles` | payroll profile save/generate fallback | payroll generate | Phase 6 generate fallback verified without manual profile. |
 | `payroll` | payroll generate | payroll list/detail/report | Phase 6 baseline fixed for generate/list/detail/update/approve. |
@@ -224,7 +224,7 @@ Keep these routes working, but do not use them as the first workflow path for ne
 | Tenant/Admin pages | HTML | OK for human flow. |
 | Admin create/update forms | Redirect with flash | OK for human flow. |
 | Employee attendance APIs | JSON | Must stay JSON because employee frontend expects payload. |
-| Payroll APIs | JSON | Alarm: any HTML 403 here should be treated as workflow interruption for frontend. |
+| Payroll APIs | JSON | Phase 6 fixed module/add-on blocker responses for core payroll APIs. |
 | Report APIs | JSON or file download | Basic report should not require advanced report add-on. |
 
 ## Phase 0 Alarms
@@ -236,11 +236,12 @@ These alarms are intentionally left unresolved in Phase 0 so they are not forgot
 - [x] Alarm P1 resolved: attendance checkin now has a clear preflight/readiness reason before submit.
 - [x] Alarm P1: payroll enablement must align with SaaS `tenant_modules.payroll`.
 - [x] Alarm P1: payroll API should return JSON errors, not HTML, when called by frontend.
-- [ ] Alarm P2: single branch must remain tenant/site based, not forced into client outsourcing model.
+- [x] Alarm P2 resolved: single branch remains tenant/site based and is not forced into client outsourcing model.
 - [x] Alarm P2 resolved: multi branch full workflow has runtime proof.
 - [x] Alarm P2 resolved: outsource full workflow has runtime proof after single branch chain is stable.
 - [x] Alarm P2 resolved: UI exposes setup checklist and per-employee readiness so PIC HR knows the next action.
 - [x] Alarm P2 resolved: existing employee/user/assignment orphan rows have scanner, repair helper, and employee-list repair action.
+- [x] Alarm P2 resolved: Attendance, Payroll, and Reports pages expose readiness blockers and empty-state guidance from the operational workflow helper.
 
 ## Phase 0 Exit Summary
 
