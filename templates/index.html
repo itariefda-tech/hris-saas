@@ -332,13 +332,10 @@
             <div class="title">
               <div>
                 <h3>Daftar Tenant</h3>
-                <p>Request organisasi untuk direview Platform Owner sebelum provisioning.</p>
               </div>
             </div>
             <div class="pane-scroll">
               <form id="form-tenant" novalidate autocomplete="off">
-                <div class="auth-alert" id="tenantAssistAlert" role="status" aria-live="polite">Lengkapi data organisasi dan contact person.</div>
-
                 <div>
                   <label for="tenantCompanyInline">Nama perusahaan / organisasi</label>
                   <div class="field">
@@ -349,21 +346,25 @@
                   </div>
                 </div>
 
-                <div>
-                  <label for="tenantOrgTypeInline">Jenis organisasi</label>
-                  <div class="field">
-                    <svg class="icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                      <path d="M12 3 3 8l9 5 9-5-9-5Zm-7 8.2v4.6l7 3.9 7-3.9v-4.6l-7 3.9-7-3.9Z" fill="currentColor" opacity=".85"/>
-                    </svg>
-                    <select id="tenantOrgTypeInline" name="organization_type" required data-tenant-org-type-inline>
-                    {% for item in org_types %}
-                      <option value="{{ item.key }}">{{ item.label }}</option>
-                    {% endfor %}
-                    </select>
-                  </div>
-                </div>
-
                 <div class="tenant-inline-grid">
+                  <div>
+                    <label for="tenantOrgTypeInline">Jenis organisasi</label>
+                    <div class="field">
+                      <svg class="icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                        <path d="M12 3 3 8l9 5 9-5-9-5Zm-7 8.2v4.6l7 3.9 7-3.9v-4.6l-7 3.9-7-3.9Z" fill="currentColor" opacity=".85"/>
+                      </svg>
+                      <select id="tenantOrgTypeInline" name="organization_type" required data-tenant-org-type-inline>
+                      {% set tenant_org_short_labels = {
+                        "single_branch": "Single Branch",
+                        "multi_branch": "Multi Branch",
+                        "outsourcing_workforce": "Outsourcing"
+                      } %}
+                      {% for item in org_types %}
+                        <option value="{{ item.key }}">{{ tenant_org_short_labels.get(item.key, item.label) }}</option>
+                      {% endfor %}
+                      </select>
+                    </div>
+                  </div>
                   <div>
                     <label for="tenantEmployeesInline">Estimasi employee</label>
                     <div class="field">
@@ -414,9 +415,6 @@
                     <input id="tenantEmailInline" name="contact_email" type="email" required maxlength="160" placeholder="pic@perusahaan.com" />
                   </div>
                 </div>
-
-                <label for="tenantNotesInline">Catatan kebutuhan</label>
-                <textarea id="tenantNotesInline" name="notes" class="textarea" rows="3" placeholder="Contoh: multi site, payroll, approval cuti, atau kebutuhan implementasi."></textarea>
 
                 <div class="btn-grid">
                   <button class="btn" type="submit">Kirim Request</button>
