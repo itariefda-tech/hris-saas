@@ -1198,6 +1198,19 @@ def create_app() -> Flask:
         flash(f"Tenant dihapus bersih. {total_deleted} baris data terkait tenant ikut dihapus.")
         return redirect(url_for("platform_tenants"))
 
+    @app.route("/platform/tenants/<int:tenant_id>/clean-records", methods=["POST"])
+    def platform_tenant_clean_records(tenant_id: int):
+        user = _current_user()
+        _require_platform_owner(user)
+        result = _wipe_tenant_completely(tenant_id, user)
+        if not result.get("ok"):
+            flash(result.get("message") or "Record tenant tidak dapat dibersihkan.")
+            return redirect(url_for("platform_tenant_detail", tenant_id=tenant_id))
+        counts = result.get("deleted_counts") or {}
+        total_deleted = sum(int(value or 0) for value in counts.values())
+        flash(f"Record tenant dibersihkan. {total_deleted} baris tenant-scoped dan artefak tenant request ikut dihapus.")
+        return redirect(url_for("platform_tenants"))
+
     @app.route("/platform/security", methods=["GET", "POST"])
     def platform_security():
         user = _current_user()
@@ -1314,6 +1327,17 @@ def create_app() -> Flask:
             abort(404)
         flash("Request tenant ditolak.")
         return redirect(url_for("platform_tenant_request_detail", request_id=request_id))
+
+    @app.route("/platform/tenant-requests/<int:request_id>/delete", methods=["POST"])
+    def platform_tenant_request_delete(request_id: int):
+        user = _current_user()
+        _require_platform_owner(user)
+        result = _delete_tenant_registration_request(request_id, user)
+        if not result.get("ok"):
+            flash(result.get("message") or "Tenant request tidak dapat dihapus.")
+            return redirect(url_for("platform_tenant_requests"))
+        flash("Tenant request dihapus.")
+        return redirect(url_for("platform_tenant_requests"))
 
     @app.route("/platform/tenant-requests/<int:request_id>/convert-to-onboarding", methods=["POST"])
     def platform_tenant_request_convert_to_onboarding(request_id: int):
@@ -11698,6 +11722,28 @@ def _mark_tenant_registration_provisioned(request_id: int | None, tenant_id: int
         conn.close()
 
 
+def _delete_tenant_registration_request(request_id: int | None, actor: User | None = None) -> dict:
+    registration = _get_tenant_registration_request(request_id)
+    if not registration:
+        return {"ok": False, "message": "Tenant request tidak ditemukan."}
+    conn = _db_connect()
+    try:
+        cursor = conn.execute("DELETE FROM tenant_registration_requests WHERE id = ?", (request_id,))
+        conn.commit()
+        deleted = int(cursor.rowcount if cursor.rowcount is not None else 0)
+    finally:
+        conn.close()
+    if deleted:
+        _record_tenant_registration_event(
+            "tenant_registration_deleted",
+            actor,
+            request_id=request_id,
+            summary=f"Tenant registration request #{request_id} deleted.",
+            details={"registration": registration},
+        )
+    return {"ok": bool(deleted), "deleted_count": deleted}
+
+
 def _normalize_trial_days(value: object) -> int:
     try:
         days = int(value or 30)
@@ -12570,14 +12616,10 @@ def _wipe_tenant_completely(tenant_id: int, actor: User | None = None) -> dict:
 
         if _table_exists(conn, "tenant_registration_requests") and "converted_tenant_id" in _table_columns(conn, "tenant_registration_requests"):
             cursor = conn.execute(
-                """
-                UPDATE tenant_registration_requests
-                SET converted_tenant_id = NULL, updated_at = ?
-                WHERE converted_tenant_id = ?
-                """,
-                (_now_ts(), tenant_id),
+                "DELETE FROM tenant_registration_requests WHERE converted_tenant_id = ?",
+                (tenant_id,),
             )
-            counts["tenant_registration_requests_unlinked"] = int(cursor.rowcount if cursor.rowcount is not None else 0)
+            counts["tenant_registration_requests"] = int(cursor.rowcount if cursor.rowcount is not None else 0)
 
         if _table_exists(conn, "app_settings"):
             cursor = conn.execute("DELETE FROM app_settings WHERE key LIKE ?", (f"tenant:{tenant_id}:%",))

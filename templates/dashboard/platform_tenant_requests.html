@@ -25,6 +25,8 @@
     .filters a.active{border-color:#2563eb;background:#dbeafe;color:#1e3a8a;font-weight:700}
     .badge{display:inline-flex;align-items:center;gap:7px;min-height:24px;padding:3px 9px;border-radius:999px;border:1px solid #d1d5db;background:#f3f4f6;color:#374151;font-size:12px;font-weight:700;line-height:1;text-transform:capitalize;white-space:nowrap}
     table{width:100%;border-collapse:collapse}th,td{padding:9px;border-bottom:1px solid #e4e8f0;text-align:left;vertical-align:top}
+    .flash{border:1px solid #22c55e;background:#f0fdf4;color:#166534;border-radius:8px;padding:11px 13px;margin:0 0 14px}
+    .inline-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.inline-actions form{margin:0}.delete-request{border:1px solid #dc2626;background:#fee2e2;color:#991b1b;border-radius:6px;padding:7px 9px;font-weight:700;cursor:pointer}
   </style>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/owner_platform.css') }}" />
 </head>
@@ -52,9 +54,16 @@
       <a class="{{ 'active' if selected_status == status else '' }}" href="{{ url_for('platform_tenant_requests', status=status) }}">{{ 'approved+converted' if status == 'converted' else status }}</a>
       {% endfor %}
     </div>
+    {% with messages = get_flashed_messages() %}
+      {% if messages %}
+        {% for message in messages %}
+        <div class="flash">{{ message }}</div>
+        {% endfor %}
+      {% endif %}
+    {% endwith %}
 
     <table>
-      <thead><tr><th>Company</th><th>Organization</th><th>Recommendation</th><th>Contact</th><th>Status</th><th>Created</th></tr></thead>
+      <thead><tr><th>Company</th><th>Organization</th><th>Recommendation</th><th>Contact</th><th>Status</th><th>Created</th><th>Action</th></tr></thead>
       <tbody>
         {% for item in requests %}
         <tr>
@@ -64,9 +73,17 @@
           <td>{{ item.contact_name }}<br />{{ item.contact_email }}<br />{{ item.contact_phone }}</td>
           <td><span class="badge">{{ 'approved+converted' if item.status == 'converted' else item.status }}</span></td>
           <td>{{ item.created_at }}</td>
+          <td>
+            <div class="inline-actions">
+              <form method="post" action="{{ url_for('platform_tenant_request_delete', request_id=item.id) }}" onsubmit="return confirm('Hapus tenant request {{ item.company_name }}? Tenant yang sudah dibuat tidak ikut dihapus.');">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                <button class="delete-request" type="submit">Delete</button>
+              </form>
+            </div>
+          </td>
         </tr>
         {% else %}
-        <tr><td colspan="6">Belum ada request tenant.</td></tr>
+        <tr><td colspan="7">Belum ada request tenant.</td></tr>
         {% endfor %}
       </tbody>
     </table>

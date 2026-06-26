@@ -25,6 +25,7 @@
     .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}.item span{display:block;color:#64748b;font-size:12px}.item strong{display:block;margin-top:3px}
     .badge{display:inline-flex;align-items:center;min-height:24px;padding:3px 9px;border-radius:999px;border:1px solid #d1d5db;background:#f3f4f6;color:#374151;font-size:12px;font-weight:700;text-transform:capitalize}
     .actions form{margin:0}.actions button{padding:9px 12px;border:1px solid #d6dbe6;border-radius:6px;background:#fff;cursor:pointer}.actions .primary{border-color:#2563eb;background:#2563eb;color:#fff}.actions .danger{border-color:#dc2626;background:#fee2e2;color:#991b1b}
+    .flash{border:1px solid #22c55e;background:#f0fdf4;color:#166534;border-radius:8px;padding:11px 13px;margin:0 0 14px}
   </style>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/owner_platform.css') }}" />
 </head>
@@ -42,6 +43,13 @@
       <a href="{{ url_for('platform_onboarding') }}">Onboarding</a>
       <a href="{{ url_for('platform_console') }}">Overview</a>
     </nav>
+    {% with messages = get_flashed_messages() %}
+      {% if messages %}
+        {% for message in messages %}
+        <div class="flash">{{ message }}</div>
+        {% endfor %}
+      {% endif %}
+    {% endwith %}
 
     <section class="panel">
       <span class="badge">{{ 'approved+converted' if request.status == 'converted' else request.status }}</span>
@@ -85,6 +93,10 @@
         <button class="danger" type="submit">Reject</button>
       </form>
       {% endif %}
+      <form method="post" action="{{ url_for('platform_tenant_request_delete', request_id=request.id) }}" onsubmit="return confirm('Hapus tenant request {{ request.company_name }}? Tenant yang sudah dibuat tidak ikut dihapus.');">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <button class="danger" type="submit">Delete Request</button>
+      </form>
     </section>
   </main>
   <script src="{{ url_for('static', filename='js/dashboard_theme.js') }}"></script>

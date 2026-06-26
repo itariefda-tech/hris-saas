@@ -31,6 +31,7 @@
     .danger-zone h2{margin:0 0 8px;color:#991b1b}.danger-zone p{margin:0 0 14px;max-width:720px}
     .danger-zone button{border:1px solid #dc2626;background:#dc2626;color:#fff;border-radius:6px;padding:9px 12px;font-weight:800;cursor:pointer}
     .danger-zone button:hover{background:#b91c1c}
+    .flash{border:1px solid #22c55e;background:#f0fdf4;color:#166534;border-radius:8px;padding:11px 13px;margin:0 0 14px}
   </style>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/owner_platform.css') }}" />
 </head>
@@ -50,6 +51,13 @@
       <a href="{{ url_for('platform_api_keys') }}">API Keys</a>
       <a href="{{ url_for('platform_security') }}">Security</a>
     </nav>
+    {% with messages = get_flashed_messages() %}
+      {% if messages %}
+        {% for message in messages %}
+        <div class="flash">{{ message }}</div>
+        {% endfor %}
+      {% endif %}
+    {% endwith %}
     <section class="grid">
       <div class="card"><div>Kode perusahaan</div><strong>{{ tenant.company_code or '-' }}</strong></div>
       <div class="card"><div>Package</div><strong>{{ payload.subscription.package_key or '-' }}</strong></div>
@@ -84,11 +92,11 @@
     </table>
     {% if tenant.slug != 'default-operator' %}
     <section class="danger-zone">
-      <h2>Hapus Bersih Tenant</h2>
-      <p>Menghapus tenant ini akan menghapus data terkait tenant, termasuk employee, client, site, attendance, payroll, subscription, API key, module, audit tenant, dan pengaturan tenant.</p>
-      <form method="post" action="{{ url_for('platform_tenant_wipe', tenant_id=tenant.id) }}" onsubmit="return confirm('Hapus bersih tenant {{ tenant.name }} beserta seluruh data terkaitnya? Aksi ini tidak dapat dibatalkan.');">
+      <h2>Clean Database Tenant Record</h2>
+      <p>Membersihkan record tenant ini saja, bukan reset database ke nol. Data tenant-scoped seperti employee, client, site, attendance, payroll, subscription, API key, module, audit tenant, pengaturan tenant, dan tenant request yang terhubung akan dihapus.</p>
+      <form method="post" action="{{ url_for('platform_tenant_clean_records', tenant_id=tenant.id) }}" onsubmit="return confirm('Clean database record tenant {{ tenant.name }} beserta artefak tenant request terkait? Aksi ini tidak dapat dibatalkan.');">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-        <button type="submit">Hapus Bersih Tenant</button>
+        <button type="submit">Clean Tenant Record</button>
       </form>
     </section>
     {% endif %}
