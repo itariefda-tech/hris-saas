@@ -738,6 +738,14 @@ def test_outsource_client_site_employee_workflow_reaches_report(operational_work
         tenant_id=tenant_id,
         tier="enterprise",
     )
+    client_admin_id = presensi._create_user(
+        name="Outsource Client Admin",
+        email="outsource.client@test.local",
+        role="client_admin",
+        password="secret123",
+        tenant_id=tenant_id,
+        tier="enterprise",
+    )
     client_row = _one(
         operational_workflow_db,
         "SELECT id FROM clients WHERE tenant_id = ? ORDER BY id LIMIT 1",
@@ -751,6 +759,19 @@ def test_outsource_client_site_employee_workflow_reaches_report(operational_work
     )
     assert site is not None
     assert int(site["client_id"]) == int(client_row["id"])
+    conn = sqlite3.connect(operational_workflow_db)
+    try:
+        conn.execute(
+            "UPDATE users SET client_id = ?, site_id = ? WHERE id = ?",
+            (client_row["id"], site["id"], client_admin_id),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    presensi._set_owner_console_addons(
+        [presensi.ADDON_EMPLOYEE_DASHBOARD_ENTERPRISE],
+        tenant_id,
+    )
 
     flask_app = presensi.create_app()
     flask_app.config.update(TESTING=True)
@@ -822,6 +843,37 @@ def test_outsource_client_site_employee_workflow_reaches_report(operational_work
     with flask_app.test_client() as client:
         _session_user(
             client,
+            user_id=admin_id,
+            email="outsource.admin@test.local",
+            role="hr_superadmin",
+            tenant_id=tenant_id,
+        )
+        admin_routes = [
+            "/dashboard/admin/",
+            "/dashboard/admin/clients",
+            "/dashboard/admin/sites",
+            "/dashboard/admin/employees",
+        ]
+        for route in admin_routes:
+            response = client.get(route)
+            assert response.status_code == 200
+
+    with flask_app.test_client() as client:
+        _session_user(
+            client,
+            user_id=client_admin_id,
+            email="outsource.client@test.local",
+            role="client_admin",
+            tenant_id=tenant_id,
+            client_id=client_row["id"],
+            site_id=site["id"],
+        )
+        client_dashboard = client.get("/dashboard/client")
+        assert client_dashboard.status_code == 200
+
+    with flask_app.test_client() as client:
+        _session_user(
+            client,
             user_id=int(employee_user["id"]),
             email="outsource.employee@test.local",
             role="employee",
@@ -829,6 +881,9 @@ def test_outsource_client_site_employee_workflow_reaches_report(operational_work
             client_id=client_row["id"],
             site_id=site["id"],
         )
+        employee_home = client.get("/dashboard/pegawai-enterprise")
+        employee_attendance = client.get("/dashboard/pegawai-enterprise/attendance")
+        employee_payload = client.get("/api/employee/dashboard-v2")
         proof = client.get("/api/attendance/proof?action=checkin&method=gps")
         checkin = client.post(
             "/api/attendance/checkin",
@@ -854,6 +909,12 @@ def test_outsource_client_site_employee_workflow_reaches_report(operational_work
             },
         )
 
+    assert employee_home.status_code == 200
+    assert employee_attendance.status_code == 200
+    assert employee_payload.status_code == 200
+    employee_payload_data = employee_payload.get_json()["data"]
+    assert employee_payload_data["capabilities"]["employee_dashboard_enterprise"] is True
+    assert employee_payload_data["profile"]["site"] == "Site Outsource Utama"
     assert proof.status_code == 200
     assert checkin.status_code == 200
     assert checkout.status_code == 200

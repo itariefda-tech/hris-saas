@@ -217,3 +217,59 @@ Main risks to resolve next:
 2. Reconcile the employee v2 navigation guardrail drift.
 3. Remove or repair orphan templates, especially `admin_shifts.html`.
 4. Add a first-class regression test that combines outsource enterprise, client dashboard, and employee v2 in one test instead of relying on separate coverage plus ad-hoc smoke.
+
+## Resolution Update - 2026-06-27
+
+Status: completed for the Jinja/runtime workflow audit scope.
+
+Implemented changes:
+
+- Removed orphan legacy templates:
+  - `templates/dashboard/admin_shifts.html`
+  - `templates/dashboard/admin_manual_attendance.html`
+- Extended `tests/test_operational_workflow_continuity.py::test_outsource_client_site_employee_workflow_reaches_report` into a first-class runtime regression for:
+  - outsourcing tenant with `HRIS_ENTERPRISE`
+  - admin dashboard routes
+  - client dashboard route as scoped `client_admin`
+  - employee v2 home
+  - employee v2 attendance
+  - employee v2 API payload
+  - assignment continuity through tenant/client/site
+- Confirmed password hashing is no longer blocked by `hashlib.scrypt`; app test hashes use `pbkdf2:sha256` through `_generate_password_hash`.
+- Confirmed employee v2 navigation popstate guardrail is present in `static/js/employee_v2_navigation.js`:
+  - `EmployeeV2GroupShell?.navigateToUrl?.(new URL(location.href), { push: false })`
+
+Verification output:
+
+```text
+.venv/bin/pytest tests/test_operational_workflow_continuity.py -q
+12 passed in 79.62s
+
+.venv/bin/pytest tests/test_client_subscription_portal.py tests/test_theme_owner_settings.py -q
+14 passed in 18.87s
+
+Static Jinja scan:
+missing_url_for_count = 0
+deleted_orphan_present = {
+  'dashboard/admin_shifts.html': False,
+  'dashboard/admin_manual_attendance.html': False
+}
+render_refs = {
+  'dashboard/admin_shifts.html': False,
+  'dashboard/admin_manual_attendance.html': False
+}
+```
+
+Additional note:
+
+- `tests/test_employee_dashboard_v2.py` is no longer blocked by the original `hashlib.scrypt` failure, but the full suite currently has residual failures outside this audit's Jinja continuity scope: attendance owner override expectation, security add-on route expectations, personal content markers, and asset budget thresholds. Latest local result: `26 passed, 6 failed`.
+
+## Next Production Steps
+
+Recommended next steps toward final production:
+
+1. Resolve the residual `tests/test_employee_dashboard_v2.py` failures or split obsolete expectations from active product behavior.
+2. Add the static Jinja endpoint/orphan scan as a committed CI test so missing `url_for` endpoints cannot re-enter silently.
+3. Run a browser smoke pass for the outsource enterprise path with real session navigation, including back/forward group shell behavior.
+4. Freeze production readiness gates for tenant onboarding, client scope, employee assignment, attendance proof, payroll/report export, and audit logging.
+5. Perform production cutover checks: PostgreSQL migration rehearsal, backup/restore rehearsal, secrets/env review, worker/scheduler review, observability alerts, and rollback plan.
