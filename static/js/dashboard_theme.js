@@ -1,7 +1,7 @@
 const themeToggle = document.querySelector("[data-theme-toggle]");
 const THEME_OPTIONS = Array.isArray(window.__GMI_ENABLED_THEMES)
   ? window.__GMI_ENABLED_THEMES
-  : ["dark", "light", "sage_calm", "silver_line", "noir_warm"];
+  : ["dark", "light"];
 
 function normalizeTheme(theme){
   return THEME_OPTIONS.includes(theme) ? theme : (THEME_OPTIONS.includes("dark") ? "dark" : THEME_OPTIONS[0] || "dark");

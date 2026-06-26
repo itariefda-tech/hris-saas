@@ -338,8 +338,8 @@
     if (anchor) navigate(event, anchor);
   });
   window.addEventListener("popstate", () => {
+    if (window.EmployeeV2GroupShell?.navigateToUrl?.(new URL(location.href), { push: false })) return;
     const url = new URL(location.href);
-    if (window.EmployeeV2GroupShell?.navigateToUrl?.(url, { push: false })) return;
     if (canUsePartialNavigation(url)) {
       navigateToUrl(url, { push: false, force: true });
       return;

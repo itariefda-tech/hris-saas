@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="id" data-theme="{{ theme|default('silver_line') }}">
+<html lang="id" data-theme="{{ theme|default('dark') }}">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
@@ -7,11 +7,20 @@
   <script>
     (function(){
       try {
-        var enabled = {{ enabled_theme_options|default(['dark','light','sage_calm','silver_line','noir_warm'])|tojson }};
-        var saved = "{{ theme|default('silver_line') }}" || localStorage.getItem("gmi_theme") || localStorage.getItem("theme") || "dark";
-        if (enabled.indexOf(saved) === -1) saved = enabled.indexOf("dark") !== -1 ? "dark" : enabled[0] || "dark";
+        var enabled = {{ enabled_theme_options|default(['dark','light'])|tojson }};
+        var fallback = enabled.indexOf("dark") !== -1 ? "dark" : enabled[0] || "dark";
+        function normalizeThemeCandidate(value) {
+          return enabled.indexOf(value) !== -1 ? value : "";
+        }
+        var saved =
+          normalizeThemeCandidate("{{ theme|default('dark') }}") ||
+          normalizeThemeCandidate(localStorage.getItem("gmi_theme")) ||
+          normalizeThemeCandidate(localStorage.getItem("theme")) ||
+          fallback;
         window.__GMI_ENABLED_THEMES = enabled;
         document.documentElement.setAttribute("data-theme", saved);
+        localStorage.setItem("theme", saved);
+        localStorage.setItem("gmi_theme", saved);
       } catch (e) {}
     })();
   </script>

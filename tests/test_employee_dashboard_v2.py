@@ -3,7 +3,6 @@ import sys
 from pathlib import Path
 
 import pytest
-from werkzeug.security import generate_password_hash
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -20,7 +19,7 @@ def employee_v2_db(tmp_path, monkeypatch):
 
 
 def _seed_employee_v2_data(db_path: Path) -> None:
-    password_hash = generate_password_hash("secret123")
+    password_hash = presensi._generate_password_hash("secret123")
     conn = sqlite3.connect(db_path)
     try:
         conn.execute(

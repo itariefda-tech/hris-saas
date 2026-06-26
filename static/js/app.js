@@ -83,10 +83,10 @@ document.querySelectorAll("[data-go]").forEach(el => {
 const themeBtns = Array.from(document.querySelectorAll(".themeBtn"));
 const themeToggle = document.querySelector("[data-theme-toggle]");
 const THEME_DEFAULT_OPTIONS = ["dark", "light"];
-const THEME_EXTRA_OPTIONS = ["sage_calm", "silver_line", "noir_warm"];
+const THEME_EXTRA_OPTIONS = [];
 let THEME_OPTIONS = Array.isArray(window.__GMI_ENABLED_THEMES)
   ? window.__GMI_ENABLED_THEMES
-  : ["dark", "light", "sage_calm", "silver_line", "noir_warm"];
+  : ["dark", "light"];
 const themeInputs = [
   document.getElementById("themeEmp"),
   document.getElementById("themeAdmin"),

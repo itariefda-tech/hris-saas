@@ -8077,15 +8077,13 @@ TRIAL_STATUS_OPTIONS = {
 TENANT_DEFAULT_SLUG = "default-operator"
 TENANT_DEFAULT_NAME = "Default Workforce Operator"
 TENANT_DEFAULT_COMPANY_CODE = "DEFAULT"
-THEME_OPTIONS = ["dark", "light", "sage_calm", "silver_line", "noir_warm"]
+THEME_RETIRED_OPTIONS = ["sage_calm", "silver_line", "noir_warm"]
+THEME_OPTIONS = ["dark", "light"]
 THEME_DEFAULT_OPTIONS = ["dark", "light"]
-THEME_SETTING_OPTIONS = ["sage_calm", "silver_line", "noir_warm"]
+THEME_SETTING_OPTIONS: list[str] = []
 THEME_LABELS = {
     "dark": "Dark",
     "light": "Light",
-    "sage_calm": "Sage Calm",
-    "silver_line": "Silver Line",
-    "noir_warm": "Noir Warm",
 }
 OWNER_DISPLAY_DEFAULTS = {
     "logo": True,
@@ -9271,6 +9269,8 @@ def _set_extra_themes_enabled(enabled: object) -> bool:
 
 
 def _owner_console_extra_themes_enabled(tenant_id: int | None = None) -> bool:
+    if not THEME_SETTING_OPTIONS:
+        return False
     value = _get_app_setting(_tenant_app_setting_key(tenant_id, "extra_themes_enabled"), None)
     if value is None and tenant_id:
         default_tenant_id = _default_tenant_id()
@@ -9311,7 +9311,10 @@ def _set_owner_console_premium_fab_enabled(enabled: object, tenant_id: int | Non
 
 
 def _reset_extra_theme_preferences() -> None:
-    placeholders = ",".join("?" for _ in THEME_SETTING_OPTIONS)
+    retired_themes = THEME_RETIRED_OPTIONS
+    if not retired_themes:
+        return
+    placeholders = ",".join("?" for _ in retired_themes)
     conn = _db_connect()
     try:
         if _table_exists(conn, "users"):
@@ -9321,7 +9324,7 @@ def _reset_extra_theme_preferences() -> None:
                 SET theme_preference = 'dark', updated_at = ?
                 WHERE lower(COALESCE(theme_preference, '')) IN ({placeholders})
                 """,
-                (_now_ts(), *THEME_SETTING_OPTIONS),
+                (_now_ts(), *retired_themes),
             )
         if _table_exists(conn, "clients"):
             conn.execute(
@@ -9330,7 +9333,7 @@ def _reset_extra_theme_preferences() -> None:
                 SET client_theme = 'dark', updated_at = ?
                 WHERE lower(COALESCE(client_theme, '')) IN ({placeholders})
                 """,
-                (_now_ts(), *THEME_SETTING_OPTIONS),
+                (_now_ts(), *retired_themes),
             )
     finally:
         conn.commit()
@@ -24966,7 +24969,7 @@ def _init_db() -> None:
             )
             conn.execute("UPDATE users SET tier = 'pro' WHERE lower(tier) = 'basic'")
             conn.execute(
-                "UPDATE users SET theme_preference = 'dark' WHERE theme_preference IS NULL OR lower(theme_preference) NOT IN ('dark', 'light', 'sage_calm', 'silver_line', 'noir_warm')"
+                "UPDATE users SET theme_preference = 'dark' WHERE theme_preference IS NULL OR lower(theme_preference) NOT IN ('dark', 'light')"
             )
         conn.execute(
             """
@@ -25005,7 +25008,7 @@ def _init_db() -> None:
             _ensure_column(conn, "clients", "communication_message_limit_per_day", "communication_message_limit_per_day INTEGER DEFAULT 300")
             _ensure_column(conn, "clients", "communication_attachment_limit_mb", "communication_attachment_limit_mb INTEGER DEFAULT 5")
             conn.execute(
-                "UPDATE clients SET client_theme = 'dark' WHERE client_theme IS NULL OR lower(client_theme) NOT IN ('dark', 'light', 'sage_calm', 'silver_line', 'noir_warm')"
+                "UPDATE clients SET client_theme = 'dark' WHERE client_theme IS NULL OR lower(client_theme) NOT IN ('dark', 'light')"
             )
             conn.execute(
                 "UPDATE clients SET communication_tier = 'pro' WHERE communication_tier IS NULL OR lower(communication_tier) NOT IN ('basic', 'pro', 'pro_plus', 'enterprise')"

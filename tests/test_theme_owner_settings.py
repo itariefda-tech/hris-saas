@@ -92,7 +92,7 @@ def test_admin_dashboard_bootstrap_normalizes_disabled_extra_theme(theme_db, mon
 
 def test_extra_theme_toggle_enables_all_or_none(theme_db):
     presensi._set_extra_themes_enabled(True)
-    assert presensi._enabled_extra_themes() == ["sage_calm", "silver_line", "noir_warm"]
+    assert presensi._enabled_extra_themes() == []
 
     presensi._set_extra_themes_enabled(False)
     assert presensi._enabled_extra_themes() == []

@@ -25,7 +25,7 @@ const Geolocation = (() => {
 const themeToggle = document.querySelector("[data-theme-toggle]");
 const THEME_OPTIONS = Array.isArray(window.__GMI_ENABLED_THEMES)
   ? window.__GMI_ENABLED_THEMES
-  : ["dark", "light", "sage_calm", "silver_line", "noir_warm"];
+  : ["dark", "light"];
 const clockHH = document.getElementById("clockHH");
 const clockMM = document.getElementById("clockMM");
 const clockColon = document.getElementById("clockColon");
@@ -461,7 +461,7 @@ function setTheme(theme, options = {}){
 }
 
 function initTheme(){
-  const saved = normalizeTheme(document.documentElement.getAttribute("data-theme") || localStorage.getItem("theme") || localStorage.getItem("gmi_theme") || "silver_line");
+  const saved = normalizeTheme(document.documentElement.getAttribute("data-theme") || localStorage.getItem("theme") || localStorage.getItem("gmi_theme") || "dark");
   setTheme(saved, { persist: false });
 }
 
