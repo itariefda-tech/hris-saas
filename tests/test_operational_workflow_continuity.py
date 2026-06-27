@@ -74,6 +74,220 @@ def _employee_payload(**overrides):
     return payload
 
 
+def test_company_profile_phase1_schema_and_backfill(operational_workflow_db):
+    tenant_id = presensi._provision_tenant(
+        name="Company Profile Phase 1 Tenant",
+        organization_type=presensi.TENANT_ORG_SINGLE_BRANCH,
+        legal_name="PT Company Profile Phase 1",
+    )
+
+    profile = _one(
+        operational_workflow_db,
+        """
+        SELECT tenant_id, company_name, legal_name, country, timezone,
+               default_currency, is_completed
+        FROM company_profiles
+        WHERE tenant_id = ?
+        """,
+        (tenant_id,),
+    )
+    settings = _one(
+        operational_workflow_db,
+        """
+        SELECT company_profile_required, company_profile_completed,
+               company_profile_completed_at
+        FROM tenant_settings
+        WHERE tenant_id = ?
+        """,
+        (tenant_id,),
+    )
+
+    assert dict(profile) == {
+        "tenant_id": tenant_id,
+        "company_name": "Company Profile Phase 1 Tenant",
+        "legal_name": "PT Company Profile Phase 1",
+        "country": "Indonesia",
+        "timezone": "Asia/Jakarta",
+        "default_currency": "IDR",
+        "is_completed": 0,
+    }
+    assert settings["company_profile_required"] == 1
+    assert settings["company_profile_completed"] == 0
+    assert settings["company_profile_completed_at"] is None
+    assert presensi._get_company_profile(tenant_id)["company_name"] == "Company Profile Phase 1 Tenant"
+    assert presensi._company_profile_completed(tenant_id) is False
+
+
+def test_company_profile_phase1_existing_tenant_gets_empty_profile_on_migration(operational_workflow_db):
+    conn = sqlite3.connect(operational_workflow_db)
+    try:
+        conn.execute(
+            """
+            INSERT INTO tenants (
+                name, legal_name, slug, company_code, organization_type,
+                status, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, 'active', ?, ?)
+            """,
+            (
+                "Legacy Company Profile Tenant",
+                None,
+                "legacy-company-profile-tenant",
+                "LCPT001",
+                presensi.TENANT_ORG_OUTSOURCING,
+                "2026-06-01 08:00:00",
+                "2026-06-01 08:00:00",
+            ),
+        )
+        tenant_id = int(conn.execute("SELECT last_insert_rowid() AS id").fetchone()[0])
+        conn.commit()
+    finally:
+        conn.close()
+
+    presensi._init_db()
+
+    profile = _one(
+        operational_workflow_db,
+        "SELECT company_name, legal_name, is_completed FROM company_profiles WHERE tenant_id = ?",
+        (tenant_id,),
+    )
+    settings = _one(
+        operational_workflow_db,
+        """
+        SELECT enable_internal_ho_attendance, company_profile_required,
+               company_profile_completed
+        FROM tenant_settings
+        WHERE tenant_id = ?
+        """,
+        (tenant_id,),
+    )
+
+    assert dict(profile) == {
+        "company_name": "Legacy Company Profile Tenant",
+        "legal_name": "Legacy Company Profile Tenant",
+        "is_completed": 0,
+    }
+    assert settings["enable_internal_ho_attendance"] == 1
+    assert settings["company_profile_required"] == 1
+    assert settings["company_profile_completed"] == 0
+
+
+def _complete_company_profile(db_path, tenant_id: int) -> None:
+    conn = sqlite3.connect(db_path)
+    try:
+        conn.execute(
+            """
+            UPDATE company_profiles
+            SET business_type = 'PT',
+                industry = 'Workforce',
+                tax_id = '09.123.456.7-890.000',
+                registration_number = 'NIB-123456',
+                email = 'company.profile@test.local',
+                phone = '021-123456',
+                address_line_1 = 'Jl. Company Profile No. 1',
+                province = 'DKI Jakarta',
+                city = 'Jakarta Selatan',
+                district = 'Setiabudi',
+                postal_code = '12910',
+                country = 'Indonesia',
+                timezone = 'Asia/Jakarta',
+                default_currency = 'IDR',
+                primary_contact_name = 'Profile PIC',
+                primary_contact_title = 'HR Manager',
+                primary_contact_email = 'pic.profile@test.local',
+                primary_contact_phone = '081200000001',
+                is_completed = 1,
+                completed_at = '2026-06-28 09:00:00'
+            WHERE tenant_id = ?
+            """,
+            (tenant_id,),
+        )
+        conn.execute(
+            """
+            UPDATE tenant_settings
+            SET company_profile_completed = 1,
+                company_profile_completed_at = '2026-06-28 09:00:00'
+            WHERE tenant_id = ?
+            """,
+            (tenant_id,),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def test_company_profile_phase2_validation_and_readiness(operational_workflow_db):
+    tenant_id = presensi._provision_tenant(
+        name="Company Profile Phase 2 Tenant",
+        organization_type=presensi.TENANT_ORG_SINGLE_BRANCH,
+        legal_name="PT Company Profile Phase 2",
+    )
+
+    errors = presensi._validate_company_profile_payload(
+        {
+            "company_name": "Company Profile Phase 2 Tenant",
+            "legal_name": "PT Company Profile Phase 2",
+            "country": "Indonesia",
+            "email": "not-an-email",
+            "timezone": "Jakarta",
+            "default_currency": "RUPIAH",
+        }
+    )
+    assert "tax_id" in errors
+    assert "registration_number" in errors
+    assert errors["email"] == "Format email tidak valid."
+    assert errors["timezone"] == "Timezone harus memakai format area/lokasi, contoh Asia/Jakarta."
+    assert errors["default_currency"] == "Currency harus memakai kode ISO 3 huruf, contoh IDR."
+
+    blocked = presensi._company_profile_readiness_status(tenant_id)
+    assert blocked["status"] == "blocked"
+    assert blocked["ready"] is False
+    assert "business_type" in blocked["missing_fields"]
+
+    _complete_company_profile(operational_workflow_db, tenant_id)
+    repairable = presensi._company_profile_readiness_status(tenant_id)
+    assert repairable["status"] == "repairable"
+    assert repairable["repairable"] is True
+
+    synced = presensi._apply_company_profile_to_ho_site(tenant_id, force=True)
+    assert synced["ok"] is True
+    assert synced["created"] is True
+    assert synced["site"]["name"] == "Head Office - Main Office"
+    assert synced["site"]["address"] == "Jl. Company Profile No. 1, Setiabudi, Jakarta Selatan, DKI Jakarta, 12910, Indonesia"
+    assert synced["site"]["timezone"] == "Asia/Jakarta"
+
+    ready = presensi._company_profile_readiness_status(tenant_id)
+    assert ready["status"] == "ready"
+    assert ready["ready"] is True
+
+
+def test_company_profile_phase2_syncs_outsource_internal_ho_client_site(operational_workflow_db):
+    tenant_id = presensi._provision_tenant(
+        name="Company Profile Outsource Phase 2",
+        organization_type=presensi.TENANT_ORG_OUTSOURCING,
+        legal_name="PT Company Profile Outsource",
+    )
+    _set = presensi._set_tenant_ho_attendance_enabled(tenant_id, True)
+    assert _set is True
+    _complete_company_profile(operational_workflow_db, tenant_id)
+
+    status_before = presensi._company_profile_readiness_status(tenant_id)
+    assert status_before["status"] == "repairable"
+    assert status_before["internal_ho_required"] is True
+
+    result = presensi._apply_company_profile_to_internal_ho_client(tenant_id, force=True)
+    assert result["ok"] is True
+    assert result["created"] is True
+    assert result["client"]["legal_name"] == "PT Company Profile Outsource"
+    assert result["client"]["tax_id"] == "09.123.456.7-890.000"
+    assert result["client"]["address"] == "Jl. Company Profile No. 1, Setiabudi, Jakarta Selatan, DKI Jakarta, 12910, Indonesia"
+    assert result["site"]["address"] == "Jl. Company Profile No. 1, Setiabudi, Jakarta Selatan, DKI Jakarta, 12910, Indonesia"
+    assert result["site"]["pic_email"] == "pic.profile@test.local"
+
+    status_after = presensi._company_profile_readiness_status(tenant_id)
+    assert status_after["status"] == "ready"
+    assert status_after["internal_ho_ready"] is True
+
+
 def _create_customer_client_site(db_path, tenant_id: int, *, client_name: str = "Customer Client", site_name: str = "Customer Site") -> dict:
     conn = sqlite3.connect(db_path)
     conn.row_factory = sqlite3.Row

@@ -5739,6 +5739,103 @@ def create_app() -> Flask:
         except Exception:
             return jsonify(ok=False, message="Gagal mengambil daftar site."), 500
 
+    def _company_profile_api_context() -> tuple[User | None, int | None, tuple | None]:
+        user = _current_user()
+        if not user:
+            return None, None, (jsonify(ok=False, message="Login wajib dilakukan."), 401)
+        if user.role != "hr_superadmin":
+            return user, None, (jsonify(ok=False, message="Hanya HR Superadmin tenant yang dapat mengelola Company Profile."), 403)
+        tenant_id = _resolve_tenant_id_for_user(user)
+        if not tenant_id:
+            return user, None, (jsonify(ok=False, message="Tenant tidak ditemukan."), 403)
+        return user, tenant_id, None
+
+    @app.route("/api/tenant/company-profile", methods=["GET"])
+    def api_tenant_company_profile_get():
+        _user, tenant_id, error = _company_profile_api_context()
+        if error:
+            return error
+        profile = _get_or_create_company_profile(tenant_id, create=True)
+        readiness = _company_profile_readiness_status(tenant_id)
+        return jsonify(
+            ok=True,
+            data=_company_profile_public_payload(profile),
+            readiness=_company_profile_readiness_public_payload(readiness),
+        ), 200
+
+    @app.route("/api/tenant/company-profile", methods=["PUT", "POST"])
+    def api_tenant_company_profile_update():
+        user, tenant_id, error = _company_profile_api_context()
+        if error:
+            return error
+        payload = request.get_json(silent=True) if request.is_json else request.form
+        before = _get_company_profile(tenant_id)
+        profile, errors = _save_company_profile(tenant_id, payload or {})
+        if errors:
+            return jsonify(
+                ok=False,
+                message="Company Profile belum lengkap.",
+                errors=errors,
+                data=_company_profile_public_payload(profile),
+            ), 400
+        _log_audit_event(
+            entity_type="company_profile",
+            entity_id=int(profile.get("id") or 0) if profile else tenant_id,
+            action="UPDATE",
+            actor=user,
+            summary="Company Profile tenant diperbarui.",
+            details={
+                "tenant_id": tenant_id,
+                "before": _company_profile_public_payload(before),
+                "after": _company_profile_public_payload(profile),
+            },
+        )
+        return jsonify(
+            ok=True,
+            message="Company Profile berhasil disimpan.",
+            data=_company_profile_public_payload(profile),
+            readiness=_company_profile_readiness_public_payload(_company_profile_readiness_status(tenant_id)),
+        ), 200
+
+    @app.route("/api/tenant/company-profile/status", methods=["GET"])
+    def api_tenant_company_profile_status():
+        _user, tenant_id, error = _company_profile_api_context()
+        if error:
+            return error
+        return jsonify(ok=True, data=_company_profile_readiness_public_payload(_company_profile_readiness_status(tenant_id))), 200
+
+    @app.route("/api/tenant/company-profile/sync-ho-site", methods=["POST"])
+    def api_tenant_company_profile_sync_ho_site():
+        user, tenant_id, error = _company_profile_api_context()
+        if error:
+            return error
+        result = _apply_company_profile_to_ho_site(tenant_id, force=True)
+        _log_audit_event(
+            entity_type="company_profile",
+            entity_id=tenant_id,
+            action="SYNC_HO_SITE",
+            actor=user,
+            summary="Company Profile disync ke Site HO.",
+            details={"tenant_id": tenant_id, "ok": bool(result.get("ok")), "created": bool(result.get("created")), "updated": bool(result.get("updated"))},
+        )
+        return jsonify(ok=bool(result.get("ok")), message=result.get("message"), data=result), 200 if result.get("ok") else 400
+
+    @app.route("/api/tenant/company-profile/sync-internal-ho", methods=["POST"])
+    def api_tenant_company_profile_sync_internal_ho():
+        user, tenant_id, error = _company_profile_api_context()
+        if error:
+            return error
+        result = _apply_company_profile_to_internal_ho_client(tenant_id, force=True)
+        _log_audit_event(
+            entity_type="company_profile",
+            entity_id=tenant_id,
+            action="SYNC_INTERNAL_HO",
+            actor=user,
+            summary="Company Profile disync ke Internal HO Client/Site.",
+            details={"tenant_id": tenant_id, "ok": bool(result.get("ok")), "created": bool(result.get("created")), "updated": bool(result.get("updated"))},
+        )
+        return jsonify(ok=bool(result.get("ok")), message=result.get("message"), data=result), 200 if result.get("ok") else 400
+
     @app.route("/api/payroll/<int:payroll_id>", methods=["GET"])
     def payroll_detail(payroll_id: int):
         user = _current_user()
@@ -8106,6 +8203,64 @@ WORKFORCE_SCOPE_TYPES = {
     WORKFORCE_SCOPE_SYSTEM_DEFAULT,
 }
 TENANT_SETTING_ENABLE_INTERNAL_HO_ATTENDANCE = "enable_internal_ho_attendance"
+TENANT_SETTING_COMPANY_PROFILE_REQUIRED = "company_profile_required"
+TENANT_SETTING_COMPANY_PROFILE_COMPLETED = "company_profile_completed"
+TENANT_COMPANY_PROFILE_REQUIRED_FIELDS = (
+    "company_name",
+    "legal_name",
+    "business_type",
+    "industry",
+    "email",
+    "phone",
+    "address_line_1",
+    "province",
+    "city",
+    "district",
+    "postal_code",
+    "country",
+    "timezone",
+    "default_currency",
+    "primary_contact_name",
+    "primary_contact_title",
+    "primary_contact_email",
+    "primary_contact_phone",
+)
+TENANT_COMPANY_PROFILE_EDITABLE_FIELDS = (
+    "company_name",
+    "legal_name",
+    "brand_name",
+    "business_type",
+    "industry",
+    "tax_id",
+    "registration_number",
+    "business_license_number",
+    "email",
+    "phone",
+    "website",
+    "logo_url",
+    "address_line_1",
+    "address_line_2",
+    "province",
+    "city",
+    "district",
+    "village",
+    "postal_code",
+    "country",
+    "timezone",
+    "default_currency",
+    "primary_contact_name",
+    "primary_contact_title",
+    "primary_contact_email",
+    "primary_contact_phone",
+    "bank_name",
+    "bank_account_name",
+    "bank_account_number",
+    "invoice_prefix",
+    "payroll_signer_name",
+    "payroll_signer_title",
+    "document_footer_text",
+    "company_stamp_url",
+)
 EXPERIENCE_PROFILE_STARTER_BASIC = "starter_basic"
 EXPERIENCE_PROFILE_SINGLE_COMPANY_PRO = "single_company_pro"
 EXPERIENCE_PROFILE_MULTI_BRANCH_PRO_BUNDLE = "multi_branch_pro_bundle"
@@ -11438,6 +11593,12 @@ def _admin_endpoint_menu_key(endpoint: str | None) -> str | None:
         "admin.contract": "contract",
         "admin.payroll": "payroll",
         "admin.settings": "settings",
+        "admin.company_profile_onboarding": "settings",
+        "admin.company_profile_onboarding_save": "settings",
+        "admin.company_profile_settings": "settings",
+        "admin.company_profile_settings_save": "settings",
+        "admin.company_profile_sync_ho_site": "settings",
+        "admin.company_profile_sync_internal_ho": "settings",
     }
     return mapping.get(endpoint)
 
@@ -15010,6 +15171,445 @@ def _tenant_settings(tenant_id: int | None) -> dict:
         conn.close()
 
 
+def _get_company_profile(tenant_id: int | None) -> dict | None:
+    tenant_id = int(tenant_id or 0) or None
+    if not tenant_id:
+        return None
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "company_profiles"):
+            return None
+        row = conn.execute(
+            "SELECT * FROM company_profiles WHERE tenant_id = ? LIMIT 1",
+            (tenant_id,),
+        ).fetchone()
+        return dict(row) if row else None
+    finally:
+        conn.close()
+
+
+def _get_or_create_company_profile(tenant_id: int | None, *, create: bool = False) -> dict | None:
+    tenant_id = int(tenant_id or 0) or None
+    if not tenant_id:
+        return None
+    profile = _get_company_profile(tenant_id)
+    if profile or not create:
+        return profile
+    tenant = _get_tenant_by_id(tenant_id)
+    if not tenant:
+        return None
+    now = _now_ts()
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "tenants"):
+            return None
+        _ensure_company_profile_schema(conn)
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO company_profiles (
+                tenant_id, company_name, legal_name, country, timezone,
+                default_currency, is_completed, created_at, updated_at
+            ) VALUES (?, ?, ?, 'Indonesia', 'Asia/Jakarta', 'IDR', 0, ?, ?)
+            """,
+            (
+                tenant_id,
+                _row_get(tenant, "name") or "Tenant",
+                _row_get(tenant, "legal_name") or _row_get(tenant, "name") or "Tenant",
+                now,
+                now,
+            ),
+        )
+        _backfill_company_profiles(conn)
+        row = conn.execute(
+            "SELECT * FROM company_profiles WHERE tenant_id = ? LIMIT 1",
+            (tenant_id,),
+        ).fetchone()
+        return dict(row) if row else None
+    finally:
+        conn.commit()
+        conn.close()
+
+
+def _company_profile_completed(tenant_id: int | None) -> bool:
+    profile = _get_company_profile(tenant_id)
+    if not profile:
+        return False
+    return _bool_setting(profile.get("is_completed"), False)
+
+
+def _clean_company_profile_text(value: object, max_length: int = 255) -> str:
+    return re.sub(r"\s+", " ", str(value or "").strip())[:max_length]
+
+
+def _company_profile_country(profile_or_payload: dict | sqlite3.Row | None) -> str:
+    return _clean_company_profile_text(_row_get(profile_or_payload, "country") or "Indonesia", 80) or "Indonesia"
+
+
+def _company_profile_address(profile: dict | sqlite3.Row | None) -> str:
+    parts = [
+        _row_get(profile, "address_line_1"),
+        _row_get(profile, "address_line_2"),
+        _row_get(profile, "village"),
+        _row_get(profile, "district"),
+        _row_get(profile, "city"),
+        _row_get(profile, "province"),
+        _row_get(profile, "postal_code"),
+        _row_get(profile, "country"),
+    ]
+    return ", ".join(_clean_company_profile_text(part, 120) for part in parts if _clean_company_profile_text(part, 120))
+
+
+def _company_profile_required_fields_for_context(tenant_context: dict | sqlite3.Row | None = None) -> tuple[str, ...]:
+    country = _company_profile_country(tenant_context)
+    required = list(TENANT_COMPANY_PROFILE_REQUIRED_FIELDS)
+    if country.strip().lower() in {"indonesia", "id"}:
+        required.extend(["tax_id", "registration_number"])
+    return tuple(dict.fromkeys(required))
+
+
+def _validate_company_profile_payload(payload: object, tenant_context: dict | sqlite3.Row | None = None) -> dict:
+    source = payload if isinstance(payload, dict) else (payload.to_dict() if hasattr(payload, "to_dict") else dict(payload or {}))
+    context = dict(tenant_context or {})
+    if source.get("country"):
+        context["country"] = source.get("country")
+    errors: dict[str, str] = {}
+    for field in _company_profile_required_fields_for_context(context):
+        if not _clean_company_profile_text(source.get(field)):
+            errors[field] = "Field wajib diisi."
+    email_fields = ("email", "primary_contact_email")
+    for field in email_fields:
+        value = _clean_company_profile_text(source.get(field), 160).lower()
+        if value and not _looks_like_email(value):
+            errors[field] = "Format email tidak valid."
+    timezone_value = _clean_company_profile_text(source.get("timezone"), 80)
+    if timezone_value and "/" not in timezone_value:
+        errors["timezone"] = "Timezone harus memakai format area/lokasi, contoh Asia/Jakarta."
+    currency = _clean_company_profile_text(source.get("default_currency"), 8).upper()
+    if currency and not re.fullmatch(r"[A-Z]{3}", currency):
+        errors["default_currency"] = "Currency harus memakai kode ISO 3 huruf, contoh IDR."
+    return errors
+
+
+def _company_profile_missing_fields(profile: dict | sqlite3.Row | None) -> list[str]:
+    if not profile:
+        return list(_company_profile_required_fields_for_context({"country": "Indonesia"}))
+    return [
+        field
+        for field in _company_profile_required_fields_for_context(profile)
+        if not _clean_company_profile_text(_row_get(profile, field))
+    ]
+
+
+def _ensure_company_profile_sync_columns(conn: sqlite3.Connection) -> None:
+    if _table_exists(conn, "sites"):
+        _ensure_column(conn, "sites", "use_company_profile_identity", "use_company_profile_identity INTEGER DEFAULT 0")
+        _ensure_column(conn, "sites", "use_company_profile_address", "use_company_profile_address INTEGER DEFAULT 0")
+    if _table_exists(conn, "clients"):
+        _ensure_column(conn, "clients", "use_company_profile_identity", "use_company_profile_identity INTEGER DEFAULT 0")
+        _ensure_column(conn, "clients", "use_company_profile_address", "use_company_profile_address INTEGER DEFAULT 0")
+
+
+def _company_profile_site_payload(profile: dict | sqlite3.Row | None) -> dict:
+    company_name = _clean_company_profile_text(_row_get(profile, "company_name"), 120) or "Head Office"
+    email = _clean_company_profile_text(_row_get(profile, "primary_contact_email") or _row_get(profile, "email"), 160) or "headoffice@example.com"
+    return {
+        "name": "Head Office - Main Office",
+        "address": _company_profile_address(profile) or company_name,
+        "timezone": _clean_company_profile_text(_row_get(profile, "timezone"), 80) or "Asia/Jakarta",
+        "pic_name": _clean_company_profile_text(_row_get(profile, "primary_contact_name"), 120) or "Head Office Admin",
+        "pic_email": email,
+    }
+
+
+def _company_profile_client_payload(profile: dict | sqlite3.Row | None) -> dict:
+    company_name = _clean_company_profile_text(_row_get(profile, "company_name"), 120) or "Head Office"
+    legal_name = _clean_company_profile_text(_row_get(profile, "legal_name"), 160) or company_name
+    phone = _clean_company_profile_text(_row_get(profile, "phone") or _row_get(profile, "primary_contact_phone"), 40) or "-"
+    return {
+        "name": "Head Office",
+        "legal_name": legal_name,
+        "tax_id": _clean_company_profile_text(_row_get(profile, "tax_id"), 80),
+        "address": _company_profile_address(profile) or company_name,
+        "office_email": _clean_company_profile_text(_row_get(profile, "email") or _row_get(profile, "primary_contact_email"), 160) or "headoffice@example.com",
+        "office_phone": phone,
+        "pic_name": _clean_company_profile_text(_row_get(profile, "primary_contact_name"), 120) or "Head Office Admin",
+        "pic_title": _clean_company_profile_text(_row_get(profile, "primary_contact_title"), 120) or "Admin",
+        "pic_phone": _clean_company_profile_text(_row_get(profile, "primary_contact_phone") or _row_get(profile, "phone"), 40) or phone,
+    }
+
+
+def _primary_ho_site_for_tenant(tenant_id: int | None) -> dict | None:
+    tenant_id = int(tenant_id or 0) or None
+    if not tenant_id:
+        return None
+    sites = _list_sites_for_tenant(tenant_id)
+    active_sites = [site for site in sites if int(site.get("is_active") or 0) == 1]
+    for site in active_sites:
+        if _is_internal_ho_site_record(site):
+            return site
+    for site in active_sites:
+        if int(site.get("is_default") or 0) == 1:
+            return site
+    return active_sites[0] if active_sites else None
+
+
+def _apply_company_profile_to_ho_site(tenant_id: int | None, *, force: bool = False) -> dict:
+    tenant_id = int(tenant_id or 0) or None
+    profile = _get_company_profile(tenant_id)
+    if not tenant_id or not profile:
+        return {"ok": False, "message": "Company Profile tidak ditemukan.", "site": None, "created": False, "updated": False}
+    tenant = _get_tenant_by_id(tenant_id)
+    org_type = _normalize_tenant_org_type(_row_get(tenant, "organization_type") if tenant else None)
+    site = _primary_ho_site_for_tenant(tenant_id)
+    created = False
+    if not site:
+        provisioned = _provision_default_branch_site(tenant_id, org_type)
+        site_id = provisioned.get("site_id")
+        site = dict(_get_site_by_id(site_id) or {}) if site_id else None
+        created = bool(site)
+    if not site:
+        return {"ok": False, "message": "Site HO belum tersedia dan tidak dapat dibuat otomatis.", "site": None, "created": False, "updated": False}
+    payload = _company_profile_site_payload(profile)
+    conn = _db_connect()
+    try:
+        _ensure_company_profile_sync_columns(conn)
+        columns = _table_columns(conn, "sites")
+        updates: list[str] = []
+        params: list[object] = []
+        if created or force or _bool_setting(site.get("use_company_profile_identity"), False):
+            if "name" in columns:
+                updates.append("name = ?")
+                params.append(payload["name"])
+            if "pic_name" in columns:
+                updates.append("pic_name = ?")
+                params.append(payload["pic_name"])
+            if "pic_email" in columns:
+                updates.append("pic_email = ?")
+                params.append(payload["pic_email"])
+            if "use_company_profile_identity" in columns:
+                updates.append("use_company_profile_identity = 1")
+        if created or force or _bool_setting(site.get("use_company_profile_address"), False):
+            if "address" in columns:
+                updates.append("address = ?")
+                params.append(payload["address"])
+            if "timezone" in columns:
+                updates.append("timezone = ?")
+                params.append(payload["timezone"])
+            if "use_company_profile_address" in columns:
+                updates.append("use_company_profile_address = 1")
+        if not updates:
+            return {"ok": True, "message": "Site HO tersedia; tidak ada field yang disync karena flag sync OFF.", "site": site, "created": created, "updated": False}
+        updates.append("updated_at = ?")
+        params.append(_now_ts())
+        params.append(int(site["id"]))
+        conn.execute(f"UPDATE sites SET {', '.join(updates)} WHERE id = ?", tuple(params))
+        row = conn.execute("SELECT * FROM sites WHERE id = ?", (int(site["id"]),)).fetchone()
+        return {"ok": True, "message": "Company Profile tersync ke Site HO.", "site": dict(row) if row else site, "created": created, "updated": True}
+    finally:
+        conn.commit()
+        conn.close()
+
+
+def _apply_company_profile_to_internal_ho_client(tenant_id: int | None, *, force: bool = False) -> dict:
+    tenant_id = int(tenant_id or 0) or None
+    profile = _get_company_profile(tenant_id)
+    if not tenant_id or not profile:
+        return {"ok": False, "message": "Company Profile tidak ditemukan.", "client": None, "site": None, "created": False, "updated": False}
+    tenant = _get_tenant_by_id(tenant_id)
+    if _normalize_tenant_org_type(_row_get(tenant, "organization_type") if tenant else None) != TENANT_ORG_OUTSOURCING:
+        return {"ok": False, "message": "Internal HO Client hanya berlaku untuk tenant outsource.", "client": None, "site": None, "created": False, "updated": False}
+    before_client = _get_or_create_internal_ho_client(tenant_id, create=False)
+    client = _get_or_create_internal_ho_client(tenant_id, create=True)
+    if not client:
+        return {"ok": False, "message": "Internal HO Client tidak dapat dibuat.", "client": None, "site": None, "created": False, "updated": False}
+    before_site = _get_or_create_internal_ho_site(tenant_id, int(client.get("id") or 0), create=False)
+    site = _get_or_create_internal_ho_site(tenant_id, int(client.get("id") or 0), create=True)
+    client_payload = _company_profile_client_payload(profile)
+    site_payload = _company_profile_site_payload(profile)
+    conn = _db_connect()
+    try:
+        _ensure_company_profile_sync_columns(conn)
+        client_columns = _table_columns(conn, "clients")
+        site_columns = _table_columns(conn, "sites")
+        client_updates: list[str] = []
+        client_params: list[object] = []
+        if force or not before_client or _bool_setting(client.get("use_company_profile_identity"), False):
+            for field in ("name", "legal_name", "tax_id", "office_email", "office_phone", "pic_name", "pic_title", "pic_phone"):
+                if field in client_columns:
+                    client_updates.append(f"{field} = ?")
+                    client_params.append(client_payload[field])
+            if "use_company_profile_identity" in client_columns:
+                client_updates.append("use_company_profile_identity = 1")
+        if force or not before_client or _bool_setting(client.get("use_company_profile_address"), False):
+            if "address" in client_columns:
+                client_updates.append("address = ?")
+                client_params.append(client_payload["address"])
+            if "use_company_profile_address" in client_columns:
+                client_updates.append("use_company_profile_address = 1")
+        if client_updates:
+            client_updates.append("updated_at = ?")
+            client_params.extend([_now_ts(), int(client["id"])])
+            conn.execute(f"UPDATE clients SET {', '.join(client_updates)} WHERE id = ?", tuple(client_params))
+        site_updates: list[str] = []
+        site_params: list[object] = []
+        if site:
+            if force or not before_site or _bool_setting(site.get("use_company_profile_identity"), False):
+                for field in ("name", "pic_name", "pic_email"):
+                    if field in site_columns:
+                        site_updates.append(f"{field} = ?")
+                        site_params.append(site_payload[field])
+                if "client_name" in site_columns:
+                    site_updates.append("client_name = ?")
+                    site_params.append(client_payload["name"])
+                if "use_company_profile_identity" in site_columns:
+                    site_updates.append("use_company_profile_identity = 1")
+            if force or not before_site or _bool_setting(site.get("use_company_profile_address"), False):
+                for field in ("address", "timezone"):
+                    if field in site_columns:
+                        site_updates.append(f"{field} = ?")
+                        site_params.append(site_payload[field])
+                if "use_company_profile_address" in site_columns:
+                    site_updates.append("use_company_profile_address = 1")
+            if site_updates:
+                site_updates.append("updated_at = ?")
+                site_params.extend([_now_ts(), int(site["id"])])
+                conn.execute(f"UPDATE sites SET {', '.join(site_updates)} WHERE id = ?", tuple(site_params))
+        client_row = conn.execute("SELECT * FROM clients WHERE id = ?", (int(client["id"]),)).fetchone()
+        site_row = conn.execute("SELECT * FROM sites WHERE id = ?", (int(site["id"]),)).fetchone() if site else None
+        return {
+            "ok": True,
+            "message": "Company Profile tersync ke Internal HO Client/Site.",
+            "client": dict(client_row) if client_row else client,
+            "site": dict(site_row) if site_row else site,
+            "created": not bool(before_client and before_site),
+            "updated": bool(client_updates or site_updates),
+        }
+    finally:
+        conn.commit()
+        conn.close()
+
+
+def _company_profile_readiness_status(tenant_id: int | None) -> dict:
+    tenant_id = int(tenant_id or 0) or None
+    profile = _get_company_profile(tenant_id)
+    missing_fields = _company_profile_missing_fields(profile)
+    tenant = _get_tenant_by_id(tenant_id)
+    org_type = _normalize_tenant_org_type(_row_get(tenant, "organization_type") if tenant else None)
+    ho_site = _primary_ho_site_for_tenant(tenant_id)
+    internal_ho_status = _internal_ho_scope_status(tenant_id, create=False) if org_type == TENANT_ORG_OUTSOURCING else None
+    completed = bool(profile) and not missing_fields and _bool_setting(profile.get("is_completed"), False)
+    site_ready = bool(ho_site)
+    internal_ho_required = org_type == TENANT_ORG_OUTSOURCING and bool((internal_ho_status or {}).get("enabled"))
+    internal_ho_ready = True if not internal_ho_required else bool((internal_ho_status or {}).get("client_ready") and (internal_ho_status or {}).get("site_ready"))
+    if not profile or missing_fields or not completed:
+        status = "blocked"
+    elif not site_ready or not internal_ho_ready:
+        status = "repairable"
+    else:
+        status = "ready"
+    return {
+        "tenant_id": tenant_id,
+        "organization_type": org_type,
+        "profile": profile,
+        "required_fields": list(_company_profile_required_fields_for_context(profile or {"country": "Indonesia"})),
+        "missing_fields": missing_fields,
+        "completed": completed,
+        "site": ho_site,
+        "site_ready": site_ready,
+        "internal_ho_required": internal_ho_required,
+        "internal_ho_status": internal_ho_status,
+        "internal_ho_ready": internal_ho_ready,
+        "status": status,
+        "ready": status == "ready",
+        "repairable": status == "repairable",
+    }
+
+
+def _company_profile_public_payload(profile: dict | sqlite3.Row | None) -> dict:
+    if not profile:
+        return {}
+    return {
+        field: _row_get(profile, field)
+        for field in (
+            "id",
+            "tenant_id",
+            *TENANT_COMPANY_PROFILE_EDITABLE_FIELDS,
+            "is_completed",
+            "completed_at",
+            "created_at",
+            "updated_at",
+        )
+    }
+
+
+def _company_profile_readiness_public_payload(readiness: dict | None) -> dict:
+    payload = dict(readiness or {})
+    payload["profile"] = _company_profile_public_payload(payload.get("profile"))
+    return payload
+
+
+def _company_profile_payload_from_source(source: object) -> dict:
+    data = source if isinstance(source, dict) else (source.to_dict() if hasattr(source, "to_dict") else dict(source or {}))
+    payload: dict[str, str] = {}
+    for field in TENANT_COMPANY_PROFILE_EDITABLE_FIELDS:
+        max_length = 1000 if field in {"document_footer_text"} else 255
+        if field in {"email", "primary_contact_email"}:
+            payload[field] = _clean_company_profile_text(data.get(field), 160).lower()
+        elif field in {"default_currency"}:
+            payload[field] = _clean_company_profile_text(data.get(field), 8).upper()
+        else:
+            payload[field] = _clean_company_profile_text(data.get(field), max_length)
+    payload["country"] = payload.get("country") or "Indonesia"
+    payload["timezone"] = payload.get("timezone") or "Asia/Jakarta"
+    payload["default_currency"] = payload.get("default_currency") or "IDR"
+    return payload
+
+
+def _save_company_profile(tenant_id: int | None, payload_source: object) -> tuple[dict | None, dict[str, str]]:
+    tenant_id = int(tenant_id or 0) or None
+    if not tenant_id:
+        return None, {"tenant_id": "Tenant tidak ditemukan."}
+    profile = _get_or_create_company_profile(tenant_id, create=True)
+    if not profile:
+        return None, {"tenant_id": "Company Profile tidak dapat dibuat."}
+    payload = _company_profile_payload_from_source(payload_source)
+    errors = _validate_company_profile_payload(payload)
+    if errors:
+        return {**profile, **payload}, errors
+    now = _now_ts()
+    conn = _db_connect()
+    try:
+        _ensure_company_profile_schema(conn)
+        columns = _table_columns(conn, "company_profiles")
+        update_fields = [field for field in TENANT_COMPANY_PROFILE_EDITABLE_FIELDS if field in columns]
+        assignments = [f"{field} = ?" for field in update_fields]
+        params = [payload.get(field) or None for field in update_fields]
+        assignments.extend(["is_completed = 1", "completed_at = COALESCE(completed_at, ?)", "updated_at = ?"])
+        params.extend([now, now, tenant_id])
+        conn.execute(
+            f"UPDATE company_profiles SET {', '.join(assignments)} WHERE tenant_id = ?",
+            tuple(params),
+        )
+        if _table_exists(conn, "tenant_settings"):
+            _ensure_column(conn, "tenant_settings", "company_profile_completed", "company_profile_completed INTEGER DEFAULT 0")
+            _ensure_column(conn, "tenant_settings", "company_profile_completed_at", "company_profile_completed_at TEXT")
+            conn.execute(
+                """
+                UPDATE tenant_settings
+                SET company_profile_completed = 1,
+                    company_profile_completed_at = COALESCE(company_profile_completed_at, ?),
+                    updated_at = ?
+                WHERE tenant_id = ?
+                """,
+                (now, now, tenant_id),
+            )
+        row = conn.execute("SELECT * FROM company_profiles WHERE tenant_id = ?", (tenant_id,)).fetchone()
+        return dict(row) if row else None, {}
+    finally:
+        conn.commit()
+        conn.close()
+
+
 def _tenant_ho_attendance_enabled(tenant_id: int | None) -> bool:
     settings = _tenant_settings(tenant_id)
     if TENANT_SETTING_ENABLE_INTERNAL_HO_ATTENDANCE in settings:
@@ -18391,11 +18991,22 @@ def _provision_tenant(
             INSERT OR IGNORE INTO tenant_settings (
                 tenant_id, timezone, locale, attendance_policy_json,
                 payroll_policy_json, api_policy_json, module_preferences_json,
-                enable_internal_ho_attendance, created_at, updated_at
-            ) VALUES (?, 'Asia/Jakarta', 'id-ID', '{}', '{}', '{}', '{}', ?, ?, ?)
+                enable_internal_ho_attendance, company_profile_required,
+                company_profile_completed, created_at, updated_at
+            ) VALUES (?, 'Asia/Jakarta', 'id-ID', '{}', '{}', '{}', '{}', ?, 1, 0, ?, ?)
             """,
             (tenant_id, 1 if org_type == TENANT_ORG_OUTSOURCING else 0, now, now),
         )
+        if _table_exists(conn, "company_profiles"):
+            conn.execute(
+                """
+                INSERT OR IGNORE INTO company_profiles (
+                    tenant_id, company_name, legal_name, country, timezone,
+                    default_currency, is_completed, created_at, updated_at
+                ) VALUES (?, ?, ?, 'Indonesia', 'Asia/Jakarta', 'IDR', 0, ?, ?)
+                """,
+                (tenant_id, name, legal_name or name, now, now),
+            )
         if owner_user_id:
             conn.execute("UPDATE users SET tenant_id = ? WHERE id = ?", (tenant_id, owner_user_id))
         return tenant_id
@@ -23899,6 +24510,199 @@ def _ensure_column(conn: sqlite3.Connection, table: str, column: str, definition
         conn.execute(f"ALTER TABLE {table} ADD COLUMN {definition}")
 
 
+def _ensure_company_profile_schema(conn: sqlite3.Connection) -> None:
+    now = _now_ts()
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS company_profiles (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            tenant_id INTEGER NOT NULL UNIQUE,
+            company_name TEXT NOT NULL,
+            legal_name TEXT,
+            brand_name TEXT,
+            business_type TEXT,
+            industry TEXT,
+            tax_id TEXT,
+            registration_number TEXT,
+            business_license_number TEXT,
+            email TEXT,
+            phone TEXT,
+            website TEXT,
+            logo_url TEXT,
+            address_line_1 TEXT,
+            address_line_2 TEXT,
+            province TEXT,
+            city TEXT,
+            district TEXT,
+            village TEXT,
+            postal_code TEXT,
+            country TEXT DEFAULT 'Indonesia',
+            timezone TEXT DEFAULT 'Asia/Jakarta',
+            default_currency TEXT DEFAULT 'IDR',
+            primary_contact_name TEXT,
+            primary_contact_title TEXT,
+            primary_contact_email TEXT,
+            primary_contact_phone TEXT,
+            bank_name TEXT,
+            bank_account_name TEXT,
+            bank_account_number TEXT,
+            invoice_prefix TEXT,
+            payroll_signer_name TEXT,
+            payroll_signer_title TEXT,
+            document_footer_text TEXT,
+            company_stamp_url TEXT,
+            is_completed INTEGER DEFAULT 0,
+            completed_at TEXT,
+            created_at TEXT,
+            updated_at TEXT,
+            FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE
+        )
+        """
+    )
+    for column, definition in (
+        ("brand_name", "brand_name TEXT"),
+        ("business_type", "business_type TEXT"),
+        ("industry", "industry TEXT"),
+        ("tax_id", "tax_id TEXT"),
+        ("registration_number", "registration_number TEXT"),
+        ("business_license_number", "business_license_number TEXT"),
+        ("email", "email TEXT"),
+        ("phone", "phone TEXT"),
+        ("website", "website TEXT"),
+        ("logo_url", "logo_url TEXT"),
+        ("address_line_1", "address_line_1 TEXT"),
+        ("address_line_2", "address_line_2 TEXT"),
+        ("province", "province TEXT"),
+        ("city", "city TEXT"),
+        ("district", "district TEXT"),
+        ("village", "village TEXT"),
+        ("postal_code", "postal_code TEXT"),
+        ("country", "country TEXT DEFAULT 'Indonesia'"),
+        ("timezone", "timezone TEXT DEFAULT 'Asia/Jakarta'"),
+        ("default_currency", "default_currency TEXT DEFAULT 'IDR'"),
+        ("primary_contact_name", "primary_contact_name TEXT"),
+        ("primary_contact_title", "primary_contact_title TEXT"),
+        ("primary_contact_email", "primary_contact_email TEXT"),
+        ("primary_contact_phone", "primary_contact_phone TEXT"),
+        ("bank_name", "bank_name TEXT"),
+        ("bank_account_name", "bank_account_name TEXT"),
+        ("bank_account_number", "bank_account_number TEXT"),
+        ("invoice_prefix", "invoice_prefix TEXT"),
+        ("payroll_signer_name", "payroll_signer_name TEXT"),
+        ("payroll_signer_title", "payroll_signer_title TEXT"),
+        ("document_footer_text", "document_footer_text TEXT"),
+        ("company_stamp_url", "company_stamp_url TEXT"),
+        ("is_completed", "is_completed INTEGER DEFAULT 0"),
+        ("completed_at", "completed_at TEXT"),
+        ("created_at", "created_at TEXT"),
+        ("updated_at", "updated_at TEXT"),
+    ):
+        _ensure_column(conn, "company_profiles", column, definition)
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_company_profiles_tenant ON company_profiles(tenant_id)")
+    if _table_exists(conn, "tenant_settings"):
+        _ensure_column(conn, "tenant_settings", "company_profile_required", "company_profile_required INTEGER DEFAULT 1")
+        _ensure_column(conn, "tenant_settings", "company_profile_completed", "company_profile_completed INTEGER DEFAULT 0")
+        _ensure_column(conn, "tenant_settings", "company_profile_completed_at", "company_profile_completed_at TEXT")
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO tenant_settings (
+                tenant_id, timezone, locale, attendance_policy_json,
+                payroll_policy_json, api_policy_json, module_preferences_json,
+                enable_internal_ho_attendance, company_profile_required,
+                company_profile_completed, created_at, updated_at
+            )
+            SELECT
+                t.id, 'Asia/Jakarta', 'id-ID', '{}', '{}', '{}', '{}',
+                CASE WHEN t.organization_type = ? THEN 1 ELSE 0 END,
+                1, 0, ?, ?
+            FROM tenants t
+            """,
+            (TENANT_ORG_OUTSOURCING, now, now),
+        )
+        conn.execute(
+            """
+            UPDATE tenant_settings
+            SET company_profile_required = 1
+            WHERE company_profile_required IS NULL
+            """
+        )
+
+
+def _backfill_company_profiles(conn: sqlite3.Connection) -> None:
+    if not _table_exists(conn, "tenants"):
+        return
+    _ensure_company_profile_schema(conn)
+    _ensure_company_profile_sync_columns(conn)
+    now = _now_ts()
+    conn.execute(
+        """
+        INSERT OR IGNORE INTO company_profiles (
+            tenant_id, company_name, legal_name, country, timezone,
+            default_currency, is_completed, created_at, updated_at
+        )
+        SELECT
+            t.id,
+            COALESCE(NULLIF(trim(t.name), ''), 'Tenant'),
+            NULLIF(trim(COALESCE(t.legal_name, t.name)), ''),
+            'Indonesia',
+            'Asia/Jakarta',
+            'IDR',
+            0,
+            COALESCE(t.created_at, ?),
+            COALESCE(t.updated_at, ?)
+        FROM tenants t
+        WHERE NOT EXISTS (
+            SELECT 1 FROM company_profiles cp WHERE cp.tenant_id = t.id
+        )
+        """,
+        (now, now),
+    )
+    conn.execute(
+        """
+        UPDATE company_profiles
+        SET company_name = (
+                SELECT COALESCE(NULLIF(trim(t.name), ''), company_profiles.company_name)
+                FROM tenants t
+                WHERE t.id = company_profiles.tenant_id
+            ),
+            updated_at = COALESCE(updated_at, ?)
+        WHERE company_name IS NULL OR trim(company_name) = ''
+        """,
+        (now,),
+    )
+    conn.execute(
+        """
+        UPDATE company_profiles
+        SET legal_name = (
+                SELECT NULLIF(trim(COALESCE(t.legal_name, t.name)), '')
+                FROM tenants t
+                WHERE t.id = company_profiles.tenant_id
+            )
+        WHERE legal_name IS NULL OR trim(legal_name) = ''
+        """,
+    )
+    conn.execute("UPDATE company_profiles SET country = 'Indonesia' WHERE country IS NULL OR trim(country) = ''")
+    conn.execute("UPDATE company_profiles SET timezone = 'Asia/Jakarta' WHERE timezone IS NULL OR trim(timezone) = ''")
+    conn.execute("UPDATE company_profiles SET default_currency = 'IDR' WHERE default_currency IS NULL OR trim(default_currency) = ''")
+    if _table_exists(conn, "tenant_settings"):
+        conn.execute(
+            """
+            UPDATE tenant_settings
+            SET company_profile_completed = COALESCE((
+                    SELECT cp.is_completed
+                    FROM company_profiles cp
+                    WHERE cp.tenant_id = tenant_settings.tenant_id
+                ), 0),
+                company_profile_completed_at = (
+                    SELECT cp.completed_at
+                    FROM company_profiles cp
+                    WHERE cp.tenant_id = tenant_settings.tenant_id
+                )
+            WHERE tenant_id IN (SELECT tenant_id FROM company_profiles)
+            """
+        )
+
+
 def _ensure_soft_delete_columns(conn: sqlite3.Connection, table: str) -> None:
     if not _table_exists(conn, table):
         return
@@ -24115,6 +24919,7 @@ def _ensure_workforce_saas_core(conn: sqlite3.Connection) -> None:
         )
         """
     )
+    _ensure_company_profile_schema(conn)
     conn.execute(
         """
         CREATE TABLE IF NOT EXISTS branches (
@@ -24641,6 +25446,7 @@ def _ensure_workforce_saas_core(conn: sqlite3.Connection) -> None:
     _ensure_tenant_company_codes(conn)
     _backfill_workforce_saas_bridge(conn, default_tenant_id, now)
     _backfill_staff_ho_phase1_scope_metadata(conn)
+    _backfill_company_profiles(conn)
     conn.execute(
         """
         CREATE UNIQUE INDEX IF NOT EXISTS idx_tenants_company_code
@@ -43528,6 +44334,125 @@ def admin_bp() -> Blueprint:
         )
         flash("Internal HO Attendance diaktifkan." if enabled else "Internal HO Attendance dinonaktifkan.")
         return redirect(url_for("admin.settings", tab="opr_readiness"))
+
+    def _company_profile_page_context(user: User | None, mode: str, errors: dict | None = None, attempted: dict | None = None) -> dict:
+        _require_hr_superadmin(user)
+        tenant_id = _resolve_tenant_id_for_user(user)
+        if not tenant_id:
+            abort(403)
+        profile = _get_or_create_company_profile(tenant_id, create=True) or {}
+        readiness = _company_profile_readiness_status(tenant_id)
+        return {
+            "user": user,
+            "mode": mode,
+            "profile": attempted or profile,
+            "readiness": readiness,
+            "errors": errors or {},
+            "tenant": dict(_get_tenant_by_id(tenant_id) or {}),
+            "internal_ho_enabled": _tenant_ho_attendance_enabled(tenant_id),
+            "action_url": url_for("admin.company_profile_onboarding_save") if mode == "onboarding" else url_for("admin.company_profile_settings_save"),
+        }
+
+    @bp.route("/onboarding/company-profile", methods=["GET"])
+    def company_profile_onboarding():
+        user = _current_user()
+        context = _company_profile_page_context(user, "onboarding")
+        return render_template("dashboard/admin_company_profile.html", **context)
+
+    @bp.route("/onboarding/company-profile", methods=["POST"])
+    def company_profile_onboarding_save():
+        user = _current_user()
+        _require_hr_superadmin(user)
+        tenant_id = _resolve_tenant_id_for_user(user)
+        if not tenant_id:
+            abort(403)
+        before = _get_company_profile(tenant_id)
+        profile, errors = _save_company_profile(tenant_id, request.form)
+        if errors:
+            context = _company_profile_page_context(user, "onboarding", errors=errors, attempted=profile or {})
+            flash("Company Profile belum lengkap.")
+            return render_template("dashboard/admin_company_profile.html", **context), 400
+        _log_audit_event(
+            entity_type="company_profile",
+            entity_id=int(profile.get("id") or 0) if profile else tenant_id,
+            action="UPDATE",
+            actor=user,
+            summary="Company Profile onboarding disimpan.",
+            details={"tenant_id": tenant_id, "before": _company_profile_public_payload(before), "after": _company_profile_public_payload(profile)},
+        )
+        _apply_company_profile_to_ho_site(tenant_id, force=True)
+        if _tenant_ho_attendance_enabled(tenant_id):
+            _apply_company_profile_to_internal_ho_client(tenant_id, force=True)
+        flash("Company Profile berhasil disimpan.")
+        return redirect(url_for("admin.overview"))
+
+    @bp.route("/settings/company-profile", methods=["GET"])
+    def company_profile_settings():
+        user = _current_user()
+        context = _company_profile_page_context(user, "settings")
+        return render_template("dashboard/admin_company_profile.html", **context)
+
+    @bp.route("/settings/company-profile", methods=["POST"])
+    def company_profile_settings_save():
+        user = _current_user()
+        _require_hr_superadmin(user)
+        tenant_id = _resolve_tenant_id_for_user(user)
+        if not tenant_id:
+            abort(403)
+        before = _get_company_profile(tenant_id)
+        profile, errors = _save_company_profile(tenant_id, request.form)
+        if errors:
+            context = _company_profile_page_context(user, "settings", errors=errors, attempted=profile or {})
+            flash("Company Profile belum lengkap.")
+            return render_template("dashboard/admin_company_profile.html", **context), 400
+        _log_audit_event(
+            entity_type="company_profile",
+            entity_id=int(profile.get("id") or 0) if profile else tenant_id,
+            action="UPDATE",
+            actor=user,
+            summary="Company Profile tenant diperbarui dari Settings.",
+            details={"tenant_id": tenant_id, "before": _company_profile_public_payload(before), "after": _company_profile_public_payload(profile)},
+        )
+        flash("Company Profile berhasil disimpan.")
+        return redirect(url_for("admin.company_profile_settings"))
+
+    @bp.route("/settings/company-profile/sync-ho-site", methods=["POST"])
+    def company_profile_sync_ho_site():
+        user = _current_user()
+        _require_hr_superadmin(user)
+        tenant_id = _resolve_tenant_id_for_user(user)
+        if not tenant_id:
+            abort(403)
+        result = _apply_company_profile_to_ho_site(tenant_id, force=True)
+        _log_audit_event(
+            entity_type="company_profile",
+            entity_id=tenant_id,
+            action="SYNC_HO_SITE",
+            actor=user,
+            summary="Company Profile disync ke Site HO dari Settings.",
+            details={"tenant_id": tenant_id, "ok": bool(result.get("ok")), "created": bool(result.get("created")), "updated": bool(result.get("updated"))},
+        )
+        flash(result.get("message") or ("Company Profile tersync ke Site HO." if result.get("ok") else "Sync Site HO gagal."))
+        return redirect(url_for("admin.company_profile_settings"))
+
+    @bp.route("/settings/company-profile/sync-internal-ho", methods=["POST"])
+    def company_profile_sync_internal_ho():
+        user = _current_user()
+        _require_hr_superadmin(user)
+        tenant_id = _resolve_tenant_id_for_user(user)
+        if not tenant_id:
+            abort(403)
+        result = _apply_company_profile_to_internal_ho_client(tenant_id, force=True)
+        _log_audit_event(
+            entity_type="company_profile",
+            entity_id=tenant_id,
+            action="SYNC_INTERNAL_HO",
+            actor=user,
+            summary="Company Profile disync ke Internal HO dari Settings.",
+            details={"tenant_id": tenant_id, "ok": bool(result.get("ok")), "created": bool(result.get("created")), "updated": bool(result.get("updated"))},
+        )
+        flash(result.get("message") or ("Company Profile tersync ke Internal HO." if result.get("ok") else "Sync Internal HO gagal."))
+        return redirect(url_for("admin.company_profile_settings"))
 
     @bp.route("/communication", methods=["GET"])
     def communication():

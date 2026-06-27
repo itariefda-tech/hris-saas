@@ -7,6 +7,7 @@
 <div class="card">
   <div class="tabs">
     {% if user.role == "hr_superadmin" %}
+    <a class="tab-btn" href="{{ url_for('admin.company_profile_settings') }}">Company Profile</a>
     <a class="tab-btn {% if tab == 'users' %}active{% endif %}" href="{{ url_for('admin.settings', tab='users') }}">Users</a>
     <a class="tab-btn {% if tab == 'roles' %}active{% endif %}" href="{{ url_for('admin.settings', tab='roles') }}">Roles</a>
     <a class="tab-btn {% if tab == 'opr_readiness' %}active{% endif %}" href="{{ url_for('admin.settings', tab='opr_readiness') }}">Operational Readiness</a>
