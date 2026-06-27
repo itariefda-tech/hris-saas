@@ -9,6 +9,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import app as presensi
 
 
+ADMIN_USER_ID = 100
+
+
 @pytest.fixture()
 def theme_db(tmp_path, monkeypatch):
     db_path = tmp_path / "theme.db"
@@ -61,9 +64,10 @@ def test_admin_dashboard_bootstrap_normalizes_disabled_extra_theme(theme_db, mon
             INSERT INTO users (
                 id, email, name, role, password_hash, is_active,
                 tier, theme_preference, created_at
-            ) VALUES (1, 'admin@test.local', 'Admin', 'hr_superadmin',
+            ) VALUES (?, 'admin@test.local', 'Admin', 'hr_superadmin',
                 'hash', 1, 'pro', 'silver_line', '2026-01-01 00:00:00')
-            """
+            """,
+            (ADMIN_USER_ID,),
         )
         conn.commit()
     finally:
@@ -74,7 +78,7 @@ def test_admin_dashboard_bootstrap_normalizes_disabled_extra_theme(theme_db, mon
     with flask_app.test_client() as client:
         with client.session_transaction() as sess:
             sess["user"] = {
-                "id": 1,
+                "id": ADMIN_USER_ID,
                 "email": "admin@test.local",
                 "role": "hr_superadmin",
                 "name": "Admin",
@@ -106,9 +110,10 @@ def test_disabling_extra_themes_clears_saved_extra_preferences(theme_db):
             INSERT INTO users (
                 id, email, name, role, password_hash, is_active,
                 tier, theme_preference, created_at
-            ) VALUES (1, 'admin@test.local', 'Admin', 'hr_superadmin',
+            ) VALUES (?, 'admin@test.local', 'Admin', 'hr_superadmin',
                 'hash', 1, 'pro', 'silver_line', '2026-01-01 00:00:00')
-            """
+            """,
+            (ADMIN_USER_ID,),
         )
         conn.execute(
             """
@@ -127,7 +132,7 @@ def test_disabling_extra_themes_clears_saved_extra_preferences(theme_db):
 
     conn = sqlite3.connect(theme_db)
     try:
-        user_theme = conn.execute("SELECT theme_preference FROM users WHERE id = 1").fetchone()[0]
+        user_theme = conn.execute("SELECT theme_preference FROM users WHERE id = ?", (ADMIN_USER_ID,)).fetchone()[0]
         client_theme = conn.execute("SELECT client_theme FROM clients WHERE id = 1").fetchone()[0]
     finally:
         conn.close()
@@ -324,9 +329,10 @@ def test_hr_settings_users_tab_hides_tier_controls(theme_db, monkeypatch):
             INSERT INTO users (
                 id, email, name, role, password_hash, is_active,
                 tier, created_at
-            ) VALUES (1, 'admin@test.local', 'Admin', 'hr_superadmin',
+            ) VALUES (?, 'admin@test.local', 'Admin', 'hr_superadmin',
                 'hash', 1, 'basic', '2026-01-01 00:00:00')
-            """
+            """,
+            (ADMIN_USER_ID,),
         )
         conn.commit()
     finally:
@@ -337,7 +343,7 @@ def test_hr_settings_users_tab_hides_tier_controls(theme_db, monkeypatch):
     with flask_app.test_client() as client:
         with client.session_transaction() as sess:
             sess["user"] = {
-                "id": 1,
+                "id": ADMIN_USER_ID,
                 "email": "admin@test.local",
                 "role": "hr_superadmin",
                 "name": "Admin",

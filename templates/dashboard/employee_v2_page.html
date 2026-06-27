@@ -17,7 +17,7 @@
   <title>{{ v2_page.title }} - Employee HRIS</title>
   <!-- legacy regression marker: phase10-bottom-nav-mobile-20260510 -->
   <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.base.css', v='phase49-one-pool-20260604') }}" />
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.css', v='phase56-scope-labels-20260605') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.css', v='phase57-kpi-cards-20260605') }}" />
   <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.attendance.css', v='phase38-child-menu-rhythm-20260524') }}" />
   <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.patrol.css', v='phase49-one-pool-20260604') }}" />
   <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.personal.css', v='phase49-one-pool-20260604') }}" />
@@ -1353,6 +1353,7 @@
         <div class="command-panel">
           <span class="section-kicker">Employee Snapshot</span>
           <h2>{{ dashboard_v2_payload.profile.site }}</h2>
+          <p>Document Validation Status</p>
           <div class="readiness-list smart-ops-kpi-grid">
             <span>Shift Today <strong>{{ dashboard_v2_payload.assignment.shift }}</strong></span>
             <span>Duty Status <strong>{{ dashboard_v2_payload.profile.duty_status }}</strong></span>

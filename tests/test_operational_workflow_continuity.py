@@ -1,3 +1,4 @@
+import json
 import sqlite3
 import sys
 from pathlib import Path
@@ -45,6 +46,15 @@ def _one(db_path, query: str, params: tuple = ()):  # noqa: ANN001
         conn.close()
 
 
+def _all(db_path, query: str, params: tuple = ()):  # noqa: ANN001
+    conn = sqlite3.connect(db_path)
+    conn.row_factory = sqlite3.Row
+    try:
+        return conn.execute(query, params).fetchall()
+    finally:
+        conn.close()
+
+
 def _employee_payload(**overrides):
     payload = {
         "csrf_token": CSRF,
@@ -60,6 +70,53 @@ def _employee_payload(**overrides):
     }
     payload.update(overrides)
     return payload
+
+
+def test_staff_ho_phase1_schema_defaults_are_additive(operational_workflow_db):
+    tenant_id = presensi._provision_tenant_foundation(
+        tenant_name="Staff HO Phase 1 Tenant",
+        organization_type=presensi.TENANT_ORG_OUTSOURCING,
+        selected_package=presensi.SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE,
+        initial_admin_email="staff.ho.phase1.admin@test.local",
+        initial_admin_name="Staff HO Phase 1 Admin",
+    )["tenant_id"]
+
+    assert presensi._tenant_ho_attendance_enabled(tenant_id) is False
+
+    settings = _one(
+        operational_workflow_db,
+        "SELECT enable_internal_ho_attendance FROM tenant_settings WHERE tenant_id = ?",
+        (tenant_id,),
+    )
+    client = _one(
+        operational_workflow_db,
+        "SELECT scope_type, is_internal, is_default FROM clients WHERE tenant_id = ? ORDER BY id LIMIT 1",
+        (tenant_id,),
+    )
+    site = _one(
+        operational_workflow_db,
+        "SELECT scope_type, is_internal, is_default FROM sites WHERE tenant_id = ? ORDER BY id LIMIT 1",
+        (tenant_id,),
+    )
+
+    assert settings["enable_internal_ho_attendance"] == 0
+    assert dict(client) == {"scope_type": presensi.WORKFORCE_SCOPE_CUSTOMER, "is_internal": 0, "is_default": 0}
+    assert dict(site) == {"scope_type": presensi.WORKFORCE_SCOPE_CUSTOMER, "is_internal": 0, "is_default": 0}
+    assert presensi._normalize_workforce_scope_type("staff_ho") == presensi.WORKFORCE_SCOPE_INTERNAL_HO
+    assert presensi._normalize_workforce_scope_type("fallback") == presensi.WORKFORCE_SCOPE_SYSTEM_DEFAULT
+    assert presensi._normalize_workforce_scope_type("unknown") == presensi.WORKFORCE_SCOPE_CUSTOMER
+
+    conn = sqlite3.connect(operational_workflow_db)
+    try:
+        conn.execute(
+            "UPDATE tenant_settings SET enable_internal_ho_attendance = 1 WHERE tenant_id = ?",
+            (tenant_id,),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    assert presensi._tenant_ho_attendance_enabled(tenant_id) is True
 
 
 def test_single_branch_registration_to_report_operational_workflow(operational_workflow_db):
@@ -104,6 +161,18 @@ def test_single_branch_registration_to_report_operational_workflow(operational_w
         tenant_id = provisioned["converted_tenant_id"]
         assert tenant_id
         assert presensi._tenant_module_enabled(tenant_id, presensi.MODULE_PAYROLL) is True
+        onboarding_audits = _all(
+            operational_workflow_db,
+            """
+            SELECT action, entity_type
+            FROM audit_logs
+            WHERE tenant_id = ? AND entity_type = 'tenant_onboarding'
+            """,
+            (tenant_id,),
+        )
+        onboarding_actions = {row["action"] for row in onboarding_audits}
+        assert "tenant_provision_started" in onboarding_actions
+        assert "tenant_provision_completed" in onboarding_actions
 
         pic = presensi._get_user_by_email("e2e.pic@test.local")
         assert pic is not None
@@ -938,6 +1007,11 @@ def test_outsource_client_site_employee_workflow_reaches_report(operational_work
                 "salary_base": 3700000,
             },
         )
+        payroll_id = generated.get_json()["data"]["id"] if generated.status_code == 200 else None
+        approved = client.post(
+            f"/api/payroll/{payroll_id}/approve",
+            json={"csrf_token": CSRF},
+        )
         listed = client.get(f"/api/payroll/list?period={period}&client_id={client_row['id']}&site_id={site['id']}")
         attendance_report = client.get(
             f"/api/reports/attendance?start_date={attendance_date}&end_date={attendance_date}&client_id={client_row['id']}&site_id={site['id']}"
@@ -945,15 +1019,44 @@ def test_outsource_client_site_employee_workflow_reaches_report(operational_work
         summary = client.get(
             f"/api/reports/summary?start_date={attendance_date}&end_date={attendance_date}&client_id={client_row['id']}&site_id={site['id']}"
         )
+        attendance_csv = client.get(
+            f"/dashboard/admin/attendance/csv?site_id={site['id']}&from={attendance_date}&to={attendance_date}"
+        )
 
     assert generated.status_code == 200
     assert generated.get_json()["data"]["attendance_days"] == 1
+    assert approved.status_code == 200
     assert listed.status_code == 200
     assert [row["employee_email"] for row in listed.get_json()["data"]] == ["outsource.employee@test.local"]
     assert attendance_report.status_code == 200
     assert [row["employee_email"] for row in attendance_report.get_json()["data"]] == ["outsource.employee@test.local"]
     assert summary.status_code == 200
     assert summary.get_json()["data"]["total_checkins"] == 1
+    assert attendance_csv.status_code == 200
+    assert attendance_csv.mimetype == "text/csv"
+
+    audits = _all(
+        operational_workflow_db,
+        """
+        SELECT entity_type, action, actor_email, tenant_id, site_id, details_json
+        FROM audit_logs
+        WHERE tenant_id = ?
+        """,
+        (tenant_id,),
+    )
+    audit_pairs = {(row["entity_type"], row["action"]) for row in audits}
+    assert ("assignment", "CREATE") in audit_pairs
+    assert ("attendance", "PROOF_ISSUED") in audit_pairs
+    assert ("attendance", "CHECKIN") in audit_pairs
+    assert ("payroll", "APPROVE") in audit_pairs
+    assert ("payroll", "payroll_update") in audit_pairs
+    assert ("attendance_export", "EXPORT_CSV") in audit_pairs
+
+    export_log = next(row for row in audits if row["entity_type"] == "attendance_export")
+    export_details = json.loads(export_log["details_json"])
+    assert export_details["row_count"] >= 1
+    assert int(export_details["site_id"]) == int(site["id"])
+    assert export_details["date_from"] == attendance_date
 
 def test_operational_orphan_repair_is_idempotent(operational_workflow_db):
     tenant_id = presensi._provision_tenant_foundation(
@@ -1072,6 +1175,7 @@ def test_operational_orphan_repair_is_idempotent(operational_workflow_db):
         status_page = client.get("/tenant/onboarding/status")
         console_page = client.get("/tenant/console")
         admin_overview = client.get("/dashboard/admin/")
+        admin_readiness_settings = client.get("/dashboard/admin/settings?tab=opr_readiness")
         employees_before_repair = client.get("/dashboard/admin/employees")
         repaired_response = client.post("/tenant/onboarding/repair", data={"csrf_token": CSRF})
         employees_after_repair = client.get("/dashboard/admin/employees")
@@ -1082,7 +1186,15 @@ def test_operational_orphan_repair_is_idempotent(operational_workflow_db):
     assert console_page.status_code == 200
     assert "Operational Readiness" in console_page.get_data(as_text=True)
     assert admin_overview.status_code == 200
-    assert "Operational Readiness" in admin_overview.get_data(as_text=True)
+    admin_overview_html = admin_overview.get_data(as_text=True)
+    assert "Operational Readiness" not in admin_overview_html
+    assert "tab=opr_readiness" not in admin_overview_html
+    assert "Ada dependency workflow yang perlu dilengkapi." not in admin_overview_html
+    assert admin_readiness_settings.status_code == 200
+    admin_readiness_html = admin_readiness_settings.get_data(as_text=True)
+    assert "Operational Readiness" in admin_readiness_html
+    assert "Ada dependency workflow yang perlu dilengkapi." in admin_readiness_html
+    assert "Repair" in admin_readiness_html
     assert employees_before_repair.status_code == 200
     employees_before_html = employees_before_repair.get_data(as_text=True)
     assert "Belum siap presensi" in employees_before_html

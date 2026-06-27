@@ -10,6 +10,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import app as presensi
 
 
+CLIENT_ADMIN_ID = 100
+
+
 @pytest.fixture()
 def client_portal_db(tmp_path, monkeypatch):
     db_path = tmp_path / "client_portal.db"
@@ -47,10 +50,11 @@ def client_portal_db(tmp_path, monkeypatch):
                 id, email, name, role, password_hash, is_active, tier,
                 client_id, site_id, created_at
             ) VALUES (
-                1, 'clientadmin@acme.test', 'Client Admin', 'client_admin',
+                ?, 'clientadmin@acme.test', 'Client Admin', 'client_admin',
                 'hash', 1, 'pro', 1, 1, '2026-01-01 00:00:00'
             )
-            """
+            """,
+            (CLIENT_ADMIN_ID,),
         )
         conn.commit()
     finally:
@@ -67,7 +71,7 @@ def client_portal_db(tmp_path, monkeypatch):
 def _client_admin_session(client):
     with client.session_transaction() as sess:
         sess["user"] = {
-            "id": 1,
+            "id": CLIENT_ADMIN_ID,
             "email": "clientadmin@acme.test",
             "role": "client_admin",
             "name": "Client Admin",

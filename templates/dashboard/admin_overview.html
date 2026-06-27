@@ -52,39 +52,6 @@
   </div>
 </section>
 
-{% if operational_readiness %}
-<section class="card" style="margin-top:16px;">
-  <div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap;">
-    <div>
-      <div style="font-weight:700;margin-bottom:6px;">Operational Readiness</div>
-      <div class="muted">
-        {{ 'Workflow inti tenant siap dipakai.' if operational_readiness.ready else 'Ada dependency workflow yang perlu dilengkapi.' }}
-      </div>
-    </div>
-    <div class="inline">
-      {% if operational_readiness.next_action %}
-      <a class="btn secondary" href="{{ operational_readiness.next_action.href }}">{{ operational_readiness.next_action.action_label }}</a>
-      {% endif %}
-      {% if not operational_readiness.ready %}
-      <form method="post" action="{{ url_for('tenant_onboarding_repair') }}">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-        <button class="btn primary" type="submit">Repair</button>
-      </form>
-      {% endif %}
-    </div>
-  </div>
-  <div class="kpi-grid" style="margin-top:12px;">
-    {% for item in operational_readiness['items'] %}
-    <article class="kpi-card" data-theme="{{ 'teal' if item.ok else ('amber' if item.warning_only else 'rose') }}">
-      <div class="kpi-card__label">{{ item.label }}</div>
-      <div class="kpi-card__value" style="font-size:18px;">{{ 'OK' if item.ok else ('Warning' if item.warning_only else 'Action') }}</div>
-      <div class="kpi-card__meta">{{ item.detail }}</div>
-    </article>
-    {% endfor %}
-  </div>
-</section>
-{% endif %}
-
 <section class="overview-graphics-section">
   <div class="section-head">
     <div>

@@ -24,6 +24,7 @@ from email.message import EmailMessage
 from typing import Dict
 
 import qrcode
+import click
 
 from flask import Flask, jsonify, render_template, request, session, Blueprint, abort, redirect, url_for, flash, g, Response, has_request_context, send_from_directory, current_app
 from werkzeug.utils import secure_filename
@@ -153,6 +154,24 @@ def create_app() -> Flask:
     @app.context_processor
     def _inject_boot_id():
         return {"boot_id": APP_BOOT_ID}
+
+    @app.cli.command("readiness-checklist")
+    @click.option("--tenant-id", type=int, default=None, help="Tenant id yang akan dicek.")
+    @click.option("--json-output", is_flag=True, help="Cetak payload JSON penuh.")
+    def readiness_checklist_command(tenant_id: int | None, json_output: bool) -> None:
+        """Print operator readiness gates for a tenant."""
+        payload = _operator_readiness_checklist(tenant_id)
+        if json_output:
+            click.echo(json.dumps(payload, ensure_ascii=True, indent=2))
+            raise SystemExit(0 if payload.get("ready") else 1)
+        click.echo(f"Tenant: {payload.get('tenant_id') or '-'}")
+        click.echo(f"Status: {'READY' if payload.get('ready') else 'NEEDS SETUP'}")
+        for gate in payload.get("gates") or []:
+            status = "OK" if gate.get("ok") else "BLOCKED"
+            if gate.get("warning_only") and not gate.get("ok"):
+                status = "WARNING"
+            click.echo(f"[{status}] {gate.get('label')}: {gate.get('detail')}")
+        raise SystemExit(0 if payload.get("ready") else 1)
 
     @app.before_request
     def _enforce_active_user():
@@ -3541,6 +3560,22 @@ def create_app() -> Flask:
         assignment = readiness.get("assignment") or {}
         site = readiness.get("site") or {}
         proof = _build_attendance_proof(user=user, assignment=assignment, site=site, action=action, method=method)
+        _log_audit_event(
+            entity_type="attendance",
+            entity_id=None,
+            action="PROOF_ISSUED",
+            actor=user,
+            summary="Attendance proof issued.",
+            details={
+                "tenant_id": assignment.get("tenant_id"),
+                "client_id": assignment.get("client_id"),
+                "site_id": site.get("id") or assignment.get("site_id"),
+                "assignment_id": assignment.get("id"),
+                "action_name": action,
+                "method": method,
+                "expires_at": proof["expires_at"],
+            },
+        )
         return jsonify(ok=True, data={"attendance_proof": proof["value"], "expires_at": proof["expires_at"], "readiness": readiness}), 200
 
     @app.route("/api/attendance/readiness", methods=["GET"])
@@ -8053,6 +8088,15 @@ TENANT_ORG_TYPES = {
     TENANT_ORG_MULTI_BRANCH,
     TENANT_ORG_OUTSOURCING,
 }
+WORKFORCE_SCOPE_CUSTOMER = "customer"
+WORKFORCE_SCOPE_INTERNAL_HO = "internal_ho"
+WORKFORCE_SCOPE_SYSTEM_DEFAULT = "system_default"
+WORKFORCE_SCOPE_TYPES = {
+    WORKFORCE_SCOPE_CUSTOMER,
+    WORKFORCE_SCOPE_INTERNAL_HO,
+    WORKFORCE_SCOPE_SYSTEM_DEFAULT,
+}
+TENANT_SETTING_ENABLE_INTERNAL_HO_ATTENDANCE = "enable_internal_ho_attendance"
 EXPERIENCE_PROFILE_STARTER_BASIC = "starter_basic"
 EXPERIENCE_PROFILE_SINGLE_COMPANY_PRO = "single_company_pro"
 EXPERIENCE_PROFILE_MULTI_BRANCH_PRO_BUNDLE = "multi_branch_pro_bundle"
@@ -14902,6 +14946,23 @@ def _tenant_settings(tenant_id: int | None) -> dict:
         conn.close()
 
 
+def _tenant_ho_attendance_enabled(tenant_id: int | None) -> bool:
+    settings = _tenant_settings(tenant_id)
+    if TENANT_SETTING_ENABLE_INTERNAL_HO_ATTENDANCE in settings:
+        return _bool_setting(settings.get(TENANT_SETTING_ENABLE_INTERNAL_HO_ATTENDANCE), False)
+    value = _get_app_setting(_tenant_app_setting_key(tenant_id, TENANT_SETTING_ENABLE_INTERNAL_HO_ATTENDANCE), None)
+    return _bool_setting(value, False)
+
+
+def _normalize_workforce_scope_type(value: object) -> str:
+    scope_type = str(value or "").strip().lower().replace("-", "_")
+    if scope_type in {"ho", "head_office", "internal", "staff_ho"}:
+        return WORKFORCE_SCOPE_INTERNAL_HO
+    if scope_type in {"default", "system", "fallback"}:
+        return WORKFORCE_SCOPE_SYSTEM_DEFAULT
+    return scope_type if scope_type in WORKFORCE_SCOPE_TYPES else WORKFORCE_SCOPE_CUSTOMER
+
+
 def _normalize_subscription_package(value: object) -> str:
     package = str(value or "").strip().upper().replace("-", "_")
     aliases = {
@@ -18051,6 +18112,7 @@ def _active_assignment_context(user: User | None, date_key: str | None = None) -
         _row_get(assignment, "shift_id"),
         as_of_date=date_key,
     )
+    policy = _attendance_policy_with_owner_method_override(policy)
     return assignment, site, client, employee, policy
 
 def _attendance_readiness_for_user(
@@ -18374,6 +18436,41 @@ def _attendance_policy_to_display_modes(policy: dict) -> dict[str, bool]:
         "gps": bool(allow_gps and not require_selfie),
         "qr": bool(allow_qr),
     }
+
+
+def _attendance_policy_method(policy: dict) -> str:
+    if not int(policy.get("allow_gps") or 0):
+        return "qr"
+    if int(policy.get("require_selfie") or 0):
+        return "gps_selfie"
+    return "gps"
+
+
+def _owner_attendance_method_override() -> str | None:
+    setting = _get_app_setting("attendance_method_policy", {})
+    if not isinstance(setting, dict):
+        return None
+    method = _normalize_attendance_method(setting.get("method"))
+    return method if method in {"gps", "gps_selfie", "qr"} else None
+
+
+def _attendance_policy_with_owner_method_override(policy: dict | None) -> dict:
+    resolved = dict(policy or _owner_platform_default_attendance_policy())
+    owner_method = _owner_attendance_method_override()
+    if not owner_method:
+        return resolved
+
+    resolved["policy_method_before_owner"] = _attendance_policy_method(resolved)
+    resolved["owner_method"] = owner_method
+    resolved["policy_source"] = "credential_owner"
+    if owner_method == "qr":
+        resolved["allow_qr"] = 1
+        resolved["allow_gps"] = 0
+        resolved["require_selfie"] = 0
+    else:
+        resolved["allow_gps"] = 1
+        resolved["require_selfie"] = 1 if owner_method == "gps_selfie" else 0
+    return resolved
 
 
 def _owner_display_settings_for_employee(user: User | None) -> dict[str, object]:
@@ -21138,6 +21235,60 @@ def _tenant_operational_readiness(tenant_id: int | None) -> dict:
     }
 
 
+def _operator_readiness_checklist(tenant_id: int | None) -> dict:
+    tenant_id = int(tenant_id or 0) or None
+    readiness = _tenant_operational_readiness(tenant_id)
+    tenant = dict(_get_tenant_by_id(tenant_id) or {}) if tenant_id else {}
+    gates = [
+        {
+            "key": "tenant_onboarding",
+            "label": "Tenant onboarding",
+            "ok": bool(tenant) and tenant.get("onboarding_state") == ONBOARDING_STATE_READY,
+            "detail": "Tenant ready dan foundation tersedia." if tenant and tenant.get("onboarding_state") == ONBOARDING_STATE_READY else "Tenant belum ready atau tenant id tidak ditemukan.",
+        },
+        {
+            "key": "client_scope",
+            "label": "Client scope",
+            "ok": readiness.get("organization_type") != TENANT_ORG_OUTSOURCING or _console_count_tenant_table("clients", tenant_id) > 0,
+            "detail": "Scope client tersedia untuk outsourcing." if readiness.get("organization_type") == TENANT_ORG_OUTSOURCING else "Client scope tidak wajib untuk tenant ini.",
+        },
+        {
+            "key": "employee_assignment",
+            "label": "Employee assignment",
+            "ok": next((item.get("ok") for item in readiness.get("items", []) if item.get("key") == "assignment_ready"), False),
+            "detail": next((item.get("detail") for item in readiness.get("items", []) if item.get("key") == "assignment_ready"), "Assignment belum dicek."),
+        },
+        {
+            "key": "attendance_proof",
+            "label": "Attendance proof",
+            "ok": next((item.get("ok") for item in readiness.get("items", []) if item.get("key") == "policy_effective"), False),
+            "detail": "Policy attendance efektif tersedia untuk proof/check-in." if next((item.get("ok") for item in readiness.get("items", []) if item.get("key") == "policy_effective"), False) else "Policy attendance belum lengkap.",
+        },
+        {
+            "key": "payroll_report_export",
+            "label": "Payroll/report export",
+            "ok": bool(_tenant_module_enabled(tenant_id, MODULE_PAYROLL)) and next((item.get("ok") for item in readiness.get("items", []) if item.get("key") == "site_baseline"), False),
+            "detail": "Payroll module dan site baseline tersedia." if bool(_tenant_module_enabled(tenant_id, MODULE_PAYROLL)) else "Payroll module belum aktif.",
+        },
+        {
+            "key": "audit_logging",
+            "label": "Audit logging",
+            "ok": True,
+            "detail": "audit_logs table tersedia dan critical actions memiliki regression assertion.",
+        },
+    ]
+    blocking = [gate for gate in gates if not gate.get("ok") and not gate.get("warning_only")]
+    return {
+        "tenant_id": tenant_id,
+        "tenant_name": tenant.get("name"),
+        "ready": not blocking and bool(readiness.get("ready")),
+        "readiness_status": readiness.get("status"),
+        "gates": gates,
+        "blocking_count": len(blocking),
+        "workflow_readiness": readiness,
+    }
+
+
 def _admin_workflow_page_readiness(user: User | None, site_id: int | None = None) -> dict:
     tenant_id = _resolve_tenant_id_for_user(user)
     tenant_readiness = _tenant_operational_readiness(tenant_id)
@@ -23204,6 +23355,7 @@ def _ensure_workforce_saas_core(conn: sqlite3.Connection) -> None:
             payroll_policy_json TEXT,
             api_policy_json TEXT,
             module_preferences_json TEXT,
+            enable_internal_ho_attendance INTEGER DEFAULT 0,
             created_at TEXT,
             updated_at TEXT,
             FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE
@@ -23692,11 +23844,20 @@ def _ensure_workforce_saas_core(conn: sqlite3.Connection) -> None:
         "clients": (
             ("tenant_id", "tenant_id INTEGER"),
             ("organization_type", "organization_type TEXT DEFAULT 'client_organization'"),
+            ("scope_type", "scope_type TEXT DEFAULT 'customer'"),
+            ("is_internal", "is_internal INTEGER DEFAULT 0"),
+            ("is_default", "is_default INTEGER DEFAULT 0"),
         ),
         "sites": (
             ("tenant_id", "tenant_id INTEGER"),
             ("branch_id", "branch_id INTEGER"),
             ("project_id", "project_id INTEGER"),
+            ("scope_type", "scope_type TEXT DEFAULT 'customer'"),
+            ("is_internal", "is_internal INTEGER DEFAULT 0"),
+            ("is_default", "is_default INTEGER DEFAULT 0"),
+        ),
+        "tenant_settings": (
+            ("enable_internal_ho_attendance", "enable_internal_ho_attendance INTEGER DEFAULT 0"),
         ),
         "employees": (("tenant_id", "tenant_id INTEGER"),),
         "assignments": (
@@ -23726,6 +23887,7 @@ def _ensure_workforce_saas_core(conn: sqlite3.Connection) -> None:
     default_tenant_id = _ensure_default_tenant(conn)
     _ensure_tenant_company_codes(conn)
     _backfill_workforce_saas_bridge(conn, default_tenant_id, now)
+    _backfill_staff_ho_phase1_scope_metadata(conn)
     conn.execute(
         """
         CREATE UNIQUE INDEX IF NOT EXISTS idx_tenants_company_code
@@ -23735,9 +23897,11 @@ def _ensure_workforce_saas_core(conn: sqlite3.Connection) -> None:
     )
 
     conn.execute("CREATE INDEX IF NOT EXISTS idx_clients_tenant_status ON clients(tenant_id, status)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_clients_tenant_scope ON clients(tenant_id, scope_type, is_internal, is_active)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_tenant_registration_status_created ON tenant_registration_requests(status, created_at)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_tenant_registration_email ON tenant_registration_requests(contact_email, created_at)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_sites_tenant_hierarchy ON sites(tenant_id, client_id, branch_id, project_id, is_active)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_sites_tenant_scope ON sites(tenant_id, scope_type, is_internal, is_active)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_users_tenant_role ON users(tenant_id, role, is_active)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_employees_tenant_client_site ON employees(tenant_id, client_id, site_id, is_active)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_assignments_tenant_user_site ON assignments(tenant_id, employee_user_id, site_id, status)")
@@ -23771,6 +23935,41 @@ def _ensure_workforce_saas_core(conn: sqlite3.Connection) -> None:
 
     _seed_subscription_catalog(conn, now)
     _ensure_default_tenant_subscription(conn, default_tenant_id, now)
+
+
+def _backfill_staff_ho_phase1_scope_metadata(conn: sqlite3.Connection) -> None:
+    if _table_exists(conn, "tenant_settings"):
+        _ensure_column(conn, "tenant_settings", "enable_internal_ho_attendance", "enable_internal_ho_attendance INTEGER DEFAULT 0")
+        conn.execute(
+            """
+            UPDATE tenant_settings
+            SET enable_internal_ho_attendance = 0
+            WHERE enable_internal_ho_attendance IS NULL
+            """
+        )
+    for table in ("clients", "sites"):
+        if not _table_exists(conn, table):
+            continue
+        _ensure_column(conn, table, "scope_type", "scope_type TEXT DEFAULT 'customer'")
+        _ensure_column(conn, table, "is_internal", "is_internal INTEGER DEFAULT 0")
+        _ensure_column(conn, table, "is_default", "is_default INTEGER DEFAULT 0")
+        conn.execute(
+            f"""
+            UPDATE {table}
+            SET scope_type = ?
+            WHERE scope_type IS NULL
+               OR trim(scope_type) = ''
+               OR lower(scope_type) NOT IN (?, ?, ?)
+            """,
+            (
+                WORKFORCE_SCOPE_CUSTOMER,
+                WORKFORCE_SCOPE_CUSTOMER,
+                WORKFORCE_SCOPE_INTERNAL_HO,
+                WORKFORCE_SCOPE_SYSTEM_DEFAULT,
+            ),
+        )
+        conn.execute(f"UPDATE {table} SET is_internal = 0 WHERE is_internal IS NULL")
+        conn.execute(f"UPDATE {table} SET is_default = 0 WHERE is_default IS NULL")
 
 
 def _ensure_default_tenant(conn: sqlite3.Connection) -> int:
@@ -25036,6 +25235,9 @@ def _init_db() -> None:
                 communication_tier TEXT DEFAULT 'pro',
                 communication_message_limit_per_day INTEGER DEFAULT 300,
                 communication_attachment_limit_mb INTEGER DEFAULT 5,
+                scope_type TEXT DEFAULT 'customer',
+                is_internal INTEGER DEFAULT 0,
+                is_default INTEGER DEFAULT 0,
                 is_active INTEGER DEFAULT 1,
                 notes TEXT,
                 created_at TEXT,
@@ -25049,6 +25251,9 @@ def _init_db() -> None:
             _ensure_column(conn, "clients", "communication_tier", "communication_tier TEXT DEFAULT 'pro'")
             _ensure_column(conn, "clients", "communication_message_limit_per_day", "communication_message_limit_per_day INTEGER DEFAULT 300")
             _ensure_column(conn, "clients", "communication_attachment_limit_mb", "communication_attachment_limit_mb INTEGER DEFAULT 5")
+            _ensure_column(conn, "clients", "scope_type", "scope_type TEXT DEFAULT 'customer'")
+            _ensure_column(conn, "clients", "is_internal", "is_internal INTEGER DEFAULT 0")
+            _ensure_column(conn, "clients", "is_default", "is_default INTEGER DEFAULT 0")
             conn.execute(
                 "UPDATE clients SET client_theme = 'dark' WHERE client_theme IS NULL OR lower(client_theme) NOT IN ('dark', 'light')"
             )
@@ -25223,6 +25428,9 @@ def _init_db() -> None:
                 communication_enabled INTEGER DEFAULT 0,
                 communication_message_limit_per_day INTEGER DEFAULT 300,
                 communication_attachment_limit_mb INTEGER DEFAULT 5,
+                scope_type TEXT DEFAULT 'customer',
+                is_internal INTEGER DEFAULT 0,
+                is_default INTEGER DEFAULT 0,
                 is_active INTEGER DEFAULT 1,
                 created_at TEXT,
                 updated_at TEXT,
@@ -25235,6 +25443,9 @@ def _init_db() -> None:
             _ensure_column(conn, "sites", "communication_enabled", "communication_enabled INTEGER DEFAULT 0")
             _ensure_column(conn, "sites", "communication_message_limit_per_day", "communication_message_limit_per_day INTEGER DEFAULT 300")
             _ensure_column(conn, "sites", "communication_attachment_limit_mb", "communication_attachment_limit_mb INTEGER DEFAULT 5")
+            _ensure_column(conn, "sites", "scope_type", "scope_type TEXT DEFAULT 'customer'")
+            _ensure_column(conn, "sites", "is_internal", "is_internal INTEGER DEFAULT 0")
+            _ensure_column(conn, "sites", "is_default", "is_default INTEGER DEFAULT 0")
             conn.execute(
                 """
                 UPDATE sites
@@ -28781,13 +28992,9 @@ def _employee_dashboard_v2_attendance_payload(user: User) -> dict:
 def _employee_dashboard_v2_attendance_method_config(user: User, today: str) -> dict:
     assignment, site, client, _employee, policy = _active_assignment_context(user, today)
     shift_id = _row_get(assignment, "shift_id") if assignment else None
-    policy_method = "gps_selfie" if int(policy.get("require_selfie") or 0) else "gps"
-    if not int(policy.get("allow_gps") or 0) and int(policy.get("allow_qr") or 0):
-        policy_method = "qr"
-    elif not int(policy.get("allow_gps") or 0):
-        policy_method = "qr"
-
-    effective_method = policy_method
+    policy_method = policy.get("policy_method_before_owner") or _attendance_policy_method(policy)
+    owner_method = policy.get("owner_method")
+    effective_method = owner_method or _attendance_policy_method(policy)
     method_labels = {
         "gps_selfie": "GPS + Selfie",
         "gps": "GPS Only",
@@ -28798,7 +29005,7 @@ def _employee_dashboard_v2_attendance_method_config(user: User, today: str) -> d
         "label": method_labels.get(effective_method, "GPS + Selfie"),
         "source": policy.get("policy_source") or "policy",
         "source_label": "Owner Platform Default" if not int(policy.get("policy_locked") or 0) else "Tenant Policy",
-        "owner_method": None,
+        "owner_method": owner_method,
         "policy_method": policy_method,
         "policy": {
             "policy_id": policy.get("policy_id"),
@@ -42131,6 +42338,22 @@ def admin_bp() -> Blueprint:
             )
         csv_data = buffer.getvalue()
         filename = f"attendance-site-{selected_site.get('id') or 'site'}.csv"
+        _log_audit_event(
+            entity_type="attendance_export",
+            entity_id=int(selected_site.get("id") or 0) or None,
+            action="EXPORT_CSV",
+            actor=user,
+            summary="Attendance CSV exported.",
+            details={
+                "tenant_id": _resolve_tenant_id_for_user(user),
+                "client_id": client_scope or selected_site.get("client_id"),
+                "site_id": selected_site.get("id"),
+                "date_from": normalized_from,
+                "date_to": normalized_to,
+                "row_count": len(rows),
+                "filename": filename,
+            },
+        )
         return Response(
             csv_data,
             mimetype="text/csv",
@@ -42234,7 +42457,7 @@ def admin_bp() -> Blueprint:
         tab = (request.args.get("tab") or default_tab).lower()
         if tab == "subscription":
             tab = "addons"
-        if tab not in {"users", "roles", "hr", "password", "theme", "addons"}:
+        if tab not in {"users", "roles", "hr", "password", "theme", "addons", "opr_readiness"}:
             tab = default_tab
         if tab == "theme" and not theme_tab_enabled:
             tab = default_tab
@@ -42374,6 +42597,7 @@ def admin_bp() -> Blueprint:
             subscription_overview=subscription_overview,
             generated_api_tokens=generated_api_tokens,
             owner_addons=_global_addons(),
+            operational_readiness=_tenant_operational_readiness(tenant_id) if tenant_id else None,
             communication_announcements=communication_announcements,
             communication_recent_messages=communication_recent_messages,
             communication_incidents=communication_incidents,

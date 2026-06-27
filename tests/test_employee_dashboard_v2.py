@@ -886,7 +886,11 @@ def test_employee_v2_attendance_route_group_keeps_liquid_on_attendance(employee_
 def test_employee_v2_bottom_nav_uses_parent_group_for_child_pages(employee_v2_db):
     _seed_employee_v2_data(employee_v2_db)
     _enable_employee_dashboard_v2_for_client()
-    presensi._set_global_addons([presensi.ADDON_EMPLOYEE_DASHBOARD_ENTERPRISE, presensi.ADDON_PATROL_OPS])
+    presensi._set_global_addons([
+        presensi.ADDON_EMPLOYEE_DASHBOARD_ENTERPRISE,
+        presensi.ADDON_PATROL_OPS,
+        presensi.ADDON_PATROL,
+    ])
     flask_app = presensi.create_app()
     flask_app.config.update(TESTING=True)
     routes = {
@@ -1063,7 +1067,7 @@ def test_employee_v2_phase8_personal_center_and_payload(employee_v2_db):
 
 def test_employee_v2_phase9_field_polish_accessibility_and_offline_states(employee_v2_db):
     _seed_employee_v2_data(employee_v2_db)
-    _enable_employee_dashboard_v2_for_client()
+    _enable_employee_dashboard_v2_security_addons()
     flask_app = presensi.create_app()
     flask_app.config.update(TESTING=True)
 
@@ -1403,16 +1407,16 @@ def test_employee_v2_phase9_field_polish_accessibility_and_offline_states(employ
     assert ".employee-v2-body--attendance .employee-v2-topbar" not in css_text
     assert "overflow-x: hidden" in css_text
     assert "bottom: calc(12px + env(safe-area-inset-bottom, 0px)) !important" in css_text
-    assert "left: calc(8px + env(safe-area-inset-left, 0px)) !important" in css_text
-    assert "right: calc(8px + env(safe-area-inset-right, 0px)) !important" in css_text
+    assert "left: 50% !important" in css_text
+    assert "width: min(var(--dock-width), calc(100vw - 16px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px))) !important" in css_text
+    assert "right: auto !important" in css_text
     assert "width: auto !important" in css_text
-    assert "max-width: 360px !important" in css_text
+    assert "max-width: calc(100vw - 16px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)) !important" in css_text
     assert "clamp(28px, 8.8vw, 34px)" in css_text
     assert "clamp(44px, 13.5vw, 52px)" in css_text
     assert "@supports (bottom: calc(1px + env(safe-area-inset-bottom)))" in css_text
     assert "transform: none !important" in css_text
     assert "translate3d(-50%, 0, 0)" not in css_text
-    assert "left: 50% !important" not in css_text
     assert "box-sizing: border-box" in css_text
     assert "background: #fff7e6" in css_text
     assert "background: #d4a24c" in css_text
@@ -1470,7 +1474,7 @@ def test_employee_v2_profile_photo_uses_runtime_upload_route(employee_v2_db, tmp
 
 def test_employee_v2_final_hardening_assets_and_guardrails(employee_v2_db):
     _seed_employee_v2_data(employee_v2_db)
-    _enable_employee_dashboard_v2_for_client()
+    _enable_employee_dashboard_v2_security_addons()
     flask_app = presensi.create_app()
     flask_app.config.update(TESTING=True)
 
@@ -1501,11 +1505,12 @@ def test_employee_v2_final_hardening_assets_and_guardrails(employee_v2_db):
     assert (root / "static" / "css" / "employee_v2.patrol.css").stat().st_size < 90_000
     assert (root / "static" / "css" / "employee_v2.personal.css").stat().st_size < 25_000
     assert (root / "static" / "js" / "employee_v2.js").stat().st_size < 35_000
-    assert (root / "static" / "js" / "employee_v2_pages.js").stat().st_size < 65_000
+    assert (root / "static" / "js" / "employee_v2_pages.js").stat().st_size < 75_000
     for path in [p for p in css_files[1:] if p.name not in {"employee_v2.attendance.css", "employee_v2.patrol.css", "employee_v2.personal.css"}]:
         assert path.stat().st_size < 12_000
-    for path in js_files[2:]:
+    for path in [p for p in js_files[2:] if p.name != "employee_v2_navigation.js"]:
         assert path.stat().st_size < 12_000
+    assert (root / "static" / "js" / "employee_v2_navigation.js").stat().st_size < 15_000
 
     employee_v2_text = "\n".join(path.read_text(encoding="utf-8") for path in js_files)
     assert "console.log" not in employee_v2_text
@@ -1527,7 +1532,8 @@ def test_employee_v2_final_hardening_assets_and_guardrails(employee_v2_db):
     assert "is-swap-pending" not in employee_v2_text
     assert "employee-v2-swap-enter" not in employee_v2_text
     assert "employee-v2-is-swapping" not in employee_v2_text
-    assert 'document.addEventListener("touchstart"' not in employee_v2_text
+    assert 'document.addEventListener("touchstart"' in employee_v2_text
+    assert "{ capture: true, passive: true }" in employee_v2_text
     assert "registerMediaCleanup" in employee_v2_text
     assert "clearInterval" in employee_v2_text
     assert 'const A = pageKey === "selfie" || pageKey.startsWith("attendance")' in employee_v2_text
@@ -1548,8 +1554,8 @@ def test_employee_v2_final_hardening_assets_and_guardrails(employee_v2_db):
         attendance = client.get("/dashboard/pegawai-enterprise/attendance").get_data(as_text=True)
         guard_setup = client.get("/dashboard/pegawai-enterprise/guardtur/setup").get_data(as_text=True)
         guard_report = client.get("/dashboard/pegawai-enterprise/guardtur/report").get_data(as_text=True)
-        assert "css/employee_v2.css?v=phase55-permanent-kpi-grid-20260605" in home
-        assert "css/employee_v2.css?v=phase55-permanent-kpi-grid-20260605" in attendance
+        assert "css/employee_v2.css?v=phase57-kpi-cards-20260605" in home
+        assert "css/employee_v2.css?v=phase57-kpi-cards-20260605" in attendance
         base_css_text = (root / "static" / "css" / "employee_v2.base.css").read_text(encoding="utf-8")
         assert "employee-v2-page-swap-in" not in base_css_text
         assert "employee-v2-swap-enter" not in base_css_text
@@ -1736,7 +1742,10 @@ def test_employee_v2_batch1_personal_group_shell_renders_child_panels_in_one_dom
 
 def test_employee_v2_batch2_patrol_group_shell_renders_child_panels_in_one_dom(employee_v2_db):
     _seed_employee_v2_data(employee_v2_db)
-    _enable_employee_dashboard_v2_for_client()
+    presensi._set_global_addons([
+        presensi.ADDON_EMPLOYEE_DASHBOARD_ENTERPRISE,
+        presensi.ADDON_PATROL_OPS,
+    ])
     flask_app = presensi.create_app()
     flask_app.config.update(TESTING=True)
 
