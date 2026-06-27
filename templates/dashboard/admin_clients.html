@@ -28,7 +28,7 @@
       <input class="input" id="client-name" type="text" name="client_name" placeholder="Contoh: PT Sinar Berkah" required {% if not can_add %}disabled{% endif %} />
     </div>
     <div class="form-row">
-      <label class="label" for="client-legal-name">Nama Legal (opsional) :</label>
+      <label class="label" for="client-legal-name">Nama Legal :</label>
       <input class="input" id="client-legal-name" type="text" name="legal_name" placeholder="Nama resmi sesuai dokumen" {% if not can_add %}disabled{% endif %} />
     </div>
     <div class="form-row">
@@ -87,6 +87,7 @@
       <tr><td colspan="6" class="muted">Belum ada client.</td></tr>
       {% endif %}
       {% for c in clients %}
+      {% set client_is_ho = c.scope_type == 'internal_ho' or c.is_internal %}
       <tr>
         <td>
           <div class="attendance-cell-pair">
@@ -149,10 +150,14 @@
               <div class="dropdown-menu">
                 <a class="btn secondary dropdown-center" href="{{ url_for('admin.client_profile', client_id=c.id) }}">Profile</a>
                 <button class="btn secondary" type="button" data-modal-open="client-edit-{{ c.id }}">Edit</button>
+                {% if client_is_ho %}
+                <span class="muted dropdown-center">Protected</span>
+                {% else %}
                 <form method="post" action="{{ url_for('admin.clients_delete', client_id=c.id) }}" onsubmit="return confirm('Hapus client ini?');">
                   <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
                   <button class="btn secondary" type="submit">Delete</button>
                 </form>
+                {% endif %}
               </div>
             </details>
             {% elif can_view %}

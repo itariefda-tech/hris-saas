@@ -9051,7 +9051,7 @@ def _audit_sensitive_route_event(
     site_id: int | None = None,
     extra: dict | None = None,
     severity: str = "medium",
-) -> None:
+) -> int:
     if not user:
         return
     _log_audit_event(
@@ -10721,7 +10721,7 @@ def _active_policy_sets(today: str) -> tuple[set[int], set[int]]:
             continue
         if policy.get("scope_type") == "SITE" and policy.get("site_id"):
             site_policy_ids.add(int(policy["site_id"]))
-        if policy.get("scope_type") == "CLIENT" and policy.get("client_id"):
+        if policy.get("scope_type") == "CLIENT" and policy.get("client_id") and _client_active_site_count(policy.get("client_id")) <= 1:
             client_policy_ids.add(int(policy["client_id"]))
     return site_policy_ids, client_policy_ids
 
@@ -10735,7 +10735,7 @@ def _active_policy_sets_for_client(today: str, client_id: int) -> tuple[set[int]
             continue
         if policy.get("scope_type") == "SITE" and policy.get("site_id"):
             site_policy_ids.add(int(policy["site_id"]))
-        if policy.get("scope_type") == "CLIENT" and policy.get("client_id"):
+        if policy.get("scope_type") == "CLIENT" and policy.get("client_id") and _client_active_site_count(policy.get("client_id")) <= 1:
             client_policy_ids.add(int(policy["client_id"]))
     return site_policy_ids, client_policy_ids
 
@@ -10748,6 +10748,34 @@ def _get_policy_by_id(policy_id: int) -> dict | None:
         cur = conn.execute("SELECT * FROM attendance_policies WHERE id = ?", (policy_id,))
         row = cur.fetchone()
         return dict(row) if row else None
+    finally:
+        conn.close()
+
+
+def _is_internal_ho_policy_record(policy: sqlite3.Row | dict | None) -> bool:
+    if not policy:
+        return False
+    return (str(_row_get(policy, "scope_type") or "").upper() == "SITE") and _is_internal_ho_site_id(_row_get(policy, "site_id"))
+
+
+def _client_active_site_count(client_id: int | None) -> int:
+    client_id = int(client_id or 0) or None
+    if not client_id:
+        return 0
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "sites"):
+            return 0
+        row = conn.execute(
+            """
+            SELECT COUNT(*) AS total
+            FROM sites
+            WHERE client_id = ?
+              AND COALESCE(is_active, 1) = 1
+            """,
+            (client_id,),
+        ).fetchone()
+        return int(row["total"] or 0) if row else 0
     finally:
         conn.close()
 
@@ -11904,27 +11932,28 @@ def _provision_default_branch_site(tenant_id: int, organization_type: object) ->
     org_type = _normalize_tenant_org_type(organization_type)
     now = _now_ts()
     conn = _db_connect()
+    result: dict = {}
     try:
         client_id = None
         branch_id = None
         project_id = None
         site_id = None
         if org_type == TENANT_ORG_OUTSOURCING:
-            row = conn.execute("SELECT id FROM clients WHERE tenant_id = ? ORDER BY id LIMIT 1", (tenant_id,)).fetchone()
+            row = conn.execute(
+                """
+                SELECT id
+                FROM clients
+                WHERE tenant_id = ?
+                  AND COALESCE(scope_type, ?) != ?
+                  AND COALESCE(is_internal, 0) = 0
+                ORDER BY id
+                LIMIT 1
+                """,
+                (tenant_id, WORKFORCE_SCOPE_CUSTOMER, WORKFORCE_SCOPE_INTERNAL_HO),
+            ).fetchone()
             if row:
                 client_id = int(row["id"])
-            else:
-                conn.execute(
-                    """
-                    INSERT INTO clients (
-                        tenant_id, name, address, office_email, office_phone,
-                        pic_name, pic_title, pic_phone, organization_type, created_at
-                    ) VALUES (?, 'Default Client', '-', 'client@example.test', '-', 'PIC', 'Operations', '-', 'client_organization', ?)
-                    """,
-                    (tenant_id, now),
-                )
-                client_id = int(conn.execute("SELECT last_insert_rowid() AS id").fetchone()["id"])
-        if org_type in {TENANT_ORG_MULTI_BRANCH, TENANT_ORG_OUTSOURCING}:
+        if org_type == TENANT_ORG_MULTI_BRANCH or (org_type == TENANT_ORG_OUTSOURCING and client_id):
             branch_code = "DEFAULT"
             row = conn.execute("SELECT id FROM branches WHERE tenant_id = ? AND code = ?", (tenant_id, branch_code)).fetchone()
             if row:
@@ -11938,42 +11967,68 @@ def _provision_default_branch_site(tenant_id: int, organization_type: object) ->
                     (tenant_id, client_id, branch_code, now, now),
                 )
                 branch_id = int(conn.execute("SELECT last_insert_rowid() AS id").fetchone()["id"])
-        if org_type == TENANT_ORG_OUTSOURCING:
+        if org_type == TENANT_ORG_OUTSOURCING and client_id and branch_id:
             row = conn.execute(
                 """
-                SELECT id FROM projects
+                SELECT id
+                FROM projects
                 WHERE tenant_id = ? AND client_id = ? AND branch_id = ? AND name = 'Default Project'
                 """,
                 (tenant_id, client_id, branch_id),
             ).fetchone()
             if row:
                 project_id = int(row["id"])
+        if org_type == TENANT_ORG_OUTSOURCING:
+            row = conn.execute(
+                """
+                SELECT id
+                FROM sites
+                WHERE tenant_id = ?
+                  AND COALESCE(scope_type, ?) != ?
+                  AND COALESCE(is_internal, 0) = 0
+                ORDER BY id
+                LIMIT 1
+                """,
+                (tenant_id, WORKFORCE_SCOPE_CUSTOMER, WORKFORCE_SCOPE_INTERNAL_HO),
+            ).fetchone()
+            if row:
+                site_id = int(row["id"])
+        else:
+            row = conn.execute(
+                """
+                SELECT id
+                FROM sites
+                WHERE tenant_id = ?
+                ORDER BY id
+                LIMIT 1
+                """,
+                (tenant_id,),
+            ).fetchone()
+            if row:
+                site_id = int(row["id"])
             else:
                 conn.execute(
                     """
-                    INSERT INTO projects (tenant_id, client_id, branch_id, name, status, created_at, updated_at)
-                    VALUES (?, ?, ?, 'Default Project', 'active', ?, ?)
+                    INSERT INTO sites (
+                        tenant_id, client_id, branch_id, project_id, name, is_active, created_at, updated_at
+                    ) VALUES (?, ?, ?, ?, 'Default Site', 1, ?, ?)
                     """,
-                    (tenant_id, client_id, branch_id, now, now),
+                    (tenant_id, client_id, branch_id, project_id, now, now),
                 )
-                project_id = int(conn.execute("SELECT last_insert_rowid() AS id").fetchone()["id"])
-        row = conn.execute("SELECT id FROM sites WHERE tenant_id = ? ORDER BY id LIMIT 1", (tenant_id,)).fetchone()
-        if row:
-            site_id = int(row["id"])
-        else:
-            conn.execute(
-                """
-                INSERT INTO sites (
-                    tenant_id, client_id, branch_id, project_id, name, is_active, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, 'Default Site', 1, ?, ?)
-                """,
-                (tenant_id, client_id, branch_id, project_id, now, now),
-            )
-            site_id = int(conn.execute("SELECT last_insert_rowid() AS id").fetchone()["id"])
-        return {"client_id": client_id, "branch_id": branch_id, "project_id": project_id, "site_id": site_id}
+                site_id = int(conn.execute("SELECT last_insert_rowid() AS id").fetchone()["id"])
+        result = {"client_id": client_id, "branch_id": branch_id, "project_id": project_id, "site_id": site_id}
     finally:
         conn.commit()
         conn.close()
+    if org_type == TENANT_ORG_OUTSOURCING and _tenant_ho_attendance_enabled(tenant_id):
+        ho_status = _internal_ho_scope_status(tenant_id, create=True)
+        result["internal_ho"] = {
+            "enabled": bool(ho_status.get("enabled")),
+            "ready": bool(ho_status.get("ready")),
+            "client_id": (ho_status.get("client") or {}).get("id"),
+            "site_id": (ho_status.get("site") or {}).get("id"),
+        }
+    return result
 
 
 def _provision_default_roles(tenant_id: int, actor: User | None = None) -> dict:
@@ -15039,7 +15094,7 @@ def _get_or_create_internal_ho_client(tenant_id: int | None, *, create: bool = F
             "legal_name": "Head Office",
             "status": "ACTIVE",
             "address": "Head Office",
-            "office_email": "headoffice@example.local",
+            "office_email": "headoffice@example.com",
             "office_phone": "-",
             "pic_name": "Head Office Admin",
             "pic_title": "Admin",
@@ -15050,7 +15105,7 @@ def _get_or_create_internal_ho_client(tenant_id: int | None, *, create: bool = F
             "is_internal": 1,
             "is_default": 1,
             "is_active": 1,
-            "notes": "Internal Head Office attendance scope.",
+            "notes": "HO attendance scoup",
             "created_at": now,
             "updated_at": now,
         }
@@ -15118,7 +15173,7 @@ def _get_or_create_internal_ho_site(
             "radius_meters": 100,
             "notes": "Internal Head Office attendance site.",
             "pic_name": "Head Office Admin",
-            "pic_email": _row_get(client, "office_email") or "headoffice@example.local",
+            "pic_email": _row_get(client, "office_email") or "headoffice@example.com",
             "shift_mode": "2",
             "scope_type": WORKFORCE_SCOPE_INTERNAL_HO,
             "is_internal": 1,
@@ -15305,7 +15360,7 @@ def _internal_ho_operator_checklist(tenant_id: int | None) -> dict:
             "key": "ho_scope_ready",
             "label": "HO client/site/policy",
             "ok": bool(status.get("ready")),
-            "detail": "HO scope siap." if status.get("ready") else "Jalankan Create/Repair HO Scope.",
+            "detail": "HO scope siap." if status.get("ready") else "Aktifkan ulang Internal HO Attendance dari Settings.",
         },
         {
             "key": "readiness_gate",
@@ -15329,15 +15384,15 @@ def _internal_ho_operator_checklist(tenant_id: int | None) -> dict:
         },
         {
             "key": "staff_ho_employee",
-            "label": "Minimal Staff HO employee",
+            "label": "Minimal pegawai Internal HO",
             "ok": False,
-            "detail": "Belum ada Staff HO aktif.",
+            "detail": "Belum ada pegawai Internal HO aktif.",
         },
         {
             "key": "staff_outsource_employee",
-            "label": "Minimal Staff Outsource employee",
+            "label": "Minimal pegawai Penempatan Client",
             "ok": False,
-            "detail": "Belum ada Staff Outsource aktif.",
+            "detail": "Belum ada pegawai Penempatan Client aktif.",
         },
     ]
     employees = _list_employees(tenant_id=tenant_id) if tenant_id else []
@@ -15354,10 +15409,10 @@ def _internal_ho_operator_checklist(tenant_id: int | None) -> dict:
     for item in items:
         if item["key"] == "staff_ho_employee":
             item["ok"] = ho_count > 0
-            item["detail"] = f"{ho_count} Staff HO aktif." if ho_count else item["detail"]
+            item["detail"] = f"{ho_count} pegawai Internal HO aktif." if ho_count else item["detail"]
         if item["key"] == "staff_outsource_employee":
             item["ok"] = customer_count > 0
-            item["detail"] = f"{customer_count} Staff Outsource aktif." if customer_count else item["detail"]
+            item["detail"] = f"{customer_count} pegawai Penempatan Client aktif." if customer_count else item["detail"]
     blocking = [item for item in items if not item.get("ok")]
     return {
         "tenant_id": tenant_id,
@@ -18336,10 +18391,10 @@ def _provision_tenant(
             INSERT OR IGNORE INTO tenant_settings (
                 tenant_id, timezone, locale, attendance_policy_json,
                 payroll_policy_json, api_policy_json, module_preferences_json,
-                created_at, updated_at
-            ) VALUES (?, 'Asia/Jakarta', 'id-ID', '{}', '{}', '{}', '{}', ?, ?)
+                enable_internal_ho_attendance, created_at, updated_at
+            ) VALUES (?, 'Asia/Jakarta', 'id-ID', '{}', '{}', '{}', '{}', ?, ?, ?)
             """,
-            (tenant_id, now, now),
+            (tenant_id, 1 if org_type == TENANT_ORG_OUTSOURCING else 0, now, now),
         )
         if owner_user_id:
             conn.execute("UPDATE users SET tenant_id = ? WHERE id = ?", (tenant_id, owner_user_id))
@@ -18933,7 +18988,7 @@ def _resolve_attendance_policy(
                 policy["policy_source"] = "tenant_site_policy"
                 policy["policy_locked"] = 1
                 return policy
-        if client_id:
+        if client_id and _client_active_site_count(client_id) <= 1:
             cur = conn.execute(
                 """
                 SELECT *
@@ -18954,45 +19009,6 @@ def _resolve_attendance_policy(
                 policy["policy_source"] = "tenant_client_policy"
                 policy["policy_locked"] = 1
                 return policy
-        cur = conn.execute(
-            (
-                """
-                SELECT *
-                FROM attendance_policies
-                WHERE scope_type = 'GLOBAL'
-                  AND (tenant_id = ? OR tenant_id IS NULL)
-                  AND (shift_id IS NULL OR shift_id = ?)
-                  AND effective_from <= ?
-                  AND (effective_to IS NULL OR effective_to = '' OR effective_to >= ?)
-                ORDER BY CASE WHEN tenant_id = ? THEN 0 ELSE 1 END,
-                         CASE WHEN shift_id = ? THEN 0 ELSE 1 END,
-                         effective_from DESC
-                LIMIT 1
-                """
-                if "tenant_id" in policy_columns
-                else """
-                SELECT *
-                FROM attendance_policies
-                WHERE scope_type = 'GLOBAL'
-                  AND (shift_id IS NULL OR shift_id = ?)
-                  AND effective_from <= ?
-                  AND (effective_to IS NULL OR effective_to = '' OR effective_to >= ?)
-                ORDER BY CASE WHEN shift_id = ? THEN 0 ELSE 1 END, effective_from DESC
-                LIMIT 1
-                """
-            ),
-            (
-                (tenant_id, shift_id, today, today, tenant_id, shift_id)
-                if "tenant_id" in policy_columns
-                else (shift_id, today, today, shift_id)
-            ),
-        )
-        row = cur.fetchone()
-        if row:
-            policy = _policy_with_defaults(row)
-            policy["policy_source"] = "global_policy"
-            policy["policy_locked"] = 1
-            return policy
         return _owner_platform_default_attendance_policy()
     finally:
         conn.close()
@@ -19346,7 +19362,9 @@ def _list_clients() -> list[dict]:
             """
             SELECT
                 id, tenant_id, name, legal_name, address, office_email, office_phone,
-                pic_name, pic_title, pic_phone, addons, client_theme, is_active, notes, created_at
+                pic_name, pic_title, pic_phone, addons, client_theme,
+                scope_type, is_internal, is_default,
+                is_active, notes, created_at
             FROM clients
             ORDER BY created_at DESC
             """
@@ -19706,15 +19724,31 @@ def _resolve_employee_workforce_scope_payload(
     resolved = dict(payload)
     workforce_scope = _normalize_workforce_scope_type(resolved.get("workforce_scope"))
     resolved["workforce_scope"] = workforce_scope
+    tenant = _get_tenant_by_id(tenant_id) if tenant_id else None
+    org_type = _normalize_tenant_org_type(_row_get(tenant, "organization_type") if tenant else None)
+    if workforce_scope == WORKFORCE_SCOPE_CUSTOMER and org_type == TENANT_ORG_OUTSOURCING:
+        site = _get_site_by_id(resolved.get("site_id"))
+        if not site:
+            return None, "Pegawai Penempatan Client wajib memilih site customer. Buat client dan site customer terlebih dahulu jika belum ada."
+        site_tenant_id = int(_row_get(site, "tenant_id") or 0) or _resolve_tenant_id_for_site(_row_get(site, "id"))
+        if tenant_id and site_tenant_id and int(site_tenant_id) != int(tenant_id):
+            return None, "Site customer tidak berada dalam tenant ini."
+        if _is_internal_ho_site_record(site):
+            return None, "Site Head Office internal tidak dapat dipakai untuk Pegawai Penempatan Client."
+        client_id = int(_row_get(site, "client_id") or 0) or None
+        resolved["site_id"] = int(_row_get(site, "id") or 0) or None
+        resolved["client_id"] = client_id
+        resolved["tenant_id"] = tenant_id
+        return resolved, None
     if workforce_scope != WORKFORCE_SCOPE_INTERNAL_HO:
         return resolved, None
     if not tenant_id:
-        return None, "Tenant tidak ditemukan untuk Staff HO."
+        return None, "Tenant tidak ditemukan untuk pegawai Internal HO."
     if not _tenant_ho_attendance_enabled(tenant_id):
         return None, "Internal HO Attendance belum aktif untuk tenant ini."
     ho_status = _internal_ho_scope_status(tenant_id, create=False)
     if not ho_status.get("ready"):
-        return None, "HO client/site/policy belum siap. Jalankan Create/Repair HO Scope terlebih dahulu."
+        return None, "HO client/site/policy belum siap. Aktifkan ulang Internal HO Attendance dari Settings."
     site = ho_status.get("site") or {}
     client = ho_status.get("client") or {}
     resolved["site_id"] = int(site.get("id") or 0) or None
@@ -20332,20 +20366,26 @@ def _create_client(
     notes: str | None,
     addons: list[str] | str | None = None,
     client_theme: str = "dark",
+    tenant_id: int | None = None,
 ) -> None:
     addons_json = _addons_json(addons)
     theme = _normalize_theme(client_theme)
     conn = _db_connect()
     try:
-        conn.execute(
-            """
+        client_columns = _table_columns(conn, "clients")
+        tenant_column = "tenant_id, " if tenant_id and "tenant_id" in client_columns else ""
+        tenant_placeholder = "?, " if tenant_column else ""
+        tenant_values = (tenant_id,) if tenant_column else ()
+        cur = conn.execute(
+            f"""
             INSERT INTO clients (
-                name, legal_name, address, office_email, office_phone,
+                {tenant_column}name, legal_name, address, office_email, office_phone,
                 pic_name, pic_title, pic_phone, addons, client_theme, is_active, notes, created_at
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES ({tenant_placeholder}?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            (
+            tenant_values
+            + (
                 name,
                 legal_name or None,
                 address,
@@ -20361,6 +20401,7 @@ def _create_client(
                 _now_ts(),
             ),
         )
+        return int(cur.lastrowid)
     finally:
         conn.commit()
         conn.close()
@@ -20520,7 +20561,37 @@ def _client_has_sites(client_id: int) -> bool:
         conn.close()
 
 
+def _is_internal_ho_client_record(client: sqlite3.Row | dict | None) -> bool:
+    if not client:
+        return False
+    return (
+        _normalize_workforce_scope_type(_row_get(client, "scope_type")) == WORKFORCE_SCOPE_INTERNAL_HO
+        or int(_row_get(client, "is_internal") or 0) == 1
+    )
+
+
+def _is_internal_ho_site_record(site: sqlite3.Row | dict | None) -> bool:
+    if not site:
+        return False
+    if (
+        _normalize_workforce_scope_type(_row_get(site, "scope_type")) == WORKFORCE_SCOPE_INTERNAL_HO
+        or int(_row_get(site, "is_internal") or 0) == 1
+    ):
+        return True
+    return _is_internal_ho_client_record(_get_client_by_id(_row_get(site, "client_id")))
+
+
+def _is_internal_ho_client_id(client_id: int | None) -> bool:
+    return _is_internal_ho_client_record(_get_client_by_id(client_id))
+
+
+def _is_internal_ho_site_id(site_id: int | None) -> bool:
+    return _is_internal_ho_site_record(_get_site_by_id(site_id))
+
+
 def _delete_client(client_id: int) -> None:
+    if _is_internal_ho_client_id(client_id):
+        raise ValueError("Client Head Office internal tidak dapat dihapus. Nonaktifkan attendance dari Settings jika tidak digunakan.")
     conn = _db_connect()
     try:
         conn.execute(
@@ -20539,6 +20610,8 @@ def _delete_client(client_id: int) -> None:
 
 
 def _delete_site(site_id: int) -> None:
+    if _is_internal_ho_site_id(site_id):
+        raise ValueError("Site Head Office internal tidak dapat dihapus. Nonaktifkan attendance dari Settings jika tidak digunakan.")
     conn = _db_connect()
     try:
         conn.execute(
@@ -21296,23 +21369,99 @@ def _tenant_default_site_for_repair(conn: sqlite3.Connection, tenant_id: int | N
 
 
 def _tenant_has_attendance_policy_with_conn(conn: sqlite3.Connection, tenant_id: int | None) -> bool:
-    if not tenant_id or not _table_exists(conn, "attendance_policies"):
-        return False
+    return not _tenant_sites_without_effective_policy_with_conn(conn, tenant_id)
+
+
+def _tenant_sites_without_effective_policy_with_conn(conn: sqlite3.Connection, tenant_id: int | None) -> list[sqlite3.Row]:
+    if not tenant_id or not _table_exists(conn, "sites"):
+        return []
+    site_rows = conn.execute(
+        """
+        SELECT s.*
+        FROM sites s
+        WHERE s.tenant_id = ?
+          AND COALESCE(s.is_active, 1) = 1
+        ORDER BY s.id
+        """,
+        (tenant_id,),
+    ).fetchall()
+    if not site_rows:
+        return []
+    if not _table_exists(conn, "attendance_policies"):
+        return site_rows
     columns = _table_columns(conn, "attendance_policies")
-    if "tenant_id" in columns:
-        row = conn.execute(
-            """
-            SELECT 1
-            FROM attendance_policies
-            WHERE tenant_id = ?
-              AND (effective_to IS NULL OR effective_to = '' OR effective_to >= ?)
-            LIMIT 1
-            """,
-            (tenant_id, _today_key()),
-        ).fetchone()
-        if row:
-            return True
-    return False
+    today = _today_key()
+    site_policy_ids: set[int] = set()
+    client_policy_ids: set[int] = set()
+    tenant_filter = "tenant_id = ?" if "tenant_id" in columns else "1 = 1"
+    params: tuple = (tenant_id, today, today) if "tenant_id" in columns else (today, today)
+    policy_rows = conn.execute(
+        f"""
+        SELECT scope_type, client_id, site_id
+        FROM attendance_policies
+        WHERE {tenant_filter}
+          AND scope_type IN ('SITE', 'CLIENT')
+          AND effective_from <= ?
+          AND (effective_to IS NULL OR effective_to = '' OR effective_to >= ?)
+        """,
+        params,
+    ).fetchall()
+    for policy in policy_rows:
+        scope = (policy["scope_type"] or "").upper()
+        if scope == "SITE" and policy["site_id"]:
+            site_policy_ids.add(int(policy["site_id"]))
+        elif scope == "CLIENT" and policy["client_id"]:
+            client_id = int(policy["client_id"])
+            count_row = conn.execute(
+                """
+                SELECT COUNT(*) AS total
+                FROM sites
+                WHERE client_id = ?
+                  AND COALESCE(is_active, 1) = 1
+                """,
+                (client_id,),
+            ).fetchone()
+            if int(count_row["total"] or 0) <= 1:
+                client_policy_ids.add(client_id)
+    missing = []
+    for site in site_rows:
+        site_id = int(site["id"])
+        client_id = int(site["client_id"] or 0)
+        if site_id in site_policy_ids:
+            continue
+        if client_id and client_id in client_policy_ids:
+            continue
+        missing.append(site)
+    return missing
+
+
+def _tenant_first_policy_site_for_repair(conn: sqlite3.Connection, tenant_id: int | None) -> sqlite3.Row | None:
+    tenant_id = int(tenant_id or 0) or None
+    if not tenant_id or not _table_exists(conn, "sites"):
+        return None
+    tenant = _get_tenant_by_id(tenant_id)
+    org_type = _normalize_tenant_org_type(_row_get(tenant, "organization_type") if tenant else None)
+    if org_type == TENANT_ORG_OUTSOURCING and _tenant_ho_attendance_enabled(tenant_id):
+        ho_status = _internal_ho_scope_status(tenant_id, create=False)
+        ho_site_id = int((ho_status.get("site") or {}).get("id") or 0)
+        if ho_site_id:
+            row = conn.execute("SELECT * FROM sites WHERE id = ?", (ho_site_id,)).fetchone()
+            if row:
+                return row
+    missing = _tenant_sites_without_effective_policy_with_conn(conn, tenant_id)
+    if missing:
+        return missing[0]
+    return conn.execute(
+        """
+        SELECT *
+        FROM sites
+        WHERE tenant_id = ?
+          AND COALESCE(is_active, 1) = 1
+        ORDER BY id
+        LIMIT 1
+        """,
+        (tenant_id,),
+    ).fetchone()
 
 
 def _scan_operational_orphans(tenant_id: int | None) -> dict:
@@ -21416,18 +21565,10 @@ def _scan_operational_orphans(tenant_id: int | None) -> dict:
             ).fetchall()
             result["assignments_invalid_status"] = [dict(row) for row in rows]
         if _table_exists(conn, "sites"):
-            rows = conn.execute(
-                """
-                SELECT s.*
-                FROM sites s
-                WHERE s.tenant_id = ?
-                  AND COALESCE(s.is_active, 1) = 1
-                ORDER BY s.id
-                """,
-                (tenant_id,),
-            ).fetchall()
-            has_policy = _tenant_has_attendance_policy_with_conn(conn, tenant_id)
-            result["sites_without_policy"] = [] if has_policy else [dict(row) for row in rows]
+            result["sites_without_policy"] = [
+                dict(row)
+                for row in _tenant_sites_without_effective_policy_with_conn(conn, tenant_id)
+            ]
     finally:
         conn.close()
     result["counts"] = {
@@ -21493,19 +21634,25 @@ def _repair_assignment_tenant_context(tenant_id: int | None) -> dict:
 
 def _repair_default_policy_if_missing(tenant_id: int | None) -> dict:
     tenant_id = int(tenant_id or 0) or None
-    result = {"tenant_id": tenant_id, "created_policy": False, "policy_id": None}
+    result = {"tenant_id": tenant_id, "created_policy": False, "policy_id": None, "scope_type": None, "site_id": None}
     if not tenant_id:
         return result
     conn = _db_connect()
     try:
         if _tenant_has_attendance_policy_with_conn(conn, tenant_id):
             return result
+        policy_site = _tenant_first_policy_site_for_repair(conn, tenant_id)
+        if _tenant_has_attendance_policy_with_conn(conn, tenant_id):
+            return result
     finally:
         conn.close()
+    if not policy_site:
+        return result
+    site_id = int(policy_site["id"])
     policy_id = _create_policy(
-        scope_type="GLOBAL",
+        scope_type="SITE",
         client_id=None,
-        site_id=None,
+        site_id=site_id,
         shift_id=None,
         effective_from=_today_key(),
         effective_to=None,
@@ -21522,7 +21669,7 @@ def _repair_default_policy_if_missing(tenant_id: int | None) -> dict:
         strict_proof_required=0,
         tenant_id=tenant_id,
     )
-    result.update({"created_policy": True, "policy_id": policy_id})
+    result.update({"created_policy": True, "policy_id": policy_id, "scope_type": "SITE", "site_id": site_id})
     return result
 
 
@@ -21673,10 +21820,10 @@ def _repair_employee_user_assignment_links(tenant_id: int | None) -> dict:
 
 def _repair_operational_orphans(tenant_id: int | None) -> dict:
     before = _scan_operational_orphans(tenant_id)
+    ho_scope = _internal_ho_scope_status(tenant_id, create=True) if _tenant_ho_attendance_enabled(tenant_id) else None
     policy = _repair_default_policy_if_missing(tenant_id)
     assignment = _repair_assignment_tenant_context(tenant_id)
     links = _repair_employee_user_assignment_links(tenant_id)
-    ho_scope = _internal_ho_scope_status(tenant_id, create=True) if _tenant_ho_attendance_enabled(tenant_id) else None
     after = _scan_operational_orphans(tenant_id)
     return {
         "tenant_id": int(tenant_id or 0) or None,
@@ -21715,7 +21862,7 @@ def _tenant_operational_readiness(tenant_id: int | None) -> dict:
     items = [
         {
             "key": "site_baseline",
-            "label": "Default site aktif",
+            "label": "Baseline site aktif",
             "ok": bool(active_sites),
             "detail": f"{len(active_sites)} site aktif" if active_sites else "Belum ada site aktif untuk policy, assignment, attendance, payroll, dan report.",
             "href": "/dashboard/admin/sites",
@@ -21783,7 +21930,7 @@ def _tenant_operational_readiness(tenant_id: int | None) -> dict:
                 )
             ),
             "href": "/dashboard/admin/settings?tab=opr_readiness",
-            "action_label": "Repair HO scope" if ho_enabled else "Cek setting",
+            "action_label": "Cek setting",
         },
     ]
     blocking_items = [item for item in items if not item.get("ok") and not item.get("warning_only")]
@@ -22001,14 +22148,12 @@ def _admin_site_context_for_user(user: User | None, sites: list[dict], client_sc
 def _admin_policy_scope_options(organization_type: object) -> list[dict]:
     org_type = _normalize_tenant_org_type(organization_type)
     if org_type == TENANT_ORG_SINGLE_BRANCH:
-        return [{"value": "GLOBAL", "label": "Perusahaan"}]
+        return [{"value": "SITE", "label": "Site"}]
     if org_type == TENANT_ORG_MULTI_BRANCH:
         return [
-            {"value": "GLOBAL", "label": "Perusahaan"},
             {"value": "SITE", "label": "Cabang / Site"},
         ]
     return [
-        {"value": "GLOBAL", "label": "Global Tenant"},
         {"value": "CLIENT", "label": "Client"},
         {"value": "SITE", "label": "Site"},
     ]
@@ -22026,7 +22171,7 @@ def _admin_policy_context_for_user(user: User | None) -> dict:
         "tenant_id": tenant_id,
         "organization_type": org_type,
         "scope_options": options,
-        "default_scope": "CLIENT" if "CLIENT" in option_values else "GLOBAL",
+        "default_scope": "CLIENT" if "CLIENT" in option_values else "SITE",
         "show_client_selector": "CLIENT" in option_values,
         "show_site_selector": "SITE" in option_values,
         "show_client_column": org_type == TENANT_ORG_OUTSOURCING,
@@ -22043,6 +22188,15 @@ def _admin_policy_context_for_user(user: User | None) -> dict:
 
 def _policy_effective_status(policy: dict, today: str | None = None) -> dict:
     today_key = _normalize_date_input(today) or _today_key()
+    if _is_internal_ho_policy_record(policy):
+        site = _get_site_by_id(_row_get(policy, "site_id"))
+        tenant_id = int(_row_get(site, "tenant_id") or 0) or _resolve_tenant_id_for_site(_row_get(policy, "site_id"))
+        if tenant_id and not _tenant_ho_attendance_enabled(tenant_id):
+            return {
+                "effective_status": "ended",
+                "effective_status_label": "Tidak aktif",
+                "effective_status_help": "Internal HO Attendance OFF; policy HO baseline tidak dipakai.",
+            }
     effective_from = _normalize_date_input(policy.get("effective_from"))
     effective_to = _normalize_date_input(policy.get("effective_to"))
     if effective_from and effective_from > today_key:
@@ -22068,6 +22222,7 @@ def _annotate_policy_statuses(policies: list[dict], today: str | None = None) ->
     annotated = []
     for policy in policies:
         item = dict(policy)
+        item["is_protected"] = _is_internal_ho_policy_record(item)
         item.update(_policy_effective_status(item, today=today))
         annotated.append(item)
     return annotated
@@ -22083,14 +22238,19 @@ def _normalize_admin_policy_scope_for_user(
     tenant = _get_tenant_by_id(tenant_id) if tenant_id else None
     org_type = _normalize_tenant_org_type(_row_get(tenant, "organization_type") if tenant else None)
     allowed = {option["value"] for option in _admin_policy_scope_options(org_type)}
-    scope = scope_type if scope_type in allowed else ("CLIENT" if "CLIENT" in allowed else "GLOBAL")
+    scope = scope_type if scope_type in allowed else ("CLIENT" if "CLIENT" in allowed else "SITE")
     if org_type == TENANT_ORG_SINGLE_BRANCH:
-        return "GLOBAL", None, None
+        site = None
+        if tenant_id:
+            conn = _db_connect()
+            try:
+                site = _tenant_default_site_for_repair(conn, tenant_id)
+            finally:
+                conn.close()
+        return "SITE", None, int(site["id"]) if site else site_id
     if org_type == TENANT_ORG_MULTI_BRANCH and scope == "CLIENT":
-        scope = "GLOBAL"
+        scope = "SITE"
         client_id = None
-    if scope == "GLOBAL":
-        return scope, None, None
     if scope == "CLIENT":
         return scope, client_id, None
     if scope == "SITE":
@@ -22124,18 +22284,28 @@ def _create_policy(
     tenant_id: int | None = None,
 ) -> int:
     scope = scope_type.upper()
+    if scope == "GLOBAL":
+        scope = "SITE"
     if scope == "CLIENT":
         site_id = None
     elif scope == "SITE":
         client_id = None
-    elif scope == "GLOBAL":
-        client_id = None
-        site_id = None
     if not tenant_id:
         if site_id:
             tenant_id = _resolve_tenant_id_for_site(site_id)
         elif client_id:
             tenant_id = _resolve_tenant_id_for_client(client_id)
+    if scope == "SITE" and not site_id and tenant_id:
+        conn = _db_connect()
+        try:
+            site = _tenant_first_policy_site_for_repair(conn, tenant_id)
+            site_id = int(site["id"]) if site else None
+        finally:
+            conn.close()
+    if scope == "SITE" and not site_id:
+        raise ValueError("Site wajib dipilih untuk policy.")
+    if scope == "CLIENT" and _client_active_site_count(client_id) > 1:
+        raise ValueError("Policy CLIENT hanya boleh untuk client dengan satu site aktif. Pilih SITE spesifik.")
     payroll_scheme = _normalize_payroll_scheme(payroll_scheme)
     payroll_schedule = _normalize_payroll_schedule(payroll_schedule)
     gps_accuracy_warning_m = _policy_float(gps_accuracy_warning_m, ATTENDANCE_GPS_ACCURACY_WARNING_M)
@@ -22223,18 +22393,28 @@ def _update_policy(
     tenant_id: int | None = None,
 ) -> None:
     scope = scope_type.upper()
+    if scope == "GLOBAL":
+        scope = "SITE"
     if scope == "CLIENT":
         site_id = None
     elif scope == "SITE":
         client_id = None
-    elif scope == "GLOBAL":
-        client_id = None
-        site_id = None
     if not tenant_id:
         if site_id:
             tenant_id = _resolve_tenant_id_for_site(site_id)
         elif client_id:
             tenant_id = _resolve_tenant_id_for_client(client_id)
+    if scope == "SITE" and not site_id and tenant_id:
+        conn = _db_connect()
+        try:
+            site = _tenant_first_policy_site_for_repair(conn, tenant_id)
+            site_id = int(site["id"]) if site else None
+        finally:
+            conn.close()
+    if scope == "SITE" and not site_id:
+        raise ValueError("Site wajib dipilih untuk policy.")
+    if scope == "CLIENT" and _client_active_site_count(client_id) > 1:
+        raise ValueError("Policy CLIENT hanya boleh untuk client dengan satu site aktif. Pilih SITE spesifik.")
     payroll_scheme = _normalize_payroll_scheme(payroll_scheme)
     payroll_schedule = _normalize_payroll_schedule(payroll_schedule)
     gps_accuracy_warning_m = _policy_float(gps_accuracy_warning_m, ATTENDANCE_GPS_ACCURACY_WARNING_M)
@@ -23546,6 +23726,8 @@ def _update_site(
 
 
 def _end_policy(policy_id: int) -> None:
+    if _is_internal_ho_policy_record(_get_policy_by_id(policy_id)):
+        raise ValueError("Policy Head Office internal tidak dapat ditutup. Nonaktifkan Internal HO Attendance dari Settings jika tidak digunakan.")
     conn = _db_connect()
     try:
         conn.execute(
@@ -23574,6 +23756,8 @@ def _toggle_site(site_id: int, is_active: int) -> None:
 
 
 def _delete_policy(policy_id: int) -> None:
+    if _is_internal_ho_policy_record(_get_policy_by_id(policy_id)):
+        raise ValueError("Policy Head Office internal tidak dapat dihapus. Nonaktifkan Internal HO Attendance dari Settings jika tidak digunakan.")
     conn = _db_connect()
     try:
         conn.execute("DELETE FROM attendance_policies WHERE id = ?", (policy_id,))
@@ -27654,6 +27838,38 @@ def _init_db() -> None:
                 WHERE payroll_schedule IS NULL OR payroll_schedule = ''
                 """
             )
+            site_columns = _table_columns(conn, "sites") if _table_exists(conn, "sites") else set()
+            if "tenant_id" in site_columns:
+                conn.execute(
+                    """
+                    UPDATE attendance_policies
+                    SET
+                        scope_type = 'SITE',
+                        client_id = NULL,
+                        site_id = (
+                            SELECT s.id
+                            FROM sites s
+                            WHERE s.tenant_id = attendance_policies.tenant_id
+                              AND COALESCE(s.is_active, 1) = 1
+                            ORDER BY
+                              CASE
+                                WHEN COALESCE(s.is_internal, 0) = 1
+                                  OR COALESCE(s.scope_type, '') = 'internal_ho'
+                                THEN 0 ELSE 1
+                              END,
+                              s.id
+                            LIMIT 1
+                        )
+                    WHERE scope_type = 'GLOBAL'
+                      AND tenant_id IS NOT NULL
+                      AND EXISTS (
+                          SELECT 1
+                          FROM sites s
+                          WHERE s.tenant_id = attendance_policies.tenant_id
+                            AND COALESCE(s.is_active, 1) = 1
+                      )
+                    """
+                )
         if _table_exists(conn, "manual_attendance_requests"):
             _ensure_column(conn, "manual_attendance_requests", "created_by_email", "created_by_email TEXT")
             conn.execute(
@@ -41697,6 +41913,7 @@ def admin_bp() -> Blueprint:
         pic_title = (request.form.get("pic_title") or "").strip()
         pic_phone = (request.form.get("pic_phone") or "").strip()
         notes = (request.form.get("notes") or "").strip()
+        tenant_id = _resolve_tenant_id_for_user(user)
         if not name:
             flash("Nama client wajib diisi.")
             return redirect(url_for("admin.clients", _anchor="add-client"))
@@ -41732,6 +41949,7 @@ def admin_bp() -> Blueprint:
             pic_title=pic_title,
             pic_phone=pic_phone,
             notes=notes or None,
+            tenant_id=tenant_id,
         )
         flash("Client berhasil ditambahkan.")
         return redirect(url_for("admin.clients", _anchor="add-client"))
@@ -41814,11 +42032,17 @@ def admin_bp() -> Blueprint:
         _require_admin(user)
         if user and user.role == "client_admin":
             return abort(403)
+        if _is_internal_ho_client_id(client_id):
+            flash("Client Head Office internal tidak dapat dihapus. Nonaktifkan attendance dari Settings jika tidak digunakan.")
+            return redirect(url_for("admin.clients"))
         if _client_has_sites(client_id):
             flash("Client masih punya site. Pindahkan atau hapus site terlebih dahulu.")
             return redirect(url_for("admin.clients"))
-        _delete_client(client_id)
-        flash("Client berhasil dihapus.")
+        try:
+            _delete_client(client_id)
+            flash("Client berhasil dihapus.")
+        except ValueError as exc:
+            flash(str(exc))
         return redirect(url_for("admin.clients"))
 
     @bp.route("/assignments/create", methods=["POST"])
@@ -42057,7 +42281,7 @@ def admin_bp() -> Blueprint:
         payroll_schedule = _normalize_payroll_schedule(request.form.get("payroll_schedule"))
         policy_controls = _policy_controls_from_form()
 
-        if scope_type not in {"GLOBAL", "CLIENT", "SITE"}:
+        if scope_type not in {"CLIENT", "SITE"}:
             scope_type = "CLIENT"
         if not effective_from:
             flash("Tanggal mulai wajib diisi.")
@@ -42089,8 +42313,6 @@ def admin_bp() -> Blueprint:
             flash("Site wajib dipilih untuk scope SITE.")
             return redirect(url_for("admin.policies", _anchor="add-policy"))
         if user and user.role == "client_admin":
-            if scope_type == "GLOBAL":
-                return _json_forbidden()
             if scope_type == "CLIENT":
                 _require_client_admin_client(user, client_id)
             else:
@@ -42100,26 +42322,30 @@ def admin_bp() -> Blueprint:
         grace_minutes = int(grace_raw) if grace_raw.isdigit() else None
         late_minutes = None
 
-        policy_id = _create_policy(
-            scope_type=scope_type,
-            client_id=client_id,
-            site_id=site_id,
-            shift_id=None,
-            effective_from=normalized_effective_from,
-            effective_to=normalized_effective_to,
-            work_duration_minutes=work_duration,
-            grace_minutes=grace_minutes,
-            late_threshold_minutes=late_minutes,
-            allow_gps=allow_gps,
-            require_selfie=require_selfie,
-            allow_qr=allow_qr,
-            auto_checkout=auto_checkout,
-            cutoff_time=cutoff_time or None,
-            payroll_scheme=payroll_scheme,
-            payroll_schedule=payroll_schedule,
-            tenant_id=_resolve_tenant_id_for_user(user),
-            **policy_controls,
-        )
+        try:
+            policy_id = _create_policy(
+                scope_type=scope_type,
+                client_id=client_id,
+                site_id=site_id,
+                shift_id=None,
+                effective_from=normalized_effective_from,
+                effective_to=normalized_effective_to,
+                work_duration_minutes=work_duration,
+                grace_minutes=grace_minutes,
+                late_threshold_minutes=late_minutes,
+                allow_gps=allow_gps,
+                require_selfie=require_selfie,
+                allow_qr=allow_qr,
+                auto_checkout=auto_checkout,
+                cutoff_time=cutoff_time or None,
+                payroll_scheme=payroll_scheme,
+                payroll_schedule=payroll_schedule,
+                tenant_id=_resolve_tenant_id_for_user(user),
+                **policy_controls,
+            )
+        except ValueError as exc:
+            flash(str(exc))
+            return redirect(url_for("admin.policies", _anchor="add-policy"))
         _log_audit_event(
             entity_type="policy",
             entity_id=policy_id,
@@ -42170,7 +42396,7 @@ def admin_bp() -> Blueprint:
         payroll_schedule = _normalize_payroll_schedule(request.form.get("payroll_schedule"))
         policy_controls = _policy_controls_from_form()
 
-        if scope_type not in {"GLOBAL", "CLIENT", "SITE"}:
+        if scope_type not in {"CLIENT", "SITE"}:
             scope_type = "CLIENT"
         if not effective_from:
             flash("Tanggal mulai wajib diisi.")
@@ -42195,6 +42421,10 @@ def admin_bp() -> Blueprint:
             client_id,
             site_id,
         )
+        if before and _is_internal_ho_policy_record(before):
+            scope_type = "SITE"
+            client_id = None
+            site_id = int(before.get("site_id") or 0) or site_id
         if scope_type == "CLIENT" and not client_id:
             flash("Client wajib dipilih untuk scope CLIENT.")
             return redirect(url_for("admin.policies"))
@@ -42202,16 +42432,12 @@ def admin_bp() -> Blueprint:
             flash("Site wajib dipilih untuk scope SITE.")
             return redirect(url_for("admin.policies"))
         if user and user.role == "client_admin":
-            if scope_type == "GLOBAL":
-                return _json_forbidden()
             if before:
                 before_scope = before.get("scope_type")
                 if before_scope == "CLIENT":
                     _require_client_admin_client(user, before.get("client_id"))
                 elif before_scope == "SITE":
                     _require_client_admin_site(user, before.get("site_id"))
-                elif before_scope == "GLOBAL":
-                    return _json_forbidden()
             if scope_type == "CLIENT":
                 _require_client_admin_client(user, client_id)
             else:
@@ -42221,27 +42447,31 @@ def admin_bp() -> Blueprint:
         grace_minutes = int(grace_raw) if grace_raw.isdigit() else None
         late_minutes = None if not before else before.get("late_threshold_minutes")
 
-        _update_policy(
-            policy_id=policy_id,
-            scope_type=scope_type,
-            client_id=client_id,
-            site_id=site_id,
-            shift_id=None,
-            effective_from=normalized_effective_from,
-            effective_to=normalized_effective_to,
-            work_duration_minutes=work_duration,
-            grace_minutes=grace_minutes,
-            late_threshold_minutes=late_minutes,
-            allow_gps=allow_gps,
-            require_selfie=require_selfie,
-            allow_qr=allow_qr,
-            auto_checkout=auto_checkout,
-            cutoff_time=cutoff_time or None,
-            payroll_scheme=payroll_scheme,
-            payroll_schedule=payroll_schedule,
-            tenant_id=_resolve_tenant_id_for_user(user),
-            **policy_controls,
-        )
+        try:
+            _update_policy(
+                policy_id=policy_id,
+                scope_type=scope_type,
+                client_id=client_id,
+                site_id=site_id,
+                shift_id=None,
+                effective_from=normalized_effective_from,
+                effective_to=normalized_effective_to,
+                work_duration_minutes=work_duration,
+                grace_minutes=grace_minutes,
+                late_threshold_minutes=late_minutes,
+                allow_gps=allow_gps,
+                require_selfie=require_selfie,
+                allow_qr=allow_qr,
+                auto_checkout=auto_checkout,
+                cutoff_time=cutoff_time or None,
+                payroll_scheme=payroll_scheme,
+                payroll_schedule=payroll_schedule,
+                tenant_id=_resolve_tenant_id_for_user(user),
+                **policy_controls,
+            )
+        except ValueError as exc:
+            flash(str(exc))
+            return redirect(url_for("admin.policies"))
         _log_audit_event(
             entity_type="policy",
             entity_id=policy_id,
@@ -42284,7 +42514,11 @@ def admin_bp() -> Blueprint:
                 _require_client_admin_client(user, before.get("client_id"))
             elif before and before.get("scope_type") == "SITE":
                 _require_client_admin_site(user, before.get("site_id"))
-        _end_policy(policy_id)
+        try:
+            _end_policy(policy_id)
+        except ValueError as exc:
+            flash(str(exc))
+            return redirect(url_for("admin.policies"))
         _log_audit_event(
             entity_type="policy",
             entity_id=policy_id,
@@ -42313,7 +42547,11 @@ def admin_bp() -> Blueprint:
                 _require_client_admin_client(user, before.get("client_id"))
             elif scope == "SITE":
                 _require_client_admin_site(user, before.get("site_id"))
-        _delete_policy(policy_id)
+        try:
+            _delete_policy(policy_id)
+        except ValueError as exc:
+            flash(str(exc))
+            return redirect(url_for("admin.policies"))
         _log_audit_event(
             entity_type="policy",
             entity_id=policy_id,
@@ -42352,7 +42590,7 @@ def admin_bp() -> Blueprint:
         for employee in employees:
             scope_type = _employee_scope_type(employee)
             employee["workforce_scope"] = scope_type
-            employee["workforce_scope_label"] = "Staff HO" if scope_type == WORKFORCE_SCOPE_INTERNAL_HO else "Staff Outsource"
+            employee["workforce_scope_label"] = "Pegawai Internal HO" if scope_type == WORKFORCE_SCOPE_INTERNAL_HO else "Pegawai Penempatan Client"
             email_key = (employee.get("email") or "").strip().lower()
             readiness = readiness_by_email.get(email_key) or {
                 "ready": False,
@@ -42516,7 +42754,7 @@ def admin_bp() -> Blueprint:
             severity="high",
         )
         if update_scope and scope_readiness and scope_readiness.get("ok"):
-            flash("Data pegawai berhasil diperbarui dan assignment Staff HO tersambung.")
+            flash("Data pegawai berhasil diperbarui dan assignment Internal HO tersambung.")
         else:
             flash("Data pegawai berhasil diperbarui.")
         return redirect(url_for("admin.employees"))
@@ -43264,9 +43502,14 @@ def admin_bp() -> Blueprint:
         if not tenant_id:
             flash("Tenant tidak ditemukan untuk Internal HO Attendance.")
             return redirect(url_for("admin.settings", tab="opr_readiness"))
-        enabled = request.form.get("enable_internal_ho_attendance") == "1"
+        enabled_values = request.form.getlist("enable_internal_ho_attendance")
+        enabled = "1" in enabled_values
         before = _tenant_ho_attendance_enabled(tenant_id)
         _set_tenant_ho_attendance_enabled(tenant_id, enabled)
+        ho_status = _internal_ho_scope_status(
+            tenant_id,
+            create=enabled,
+        )
         _log_audit_event(
             entity_type="tenant_setting",
             entity_id=tenant_id,
@@ -43278,40 +43521,12 @@ def admin_bp() -> Blueprint:
                 "before": before,
                 "after": enabled,
                 "setting": TENANT_SETTING_ENABLE_INTERNAL_HO_ATTENDANCE,
+                "ho_scope_ready": ho_status.get("ready"),
+                "client_id": (ho_status.get("client") or {}).get("id"),
+                "site_id": (ho_status.get("site") or {}).get("id"),
             },
         )
         flash("Internal HO Attendance diaktifkan." if enabled else "Internal HO Attendance dinonaktifkan.")
-        return redirect(url_for("admin.settings", tab="opr_readiness"))
-
-    @bp.route("/settings/internal-ho/repair", methods=["POST"])
-    def settings_internal_ho_repair():
-        user = _current_user()
-        _require_hr_superadmin(user)
-        tenant_id = _resolve_tenant_id_for_user(user)
-        if not tenant_id:
-            flash("Tenant tidak ditemukan untuk repair HO scope.")
-            return redirect(url_for("admin.settings", tab="opr_readiness"))
-        if not _tenant_ho_attendance_enabled(tenant_id):
-            flash("Aktifkan Internal HO Attendance sebelum membuat HO scope.")
-            return redirect(url_for("admin.settings", tab="opr_readiness"))
-        before = _internal_ho_scope_status(tenant_id, create=False)
-        after = _internal_ho_scope_status(tenant_id, create=True)
-        _log_audit_event(
-            entity_type="tenant_internal_ho_scope",
-            entity_id=tenant_id,
-            action="REPAIR",
-            actor=user,
-            summary="Internal HO scope dibuat/direpair.",
-            details={
-                "tenant_id": tenant_id,
-                "before_ready": before.get("ready"),
-                "after_ready": after.get("ready"),
-                "client_id": (after.get("client") or {}).get("id"),
-                "site_id": (after.get("site") or {}).get("id"),
-                "policy_id": (after.get("policy") or {}).get("policy_id"),
-            },
-        )
-        flash("HO scope siap." if after.get("ready") else "Repair HO scope dijalankan, tetapi masih ada item yang belum lengkap.")
         return redirect(url_for("admin.settings", tab="opr_readiness"))
 
     @bp.route("/communication", methods=["GET"])
@@ -43938,6 +44153,9 @@ def admin_bp() -> Blueprint:
                 return redirect(url_for("admin.sites"))
         if user and user.role == "client_admin":
             _require_client_admin_site(user, site_id)
+        if _is_internal_ho_site_record(current):
+            flash("Site Head Office internal wajib tetap aktif. Gunakan toggle Internal HO Attendance di Settings untuk menonaktifkan absensi staff internal.")
+            return redirect(url_for("admin.sites"))
         is_active = 0 if int(current["is_active"] or 0) == 1 else 1
         _toggle_site(site_id, is_active)
         flash("Status site diperbarui.")
@@ -43963,6 +44181,8 @@ def admin_bp() -> Blueprint:
         try:
             _delete_site(site_id)
             flash("Site berhasil dihapus.")
+        except ValueError as exc:
+            flash(str(exc))
         except sqlite3.IntegrityError:
             flash("Site tidak dapat dihapus karena masih memiliki data terkait.")
         return redirect(url_for("admin.sites"))

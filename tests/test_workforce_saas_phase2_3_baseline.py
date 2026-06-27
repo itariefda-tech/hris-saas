@@ -2381,7 +2381,7 @@ def test_phase16_1_outsource_requires_enterprise(workforce_saas_baseline_db):
     assert any(addon["key"] == presensi.ADDON_BILLING_ENGINE for addon in recommendation["eligible_addons"])
 
 
-def test_phase16_1_tenant_provisioning_creates_default_hierarchy(workforce_saas_baseline_db):
+def test_phase16_1_tenant_provisioning_creates_internal_ho_baseline_without_customer_defaults(workforce_saas_baseline_db):
     result = presensi._provision_tenant_foundation(
         tenant_name="Phase16.1 Hierarchy Tenant",
         organization_type=presensi.TENANT_ORG_OUTSOURCING,
@@ -2391,10 +2391,14 @@ def test_phase16_1_tenant_provisioning_creates_default_hierarchy(workforce_saas_
 
     assert result["ok"] is True
     hierarchy = result["hierarchy"]
-    assert hierarchy["client_id"]
-    assert hierarchy["branch_id"]
-    assert hierarchy["project_id"]
-    assert hierarchy["site_id"]
+    assert hierarchy["client_id"] is None
+    assert hierarchy["branch_id"] is None
+    assert hierarchy["project_id"] is None
+    assert hierarchy["site_id"] is None
+    assert hierarchy["internal_ho"]["ready"] is True
+    tenant_id = result["tenant_id"]
+    assert presensi._internal_ho_scope_status(tenant_id)["ready"] is True
+    assert presensi._tenant_operational_readiness(tenant_id)["active_site_count"] == 1
 
 
 def test_phase16_1_tenant_provisioning_creates_default_roles(workforce_saas_baseline_db):
@@ -3615,7 +3619,7 @@ def test_phase16_2_final_ui_jinja_smoke_routes(workforce_saas_baseline_db):
     assert all("Traceback" not in response.get_data(as_text=True) for response in tenant_responses)
 
 
-def test_single_branch_admin_policy_setup_hides_outsource_fields_and_saves_tenant_global(
+def test_single_branch_admin_policy_setup_hides_outsource_fields_and_saves_site_policy(
     workforce_saas_baseline_db,
 ):
     result = presensi._provision_tenant_foundation(
@@ -3639,9 +3643,9 @@ def test_single_branch_admin_policy_setup_hides_outsource_fields_and_saves_tenan
         html = page.get_data(as_text=True)
 
         assert page.status_code == 200
-        assert "Perusahaan" in html
+        assert "Site" in html
         assert 'for="policy-client"' not in html
-        assert 'for="policy-site"' not in html
+        assert 'for="policy-site"' in html
 
         created = client.post(
             "/dashboard/admin/policies/create",
@@ -3677,7 +3681,11 @@ def test_single_branch_admin_policy_setup_hides_outsource_fields_and_saves_tenan
         ).fetchone()
     finally:
         conn.close()
-    assert row == (tenant_id, "GLOBAL", None, None, 480)
+    assert row[0] == tenant_id
+    assert row[1] == "SITE"
+    assert row[2] is None
+    assert row[3] is not None
+    assert row[4] == 480
 
 
 def test_phase8_operational_workforce_snapshot_rolls_up_attendance_patrol_and_intelligence(workforce_saas_baseline_db):

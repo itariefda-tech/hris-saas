@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from werkzeug.datastructures import MultiDict
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -73,6 +74,42 @@ def _employee_payload(**overrides):
     return payload
 
 
+def _create_customer_client_site(db_path, tenant_id: int, *, client_name: str = "Customer Client", site_name: str = "Customer Site") -> dict:
+    conn = sqlite3.connect(db_path)
+    conn.row_factory = sqlite3.Row
+    try:
+        now = "2026-06-27 08:00:00"
+        conn.execute(
+            """
+            INSERT INTO clients (
+                tenant_id, name, legal_name, address, office_email, office_phone,
+                pic_name, pic_title, pic_phone, organization_type,
+                scope_type, is_internal, is_default, is_active, created_at
+            ) VALUES (?, ?, ?, 'Jakarta', 'customer@example.test', '-',
+                'Customer PIC', 'Operations', '-', 'client_organization',
+                ?, 0, 0, 1, ?)
+            """,
+            (tenant_id, client_name, client_name, presensi.WORKFORCE_SCOPE_CUSTOMER, now),
+        )
+        client_id = int(conn.execute("SELECT last_insert_rowid()").fetchone()[0])
+        conn.execute(
+            """
+            INSERT INTO sites (
+                tenant_id, client_id, client_name, name, timezone, work_mode,
+                latitude, longitude, radius_meters, scope_type, is_internal,
+                is_default, is_active, created_at
+            ) VALUES (?, ?, ?, ?, 'Asia/Jakarta', 'office',
+                -6.2, 106.816666, 100, ?, 0, 0, 1, ?)
+            """,
+            (tenant_id, client_id, client_name, site_name, presensi.WORKFORCE_SCOPE_CUSTOMER, now),
+        )
+        site_id = int(conn.execute("SELECT last_insert_rowid()").fetchone()[0])
+        conn.commit()
+        return {"client_id": client_id, "site_id": site_id}
+    finally:
+        conn.close()
+
+
 def test_staff_ho_phase1_schema_defaults_are_additive(operational_workflow_db):
     tenant_id = presensi._provision_tenant_foundation(
         tenant_name="Staff HO Phase 1 Tenant",
@@ -82,27 +119,41 @@ def test_staff_ho_phase1_schema_defaults_are_additive(operational_workflow_db):
         initial_admin_name="Staff HO Phase 1 Admin",
     )["tenant_id"]
 
-    assert presensi._tenant_ho_attendance_enabled(tenant_id) is False
+    assert presensi._tenant_ho_attendance_enabled(tenant_id) is True
 
     settings = _one(
         operational_workflow_db,
         "SELECT enable_internal_ho_attendance FROM tenant_settings WHERE tenant_id = ?",
         (tenant_id,),
     )
-    client = _one(
+    customer_client_count = _one(
         operational_workflow_db,
-        "SELECT scope_type, is_internal, is_default FROM clients WHERE tenant_id = ? ORDER BY id LIMIT 1",
-        (tenant_id,),
+        "SELECT COUNT(*) AS total FROM clients WHERE tenant_id = ? AND scope_type = ?",
+        (tenant_id, presensi.WORKFORCE_SCOPE_CUSTOMER),
     )
-    site = _one(
+    customer_site_count = _one(
         operational_workflow_db,
-        "SELECT scope_type, is_internal, is_default FROM sites WHERE tenant_id = ? ORDER BY id LIMIT 1",
-        (tenant_id,),
+        "SELECT COUNT(*) AS total FROM sites WHERE tenant_id = ? AND scope_type = ?",
+        (tenant_id, presensi.WORKFORCE_SCOPE_CUSTOMER),
+    )
+    ho_client = _one(
+        operational_workflow_db,
+        "SELECT scope_type, is_internal, is_default FROM clients WHERE tenant_id = ? AND scope_type = ? ORDER BY id LIMIT 1",
+        (tenant_id, presensi.WORKFORCE_SCOPE_INTERNAL_HO),
+    )
+    ho_site = _one(
+        operational_workflow_db,
+        "SELECT scope_type, is_internal, is_default FROM sites WHERE tenant_id = ? AND scope_type = ? ORDER BY id LIMIT 1",
+        (tenant_id, presensi.WORKFORCE_SCOPE_INTERNAL_HO),
     )
 
-    assert settings["enable_internal_ho_attendance"] == 0
-    assert dict(client) == {"scope_type": presensi.WORKFORCE_SCOPE_CUSTOMER, "is_internal": 0, "is_default": 0}
-    assert dict(site) == {"scope_type": presensi.WORKFORCE_SCOPE_CUSTOMER, "is_internal": 0, "is_default": 0}
+    assert settings["enable_internal_ho_attendance"] == 1
+    assert customer_client_count["total"] == 0
+    assert customer_site_count["total"] == 0
+    assert dict(ho_client) == {"scope_type": presensi.WORKFORCE_SCOPE_INTERNAL_HO, "is_internal": 1, "is_default": 1}
+    assert dict(ho_site) == {"scope_type": presensi.WORKFORCE_SCOPE_INTERNAL_HO, "is_internal": 1, "is_default": 1}
+    assert presensi._internal_ho_scope_status(tenant_id)["ready"] is True
+    assert presensi._tenant_operational_readiness(tenant_id)["active_site_count"] == 1
     assert presensi._normalize_workforce_scope_type("staff_ho") == presensi.WORKFORCE_SCOPE_INTERNAL_HO
     assert presensi._normalize_workforce_scope_type("fallback") == presensi.WORKFORCE_SCOPE_SYSTEM_DEFAULT
     assert presensi._normalize_workforce_scope_type("unknown") == presensi.WORKFORCE_SCOPE_CUSTOMER
@@ -110,14 +161,14 @@ def test_staff_ho_phase1_schema_defaults_are_additive(operational_workflow_db):
     conn = sqlite3.connect(operational_workflow_db)
     try:
         conn.execute(
-            "UPDATE tenant_settings SET enable_internal_ho_attendance = 1 WHERE tenant_id = ?",
+            "UPDATE tenant_settings SET enable_internal_ho_attendance = 0 WHERE tenant_id = ?",
             (tenant_id,),
         )
         conn.commit()
     finally:
         conn.close()
 
-    assert presensi._tenant_ho_attendance_enabled(tenant_id) is True
+    assert presensi._tenant_ho_attendance_enabled(tenant_id) is False
 
 
 def test_staff_ho_phase2_helpers_and_readiness_gate_are_explicit(operational_workflow_db):
@@ -130,45 +181,14 @@ def test_staff_ho_phase2_helpers_and_readiness_gate_are_explicit(operational_wor
     )["tenant_id"]
     presensi._repair_operational_orphans(tenant_id)
 
-    readiness_off = presensi._tenant_operational_readiness(tenant_id)
-    ho_gate_off = next(item for item in readiness_off["items"] if item["key"] == "internal_ho_attendance")
-
-    assert ho_gate_off["ok"] is True
-    assert ho_gate_off["skipped"] is True
-    assert presensi._get_or_create_internal_ho_client(tenant_id) is None
-    assert presensi._internal_ho_policy_for_tenant(tenant_id) is None
-
-    conn = sqlite3.connect(operational_workflow_db)
-    try:
-        before_internal_clients = conn.execute(
-            "SELECT COUNT(*) FROM clients WHERE tenant_id = ? AND scope_type = ?",
-            (tenant_id, presensi.WORKFORCE_SCOPE_INTERNAL_HO),
-        ).fetchone()[0]
-        conn.execute(
-            "UPDATE tenant_settings SET enable_internal_ho_attendance = 1 WHERE tenant_id = ?",
-            (tenant_id,),
-        )
-        conn.commit()
-    finally:
-        conn.close()
-
-    assert before_internal_clients == 0
-    readiness_on_missing = presensi._tenant_operational_readiness(tenant_id)
-    ho_gate_missing = next(item for item in readiness_on_missing["items"] if item["key"] == "internal_ho_attendance")
-
-    assert ho_gate_missing["ok"] is False
-    assert ho_gate_missing["skipped"] is False
-    assert readiness_on_missing["ready"] is False
-    assert readiness_on_missing["next_action"]["key"] == "internal_ho_attendance"
-
-    repair = presensi._repair_operational_orphans(tenant_id)
-    ho_repair = repair["repairs"]["internal_ho_scope"]
-    assert ho_repair["ready"] is True
-
+    readiness_on = presensi._tenant_operational_readiness(tenant_id)
+    ho_gate_on = next(item for item in readiness_on["items"] if item["key"] == "internal_ho_attendance")
     ho_client = presensi._get_or_create_internal_ho_client(tenant_id)
     ho_site = presensi._get_or_create_internal_ho_site(tenant_id, ho_client["id"])
     ho_policy = presensi._internal_ho_policy_for_tenant(tenant_id)
 
+    assert ho_gate_on["ok"] is True
+    assert ho_gate_on["skipped"] is False
     assert ho_client["scope_type"] == presensi.WORKFORCE_SCOPE_INTERNAL_HO
     assert ho_client["is_internal"] == 1
     assert ho_site["scope_type"] == presensi.WORKFORCE_SCOPE_INTERNAL_HO
@@ -176,6 +196,19 @@ def test_staff_ho_phase2_helpers_and_readiness_gate_are_explicit(operational_wor
     assert ho_policy["scope_type"] == "SITE"
     assert int(ho_policy["site_id"]) == int(ho_site["id"])
     assert presensi._employee_scope_type({"site_id": ho_site["id"]}) == presensi.WORKFORCE_SCOPE_INTERNAL_HO
+
+    presensi._set_tenant_ho_attendance_enabled(tenant_id, False)
+    readiness_off = presensi._tenant_operational_readiness(tenant_id)
+    ho_gate_off = next(item for item in readiness_off["items"] if item["key"] == "internal_ho_attendance")
+
+    assert ho_gate_off["ok"] is True
+    assert ho_gate_off["skipped"] is True
+    assert presensi._internal_ho_scope_status(tenant_id)["ready"] is True
+
+    presensi._set_tenant_ho_attendance_enabled(tenant_id, True)
+    repair = presensi._repair_operational_orphans(tenant_id)
+    ho_repair = repair["repairs"]["internal_ho_scope"]
+    assert ho_repair["ready"] is True
 
     readiness_repaired = presensi._tenant_operational_readiness(tenant_id)
     ho_gate_ready = next(item for item in readiness_repaired["items"] if item["key"] == "internal_ho_attendance")
@@ -192,10 +225,7 @@ def test_staff_ho_phase3_settings_ui_toggle_and_repair(operational_workflow_db):
         initial_admin_name="Staff HO Phase 3 Owner",
     )["tenant_id"]
     presensi._repair_operational_orphans(tenant_id)
-    customer_site = next(
-        site for site in presensi._list_sites_for_tenant(tenant_id)
-        if presensi._normalize_workforce_scope_type(site.get("scope_type")) == presensi.WORKFORCE_SCOPE_CUSTOMER
-    )
+    presensi._set_tenant_ho_attendance_enabled(tenant_id, False)
     admin_id = presensi._create_user(
         name="Staff HO Phase 3 Admin",
         email="staff.ho.phase3.admin@test.local",
@@ -220,17 +250,16 @@ def test_staff_ho_phase3_settings_ui_toggle_and_repair(operational_workflow_db):
         ho_client_before_toggle = presensi._get_or_create_internal_ho_client(tenant_id)
         toggle_on = client.post(
             "/dashboard/admin/settings/internal-ho/toggle",
-            data={"csrf_token": CSRF, "enable_internal_ho_attendance": "1"},
+            data=MultiDict([
+                ("csrf_token", CSRF),
+                ("enable_internal_ho_attendance", "0"),
+                ("enable_internal_ho_attendance", "1"),
+            ]),
             follow_redirects=True,
         )
         ho_gate_after_toggle_on = next(
             item for item in presensi._tenant_operational_readiness(tenant_id)["items"]
             if item["key"] == "internal_ho_attendance"
-        )
-        repair_page = client.post(
-            "/dashboard/admin/settings/internal-ho/repair",
-            data={"csrf_token": CSRF},
-            follow_redirects=True,
         )
         toggle_off = client.post(
             "/dashboard/admin/settings/internal-ho/toggle",
@@ -242,20 +271,16 @@ def test_staff_ho_phase3_settings_ui_toggle_and_repair(operational_workflow_db):
     off_html = off_page.get_data(as_text=True)
     assert "Internal HO Attendance" in off_html
     assert "Toggle Internal HO Attendance OFF; gate dilewati dan tidak blocking." in off_html
-    assert "Create/Repair HO Scope" in off_html
-    assert ho_client_before_toggle is None
+    assert "Create/Repair HO Scope" not in off_html
+    assert ">Add-on</a>" not in off_html
+    assert ho_client_before_toggle is not None
 
     assert toggle_on.status_code == 200
     toggle_on_html = toggle_on.get_data(as_text=True)
     assert "Internal HO Attendance diaktifkan." in toggle_on_html
-    assert "Internal HO aktif, tetapi scope belum lengkap." in toggle_on_html
-    assert ho_gate_after_toggle_on["ok"] is False
+    assert "Client, site, dan policy Head Office siap." in toggle_on_html
+    assert ho_gate_after_toggle_on["ok"] is True
 
-    assert repair_page.status_code == 200
-    repair_html = repair_page.get_data(as_text=True)
-    assert "HO scope siap." in repair_html
-    assert "Client, site, dan policy Head Office siap." in repair_html
-    assert "Head Office - Main Office" in repair_html
     assert presensi._internal_ho_scope_status(tenant_id)["ready"] is True
 
     assert toggle_off.status_code == 200
@@ -277,9 +302,12 @@ def test_staff_ho_phase4_employee_form_scope_validation_and_auto_assign(operatio
         initial_admin_name="Staff HO Phase 4 Owner",
     )["tenant_id"]
     presensi._repair_operational_orphans(tenant_id)
-    customer_site = next(
-        site for site in presensi._list_sites_for_tenant(tenant_id)
-        if presensi._normalize_workforce_scope_type(site.get("scope_type")) == presensi.WORKFORCE_SCOPE_CUSTOMER
+    presensi._set_tenant_ho_attendance_enabled(tenant_id, False)
+    customer_scope = _create_customer_client_site(
+        operational_workflow_db,
+        tenant_id,
+        client_name="Phase 4 Customer",
+        site_name="Phase 4 Customer Site",
     )
     admin_id = presensi._create_user(
         name="Staff HO Phase 4 Admin",
@@ -319,11 +347,6 @@ def test_staff_ho_phase4_employee_form_scope_validation_and_auto_assign(operatio
             data={"csrf_token": CSRF, "enable_internal_ho_attendance": "1"},
             follow_redirects=True,
         )
-        client.post(
-            "/dashboard/admin/settings/internal-ho/repair",
-            data={"csrf_token": CSRF},
-            follow_redirects=True,
-        )
         employee_page = client.get("/dashboard/admin/employees")
         created_ho = client.post(
             "/dashboard/admin/employees/create",
@@ -342,9 +365,10 @@ def test_staff_ho_phase4_employee_form_scope_validation_and_auto_assign(operatio
             "/dashboard/admin/employees/create",
             data=_employee_payload(
                 nik="NIK-OUTSOURCE-001",
-                name="Outsource Staff Active",
+                name="Pegawai Penempatan Client Active",
                 email="outsource.staff.active@test.local",
                 no_hp="081244440003",
+                site_id=str(customer_scope["site_id"]),
                 workforce_scope=presensi.WORKFORCE_SCOPE_CUSTOMER,
                 gender="Laki-laki",
                 status_nikah="Belum menikah",
@@ -358,8 +382,8 @@ def test_staff_ho_phase4_employee_form_scope_validation_and_auto_assign(operatio
 
     assert employee_page.status_code == 200
     employee_page_html = employee_page.get_data(as_text=True)
-    assert "Workforce Type" in employee_page_html
-    assert "Staff HO" in employee_page_html
+    assert "Tipe Pegawai" in employee_page_html
+    assert "Internal Head Office" in employee_page_html
 
     assert created_ho.status_code == 200
     assert "Pegawai berhasil ditambahkan" in created_ho.get_data(as_text=True)
@@ -387,6 +411,12 @@ def test_staff_ho_phase5_reports_and_payroll_workforce_filters(operational_workf
     presensi._repair_operational_orphans(tenant_id)
     presensi._set_tenant_ho_attendance_enabled(tenant_id, True)
     presensi._internal_ho_scope_status(tenant_id, create=True)
+    customer_scope = _create_customer_client_site(
+        operational_workflow_db,
+        tenant_id,
+        client_name="Phase 5 Customer",
+        site_name="Phase 5 Customer Site",
+    )
     admin_id = presensi._create_user(
         name="Staff HO Phase 5 Admin",
         email="staff.ho.phase5.admin@test.local",
@@ -428,6 +458,7 @@ def test_staff_ho_phase5_reports_and_payroll_workforce_filters(operational_workf
                 name="Outsource Filter Staff",
                 email="outsource.filter.staff@test.local",
                 no_hp="081255550002",
+                site_id=str(customer_scope["site_id"]),
                 workforce_scope=presensi.WORKFORCE_SCOPE_CUSTOMER,
                 gender="Laki-laki",
                 status_nikah="Belum menikah",
@@ -570,9 +601,11 @@ def test_staff_ho_phase6_production_hardening_surfaces_and_seed_script(operation
         initial_admin_name="Staff HO Phase 6 Owner",
     )["tenant_id"]
     presensi._repair_operational_orphans(tenant_id)
-    customer_site = next(
-        site for site in presensi._list_sites_for_tenant(tenant_id)
-        if presensi._normalize_workforce_scope_type(site.get("scope_type")) == presensi.WORKFORCE_SCOPE_CUSTOMER
+    customer_scope = _create_customer_client_site(
+        operational_workflow_db,
+        tenant_id,
+        client_name="Phase 6 Customer",
+        site_name="Phase 6 Customer Site",
     )
     admin_id = presensi._create_user(
         name="Staff HO Phase 6 Admin",
@@ -598,11 +631,6 @@ def test_staff_ho_phase6_production_hardening_surfaces_and_seed_script(operation
             data={"csrf_token": CSRF, "enable_internal_ho_attendance": "1"},
             follow_redirects=True,
         )
-        client.post(
-            "/dashboard/admin/settings/internal-ho/repair",
-            data={"csrf_token": CSRF},
-            follow_redirects=True,
-        )
         create_ho = client.post(
             "/dashboard/admin/employees/create",
             data=_employee_payload(
@@ -623,7 +651,7 @@ def test_staff_ho_phase6_production_hardening_surfaces_and_seed_script(operation
                 name="Outsource Harden Staff",
                 email="outsource.harden.staff@test.local",
                 no_hp="081266660002",
-                site_id=str(customer_site["id"]),
+                site_id=str(customer_scope["site_id"]),
                 workforce_scope=presensi.WORKFORCE_SCOPE_CUSTOMER,
                 gender="Laki-laki",
                 status_nikah="Belum menikah",
@@ -645,7 +673,7 @@ def test_staff_ho_phase6_production_hardening_surfaces_and_seed_script(operation
     assert settings_page.status_code == 200
     assert "Client, site, dan policy Head Office siap." in settings_page.get_data(as_text=True)
     assert employees_page.status_code == 200
-    assert "Staff HO" in employees_page.get_data(as_text=True)
+    assert "Pegawai Internal HO" in employees_page.get_data(as_text=True)
     assert reports_page.status_code == 200
     reports_html = reports_page.get_data(as_text=True)
     assert "workforceScopeSelect" in reports_html
@@ -674,6 +702,110 @@ def test_staff_ho_phase6_production_hardening_surfaces_and_seed_script(operation
     assert payload["checklist"]["ready"] is True
     assert payload["checklist"]["ho_employee_count"] == 1
     assert payload["checklist"]["customer_employee_count"] >= 1
+
+
+def test_staff_ho_phase7_default_on_and_protected_ho_scope(operational_workflow_db):
+    tenant_id = presensi._provision_tenant_foundation(
+        tenant_name="Staff HO Phase 7 Tenant",
+        organization_type=presensi.TENANT_ORG_OUTSOURCING,
+        selected_package=presensi.SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE,
+        initial_admin_email="staff.ho.phase7.owner@test.local",
+        initial_admin_name="Staff HO Phase 7 Owner",
+    )["tenant_id"]
+    status = presensi._internal_ho_scope_status(tenant_id)
+    ho_client_id = int(status["client"]["id"])
+    ho_site_id = int(status["site"]["id"])
+    ho_policy_id = int(status["policy"]["policy_id"])
+    admin_id = presensi._create_user(
+        name="Staff HO Phase 7 Admin",
+        email="staff.ho.phase7.admin@test.local",
+        role="hr_superadmin",
+        password="secret123",
+        tenant_id=tenant_id,
+        tier="enterprise",
+    )
+
+    assert presensi._tenant_ho_attendance_enabled(tenant_id) is True
+    assert status["ready"] is True
+
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        _session_user(
+            client,
+            user_id=admin_id,
+            email="staff.ho.phase7.admin@test.local",
+            role="hr_superadmin",
+            tenant_id=tenant_id,
+        )
+        clients_page = client.get("/dashboard/admin/clients")
+        sites_page = client.get("/dashboard/admin/sites")
+        policies_page = client.get("/dashboard/admin/policies")
+        delete_client = client.post(
+            f"/dashboard/admin/clients/{ho_client_id}/delete",
+            data={"csrf_token": CSRF},
+            follow_redirects=True,
+        )
+        toggle_site = client.post(
+            f"/dashboard/admin/settings/sites/{ho_site_id}/toggle",
+            data={"csrf_token": CSRF},
+            follow_redirects=True,
+        )
+        delete_site = client.post(
+            f"/dashboard/admin/settings/sites/{ho_site_id}/delete",
+            data={"csrf_token": CSRF},
+            follow_redirects=True,
+        )
+        delete_policy = client.post(
+            f"/dashboard/admin/policies/{ho_policy_id}/delete",
+            data={"csrf_token": CSRF},
+            follow_redirects=True,
+        )
+        end_policy = client.post(
+            f"/dashboard/admin/policies/{ho_policy_id}/end",
+            data={"csrf_token": CSRF},
+            follow_redirects=True,
+        )
+        toggle_off = client.post(
+            "/dashboard/admin/settings/internal-ho/toggle",
+            data={"csrf_token": CSRF, "enable_internal_ho_attendance": "0"},
+            follow_redirects=True,
+        )
+
+    assert clients_page.status_code == 200
+    clients_html = clients_page.get_data(as_text=True)
+    assert "Protected" in clients_html
+    assert sites_page.status_code == 200
+    sites_html = sites_page.get_data(as_text=True)
+    assert "Head Office - Main Office" in sites_html
+    assert "Protected" in sites_html
+    assert policies_page.status_code == 200
+    policies_html = policies_page.get_data(as_text=True)
+    assert "Head Office - Main Office" in policies_html
+    assert "Protected" in policies_html
+
+    assert delete_client.status_code == 200
+    assert "Client Head Office internal tidak dapat dihapus." in delete_client.get_data(as_text=True)
+    assert toggle_site.status_code == 200
+    assert "Site Head Office internal wajib tetap aktif." in toggle_site.get_data(as_text=True)
+    assert delete_site.status_code == 200
+    assert "Site Head Office internal tidak dapat dihapus." in delete_site.get_data(as_text=True)
+    assert delete_policy.status_code == 200
+    assert "Policy Head Office internal tidak dapat dihapus." in delete_policy.get_data(as_text=True)
+    assert end_policy.status_code == 200
+    assert "Policy Head Office internal tidak dapat ditutup." in end_policy.get_data(as_text=True)
+
+    ho_client = _one(operational_workflow_db, "SELECT is_active FROM clients WHERE id = ?", (ho_client_id,))
+    ho_site = _one(operational_workflow_db, "SELECT is_active FROM sites WHERE id = ?", (ho_site_id,))
+    assert ho_client["is_active"] == 1
+    assert ho_site["is_active"] == 1
+    assert toggle_off.status_code == 200
+    assert "Internal HO Attendance dinonaktifkan." in toggle_off.get_data(as_text=True)
+    assert presensi._tenant_ho_attendance_enabled(tenant_id) is False
+    assert presensi._internal_ho_scope_status(tenant_id)["ready"] is True
+    policy_status = presensi._annotate_policy_statuses([presensi._get_policy_by_id(ho_policy_id)])[0]
+    assert policy_status["effective_status"] == "ended"
+    assert "Internal HO Attendance OFF" in policy_status["effective_status_help"]
 
 
 def test_single_branch_registration_to_report_operational_workflow(operational_workflow_db):
@@ -1372,19 +1504,14 @@ def test_outsource_client_site_employee_workflow_reaches_report(operational_work
         tenant_id=tenant_id,
         tier="enterprise",
     )
-    client_row = _one(
+    customer_scope = _create_customer_client_site(
         operational_workflow_db,
-        "SELECT id FROM clients WHERE tenant_id = ? ORDER BY id LIMIT 1",
-        (tenant_id,),
+        tenant_id,
+        client_name="Outsource Workflow Customer",
+        site_name="Outsource Workflow Site",
     )
-    assert client_row is not None
-    site = _one(
-        operational_workflow_db,
-        "SELECT id, client_id FROM sites WHERE tenant_id = ? ORDER BY id LIMIT 1",
-        (tenant_id,),
-    )
-    assert site is not None
-    assert int(site["client_id"]) == int(client_row["id"])
+    client_row = {"id": customer_scope["client_id"]}
+    site = {"id": customer_scope["site_id"], "client_id": customer_scope["client_id"]}
     conn = sqlite3.connect(operational_workflow_db)
     try:
         conn.execute(
@@ -1904,7 +2031,9 @@ def test_phase2_single_branch_policy_normalizes_dates_and_shows_active_state(ope
         after_page = client.get("/dashboard/admin/policies")
 
     assert before_page.status_code == 200
-    assert "Policy attendance belum aktif" in before_page.get_data(as_text=True)
+    before_html = before_page.get_data(as_text=True)
+    assert "Policy attendance belum aktif" not in before_html
+    assert "Tambah Policy" in before_html
     assert created.status_code == 302
     policy = _one(
         operational_workflow_db,
@@ -1912,14 +2041,14 @@ def test_phase2_single_branch_policy_normalizes_dates_and_shows_active_state(ope
         (tenant_id,),
     )
     assert policy is not None
-    assert policy["scope_type"] == "GLOBAL"
+    assert policy["scope_type"] == "SITE"
     assert policy["client_id"] is None
-    assert policy["site_id"] is None
+    assert policy["site_id"] is not None
     assert int(policy["tenant_id"]) == tenant_id
     assert policy["effective_from"] == "2026-06-01"
     assert after_page.status_code == 200
     after_html = after_page.get_data(as_text=True)
-    assert "Policy attendance aktif hari ini" in after_html
+    assert "Policy attendance aktif hari ini" not in after_html
     assert "Aktif hari ini" in after_html
 
 

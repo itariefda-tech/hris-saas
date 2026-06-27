@@ -32,17 +32,9 @@
     }
   }
 </style>
-<div class="card" style="margin-bottom:12px;">
-  <div style="font-weight:800; margin-bottom:6px;">Lokasi kerja dan titik GPS absensi</div>
-  <div class="muted">
-    Site adalah lokasi kerja yang digunakan sebagai titik point GPS absensi. Paket Single branch hanya memiliki satu lokasi kerja.
-    Jika ingin menambah lokasi kerja titik point gps absensi lebih dari satu, silakan upgrade ke organisasi multi branch/site.
-  </div>
-</div>
-
 <div class="card card-collapsible is-collapsed" id="add-site" data-collapsible>
     <div class="card-header-collapsible">
-    <div>Setup Site Baru</div>
+    <div>Tambah Site</div>
     <div class="card-header-actions">
       <button class="btn secondary collapse-reset" type="button" data-collapse-reset aria-label="Batal input">
         <span aria-hidden="true">×</span>
@@ -78,11 +70,11 @@
       <input class="input" id="site-name" type="text" name="name" placeholder="Nama site" required />
     </div>
     <div class="form-row">
-      <label class="label" for="site-pic-name">Nama Koordinator Site :</label>
+      <label class="label" for="site-pic-name">Nama Koordinator :</label>
       <input class="input" id="site-pic-name" type="text" name="pic_name" placeholder="Nama koordinator site (opsional)" />
     </div>
     <div class="form-row">
-      <label class="label" for="site-pic-email">Email Koordinator Site :</label>
+      <label class="label" for="site-pic-email">Email Koordinator :</label>
       <input class="input" id="site-pic-email" type="email" name="pic_email" placeholder="email koordinator site untuk login" required />
     </div>
     <div class="form-row">
@@ -150,7 +142,7 @@
           Catatan : Koordinator Site sebagai penanggung jawab operasional site, Password awal default: <strong>client@123</strong> (harap segera diganti demi keamanan).
           {% endif %}
         </div>
-        <button class="btn primary btn-fixed-100" type="submit" {% if create_form_disabled %}disabled{% endif %}>Setup Site Baru</button>
+        <button class="btn primary btn-fixed-100" type="submit" {% if create_form_disabled %}disabled{% endif %}>Simpan</button>
       </div>
     </div>
     </fieldset>
@@ -189,6 +181,7 @@
         <tr><td colspan="7" class="muted">Belum ada site.</td></tr>
         {% endif %}
         {% for s in sites %}
+        {% set site_is_ho = s.scope_type == 'internal_ho' or s.is_internal %}
         <tr>
           <td class="site-name-cell">
             <div class="attendance-cell-pair">
@@ -263,6 +256,9 @@
               </summary>
               <div class="dropdown-menu">
                 <button class="btn secondary" type="button" data-modal-open="site-edit-{{ s.id }}">Edit</button>
+                {% if site_is_ho %}
+                <span class="muted dropdown-center">Protected</span>
+                {% else %}
                 <form method="post" action="{{ url_for('admin.settings_sites_toggle', site_id=s.id) }}" onsubmit="return confirm('Toggle status site ini?');">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
                   <button class="btn secondary" type="submit" {% if single_branch_site_locked and s.is_active %}disabled title="Site single branch wajib aktif untuk titik GPS absensi"{% endif %}>{% if s.is_active %}Disable{% else %}Enable{% endif %}</button>
@@ -271,6 +267,7 @@
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
                   <button class="btn secondary" type="submit" {% if single_branch_site_locked %}disabled title="Site single branch wajib ada untuk titik GPS absensi"{% endif %}>Delete</button>
                 </form>
+                {% endif %}
               </div>
             </details>
           </td>
@@ -305,11 +302,11 @@
           <input class="input" id="site-name-{{ s.id }}" type="text" name="name" value="{{ s.name }}" required />
         </div>
         <div class="form-row">
-          <label class="label" for="site-pic-name-{{ s.id }}">Nama Koordinator Site</label>
+          <label class="label" for="site-pic-name-{{ s.id }}">Nama Koordinator</label>
           <input class="input" id="site-pic-name-{{ s.id }}" type="text" name="pic_name" value="{{ s.pic_name or '' }}" />
         </div>
         <div class="form-row">
-          <label class="label" for="site-pic-email-{{ s.id }}">Email Koordinator Site</label>
+          <label class="label" for="site-pic-email-{{ s.id }}">Email Koordinator</label>
           <input class="input" id="site-pic-email-{{ s.id }}" type="email" name="pic_email" value="{{ s.pic_email or '' }}" required />
         </div>
         <div class="form-row">

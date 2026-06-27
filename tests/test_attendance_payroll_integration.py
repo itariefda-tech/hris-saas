@@ -240,7 +240,7 @@ def test_mid_month_pay_cycle_resolves_policy_period(payroll_db):
     assert cycle["payroll_scheme"] == presensi.PAYROLL_SCHEME_PRORATED
 
 
-def test_policy_resolution_uses_site_client_global_order(payroll_db):
+def test_policy_resolution_uses_site_then_single_site_client_and_ignores_global(payroll_db):
     _seed_employee_policy(
         payroll_db,
         schedule=presensi.PAYROLL_SCHEDULE_MID_MONTH,
@@ -296,9 +296,10 @@ def test_policy_resolution_uses_site_client_global_order(payroll_db):
     finally:
         conn.close()
 
-    global_policy = presensi._resolve_attendance_policy(1, 1, None, "2026-02-01")
-    assert global_policy["policy_id"] == 5
-    assert global_policy["cutoff_time"] == "11:00"
+    default_policy = presensi._resolve_attendance_policy(1, 1, None, "2026-02-01")
+    assert "policy_id" not in default_policy
+    assert default_policy["policy_source"] == "owner_platform_default"
+    assert default_policy.get("cutoff_time") is None
 
 
 def test_prorated_payroll_uses_only_attendance_inside_pay_cycle(payroll_db):

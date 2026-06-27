@@ -9,7 +9,6 @@
     {% if user.role == "hr_superadmin" %}
     <a class="tab-btn {% if tab == 'users' %}active{% endif %}" href="{{ url_for('admin.settings', tab='users') }}">Users</a>
     <a class="tab-btn {% if tab == 'roles' %}active{% endif %}" href="{{ url_for('admin.settings', tab='roles') }}">Roles</a>
-    <a class="tab-btn {% if tab == 'addons' %}active{% endif %}" href="{{ url_for('admin.settings', tab='addons') }}">Add-on</a>
     <a class="tab-btn {% if tab == 'opr_readiness' %}active{% endif %}" href="{{ url_for('admin.settings', tab='opr_readiness') }}">Operational Readiness</a>
     {% endif %}
     {% if permissions.get('manage_settings_codes') %}
@@ -661,11 +660,7 @@
               <input type="checkbox" name="enable_internal_ho_attendance" value="1" {% if ho_status.enabled %}checked{% endif %} />
               <span>Enable</span>
             </label>
-            <button class="btn secondary" type="submit">Update</button>
-          </form>
-          <form method="post" action="{{ url_for('admin.settings_internal_ho_repair') }}">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-            <button class="btn primary" type="submit" {% if not ho_status.enabled %}disabled{% endif %}>Create/Repair HO Scope</button>
+            <button class="btn secondary" type="submit">Apply</button>
           </form>
         </div>
       </div>

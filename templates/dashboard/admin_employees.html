@@ -66,10 +66,10 @@
     </div>
     {% if internal_ho_enabled %}
     <div class="form-row">
-      <label class="label" for="employee-workforce-scope">Workforce Type :</label>
+      <label class="label" for="employee-workforce-scope">Tipe Pegawai :</label>
       <select class="input" id="employee-workforce-scope" name="workforce_scope" {% if not can_add %}disabled{% endif %}>
-        <option value="customer" selected>Staff Outsource</option>
-        <option value="internal_ho" {% if not internal_ho_ready %}disabled{% endif %}>Staff HO</option>
+        <option value="customer" selected>Penempatan Client</option>
+        <option value="internal_ho" {% if not internal_ho_ready %}disabled{% endif %}>Internal Head Office</option>
       </select>
     </div>
     {% endif %}
@@ -164,7 +164,7 @@
               <strong>{% if e.is_active %}Active{% else %}Disabled{% endif %}</strong>
             </div>
             <div class="attendance-cell-sub">
-              <strong>{{ e.workforce_scope_label or "Staff Outsource" }}{% if e.notes %} · {{ e.notes }}{% endif %}</strong>
+              <strong>{{ e.workforce_scope_label or "Pegawai Penempatan Client" }}{% if e.notes %} · {{ e.notes }}{% endif %}</strong>
             </div>
           </div>
         </td>
@@ -316,10 +316,10 @@
         </div>
         {% if internal_ho_enabled %}
         <div class="form-row">
-          <label class="label" for="employee-workforce-scope-{{ e.id }}">Workforce Type</label>
+          <label class="label" for="employee-workforce-scope-{{ e.id }}">Tipe Pegawai</label>
           <select class="input" id="employee-workforce-scope-{{ e.id }}" name="workforce_scope">
-            <option value="customer" {% if e.workforce_scope != "internal_ho" %}selected{% endif %}>Staff Outsource</option>
-            <option value="internal_ho" {% if e.workforce_scope == "internal_ho" %}selected{% endif %} {% if not internal_ho_ready %}disabled{% endif %}>Staff HO</option>
+            <option value="customer" {% if e.workforce_scope != "internal_ho" %}selected{% endif %}>Penempatan Client</option>
+            <option value="internal_ho" {% if e.workforce_scope == "internal_ho" %}selected{% endif %} {% if not internal_ho_ready %}disabled{% endif %}>Internal Head Office</option>
           </select>
         </div>
         {% endif %}

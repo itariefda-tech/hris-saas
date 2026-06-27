@@ -3,7 +3,6 @@
 {% set heading = "Policies" %}
 {% set policy_context = policy_context or {} %}
 {% set policy_scope_options = policy_context.scope_options or [
-  {"value": "GLOBAL", "label": "Global Tenant"},
   {"value": "CLIENT", "label": "Client"},
   {"value": "SITE", "label": "Site"}
 ] %}
@@ -16,7 +15,7 @@
 {% set policy_site_label = policy_context.site_label or "Site" %}
 {% set has_active_policy = policy_context.has_active_policy %}
 {% set active_policy_count = policy_context.active_policy_count or 0 %}
-{% set subtitle = "Aturan presensi " ~ ("per client/site" if show_policy_client else "per perusahaan/cabang") %}
+{% set subtitle = "Aturan presensi per site terpilih" %}
 
 {% block body %}
 <div class="card card-collapsible is-collapsed" id="add-policy" data-collapsible>
@@ -137,19 +136,6 @@
 </div>
 
 <div class="card" style="margin-top:12px;">
-  <div class="policy-readiness-banner {% if has_active_policy %}is-ready{% else %}is-blocked{% endif %}" data-admin-policy-readiness>
-    <div>
-      <strong>{% if has_active_policy %}Policy attendance aktif hari ini{% else %}Policy attendance belum aktif{% endif %}</strong>
-      <span>
-        {% if has_active_policy %}
-        {{ active_policy_count }} policy dapat dipakai attendance hari ini.
-        {% else %}
-        Buat policy aktif sebelum employee mulai presensi agar check-in tidak jatuh ke fallback/default.
-        {% endif %}
-      </span>
-    </div>
-    <a class="btn secondary" href="#add-policy">Tambah policy</a>
-  </div>
   <table class="table table-wide policy-list-table" aria-label="Daftar policy">
     <thead>
       <tr>
@@ -230,6 +216,9 @@
             </summary>
             <div class="dropdown-menu">
               <button class="btn secondary" type="button" data-modal-open="policy-edit-{{ p.id }}">Edit</button>
+              {% if p.is_protected %}
+              <span class="muted dropdown-center">Protected</span>
+              {% else %}
               <form method="post" action="{{ url_for('admin.policies_end', policy_id=p.id) }}" onsubmit="return confirm('Tutup policy ini?');">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
                 <button class="btn secondary" type="submit">End</button>
@@ -238,6 +227,7 @@
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
                 <button class="btn secondary" type="submit">Delete</button>
               </form>
+              {% endif %}
             </div>
           </details>
         </td>
@@ -365,16 +355,7 @@
       const clientSelect = document.getElementById(`policy-client${suffix}`);
       const siteSelect = document.getElementById(`policy-site${suffix}`);
       const scope = scopeSelect.value;
-      if (scope === "GLOBAL") {
-        if (clientSelect) {
-          clientSelect.disabled = true;
-          clientSelect.value = "";
-        }
-        if (siteSelect) {
-          siteSelect.disabled = true;
-          siteSelect.value = "";
-        }
-      } else if (scope === "CLIENT") {
+      if (scope === "CLIENT") {
         if (clientSelect) {
           clientSelect.disabled = false;
         }

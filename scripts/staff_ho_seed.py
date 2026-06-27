@@ -75,38 +75,57 @@ def seed_staff_ho(db_path: Path) -> dict:
     _set_db(db_path)
     presensi._init_db()
     result = presensi._provision_tenant_foundation(
-        tenant_name="Staff HO Production-like Seed Tenant",
+        tenant_name="Internal HO Production-like Seed Tenant",
         organization_type=presensi.TENANT_ORG_OUTSOURCING,
         selected_package=presensi.SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE,
         initial_admin_email="staff.ho.seed.admin@test.local",
-        initial_admin_name="Staff HO Seed Admin",
+        initial_admin_name="Internal HO Seed Admin",
     )
     tenant_id = int(result["tenant_id"])
     presensi._set_tenant_ho_attendance_enabled(tenant_id, True)
     ho_status = presensi._internal_ho_scope_status(tenant_id, create=True)
-    customer_site = next(
-        site for site in presensi._list_sites_for_tenant(tenant_id)
-        if presensi._normalize_workforce_scope_type(site.get("scope_type")) == presensi.WORKFORCE_SCOPE_CUSTOMER
+    customer_client_id = presensi._create_client(
+        name="Seed Customer Client",
+        legal_name="Seed Customer Client",
+        address="Jakarta",
+        office_email="seed.customer@example.test",
+        office_phone="-",
+        pic_name="Seed Customer PIC",
+        pic_title="Operations",
+        pic_phone="-",
+        notes="Explicit customer scope for Penempatan Client seed.",
+        tenant_id=tenant_id,
+    )
+    customer_site_id = presensi._create_site(
+        client_id=customer_client_id,
+        name="Seed Customer Site",
+        latitude=-6.2,
+        longitude=106.816666,
+        radius_meters=100,
+        notes="Explicit customer site for Penempatan Client seed.",
+        timezone="Asia/Jakarta",
+        work_mode="office",
+        tenant_id=tenant_id,
     )
     staff_ho = _create_employee_with_scope(
         tenant_id=tenant_id,
         email="seed.staff.ho@test.local",
-        name="Seed Staff HO",
+        name="Seed Pegawai Internal HO",
         nik="SEED-HO-001",
         phone="081277700001",
         site_id=int(ho_status["site"]["id"]),
         client_id=int(ho_status["client"]["id"]),
-        scope_label="Staff HO",
+        scope_label="Pegawai Internal HO",
     )
     staff_outsource = _create_employee_with_scope(
         tenant_id=tenant_id,
         email="seed.staff.outsource@test.local",
-        name="Seed Staff Outsource",
+        name="Seed Pegawai Penempatan Client",
         nik="SEED-OUT-001",
         phone="081277700002",
-        site_id=int(customer_site["id"]),
-        client_id=int(customer_site["client_id"]),
-        scope_label="Staff Outsource",
+        site_id=customer_site_id,
+        client_id=customer_client_id,
+        scope_label="Pegawai Penempatan Client",
     )
     checklist = presensi._internal_ho_operator_checklist(tenant_id)
     return {
@@ -125,7 +144,7 @@ def seed_staff_ho(db_path: Path) -> dict:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Seed a production-like Staff HO outsource tenant.")
+    parser = argparse.ArgumentParser(description="Seed a production-like Internal HO and client-assignment outsource tenant.")
     parser.add_argument("--db", required=True, help="SQLite database path to seed.")
     args = parser.parse_args()
     payload = seed_staff_ho(Path(args.db).resolve())

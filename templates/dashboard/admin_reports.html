@@ -81,9 +81,9 @@
           {% for employee in employees %}<option value="{{ employee.id }}" data-client-id="{{ employee.client_id or '' }}" data-site-id="{{ employee.site_id or '' }}">{{ employee.name or employee.email }}</option>{% endfor %}
         </select>
         <select id="workforceScopeSelect" class="input">
-          <option value="all">All Workforce</option>
-          <option value="customer">Staff Outsource</option>
-          <option value="internal_ho">Staff HO</option>
+          <option value="all">Semua Pegawai</option>
+          <option value="customer">Penempatan Client</option>
+          <option value="internal_ho">Internal Head Office</option>
         </select>
         <input type="date" id="startDate" class="input" placeholder="Start Date">
         <input type="date" id="endDate" class="input" placeholder="End Date">
