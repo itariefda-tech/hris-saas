@@ -64,6 +64,15 @@
       <label class="label" for="employee-notes">Keterangan :</label>
       <input class="input" id="employee-notes" type="text" name="notes" placeholder="Catatan tambahan (opsional)" {% if not can_add %}disabled{% endif %} />
     </div>
+    {% if internal_ho_enabled %}
+    <div class="form-row">
+      <label class="label" for="employee-workforce-scope">Workforce Type :</label>
+      <select class="input" id="employee-workforce-scope" name="workforce_scope" {% if not can_add %}disabled{% endif %}>
+        <option value="customer" selected>Staff Outsource</option>
+        <option value="internal_ho" {% if not internal_ho_ready %}disabled{% endif %}>Staff HO</option>
+      </select>
+    </div>
+    {% endif %}
     {% if sites %}
     <div class="form-row">
       <label class="label" for="employee-site">Site :</label>
@@ -155,7 +164,7 @@
               <strong>{% if e.is_active %}Active{% else %}Disabled{% endif %}</strong>
             </div>
             <div class="attendance-cell-sub">
-              <strong>{{ e.notes or "-" }}</strong>
+              <strong>{{ e.workforce_scope_label or "Staff Outsource" }}{% if e.notes %} · {{ e.notes }}{% endif %}</strong>
             </div>
           </div>
         </td>
@@ -305,6 +314,15 @@
           <label class="label" for="employee-notes-{{ e.id }}">Keterangan</label>
           <input class="input" id="employee-notes-{{ e.id }}" type="text" name="notes" value="{{ e.notes or '' }}" />
         </div>
+        {% if internal_ho_enabled %}
+        <div class="form-row">
+          <label class="label" for="employee-workforce-scope-{{ e.id }}">Workforce Type</label>
+          <select class="input" id="employee-workforce-scope-{{ e.id }}" name="workforce_scope">
+            <option value="customer" {% if e.workforce_scope != "internal_ho" %}selected{% endif %}>Staff Outsource</option>
+            <option value="internal_ho" {% if e.workforce_scope == "internal_ho" %}selected{% endif %} {% if not internal_ho_ready %}disabled{% endif %}>Staff HO</option>
+          </select>
+        </div>
+        {% endif %}
         <div class="form-row">
           <label class="label" for="employee-status-{{ e.id }}">Status</label>
           <select class="input" id="employee-status-{{ e.id }}" name="is_active">

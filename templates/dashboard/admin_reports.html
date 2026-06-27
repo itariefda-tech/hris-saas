@@ -80,6 +80,11 @@
           <option value="">All Employees</option>
           {% for employee in employees %}<option value="{{ employee.id }}" data-client-id="{{ employee.client_id or '' }}" data-site-id="{{ employee.site_id or '' }}">{{ employee.name or employee.email }}</option>{% endfor %}
         </select>
+        <select id="workforceScopeSelect" class="input">
+          <option value="all">All Workforce</option>
+          <option value="customer">Staff Outsource</option>
+          <option value="internal_ho">Staff HO</option>
+        </select>
         <input type="date" id="startDate" class="input" placeholder="Start Date">
         <input type="date" id="endDate" class="input" placeholder="End Date">
         <button class="btn primary" id="btnGenerateReports">Generate</button>
@@ -1181,6 +1186,15 @@
   }
   
   // Generate all reports
+  function selectedWorkforceScope() {
+    return document.getElementById('workforceScopeSelect')?.value || 'all';
+  }
+
+  function appendWorkforceScope(params) {
+    const scope = selectedWorkforceScope();
+    if (scope && scope !== 'all') params.append('workforce_scope', scope);
+  }
+
   function generateReports() {
     const startDate = document.getElementById('startDate').value;
     const endDate = document.getElementById('endDate').value;
@@ -1230,6 +1244,7 @@
     });
     
     if (clientId) params.append('client_id', clientId);
+    appendWorkforceScope(params);
     
     return fetch(`/api/reports/attendance?${params}`)
       .then(r => r.json())
@@ -1251,6 +1266,7 @@
     });
     
     if (clientId) params.append('client_id', clientId);
+    appendWorkforceScope(params);
     
     return fetch(`/api/reports/late?${params}`)
       .then(r => r.json())
@@ -1273,6 +1289,7 @@
     });
     
     if (clientId) params.append('client_id', clientId);
+    appendWorkforceScope(params);
     
     return fetch(`/api/reports/absent?${params}`)
       .then(r => r.json())
@@ -1295,6 +1312,7 @@
     });
     
     if (clientId) params.append('client_id', clientId);
+    appendWorkforceScope(params);
     
     return fetch(`/api/reports/summary?${params}`)
       .then(r => r.json())
@@ -1624,7 +1642,7 @@
       showAlert('No data to export', 'warning');
       return;
     }
-    exportToCSV(currentReports.attendance, 'attendance_report.csv', ['Date', 'Employee', 'Email', 'Check-in Time', 'Status', 'Method']);
+    exportToCSV(currentReports.attendance, 'attendance_report.csv', ['Date', 'Employee', 'Email', 'Check-in Time', 'Status', 'Method', 'Workforce Scope', 'Client Scope Type', 'Site Scope Type']);
   }
   
   function exportLateCSV() {
@@ -1632,7 +1650,7 @@
       showAlert('No data to export', 'warning');
       return;
     }
-    exportToCSV(currentReports.late, 'late_report.csv', ['Date', 'Employee', 'Email', 'Check-in Time', 'Late Category', 'Method', 'Site']);
+    exportToCSV(currentReports.late, 'late_report.csv', ['Date', 'Employee', 'Email', 'Check-in Time', 'Late Category', 'Method', 'Site', 'Workforce Scope', 'Client Scope Type', 'Site Scope Type']);
   }
   
   function exportAbsentCSV() {
@@ -1640,7 +1658,7 @@
       showAlert('No data to export', 'warning');
       return;
     }
-    exportToCSV(currentReports.absent, 'absent_report.csv', ['Date', 'Employee', 'Email', 'Status', 'Reason']);
+    exportToCSV(currentReports.absent, 'absent_report.csv', ['Date', 'Employee', 'Email', 'Status', 'Reason', 'Workforce Scope', 'Client Scope Type', 'Site Scope Type']);
   }
   
   // Utility functions

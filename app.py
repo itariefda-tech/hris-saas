@@ -5347,6 +5347,7 @@ def create_app() -> Flask:
         data = _get_json()
         period = _normalize_period_input(data.get("period"))
         employee_email = (data.get("employee_email") or "").strip()
+        workforce_scope = _normalize_workforce_scope_filter(data.get("workforce_scope"))
         salary_base = data.get("salary_base")
         potongan_telat_rate = data.get("potongan_telat_rate", PAYROLL_DEFAULT_LATE_DEDUCTION)
         potongan_absen_rate = data.get("potongan_absen_rate", PAYROLL_DEFAULT_ABSENT_DEDUCTION)
@@ -5387,6 +5388,8 @@ def create_app() -> Flask:
             site_id=site_scope,
         ):
             return jsonify(ok=False, message="Pegawai tidak berada dalam scope client/site ini."), 403
+        if workforce_scope != "all" and not _record_matches_workforce_scope({"employee_email": employee_email}, workforce_scope):
+            return jsonify(ok=False, message="Pegawai tidak sesuai filter workforce scope."), 400
         
         try:
             payroll_id = _create_payroll_record(
@@ -5467,6 +5470,7 @@ def create_app() -> Flask:
         schedule_filter = _normalize_payroll_schedule(request.args.get("payroll_schedule"))
         if not (request.args.get("payroll_schedule") or "").strip():
             schedule_filter = None
+        workforce_scope = _normalize_workforce_scope_filter(request.args.get("workforce_scope"))
         client_filter = None
         if user.role in ADMIN_ROLES:
             client_id_raw = (request.args.get("client_id") or "").strip()
@@ -5495,6 +5499,7 @@ def create_app() -> Flask:
             client_id=client_filter,
             payroll_schedule=schedule_filter,
             status=status_filter,
+            workforce_scope=workforce_scope,
         )
         _audit_sensitive_route_event(
             "payroll_access",
@@ -5506,7 +5511,7 @@ def create_app() -> Flask:
             site_id=site_id_val,
             extra={"period": period, "status": status_filter},
         )
-        return jsonify(ok=True, data=payroll_list), 200
+        return jsonify(ok=True, data=payroll_list, meta={"workforce_scope": workforce_scope}), 200
 
     @app.route("/api/payroll/profile", methods=["GET", "POST"])
     def payroll_profile():
@@ -5909,6 +5914,7 @@ def create_app() -> Flask:
         end_date = _normalize_date_input(request.args.get("end_date"))
         client_id_raw = (request.args.get("client_id") or "").strip()
         site_id_raw = (request.args.get("site_id") or request.args.get("branch_id") or "").strip()
+        workforce_scope = _normalize_workforce_scope_filter(request.args.get("workforce_scope"))
         
         if not start_date or not end_date:
             # Default to current month
@@ -5940,11 +5946,11 @@ def create_app() -> Flask:
             client_id = client_id or site_client_id
         
         try:
-            report_data = _generate_attendance_report(start_date, end_date, client_id, site_id)
+            report_data = _generate_attendance_report(start_date, end_date, client_id, site_id, workforce_scope=workforce_scope)
             return jsonify(
                 ok=True,
                 data=report_data,
-                meta=_basic_report_empty_meta(report_data, start_date, end_date, client_id, site_id),
+                meta=_basic_report_empty_meta(report_data, start_date, end_date, client_id, site_id, workforce_scope=workforce_scope),
             ), 200
         except Exception:
             return jsonify(ok=False, message="Failed to generate attendance report"), 500
@@ -5959,6 +5965,7 @@ def create_app() -> Flask:
         end_date = _normalize_date_input(request.args.get("end_date"))
         client_id_raw = (request.args.get("client_id") or "").strip()
         site_id_raw = (request.args.get("site_id") or request.args.get("branch_id") or "").strip()
+        workforce_scope = _normalize_workforce_scope_filter(request.args.get("workforce_scope"))
         
         if not start_date or not end_date:
             # Default to current month
@@ -5992,11 +5999,11 @@ def create_app() -> Flask:
             return _addon_required_response("Advanced reporting")
         
         try:
-            report_data = _generate_late_report(start_date, end_date, client_id, site_id)
+            report_data = _generate_late_report(start_date, end_date, client_id, site_id, workforce_scope=workforce_scope)
             return jsonify(
                 ok=True,
                 data=report_data,
-                meta=_basic_report_empty_meta(report_data, start_date, end_date, client_id, site_id),
+                meta=_basic_report_empty_meta(report_data, start_date, end_date, client_id, site_id, workforce_scope=workforce_scope),
             ), 200
         except Exception:
             return jsonify(ok=False, message="Failed to generate late report"), 500
@@ -6011,6 +6018,7 @@ def create_app() -> Flask:
         end_date = _normalize_date_input(request.args.get("end_date"))
         client_id_raw = (request.args.get("client_id") or "").strip()
         site_id_raw = (request.args.get("site_id") or request.args.get("branch_id") or "").strip()
+        workforce_scope = _normalize_workforce_scope_filter(request.args.get("workforce_scope"))
         
         if not start_date or not end_date:
             # Default to current month
@@ -6044,11 +6052,11 @@ def create_app() -> Flask:
             return _addon_required_response("Advanced reporting")
         
         try:
-            report_data = _generate_absent_report(start_date, end_date, client_id, site_id)
+            report_data = _generate_absent_report(start_date, end_date, client_id, site_id, workforce_scope=workforce_scope)
             return jsonify(
                 ok=True,
                 data=report_data,
-                meta=_basic_report_empty_meta(report_data, start_date, end_date, client_id, site_id),
+                meta=_basic_report_empty_meta(report_data, start_date, end_date, client_id, site_id, workforce_scope=workforce_scope),
             ), 200
         except Exception:
             return jsonify(ok=False, message="Failed to generate absent report"), 500
@@ -6063,6 +6071,7 @@ def create_app() -> Flask:
         end_date = _normalize_date_input(request.args.get("end_date"))
         client_id_raw = (request.args.get("client_id") or "").strip()
         site_id_raw = (request.args.get("site_id") or request.args.get("branch_id") or "").strip()
+        workforce_scope = _normalize_workforce_scope_filter(request.args.get("workforce_scope"))
         
         if not start_date or not end_date:
             # Default to current month
@@ -6094,11 +6103,11 @@ def create_app() -> Flask:
             client_id = client_id or site_client_id
         
         try:
-            summary_data = _generate_summary_report(start_date, end_date, client_id, site_id)
+            summary_data = _generate_summary_report(start_date, end_date, client_id, site_id, workforce_scope=workforce_scope)
             return jsonify(
                 ok=True,
                 data=summary_data,
-                meta=_basic_report_empty_meta(summary_data, start_date, end_date, client_id, site_id),
+                meta=_basic_report_empty_meta(summary_data, start_date, end_date, client_id, site_id, workforce_scope=workforce_scope),
             ), 200
         except Exception:
             return jsonify(ok=False, message="Failed to generate summary report"), 500
@@ -14954,6 +14963,40 @@ def _tenant_ho_attendance_enabled(tenant_id: int | None) -> bool:
     return _bool_setting(value, False)
 
 
+def _set_tenant_ho_attendance_enabled(tenant_id: int | None, enabled: bool) -> bool:
+    tenant_id = int(tenant_id or 0) or None
+    if not tenant_id:
+        return False
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "tenant_settings"):
+            return False
+        _ensure_column(conn, "tenant_settings", "enable_internal_ho_attendance", "enable_internal_ho_attendance INTEGER DEFAULT 0")
+        now = _now_ts()
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO tenant_settings (
+                tenant_id, timezone, locale, attendance_policy_json,
+                payroll_policy_json, api_policy_json, module_preferences_json,
+                enable_internal_ho_attendance, created_at, updated_at
+            ) VALUES (?, 'Asia/Jakarta', 'id-ID', '{}', '{}', '{}', '{}', ?, ?, ?)
+            """,
+            (tenant_id, 1 if enabled else 0, now, now),
+        )
+        conn.execute(
+            """
+            UPDATE tenant_settings
+            SET enable_internal_ho_attendance = ?, updated_at = ?
+            WHERE tenant_id = ?
+            """,
+            (1 if enabled else 0, now, tenant_id),
+        )
+        return True
+    finally:
+        conn.commit()
+        conn.close()
+
+
 def _normalize_workforce_scope_type(value: object) -> str:
     scope_type = str(value or "").strip().lower().replace("-", "_")
     if scope_type in {"ho", "head_office", "internal", "staff_ho"}:
@@ -14961,6 +15004,370 @@ def _normalize_workforce_scope_type(value: object) -> str:
     if scope_type in {"default", "system", "fallback"}:
         return WORKFORCE_SCOPE_SYSTEM_DEFAULT
     return scope_type if scope_type in WORKFORCE_SCOPE_TYPES else WORKFORCE_SCOPE_CUSTOMER
+
+
+def _get_or_create_internal_ho_client(tenant_id: int | None, *, create: bool = False) -> dict | None:
+    tenant_id = int(tenant_id or 0) or None
+    if not tenant_id:
+        return None
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "clients"):
+            return None
+        row = conn.execute(
+            """
+            SELECT *
+            FROM clients
+            WHERE tenant_id = ?
+              AND scope_type = ?
+              AND COALESCE(is_internal, 0) = 1
+              AND COALESCE(is_active, 1) = 1
+            ORDER BY is_default DESC, id
+            LIMIT 1
+            """,
+            (tenant_id, WORKFORCE_SCOPE_INTERNAL_HO),
+        ).fetchone()
+        if row:
+            return dict(row)
+        if not create:
+            return None
+        now = _now_ts()
+        columns = _table_columns(conn, "clients")
+        field_values = {
+            "tenant_id": tenant_id,
+            "name": "Head Office",
+            "legal_name": "Head Office",
+            "status": "ACTIVE",
+            "address": "Head Office",
+            "office_email": "headoffice@example.local",
+            "office_phone": "-",
+            "pic_name": "Head Office Admin",
+            "pic_title": "Admin",
+            "pic_phone": "-",
+            "addons": "[]",
+            "client_theme": "dark",
+            "scope_type": WORKFORCE_SCOPE_INTERNAL_HO,
+            "is_internal": 1,
+            "is_default": 1,
+            "is_active": 1,
+            "notes": "Internal Head Office attendance scope.",
+            "created_at": now,
+            "updated_at": now,
+        }
+        insert_fields = [field for field in field_values if field in columns]
+        placeholders = ", ".join("?" for _ in insert_fields)
+        conn.execute(
+            f"INSERT INTO clients ({', '.join(insert_fields)}) VALUES ({placeholders})",
+            tuple(field_values[field] for field in insert_fields),
+        )
+        client_id = int(conn.execute("SELECT last_insert_rowid() AS id").fetchone()["id"])
+        row = conn.execute("SELECT * FROM clients WHERE id = ?", (client_id,)).fetchone()
+        return dict(row) if row else None
+    finally:
+        conn.commit()
+        conn.close()
+
+
+def _get_or_create_internal_ho_site(
+    tenant_id: int | None,
+    client_id: int | None,
+    *,
+    create: bool = False,
+) -> dict | None:
+    tenant_id = int(tenant_id or 0) or None
+    client_id = int(client_id or 0) or None
+    if not tenant_id or not client_id:
+        return None
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "sites"):
+            return None
+        row = conn.execute(
+            """
+            SELECT *
+            FROM sites
+            WHERE tenant_id = ?
+              AND client_id = ?
+              AND scope_type = ?
+              AND COALESCE(is_internal, 0) = 1
+              AND COALESCE(is_active, 1) = 1
+            ORDER BY is_default DESC, id
+            LIMIT 1
+            """,
+            (tenant_id, client_id, WORKFORCE_SCOPE_INTERNAL_HO),
+        ).fetchone()
+        if row:
+            return dict(row)
+        if not create:
+            return None
+        client = _get_client_by_id(client_id)
+        if not client or int(_row_get(client, "tenant_id") or 0) != tenant_id:
+            return None
+        now = _now_ts()
+        columns = _table_columns(conn, "sites")
+        field_values = {
+            "tenant_id": tenant_id,
+            "client_id": client_id,
+            "client_name": _row_get(client, "name") or "Head Office",
+            "name": "Head Office - Main Office",
+            "address": "Head Office",
+            "timezone": "Asia/Jakarta",
+            "work_mode": "office",
+            "latitude": -6.200000,
+            "longitude": 106.816666,
+            "radius_meters": 100,
+            "notes": "Internal Head Office attendance site.",
+            "pic_name": "Head Office Admin",
+            "pic_email": _row_get(client, "office_email") or "headoffice@example.local",
+            "shift_mode": "2",
+            "scope_type": WORKFORCE_SCOPE_INTERNAL_HO,
+            "is_internal": 1,
+            "is_default": 1,
+            "is_active": 1,
+            "created_at": now,
+            "updated_at": now,
+        }
+        insert_fields = [field for field in field_values if field in columns]
+        placeholders = ", ".join("?" for _ in insert_fields)
+        conn.execute(
+            f"INSERT INTO sites ({', '.join(insert_fields)}) VALUES ({placeholders})",
+            tuple(field_values[field] for field in insert_fields),
+        )
+        site_id = int(conn.execute("SELECT last_insert_rowid() AS id").fetchone()["id"])
+        row = conn.execute("SELECT * FROM sites WHERE id = ?", (site_id,)).fetchone()
+        return dict(row) if row else None
+    finally:
+        conn.commit()
+        conn.close()
+
+
+def _internal_ho_policy_for_tenant(tenant_id: int | None, *, create: bool = False) -> dict | None:
+    tenant_id = int(tenant_id or 0) or None
+    if not tenant_id:
+        return None
+    client = _get_or_create_internal_ho_client(tenant_id, create=create)
+    if not client:
+        return None
+    site = _get_or_create_internal_ho_site(tenant_id, int(client.get("id") or 0), create=create)
+    if not site:
+        return None
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "attendance_policies"):
+            return None
+        today = _today_key()
+        row = conn.execute(
+            """
+            SELECT *
+            FROM attendance_policies
+            WHERE tenant_id = ?
+              AND scope_type = 'SITE'
+              AND site_id = ?
+              AND effective_from <= ?
+              AND (effective_to IS NULL OR effective_to = '' OR effective_to >= ?)
+            ORDER BY effective_from DESC, id DESC
+            LIMIT 1
+            """,
+            (tenant_id, int(site["id"]), today, today),
+        ).fetchone()
+        if row:
+            policy = _policy_with_defaults(row)
+            policy["policy_source"] = "internal_ho_site_policy"
+            policy["policy_locked"] = 1
+            policy["tenant_id"] = row["tenant_id"] if "tenant_id" in row.keys() else tenant_id
+            policy["scope_type"] = row["scope_type"] if "scope_type" in row.keys() else "SITE"
+            policy["site_id"] = row["site_id"] if "site_id" in row.keys() else int(site["id"])
+            policy["client_id"] = row["client_id"] if "client_id" in row.keys() else None
+            return policy
+        if not create:
+            return None
+    finally:
+        conn.close()
+    policy_id = _create_policy(
+        scope_type="SITE",
+        client_id=None,
+        site_id=int(site["id"]),
+        shift_id=None,
+        effective_from=_today_key(),
+        effective_to=None,
+        work_duration_minutes=480,
+        grace_minutes=15,
+        late_threshold_minutes=None,
+        allow_gps=1,
+        require_selfie=0,
+        allow_qr=0,
+        auto_checkout=0,
+        cutoff_time=None,
+        payroll_scheme=PAYROLL_SCHEME_PRORATED,
+        payroll_schedule=PAYROLL_SCHEDULE_MONTH_END,
+        strict_proof_required=0,
+        tenant_id=tenant_id,
+    )
+    policy = _get_policy_by_id(policy_id)
+    if policy:
+        policy["policy_id"] = policy.get("policy_id") or policy.get("id") or policy_id
+        policy["policy_source"] = "internal_ho_site_policy"
+        policy["policy_locked"] = 1
+        policy["tenant_id"] = tenant_id
+        policy["scope_type"] = "SITE"
+        policy["site_id"] = int(site["id"])
+        policy["client_id"] = None
+    return policy
+
+
+def _employee_scope_type(employee_or_assignment: sqlite3.Row | dict | None) -> str:
+    explicit_scope = _normalize_workforce_scope_type(_row_get(employee_or_assignment, "scope_type"))
+    if explicit_scope != WORKFORCE_SCOPE_CUSTOMER:
+        return explicit_scope
+    site = _get_site_by_id(_row_get(employee_or_assignment, "site_id") or _row_get(employee_or_assignment, "branch_id"))
+    if site and _normalize_workforce_scope_type(_row_get(site, "scope_type")) == WORKFORCE_SCOPE_INTERNAL_HO:
+        return WORKFORCE_SCOPE_INTERNAL_HO
+    if site and int(_row_get(site, "is_internal") or 0) == 1:
+        return WORKFORCE_SCOPE_INTERNAL_HO
+    client_id = _row_get(employee_or_assignment, "client_id") or _row_get(site, "client_id")
+    client = _get_client_by_id(client_id)
+    if client and _normalize_workforce_scope_type(_row_get(client, "scope_type")) == WORKFORCE_SCOPE_INTERNAL_HO:
+        return WORKFORCE_SCOPE_INTERNAL_HO
+    if client and int(_row_get(client, "is_internal") or 0) == 1:
+        return WORKFORCE_SCOPE_INTERNAL_HO
+    return WORKFORCE_SCOPE_CUSTOMER
+
+
+def _normalize_workforce_scope_filter(value: object) -> str:
+    raw = str(value or "").strip().lower().replace("-", "_")
+    if raw in {"", "all", "any", "*"}:
+        return "all"
+    return _normalize_workforce_scope_type(raw)
+
+
+def _workforce_scope_metadata_for_record(record: dict | sqlite3.Row | None) -> dict:
+    employee = _employee_by_email(_row_get(record, "employee_email") or _row_get(record, "email") or "", only_active=False)
+    candidate = dict(employee) if employee else {}
+    for key in ("site_id", "branch_id", "client_id", "tenant_id"):
+        value = _row_get(record, key)
+        if value is not None:
+            candidate[key] = value
+    scope = _employee_scope_type(candidate)
+    site = _get_site_by_id(candidate.get("site_id") or candidate.get("branch_id"))
+    client = _get_client_by_id(candidate.get("client_id") or _row_get(site, "client_id"))
+    return {
+        "workforce_scope": scope,
+        "client_scope_type": _normalize_workforce_scope_type(_row_get(client, "scope_type")) if client else WORKFORCE_SCOPE_CUSTOMER,
+        "site_scope_type": _normalize_workforce_scope_type(_row_get(site, "scope_type")) if site else WORKFORCE_SCOPE_CUSTOMER,
+    }
+
+
+def _record_matches_workforce_scope(record: dict | sqlite3.Row | None, workforce_scope: str) -> bool:
+    normalized = _normalize_workforce_scope_filter(workforce_scope)
+    if normalized == "all":
+        return True
+    metadata = _workforce_scope_metadata_for_record(record)
+    return metadata.get("workforce_scope") == normalized
+
+
+def _annotate_workforce_scope_metadata(record: dict) -> dict:
+    item = dict(record)
+    item.update(_workforce_scope_metadata_for_record(item))
+    return item
+
+
+def _internal_ho_scope_status(tenant_id: int | None, *, create: bool = False) -> dict:
+    tenant_id = int(tenant_id or 0) or None
+    enabled = _tenant_ho_attendance_enabled(tenant_id)
+    client = _get_or_create_internal_ho_client(tenant_id, create=create) if tenant_id else None
+    site = _get_or_create_internal_ho_site(tenant_id, int(client.get("id") or 0), create=create) if client else None
+    policy = _internal_ho_policy_for_tenant(tenant_id, create=create) if tenant_id else None
+    return {
+        "tenant_id": tenant_id,
+        "enabled": enabled,
+        "client": client,
+        "site": site,
+        "policy": policy,
+        "ready": bool(client and site and policy),
+        "client_ready": bool(client),
+        "site_ready": bool(site),
+        "policy_ready": bool(policy),
+    }
+
+
+def _internal_ho_operator_checklist(tenant_id: int | None) -> dict:
+    tenant_id = int(tenant_id or 0) or None
+    status = _internal_ho_scope_status(tenant_id, create=False)
+    readiness = _tenant_operational_readiness(tenant_id)
+    items = [
+        {
+            "key": "toggle_enabled",
+            "label": "Internal HO Attendance toggle",
+            "ok": bool(status.get("enabled")),
+            "detail": "Toggle ON." if status.get("enabled") else "Aktifkan toggle dari Settings -> Operational Readiness.",
+        },
+        {
+            "key": "ho_scope_ready",
+            "label": "HO client/site/policy",
+            "ok": bool(status.get("ready")),
+            "detail": "HO scope siap." if status.get("ready") else "Jalankan Create/Repair HO Scope.",
+        },
+        {
+            "key": "readiness_gate",
+            "label": "Readiness gate",
+            "ok": next(
+                (
+                    bool(item.get("ok")) and not bool(item.get("skipped"))
+                    for item in readiness.get("items", [])
+                    if item.get("key") == "internal_ho_attendance"
+                ),
+                False,
+            ),
+            "detail": next(
+                (
+                    item.get("detail")
+                    for item in readiness.get("items", [])
+                    if item.get("key") == "internal_ho_attendance"
+                ),
+                "Gate belum tersedia.",
+            ),
+        },
+        {
+            "key": "staff_ho_employee",
+            "label": "Minimal Staff HO employee",
+            "ok": False,
+            "detail": "Belum ada Staff HO aktif.",
+        },
+        {
+            "key": "staff_outsource_employee",
+            "label": "Minimal Staff Outsource employee",
+            "ok": False,
+            "detail": "Belum ada Staff Outsource aktif.",
+        },
+    ]
+    employees = _list_employees(tenant_id=tenant_id) if tenant_id else []
+    ho_count = 0
+    customer_count = 0
+    for employee in employees:
+        if int(employee.get("is_active") or 0) != 1:
+            continue
+        scope = _employee_scope_type(employee)
+        if scope == WORKFORCE_SCOPE_INTERNAL_HO:
+            ho_count += 1
+        elif scope == WORKFORCE_SCOPE_CUSTOMER:
+            customer_count += 1
+    for item in items:
+        if item["key"] == "staff_ho_employee":
+            item["ok"] = ho_count > 0
+            item["detail"] = f"{ho_count} Staff HO aktif." if ho_count else item["detail"]
+        if item["key"] == "staff_outsource_employee":
+            item["ok"] = customer_count > 0
+            item["detail"] = f"{customer_count} Staff Outsource aktif." if customer_count else item["detail"]
+    blocking = [item for item in items if not item.get("ok")]
+    return {
+        "tenant_id": tenant_id,
+        "ready": not blocking,
+        "items": items,
+        "blocking_count": len(blocking),
+        "ho_employee_count": ho_count,
+        "customer_employee_count": customer_count,
+        "scope_status": status,
+    }
 
 
 def _normalize_subscription_package(value: object) -> str:
@@ -18965,7 +19372,7 @@ def _list_employees(
         base_query = """
             SELECT
                 id, nik, name, email, no_hp, address,
-                gender, status_nikah, notes, is_active, created_at, site_id
+                gender, status_nikah, notes, is_active, created_at, tenant_id, client_id, site_id, branch_id
             FROM employees
         """
         clauses = []
@@ -19254,6 +19661,7 @@ def _parse_employee_form(form: dict) -> tuple[dict, str | None]:
     gender = (form.get("gender") or "").strip()
     status_nikah = (form.get("status_nikah") or "").strip()
     site_id_raw = (form.get("site_id") or "").strip()
+    workforce_scope = _normalize_workforce_scope_type(form.get("workforce_scope"))
     notes = (form.get("notes") or "").strip()
     if not nik:
         return {}, "NIK wajib diisi."
@@ -19285,8 +19693,34 @@ def _parse_employee_form(form: dict) -> tuple[dict, str | None]:
         "gender": gender,
         "status_nikah": status_nikah,
         "site_id": site_id,
+        "workforce_scope": workforce_scope,
         "notes": notes or None,
     }, None
+
+
+def _resolve_employee_workforce_scope_payload(
+    tenant_id: int | None,
+    payload: dict,
+) -> tuple[dict | None, str | None]:
+    tenant_id = int(tenant_id or 0) or None
+    resolved = dict(payload)
+    workforce_scope = _normalize_workforce_scope_type(resolved.get("workforce_scope"))
+    resolved["workforce_scope"] = workforce_scope
+    if workforce_scope != WORKFORCE_SCOPE_INTERNAL_HO:
+        return resolved, None
+    if not tenant_id:
+        return None, "Tenant tidak ditemukan untuk Staff HO."
+    if not _tenant_ho_attendance_enabled(tenant_id):
+        return None, "Internal HO Attendance belum aktif untuk tenant ini."
+    ho_status = _internal_ho_scope_status(tenant_id, create=False)
+    if not ho_status.get("ready"):
+        return None, "HO client/site/policy belum siap. Jalankan Create/Repair HO Scope terlebih dahulu."
+    site = ho_status.get("site") or {}
+    client = ho_status.get("client") or {}
+    resolved["site_id"] = int(site.get("id") or 0) or None
+    resolved["client_id"] = int(client.get("id") or 0) or None
+    resolved["tenant_id"] = tenant_id
+    return resolved, None
 
 
 def _parse_assignment_payload(form: dict) -> tuple[dict | None, str | None]:
@@ -19409,33 +19843,135 @@ def _update_employee(
     status_nikah: str,
     notes: str | None,
     is_active: int,
+    site_id: int | None = None,
+    client_id: int | None = None,
+    tenant_id: int | None = None,
+    update_scope: bool = False,
 ) -> None:
     conn = _db_connect()
     try:
+        updates = [
+            "nik = ?",
+            "name = ?",
+            "email = ?",
+            "no_hp = ?",
+            "address = ?",
+            "gender = ?",
+            "status_nikah = ?",
+            "notes = ?",
+            "is_active = ?",
+        ]
+        params: list[object] = [
+            nik,
+            name,
+            email,
+            no_hp,
+            address,
+            gender,
+            status_nikah,
+            notes or None,
+            is_active,
+        ]
+        if update_scope:
+            columns = _table_columns(conn, "employees")
+            if "site_id" in columns:
+                updates.append("site_id = ?")
+                params.append(site_id)
+            if "branch_id" in columns:
+                updates.append("branch_id = ?")
+                params.append(site_id)
+            if "client_id" in columns:
+                updates.append("client_id = ?")
+                params.append(client_id)
+            if "tenant_id" in columns:
+                updates.append("tenant_id = ?")
+                params.append(tenant_id)
+        params.append(employee_id)
         conn.execute(
-            """
+            f"""
             UPDATE employees
-            SET
-                nik = ?, name = ?, email = ?, no_hp = ?, address = ?,
-                gender = ?, status_nikah = ?, notes = ?, is_active = ?
+            SET {', '.join(updates)}
             WHERE id = ?
             """,
-            (
-                nik,
-                name,
-                email,
-                no_hp,
-                address,
-                gender,
-                status_nikah,
-                notes or None,
-                is_active,
-                employee_id,
-            ),
+            tuple(params),
         )
     finally:
         conn.commit()
         conn.close()
+
+
+def _assign_employee_user_to_site_for_scope(
+    actor: User | None,
+    *,
+    email: str,
+    name: str,
+    site_id: int,
+    tenant_id: int | None,
+    portal: str,
+) -> dict:
+    site = dict(_get_site_by_id(site_id) or {})
+    if not site:
+        return {"ok": False, "reason": "site_missing"}
+    client_id = int(site.get("client_id") or 0) or None
+    existing_user = _get_user_by_email(email)
+    temporary_password = (os.environ.get("EMPLOYEE_INITIAL_PASSWORD") or "employee123").strip() or "employee123"
+    created_user = False
+    if existing_user:
+        if _normalize_role(_row_get(existing_user, "role")) != "employee":
+            return {"ok": False, "reason": "email_used_by_non_employee_user"}
+        employee_user_id = int(existing_user["id"])
+        _update_user_basic(
+            employee_user_id,
+            name=name,
+            role="employee",
+            is_active=1,
+            client_id=client_id,
+            update_client_id=True,
+            site_id=site_id,
+            update_site_id=True,
+            tenant_id=tenant_id,
+            update_tenant_id=True,
+            tier="pro",
+            update_tier=True,
+        )
+    else:
+        employee_user_id = _create_user(
+            name=name,
+            email=email,
+            role="employee",
+            password=temporary_password,
+            must_change_password=1,
+            client_id=client_id,
+            site_id=site_id,
+            tenant_id=tenant_id,
+            tier="pro",
+        )
+        created_user = True
+    active_assignment = _get_active_assignment(employee_user_id)
+    if active_assignment and int(active_assignment.get("site_id") or 0) == int(site_id):
+        assignment_id = int(active_assignment.get("id") or 0)
+    else:
+        assignment_id = _create_assignment_with_log(
+            actor=actor,
+            employee_user_id=employee_user_id,
+            site_id=site_id,
+            shift_id=None,
+            job_title=None,
+            start_date=_today_key(),
+            end_date=None,
+            status="ACTIVE",
+            summary=f"Assignment otomatis diperbarui untuk workforce scope {email}.",
+            portal=portal,
+            extra_details={"source": portal, "workforce_scope": WORKFORCE_SCOPE_INTERNAL_HO},
+        )
+    return {
+        "ok": True,
+        "employee_user_id": employee_user_id,
+        "created_user": created_user,
+        "assignment_id": assignment_id,
+        "temporary_password": temporary_password if created_user else None,
+        "site_id": site_id,
+    }
 
 
 def _delete_employee(employee_id: int) -> None:
@@ -20040,6 +20576,9 @@ def _list_sites() -> list[dict]:
                 s.pic_email,
                 s.shift_mode,
                 s.shift_data,
+                s.scope_type,
+                s.is_internal,
+                s.is_default,
                 s.is_active,
                 s.created_at,
                 CASE
@@ -21137,6 +21676,7 @@ def _repair_operational_orphans(tenant_id: int | None) -> dict:
     policy = _repair_default_policy_if_missing(tenant_id)
     assignment = _repair_assignment_tenant_context(tenant_id)
     links = _repair_employee_user_assignment_links(tenant_id)
+    ho_scope = _internal_ho_scope_status(tenant_id, create=True) if _tenant_ho_attendance_enabled(tenant_id) else None
     after = _scan_operational_orphans(tenant_id)
     return {
         "tenant_id": int(tenant_id or 0) or None,
@@ -21146,6 +21686,7 @@ def _repair_operational_orphans(tenant_id: int | None) -> dict:
             "policy": policy,
             "assignment": assignment,
             "links": links,
+            "internal_ho_scope": ho_scope,
         },
     }
 
@@ -21160,6 +21701,17 @@ def _tenant_operational_readiness(tenant_id: int | None) -> dict:
     tenant = _get_tenant_by_id(tenant_id)
     org_type = _normalize_tenant_org_type(_row_get(tenant, "organization_type") if tenant else None)
     payroll_enabled = _tenant_module_enabled(tenant_id, MODULE_PAYROLL) if tenant_id else False
+    ho_status = _internal_ho_scope_status(tenant_id, create=False)
+    ho_enabled = bool(ho_status.get("enabled"))
+    ho_missing = [
+        label
+        for key, label in (
+            ("client_ready", "client HO"),
+            ("site_ready", "site HO"),
+            ("policy_ready", "policy HO"),
+        )
+        if not ho_status.get(key)
+    ]
     items = [
         {
             "key": "site_baseline",
@@ -21215,6 +21767,23 @@ def _tenant_operational_readiness(tenant_id: int | None) -> dict:
             "detail": "Payroll profile tersedia" if int(counts.get("payroll_profile_missing") or 0) == 0 else f"{counts.get('payroll_profile_missing')} employee belum punya profile payroll manual; generate payroll tetap memakai fallback.",
             "href": "/dashboard/admin/payroll",
             "action_label": "Cek payroll",
+        },
+        {
+            "key": "internal_ho_attendance",
+            "label": "Internal HO attendance",
+            "ok": True if not ho_enabled else bool(ho_status.get("ready")),
+            "skipped": not ho_enabled,
+            "detail": (
+                "Toggle Internal HO Attendance OFF; gate dilewati dan tidak blocking."
+                if not ho_enabled
+                else (
+                    "Client/site/policy Head Office siap."
+                    if ho_status.get("ready")
+                    else f"Internal HO aktif, tetapi {'/'.join(ho_missing)} belum tersedia."
+                )
+            ),
+            "href": "/dashboard/admin/settings?tab=opr_readiness",
+            "action_label": "Repair HO scope" if ho_enabled else "Cek setting",
         },
     ]
     blocking_items = [item for item in items if not item.get("ok") and not item.get("warning_only")]
@@ -31839,6 +32408,7 @@ def _list_payroll_by_period(
     payroll_schedule: str | None = None,
     status: str | None = None,
     payroll_mode: str | None = None,
+    workforce_scope: str = "all",
 ) -> list[dict]:
     """List payroll records for a period with optional tenant/site filters."""
     conn = _db_connect()
@@ -31888,7 +32458,11 @@ def _list_payroll_by_period(
             ORDER BY e.name
         """
         cur = conn.execute(query, tuple(params))
-        return [_payroll_record_payload(dict(row)) for row in cur.fetchall()]
+        rows = [_payroll_record_payload(dict(row)) for row in cur.fetchall()]
+        return [
+            row for row in rows
+            if row and _record_matches_workforce_scope(row, workforce_scope)
+        ]
     finally:
         conn.close()
 
@@ -31900,6 +32474,7 @@ def _payroll_record_payload(record: dict | None) -> dict | None:
     breakdown = loads_breakdown(payload.get("breakdown_json"))
     if breakdown:
         payload["breakdown"] = breakdown
+    payload.update(_workforce_scope_metadata_for_record(payload))
     return payload
 
 
@@ -32328,6 +32903,7 @@ def _generate_attendance_report(
     end_date: str,
     client_id: int | None = None,
     site_id: int | None = None,
+    workforce_scope: str = "all",
 ) -> list[dict]:
     """Generate daily attendance report."""
     start = time.perf_counter()
@@ -32370,10 +32946,13 @@ def _generate_attendance_report(
                 continue
             if site_id and row_site_id != int(site_id):
                 continue
+            scope_candidate = {"employee_email": email, "client_id": row_client_id or None, "site_id": row_site_id or None}
+            if not _record_matches_workforce_scope(scope_candidate, workforce_scope):
+                continue
             seen.add(dedupe_key)
             minutes = _extract_minutes(row["checkin_time"], row["created_at"])
             rows.append(
-                {
+                _annotate_workforce_scope_metadata({
                     "date": date_key,
                     "employee_email": email,
                     "employee_name": row["employee_name"],
@@ -32384,7 +32963,7 @@ def _generate_attendance_report(
                     "method": row["method"],
                     "action": ATTENDANCE_ACTION_CHECKIN,
                     "site_name": (assignment or {}).get("site_name") or "-",
-                }
+                })
             )
         _perf_log("generate_attendance_report", start, f"rows={len(rows)}")
         return rows
@@ -32397,9 +32976,10 @@ def _generate_late_report(
     end_date: str,
     client_id: int | None = None,
     site_id: int | None = None,
+    workforce_scope: str = "all",
 ) -> list[dict]:
     """Generate late attendance report."""
-    attendance_rows = _generate_attendance_report(start_date, end_date, client_id, site_id)
+    attendance_rows = _generate_attendance_report(start_date, end_date, client_id, site_id, workforce_scope=workforce_scope)
     conn = _db_connect()
     try:
         rows: list[dict] = []
@@ -32414,7 +32994,7 @@ def _generate_late_report(
             if category == "ON_TIME":
                 continue
             rows.append(
-                {
+                _annotate_workforce_scope_metadata({
                     "date": row.get("date"),
                     "employee_email": row.get("employee_email"),
                     "employee_name": row.get("employee_name"),
@@ -32422,7 +33002,9 @@ def _generate_late_report(
                     "late_category": category,
                     "method": row.get("method"),
                     "site_name": (assignment or {}).get("site_name") or row.get("site_name") or "-",
-                }
+                    "client_id": row.get("client_id"),
+                    "site_id": row.get("site_id"),
+                })
             )
         return rows
     finally:
@@ -32434,6 +33016,7 @@ def _generate_absent_report(
     end_date: str,
     client_id: int | None = None,
     site_id: int | None = None,
+    workforce_scope: str = "all",
 ) -> list[dict]:
     """Generate absent report from assignment-active dates."""
     start = time.perf_counter()
@@ -32477,11 +33060,18 @@ def _generate_absent_report(
                     continue
                 if site_id and int(assignment.get("site_id") or 0) != int(site_id):
                     continue
+                scope_candidate = {
+                    "employee_email": email,
+                    "client_id": assignment.get("client_id"),
+                    "site_id": assignment.get("site_id"),
+                }
+                if not _record_matches_workforce_scope(scope_candidate, workforce_scope):
+                    continue
                 if (email, date_key) in attendance_records:
                     continue
                 on_leave = _leave_active_for_email_date_with_conn(conn, email, date_key)
                 absent_records.append(
-                    {
+                    _annotate_workforce_scope_metadata({
                         "date": date_key,
                         "employee_email": email,
                         "employee_name": employee.get("name") or email,
@@ -32489,7 +33079,7 @@ def _generate_absent_report(
                         "client_id": assignment.get("client_id"),
                         "site_id": assignment.get("site_id"),
                         "site_name": assignment.get("site_name") or "-",
-                    }
+                    })
                 )
         _perf_log("generate_absent_report", start, f"rows={len(absent_records)}")
         return absent_records
@@ -32502,10 +33092,11 @@ def _generate_summary_report(
     end_date: str,
     client_id: int | None = None,
     site_id: int | None = None,
+    workforce_scope: str = "all",
 ) -> dict:
     """Generate summary statistics report."""
-    attendance_rows = _generate_attendance_report(start_date, end_date, client_id, site_id)
-    absent_rows = _generate_absent_report(start_date, end_date, client_id, site_id)
+    attendance_rows = _generate_attendance_report(start_date, end_date, client_id, site_id, workforce_scope=workforce_scope)
+    absent_rows = _generate_absent_report(start_date, end_date, client_id, site_id, workforce_scope=workforce_scope)
     total_checkins = len(attendance_rows)
     total_late = sum(1 for row in attendance_rows if row.get("status") == "LATE")
     total_leave = sum(1 for row in absent_rows if row.get("status") == "ON_LEAVE")
@@ -32515,6 +33106,18 @@ def _generate_summary_report(
         row.get("employee_email")
         for row in attendance_rows + absent_rows
         if row.get("employee_email")
+    }
+    workforce_summary = {
+        WORKFORCE_SCOPE_CUSTOMER: len({
+            row.get("employee_email")
+            for row in attendance_rows + absent_rows
+            if row.get("employee_email") and row.get("workforce_scope") == WORKFORCE_SCOPE_CUSTOMER
+        }),
+        WORKFORCE_SCOPE_INTERNAL_HO: len({
+            row.get("employee_email")
+            for row in attendance_rows + absent_rows
+            if row.get("employee_email") and row.get("workforce_scope") == WORKFORCE_SCOPE_INTERNAL_HO
+        }),
     }
     return {
         "period": f"{start_date} to {end_date}",
@@ -32526,6 +33129,8 @@ def _generate_summary_report(
         "total_absent": total_absent,
         "attendance_rate": (total_checkins / expected_attendance * 100) if expected_attendance > 0 else 0,
         "late_rate": (total_late / total_checkins * 100) if total_checkins > 0 else 0,
+        "workforce_scope": _normalize_workforce_scope_filter(workforce_scope),
+        "workforce_summary": workforce_summary,
     }
 
 
@@ -32545,6 +33150,7 @@ def _basic_report_empty_meta(
     end_date: str,
     client_id: int | None = None,
     site_id: int | None = None,
+    workforce_scope: str = "all",
 ) -> dict:
     if isinstance(data, list):
         empty = len(data) == 0
@@ -32568,7 +33174,7 @@ def _basic_report_empty_meta(
             else None
         ),
         "scope_status": "valid",
-        "scope": {"client_id": client_id, "site_id": site_id},
+        "scope": {"client_id": client_id, "site_id": site_id, "workforce_scope": _normalize_workforce_scope_filter(workforce_scope)},
         "period": {"start_date": start_date, "end_date": end_date},
     }
 
@@ -41739,9 +42345,14 @@ def admin_bp() -> Blueprint:
                 if (e.get("email") or "").lower() in scoped_emails
             ]
         tenant_id = _resolve_tenant_id_for_user(user)
+        ho_status = _internal_ho_scope_status(tenant_id, create=False) if tenant_id else {}
+        ho_enabled = bool(ho_status.get("enabled"))
         readiness_by_email = _employee_attendance_readiness_map(employees, tenant_id)
         has_readiness_blockers = False
         for employee in employees:
+            scope_type = _employee_scope_type(employee)
+            employee["workforce_scope"] = scope_type
+            employee["workforce_scope_label"] = "Staff HO" if scope_type == WORKFORCE_SCOPE_INTERNAL_HO else "Staff Outsource"
             email_key = (employee.get("email") or "").strip().lower()
             readiness = readiness_by_email.get(email_key) or {
                 "ready": False,
@@ -41761,6 +42372,8 @@ def admin_bp() -> Blueprint:
             permissions=permissions,
             employee_readiness_repair_enabled=bool(tenant_id),
             has_employee_readiness_blockers=has_readiness_blockers,
+            internal_ho_enabled=ho_enabled,
+            internal_ho_ready=bool(ho_status.get("ready")),
         )
 
     @bp.route("/employees/create", methods=["POST"])
@@ -41780,6 +42393,10 @@ def admin_bp() -> Blueprint:
             flash(error)
             return redirect(url_for("admin.employees", _anchor="add-employee"))
         target_tenant_id = _resolve_tenant_id_for_user(user)
+        payload, scope_error = _resolve_employee_workforce_scope_payload(target_tenant_id, payload)
+        if scope_error:
+            flash(scope_error)
+            return redirect(url_for("admin.employees", _anchor="add-employee"))
         conflict = _employee_conflict(
             payload["email"],
             payload["nik"],
@@ -41799,7 +42416,9 @@ def admin_bp() -> Blueprint:
             status_nikah=payload["status_nikah"],
             notes=payload["notes"],
             is_active=0,
-            tenant_id=target_tenant_id,
+            site_id=payload.get("site_id"),
+            client_id=payload.get("client_id"),
+            tenant_id=payload.get("tenant_id") or target_tenant_id,
         )
         created = _employee_by_email(payload["email"], only_active=False)
         readiness = _ensure_admin_employee_operational_ready(user, payload, target_tenant_id)
@@ -41843,16 +42462,22 @@ def admin_bp() -> Blueprint:
         if error:
             flash(error)
             return redirect(url_for("admin.employees"))
+        target_tenant_id = _resolve_tenant_id_for_user(user)
+        payload, scope_error = _resolve_employee_workforce_scope_payload(target_tenant_id, payload)
+        if scope_error:
+            flash(scope_error)
+            return redirect(url_for("admin.employees"))
         conflict = _employee_conflict(
             payload["email"],
             payload["nik"],
             payload["no_hp"],
             exclude_id=employee_id,
-            tenant_id=_resolve_tenant_id_for_user(user),
+            tenant_id=target_tenant_id,
         )
         if conflict:
             flash(conflict)
             return redirect(url_for("admin.employees"))
+        update_scope = payload.get("workforce_scope") == WORKFORCE_SCOPE_INTERNAL_HO
         _update_employee(
             employee_id=employee_id,
             nik=payload["nik"],
@@ -41864,7 +42489,21 @@ def admin_bp() -> Blueprint:
             status_nikah=payload["status_nikah"],
             notes=payload["notes"],
             is_active=is_active,
+            site_id=payload.get("site_id"),
+            client_id=payload.get("client_id"),
+            tenant_id=payload.get("tenant_id") or target_tenant_id,
+            update_scope=update_scope,
         )
+        scope_readiness = None
+        if update_scope and is_active:
+            scope_readiness = _assign_employee_user_to_site_for_scope(
+                user,
+                email=payload["email"],
+                name=payload["name"],
+                site_id=int(payload.get("site_id") or 0),
+                tenant_id=payload.get("tenant_id") or target_tenant_id,
+                portal="admin_employee_update_workforce_scope",
+            )
         _audit_sensitive_route_event(
             "employee_update",
             user,
@@ -41873,10 +42512,13 @@ def admin_bp() -> Blueprint:
             entity_type="employee",
             entity_id=employee_id,
             before_state=before,
-            after_state=_employee_by_id(employee_id),
+            after_state={**(_employee_by_id(employee_id) or {}), "workforce_scope_readiness": scope_readiness},
             severity="high",
         )
-        flash("Data pegawai berhasil diperbarui.")
+        if update_scope and scope_readiness and scope_readiness.get("ok"):
+            flash("Data pegawai berhasil diperbarui dan assignment Staff HO tersambung.")
+        else:
+            flash("Data pegawai berhasil diperbarui.")
         return redirect(url_for("admin.employees"))
 
     @bp.route("/employees/<int:employee_id>/delete", methods=["POST"])
@@ -42598,6 +43240,7 @@ def admin_bp() -> Blueprint:
             generated_api_tokens=generated_api_tokens,
             owner_addons=_global_addons(),
             operational_readiness=_tenant_operational_readiness(tenant_id) if tenant_id else None,
+            internal_ho_scope_status=_internal_ho_scope_status(tenant_id, create=False) if tenant_id else None,
             communication_announcements=communication_announcements,
             communication_recent_messages=communication_recent_messages,
             communication_incidents=communication_incidents,
@@ -42612,6 +43255,64 @@ def admin_bp() -> Blueprint:
             communication_site_config=communication_site_config,
             communication_owner_policy=communication_owner_policy,
         )
+
+    @bp.route("/settings/internal-ho/toggle", methods=["POST"])
+    def settings_internal_ho_toggle():
+        user = _current_user()
+        _require_hr_superadmin(user)
+        tenant_id = _resolve_tenant_id_for_user(user)
+        if not tenant_id:
+            flash("Tenant tidak ditemukan untuk Internal HO Attendance.")
+            return redirect(url_for("admin.settings", tab="opr_readiness"))
+        enabled = request.form.get("enable_internal_ho_attendance") == "1"
+        before = _tenant_ho_attendance_enabled(tenant_id)
+        _set_tenant_ho_attendance_enabled(tenant_id, enabled)
+        _log_audit_event(
+            entity_type="tenant_setting",
+            entity_id=tenant_id,
+            action="UPDATE",
+            actor=user,
+            summary="Internal HO Attendance toggle diperbarui.",
+            details={
+                "tenant_id": tenant_id,
+                "before": before,
+                "after": enabled,
+                "setting": TENANT_SETTING_ENABLE_INTERNAL_HO_ATTENDANCE,
+            },
+        )
+        flash("Internal HO Attendance diaktifkan." if enabled else "Internal HO Attendance dinonaktifkan.")
+        return redirect(url_for("admin.settings", tab="opr_readiness"))
+
+    @bp.route("/settings/internal-ho/repair", methods=["POST"])
+    def settings_internal_ho_repair():
+        user = _current_user()
+        _require_hr_superadmin(user)
+        tenant_id = _resolve_tenant_id_for_user(user)
+        if not tenant_id:
+            flash("Tenant tidak ditemukan untuk repair HO scope.")
+            return redirect(url_for("admin.settings", tab="opr_readiness"))
+        if not _tenant_ho_attendance_enabled(tenant_id):
+            flash("Aktifkan Internal HO Attendance sebelum membuat HO scope.")
+            return redirect(url_for("admin.settings", tab="opr_readiness"))
+        before = _internal_ho_scope_status(tenant_id, create=False)
+        after = _internal_ho_scope_status(tenant_id, create=True)
+        _log_audit_event(
+            entity_type="tenant_internal_ho_scope",
+            entity_id=tenant_id,
+            action="REPAIR",
+            actor=user,
+            summary="Internal HO scope dibuat/direpair.",
+            details={
+                "tenant_id": tenant_id,
+                "before_ready": before.get("ready"),
+                "after_ready": after.get("ready"),
+                "client_id": (after.get("client") or {}).get("id"),
+                "site_id": (after.get("site") or {}).get("id"),
+                "policy_id": (after.get("policy") or {}).get("policy_id"),
+            },
+        )
+        flash("HO scope siap." if after.get("ready") else "Repair HO scope dijalankan, tetapi masih ada item yang belum lengkap.")
+        return redirect(url_for("admin.settings", tab="opr_readiness"))
 
     @bp.route("/communication", methods=["GET"])
     def communication():

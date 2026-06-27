@@ -182,6 +182,11 @@
         <select id="siteSelect" class="input">
           <option value="">All Sites</option>
         </select>
+        <select id="workforceScopeSelect" class="input">
+          <option value="all">All Workforce</option>
+          <option value="customer">Staff Outsource</option>
+          <option value="internal_ho">Staff HO</option>
+        </select>
         <select id="statusSelect" class="input">
           <option value="">All Status</option>
           <option value="draft">Draft</option>
@@ -924,6 +929,7 @@ html[data-theme="light"] .payroll-kpi__meta {
     });
     return {
       employee_email: document.getElementById('employeeEmail').value,
+      workforce_scope: document.getElementById('workforceScopeSelect')?.value || 'all',
       salary_base: parseFloat(document.getElementById('salaryBase').value || '0'),
       potongan_telat_rate: parseFloat(document.getElementById('potonganTelat').value || '50000'),
       potongan_absen_rate: parseFloat(document.getElementById('potonganAbsen').value || '100000'),
@@ -1077,9 +1083,11 @@ html[data-theme="light"] .payroll-kpi__meta {
   const params = new URLSearchParams({ period });
   const client = document.getElementById('clientSelect')?.value || '';
   const site = document.getElementById('siteSelect')?.value || '';
+  const workforceScope = document.getElementById('workforceScopeSelect')?.value || 'all';
   const status = document.getElementById('statusSelect')?.value || '';
   if (client) params.set('client_id', client);
   if (site) params.set('site_id', site);
+  if (workforceScope && workforceScope !== 'all') params.set('workforce_scope', workforceScope);
   if (status) params.set('status', status);
   fetch(`/api/payroll/list?${params.toString()}`)
       .then(r => r.json())
@@ -1401,7 +1409,7 @@ html[data-theme="light"] .payroll-kpi__meta {
   // Export to CSV
   function exportToCSV(data, filename) {
     const money = (value) => Number(value || 0);
-    const headers = ['Employee', 'Period', 'Attendance Period', 'Pay Date', 'Schedule', 'Scheme', 'Site', 'Base Salary', 'Gross Salary', 'Attendance Days', 'Late Days', 'Absent Days', 'Leave Days', 'Late Deduction', 'Absent Deduction', 'Other Deduction', 'Allowance', 'BPJS Employee', 'BPJS Company', 'PPh21 Estimate', 'THR', 'Overtime', 'Net Salary', 'Status'];
+    const headers = ['Employee', 'Period', 'Attendance Period', 'Pay Date', 'Schedule', 'Scheme', 'Site', 'Workforce Scope', 'Client Scope Type', 'Site Scope Type', 'Base Salary', 'Gross Salary', 'Attendance Days', 'Late Days', 'Absent Days', 'Leave Days', 'Late Deduction', 'Absent Deduction', 'Other Deduction', 'Allowance', 'BPJS Employee', 'BPJS Company', 'PPh21 Estimate', 'THR', 'Overtime', 'Net Salary', 'Status'];
     const csvRows = data.map(record => {
       const breakdown = record.breakdown || {};
       return [
@@ -1412,6 +1420,9 @@ html[data-theme="light"] .payroll-kpi__meta {
         record.payroll_schedule || 'MONTH_END',
         record.payroll_scheme || 'PRORATED_ATTENDANCE',
         record.site_name || '',
+        record.workforce_scope || 'customer',
+        record.client_scope_type || 'customer',
+        record.site_scope_type || 'customer',
         record.salary_base,
         breakdown.gross ?? record.gross_salary,
         record.attendance_days,
@@ -1554,6 +1565,7 @@ html[data-theme="light"] .payroll-kpi__meta {
       };
       const formData = {
         employee_email: document.getElementById('employeeEmail').value,
+        workforce_scope: document.getElementById('workforceScopeSelect')?.value || 'all',
         period: document.getElementById('period').value,
         salary_base: parseFloat(document.getElementById('salaryBase').value),
         potongan_telat_rate: parseFloat(document.getElementById('potonganTelat').value),
