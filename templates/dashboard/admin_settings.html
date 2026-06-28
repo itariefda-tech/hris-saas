@@ -11,6 +11,7 @@
     <a class="tab-btn {% if tab == 'users' %}active{% endif %}" href="{{ url_for('admin.settings', tab='users') }}">Users</a>
     <a class="tab-btn {% if tab == 'roles' %}active{% endif %}" href="{{ url_for('admin.settings', tab='roles') }}">Roles</a>
     <a class="tab-btn {% if tab == 'opr_readiness' %}active{% endif %}" href="{{ url_for('admin.settings', tab='opr_readiness') }}">Operational Readiness</a>
+    <a class="tab-btn {% if tab == 'addons' %}active{% endif %}" href="{{ url_for('admin.settings', tab='addons') }}">Add-ons</a>
     {% endif %}
     {% if permissions.get('manage_settings_codes') %}
     <a class="tab-btn {% if tab == 'hr' %}active{% endif %}" href="{{ url_for('admin.settings', tab='hr') }}">Kode Reg</a>
@@ -640,6 +641,48 @@
       {% endif %}
     </div>
     {% if operational_readiness %}
+    {% set cp_status = company_profile_readiness or operational_readiness.company_profile or {} %}
+    <section class="card" style="margin-top:12px;" data-company-profile-readiness>
+      <div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap;">
+        <div>
+          <div style="font-weight:700;margin-bottom:6px;">Company Profile</div>
+          <div class="muted">
+            {% if cp_status.ready %}
+              Company Profile lengkap dan target HO siap.
+            {% elif cp_status.repairable %}
+              Company Profile lengkap, tetapi Site HO atau Internal HO perlu sync.
+            {% else %}
+              Company Profile belum lengkap dan masih memblokir dashboard admin penuh.
+            {% endif %}
+          </div>
+        </div>
+        <div class="inline">
+          <a class="btn secondary" href="{{ url_for('admin.company_profile_settings') }}">{{ 'Review Profile' if cp_status.ready else 'Lengkapi Profile' }}</a>
+        </div>
+      </div>
+      <div class="kpi-grid" style="margin-top:12px;">
+        <article class="kpi-card" data-theme="{{ 'teal' if cp_status.completed else 'rose' }}">
+          <div class="kpi-card__label">Profile</div>
+          <div class="kpi-card__value" style="font-size:18px;">{{ 'Complete' if cp_status.completed else 'Blocked' }}</div>
+          <div class="kpi-card__meta">{{ (cp_status.missing_fields or [])|length }} missing field</div>
+        </article>
+        <article class="kpi-card" data-theme="{{ 'teal' if cp_status.site_ready else 'amber' }}">
+          <div class="kpi-card__label">Site HO</div>
+          <div class="kpi-card__value" style="font-size:18px;">{{ 'Ready' if cp_status.site_ready else 'Need Sync' }}</div>
+          <div class="kpi-card__meta">{{ (cp_status.site or {}).name or 'Belum tersedia.' }}</div>
+        </article>
+        <article class="kpi-card" data-theme="{{ 'teal' if cp_status.internal_ho_ready else ('amber' if cp_status.internal_ho_required else 'teal') }}">
+          <div class="kpi-card__label">Internal HO</div>
+          <div class="kpi-card__value" style="font-size:18px;">{{ 'Ready' if cp_status.internal_ho_ready else ('Need Sync' if cp_status.internal_ho_required else 'Optional') }}</div>
+          <div class="kpi-card__meta">{{ 'Gate aktif' if cp_status.internal_ho_required else 'Tidak wajib untuk tenant ini.' }}</div>
+        </article>
+        <article class="kpi-card" data-theme="{{ 'teal' if cp_status.ready else ('amber' if cp_status.repairable else 'rose') }}">
+          <div class="kpi-card__label">Gate</div>
+          <div class="kpi-card__value" style="font-size:18px;">{{ cp_status.status|replace('_',' ')|title }}</div>
+          <div class="kpi-card__meta">{{ 'Operational readiness hijau.' if cp_status.ready else 'Masuk daftar action readiness.' }}</div>
+        </article>
+      </div>
+    </section>
     {% set ho_status = internal_ho_scope_status or {} %}
     <section class="card" style="margin-top:12px;" data-internal-ho-readiness>
       <div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap;">

@@ -153,6 +153,132 @@ def test_enterprise_profile_shows_vertical_menu_with_active_addons():
     assert visibility["patroli_ops"] is True
 
 
+def test_policy_controls_toggle_guard_tour_and_patrol_ops_per_site(workforce_saas_baseline_db):
+    tenant_id = presensi._provision_tenant(
+        "Outsource Policy Facilities",
+        presensi.TENANT_ORG_OUTSOURCING,
+        slug="outsource-policy-facilities",
+    )
+    presensi._activate_tenant_subscription(
+        tenant_id,
+        presensi.SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE,
+        source="test",
+    )
+    _insert_phase16_tenant_admin(
+        workforce_saas_baseline_db,
+        tenant_id=tenant_id,
+        user_id=901,
+        email="outsource.policy@test.local",
+    )
+    conn = sqlite3.connect(workforce_saas_baseline_db)
+    try:
+        conn.execute("UPDATE clients SET tenant_id = ? WHERE id = 1", (tenant_id,))
+        conn.execute("UPDATE sites SET tenant_id = ?, client_id = 1 WHERE id = 10", (tenant_id,))
+        conn.execute(
+            """
+            UPDATE tenant_settings
+            SET company_profile_required = 0, company_profile_completed = 1
+            WHERE tenant_id = ?
+            """,
+            (tenant_id,),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+
+    with flask_app.test_client() as client:
+        _session_user(
+            client,
+            user_id=901,
+            email="outsource.policy@test.local",
+            role="hr_superadmin",
+            tenant_id=tenant_id,
+        )
+        page = client.get("/dashboard/admin/policies")
+        html = page.get_data(as_text=True)
+
+        assert page.status_code == 200
+        assert b"guard_tour_enabled" in page.data
+        assert b"patrol_ops_enabled" in page.data
+        assert "Guard Tour dan Patroli Ops hanya diaktifkan pada policy site/client" in html
+
+        created = client.post(
+            "/dashboard/admin/policies/create",
+            data={
+                "csrf_token": "csrf-workforce-saas-baseline",
+                "scope_type": "SITE",
+                "site_id": "10",
+                "effective_from": "2026-06-01",
+                "work_duration_minutes": "480",
+                "grace_minutes": "10",
+                "allow_gps": "1",
+                "require_selfie": "0",
+                "allow_qr": "1",
+                "auto_checkout": "0",
+                "payroll_scheme": presensi.PAYROLL_SCHEME_PRORATED,
+                "payroll_schedule": presensi.PAYROLL_SCHEDULE_MONTH_END,
+                "guard_tour_enabled": "1",
+                "patrol_ops_enabled": "1",
+            },
+        )
+
+    assert created.status_code == 302
+    conn = sqlite3.connect(workforce_saas_baseline_db)
+    try:
+        row = conn.execute(
+            """
+            SELECT id, guard_tour_enabled, patrol_ops_enabled
+            FROM attendance_policies
+            WHERE tenant_id = ? AND site_id = 10
+            ORDER BY id DESC
+            LIMIT 1
+            """,
+            (tenant_id,),
+        ).fetchone()
+    finally:
+        conn.close()
+    assert row is not None
+    policy_id = row[0]
+    assert row[1] == 1
+    assert row[2] == 1
+
+    with flask_app.test_client() as client:
+        _session_user(
+            client,
+            user_id=901,
+            email="outsource.policy@test.local",
+            role="hr_superadmin",
+            tenant_id=tenant_id,
+        )
+        updated = client.post(
+            f"/dashboard/admin/policies/{policy_id}/update",
+            data={
+                "csrf_token": "csrf-workforce-saas-baseline",
+                "scope_type": "SITE",
+                "site_id": "10",
+                "effective_from": "2026-06-01",
+                "work_duration_minutes": "480",
+                "grace_minutes": "10",
+                "allow_gps": "1",
+                "require_selfie": "0",
+                "allow_qr": "1",
+                "auto_checkout": "0",
+                "payroll_scheme": presensi.PAYROLL_SCHEME_PRORATED,
+                "payroll_schedule": presensi.PAYROLL_SCHEDULE_MONTH_END,
+                "guard_tour_enabled": "0",
+                "patrol_ops_enabled": "0",
+            },
+        )
+
+    assert updated.status_code == 302
+    resolved = presensi._resolve_attendance_policy(10, 1, None, "2026-06-15")
+    assert resolved["guard_tour_enabled"] == 0
+    assert resolved["patrol_ops_enabled"] == 0
+
+
 def test_client_admin_clients_api_is_limited_to_own_client(workforce_saas_baseline_db):
     flask_app = presensi.create_app()
     flask_app.config.update(TESTING=True)

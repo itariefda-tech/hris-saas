@@ -60,6 +60,38 @@ def _seed_ready_tenant() -> int:
         None,
         "ACTIVE",
     )
+    presensi._save_company_profile(
+        tenant_id,
+        {
+            "company_name": "Readiness Gates Tenant",
+            "legal_name": "PT Readiness Gates Tenant",
+            "business_type": "PT",
+            "industry": "Workforce",
+            "tax_id": "09.123.456.7-890.000",
+            "registration_number": "NIB-123456",
+            "email": "readiness.company@test.local",
+            "phone": "021-123456",
+            "address_line_1": "Jl. Readiness No. 1",
+            "address_line_2": "Gedung Readiness",
+            "province": "DKI Jakarta",
+            "city": "Jakarta Selatan",
+            "district": "Setiabudi",
+            "village": "Karet Kuningan",
+            "postal_code": "12910",
+            "country": "Indonesia",
+            "timezone": "Asia/Jakarta",
+            "default_currency": "IDR",
+            "primary_contact_name": "Readiness PIC",
+            "primary_contact_title": "HR Manager",
+            "primary_contact_email": "readiness.pic@test.local",
+            "primary_contact_phone": "081200000001",
+            "bank_name": "Bank Mandiri",
+            "payroll_signer_name": "Readiness Signer",
+            "payroll_signer_title": "HR Director",
+        },
+    )
+    presensi._apply_company_profile_to_ho_site(tenant_id, force=True)
+    presensi._apply_company_profile_to_internal_ho_client(tenant_id, force=True)
     return tenant_id
 
 
@@ -72,6 +104,7 @@ def test_operator_readiness_checklist_exposes_production_gates(readiness_db):
     gate_keys = {gate["key"] for gate in payload["gates"]}
     assert gate_keys == {
         "tenant_onboarding",
+        "company_profile",
         "client_scope",
         "employee_assignment",
         "attendance_proof",

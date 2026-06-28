@@ -7,6 +7,20 @@
 {% set can_add = permissions.manage_employees_add %}
 {% set can_view = permissions.manage_employees_view %}
 {% set can_actions = permissions.manage_employees_actions %}
+<style>
+  .biodata-section { margin-top: 16px; }
+  .biodata-section-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    padding: 8px 0 4px 0;
+    border-bottom: 1px solid rgba(255,255,255,.1);
+    margin-bottom: 8px;
+  }
+  .biodata-section .form-grid { gap: 10px; }
+</style>
 <div class="card card-collapsible is-collapsed" id="add-employee" data-collapsible>
   <div class="card-header-collapsible">
     <div>Tambah Pegawai</div>
@@ -21,8 +35,10 @@
     </div>
   </div>
   <div class="card-body-collapsible" id="add-employee-body">
-    <form class="form-grid" style="grid-template-columns: repeat(2, minmax(260px, 1fr));" method="post" action="{{ url_for('admin.employees_create') }}">
+    <form class="form-grid" style="grid-template-columns: repeat(2, minmax(245px, 1fr));" method="post" action="{{ url_for('admin.employees_create') }}">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+
+    <!-- Basic Info -->
     <div class="form-row">
       <label class="label" for="employee-nik">NIK :</label>
       <input class="input" id="employee-nik" type="text" name="nik" placeholder="Nomor induk karyawan" required {% if not can_add %}disabled{% endif %} />
@@ -40,10 +56,6 @@
       <input class="input" id="employee-phone" type="tel" name="no_hp" placeholder="08xx-xxxx-xxxx" required {% if not can_add %}disabled{% endif %} />
     </div>
     <div class="form-row">
-      <label class="label" for="employee-address">Alamat :</label>
-      <input class="input" id="employee-address" type="text" name="address" placeholder="Alamat lengkap" required {% if not can_add %}disabled{% endif %} />
-    </div>
-    <div class="form-row">
       <label class="label" for="employee-gender">Jenis kelamin :</label>
       <select class="input" id="employee-gender" name="gender" required {% if not can_add %}disabled{% endif %}>
         <option value="" selected>Pilih jenis kelamin</option>
@@ -59,6 +71,170 @@
         <option value="Menikah">Menikah</option>
         <option value="Cerai">Cerai</option>
       </select>
+    </div>
+    <div class="form-row single" style="grid-column: 1 / -1;">
+      <label class="label" for="employee-address">Alamat :</label>
+      <input class="input" id="employee-address" type="text" name="address" placeholder="Alamat lengkap" required {% if not can_add %}disabled{% endif %} />
+    </div>
+
+    <!-- Personal Extended -->
+    <div class="biodata-section" style="grid-column: 1 / -1;">
+      <div class="biodata-section-title">Data Pribadi</div>
+    </div>
+    <div class="form-row">
+      <label class="label" for="employee-place-of-birth">Tempat Lahir :</label>
+      <input class="input" id="employee-place-of-birth" type="text" name="place_of_birth" placeholder="Contoh: Jakarta" {% if not can_add %}disabled{% endif %} />
+    </div>
+    <div class="form-row">
+      <label class="label" for="employee-date-of-birth">Tanggal Lahir :</label>
+      <input class="input" id="employee-date-of-birth" type="date" name="date_of_birth" {% if not can_add %}disabled{% endif %} />
+    </div>
+    <div class="form-row">
+      <label class="label" for="employee-religion">Agama :</label>
+      <select class="input" id="employee-religion" name="religion" {% if not can_add %}disabled{% endif %}>
+        <option value="">Pilih agama</option>
+        <option value="Islam">Islam</option>
+        <option value="Kristen">Kristen</option>
+        <option value="Katolik">Katolik</option>
+        <option value="Hindu">Hindu</option>
+        <option value="Buddha">Buddha</option>
+        <option value="Konghucu">Konghucu</option>
+        <option value="Lainnya">Lainnya</option>
+      </select>
+    </div>
+    <div class="form-row">
+      <label class="label" for="employee-blood-type">Golongan Darah :</label>
+      <select class="input" id="employee-blood-type" name="blood_type" {% if not can_add %}disabled{% endif %}>
+        <option value="">Pilih</option>
+        <option value="A">A</option>
+        <option value="B">B</option>
+        <option value="AB">AB</option>
+        <option value="O">O</option>
+      </select>
+    </div>
+    <div class="form-row">
+      <label class="label" for="employee-nationality">Kewarganegaraan :</label>
+      <input class="input" id="employee-nationality" type="text" name="nationality" value="Indonesia" placeholder="Contoh: Indonesia" {% if not can_add %}disabled{% endif %} />
+    </div>
+
+    <!-- Full Address -->
+    <div class="biodata-section" style="grid-column: 1 / -1;">
+      <div class="biodata-section-title">Alamat Lengkap</div>
+    </div>
+    <div class="form-row">
+      <label class="label" for="employee-province">Provinsi :</label>
+      <input class="input" id="employee-province" type="text" name="province" placeholder="Provinsi" {% if not can_add %}disabled{% endif %} />
+    </div>
+    <div class="form-row">
+      <label class="label" for="employee-city">Kota/Kabupaten :</label>
+      <input class="input" id="employee-city" type="text" name="city" placeholder="Kota atau Kabupaten" {% if not can_add %}disabled{% endif %} />
+    </div>
+    <div class="form-row">
+      <label class="label" for="employee-district">Kecamatan :</label>
+      <input class="input" id="employee-district" type="text" name="district" placeholder="Kecamatan" {% if not can_add %}disabled{% endif %} />
+    </div>
+    <div class="form-row">
+      <label class="label" for="employee-village">Kelurahan/Desa :</label>
+      <input class="input" id="employee-village" type="text" name="village" placeholder="Kelurahan atau Desa" {% if not can_add %}disabled{% endif %} />
+    </div>
+    <div class="form-row">
+      <label class="label" for="employee-postal-code">Kode Pos :</label>
+      <input class="input" id="employee-postal-code" type="text" name="postal_code" placeholder="Contoh: 12345" {% if not can_add %}disabled{% endif %} />
+    </div>
+
+    <!-- Bank Account -->
+    <div class="biodata-section" style="grid-column: 1 / -1;">
+      <div class="biodata-section-title">Akun Bank</div>
+    </div>
+    <div class="form-row">
+      <label class="label" for="employee-bank-name">Nama Bank :</label>
+      <input class="input" id="employee-bank-name" type="text" name="bank_name" placeholder="Contoh: BCA, BRI, Mandiri" {% if not can_add %}disabled{% endif %} />
+    </div>
+    <div class="form-row">
+      <label class="label" for="employee-bank-account-number">Nomor Rekening :</label>
+      <input class="input" id="employee-bank-account-number" type="text" name="bank_account_number" placeholder="Nomor rekening" {% if not can_add %}disabled{% endif %} />
+    </div>
+    <div class="form-row single" style="grid-column: 1 / -1;">
+      <label class="label" for="employee-bank-account-name">Nama Pemilik Rekening :</label>
+      <input class="input" id="employee-bank-account-name" type="text" name="bank_account_name" placeholder="Nama sesuai di bukutabungan" {% if not can_add %}disabled{% endif %} />
+    </div>
+
+    <!-- Government IDs -->
+    <div class="biodata-section" style="grid-column: 1 / -1;">
+      <div class="biodata-section-title">ID Pemerintah</div>
+    </div>
+    <div class="form-row">
+      <label class="label" for="employee-ktp-number">No KTP :</label>
+      <input class="input" id="employee-ktp-number" type="text" name="ktp_number" placeholder="16 digit nomor KTP" {% if not can_add %}disabled{% endif %} />
+    </div>
+    <div class="form-row">
+      <label class="label" for="employee-npwp-number">No NPWP :</label>
+      <input class="input" id="employee-npwp-number" type="text" name="npwp_number" placeholder="15 digit NPWP" {% if not can_add %}disabled{% endif %} />
+    </div>
+    <div class="form-row">
+      <label class="label" for="employee-bpjs-kesehatan">No BPJS Kesehatan :</label>
+      <input class="input" id="employee-bpjs-kesehatan" type="text" name="bpjs_kesehatan_number" placeholder="Contoh: 0001234567890" {% if not can_add %}disabled{% endif %} />
+    </div>
+    <div class="form-row">
+      <label class="label" for="employee-bpjs-tk">No BPJS TK (JHT) :</label>
+      <input class="input" id="employee-bpjs-tk" type="text" name="bpjs_tk_number" placeholder="Contoh: 1234567890123" {% if not can_add %}disabled{% endif %} />
+    </div>
+
+    <!-- Family Info -->
+    <div class="biodata-section" style="grid-column: 1 / -1;">
+      <div class="biodata-section-title">Keluarga & Darurat</div>
+    </div>
+    <div class="form-row">
+      <label class="label" for="employee-dependents">Jumlah Tanggungan :</label>
+      <input class="input" id="employee-dependents" type="number" name="number_of_dependents" min="0" value="0" placeholder="0" {% if not can_add %}disabled{% endif %} />
+    </div>
+    <div class="form-row">
+      <label class="label" for="employee-family-contact-name">Nama Kontak Keluarga :</label>
+      <input class="input" id="employee-family-contact-name" type="text" name="family_contact_name" placeholder="Nama keluarga" {% if not can_add %}disabled{% endif %} />
+    </div>
+    <div class="form-row">
+      <label class="label" for="employee-family-contact-phone">Telepon Keluarga :</label>
+      <input class="input" id="employee-family-contact-phone" type="tel" name="family_contact_phone" placeholder="08xx-xxxx-xxxx" {% if not can_add %}disabled{% endif %} />
+    </div>
+    <div class="form-row">
+      <label class="label" for="employee-family-contact-relation">Hubungan Keluarga :</label>
+      <select class="input" id="employee-family-contact-relation" name="family_contact_relation" {% if not can_add %}disabled{% endif %}>
+        <option value="">Pilih hubungan</option>
+        <option value="Suami">Suami</option>
+        <option value="Istri">Istri</option>
+        <option value="Ayah">Ayah</option>
+        <option value="Ibu">Ibu</option>
+        <option value="Anak">Anak</option>
+        <option value="Saudara">Saudara</option>
+        <option value="Lainnya">Lainnya</option>
+      </select>
+    </div>
+    <div class="form-row">
+      <label class="label" for="employee-emergency-name">Nama Kontak Darurat :</label>
+      <input class="input" id="employee-emergency-name" type="text" name="emergency_contact_name" placeholder="Nama kontak darurat" {% if not can_add %}disabled{% endif %} />
+    </div>
+    <div class="form-row">
+      <label class="label" for="employee-emergency-phone">Telepon Darurat :</label>
+      <input class="input" id="employee-emergency-phone" type="tel" name="emergency_contact_phone" placeholder="08xx-xxxx-xxxx" {% if not can_add %}disabled{% endif %} />
+    </div>
+    <div class="form-row">
+      <label class="label" for="employee-emergency-relation">Hubungan Darurat :</label>
+      <select class="input" id="employee-emergency-relation" name="emergency_contact_relation" {% if not can_add %}disabled{% endif %}>
+        <option value="">Pilih hubungan</option>
+        <option value="Suami">Suami</option>
+        <option value="Istri">Istri</option>
+        <option value="Ayah">Ayah</option>
+        <option value="Ibu">Ibu</option>
+        <option value="Anak">Anak</option>
+        <option value="Saudara">Saudara</option>
+        <option value="Teman">Teman</option>
+        <option value="Lainnya">Lainnya</option>
+      </select>
+    </div>
+
+    <!-- Notes & Assignment -->
+    <div class="biodata-section" style="grid-column: 1 / -1;">
+      <div class="biodata-section-title">Catatan & Penempatan</div>
     </div>
     <div class="form-row">
       <label class="label" for="employee-notes">Keterangan :</label>
@@ -84,6 +260,7 @@
       </select>
     </div>
     {% endif %}
+
     <div class="form-row single" style="grid-column: 1 / -1;">
       <div class="form-inline">
         <button class="btn primary btn-fixed-100" type="submit" {% if not can_add %}disabled{% endif %}>Simpan</button>
@@ -203,9 +380,14 @@
             <div class="dropdown-menu">
               <button class="btn secondary" type="button" data-modal-open="employee-profile-{{ e.id }}">Profile</button>
               <button class="btn secondary" type="button" data-modal-open="employee-edit-{{ e.id }}">Edit</button>
-              <form class="btn-row" method="post" action="{{ url_for('admin.employees_delete', employee_id=e.id) }}" onsubmit="return confirm('Hapus pegawai ini?');">
+              <form class="btn-row" method="post" action="{{ url_for('admin.employees_delete', employee_id=e.id) }}" onsubmit="return confirm('Nonaktifkan pegawai ini?');">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-                <button class="btn secondary" type="submit">Delete</button>
+                <button class="btn secondary" type="submit">Disable</button>
+              </form>
+              <div class="dropdown-divider"></div>
+              <form class="btn-row" method="post" action="{{ url_for('admin.employees_hard_delete', employee_id=e.id) }}" onsubmit="return confirm('PERMANENT DELETE!\n\nHapus permanen employee ini beserta semua datanya? Tindakan ini TIDAK BISA diundo.');">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                <button class="btn danger" type="submit">Delete Permanently</button>
               </form>
             </div>
           </details>
@@ -225,6 +407,7 @@
   <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="employee-profile-title-{{ e.id }}">
     <div class="modal-title" id="employee-profile-title-{{ e.id }}">Profile Pegawai</div>
     <div class="stack">
+      <div style="font-weight:700;border-bottom:1px solid rgba(255,255,255,.1);padding-bottom:8px;margin-bottom:8px;">Data Utama</div>
       <div class="form-row">
         <div class="label">NIK</div>
         <div>{{ e.nik or '-' }}</div>
@@ -242,10 +425,6 @@
         <div>{{ e.no_hp or '-' }}</div>
       </div>
       <div class="form-row">
-        <div class="label">Alamat</div>
-        <div>{{ e.address or '-' }}</div>
-      </div>
-      <div class="form-row">
         <div class="label">Jenis Kelamin</div>
         <div>{{ e.gender or '-' }}</div>
       </div>
@@ -254,12 +433,124 @@
         <div>{{ e.status_nikah or '-' }}</div>
       </div>
       <div class="form-row">
-        <div class="label">Keterangan</div>
-        <div>{{ e.notes or '-' }}</div>
-      </div>
-      <div class="form-row">
         <div class="label">Status</div>
         <div>{% if e.is_active %}Active{% else %}Disabled{% endif %}</div>
+      </div>
+
+      <div style="font-weight:700;border-bottom:1px solid rgba(255,255,255,.1);padding-bottom:8px;margin:16px 0 8px 0;">Data Pribadi</div>
+      <div class="form-row">
+        <div class="label">Tempat Lahir</div>
+        <div>{{ e.place_of_birth or '-' }}</div>
+      </div>
+      <div class="form-row">
+        <div class="label">Tanggal Lahir</div>
+        <div>{{ e.date_of_birth or '-' }}</div>
+      </div>
+      <div class="form-row">
+        <div class="label">Agama</div>
+        <div>{{ e.religion or '-' }}</div>
+      </div>
+      <div class="form-row">
+        <div class="label">Golongan Darah</div>
+        <div>{{ e.blood_type or '-' }}</div>
+      </div>
+      <div class="form-row">
+        <div class="label">Kewarganegaraan</div>
+        <div>{{ e.nationality or 'Indonesia' }}</div>
+      </div>
+
+      <div style="font-weight:700;border-bottom:1px solid rgba(255,255,255,.1);padding-bottom:8px;margin:16px 0 8px 0;">Alamat</div>
+      <div class="form-row single">
+        <div class="label">Alamat Lengkap</div>
+        <div>{{ e.address or '-' }}</div>
+      </div>
+      <div class="form-row">
+        <div class="label">Provinsi</div>
+        <div>{{ e.province or '-' }}</div>
+      </div>
+      <div class="form-row">
+        <div class="label">Kota/Kab</div>
+        <div>{{ e.city or '-' }}</div>
+      </div>
+      <div class="form-row">
+        <div class="label">Kecamatan</div>
+        <div>{{ e.district or '-' }}</div>
+      </div>
+      <div class="form-row">
+        <div class="label">Kelurahan/Desa</div>
+        <div>{{ e.village or '-' }}</div>
+      </div>
+      <div class="form-row">
+        <div class="label">Kode Pos</div>
+        <div>{{ e.postal_code or '-' }}</div>
+      </div>
+
+      <div style="font-weight:700;border-bottom:1px solid rgba(255,255,255,.1);padding-bottom:8px;margin:16px 0 8px 0;">Akun Bank</div>
+      <div class="form-row">
+        <div class="label">Nama Bank</div>
+        <div>{{ e.bank_name or '-' }}</div>
+      </div>
+      <div class="form-row">
+        <div class="label">No Rekening</div>
+        <div>{{ e.bank_account_number or '-' }}</div>
+      </div>
+      <div class="form-row">
+        <div class="label">Nama Pemilik</div>
+        <div>{{ e.bank_account_name or '-' }}</div>
+      </div>
+
+      <div style="font-weight:700;border-bottom:1px solid rgba(255,255,255,.1);padding-bottom:8px;margin:16px 0 8px 0;">ID Pemerintah</div>
+      <div class="form-row">
+        <div class="label">No KTP</div>
+        <div>{{ e.ktp_number or '-' }}</div>
+      </div>
+      <div class="form-row">
+        <div class="label">No NPWP</div>
+        <div>{{ e.npwp_number or '-' }}</div>
+      </div>
+      <div class="form-row">
+        <div class="label">No BPJS Kesehatan</div>
+        <div>{{ e.bpjs_kesehatan_number or '-' }}</div>
+      </div>
+      <div class="form-row">
+        <div class="label">No BPJS TK (JHT)</div>
+        <div>{{ e.bpjs_tk_number or '-' }}</div>
+      </div>
+
+      <div style="font-weight:700;border-bottom:1px solid rgba(255,255,255,.1);padding-bottom:8px;margin:16px 0 8px 0;">Keluarga & Darurat</div>
+      <div class="form-row">
+        <div class="label">Jumlah Tanggungan</div>
+        <div>{{ e.number_of_dependents or 0 }}</div>
+      </div>
+      <div class="form-row">
+        <div class="label">Nama Kontak Keluarga</div>
+        <div>{{ e.family_contact_name or '-' }}</div>
+      </div>
+      <div class="form-row">
+        <div class="label">Telepon Keluarga</div>
+        <div>{{ e.family_contact_phone or '-' }}</div>
+      </div>
+      <div class="form-row">
+        <div class="label">Hubungan Keluarga</div>
+        <div>{{ e.family_contact_relation or '-' }}</div>
+      </div>
+      <div class="form-row">
+        <div class="label">Nama Kontak Darurat</div>
+        <div>{{ e.emergency_contact_name or '-' }}</div>
+      </div>
+      <div class="form-row">
+        <div class="label">Telepon Darurat</div>
+        <div>{{ e.emergency_contact_phone or '-' }}</div>
+      </div>
+      <div class="form-row">
+        <div class="label">Hubungan Darurat</div>
+        <div>{{ e.emergency_contact_relation or '-' }}</div>
+      </div>
+
+      <div style="font-weight:700;border-bottom:1px solid rgba(255,255,255,.1);padding-bottom:8px;margin:16px 0 8px 0;">Catatan</div>
+      <div class="form-row single">
+        <div class="label">Keterangan</div>
+        <div>{{ e.notes or '-' }}</div>
       </div>
       <div class="modal-footer">
         <button class="btn secondary full" type="button" data-modal-close>Tutup</button>
@@ -268,11 +559,12 @@
   </div>
 </div>
 <div class="modal" id="employee-edit-{{ e.id }}" aria-hidden="true">
-  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="employee-edit-title-{{ e.id }}">
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="employee-edit-title-{{ e.id }}" style="max-width:700px;">
     <div class="modal-title" id="employee-edit-title-{{ e.id }}">Edit Pegawai</div>
     <div class="stack">
       <form method="post" action="{{ url_for('admin.employees_update', employee_id=e.id) }}">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <div style="font-weight:700;border-bottom:1px solid rgba(255,255,255,.1);padding-bottom:8px;margin-bottom:8px;">Data Utama</div>
         <div class="form-row">
           <label class="label" for="employee-nik-{{ e.id }}">NIK</label>
           <input class="input" id="employee-nik-{{ e.id }}" type="text" name="nik" value="{{ e.nik or '' }}" required />
@@ -289,7 +581,7 @@
           <label class="label" for="employee-phone-{{ e.id }}">No HP</label>
           <input class="input" id="employee-phone-{{ e.id }}" type="tel" name="no_hp" value="{{ e.no_hp or '' }}" required />
         </div>
-        <div class="form-row">
+        <div class="form-row single" style="grid-column: 1 / -1;">
           <label class="label" for="employee-address-{{ e.id }}">Alamat</label>
           <input class="input" id="employee-address-{{ e.id }}" type="text" name="address" value="{{ e.address or '' }}" required />
         </div>
@@ -302,7 +594,7 @@
           </select>
         </div>
         <div class="form-row">
-          <label class="label" for="employee-marital-{{ e.id }}">Status_nikah</label>
+          <label class="label" for="employee-marital-{{ e.id }}">Status Nikah</label>
           <select class="input" id="employee-marital-{{ e.id }}" name="status_nikah" required>
             <option value="" {% if not e.status_nikah %}selected{% endif %}>Pilih status</option>
             <option value="Belum menikah" {% if e.status_nikah == "Belum menikah" %}selected{% endif %}>Belum menikah</option>
@@ -310,7 +602,149 @@
             <option value="Cerai" {% if e.status_nikah == "Cerai" %}selected{% endif %}>Cerai</option>
           </select>
         </div>
+
+        <div style="font-weight:700;border-bottom:1px solid rgba(255,255,255,.1);padding-bottom:8px;margin:16px 0 8px 0;">Data Pribadi</div>
         <div class="form-row">
+          <label class="label" for="employee-place-of-birth-{{ e.id }}">Tempat Lahir</label>
+          <input class="input" id="employee-place-of-birth-{{ e.id }}" type="text" name="place_of_birth" value="{{ e.place_of_birth or '' }}" />
+        </div>
+        <div class="form-row">
+          <label class="label" for="employee-date-of-birth-{{ e.id }}">Tanggal Lahir</label>
+          <input class="input" id="employee-date-of-birth-{{ e.id }}" type="date" name="date_of_birth" value="{{ e.date_of_birth or '' }}" />
+        </div>
+        <div class="form-row">
+          <label class="label" for="employee-religion-{{ e.id }}">Agama</label>
+          <select class="input" id="employee-religion-{{ e.id }}" name="religion">
+            <option value="">Pilih agama</option>
+            <option value="Islam" {% if e.religion == "Islam" %}selected{% endif %}>Islam</option>
+            <option value="Kristen" {% if e.religion == "Kristen" %}selected{% endif %}>Kristen</option>
+            <option value="Katolik" {% if e.religion == "Katolik" %}selected{% endif %}>Katolik</option>
+            <option value="Hindu" {% if e.religion == "Hindu" %}selected{% endif %}>Hindu</option>
+            <option value="Buddha" {% if e.religion == "Buddha" %}selected{% endif %}>Buddha</option>
+            <option value="Konghucu" {% if e.religion == "Konghucu" %}selected{% endif %}>Konghucu</option>
+            <option value="Lainnya" {% if e.religion == "Lainnya" %}selected{% endif %}>Lainnya</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label class="label" for="employee-blood-type-{{ e.id }}">Golongan Darah</label>
+          <select class="input" id="employee-blood-type-{{ e.id }}" name="blood_type">
+            <option value="">Pilih</option>
+            <option value="A" {% if e.blood_type == "A" %}selected{% endif %}>A</option>
+            <option value="B" {% if e.blood_type == "B" %}selected{% endif %}>B</option>
+            <option value="AB" {% if e.blood_type == "AB" %}selected{% endif %}>AB</option>
+            <option value="O" {% if e.blood_type == "O" %}selected{% endif %}>O</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label class="label" for="employee-nationality-{{ e.id }}">Kewarganegaraan</label>
+          <input class="input" id="employee-nationality-{{ e.id }}" type="text" name="nationality" value="{{ e.nationality or 'Indonesia' }}" />
+        </div>
+
+        <div style="font-weight:700;border-bottom:1px solid rgba(255,255,255,.1);padding-bottom:8px;margin:16px 0 8px 0;">Alamat Lengkap</div>
+        <div class="form-row">
+          <label class="label" for="employee-province-{{ e.id }}">Provinsi</label>
+          <input class="input" id="employee-province-{{ e.id }}" type="text" name="province" value="{{ e.province or '' }}" />
+        </div>
+        <div class="form-row">
+          <label class="label" for="employee-city-{{ e.id }}">Kota/Kab</label>
+          <input class="input" id="employee-city-{{ e.id }}" type="text" name="city" value="{{ e.city or '' }}" />
+        </div>
+        <div class="form-row">
+          <label class="label" for="employee-district-{{ e.id }}">Kecamatan</label>
+          <input class="input" id="employee-district-{{ e.id }}" type="text" name="district" value="{{ e.district or '' }}" />
+        </div>
+        <div class="form-row">
+          <label class="label" for="employee-village-{{ e.id }}">Kelurahan/Desa</label>
+          <input class="input" id="employee-village-{{ e.id }}" type="text" name="village" value="{{ e.village or '' }}" />
+        </div>
+        <div class="form-row">
+          <label class="label" for="employee-postal-code-{{ e.id }}">Kode Pos</label>
+          <input class="input" id="employee-postal-code-{{ e.id }}" type="text" name="postal_code" value="{{ e.postal_code or '' }}" />
+        </div>
+
+        <div style="font-weight:700;border-bottom:1px solid rgba(255,255,255,.1);padding-bottom:8px;margin:16px 0 8px 0;">Akun Bank</div>
+        <div class="form-row">
+          <label class="label" for="employee-bank-name-{{ e.id }}">Nama Bank</label>
+          <input class="input" id="employee-bank-name-{{ e.id }}" type="text" name="bank_name" value="{{ e.bank_name or '' }}" />
+        </div>
+        <div class="form-row">
+          <label class="label" for="employee-bank-account-number-{{ e.id }}">No Rekening</label>
+          <input class="input" id="employee-bank-account-number-{{ e.id }}" type="text" name="bank_account_number" value="{{ e.bank_account_number or '' }}" />
+        </div>
+        <div class="form-row single" style="grid-column: 1 / -1;">
+          <label class="label" for="employee-bank-account-name-{{ e.id }}">Nama Pemilik Rekening</label>
+          <input class="input" id="employee-bank-account-name-{{ e.id }}" type="text" name="bank_account_name" value="{{ e.bank_account_name or '' }}" />
+        </div>
+
+        <div style="font-weight:700;border-bottom:1px solid rgba(255,255,255,.1);padding-bottom:8px;margin:16px 0 8px 0;">ID Pemerintah</div>
+        <div class="form-row">
+          <label class="label" for="employee-ktp-number-{{ e.id }}">No KTP</label>
+          <input class="input" id="employee-ktp-number-{{ e.id }}" type="text" name="ktp_number" value="{{ e.ktp_number or '' }}" />
+        </div>
+        <div class="form-row">
+          <label class="label" for="employee-npwp-number-{{ e.id }}">No NPWP</label>
+          <input class="input" id="employee-npwp-number-{{ e.id }}" type="text" name="npwp_number" value="{{ e.npwp_number or '' }}" />
+        </div>
+        <div class="form-row">
+          <label class="label" for="employee-bpjs-kesehatan-{{ e.id }}">No BPJS Kesehatan</label>
+          <input class="input" id="employee-bpjs-kesehatan-{{ e.id }}" type="text" name="bpjs_kesehatan_number" value="{{ e.bpjs_kesehatan_number or '' }}" />
+        </div>
+        <div class="form-row">
+          <label class="label" for="employee-bpjs-tk-{{ e.id }}">No BPJS TK (JHT)</label>
+          <input class="input" id="employee-bpjs-tk-{{ e.id }}" type="text" name="bpjs_tk_number" value="{{ e.bpjs_tk_number or '' }}" />
+        </div>
+
+        <div style="font-weight:700;border-bottom:1px solid rgba(255,255,255,.1);padding-bottom:8px;margin:16px 0 8px 0;">Keluarga & Darurat</div>
+        <div class="form-row">
+          <label class="label" for="employee-dependents-{{ e.id }}">Jumlah Tanggungan</label>
+          <input class="input" id="employee-dependents-{{ e.id }}" type="number" name="number_of_dependents" min="0" value="{{ e.number_of_dependents or 0 }}" />
+        </div>
+        <div class="form-row">
+          <label class="label" for="employee-family-contact-name-{{ e.id }}">Nama Kontak Keluarga</label>
+          <input class="input" id="employee-family-contact-name-{{ e.id }}" type="text" name="family_contact_name" value="{{ e.family_contact_name or '' }}" />
+        </div>
+        <div class="form-row">
+          <label class="label" for="employee-family-contact-phone-{{ e.id }}">Telepon Keluarga</label>
+          <input class="input" id="employee-family-contact-phone-{{ e.id }}" type="tel" name="family_contact_phone" value="{{ e.family_contact_phone or '' }}" />
+        </div>
+        <div class="form-row">
+          <label class="label" for="employee-family-contact-relation-{{ e.id }}">Hubungan Keluarga</label>
+          <select class="input" id="employee-family-contact-relation-{{ e.id }}" name="family_contact_relation">
+            <option value="">Pilih hubungan</option>
+            <option value="Suami" {% if e.family_contact_relation == "Suami" %}selected{% endif %}>Suami</option>
+            <option value="Istri" {% if e.family_contact_relation == "Istri" %}selected{% endif %}>Istri</option>
+            <option value="Ayah" {% if e.family_contact_relation == "Ayah" %}selected{% endif %}>Ayah</option>
+            <option value="Ibu" {% if e.family_contact_relation == "Ibu" %}selected{% endif %}>Ibu</option>
+            <option value="Anak" {% if e.family_contact_relation == "Anak" %}selected{% endif %}>Anak</option>
+            <option value="Saudara" {% if e.family_contact_relation == "Saudara" %}selected{% endif %}>Saudara</option>
+            <option value="Lainnya" {% if e.family_contact_relation == "Lainnya" %}selected{% endif %}>Lainnya</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label class="label" for="employee-emergency-name-{{ e.id }}">Nama Kontak Darurat</label>
+          <input class="input" id="employee-emergency-name-{{ e.id }}" type="text" name="emergency_contact_name" value="{{ e.emergency_contact_name or '' }}" />
+        </div>
+        <div class="form-row">
+          <label class="label" for="employee-emergency-phone-{{ e.id }}">Telepon Darurat</label>
+          <input class="input" id="employee-emergency-phone-{{ e.id }}" type="tel" name="emergency_contact_phone" value="{{ e.emergency_contact_phone or '' }}" />
+        </div>
+        <div class="form-row">
+          <label class="label" for="employee-emergency-relation-{{ e.id }}">Hubungan Darurat</label>
+          <select class="input" id="employee-emergency-relation-{{ e.id }}" name="emergency_contact_relation">
+            <option value="">Pilih hubungan</option>
+            <option value="Suami" {% if e.emergency_contact_relation == "Suami" %}selected{% endif %}>Suami</option>
+            <option value="Istri" {% if e.emergency_contact_relation == "Istri" %}selected{% endif %}>Istri</option>
+            <option value="Ayah" {% if e.emergency_contact_relation == "Ayah" %}selected{% endif %}>Ayah</option>
+            <option value="Ibu" {% if e.emergency_contact_relation == "Ibu" %}selected{% endif %}>Ibu</option>
+            <option value="Anak" {% if e.emergency_contact_relation == "Anak" %}selected{% endif %}>Anak</option>
+            <option value="Saudara" {% if e.emergency_contact_relation == "Saudara" %}selected{% endif %}>Saudara</option>
+            <option value="Teman" {% if e.emergency_contact_relation == "Teman" %}selected{% endif %}>Teman</option>
+            <option value="Lainnya" {% if e.emergency_contact_relation == "Lainnya" %}selected{% endif %}>Lainnya</option>
+          </select>
+        </div>
+
+        <div style="font-weight:700;border-bottom:1px solid rgba(255,255,255,.1);padding-bottom:8px;margin:16px 0 8px 0;">Catatan & Status</div>
+        <div class="form-row single" style="grid-column: 1 / -1;">
           <label class="label" for="employee-notes-{{ e.id }}">Keterangan</label>
           <input class="input" id="employee-notes-{{ e.id }}" type="text" name="notes" value="{{ e.notes or '' }}" />
         </div>

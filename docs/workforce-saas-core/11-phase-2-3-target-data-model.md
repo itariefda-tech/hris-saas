@@ -13,6 +13,7 @@ Dokumen ini menjabarkan target data model Phase 2 - Multi-Tenant Foundation dan 
 - `tenant_id` menjadi boundary SaaS baru.
 - `site` tetap menjadi unit operasional utama untuk attendance, assignment, policy, dan guard tour.
 - Branch dan project ditambahkan untuk memperkuat hierarchy, bukan mengganti site.
+- Guard Tour dan Patroli Ops adalah fasilitas optional operasional security yang dikendalikan oleh attendance policy per `CLIENT`/`SITE`, bukan oleh Settings Add-ons. Ini menjaga site non-security seperti cleaning service atau Head Office tetap hanya memakai Attendance dan Payroll.
 
 ## Target Entity
 
@@ -116,6 +117,25 @@ Tambahan konseptual:
 | `branch_id` | Sudah ada, dipakai lebih konsisten. |
 
 Implementation status: tersedia.
+
+### attendance_policies
+
+Existing table tetap dipakai sebagai pengatur aturan attendance untuk scope `CLIENT` atau `SITE`.
+
+Tambahan konseptual:
+
+| Field | Tujuan |
+| --- | --- |
+| `guard_tour_enabled` | Toggle fasilitas Guard Tour untuk policy client/site yang berisi employee security. Default off. |
+| `patrol_ops_enabled` | Toggle fasilitas Patroli Ops untuk policy client/site yang berisi employee security. Default off. |
+
+Catatan policy:
+
+- Attendance dan Payroll adalah fasilitas wajib untuk semua employee.
+- Guard Tour dan Patroli Ops hanya diaktifkan pada policy yang memang mewakili penempatan security.
+- Outsourcing tenant dapat memiliki campuran employee security dan non-security; karena itu kontrol berada di policy client/site, bukan add-on tenant global.
+
+Implementation status: tersedia secara additive.
 
 ### users
 

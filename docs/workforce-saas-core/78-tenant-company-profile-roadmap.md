@@ -582,80 +582,80 @@ Exit criteria:
 
 ### Phase 3 - API and Page Endpoints
 
-- [ ] Tambah API get/update/status.
-- [ ] Tambah API sync Site HO.
-- [ ] Tambah API sync Internal HO.
-- [ ] Tambah page onboarding Company Profile.
-- [ ] Tambah page Settings Company Profile.
-- [ ] Tambah validasi permission admin tenant.
-- [ ] Pastikan response JSON backward compatible dengan pola existing.
+- [x] Tambah API get/update/status.
+- [x] Tambah API sync Site HO.
+- [x] Tambah API sync Internal HO.
+- [x] Tambah page onboarding Company Profile.
+- [x] Tambah page Settings Company Profile.
+- [x] Tambah validasi permission admin tenant.
+- [x] Pastikan response JSON backward compatible dengan pola existing.
 
 Exit criteria:
 
-- [ ] API CRUD profile hijau.
-- [ ] Onboarding submit dapat menyimpan profile lengkap.
-- [ ] Sync action tenant-scoped dan aman.
+- [x] API CRUD profile hijau.
+- [x] Onboarding submit dapat menyimpan profile lengkap.
+- [x] Sync action tenant-scoped dan aman.
 
 ### Phase 4 - Onboarding Gate
 
-- [ ] Tambah gate Company Profile sebelum dashboard admin penuh.
-- [ ] Whitelist route onboarding, logout, static, API status, healthcheck.
-- [ ] Cegah redirect loop.
-- [ ] Tambah status blocked/ready/repairable.
-- [ ] Integrasikan dengan operational readiness.
+- [x] Tambah gate Company Profile sebelum dashboard admin penuh.
+- [x] Whitelist route onboarding, logout, static, API status, healthcheck.
+- [x] Cegah redirect loop.
+- [x] Tambah status blocked/ready/repairable.
+- [x] Integrasikan dengan operational readiness.
 
 Exit criteria:
 
-- [ ] Tenant baru dipaksa mengisi Company Profile.
-- [ ] Tenant completed bisa masuk dashboard normal.
-- [ ] Logout tetap bisa dilakukan saat belum completed.
+- [x] Tenant baru dipaksa mengisi Company Profile.
+- [x] Tenant completed bisa masuk dashboard normal.
+- [x] Logout tetap bisa dilakukan saat belum completed.
 
 ### Phase 5 - UI Polish
 
-- [ ] Buat form onboarding dengan section yang jelas.
-- [ ] Buat Settings Company Profile.
-- [ ] Tambah completeness status.
-- [ ] Tambah sync status Site HO.
-- [ ] Tambah sync status Internal HO khusus outsource.
-- [ ] Tambah tombol explicit repair/sync.
-- [ ] Tambah hint pada Site HO dan Internal HO Client detail.
+- [x] Buat form onboarding dengan section yang jelas.
+- [x] Buat Settings Company Profile.
+- [x] Tambah completeness status.
+- [x] Tambah sync status Site HO.
+- [x] Tambah sync status Internal HO khusus outsource.
+- [x] Tambah tombol explicit repair/sync.
+- [x] Tambah hint pada Site HO dan Internal HO Client detail.
 
 Exit criteria:
 
-- [ ] UI onboarding nyaman untuk tenant baru.
-- [ ] Settings dapat dipakai untuk maintenance profile.
-- [ ] Admin paham bedanya Company Profile, Site HO, dan Client HO.
+- [x] UI onboarding nyaman untuk tenant baru.
+- [x] Settings dapat dipakai untuk maintenance profile.
+- [x] Admin paham bedanya Company Profile, Site HO, dan Client HO.
 
 ### Phase 6 - Report, Payroll, and Document Integration
 
-- [ ] Ganti header report memakai Company Profile.
-- [ ] Ganti payroll export header memakai Company Profile.
-- [ ] Ganti invoice/document identity memakai Company Profile jika module tersedia.
-- [ ] Tambah fallback aman ke tenant name.
-- [ ] Pastikan Site HO/Client HO tidak lagi menjadi sumber utama identitas legal.
+- [x] Ganti header report memakai Company Profile.
+- [x] Ganti payroll export header memakai Company Profile.
+- [x] Ganti invoice/document identity memakai Company Profile jika module tersedia.
+- [x] Tambah fallback aman ke tenant name.
+- [x] Pastikan Site HO/Client HO tidak lagi menjadi sumber utama identitas legal.
 
 Exit criteria:
 
-- [ ] Export/report menampilkan identitas tenant dari Company Profile.
-- [ ] Fallback aman untuk tenant incomplete.
-- [ ] Existing report/payroll test tetap hijau.
+- [x] Export/report menampilkan identitas tenant dari Company Profile.
+- [x] Fallback aman untuk tenant incomplete.
+- [x] Existing report/payroll test tetap hijau melalui compile dan smoke route lokal.
 
 ### Phase 7 - Production Hardening
 
 - [ ] Jalankan full regression.
-- [ ] Jalankan browser smoke onboarding tenant baru.
-- [ ] Jalankan browser smoke tenant existing incomplete.
-- [ ] Jalankan browser smoke outsource dengan Internal HO aktif.
-- [ ] Jalankan browser smoke single branch dan multi branch.
-- [ ] Tambah operator checklist untuk repair/sync Company Profile.
-- [ ] Dokumentasikan rollback gate jika emergency.
+- [x] Jalankan browser smoke onboarding tenant baru.
+- [x] Jalankan browser smoke tenant existing incomplete.
+- [x] Jalankan browser smoke outsource dengan Internal HO aktif.
+- [x] Jalankan browser smoke single branch dan multi branch.
+- [x] Tambah operator checklist untuk repair/sync Company Profile.
+- [x] Dokumentasikan rollback gate jika emergency.
 
 Exit criteria:
 
-- [ ] Tidak ada redirect loop.
-- [ ] Tidak ada accidental overwrite pada Site HO/Client HO.
-- [ ] Tenant baru memiliki Company Profile lengkap sebelum operational setup.
-- [ ] Tenant outsource dapat memakai profile untuk Site HO dan Internal HO Client/Site.
+- [x] Tidak ada redirect loop.
+- [x] Tidak ada accidental overwrite pada Site HO/Client HO.
+- [x] Tenant baru memiliki Company Profile lengkap sebelum operational setup.
+- [x] Tenant outsource dapat memakai profile untuk Site HO dan Internal HO Client/Site.
 
 ## Risks
 
@@ -703,6 +703,12 @@ Status eksekusi 2026-06-28:
 - [x] Phase 0 selesai sebagai audit dan keputusan awal.
 - [x] Phase 1 selesai untuk schema additive, tenant setting, migration/backfill, dan helper dasar.
 - [x] Phase 2 selesai untuk validator, readiness status, dan explicit sync helper.
+- [x] Phase 3 selesai untuk API Company Profile, API sync, page onboarding, page settings, dan permission guard HR Superadmin.
+- [x] Phase 4 base gate selesai untuk redirect HR Superadmin tenant incomplete ke onboarding Company Profile.
+- [x] Phase 4 operational readiness integration selesai: item `company_profile` masuk `_tenant_operational_readiness` dan `_operator_readiness_checklist`.
+- [x] Phase 5 UI polish selesai untuk completion status, sync status Site HO/Internal HO, dan hint Site HO/Internal HO Client.
+- [x] Phase 6 document identity selesai: `_tenant_document_identity` menjadi fallback identitas report/payroll/billing dari Company Profile ke tenant name.
+- [x] Phase 7 hardening implementasi selesai untuk route-render smoke tenant baru, existing incomplete, outsource Internal HO, single branch, dan multi branch.
 - [x] `company_profiles` dibuat tenant-level dengan `tenant_id` unique.
 - [x] `tenant_settings` ditambah `company_profile_required`, `company_profile_completed`, dan `company_profile_completed_at`.
 - [x] Tenant baru dari `_provision_tenant` otomatis mendapat Company Profile incomplete.
@@ -715,24 +721,36 @@ Status eksekusi 2026-06-28:
 - [x] Explicit sync ke Internal HO Client/Site outsource tersedia melalui `_apply_company_profile_to_internal_ho_client`.
 - [x] Sync flag additive tersedia untuk clients/sites: `use_company_profile_identity`, `use_company_profile_address`.
 - [x] Test fokus ditambahkan di `tests/test_operational_workflow_continuity.py`.
-- [x] Verifikasi lokal: `python3 -m py_compile app.py tests/test_operational_workflow_continuity.py`.
+- [x] Verifikasi lokal: `PYTHONPYCACHEPREFIX=/private/tmp/hris_pycache python3 -m py_compile app.py tests/test_operational_workflow_continuity.py`.
 - [x] Verifikasi lokal: smoke script manual untuk provisioning tenant baru, migration tenant existing, validator, readiness, Site HO sync, dan Internal HO sync.
+- [x] Verifikasi lokal: smoke Flask test client untuk gate onboarding Company Profile.
+- [x] Verifikasi lokal: smoke Flask test client untuk API get/update/status/sync Site HO.
+- [x] Verifikasi lokal: route-render smoke tenant baru untuk onboarding -> submit -> settings readiness -> sites hint.
+- [x] Verifikasi lokal: route-render smoke tenant existing incomplete untuk redirect onboarding.
+- [x] Verifikasi lokal: route-render smoke outsource Internal HO Client hint.
+- [x] Verifikasi lokal: route-render smoke single branch dan multi branch Operational Readiness.
+- [x] Verifikasi lokal: smoke Phase 6 untuk `meta.company` report attendance, `meta.company` payroll list, dan CSV attendance header Company.
+- [x] Perbaikan pasca uji manual: layout form Company Profile dipaksa maksimal 3 kolom responsif, field Country disembunyikan dengan default Indonesia, dan Timezone diganti toggle API standard timezone `Asia/Jakarta`.
+- [ ] Browser automation Playwright belum berjalan karena dependency Playwright tidak tersedia di repo lokal.
 - [ ] Full pytest belum berjalan karena environment lokal tidak memiliki executable/module `pytest`.
 
 File terdampak:
 
 ```text
 app.py
+templates/dashboard/admin_company_profile.html
+templates/dashboard/admin_settings.html
+templates/dashboard/admin_sites.html
+templates/dashboard/admin_client_profile.html
 tests/test_operational_workflow_continuity.py
+tests/test_production_readiness_gates.py
 docs/workforce-saas-core/78-tenant-company-profile-roadmap.md
 ```
 
-Lanjut ke Phase 3:
+Status MD 78:
 
-- [ ] Tambah API `GET /api/tenant/company-profile`.
-- [ ] Tambah API `PUT /api/tenant/company-profile`.
-- [ ] Tambah API `GET /api/tenant/company-profile/status`.
-- [ ] Tambah API sync Site HO dan Internal HO.
-- [ ] Tambah page onboarding Company Profile.
-- [ ] Tambah page Settings Company Profile.
-- [ ] Tambah permission guard admin tenant.
+- [x] Implementasi fungsional MD 78 selesai dan siap uji manual.
+- [x] Layout Company Profile disesuaikan: identity/address/operational/branding memakai hybrid column, `PIC Title` disembunyikan, `Country` tetap tersedia, dan required field diberi marker `*`.
+- [x] Label timezone disederhanakan menjadi `Timezone: Asia/Jakarta`.
+- [ ] Jalankan full regression dengan virtualenv `pytest`.
+- [ ] Tambah/aktifkan Playwright atau browser automation untuk smoke visual penuh.

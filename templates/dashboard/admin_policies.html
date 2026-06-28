@@ -126,6 +126,25 @@
         <option value="0" selected>Tidak</option>
       </select>
     </div>
+    <div class="form-row">
+      <label class="label" for="policy-guard-tour">Guard Tour :</label>
+      <select class="input" id="policy-guard-tour" name="guard_tour_enabled">
+        <option value="1">Ya</option>
+        <option value="0" selected>Tidak</option>
+      </select>
+    </div>
+    <div class="form-row">
+      <label class="label" for="policy-patrol-ops">Patroli Ops :</label>
+      <select class="input" id="policy-patrol-ops" name="patrol_ops_enabled">
+        <option value="1">Ya</option>
+        <option value="0" selected>Tidak</option>
+      </select>
+    </div>
+    <div class="form-row single" style="grid-column: 1 / -1;">
+      <div class="alert info" style="margin:0;">
+        Guard Tour dan Patroli Ops hanya diaktifkan pada policy site/client yang berisi employee security. Site non-security cukup memakai Attendance dan Payroll.
+      </div>
+    </div>
     <div class="form-row single" style="grid-column: 1 / -1;">
       <div class="form-inline">
         <button class="btn primary btn-fixed-100" type="submit">Simpan</button>
@@ -204,6 +223,9 @@
             </div>
             <div class="attendance-cell-sub">
               <strong>{{ 'Full Monthly' if p.payroll_scheme == 'FULL_MONTHLY_DEDUCTION' else 'Prorated' }} • {{ 'Tengah Bulan' if p.payroll_schedule == 'MID_MONTH' else 'Akhir Bulan' }}</strong>
+            </div>
+            <div class="attendance-cell-sub">
+              <strong>Guard Tour {{ 'ON' if p.guard_tour_enabled else 'OFF' }} • Patroli Ops {{ 'ON' if p.patrol_ops_enabled else 'OFF' }}</strong>
             </div>
           </div>
         </td>
@@ -334,6 +356,20 @@
           <select class="input" id="policy-auto-{{ p.id }}" name="auto_checkout">
             <option value="1" {% if p.auto_checkout %}selected{% endif %}>Ya</option>
             <option value="0" {% if not p.auto_checkout %}selected{% endif %}>Tidak</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label class="label" for="policy-guard-tour-{{ p.id }}">Guard Tour</label>
+          <select class="input" id="policy-guard-tour-{{ p.id }}" name="guard_tour_enabled">
+            <option value="1" {% if p.guard_tour_enabled %}selected{% endif %}>Ya</option>
+            <option value="0" {% if not p.guard_tour_enabled %}selected{% endif %}>Tidak</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label class="label" for="policy-patrol-ops-{{ p.id }}">Patroli Ops</label>
+          <select class="input" id="policy-patrol-ops-{{ p.id }}" name="patrol_ops_enabled">
+            <option value="1" {% if p.patrol_ops_enabled %}selected{% endif %}>Ya</option>
+            <option value="0" {% if not p.patrol_ops_enabled %}selected{% endif %}>Tidak</option>
           </select>
         </div>
         <div class="btn-row">

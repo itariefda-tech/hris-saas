@@ -73,6 +73,14 @@
           <span class="nav-label" data-i18n="nav.sites">{{ menu_visibility.get('site_label', 'Sites') }}</span>
         </a>
         {% endif %}
+        {% if permissions.get("manage_policies") and menu_visibility.get("policies", true) %}
+        <a href="{{ url_for('admin.policies') }}" class="{% if active == 'policies' %}active{% endif %}" title="Policies" data-i18n-title="nav.policies">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none"><path d="M4 6h16v4H4V6Zm0 6h10v6H4v-6Zm12 0h4v6h-4v-6Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+          </span>
+          <span class="nav-label" data-i18n="nav.policies">Policies</span>
+        </a>
+        {% endif %}
         {% if permissions.get("manage_employees_view") and menu_visibility.get("employees", true) %}
         <a href="{{ url_for('admin.employees') }}" class="{% if active == 'employees' %}active{% endif %}" title="Employee" data-i18n-title="nav.employee">
           <span class="nav-icon" aria-hidden="true">
@@ -95,14 +103,6 @@
             <svg viewBox="0 0 24 24" fill="none"><path d="M7 4v3M17 4v3M4 9h16M6 6h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 13h3v3H8v-3Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
           </span>
           <span class="nav-label">Calendar</span>
-        </a>
-        {% endif %}
-        {% if permissions.get("manage_policies") and menu_visibility.get("policies", true) %}
-        <a href="{{ url_for('admin.policies') }}" class="{% if active == 'policies' %}active{% endif %}" title="Policies" data-i18n-title="nav.policies">
-          <span class="nav-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none"><path d="M4 6h16v4H4V6Zm0 6h10v6H4v-6Zm12 0h4v6h-4v-6Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
-          </span>
-          <span class="nav-label" data-i18n="nav.policies">Policies</span>
         </a>
         {% endif %}
         {% if menu_visibility.get("barcode", true) %}

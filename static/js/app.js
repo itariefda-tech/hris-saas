@@ -742,10 +742,12 @@ function setBusy(form, on){
   form.setAttribute("aria-busy", on ? "true" : "false");
 }
 
+let tenantRequestReturnTimer = null;
+
 async function postJSON(url, payload){
   const res = await fetch(url, {
     method: "POST",
-    headers: {"Content-Type":"application/json"},
+    headers: csrfJsonHeaders(),
     body: JSON.stringify(payload || {})
   });
 
@@ -781,7 +783,16 @@ function bindForm(formId, toastId, buildPayload, endpoint){
       }
       if (formId === "form-tenant"){
         setAssistAlert("tenantAssistAlert", result.message, result.ok ? "ok" : "err");
-        if (result.ok) form.reset();
+        if (result.ok) {
+          form.reset();
+          if (tenantRequestReturnTimer) clearTimeout(tenantRequestReturnTimer);
+          tenantRequestReturnTimer = setTimeout(() => {
+            go(0);
+            const successMessage = "Sukses request daftar Tenant silahkan menunggu approval";
+            setAssistAlert("loginAssistAlert", successMessage, "ok");
+            toast(document.getElementById("toast-emp"), successMessage, "ok");
+          }, 5000);
+        }
       }
       toast(toastEl, result.message, result.ok ? "ok" : "err");
       if(result.ok && result.next){

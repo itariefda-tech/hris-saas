@@ -184,9 +184,11 @@ def _complete_company_profile(db_path, tenant_id: int) -> None:
                 email = 'company.profile@test.local',
                 phone = '021-123456',
                 address_line_1 = 'Jl. Company Profile No. 1',
+                address_line_2 = 'Gedung A Lantai 2',
                 province = 'DKI Jakarta',
                 city = 'Jakarta Selatan',
                 district = 'Setiabudi',
+                village = 'Karet Kuningan',
                 postal_code = '12910',
                 country = 'Indonesia',
                 timezone = 'Asia/Jakarta',
@@ -195,6 +197,9 @@ def _complete_company_profile(db_path, tenant_id: int) -> None:
                 primary_contact_title = 'HR Manager',
                 primary_contact_email = 'pic.profile@test.local',
                 primary_contact_phone = '081200000001',
+                bank_name = 'Bank Mandiri',
+                payroll_signer_name = 'Profile Signer',
+                payroll_signer_title = 'HR Director',
                 is_completed = 1,
                 completed_at = '2026-06-28 09:00:00'
             WHERE tenant_id = ?
@@ -215,6 +220,39 @@ def _complete_company_profile(db_path, tenant_id: int) -> None:
         conn.close()
 
 
+def _company_profile_form_payload(**overrides):
+    payload = {
+        "csrf_token": CSRF,
+        "company_name": "Company Profile Form Tenant",
+        "legal_name": "PT Company Profile Form Tenant",
+        "business_type": "PT",
+        "industry": "Workforce",
+        "tax_id": "09.123.456.7-890.000",
+        "registration_number": "NIB-123456",
+        "email": "company.form@test.local",
+        "phone": "021-123456",
+        "address_line_1": "Jl. Company Profile Form No. 1",
+        "address_line_2": "Gedung A Lantai 2",
+        "province": "DKI Jakarta",
+        "city": "Jakarta Selatan",
+        "district": "Setiabudi",
+        "village": "Karet Kuningan",
+        "postal_code": "12910",
+        "country": "Indonesia",
+        "timezone": "Asia/Jakarta",
+        "default_currency": "IDR",
+        "primary_contact_name": "Profile Form PIC",
+        "primary_contact_title": "HR Manager",
+        "primary_contact_email": "pic.form@test.local",
+        "primary_contact_phone": "081200000001",
+        "bank_name": "Bank Mandiri",
+        "payroll_signer_name": "Profile Form Signer",
+        "payroll_signer_title": "HR Director",
+    }
+    payload.update(overrides)
+    return payload
+
+
 def test_company_profile_phase2_validation_and_readiness(operational_workflow_db):
     tenant_id = presensi._provision_tenant(
         name="Company Profile Phase 2 Tenant",
@@ -232,8 +270,6 @@ def test_company_profile_phase2_validation_and_readiness(operational_workflow_db
             "default_currency": "RUPIAH",
         }
     )
-    assert "tax_id" in errors
-    assert "registration_number" in errors
     assert errors["email"] == "Format email tidak valid."
     assert errors["timezone"] == "Timezone harus memakai format area/lokasi, contoh Asia/Jakarta."
     assert errors["default_currency"] == "Currency harus memakai kode ISO 3 huruf, contoh IDR."
@@ -241,7 +277,8 @@ def test_company_profile_phase2_validation_and_readiness(operational_workflow_db
     blocked = presensi._company_profile_readiness_status(tenant_id)
     assert blocked["status"] == "blocked"
     assert blocked["ready"] is False
-    assert "business_type" in blocked["missing_fields"]
+    assert "address_line_2" in blocked["missing_fields"]
+    assert "bank_name" in blocked["missing_fields"]
 
     _complete_company_profile(operational_workflow_db, tenant_id)
     repairable = presensi._company_profile_readiness_status(tenant_id)
@@ -252,7 +289,7 @@ def test_company_profile_phase2_validation_and_readiness(operational_workflow_db
     assert synced["ok"] is True
     assert synced["created"] is True
     assert synced["site"]["name"] == "Head Office - Main Office"
-    assert synced["site"]["address"] == "Jl. Company Profile No. 1, Setiabudi, Jakarta Selatan, DKI Jakarta, 12910, Indonesia"
+    assert synced["site"]["address"] == "Jl. Company Profile No. 1, Gedung A Lantai 2, Karet Kuningan, Setiabudi, Jakarta Selatan, DKI Jakarta, 12910, Indonesia"
     assert synced["site"]["timezone"] == "Asia/Jakarta"
 
     ready = presensi._company_profile_readiness_status(tenant_id)
@@ -279,13 +316,223 @@ def test_company_profile_phase2_syncs_outsource_internal_ho_client_site(operatio
     assert result["created"] is True
     assert result["client"]["legal_name"] == "PT Company Profile Outsource"
     assert result["client"]["tax_id"] == "09.123.456.7-890.000"
-    assert result["client"]["address"] == "Jl. Company Profile No. 1, Setiabudi, Jakarta Selatan, DKI Jakarta, 12910, Indonesia"
-    assert result["site"]["address"] == "Jl. Company Profile No. 1, Setiabudi, Jakarta Selatan, DKI Jakarta, 12910, Indonesia"
+    assert result["client"]["address"] == "Jl. Company Profile No. 1, Gedung A Lantai 2, Karet Kuningan, Setiabudi, Jakarta Selatan, DKI Jakarta, 12910, Indonesia"
+    assert result["site"]["address"] == "Jl. Company Profile No. 1, Gedung A Lantai 2, Karet Kuningan, Setiabudi, Jakarta Selatan, DKI Jakarta, 12910, Indonesia"
     assert result["site"]["pic_email"] == "pic.profile@test.local"
 
     status_after = presensi._company_profile_readiness_status(tenant_id)
     assert status_after["status"] == "ready"
     assert status_after["internal_ho_ready"] is True
+
+
+def test_company_profile_phase4_admin_gate_redirects_until_onboarding_complete(operational_workflow_db):
+    tenant_id = presensi._provision_tenant(
+        name="Company Profile Gate Tenant",
+        organization_type=presensi.TENANT_ORG_SINGLE_BRANCH,
+        legal_name="PT Company Profile Gate",
+    )
+    admin_id = presensi._create_user(
+        name="Company Profile Gate Admin",
+        email="company.profile.gate.admin@test.local",
+        role="hr_superadmin",
+        password="secret123",
+        tenant_id=tenant_id,
+        tier="enterprise",
+    )
+
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        _session_user(
+            client,
+            user_id=admin_id,
+            email="company.profile.gate.admin@test.local",
+            role="hr_superadmin",
+            tenant_id=tenant_id,
+        )
+
+        blocked = client.get("/dashboard/admin/")
+        assert blocked.status_code == 302
+        assert blocked.headers["Location"].endswith("/dashboard/admin/onboarding/company-profile")
+
+        onboarding = client.get("/dashboard/admin/onboarding/company-profile")
+        assert onboarding.status_code == 200
+        assert b"Company Profile" in onboarding.data
+
+        saved = client.post(
+            "/dashboard/admin/onboarding/company-profile",
+            data=_company_profile_form_payload(company_name="Company Profile Gate Tenant", legal_name="PT Company Profile Gate"),
+        )
+        assert saved.status_code == 302
+        assert saved.headers["Location"].endswith("/dashboard/admin/")
+
+        dashboard = client.get("/dashboard/admin/")
+        assert dashboard.status_code == 200
+
+    profile = presensi._get_company_profile(tenant_id)
+    readiness = presensi._company_profile_readiness_status(tenant_id)
+    assert profile["is_completed"] == 1
+    assert readiness["status"] == "ready"
+
+
+def test_company_profile_phase4_readiness_checklist_includes_profile_gate(operational_workflow_db):
+    tenant_id = presensi._provision_tenant(
+        name="Company Profile Readiness Tenant",
+        organization_type=presensi.TENANT_ORG_SINGLE_BRANCH,
+        legal_name="PT Company Profile Readiness",
+    )
+
+    blocked = presensi._tenant_operational_readiness(tenant_id)
+    blocked_gate = next(item for item in blocked["items"] if item["key"] == "company_profile")
+    operator_blocked = presensi._operator_readiness_checklist(tenant_id)
+    operator_gate = next(item for item in operator_blocked["gates"] if item["key"] == "company_profile")
+
+    assert blocked_gate["ok"] is False
+    assert blocked_gate["href"] == "/dashboard/admin/settings/company-profile"
+    assert operator_gate["ok"] is False
+    assert operator_blocked["ready"] is False
+
+    _complete_company_profile(operational_workflow_db, tenant_id)
+    repairable = presensi._tenant_operational_readiness(tenant_id)
+    repairable_gate = next(item for item in repairable["items"] if item["key"] == "company_profile")
+    assert repairable_gate["ok"] is False
+    assert repairable_gate["repairable"] is True
+    assert "Site HO" in repairable_gate["detail"]
+
+    presensi._apply_company_profile_to_ho_site(tenant_id, force=True)
+    ready = presensi._tenant_operational_readiness(tenant_id)
+    ready_gate = next(item for item in ready["items"] if item["key"] == "company_profile")
+    assert ready_gate["ok"] is True
+
+
+def test_company_profile_phase5_settings_status_and_existing_incomplete_smoke(operational_workflow_db):
+    conn = sqlite3.connect(operational_workflow_db)
+    try:
+        conn.execute(
+            """
+            INSERT INTO tenants (
+                name, legal_name, slug, company_code, organization_type,
+                status, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, 'active', ?, ?)
+            """,
+            (
+                "Existing Incomplete Profile Tenant",
+                "PT Existing Incomplete Profile",
+                "existing-incomplete-profile-tenant",
+                "EIP001",
+                presensi.TENANT_ORG_SINGLE_BRANCH,
+                "2026-06-01 08:00:00",
+                "2026-06-01 08:00:00",
+            ),
+        )
+        existing_tenant_id = int(conn.execute("SELECT last_insert_rowid()").fetchone()[0])
+        conn.commit()
+    finally:
+        conn.close()
+    presensi._init_db()
+    existing_admin_id = presensi._create_user(
+        name="Existing Incomplete Admin",
+        email="existing.incomplete.admin@test.local",
+        role="hr_superadmin",
+        password="secret123",
+        tenant_id=existing_tenant_id,
+        tier="enterprise",
+    )
+
+    tenant_id = presensi._provision_tenant(
+        name="Company Profile Settings Tenant",
+        organization_type=presensi.TENANT_ORG_SINGLE_BRANCH,
+        legal_name="PT Company Profile Settings",
+    )
+    admin_id = presensi._create_user(
+        name="Company Profile Settings Admin",
+        email="company.profile.settings.admin@test.local",
+        role="hr_superadmin",
+        password="secret123",
+        tenant_id=tenant_id,
+        tier="enterprise",
+    )
+
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        _session_user(
+            client,
+            user_id=existing_admin_id,
+            email="existing.incomplete.admin@test.local",
+            role="hr_superadmin",
+            tenant_id=existing_tenant_id,
+        )
+        existing_dashboard = client.get("/dashboard/admin/")
+        assert existing_dashboard.status_code == 302
+        assert existing_dashboard.headers["Location"].endswith("/dashboard/admin/onboarding/company-profile")
+
+        _session_user(
+            client,
+            user_id=admin_id,
+            email="company.profile.settings.admin@test.local",
+            role="hr_superadmin",
+            tenant_id=tenant_id,
+        )
+
+        incomplete_dashboard = client.get("/dashboard/admin/")
+        assert incomplete_dashboard.status_code == 302
+        assert incomplete_dashboard.headers["Location"].endswith("/dashboard/admin/onboarding/company-profile")
+
+        saved = client.post(
+            "/dashboard/admin/onboarding/company-profile",
+            data=_company_profile_form_payload(company_name="Company Profile Settings Tenant", legal_name="PT Company Profile Settings"),
+        )
+        assert saved.status_code == 302
+
+        settings_page = client.get("/dashboard/admin/settings?tab=opr_readiness")
+        settings_html = settings_page.get_data(as_text=True)
+        assert settings_page.status_code == 200
+        assert "Company Profile" in settings_html
+        assert "Company Profile lengkap dan target HO siap." in settings_html
+
+        profile_page = client.get("/dashboard/admin/settings/company-profile")
+        profile_html = profile_page.get_data(as_text=True)
+        assert profile_page.status_code == 200
+        assert "Completion" in profile_html
+        assert "Site HO" in profile_html
+
+
+def test_company_profile_phase6_document_identity_for_report_payroll_and_billing(operational_workflow_db):
+    tenant_id = presensi._provision_tenant(
+        name="Document Identity Tenant",
+        organization_type=presensi.TENANT_ORG_SINGLE_BRANCH,
+        legal_name="PT Document Identity Fallback",
+    )
+    _complete_company_profile(operational_workflow_db, tenant_id)
+    synced = presensi._apply_company_profile_to_ho_site(tenant_id, force=True)
+    site = synced["site"]
+
+    identity = presensi._tenant_document_identity(tenant_id, site_id=site["id"])
+    assert identity["display_name"] == "PT Document Identity Fallback"
+    assert identity["source"] == "company_profile"
+    assert identity["tax_id"] == "09.123.456.7-890.000"
+
+    report_meta = presensi._basic_report_empty_meta(
+        [],
+        "2026-06-01",
+        "2026-06-30",
+        site_id=site["id"],
+        tenant_id=tenant_id,
+    )
+    assert report_meta["company"]["display_name"] == "PT Document Identity Fallback"
+
+    billing_summary = presensi._client_billing_summary(site["client_id"], "2026-06")
+    assert billing_summary["company"]["display_name"] == "PT Document Identity Fallback"
+
+    fallback_tenant_id = presensi._provision_tenant(
+        name="Document Fallback Tenant",
+        organization_type=presensi.TENANT_ORG_SINGLE_BRANCH,
+        legal_name=None,
+    )
+    fallback_identity = presensi._tenant_document_identity(fallback_tenant_id)
+    assert fallback_identity["display_name"] == "Document Fallback Tenant"
+    assert fallback_identity["source"] == "company_profile"
 
 
 def _create_customer_client_site(db_path, tenant_id: int, *, client_name: str = "Customer Client", site_name: str = "Customer Site") -> dict:
@@ -1077,6 +1324,9 @@ def test_single_branch_registration_to_report_operational_workflow(operational_w
         assert "tenant_provision_started" in onboarding_actions
         assert "tenant_provision_completed" in onboarding_actions
 
+        _complete_company_profile(operational_workflow_db, tenant_id)
+        presensi._apply_company_profile_to_ho_site(tenant_id, force=True)
+
         pic = presensi._get_user_by_email("e2e.pic@test.local")
         assert pic is not None
         pic_id = int(pic["id"])
@@ -1265,6 +1515,47 @@ def test_single_branch_registration_to_report_operational_workflow(operational_w
     assert attendance_csv.mimetype == "text/csv"
     assert "e2e.employee@test.local" in attendance_csv.get_data(as_text=True)
     assert report_page.status_code == 200
+
+
+def test_tenant_registration_api_allows_active_session_with_csrf_header(operational_workflow_db):
+    owner_id = presensi._create_user(
+        name="Tenant Register Active Session Owner",
+        email="tenant.register.active.session@test.local",
+        role=presensi.OWNER_ROLE_PLATFORM,
+        password="secret123",
+        tier="enterprise",
+    )
+    payload = {
+        "company_name": "Active Session Register Tenant",
+        "organization_type": presensi.TENANT_ORG_SINGLE_BRANCH,
+        "estimated_employees": 20,
+        "estimated_branches": 1,
+        "contact_name": "Active Session PIC",
+        "contact_email": "active.session.pic@test.local",
+        "contact_phone": "081200009999",
+    }
+
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        _session_user(
+            client,
+            user_id=owner_id,
+            email="tenant.register.active.session@test.local",
+            role=presensi.OWNER_ROLE_PLATFORM,
+        )
+        denied = client.post("/api/tenant/register", json=payload)
+        assert denied.status_code == 403
+
+        allowed = client.post(
+            "/api/tenant/register",
+            json=payload,
+            headers={"X-CSRF-Token": CSRF},
+        )
+        assert allowed.status_code == 200
+        body = allowed.get_json()
+        assert body["ok"] is True
+        assert body["data"]["company_name"] == "Active Session Register Tenant"
 
 
 def test_attendance_readiness_reports_assignment_blocker_before_checkin(operational_workflow_db):
@@ -2057,6 +2348,9 @@ def test_operational_orphan_repair_is_idempotent(operational_workflow_db):
     readiness = presensi._tenant_operational_readiness(tenant_id)
     assert readiness["ready"] is False
     assert readiness["next_action"] is not None
+
+    _complete_company_profile(operational_workflow_db, tenant_id)
+    presensi._apply_company_profile_to_ho_site(tenant_id, force=True)
 
     admin_id = presensi._create_user(
         name="Repair Admin",

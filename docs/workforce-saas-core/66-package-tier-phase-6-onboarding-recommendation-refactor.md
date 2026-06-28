@@ -91,6 +91,14 @@ Eligible add-on draft:
 - Billing + Contract.
 - SLA Tracking.
 
+Operational policy note:
+
+- Attendance dan Payroll adalah fasilitas wajib untuk semua employee.
+- Guard Tour dan Patroli Ops adalah fasilitas optional untuk kebutuhan security operations.
+- Untuk outsourcing/workforce, tidak semua employee adalah security; contoh non-security meliputi cleaning service dan employee Head Office.
+- Karena itu Guard Tour dan Patroli Ops tidak boleh diperlakukan sebagai toggle operasional tenant-wide di Settings Add-ons. Aktivasi operasionalnya berada di Policies per `CLIENT` atau `SITE`, supaya satu tenant outsource bisa memiliki site security yang ON dan site non-security yang OFF.
+- Single Branch dan Multi Branch tidak membawa fasilitas Guard Tour/Patroli Ops sebagai bagian default operasionalnya.
+
 ## UI Touchpoint
 
 Template updated:

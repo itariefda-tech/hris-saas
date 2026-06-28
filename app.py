@@ -498,7 +498,7 @@ def create_app() -> Flask:
         if existing_user:
             existing_role = _normalize_role(existing_user["role"] if "role" in existing_user.keys() else "")
             existing_tenant_id = _resolve_tenant_id_for_user(_user_row_to_user(existing_user, _resolve_theme_preference(None)))
-            if existing_role != "employee" or (existing_tenant_id and int(existing_tenant_id) == int(tenant_id)):
+            if existing_role != "employee" or (existing_tenant_id and int(existing_tenant_id) != int(tenant_id)):
                 return jsonify(ok=False, message="Email sudah terdaftar."), 400
 
         try:
@@ -520,7 +520,7 @@ def create_app() -> Flask:
             if existing:
                 existing_role = _normalize_role(existing["role"] if "role" in existing.keys() else "")
                 existing_tenant = existing["tenant_id"] if "tenant_id" in existing.keys() else None
-                if existing_role != "employee" or (existing_tenant and int(existing_tenant) == int(tenant_id)):
+                if existing_role != "employee" or (existing_tenant and int(existing_tenant) != int(tenant_id)):
                     conn.rollback()
                     return jsonify(ok=False, message="Email sudah terdaftar."), 400
                 existing_user_id = int(existing["id"])
@@ -2101,6 +2101,31 @@ def create_app() -> Flask:
             site_id=site_id,
             client_id=_client_id,
             tenant_id=target_tenant_id,
+            # Extended biodata
+            place_of_birth=payload.get("place_of_birth"),
+            date_of_birth=payload.get("date_of_birth"),
+            religion=payload.get("religion"),
+            blood_type=payload.get("blood_type"),
+            nationality=payload.get("nationality"),
+            province=payload.get("province"),
+            city=payload.get("city"),
+            district=payload.get("district"),
+            village=payload.get("village"),
+            postal_code=payload.get("postal_code"),
+            bank_name=payload.get("bank_name"),
+            bank_account_number=payload.get("bank_account_number"),
+            bank_account_name=payload.get("bank_account_name"),
+            ktp_number=payload.get("ktp_number"),
+            npwp_number=payload.get("npwp_number"),
+            bpjs_kesehatan_number=payload.get("bpjs_kesehatan_number"),
+            bpjs_tk_number=payload.get("bpjs_tk_number"),
+            number_of_dependents=payload.get("number_of_dependents", 0),
+            family_contact_name=payload.get("family_contact_name"),
+            family_contact_phone=payload.get("family_contact_phone"),
+            family_contact_relation=payload.get("family_contact_relation"),
+            emergency_contact_name=payload.get("emergency_contact_name"),
+            emergency_contact_phone=payload.get("emergency_contact_phone"),
+            emergency_contact_relation=payload.get("emergency_contact_relation"),
         )
         message = "Pegawai berhasil ditambahkan."
         user_row = _get_user_by_email(payload["email"])
@@ -2201,6 +2226,31 @@ def create_app() -> Flask:
             status_nikah=payload["status_nikah"],
             notes=payload["notes"],
             is_active=is_active,
+            # Extended biodata
+            place_of_birth=payload.get("place_of_birth"),
+            date_of_birth=payload.get("date_of_birth"),
+            religion=payload.get("religion"),
+            blood_type=payload.get("blood_type"),
+            nationality=payload.get("nationality"),
+            province=payload.get("province"),
+            city=payload.get("city"),
+            district=payload.get("district"),
+            village=payload.get("village"),
+            postal_code=payload.get("postal_code"),
+            bank_name=payload.get("bank_name"),
+            bank_account_number=payload.get("bank_account_number"),
+            bank_account_name=payload.get("bank_account_name"),
+            ktp_number=payload.get("ktp_number"),
+            npwp_number=payload.get("npwp_number"),
+            bpjs_kesehatan_number=payload.get("bpjs_kesehatan_number"),
+            bpjs_tk_number=payload.get("bpjs_tk_number"),
+            number_of_dependents=payload.get("number_of_dependents", 0),
+            family_contact_name=payload.get("family_contact_name"),
+            family_contact_phone=payload.get("family_contact_phone"),
+            family_contact_relation=payload.get("family_contact_relation"),
+            emergency_contact_name=payload.get("emergency_contact_name"),
+            emergency_contact_phone=payload.get("emergency_contact_phone"),
+            emergency_contact_relation=payload.get("emergency_contact_relation"),
         )
         previous_email = (employee.get("email") or "").strip().lower()
         if previous_email and previous_email != payload["email"]:
@@ -2327,6 +2377,11 @@ def create_app() -> Flask:
         )
         buffer = io.StringIO()
         writer = csv.writer(buffer)
+        _write_csv_document_identity(
+            writer,
+            _tenant_document_identity(_resolve_tenant_id_for_user(user), site_id=site_id),
+            "Client Attendance Report",
+        )
         writer.writerow(
             [
                 "Pegawai", "Email", "Tanggal", "Waktu", "Aksi", "Metode", "Sumber", "Dicatat",
@@ -3323,7 +3378,7 @@ def create_app() -> Flask:
         cutoff_time = (request.form.get("cutoff_time") or "").strip()
         payroll_scheme = _normalize_payroll_scheme(request.form.get("payroll_scheme"))
         payroll_schedule = _normalize_payroll_schedule(request.form.get("payroll_schedule"))
-        policy_controls = _policy_controls_from_form()
+        policy_controls = _policy_controls_from_form(before)
         effective_from = _normalize_date_input(effective_from_raw)
         if not effective_from:
             flash("Tanggal mulai wajib format DD-MM-YYYY (contoh 01-02-2026) atau 1 Feb 2026.")
@@ -5511,7 +5566,14 @@ def create_app() -> Flask:
             site_id=site_id_val,
             extra={"period": period, "status": status_filter},
         )
-        return jsonify(ok=True, data=payroll_list, meta={"workforce_scope": workforce_scope}), 200
+        return jsonify(
+            ok=True,
+            data=payroll_list,
+            meta={
+                "workforce_scope": workforce_scope,
+                "company": _tenant_document_identity(_resolve_tenant_id_for_user(user), site_id=site_id_val),
+            },
+        ), 200
 
     @app.route("/api/payroll/profile", methods=["GET", "POST"])
     def payroll_profile():
@@ -5880,7 +5942,13 @@ def create_app() -> Flask:
             entity_type="payroll",
             entity_id=payroll_id,
         )
-        return jsonify(ok=True, data=record), 200
+        return jsonify(
+            ok=True,
+            data=record,
+            meta={
+                "company": _tenant_document_identity(_resolve_tenant_id_for_user(user), site_id=record.get("site_id") or record.get("branch_id")),
+            },
+        ), 200
 
     @app.route("/api/payroll/<int:payroll_id>/update", methods=["POST"])
     def payroll_update(payroll_id: int):
@@ -6047,7 +6115,7 @@ def create_app() -> Flask:
             return jsonify(
                 ok=True,
                 data=report_data,
-                meta=_basic_report_empty_meta(report_data, start_date, end_date, client_id, site_id, workforce_scope=workforce_scope),
+                meta=_basic_report_empty_meta(report_data, start_date, end_date, client_id, site_id, workforce_scope=workforce_scope, tenant_id=_resolve_tenant_id_for_user(user)),
             ), 200
         except Exception:
             return jsonify(ok=False, message="Failed to generate attendance report"), 500
@@ -6100,7 +6168,7 @@ def create_app() -> Flask:
             return jsonify(
                 ok=True,
                 data=report_data,
-                meta=_basic_report_empty_meta(report_data, start_date, end_date, client_id, site_id, workforce_scope=workforce_scope),
+                meta=_basic_report_empty_meta(report_data, start_date, end_date, client_id, site_id, workforce_scope=workforce_scope, tenant_id=_resolve_tenant_id_for_user(user)),
             ), 200
         except Exception:
             return jsonify(ok=False, message="Failed to generate late report"), 500
@@ -6153,7 +6221,7 @@ def create_app() -> Flask:
             return jsonify(
                 ok=True,
                 data=report_data,
-                meta=_basic_report_empty_meta(report_data, start_date, end_date, client_id, site_id, workforce_scope=workforce_scope),
+                meta=_basic_report_empty_meta(report_data, start_date, end_date, client_id, site_id, workforce_scope=workforce_scope, tenant_id=_resolve_tenant_id_for_user(user)),
             ), 200
         except Exception:
             return jsonify(ok=False, message="Failed to generate absent report"), 500
@@ -6204,7 +6272,7 @@ def create_app() -> Flask:
             return jsonify(
                 ok=True,
                 data=summary_data,
-                meta=_basic_report_empty_meta(summary_data, start_date, end_date, client_id, site_id, workforce_scope=workforce_scope),
+                meta=_basic_report_empty_meta(summary_data, start_date, end_date, client_id, site_id, workforce_scope=workforce_scope, tenant_id=_resolve_tenant_id_for_user(user)),
             ), 200
         except Exception:
             return jsonify(ok=False, message="Failed to generate summary report"), 500
@@ -6307,9 +6375,10 @@ def create_app() -> Flask:
         )
         if fmt == "pdf":
             return _simple_pdf_response(f"{filename_base}.pdf", f"Advanced Report - {report_type}", rows)
+        identity = _tenant_document_identity(_resolve_tenant_id_for_user(user), site_id=filters.get("site_id"))
         if fmt == "excel":
-            return _csv_response(f"{filename_base}.xls", rows)
-        return _csv_response(f"{filename_base}.csv", rows)
+            return _csv_response(f"{filename_base}.xls", rows, identity=identity, title=f"Advanced Report - {report_type}")
+        return _csv_response(f"{filename_base}.csv", rows, identity=identity, title=f"Advanced Report - {report_type}")
 
     @app.route("/api/report/schedule", methods=["POST"])
     def advanced_report_schedule():
@@ -6733,7 +6802,12 @@ def create_app() -> Flask:
         _audit_sensitive_route_event("ai_analysis_access", user, target_resource=f"ai_export:{report_type}", action="export_ai_analysis", entity_type="ai_analysis", extra={"format": fmt, "filters": filters}, severity="high")
         if fmt == "pdf":
             return _simple_pdf_response(f"{filename_base}.pdf", f"AI Analysis - {report_type}", rows)
-        return _csv_response(f"{filename_base}.csv", rows)
+        return _csv_response(
+            f"{filename_base}.csv",
+            rows,
+            identity=_tenant_document_identity(_resolve_tenant_id_for_user(user)),
+            title=f"AI Analysis - {report_type}",
+        )
 
     @app.route("/api/reports/calendar", methods=["GET"])
     def reports_calendar():
@@ -6770,7 +6844,12 @@ def create_app() -> Flask:
             return jsonify(ok=False, message="report_type tidak valid."), 400
         data = _calendar_report_data(report_type, filters)
         filename = f"{report_type}_{filters['start_date']}_to_{filters['end_date']}.csv"
-        return _csv_response(filename, data)
+        return _csv_response(
+            filename,
+            data,
+            identity=_tenant_document_identity(_resolve_tenant_id_for_user(user), site_id=filters.get("site_id")),
+            title=f"Calendar Report - {report_type}",
+        )
 
     @app.route("/api/v1/attendance", methods=["GET"])
     def api_v1_attendance():
@@ -8208,22 +8287,21 @@ TENANT_SETTING_COMPANY_PROFILE_COMPLETED = "company_profile_completed"
 TENANT_COMPANY_PROFILE_REQUIRED_FIELDS = (
     "company_name",
     "legal_name",
-    "business_type",
-    "industry",
-    "email",
-    "phone",
     "address_line_1",
+    "address_line_2",
     "province",
     "city",
     "district",
+    "village",
     "postal_code",
     "country",
     "timezone",
     "default_currency",
     "primary_contact_name",
-    "primary_contact_title",
     "primary_contact_email",
-    "primary_contact_phone",
+    "bank_name",
+    "payroll_signer_name",
+    "payroll_signer_title",
 )
 TENANT_COMPANY_PROFILE_EDITABLE_FIELDS = (
     "company_name",
@@ -8849,6 +8927,8 @@ DEFAULT_ATTENDANCE_POLICY = {
     "require_selfie": 0,
     "allow_qr": 1,
     "auto_checkout": 0,
+    "guard_tour_enabled": 0,
+    "patrol_ops_enabled": 0,
     "cutoff_time": None,
     "payroll_scheme": PAYROLL_SCHEME_PRORATED,
     "payroll_schedule": PAYROLL_SCHEDULE_MONTH_END,
@@ -9756,6 +9836,7 @@ def _permission_for_admin_endpoint(endpoint: str | None) -> str | None:
         "admin.settings_roles_update": "manage_roles",
         "admin.settings_communication_update": "manage_communication",
         "admin.settings_subscription_update": "manage_subscription",
+        "admin.settings_outsource_vertical_policy_update": "manage_subscription",
         "admin.settings_subscription_api_token_create": "manage_api_keys",
         "admin.settings_subscription_api_token_revoke": "manage_api_keys",
     }
@@ -11599,6 +11680,7 @@ def _admin_endpoint_menu_key(endpoint: str | None) -> str | None:
         "admin.company_profile_settings_save": "settings",
         "admin.company_profile_sync_ho_site": "settings",
         "admin.company_profile_sync_internal_ho": "settings",
+        "admin.settings_outsource_vertical_policy_update": "settings",
     }
     return mapping.get(endpoint)
 
@@ -12528,6 +12610,12 @@ def _provision_tenant_foundation(
                 conn.close()
         hierarchy = _provision_default_branch_site(tenant_id, recommendation["organization_type"])
         roles = _provision_default_roles(tenant_id, actor=actor)
+        company_profile = _ensure_foundation_company_profile(
+            tenant_id,
+            tenant_name=tenant_name,
+            legal_name=tenant_name,
+            pic_name=pic_name or initial_admin_name,
+        )
         initial_admin = None
         if initial_admin_email:
             initial_admin = _provision_initial_tenant_admin(
@@ -12538,6 +12626,15 @@ def _provision_tenant_foundation(
                 actor=actor,
             )
         api_key = None
+        if _tenant_module_enabled(tenant_id, MODULE_API_ACCESS):
+            key_row, plaintext = _generate_tenant_api_key(
+                tenant_id,
+                _first_client_id_for_tenant(tenant_id),
+                label="Starter Integration Key",
+                scopes=["attendance", "employee", "reporting"],
+                source="tenant_foundation",
+            )
+            api_key = {**key_row, "plaintext_token": plaintext} if key_row else None
         _record_provisioning_event(
             "onboarding_trial_started",
             actor,
@@ -12554,7 +12651,13 @@ def _provision_tenant_foundation(
             "tenant_provision_completed",
             actor,
             tenant_id=tenant_id,
-            details={"hierarchy": hierarchy, "roles": roles, "initial_admin": bool(initial_admin), "starter_api_key": bool(api_key)},
+            details={
+                "hierarchy": hierarchy,
+                "roles": roles,
+                "initial_admin": bool(initial_admin),
+                "company_profile": bool(company_profile),
+                "starter_api_key": bool(api_key),
+            },
             severity="high",
         )
         return {
@@ -12566,6 +12669,7 @@ def _provision_tenant_foundation(
             "trial_expires_at": trial_expires_at,
             "hierarchy": hierarchy,
             "roles": roles,
+            "company_profile": company_profile,
             "initial_admin": initial_admin,
             "starter_api_key": api_key,
         }
@@ -15237,6 +15341,28 @@ def _company_profile_completed(tenant_id: int | None) -> bool:
     return _bool_setting(profile.get("is_completed"), False)
 
 
+def _company_profile_onboarding_gate_denial(user: "User | None", endpoint: str | None = None):
+    if not user or user.role != "hr_superadmin":
+        return None
+    if not user.tenant_id:
+        return None
+    endpoint = endpoint or ""
+    if endpoint in {
+        "admin.company_profile_onboarding",
+        "admin.company_profile_onboarding_save",
+    }:
+        return None
+    tenant_id = _resolve_tenant_id_for_user(user)
+    if not tenant_id:
+        return None
+    settings = _tenant_settings(tenant_id)
+    if not _bool_setting(settings.get(TENANT_SETTING_COMPANY_PROFILE_REQUIRED), True):
+        return None
+    if _company_profile_completed(tenant_id):
+        return None
+    return redirect(url_for("admin.company_profile_onboarding"))
+
+
 def _clean_company_profile_text(value: object, max_length: int = 255) -> str:
     return re.sub(r"\s+", " ", str(value or "").strip())[:max_length]
 
@@ -15259,12 +15385,57 @@ def _company_profile_address(profile: dict | sqlite3.Row | None) -> str:
     return ", ".join(_clean_company_profile_text(part, 120) for part in parts if _clean_company_profile_text(part, 120))
 
 
+def _tenant_document_identity(tenant_id: int | None, *, site_id: int | None = None) -> dict:
+    tenant_id = int(tenant_id or 0) or None
+    profile = _get_company_profile(tenant_id)
+    tenant = _get_tenant_by_id(tenant_id) if tenant_id else None
+    site = _get_site_by_id(site_id) if site_id else None
+    legal_name = (
+        _clean_company_profile_text(_row_get(profile, "legal_name"), 180)
+        or _clean_company_profile_text(_row_get(profile, "company_name"), 180)
+        or _clean_company_profile_text(_row_get(tenant, "legal_name"), 180)
+        or _clean_company_profile_text(_row_get(tenant, "name"), 180)
+    )
+    company_name = (
+        _clean_company_profile_text(_row_get(profile, "company_name"), 160)
+        or _clean_company_profile_text(_row_get(tenant, "name"), 160)
+        or legal_name
+    )
+    address = (
+        _company_profile_address(profile)
+        or _clean_company_profile_text(_row_get(site, "address"), 300)
+        or ""
+    )
+    return {
+        "tenant_id": tenant_id,
+        "company_name": company_name,
+        "legal_name": legal_name,
+        "display_name": legal_name or company_name or "-",
+        "tax_id": _clean_company_profile_text(_row_get(profile, "tax_id"), 80),
+        "registration_number": _clean_company_profile_text(_row_get(profile, "registration_number"), 120),
+        "email": _clean_company_profile_text(_row_get(profile, "email"), 160),
+        "phone": _clean_company_profile_text(_row_get(profile, "phone"), 60),
+        "address": address,
+        "logo_url": _clean_company_profile_text(_row_get(profile, "logo_url"), 255),
+        "source": "company_profile" if profile and legal_name else "tenant",
+        "profile_completed": _bool_setting(_row_get(profile, "is_completed"), False) if profile else False,
+    }
+
+
+def _write_csv_document_identity(writer, identity: dict | None, title: str = "") -> None:
+    identity = identity or {}
+    writer.writerow(["Company", identity.get("display_name") or identity.get("company_name") or "-"])
+    if identity.get("address"):
+        writer.writerow(["Address", identity.get("address")])
+    if identity.get("tax_id"):
+        writer.writerow(["Tax ID", identity.get("tax_id")])
+    if title:
+        writer.writerow(["Report", title])
+    writer.writerow([])
+
+
 def _company_profile_required_fields_for_context(tenant_context: dict | sqlite3.Row | None = None) -> tuple[str, ...]:
-    country = _company_profile_country(tenant_context)
-    required = list(TENANT_COMPANY_PROFILE_REQUIRED_FIELDS)
-    if country.strip().lower() in {"indonesia", "id"}:
-        required.extend(["tax_id", "registration_number"])
-    return tuple(dict.fromkeys(required))
+    return TENANT_COMPANY_PROFILE_REQUIRED_FIELDS
 
 
 def _validate_company_profile_payload(payload: object, tenant_context: dict | sqlite3.Row | None = None) -> dict:
@@ -15608,6 +15779,56 @@ def _save_company_profile(tenant_id: int | None, payload_source: object) -> tupl
     finally:
         conn.commit()
         conn.close()
+
+
+def _ensure_foundation_company_profile(
+    tenant_id: int | None,
+    *,
+    tenant_name: str,
+    legal_name: str | None = None,
+    pic_name: str | None = None,
+    sync_internal_ho: bool = True,
+) -> dict | None:
+    tenant_id = int(tenant_id or 0) or None
+    if not tenant_id:
+        return None
+    tenant = _get_tenant_by_id(tenant_id)
+    org_type = _normalize_tenant_org_type(_row_get(tenant, "organization_type") if tenant else None)
+    company_name = _clean_company_profile_text(tenant_name or _row_get(tenant, "name"), 160) or "Tenant"
+    payload = {
+        "company_name": company_name,
+        "legal_name": _clean_company_profile_text(legal_name or _row_get(tenant, "legal_name") or company_name, 180),
+        "business_type": "",
+        "industry": "",
+        "tax_id": "",
+        "registration_number": "",
+        "email": "",
+        "phone": "",
+        "address_line_1": f"Head Office {company_name}",
+        "address_line_2": "Company Profile Baseline",
+        "province": "DKI Jakarta",
+        "city": "Jakarta",
+        "district": "Pusat",
+        "village": "Head Office",
+        "postal_code": "10000",
+        "country": "Indonesia",
+        "timezone": "Asia/Jakarta",
+        "default_currency": "IDR",
+        "primary_contact_name": _clean_company_profile_text(pic_name, 120) or "Tenant Admin",
+        "primary_contact_title": "",
+        "primary_contact_email": f"admin+tenant{tenant_id}@example.test",
+        "primary_contact_phone": "",
+        "bank_name": "Bank Default",
+        "payroll_signer_name": _clean_company_profile_text(pic_name, 120) or "Tenant Admin",
+        "payroll_signer_title": "HR Admin",
+    }
+    profile, errors = _save_company_profile(tenant_id, payload)
+    if errors:
+        return None
+    _apply_company_profile_to_ho_site(tenant_id, force=True)
+    if sync_internal_ho and org_type == TENANT_ORG_OUTSOURCING and _tenant_ho_attendance_enabled(tenant_id):
+        _apply_company_profile_to_internal_ho_client(tenant_id, force=True)
+    return profile
 
 
 def _tenant_ho_attendance_enabled(tenant_id: int | None) -> bool:
@@ -16293,6 +16514,53 @@ def _tenant_subscription_summary(tenant_id: int | None) -> dict:
         conn.close()
 
 
+def _tenant_outsource_vertical_policy(tenant_id: int | None) -> dict[str, object]:
+    tenant = _get_tenant_by_id(tenant_id) if tenant_id else None
+    org_type = _normalize_tenant_org_type(_row_get(tenant, "organization_type") if tenant else None)
+    summary = _tenant_subscription_summary(tenant_id)
+    subscription = summary.get("subscription") or {}
+    active_addons = set(_addons_from_value(summary.get("addons") or []))
+    modules = set(summary.get("modules") or [])
+    return {
+        "tenant_id": tenant_id,
+        "is_outsource": org_type == TENANT_ORG_OUTSOURCING,
+        "organization_type": org_type,
+        "subscription_id": subscription.get("id"),
+        "package_key": subscription.get("package_key"),
+        "guard_tour_enabled": ADDON_PATROL in active_addons or MODULE_GUARD_TOUR in modules,
+        "patrol_ops_enabled": ADDON_PATROL_OPS in active_addons or MODULE_PATROL_OPS in modules,
+        "subscription_addons": sorted(active_addons),
+    }
+
+
+def _set_tenant_outsource_vertical_policy(
+    tenant_id: int | None,
+    *,
+    guard_tour_enabled: bool,
+    patrol_ops_enabled: bool,
+    actor: User | None = None,
+) -> tuple[bool, str, dict[str, object]]:
+    policy = _tenant_outsource_vertical_policy(tenant_id)
+    if not policy.get("is_outsource"):
+        return False, "Guard Tour dan Patroli Ops hanya tersedia sebagai policy untuk tenant outsource.", policy
+    subscription_id = int(policy.get("subscription_id") or 0)
+    if subscription_id <= 0:
+        return False, "Subscription tenant belum tersedia.", policy
+    next_addons = [
+        addon
+        for addon in _addons_from_value(policy.get("subscription_addons") or [])
+        if addon not in {ADDON_PATROL, ADDON_PATROL_OPS}
+    ]
+    if guard_tour_enabled:
+        next_addons.append(ADDON_PATROL)
+    if patrol_ops_enabled:
+        next_addons.append(ADDON_PATROL_OPS)
+    active_addons = _set_subscription_addons(subscription_id, next_addons, source="outsource_vertical_policy", actor=actor)
+    updated = _tenant_outsource_vertical_policy(tenant_id)
+    updated["subscription_addons"] = active_addons
+    return True, "Policy fasilitas outsource diperbarui.", updated
+
+
 def _set_subscription_addons(
     subscription_id: int,
     addons: object,
@@ -16398,6 +16666,15 @@ def _activate_tenant_subscription(
     finally:
         conn.close()
     active_addons = _set_subscription_addons(subscription_id, addons or [], source=source)
+    tenant = _get_tenant_by_id(tenant_id)
+    if tenant and not _company_profile_completed(tenant_id):
+        _ensure_foundation_company_profile(
+            tenant_id,
+            tenant_name=_row_get(tenant, "name") or f"Tenant {tenant_id}",
+            legal_name=_row_get(tenant, "legal_name") or _row_get(tenant, "name"),
+            pic_name=None,
+            sync_internal_ho=False,
+        )
     if actor:
         _log_audit_event(
             "subscription",
@@ -16801,7 +17078,7 @@ def _generate_tenant_api_key(
 
 
 def _auto_generate_payment_api_key(tenant_id: int, client_id: int | None, requested: bool) -> dict | None:
-    if not requested or not _tenant_module_enabled(tenant_id, MODULE_API_ACCESS):
+    if not requested:
         return None
     effective_client_id = client_id or _first_client_id_for_tenant(tenant_id)
     tenant_key, plaintext = _generate_tenant_api_key(
@@ -17464,8 +17741,15 @@ def _operational_metrics_for_tenant(tenant_id: int, period_start: str, period_en
         if client_ids and _table_exists(conn, "clients"):
             active_clients = int(
                 conn.execute(
-                    f"SELECT COUNT(*) AS total FROM clients WHERE id IN {client_clause} AND COALESCE(is_active, 1) = 1",
-                    tuple(client_params),
+                    f"""
+                    SELECT COUNT(*) AS total
+                    FROM clients
+                    WHERE id IN {client_clause}
+                      AND COALESCE(is_active, 1) = 1
+                      AND COALESCE(is_internal, 0) = 0
+                      AND COALESCE(scope_type, ?) != ?
+                    """,
+                    tuple(client_params + [WORKFORCE_SCOPE_CUSTOMER, WORKFORCE_SCOPE_INTERNAL_HO]),
                 ).fetchone()["total"]
                 or 0
             )
@@ -17543,14 +17827,13 @@ def _operational_metrics_for_tenant(tenant_id: int, period_start: str, period_en
                     SELECT COUNT(*) AS total
                     FROM login_attempts la
                     WHERE la.success = 0
-                      AND date(la.created_at) BETWEEN date(?) AND date(?)
                       AND EXISTS (
                           SELECT 1 FROM users u
                           WHERE lower(u.email) = lower(la.identifier)
                             AND u.tenant_id = ?
                       )
                     """,
-                    (period_start, period_end, tenant_id),
+                    (tenant_id,),
                 ).fetchone()["total"]
                 or 0
             )
@@ -19420,8 +19703,17 @@ def _policy_float_from_form(name: str, default: float) -> float:
     return _policy_float(request.form.get(name), default)
 
 
-def _policy_controls_from_form() -> dict:
+def _policy_form_flag(name: str, default: object = 0) -> int:
+    if name not in request.form:
+        return _policy_int_flag(default, 0)
+    return 1 if request.form.get(name) == "1" else 0
+
+
+def _policy_controls_from_form(existing: dict | None = None) -> dict:
+    existing = existing or {}
     return {
+        "guard_tour_enabled": _policy_form_flag("guard_tour_enabled", existing.get("guard_tour_enabled", 0)),
+        "patrol_ops_enabled": _policy_form_flag("patrol_ops_enabled", existing.get("patrol_ops_enabled", 0)),
         "gps_accuracy_warning_m": _policy_float_from_form("gps_accuracy_warning_m", ATTENDANCE_GPS_ACCURACY_WARNING_M),
         "gps_accuracy_high_risk_m": _policy_float_from_form("gps_accuracy_high_risk_m", ATTENDANCE_GPS_ACCURACY_HIGH_RISK_M),
         "strict_proof_required": 1 if request.form.get("strict_proof_required", "1") == "1" else 0,
@@ -19478,6 +19770,8 @@ def _policy_with_defaults(row: sqlite3.Row | None) -> dict:
         "allow_with_flag",
     )
     policy["strict_proof_required"] = 1 if int(policy.get("strict_proof_required") or 0) == 1 else 0
+    policy["guard_tour_enabled"] = 1 if int(policy.get("guard_tour_enabled") or 0) == 1 else 0
+    policy["patrol_ops_enabled"] = 1 if int(policy.get("patrol_ops_enabled") or 0) == 1 else 0
     return policy
 
 
@@ -20148,6 +20442,31 @@ def _create_employee(
     site_id: int | None = None,
     client_id: int | None = None,
     tenant_id: int | None = None,
+    # Extended biodata fields
+    place_of_birth: str | None = None,
+    date_of_birth: str | None = None,
+    religion: str | None = None,
+    blood_type: str | None = None,
+    nationality: str | None = "Indonesia",
+    province: str | None = None,
+    city: str | None = None,
+    district: str | None = None,
+    village: str | None = None,
+    postal_code: str | None = None,
+    bank_name: str | None = None,
+    bank_account_number: str | None = None,
+    bank_account_name: str | None = None,
+    ktp_number: str | None = None,
+    npwp_number: str | None = None,
+    bpjs_kesehatan_number: str | None = None,
+    bpjs_tk_number: str | None = None,
+    number_of_dependents: int = 0,
+    family_contact_name: str | None = None,
+    family_contact_phone: str | None = None,
+    family_contact_relation: str | None = None,
+    emergency_contact_name: str | None = None,
+    emergency_contact_phone: str | None = None,
+    emergency_contact_relation: str | None = None,
 ) -> None:
     conn = _db_connect()
     try:
@@ -20200,6 +20519,39 @@ def _create_employee(
         if "tenant_id" in employee_columns:
             columns.append("tenant_id")
             values.append(tenant_id)
+
+        # Add extended biodata columns if they exist in the table
+        extended_fields = {
+            "place_of_birth": place_of_birth,
+            "date_of_birth": date_of_birth,
+            "religion": religion,
+            "blood_type": blood_type,
+            "nationality": nationality,
+            "province": province,
+            "city": city,
+            "district": district,
+            "village": village,
+            "postal_code": postal_code,
+            "bank_name": bank_name,
+            "bank_account_number": bank_account_number,
+            "bank_account_name": bank_account_name,
+            "ktp_number": ktp_number,
+            "npwp_number": npwp_number,
+            "bpjs_kesehatan_number": bpjs_kesehatan_number,
+            "bpjs_tk_number": bpjs_tk_number,
+            "number_of_dependents": number_of_dependents,
+            "family_contact_name": family_contact_name,
+            "family_contact_phone": family_contact_phone,
+            "family_contact_relation": family_contact_relation,
+            "emergency_contact_name": emergency_contact_name,
+            "emergency_contact_phone": emergency_contact_phone,
+            "emergency_contact_relation": emergency_contact_relation,
+        }
+        for col, val in extended_fields.items():
+            if col in employee_columns:
+                columns.append(col)
+                values.append(val)
+
         placeholders = ", ".join("?" for _ in columns)
         conn.execute(
             f"INSERT INTO employees ({', '.join(columns)}) VALUES ({placeholders})",
@@ -20292,6 +20644,34 @@ def _parse_employee_form(form: dict) -> tuple[dict, str | None]:
     site_id_raw = (form.get("site_id") or "").strip()
     workforce_scope = _normalize_workforce_scope_type(form.get("workforce_scope"))
     notes = (form.get("notes") or "").strip()
+
+    # Extended biodata fields
+    place_of_birth = (form.get("place_of_birth") or "").strip() or None
+    date_of_birth = (form.get("date_of_birth") or "").strip() or None
+    religion = (form.get("religion") or "").strip() or None
+    blood_type = (form.get("blood_type") or "").strip() or None
+    nationality = (form.get("nationality") or "").strip() or "Indonesia"
+    province = (form.get("province") or "").strip() or None
+    city = (form.get("city") or "").strip() or None
+    district = (form.get("district") or "").strip() or None
+    village = (form.get("village") or "").strip() or None
+    postal_code = (form.get("postal_code") or "").strip() or None
+    bank_name = (form.get("bank_name") or "").strip() or None
+    bank_account_number = (form.get("bank_account_number") or "").strip() or None
+    bank_account_name = (form.get("bank_account_name") or "").strip() or None
+    ktp_number = (form.get("ktp_number") or "").strip() or None
+    npwp_number = (form.get("npwp_number") or "").strip() or None
+    bpjs_kesehatan_number = (form.get("bpjs_kesehatan_number") or "").strip() or None
+    bpjs_tk_number = (form.get("bpjs_tk_number") or "").strip() or None
+    number_of_dependents_raw = (form.get("number_of_dependents") or "0").strip()
+    number_of_dependents = int(number_of_dependents_raw) if number_of_dependents_raw.isdigit() else 0
+    family_contact_name = (form.get("family_contact_name") or "").strip() or None
+    family_contact_phone = (form.get("family_contact_phone") or "").strip() or None
+    family_contact_relation = (form.get("family_contact_relation") or "").strip() or None
+    emergency_contact_name = (form.get("emergency_contact_name") or "").strip() or None
+    emergency_contact_phone = (form.get("emergency_contact_phone") or "").strip() or None
+    emergency_contact_relation = (form.get("emergency_contact_relation") or "").strip() or None
+
     if not nik:
         return {}, "NIK wajib diisi."
     if not name:
@@ -20324,6 +20704,31 @@ def _parse_employee_form(form: dict) -> tuple[dict, str | None]:
         "site_id": site_id,
         "workforce_scope": workforce_scope,
         "notes": notes or None,
+        # Extended biodata
+        "place_of_birth": place_of_birth,
+        "date_of_birth": date_of_birth,
+        "religion": religion,
+        "blood_type": blood_type,
+        "nationality": nationality,
+        "province": province,
+        "city": city,
+        "district": district,
+        "village": village,
+        "postal_code": postal_code,
+        "bank_name": bank_name,
+        "bank_account_number": bank_account_number,
+        "bank_account_name": bank_account_name,
+        "ktp_number": ktp_number,
+        "npwp_number": npwp_number,
+        "bpjs_kesehatan_number": bpjs_kesehatan_number,
+        "bpjs_tk_number": bpjs_tk_number,
+        "number_of_dependents": number_of_dependents,
+        "family_contact_name": family_contact_name,
+        "family_contact_phone": family_contact_phone,
+        "family_contact_relation": family_contact_relation,
+        "emergency_contact_name": emergency_contact_name,
+        "emergency_contact_phone": emergency_contact_phone,
+        "emergency_contact_relation": emergency_contact_relation,
     }, None
 
 
@@ -20492,6 +20897,31 @@ def _update_employee(
     client_id: int | None = None,
     tenant_id: int | None = None,
     update_scope: bool = False,
+    # Extended biodata fields
+    place_of_birth: str | None = None,
+    date_of_birth: str | None = None,
+    religion: str | None = None,
+    blood_type: str | None = None,
+    nationality: str | None = None,
+    province: str | None = None,
+    city: str | None = None,
+    district: str | None = None,
+    village: str | None = None,
+    postal_code: str | None = None,
+    bank_name: str | None = None,
+    bank_account_number: str | None = None,
+    bank_account_name: str | None = None,
+    ktp_number: str | None = None,
+    npwp_number: str | None = None,
+    bpjs_kesehatan_number: str | None = None,
+    bpjs_tk_number: str | None = None,
+    number_of_dependents: int = 0,
+    family_contact_name: str | None = None,
+    family_contact_phone: str | None = None,
+    family_contact_relation: str | None = None,
+    emergency_contact_name: str | None = None,
+    emergency_contact_phone: str | None = None,
+    emergency_contact_relation: str | None = None,
 ) -> None:
     conn = _db_connect()
     try:
@@ -20505,6 +20935,7 @@ def _update_employee(
             "status_nikah = ?",
             "notes = ?",
             "is_active = ?",
+            "updated_at = ?",
         ]
         params: list[object] = [
             nik,
@@ -20516,6 +20947,7 @@ def _update_employee(
             status_nikah,
             notes or None,
             is_active,
+            _now_ts(),
         ]
         if update_scope:
             columns = _table_columns(conn, "employees")
@@ -20531,6 +20963,40 @@ def _update_employee(
             if "tenant_id" in columns:
                 updates.append("tenant_id = ?")
                 params.append(tenant_id)
+
+        # Add extended biodata fields if they exist in the table
+        extended_fields = {
+            "place_of_birth": place_of_birth,
+            "date_of_birth": date_of_birth,
+            "religion": religion,
+            "blood_type": blood_type,
+            "nationality": nationality,
+            "province": province,
+            "city": city,
+            "district": district,
+            "village": village,
+            "postal_code": postal_code,
+            "bank_name": bank_name,
+            "bank_account_number": bank_account_number,
+            "bank_account_name": bank_account_name,
+            "ktp_number": ktp_number,
+            "npwp_number": npwp_number,
+            "bpjs_kesehatan_number": bpjs_kesehatan_number,
+            "bpjs_tk_number": bpjs_tk_number,
+            "number_of_dependents": number_of_dependents,
+            "family_contact_name": family_contact_name,
+            "family_contact_phone": family_contact_phone,
+            "family_contact_relation": family_contact_relation,
+            "emergency_contact_name": emergency_contact_name,
+            "emergency_contact_phone": emergency_contact_phone,
+            "emergency_contact_relation": emergency_contact_relation,
+        }
+        columns = _table_columns(conn, "employees")
+        for col, val in extended_fields.items():
+            if col in columns:
+                updates.append(f"{col} = ?")
+                params.append(val)
+
         params.append(employee_id)
         conn.execute(
             f"""
@@ -20630,6 +21096,20 @@ def _delete_employee(employee_id: int) -> None:
             """,
             (employee_id,),
         )
+    finally:
+        conn.commit()
+        conn.close()
+
+
+def _hard_delete_employee(employee_id: int, employee_user_id: int) -> None:
+    """Permanently delete employee and all related data."""
+    conn = _db_connect()
+    try:
+        # Delete from employees table
+        conn.execute("DELETE FROM employees WHERE id = ?", (employee_id,))
+        # Delete from users table
+        if employee_user_id:
+            conn.execute("DELETE FROM users WHERE id = ?", (employee_user_id,))
     finally:
         conn.commit()
         conn.close()
@@ -22461,6 +22941,22 @@ def _tenant_operational_readiness(tenant_id: int | None) -> dict:
     payroll_enabled = _tenant_module_enabled(tenant_id, MODULE_PAYROLL) if tenant_id else False
     ho_status = _internal_ho_scope_status(tenant_id, create=False)
     ho_enabled = bool(ho_status.get("enabled"))
+    company_profile_status = _company_profile_readiness_status(tenant_id)
+    company_missing = company_profile_status.get("missing_fields") or []
+    company_detail = "Company Profile lengkap dan siap dipakai sebagai identitas tenant."
+    if company_profile_status.get("status") == "blocked":
+        company_detail = (
+            f"Company Profile belum lengkap: {', '.join(company_missing[:6])}."
+            if company_missing
+            else "Company Profile belum lengkap."
+        )
+    elif company_profile_status.get("status") == "repairable":
+        repair_targets = []
+        if not company_profile_status.get("site_ready"):
+            repair_targets.append("Site HO")
+        if company_profile_status.get("internal_ho_required") and not company_profile_status.get("internal_ho_ready"):
+            repair_targets.append("Internal HO")
+        company_detail = f"Company Profile lengkap, tetapi {' dan '.join(repair_targets) or 'sync HO'} perlu sync/repair."
     ho_missing = [
         label
         for key, label in (
@@ -22471,6 +22967,15 @@ def _tenant_operational_readiness(tenant_id: int | None) -> dict:
         if not ho_status.get(key)
     ]
     items = [
+        {
+            "key": "company_profile",
+            "label": "Company Profile",
+            "ok": bool(company_profile_status.get("ready")),
+            "repairable": bool(company_profile_status.get("repairable")),
+            "detail": company_detail,
+            "href": "/dashboard/admin/settings/company-profile",
+            "action_label": "Lengkapi profile" if company_profile_status.get("status") == "blocked" else "Sync profile",
+        },
         {
             "key": "site_baseline",
             "label": "Baseline site aktif",
@@ -22557,6 +23062,7 @@ def _tenant_operational_readiness(tenant_id: int | None) -> dict:
         "site_count": len(sites),
         "active_site_count": len(active_sites),
         "items": items,
+        "company_profile": company_profile_status,
         "next_action": blocking_items[0] if blocking_items else (warning_items[0] if warning_items else None),
         "scan": scan,
     }
@@ -22572,6 +23078,12 @@ def _operator_readiness_checklist(tenant_id: int | None) -> dict:
             "label": "Tenant onboarding",
             "ok": bool(tenant) and tenant.get("onboarding_state") == ONBOARDING_STATE_READY,
             "detail": "Tenant ready dan foundation tersedia." if tenant and tenant.get("onboarding_state") == ONBOARDING_STATE_READY else "Tenant belum ready atau tenant id tidak ditemukan.",
+        },
+        {
+            "key": "company_profile",
+            "label": "Company Profile",
+            "ok": next((item.get("ok") for item in readiness.get("items", []) if item.get("key") == "company_profile"), False),
+            "detail": next((item.get("detail") for item in readiness.get("items", []) if item.get("key") == "company_profile"), "Company Profile belum dicek."),
         },
         {
             "key": "client_scope",
@@ -22892,6 +23404,8 @@ def _create_policy(
     selfie_capture_policy: str = "file_allowed_with_risk",
     new_device_policy: str = "allow_with_flag",
     high_risk_behavior: str = "allow_with_flag",
+    guard_tour_enabled: int = 0,
+    patrol_ops_enabled: int = 0,
     tenant_id: int | None = None,
 ) -> int:
     scope = scope_type.upper()
@@ -22925,6 +23439,8 @@ def _create_policy(
     selfie_capture_policy = _policy_choice(selfie_capture_policy, {"optional", "live_required", "file_allowed_with_risk"}, "file_allowed_with_risk")
     new_device_policy = _policy_choice(new_device_policy, {"allow_with_flag", "require_review", "reject"}, "allow_with_flag")
     high_risk_behavior = _policy_choice(high_risk_behavior, {"allow_with_flag", "require_review", "reject"}, "allow_with_flag")
+    guard_tour_enabled = _policy_int_flag(guard_tour_enabled, 0)
+    patrol_ops_enabled = _policy_int_flag(patrol_ops_enabled, 0)
     conn = _db_connect()
     try:
         policy_columns = _table_columns(conn, "attendance_policies")
@@ -22937,10 +23453,11 @@ def _create_policy(
                 {tenant_columns}scope_type, client_id, site_id, shift_id, effective_from, effective_to,
                 work_duration_minutes, grace_minutes, late_threshold_minutes,
                 allow_gps, require_selfie, allow_qr, auto_checkout, cutoff_time, payroll_scheme, payroll_schedule,
+                guard_tour_enabled, patrol_ops_enabled,
                 gps_accuracy_warning_m, gps_accuracy_high_risk_m, strict_proof_required,
                 selfie_capture_policy, new_device_policy, high_risk_behavior,
                 created_at, updated_at
-            ) VALUES ({tenant_placeholders}?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES ({tenant_placeholders}?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             tenant_values
             + (
@@ -22960,6 +23477,8 @@ def _create_policy(
                 cutoff_time or None,
                 payroll_scheme,
                 payroll_schedule,
+                guard_tour_enabled,
+                patrol_ops_enabled,
                 gps_accuracy_warning_m,
                 gps_accuracy_high_risk_m,
                 strict_proof_required,
@@ -23001,6 +23520,8 @@ def _update_policy(
     selfie_capture_policy: str = "file_allowed_with_risk",
     new_device_policy: str = "allow_with_flag",
     high_risk_behavior: str = "allow_with_flag",
+    guard_tour_enabled: int = 0,
+    patrol_ops_enabled: int = 0,
     tenant_id: int | None = None,
 ) -> None:
     scope = scope_type.upper()
@@ -23034,6 +23555,8 @@ def _update_policy(
     selfie_capture_policy = _policy_choice(selfie_capture_policy, {"optional", "live_required", "file_allowed_with_risk"}, "file_allowed_with_risk")
     new_device_policy = _policy_choice(new_device_policy, {"allow_with_flag", "require_review", "reject"}, "allow_with_flag")
     high_risk_behavior = _policy_choice(high_risk_behavior, {"allow_with_flag", "require_review", "reject"}, "allow_with_flag")
+    guard_tour_enabled = _policy_int_flag(guard_tour_enabled, 0)
+    patrol_ops_enabled = _policy_int_flag(patrol_ops_enabled, 0)
     conn = _db_connect()
     try:
         policy_columns = _table_columns(conn, "attendance_policies")
@@ -23046,6 +23569,7 @@ def _update_policy(
                 work_duration_minutes = ?, grace_minutes = ?, late_threshold_minutes = ?,
                 allow_gps = ?, require_selfie = ?, allow_qr = ?, auto_checkout = ?, cutoff_time = ?,
                 payroll_scheme = ?, payroll_schedule = ?,
+                guard_tour_enabled = ?, patrol_ops_enabled = ?,
                 gps_accuracy_warning_m = ?, gps_accuracy_high_risk_m = ?, strict_proof_required = ?,
                 selfie_capture_policy = ?, new_device_policy = ?, high_risk_behavior = ?,
                 updated_at = ?
@@ -23069,6 +23593,8 @@ def _update_policy(
                 cutoff_time or None,
                 payroll_scheme,
                 payroll_schedule,
+                guard_tour_enabled,
+                patrol_ops_enabled,
                 gps_accuracy_warning_m,
                 gps_accuracy_high_risk_m,
                 strict_proof_required,
@@ -27154,6 +27680,8 @@ def _init_db() -> None:
                 require_selfie INTEGER DEFAULT 0,
                 allow_qr INTEGER DEFAULT 1,
                 auto_checkout INTEGER DEFAULT 0,
+                guard_tour_enabled INTEGER DEFAULT 0,
+                patrol_ops_enabled INTEGER DEFAULT 0,
                 cutoff_time TEXT,
                 gps_accuracy_warning_m REAL DEFAULT 100,
                 gps_accuracy_high_risk_m REAL DEFAULT 250,
@@ -28609,6 +29137,8 @@ def _init_db() -> None:
             _ensure_column(conn, "attendance_policies", "selfie_capture_policy", "selfie_capture_policy TEXT DEFAULT 'file_allowed_with_risk'")
             _ensure_column(conn, "attendance_policies", "new_device_policy", "new_device_policy TEXT DEFAULT 'allow_with_flag'")
             _ensure_column(conn, "attendance_policies", "high_risk_behavior", "high_risk_behavior TEXT DEFAULT 'allow_with_flag'")
+            _ensure_column(conn, "attendance_policies", "guard_tour_enabled", "guard_tour_enabled INTEGER DEFAULT 0")
+            _ensure_column(conn, "attendance_policies", "patrol_ops_enabled", "patrol_ops_enabled INTEGER DEFAULT 0")
             conn.execute(
                 """
                 UPDATE attendance_policies
@@ -30264,6 +30794,8 @@ def _client_billing_summary(client_id: int | None, period: str | None = None) ->
     period_key, start_date, end_date = _billing_period_bounds(period)
     billing_enabled = _phase15_global_enabled(ADDON_BILLING_ENGINE)
     config = _get_active_billing_config(client_id)
+    client = _get_client_by_id(client_id) if client_id else None
+    tenant_id = int(_row_get(client, "tenant_id") or 0) if client else None
     warnings: list[str] = []
     counts = {
         "total_employees": 0,
@@ -30354,6 +30886,7 @@ def _client_billing_summary(client_id: int | None, period: str | None = None) ->
         "subtotal": subtotal,
         "tax_amount": tax_amount,
         "calculated_amount": total,
+        "company": _tenant_document_identity(tenant_id),
         **counts,
         "warnings": warnings,
     }
@@ -31513,10 +32046,21 @@ def _employee_dashboard_v2_payload(user: User, page_key: str = "home", preferred
     shift = _get_shift_by_id(_row_get(assignment, "shift_id")) if assignment else None
     client_id = int(_row_get(client, "id") or 0) if client else None
     site_id = int(_row_get(site, "id") or 0) if site else None
+
+    # Get attendance policy to check guard_tour and patrol_ops flags
+    attendance_policy = _resolve_attendance_policy(
+        site_id=site_id,
+        client_id=client_id,
+        shift_id=_row_get(assignment, "shift_id") if assignment else None,
+    )
+    policy_guard_tour_enabled = bool(int(attendance_policy.get("guard_tour_enabled") or 0))
+    policy_patrol_ops_enabled = bool(int(attendance_policy.get("patrol_ops_enabled") or 0))
+
     capabilities = {
         "employee_dashboard_enterprise": _employee_dashboard_enterprise_enabled(user, client_id),
-        "guard_tour": _employee_vertical_addon_enabled(user, ADDON_PATROL, client_id),
-        "patrol_ops": _employee_vertical_addon_enabled(user, ADDON_PATROL_OPS, client_id),
+        # Check both addon AND policy level flags
+        "guard_tour": _employee_vertical_addon_enabled(user, ADDON_PATROL, client_id) and policy_guard_tour_enabled,
+        "patrol_ops": _employee_vertical_addon_enabled(user, ADDON_PATROL_OPS, client_id) and policy_patrol_ops_enabled,
         "ai_analysis": _client_feature_enabled(user, ADDON_AI, client_id),
         "calendar": _client_feature_enabled(user, ADDON_CALENDAR, client_id),
         "payroll": _payroll_enabled(user, client_id),
@@ -31637,35 +32181,61 @@ def _employee_dashboard_v2_payload(user: User, page_key: str = "home", preferred
             attendance_summary=attendance_summary,
             capabilities=capabilities,
         )
-    facilities = [
-        {"key": "attendance_check", "label": "Check In / Check Out", "href": url_for("dashboard_employee_enterprise_attendance"), "enabled": True},
-        {"key": "page_9", "label": "Selfie Validation", "href": _employee_dashboard_v2_facility_href("page_9"), "enabled": True},
-        {"key": "attendance_selfie", "label": "Data record selfie", "href": url_for("dashboard_employee_enterprise_attendance_selfie_bank"), "enabled": True},
-        {"key": "attendance_permission", "label": "Attendance Permission", "href": url_for("dashboard_employee_enterprise_attendance_permission"), "enabled": True},
-        {"key": "attendance_report", "label": "Attendance Report", "href": url_for("dashboard_employee_enterprise_attendance_report"), "enabled": True},
+
+    # Check if organization is outsource - for outsource, HRD/fasilitas comes first
+    tenant_id = _resolve_tenant_id_for_user(user)
+    tenant = dict(_get_tenant_by_id(tenant_id) or {}) if tenant_id else {}
+    org_type = _normalize_tenant_org_type(tenant.get("organization_type"))
+    is_outsource = org_type == TENANT_ORG_OUTSOURCING
+
+    # Define HRD/fasilitas items and attendance items separately
+    hrd_facilities = [
         {"key": "personal_profile", "label": "Profile Archive", "href": _employee_dashboard_v2_facility_href("personal_profile"), "enabled": True},
         {"key": "personal_documents", "label": "Document Vault", "href": _employee_dashboard_v2_facility_href("personal_documents"), "enabled": True},
         {"key": "personal_hr", "label": "HR Service", "href": _employee_dashboard_v2_facility_href("personal_hr"), "enabled": True},
         {"key": "personal_payroll", "label": "Payroll & Employment", "href": _employee_dashboard_v2_facility_href("personal_payroll"), "enabled": True},
         {"key": "personal_settings", "label": "System Settings", "href": _employee_dashboard_v2_facility_href("personal_settings"), "enabled": True},
     ]
-    if capabilities["patrol_ops"]:
-        facilities[5:5] = [
-            {"key": "emergency_command", "label": "Emergency Command", "href": _employee_dashboard_v2_facility_href("emergency_command"), "enabled": True},
-            {"key": "patrol_gate", "label": "Gate Log & Visitor", "href": _employee_dashboard_v2_facility_href("patrol_gate"), "enabled": True},
-            {"key": "patrol_handover", "label": "Handover Dinas", "href": _employee_dashboard_v2_facility_href("patrol_handover"), "enabled": True},
-            {"key": "patrol_incident", "label": "Insiden", "href": _employee_dashboard_v2_facility_href("patrol_incident"), "enabled": True},
-            {"key": "patrol_evidence", "label": "Evidence Gallery", "href": _employee_dashboard_v2_facility_href("patrol_evidence"), "enabled": True},
-        ]
-    if capabilities["guard_tour"]:
-        insert_at = 10 if capabilities["patrol_ops"] else 5
-        facilities[insert_at:insert_at] = [
-            {"key": "guard_mission", "label": "Mission Control", "href": _employee_dashboard_v2_facility_href("guard_mission"), "enabled": True},
-            {"key": "guard_map", "label": "Live Patrol Map", "href": _employee_dashboard_v2_facility_href("guard_map"), "enabled": True},
-            {"key": "guard_scanner", "label": "Checkpoint Scan", "href": _employee_dashboard_v2_facility_href("guard_scanner"), "enabled": True},
-            {"key": "guard_report", "label": "Patrol Report", "href": _employee_dashboard_v2_facility_href("guard_report"), "enabled": True},
-            {"key": "guard_setup", "label": "Guard Setup", "href": _employee_dashboard_v2_facility_href("guard_setup"), "enabled": True},
-        ]
+    attendance_facilities = [
+        {"key": "attendance_check", "label": "Check In / Check Out", "href": url_for("dashboard_employee_enterprise_attendance"), "enabled": True},
+        {"key": "page_9", "label": "Selfie Validation", "href": _employee_dashboard_v2_facility_href("page_9"), "enabled": True},
+        {"key": "attendance_selfie", "label": "Data record selfie", "href": url_for("dashboard_employee_enterprise_attendance_selfie_bank"), "enabled": True},
+        {"key": "attendance_permission", "label": "Attendance Permission", "href": url_for("dashboard_employee_enterprise_attendance_permission"), "enabled": True},
+        {"key": "attendance_report", "label": "Attendance Report", "href": url_for("dashboard_employee_enterprise_attendance_report"), "enabled": True},
+    ]
+    patrol_facilities = [
+        {"key": "emergency_command", "label": "Emergency Command", "href": _employee_dashboard_v2_facility_href("emergency_command"), "enabled": True},
+        {"key": "patrol_gate", "label": "Gate Log & Visitor", "href": _employee_dashboard_v2_facility_href("patrol_gate"), "enabled": True},
+        {"key": "patrol_handover", "label": "Handover Dinas", "href": _employee_dashboard_v2_facility_href("patrol_handover"), "enabled": True},
+        {"key": "patrol_incident", "label": "Insiden", "href": _employee_dashboard_v2_facility_href("patrol_incident"), "enabled": True},
+        {"key": "patrol_evidence", "label": "Evidence Gallery", "href": _employee_dashboard_v2_facility_href("patrol_evidence"), "enabled": True},
+    ]
+    guard_facilities = [
+        {"key": "guard_mission", "label": "Mission Control", "href": _employee_dashboard_v2_facility_href("guard_mission"), "enabled": True},
+        {"key": "guard_map", "label": "Live Patrol Map", "href": _employee_dashboard_v2_facility_href("guard_map"), "enabled": True},
+        {"key": "guard_scanner", "label": "Checkpoint Scan", "href": _employee_dashboard_v2_facility_href("guard_scanner"), "enabled": True},
+        {"key": "guard_report", "label": "Patrol Report", "href": _employee_dashboard_v2_facility_href("guard_report"), "enabled": True},
+        {"key": "guard_setup", "label": "Guard Setup", "href": _employee_dashboard_v2_facility_href("guard_setup"), "enabled": True},
+    ]
+
+    # Build facilities list based on organization type
+    if is_outsource:
+        # For outsource: HRD first, then attendance, then patrol/guard
+        facilities = list(hrd_facilities)
+        facilities.extend(attendance_facilities)
+        if capabilities["patrol_ops"]:
+            facilities.extend(patrol_facilities)
+        if capabilities["guard_tour"]:
+            facilities.extend(guard_facilities)
+    else:
+        # For non-outsource: attendance first, then patrol/guard, then HRD
+        facilities = list(attendance_facilities)
+        if capabilities["patrol_ops"]:
+            facilities.extend(patrol_facilities)
+        if capabilities["guard_tour"]:
+            facilities.extend(guard_facilities)
+        facilities.extend(hrd_facilities)
+
     latest_activity = today_ops_rows[0] if today_ops_rows else (attendance["records"][0] if attendance["records"] else None)
     return {
         "profile": {
@@ -31702,6 +32272,7 @@ def _employee_dashboard_v2_payload(user: User, page_key: str = "home", preferred
         "kpi_big": kpi_big,
         "kpi_small": kpi_small,
         "facilities": facilities,
+        "is_outsource": is_outsource,
         "actions": {
             "dashboard": "/api/employee/dashboard-v2",
             "attendance_today": "/api/attendance/today",
@@ -34173,6 +34744,7 @@ def _basic_report_empty_meta(
     client_id: int | None = None,
     site_id: int | None = None,
     workforce_scope: str = "all",
+    tenant_id: int | None = None,
 ) -> dict:
     if isinstance(data, list):
         empty = len(data) == 0
@@ -34198,6 +34770,7 @@ def _basic_report_empty_meta(
         "scope_status": "valid",
         "scope": {"client_id": client_id, "site_id": site_id, "workforce_scope": _normalize_workforce_scope_filter(workforce_scope)},
         "period": {"start_date": start_date, "end_date": end_date},
+        "company": _tenant_document_identity(tenant_id, site_id=site_id),
     }
 
 
@@ -35491,9 +36064,11 @@ def _calendar_report_data(report_type: str, filters: dict) -> list[dict]:
     return []
 
 
-def _csv_response(filename: str, rows: list[dict]) -> Response:
+def _csv_response(filename: str, rows: list[dict], *, identity: dict | None = None, title: str = "") -> Response:
     buffer = io.StringIO()
     writer = csv.writer(buffer)
+    if identity:
+        _write_csv_document_identity(writer, identity, title)
     headers = list(rows[0].keys()) if rows else ["message"]
     writer.writerow(headers)
     if rows:
@@ -41760,9 +42335,13 @@ def admin_bp() -> Blueprint:
         menu_denied = _require_admin_menu_visibility(user, request.endpoint)
         if menu_denied:
             return menu_denied
+        company_profile_denied = _company_profile_onboarding_gate_denial(user, request.endpoint)
+        if company_profile_denied:
+            return company_profile_denied
         endpoint = request.endpoint or ""
         if endpoint in {
             "admin.settings_subscription_update",
+            "admin.settings_outsource_vertical_policy_update",
             "admin.settings_subscription_api_token_create",
             "admin.settings_subscription_api_token_revoke",
         }:
@@ -42486,6 +43065,7 @@ def admin_bp() -> Blueprint:
             active_contract=active_contract,
             billing_config=billing_config,
             billing_summary=billing_summary,
+            company_profile_readiness=_company_profile_readiness_status(_resolve_tenant_id_for_user(user)),
             billing_type_options=[BILLING_TYPE_PER_HEAD, BILLING_TYPE_PER_SITE, BILLING_TYPE_PER_SHIFT],
         )
 
@@ -42674,6 +43254,7 @@ def admin_bp() -> Blueprint:
             sites=sites,
             orphan_sites=orphan_sites,
             site_context=site_context,
+            company_profile_readiness=_company_profile_readiness_status(site_context.get("tenant_id")),
         )
 
     @bp.route("/assignments", methods=["GET"])
@@ -43200,7 +43781,7 @@ def admin_bp() -> Blueprint:
         cutoff_time = (request.form.get("cutoff_time") or "").strip()
         payroll_scheme = _normalize_payroll_scheme(request.form.get("payroll_scheme"))
         payroll_schedule = _normalize_payroll_schedule(request.form.get("payroll_schedule"))
-        policy_controls = _policy_controls_from_form()
+        policy_controls = _policy_controls_from_form(before)
 
         if scope_type not in {"CLIENT", "SITE"}:
             scope_type = "CLIENT"
@@ -43463,6 +44044,31 @@ def admin_bp() -> Blueprint:
             site_id=payload.get("site_id"),
             client_id=payload.get("client_id"),
             tenant_id=payload.get("tenant_id") or target_tenant_id,
+            # Extended biodata
+            place_of_birth=payload.get("place_of_birth"),
+            date_of_birth=payload.get("date_of_birth"),
+            religion=payload.get("religion"),
+            blood_type=payload.get("blood_type"),
+            nationality=payload.get("nationality"),
+            province=payload.get("province"),
+            city=payload.get("city"),
+            district=payload.get("district"),
+            village=payload.get("village"),
+            postal_code=payload.get("postal_code"),
+            bank_name=payload.get("bank_name"),
+            bank_account_number=payload.get("bank_account_number"),
+            bank_account_name=payload.get("bank_account_name"),
+            ktp_number=payload.get("ktp_number"),
+            npwp_number=payload.get("npwp_number"),
+            bpjs_kesehatan_number=payload.get("bpjs_kesehatan_number"),
+            bpjs_tk_number=payload.get("bpjs_tk_number"),
+            number_of_dependents=payload.get("number_of_dependents", 0),
+            family_contact_name=payload.get("family_contact_name"),
+            family_contact_phone=payload.get("family_contact_phone"),
+            family_contact_relation=payload.get("family_contact_relation"),
+            emergency_contact_name=payload.get("emergency_contact_name"),
+            emergency_contact_phone=payload.get("emergency_contact_phone"),
+            emergency_contact_relation=payload.get("emergency_contact_relation"),
         )
         created = _employee_by_email(payload["email"], only_active=False)
         readiness = _ensure_admin_employee_operational_ready(user, payload, target_tenant_id)
@@ -43537,6 +44143,31 @@ def admin_bp() -> Blueprint:
             client_id=payload.get("client_id"),
             tenant_id=payload.get("tenant_id") or target_tenant_id,
             update_scope=update_scope,
+            # Extended biodata
+            place_of_birth=payload.get("place_of_birth"),
+            date_of_birth=payload.get("date_of_birth"),
+            religion=payload.get("religion"),
+            blood_type=payload.get("blood_type"),
+            nationality=payload.get("nationality"),
+            province=payload.get("province"),
+            city=payload.get("city"),
+            district=payload.get("district"),
+            village=payload.get("village"),
+            postal_code=payload.get("postal_code"),
+            bank_name=payload.get("bank_name"),
+            bank_account_number=payload.get("bank_account_number"),
+            bank_account_name=payload.get("bank_account_name"),
+            ktp_number=payload.get("ktp_number"),
+            npwp_number=payload.get("npwp_number"),
+            bpjs_kesehatan_number=payload.get("bpjs_kesehatan_number"),
+            bpjs_tk_number=payload.get("bpjs_tk_number"),
+            number_of_dependents=payload.get("number_of_dependents", 0),
+            family_contact_name=payload.get("family_contact_name"),
+            family_contact_phone=payload.get("family_contact_phone"),
+            family_contact_relation=payload.get("family_contact_relation"),
+            emergency_contact_name=payload.get("emergency_contact_name"),
+            emergency_contact_phone=payload.get("emergency_contact_phone"),
+            emergency_contact_relation=payload.get("emergency_contact_relation"),
         )
         scope_readiness = None
         if update_scope and is_active:
@@ -43606,7 +44237,55 @@ def admin_bp() -> Blueprint:
             before_state=employee,
             severity="critical",
         )
-        flash("Pegawai dinonaktifkan.")
+        flash("Pegawai dinonaktifkan. Data tetap tersimpan.")
+        return redirect(url_for("admin.employees"))
+
+    @bp.route("/employees/<int:employee_id>/hard-delete", methods=["POST"])
+    def employees_hard_delete(employee_id: int):
+        user = _current_user()
+        _require_admin(user)
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_EMPLOYEE,
+            permission_keys=["manage_employees", "manage_employees_actions"],
+        )
+        if denied:
+            return denied
+        employee = _employee_by_id(employee_id)
+        if not employee:
+            flash("Pegawai tidak ditemukan.")
+            return redirect(url_for("admin.employees"))
+        employee_email = employee.get("email") or ""
+        user_row = _get_user_by_email(employee_email)
+        employee_user_id = int(_row_get(user_row, "id") or 0) if user_row else 0
+
+        # Hard delete: remove from employees table and users table
+        _hard_delete_employee(employee_id, employee_user_id)
+
+        _log_audit_event(
+            entity_type="employee",
+            entity_id=employee_id,
+            action="HARD_DELETE",
+            actor=user,
+            summary=f"Pegawai {employee_email} dihapus permanen dari admin.",
+            details={
+                "email": employee_email,
+                "hard_deleted": True,
+                "user_id_deleted": employee_user_id,
+            },
+        )
+        _audit_sensitive_route_event(
+            "employee_hard_delete",
+            user,
+            target_resource=employee_email,
+            action="admin_employee_hard_delete",
+            entity_type="employee",
+            entity_id=employee_id,
+            before_state=employee,
+            severity="critical",
+        )
+        flash("Pegawai dihapus permanen. Semua data terkait ikut terhapus.")
         return redirect(url_for("admin.employees"))
 
     @bp.route("/attendance", methods=["GET"])
@@ -43986,6 +44665,11 @@ def admin_bp() -> Blueprint:
             ]
         buffer = io.StringIO()
         writer = csv.writer(buffer)
+        _write_csv_document_identity(
+            writer,
+            _tenant_document_identity(_resolve_tenant_id_for_user(user), site_id=int(selected_site.get("id") or 0)),
+            "Attendance Report",
+        )
         writer.writerow(
             [
                 "Pegawai", "Email", "Tanggal", "Waktu", "Aksi", "Metode", "Sumber", "Dicatat",
@@ -44284,7 +44968,9 @@ def admin_bp() -> Blueprint:
             generated_api_tokens=generated_api_tokens,
             owner_addons=_global_addons(),
             operational_readiness=_tenant_operational_readiness(tenant_id) if tenant_id else None,
+            company_profile_readiness=_company_profile_readiness_status(tenant_id) if tenant_id else None,
             internal_ho_scope_status=_internal_ho_scope_status(tenant_id, create=False) if tenant_id else None,
+            outsource_vertical_policy=_tenant_outsource_vertical_policy(tenant_id) if tenant_id else None,
             communication_announcements=communication_announcements,
             communication_recent_messages=communication_recent_messages,
             communication_incidents=communication_incidents,
@@ -44565,6 +45251,37 @@ def admin_bp() -> Blueprint:
             severity="medium",
         )
         flash("Subscription client sudah dinonaktifkan. Tier dan add-on hanya diatur dari Owner Console.")
+        return redirect(url_for("admin.settings", tab="addons"))
+
+    @bp.route("/settings/outsource-vertical-policy/update", methods=["POST"])
+    def settings_outsource_vertical_policy_update():
+        user = _current_user()
+        _require_hr_superadmin(user)
+        tenant_id = _resolve_tenant_id_for_user(user)
+        guard_tour_enabled = request.form.get("guard_tour_enabled") == "1"
+        patrol_ops_enabled = request.form.get("patrol_ops_enabled") == "1"
+        ok, message, policy = _set_tenant_outsource_vertical_policy(
+            tenant_id,
+            guard_tour_enabled=guard_tour_enabled,
+            patrol_ops_enabled=patrol_ops_enabled,
+            actor=user,
+        )
+        _audit_sensitive_route_event(
+            "subscription_change",
+            user,
+            target_resource=f"tenant:{tenant_id}:outsource_vertical_policy",
+            action="update_outsource_vertical_policy",
+            entity_type="subscription",
+            severity="medium",
+            extra={
+                "ok": ok,
+                "guard_tour_enabled": bool(policy.get("guard_tour_enabled")),
+                "patrol_ops_enabled": bool(policy.get("patrol_ops_enabled")),
+            },
+        )
+        flash(message)
+        if request.form.get("next") == "policies":
+            return redirect(url_for("admin.policies"))
         return redirect(url_for("admin.settings", tab="addons"))
 
     @bp.route("/settings/subscription/<int:client_id>/api-access/token", methods=["POST"])

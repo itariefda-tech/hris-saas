@@ -5,6 +5,7 @@
 
 {% block body %}
 {% set site_context = site_context if site_context is defined else {} %}
+{% set cp_status = company_profile_readiness or {} %}
 {% set single_branch_site_locked = site_context.get("is_single_branch") and sites|length >= 1 %}
 {% set create_form_disabled = site_context.get("disable_create_form") %}
 <style>
@@ -34,7 +35,7 @@
 </style>
 <div class="card card-collapsible is-collapsed" id="add-site" data-collapsible>
     <div class="card-header-collapsible">
-    <div>Tambah Site</div>
+    <div>Setup Site Baru</div>
     <div class="card-header-actions">
       <button class="btn secondary collapse-reset" type="button" data-collapse-reset aria-label="Batal input">
         <span aria-hidden="true">×</span>
@@ -192,6 +193,8 @@
                 <strong>{% if site_context.get("show_client_selector") %}{{ s.client_name or "-" }}{% else %}{{ site_context.get("tenant_name") or "Perusahaan" }}{% endif %}</strong>
                 {% if s.is_orphan %}
                 <span>Orphan</span>
+                {% elif site_is_ho %}
+                <span>Company Profile baseline</span>
                 {% endif %}
               </div>
             </div>
