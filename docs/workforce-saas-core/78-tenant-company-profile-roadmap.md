@@ -750,7 +750,7 @@ docs/workforce-saas-core/78-tenant-company-profile-roadmap.md
 Status MD 78:
 
 - [x] Implementasi fungsional MD 78 selesai dan siap uji manual.
-- [x] Layout Company Profile disesuaikan: identity/address/operational/branding memakai hybrid column, `PIC Title` disembunyikan, `Country` tetap tersedia, dan required field diberi marker `*`.
-- [x] Label timezone disederhanakan menjadi `Timezone: Asia/Jakarta`.
-- [ ] Jalankan full regression dengan virtualenv `pytest`.
+- [ ] Jalankan full regression saat `pytest` tersedia.
 - [ ] Tambah/aktifkan Playwright atau browser automation untuk smoke visual penuh.
+
+

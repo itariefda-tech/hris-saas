@@ -25,3 +25,25 @@
 .dashboard-home .facility-dot-menu {
   isolation: isolate;
 }
+
+/* Ensure horizontal alignment with layout */
+.dashboard-home .profile-command,
+.dashboard-home .kpi-big-grid,
+.dashboard-home .kpi-small-grid {
+  margin-inline: 0;
+  padding-inline: 0;
+}
+
+/* HEADER BAR - Normal flow, no sticky */
+.dashboard-home .employee-v2-topbar {
+  position: static;
+  top: auto;
+  z-index: auto;
+  padding-inline: 0;
+}
+
+/* Profile card below header - normal z-index */
+.dashboard-home .profile-command {
+  position: relative;
+  z-index: 1;
+}
