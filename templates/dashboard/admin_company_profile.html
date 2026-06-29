@@ -19,6 +19,22 @@
   .company-profile-form .form-grid--two {
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
   }
+  .btn-row-fit {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .btn-row-fit > * {
+    flex: 1 1 auto;
+    min-width: max-content;
+  }
+  .btn-row-fit > form {
+    display: inline;
+  }
+  .btn-row-fit > form .btn {
+    width: auto;
+  }
   .company-profile-form .form-row {
     display: grid;
     gap: 6px;
@@ -136,21 +152,6 @@
     {% else %}
     <div class="alert info" style="margin-top:12px;">Company Profile siap dipakai sebagai identitas tenant.</div>
     {% endif %}
-    <div class="btn-row" style="margin-top:12px;">
-      {% if not is_onboarding %}
-      <form method="post" action="{{ url_for('admin.company_profile_sync_ho_site') }}">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-        <button class="btn secondary" type="submit">Sync Site HO</button>
-      </form>
-      {% if internal_ho_enabled %}
-      <form method="post" action="{{ url_for('admin.company_profile_sync_internal_ho') }}">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-        <button class="btn secondary" type="submit">Sync Internal HO</button>
-      </form>
-      {% endif %}
-      {% endif %}
-      <a class="btn secondary" href="{{ url_for('admin.settings', tab='opr_readiness') }}">Operational Readiness</a>
-    </div>
   </div>
 
   <form method="post" action="{{ action_url }}" class="stack company-profile-form">
@@ -326,10 +327,17 @@
       </label>
     </section>
 
-    <div class="btn-row">
+    <div class="btn-row-fit" style="margin-top:12px;">
       <button class="btn primary" type="submit">{{ 'Save and Continue' if is_onboarding else 'Save Profile' }}</button>
       {% if not is_onboarding %}
       <a class="btn secondary" href="{{ url_for('admin.settings', tab='opr_readiness') }}">Cancel</a>
+      {% if internal_ho_enabled %}
+      <form method="post" action="{{ url_for('admin.company_profile_sync_internal_ho') }}" style="display:inline;">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <button class="btn secondary" type="submit">Sync Internal HO</button>
+      </form>
+      <a class="btn secondary" href="{{ url_for('admin.settings') }}">Back to Setting</a>
+      {% endif %}
       {% endif %}
     </div>
   </form>

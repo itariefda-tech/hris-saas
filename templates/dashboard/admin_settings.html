@@ -660,7 +660,7 @@
           <a class="btn secondary" href="{{ url_for('admin.company_profile_settings') }}">{{ 'Review Profile' if cp_status.ready else 'Lengkapi Profile' }}</a>
         </div>
       </div>
-      <div class="kpi-grid" style="margin-top:12px;">
+      <div class="kpi-grid" style="margin-top:12px;grid-template-columns:repeat(4,minmax(0,1fr));">
         <article class="kpi-card" data-theme="{{ 'teal' if cp_status.completed else 'rose' }}">
           <div class="kpi-card__label">Profile</div>
           <div class="kpi-card__value" style="font-size:18px;">{{ 'Complete' if cp_status.completed else 'Blocked' }}</div>
@@ -708,7 +708,7 @@
           </form>
         </div>
       </div>
-      <div class="kpi-grid" style="margin-top:12px;">
+      <div class="kpi-grid" style="margin-top:12px;grid-template-columns:repeat(4,minmax(0,1fr));">
         <article class="kpi-card" data-theme="{{ 'teal' if ho_status.enabled else 'amber' }}">
           <div class="kpi-card__label">Toggle</div>
           <div class="kpi-card__value" style="font-size:18px;">{{ 'ON' if ho_status.enabled else 'OFF' }}</div>
@@ -731,7 +731,7 @@
         </article>
       </div>
     </section>
-    <div class="kpi-grid" style="margin-top:12px;">
+    <div class="kpi-grid" style="margin-top:12px;grid-template-columns:repeat(4,minmax(0,1fr));">
       {% for item in operational_readiness['items'] %}
       <article class="kpi-card" data-theme="{{ 'teal' if item.ok else ('amber' if item.warning_only else 'rose') }}">
         <div class="kpi-card__label">{{ item.label }}</div>

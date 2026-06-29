@@ -50,13 +50,19 @@
 
 /* Home facilities icon treatment lives here so it wins after employee_v2.css. */
 body.employee-v2-home .dashboard-home .facility-grid .facility-tile > .facility-icon {
-  background: #ead7b8 !important;
+  background: #f5ebe0 !important;
   border-color: rgba(143, 100, 25, .22) !important;
   box-shadow: 0 8px 18px rgba(120, 83, 30, .07) !important;
   color: #5d4521 !important;
+  width: 30px !important;
+  height: 30px !important;
 }
 
 body.employee-v2-home .dashboard-home .facility-grid .facility-tile > .facility-icon::before {
-  width: 20px !important;
-  height: 20px !important;
+  width: 18px !important;
+  height: 18px !important;
+}
+
+body.employee-v2-home .dashboard-home .facility-grid .facility-tile {
+  background: #f5ebe0 !important;
 }

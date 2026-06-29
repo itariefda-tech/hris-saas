@@ -234,7 +234,7 @@ a {
 .kpi-big-card,
 .kpi-small-grid article {
   border: 1px solid var(--v2-line);
-  background: rgba(255, 253, 248, .92);
+  background: #f5ebe0;
   box-shadow: var(--v2-shadow);
 }
 
@@ -443,19 +443,19 @@ h2 {
 }
 
 .facility-tile {
-  min-height: 86px;
+  min-height: 72px;
   display: grid;
   align-content: center;
   justify-items: center;
-  gap: 8px;
+  gap: 6px;
   border: 1px solid var(--v2-line);
   border-radius: 8px;
-  background: #fbf8f0;
+  background: #f5ebe0;
 }
 
 .facility-tile span {
-  width: 34px;
-  height: 34px;
+  width: 30px;
+  height: 30px;
   display: grid;
   place-items: center;
   border-radius: 8px;
