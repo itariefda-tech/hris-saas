@@ -31972,32 +31972,46 @@ def _employee_dashboard_v2_normalize_home_kpis(
     attendance: dict,
     attendance_summary: dict,
     capabilities: dict,
+    leave_summary: dict | None = None,
+    pending_actions: dict | None = None,
+    company_updates: dict | None = None,
 ) -> tuple[list[dict], list[dict]]:
-    method_config = attendance.get("method_config") or {}
-    attendance_method = attendance.get("method")
-    if not attendance_method or attendance_method == "-":
-        attendance_method = method_config.get("label") or method_config.get("effective_method") or "-"
-    big_fillers = [
+    leave_summary = leave_summary or {}
+    pending_actions = pending_actions or {}
+    company_updates = company_updates or {}
+    pending_leave = int(leave_summary.get("pending") or 0)
+    active_leave = str(leave_summary.get("today_status") or "Tidak ada izin aktif")
+    pending_action_total = int(pending_actions.get("total") or 0)
+    unread_updates = int(company_updates.get("unread") or 0)
+
+    universal_big = [
         {
-            "key": "shift",
-            "label": "Shift Aktif",
-            "value": shift_label,
-            "meta": "Jadwal assignment",
-            "tone": "blue",
+            "key": "attendance",
+            "label": "Presensi Hari Ini",
+            "value": "Hadir" if attendance.get("checkin_exists") else "Belum IN",
+            "meta": f"IN {attendance.get('checkin_time') or '-'} / OUT {attendance.get('checkout_time') or '-'}",
+            "tone": "green" if attendance.get("checkin_exists") else "amber",
         },
         {
-            "key": "attendance_method",
-            "label": "Metode Presensi",
-            "value": attendance_method,
-            "meta": method_config.get("source_label") or "Policy absensi",
-            "tone": "muted",
+            "key": "leave_status",
+            "label": "Izin & Cuti",
+            "value": f"{pending_leave} Pending" if pending_leave else active_leave,
+            "meta": "Status hari ini" if active_leave != "Tidak ada izin aktif" else "Tidak ada izin aktif",
+            "tone": "amber" if pending_leave else "green",
         },
         {
-            "key": "profile",
-            "label": "Posisi",
-            "value": job_title,
-            "meta": "Profil pegawai",
-            "tone": "green",
+            "key": "pending_actions",
+            "label": "Aksi Pending",
+            "value": str(pending_action_total),
+            "meta": str(pending_actions.get("meta") or "Tidak ada antrean"),
+            "tone": "amber" if pending_action_total else "muted",
+        },
+        {
+            "key": "company_updates",
+            "label": "Update Perusahaan",
+            "value": f"{unread_updates} Baru",
+            "meta": str(company_updates.get("meta") or "Announcement aktif"),
+            "tone": "blue" if unread_updates else "muted",
         },
     ]
     small_fillers = [
@@ -32025,7 +32039,7 @@ def _employee_dashboard_v2_normalize_home_kpis(
                 break
         return normalized
 
-    return _fixed_slots(kpi_big, big_fillers, 4), _fixed_slots(kpi_small, small_fillers, 9)
+    return _fixed_slots(universal_big or kpi_big, [], 4), _fixed_slots(kpi_small, small_fillers, 9)
 
 
 def _employee_dashboard_v2_payload(user: User, page_key: str = "home", preferred_route_id: int | None = None) -> dict:
@@ -32172,6 +32186,25 @@ def _employee_dashboard_v2_payload(user: User, page_key: str = "home", preferred
             ]
         )
     if is_home_payload:
+        leave_summary = _employee_dashboard_v2_permission_payload(user)
+        personal_pending = int(leave_summary.get("pending") or 0)
+        approval_pending = 0
+        if _can_approve_leave(user):
+            approval_pending += len(_list_leave_pending(user, limit=50))
+        if _can_approve_manual(user):
+            try:
+                approval_pending += len(_fetch_manual_requests("pending", user))
+            except sqlite3.Error:
+                approval_pending += 0
+        pending_total = personal_pending + approval_pending
+        pending_meta_parts = []
+        if personal_pending:
+            pending_meta_parts.append(f"{personal_pending} request pribadi")
+        if approval_pending:
+            pending_meta_parts.append(f"{approval_pending} approval")
+        announcements = _list_announcements_for_user(user) if capabilities.get("communication_announcement") else []
+        unread_announcements = len([row for row in announcements if not row.get("read_at")])
+        latest_announcement = str((announcements[0] or {}).get("title") or "").strip() if announcements else ""
         kpi_big, kpi_small = _employee_dashboard_v2_normalize_home_kpis(
             kpi_big,
             kpi_small,
@@ -32180,6 +32213,15 @@ def _employee_dashboard_v2_payload(user: User, page_key: str = "home", preferred
             attendance=attendance,
             attendance_summary=attendance_summary,
             capabilities=capabilities,
+            leave_summary=leave_summary,
+            pending_actions={
+                "total": pending_total,
+                "meta": " + ".join(pending_meta_parts) if pending_meta_parts else "Tidak ada antrean",
+            },
+            company_updates={
+                "unread": unread_announcements,
+                "meta": latest_announcement or ("Announcement aktif" if capabilities.get("communication_announcement") else "Belum aktif"),
+            },
         )
 
     # Check if organization is outsource - for outsource, HRD/fasilitas comes first

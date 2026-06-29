@@ -232,10 +232,10 @@ def test_employee_with_enterprise_capability_uses_v2_dashboard_and_payload(emplo
         assert len(data["facilities"]) == 10
         assert len(data["kpi_big"]) == 4
         assert [item["key"] for item in data["kpi_big"]] == [
-            "duty_hours",
             "attendance",
-            "shift",
-            "attendance_method",
+            "leave_status",
+            "pending_actions",
+            "company_updates",
         ]
         assert len(data["kpi_small"]) == 9
         assert not any(item["key"] == "incident_month" for item in data["kpi_small"])
@@ -272,7 +272,10 @@ def test_single_branch_employee_dashboards_use_company_and_work_location_labels(
         assert payload["profile"]["scope"]["primary_label"] == "Perusahaan"
         assert payload["profile"]["scope"]["secondary_label"] == "Lokasi Kerja"
         assert payload["profile"]["scope"]["show_client"] is False
-        assert big_labels["attendance_method"] == "Metode Presensi"
+        assert big_labels["attendance"] == "Presensi Hari Ini"
+        assert big_labels["leave_status"] == "Izin & Cuti"
+        assert big_labels["pending_actions"] == "Aksi Pending"
+        assert big_labels["company_updates"] == "Update Perusahaan"
         assert small_labels["late_days"] == "Hari Telat"
         assert small_labels["absence_days"] == "Tidak Masuk"
         assert small_labels["present_days"] == "Kehadiran"
@@ -361,8 +364,8 @@ def test_employee_v2_security_addons_expose_vertical_surfaces(employee_v2_db):
         page = client.get("/dashboard/pegawai-enterprise")
         assert page.status_code == 200
         html = page.get_data(as_text=True)
-        assert "Patroli Hari Ini" in html
-        assert "Laporan Kejadian" in html
+        assert "Presensi Hari Ini" in html
+        assert "Izin &amp; Cuti" in html
         assert 'href="/dashboard/pegawai-enterprise/guardtur"' in html
         assert 'href="/dashboard/pegawai-enterprise/emergency"' in html
 
@@ -414,12 +417,12 @@ def test_employee_v2_security_addons_expose_vertical_surfaces(employee_v2_db):
         assert facilities_by_key["personal_settings"]["href"] == "/dashboard/pegawai-enterprise/personal/settings"
         assert facilities_by_key["personal_profile"]["enabled"] is True
         assert facilities_by_key["personal_documents"]["enabled"] is True
-        assert {item["key"] for item in data["kpi_big"]} == {
-            "patrol",
-            "duty_hours",
-            "incident",
+        assert [item["key"] for item in data["kpi_big"]] == [
             "attendance",
-        }
+            "leave_status",
+            "pending_actions",
+            "company_updates",
+        ]
         assert len(data["kpi_big"]) == 4
         assert len(data["kpi_small"]) == 9
         assert any(item["key"] == "incident_month" and item["label"] == "Jumlah Insiden" for item in data["kpi_small"])
@@ -1119,8 +1122,8 @@ def test_employee_v2_phase9_field_polish_accessibility_and_offline_states(employ
         assert 'class="duty-stack"' not in home_html
         assert "Patrol-first dashboard" not in home_html
         assert "Ringkasan Operasional" not in home_html
-        assert 'kpi-symbol--patrol' in home_html
-        assert 'kpi-symbol--duty_hours' in home_html
+        assert 'kpi-symbol--attendance' in home_html
+        assert 'kpi-symbol--leave_status' in home_html
         assert 'kpi-small-icon--shift' in home_html
         assert 'class="kpi-small-row"' in home_html
         assert 'id="employee-v2-facilities-20"' in home_html
@@ -1265,7 +1268,12 @@ def test_employee_v2_phase9_field_polish_accessibility_and_offline_states(employ
     assert "background: linear-gradient(135deg, #ffffff, #eef2f7 58%, #d9e0ea)" in css_text
     assert ".header-icon--language" in css_text
     assert ".nav-icon--home" in css_text
-    assert ".employee-v2-home .kpi-symbol--patrol" in css_text
+    assert 'body.employee-v2-home .kpi-big-card[data-kpi-key="attendance"]' in css_text
+    assert 'body.employee-v2-home .kpi-big-card[data-kpi-key="leave_status"]' in css_text
+    assert "body.employee-v2-home .kpi-big-card::before" in css_text
+    assert "display: block" in css_text
+    assert "0 18px 0 #f6d891" in css_text
+    assert "0 36px 0 #8f6419" in css_text
     assert ".employee-v2-home .kpi-small-icon--checkpoint" in css_text
     assert "--tabler-shield-check-filled" in css_text
     assert "--heroicons-shield-check-solid" not in css_text
@@ -1292,6 +1300,18 @@ def test_employee_v2_phase9_field_polish_accessibility_and_offline_states(employ
     assert ".employee-v2-home .facility-section.is-expanded .facility-grid" in css_text
     assert ".employee-v2-home .facility-dot-menu.open .facility-grid" in css_text
     assert ".employee-v2-home .facility-roll-button" in css_text
+    assert "background: #ead7b8" in css_text
+    assert "border-color: rgba(143, 100, 25, .22)" in css_text
+    assert "width: 20px" in css_text
+    home_css_text = Path("static/css/employee_v2.home.css").read_text(encoding="utf-8")
+    assert "body.employee-v2-home .dashboard-home .facility-grid .facility-tile > .facility-icon" in home_css_text
+    assert "background: #ead7b8 !important" in css_text
+    assert "background: #ead7b8 !important" in home_css_text
+    assert "width: 20px !important" in css_text
+    assert "width: 20px !important" in home_css_text
+    assert "css/employee_v2.css" in home_html
+    assert "css/employee_v2.home.css" in home_html
+    assert "home-facility-icons-20260630" in home_html
     assert "transition-delay: calc(var(--facility-index, 0) * 35ms)" in css_text
     assert "transition-delay: calc(var(--facility-reverse-index, 0) * 15ms)" in css_text
     assert "isFacilitiesOpen" in Path("static/js/employee_v2.js").read_text(encoding="utf-8")
@@ -1300,6 +1320,16 @@ def test_employee_v2_phase9_field_polish_accessibility_and_offline_states(employ
     assert "--kpi-accent" in css_text
     assert ".employee-v2-home .kpi-small-grid article::before" in css_text
     assert ".employee-v2-home .kpi-small-grid article::after" in css_text
+    assert "border-radius: 13px" in css_text
+    assert "radial-gradient(circle at 96% 90%, rgba(49, 133, 168, .11), transparent 34%)" in css_text
+    assert "background-size: 12px 12px" in css_text
+    assert "radial-gradient(circle at 70% 72%, #000 0 56%, transparent 78%)" in css_text
+    assert "grid-template-columns: 30px minmax(0, 1fr)" in css_text
+    assert "align-items: start" in css_text
+    assert "align-self: start" in css_text
+    assert "justify-self: start" in css_text
+    assert "width: 30px" in css_text
+    assert "width: 17px" in css_text
     assert ".employee-v2-home .kpi-small-grid article[data-kpi-key=\"checkpoint\"]" in css_text
     assert ".employee-v2-home .kpi-small-grid article:hover" in css_text
     assert "grid-template-columns: 44px minmax(0, 1fr)" in css_text

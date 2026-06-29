@@ -2170,6 +2170,8 @@ html[data-theme="light"] .alert{
   color: var(--text);
   cursor:pointer;
   font-weight:700;
+  font-size: 14px;
+  line-height: 1;
   transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease, background .2s ease;
 }
 .btn-fixed-100{
@@ -3299,9 +3301,9 @@ html[data-theme="light"] .admin-theme-pill input:checked + .admin-theme-pill__la
   flex:1;
   border:none;
   border-radius: 999px;
-  padding: 8px 12px;
+  padding: 10px 14px;
   font-weight: 700;
-  font-size: 13px;
+  font-size: 15px;
   background: transparent;
   color: var(--text);
   cursor: pointer;

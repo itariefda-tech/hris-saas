@@ -4,8 +4,9 @@
 {% set subtitle = "Attendance and performance reports" %}
 
 {% block body %}
+{# Reports Readiness - Hidden
 {% if workflow_readiness %}
-<div class="card" data-admin-workflow-readiness style="margin-bottom:16px;">
+<div class="card" data-admin-workflow-readiness" style="margin-bottom:16px;">
   <div class="card-header-actions">
     <div>
       <h3>Reports Readiness</h3>
@@ -31,6 +32,7 @@
   {% endif %}
 </div>
 {% endif %}
+#}
 
 {% if calendar_reports_enabled %}
 <div class="card calendar-report-card" style="margin-bottom:16px;">
