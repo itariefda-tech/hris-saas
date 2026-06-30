@@ -122,7 +122,7 @@ if (themeToggle){
   });
 }
 
-const initialTheme = normalizeTheme(window.__GMI_INITIAL_THEME || document.documentElement.getAttribute("data-theme") || "dark");
+const initialTheme = normalizeTheme(window.__GMI_INITIAL_THEME || document.documentElement.getAttribute("data-theme") || "light");
 const storedTheme = normalizeTheme(localStorage.getItem("theme") || localStorage.getItem("gmi_theme") || initialTheme);
 const savedTheme = THEME_EXTRA_OPTIONS.includes(storedTheme) && !THEME_EXTRA_OPTIONS.includes(initialTheme)
   ? initialTheme
@@ -130,7 +130,7 @@ const savedTheme = THEME_EXTRA_OPTIONS.includes(storedTheme) && !THEME_EXTRA_OPT
 setTheme(savedTheme);
 
 function currentTheme(){
-  return normalizeTheme(document.documentElement.getAttribute("data-theme") || "dark");
+  return normalizeTheme(document.documentElement.getAttribute("data-theme") || "light");
 }
 
 function csrfJsonHeaders(){

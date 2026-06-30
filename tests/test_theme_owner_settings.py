@@ -17,6 +17,13 @@ def theme_db(tmp_path, monkeypatch):
     db_path = tmp_path / "theme.db"
     monkeypatch.setattr(presensi, "DB_PATH", str(db_path))
     presensi._init_db()
+    conn = sqlite3.connect(db_path)
+    try:
+        conn.execute("UPDATE company_profiles SET is_completed = 1, completed_at = COALESCE(completed_at, '2026-01-01 00:00:00')")
+        conn.execute("UPDATE tenant_settings SET company_profile_completed = 1, company_profile_completed_at = COALESCE(company_profile_completed_at, '2026-01-01 00:00:00')")
+        conn.commit()
+    finally:
+        conn.close()
     return db_path
 
 
@@ -28,7 +35,7 @@ def test_disabled_extra_theme_falls_back_to_dark(theme_db):
     assert presensi._normalize_enabled_theme("light") == "light"
 
 
-def test_initial_tenant_admin_uses_dark_theme_default(theme_db):
+def test_initial_tenant_admin_uses_light_theme_default(theme_db):
     tenant_id = presensi._provision_tenant(
         "Theme Default Tenant",
         presensi.TENANT_ORG_OUTSOURCING,
@@ -51,7 +58,7 @@ def test_initial_tenant_admin_uses_dark_theme_default(theme_db):
     finally:
         conn.close()
 
-    assert theme == "dark"
+    assert theme == "light"
 
 
 def test_admin_dashboard_bootstrap_normalizes_disabled_extra_theme(theme_db, monkeypatch):

@@ -278,7 +278,8 @@ html[data-theme="light"] .brand{
 
 .brand-viewport{
   width:100%;
-  flex:0 0 auto;
+  flex:1 1 auto;
+  min-height:0;
   overflow:hidden;
   transition: height .35s cubic-bezier(.2,.9,.2,1);
 }
@@ -1069,7 +1070,8 @@ html[data-theme="light"] .auth-alert[data-state="busy"]{
 
 /* Slider viewport */
 .viewport{
-  flex:0 0 auto;
+  flex:1 1 auto;
+  min-height:0;
   overflow:hidden;
   transition: height .35s cubic-bezier(.2,.9,.2,1);
 }
@@ -1077,7 +1079,7 @@ html[data-theme="light"] .auth-alert[data-state="busy"]{
 /* Track */
 .track{
   display:flex;
-  width:300%;
+  width:400%;
   height:100%;
   align-items:flex-start;
   transform: translateX(0%);
@@ -1085,7 +1087,8 @@ html[data-theme="light"] .auth-alert[data-state="busy"]{
 }
 
 .pane{
-  width:33.3333%;
+  width:25%;
+  flex:0 0 25%;
   min-height:100%;
   padding: 20px 23px 23px;
   display:flex;

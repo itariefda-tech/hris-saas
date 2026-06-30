@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="id" data-theme="{{ theme|default('dark') }}">
+<html lang="id" data-theme="{{ theme|default('light') }}">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
@@ -10,7 +10,7 @@
 <body>
   {% block body %}{% endblock %}
   <script>
-    window.__GMI_INITIAL_THEME = "{{ theme|default('dark') }}";
+    window.__GMI_INITIAL_THEME = "{{ theme|default('light') }}";
     window.__GMI_ENABLED_THEMES = {{ enabled_theme_options|default(['dark','light'])|tojson }};
     window.__GMI_ENABLED_EXTRA_THEMES = {{ enabled_extra_themes|default([])|tojson }};
     window.__GMI_BOOT_ID = "{{ boot_id|default('') }}";

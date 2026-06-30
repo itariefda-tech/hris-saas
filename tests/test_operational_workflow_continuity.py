@@ -1310,6 +1310,7 @@ def test_single_branch_registration_to_report_operational_workflow(operational_w
         provisioned = presensi._get_tenant_registration_request(request_id)
         tenant_id = provisioned["converted_tenant_id"]
         assert tenant_id
+        assert provisioned["contact_email"] == "e2e.pic@test.local"
         assert presensi._tenant_module_enabled(tenant_id, presensi.MODULE_PAYROLL) is True
         onboarding_audits = _all(
             operational_workflow_db,
@@ -1324,12 +1325,36 @@ def test_single_branch_registration_to_report_operational_workflow(operational_w
         assert "tenant_provision_started" in onboarding_actions
         assert "tenant_provision_completed" in onboarding_actions
 
-        _complete_company_profile(operational_workflow_db, tenant_id)
-        presensi._apply_company_profile_to_ho_site(tenant_id, force=True)
+        foundation_profile = presensi._get_company_profile(tenant_id)
+        assert foundation_profile is not None
+        assert foundation_profile["primary_contact_email"] == "e2e.pic@test.local"
+        assert int(foundation_profile["is_completed"] or 0) == 0
+        assert presensi._company_profile_completed(tenant_id) is False
 
         pic = presensi._get_user_by_email("e2e.pic@test.local")
         assert pic is not None
+        assert pic["theme_preference"] == "light"
+        login_response = client.post(
+            "/api/auth/login",
+            json={
+                "identifier": "e2e.pic@test.local",
+                "email": "e2e.pic@test.local",
+                "password": "trial1234",
+                "login_type": "email",
+                "theme": "light",
+            },
+        )
+        assert login_response.status_code == 200
+        assert login_response.get_json()["ok"] is True
         pic_id = int(pic["id"])
+        _session_user(client, user_id=pic_id, email="e2e.pic@test.local", role="hr_superadmin", tenant_id=tenant_id)
+        gated_dashboard = client.get("/dashboard/admin/")
+        assert gated_dashboard.status_code == 302
+        assert gated_dashboard.headers["Location"].endswith("/dashboard/admin/onboarding/company-profile")
+
+        _complete_company_profile(operational_workflow_db, tenant_id)
+        presensi._apply_company_profile_to_ho_site(tenant_id, force=True)
+
         site = _one(
             operational_workflow_db,
             "SELECT id, client_id FROM sites WHERE tenant_id = ? ORDER BY id LIMIT 1",

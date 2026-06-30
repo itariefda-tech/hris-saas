@@ -602,7 +602,7 @@ def create_app() -> Flask:
             conn.close()
             if not committed and selfie_path:
                 _delete_uploaded_file(selfie_path)
-        message = "Signup berhasil (demo)."
+        message = "Signup berhasil."
         if attached_assignments:
             message = "Signup berhasil. Assignment aktif tersambung."
         return jsonify(ok=True, message=message), 200
@@ -987,7 +987,7 @@ def create_app() -> Flask:
     def index():
         return render_template(
             "index.html",
-            theme="dark",
+            theme="light",
             hero_gallery_images=_list_hero_gallery_images(),
             org_types=_onboarding_org_type_options(),
         )
@@ -1002,7 +1002,7 @@ def create_app() -> Flask:
             submitted, error = _create_tenant_registration_request(request.form or {})
         return render_template(
             "tenant_register.html",
-            theme="dark",
+            theme="light",
             org_types=_onboarding_org_type_options(),
             submitted=submitted,
             error=error,
@@ -1023,7 +1023,7 @@ def create_app() -> Flask:
     @app.route("/reset-password", methods=["GET"])
     def reset_password_page():
         token = (request.args.get("token") or "").strip()
-        return render_template("reset_password.html", token=token, theme="dark")
+        return render_template("reset_password.html", token=token, theme="light")
 
     @app.route("/dashboard/owner", methods=["GET"])
     @app.route("/owner/console", methods=["GET"])
@@ -1320,6 +1320,7 @@ def create_app() -> Flask:
             needs_guard_tour=registration.get("needs_guard_tour"),
             initial_admin_email=registration.get("contact_email") or "",
             initial_admin_name=registration.get("contact_name") or "",
+            initial_admin_phone=registration.get("contact_phone") or "",
             pic_name=registration.get("contact_name") or "",
             actor=user,
         )
@@ -1443,6 +1444,7 @@ def create_app() -> Flask:
             needs_guard_tour=(registration or {}).get("needs_guard_tour"),
             initial_admin_email=contact_email,
             initial_admin_name=contact_name,
+            initial_admin_phone=contact_phone,
             pic_name=contact_name,
             actor=user,
         )
@@ -8169,7 +8171,7 @@ def _validate_login(data: Dict[str, str]) -> AuthResult:
         target = "/dashboard/pegawai-enterprise"
     else:
         target = "/dashboard/pegawai"
-    return AuthResult(True, f"Login (demo). Tema {theme}.", target)
+    return AuthResult(True, f"Login berhasil. Tema {theme}.", target)
 
 
 def _get_json() -> Dict[str, str]:
@@ -8986,7 +8988,7 @@ class User:
     email: str
     role: str
     name: str = ""
-    theme: str = "dark"
+    theme: str = "light"
     tier: str = "basic"
     selfie_path: str | None = None
     must_change_password: int = 0
@@ -9048,7 +9050,7 @@ def _current_user() -> User | None:
         email = row["email"] if "email" in row.keys() else data.get("email", "")
         name = row["name"] if "name" in row.keys() else data.get("name", "")
         tier = row["tier"] if "tier" in row.keys() else data.get("tier", "basic")
-        theme = row["theme_preference"] if "theme_preference" in row.keys() and row["theme_preference"] else data.get("theme", "dark")
+        theme = row["theme_preference"] if "theme_preference" in row.keys() and row["theme_preference"] else data.get("theme", "light")
         client_id = row["client_id"] if "client_id" in row.keys() else data.get("client_id")
         site_id = row["site_id"] if "site_id" in row.keys() else data.get("site_id")
         tenant_id = row["tenant_id"] if "tenant_id" in row.keys() else data.get("tenant_id")
@@ -9060,7 +9062,7 @@ def _current_user() -> User | None:
         email = data.get("email", "")
         name = data.get("name", "")
         tier = data.get("tier", "basic")
-        theme = data.get("theme", "dark")
+        theme = data.get("theme", "light")
         client_id = data.get("client_id")
         site_id = data.get("site_id") or data.get("branch_id")
         tenant_id = data.get("tenant_id")
@@ -9552,8 +9554,8 @@ def _normalize_communication_tier(value: str | None) -> str:
 
 
 def _normalize_theme(value: str | None) -> str:
-    theme = (value or "dark").strip().lower()
-    return theme if theme in THEME_OPTIONS else "dark"
+    theme = (value or "light").strip().lower()
+    return theme if theme in THEME_OPTIONS else "light"
 
 
 def _enabled_extra_themes() -> list[str]:
@@ -9673,13 +9675,15 @@ def _enabled_theme_setting_options() -> list[str]:
 
 
 def _normalize_enabled_theme(value: str | None) -> str:
-    theme = _normalize_theme(value)
-    return theme if theme in _enabled_theme_options() else "dark"
+    raw = (value or "").strip().lower()
+    if not raw:
+        return "light"
+    return raw if raw in _enabled_theme_options() else "dark"
 
 
 def _resolve_theme_preference(user: User | None) -> str:
     if not user:
-        return "dark"
+        return "light"
     if user.role != "client_admin" and user.client_id:
         client = _get_client_by_id(user.client_id)
         if client and "client_theme" in client.keys() and client["client_theme"]:
@@ -11385,6 +11389,47 @@ def _tenant_request_contacts_by_tenant_ids(tenant_ids: list[int]) -> dict[int, d
         conn.close()
 
 
+def _sync_registration_contact_to_company_profile(registration: dict | None) -> dict | None:
+    if not registration:
+        return None
+    tenant_id = int(registration.get("converted_tenant_id") or 0)
+    if tenant_id <= 0:
+        return None
+    profile = _get_or_create_company_profile(tenant_id, create=True)
+    if not profile or _bool_setting(_row_get(profile, "is_completed"), False):
+        return profile
+    contact_name = _clean_company_profile_text(registration.get("contact_name"), 120)
+    contact_email = _clean_company_profile_text(registration.get("contact_email"), 160).lower()
+    contact_phone = _clean_company_profile_text(registration.get("contact_phone"), 60)
+    if not contact_name and not contact_email and not contact_phone:
+        return profile
+    now = _now_ts()
+    conn = _db_connect()
+    try:
+        columns = _table_columns(conn, "company_profiles")
+        updates: list[str] = []
+        params: list[object] = []
+        if contact_name and "primary_contact_name" in columns:
+            updates.append("primary_contact_name = ?")
+            params.append(contact_name)
+        if contact_email and _looks_like_email(contact_email) and "primary_contact_email" in columns:
+            updates.append("primary_contact_email = ?")
+            params.append(contact_email)
+        if contact_phone and "primary_contact_phone" in columns:
+            updates.append("primary_contact_phone = ?")
+            params.append(contact_phone)
+        if not updates:
+            return profile
+        updates.extend(["is_completed = 0", "completed_at = NULL", "updated_at = ?"])
+        params.extend([now, tenant_id])
+        conn.execute(f"UPDATE company_profiles SET {', '.join(updates)} WHERE tenant_id = ?", tuple(params))
+        row = conn.execute("SELECT * FROM company_profiles WHERE tenant_id = ?", (tenant_id,)).fetchone()
+        return dict(row) if row else profile
+    finally:
+        conn.commit()
+        conn.close()
+
+
 def _platform_api_key_rows() -> list[dict]:
     conn = _db_connect()
     try:
@@ -12410,7 +12455,7 @@ def _provision_initial_tenant_admin(
                 name, email, role, password_hash, is_active,
                 created_at, updated_at, must_change_password, selfie_path,
                 client_id, site_id, branch_id, tenant_id, tier, theme_preference
-            ) VALUES (?, ?, ?, ?, 1, ?, ?, 0, NULL, NULL, NULL, NULL, ?, ?, 'dark')
+            ) VALUES (?, ?, ?, ?, 1, ?, ?, 0, NULL, NULL, NULL, NULL, ?, ?, 'light')
             """,
             (
                 display_name,
@@ -12455,6 +12500,7 @@ def _ensure_initial_tenant_admin_for_registration(registration: dict | None, act
     email = str(registration.get("contact_email") or "").strip().lower()
     if tenant_id <= 0 or not _looks_like_email(email):
         return None
+    _sync_registration_contact_to_company_profile(registration)
     existing = _get_user_by_email(email)
     if existing:
         if int(existing["tenant_id"] or 0) == tenant_id:
@@ -12510,6 +12556,7 @@ def _provision_tenant_foundation(
     needs_guard_tour: object = None,
     initial_admin_email: str | None = None,
     initial_admin_name: str | None = None,
+    initial_admin_phone: str | None = None,
     pic_name: str | None = None,
     actor: User | None = None,
 ) -> dict:
@@ -12615,6 +12662,8 @@ def _provision_tenant_foundation(
             tenant_name=tenant_name,
             legal_name=tenant_name,
             pic_name=pic_name or initial_admin_name,
+            pic_email=initial_admin_email,
+            pic_phone=initial_admin_phone,
         )
         initial_admin = None
         if initial_admin_email:
@@ -15781,12 +15830,56 @@ def _save_company_profile(tenant_id: int | None, payload_source: object) -> tupl
         conn.close()
 
 
+def _save_company_profile_draft(tenant_id: int | None, payload_source: object) -> dict | None:
+    tenant_id = int(tenant_id or 0) or None
+    if not tenant_id:
+        return None
+    profile = _get_or_create_company_profile(tenant_id, create=True)
+    if not profile:
+        return None
+    payload = _company_profile_payload_from_source(payload_source)
+    now = _now_ts()
+    conn = _db_connect()
+    try:
+        _ensure_company_profile_schema(conn)
+        columns = _table_columns(conn, "company_profiles")
+        update_fields = [field for field in TENANT_COMPANY_PROFILE_EDITABLE_FIELDS if field in columns]
+        assignments = [f"{field} = ?" for field in update_fields]
+        params = [payload.get(field) or None for field in update_fields]
+        assignments.extend(["is_completed = 0", "completed_at = NULL", "updated_at = ?"])
+        params.extend([now, tenant_id])
+        conn.execute(
+            f"UPDATE company_profiles SET {', '.join(assignments)} WHERE tenant_id = ?",
+            tuple(params),
+        )
+        if _table_exists(conn, "tenant_settings"):
+            _ensure_column(conn, "tenant_settings", "company_profile_completed", "company_profile_completed INTEGER DEFAULT 0")
+            _ensure_column(conn, "tenant_settings", "company_profile_completed_at", "company_profile_completed_at TEXT")
+            conn.execute(
+                """
+                UPDATE tenant_settings
+                SET company_profile_completed = 0,
+                    company_profile_completed_at = NULL,
+                    updated_at = ?
+                WHERE tenant_id = ?
+                """,
+                (now, tenant_id),
+            )
+        row = conn.execute("SELECT * FROM company_profiles WHERE tenant_id = ?", (tenant_id,)).fetchone()
+        return dict(row) if row else None
+    finally:
+        conn.commit()
+        conn.close()
+
+
 def _ensure_foundation_company_profile(
     tenant_id: int | None,
     *,
     tenant_name: str,
     legal_name: str | None = None,
     pic_name: str | None = None,
+    pic_email: str | None = None,
+    pic_phone: str | None = None,
     sync_internal_ho: bool = True,
 ) -> dict | None:
     tenant_id = int(tenant_id or 0) or None
@@ -15795,6 +15888,10 @@ def _ensure_foundation_company_profile(
     tenant = _get_tenant_by_id(tenant_id)
     org_type = _normalize_tenant_org_type(_row_get(tenant, "organization_type") if tenant else None)
     company_name = _clean_company_profile_text(tenant_name or _row_get(tenant, "name"), 160) or "Tenant"
+    contact_email = _clean_company_profile_text(pic_email, 160).lower()
+    if not _looks_like_email(contact_email):
+        contact_email = ""
+    contact_phone = _clean_company_profile_text(pic_phone, 60)
     payload = {
         "company_name": company_name,
         "legal_name": _clean_company_profile_text(legal_name or _row_get(tenant, "legal_name") or company_name, 180),
@@ -15816,14 +15913,14 @@ def _ensure_foundation_company_profile(
         "default_currency": "IDR",
         "primary_contact_name": _clean_company_profile_text(pic_name, 120) or "Tenant Admin",
         "primary_contact_title": "",
-        "primary_contact_email": f"admin+tenant{tenant_id}@example.test",
-        "primary_contact_phone": "",
+        "primary_contact_email": contact_email,
+        "primary_contact_phone": contact_phone,
         "bank_name": "Bank Default",
         "payroll_signer_name": _clean_company_profile_text(pic_name, 120) or "Tenant Admin",
         "payroll_signer_title": "HR Admin",
     }
-    profile, errors = _save_company_profile(tenant_id, payload)
-    if errors:
+    profile = _save_company_profile_draft(tenant_id, payload)
+    if not profile:
         return None
     _apply_company_profile_to_ho_site(tenant_id, force=True)
     if sync_internal_ho and org_type == TENANT_ORG_OUTSOURCING and _tenant_ho_attendance_enabled(tenant_id):
@@ -15921,7 +16018,7 @@ def _get_or_create_internal_ho_client(tenant_id: int | None, *, create: bool = F
             "pic_title": "Admin",
             "pic_phone": "-",
             "addons": "[]",
-            "client_theme": "dark",
+            "client_theme": "light",
             "scope_type": WORKFORCE_SCOPE_INTERNAL_HO,
             "is_internal": 1,
             "is_default": 1,
@@ -21456,7 +21553,7 @@ def _create_client(
     pic_phone: str,
     notes: str | None,
     addons: list[str] | str | None = None,
-    client_theme: str = "dark",
+    client_theme: str = "light",
     tenant_id: int | None = None,
 ) -> None:
     addons_json = _addons_json(addons)
@@ -27272,7 +27369,7 @@ def _init_db() -> None:
                 site_id INTEGER,
                 branch_id INTEGER,
                 tier TEXT DEFAULT 'pro',
-                theme_preference TEXT DEFAULT 'dark'
+                theme_preference TEXT DEFAULT 'light'
             )
             """
         )
@@ -27289,14 +27386,13 @@ def _init_db() -> None:
                 conn.execute("UPDATE users SET tier = 'pro' WHERE tier IS NULL")
             except sqlite3.OperationalError:
                 pass  # Column already exists
-            _ensure_column(conn, "users", "theme_preference", "theme_preference TEXT DEFAULT 'dark'")
+            _ensure_column(conn, "users", "theme_preference", "theme_preference TEXT DEFAULT 'light'")
             conn.execute(
                 "UPDATE users SET tier = 'pro' WHERE tier IS NULL OR lower(tier) NOT IN ('basic', 'pro', 'pro_plus', 'enterprise')"
             )
             conn.execute("UPDATE users SET tier = 'pro' WHERE lower(tier) = 'basic'")
-            conn.execute(
-                "UPDATE users SET theme_preference = 'dark' WHERE theme_preference IS NULL OR lower(theme_preference) NOT IN ('dark', 'light')"
-            )
+            conn.execute("UPDATE users SET theme_preference = 'light' WHERE theme_preference IS NULL OR trim(theme_preference) = ''")
+            conn.execute("UPDATE users SET theme_preference = 'dark' WHERE lower(theme_preference) NOT IN ('dark', 'light')")
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS clients (
@@ -27315,7 +27411,7 @@ def _init_db() -> None:
                 pic_title TEXT NOT NULL,
                 pic_phone TEXT NOT NULL,
                 addons TEXT DEFAULT '[]',
-                client_theme TEXT DEFAULT 'dark',
+                client_theme TEXT DEFAULT 'light',
                 communication_enabled INTEGER DEFAULT 0,
                 communication_tier TEXT DEFAULT 'pro',
                 communication_message_limit_per_day INTEGER DEFAULT 300,
@@ -27331,7 +27427,7 @@ def _init_db() -> None:
             """
         )
         if _table_exists(conn, "clients"):
-            _ensure_column(conn, "clients", "client_theme", "client_theme TEXT DEFAULT 'dark'")
+            _ensure_column(conn, "clients", "client_theme", "client_theme TEXT DEFAULT 'light'")
             _ensure_column(conn, "clients", "communication_enabled", "communication_enabled INTEGER DEFAULT 0")
             _ensure_column(conn, "clients", "communication_tier", "communication_tier TEXT DEFAULT 'pro'")
             _ensure_column(conn, "clients", "communication_message_limit_per_day", "communication_message_limit_per_day INTEGER DEFAULT 300")
@@ -27339,9 +27435,8 @@ def _init_db() -> None:
             _ensure_column(conn, "clients", "scope_type", "scope_type TEXT DEFAULT 'customer'")
             _ensure_column(conn, "clients", "is_internal", "is_internal INTEGER DEFAULT 0")
             _ensure_column(conn, "clients", "is_default", "is_default INTEGER DEFAULT 0")
-            conn.execute(
-                "UPDATE clients SET client_theme = 'dark' WHERE client_theme IS NULL OR lower(client_theme) NOT IN ('dark', 'light')"
-            )
+            conn.execute("UPDATE clients SET client_theme = 'light' WHERE client_theme IS NULL OR trim(client_theme) = ''")
+            conn.execute("UPDATE clients SET client_theme = 'dark' WHERE lower(client_theme) NOT IN ('dark', 'light')")
             conn.execute(
                 "UPDATE clients SET communication_tier = 'pro' WHERE communication_tier IS NULL OR lower(communication_tier) NOT IN ('basic', 'pro', 'pro_plus', 'enterprise')"
             )
