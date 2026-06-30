@@ -689,6 +689,25 @@ html[data-theme="light"] .payroll-kpi__meta {
   flex-wrap: wrap;
 }
 
+.payroll-output-card .header-actions {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.75rem;
+  width: 100%;
+  align-items: center;
+}
+
+.payroll-output-card .header-actions .input {
+  width: 100%;
+  min-width: 0;
+}
+
+.payroll-output-card .header-actions .btn {
+  grid-column: 5;
+  width: 100%;
+  justify-content: center;
+}
+
 .payroll-output-card .card-header {
   padding-bottom: 10px;
 }
@@ -838,6 +857,14 @@ html[data-theme="light"] .payroll-kpi__meta {
   
   .header-actions {
     justify-content: stretch;
+  }
+
+  .payroll-output-card .header-actions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .payroll-output-card .header-actions .btn {
+    grid-column: 1 / -1;
   }
 
   .payroll-setup-header {

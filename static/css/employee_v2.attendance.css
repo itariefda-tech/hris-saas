@@ -131,6 +131,10 @@
   box-shadow: 0 10px 24px rgba(38, 27, 12, .06);
 }
 
+.employee-v2-body--attendance .attendance-readiness-panel[hidden] {
+  display: none !important;
+}
+
 .employee-v2-body--attendance .attendance-readiness-panel.is-ready {
   border-color: rgba(20, 148, 93, .28);
   background: linear-gradient(145deg, rgba(244, 255, 249, .96), #fff);

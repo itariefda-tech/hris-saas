@@ -485,6 +485,7 @@ a:hover{ text-decoration:underline; }
 
 .content{
   padding: 22px 24px 32px;
+  min-width:0;
 }
 .topbar{
   display:flex;
@@ -1540,11 +1541,40 @@ html[data-theme="light"] .overview-line-wrap{
 .ai-analysis-shell{
   display:grid;
   gap:16px;
+  width:100%;
+  max-width:100%;
+  min-width:0;
+  overflow-x:hidden;
 }
 .ai-analysis-grid{
   display:grid;
   grid-template-columns:repeat(2,minmax(0,1fr));
   gap:16px;
+  min-width:0;
+}
+.ai-analysis-shell .card,
+.ai-analysis-shell .section-head,
+.ai-analysis-shell .form-grid,
+.ai-analysis-shell .ai-chart-pair,
+.ai-analysis-shell .ai-kpi-grid,
+.ai-analysis-shell .ai-list,
+.ai-analysis-shell .table-wrap{
+  min-width:0;
+  max-width:100%;
+}
+.ai-analysis-shell .card{
+  overflow:hidden;
+}
+.ai-analysis-shell .table-wrap{
+  overflow-x:auto;
+  -webkit-overflow-scrolling:touch;
+}
+.ai-analysis-shell .table{
+  width:100%;
+}
+.ai-analysis-shell .table th,
+.ai-analysis-shell .table td{
+  overflow-wrap:anywhere;
 }
 .ai-analysis-filters{
   margin-top:12px;
@@ -1991,8 +2021,42 @@ html[data-theme="light"] .calendar-stat-grid div{
   border:1px solid var(--border);
   border-radius: 10px;
   color: var(--text);
+  width: 100%;
+  min-height: 40px;
   padding: 10px 12px;
   font-size: 14px;
+  line-height: 1.25;
+  box-sizing: border-box;
+}
+select.input{
+  min-height: 40px;
+  padding: 10px 38px 10px 12px;
+  line-height: 1.25;
+  appearance: none;
+  -webkit-appearance: none;
+  background-image:
+    linear-gradient(45deg, transparent 50%, currentColor 50%),
+    linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position:
+    calc(100% - 18px) 50%,
+    calc(100% - 13px) 50%;
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+}
+select.input::-ms-expand{
+  display: none;
+}
+html[data-theme="light"] select.input,
+html[data-theme="light"] .modal-card select.input{
+  background-color: var(--silver);
+  background-image:
+    linear-gradient(45deg, transparent 50%, currentColor 50%),
+    linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position:
+    calc(100% - 18px) 50%,
+    calc(100% - 13px) 50%;
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
 }
 .inline{
   display:flex;
@@ -2212,13 +2276,21 @@ html[data-theme="light"] .alert{
   margin-bottom: 12px;
 }
 .tab-btn{
+  display:inline-flex;
+  min-height:36px;
+  align-items:center;
+  justify-content:center;
   padding:8px 12px;
   border-radius: 10px;
   border:1px solid var(--border);
   background: rgba(15,23,42,.6);
   color: var(--text);
   cursor:pointer;
+  font-family:inherit;
+  font-size:14px;
   font-weight:700;
+  line-height:1.2;
+  text-decoration:none;
   transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease, background .2s ease;
 }
 .tab-btn.active{
@@ -2488,8 +2560,20 @@ html[data-theme="light"] .client-profile-status-value{
   gap:8px;
   align-items:center;
 }
+.calendar-filters{
+  display:grid;
+  grid-template-columns:repeat(5, minmax(0, 1fr));
+  gap:10px;
+  width:100%;
+}
 .calendar-filters .input{
-  min-width:150px;
+  min-width:0;
+  width:100%;
+}
+.calendar-filters .btn{
+  grid-column:5;
+  width:100%;
+  justify-content:center;
 }
 .calendar-shell{
   width:100%;
@@ -2663,10 +2747,17 @@ html[data-theme="light"] .calendar-summary-panel{
   }
 }
 @media (max-width: 640px){
+  .calendar-filters{
+    grid-template-columns:repeat(2, minmax(0, 1fr));
+  }
+
   .calendar-actions .btn,
   .calendar-filters .input,
   .calendar-filters .btn{
     width:100%;
+  }
+  .calendar-filters .btn{
+    grid-column:1 / -1;
   }
   .calendar-summary-grid{
     grid-template-columns:1fr;
@@ -3038,6 +3129,10 @@ html[data-theme="light"] .check-grid label{
   main.content .card,
   main.content .table-wrap{
     min-width: 700px;
+  }
+  main.content .ai-analysis-shell .card,
+  main.content .ai-analysis-shell .table-wrap{
+    min-width: 0;
   }
   .card{
     overflow-x: auto;

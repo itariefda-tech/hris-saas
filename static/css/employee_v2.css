@@ -3926,19 +3926,19 @@ body.employee-v2-home > .employee-v2-bottom-nav[data-fab-variant="lite"] {
 .employee-v2-body .employee-v2-bottom-nav[data-fab-variant="lite"] {
   --dock-pad: 8px !important;
   --dock-gap: 6px !important;
-  --dock-item-width: 58px !important;
+  --dock-item-width: 61px !important;
   --dock-radius: 24px !important;
-  --dock-width: calc(8px + 58px + 6px + 58px + 6px + 58px + 8px) !important;
+  --dock-width: calc(8px + 61px + 6px + 61px + 6px + 61px + 8px) !important;
   display: grid !important;
   grid-auto-flow: column !important;
-  grid-auto-columns: 58px !important;
-  grid-template-columns: repeat(3, 58px) !important;
+  grid-auto-columns: 61px !important;
+  grid-template-columns: repeat(3, 61px) !important;
   align-items: center !important;
   justify-content: center !important;
   width: min(var(--dock-width), calc(100vw - 20px)) !important;
   max-width: min(var(--dock-width), calc(100vw - 20px)) !important;
   min-width: 0 !important;
-  min-height: 58px !important;
+  min-height: 61px !important;
   left: 50% !important;
   right: auto !important;
   bottom: calc(16px + env(safe-area-inset-bottom, 0px)) !important;
@@ -3946,6 +3946,13 @@ body.employee-v2-home > .employee-v2-bottom-nav[data-fab-variant="lite"] {
   padding: var(--dock-pad) !important;
   gap: var(--dock-gap) !important;
   overflow: hidden !important;
+  background:
+    linear-gradient(135deg, rgba(255, 255, 255, .12), transparent 34%),
+    linear-gradient(135deg, rgba(14, 34, 72, .97), rgba(16, 42, 89, .95)) !important;
+  box-shadow:
+    0 18px 34px rgba(2, 8, 23, .28),
+    inset 0 1px 0 rgba(255, 255, 255, .16),
+    inset 0 -12px 24px rgba(2, 8, 23, .16) !important;
   transform: translateX(-50%) !important;
   transition: none !important;
 }
@@ -4009,23 +4016,40 @@ body.employee-v2-home .topbar-actions {
 .employee-v2-body .employee-v2-bottom-nav[data-fab-variant="lite"] > .bottom-nav-item:focus-visible,
 .employee-v2-body .employee-v2-bottom-nav[data-fab-variant="lite"] > .bottom-nav-item:active,
 .employee-v2-body .employee-v2-bottom-nav[data-fab-variant="lite"] > .bottom-nav-item.is-active {
-  width: 58px !important;
-  min-width: 58px !important;
-  max-width: 58px !important;
-  min-height: 42px !important;
-  grid-template-rows: 25px 11px !important;
+  width: 61px !important;
+  min-width: 61px !important;
+  max-width: 61px !important;
+  min-height: 45px !important;
+  grid-template-rows: 28px 11px !important;
   padding: 4px 0 3px !important;
+  border-radius: 18px !important;
+  background: rgba(255, 255, 255, .07) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .12),
+    inset 0 -8px 16px rgba(2, 8, 23, .12) !important;
   transform: none !important;
   transition: none !important;
   filter: none !important;
+}
+
+.employee-v2-body .employee-v2-bottom-nav[data-floating-bottom-nav] > .bottom-nav-item.is-active,
+.employee-v2-body .employee-v2-bottom-nav[data-fab-variant="lite"] > .bottom-nav-item.is-active {
+  background:
+    linear-gradient(135deg, rgba(147, 197, 253, .36), rgba(59, 130, 246, .22)),
+    rgba(219, 234, 254, .16) !important;
+  box-shadow:
+    0 8px 18px rgba(59, 130, 246, .24),
+    inset 0 1px 0 rgba(255, 255, 255, .3),
+    inset 0 -10px 18px rgba(30, 64, 175, .16) !important;
+  color: #fff !important;
 }
 
 .employee-v2-body .employee-v2-bottom-nav[data-floating-bottom-nav] > .bottom-nav-item > .nav-icon,
 .employee-v2-body .employee-v2-bottom-nav[data-fab-variant="lite"] > .bottom-nav-item > .nav-icon,
 .employee-v2-body .employee-v2-bottom-nav[data-floating-bottom-nav] > .bottom-nav-item.is-active > .nav-icon,
 .employee-v2-body .employee-v2-bottom-nav[data-fab-variant="lite"] > .bottom-nav-item.is-active > .nav-icon {
-  width: 24px !important;
-  height: 24px !important;
+  width: 27px !important;
+  height: 27px !important;
   transform: none !important;
   transition: none !important;
   filter: none !important;

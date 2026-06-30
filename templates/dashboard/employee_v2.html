@@ -61,12 +61,7 @@
             <span class="profile-avatar-status" data-v2-avatar-status role="status" aria-live="polite"></span>
           </div>
           <div class="profile-copy">
-            <h1 data-profile-label="Nama lengkap" data-v2-profile-name>{{ dashboard_v2_payload.profile.name }}</h1>
-            <p>
-              <span data-v2-job-title>{{ dashboard_v2_payload.profile.job_title }}</span>
-              <span class="copy-separator"></span>
-              <span>{{ dashboard_v2_payload.assignment.shift }}</span>
-            </p>
+            <h1 data-profile-label="Nama lengkap" data-v2-profile-name>{{ dashboard_v2_payload.profile.name|title }}</h1>
             <div class="duty-pill" data-v2-duty-status>{{ dashboard_v2_payload.profile.duty_status }}</div>
           </div>
         </div>

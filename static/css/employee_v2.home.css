@@ -17,13 +17,22 @@
 
 .employee-v2-main[data-v2-page="home"] .facility-tile,
 .dashboard-home .facility-tile {
+  aspect-ratio: auto;
   min-height: 0;
-  border-radius: calc(var(--radius-medium) + 15px);
+  padding: 6px;
+  border-radius: calc(var(--radius-medium) + 6px);
 }
 
 .employee-v2-main[data-v2-page="home"] .facility-dot-menu,
 .dashboard-home .facility-dot-menu {
   isolation: isolate;
+  background: #f8eadc;
+  border-color: rgba(168, 119, 68, .24);
+}
+
+.employee-v2-main[data-v2-page="home"] .facility-grid,
+.dashboard-home .facility-grid {
+  gap: 10px;
 }
 
 /* Ensure horizontal alignment with layout */
@@ -48,21 +57,97 @@
   z-index: 1;
 }
 
+body.employee-v2-home .dashboard-home .profile-command {
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+}
+
+body.employee-v2-home .dashboard-home .profile-command__identity {
+  display: contents;
+}
+
+body.employee-v2-home .dashboard-home .profile-media {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: center;
+  justify-self: center;
+}
+
+body.employee-v2-home .dashboard-home .profile-copy {
+  grid-column: 1;
+  grid-row: 1;
+  text-align: left;
+}
+
+body.employee-v2-home .dashboard-home .profile-command__action {
+  grid-column: 3;
+  grid-row: 1;
+  justify-self: end;
+}
+
+body.employee-v2-home .dashboard-home .profile-avatar {
+  border-radius: 999px !important;
+}
+
+body.employee-v2-home .dashboard-home .profile-avatar-button::after {
+  border-radius: 999px;
+}
+
+body.employee-v2-home .dashboard-home .profile-copy h1 {
+  text-transform: capitalize;
+}
+
+body.employee-v2-home .dashboard-home .profile-copy .duty-pill {
+  justify-content: flex-start;
+}
+
+@media (max-width: 380px) {
+  body.employee-v2-home .dashboard-home .profile-command {
+    grid-template-columns: minmax(0, 1fr) 54px minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  body.employee-v2-home .dashboard-home .profile-command__action {
+    justify-self: end;
+  }
+}
+
 /* Home facilities icon treatment lives here so it wins after employee_v2.css. */
 body.employee-v2-home .dashboard-home .facility-grid .facility-tile > .facility-icon {
-  background: #f5ebe0 !important;
-  border-color: rgba(143, 100, 25, .22) !important;
-  box-shadow: 0 8px 18px rgba(120, 83, 30, .07) !important;
+  background: #f4f6f8 !important;
+  border-color: rgba(132, 143, 156, .24) !important;
+  box-shadow: 0 8px 18px rgba(79, 89, 101, .07) !important;
   color: #5d4521 !important;
   width: 30px !important;
   height: 30px !important;
 }
 
 body.employee-v2-home .dashboard-home .facility-grid .facility-tile > .facility-icon::before {
-  width: 18px !important;
-  height: 18px !important;
+  width: 20px !important;
+  height: 20px !important;
 }
 
 body.employee-v2-home .dashboard-home .facility-grid .facility-tile {
-  background: #f5ebe0 !important;
+  aspect-ratio: auto !important;
+  min-height: 0 !important;
+  padding: 6px !important;
+  background: #f4f6f8 !important;
+  border-color: rgba(132, 143, 156, .24) !important;
+}
+
+@media (max-width: 640px) {
+  .employee-v2-main[data-v2-page="home"] .facility-dot-menu,
+  .dashboard-home .facility-dot-menu {
+    padding: 10px;
+  }
+
+  .employee-v2-main[data-v2-page="home"] .facility-grid,
+  .dashboard-home .facility-grid {
+    gap: 8px;
+  }
+
+  body.employee-v2-home .dashboard-home .facility-grid .facility-tile {
+    padding: 5px !important;
+  }
 }
