@@ -12500,10 +12500,10 @@ def _ensure_initial_tenant_admin_for_registration(registration: dict | None, act
     email = str(registration.get("contact_email") or "").strip().lower()
     if tenant_id <= 0 or not _looks_like_email(email):
         return None
-    _sync_registration_contact_to_company_profile(registration)
     existing = _get_user_by_email(email)
     if existing:
         if int(existing["tenant_id"] or 0) == tenant_id:
+            _sync_registration_contact_to_company_profile(registration)
             return {
                 "id": int(existing["id"]),
                 "email": email,
@@ -12512,9 +12512,27 @@ def _ensure_initial_tenant_admin_for_registration(registration: dict | None, act
                 "already_exists": True,
             }
         return None
+    active_admin = _first_active_tenant_admin(tenant_id)
+    if active_admin:
+        active_email = str(active_admin.get("email") or "").strip().lower()
+        active_name = str(active_admin.get("name") or "").strip()
+        _sync_registration_contact_email(registration.get("id"), active_email, active_name)
+        updated_registration = dict(registration)
+        updated_registration["contact_email"] = active_email
+        if active_name:
+            updated_registration["contact_name"] = active_name
+        _sync_registration_contact_to_company_profile(updated_registration)
+        return {
+            "id": int(active_admin["id"]),
+            "email": active_email,
+            "role": active_admin["role"],
+            "password": None,
+            "already_exists": True,
+        }
     tenant = _get_tenant_by_id(tenant_id)
     organization_type = (tenant["organization_type"] if tenant else None) or registration.get("organization_type")
     try:
+        _sync_registration_contact_to_company_profile(registration)
         return _provision_initial_tenant_admin(
             tenant_id,
             organization_type,
@@ -12524,6 +12542,114 @@ def _ensure_initial_tenant_admin_for_registration(registration: dict | None, act
         )
     except (ValueError, sqlite3.IntegrityError):
         return None
+
+
+def _first_active_tenant_admin(tenant_id: int | None) -> dict | None:
+    tenant_id = int(tenant_id or 0)
+    if tenant_id <= 0:
+        return None
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "users"):
+            return None
+        role_placeholders = ", ".join("?" for _ in ADMIN_ROLES)
+        row = conn.execute(
+            f"""
+            SELECT *
+            FROM users
+            WHERE tenant_id = ?
+              AND is_active = 1
+              AND role IN ({role_placeholders})
+            ORDER BY
+              CASE role WHEN 'hr_superadmin' THEN 0 ELSE 1 END,
+              updated_at DESC,
+              id
+            LIMIT 1
+            """,
+            (tenant_id, *sorted(ADMIN_ROLES)),
+        ).fetchone()
+        return dict(row) if row else None
+    finally:
+        conn.close()
+
+
+def _sync_registration_contact_email(request_id: int | None, email: str | None, name: str | None = None) -> None:
+    request_id = int(request_id or 0)
+    normalized_email = str(email or "").strip().lower()
+    if request_id <= 0 or not _looks_like_email(normalized_email):
+        return
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "tenant_registration_requests"):
+            return
+        updates = ["contact_email = ?", "updated_at = ?"]
+        params: list[object] = [normalized_email, _now_ts()]
+        display_name = str(name or "").strip()
+        if display_name:
+            updates.insert(1, "contact_name = ?")
+            params.insert(1, display_name)
+        params.append(request_id)
+        conn.execute(
+            f"UPDATE tenant_registration_requests SET {', '.join(updates)} WHERE id = ?",
+            tuple(params),
+        )
+    finally:
+        conn.commit()
+        conn.close()
+
+
+def _sync_tenant_admin_email_references(
+    tenant_id: int | None,
+    old_email: str | None,
+    new_email: str | None,
+    name: str | None = None,
+) -> None:
+    tenant_id = int(tenant_id or 0)
+    old_normalized = str(old_email or "").strip().lower()
+    new_normalized = str(new_email or "").strip().lower()
+    if tenant_id <= 0 or not _looks_like_email(old_normalized) or not _looks_like_email(new_normalized):
+        return
+    if old_normalized == new_normalized:
+        return
+    display_name = str(name or "").strip()
+    now = _now_ts()
+    conn = _db_connect()
+    try:
+        if _table_exists(conn, "tenant_registration_requests"):
+            updates = ["contact_email = ?", "updated_at = ?"]
+            params: list[object] = [new_normalized, now]
+            if display_name:
+                updates.insert(1, "contact_name = ?")
+                params.insert(1, display_name)
+            params.extend([tenant_id, old_normalized])
+            conn.execute(
+                f"""
+                UPDATE tenant_registration_requests
+                SET {', '.join(updates)}
+                WHERE converted_tenant_id = ?
+                  AND lower(contact_email) = ?
+                """,
+                tuple(params),
+            )
+        if _table_exists(conn, "company_profiles"):
+            updates = ["primary_contact_email = ?", "updated_at = ?"]
+            params = [new_normalized, now]
+            if display_name:
+                updates.insert(1, "primary_contact_name = ?")
+                params.insert(1, display_name)
+            params.extend([tenant_id, old_normalized])
+            conn.execute(
+                f"""
+                UPDATE company_profiles
+                SET {', '.join(updates)}
+                WHERE tenant_id = ?
+                  AND lower(primary_contact_email) = ?
+                """,
+                tuple(params),
+            )
+    finally:
+        conn.commit()
+        conn.close()
 
 
 def _ensure_initial_tenant_admins_for_converted_requests() -> None:
@@ -21510,6 +21636,7 @@ def _find_client_identity_conflict(
     name: str,
     legal_name: str | None,
     exclude_client_id: int | None = None,
+    tenant_id: int | None = None,
 ) -> dict | None:
     identities: list[str] = []
     normalized_name = _normalize_client_identity(name)
@@ -21525,13 +21652,21 @@ def _find_client_identity_conflict(
         if not _table_exists(conn, "clients"):
             return None
         placeholders = ", ".join("?" for _ in identities)
-        params = identities + identities
+        params: list[object] = identities + identities
         query = f"""
             SELECT id, name, legal_name
             FROM clients
-            WHERE lower(name) IN ({placeholders})
-               OR lower(legal_name) IN ({placeholders})
+            WHERE (
+                lower(name) IN ({placeholders})
+                OR lower(legal_name) IN ({placeholders})
+            )
         """
+        if "tenant_id" in _table_columns(conn, "clients"):
+            if tenant_id:
+                query += " AND COALESCE(tenant_id, 0) = ?"
+                params.append(int(tenant_id))
+            else:
+                query += " AND tenant_id IS NULL"
         if exclude_client_id is not None:
             query += " AND id != ?"
             params.append(exclude_client_id)
@@ -27349,6 +27484,37 @@ def _ensure_ai_analysis_tables(conn: sqlite3.Connection) -> None:
     conn.execute("CREATE INDEX IF NOT EXISTS idx_ai_case_notes_case ON ai_analysis_case_notes(case_id)")
 
 
+def _ensure_client_identity_indexes(conn: sqlite3.Connection) -> None:
+    if not _table_exists(conn, "clients"):
+        return
+    has_tenant_id = "tenant_id" in _table_columns(conn, "clients")
+    try:
+        conn.execute("DROP INDEX IF EXISTS idx_clients_unique_name")
+        conn.execute("DROP INDEX IF EXISTS idx_clients_unique_legal_name")
+        if has_tenant_id:
+            conn.execute(
+                """
+                CREATE UNIQUE INDEX IF NOT EXISTS idx_clients_unique_name
+                ON clients(COALESCE(tenant_id, 0), lower(name))
+                """
+            )
+            conn.execute(
+                """
+                CREATE UNIQUE INDEX IF NOT EXISTS idx_clients_unique_legal_name
+                ON clients(COALESCE(tenant_id, 0), lower(legal_name))
+                """
+            )
+        else:
+            conn.execute(
+                "CREATE UNIQUE INDEX IF NOT EXISTS idx_clients_unique_name ON clients(lower(name))"
+            )
+            conn.execute(
+                "CREATE UNIQUE INDEX IF NOT EXISTS idx_clients_unique_legal_name ON clients(lower(legal_name))"
+            )
+    except (sqlite3.IntegrityError, sqlite3.OperationalError):
+        pass
+
+
 def _init_db() -> None:
     conn = _db_connect()
     try:
@@ -29141,14 +29307,15 @@ def _init_db() -> None:
             _ensure_column(conn, "clients", "contract_end", "contract_end TEXT")
             _ensure_column(conn, "clients", "addons", "addons TEXT DEFAULT '[]'")
             _ensure_column(conn, "clients", "updated_at", "updated_at TEXT")
+            _ensure_client_identity_indexes(conn)
             try:
                 conn.execute(
-                    "CREATE UNIQUE INDEX IF NOT EXISTS idx_clients_unique_name ON clients(lower(name))"
+                    "CREATE INDEX IF NOT EXISTS idx_clients_tenant_status ON clients(tenant_id, status)"
                 )
                 conn.execute(
-                    "CREATE UNIQUE INDEX IF NOT EXISTS idx_clients_unique_legal_name ON clients(lower(legal_name))"
+                    "CREATE INDEX IF NOT EXISTS idx_clients_tenant_scope ON clients(tenant_id, scope_type, is_internal, is_active)"
                 )
-            except sqlite3.IntegrityError:
+            except sqlite3.OperationalError:
                 pass
         if _table_exists(conn, "clients") and _table_exists(conn, "client_addons"):
             now = _now_ts()
@@ -29534,6 +29701,7 @@ def _init_db() -> None:
 
         _ensure_phase16_hardening(conn)
         _ensure_workforce_saas_core(conn)
+        _ensure_client_identity_indexes(conn)
         _ensure_platform_owner_from_env(conn)
 
         if ENABLE_SEED_DATA:
@@ -43459,7 +43627,7 @@ def admin_bp() -> Blueprint:
         if not pic_phone:
             flash("No HP PIC wajib diisi.")
             return redirect(url_for("admin.clients", _anchor="add-client"))
-        conflict = _find_client_identity_conflict(name, legal_name)
+        conflict = _find_client_identity_conflict(name, legal_name, tenant_id=tenant_id)
         if conflict:
             flash("Nama client atau nama legal sudah digunakan.")
             return redirect(url_for("admin.clients", _anchor="add-client"))
@@ -43528,8 +43696,13 @@ def admin_bp() -> Blueprint:
             or current_legal.lower() != next_legal.lower()
         )
         if identity_changed:
+            tenant_id = (
+                _row_get(client, "tenant_id")
+                if hasattr(client, "keys") and "tenant_id" in client.keys()
+                else _resolve_tenant_id_for_user(user)
+            )
             conflict = _find_client_identity_conflict(
-                name, legal_name, exclude_client_id=client_id
+                name, legal_name, exclude_client_id=client_id, tenant_id=tenant_id
             )
             if conflict:
                 flash("Nama client atau nama legal sudah digunakan.")
@@ -44963,8 +45136,8 @@ def admin_bp() -> Blueprint:
         default_tab = "users" if user.role == "hr_superadmin" else ("theme" if theme_tab_enabled else "password")
         tab = (request.args.get("tab") or default_tab).lower()
         if tab == "subscription":
-            tab = "addons"
-        if tab not in {"users", "roles", "hr", "password", "theme", "addons", "opr_readiness"}:
+            tab = default_tab
+        if tab not in {"users", "roles", "hr", "password", "theme", "opr_readiness"}:
             tab = default_tab
         if tab == "theme" and not theme_tab_enabled:
             tab = default_tab
@@ -45565,6 +45738,7 @@ def admin_bp() -> Blueprint:
             flash("Email sudah terdaftar.")
             return redirect(url_for("admin.settings", tab="users"))
 
+        old_email = str(_row_get(target, "email") or "").strip().lower()
         _update_user_basic(
             user_id=user_id,
             name=name,
@@ -45574,6 +45748,7 @@ def admin_bp() -> Blueprint:
             tenant_id=tenant_id,
             update_tenant_id=bool(tenant_id),
         )
+        _sync_tenant_admin_email_references(tenant_id, old_email, email, name)
         flash("User berhasil diperbarui.")
         return redirect(url_for("admin.settings", tab="users"))
 

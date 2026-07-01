@@ -20,20 +20,6 @@
     margin-bottom: 8px;
   }
   .biodata-section .form-grid { gap: 10px; }
-  .form-row-split {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 12px;
-    width: 100%;
-  }
-  .form-row-item {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-  .form-row-item .input {
-    width: 100%;
-  }
 </style>
 <div class="card card-collapsible is-collapsed" id="add-employee" data-collapsible>
   <div class="card-header-collapsible">
@@ -86,17 +72,13 @@
         <option value="Cerai">Cerai</option>
       </select>
     </div>
-    <div class="form-row single" style="grid-column: 1 / -1;">
-      <div class="form-row-split">
-        <div class="form-row-item">
-          <label class="label" for="employee-address">Alamat :</label>
-          <input class="input" id="employee-address" type="text" name="address" placeholder="Alamat lengkap" required {% if not can_add %}disabled{% endif %} />
-        </div>
-        <div class="form-row-item">
-          <label class="label" for="employee-bank-account-name">Nama Pemilik Rekening :</label>
-          <input class="input" id="employee-bank-account-name" type="text" name="bank_account_name" placeholder="Nama sesuai di bukutabungan" {% if not can_add %}disabled{% endif %} />
-        </div>
-      </div>
+    <div class="form-row">
+      <label class="label" for="employee-address">Alamat :</label>
+      <input class="input" id="employee-address" type="text" name="address" placeholder="Alamat lengkap" required {% if not can_add %}disabled{% endif %} />
+    </div>
+    <div class="form-row">
+      <label class="label" for="employee-bank-account-name">Nama Pemilik Rekening :</label>
+      <input class="input" id="employee-bank-account-name" type="text" name="bank_account_name" placeholder="Nama sesuai di bukutabungan" {% if not can_add %}disabled{% endif %} />
     </div>
 
     <!-- Personal Extended -->
@@ -599,17 +581,13 @@
           <label class="label" for="employee-phone-{{ e.id }}">No HP</label>
           <input class="input" id="employee-phone-{{ e.id }}" type="tel" name="no_hp" value="{{ e.no_hp or '' }}" required />
         </div>
-        <div class="form-row single" style="grid-column: 1 / -1;">
-          <div class="form-row-split">
-            <div class="form-row-item">
-              <label class="label" for="employee-address-{{ e.id }}">Alamat</label>
-              <input class="input" id="employee-address-{{ e.id }}" type="text" name="address" value="{{ e.address or '' }}" required />
-            </div>
-            <div class="form-row-item">
-              <label class="label" for="employee-bank-account-name-{{ e.id }}">Nama Pemilik Rekening</label>
-              <input class="input" id="employee-bank-account-name-{{ e.id }}" type="text" name="bank_account_name" value="{{ e.bank_account_name or '' }}" />
-            </div>
-          </div>
+        <div class="form-row">
+          <label class="label" for="employee-address-{{ e.id }}">Alamat</label>
+          <input class="input" id="employee-address-{{ e.id }}" type="text" name="address" value="{{ e.address or '' }}" required />
+        </div>
+        <div class="form-row">
+          <label class="label" for="employee-bank-account-name-{{ e.id }}">Nama Pemilik Rekening</label>
+          <input class="input" id="employee-bank-account-name-{{ e.id }}" type="text" name="bank_account_name" value="{{ e.bank_account_name or '' }}" />
         </div>
         <div class="form-row">
           <label class="label" for="employee-gender-{{ e.id }}">Jenis kelamin</label>

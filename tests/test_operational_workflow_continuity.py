@@ -171,6 +171,108 @@ def test_company_profile_phase1_existing_tenant_gets_empty_profile_on_migration(
     assert settings["company_profile_completed"] == 0
 
 
+def test_outsourcing_tenant_provisioning_allows_same_internal_ho_client_name(operational_workflow_db):
+    first = presensi._provision_tenant_foundation(
+        tenant_name="Tenant Alpha",
+        organization_type=presensi.TENANT_ORG_OUTSOURCING,
+        selected_package=presensi.SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE,
+        initial_admin_email="alpha-provision@test.local",
+        initial_admin_name="Alpha Admin",
+        pic_name="Alpha Admin",
+    )
+    second = presensi._provision_tenant_foundation(
+        tenant_name="Tenant Beta",
+        organization_type=presensi.TENANT_ORG_OUTSOURCING,
+        selected_package=presensi.SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE,
+        initial_admin_email="beta-provision@test.local",
+        initial_admin_name="Beta Admin",
+        pic_name="Beta Admin",
+    )
+
+    assert first["ok"] is True
+    assert second["ok"] is True
+
+    rows = _all(
+        operational_workflow_db,
+        """
+        SELECT tenant_id, name
+        FROM clients
+        WHERE scope_type = ? AND name = 'Head Office'
+        ORDER BY tenant_id
+        """,
+        (presensi.WORKFORCE_SCOPE_INTERNAL_HO,),
+    )
+
+    assert [row["tenant_id"] for row in rows] == [first["tenant_id"], second["tenant_id"]]
+
+
+def test_converted_request_repair_does_not_recreate_admin_after_email_change(operational_workflow_db):
+    tenant_id = presensi._provision_tenant(
+        "Email Change Tenant",
+        presensi.TENANT_ORG_OUTSOURCING,
+        status="active",
+    )
+    admin_id = presensi._create_user(
+        name="Tenant Admin",
+        email="new-admin-email@test.local",
+        role="hr_superadmin",
+        password="secret123",
+        tenant_id=tenant_id,
+        tier="enterprise",
+    )
+    conn = sqlite3.connect(operational_workflow_db)
+    try:
+        conn.execute(
+            """
+            INSERT INTO tenant_registration_requests (
+                company_name, organization_type, recommended_package,
+                contact_name, contact_email, status, converted_tenant_id,
+                created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                "Email Change Tenant",
+                presensi.TENANT_ORG_OUTSOURCING,
+                presensi.SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE,
+                "Tenant Admin",
+                "old-admin-email@test.local",
+                presensi.TENANT_REGISTRATION_CONVERTED,
+                tenant_id,
+                "2026-07-01 08:00:00",
+                "2026-07-01 08:00:00",
+            ),
+        )
+        request_id = int(conn.execute("SELECT last_insert_rowid()").fetchone()[0])
+        conn.commit()
+    finally:
+        conn.close()
+
+    result = presensi._ensure_initial_tenant_admin_for_registration(
+        {
+            "id": request_id,
+            "company_name": "Email Change Tenant",
+            "organization_type": presensi.TENANT_ORG_OUTSOURCING,
+            "contact_name": "Tenant Admin",
+            "contact_email": "old-admin-email@test.local",
+            "converted_tenant_id": tenant_id,
+        }
+    )
+
+    assert result["id"] == admin_id
+    assert result["email"] == "new-admin-email@test.local"
+    assert _one(
+        operational_workflow_db,
+        "SELECT id FROM users WHERE email = ?",
+        ("old-admin-email@test.local",),
+    ) is None
+    registration = _one(
+        operational_workflow_db,
+        "SELECT contact_email FROM tenant_registration_requests WHERE id = ?",
+        (request_id,),
+    )
+    assert registration["contact_email"] == "new-admin-email@test.local"
+
+
 def _complete_company_profile(db_path, tenant_id: int) -> None:
     conn = sqlite3.connect(db_path)
     try:

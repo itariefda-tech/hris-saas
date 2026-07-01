@@ -11,7 +11,6 @@
     <a class="tab-btn {% if tab == 'users' %}active{% endif %}" href="{{ url_for('admin.settings', tab='users') }}">Users</a>
     <a class="tab-btn {% if tab == 'roles' %}active{% endif %}" href="{{ url_for('admin.settings', tab='roles') }}">Roles</a>
     <a class="tab-btn {% if tab == 'opr_readiness' %}active{% endif %}" href="{{ url_for('admin.settings', tab='opr_readiness') }}">Operational Readiness</a>
-    <a class="tab-btn {% if tab == 'addons' %}active{% endif %}" href="{{ url_for('admin.settings', tab='addons') }}">Add-ons</a>
     {% endif %}
     {% if permissions.get('manage_settings_codes') %}
     <a class="tab-btn {% if tab == 'hr' %}active{% endif %}" href="{{ url_for('admin.settings', tab='hr') }}">Kode Reg</a>
@@ -31,17 +30,31 @@
   {% if tab == 'users' and user.role == "hr_superadmin" %}
   <div class="card" style="margin-bottom:12px;">
     <div style="font-weight:700; margin-bottom:8px;">Add User</div>
-    <form class="inline" method="post" action="{{ url_for('admin.settings_users_create') }}">
-  <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-      <input class="input" type="text" name="name" placeholder="Nama" required />
-      <input class="input" type="email" name="email" placeholder="Email" required />
-      <select class="input" name="role" data-role-select>
-        {% for role in role_options %}
-        <option value="{{ role }}">{{ role|replace('_',' ')|title }}</option>
-        {% endfor %}
-      </select>
-      <input class="input" type="password" name="password" placeholder="Password awal" required />
-      <button class="btn primary btn-fixed-100" type="submit">Tambah</button>
+    <form class="settings-user-create-form" method="post" action="{{ url_for('admin.settings_users_create') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+      <div class="field-group">
+        <label class="label" for="settings-user-create-name">Nama</label>
+        <input class="input" id="settings-user-create-name" type="text" name="name" required />
+      </div>
+      <div class="field-group">
+        <label class="label" for="settings-user-create-email">Email</label>
+        <input class="input" id="settings-user-create-email" type="email" name="email" required />
+      </div>
+      <div class="field-group">
+        <label class="label" for="settings-user-create-role">Role</label>
+        <select class="input" id="settings-user-create-role" name="role" data-role-select>
+          {% for role in role_options %}
+          <option value="{{ role }}">{{ role|replace('_',' ')|title }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="field-group">
+        <label class="label" for="settings-user-create-password">Password Awal</label>
+        <input class="input" id="settings-user-create-password" type="password" name="password" required />
+      </div>
+      <div class="settings-user-create-actions">
+        <button class="btn primary btn-fixed-100" type="submit">Tambah</button>
+      </div>
     </form>
   </div>
 
