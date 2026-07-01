@@ -8,11 +8,11 @@
   <title>{{ v2_page.title }} - Security Guard System</title>
   <!-- legacy regression marker: phase10-bottom-nav-mobile-20260510 -->
   <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.base.css', v='phase56-scope-labels-20260605') }}" />
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.css', v='phase57-kpi-cards-20260605') }}" />
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.attendance.css', v='phase38-child-menu-rhythm-20260524') }}" />
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.patrol.css', v='phase56-scope-labels-20260605') }}" />
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.personal.css', v='phase56-scope-labels-20260605') }}" />
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.groups.css', v='phase51-prefetch-no-swap-20260604') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.css', v='phase58-v2-menu-breathing-20260701') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.attendance.css', v='phase58-v2-menu-breathing-20260701') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.patrol.css', v='phase58-v2-menu-breathing-20260701') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.personal.css', v='phase58-v2-menu-breathing-20260701') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.groups.css', v='phase58-v2-menu-breathing-20260701') }}" />
 </head>
 <body class="{{ (attendance_group_panels|selectattr('key', 'equalto', attendance_group_active)|list|first).body_class if attendance_group_panels else 'employee-v2-body employee-v2-body--attendance_check employee-v2-body--group-shell employee-v2-body--attendance' }}">
   <script>

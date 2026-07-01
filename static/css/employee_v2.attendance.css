@@ -1744,10 +1744,12 @@
 
 .employee-v2-main[data-v2-page^="attendance"] .attendance-menu-card,
 .employee-v2-main[data-v2-page="selfie"] .attendance-menu-card {
-  height: 48px;
-  min-height: 48px;
-  padding: 0;
-  border-radius: 15px;
+  height: 62px;
+  min-height: 62px;
+  grid-template-rows: 24px minmax(0, 1fr);
+  gap: 4px;
+  padding: 8px 5px 6px;
+  border-radius: 18px;
 }
 
 .employee-v2-main[data-v2-page^="attendance"] .attendance-menu-icon,
@@ -1768,21 +1770,23 @@ body.employee-v2-body,
 .employee-v2-body--attendance .employee-v2-main[data-v2-page^="attendance"] .attendance-menu-grid,
 .employee-v2-body--attendance .employee-v2-main[data-v2-page="selfie"] .attendance-menu-grid {
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 7px;
-  margin: -16px 4px 12px;
+  gap: 9px;
+  margin: -10px 4px 14px;
 }
 
 .employee-v2-body--attendance .employee-v2-main[data-v2-page^="attendance"] .attendance-menu-card,
 .employee-v2-body--attendance .employee-v2-main[data-v2-page="selfie"] .attendance-menu-card {
   width: 100%;
-  height: 48px;
-  min-height: 48px;
+  height: 62px;
+  min-height: 62px;
   display: grid;
+  grid-template-rows: 24px minmax(0, 1fr);
   place-items: center;
   align-content: center;
-  padding: 0;
+  gap: 4px;
+  padding: 8px 5px 6px;
   border-color: rgba(212, 162, 76, .22);
-  border-radius: 15px;
+  border-radius: 18px;
   background: rgba(255, 252, 245, .9);
   color: #0e2248;
   box-shadow: 0 14px 26px rgba(48, 34, 17, .1);
@@ -1818,9 +1822,21 @@ body.employee-v2-body,
 }
 
 .employee-v2-body--attendance .employee-v2-main[data-v2-page^="attendance"] .attendance-menu-card strong,
+.employee-v2-body--attendance .employee-v2-main[data-v2-page="selfie"] .attendance-menu-card strong {
+  max-width: 100%;
+  margin: 0;
+  overflow: hidden;
+  color: currentColor;
+  font-size: 9.5px;
+  font-weight: 900;
+  line-height: 1.05;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .employee-v2-body--attendance .employee-v2-main[data-v2-page^="attendance"] .attendance-menu-card small,
 .employee-v2-body--attendance .employee-v2-main[data-v2-page^="attendance"] .attendance-menu-card em,
-.employee-v2-body--attendance .employee-v2-main[data-v2-page="selfie"] .attendance-menu-card strong,
 .employee-v2-body--attendance .employee-v2-main[data-v2-page="selfie"] .attendance-menu-card small,
 .employee-v2-body--attendance .employee-v2-main[data-v2-page="selfie"] .attendance-menu-card em {
   position: absolute;
@@ -1840,6 +1856,6 @@ body.employee-v2-body,
 
   .employee-v2-body--attendance .employee-v2-main[data-v2-page^="attendance"] .attendance-menu-card,
   .employee-v2-body--attendance .employee-v2-main[data-v2-page="selfie"] .attendance-menu-card {
-    min-height: 48px;
+    min-height: 60px;
   }
 }

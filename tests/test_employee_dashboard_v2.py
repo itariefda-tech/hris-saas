@@ -417,6 +417,53 @@ def test_employee_v2_security_addons_expose_vertical_surfaces(employee_v2_db):
         assert facilities_by_key["personal_settings"]["href"] == "/dashboard/pegawai-enterprise/personal/settings"
         assert facilities_by_key["personal_profile"]["enabled"] is True
         assert facilities_by_key["personal_documents"]["enabled"] is True
+
+
+def test_employee_v2_policy_can_enable_security_facilities_without_security_addons(employee_v2_db):
+    _seed_employee_v2_data(employee_v2_db)
+    _enable_employee_dashboard_v2_for_client()
+    conn = sqlite3.connect(employee_v2_db)
+    try:
+        conn.execute(
+            """
+            INSERT INTO attendance_policies (
+                scope_type, client_id, site_id, effective_from,
+                allow_gps, require_selfie, allow_qr,
+                guard_tour_enabled, patrol_ops_enabled,
+                created_at, updated_at
+            ) VALUES (
+                'SITE', NULL, 1, '2026-01-01',
+                1, 0, 1,
+                1, 1,
+                '2026-01-01 00:00:00', '2026-01-01 00:00:00'
+            )
+            """
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+
+    with flask_app.test_client() as client:
+        assert _login_employee(client).status_code == 200
+        home = client.get("/dashboard/pegawai-enterprise")
+        assert home.status_code == 200
+        home_html = home.get_data(as_text=True)
+        assert 'href="/dashboard/pegawai-enterprise/guardtur"' in home_html
+        assert 'href="/dashboard/pegawai-enterprise/emergency"' in home_html
+
+        payload = client.get("/api/employee/dashboard-v2").get_json()["data"]
+        assert payload["capabilities"]["guard_tour"] is True
+        assert payload["capabilities"]["patrol_ops"] is True
+        assert payload["capabilities"]["vertical_policy_source"] == "tenant_site_policy"
+        facility_keys = {item["key"] for item in payload["facilities"]}
+        assert "guard_mission" in facility_keys
+        assert "emergency_command" in facility_keys
+
+        assert client.get("/dashboard/pegawai-enterprise/guardtur").status_code == 200
+        assert client.get("/dashboard/pegawai-enterprise/emergency").status_code == 200
         assert [item["key"] for item in data["kpi_big"]] == [
             "attendance",
             "leave_status",

@@ -4061,6 +4061,44 @@ def test_tenant_scope_resolution_helpers_preserve_client_site_boundaries(workfor
     assert presensi._tenant_scope_allows_site(alpha_user, 20) is False
 
 
+def test_admin_clients_page_only_lists_current_tenant_clients(workforce_saas_baseline_db):
+    tenant_a = presensi._provision_tenant_foundation(
+        tenant_name="Tenant Alpha",
+        organization_type=presensi.TENANT_ORG_OUTSOURCING,
+        selected_package=presensi.SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE,
+    )["tenant_id"]
+    tenant_b = presensi._provision_tenant_foundation(
+        tenant_name="Tenant Beta",
+        organization_type=presensi.TENANT_ORG_OUTSOURCING,
+        selected_package=presensi.SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE,
+    )["tenant_id"]
+    conn = sqlite3.connect(workforce_saas_baseline_db)
+    try:
+        conn.execute("UPDATE clients SET tenant_id = ? WHERE id = 1", (tenant_a,))
+        conn.execute("UPDATE clients SET tenant_id = ? WHERE id = 2", (tenant_b,))
+        conn.execute("UPDATE sites SET tenant_id = ? WHERE id = 10", (tenant_a,))
+        conn.execute("UPDATE sites SET tenant_id = ? WHERE id = 20", (tenant_b,))
+        conn.commit()
+    finally:
+        conn.close()
+
+    tenant_a_clients = presensi._list_clients_for_tenant(tenant_a)
+    tenant_a_client_names = {client["name"] for client in tenant_a_clients}
+    assert "Client Alpha" in tenant_a_client_names
+    assert "Client Beta" not in tenant_a_client_names
+
+    tenant_a_admin = presensi.User(
+        id=998,
+        email="tenant.alpha.clients@test.local",
+        role="hr_superadmin",
+        name="Tenant Alpha Admin",
+        tier="enterprise",
+        tenant_id=tenant_a,
+    )
+    assert presensi._tenant_scope_allows_client(tenant_a_admin, 1) is True
+    assert presensi._tenant_scope_allows_client(tenant_a_admin, 2) is False
+
+
 def test_tenant_onboarding_helper_creates_multi_branch_hierarchy(workforce_saas_baseline_db):
     result = presensi._onboard_tenant_organization(
         tenant_name="Tenant Baru",

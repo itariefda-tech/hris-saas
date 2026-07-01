@@ -22354,10 +22354,28 @@ def _list_sites_for_tenant(tenant_id: int | None) -> list[dict]:
 
 
 def _list_clients_for_tenant(tenant_id: int | None) -> list[dict]:
-    clients = _clients()
     if not tenant_id:
-        return clients
-    return [client for client in clients if int(client.get("tenant_id") or 0) == int(tenant_id)]
+        return _clients()
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "clients"):
+            return []
+        cur = conn.execute(
+            """
+            SELECT
+                id, tenant_id, name, legal_name, address, office_email, office_phone,
+                pic_name, pic_title, pic_phone, addons, client_theme,
+                scope_type, is_internal, is_default,
+                is_active, notes, created_at
+            FROM clients
+            WHERE tenant_id = ?
+            ORDER BY created_at DESC
+            """,
+            (int(tenant_id),),
+        )
+        return [dict(row) for row in cur.fetchall()]
+    finally:
+        conn.close()
 
 
 def _list_policies_for_tenant(tenant_id: int | None) -> list[dict]:
@@ -31824,11 +31842,60 @@ def _employee_dashboard_v2_page_scope(page_key: str | None) -> str:
 
 def _employee_dashboard_v2_allowed_page_keys(user: User | None, client_id: int | None = None) -> set[str]:
     allowed_pages = EMPLOYEE_V2_ATTENDANCE_PAGE_KEYS | EMPLOYEE_V2_AI_PAGE_KEYS | EMPLOYEE_V2_PERSONAL_PAGE_KEYS
-    if _employee_vertical_addon_enabled(user, ADDON_PATROL_OPS, client_id):
+    vertical = _employee_v2_vertical_access(user, client_id=client_id)
+    if vertical["patrol_ops"]:
         allowed_pages = allowed_pages | EMPLOYEE_V2_PATROL_OPS_PAGE_KEYS
-    if _employee_vertical_addon_enabled(user, ADDON_PATROL, client_id):
+    if vertical["guard_tour"]:
         allowed_pages = allowed_pages | EMPLOYEE_V2_GUARD_TOUR_PAGE_KEYS
     return allowed_pages
+
+
+def _employee_v2_vertical_access(
+    user: User | None,
+    *,
+    client_id: int | None = None,
+    site_id: int | None = None,
+    shift_id: int | None = None,
+    attendance_policy: dict | None = None,
+) -> dict[str, object]:
+    if not user:
+        return {
+            "guard_tour": False,
+            "patrol_ops": False,
+            "source": "none",
+            "policy": {},
+        }
+    if site_id is None or client_id is None or shift_id is None:
+        employee = _employee_by_email(user.email, only_active=False) if user.role in EMPLOYEE_ROLES else None
+        assignment = _get_active_assignment(user.id) if user.role in EMPLOYEE_ROLES else None
+        site, client = _employee_site_client_context(user, employee, assignment)
+        if client_id is None:
+            client_id = int(_row_get(client, "id") or 0) if client else None
+        if site_id is None:
+            site_id = int(_row_get(site, "id") or 0) if site else None
+        if shift_id is None:
+            shift_id = _row_get(assignment, "shift_id") if assignment else None
+    policy = attendance_policy or _resolve_attendance_policy(
+        site_id=site_id,
+        client_id=client_id,
+        shift_id=shift_id,
+    )
+    has_tenant_policy = bool(policy.get("policy_id") or policy.get("policy_locked"))
+    addon_guard_tour = _employee_vertical_addon_enabled(user, ADDON_PATROL, client_id)
+    addon_patrol_ops = _employee_vertical_addon_enabled(user, ADDON_PATROL_OPS, client_id)
+    if has_tenant_policy:
+        return {
+            "guard_tour": bool(int(policy.get("guard_tour_enabled") or 0)),
+            "patrol_ops": bool(int(policy.get("patrol_ops_enabled") or 0)),
+            "source": policy.get("policy_source") or "tenant_policy",
+            "policy": policy,
+        }
+    return {
+        "guard_tour": addon_guard_tour,
+        "patrol_ops": addon_patrol_ops,
+        "source": "addon_fallback",
+        "policy": policy,
+    }
 
 
 def _extract_employee_v2_fragment(html: str, start_marker: str, end_marker: str) -> str:
@@ -32060,7 +32127,7 @@ def _employee_v2_patrol_group_payload(payload: dict) -> dict:
 
 
 def _render_employee_v2_patrol_group(user: User, active_page_key: str):
-    if not _employee_vertical_addon_enabled(user, ADDON_PATROL_OPS):
+    if not _employee_v2_vertical_access(user)["patrol_ops"]:
         return redirect(url_for("dashboard_employee_enterprise"))
     active_page_key = _employee_dashboard_v2_page_scope(active_page_key)
     if active_page_key not in EMPLOYEE_V2_PATROL_OPS_PAGE_KEYS:
@@ -32099,7 +32166,7 @@ def _employee_v2_guardtur_group_payload(payload: dict) -> dict:
 
 
 def _render_employee_v2_guardtur_group(user: User, active_page_key: str):
-    if not _employee_vertical_addon_enabled(user, ADDON_PATROL):
+    if not _employee_v2_vertical_access(user)["guard_tour"]:
         return redirect(url_for("dashboard_employee_enterprise"))
     active_page_key = _employee_dashboard_v2_page_scope(active_page_key)
     if active_page_key not in EMPLOYEE_V2_GUARD_TOUR_PAGE_KEYS:
@@ -32330,14 +32397,19 @@ def _employee_dashboard_v2_payload(user: User, page_key: str = "home", preferred
         client_id=client_id,
         shift_id=_row_get(assignment, "shift_id") if assignment else None,
     )
-    policy_guard_tour_enabled = bool(int(attendance_policy.get("guard_tour_enabled") or 0))
-    policy_patrol_ops_enabled = bool(int(attendance_policy.get("patrol_ops_enabled") or 0))
+    vertical_access = _employee_v2_vertical_access(
+        user,
+        client_id=client_id,
+        site_id=site_id,
+        shift_id=_row_get(assignment, "shift_id") if assignment else None,
+        attendance_policy=attendance_policy,
+    )
 
     capabilities = {
         "employee_dashboard_enterprise": _employee_dashboard_enterprise_enabled(user, client_id),
-        # Check both addon AND policy level flags
-        "guard_tour": _employee_vertical_addon_enabled(user, ADDON_PATROL, client_id) and policy_guard_tour_enabled,
-        "patrol_ops": _employee_vertical_addon_enabled(user, ADDON_PATROL_OPS, client_id) and policy_patrol_ops_enabled,
+        "guard_tour": bool(vertical_access["guard_tour"]),
+        "patrol_ops": bool(vertical_access["patrol_ops"]),
+        "vertical_policy_source": vertical_access["source"],
         "ai_analysis": _client_feature_enabled(user, ADDON_AI, client_id),
         "calendar": _client_feature_enabled(user, ADDON_CALENDAR, client_id),
         "payroll": _payroll_enabled(user, client_id),
@@ -43302,7 +43374,8 @@ def admin_bp() -> Blueprint:
             client_row = _get_client_by_id(client_scope)
             client_list = [dict(client_row)] if client_row else []
         else:
-            client_list = _clients()
+            tenant_id = _resolve_tenant_id_for_user(user)
+            client_list = _list_clients_for_tenant(tenant_id) if tenant_id and user and user.role not in OWNER_ROLES else _clients()
         return render_template(
             "dashboard/admin_clients.html",
             user=user,
@@ -43318,6 +43391,9 @@ def admin_bp() -> Blueprint:
         client = _get_client_by_id(client_id)
         if not client:
             flash("Client tidak ditemukan.")
+            return redirect(url_for("admin.clients"))
+        if user and user.role not in OWNER_ROLES and not _tenant_scope_allows_client(user, client_id):
+            flash("Client tidak berada dalam tenant Anda.")
             return redirect(url_for("admin.clients"))
         sites = _list_sites_by_client(client_id)
         assignments = _list_assignments_by_client(client_id)
@@ -43381,6 +43457,9 @@ def admin_bp() -> Blueprint:
         if not _get_client_by_id(client_id):
             flash("Client tidak ditemukan.")
             return redirect(url_for("admin.clients"))
+        if user and user.role not in OWNER_ROLES and not _tenant_scope_allows_client(user, client_id):
+            flash("Client tidak berada dalam tenant Anda.")
+            return redirect(url_for("admin.clients"))
         contract_no = (request.form.get("contract_no") or "").strip()
         if not contract_no:
             flash("Nomor kontrak wajib diisi.")
@@ -43407,6 +43486,9 @@ def admin_bp() -> Blueprint:
         _require_hr_superadmin(user)
         if not _get_client_by_id(client_id):
             flash("Client tidak ditemukan.")
+            return redirect(url_for("admin.clients"))
+        if user and user.role not in OWNER_ROLES and not _tenant_scope_allows_client(user, client_id):
+            flash("Client tidak berada dalam tenant Anda.")
             return redirect(url_for("admin.clients"))
         try:
             rate = float((request.form.get("rate") or "0").strip())
@@ -43444,6 +43526,9 @@ def admin_bp() -> Blueprint:
             _require_hr_superadmin(user)
         if not _get_client_by_id(client_id):
             flash("Client tidak ditemukan.")
+            return redirect(url_for("admin.clients"))
+        if user and user.role not in OWNER_ROLES and not _tenant_scope_allows_client(user, client_id):
+            flash("Client tidak berada dalam tenant Anda.")
             return redirect(url_for("admin.clients"))
         contact_type = (request.form.get("contact_type") or "").strip().upper()
         name = (request.form.get("name") or "").strip()
@@ -43484,6 +43569,9 @@ def admin_bp() -> Blueprint:
             return redirect(url_for("admin.clients"))
         if user and user.role == "client_admin":
             _require_client_admin_client(user, contact.get("client_id"))
+        elif user and user.role not in OWNER_ROLES and not _tenant_scope_allows_client(user, contact.get("client_id")):
+            flash("Client tidak berada dalam tenant Anda.")
+            return redirect(url_for("admin.clients"))
         _set_primary_client_contact(contact_id)
         flash("Primary PIC diperbarui.")
         return redirect(url_for("admin.client_profile", client_id=contact["client_id"]))
@@ -43499,6 +43587,9 @@ def admin_bp() -> Blueprint:
             return redirect(url_for("admin.clients"))
         if user and user.role == "client_admin":
             _require_client_admin_client(user, contact.get("client_id"))
+        elif user and user.role not in OWNER_ROLES and not _tenant_scope_allows_client(user, contact.get("client_id")):
+            flash("Client tidak berada dalam tenant Anda.")
+            return redirect(url_for("admin.clients"))
         _delete_client_contact(contact_id)
         flash("Kontak client dihapus.")
         return redirect(url_for("admin.client_profile", client_id=contact["client_id"]))
@@ -43656,6 +43747,9 @@ def admin_bp() -> Blueprint:
         if not client:
             flash("Client tidak ditemukan.")
             return redirect(url_for("admin.clients"))
+        if user and user.role not in OWNER_ROLES and not _tenant_scope_allows_client(user, client_id):
+            flash("Client tidak berada dalam tenant Anda.")
+            return redirect(url_for("admin.clients"))
         name = (request.form.get("client_name") or "").strip()
         legal_name = (request.form.get("legal_name") or "").strip()
         address = (request.form.get("address") or "").strip()
@@ -43729,6 +43823,9 @@ def admin_bp() -> Blueprint:
         _require_admin(user)
         if user and user.role == "client_admin":
             return abort(403)
+        if user and user.role not in OWNER_ROLES and not _tenant_scope_allows_client(user, client_id):
+            flash("Client tidak berada dalam tenant Anda.")
+            return redirect(url_for("admin.clients"))
         if _is_internal_ho_client_id(client_id):
             flash("Client Head Office internal tidak dapat dihapus. Nonaktifkan attendance dari Settings jika tidak digunakan.")
             return redirect(url_for("admin.clients"))

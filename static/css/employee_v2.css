@@ -2483,7 +2483,7 @@ body.employee-v2-body {
 
 .employee-v2-home .facility-grid {
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 6px;
+  gap: 9px;
   max-height: 0;
   opacity: 0;
   overflow: hidden;
@@ -2512,12 +2512,12 @@ body.employee-v2-body {
   bottom: 0;
   display: grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
+  width: 48px;
+  height: 48px;
   margin: 0;
   padding: 0;
   border: 1px solid rgba(212, 162, 76, .36);
-  border-radius: 999px;
+  border-radius: 18px;
   background: rgba(255, 253, 249, .82);
   box-shadow: 0 14px 28px rgba(120, 83, 30, .14), inset 0 1px 0 rgba(255, 255, 255, .88);
   backdrop-filter: blur(12px);
@@ -2576,7 +2576,7 @@ body.employee-v2-body {
   place-items: center;
   padding: 0;
   border: 1px solid #e6d7be;
-  border-radius: 28px;
+  border-radius: 20px;
   background: #fffdf9;
   box-shadow: 0 5px 14px rgba(0, 0, 0, .035);
   opacity: 0;
@@ -4241,12 +4241,14 @@ body.employee-v2-home .topbar-actions {
 .employee-v2-page .patrol-ops-menu-card {
   position: relative;
   width: 100%;
-  height: 48px;
-  min-height: 48px;
+  height: 62px;
+  min-height: 62px;
   display: grid;
+  grid-template-rows: 24px minmax(0, 1fr);
   place-items: center;
   align-content: center;
-  padding: 0;
+  gap: 4px;
+  padding: 8px 5px 6px;
 }
 
 .employee-v2-page .patrol-ops-menu-card::after,
@@ -4266,16 +4268,28 @@ body.employee-v2-home .topbar-actions {
 .employee-v2-page .patrol-ops-menu-grid,
 .employee-v2-body--attendance .attendance-menu-grid {
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 7px;
-  margin: -16px 4px 12px;
+  gap: 9px;
+  margin: -10px 4px 14px;
   position: relative;
   z-index: 2;
 }
 
 .employee-v2-page .patrol-ops-menu-card strong,
+.employee-v2-body--attendance .attendance-menu-card strong {
+  max-width: 100%;
+  margin: 0;
+  overflow: hidden;
+  color: currentColor;
+  font-size: 9.5px;
+  font-weight: 900;
+  line-height: 1.05;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .employee-v2-page .patrol-ops-menu-card small,
 .employee-v2-page .patrol-ops-menu-card em,
-.employee-v2-body--attendance .attendance-menu-card strong,
 .employee-v2-body--attendance .attendance-menu-card small,
 .employee-v2-body--attendance .attendance-menu-card em {
   position: absolute;
@@ -4300,13 +4314,15 @@ body.employee-v2-home .topbar-actions {
 .employee-v2-body--attendance .attendance-menu-card {
   position: relative;
   width: 100%;
-  height: 48px;
-  min-height: 48px;
+  height: 62px;
+  min-height: 62px;
   display: grid;
+  grid-template-rows: 24px minmax(0, 1fr);
   place-items: center;
   align-content: center;
-  padding: 0;
-  border-radius: 15px;
+  gap: 4px;
+  padding: 8px 5px 6px;
+  border-radius: 18px;
   background: rgba(255, 252, 245, .9);
   box-shadow: 0 14px 26px rgba(48, 34, 17, .1);
 }
@@ -4382,8 +4398,8 @@ body.employee-v2-home .topbar-actions {
 @media (max-width: 430px) {
   .employee-v2-page .patrol-ops-menu-card,
   .employee-v2-body--attendance .attendance-menu-card {
-    height: 48px;
-    min-height: 48px;
+    height: 60px;
+    min-height: 60px;
   }
 }
 
@@ -4716,7 +4732,7 @@ body.employee-v2-home .kpi-big-card small {
 
 body.employee-v2-home .kpi-big-card strong {
   color: #152334;
-  font-size: 21px;
+  font-size: 18px;
   font-weight: 950;
   line-height: 1.05;
   overflow-wrap: anywhere;
@@ -4877,7 +4893,7 @@ body.employee-v2-home .kpi-small-grid span {
   }
 
   body.employee-v2-home .kpi-big-card strong {
-    font-size: 20px;
+    font-size: 17px;
   }
 }
 

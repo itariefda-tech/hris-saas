@@ -423,6 +423,20 @@
                       <input class="input" name="gps_accuracy_high_risk_m" type="number" value="{{ current_policy.gps_accuracy_high_risk_m or 250 }}" />
                     </div>
                     <input type="hidden" name="strict_proof_required" value="1" />
+                    <div class="form-row">
+                      <label class="label">Guard Tour</label>
+                      <select class="input" name="guard_tour_enabled">
+                        <option value="1" {% if current_policy.guard_tour_enabled %}selected{% endif %}>Aktif</option>
+                        <option value="0" {% if not current_policy.guard_tour_enabled %}selected{% endif %}>Tidak</option>
+                      </select>
+                    </div>
+                    <div class="form-row">
+                      <label class="label">Patroli Ops</label>
+                      <select class="input" name="patrol_ops_enabled">
+                        <option value="1" {% if current_policy.patrol_ops_enabled %}selected{% endif %}>Aktif</option>
+                        <option value="0" {% if not current_policy.patrol_ops_enabled %}selected{% endif %}>Tidak</option>
+                      </select>
+                    </div>
                     <div class="form-row toggle-divider">
                       <label class="toggle-line">
                         <input type="checkbox" name="auto_checkout" value="1" {% if current_policy.auto_checkout %}checked{% endif %} />
@@ -528,6 +542,20 @@
                       <input class="input" id="policy-gps-high" name="gps_accuracy_high_risk_m" type="number" value="250" />
                     </div>
                     <input type="hidden" name="strict_proof_required" value="1" />
+                    <div class="form-row">
+                      <label class="label" for="policy-guard-tour">Guard Tour</label>
+                      <select class="input" id="policy-guard-tour" name="guard_tour_enabled">
+                        <option value="1">Aktif</option>
+                        <option value="0" selected>Tidak</option>
+                      </select>
+                    </div>
+                    <div class="form-row">
+                      <label class="label" for="policy-patrol-ops">Patroli Ops</label>
+                      <select class="input" id="policy-patrol-ops" name="patrol_ops_enabled">
+                        <option value="1">Aktif</option>
+                        <option value="0" selected>Tidak</option>
+                      </select>
+                    </div>
                     <div class="form-row toggle-divider">
                       <label class="toggle-line">
                         <input type="checkbox" name="auto_checkout" value="1" />
