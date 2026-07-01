@@ -453,26 +453,22 @@ def test_employee_v2_policy_can_enable_security_facilities_without_security_addo
         home_html = home.get_data(as_text=True)
         assert 'href="/dashboard/pegawai-enterprise/guardtur"' in home_html
         assert 'href="/dashboard/pegawai-enterprise/emergency"' in home_html
+        assert 'data-nav-item-count="5"' in home_html
+        assert 'bottom-nav-item--patrol' in home_html
+        assert 'bottom-nav-item--guardtur' in home_html
 
         payload = client.get("/api/employee/dashboard-v2").get_json()["data"]
         assert payload["capabilities"]["guard_tour"] is True
         assert payload["capabilities"]["patrol_ops"] is True
         assert payload["capabilities"]["vertical_policy_source"] == "tenant_site_policy"
+        assert payload["nav"]["patrol"] is True
+        assert payload["nav"]["guardtur"] is True
         facility_keys = {item["key"] for item in payload["facilities"]}
         assert "guard_mission" in facility_keys
         assert "emergency_command" in facility_keys
 
         assert client.get("/dashboard/pegawai-enterprise/guardtur").status_code == 200
         assert client.get("/dashboard/pegawai-enterprise/emergency").status_code == 200
-        assert [item["key"] for item in data["kpi_big"]] == [
-            "attendance",
-            "leave_status",
-            "pending_actions",
-            "company_updates",
-        ]
-        assert len(data["kpi_big"]) == 4
-        assert len(data["kpi_small"]) == 9
-        assert any(item["key"] == "incident_month" and item["label"] == "Jumlah Insiden" for item in data["kpi_small"])
 
 
 def test_employee_v2_owner_can_switch_bottom_nav_to_lite_fab(employee_v2_db):

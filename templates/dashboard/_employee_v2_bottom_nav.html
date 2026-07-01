@@ -1,10 +1,13 @@
+{% set employee_v2_nav = dashboard_v2_payload.nav|default({}) %}
+{% set employee_v2_patrol_nav_enabled = employee_v2_nav.patrol|default(dashboard_v2_payload.capabilities.patrol_ops|default(false)) %}
+{% set employee_v2_guardtur_nav_enabled = employee_v2_nav.guardtur|default(dashboard_v2_payload.capabilities.guard_tour|default(false)) %}
 {% set employee_v2_nav_items = [
   {
     "key": "patrol",
     "label": "Operasi",
     "href": url_for("dashboard_employee_enterprise_emergency"),
     "icon": "siren",
-    "enabled": dashboard_v2_payload.capabilities.patrol_ops
+    "enabled": employee_v2_patrol_nav_enabled
   },
   {
     "key": "attendance",
@@ -25,7 +28,7 @@
     "label": "Guard Tur",
     "href": url_for("dashboard_employee_enterprise_guardtur"),
     "icon": "shield",
-    "enabled": dashboard_v2_payload.capabilities.guard_tour
+    "enabled": employee_v2_guardtur_nav_enabled
   },
   {
     "key": "report",
@@ -53,10 +56,11 @@
   data-fab-variant="{{ 'liquid' if premium_fab_enabled else 'lite' }}"
   data-nav-active-index="{{ active_index.value }}"
   data-nav-item-count="{{ visible_index.value }}"
+  data-nav-policy-source="{{ employee_v2_nav.source|default(dashboard_v2_payload.capabilities.vertical_policy_source|default('capabilities')) }}"
   style="--nav-active-index: {{ active_index.value }}; --nav-item-count: {{ visible_index.value }};"
 >
   <span hidden><a class="bottom-home" href="{{ url_for('dashboard_employee_enterprise') if not is_dashboard_v2_preview else '#dashboard' }}">Home</a></span>
-  {% if bottom_nav_active == "guardtur" and dashboard_v2_payload.capabilities.guard_tour %}
+  {% if bottom_nav_active == "guardtur" and employee_v2_guardtur_nav_enabled %}
   <span hidden><a class="bottom-guardtur is-active" href="{{ url_for('dashboard_employee_enterprise_guardtur') }}">Guard Tur</a></span>
   {% endif %}
   <span class="bottom-nav-liquid" aria-hidden="true"></span>

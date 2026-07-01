@@ -3277,6 +3277,37 @@ body.employee-v2-body {
   );
 }
 
+.employee-v2-body .employee-v2-bottom-nav[data-nav-item-count="5"] {
+  --dock-width: calc(
+    var(--dock-pad) + var(--dock-item-width) + var(--dock-gap)
+    + var(--dock-item-width) + var(--dock-gap)
+    + var(--dock-item-width) + var(--dock-gap)
+    + var(--dock-item-width) + var(--dock-gap)
+    + var(--dock-item-width) + var(--dock-pad)
+  );
+}
+
+/* Explicit 5-item width override for floating-bottom-nav with liquid variant */
+.employee-v2-body .employee-v2-bottom-nav[data-floating-bottom-nav][data-nav-item-count="5"] {
+  --dock-width: calc(
+    var(--dock-pad) + var(--dock-item-width) + var(--dock-gap)
+    + var(--dock-item-width) + var(--dock-gap)
+    + var(--dock-item-width) + var(--dock-gap)
+    + var(--dock-item-width) + var(--dock-gap)
+    + var(--dock-item-width) + var(--dock-pad)
+  ) !important;
+  width: min(
+    calc(
+      var(--dock-pad) + var(--dock-item-width) + var(--dock-gap)
+      + var(--dock-item-width) + var(--dock-gap)
+      + var(--dock-item-width) + var(--dock-gap)
+      + var(--dock-item-width) + var(--dock-gap)
+      + var(--dock-item-width) + var(--dock-pad)
+    ),
+    calc(100vw - 18px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px))
+  ) !important;
+}
+
 .employee-v2-body .employee-v2-bottom-nav::before {
   display: none !important;
 }
@@ -3479,6 +3510,10 @@ body.employee-v2-home > .employee-v2-bottom-nav[data-floating-bottom-nav] {
 
 .employee-v2-body .employee-v2-bottom-nav[data-floating-bottom-nav][data-nav-active-index="4"] {
   --dock-liquid-x: calc(var(--dock-pad) + var(--dock-item-width) + var(--dock-gap) + var(--dock-item-width) + var(--dock-gap) + var(--dock-item-width) + var(--dock-gap) + var(--dock-item-width) + var(--dock-gap));
+}
+
+.employee-v2-body .employee-v2-bottom-nav[data-floating-bottom-nav][data-nav-active-index="5"] {
+  --dock-liquid-x: calc(var(--dock-pad) + var(--dock-item-width) + var(--dock-gap) + var(--dock-item-width) + var(--dock-gap) + var(--dock-item-width) + var(--dock-gap) + var(--dock-item-width) + var(--dock-gap) + var(--dock-item-width) + var(--dock-gap));
 }
 
 .employee-v2-body .employee-v2-bottom-nav .bottom-nav-liquid::before,

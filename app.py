@@ -32613,6 +32613,16 @@ def _employee_dashboard_v2_payload(user: User, page_key: str = "home", preferred
             facilities.extend(guard_facilities)
         facilities.extend(hrd_facilities)
 
+    facility_keys = {item.get("key") for item in facilities if item.get("enabled")}
+    nav = {
+        "patrol": bool(capabilities.get("patrol_ops") or "emergency_command" in facility_keys),
+        "attendance": True,
+        "home": True,
+        "guardtur": bool(capabilities.get("guard_tour") or "guard_mission" in facility_keys),
+        "report": True,
+        "source": capabilities.get("vertical_policy_source") or "capabilities",
+    }
+
     latest_activity = today_ops_rows[0] if today_ops_rows else (attendance["records"][0] if attendance["records"] else None)
     return {
         "profile": {
@@ -32646,6 +32656,7 @@ def _employee_dashboard_v2_payload(user: User, page_key: str = "home", preferred
             "latest_activity": latest_activity,
         },
         "capabilities": capabilities,
+        "nav": nav,
         "kpi_big": kpi_big,
         "kpi_small": kpi_small,
         "facilities": facilities,

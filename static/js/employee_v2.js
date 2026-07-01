@@ -368,7 +368,10 @@
         const viewport = window.visualViewport;
         const width = viewport?.width || window.innerWidth || document.documentElement.clientWidth || 0;
         const left = (viewport?.offsetLeft || 0) + (width / 2);
-        const dockWidth = Math.max(0, Math.min(410, width - (width <= 340 ? 20 : 26)));
+        // Support up to 5 nav items (4 groups + 1 home when all facilities enabled)
+        const itemCount = parseInt(nav.dataset.navItemCount, 10) || 3;
+        const maxWidth = itemCount >= 5 ? 470 : 410;
+        const dockWidth = Math.max(0, Math.min(maxWidth, width - (width <= 340 ? 20 : 26)));
         nav.style.left = `${left}px`;
         nav.style.width = `${dockWidth}px`;
         nav.style.right = "auto";
