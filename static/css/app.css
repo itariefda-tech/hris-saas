@@ -19,6 +19,7 @@
   --stroke: rgba(255,255,255,.14);
   --text: rgba(255,255,255,.92);
   --muted: rgba(255,255,255,.65);
+  --formHint: rgba(226,232,240,.56);
   --field: rgba(0,0,0,.42);
   --field2: rgba(0,0,0,.55);
   --btnText: rgba(5,10,20,.95);
@@ -34,6 +35,7 @@ html[data-theme="dark"]{
   --stroke: rgba(255,255,255,.14);
   --text: rgba(255,255,255,.92);
   --muted: rgba(255,255,255,.65);
+  --formHint: rgba(226,232,240,.56);
   --field: rgba(0,0,0,.42);
   --field2: rgba(0,0,0,.55);
   --btnText: rgba(5,10,20,.95);
@@ -52,6 +54,7 @@ html[data-theme="light"]{
   --stroke: rgba(15,23,42,.12);
   --text: rgba(15,23,42,.92);
   --muted: rgba(15,23,42,.62);
+  --formHint: rgba(148,163,184,.92);
   --field: rgba(255,255,255,.92);
   --field2: rgba(255,255,255,.98);
   --btnText: rgba(255,255,255,.95);
@@ -71,6 +74,7 @@ html[data-theme="silver_line"]{
   --stroke: rgba(15,23,42,.12);
   --text: rgba(15,23,42,.92);
   --muted: rgba(51,65,85,.68);
+  --formHint: rgba(148,163,184,.92);
   --field: rgba(255,255,255,.94);
   --field2: rgba(248,250,252,.98);
   --btnText: rgba(255,255,255,.95);
@@ -89,6 +93,7 @@ html[data-theme="sage_calm"]{
   --stroke: rgba(22,101,52,.14);
   --text: rgba(20,54,38,.94);
   --muted: rgba(54,83,65,.70);
+  --formHint: rgba(134,151,142,.92);
   --field: rgba(255,255,255,.92);
   --field2: rgba(248,253,249,.98);
   --btnText: rgba(255,255,255,.95);
@@ -107,6 +112,7 @@ html[data-theme="noir_warm"]{
   --stroke: rgba(251,191,36,.18);
   --text: rgba(255,247,237,.94);
   --muted: rgba(253,230,138,.66);
+  --formHint: rgba(231,220,206,.58);
   --field: rgba(19,17,15,.62);
   --field2: rgba(19,17,15,.74);
   --btnText: rgba(24,15,8,.95);
@@ -1191,7 +1197,8 @@ form#form-tenant{ gap: 10px; }
   box-shadow: var(--focus);
 }
 .textarea::placeholder{
-  color: rgba(255,255,255,.42);
+  color: var(--formHint);
+  opacity: 1;
 }
 .tenant-inline-check{
   align-items:flex-start;
@@ -1207,7 +1214,7 @@ html[data-theme="light"] .textarea{
   border-color: rgba(15,23,42,.12);
 }
 html[data-theme="light"] .textarea::placeholder{
-  color: rgba(15,23,42,.42);
+  color: var(--formHint);
 }
 
 .autofill-trap{
@@ -1221,14 +1228,14 @@ html[data-theme="light"] .textarea::placeholder{
 label{
   display:block;
   font-size: 12px;
-  color: var(--muted);
+  color: var(--text);
   margin: 0 0 3px 0;
   font-weight:700;
 }
 html[data-theme="light"] label,
 html[data-theme="light"] .themeLabel,
 html[data-theme="light"] .selfie-label{
-  color: rgba(0,0,0,.80);
+  color: var(--text);
 }
 .field{
   border: 1px solid rgba(255,255,255,.14);
@@ -1305,8 +1312,11 @@ html[data-theme="light"] .field input:autofill{
 .field input[type="file"]{
   font-size: 12px;
 }
-.field input::placeholder{ color: rgba(255,255,255,.42); }
-html[data-theme="light"] .field input::placeholder{ color: rgba(0,0,0,.80); }
+.field input::placeholder{
+  color: var(--formHint);
+  opacity: 1;
+}
+html[data-theme="light"] .field input::placeholder{ color: var(--formHint); }
 
 .icon{
   width:18px;height:18px;

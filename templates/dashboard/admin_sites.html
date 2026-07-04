@@ -24,12 +24,39 @@
     line-height: 1.05;
     white-space: normal;
   }
+  .site-shift-availability {
+    display: grid;
+    gap: 8px;
+    padding: 10px;
+    border: 1px solid rgba(255,255,255,.08);
+    border-radius: 8px;
+    background: rgba(255,255,255,.02);
+  }
+  .site-shift-availability-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .site-shift-option {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    font-size: 12px;
+  }
+  .site-shift-option span {
+    overflow-wrap: anywhere;
+  }
   @media (max-width: 640px) {
     .site-coordinate-grid {
       grid-template-columns: 1fr 1fr;
     }
     .site-location-button {
       grid-column: 1 / -1;
+    }
+    .site-shift-availability-list {
+      grid-template-columns: 1fr;
     }
   }
 </style>
@@ -52,7 +79,7 @@
       Setup site baru dinonaktifkan untuk single branch. Silakan edit lokasi kerja yang sudah ada, atau upgrade ke organisasi multi branch/site untuk menambah lokasi kerja titik point gps absensi lebih dari satu.
     </div>
     {% endif %}
-    <form class="form-grid site-form-compact" style="grid-template-columns: repeat(2, minmax(260px, 1fr));" method="post" action="{{ url_for('admin.settings_sites_create') }}" data-site-shift-form data-shift-max="4">
+    <form class="form-grid site-form-compact" style="grid-template-columns: repeat(2, minmax(260px, 1fr));" method="post" action="{{ url_for('admin.settings_sites_create') }}">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
   <fieldset {% if create_form_disabled %}disabled{% endif %} style="display:contents; border:0; margin:0; padding:0;">
     {% if site_context.get("show_client_selector") %}
@@ -82,35 +109,19 @@
       <label class="label" for="site-timezone">Timezone :</label>
       <input class="input" id="site-timezone" type="text" name="timezone" placeholder="contoh : Jakarta" />
     </div>
-    <div class="form-row">
-      <label class="label" for="site-work-mode">Work Mode :</label>
-      <select class="input" id="site-work-mode" name="work_mode">
-        <option value="" selected>Pilih mode</option>
-        <option value="ONSITE">ONSITE</option>
-        <option value="HYBRID">HYBRID</option>
-        <option value="REMOTE">REMOTE</option>
-      </select>
-    </div>
-    <div class="form-row">
-      <label class="label" for="site-shift-mode">Jumlah Shift :</label>
-      <select class="input" id="site-shift-mode" name="shift_mode" data-shift-mode>
-        <option value="2" selected>2 shift (default)</option>
-        <option value="custom">Custom</option>
-      </select>
-    </div>
-    <div class="form-row full shift-custom-wrap" data-shift-custom hidden>
-      <div class="shift-custom-list" data-shift-list>
-        <div class="shift-row" data-shift-row>
-          <input class="input shift-name-input" name="shift_name" type="text" placeholder="Nama shift" />
-          <div class="shift-row-meta">
-            <input class="input" name="shift_start" type="time" placeholder="Dari" />
-            <input class="input" name="shift_end" type="time" placeholder="Sampai" />
-            <div class="shift-row-actions">
-              <button class="btn secondary shift-add" type="button" data-shift-add aria-label="Tambah shift">+</button>
-              <button class="btn secondary shift-remove" type="button" data-shift-remove aria-label="Hapus shift">-</button>
-            </div>
-          </div>
-        </div>
+    <div class="form-row full site-shift-availability" data-site-shift-availability-ui>
+      <label class="label">Shift Tersedia Site</label>
+      <div class="muted">Pilih master shift yang boleh dipakai saat assignment di site ini.</div>
+      <div class="site-shift-availability-list">
+        {% for sh in site_shift_options %}
+        <label class="site-shift-option">
+          <input type="checkbox" name="available_shift_ids" value="{{ sh.id }}" />
+          <span>{{ sh.name }}{% if sh.code %} · {{ sh.code }}{% endif %}</span>
+          <input type="radio" name="default_shift_id" value="{{ sh.id }}" aria-label="Default {{ sh.name }}" />
+        </label>
+        {% else %}
+        <div class="muted">Master shift belum tersedia.</div>
+        {% endfor %}
       </div>
     </div>
     <div class="form-row">
@@ -169,11 +180,11 @@
       <thead>
         <tr>
           <th>Site<br><span class="attendance-head-sub">{{ site_context.get("parent_label", "Perusahaan") }}</span></th>
-          <th>Timezone<br><span class="attendance-head-sub">Work mode</span></th>
+          <th>Timezone<br><span class="attendance-head-sub">Scope</span></th>
           <th>Koordinat<br><span class="attendance-head-sub">Radius (m)</span></th>
           <th>Koordinator Site<br><span class="attendance-head-sub">Email</span></th>
           <th>Compliance</th>
-          <th>Jumlah Shift<br><span class="attendance-head-sub">Status</span></th>
+          <th>Shift Tersedia<br><span class="attendance-head-sub">Status</span></th>
           <th>Aksi</th>
         </tr>
       </thead>
@@ -205,7 +216,7 @@
                 <strong>{{ s.timezone or '-' }}</strong>
               </div>
               <div class="attendance-cell-sub">
-                <strong>{{ s.work_mode or '-' }}</strong>
+                <strong>{{ "Internal" if site_is_ho else "Operational" }}</strong>
               </div>
             </div>
           </td>
@@ -238,10 +249,10 @@
             <div class="attendance-cell-pair">
               <div class="attendance-cell-main">
                 <strong>
-                  {% if s.shift_mode == 'custom' %}
-                    {{ s.shift_list|length if s.shift_list else 0 }} shift
+                  {% if site_shift_availability.get(s.id) %}
+                    {{ site_shift_availability.get(s.id)|length }} tersedia
                   {% else %}
-                    {{ s.shift_mode or 2 }} shift
+                    -
                   {% endif %}
                 </strong>
               </div>
@@ -285,7 +296,7 @@
   <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="site-edit-title-{{ s.id }}">
     <div class="modal-title" id="site-edit-title-{{ s.id }}">Edit Site</div>
     <div class="stack">
-      <form id="site-edit-form-{{ s.id }}" method="post" action="{{ url_for('admin.settings_sites_update', site_id=s.id) }}" data-site-shift-form data-shift-max="4">
+      <form id="site-edit-form-{{ s.id }}" method="post" action="{{ url_for('admin.settings_sites_update', site_id=s.id) }}">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
         {% if site_context.get("show_client_selector") %}
           <div class="form-row">
@@ -316,51 +327,21 @@
           <label class="label" for="site-timezone-{{ s.id }}">Timezone</label>
           <input class="input" id="site-timezone-{{ s.id }}" type="text" name="timezone" value="{{ s.timezone or '' }}" />
         </div>
-        <div class="form-row">
-          <label class="label" for="site-work-mode-{{ s.id }}">Work Mode</label>
-          <select class="input" id="site-work-mode-{{ s.id }}" name="work_mode">
-            <option value="" {% if not s.work_mode %}selected{% endif %}>Pilih mode</option>
-            <option value="ONSITE" {% if s.work_mode == "ONSITE" %}selected{% endif %}>ONSITE</option>
-            <option value="HYBRID" {% if s.work_mode == "HYBRID" %}selected{% endif %}>HYBRID</option>
-            <option value="REMOTE" {% if s.work_mode == "REMOTE" %}selected{% endif %}>REMOTE</option>
-          </select>
-        </div>
-        <div class="form-row">
-          <label class="label" for="site-shift-mode-{{ s.id }}">Jumlah Shift</label>
-          <select class="input" id="site-shift-mode-{{ s.id }}" name="shift_mode" data-shift-mode>
-            <option value="2" {% if s.shift_mode != 'custom' %}selected{% endif %}>2 shift (default)</option>
-            <option value="custom" {% if s.shift_mode == 'custom' %}selected{% endif %}>Custom</option>
-          </select>
-        </div>
-        <div class="form-row full shift-custom-wrap" data-shift-custom {% if s.shift_mode != 'custom' %}hidden{% endif %}>
-        <div class="shift-custom-list" data-shift-list>
-          {% if s.shift_mode == 'custom' and s.shift_list %}
-            {% for sh in s.shift_list %}
-              <div class="shift-row" data-shift-row>
-                <input class="input shift-name-input" name="shift_name" type="text" placeholder="Nama shift" value="{{ sh.name }}" />
-                <div class="shift-row-meta">
-                  <input class="input" name="shift_start" type="time" placeholder="Dari" value="{{ sh.start_time }}" />
-                  <input class="input" name="shift_end" type="time" placeholder="Sampai" value="{{ sh.end_time }}" />
-                  <div class="shift-row-actions">
-                    <button class="btn secondary shift-add" type="button" data-shift-add aria-label="Tambah shift">+</button>
-                    <button class="btn secondary shift-remove" type="button" data-shift-remove aria-label="Hapus shift">-</button>
-                  </div>
-                </div>
-              </div>
-              {% endfor %}
+        {% set current_site_shift_ids = site_shift_availability.get(s.id, [])|map(attribute='shift_id')|list %}
+        {% set current_default_shift = (site_shift_availability.get(s.id, [])|selectattr('is_default')|list|first) %}
+        <div class="form-row full site-shift-availability" data-site-shift-availability-ui>
+          <label class="label">Shift Tersedia Site</label>
+          <div class="muted">Default dipakai sebagai rekomendasi assignment jika roster harian belum dibuat.</div>
+          <div class="site-shift-availability-list">
+            {% for sh in site_shift_options %}
+            <label class="site-shift-option">
+              <input type="checkbox" name="available_shift_ids" value="{{ sh.id }}" {% if sh.id in current_site_shift_ids %}checked{% endif %} />
+              <span>{{ sh.name }}{% if sh.code %} · {{ sh.code }}{% endif %}</span>
+              <input type="radio" name="default_shift_id" value="{{ sh.id }}" {% if current_default_shift and current_default_shift.shift_id == sh.id %}checked{% endif %} aria-label="Default {{ sh.name }}" />
+            </label>
             {% else %}
-              <div class="shift-row" data-shift-row>
-                <input class="input shift-name-input" name="shift_name" type="text" placeholder="Nama shift" />
-                <div class="shift-row-meta">
-                  <input class="input" name="shift_start" type="time" placeholder="Dari" />
-                  <input class="input" name="shift_end" type="time" placeholder="Sampai" />
-                  <div class="shift-row-actions">
-                    <button class="btn secondary shift-add" type="button" data-shift-add aria-label="Tambah shift">+</button>
-                    <button class="btn secondary shift-remove" type="button" data-shift-remove aria-label="Hapus shift">-</button>
-                  </div>
-                </div>
-              </div>
-            {% endif %}
+            <div class="muted">Master shift belum tersedia.</div>
+            {% endfor %}
           </div>
         </div>
         <div class="form-row">
@@ -517,76 +498,6 @@
         });
       });
     }
-    const initShiftForms = () => {
-      const forms = document.querySelectorAll("[data-site-shift-form]");
-      forms.forEach((form) => {
-        const modeSelect = form.querySelector("[data-shift-mode]");
-        const customWrap = form.querySelector("[data-shift-custom]");
-        const list = form.querySelector("[data-shift-list]");
-        if (!modeSelect || !customWrap || !list) return;
-        const max = Number(form.dataset.shiftMax || 4) || 4;
-        const updateAddState = () => {
-          const count = list.querySelectorAll("[data-shift-row]").length;
-          const disabled = modeSelect.value !== "custom" || count >= max;
-          list.querySelectorAll("[data-shift-add]").forEach((btn) => {
-            btn.disabled = disabled;
-          });
-        };
-        const ensureRow = () => {
-          if (list.querySelectorAll("[data-shift-row]").length === 0) {
-            addShiftRow();
-          }
-        };
-        const addShiftRow = (values = {}) => {
-          const row = document.createElement("div");
-          row.className = "shift-row";
-          row.dataset.shiftRow = "1";
-          row.innerHTML = `
-            <input class="input shift-name-input" name="shift_name" type="text" placeholder="Nama shift" value="${values.name || ""}" />
-            <div class="shift-row-meta">
-              <input class="input" name="shift_start" type="time" placeholder="Dari" value="${values.start_time || ""}" />
-              <input class="input" name="shift_end" type="time" placeholder="Sampai" value="${values.end_time || ""}" />
-              <div class="shift-row-actions">
-                <button class="btn secondary shift-add" type="button" data-shift-add aria-label="Tambah shift">+</button>
-                <button class="btn secondary shift-remove" type="button" data-shift-remove aria-label="Hapus shift">-</button>
-              </div>
-            </div>
-          `;
-          list.appendChild(row);
-          bindRemove(row.querySelector("[data-shift-remove]"));
-          updateAddState();
-        };
-        const bindRemove = (btn) => {
-          if (!btn) return;
-          btn.addEventListener("click", () => {
-            const row = btn.closest("[data-shift-row]");
-            if (row) row.remove();
-            ensureRow();
-            updateAddState();
-          });
-        };
-        list.querySelectorAll("[data-shift-remove]").forEach(bindRemove);
-        list.addEventListener("click", (e) => {
-          const addButton = e.target.closest("[data-shift-add]");
-          if (!addButton) return;
-          if (list.querySelectorAll("[data-shift-row]").length >= max) return;
-          addShiftRow();
-        });
-        const updateVisibility = () => {
-          const mode = modeSelect.value;
-          const showCustom = mode === "custom";
-          customWrap.hidden = !showCustom;
-          customWrap.style.display = showCustom ? "" : "none";
-          if (showCustom) {
-            ensureRow();
-          }
-          updateAddState();
-        };
-        modeSelect.addEventListener("change", updateVisibility);
-        updateVisibility();
-      });
-    };
-    initShiftForms();
   })();
 </script>
 {% endblock %}

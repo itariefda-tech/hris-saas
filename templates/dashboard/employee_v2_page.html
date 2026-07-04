@@ -17,11 +17,11 @@
   <title>{{ v2_page.title }} - Employee HRIS</title>
   <!-- legacy regression marker: phase10-bottom-nav-mobile-20260510 -->
   <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.base.css', v='phase49-one-pool-20260604') }}" />
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.css', v='phase58-v2-menu-breathing-20260701') }}" />
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.attendance.css', v='phase58-v2-menu-breathing-20260701') }}" />
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.patrol.css', v='phase58-v2-menu-breathing-20260701') }}" />
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.personal.css', v='phase58-v2-menu-breathing-20260701') }}" />
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.groups.css', v='phase58-v2-menu-breathing-20260701') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.css', v='phase80-workplan-payroll-20260703') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.attendance.css', v='phase80-workplan-payroll-20260703') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.patrol.css', v='phase80-workplan-payroll-20260703') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.personal.css', v='phase80-workplan-payroll-20260703') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.groups.css', v='phase80-workplan-payroll-20260703') }}" />
 </head>
 {% set attendance_child_page_keys = ['attendance_check', 'attendance_selfie', 'attendance_permission', 'attendance_report', 'attendance_selfie_bank', 'selfie'] %}
 {% set attendance_page_keys = ['attendance', 'attendance_selfie'] + attendance_child_page_keys %}
@@ -507,6 +507,22 @@
       {% endif %}
 
       {% if v2_page.key == "attendance_check" %}
+      {% set today_work_plan = dashboard_v2_payload.attendance.work_plan %}
+      <section class="attendance-work-plan-card" data-v2-work-plan-card data-work-mode="{{ today_work_plan.work_mode }}">
+        <div class="attendance-work-plan-card__head">
+          <div>
+            <span class="section-kicker">Jadwal Hari Ini</span>
+            <strong data-v2-work-plan-shift>{{ today_work_plan.shift_name }}</strong>
+            <small data-v2-work-plan-time>{{ today_work_plan.time_label }}</small>
+          </div>
+          <span class="attendance-work-mode-badge" data-v2-work-plan-mode>{{ today_work_plan.work_mode_label }}</span>
+        </div>
+        <div class="attendance-work-plan-grid">
+          <span>Source <strong data-v2-work-plan-source>{{ today_work_plan.source_label }}</strong></span>
+          <span>Lokasi <strong data-v2-work-plan-geofence>{{ today_work_plan.geofence_label }}</strong></span>
+          <span>Status <strong data-v2-work-plan-status>{{ "Off Day" if today_work_plan.is_off_day else "Ready" if today_work_plan.ready else "Review" }}</strong></span>
+        </div>
+      </section>
       <section class="readiness-grid">
         <article><span>GPS</span><strong data-v2-readiness-gps>Menunggu</strong></article>
         <article><span>Internet</span><strong data-v2-readiness-net>Online</strong></article>
@@ -548,6 +564,15 @@
           <span class="attendance-menu-icon attendance-menu-icon--selfie" aria-hidden="true"></span>
           <strong>Live selfie siap dipakai</strong>
           <small data-v2-live-selfie-meta>Capture tersimpan sementara untuk submit attendance.</small>
+        </div>
+        <div class="attendance-work-context" data-v2-work-context-panel hidden>
+          <div class="attendance-work-context__head">
+            <span class="section-kicker">Work Mode</span>
+            <strong data-v2-work-mode-label>ONSITE</strong>
+          </div>
+          <input class="input" name="client_visit_context" data-v2-client-visit-context placeholder="Client / tujuan kunjungan" aria-label="Client atau tujuan kunjungan" hidden />
+          <textarea class="input" name="mobile_task_context" rows="3" data-v2-mobile-task-context placeholder="Catatan tugas lapangan" aria-label="Catatan tugas lapangan" hidden></textarea>
+          <textarea class="input" name="work_context" rows="2" data-v2-work-context placeholder="Catatan konteks kerja" aria-label="Catatan konteks kerja"></textarea>
         </div>
         <div class="coordinate-line" data-v2-coordinate-line>Koordinat belum diambil.</div>
         <div class="attendance-action-grid">
@@ -1476,6 +1501,16 @@
             <span>Izin/Sakit <strong>{{ employee_personal_payload.attendance_report.izin + employee_personal_payload.attendance_report.sakit }}</strong></span>
           </div>
         </div>
+        <div class="command-panel" data-v2-payroll-work-plan-summary>
+          <span class="section-kicker">Work Plan Summary</span>
+          <h2>{{ employee_personal_payload.payroll.work_plan.scheduled_work_days }} Scheduled</h2>
+          <div class="readiness-list smart-ops-kpi-grid">
+            <span>Roster <strong>{{ employee_personal_payload.payroll.work_plan.roster_source_days }}</strong></span>
+            <span>Assignment <strong>{{ employee_personal_payload.payroll.work_plan.assignment_fallback_days }}</strong></span>
+            <span>Off Day <strong>{{ employee_personal_payload.payroll.work_plan.off_days }}</strong></span>
+            <span>Official <strong>{{ employee_personal_payload.payroll.work_plan.official_source|replace("_", " ")|title }}</strong></span>
+          </div>
+        </div>
         <div class="command-panel">
           <span class="section-kicker">Payroll & Salary</span>
           <h2>{{ "Enabled" if employee_personal_payload.payroll.enabled else "Disabled" }}</h2>
@@ -1603,14 +1638,14 @@
     </div>
   </div>
 
-  <script defer src="{{ url_for('static', filename='js/employee_v2.js', v='phase56-scope-labels-20260605') }}"></script>
+  <script defer src="{{ url_for('static', filename='js/employee_v2.js', v='phase80-workplan-payroll-20260703') }}"></script>
   <script defer src="{{ url_for('static', filename='js/employee_v2_lifecycle.js', v='phase29-final-hardening-20260519') }}"></script>
   <script defer src="{{ url_for('static', filename='js/employee_v2_api.js', v='phase29-final-hardening-20260519') }}"></script>
   {% if v2_page.key == "guardtur_setup" %}
   <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
   {% endif %}
   <script defer src="{{ url_for('static', filename='js/employee_v2_page_modules.js', v='phase37-hrd-archive-center-20260521') }}"></script>
-  <script defer src="{{ url_for('static', filename='js/employee_v2_pages.js', v='phase56-scope-labels-20260605') }}"></script>
+  <script defer src="{{ url_for('static', filename='js/employee_v2_pages.js', v='phase80-workplan-payroll-20260703') }}"></script>
   <script defer src="{{ url_for('static', filename='js/employee_v2_navigation.js', v='phase51-prefetch-no-swap-20260604') }}"></script>
   <script defer src="{{ url_for('static', filename='js/employee_v2_cache_debug.js', v='phase49-one-pool-20260604') }}"></script>
   <script defer src="{{ url_for('static', filename='js/settings_sync.js') }}?v={{ boot_id|default('') }}"></script>

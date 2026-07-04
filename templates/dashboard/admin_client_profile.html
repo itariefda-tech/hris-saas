@@ -4,7 +4,6 @@
 {% set subtitle = client.name %}
 
 {% block body %}
-{% set client_is_internal_ho = client.scope_type == 'internal_ho' or client.is_internal %}
 <div class="card">
   <div class="inline" style="justify-content: space-between; align-items: center;">
     <div>
@@ -14,20 +13,6 @@
     <a class="btn secondary" href="{{ url_for('admin.clients') }}">Kembali ke daftar</a>
   </div>
 </div>
-
-{% if client_is_internal_ho %}
-<div class="card" style="margin-top:12px;">
-  <div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap;">
-    <div>
-      <div style="font-weight:700;margin-bottom:6px;">Internal HO Client</div>
-      <div class="muted">
-        Internal HO mewakili perusahaan tenant untuk scope operasional internal. Identitas legal tenant tetap dikelola dari Company Profile.
-      </div>
-    </div>
-    <a class="btn secondary" href="{{ url_for('admin.company_profile_settings') }}">Company Profile</a>
-  </div>
-</div>
-{% endif %}
 
 <div class="card" style="margin-top:12px;">
   <div class="tabs client-profile-tabs">

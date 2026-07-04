@@ -31,10 +31,29 @@
     </div>
     <div class="form-row">
       <label class="label" for="assignment-site">Site :</label>
-      <select class="input" id="assignment-site" name="site_id" required>
+      <select class="input" id="assignment-site" name="site_id" required data-assignment-site-select>
         <option value="" selected>Pilih site</option>
         {% for s in sites %}
         <option value="{{ s.id }}">{{ s.client_name or '-' }} - {{ s.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="form-row" data-assignment-shift-ui>
+      <label class="label" for="assignment-shift">Default Shift :</label>
+      <select class="input" id="assignment-shift" name="shift_id" data-assignment-shift-select>
+        <option value="" selected>Tidak dipilih</option>
+        {% for sh in assignment_shift_options %}
+        <option value="{{ sh.id }}">{{ sh.name }}{% if sh.code %} · {{ sh.code }}{% endif %}</option>
+        {% endfor %}
+      </select>
+      <div class="muted small" data-assignment-shift-warning>Shift kosong tetap memakai fallback lama sampai roster dibuat.</div>
+    </div>
+    <div class="form-row" data-assignment-workmode-ui>
+      <label class="label" for="assignment-work-mode">Default Work Mode :</label>
+      <select class="input" id="assignment-work-mode" name="work_mode_policy_id">
+        <option value="">Office</option>
+        {% for wm in assignment_work_mode_options %}
+        <option value="{{ wm.id }}">{% if wm.key == "ONSITE" %}Office{% elif wm.key == "CLIENT_VISIT" %}Visit{% elif wm.key == "REMOTE" %}Remote{% else %}{{ wm.name }}{% endif %}</option>
         {% endfor %}
       </select>
     </div>
@@ -109,6 +128,7 @@
             </div>
             <div class="attendance-cell-sub">
               <strong>{{ a.job_title or '-' }}</strong>
+              <span>{{ a.shift_name or 'No shift' }} / {% if (a.default_work_mode or 'ONSITE') == "CLIENT_VISIT" %}Visit{% elif (a.default_work_mode or 'ONSITE') == "REMOTE" %}Remote{% else %}Office{% endif %}</span>
             </div>
           </div>
         </td>
@@ -155,9 +175,28 @@
         </div>
         <div class="form-row">
           <label class="label" for="assignment-site-{{ a.id }}">Site</label>
-          <select class="input" id="assignment-site-{{ a.id }}" name="site_id" required>
+          <select class="input" id="assignment-site-{{ a.id }}" name="site_id" required data-assignment-site-select>
             {% for s in sites %}
             <option value="{{ s.id }}" {% if a.site_id == s.id %}selected{% endif %}>{{ s.client_name or '-' }} - {{ s.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-row" data-assignment-shift-ui>
+          <label class="label" for="assignment-shift-{{ a.id }}">Default Shift</label>
+          <select class="input" id="assignment-shift-{{ a.id }}" name="shift_id" data-assignment-shift-select>
+            <option value="">Tidak dipilih</option>
+            {% for sh in assignment_shift_options %}
+            <option value="{{ sh.id }}" {% if a.shift_id == sh.id %}selected{% endif %}>{{ sh.name }}{% if sh.code %} · {{ sh.code }}{% endif %}</option>
+            {% endfor %}
+          </select>
+          <div class="muted small" data-assignment-shift-warning>Shift kosong tetap memakai fallback lama sampai roster dibuat.</div>
+        </div>
+        <div class="form-row" data-assignment-workmode-ui>
+          <label class="label" for="assignment-work-mode-{{ a.id }}">Default Work Mode</label>
+          <select class="input" id="assignment-work-mode-{{ a.id }}" name="work_mode_policy_id">
+            <option value="">Office</option>
+            {% for wm in assignment_work_mode_options %}
+            <option value="{{ wm.id }}" {% if a.work_mode_policy_id == wm.id %}selected{% endif %}>{% if wm.key == "ONSITE" %}Office{% elif wm.key == "CLIENT_VISIT" %}Visit{% elif wm.key == "REMOTE" %}Remote{% else %}{{ wm.name }}{% endif %}</option>
             {% endfor %}
           </select>
         </div>
@@ -194,6 +233,44 @@
 
 <script>
   (function(){
+    const availability = {{ site_shift_availability|tojson }};
+    const sourceShiftSelect = document.querySelector("[data-assignment-shift-select]");
+    const allShiftOptions = Array.from(sourceShiftSelect ? sourceShiftSelect.options : []).map((option) => ({
+      value: option.value,
+      text: option.textContent,
+    }));
+    const shiftsForSite = (siteId) => {
+      const rows = availability[String(siteId)] || availability[Number(siteId)] || [];
+      return rows.map((row) => String(row.shift_id || ""));
+    };
+    const syncShiftSelect = (siteSelect) => {
+      const form = siteSelect.closest("form");
+      const shiftSelect = form?.querySelector("[data-assignment-shift-select]");
+      const warning = form?.querySelector("[data-assignment-shift-warning]");
+      if (!shiftSelect) return;
+      const current = shiftSelect.value;
+      const allowed = shiftsForSite(siteSelect.value);
+      shiftSelect.innerHTML = "";
+      allShiftOptions.forEach((item) => {
+        if (item.value && allowed.length && !allowed.includes(item.value)) return;
+        const option = document.createElement("option");
+        option.value = item.value;
+        option.textContent = item.text;
+        shiftSelect.appendChild(option);
+      });
+      if (Array.from(shiftSelect.options).some((option) => option.value === current)) {
+        shiftSelect.value = current;
+      }
+      if (warning) {
+        warning.textContent = allowed.length
+          ? "Pilihan shift difilter dari Site Availability."
+          : "Site belum punya availability; shift kosong tetap kompatibel.";
+      }
+    };
+    document.querySelectorAll("[data-assignment-site-select]").forEach((select) => {
+      syncShiftSelect(select);
+      select.addEventListener("change", () => syncShiftSelect(select));
+    });
     const createForm = document.getElementById("assignment-create-form");
     const toIsoDate = (value) => {
       const raw = (value || "").trim();

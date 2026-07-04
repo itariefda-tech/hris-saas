@@ -357,6 +357,9 @@
               {% if readiness.assignment_id %}
               <span>Assignment #{{ readiness.assignment_id }}</span>
               {% endif %}
+              {% if readiness.work_plan and readiness.work_plan.ready %}
+              <span data-employee-default-work-plan>Shift: {{ readiness.work_plan.shift_name or "-" }} / {{ readiness.work_plan.work_mode or "ONSITE" }}</span>
+              {% endif %}
               {% for item in blockers[:2] %}
               <span>{{ item.message }}</span>
               {% endfor %}

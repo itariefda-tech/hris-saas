@@ -2152,6 +2152,53 @@
     return parts.join(" | ");
   }
 
+  function payrollDryRunLabel(key){
+    const labels = {
+      working_days: "Working",
+      attendance_days: "Hadir",
+      late_days: "Telat",
+      absent_days: "Absen",
+      under_minimum_work_days: "Kurang Minimum",
+      leave_days: "Leave",
+      off_days: "Off",
+    };
+    return labels[key] || String(key || "").replace(/_/g, " ");
+  }
+
+  function payrollDryRunDetail(record){
+    const dryRun = record.work_plan_dry_run || {};
+    const workPlan = dryRun.work_plan || {};
+    const diff = dryRun.diff || {};
+    if (!dryRun.enabled) return "";
+    const keys = ["working_days", "attendance_days", "late_days", "absent_days", "under_minimum_work_days", "leave_days", "off_days"]
+      .filter((key) => Object.prototype.hasOwnProperty.call(diff, key));
+    const hasCritical = ["working_days", "late_days", "absent_days", "under_minimum_work_days", "off_days"]
+      .some((key) => Object.prototype.hasOwnProperty.call(diff, key));
+    const diffItems = keys.length
+      ? keys.map((key) => {
+          const item = diff[key] || {};
+          const delta = Number(item.delta || 0);
+          const deltaText = delta > 0 ? `+${delta}` : String(delta);
+          return `
+            <div>
+              <span>${escapeHtml(payrollDryRunLabel(key))}</span>
+              <strong>${Number(item.baseline || 0)} -> ${Number(item.work_plan || 0)} (${deltaText})</strong>
+            </div>
+          `;
+        }).join("")
+      : '<div><span>Status</span><strong>Tidak ada diff</strong></div>';
+    return `
+      <div class="payroll-dry-run-preview ${hasCritical ? "" : "ok"}">
+        <div class="payroll-dry-run-preview-head">
+          <strong>Work Plan Dry-Run</strong>
+          <span>${hasCritical ? "Review Needed" : "No Critical Diff"}</span>
+        </div>
+        <div class="muted">Official source: ${record.official_calculation_source === "work_plan" ? "Work Plan" : "Baseline"}. Work plan: scheduled ${Number(workPlan.scheduled_work_days || 0)}, roster ${Number(workPlan.roster_source_days || 0)}, fallback ${Number(workPlan.assignment_fallback_days || 0)}, off ${Number(workPlan.off_days || 0)}.</div>
+        <div class="payroll-dry-run-diff">${diffItems}</div>
+      </div>
+    `;
+  }
+
   function payrollShowDetail(id){
     const record = payrollState.rows.find((row) => Number(row.id || 0) === Number(id));
     if (!record) return;
@@ -2163,7 +2210,7 @@
       ["Allowance", breakdown.allowances?.total ?? record.tunjangan],
       ["THR", breakdown.thr?.amount || 0],
       ["Overtime", breakdown.overtime?.amount || 0],
-      ["Potongan attendance", Number(deductions.potongan_telat || 0) + Number(deductions.potongan_absen || 0)],
+      ["Potongan attendance", Number(deductions.potongan_telat || 0) + Number(deductions.potongan_absen || 0) + Number(deductions.potongan_under_minimum_work || record.potongan_under_minimum_work || 0)],
       ["Potongan lain", deductions.custom?.total ?? record.potongan_lain],
       ["BPJS employee", breakdown.bpjs?.employee_total || 0],
       ["BPJS company", breakdown.bpjs?.company_total || 0],
@@ -2173,7 +2220,7 @@
     if (detailRoot) {
       detailRoot.innerHTML = `
         <div class="note-title">Slip Detail - ${escapeHtml(record.employee_name || record.employee_email || "-")}</div>
-        <div class="muted">${escapeHtml(record.period || "-")} | ${escapeHtml(record.period_start || "-")} - ${escapeHtml(record.period_end || "-")}</div>
+        <div class="muted">${escapeHtml(record.period || "-")} | ${escapeHtml(record.period_start || "-")} - ${escapeHtml(record.period_end || "-")} | Official ${record.official_calculation_source === "work_plan" ? "Work Plan" : "Baseline"}</div>
         <div class="payroll-slip-grid">
           ${rows.map(([label, value]) => `
             <div class="payroll-slip-item">
@@ -2183,6 +2230,7 @@
           `).join("")}
         </div>
         ${breakdown.tax?.disclaimer ? `<p class="muted">${escapeHtml(breakdown.tax.disclaimer)}</p>` : ""}
+        ${payrollDryRunDetail(record)}
       `;
     }
     payrollSetMessage("Detail slip payroll ditampilkan.", "success");
@@ -2194,9 +2242,12 @@
       payrollSetMessage("Tidak ada data payroll untuk export.", "error");
       return;
     }
-    const headers = ["Pegawai", "Email", "Periode", "Attendance Period", "Pay Date", "Schedule", "Scheme", "Gaji Pokok", "Gross", "Hadir", "Telat", "Absen", "Leave", "Potongan Telat", "Potongan Absen", "Potongan Lain", "Tunjangan", "BPJS Employee", "BPJS Company", "PPh21 Estimasi", "THR", "Overtime", "Net", "Status"];
+    const headers = ["Pegawai", "Email", "Periode", "Attendance Period", "Pay Date", "Schedule", "Scheme", "Official Source", "Gaji Pokok", "Gross", "Hadir", "Telat", "Absen", "Kurang Minimum", "Leave", "Work Plan Working", "Work Plan Late", "Work Plan Absent", "Work Plan Under Minimum", "Work Plan Off", "Roster Source", "Assignment Fallback", "Work Plan Diff", "Potongan Telat", "Potongan Absen", "Potongan Kurang Minimum", "Potongan Lain", "Tunjangan", "BPJS Employee", "BPJS Company", "PPh21 Estimasi", "THR", "Overtime", "Net", "Status"];
     const csvRows = rows.map((row) => {
       const breakdown = row.breakdown || {};
+      const dryRun = row.work_plan_dry_run || {};
+      const workPlan = dryRun.work_plan || {};
+      const diff = dryRun.diff || {};
       return [
         row.employee_name || "",
         row.employee_email || "",
@@ -2205,14 +2256,25 @@
         row.pay_date || "",
         row.payroll_schedule || "MONTH_END",
         row.payroll_scheme || "PRORATED_ATTENDANCE",
+        row.official_calculation_source || "attendance_summary_by_cycle",
         row.salary_base || 0,
         breakdown.gross ?? row.gross_salary ?? 0,
         row.attendance_days || 0,
         row.late_days || 0,
         row.absent_days || 0,
+        row.under_minimum_work_days || 0,
         row.leave_days || 0,
+        workPlan.working_days ?? "",
+        workPlan.late_days ?? "",
+        workPlan.absent_days ?? "",
+        workPlan.under_minimum_work_days ?? "",
+        workPlan.off_days ?? "",
+        workPlan.roster_source_days ?? "",
+        workPlan.assignment_fallback_days ?? "",
+        Object.keys(diff).join("|"),
         row.potongan_telat || 0,
         row.potongan_absen || 0,
+        row.potongan_under_minimum_work || breakdown.deductions?.potongan_under_minimum_work || 0,
         row.potongan_lain || 0,
         row.tunjangan || 0,
         breakdown.bpjs?.employee_total || 0,

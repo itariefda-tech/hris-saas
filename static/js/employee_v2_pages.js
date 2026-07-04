@@ -230,8 +230,39 @@ function init(){
       already_checked_out: "Check-out hari ini sudah tercatat.",
       employee_missing: "Data master pegawai belum lengkap. Hubungi HR/admin agar akun ditautkan ke data employee.",
       employee_inactive: "Data pegawai belum aktif. Hubungi HR/admin untuk aktivasi.",
+      work_plan_missing: "Jadwal kerja hari ini belum lengkap. Sistem memakai assignment default jika tersedia.",
+      site_coordinate_fallback: "Geofence site belum lengkap. GPS memakai fallback sampai lokasi site dilengkapi.",
+      off_day: "Hari ini Off Day di roster kerja.",
     };
     return copy[code] || message;
+  }
+
+  function workModeLabel(value){
+    const mode = String(value || "ONSITE").toUpperCase();
+    if (mode === "CLIENT_VISIT") return "Visit";
+    if (mode === "REMOTE") return "Remote";
+    return "Office";
+  }
+
+  function renderWorkPlanSummary(readiness){
+    const card = qs("[data-v2-work-plan-card]");
+    if (!card) return;
+    const summary = readiness?.work_plan_summary || data.attendance?.work_plan || {};
+    card.dataset.workMode = String(summary.work_mode || "ONSITE").toUpperCase();
+    const shift = card.querySelector("[data-v2-work-plan-shift]");
+    const time = card.querySelector("[data-v2-work-plan-time]");
+    const mode = card.querySelector("[data-v2-work-plan-mode]");
+    const source = card.querySelector("[data-v2-work-plan-source]");
+    const geofence = card.querySelector("[data-v2-work-plan-geofence]");
+    const status = card.querySelector("[data-v2-work-plan-status]");
+    if (shift) shift.textContent = summary.shift_name || "Belum ada shift";
+    if (time) time.textContent = summary.time_label || "-";
+    if (mode) mode.textContent = summary.work_mode_label || workModeLabel(summary.work_mode);
+    if (source) source.textContent = summary.source_label || "Assignment";
+    if (geofence) geofence.textContent = summary.geofence_label || "Wajib dalam radius site";
+    if (status) {
+      status.textContent = summary.is_off_day ? "Off Day" : summary.ready ? "Ready" : "Review";
+    }
   }
 
   function renderAttendanceReadiness(action, readiness){
@@ -242,6 +273,8 @@ function init(){
     const blockers = Array.isArray(readiness.blockers) ? readiness.blockers : [];
     const warnings = Array.isArray(readiness.warnings) ? readiness.warnings : [];
     const ready = Boolean(readiness.ready);
+    panel.hidden = false;
+    panel.setAttribute("aria-hidden", "false");
     panel.classList.toggle("is-ready", ready);
     panel.classList.toggle("is-blocked", !ready);
     title.textContent = ready
@@ -250,11 +283,79 @@ function init(){
     const chips = [];
     if (ready) chips.push({ cls: "is-ok", text: "Assignment aktif" });
     if (readiness.site?.name) chips.push({ cls: "is-ok", text: `Site: ${readiness.site.name}` });
+    const workPlan = readiness.work_plan_summary || readiness.work_plan || {};
+    if (workPlan.shift_name) chips.push({ cls: "is-ok", text: `Shift: ${workPlan.shift_name}` });
+    if (workPlan.work_mode_label || workPlan.work_mode) chips.push({ cls: "is-ok", text: `Work mode: ${workPlan.work_mode_label || workModeLabel(workPlan.work_mode)}` });
+    if (readiness.location_validation?.message) chips.push({ cls: readiness.location_validation.requires_site_geofence ? "is-ok" : "is-warning", text: readiness.location_validation.message });
     if (readiness.policy?.source) chips.push({ cls: readiness.policy.locked ? "is-ok" : "is-warning", text: `Policy: ${String(readiness.policy.source).replaceAll("_", " ")}` });
     blockers.forEach((item) => chips.push({ cls: "is-blocker", text: attendanceReadinessMessage(item) }));
     warnings.forEach((item) => chips.push({ cls: "is-warning", text: attendanceReadinessMessage(item) }));
     if (!chips.length) chips.push({ cls: "", text: "Menunggu status readiness." });
     list.innerHTML = chips.map((chip) => `<span class="${chip.cls}">${escapeHtml(chip.text)}</span>`).join("");
+    renderWorkPlanSummary(readiness);
+    renderWorkContext(readiness);
+  }
+
+  function renderWorkContext(readiness){
+    const panel = qs("[data-v2-work-context-panel]");
+    if (!panel) return;
+    const workPlan = readiness?.work_plan || {};
+    const summary = readiness?.work_plan_summary || {};
+    const policy = workPlan.work_mode_policy || {};
+    const mode = String(summary.work_mode || workPlan.work_mode || policy.key || "ONSITE").toUpperCase();
+    const needsTask = Boolean(summary.requires_task_context) || Boolean(policy.requires_task_context) || ["CLIENT_VISIT", "REMOTE"].includes(mode);
+    const needsClient = Boolean(summary.requires_client_context) || Boolean(policy.requires_client_context) || mode === "CLIENT_VISIT";
+    panel.hidden = !(needsTask || needsClient || mode !== "ONSITE");
+    panel.dataset.workMode = mode;
+    const label = panel.querySelector("[data-v2-work-mode-label]");
+    if (label) label.textContent = summary.work_mode_label || workModeLabel(mode);
+    const clientInput = panel.querySelector("[data-v2-client-visit-context]");
+    const taskInput = panel.querySelector("[data-v2-mobile-task-context]");
+    const generalInput = panel.querySelector("[data-v2-work-context]");
+    if (clientInput) {
+      clientInput.hidden = !needsClient;
+      clientInput.required = needsClient;
+    }
+    if (taskInput) {
+      taskInput.hidden = !needsTask;
+      taskInput.required = needsTask;
+    }
+    if (generalInput) {
+      generalInput.placeholder = mode === "CLIENT_VISIT"
+        ? "Ringkasan agenda kunjungan"
+        : mode === "REMOTE"
+          ? "Lokasi kerja remote"
+          : "Catatan konteks kerja";
+    }
+  }
+
+  function appendWorkContext(formData, readiness, status){
+    const panel = qs("[data-v2-work-context-panel]");
+    if (!panel || panel.hidden) return true;
+    const workPlan = readiness?.work_plan || {};
+    const summary = readiness?.work_plan_summary || {};
+    const policy = workPlan.work_mode_policy || {};
+    const mode = String(summary.work_mode || workPlan.work_mode || policy.key || panel.dataset.workMode || "ONSITE").toUpperCase();
+    const needsTask = Boolean(summary.requires_task_context) || Boolean(policy.requires_task_context) || ["CLIENT_VISIT", "REMOTE"].includes(mode);
+    const needsClient = Boolean(summary.requires_client_context) || Boolean(policy.requires_client_context) || mode === "CLIENT_VISIT";
+    const clientValue = (panel.querySelector("[data-v2-client-visit-context]")?.value || "").trim();
+    const taskValue = (panel.querySelector("[data-v2-mobile-task-context]")?.value || "").trim();
+    const workValue = (panel.querySelector("[data-v2-work-context]")?.value || "").trim();
+    if (needsClient && !clientValue) {
+      setStatus(status, "Isi client atau tujuan kunjungan terlebih dahulu.", false);
+      panel.querySelector("[data-v2-client-visit-context]")?.focus();
+      return false;
+    }
+    if (needsTask && !taskValue) {
+      setStatus(status, "Isi catatan tugas lapangan terlebih dahulu.", false);
+      panel.querySelector("[data-v2-mobile-task-context]")?.focus();
+      return false;
+    }
+    if (workValue) formData.append("work_context", workValue);
+    if (taskValue) formData.append("mobile_task_context", taskValue);
+    if (clientValue) formData.append("client_visit_context", clientValue);
+    formData.append("work_context_enforced", "1");
+    return true;
   }
 
   function applyAttendanceActionLocks(){
@@ -385,6 +486,7 @@ function init(){
     appendCsrf(formData);
     formData.append("method", method);
     formData.append("device_meta_json", JSON.stringify(deviceMeta()));
+    if (!appendWorkContext(formData, readiness, status)) return;
 
     if (method === "qr") {
       const qrData = (qs("[data-v2-qr-data]")?.value || "").trim();

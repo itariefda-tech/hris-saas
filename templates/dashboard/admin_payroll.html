@@ -242,11 +242,27 @@
         <div class="payroll-kpi__meta">additional earning</div>
       </div>
     </div>
+    <div class="payroll-work-plan-review" id="payrollWorkPlanReview" data-payroll-work-plan-review>
+      <div>
+        <span class="payroll-head-sub">Work Plan Review</span>
+        <strong id="payrollReviewStatus">Belum dimuat</strong>
+        <small id="payrollReviewMeta">Load payroll untuk melihat readiness roster.</small>
+      </div>
+      <div class="payroll-review-grid">
+        <span>Roster Days <strong id="payrollReviewRosterDays">0</strong></span>
+        <span>Fallback Days <strong id="payrollReviewFallbackDays">0</strong></span>
+        <span>Critical Diff <strong id="payrollReviewCritical">0</strong></span>
+        <span>Missing Schedule <strong id="payrollReviewMissing">0</strong></span>
+        <span>Pending Approval <strong id="payrollReviewPendingApproval">0</strong></span>
+      </div>
+      <div class="payroll-review-audit" id="payrollRosterAuditTrail">Roster audit belum dimuat.</div>
+    </div>
     <!-- Payroll Table -->
     <div id="payrollTable" class="table-section">
       <div class="table-header">
         <h4>Payroll Records</h4>
         <div class="table-actions">
+          <button class="btn small secondary" id="btnBulkApproveWorkPlanReview">Bulk Approve Work Plan Review</button>
           <button class="btn small secondary" id="btnExportExcel">Export Excel</button>
         </div>
       </div>
@@ -316,6 +332,10 @@
               <label>Scheme:</label>
               <span id="detailPayrollScheme">-</span>
             </div>
+            <div class="detail-item">
+              <label>Official Source:</label>
+              <span id="detailOfficialSource">-</span>
+            </div>
           </div>
         </div>
         
@@ -338,6 +358,55 @@
               <label>Leave Days:</label>
               <span id="detailLeaveDays">-</span>
             </div>
+          </div>
+        </div>
+
+        <div class="detail-section payroll-dry-run-section" id="payrollDryRunSection" hidden>
+          <div class="payroll-dry-run-head">
+            <h5>Work Plan Dry-Run</h5>
+            <span class="payroll-dry-run-badge" id="payrollDryRunBadge">No Diff</span>
+          </div>
+          <div class="payroll-dry-run-note" id="payrollWorkPlanReviewNote" data-payroll-review-note>
+            Work plan review belum dimuat.
+          </div>
+          <div class="payroll-dry-run-note" id="payrollWorkPlanApprovalNote" data-payroll-work-plan-approval>
+            Work Plan Review approval belum dimuat.
+          </div>
+          <div class="payroll-dry-run-note" id="payrollDryRunNote">
+            Payroll resmi masih memakai baseline. Angka work plan hanya pembanding sebelum cutover.
+          </div>
+          <div class="payroll-dry-run-metrics">
+            <div>
+              <span>Scheduled</span>
+              <strong id="dryRunScheduledWorkDays">0</strong>
+            </div>
+            <div>
+              <span>Roster</span>
+              <strong id="dryRunRosterSourceDays">0</strong>
+            </div>
+            <div>
+              <span>Fallback</span>
+              <strong id="dryRunAssignmentFallbackDays">0</strong>
+            </div>
+            <div>
+              <span>Off</span>
+              <strong id="dryRunOffDays">0</strong>
+            </div>
+          </div>
+          <div class="payroll-dry-run-table-wrap">
+            <table class="payroll-dry-run-table">
+              <thead>
+                <tr>
+                  <th>Metric</th>
+                  <th>Baseline</th>
+                  <th>Work Plan</th>
+                  <th>Delta</th>
+                </tr>
+              </thead>
+              <tbody id="payrollDryRunRows">
+                <tr><td colspan="4" class="muted">Tidak ada diff.</td></tr>
+              </tbody>
+            </table>
           </div>
         </div>
         
@@ -392,6 +461,7 @@
       <div class="btn-row">
         <button class="btn secondary" type="button" id="btnCloseDetail">Close</button>
         <button class="btn secondary" type="button" id="btnSavePayroll">Save</button>
+        <button class="btn secondary" type="button" id="btnApproveWorkPlanReview">Approve Work Plan Review</button>
         <button class="btn primary" type="button" id="btnApprovePayroll">Approve</button>
       </div>
     </div>
@@ -511,6 +581,69 @@
 
 .payroll-kpi.accent {
   border-color: rgba(25, 118, 210, 0.25);
+}
+
+.payroll-work-plan-review {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.4fr);
+  gap: 12px;
+  margin: 0 0 1.25rem;
+  padding: 14px;
+  border: 1px solid rgba(25, 118, 210, .18);
+  border-radius: 8px;
+  background: rgba(248, 250, 252, .82);
+}
+
+.payroll-work-plan-review strong {
+  display: block;
+  margin-top: 4px;
+  color: var(--text);
+  font-size: 18px;
+}
+
+.payroll-work-plan-review small,
+.payroll-review-audit {
+  display: block;
+  margin-top: 5px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.payroll-review-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.payroll-review-grid span {
+  display: grid;
+  gap: 4px;
+  min-height: 54px;
+  padding: 8px;
+  border: 1px solid rgba(15, 23, 42, .08);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, .76);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.payroll-review-grid strong {
+  margin: 0;
+  font-size: 17px;
+}
+
+.payroll-review-audit {
+  grid-column: 1 / -1;
+  padding-top: 4px;
+}
+
+@media (max-width: 900px) {
+  .payroll-work-plan-review,
+  .payroll-review-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 html[data-theme="light"] .payroll-kpi {
@@ -795,6 +928,117 @@ html[data-theme="light"] .payroll-kpi__meta {
   color: #666;
 }
 
+.payroll-dry-run-section {
+  border: 1px solid #dbe4f0;
+  border-radius: 8px;
+  padding: 1rem;
+  background: #f8fafc;
+}
+
+.payroll-dry-run-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.5rem;
+}
+
+.payroll-dry-run-head h5 {
+  margin: 0;
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.payroll-dry-run-badge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 0 0.65rem;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  background: #e8f5ee;
+  color: #166534;
+  white-space: nowrap;
+}
+
+.payroll-dry-run-badge.warning {
+  background: #fff4de;
+  color: #92400e;
+}
+
+.payroll-dry-run-note {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
+  margin-bottom: 0.85rem;
+}
+
+.payroll-dry-run-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.65rem;
+  margin-bottom: 0.85rem;
+}
+
+.payroll-dry-run-metrics div {
+  border: 1px solid #e3e8f0;
+  border-radius: 8px;
+  padding: 0.65rem;
+  background: #fff;
+}
+
+.payroll-dry-run-metrics span,
+.payroll-dry-run-metrics strong {
+  display: block;
+  line-height: 1.25;
+}
+
+.payroll-dry-run-metrics span {
+  color: var(--muted);
+  font-size: 12px;
+  margin-bottom: 0.25rem;
+}
+
+.payroll-dry-run-metrics strong {
+  color: #111827;
+  font-size: 18px;
+}
+
+.payroll-dry-run-table-wrap {
+  overflow-x: auto;
+}
+
+.payroll-dry-run-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.payroll-dry-run-table th,
+.payroll-dry-run-table td {
+  padding: 0.55rem 0.45rem;
+  border-bottom: 1px solid #e3e8f0;
+  text-align: right;
+}
+
+.payroll-dry-run-table th:first-child,
+.payroll-dry-run-table td:first-child {
+  text-align: left;
+}
+
+.payroll-dry-run-delta {
+  font-weight: 700;
+}
+
+.payroll-dry-run-delta.positive {
+  color: #b45309;
+}
+
+.payroll-dry-run-delta.negative {
+  color: #0369a1;
+}
+
 .salary-calculation {
   background: #f8f9fa;
   padding: 1rem;
@@ -857,6 +1101,10 @@ html[data-theme="light"] .payroll-kpi__meta {
   
   .header-actions {
     justify-content: stretch;
+  }
+
+  .payroll-dry-run-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .payroll-output-card .header-actions {
@@ -1122,6 +1370,7 @@ html[data-theme="light"] .payroll-kpi__meta {
       .then(r => r.json())
       .then(response => {
         if (response.ok) {
+          renderWorkPlanReview(response.meta || {});
           renderPayrollTable(response.data);
         } else {
           tbody.innerHTML = '<tr><td colspan="9" class="muted">Failed to load payroll data</td></tr>';
@@ -1172,6 +1421,37 @@ html[data-theme="light"] .payroll-kpi__meta {
     document.getElementById('payrollKpiExtra').textContent = payrollMoney(extra);
   }
 
+  function renderWorkPlanReview(meta) {
+    const review = meta.work_plan_review || {};
+    const cutover = meta.payroll_v2_cutover || {};
+    const status = document.getElementById('payrollReviewStatus');
+    const note = document.getElementById('payrollReviewMeta');
+    const rosterDays = document.getElementById('payrollReviewRosterDays');
+    const fallbackDays = document.getElementById('payrollReviewFallbackDays');
+    const critical = document.getElementById('payrollReviewCritical');
+    const missing = document.getElementById('payrollReviewMissing');
+    const pendingApproval = document.getElementById('payrollReviewPendingApproval');
+    const audit = document.getElementById('payrollRosterAuditTrail');
+    if (status) {
+      status.textContent = review.cutover_ready ? 'Cutover Ready' : 'Review Needed';
+    }
+    if (note) {
+      const source = cutover.enabled ? 'Payroll V2 ON' : 'Payroll V2 OFF';
+      note.textContent = `${source}. ${Number(review.total_records || 0)} slip, ${Number(review.fallback_records || 0)} fallback review.`;
+    }
+    if (rosterDays) rosterDays.textContent = Number(review.roster_source_days || 0);
+    if (fallbackDays) fallbackDays.textContent = Number(review.assignment_fallback_days || 0);
+    if (critical) critical.textContent = Number(review.critical_diff_records || 0);
+    if (missing) missing.textContent = Number(review.missing_schedule_records || 0);
+    if (pendingApproval) pendingApproval.textContent = Number(review.pending_approval_records || 0);
+    if (audit) {
+      const rows = Array.isArray(meta.recent_roster_audit) ? meta.recent_roster_audit : [];
+      audit.textContent = rows.length
+        ? rows.slice(0, 3).map((row) => `${row.action || '-'} ${row.created_at || ''}`).join(' · ')
+        : 'Belum ada audit roster terbaru untuk tenant ini.';
+    }
+  }
+
   function renderPayrollTable(data) {
     const tbody = document.getElementById('payrollRows');
     renderPayrollKpis(data || []);
@@ -1186,6 +1466,7 @@ html[data-theme="light"] .payroll-kpi__meta {
       const deductions = breakdown.deductions || {};
       const attendanceDeduction = Number(deductions.potongan_telat ?? record.potongan_telat ?? 0) + Number(deductions.potongan_absen ?? record.potongan_absen ?? 0);
       const status = String(record.status || 'draft').toLowerCase();
+      const review = record.work_plan_review || {};
       return `
       <tr>
         <td>
@@ -1232,7 +1513,16 @@ html[data-theme="light"] .payroll-kpi__meta {
             </div>
             <div class="payroll-cell-sub">
               <strong><span class="payroll-status-pill ${status}">${record.status || '-'}</span></strong>
-              <span>Status</span>
+              <span>${record.has_critical_work_plan_diff ? 'Dry-run review needed' : 'Status'}</span>
+            </div>
+            <div class="payroll-cell-sub">
+              <strong>${record.official_calculation_source === 'work_plan' ? 'Work Plan' : 'Baseline'}</strong>
+              <span>Official source</span>
+            </div>
+            ${record.has_critical_work_plan_diff ? '<div class="payroll-cell-sub"><strong><span class="payroll-dry-run-badge warning">Work Plan Diff</span></strong><span>Roster candidate</span></div>' : ''}
+            <div class="payroll-cell-sub">
+              <strong><span class="payroll-dry-run-badge ${review.status === 'critical_diff' ? 'warning' : ''}">${review.label || 'Review'}</span></strong>
+              <span>${Number(review.roster_source_days || 0)} roster / ${Number(review.assignment_fallback_days || 0)} fallback</span>
             </div>
           </div>
         </td>
@@ -1348,6 +1638,106 @@ html[data-theme="light"] .payroll-kpi__meta {
     });
   }
 
+  function payrollDryRunLabel(key) {
+    const labels = {
+      attendance_days: 'Attendance Days',
+      working_days: 'Working Days',
+      late_days: 'Late Days',
+      absent_days: 'Absent Days',
+      under_minimum_work_days: 'Under Minimum Work Days',
+      leave_days: 'Leave Days',
+      off_days: 'Off Days',
+      scheduled_work_days: 'Scheduled Work Days',
+      roster_source_days: 'Roster Source Days',
+      assignment_fallback_days: 'Assignment Fallback Days',
+      mobile_work_days: 'Mobile Work Days',
+      onsite_work_days: 'Onsite Work Days',
+    };
+    return labels[key] || key.replace(/_/g, ' ');
+  }
+
+  function renderPayrollDryRun(record) {
+    const section = document.getElementById('payrollDryRunSection');
+    const rowsRoot = document.getElementById('payrollDryRunRows');
+    const badge = document.getElementById('payrollDryRunBadge');
+    const note = document.getElementById('payrollDryRunNote');
+    if (!section || !rowsRoot || !badge) return;
+    const dryRun = record.work_plan_dry_run || {};
+    const workPlan = dryRun.work_plan || {};
+    const diff = dryRun.diff || {};
+    if (!dryRun.enabled) {
+      section.hidden = true;
+      return;
+    }
+    section.hidden = false;
+    const diffKeys = Object.keys(diff);
+    const criticalKeys = ['working_days', 'late_days', 'absent_days', 'under_minimum_work_days', 'off_days'];
+    const hasCriticalDiff = criticalKeys.some((key) => Object.prototype.hasOwnProperty.call(diff, key));
+    badge.classList.toggle('warning', hasCriticalDiff);
+    badge.textContent = hasCriticalDiff ? 'Review Needed' : (diffKeys.length ? 'Info Diff' : 'No Diff');
+    if (note) {
+      const officialSource = record.official_calculation_source === 'work_plan' ? 'Work Plan' : 'Baseline';
+      note.textContent = hasCriticalDiff
+        ? `Ada beda pada hari kerja, telat, absent, atau off. Official source saat slip ini dibuat: ${officialSource}.`
+        : `Official source saat slip ini dibuat: ${officialSource}. Work plan tetap tersedia untuk audit.`;
+    }
+    const reviewNote = document.getElementById('payrollWorkPlanReviewNote');
+    if (reviewNote) {
+      const review = record.work_plan_review || {};
+      const reasons = Array.isArray(review.reasons) ? review.reasons.join(' ') : '';
+      reviewNote.textContent = `${review.label || 'Review'}: ${reasons || 'Work plan siap direview.'}`;
+    }
+    const approvalNote = document.getElementById('payrollWorkPlanApprovalNote');
+    if (approvalNote) {
+      const review = record.work_plan_review || {};
+      approvalNote.textContent = review.review_approved
+        ? `Work Plan Review approved oleh ${review.review_approved_by || '-'} pada ${review.review_approved_at || '-'}.`
+        : 'Work Plan Review belum approved untuk cutover.';
+    }
+    const metricMap = {
+      dryRunScheduledWorkDays: workPlan.scheduled_work_days,
+      dryRunRosterSourceDays: workPlan.roster_source_days,
+      dryRunAssignmentFallbackDays: workPlan.assignment_fallback_days,
+      dryRunOffDays: workPlan.off_days,
+    };
+    Object.entries(metricMap).forEach(([id, value]) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = Number(value || 0);
+    });
+    if (!diffKeys.length) {
+      rowsRoot.innerHTML = '<tr><td colspan="4" class="muted">Tidak ada diff.</td></tr>';
+      return;
+    }
+    const orderedKeys = [
+      'working_days',
+      'attendance_days',
+      'late_days',
+      'absent_days',
+      'under_minimum_work_days',
+      'leave_days',
+      'off_days',
+      'scheduled_work_days',
+      'roster_source_days',
+      'assignment_fallback_days',
+      'mobile_work_days',
+      'onsite_work_days',
+    ].filter((key) => Object.prototype.hasOwnProperty.call(diff, key));
+    rowsRoot.innerHTML = orderedKeys.map((key) => {
+      const item = diff[key] || {};
+      const delta = Number(item.delta || 0);
+      const deltaClass = delta > 0 ? 'positive' : delta < 0 ? 'negative' : '';
+      const deltaText = delta > 0 ? `+${delta}` : String(delta);
+      return `
+        <tr>
+          <td>${payrollDryRunLabel(key)}</td>
+          <td>${Number(item.baseline || 0)}</td>
+          <td>${Number(item.work_plan || 0)}</td>
+          <td><span class="payroll-dry-run-delta ${deltaClass}">${deltaText}</span></td>
+        </tr>
+      `;
+    }).join('');
+  }
+
   // Populate payroll detail modal
   function populatePayrollDetail(record) {
     currentPayrollId = record.id;
@@ -1358,6 +1748,7 @@ html[data-theme="light"] .payroll-kpi__meta {
     document.getElementById('detailPayDate').textContent = record.pay_date || '-';
     document.getElementById('detailPayrollSchedule').textContent = record.payroll_schedule === 'MID_MONTH' ? 'Tengah Bulan' : 'Akhir Bulan';
     document.getElementById('detailPayrollScheme').textContent = record.payroll_scheme === 'FULL_MONTHLY_DEDUCTION' ? 'Full Monthly' : 'Prorated';
+    document.getElementById('detailOfficialSource').textContent = record.official_calculation_source === 'work_plan' ? 'Work Plan / Roster' : 'Baseline Attendance';
     
     document.getElementById('detailAttendanceDays').textContent = record.attendance_days;
     document.getElementById('detailLateDays').textContent = record.late_days;
@@ -1375,11 +1766,20 @@ html[data-theme="light"] .payroll-kpi__meta {
       document.getElementById('editAllowances').value = Number(record.tunjangan || 0);
     }
     renderPayrollBreakdown(record);
+    renderPayrollDryRun(record);
     const approveBtn = document.getElementById('btnApprovePayroll');
     if (approveBtn) {
       const approved = String(record.status || '').toLowerCase() === 'approved';
       approveBtn.disabled = approved;
       approveBtn.textContent = approved ? 'Approved' : 'Approve';
+    }
+    const reviewApproveBtn = document.getElementById('btnApproveWorkPlanReview');
+    if (reviewApproveBtn) {
+      const review = record.work_plan_review || {};
+      const approved = Boolean(review.review_approved);
+      const critical = Array.isArray(review.critical_diff_keys) && review.critical_diff_keys.length > 0;
+      reviewApproveBtn.disabled = approved || critical;
+      reviewApproveBtn.textContent = approved ? 'Work Plan Review Approved' : 'Approve Work Plan Review';
     }
   }
   
@@ -1438,9 +1838,13 @@ html[data-theme="light"] .payroll-kpi__meta {
   // Export to CSV
   function exportToCSV(data, filename) {
     const money = (value) => Number(value || 0);
-    const headers = ['Employee', 'Period', 'Attendance Period', 'Pay Date', 'Schedule', 'Scheme', 'Site', 'Workforce Scope', 'Client Scope Type', 'Site Scope Type', 'Base Salary', 'Gross Salary', 'Attendance Days', 'Late Days', 'Absent Days', 'Leave Days', 'Late Deduction', 'Absent Deduction', 'Other Deduction', 'Allowance', 'BPJS Employee', 'BPJS Company', 'PPh21 Estimate', 'THR', 'Overtime', 'Net Salary', 'Status'];
+    const headers = ['Employee', 'Period', 'Attendance Period', 'Pay Date', 'Schedule', 'Scheme', 'Official Source', 'Work Plan Review', 'Work Plan Review Approved', 'Work Plan Review Approved By', 'Cutover Ready', 'Review Reasons', 'Site', 'Workforce Scope', 'Client Scope Type', 'Site Scope Type', 'Base Salary', 'Gross Salary', 'Attendance Days', 'Late Days', 'Absent Days', 'Under Minimum Work Days', 'Leave Days', 'Work Plan Working Days', 'Work Plan Late Days', 'Work Plan Absent Days', 'Work Plan Under Minimum Days', 'Work Plan Off Days', 'Scheduled Work Days', 'Roster Source Days', 'Assignment Fallback Days', 'Mobile Work Days', 'Onsite Work Days', 'Work Plan Diff', 'Critical Diff Keys', 'Late Deduction', 'Absent Deduction', 'Under Minimum Deduction', 'Other Deduction', 'Allowance', 'BPJS Employee', 'BPJS Company', 'PPh21 Estimate', 'THR', 'Overtime', 'Net Salary', 'Status'];
     const csvRows = data.map(record => {
       const breakdown = record.breakdown || {};
+      const dryRun = record.work_plan_dry_run || {};
+      const workPlan = dryRun.work_plan || {};
+      const diff = dryRun.diff || {};
+      const review = record.work_plan_review || {};
       return [
         record.employee_name || record.employee_email,
         record.period,
@@ -1448,6 +1852,12 @@ html[data-theme="light"] .payroll-kpi__meta {
         record.pay_date || '',
         record.payroll_schedule || 'MONTH_END',
         record.payroll_scheme || 'PRORATED_ATTENDANCE',
+        record.official_calculation_source || 'attendance_summary_by_cycle',
+        review.label || '',
+        review.review_approved ? 'yes' : 'no',
+        review.review_approved_by || '',
+        review.cutover_ready ? 'yes' : 'no',
+        Array.isArray(review.reasons) ? review.reasons.join(' ') : '',
         record.site_name || '',
         record.workforce_scope || 'customer',
         record.client_scope_type || 'customer',
@@ -1457,9 +1867,23 @@ html[data-theme="light"] .payroll-kpi__meta {
         record.attendance_days,
         record.late_days,
         record.absent_days,
+        record.under_minimum_work_days || 0,
         record.leave_days,
+        workPlan.working_days ?? '',
+        workPlan.late_days ?? '',
+        workPlan.absent_days ?? '',
+        workPlan.under_minimum_work_days ?? '',
+        workPlan.off_days ?? '',
+        workPlan.scheduled_work_days ?? record.scheduled_work_days ?? '',
+        workPlan.roster_source_days ?? '',
+        workPlan.assignment_fallback_days ?? '',
+        workPlan.mobile_work_days ?? '',
+        workPlan.onsite_work_days ?? '',
+        Object.keys(diff).join('|'),
+        (review.critical_diff_keys || []).join('|'),
         record.potongan_telat,
         record.potongan_absen,
+        record.potongan_under_minimum_work || breakdown.deductions?.potongan_under_minimum_work || 0,
         record.potongan_lain || 0,
         record.tunjangan || 0,
         money(breakdown.bpjs?.employee_total),
@@ -1548,6 +1972,55 @@ html[data-theme="light"] .payroll-kpi__meta {
     })
     .catch(() => showAlert('Error approving payroll', 'error'));
   }
+
+  function approveWorkPlanReview() {
+    if (!currentPayrollId) return;
+    fetch(`/api/payroll/${currentPayrollId}/work-plan-review/approve`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(csrfToken ? { 'X-CSRF-Token': csrfToken } : {})
+      },
+      body: JSON.stringify({})
+    })
+    .then(r => r.json())
+    .then(response => {
+      if (response.ok) {
+        populatePayrollDetail(response.data);
+        loadPayrollData();
+        showAlert(response.message || 'Work Plan Review approved', 'success');
+      } else {
+        showAlert(response.message || 'Failed to approve Work Plan Review', 'error');
+      }
+    })
+    .catch(() => showAlert('Error approving Work Plan Review', 'error'));
+  }
+
+  function bulkApproveWorkPlanReview() {
+    const period = document.getElementById('periodSelect')?.value || document.getElementById('period')?.value || '';
+    if (!period) {
+      showAlert('Pilih period payroll terlebih dahulu.', 'warning');
+      return;
+    }
+    fetch('/api/payroll/work-plan-review/bulk-approve', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(csrfToken ? { 'X-CSRF-Token': csrfToken } : {})
+      },
+      body: JSON.stringify({ period })
+    })
+    .then(r => r.json())
+    .then(response => {
+      if (response.ok) {
+        loadPayrollData();
+        showAlert(response.message || 'Work Plan Review bulk approved', 'success');
+      } else {
+        showAlert(response.message || 'Failed to bulk approve Work Plan Review', 'error');
+      }
+    })
+    .catch(() => showAlert('Error bulk approving Work Plan Review', 'error'));
+  }
   
   // Event listeners
   document.addEventListener('DOMContentLoaded', () => {
@@ -1617,6 +2090,7 @@ html[data-theme="light"] .payroll-kpi__meta {
     
     // Export button
     document.getElementById('btnExportExcel').addEventListener('click', exportToExcel);
+    document.getElementById('btnBulkApproveWorkPlanReview').addEventListener('click', bulkApproveWorkPlanReview);
     
     // Modal close
     document.getElementById('btnCloseDetail').addEventListener('click', () => {
@@ -1627,6 +2101,7 @@ html[data-theme="light"] .payroll-kpi__meta {
     const saveButton = document.getElementById('btnSavePayroll');
     if (saveButton) saveButton.addEventListener('click', savePayrollAdjustment);
     document.getElementById('btnApprovePayroll').addEventListener('click', approvePayroll);
+    document.getElementById('btnApproveWorkPlanReview').addEventListener('click', approveWorkPlanReview);
   });
 
   window.showPayrollDetail = showPayrollDetail;

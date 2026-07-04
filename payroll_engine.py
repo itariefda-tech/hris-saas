@@ -46,17 +46,22 @@ def calculate_basic_salary(attendance_summary: dict[str, Any], config: dict[str,
 def calculate_attendance_deductions(attendance_summary: dict[str, Any], config: dict[str, Any], basic: dict[str, float]) -> dict[str, float]:
     late_days = _int(attendance_summary.get("late_days"))
     absent_days = _int(attendance_summary.get("absent_days"))
+    under_minimum_work_days = _int(attendance_summary.get("under_minimum_work_days"))
     late_rate = _number(config.get("potongan_telat_rate"))
     absent_rate = _number(config.get("potongan_absen_rate"))
+    under_minimum_work_rate = _number(config.get("under_minimum_work_rate"), late_rate)
     scheme = config.get("payroll_scheme") or "PRORATED_ATTENDANCE"
     absent_deduction = absent_days * basic["daily_rate"] if scheme == "FULL_MONTHLY_DEDUCTION" else 0.0
     return {
         "late_days": late_days,
         "absent_days": absent_days,
+        "under_minimum_work_days": under_minimum_work_days,
         "late_deduction_rate": late_rate,
         "absent_deduction_rate": absent_rate,
+        "under_minimum_work_rate": under_minimum_work_rate,
         "potongan_telat": late_days * late_rate,
         "potongan_absen": absent_deduction,
+        "potongan_under_minimum_work": under_minimum_work_days * under_minimum_work_rate,
     }
 
 
@@ -224,7 +229,12 @@ def run_payroll_engine(employee: dict[str, Any], attendance_summary: dict[str, A
     overtime = calculate_overtime(config) if mode == PAYROLL_MODE_ADVANCED else calculate_overtime({})
     taxable_gross = basic["gross_salary"] + allowances["total"] + thr["amount"] + overtime["amount"]
     tax = calculate_tax_pph21(config, taxable_gross, bpjs["employee_total"]) if mode == PAYROLL_MODE_ADVANCED else calculate_tax_pph21({}, taxable_gross, 0.0)
-    total_deductions = attendance_deductions["potongan_telat"] + attendance_deductions["potongan_absen"] + custom_deductions["total"]
+    total_deductions = (
+        attendance_deductions["potongan_telat"]
+        + attendance_deductions["potongan_absen"]
+        + attendance_deductions["potongan_under_minimum_work"]
+        + custom_deductions["total"]
+    )
     net = calculate_net_salary(
         basic["gross_salary"],
         allowances["total"],
@@ -246,6 +256,7 @@ def run_payroll_engine(employee: dict[str, Any], attendance_summary: dict[str, A
             "working_days": basic["working_days"],
             "late_days": attendance_deductions["late_days"],
             "absent_days": attendance_deductions["absent_days"],
+            "under_minimum_work_days": attendance_deductions["under_minimum_work_days"],
             "leave_days": _int(attendance_summary.get("leave_days")),
         },
         "basic_salary": basic,
@@ -268,10 +279,13 @@ def run_payroll_engine(employee: dict[str, Any], attendance_summary: dict[str, A
         "attendance_days": basic["attendance_days"],
         "late_days": attendance_deductions["late_days"],
         "absent_days": attendance_deductions["absent_days"],
+        "under_minimum_work_days": attendance_deductions["under_minimum_work_days"],
         "leave_days": _int(attendance_summary.get("leave_days")),
         "working_days": basic["working_days"],
         "potongan_telat": attendance_deductions["potongan_telat"],
         "potongan_absen": attendance_deductions["potongan_absen"],
+        "potongan_under_minimum_work": attendance_deductions["potongan_under_minimum_work"],
+        "under_minimum_work_rate": attendance_deductions["under_minimum_work_rate"],
         "potongan_lain": custom_deductions["total"],
         "tunjangan": allowances["total"],
         "total_gaji": net,
@@ -293,7 +307,11 @@ def update_payroll_breakdown_adjustments(breakdown: dict[str, Any] | None, poton
     custom["total"] = max(0.0, _number(potongan_lain))
     allowances["total"] = max(0.0, _number(tunjangan))
     deductions["custom"] = custom
-    attendance_total = _number(deductions.get("potongan_telat")) + _number(deductions.get("potongan_absen"))
+    attendance_total = (
+        _number(deductions.get("potongan_telat"))
+        + _number(deductions.get("potongan_absen"))
+        + _number(deductions.get("potongan_under_minimum_work"))
+    )
     deductions["total"] = attendance_total + custom["total"]
     gross = _number(updated.get("gross"))
     bpjs_employee = _number((updated.get("bpjs") or {}).get("employee_total") if isinstance(updated.get("bpjs"), dict) else 0)

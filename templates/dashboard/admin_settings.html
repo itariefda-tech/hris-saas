@@ -1,7 +1,7 @@
 {% extends "dashboard/base.html" %}
 {% set active = "settings" %}
 {% set heading = "HR Settings" %}
-{% set subtitle = "Kelola users dan sites" %}
+{% set subtitle = "Users, roles, readiness tenant, dan preferensi HR" %}
 
 {% block body %}
 <div class="card">
@@ -742,6 +742,238 @@
           <div class="kpi-card__value" style="font-size:18px;">{{ 'Ready' if ho_status.policy_ready else 'Missing' }}</div>
           <div class="kpi-card__meta">{{ 'Policy site Head Office aktif.' if ho_status.policy_ready else 'Belum ada policy HO aktif.' }}</div>
         </article>
+      </div>
+    </section>
+    {% set payroll_v2 = payroll_v2_cutover or {} %}
+    {% set payroll_readiness = payroll_v2.readiness or {} %}
+    {% set payroll_monitoring = payroll_v2.monitoring or {} %}
+    <section class="card" style="margin-top:12px;" data-payroll-v2-cutover>
+      <div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap;">
+        <div>
+          <div style="font-weight:700;margin-bottom:6px;">Payroll V2 Cutover</div>
+          <div class="muted">
+            {% if payroll_v2.enabled %}
+              Payroll resmi memakai Work Plan/Roster. Rollback tenant bisa dilakukan dengan mematikan toggle ini.
+            {% else %}
+              Payroll resmi masih memakai baseline attendance summary; Work Plan tetap tampil sebagai dry-run review.
+            {% endif %}
+            {% if payroll_v2.source == 'env' %}
+              Env override aktif: SHIFT_WORKMODE_PAYROLL_V2.
+            {% endif %}
+          </div>
+        </div>
+        <div class="inline">
+          <form method="post" action="{{ url_for('admin.settings_payroll_v2_toggle') }}" class="inline">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+            <input type="hidden" name="enable_shift_workmode_payroll_v2" value="0" />
+            <label class="inline" style="gap:8px;">
+              <input type="checkbox" name="enable_shift_workmode_payroll_v2" value="1" {% if payroll_v2.enabled %}checked{% endif %} {% if payroll_v2.source == 'env' %}disabled{% endif %} />
+              <span>Enable V2</span>
+            </label>
+            <button class="btn secondary" type="submit" {% if payroll_v2.source == 'env' %}disabled{% endif %}>Apply</button>
+          </form>
+        </div>
+      </div>
+      <div class="kpi-grid" style="margin-top:12px;grid-template-columns:repeat(4,minmax(0,1fr));">
+        <article class="kpi-card" data-theme="{{ 'teal' if payroll_v2.enabled else 'amber' }}">
+          <div class="kpi-card__label">Toggle</div>
+          <div class="kpi-card__value" style="font-size:18px;">{{ 'ON' if payroll_v2.enabled else 'OFF' }}</div>
+          <div class="kpi-card__meta">{{ 'Cutover tenant aktif.' if payroll_v2.enabled else 'Dry-run only.' }}</div>
+        </article>
+        <article class="kpi-card" data-theme="{{ 'teal' if payroll_v2.enabled else 'amber' }}">
+          <div class="kpi-card__label">Official Source</div>
+          <div class="kpi-card__value" style="font-size:18px;">{{ 'Work Plan' if payroll_v2.enabled else 'Baseline' }}</div>
+          <div class="kpi-card__meta">{{ payroll_v2.official_source_when_enabled if payroll_v2.enabled else payroll_v2.official_source_when_disabled }}</div>
+        </article>
+        <article class="kpi-card" data-theme="{{ 'amber' if payroll_v2.source == 'env' else 'teal' }}">
+          <div class="kpi-card__label">Control Source</div>
+          <div class="kpi-card__value" style="font-size:18px;">{{ payroll_v2.source|default('tenant_settings')|replace('_',' ')|title }}</div>
+          <div class="kpi-card__meta">{{ 'Env override mengunci UI.' if payroll_v2.source == 'env' else 'Tenant-level rollback tersedia.' }}</div>
+        </article>
+        <article class="kpi-card" data-theme="teal">
+          <div class="kpi-card__label">Rollback</div>
+          <div class="kpi-card__value" style="font-size:18px;">{{ 'OFF' if payroll_v2.enabled else 'Ready' }}</div>
+          <div class="kpi-card__meta">Set toggle OFF untuk kembali baseline.</div>
+        </article>
+      </div>
+      <div style="margin-top:12px;" data-payroll-v2-cutover-readiness>
+        <div class="kpi-grid" style="grid-template-columns:repeat(4,minmax(0,1fr));">
+          <article class="kpi-card" data-theme="{{ 'teal' if payroll_readiness.ready else 'rose' }}">
+            <div class="kpi-card__label">Pre-Cutover</div>
+            <div class="kpi-card__value" style="font-size:18px;">{{ payroll_readiness.label or 'Unknown' }}</div>
+            <div class="kpi-card__meta">{{ payroll_readiness.period or '-' }} · {{ payroll_readiness.date_from or '-' }} sampai {{ payroll_readiness.date_to or '-' }}</div>
+          </article>
+          <article class="kpi-card" data-theme="{{ 'teal' if (payroll_readiness.counts or {}).missing_default_shift == 0 and (payroll_readiness.counts or {}).missing_default_work_mode == 0 else 'rose' }}">
+            <div class="kpi-card__label">Assignment Fallback</div>
+            <div class="kpi-card__value" style="font-size:18px;">{{ (payroll_readiness.counts or {}).active_assignments or 0 }}</div>
+            <div class="kpi-card__meta">{{ (payroll_readiness.counts or {}).missing_default_shift or 0 }} tanpa shift · {{ (payroll_readiness.counts or {}).missing_default_work_mode or 0 }} tanpa work mode.</div>
+          </article>
+          <article class="kpi-card" data-theme="{{ 'teal' if (payroll_readiness.counts or {}).roster_coverage_percent|default(0) >= 80 else 'amber' }}">
+            <div class="kpi-card__label">Roster Completeness</div>
+            <div class="kpi-card__value" style="font-size:18px;">{{ (payroll_readiness.counts or {}).roster_coverage_percent or 0 }}%</div>
+            <div class="kpi-card__meta">{{ (payroll_readiness.counts or {}).roster_days or 0 }}/{{ (payroll_readiness.counts or {}).expected_days or 0 }} hari roster.</div>
+          </article>
+          <article class="kpi-card" data-theme="{{ 'teal' if (payroll_readiness.counts or {}).assignment_fallback_expected_days == 0 else 'amber' }}">
+            <div class="kpi-card__label">Fallback Days</div>
+            <div class="kpi-card__value" style="font-size:18px;">{{ (payroll_readiness.counts or {}).assignment_fallback_expected_days or 0 }}</div>
+            <div class="kpi-card__meta">Backward compatibility tetap memakai assignment.</div>
+          </article>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:12px;">
+          <div>
+            <div style="font-weight:700;margin-bottom:6px;">Pre-Cutover Checklist</div>
+            {% for item in payroll_readiness.checklist or [] %}
+            <div class="muted" style="margin-bottom:6px;">
+              <strong>{{ 'OK' if item.ok else ('Warning' if item.warning_only else 'Action') }}</strong>
+              · {{ item.label }} · {{ item.detail }}
+            </div>
+            {% endfor %}
+          </div>
+          <div>
+            <div style="font-weight:700;margin-bottom:6px;">Production Smoke</div>
+            {% for item in payroll_readiness.production_smoke or [] %}
+            <div class="muted" style="margin-bottom:6px;"><strong>{{ item.label }}</strong> · {{ item.detail }}</div>
+            {% endfor %}
+          </div>
+        </div>
+        {% if payroll_readiness.blockers %}
+        <div class="alert error" style="margin-top:12px;">
+          <strong>Cutover blocker:</strong> {{ payroll_readiness.blockers|join('; ') }}
+        </div>
+        {% endif %}
+        {% if payroll_readiness.warnings %}
+        <div class="alert warning" style="margin-top:12px;">
+          <strong>Cutover warning:</strong> {{ payroll_readiness.warnings|join('; ') }}
+        </div>
+        {% endif %}
+        <div class="muted" style="margin-top:10px;">
+          Rollback tenant: {{ (payroll_readiness.rollback or {}).tenant_off or 'toggle OFF' }} ·
+          rollback env: {{ (payroll_readiness.rollback or {}).env_off or 'unset SHIFT_WORKMODE_PAYROLL_V2' }}.
+        </div>
+        <div style="margin-top:12px;" data-payroll-v2-default-policy>
+          <div style="font-weight:700;margin-bottom:6px;">Default Policy</div>
+          <form method="post" action="{{ url_for('admin.settings_payroll_v2_default_policy') }}" class="inline" style="gap:8px;flex-wrap:wrap;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+            <select class="input" name="payroll_v2_default_policy" {% if payroll_v2.default_policy_source == 'env' %}disabled{% endif %}>
+              <option value="opt_in" {% if payroll_v2.default_policy == 'opt_in' %}selected{% endif %}>Tenant opt-in</option>
+              <option value="pilot" {% if payroll_v2.default_policy == 'pilot' %}selected{% endif %}>Pilot tenant</option>
+              <option value="new_tenant_default" {% if payroll_v2.default_policy == 'new_tenant_default' %}selected{% endif %}>Default for new tenants</option>
+              <option value="global_default" {% if payroll_v2.default_policy == 'global_default' %}selected{% endif %}>Global default</option>
+            </select>
+            <button class="btn secondary" type="submit" {% if payroll_v2.default_policy_source == 'env' %}disabled{% endif %}>Apply Policy</button>
+          </form>
+          <div class="muted" style="margin-top:6px;">
+            Current: {{ payroll_v2.default_policy or 'opt_in' }} · source: {{ payroll_v2.default_policy_source or 'tenant_settings' }}.
+          </div>
+        </div>
+        <div style="margin-top:12px;" data-payroll-v2-backfill-plan>
+          <div style="font-weight:700;margin-bottom:6px;">Backfill Plan</div>
+          <div class="muted" style="margin-bottom:6px;">Priority: {{ (payroll_readiness.backfill or {}).priority or 'low' }}</div>
+          {% for action in (payroll_readiness.backfill or {}).actions or [] %}
+          <div class="muted" style="margin-bottom:4px;">{{ action }}</div>
+          {% endfor %}
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:12px;">
+          <div data-payroll-v2-pilot-runbook>
+            <div style="font-weight:700;margin-bottom:6px;">Pilot Runbook</div>
+            <form method="post" action="{{ url_for('admin.settings_payroll_v2_pilot_runbook') }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+              <input class="input" type="month" name="period" value="{{ payroll_readiness.period or '' }}" style="margin-bottom:8px;" />
+              {% for key, label in [('attendance','Attendance'),('roster','Roster'),('payroll','Payroll'),('export','Export'),('employee_v2','Employee V2'),('rollback','Rollback')] %}
+              <label class="inline" style="gap:8px;margin-right:10px;margin-bottom:6px;">
+                <input type="checkbox" name="smoke_{{ key }}" value="1" />
+                <span>{{ label }}</span>
+              </label>
+              {% endfor %}
+              <input class="input" name="note" placeholder="Catatan pilot" style="margin:8px 0;" />
+              <button class="btn secondary" type="submit">Record Runbook</button>
+            </form>
+            {% for item in payroll_v2.pilot_runbooks or [] %}
+            <div class="muted" style="margin-top:6px;">{{ item.created_at }} · {{ (item.details or {}).status or item.action }}</div>
+            {% endfor %}
+          </div>
+          <div data-payroll-v2-schedule-sync>
+            <div style="font-weight:700;margin-bottom:6px;">Sync Employee Schedules</div>
+            <form method="post" action="{{ url_for('admin.settings_payroll_v2_sync_schedules') }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+              <input class="input" type="month" name="period" value="{{ payroll_readiness.period or '' }}" style="margin-bottom:8px;" />
+              <select class="input" name="site_id" style="margin-bottom:8px;">
+                <option value="">All sites</option>
+                {% for site in sites %}
+                <option value="{{ site.id }}">{{ site.name }}</option>
+                {% endfor %}
+              </select>
+              <label class="inline" style="gap:8px;margin-bottom:8px;">
+                <input type="checkbox" name="dry_run" value="1" checked />
+                <span>Dry-run only</span>
+              </label>
+              <button class="btn secondary" type="submit">Sync to Rosters</button>
+            </form>
+            <div class="muted" style="margin-top:6px;">Schedule calendar hanya disalin jika shift bisa dipetakan ke master shift atau assignment default.</div>
+          </div>
+        </div>
+        <div style="margin-top:12px;" data-payroll-v2-tenant-monitor>
+          <div style="font-weight:700;margin-bottom:6px;">Tenant Cutover Monitor</div>
+          {% set monitor_totals = payroll_monitoring.totals or {} %}
+          <div class="kpi-grid" style="grid-template-columns:repeat(4,minmax(0,1fr));">
+            <article class="kpi-card" data-theme="teal">
+              <div class="kpi-card__label">Tenants</div>
+              <div class="kpi-card__value" style="font-size:18px;">{{ monitor_totals.tenants or 0 }}</div>
+              <div class="kpi-card__meta">{{ monitor_totals.enabled or 0 }} enabled Payroll V2.</div>
+            </article>
+            <article class="kpi-card" data-theme="{{ 'rose' if monitor_totals.blocked else 'teal' }}">
+              <div class="kpi-card__label">Blocked</div>
+              <div class="kpi-card__value" style="font-size:18px;">{{ monitor_totals.blocked or 0 }}</div>
+              <div class="kpi-card__meta">Tenant dengan blocker cutover.</div>
+            </article>
+            <article class="kpi-card" data-theme="{{ 'amber' if monitor_totals.assignment_fallback_expected_days else 'teal' }}">
+              <div class="kpi-card__label">Fallback Days</div>
+              <div class="kpi-card__value" style="font-size:18px;">{{ monitor_totals.assignment_fallback_expected_days or 0 }}</div>
+              <div class="kpi-card__meta">Hari kandidat assignment fallback.</div>
+            </article>
+            <article class="kpi-card" data-theme="{{ 'amber' if monitor_totals.pending_approval_records else 'teal' }}">
+              <div class="kpi-card__label">Pending Review</div>
+              <div class="kpi-card__value" style="font-size:18px;">{{ monitor_totals.pending_approval_records or 0 }}</div>
+              <div class="kpi-card__meta">{{ monitor_totals.critical_diff_records or 0 }} critical diff · {{ monitor_totals.rollback_events or 0 }} rollback events.</div>
+            </article>
+            <article class="kpi-card" data-theme="{{ 'rose' if monitor_totals.alerts else 'teal' }}">
+              <div class="kpi-card__label">Alerts</div>
+              <div class="kpi-card__value" style="font-size:18px;">{{ monitor_totals.alerts or 0 }}</div>
+              <div class="kpi-card__meta">V2 ON dengan fallback/diff/pending.</div>
+            </article>
+          </div>
+          <div class="table-wrap" style="margin-top:10px;">
+            <table class="table">
+              <thead>
+                <tr>
+                  <th>Tenant</th>
+                  <th>Status</th>
+                  <th>Roster</th>
+                  <th>Fallback</th>
+                  <th>Review</th>
+                  <th>Alerts</th>
+                  <th>Backfill</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for row in payroll_monitoring.tenants or [] %}
+                <tr>
+                  <td>{{ row.tenant_name }}</td>
+                  <td>{{ 'ON' if row.enabled else 'OFF' }} · {{ row.status }}</td>
+                  <td>{{ row.roster_coverage_percent }}%</td>
+                  <td>{{ row.assignment_fallback_expected_days }}</td>
+                  <td>{{ row.pending_approval_records }} pending · {{ row.critical_diff_records }} critical</td>
+                  <td>{{ (row.alerts or [])|join('; ') or '-' }}</td>
+                  <td>{{ row.backfill_priority }}</td>
+                </tr>
+                {% endfor %}
+                {% if not payroll_monitoring.tenants %}
+                <tr><td colspan="7" class="muted">Belum ada tenant untuk dimonitor.</td></tr>
+                {% endif %}
+              </tbody>
+            </table>
+          </div>
+        </div>
       </div>
     </section>
     <div class="kpi-grid" style="margin-top:12px;grid-template-columns:repeat(4,minmax(0,1fr));">

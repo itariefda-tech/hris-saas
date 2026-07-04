@@ -1,0 +1,297 @@
+{% extends "dashboard/base.html" %}
+{% set active = "rosters" %}
+{% set heading = "Roster" %}
+{% set subtitle = "Jadwal shift harian employee" %}
+
+{% block body %}
+<style>
+  .roster-shell { display:grid; gap:12px; }
+  .roster-filter-grid,
+  .roster-form-grid { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:10px; align-items:end; }
+  .roster-form-grid .full { grid-column:1 / -1; }
+  .roster-tools-grid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:12px; }
+  .roster-tool-card { display:grid; gap:10px; }
+  .roster-tool-card select[multiple] { min-height:112px; }
+  .roster-mode-label { font-weight:700; }
+  .roster-status { display:inline-flex; align-items:center; min-height:24px; border-radius:999px; padding:0 8px; font-size:11px; font-weight:700; background:rgba(34,197,94,.12); color:#86efac; }
+  .roster-status.is-cancelled { background:rgba(245,158,11,.14); color:#fbbf24; }
+  @media (max-width: 980px) {
+    .roster-filter-grid,
+    .roster-form-grid,
+    .roster-tools-grid { grid-template-columns:1fr; }
+  }
+</style>
+
+<div class="roster-shell" data-roster-ui>
+  {% for msg in get_flashed_messages() %}
+  <div class="alert info">{{ msg }}</div>
+  {% endfor %}
+
+  <section class="card">
+    <form class="roster-filter-grid" method="get" action="{{ url_for('admin.rosters') }}">
+      <div class="form-row">
+        <label class="label" for="roster-month">Bulan</label>
+        <input class="input" id="roster-month" type="month" name="month" value="{{ month_key }}" />
+      </div>
+      <div class="form-row">
+        <label class="label" for="roster-site-filter">Site</label>
+        <select class="input" id="roster-site-filter" name="site_id">
+          <option value="">Semua site</option>
+          {% for site in sites %}
+          <option value="{{ site.id }}" {% if filters.site_id == site.id %}selected{% endif %}>{{ site.client_name or "-" }} - {{ site.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="form-row">
+        <label class="label" for="roster-employee-filter">Employee</label>
+        <select class="input" id="roster-employee-filter" name="employee_user_id">
+          <option value="">Semua employee</option>
+          {% for item in assignments %}
+          <option value="{{ item.employee_user_id }}" {% if filters.employee_user_id == item.employee_user_id %}selected{% endif %}>{{ item.employee_name or item.employee_email }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="btn-row">
+        <button class="btn primary" type="submit">Filter</button>
+        <a class="btn secondary" href="{{ url_for('admin.rosters') }}">Reset</a>
+      </div>
+    </form>
+  </section>
+
+  <section class="card" data-roster-form>
+    <div style="font-weight:700; margin-bottom:8px;">Create / Update Roster Harian</div>
+    <form class="roster-form-grid" method="post" action="{{ url_for('admin.rosters_save') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+      <input type="hidden" name="month" value="{{ month_key }}" />
+      <div class="form-row">
+        <label class="label" for="roster-assignment">Assignment</label>
+        <select class="input" id="roster-assignment" name="assignment_id" required>
+          <option value="">Pilih assignment aktif</option>
+          {% for item in assignments %}
+          <option value="{{ item.assignment_id }}">{{ item.employee_name or item.employee_email }} · {{ item.site_name or "-" }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="form-row">
+        <label class="label" for="roster-date">Tanggal</label>
+        <input class="input" id="roster-date" type="date" name="roster_date" min="{{ date_from }}" max="{{ date_to }}" required />
+      </div>
+      <div class="form-row" data-roster-shift-ui>
+        <label class="label" for="roster-shift">Shift</label>
+        <select class="input" id="roster-shift" name="shift_id">
+          <option value="">Default assignment</option>
+          {% for sh in shift_options %}
+          <option value="{{ sh.id }}">{{ sh.name }}{% if sh.code %} · {{ sh.code }}{% endif %}{% if sh.is_off_day %} · Off Day{% endif %}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="form-row" data-roster-workmode-ui>
+        <label class="label" for="roster-work-mode">Work Mode</label>
+        <select class="input" id="roster-work-mode" name="work_mode_policy_id">
+          <option value="">Default assignment</option>
+          {% for wm in work_mode_options %}
+          <option value="{{ wm.id }}">{% if wm.key == "ONSITE" %}Office{% elif wm.key == "CLIENT_VISIT" %}Visit{% elif wm.key == "REMOTE" %}Remote{% else %}{{ wm.name }}{% endif %}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="form-row">
+        <label class="label" for="roster-status">Status</label>
+        <select class="input" id="roster-status" name="status">
+          <option value="scheduled">Scheduled</option>
+          <option value="cancelled">Cancelled</option>
+        </select>
+      </div>
+      <div class="form-row full">
+        <label class="label" for="roster-notes">Notes</label>
+        <input class="input" id="roster-notes" name="notes" placeholder="Opsional" />
+      </div>
+      <div class="btn-row full">
+        <button class="btn primary" type="submit">Simpan Roster</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="roster-tools-grid" data-roster-bulk-tools>
+    <form class="card roster-tool-card" method="post" action="{{ url_for('admin.rosters_bulk_generate') }}" data-roster-bulk-generate>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+      <input type="hidden" name="month" value="{{ month_key }}" />
+      <div style="font-weight:700;">Bulk Generate</div>
+      <div class="form-row">
+        <label class="label" for="bulk-assignment-ids">Assignment</label>
+        <select class="input" id="bulk-assignment-ids" name="assignment_ids" multiple required>
+          {% for item in assignments %}
+          <option value="{{ item.assignment_id }}">{{ item.employee_name or item.employee_email }} · {{ item.site_name or "-" }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="roster-form-grid">
+        <div class="form-row">
+          <label class="label" for="bulk-date-from">Mulai</label>
+          <input class="input" id="bulk-date-from" type="date" name="date_from" value="{{ date_from }}" required />
+        </div>
+        <div class="form-row">
+          <label class="label" for="bulk-date-to">Sampai</label>
+          <input class="input" id="bulk-date-to" type="date" name="date_to" value="{{ date_to }}" required />
+        </div>
+        <div class="form-row">
+          <label class="label" for="bulk-shift">Shift Default</label>
+          <select class="input" id="bulk-shift" name="shift_id">
+            <option value="">Pilih shift</option>
+            {% for sh in shift_options %}
+            <option value="{{ sh.id }}">{{ sh.name }}{% if sh.code %} · {{ sh.code }}{% endif %}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-row">
+          <label class="label" for="bulk-work-mode">Work Mode</label>
+          <select class="input" id="bulk-work-mode" name="work_mode_policy_id">
+            <option value="">Default assignment</option>
+            {% for wm in work_mode_options %}
+            <option value="{{ wm.id }}">{% if wm.key == "ONSITE" %}Office{% elif wm.key == "CLIENT_VISIT" %}Visit{% elif wm.key == "REMOTE" %}Remote{% else %}{{ wm.name }}{% endif %}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+      <div class="form-row">
+        <label class="label" for="bulk-pattern">Pattern Shift</label>
+        <input class="input" id="bulk-pattern" name="shift_pattern_ids" placeholder="Contoh: 12,13,14" />
+      </div>
+      <div class="btn-row">
+        <button class="btn primary" type="submit">Generate</button>
+      </div>
+    </form>
+
+    <form class="card roster-tool-card" method="post" action="{{ url_for('admin.rosters_copy') }}" data-roster-copy>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+      <input type="hidden" name="month" value="{{ month_key }}" />
+      <div style="font-weight:700;">Copy Roster</div>
+      <div class="form-row">
+        <label class="label" for="copy-assignment-ids">Assignment</label>
+        <select class="input" id="copy-assignment-ids" name="assignment_ids" multiple required>
+          {% for item in assignments %}
+          <option value="{{ item.assignment_id }}">{{ item.employee_name or item.employee_email }} · {{ item.site_name or "-" }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="roster-form-grid">
+        <div class="form-row">
+          <label class="label" for="copy-source-from">Source From</label>
+          <input class="input" id="copy-source-from" type="date" name="source_from" required />
+        </div>
+        <div class="form-row">
+          <label class="label" for="copy-source-to">Source To</label>
+          <input class="input" id="copy-source-to" type="date" name="source_to" required />
+        </div>
+        <div class="form-row">
+          <label class="label" for="copy-target-from">Target From</label>
+          <input class="input" id="copy-target-from" type="date" name="target_from" required />
+        </div>
+      </div>
+      <div class="btn-row">
+        <button class="btn secondary" type="submit">Copy</button>
+      </div>
+    </form>
+
+    <form class="card roster-tool-card" method="post" action="{{ url_for('admin.rosters_import') }}" enctype="multipart/form-data" data-roster-import>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+      <input type="hidden" name="month" value="{{ month_key }}" />
+      <div style="font-weight:700;">Import CSV</div>
+      <div class="form-row">
+        <label class="label" for="roster-csv">CSV</label>
+        <input class="input" id="roster-csv" type="file" name="roster_csv" accept=".csv,text/csv" required />
+      </div>
+      <div class="muted">Kolom: assignment_id, roster_date, shift_id, work_mode_policy_id, status, notes.</div>
+      <div class="btn-row">
+        <button class="btn secondary" type="submit">Import</button>
+      </div>
+    </form>
+
+    <form class="card roster-tool-card" method="post" action="{{ url_for('admin.rosters_lock') }}" data-roster-lock>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+      <input type="hidden" name="month" value="{{ month_key }}" />
+      <div style="font-weight:700;">Lock Roster</div>
+      <div class="roster-form-grid">
+        <div class="form-row">
+          <label class="label" for="lock-site">Site</label>
+          <select class="input" id="lock-site" name="site_id">
+            <option value="">Semua site</option>
+            {% for site in sites %}
+            <option value="{{ site.id }}" {% if filters.site_id == site.id %}selected{% endif %}>{{ site.client_name or "-" }} - {{ site.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-row">
+          <label class="label" for="lock-employee">Employee</label>
+          <select class="input" id="lock-employee" name="employee_user_id">
+            <option value="">Semua employee</option>
+            {% for item in assignments %}
+            <option value="{{ item.employee_user_id }}" {% if filters.employee_user_id == item.employee_user_id %}selected{% endif %}>{{ item.employee_name or item.employee_email }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-row">
+          <label class="label" for="lock-date-from">Mulai</label>
+          <input class="input" id="lock-date-from" type="date" name="date_from" value="{{ date_from }}" required />
+        </div>
+        <div class="form-row">
+          <label class="label" for="lock-date-to">Sampai</label>
+          <input class="input" id="lock-date-to" type="date" name="date_to" value="{{ date_to }}" required />
+        </div>
+      </div>
+      <div class="btn-row">
+        <button class="btn danger" type="submit">Lock</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="card">
+    <div class="table-wrap">
+      <table class="table table-wide" aria-label="Roster list">
+        <thead>
+          <tr>
+            <th>Tanggal<br><span class="attendance-head-sub">Status</span></th>
+            <th>Employee<br><span class="attendance-head-sub">Site</span></th>
+            <th>Shift<br><span class="attendance-head-sub">Jam</span></th>
+            <th>Work Mode<br><span class="attendance-head-sub">Source</span></th>
+            <th>Notes</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% if not rosters %}
+          <tr><td colspan="5" class="muted">Belum ada roster untuk filter ini.</td></tr>
+          {% endif %}
+          {% for row in rosters %}
+          <tr>
+            <td>
+              <div class="attendance-cell-pair">
+                <div class="attendance-cell-main"><strong>{{ row.roster_date|ddmmyyyy }}</strong></div>
+                <div class="attendance-cell-sub"><span class="roster-status {% if row.status == 'cancelled' %}is-cancelled{% endif %}">{{ row.status|title }}</span></div>
+              </div>
+            </td>
+            <td>
+              <div class="attendance-cell-pair">
+                <div class="attendance-cell-main"><strong>{{ row.employee_name or row.employee_email }}</strong></div>
+                <div class="attendance-cell-sub"><strong>{{ row.client_name or "-" }} · {{ row.site_name or "-" }}</strong></div>
+              </div>
+            </td>
+            <td>
+              <div class="attendance-cell-pair">
+                <div class="attendance-cell-main"><strong>{{ row.shift_name or "-" }}{% if row.is_off_day %} · Off Day{% endif %}</strong></div>
+                <div class="attendance-cell-sub"><strong>{{ row.start_time or "-" }} - {{ row.end_time or "-" }}</strong></div>
+              </div>
+            </td>
+            <td>
+              <div class="attendance-cell-pair">
+                <div class="attendance-cell-main roster-mode-label">{% if (row.work_mode or row.work_mode_key) == "CLIENT_VISIT" %}Visit{% elif (row.work_mode or row.work_mode_key) == "REMOTE" %}Remote{% else %}Office{% endif %}</div>
+                <div class="attendance-cell-sub"><strong>{{ row.source or "manual" }}</strong></div>
+              </div>
+            </td>
+            <td>{{ row.notes or "-" }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+{% endblock %}

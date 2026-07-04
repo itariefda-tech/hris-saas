@@ -2016,15 +2016,10 @@ def create_app() -> Flask:
         client_id, site_id, site, _client = _client_site_context(user)
         name = (request.form.get("name") or "").strip()
         timezone = (request.form.get("timezone") or "").strip()
-        work_mode = (request.form.get("work_mode") or "").strip().upper()
         latitude_raw = (request.form.get("latitude") or "").strip()
         longitude_raw = (request.form.get("longitude") or "").strip()
         radius_raw = (request.form.get("radius_meters") or "").strip()
         notes = (request.form.get("notes") or "").strip()
-        shift_mode, shift_data, shift_error = _parse_site_shift_form(request.form)
-        if shift_error:
-            flash(shift_error)
-            return redirect(url_for("dashboard_client", _anchor="site"))
         if not name:
             flash("Nama site wajib diisi.")
             return redirect(url_for("dashboard_client", _anchor="site"))
@@ -2047,9 +2042,9 @@ def create_app() -> Flask:
             radius_meters=radius_meters,
             notes=notes,
             timezone=timezone or None,
-            work_mode=work_mode or None,
-            shift_mode=shift_mode,
-            shift_data=shift_data,
+            work_mode=None,
+            shift_mode="2",
+            shift_data=None,
         )
         flash("Site berhasil diperbarui.")
         return redirect(url_for("dashboard_client", _anchor="site"))
@@ -3714,6 +3709,9 @@ def create_app() -> Flask:
             site.get("client_id"),
             assignment.get("shift_id") if assignment else None,
         )
+        work_plan = _resolve_employee_work_plan(user.id, _today_key())
+        work_mode_policy = work_plan.get("work_mode_policy") or {}
+        requires_site_geofence = bool(work_mode_policy.get("requires_site_geofence", True))
         
         today = _today_key()
         approved_leave = _approved_leave_for_user_date(user.id, today)
@@ -3749,6 +3747,9 @@ def create_app() -> Flask:
         device_meta_json = (data.get("device_meta_json") or "").strip()
         selfie_capture_mode = (data.get("selfie_capture_mode") or "").strip()
         selfie_captured_at = (data.get("selfie_captured_at") or "").strip()
+        work_context = (data.get("work_context") or "").strip()
+        mobile_task_context = (data.get("mobile_task_context") or "").strip()
+        client_visit_context = (data.get("client_visit_context") or "").strip()
         
         selfie_file = request.files.get("selfie")
         lat_f = None
@@ -3774,7 +3775,7 @@ def create_app() -> Flask:
                 return jsonify(ok=False, message="Lokasi GPS tidak valid."), 400
             if not (-90 <= lat_f <= 90 and -180 <= lng_f <= 180):
                 return jsonify(ok=False, message="Lokasi GPS tidak valid."), 400
-            if not _within_site_radius(lat_f, lng_f, site):
+            if requires_site_geofence and not _within_site_radius(lat_f, lng_f, site):
                 return jsonify(ok=False, message="Lokasi di luar radius site."), 400
         
         # Validate selfie for GPS+Selfie method (policy-based)
@@ -3857,6 +3858,10 @@ def create_app() -> Flask:
                 device_meta_json=device_meta_json,
                 selfie_capture_mode=selfie_capture_mode,
                 selfie_captured_at=selfie_captured_at,
+                work_plan=work_plan,
+                work_context=work_context,
+                mobile_task_context=mobile_task_context,
+                client_visit_context=client_visit_context,
             )
         except sqlite3.IntegrityError as e:
             # Handle UNIQUE constraint violation (sudah checkin hari ini)
@@ -3903,6 +3908,9 @@ def create_app() -> Flask:
             site["client_id"] if site else None,
             assignment.get("shift_id") if assignment else None,
         )
+        work_plan = _resolve_employee_work_plan(user.id, _today_key())
+        work_mode_policy = work_plan.get("work_mode_policy") or {}
+        requires_site_geofence = bool(work_mode_policy.get("requires_site_geofence", True))
         today = _today_key()
         if not _attendance_action_exists(user.email, today, "checkin"):
             return jsonify(ok=False, message="Belum ada check-in hari ini."), 400
@@ -3919,6 +3927,9 @@ def create_app() -> Flask:
         device_meta_json = (data.get("device_meta_json") or "").strip()
         selfie_capture_mode = (data.get("selfie_capture_mode") or "").strip()
         selfie_captured_at = (data.get("selfie_captured_at") or "").strip()
+        work_context = (data.get("work_context") or "").strip()
+        mobile_task_context = (data.get("mobile_task_context") or "").strip()
+        client_visit_context = (data.get("client_visit_context") or "").strip()
         selfie_file = request.files.get("selfie")
         lat_f = None
         lng_f = None
@@ -3943,7 +3954,7 @@ def create_app() -> Flask:
                 return jsonify(ok=False, message="Lokasi GPS tidak valid."), 400
             if not (-90 <= lat_f <= 90 and -180 <= lng_f <= 180):
                 return jsonify(ok=False, message="Lokasi GPS tidak valid."), 400
-            if not _within_site_radius(lat_f, lng_f, site):
+            if requires_site_geofence and not _within_site_radius(lat_f, lng_f, site):
                 return jsonify(ok=False, message="Lokasi di luar radius site."), 400
         
         # Validate selfie for GPS+Selfie method (policy-based)
@@ -4010,6 +4021,10 @@ def create_app() -> Flask:
             device_meta_json=device_meta_json,
             selfie_capture_mode=selfie_capture_mode,
             selfie_captured_at=selfie_captured_at,
+            work_plan=work_plan,
+            work_context=work_context,
+            mobile_task_context=mobile_task_context,
+            client_visit_context=client_visit_context,
         )
         closed_tours = _close_open_patrol_tours_on_checkout(user.email, today)
         _log_audit_event(
@@ -5558,6 +5573,8 @@ def create_app() -> Flask:
             status=status_filter,
             workforce_scope=workforce_scope,
         )
+        tenant_id = _resolve_tenant_id_for_user(user)
+        work_plan_review_summary = _payroll_work_plan_review_summary(payroll_list)
         _audit_sensitive_route_event(
             "payroll_access",
             user,
@@ -5573,7 +5590,10 @@ def create_app() -> Flask:
             data=payroll_list,
             meta={
                 "workforce_scope": workforce_scope,
-                "company": _tenant_document_identity(_resolve_tenant_id_for_user(user), site_id=site_id_val),
+                "company": _tenant_document_identity(tenant_id, site_id=site_id_val),
+                "work_plan_review": work_plan_review_summary,
+                "payroll_v2_cutover": _shift_workmode_payroll_v2_status(tenant_id),
+                "recent_roster_audit": _recent_roster_audit_logs_for_tenant(tenant_id, limit=8),
             },
         ), 200
 
@@ -5771,6 +5791,17 @@ def create_app() -> Flask:
             period = f"{now.year:04d}-{now.month:02d}"
         
         payroll_record = _get_payroll_by_employee_period(user.email, period)
+        if payroll_record:
+            payroll_record = dict(payroll_record)
+            payroll_record["work_plan_summary"] = {
+                "scheduled_work_days": int(payroll_record.get("scheduled_work_days") or 0),
+                "roster_source_days": int(payroll_record.get("roster_source_days") or 0),
+                "assignment_fallback_days": int(payroll_record.get("assignment_fallback_days") or 0),
+                "off_days": int(payroll_record.get("off_days") or 0),
+                "onsite_work_days": int(payroll_record.get("onsite_work_days") or 0),
+                "mobile_work_days": int(payroll_record.get("mobile_work_days") or 0),
+                "official_source": payroll_record.get("official_calculation_source") or "attendance_summary_by_cycle",
+            }
         return jsonify(ok=True, data=payroll_record or {}), 200
 
     @app.route("/api/sites", methods=["GET"])
@@ -6070,6 +6101,111 @@ def create_app() -> Flask:
             after_state=approved,
         )
         return jsonify(ok=True, message="Payroll approved.", data=approved), 200
+
+    @app.route("/api/payroll/<int:payroll_id>/work-plan-review/approve", methods=["POST"])
+    def payroll_work_plan_review_approve(payroll_id: int):
+        user = _current_user()
+        if not user:
+            return _json_forbidden()
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES | {"client_admin"},
+            module_key=MODULE_PAYROLL,
+            permission_keys=["manage_payroll", "approve_requests", "view_payroll"],
+        )
+        if denied:
+            return denied
+        if user.role in ADMIN_ROLES:
+            if not _is_pro(user):
+                return _json_forbidden()
+            client_scope = None
+            site_scope = None
+        elif user.role == "client_admin":
+            client_scope = _client_user_client_id(user)
+            if not client_scope:
+                return _json_forbidden()
+            site_scope = _client_user_site_id(user)
+        else:
+            return _json_forbidden()
+        if not _payroll_enabled(user, client_scope if user.role == "client_admin" else None):
+            return _payroll_required_response()
+        record = _get_payroll_by_id(payroll_id)
+        if not record:
+            return jsonify(ok=False, message="Payroll tidak ditemukan."), 404
+        if user.role == "client_admin" and not _payroll_record_in_scope(
+            record,
+            client_id=client_scope,
+            site_id=site_scope,
+        ):
+            return _json_forbidden()
+        if (record.get("work_plan_review") or {}).get("critical_diff_keys"):
+            return jsonify(ok=False, message="Work Plan Review masih punya critical diff."), 400
+        data = request.get_json(silent=True) or {}
+        note = (data.get("note") or "").strip()
+        approved = _approve_payroll_work_plan_review(payroll_id, user, note)
+        _audit_sensitive_route_event(
+            "payroll_update",
+            user,
+            target_resource=f"payroll:{payroll_id}",
+            action="approve_payroll_work_plan_review",
+            entity_type="payroll",
+            entity_id=payroll_id,
+            before_state=record,
+            after_state=approved,
+        )
+        return jsonify(ok=True, message="Work Plan Review approved.", data=approved), 200
+
+    @app.route("/api/payroll/work-plan-review/bulk-approve", methods=["POST"])
+    def payroll_work_plan_review_bulk_approve():
+        user = _current_user()
+        if not user:
+            return _json_forbidden()
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES | {"client_admin"},
+            module_key=MODULE_PAYROLL,
+            permission_keys=["manage_payroll", "approve_requests", "view_payroll"],
+        )
+        if denied:
+            return denied
+        data = request.get_json(silent=True) or {}
+        period = _normalize_period_input(data.get("period"))
+        if not period:
+            return jsonify(ok=False, message="Period payroll tidak valid."), 400
+        if user.role in ADMIN_ROLES:
+            if not _is_pro(user):
+                return _json_forbidden()
+            tenant_id = _resolve_tenant_id_for_user(user)
+            client_scope = None
+            site_scope = None
+        elif user.role == "client_admin":
+            client_scope = _client_user_client_id(user)
+            if not client_scope:
+                return _json_forbidden()
+            site_scope = _client_user_site_id(user)
+            tenant_id = _resolve_tenant_id_for_user(user)
+        else:
+            return _json_forbidden()
+        if not _payroll_enabled(user, client_scope if user.role == "client_admin" else None):
+            return _payroll_required_response()
+        result = _bulk_approve_payroll_work_plan_reviews(
+            tenant_id=tenant_id,
+            period=period,
+            actor=user,
+            site_id=site_scope,
+            client_id=client_scope,
+            note=(data.get("note") or "").strip() or None,
+        )
+        _audit_sensitive_route_event(
+            "payroll_update",
+            user,
+            target_resource=f"payroll-work-plan-review:{period}",
+            action="bulk_approve_payroll_work_plan_review",
+            entity_type="payroll",
+            entity_id=None,
+            after_state=result,
+        )
+        return jsonify(ok=True, message=f"{result['approved']} Work Plan Review approved.", data=result), 200
     
     @app.route("/api/reports/attendance", methods=["GET"])
     def reports_attendance():
@@ -8284,6 +8420,9 @@ WORKFORCE_SCOPE_TYPES = {
     WORKFORCE_SCOPE_SYSTEM_DEFAULT,
 }
 TENANT_SETTING_ENABLE_INTERNAL_HO_ATTENDANCE = "enable_internal_ho_attendance"
+TENANT_SETTING_ENABLE_SHIFT_WORKMODE_PAYROLL_V2 = "enable_shift_workmode_payroll_v2"
+TENANT_SETTING_PAYROLL_V2_DEFAULT_POLICY = "payroll_v2_default_policy"
+TENANT_SETTING_PAYROLL_V2_CUTOVER_OVERRIDE = "payroll_v2_cutover_override"
 TENANT_SETTING_COMPANY_PROFILE_REQUIRED = "company_profile_required"
 TENANT_SETTING_COMPANY_PROFILE_COMPLETED = "company_profile_completed"
 TENANT_COMPANY_PROFILE_REQUIRED_FIELDS = (
@@ -9824,6 +9963,12 @@ def _permission_for_admin_endpoint(endpoint: str | None) -> str | None:
         "admin.assignments_update": "manage_project",
         "admin.assignments_end": "manage_project",
         "admin.assignments_delete": "manage_project",
+        "admin.rosters": "manage_assignments",
+        "admin.rosters_save": "manage_project",
+        "admin.rosters_bulk_generate": "manage_project",
+        "admin.rosters_copy": "manage_project",
+        "admin.rosters_import": "manage_project",
+        "admin.rosters_lock": "manage_project",
         "admin.policies": "manage_policies",
         "admin.policies_create": "manage_security",
         "admin.policies_update": "manage_security",
@@ -11701,6 +11846,12 @@ def _admin_endpoint_menu_key(endpoint: str | None) -> str | None:
         "admin.assignments_update": "assignments",
         "admin.assignments_end": "assignments",
         "admin.assignments_delete": "assignments",
+        "admin.rosters": "rosters",
+        "admin.rosters_save": "rosters",
+        "admin.rosters_bulk_generate": "rosters",
+        "admin.rosters_copy": "rosters",
+        "admin.rosters_import": "rosters",
+        "admin.rosters_lock": "rosters",
         "admin.calendar_page": "calendar",
         "admin.policies": "policies",
         "admin.policies_create": "policies",
@@ -16096,6 +16247,745 @@ def _set_tenant_ho_attendance_enabled(tenant_id: int | None, enabled: bool) -> b
         conn.close()
 
 
+def _shift_workmode_payroll_v2_enabled(tenant_id: int | None) -> bool:
+    env_override = os.getenv("SHIFT_WORKMODE_PAYROLL_V2", "").strip()
+    if env_override:
+        return _bool_setting(env_override, False)
+    settings = _tenant_settings(tenant_id)
+    override = str(settings.get(TENANT_SETTING_PAYROLL_V2_CUTOVER_OVERRIDE) or "").strip().lower()
+    if override in {"on", "enabled", "1", "true"}:
+        return True
+    if override in {"off", "disabled", "0", "false"}:
+        return False
+    if _payroll_v2_default_policy_mode(tenant_id) == "global_default":
+        return True
+    if TENANT_SETTING_ENABLE_SHIFT_WORKMODE_PAYROLL_V2 in settings:
+        return _bool_setting(settings.get(TENANT_SETTING_ENABLE_SHIFT_WORKMODE_PAYROLL_V2), False)
+    return False
+
+
+def _normalize_payroll_v2_default_policy(value: object) -> str:
+    mode = str(value or "").strip().lower().replace("-", "_")
+    allowed = {"opt_in", "pilot", "new_tenant_default", "global_default"}
+    aliases = {
+        "off": "opt_in",
+        "manual": "opt_in",
+        "tenant_opt_in": "opt_in",
+        "new_tenant": "new_tenant_default",
+        "new_tenants": "new_tenant_default",
+        "global": "global_default",
+        "default": "global_default",
+    }
+    mode = aliases.get(mode, mode)
+    return mode if mode in allowed else "opt_in"
+
+
+def _payroll_v2_default_policy_mode(tenant_id: int | None) -> str:
+    env_policy = os.getenv("PAYROLL_V2_DEFAULT_POLICY", "").strip()
+    if env_policy:
+        return _normalize_payroll_v2_default_policy(env_policy)
+    settings = _tenant_settings(tenant_id)
+    if TENANT_SETTING_PAYROLL_V2_DEFAULT_POLICY in settings:
+        return _normalize_payroll_v2_default_policy(settings.get(TENANT_SETTING_PAYROLL_V2_DEFAULT_POLICY))
+    return "opt_in"
+
+
+def _set_payroll_v2_default_policy_mode(tenant_id: int | None, mode: str) -> bool:
+    tenant_id = int(tenant_id or 0) or None
+    if not tenant_id:
+        return False
+    mode = _normalize_payroll_v2_default_policy(mode)
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "tenant_settings"):
+            return False
+        _ensure_column(conn, "tenant_settings", TENANT_SETTING_PAYROLL_V2_DEFAULT_POLICY, f"{TENANT_SETTING_PAYROLL_V2_DEFAULT_POLICY} TEXT")
+        now = _now_ts()
+        conn.execute(
+            f"""
+            INSERT OR IGNORE INTO tenant_settings (
+                tenant_id, timezone, locale, attendance_policy_json,
+                payroll_policy_json, api_policy_json, module_preferences_json,
+                {TENANT_SETTING_PAYROLL_V2_DEFAULT_POLICY}, created_at, updated_at
+            ) VALUES (?, 'Asia/Jakarta', 'id-ID', '{{}}', '{{}}', '{{}}', '{{}}', ?, ?, ?)
+            """,
+            (tenant_id, mode, now, now),
+        )
+        conn.execute(
+            f"""
+            UPDATE tenant_settings
+            SET {TENANT_SETTING_PAYROLL_V2_DEFAULT_POLICY} = ?, updated_at = ?
+            WHERE tenant_id = ?
+            """,
+            (mode, now, tenant_id),
+        )
+        return True
+    finally:
+        conn.commit()
+        conn.close()
+
+
+def _set_shift_workmode_payroll_v2_enabled(tenant_id: int | None, enabled: bool) -> bool:
+    tenant_id = int(tenant_id or 0) or None
+    if not tenant_id:
+        return False
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "tenant_settings"):
+            return False
+        _ensure_column(
+            conn,
+            "tenant_settings",
+            TENANT_SETTING_ENABLE_SHIFT_WORKMODE_PAYROLL_V2,
+            f"{TENANT_SETTING_ENABLE_SHIFT_WORKMODE_PAYROLL_V2} INTEGER DEFAULT 0",
+        )
+        _ensure_column(conn, "tenant_settings", TENANT_SETTING_PAYROLL_V2_DEFAULT_POLICY, f"{TENANT_SETTING_PAYROLL_V2_DEFAULT_POLICY} TEXT")
+        _ensure_column(conn, "tenant_settings", TENANT_SETTING_PAYROLL_V2_CUTOVER_OVERRIDE, f"{TENANT_SETTING_PAYROLL_V2_CUTOVER_OVERRIDE} TEXT")
+        now = _now_ts()
+        conn.execute(
+            f"""
+            INSERT OR IGNORE INTO tenant_settings (
+                tenant_id, timezone, locale, attendance_policy_json,
+                payroll_policy_json, api_policy_json, module_preferences_json,
+                {TENANT_SETTING_ENABLE_SHIFT_WORKMODE_PAYROLL_V2}, {TENANT_SETTING_PAYROLL_V2_CUTOVER_OVERRIDE}, created_at, updated_at
+            ) VALUES (?, 'Asia/Jakarta', 'id-ID', '{{}}', '{{}}', '{{}}', '{{}}', ?, ?, ?, ?)
+            """,
+            (tenant_id, 1 if enabled else 0, "on" if enabled else "off", now, now),
+        )
+        conn.execute(
+            f"""
+            UPDATE tenant_settings
+            SET {TENANT_SETTING_ENABLE_SHIFT_WORKMODE_PAYROLL_V2} = ?,
+                {TENANT_SETTING_PAYROLL_V2_CUTOVER_OVERRIDE} = ?,
+                updated_at = ?
+            WHERE tenant_id = ?
+            """,
+            (1 if enabled else 0, "on" if enabled else "off", now, tenant_id),
+        )
+        return True
+    finally:
+        conn.commit()
+        conn.close()
+
+
+def _payroll_v2_cutover_readiness(
+    tenant_id: int | None,
+    period: str | None = None,
+    site_id: int | None = None,
+) -> dict:
+    period_key, date_from, date_to = _roster_month_bounds(period)
+    assignments = _list_roster_assignment_options(
+        tenant_id=tenant_id,
+        site_id=site_id,
+        date_from=date_from,
+        date_to=date_to,
+    ) if tenant_id else []
+    rosters = _list_employee_rosters(
+        tenant_id=tenant_id,
+        site_id=site_id,
+        date_from=date_from,
+        date_to=date_to,
+    ) if tenant_id else []
+    scheduled_rosters = [
+        roster for roster in rosters
+        if str(roster.get("status") or "scheduled").lower() != "cancelled"
+    ]
+    assignment_ids = {
+        int(row.get("assignment_id") or 0)
+        for row in assignments
+        if int(row.get("assignment_id") or 0)
+    }
+    roster_assignment_ids = {
+        int(row.get("assignment_id") or 0)
+        for row in scheduled_rosters
+        if int(row.get("assignment_id") or 0)
+    }
+    missing_shift = [
+        row for row in assignments
+        if not int(row.get("default_shift_id") or 0)
+    ]
+    missing_work_mode = [
+        row for row in assignments
+        if not (row.get("default_work_mode_policy_id") or row.get("default_work_mode"))
+    ]
+    locked_rosters = [row for row in scheduled_rosters if row.get("locked_at")]
+    dates = []
+    cursor = datetime.strptime(date_from, "%Y-%m-%d").date()
+    end_date = datetime.strptime(date_to, "%Y-%m-%d").date()
+    while cursor <= end_date:
+        dates.append(cursor.strftime("%Y-%m-%d"))
+        cursor += timedelta(days=1)
+    expected_days = max(len(assignments) * len(dates), 0)
+    roster_days = len(scheduled_rosters)
+    locked_days = len(locked_rosters)
+    fallback_expected_days = max(expected_days - roster_days, 0)
+    roster_coverage_percent = round((roster_days / expected_days) * 100, 1) if expected_days else 0.0
+    locked_coverage_percent = round((locked_days / roster_days) * 100, 1) if roster_days else 0.0
+    missing_roster_assignment_count = len(assignment_ids - roster_assignment_ids)
+
+    payroll_records = _list_payroll_by_period(period_key, site_id=site_id, tenant_id=tenant_id) if tenant_id else []
+    review_summary = _payroll_work_plan_review_summary(payroll_records)
+    blockers: list[str] = []
+    warnings: list[str] = []
+    if not tenant_id:
+        blockers.append("Tenant tidak ditemukan.")
+    if not assignments:
+        blockers.append("Belum ada assignment aktif untuk periode cutover.")
+    if missing_shift:
+        blockers.append(f"{len(missing_shift)} assignment belum punya default shift.")
+    if missing_work_mode:
+        blockers.append(f"{len(missing_work_mode)} assignment belum punya default work mode.")
+    if review_summary.get("total_records") and review_summary.get("critical_diff_records"):
+        blockers.append(f"{review_summary['critical_diff_records']} payroll record masih punya critical diff.")
+    if review_summary.get("total_records") and review_summary.get("pending_approval_records"):
+        blockers.append(f"{review_summary['pending_approval_records']} payroll record belum approved untuk Work Plan Review.")
+    if fallback_expected_days:
+        warnings.append(f"{fallback_expected_days} hari masih akan memakai assignment fallback.")
+    if missing_roster_assignment_count:
+        warnings.append(f"{missing_roster_assignment_count} assignment belum punya roster pada periode ini.")
+    if roster_days and locked_days < roster_days:
+        warnings.append(f"{roster_days - locked_days} roster belum dikunci.")
+    if review_summary.get("total_records") and not review_summary.get("cutover_ready"):
+        warnings.append("Payroll review belum sepenuhnya clean untuk cutover.")
+    backfill_actions: list[str] = []
+    if missing_shift:
+        backfill_actions.append("Lengkapi default shift pada assignment aktif.")
+    if missing_work_mode:
+        backfill_actions.append("Lengkapi default work mode Office/Visit/Remote pada assignment aktif.")
+    if fallback_expected_days:
+        backfill_actions.append("Generate roster untuk periode cutover agar assignment fallback berkurang.")
+    if roster_days and locked_days < roster_days:
+        backfill_actions.append("Lock roster yang sudah final sebagai approval jadwal sederhana.")
+    if review_summary.get("pending_approval_records"):
+        backfill_actions.append("Approve Work Plan Review pada payroll yang sudah bersih.")
+    if not backfill_actions:
+        backfill_actions.append("Tidak ada backfill wajib untuk periode ini.")
+    backfill_priority = "high" if missing_shift or missing_work_mode else ("medium" if fallback_expected_days or review_summary.get("pending_approval_records") else "low")
+
+    checklist = [
+        {
+            "key": "tenant_opt_in",
+            "label": "Tenant opt-in",
+            "ok": bool(tenant_id),
+            "detail": "Toggle tenant tersedia; env override tetap bisa dipakai untuk rollback global.",
+        },
+        {
+            "key": "assignment_fallback",
+            "label": "Assignment fallback",
+            "ok": bool(assignments) and not missing_shift and not missing_work_mode,
+            "detail": f"{len(assignments)} assignment aktif; {len(missing_shift)} tanpa shift; {len(missing_work_mode)} tanpa work mode.",
+        },
+        {
+            "key": "roster_completeness",
+            "label": "Roster completeness",
+            "ok": roster_days > 0 and roster_coverage_percent >= 80,
+            "warning_only": True,
+            "detail": f"{roster_days}/{expected_days} hari terisi roster ({roster_coverage_percent}%).",
+        },
+        {
+            "key": "roster_lock",
+            "label": "Roster lock",
+            "ok": roster_days > 0 and locked_days == roster_days,
+            "warning_only": True,
+            "detail": f"{locked_days}/{roster_days} roster terkunci ({locked_coverage_percent}%).",
+        },
+        {
+            "key": "dry_run_comparison",
+            "label": "Dry-run comparison",
+            "ok": bool(review_summary.get("total_records")) and not review_summary.get("critical_diff_records"),
+            "warning_only": True,
+            "detail": f"{review_summary.get('total_records', 0)} payroll record direview; {review_summary.get('critical_diff_records', 0)} critical diff.",
+        },
+        {
+            "key": "rollback_switch",
+            "label": "Rollback switch",
+            "ok": True,
+            "detail": f"Matikan {TENANT_SETTING_ENABLE_SHIFT_WORKMODE_PAYROLL_V2} atau unset SHIFT_WORKMODE_PAYROLL_V2.",
+        },
+    ]
+    production_smoke = [
+        {"key": "attendance", "label": "Attendance", "detail": "Check-in memakai readiness shift/work mode dan geofence."},
+        {"key": "roster", "label": "Roster", "detail": "Roster override menang atas assignment fallback."},
+        {"key": "payroll", "label": "Payroll", "detail": "Payroll detail menjelaskan official source dan dry-run diff."},
+        {"key": "export", "label": "Export", "detail": "CSV membawa source jadwal dan review readiness."},
+        {"key": "employee_v2", "label": "Employee V2", "detail": "Employee melihat shift, work mode, geofence, dan payroll personal."},
+        {"key": "rollback", "label": "Rollback", "detail": "Tenant/env OFF mengembalikan official source ke baseline."},
+    ]
+    ready = not blockers
+    return {
+        "tenant_id": int(tenant_id or 0) or None,
+        "period": period_key,
+        "date_from": date_from,
+        "date_to": date_to,
+        "ready": ready,
+        "status": "ready" if ready else "blocked",
+        "label": "Ready" if ready else "Blocked",
+        "blockers": blockers,
+        "warnings": warnings,
+        "checklist": checklist,
+        "production_smoke": production_smoke,
+        "rollback": {
+            "tenant_setting": TENANT_SETTING_ENABLE_SHIFT_WORKMODE_PAYROLL_V2,
+            "env": "SHIFT_WORKMODE_PAYROLL_V2",
+            "tenant_off": f"{TENANT_SETTING_ENABLE_SHIFT_WORKMODE_PAYROLL_V2}=0",
+            "env_off": "unset SHIFT_WORKMODE_PAYROLL_V2",
+        },
+        "backfill": {
+            "priority": backfill_priority,
+            "actions": backfill_actions,
+            "assignment_fallback_heavy": fallback_expected_days > 0 and roster_coverage_percent < 80,
+        },
+        "counts": {
+            "active_assignments": len(assignments),
+            "missing_default_shift": len(missing_shift),
+            "missing_default_work_mode": len(missing_work_mode),
+            "expected_days": expected_days,
+            "roster_days": roster_days,
+            "locked_roster_days": locked_days,
+            "assignment_fallback_expected_days": fallback_expected_days,
+            "missing_roster_assignments": missing_roster_assignment_count,
+            "roster_coverage_percent": roster_coverage_percent,
+            "locked_coverage_percent": locked_coverage_percent,
+        },
+        "payroll_review": review_summary,
+    }
+
+
+def _shift_workmode_payroll_v2_status(tenant_id: int | None) -> dict:
+    env_override = os.getenv("SHIFT_WORKMODE_PAYROLL_V2", "").strip()
+    enabled = _shift_workmode_payroll_v2_enabled(tenant_id)
+    readiness = _payroll_v2_cutover_readiness(tenant_id)
+    default_policy = _payroll_v2_default_policy_mode(tenant_id)
+    settings = _tenant_settings(tenant_id)
+    return {
+        "tenant_id": int(tenant_id or 0) or None,
+        "enabled": enabled,
+        "source": "env" if env_override else "tenant_settings",
+        "env_override": env_override,
+        "default_policy": default_policy,
+        "default_policy_source": "env" if os.getenv("PAYROLL_V2_DEFAULT_POLICY", "").strip() else "tenant_settings",
+        "cutover_override": settings.get(TENANT_SETTING_PAYROLL_V2_CUTOVER_OVERRIDE),
+        "official_source_when_enabled": "work_plan",
+        "official_source_when_disabled": "attendance_summary_by_cycle",
+        "rollback_action": f"Set {TENANT_SETTING_ENABLE_SHIFT_WORKMODE_PAYROLL_V2}=0 atau unset SHIFT_WORKMODE_PAYROLL_V2.",
+        "readiness": readiness,
+        "monitoring": _payroll_v2_cutover_monitoring(readiness.get("period")),
+        "pilot_runbooks": _recent_payroll_v2_pilot_runbooks(tenant_id, limit=5),
+    }
+
+
+def _payroll_v2_rollback_event_count(tenant_id: int | None) -> int:
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "audit_logs"):
+            return 0
+        clauses = ["entity_type = 'tenant_setting'", "summary LIKE '%Payroll V2%'"]
+        params: list[object] = []
+        if tenant_id and "tenant_id" in _table_columns(conn, "audit_logs"):
+            clauses.append("tenant_id = ?")
+            params.append(tenant_id)
+        row = conn.execute(
+            f"SELECT COUNT(*) AS total FROM audit_logs WHERE {' AND '.join(clauses)}",
+            tuple(params),
+        ).fetchone()
+        return int(row["total"] or 0) if row else 0
+    finally:
+        conn.close()
+
+
+def _payroll_v2_cutover_monitoring(period: str | None = None) -> dict:
+    tenants = _list_tenants()
+    rows: list[dict] = []
+    totals = {
+        "tenants": 0,
+        "enabled": 0,
+        "blocked": 0,
+        "assignment_fallback_expected_days": 0,
+        "critical_diff_records": 0,
+        "pending_approval_records": 0,
+        "rollback_events": 0,
+    }
+    for tenant in tenants:
+        tenant_id = int(tenant.get("id") or 0)
+        if not tenant_id:
+            continue
+        readiness = _payroll_v2_cutover_readiness(tenant_id, period=period)
+        counts = readiness.get("counts") or {}
+        payroll_review = readiness.get("payroll_review") or {}
+        enabled = _shift_workmode_payroll_v2_enabled(tenant_id)
+        rollback_events = _payroll_v2_rollback_event_count(tenant_id)
+        row = {
+            "tenant_id": tenant_id,
+            "tenant_name": tenant.get("name") or tenant.get("slug") or f"Tenant {tenant_id}",
+            "tenant_slug": tenant.get("slug"),
+            "enabled": enabled,
+            "status": readiness.get("status"),
+            "ready": readiness.get("ready"),
+            "backfill_priority": (readiness.get("backfill") or {}).get("priority"),
+            "backfill_actions": (readiness.get("backfill") or {}).get("actions") or [],
+            "active_assignments": counts.get("active_assignments", 0),
+            "roster_coverage_percent": counts.get("roster_coverage_percent", 0),
+            "assignment_fallback_expected_days": counts.get("assignment_fallback_expected_days", 0),
+            "critical_diff_records": payroll_review.get("critical_diff_records", 0),
+            "pending_approval_records": payroll_review.get("pending_approval_records", 0),
+            "rollback_events": rollback_events,
+            "blockers": readiness.get("blockers") or [],
+            "warnings": readiness.get("warnings") or [],
+        }
+        row["alerts"] = []
+        if enabled and int(row["assignment_fallback_expected_days"] or 0) > 0:
+            row["alerts"].append("Payroll V2 ON masih memakai assignment fallback.")
+        if enabled and int(row["critical_diff_records"] or 0) > 0:
+            row["alerts"].append("Payroll V2 ON punya critical payroll diff.")
+        if enabled and int(row["pending_approval_records"] or 0) > 0:
+            row["alerts"].append("Payroll V2 ON punya Work Plan Review pending approval.")
+        rows.append(row)
+        totals["tenants"] += 1
+        totals["enabled"] += 1 if enabled else 0
+        totals["blocked"] += 0 if readiness.get("ready") else 1
+        totals["assignment_fallback_expected_days"] += int(row["assignment_fallback_expected_days"] or 0)
+        totals["critical_diff_records"] += int(row["critical_diff_records"] or 0)
+        totals["pending_approval_records"] += int(row["pending_approval_records"] or 0)
+        totals["rollback_events"] += rollback_events
+        totals["alerts"] = int(totals.get("alerts", 0)) + len(row["alerts"])
+    rows.sort(
+        key=lambda item: (
+            {"high": 0, "medium": 1, "low": 2}.get(str(item.get("backfill_priority") or "low"), 3),
+            0 if item.get("status") == "blocked" else 1,
+            -int(item.get("assignment_fallback_expected_days") or 0),
+        )
+    )
+    return {
+        "period": _roster_month_bounds(period)[0],
+        "totals": totals,
+        "tenants": rows,
+    }
+
+
+def _record_payroll_v2_pilot_runbook(
+    *,
+    tenant_id: int | None,
+    actor: User,
+    period: str,
+    checklist: dict,
+) -> dict:
+    period_key = _normalize_period_input(period) or _roster_month_bounds(period)[0]
+    readiness = _payroll_v2_cutover_readiness(tenant_id, period=period_key)
+    smoke_keys = ["attendance", "roster", "payroll", "export", "employee_v2", "rollback"]
+    smoke = {key: bool(checklist.get(key)) for key in smoke_keys}
+    passed = sum(1 for value in smoke.values() if value)
+    status = "passed" if passed == len(smoke_keys) and readiness.get("ready") else "partial"
+    details = {
+        "tenant_id": tenant_id,
+        "period": period_key,
+        "status": status,
+        "smoke": smoke,
+        "passed": passed,
+        "total": len(smoke_keys),
+        "readiness_status": readiness.get("status"),
+        "blockers": readiness.get("blockers"),
+        "warnings": readiness.get("warnings"),
+        "note": _clean_company_profile_text(checklist.get("note"), 500),
+    }
+    _log_audit_event(
+        entity_type="tenant_setting",
+        entity_id=tenant_id,
+        action="PAYROLL_V2_PILOT_RUNBOOK",
+        actor=actor,
+        summary="Payroll V2 pilot runbook recorded.",
+        details=details,
+    )
+    return details
+
+
+def _recent_payroll_v2_pilot_runbooks(tenant_id: int | None, limit: int = 5) -> list[dict]:
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "audit_logs"):
+            return []
+        clauses = ["entity_type = 'tenant_setting'", "action = 'PAYROLL_V2_PILOT_RUNBOOK'"]
+        params: list[object] = []
+        if tenant_id and "tenant_id" in _table_columns(conn, "audit_logs"):
+            clauses.append("tenant_id = ?")
+            params.append(tenant_id)
+        rows = conn.execute(
+            f"""
+            SELECT *
+            FROM audit_logs
+            WHERE {' AND '.join(clauses)}
+            ORDER BY created_at DESC
+            LIMIT ?
+            """,
+            tuple(params + [limit]),
+        ).fetchall()
+        result = []
+        for row in rows:
+            item = dict(row)
+            details = loads_breakdown(item.get("after_json")) or loads_breakdown(item.get("details_json")) or {}
+            if not details:
+                details = loads_breakdown(item.get("before_json")) or {}
+            item["details"] = details
+            result.append(item)
+        return result
+    finally:
+        conn.close()
+
+
+def _find_shift_for_schedule_sync(
+    conn: sqlite3.Connection,
+    tenant_id: int | None,
+    shift_name: str,
+    start_time: str | None,
+    end_time: str | None,
+    fallback_shift_id: int | None = None,
+) -> int | None:
+    clauses = ["COALESCE(is_active, 1) = 1"]
+    params: list[object] = []
+    if tenant_id:
+        clauses.append("(tenant_id = ? OR tenant_id IS NULL)")
+        params.append(tenant_id)
+    name = (shift_name or "").strip()
+    if name:
+        row = conn.execute(
+            f"""
+            SELECT id
+            FROM shifts
+            WHERE {' AND '.join(clauses)}
+              AND (lower(name) = lower(?) OR lower(code) = lower(?))
+            ORDER BY CASE WHEN tenant_id = ? THEN 0 ELSE 1 END, id
+            LIMIT 1
+            """,
+            tuple(params + [name, name, tenant_id or 0]),
+        ).fetchone()
+        if row:
+            return int(row["id"])
+    if start_time and end_time:
+        row = conn.execute(
+            f"""
+            SELECT id
+            FROM shifts
+            WHERE {' AND '.join(clauses)}
+              AND start_time = ?
+              AND end_time = ?
+            ORDER BY CASE WHEN tenant_id = ? THEN 0 ELSE 1 END, id
+            LIMIT 1
+            """,
+            tuple(params + [start_time[:5], end_time[:5], tenant_id or 0]),
+        ).fetchone()
+        if row:
+            return int(row["id"])
+    return int(fallback_shift_id or 0) or None
+
+
+def _sync_employee_schedules_to_rosters(
+    *,
+    tenant_id: int | None,
+    date_from: str,
+    date_to: str,
+    actor: User,
+    site_id: int | None = None,
+    dry_run: bool = False,
+) -> dict:
+    date_from = _normalize_date_input(date_from) or date_from
+    date_to = _normalize_date_input(date_to) or date_to
+    if not date_from or not date_to or date_from > date_to:
+        return {"processed": 0, "created_or_updated": 0, "skipped": [{"reason": "invalid_date_range"}], "dry_run": dry_run}
+    conn = _db_connect()
+    processed = 0
+    created_or_updated = 0
+    skipped: list[dict] = []
+    try:
+        if not _table_exists(conn, "employee_schedules") or not _table_exists(conn, "employee_rosters"):
+            return {"processed": 0, "created_or_updated": 0, "skipped": [{"reason": "missing_table"}], "dry_run": dry_run}
+        _ensure_shift_workmode_payroll_schema(conn)
+        clauses = ["es.schedule_date BETWEEN ? AND ?", "lower(COALESCE(es.status, 'scheduled')) IN ('scheduled', 'present', 'late')"]
+        params: list[object] = [date_from, date_to]
+        if site_id:
+            clauses.append("es.site_id = ?")
+            params.append(site_id)
+        if tenant_id:
+            clauses.append(
+                """
+                (
+                  u.tenant_id = ?
+                  OR s.tenant_id = ?
+                  OR EXISTS (
+                    SELECT 1 FROM assignments ta
+                    WHERE ta.employee_user_id = es.employee_id
+                      AND (ta.tenant_id = ? OR ta.site_id = es.site_id)
+                  )
+                )
+                """
+            )
+            params.extend([tenant_id, tenant_id, tenant_id])
+        rows = conn.execute(
+            f"""
+            SELECT
+                es.*,
+                u.tenant_id AS user_tenant_id,
+                s.tenant_id AS site_tenant_id,
+                COALESCE(es.client_id, s.client_id) AS resolved_client_id
+            FROM employee_schedules es
+            LEFT JOIN users u ON u.id = es.employee_id
+            LEFT JOIN sites s ON s.id = es.site_id
+            WHERE {' AND '.join(clauses)}
+            ORDER BY es.schedule_date, es.employee_id, es.id
+            """,
+            tuple(params),
+        ).fetchall()
+        for row in rows:
+            processed += 1
+            date_key = row["schedule_date"]
+            assignment = conn.execute(
+                """
+                SELECT *
+                FROM assignments
+                WHERE employee_user_id = ?
+                  AND upper(COALESCE(status, 'ACTIVE')) = 'ACTIVE'
+                  AND start_date <= ?
+                  AND (end_date IS NULL OR end_date = '' OR end_date >= ?)
+                ORDER BY CASE WHEN site_id = ? THEN 0 ELSE 1 END, start_date DESC, id DESC
+                LIMIT 1
+                """,
+                (row["employee_id"], date_key, date_key, row["site_id"] or 0),
+            ).fetchone()
+            if not assignment:
+                skipped.append({"schedule_id": row["id"], "reason": "missing_assignment"})
+                continue
+            assignment = dict(assignment)
+            resolved_tenant_id = int(tenant_id or assignment.get("tenant_id") or row["site_tenant_id"] or row["user_tenant_id"] or 0) or None
+            shift_id = _find_shift_for_schedule_sync(
+                conn,
+                resolved_tenant_id,
+                row["shift_name"],
+                row["start_time"],
+                row["end_time"],
+                assignment.get("shift_id"),
+            )
+            if not shift_id:
+                skipped.append({"schedule_id": row["id"], "reason": "missing_shift"})
+                continue
+            work_mode = _normalize_work_mode_key(assignment.get("default_work_mode") or "ONSITE")
+            work_mode_policy_id = int(assignment.get("work_mode_policy_id") or 0) or None
+            if not work_mode_policy_id:
+                policy = _resolve_work_mode_policy_with_conn(conn, tenant_id=resolved_tenant_id, work_mode=work_mode)
+                work_mode_policy_id = int((policy or {}).get("id") or 0) or None
+            payload = {
+                "tenant_id": resolved_tenant_id,
+                "employee_user_id": int(row["employee_id"]),
+                "assignment_id": int(assignment.get("id") or 0),
+                "client_id": int(row["resolved_client_id"] or assignment.get("client_id") or 0) or None,
+                "site_id": int(row["site_id"] or assignment.get("site_id") or 0) or None,
+                "shift_id": shift_id,
+                "work_mode_policy_id": work_mode_policy_id,
+                "work_mode": work_mode,
+                "roster_date": date_key,
+                "status": "scheduled",
+                "source": "schedule_sync",
+                "notes": f"Synced from employee_schedules #{row['id']}",
+                "created_by_user_id": actor.id,
+            }
+            if dry_run:
+                created_or_updated += 1
+                continue
+            try:
+                existing = conn.execute(
+                    """
+                    SELECT *
+                    FROM employee_rosters
+                    WHERE employee_user_id = ? AND roster_date = ?
+                    LIMIT 1
+                    """,
+                    (payload["employee_user_id"], payload["roster_date"]),
+                ).fetchone()
+                if existing and _row_get(existing, "locked_at"):
+                    raise ValueError("Roster sudah locked dan tidak bisa diubah.")
+                now = _now_ts()
+                if existing:
+                    conn.execute(
+                        """
+                        UPDATE employee_rosters
+                        SET tenant_id = ?, assignment_id = ?, client_id = ?, site_id = ?,
+                            shift_id = ?, work_mode_policy_id = ?, work_mode = ?, status = ?,
+                            source = ?, notes = ?, updated_at = ?
+                        WHERE id = ?
+                        """,
+                        (
+                            payload.get("tenant_id"),
+                            payload.get("assignment_id"),
+                            payload.get("client_id"),
+                            payload.get("site_id"),
+                            payload.get("shift_id"),
+                            payload.get("work_mode_policy_id"),
+                            payload.get("work_mode"),
+                            payload.get("status"),
+                            payload.get("source"),
+                            payload.get("notes"),
+                            now,
+                            int(existing["id"]),
+                        ),
+                    )
+                else:
+                    conn.execute(
+                        """
+                        INSERT INTO employee_rosters (
+                            tenant_id, employee_user_id, assignment_id, client_id, site_id,
+                            shift_id, work_mode_policy_id, work_mode, roster_date, status,
+                            source, notes, created_by_user_id, created_at, updated_at
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        (
+                            payload.get("tenant_id"),
+                            payload.get("employee_user_id"),
+                            payload.get("assignment_id"),
+                            payload.get("client_id"),
+                            payload.get("site_id"),
+                            payload.get("shift_id"),
+                            payload.get("work_mode_policy_id"),
+                            payload.get("work_mode"),
+                            payload.get("roster_date"),
+                            payload.get("status"),
+                            payload.get("source"),
+                            payload.get("notes"),
+                            payload.get("created_by_user_id"),
+                            now,
+                            now,
+                        ),
+                    )
+                created_or_updated += 1
+            except ValueError as exc:
+                skipped.append({"schedule_id": row["id"], "reason": str(exc)})
+        if not dry_run:
+            conn.commit()
+    finally:
+        conn.close()
+    if not dry_run:
+        _log_audit_event(
+            entity_type="employee_roster",
+            entity_id=None,
+            action="SYNC_FROM_EMPLOYEE_SCHEDULES",
+            actor=actor,
+            summary="Employee schedules synced to rosters.",
+            details={
+                "tenant_id": tenant_id,
+                "date_from": date_from,
+                "date_to": date_to,
+                "site_id": site_id,
+                "processed": processed,
+                "created_or_updated": created_or_updated,
+                "skipped": skipped[:50],
+            },
+        )
+    return {
+        "processed": processed,
+        "created_or_updated": created_or_updated,
+        "skipped": skipped,
+        "dry_run": dry_run,
+        "date_from": date_from,
+        "date_to": date_to,
+    }
+
+
 def _normalize_workforce_scope_type(value: object) -> str:
     scope_type = str(value or "").strip().lower().replace("-", "_")
     if scope_type in {"ho", "head_office", "internal", "staff_ho"}:
@@ -19760,6 +20650,10 @@ def _attendance_readiness_for_user(
     if not assignment:
         block("assignment_missing", "Belum ada penempatan aktif. Hubungi admin.")
         return payload
+    work_plan = _resolve_employee_work_plan(user.id, target_date)
+    payload["work_plan"] = work_plan
+    if not work_plan.get("ready"):
+        warn("work_plan_missing", "Jadwal kerja detail belum lengkap; sistem memakai penempatan aktif sebagai fallback.")
     payload["assignment"] = {
         "id": int(_row_get(assignment, "id") or 0) or None,
         "tenant_id": int(_row_get(assignment, "tenant_id") or 0) or None,
@@ -19787,17 +20681,29 @@ def _attendance_readiness_for_user(
     if int(_row_get(site, "is_active") or 0) != 1:
         block("site_inactive", "Site penempatan sedang nonaktif.")
     site_geofence_configured = _site_has_gps_geofence(site)
+    payload["work_plan_summary"] = _employee_work_plan_summary(user, target_date, site=site)
+    work_mode_policy = work_plan.get("work_mode_policy") or {}
+    requires_site_geofence = bool(work_mode_policy.get("requires_site_geofence", True))
+    location_status = "site_geofence" if requires_site_geofence else "mobile_gps"
     payload["location_validation"] = {
+        "status": location_status,
+        "work_mode": work_plan.get("work_mode") or "ONSITE",
+        "requires_site_geofence": requires_site_geofence,
+        "allows_mobile_gps": bool(work_mode_policy.get("allows_mobile_gps", False)),
         "site_geofence_configured": site_geofence_configured,
-        "fallback": None if site_geofence_configured else "platform_default_radius",
+        "fallback": None if site_geofence_configured or not requires_site_geofence else "platform_default_radius",
         "message": (
             "GPS memakai koordinat dan radius site."
-            if site_geofence_configured
+            if requires_site_geofence and site_geofence_configured
+            else "Mode kerja mobile/client visit: GPS tetap direkam, radius site tidak menjadi pengunci utama."
+            if not requires_site_geofence
             else "Koordinat/radius site belum lengkap; GPS tetap memakai fallback platform sampai lokasi site dilengkapi."
         ),
     }
-    if not site_geofence_configured:
+    if requires_site_geofence and not site_geofence_configured:
         warn("site_coordinate_fallback", payload["location_validation"]["message"])
+    if work_plan.get("is_off_day"):
+        block("off_day", "Hari ini ditandai Off Day di roster kerja.")
 
     policy = policy or _policy_with_defaults(None)
     payload["policy"] = {
@@ -21021,6 +21927,45 @@ def _parse_assignment_payload(form: dict) -> tuple[dict | None, str | None]:
     }, None
 
 
+def _assignment_shift_workmode_payload(
+    form: dict,
+    *,
+    site_id: int,
+    tenant_id: int | None = None,
+) -> tuple[dict | None, str | None]:
+    shift_raw = (form.get("shift_id") or "").strip()
+    shift_id = None
+    if shift_raw:
+        if not shift_raw.isdigit():
+            return None, "Shift assignment tidak valid."
+        shift_id = int(shift_raw)
+        if not _site_shift_available(site_id, shift_id, tenant_id=tenant_id):
+            return None, "Shift belum tersedia untuk site ini. Aktifkan dulu di Site Availability."
+
+    work_mode_raw = _normalize_work_mode_key(form.get("default_work_mode") or "")
+    policy_id_raw = (form.get("work_mode_policy_id") or "").strip()
+    work_mode_policy_id = None
+    if policy_id_raw:
+        if not policy_id_raw.isdigit():
+            return None, "Work mode policy assignment tidak valid."
+        work_mode_policy_id = int(policy_id_raw)
+        policies = _list_operational_work_mode_policies(tenant_id, include_global=True)
+        policy = next((row for row in policies if int(row.get("id") or 0) == work_mode_policy_id), None)
+        if not policy:
+            return None, "Work mode assignment hanya mendukung Office, Visit, atau Remote."
+        work_mode_raw = _normalize_work_mode_key(policy.get("key"))
+    elif work_mode_raw:
+        policies = _list_operational_work_mode_policies(tenant_id, include_global=True)
+        policy = next((row for row in policies if _normalize_work_mode_key(row.get("key")) == work_mode_raw), None)
+        work_mode_policy_id = int(policy.get("id") or 0) if policy else None
+
+    return {
+        "shift_id": shift_id,
+        "work_mode_policy_id": work_mode_policy_id,
+        "default_work_mode": work_mode_raw or "ONSITE",
+    }, None
+
+
 def _parse_site_shift_form(form: dict) -> tuple[str, list[dict] | None, str | None]:
     mode_raw = (form.get("shift_mode") or "").strip().lower()
     if mode_raw != "custom":
@@ -22217,6 +23162,12 @@ def _list_assignments_by_client(client_id: int) -> list[dict]:
                 a.site_id,
                 s.name AS site_name,
                 COALESCE(c.name, s.client_name) AS client_name,
+                a.shift_id,
+                sh.name AS shift_name,
+                sh.code AS shift_code,
+                a.work_mode_policy_id,
+                wmp.key AS work_mode_key,
+                COALESCE(a.default_work_mode, wmp.key, s.work_mode) AS default_work_mode,
                 a.job_title,
                 a.start_date,
                 a.end_date,
@@ -22227,6 +23178,8 @@ def _list_assignments_by_client(client_id: int) -> list[dict]:
             JOIN users u ON u.id = a.employee_user_id
             JOIN sites s ON s.id = a.site_id
             LEFT JOIN clients c ON c.id = s.client_id
+            LEFT JOIN shifts sh ON sh.id = a.shift_id
+            LEFT JOIN work_mode_policies wmp ON wmp.id = a.work_mode_policy_id
             WHERE s.client_id = ?
             ORDER BY a.created_at DESC
             """,
@@ -22270,6 +23223,8 @@ def _list_assignments(
             JOIN users u ON u.id = a.employee_user_id
             JOIN sites s ON s.id = a.site_id
             LEFT JOIN clients c ON c.id = s.client_id
+            LEFT JOIN shifts sh ON sh.id = a.shift_id
+            LEFT JOIN work_mode_policies wmp ON wmp.id = a.work_mode_policy_id
         """
         clauses = []
         params: list = []
@@ -22676,6 +23631,11 @@ def _employee_attendance_readiness_map(
                 blockers.append({"code": "site_missing", "message": "Site/penempatan belum jelas."})
             if effective_tenant_id and not policy_ready_by_tenant.get(effective_tenant_id, False):
                 warnings.append({"code": "policy_missing", "message": "Policy attendance tenant belum aktif."})
+            work_plan = (
+                _resolve_employee_work_plan_with_conn(conn, int(user["id"]), today)
+                if user
+                else None
+            )
             ready = not blockers and not warnings
             readiness[email] = {
                 "ready": ready,
@@ -22687,6 +23647,7 @@ def _employee_attendance_readiness_map(
                 "assignment_id": int(assignment["id"]) if assignment else None,
                 "site_id": site_id,
                 "site_name": site_name,
+                "work_plan": work_plan,
             }
         return readiness
     finally:
@@ -23869,6 +24830,8 @@ def _create_assignment(
     start_date: str,
     end_date: str | None,
     status: str,
+    work_mode_policy_id: int | None = None,
+    default_work_mode: str | None = None,
 ) -> int:
     conn = _db_connect()
     try:
@@ -23882,6 +24845,8 @@ def _create_assignment(
             start_date=start_date,
             end_date=end_date,
             status=status,
+            work_mode_policy_id=work_mode_policy_id,
+            default_work_mode=default_work_mode,
         )
     finally:
         conn.commit()
@@ -23898,6 +24863,8 @@ def _create_assignment_with_conn(
     start_date: str,
     end_date: str | None,
     status: str,
+    work_mode_policy_id: int | None = None,
+    default_work_mode: str | None = None,
 ) -> int:
     status = (status or "ACTIVE").strip().upper()
     if status not in {"ACTIVE", "ENDED"}:
@@ -23920,14 +24887,21 @@ def _create_assignment_with_conn(
     tenant_column = "tenant_id, " if "tenant_id" in assignment_columns else ""
     tenant_placeholder = "?, " if "tenant_id" in assignment_columns else ""
     tenant_values = (tenant_id,) if "tenant_id" in assignment_columns else ()
+    work_mode_column = "work_mode_policy_id, default_work_mode, " if "work_mode_policy_id" in assignment_columns and "default_work_mode" in assignment_columns else ""
+    work_mode_placeholder = "?, ?, " if work_mode_column else ""
+    work_mode_values = (
+        work_mode_policy_id,
+        _normalize_work_mode_key(default_work_mode or "") or None,
+    ) if work_mode_column else ()
     cur = conn.execute(
         f"""
         INSERT INTO assignments (
-            {tenant_column}employee_user_id, client_id, site_id, branch_id, shift_id, job_title, start_date, end_date,
+            {tenant_column}{work_mode_column}employee_user_id, client_id, site_id, branch_id, shift_id, job_title, start_date, end_date,
             status, created_at, updated_at
-        ) VALUES ({tenant_placeholder}?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ) VALUES ({tenant_placeholder}{work_mode_placeholder}?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         tenant_values
+        + work_mode_values
         + (
             employee_user_id,
             client_id,
@@ -23957,6 +24931,8 @@ def _create_assignment_with_log(
     status: str,
     summary: str,
     portal: str,
+    work_mode_policy_id: int | None = None,
+    default_work_mode: str | None = None,
     extra_details: dict | None = None,
 ) -> int:
     assignment_id = _create_assignment(
@@ -23967,6 +24943,8 @@ def _create_assignment_with_log(
         start_date=start_date,
         end_date=end_date,
         status=status,
+        work_mode_policy_id=work_mode_policy_id,
+        default_work_mode=default_work_mode,
     )
     details: dict = {
         "employee_user_id": employee_user_id,
@@ -23977,6 +24955,8 @@ def _create_assignment_with_log(
         "end_date": end_date,
         "status": status,
         "portal": portal,
+        "work_mode_policy_id": work_mode_policy_id,
+        "default_work_mode": _normalize_work_mode_key(default_work_mode or "") or None,
     }
     if extra_details:
         details.update(extra_details)
@@ -24282,6 +25262,8 @@ def _update_assignment(
     start_date: str,
     end_date: str | None,
     status: str,
+    work_mode_policy_id: int | None = None,
+    default_work_mode: str | None = None,
 ) -> None:
     status = (status or "ACTIVE").strip().upper()
     if status not in {"ACTIVE", "ENDED"}:
@@ -24306,14 +25288,20 @@ def _update_assignment(
         assignment_columns = _table_columns(conn, "assignments")
         tenant_assignment = "tenant_id = ?, client_id = ?, " if "tenant_id" in assignment_columns else "client_id = ?, "
         tenant_values = (tenant_id, client_id) if "tenant_id" in assignment_columns else (client_id,)
+        work_mode_assignment = "work_mode_policy_id = ?, default_work_mode = ?, " if "work_mode_policy_id" in assignment_columns and "default_work_mode" in assignment_columns else ""
+        work_mode_values = (
+            work_mode_policy_id,
+            _normalize_work_mode_key(default_work_mode or "") or None,
+        ) if work_mode_assignment else ()
         conn.execute(
             f"""
             UPDATE assignments
-            SET {tenant_assignment}employee_user_id = ?, site_id = ?, branch_id = ?, shift_id = ?, job_title = ?, start_date = ?, end_date = ?,
+            SET {tenant_assignment}{work_mode_assignment}employee_user_id = ?, site_id = ?, branch_id = ?, shift_id = ?, job_title = ?, start_date = ?, end_date = ?,
                 status = ?, updated_at = ?
             WHERE id = ?
             """,
             tenant_values
+            + work_mode_values
             + (
                 employee_user_id,
                 site_id,
@@ -25153,46 +26141,173 @@ def _delete_policy(policy_id: int) -> None:
         conn.close()
 
 
-def _list_shifts() -> list[dict]:
+def _time_hhmm(value: object) -> str | None:
+    text = str(value or "").strip()[:5]
+    if not text:
+        return None
+    try:
+        datetime.strptime(text, "%H:%M")
+    except ValueError:
+        return None
+    return text
+
+
+def _shift_code_from_name(value: object) -> str:
+    raw = str(value or "").strip().upper()
+    code = re.sub(r"[^A-Z0-9]+", "_", raw).strip("_")
+    return (code or "SHIFT")[:40]
+
+
+def _shift_payload_from_form(form, tenant_id: int | None = None) -> tuple[dict | None, str | None]:
+    name = _clean_company_profile_text(form.get("name"), 120)
+    code = _shift_code_from_name(form.get("code"))
+    is_off_day = "1" in form.getlist("is_off_day")
+    start_time = _time_hhmm(form.get("start_time"))
+    end_time = _time_hhmm(form.get("end_time"))
+    if not name:
+        return None, "Nama shift wajib diisi."
+    if not _clean_company_profile_text(form.get("code"), 40):
+        code = _shift_code_from_name(name)
+    if not is_off_day and (not start_time or not end_time):
+        return None, "Start dan end time wajib valid untuk shift kerja."
+    if is_off_day:
+        start_time = start_time or "00:00"
+        end_time = end_time or "00:00"
+    try:
+        grace_minutes = max(0, int(form.get("grace_minutes") or 0))
+        minimum_work_minutes = max(0, int(form.get("minimum_work_minutes") or 0))
+    except (TypeError, ValueError):
+        return None, "Grace dan minimum work minutes wajib angka valid."
+    is_overnight = bool(start_time and end_time and start_time > end_time and not is_off_day)
+    return {
+        "tenant_id": int(tenant_id or 0) or None,
+        "name": name,
+        "code": code or None,
+        "start_time": start_time,
+        "end_time": end_time,
+        "grace_minutes": grace_minutes,
+        "minimum_work_minutes": minimum_work_minutes,
+        "is_overnight": 1 if is_overnight else 0,
+        "is_off_day": 1 if is_off_day else 0,
+        "is_active": 1 if "1" in form.getlist("is_active") else 0,
+    }, None
+
+
+def _list_shifts(tenant_id: int | None = None, include_global: bool = True) -> list[dict]:
     conn = _db_connect()
     try:
+        _ensure_shift_workmode_payroll_schema(conn)
+        clauses = []
+        params: list[object] = []
+        if tenant_id:
+            clauses.append("(tenant_id = ? OR tenant_id IS NULL)" if include_global else "tenant_id = ?")
+            params.append(int(tenant_id))
+        elif not include_global:
+            clauses.append("tenant_id IS NOT NULL")
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
         cur = conn.execute(
-            """
-            SELECT id, name, start_time, end_time, grace_minutes, is_active, created_at
+            f"""
+            SELECT id, tenant_id, name, code, start_time, end_time, grace_minutes,
+                   minimum_work_minutes, is_overnight, is_off_day, is_active, created_at, updated_at
             FROM shifts
-            ORDER BY created_at DESC
-            """
+            {where}
+            ORDER BY COALESCE(tenant_id, 0) DESC, COALESCE(is_active, 1) DESC, name ASC
+            """,
+            tuple(params),
         )
         return [dict(row) for row in cur.fetchall()]
-    finally:
-        conn.close()
-
-
-def _create_shift(name: str, start_time: str | None, end_time: str | None, grace_minutes: int) -> None:
-    conn = _db_connect()
-    try:
-        conn.execute(
-            """
-            INSERT INTO shifts (name, start_time, end_time, grace_minutes, is_active, created_at)
-            VALUES (?, ?, ?, ?, ?, ?)
-            """,
-            (name, start_time or None, end_time or None, grace_minutes, 1, _now_ts()),
-        )
     finally:
         conn.commit()
         conn.close()
 
 
-def _update_shift(shift_id: int, name: str, start_time: str | None, end_time: str | None, grace_minutes: int) -> None:
+def _create_shift(
+    name: str,
+    start_time: str | None,
+    end_time: str | None,
+    grace_minutes: int,
+    *,
+    tenant_id: int | None = None,
+    code: str | None = None,
+    minimum_work_minutes: int = 0,
+    is_overnight: int = 0,
+    is_off_day: int = 0,
+    is_active: int = 1,
+) -> int:
     conn = _db_connect()
     try:
+        _ensure_shift_workmode_payroll_schema(conn)
+        cur = conn.execute(
+            """
+            INSERT INTO shifts (
+                tenant_id, name, code, start_time, end_time, grace_minutes,
+                minimum_work_minutes, is_overnight, is_off_day, is_active, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                int(tenant_id or 0) or None,
+                name,
+                code or None,
+                start_time or None,
+                end_time or None,
+                grace_minutes,
+                int(minimum_work_minutes or 0),
+                int(is_overnight or 0),
+                int(is_off_day or 0),
+                int(is_active),
+                _now_ts(),
+                _now_ts(),
+            ),
+        )
+        return int(cur.lastrowid)
+    finally:
+        conn.commit()
+        conn.close()
+
+
+def _update_shift(
+    shift_id: int,
+    name: str,
+    start_time: str | None,
+    end_time: str | None,
+    grace_minutes: int,
+    *,
+    tenant_id: int | None = None,
+    code: str | None = None,
+    minimum_work_minutes: int = 0,
+    is_overnight: int = 0,
+    is_off_day: int = 0,
+    is_active: int = 1,
+) -> None:
+    conn = _db_connect()
+    try:
+        _ensure_shift_workmode_payroll_schema(conn)
+        row = conn.execute("SELECT tenant_id FROM shifts WHERE id = ?", (shift_id,)).fetchone()
+        if not row:
+            raise ValueError("Shift tidak ditemukan.")
+        if row["tenant_id"] is None and tenant_id:
+            raise ValueError("Shift global tidak dapat diubah dari tenant.")
         conn.execute(
             """
             UPDATE shifts
-            SET name = ?, start_time = ?, end_time = ?, grace_minutes = ?
+            SET name = ?, code = ?, start_time = ?, end_time = ?, grace_minutes = ?,
+                minimum_work_minutes = ?, is_overnight = ?, is_off_day = ?,
+                is_active = ?, updated_at = ?
             WHERE id = ?
             """,
-            (name, start_time or None, end_time or None, grace_minutes, shift_id),
+            (
+                name,
+                code or None,
+                start_time or None,
+                end_time or None,
+                grace_minutes,
+                int(minimum_work_minutes or 0),
+                int(is_overnight or 0),
+                int(is_off_day or 0),
+                int(is_active),
+                _now_ts(),
+                shift_id,
+            ),
         )
     finally:
         conn.commit()
@@ -25203,8 +26318,8 @@ def _toggle_shift(shift_id: int, is_active: int) -> None:
     conn = _db_connect()
     try:
         conn.execute(
-            "UPDATE shifts SET is_active = ? WHERE id = ?",
-            (is_active, shift_id),
+            "UPDATE shifts SET is_active = ?, updated_at = ? WHERE id = ?",
+            (is_active, _now_ts(), shift_id),
         )
     finally:
         conn.commit()
@@ -25214,10 +26329,295 @@ def _toggle_shift(shift_id: int, is_active: int) -> None:
 def _delete_shift(shift_id: int) -> None:
     conn = _db_connect()
     try:
+        row = conn.execute("SELECT tenant_id FROM shifts WHERE id = ?", (shift_id,)).fetchone()
+        if row and row["tenant_id"] is None:
+            raise ValueError("Shift global tidak dapat dihapus dari tenant.")
         conn.execute("DELETE FROM shifts WHERE id = ?", (shift_id,))
     finally:
         conn.commit()
         conn.close()
+
+
+def _work_mode_policy_payload_from_form(form, tenant_id: int | None = None) -> tuple[dict | None, str | None]:
+    key = _normalize_work_mode_key(form.get("key"))
+    name = _clean_company_profile_text(form.get("name"), 120)
+    description = _clean_company_profile_text(form.get("description"), 500)
+    if not key:
+        return None, "Key work mode wajib diisi."
+    if not re.fullmatch(r"[A-Z][A-Z0-9_]{1,39}", key):
+        return None, "Key work mode wajib huruf kapital/angka/underscore, minimal 2 karakter."
+    if not name:
+        return None, "Nama work mode wajib diisi."
+    return {
+        "tenant_id": int(tenant_id or 0) or None,
+        "key": key,
+        "name": name,
+        "description": description or None,
+        "requires_site_geofence": 1 if "1" in form.getlist("requires_site_geofence") else 0,
+        "allows_mobile_gps": 1 if "1" in form.getlist("allows_mobile_gps") else 0,
+        "requires_selfie": 1 if "1" in form.getlist("requires_selfie") else 0,
+        "requires_task_context": 1 if "1" in form.getlist("requires_task_context") else 0,
+        "requires_client_context": 1 if "1" in form.getlist("requires_client_context") else 0,
+        "requires_approval": 1 if "1" in form.getlist("requires_approval") else 0,
+        "is_active": 1 if "1" in form.getlist("is_active") else 0,
+    }, None
+
+
+def _list_work_mode_policies(tenant_id: int | None = None, include_global: bool = True) -> list[dict]:
+    conn = _db_connect()
+    try:
+        _ensure_shift_workmode_payroll_schema(conn)
+        clauses = []
+        params: list[object] = []
+        if tenant_id:
+            clauses.append("(tenant_id = ? OR tenant_id IS NULL)" if include_global else "tenant_id = ?")
+            params.append(int(tenant_id))
+        elif not include_global:
+            clauses.append("tenant_id IS NOT NULL")
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        rows = conn.execute(
+            f"""
+            SELECT *
+            FROM work_mode_policies
+            {where}
+            ORDER BY COALESCE(tenant_id, 0) DESC, COALESCE(is_active, 1) DESC, key ASC
+            """,
+            tuple(params),
+        ).fetchall()
+        return [dict(row) for row in rows]
+    finally:
+        conn.commit()
+        conn.close()
+
+
+def _list_operational_work_mode_policies(tenant_id: int | None = None, include_global: bool = True) -> list[dict]:
+    order = {key: index for index, key in enumerate(WORK_MODE_OPERATIONAL_KEYS)}
+    selected: dict[str, dict] = {}
+    for row in _list_work_mode_policies(tenant_id, include_global=include_global):
+        key = _normalize_work_mode_key(row.get("key"))
+        if key not in order or key in selected:
+            continue
+        selected[key] = row
+    return [selected[key] for key in WORK_MODE_OPERATIONAL_KEYS if key in selected]
+
+
+def _create_work_mode_policy(payload: dict) -> int:
+    conn = _db_connect()
+    try:
+        _ensure_shift_workmode_payroll_schema(conn)
+        existing = conn.execute(
+            """
+            SELECT id
+            FROM work_mode_policies
+            WHERE COALESCE(tenant_id, 0) = COALESCE(?, 0) AND key = ?
+            LIMIT 1
+            """,
+            (payload.get("tenant_id"), payload.get("key")),
+        ).fetchone()
+        if existing:
+            raise ValueError("Work mode key sudah ada untuk tenant ini.")
+        now = _now_ts()
+        cur = conn.execute(
+            """
+            INSERT INTO work_mode_policies (
+                tenant_id, key, name, description, requires_site_geofence,
+                allows_mobile_gps, requires_selfie, requires_task_context,
+                requires_client_context, requires_approval, is_active, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                payload.get("tenant_id"),
+                payload.get("key"),
+                payload.get("name"),
+                payload.get("description"),
+                payload.get("requires_site_geofence"),
+                payload.get("allows_mobile_gps"),
+                payload.get("requires_selfie"),
+                payload.get("requires_task_context"),
+                payload.get("requires_client_context"),
+                payload.get("requires_approval"),
+                payload.get("is_active"),
+                now,
+                now,
+            ),
+        )
+        return int(cur.lastrowid)
+    finally:
+        conn.commit()
+        conn.close()
+
+
+def _update_work_mode_policy(policy_id: int, payload: dict, tenant_id: int | None = None) -> None:
+    conn = _db_connect()
+    try:
+        _ensure_shift_workmode_payroll_schema(conn)
+        row = conn.execute("SELECT tenant_id FROM work_mode_policies WHERE id = ?", (policy_id,)).fetchone()
+        if not row:
+            raise ValueError("Work mode policy tidak ditemukan.")
+        if row["tenant_id"] is None and tenant_id:
+            raise ValueError("Work mode global tidak dapat diubah dari tenant.")
+        conflict = conn.execute(
+            """
+            SELECT id
+            FROM work_mode_policies
+            WHERE id != ?
+              AND COALESCE(tenant_id, 0) = COALESCE(?, 0)
+              AND key = ?
+            LIMIT 1
+            """,
+            (policy_id, payload.get("tenant_id"), payload.get("key")),
+        ).fetchone()
+        if conflict:
+            raise ValueError("Work mode key sudah ada untuk tenant ini.")
+        conn.execute(
+            """
+            UPDATE work_mode_policies
+            SET key = ?, name = ?, description = ?, requires_site_geofence = ?,
+                allows_mobile_gps = ?, requires_selfie = ?, requires_task_context = ?,
+                requires_client_context = ?, requires_approval = ?, is_active = ?,
+                updated_at = ?
+            WHERE id = ?
+            """,
+            (
+                payload.get("key"),
+                payload.get("name"),
+                payload.get("description"),
+                payload.get("requires_site_geofence"),
+                payload.get("allows_mobile_gps"),
+                payload.get("requires_selfie"),
+                payload.get("requires_task_context"),
+                payload.get("requires_client_context"),
+                payload.get("requires_approval"),
+                payload.get("is_active"),
+                _now_ts(),
+                policy_id,
+            ),
+        )
+    finally:
+        conn.commit()
+        conn.close()
+
+
+def _parse_site_shift_availability_form(form: dict, tenant_id: int | None = None) -> tuple[dict | None, str | None]:
+    getlist = getattr(form, "getlist", None)
+    raw_shift_ids = getlist("available_shift_ids") if callable(getlist) else form.get("available_shift_ids") or []
+    if isinstance(raw_shift_ids, str):
+        raw_shift_ids = [raw_shift_ids]
+    shift_ids: list[int] = []
+    for raw in raw_shift_ids:
+        text = str(raw or "").strip()
+        if not text:
+            continue
+        if not text.isdigit():
+            return None, "Pilihan shift tersedia tidak valid."
+        shift_id = int(text)
+        if shift_id not in shift_ids:
+            shift_ids.append(shift_id)
+
+    default_raw = (form.get("default_shift_id") or "").strip()
+    default_shift_id = None
+    if default_raw:
+        if not default_raw.isdigit():
+            return None, "Default shift tidak valid."
+        default_shift_id = int(default_raw)
+        if default_shift_id not in shift_ids:
+            shift_ids.append(default_shift_id)
+
+    known_shift_ids = {int(row.get("id") or 0) for row in _list_shifts(tenant_id, include_global=True)}
+    invalid = [shift_id for shift_id in shift_ids if shift_id not in known_shift_ids]
+    if invalid:
+        return None, "Shift tersedia tidak ditemukan."
+
+    return {"shift_ids": shift_ids, "default_shift_id": default_shift_id}, None
+
+
+def _set_site_shift_availability(
+    site_id: int,
+    shift_ids: list[int],
+    default_shift_id: int | None,
+    *,
+    tenant_id: int | None = None,
+) -> None:
+    conn = _db_connect()
+    try:
+        _ensure_shift_workmode_payroll_schema(conn)
+        now = _now_ts()
+        normalized_shift_ids = []
+        for shift_id in shift_ids:
+            if int(shift_id or 0) and int(shift_id) not in normalized_shift_ids:
+                normalized_shift_ids.append(int(shift_id))
+        if default_shift_id and int(default_shift_id) not in normalized_shift_ids:
+            normalized_shift_ids.append(int(default_shift_id))
+        conn.execute("DELETE FROM site_shift_availability WHERE site_id = ?", (site_id,))
+        for shift_id in normalized_shift_ids:
+            conn.execute(
+                """
+                INSERT INTO site_shift_availability (
+                    tenant_id, site_id, shift_id, is_default, is_active, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, 1, ?, ?)
+                """,
+                (
+                    int(tenant_id or 0) or None,
+                    site_id,
+                    shift_id,
+                    1 if default_shift_id and int(default_shift_id) == shift_id else 0,
+                    now,
+                    now,
+                ),
+            )
+    finally:
+        conn.commit()
+        conn.close()
+
+
+def _site_shift_availability_map(tenant_id: int | None = None) -> dict[int, list[dict]]:
+    conn = _db_connect()
+    try:
+        _ensure_shift_workmode_payroll_schema(conn)
+        clauses = ["ssa.is_active = 1"]
+        params: list[object] = []
+        if tenant_id:
+            clauses.append("(ssa.tenant_id = ? OR s.tenant_id = ? OR sh.tenant_id IS NULL)")
+            params.extend([int(tenant_id), int(tenant_id)])
+        rows = conn.execute(
+            f"""
+            SELECT
+                ssa.site_id,
+                ssa.shift_id,
+                ssa.is_default,
+                sh.tenant_id AS shift_tenant_id,
+                sh.name,
+                sh.code,
+                sh.start_time,
+                sh.end_time,
+                sh.is_overnight,
+                sh.is_off_day,
+                sh.is_active
+            FROM site_shift_availability ssa
+            JOIN shifts sh ON sh.id = ssa.shift_id
+            JOIN sites s ON s.id = ssa.site_id
+            WHERE {' AND '.join(clauses)}
+            ORDER BY ssa.site_id ASC, ssa.is_default DESC, sh.name ASC
+            """,
+            tuple(params),
+        ).fetchall()
+        mapping: dict[int, list[dict]] = {}
+        for row in rows:
+            mapping.setdefault(int(row["site_id"]), []).append(dict(row))
+        return mapping
+    finally:
+        conn.commit()
+        conn.close()
+
+
+def _site_shift_available(site_id: int, shift_id: int, *, tenant_id: int | None = None) -> bool:
+    if not shift_id:
+        return True
+    mapping = _site_shift_availability_map(tenant_id)
+    site_rows = mapping.get(int(site_id), [])
+    if site_rows:
+        return any(int(row.get("shift_id") or 0) == int(shift_id) for row in site_rows)
+    return any(int(row.get("id") or 0) == int(shift_id) for row in _list_shifts(tenant_id, include_global=True))
 
 
 def _get_supervisor_sites_map() -> dict[int, set[int]]:
@@ -25400,6 +26800,218 @@ def _ensure_company_profile_schema(conn: sqlite3.Connection) -> None:
             UPDATE tenant_settings
             SET company_profile_required = 1
             WHERE company_profile_required IS NULL
+            """
+        )
+
+
+def _ensure_shift_workmode_payroll_schema(conn: sqlite3.Connection) -> None:
+    now = _now_ts()
+
+    if _table_exists(conn, "shifts"):
+        _ensure_column(conn, "shifts", "tenant_id", "tenant_id INTEGER")
+        _ensure_column(conn, "shifts", "code", "code TEXT")
+        _ensure_column(conn, "shifts", "minimum_work_minutes", "minimum_work_minutes INTEGER DEFAULT 0")
+        _ensure_column(conn, "shifts", "is_overnight", "is_overnight INTEGER DEFAULT 0")
+        _ensure_column(conn, "shifts", "is_off_day", "is_off_day INTEGER DEFAULT 0")
+        _ensure_column(conn, "shifts", "updated_at", "updated_at TEXT")
+        conn.execute(
+            """
+            UPDATE shifts
+            SET is_overnight = CASE
+                    WHEN start_time IS NOT NULL
+                     AND end_time IS NOT NULL
+                     AND trim(start_time) != ''
+                     AND trim(end_time) != ''
+                     AND start_time > end_time THEN 1
+                    ELSE COALESCE(is_overnight, 0)
+                END,
+                is_off_day = COALESCE(is_off_day, 0),
+                minimum_work_minutes = COALESCE(minimum_work_minutes, 0)
+            """
+        )
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_shifts_tenant_active ON shifts(COALESCE(tenant_id, 0), is_active)")
+
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS work_mode_policies (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            tenant_id INTEGER,
+            key TEXT NOT NULL,
+            name TEXT NOT NULL,
+            description TEXT,
+            requires_site_geofence INTEGER DEFAULT 0,
+            allows_mobile_gps INTEGER DEFAULT 1,
+            requires_selfie INTEGER DEFAULT 0,
+            requires_task_context INTEGER DEFAULT 0,
+            requires_client_context INTEGER DEFAULT 0,
+            requires_approval INTEGER DEFAULT 0,
+            is_active INTEGER DEFAULT 1,
+            created_at TEXT NOT NULL,
+            updated_at TEXT
+        )
+        """
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_work_mode_policies_tenant_key ON work_mode_policies(COALESCE(tenant_id, 0), key)"
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_work_mode_policies_active ON work_mode_policies(COALESCE(tenant_id, 0), is_active)"
+    )
+
+    default_work_modes = [
+        ("ONSITE", "Onsite", "Absensi wajib berada dalam radius site.", 1, 0, 0, 0, 0, 0),
+        ("MOBILE", "Mobile / Lapangan", "Absensi lapangan dengan GPS dan konteks pekerjaan.", 0, 1, 1, 1, 0, 0),
+        ("HYBRID", "Hybrid", "Absensi dapat mengikuti jadwal onsite atau mobile.", 0, 1, 0, 0, 0, 0),
+        ("REMOTE", "Remote", "Absensi remote sesuai policy tenant.", 0, 1, 1, 0, 0, 0),
+        ("CLIENT_VISIT", "Client Visit", "Absensi kunjungan client dengan konteks client/tugas.", 0, 1, 1, 1, 1, 0),
+    ]
+    for key, name, description, geofence, mobile, selfie, task, client, approval in default_work_modes:
+        exists = conn.execute(
+            """
+            SELECT id
+            FROM work_mode_policies
+            WHERE tenant_id IS NULL AND key = ?
+            LIMIT 1
+            """,
+            (key,),
+        ).fetchone()
+        if exists:
+            continue
+        conn.execute(
+            """
+            INSERT INTO work_mode_policies (
+                tenant_id, key, name, description, requires_site_geofence,
+                allows_mobile_gps, requires_selfie, requires_task_context,
+                requires_client_context, requires_approval, is_active, created_at, updated_at
+            ) VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+            """,
+            (key, name, description, geofence, mobile, selfie, task, client, approval, now, now),
+        )
+
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS site_shift_availability (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            tenant_id INTEGER,
+            site_id INTEGER NOT NULL,
+            shift_id INTEGER NOT NULL,
+            is_default INTEGER DEFAULT 0,
+            is_active INTEGER DEFAULT 1,
+            created_at TEXT NOT NULL,
+            updated_at TEXT,
+            UNIQUE(site_id, shift_id),
+            FOREIGN KEY (site_id) REFERENCES sites(id) ON DELETE CASCADE,
+            FOREIGN KEY (shift_id) REFERENCES shifts(id) ON DELETE CASCADE
+        )
+        """
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_site_shift_availability_site ON site_shift_availability(site_id, is_active)"
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_site_shift_availability_shift ON site_shift_availability(shift_id, is_active)"
+    )
+
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS employee_rosters (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            tenant_id INTEGER,
+            employee_user_id INTEGER NOT NULL,
+            assignment_id INTEGER,
+            client_id INTEGER,
+            site_id INTEGER,
+            shift_id INTEGER,
+            work_mode_policy_id INTEGER,
+            work_mode TEXT,
+            roster_date TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'scheduled',
+            source TEXT DEFAULT 'manual',
+            notes TEXT,
+            locked_at TEXT,
+            approved_by_user_id INTEGER,
+            approved_at TEXT,
+            created_by_user_id INTEGER,
+            created_at TEXT NOT NULL,
+            updated_at TEXT,
+            UNIQUE(employee_user_id, roster_date),
+            FOREIGN KEY (employee_user_id) REFERENCES users(id) ON DELETE CASCADE,
+            FOREIGN KEY (assignment_id) REFERENCES assignments(id) ON DELETE SET NULL,
+            FOREIGN KEY (site_id) REFERENCES sites(id) ON DELETE SET NULL,
+            FOREIGN KEY (shift_id) REFERENCES shifts(id) ON DELETE SET NULL,
+            FOREIGN KEY (work_mode_policy_id) REFERENCES work_mode_policies(id) ON DELETE SET NULL
+        )
+        """
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_employee_rosters_employee_date ON employee_rosters(employee_user_id, roster_date)"
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_employee_rosters_site_date ON employee_rosters(site_id, roster_date)"
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_employee_rosters_tenant_date ON employee_rosters(tenant_id, roster_date)"
+    )
+
+    if _table_exists(conn, "assignments"):
+        _ensure_column(conn, "assignments", "work_mode_policy_id", "work_mode_policy_id INTEGER")
+        _ensure_column(conn, "assignments", "default_work_mode", "default_work_mode TEXT")
+        _ensure_column(conn, "assignments", "roster_required", "roster_required INTEGER DEFAULT 0")
+        conn.execute(
+            """
+            UPDATE assignments
+            SET default_work_mode = COALESCE(default_work_mode, (
+                    SELECT s.work_mode FROM sites s WHERE s.id = assignments.site_id
+                ), 'ONSITE')
+            WHERE default_work_mode IS NULL OR trim(default_work_mode) = ''
+            """
+        )
+
+    if _table_exists(conn, "pending_employee_assignments"):
+        _ensure_column(conn, "pending_employee_assignments", "work_mode_policy_id", "work_mode_policy_id INTEGER")
+        _ensure_column(conn, "pending_employee_assignments", "default_work_mode", "default_work_mode TEXT")
+
+    if _table_exists(conn, "payroll"):
+        _ensure_column(conn, "payroll", "work_plan_dry_run_json", "work_plan_dry_run_json TEXT")
+        _ensure_column(conn, "payroll", "official_calculation_source", "official_calculation_source TEXT")
+        _ensure_column(conn, "payroll", "scheduled_work_days", "scheduled_work_days INTEGER DEFAULT 0")
+        _ensure_column(conn, "payroll", "roster_source_days", "roster_source_days INTEGER DEFAULT 0")
+        _ensure_column(conn, "payroll", "assignment_fallback_days", "assignment_fallback_days INTEGER DEFAULT 0")
+        _ensure_column(conn, "payroll", "off_days", "off_days INTEGER DEFAULT 0")
+        _ensure_column(conn, "payroll", "mobile_work_days", "mobile_work_days INTEGER DEFAULT 0")
+        _ensure_column(conn, "payroll", "onsite_work_days", "onsite_work_days INTEGER DEFAULT 0")
+        _ensure_column(conn, "payroll", "work_plan_review_approved_by", "work_plan_review_approved_by TEXT")
+        _ensure_column(conn, "payroll", "work_plan_review_approved_at", "work_plan_review_approved_at TEXT")
+        _ensure_column(conn, "payroll", "work_plan_review_note", "work_plan_review_note TEXT")
+
+    if _table_exists(conn, "attendance"):
+        _ensure_column(conn, "attendance", "work_plan_source", "work_plan_source TEXT")
+        _ensure_column(conn, "attendance", "work_plan_snapshot", "work_plan_snapshot TEXT")
+        _ensure_column(conn, "attendance", "scheduled_shift_id", "scheduled_shift_id INTEGER")
+        _ensure_column(conn, "attendance", "scheduled_shift_name", "scheduled_shift_name TEXT")
+        _ensure_column(conn, "attendance", "scheduled_start", "scheduled_start TEXT")
+        _ensure_column(conn, "attendance", "scheduled_end", "scheduled_end TEXT")
+        _ensure_column(conn, "attendance", "scheduled_is_overnight", "scheduled_is_overnight INTEGER DEFAULT 0")
+        _ensure_column(conn, "attendance", "scheduled_is_off_day", "scheduled_is_off_day INTEGER DEFAULT 0")
+        _ensure_column(conn, "attendance", "work_mode", "work_mode TEXT")
+        _ensure_column(conn, "attendance", "work_mode_policy_id", "work_mode_policy_id INTEGER")
+        _ensure_column(conn, "attendance", "location_validation_status", "location_validation_status TEXT")
+        _ensure_column(conn, "attendance", "work_context", "work_context TEXT")
+        _ensure_column(conn, "attendance", "mobile_task_context", "mobile_task_context TEXT")
+        _ensure_column(conn, "attendance", "client_visit_context", "client_visit_context TEXT")
+
+    if _table_exists(conn, "tenant_settings"):
+        _ensure_column(
+            conn,
+            "tenant_settings",
+            TENANT_SETTING_ENABLE_SHIFT_WORKMODE_PAYROLL_V2,
+            f"{TENANT_SETTING_ENABLE_SHIFT_WORKMODE_PAYROLL_V2} INTEGER DEFAULT 0",
+        )
+        conn.execute(
+            f"""
+            UPDATE tenant_settings
+            SET {TENANT_SETTING_ENABLE_SHIFT_WORKMODE_PAYROLL_V2} = 0
+            WHERE {TENANT_SETTING_ENABLE_SHIFT_WORKMODE_PAYROLL_V2} IS NULL
             """
         )
 
@@ -25689,6 +27301,9 @@ def _ensure_workforce_saas_core(conn: sqlite3.Connection) -> None:
             api_policy_json TEXT,
             module_preferences_json TEXT,
             enable_internal_ho_attendance INTEGER DEFAULT 0,
+            enable_shift_workmode_payroll_v2 INTEGER DEFAULT 0,
+            payroll_v2_default_policy TEXT,
+            payroll_v2_cutover_override TEXT,
             created_at TEXT,
             updated_at TEXT,
             FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE
@@ -26192,6 +27807,8 @@ def _ensure_workforce_saas_core(conn: sqlite3.Connection) -> None:
         ),
         "tenant_settings": (
             ("enable_internal_ho_attendance", "enable_internal_ho_attendance INTEGER DEFAULT 0"),
+            ("payroll_v2_default_policy", "payroll_v2_default_policy TEXT"),
+            ("payroll_v2_cutover_override", "payroll_v2_cutover_override TEXT"),
         ),
         "employees": (("tenant_id", "tenant_id INTEGER"),),
         "assignments": (
@@ -28632,13 +30249,16 @@ def _init_db() -> None:
                 working_days INTEGER DEFAULT 0,
                 late_days INTEGER DEFAULT 0,
                 absent_days INTEGER DEFAULT 0,
+                under_minimum_work_days INTEGER DEFAULT 0,
                 leave_days INTEGER DEFAULT 0,
                 daily_rate REAL DEFAULT 0,
                 gross_salary REAL DEFAULT 0,
                 potongan_telat REAL DEFAULT 0,
                 potongan_absen REAL DEFAULT 0,
+                potongan_under_minimum_work REAL DEFAULT 0,
                 late_deduction_rate REAL DEFAULT 0,
                 absent_deduction_rate REAL DEFAULT 0,
+                under_minimum_work_rate REAL DEFAULT 0,
                 potongan_lain REAL DEFAULT 0,
                 tunjangan REAL DEFAULT 0,
                 total_gaji REAL NOT NULL DEFAULT 0,
@@ -28652,6 +30272,7 @@ def _init_db() -> None:
                 payroll_profile_id INTEGER,
                 engine_version TEXT,
                 payroll_mode TEXT DEFAULT 'standard',
+                official_calculation_source TEXT,
                 tax_status TEXT,
                 bpjs_enabled INTEGER DEFAULT 0,
                 allowance_json TEXT,
@@ -28661,6 +30282,16 @@ def _init_db() -> None:
                 thr_json TEXT,
                 overtime_json TEXT,
                 breakdown_json TEXT,
+                work_plan_dry_run_json TEXT,
+                scheduled_work_days INTEGER DEFAULT 0,
+                roster_source_days INTEGER DEFAULT 0,
+                assignment_fallback_days INTEGER DEFAULT 0,
+                off_days INTEGER DEFAULT 0,
+                mobile_work_days INTEGER DEFAULT 0,
+                onsite_work_days INTEGER DEFAULT 0,
+                work_plan_review_approved_by TEXT,
+                work_plan_review_approved_at TEXT,
+                work_plan_review_note TEXT,
                 status TEXT DEFAULT 'draft',
                 approved_by_email TEXT,
                 approved_at TEXT,
@@ -28727,8 +30358,11 @@ def _init_db() -> None:
             _ensure_column(conn, "payroll", "working_days", "working_days INTEGER DEFAULT 0")
             _ensure_column(conn, "payroll", "daily_rate", "daily_rate REAL DEFAULT 0")
             _ensure_column(conn, "payroll", "gross_salary", "gross_salary REAL DEFAULT 0")
+            _ensure_column(conn, "payroll", "under_minimum_work_days", "under_minimum_work_days INTEGER DEFAULT 0")
+            _ensure_column(conn, "payroll", "potongan_under_minimum_work", "potongan_under_minimum_work REAL DEFAULT 0")
             _ensure_column(conn, "payroll", "late_deduction_rate", "late_deduction_rate REAL DEFAULT 0")
             _ensure_column(conn, "payroll", "absent_deduction_rate", "absent_deduction_rate REAL DEFAULT 0")
+            _ensure_column(conn, "payroll", "under_minimum_work_rate", "under_minimum_work_rate REAL DEFAULT 0")
             _ensure_column(conn, "payroll", "calculation_version", "calculation_version TEXT")
             _ensure_column(conn, "payroll", "payroll_profile_id", "payroll_profile_id INTEGER")
             _ensure_column(conn, "payroll", "engine_version", "engine_version TEXT")
@@ -29719,6 +31353,7 @@ def _init_db() -> None:
 
         _ensure_phase16_hardening(conn)
         _ensure_workforce_saas_core(conn)
+        _ensure_shift_workmode_payroll_schema(conn)
         _ensure_client_identity_indexes(conn)
         _ensure_platform_owner_from_env(conn)
 
@@ -31364,6 +32999,9 @@ def _employee_scope_display(
 def _employee_dashboard_v2_attendance_payload(user: User) -> dict:
     today = _today_key()
     rows = _list_attendance_today(user.email, today, limit=20)
+    assignment = _get_active_assignment(user.id)
+    site = _get_site_by_id(_row_get(assignment, "site_id")) if assignment else None
+    work_plan_summary = _employee_work_plan_summary(user, today, site=site)
     checkin = None
     checkout = None
     for row in rows:
@@ -31388,6 +33026,7 @@ def _employee_dashboard_v2_attendance_payload(user: User) -> dict:
         "checkout_time": (checkout or {}).get("time") or "-",
         "method": (checkin or checkout or {}).get("method") or "-",
         "method_config": method_config,
+        "work_plan": work_plan_summary,
         "duty_minutes": duty_minutes,
         "duty_hours_label": _employee_dashboard_v2_minutes_label(duty_minutes),
         "records": rows,
@@ -32691,6 +34330,15 @@ def _employee_dashboard_v2_personal_payload(user: User, dashboard: dict | None =
     payroll_record = {}
     if dashboard["capabilities"].get("payroll"):
         payroll_record = _get_payroll_by_employee_period(user.email, attendance_summary.get("period") or _today_key()[:7]) or {}
+    payroll_work_plan = {
+        "scheduled_work_days": int(payroll_record.get("scheduled_work_days") or attendance_summary.get("working_days") or 0) if payroll_record else int(attendance_summary.get("working_days") or 0),
+        "roster_source_days": int(payroll_record.get("roster_source_days") or 0) if payroll_record else 0,
+        "assignment_fallback_days": int(payroll_record.get("assignment_fallback_days") or 0) if payroll_record else 0,
+        "off_days": int(payroll_record.get("off_days") or 0) if payroll_record else 0,
+        "onsite_work_days": int(payroll_record.get("onsite_work_days") or 0) if payroll_record else 0,
+        "mobile_work_days": int(payroll_record.get("mobile_work_days") or 0) if payroll_record else 0,
+        "official_source": payroll_record.get("official_calculation_source") if payroll_record else "attendance_summary",
+    }
     chat_rooms = []
     if dashboard["capabilities"].get("communication_chat"):
         try:
@@ -32732,6 +34380,7 @@ def _employee_dashboard_v2_personal_payload(user: User, dashboard: dict | None =
             "enabled": dashboard["capabilities"].get("payroll"),
             "period": attendance_summary.get("period"),
             "record": payroll_record,
+            "work_plan": payroll_work_plan,
         },
         "communication": {
             "enabled": dashboard["capabilities"].get("communication_chat"),
@@ -33804,6 +35453,943 @@ def _assignment_for_employee_date(employee_email: str, date_key: str) -> dict | 
         conn.close()
 
 
+WORK_MODE_OPERATIONAL_KEYS = ("ONSITE", "CLIENT_VISIT", "REMOTE")
+
+
+def _normalize_work_mode_key(value: object, default: str = "ONSITE") -> str:
+    key = str(value or "").strip().upper().replace("-", "_").replace(" ", "_")
+    aliases = {
+        "FIELD": "MOBILE",
+        "LAPANGAN": "MOBILE",
+        "CLIENT": "CLIENT_VISIT",
+        "VISIT": "CLIENT_VISIT",
+        "OFFICE": "ONSITE",
+        "KANTOR": "ONSITE",
+    }
+    key = aliases.get(key, key)
+    allowed = {"ONSITE", "MOBILE", "HYBRID", "REMOTE", "CLIENT_VISIT"}
+    fallback = str(default or "ONSITE").strip().upper() or "ONSITE"
+    return key if key in allowed else fallback
+
+
+def _work_mode_policy_from_row(row: sqlite3.Row | dict | None) -> dict | None:
+    if not row:
+        return None
+    return {
+        "id": int(_row_get(row, "id") or 0) or None,
+        "tenant_id": int(_row_get(row, "tenant_id") or 0) or None,
+        "key": _normalize_work_mode_key(_row_get(row, "key")),
+        "name": _row_get(row, "name") or _row_get(row, "key") or "Onsite",
+        "description": _row_get(row, "description"),
+        "requires_site_geofence": bool(int(_row_get(row, "requires_site_geofence", 0) or 0)),
+        "allows_mobile_gps": bool(int(_row_get(row, "allows_mobile_gps", 1) or 0)),
+        "requires_selfie": bool(int(_row_get(row, "requires_selfie", 0) or 0)),
+        "requires_task_context": bool(int(_row_get(row, "requires_task_context", 0) or 0)),
+        "requires_client_context": bool(int(_row_get(row, "requires_client_context", 0) or 0)),
+        "requires_approval": bool(int(_row_get(row, "requires_approval", 0) or 0)),
+    }
+
+
+def _resolve_work_mode_policy_with_conn(
+    conn: sqlite3.Connection,
+    *,
+    tenant_id: int | None,
+    policy_id: int | None = None,
+    work_mode: object = None,
+) -> dict:
+    if _table_exists(conn, "work_mode_policies"):
+        if policy_id:
+            row = conn.execute(
+                """
+                SELECT *
+                FROM work_mode_policies
+                WHERE id = ? AND COALESCE(is_active, 1) = 1
+                LIMIT 1
+                """,
+                (policy_id,),
+            ).fetchone()
+            policy = _work_mode_policy_from_row(row)
+            if policy:
+                return policy
+        key = _normalize_work_mode_key(work_mode)
+        row = conn.execute(
+            """
+            SELECT *
+            FROM work_mode_policies
+            WHERE key = ?
+              AND COALESCE(is_active, 1) = 1
+              AND (tenant_id = ? OR tenant_id IS NULL)
+            ORDER BY CASE WHEN tenant_id = ? THEN 0 ELSE 1 END, id ASC
+            LIMIT 1
+            """,
+            (key, tenant_id, tenant_id),
+        ).fetchone()
+        policy = _work_mode_policy_from_row(row)
+        if policy:
+            return policy
+    key = _normalize_work_mode_key(work_mode)
+    return {
+        "id": None,
+        "tenant_id": tenant_id,
+        "key": key,
+        "name": key.title().replace("_", " "),
+        "description": None,
+        "requires_site_geofence": key == "ONSITE",
+        "allows_mobile_gps": key != "ONSITE",
+        "requires_selfie": key in {"MOBILE", "REMOTE", "CLIENT_VISIT"},
+        "requires_task_context": key in {"MOBILE", "CLIENT_VISIT"},
+        "requires_client_context": key == "CLIENT_VISIT",
+        "requires_approval": False,
+    }
+
+
+def _shift_snapshot_from_row(row: sqlite3.Row | dict | None) -> dict:
+    if not row:
+        return {
+            "id": None,
+            "name": None,
+            "code": None,
+            "start_time": None,
+            "end_time": None,
+            "grace_minutes": 0,
+            "minimum_work_minutes": 0,
+            "is_overnight": False,
+            "is_off_day": False,
+        }
+    start_time = _row_get(row, "start_time")
+    end_time = _row_get(row, "end_time")
+    is_overnight = bool(int(_row_get(row, "is_overnight", 0) or 0))
+    if not is_overnight and start_time and end_time:
+        is_overnight = str(start_time) > str(end_time)
+    return {
+        "id": int(_row_get(row, "id") or 0) or None,
+        "name": _row_get(row, "name"),
+        "code": _row_get(row, "code"),
+        "start_time": start_time,
+        "end_time": end_time,
+        "grace_minutes": int(_row_get(row, "grace_minutes", 0) or 0),
+        "minimum_work_minutes": int(_row_get(row, "minimum_work_minutes", 0) or 0),
+        "is_overnight": is_overnight,
+        "is_off_day": bool(int(_row_get(row, "is_off_day", 0) or 0)),
+    }
+
+
+def _resolve_employee_work_plan_with_conn(
+    conn: sqlite3.Connection,
+    employee_user_id: int,
+    date_key: str | None,
+) -> dict:
+    target_date = _normalize_date_input(date_key) or _today_key()
+    missing_plan = {
+        "employee_user_id": employee_user_id,
+        "date": target_date,
+        "source": "missing",
+        "ready": False,
+        "blockers": [{"code": "work_plan_missing", "message": "Jadwal kerja belum tersedia."}],
+        "assignment_id": None,
+        "tenant_id": None,
+        "client_id": None,
+        "site_id": None,
+        "site_name": None,
+        "shift": _shift_snapshot_from_row(None),
+        "shift_id": None,
+        "shift_name": None,
+        "start_time": None,
+        "end_time": None,
+        "grace_minutes": 0,
+        "minimum_work_minutes": 0,
+        "is_overnight": False,
+        "is_off_day": False,
+        "work_mode": "ONSITE",
+        "work_mode_policy": _resolve_work_mode_policy_with_conn(conn, tenant_id=None, work_mode="ONSITE"),
+    }
+    if not employee_user_id or not _table_exists(conn, "users"):
+        return missing_plan
+
+    roster = None
+    if _table_exists(conn, "employee_rosters"):
+        roster = conn.execute(
+            """
+            SELECT
+                r.*,
+                s.name AS site_name,
+                sh.id AS shift_row_id,
+                sh.name AS shift_name,
+                sh.code AS shift_code,
+                sh.start_time AS shift_start_time,
+                sh.end_time AS shift_end_time,
+                sh.grace_minutes AS shift_grace_minutes,
+                sh.minimum_work_minutes AS shift_minimum_work_minutes,
+                sh.is_overnight AS shift_is_overnight,
+                sh.is_off_day AS shift_is_off_day
+            FROM employee_rosters r
+            LEFT JOIN sites s ON s.id = r.site_id
+            LEFT JOIN shifts sh ON sh.id = r.shift_id
+            WHERE r.employee_user_id = ?
+              AND r.roster_date = ?
+              AND lower(COALESCE(r.status, 'scheduled')) NOT IN ('cancelled', 'deleted')
+            ORDER BY r.id DESC
+            LIMIT 1
+            """,
+            (employee_user_id, target_date),
+        ).fetchone()
+    if roster:
+        tenant_id = int(_row_get(roster, "tenant_id") or 0) or None
+        site_id = int(_row_get(roster, "site_id") or 0) or None
+        if not tenant_id and site_id:
+            tenant_id = _resolve_tenant_id_for_site(site_id)
+        shift = _shift_snapshot_from_row(
+            {
+                "id": _row_get(roster, "shift_row_id") or _row_get(roster, "shift_id"),
+                "name": _row_get(roster, "shift_name"),
+                "code": _row_get(roster, "shift_code"),
+                "start_time": _row_get(roster, "shift_start_time"),
+                "end_time": _row_get(roster, "shift_end_time"),
+                "grace_minutes": _row_get(roster, "shift_grace_minutes", 0),
+                "minimum_work_minutes": _row_get(roster, "shift_minimum_work_minutes", 0),
+                "is_overnight": _row_get(roster, "shift_is_overnight", 0),
+                "is_off_day": _row_get(roster, "shift_is_off_day", 0),
+            }
+        )
+        work_mode_policy = _resolve_work_mode_policy_with_conn(
+            conn,
+            tenant_id=tenant_id,
+            policy_id=int(_row_get(roster, "work_mode_policy_id") or 0) or None,
+            work_mode=_row_get(roster, "work_mode"),
+        )
+        return {
+            **missing_plan,
+            "source": "roster",
+            "ready": True,
+            "blockers": [],
+            "assignment_id": int(_row_get(roster, "assignment_id") or 0) or None,
+            "tenant_id": tenant_id,
+            "client_id": int(_row_get(roster, "client_id") or 0) or None,
+            "site_id": site_id,
+            "site_name": _row_get(roster, "site_name"),
+            "shift": shift,
+            "shift_id": shift["id"],
+            "shift_name": shift["name"],
+            "start_time": shift["start_time"],
+            "end_time": shift["end_time"],
+            "grace_minutes": shift["grace_minutes"],
+            "minimum_work_minutes": shift["minimum_work_minutes"],
+            "is_overnight": shift["is_overnight"],
+            "is_off_day": shift["is_off_day"],
+            "work_mode": work_mode_policy["key"],
+            "work_mode_policy": work_mode_policy,
+        }
+
+    assignment = None
+    if _table_exists(conn, "assignments"):
+        assignment = conn.execute(
+            """
+            SELECT
+                a.*,
+                s.client_id AS site_client_id,
+                s.tenant_id AS site_tenant_id,
+                s.name AS site_name,
+                s.work_mode AS site_work_mode,
+                sh.id AS shift_row_id,
+                sh.name AS shift_name,
+                sh.code AS shift_code,
+                sh.start_time AS shift_start_time,
+                sh.end_time AS shift_end_time,
+                sh.grace_minutes AS shift_grace_minutes,
+                sh.minimum_work_minutes AS shift_minimum_work_minutes,
+                sh.is_overnight AS shift_is_overnight,
+                sh.is_off_day AS shift_is_off_day
+            FROM assignments a
+            LEFT JOIN sites s ON s.id = a.site_id
+            LEFT JOIN shifts sh ON sh.id = a.shift_id
+            WHERE a.employee_user_id = ?
+              AND upper(COALESCE(a.status, 'ACTIVE')) = 'ACTIVE'
+              AND a.start_date <= ?
+              AND (a.end_date IS NULL OR a.end_date = '' OR a.end_date >= ?)
+            ORDER BY a.start_date DESC, a.id DESC
+            LIMIT 1
+            """,
+            (employee_user_id, target_date, target_date),
+        ).fetchone()
+    if not assignment:
+        return missing_plan
+
+    tenant_id = int(_row_get(assignment, "tenant_id") or _row_get(assignment, "site_tenant_id") or 0) or None
+    site_id = int(_row_get(assignment, "site_id") or 0) or None
+    if not tenant_id and site_id:
+        tenant_id = _resolve_tenant_id_for_site(site_id)
+    shift = _shift_snapshot_from_row(
+        {
+            "id": _row_get(assignment, "shift_row_id") or _row_get(assignment, "shift_id"),
+            "name": _row_get(assignment, "shift_name"),
+            "code": _row_get(assignment, "shift_code"),
+            "start_time": _row_get(assignment, "shift_start_time"),
+            "end_time": _row_get(assignment, "shift_end_time"),
+            "grace_minutes": _row_get(assignment, "shift_grace_minutes", 0),
+            "minimum_work_minutes": _row_get(assignment, "shift_minimum_work_minutes", 0),
+            "is_overnight": _row_get(assignment, "shift_is_overnight", 0),
+            "is_off_day": _row_get(assignment, "shift_is_off_day", 0),
+        }
+    )
+    work_mode = _row_get(assignment, "default_work_mode") or _row_get(assignment, "site_work_mode") or "ONSITE"
+    work_mode_policy = _resolve_work_mode_policy_with_conn(
+        conn,
+        tenant_id=tenant_id,
+        policy_id=int(_row_get(assignment, "work_mode_policy_id") or 0) or None,
+        work_mode=work_mode,
+    )
+    return {
+        **missing_plan,
+        "source": "assignment",
+        "ready": True,
+        "blockers": [],
+        "assignment_id": int(_row_get(assignment, "id") or 0) or None,
+        "tenant_id": tenant_id,
+        "client_id": int(_row_get(assignment, "client_id") or _row_get(assignment, "site_client_id") or 0) or None,
+        "site_id": site_id,
+        "site_name": _row_get(assignment, "site_name"),
+        "shift": shift,
+        "shift_id": shift["id"],
+        "shift_name": shift["name"],
+        "start_time": shift["start_time"],
+        "end_time": shift["end_time"],
+        "grace_minutes": shift["grace_minutes"],
+        "minimum_work_minutes": shift["minimum_work_minutes"],
+        "is_overnight": shift["is_overnight"],
+        "is_off_day": shift["is_off_day"],
+        "work_mode": work_mode_policy["key"],
+        "work_mode_policy": work_mode_policy,
+    }
+
+
+def _resolve_employee_work_plan(employee_user_id: int, date_key: str | None = None) -> dict:
+    conn = _db_connect()
+    try:
+        return _resolve_employee_work_plan_with_conn(conn, employee_user_id, date_key)
+    finally:
+        conn.close()
+
+
+def _work_mode_display_label(value: object) -> str:
+    key = _normalize_work_mode_key(value)
+    if key == "CLIENT_VISIT":
+        return "Visit"
+    if key == "REMOTE":
+        return "Remote"
+    return "Office"
+
+
+def _employee_work_plan_summary(
+    user: User | None,
+    date_key: str | None = None,
+    *,
+    site: dict | sqlite3.Row | None = None,
+) -> dict:
+    target_date = _normalize_date_input(date_key) or _today_key()
+    work_plan = _resolve_employee_work_plan(user.id, target_date) if user else {}
+    policy = work_plan.get("work_mode_policy") if isinstance(work_plan.get("work_mode_policy"), dict) else {}
+    mode_key = _normalize_work_mode_key(work_plan.get("work_mode") or policy.get("key") or "ONSITE")
+    requires_site_geofence = bool(policy.get("requires_site_geofence", True))
+    site_geofence_configured = _site_has_gps_geofence(site) if site is not None else False
+    shift_label = work_plan.get("shift_name") or "Belum ada shift"
+    time_label = "-"
+    if work_plan.get("is_off_day"):
+        time_label = "Off Day"
+    elif work_plan.get("start_time") or work_plan.get("end_time"):
+        time_label = f"{work_plan.get('start_time') or '-'} - {work_plan.get('end_time') or '-'}"
+    source = work_plan.get("source") or "missing"
+    return {
+        "date": target_date,
+        "ready": bool(work_plan.get("ready")),
+        "source": source,
+        "source_label": "Roster" if source == "roster" else "Assignment" if source == "assignment" else "Missing",
+        "shift_id": work_plan.get("shift_id"),
+        "shift_name": shift_label,
+        "time_label": time_label,
+        "start_time": work_plan.get("start_time"),
+        "end_time": work_plan.get("end_time"),
+        "is_overnight": bool(work_plan.get("is_overnight")),
+        "is_off_day": bool(work_plan.get("is_off_day")),
+        "work_mode": mode_key,
+        "work_mode_label": _work_mode_display_label(mode_key),
+        "work_mode_policy": policy,
+        "requires_site_geofence": requires_site_geofence,
+        "allows_mobile_gps": bool(policy.get("allows_mobile_gps", False)),
+        "requires_task_context": bool(policy.get("requires_task_context", False)) or mode_key in {"CLIENT_VISIT", "REMOTE"},
+        "requires_client_context": bool(policy.get("requires_client_context", False)) or mode_key == "CLIENT_VISIT",
+        "geofence_status": "site_required" if requires_site_geofence else "gps_record_only",
+        "geofence_label": "Wajib dalam radius site" if requires_site_geofence else "GPS dicatat tanpa radius site",
+        "site_geofence_configured": site_geofence_configured,
+        "blockers": work_plan.get("blockers") or [],
+    }
+
+
+def _roster_month_bounds(value: object | None = None) -> tuple[str, str, str]:
+    raw = str(value or "").strip()
+    try:
+        current = datetime.strptime(raw, "%Y-%m") if raw else datetime.strptime(_today_key()[:7], "%Y-%m")
+    except ValueError:
+        current = datetime.strptime(_today_key()[:7], "%Y-%m")
+    first = current.strftime("%Y-%m-01")
+    last_day = calendar.monthrange(current.year, current.month)[1]
+    last = current.replace(day=last_day).strftime("%Y-%m-%d")
+    return current.strftime("%Y-%m"), first, last
+
+
+def _list_roster_assignment_options(
+    *,
+    tenant_id: int | None = None,
+    client_id: int | None = None,
+    site_id: int | None = None,
+    date_from: str | None = None,
+    date_to: str | None = None,
+) -> list[dict]:
+    conn = _db_connect()
+    try:
+        _ensure_shift_workmode_payroll_schema(conn)
+        clauses = ["upper(COALESCE(a.status, 'ACTIVE')) = 'ACTIVE'"]
+        params: list[object] = []
+        if date_to:
+            clauses.append("a.start_date <= ?")
+            params.append(date_to)
+        if date_from:
+            clauses.append("(a.end_date IS NULL OR a.end_date = '' OR a.end_date >= ?)")
+            params.append(date_from)
+        if tenant_id:
+            clauses.append("(a.tenant_id = ? OR s.tenant_id = ?)")
+            params.extend([tenant_id, tenant_id])
+        if client_id:
+            clauses.append("s.client_id = ?")
+            params.append(client_id)
+        if site_id:
+            clauses.append("a.site_id = ?")
+            params.append(site_id)
+        rows = conn.execute(
+            f"""
+            SELECT
+                a.id AS assignment_id,
+                a.employee_user_id,
+                u.name AS employee_name,
+                u.email AS employee_email,
+                a.tenant_id,
+                COALESCE(a.client_id, s.client_id) AS client_id,
+                a.site_id,
+                s.name AS site_name,
+                COALESCE(c.name, s.client_name) AS client_name,
+                a.shift_id AS default_shift_id,
+                sh.name AS default_shift_name,
+                a.work_mode_policy_id AS default_work_mode_policy_id,
+                COALESCE(a.default_work_mode, wmp.key, 'ONSITE') AS default_work_mode,
+                a.start_date,
+                a.end_date
+            FROM assignments a
+            JOIN users u ON u.id = a.employee_user_id
+            JOIN sites s ON s.id = a.site_id
+            LEFT JOIN clients c ON c.id = s.client_id
+            LEFT JOIN shifts sh ON sh.id = a.shift_id
+            LEFT JOIN work_mode_policies wmp ON wmp.id = a.work_mode_policy_id
+            WHERE {' AND '.join(clauses)}
+            ORDER BY COALESCE(c.name, s.client_name), s.name, u.name, u.email
+            """,
+            tuple(params),
+        ).fetchall()
+        return [dict(row) for row in rows]
+    finally:
+        conn.commit()
+        conn.close()
+
+
+def _list_employee_rosters(
+    *,
+    tenant_id: int | None = None,
+    site_id: int | None = None,
+    employee_user_id: int | None = None,
+    date_from: str,
+    date_to: str,
+) -> list[dict]:
+    conn = _db_connect()
+    try:
+        _ensure_shift_workmode_payroll_schema(conn)
+        clauses = ["r.roster_date BETWEEN ? AND ?"]
+        params: list[object] = [date_from, date_to]
+        if tenant_id:
+            clauses.append("(r.tenant_id = ? OR s.tenant_id = ?)")
+            params.extend([tenant_id, tenant_id])
+        if site_id:
+            clauses.append("r.site_id = ?")
+            params.append(site_id)
+        if employee_user_id:
+            clauses.append("r.employee_user_id = ?")
+            params.append(employee_user_id)
+        rows = conn.execute(
+            f"""
+            SELECT
+                r.*,
+                u.name AS employee_name,
+                u.email AS employee_email,
+                s.name AS site_name,
+                COALESCE(c.name, s.client_name) AS client_name,
+                sh.name AS shift_name,
+                sh.code AS shift_code,
+                sh.start_time,
+                sh.end_time,
+                sh.is_off_day,
+                wmp.name AS work_mode_name,
+                wmp.key AS work_mode_key
+            FROM employee_rosters r
+            JOIN users u ON u.id = r.employee_user_id
+            LEFT JOIN sites s ON s.id = r.site_id
+            LEFT JOIN clients c ON c.id = r.client_id
+            LEFT JOIN shifts sh ON sh.id = r.shift_id
+            LEFT JOIN work_mode_policies wmp ON wmp.id = r.work_mode_policy_id
+            WHERE {' AND '.join(clauses)}
+            ORDER BY r.roster_date ASC, COALESCE(c.name, s.client_name), s.name, u.name
+            """,
+            tuple(params),
+        ).fetchall()
+        return [dict(row) for row in rows]
+    finally:
+        conn.commit()
+        conn.close()
+
+
+def _roster_payload_from_form(form: dict, actor: User | None = None) -> tuple[dict | None, str | None]:
+    assignment_raw = (form.get("assignment_id") or "").strip()
+    date_key = _normalize_date_input(form.get("roster_date"))
+    shift_raw = (form.get("shift_id") or "").strip()
+    policy_raw = (form.get("work_mode_policy_id") or "").strip()
+    status = (form.get("status") or "scheduled").strip().lower()
+    notes = _clean_company_profile_text(form.get("notes"), 500)
+    if not assignment_raw.isdigit():
+        return None, "Assignment wajib dipilih untuk roster."
+    if not date_key:
+        return None, "Tanggal roster tidak valid."
+    if status not in {"scheduled", "cancelled"}:
+        status = "scheduled"
+    assignment = _get_assignment_by_id(int(assignment_raw))
+    if not assignment:
+        return None, "Assignment tidak ditemukan."
+    start_date = _normalize_date_input(assignment.get("start_date")) or assignment.get("start_date")
+    end_date = _normalize_date_input(assignment.get("end_date")) if assignment.get("end_date") else None
+    if start_date and date_key < start_date:
+        return None, "Tanggal roster berada sebelum assignment aktif."
+    if end_date and date_key > end_date:
+        return None, "Tanggal roster berada setelah assignment selesai."
+
+    tenant_id = int(assignment.get("tenant_id") or 0) or _resolve_tenant_id_for_site(assignment.get("site_id")) or _resolve_tenant_id_for_user(actor)
+    site_id = int(assignment.get("site_id") or 0) or None
+    shift_id = None
+    if shift_raw:
+        if not shift_raw.isdigit():
+            return None, "Shift roster tidak valid."
+        shift_id = int(shift_raw)
+        if site_id and not _site_shift_available(site_id, shift_id, tenant_id=tenant_id):
+            return None, "Shift roster belum tersedia di site."
+    else:
+        shift_id = int(assignment.get("shift_id") or 0) or None
+
+    operational_policies = _list_operational_work_mode_policies(tenant_id, include_global=True)
+    operational_by_id = {int(row.get("id") or 0): row for row in operational_policies}
+    operational_by_key = {_normalize_work_mode_key(row.get("key")): row for row in operational_policies}
+    work_mode_policy_id = None
+    work_mode = "ONSITE"
+    if policy_raw:
+        if not policy_raw.isdigit():
+            return None, "Work mode roster tidak valid."
+        work_mode_policy_id = int(policy_raw)
+        policy = operational_by_id.get(work_mode_policy_id)
+        if not policy:
+            return None, "Work mode roster hanya mendukung Office, Visit, atau Remote."
+        work_mode = _normalize_work_mode_key(policy.get("key"))
+    else:
+        work_mode_policy_id = int(assignment.get("work_mode_policy_id") or 0) or None
+        work_mode = _normalize_work_mode_key(assignment.get("default_work_mode"))
+        if work_mode not in operational_by_key:
+            work_mode = "ONSITE"
+        if work_mode_policy_id not in operational_by_id:
+            default_policy = operational_by_key.get(work_mode)
+            work_mode_policy_id = int(default_policy.get("id") or 0) if default_policy else None
+
+    return {
+        "tenant_id": tenant_id,
+        "employee_user_id": int(assignment.get("employee_user_id") or 0),
+        "assignment_id": int(assignment.get("id") or 0),
+        "client_id": int(assignment.get("client_id") or 0) or None,
+        "site_id": site_id,
+        "shift_id": shift_id,
+        "work_mode_policy_id": work_mode_policy_id,
+        "work_mode": work_mode,
+        "roster_date": date_key,
+        "status": status,
+        "source": "manual",
+        "notes": notes or None,
+        "created_by_user_id": actor.id if actor else None,
+    }, None
+
+
+def _upsert_employee_roster(payload: dict, actor: User | None = None) -> int:
+    conn = _db_connect()
+    try:
+        _ensure_shift_workmode_payroll_schema(conn)
+        existing = conn.execute(
+            """
+            SELECT *
+            FROM employee_rosters
+            WHERE employee_user_id = ? AND roster_date = ?
+            LIMIT 1
+            """,
+            (payload["employee_user_id"], payload["roster_date"]),
+        ).fetchone()
+        if existing and _row_get(existing, "locked_at"):
+            raise ValueError("Roster sudah locked dan tidak bisa diubah.")
+        now = _now_ts()
+        if existing:
+            roster_id = int(existing["id"])
+            conn.execute(
+                """
+                UPDATE employee_rosters
+                SET tenant_id = ?, assignment_id = ?, client_id = ?, site_id = ?,
+                    shift_id = ?, work_mode_policy_id = ?, work_mode = ?, status = ?,
+                    source = ?, notes = ?, updated_at = ?
+                WHERE id = ?
+                """,
+                (
+                    payload.get("tenant_id"),
+                    payload.get("assignment_id"),
+                    payload.get("client_id"),
+                    payload.get("site_id"),
+                    payload.get("shift_id"),
+                    payload.get("work_mode_policy_id"),
+                    payload.get("work_mode"),
+                    payload.get("status"),
+                    payload.get("source"),
+                    payload.get("notes"),
+                    now,
+                    roster_id,
+                ),
+            )
+            action = "UPDATE"
+            before = dict(existing)
+        else:
+            cur = conn.execute(
+                """
+                INSERT INTO employee_rosters (
+                    tenant_id, employee_user_id, assignment_id, client_id, site_id,
+                    shift_id, work_mode_policy_id, work_mode, roster_date, status,
+                    source, notes, created_by_user_id, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    payload.get("tenant_id"),
+                    payload.get("employee_user_id"),
+                    payload.get("assignment_id"),
+                    payload.get("client_id"),
+                    payload.get("site_id"),
+                    payload.get("shift_id"),
+                    payload.get("work_mode_policy_id"),
+                    payload.get("work_mode"),
+                    payload.get("roster_date"),
+                    payload.get("status"),
+                    payload.get("source"),
+                    payload.get("notes"),
+                    payload.get("created_by_user_id"),
+                    now,
+                    now,
+                ),
+            )
+            roster_id = int(cur.lastrowid)
+            action = "CREATE"
+            before = None
+        conn.commit()
+        _log_audit_event(
+            entity_type="employee_roster",
+            entity_id=roster_id,
+            action=action,
+            actor=actor,
+            summary="Roster harian employee diperbarui.",
+            details={"before": before, "after": payload},
+        )
+        return roster_id
+    finally:
+        conn.commit()
+        conn.close()
+
+
+def _date_keys_between(date_from: str, date_to: str, *, limit_days: int = 370) -> list[str]:
+    start_key = _normalize_date_input(date_from)
+    end_key = _normalize_date_input(date_to)
+    if not start_key or not end_key:
+        raise ValueError("Rentang tanggal roster tidak valid.")
+    start_dt = datetime.strptime(start_key, "%Y-%m-%d").date()
+    end_dt = datetime.strptime(end_key, "%Y-%m-%d").date()
+    if end_dt < start_dt:
+        raise ValueError("Tanggal akhir roster harus setelah tanggal mulai.")
+    total_days = (end_dt - start_dt).days + 1
+    if total_days > limit_days:
+        raise ValueError(f"Rentang roster maksimal {limit_days} hari.")
+    return [(start_dt + timedelta(days=idx)).strftime("%Y-%m-%d") for idx in range(total_days)]
+
+
+def _parse_roster_assignment_ids(form: dict) -> list[int]:
+    raw_values = []
+    if hasattr(form, "getlist"):
+        raw_values.extend(form.getlist("assignment_ids"))
+    raw = (form.get("assignment_ids_csv") or form.get("assignment_ids") or "").strip()
+    if raw:
+        raw_values.extend(re.split(r"[\s,;]+", raw))
+    ids: list[int] = []
+    for value in raw_values:
+        raw_value = str(value or "").strip()
+        if raw_value.isdigit():
+            assignment_id = int(raw_value)
+            if assignment_id not in ids:
+                ids.append(assignment_id)
+    return ids
+
+
+def _roster_payload_from_values(
+    *,
+    assignment_id: int,
+    roster_date: str,
+    shift_id: int | None = None,
+    work_mode_policy_id: int | None = None,
+    status: str = "scheduled",
+    notes: str | None = None,
+    source: str = "manual",
+    actor: User | None = None,
+) -> tuple[dict | None, str | None]:
+    payload, error = _roster_payload_from_form(
+        {
+            "assignment_id": str(assignment_id),
+            "roster_date": roster_date,
+            "shift_id": str(shift_id or ""),
+            "work_mode_policy_id": str(work_mode_policy_id or ""),
+            "status": status,
+            "notes": notes or "",
+        },
+        actor,
+    )
+    if payload:
+        payload["source"] = source
+    return payload, error
+
+
+def _roster_bulk_generate_from_form(form: dict, actor: User | None = None) -> dict:
+    assignment_ids = _parse_roster_assignment_ids(form)
+    if not assignment_ids:
+        raise ValueError("Pilih minimal satu assignment untuk bulk roster.")
+    date_keys = _date_keys_between(form.get("date_from") or "", form.get("date_to") or "", limit_days=62)
+    pattern_raw = (form.get("shift_pattern_ids") or "").strip()
+    pattern_ids = [
+        int(value)
+        for value in re.split(r"[\s,;]+", pattern_raw)
+        if value.strip().isdigit() and int(value.strip()) > 0
+    ]
+    if not pattern_ids:
+        shift_raw = (form.get("shift_id") or "").strip()
+        if not shift_raw.isdigit():
+            raise ValueError("Shift atau pattern shift wajib diisi.")
+        pattern_ids = [int(shift_raw)]
+    policy_raw = (form.get("work_mode_policy_id") or "").strip()
+    work_mode_policy_id = int(policy_raw) if policy_raw.isdigit() else None
+    notes = _clean_company_profile_text(form.get("notes"), 500)
+    status = (form.get("status") or "scheduled").strip().lower()
+    created = 0
+    errors: list[str] = []
+    for assignment_id in assignment_ids:
+        for idx, roster_date in enumerate(date_keys):
+            shift_id = pattern_ids[idx % len(pattern_ids)]
+            payload, error = _roster_payload_from_values(
+                assignment_id=assignment_id,
+                roster_date=roster_date,
+                shift_id=shift_id,
+                work_mode_policy_id=work_mode_policy_id,
+                status=status,
+                notes=notes,
+                source="bulk_generate",
+                actor=actor,
+            )
+            if error:
+                errors.append(f"Assignment {assignment_id} {roster_date}: {error}")
+                continue
+            try:
+                _upsert_employee_roster(payload or {}, actor)
+                created += 1
+            except ValueError as err:
+                errors.append(f"Assignment {assignment_id} {roster_date}: {err}")
+    return {"processed": created, "errors": errors[:5], "error_count": len(errors)}
+
+
+def _roster_copy_from_form(form: dict, actor: User | None = None) -> dict:
+    assignment_ids = _parse_roster_assignment_ids(form)
+    if not assignment_ids:
+        raise ValueError("Pilih minimal satu assignment untuk copy roster.")
+    source_dates = _date_keys_between(form.get("source_from") or "", form.get("source_to") or "", limit_days=62)
+    target_start_key = _normalize_date_input(form.get("target_from"))
+    if not target_start_key:
+        raise ValueError("Tanggal target copy roster tidak valid.")
+    target_start = datetime.strptime(target_start_key, "%Y-%m-%d").date()
+    source_start = datetime.strptime(source_dates[0], "%Y-%m-%d").date()
+    source_end = source_dates[-1]
+    tenant_id = _resolve_tenant_id_for_user(actor)
+    source_rows = _list_employee_rosters(
+        tenant_id=tenant_id,
+        date_from=source_dates[0],
+        date_to=source_end,
+    )
+    assignment_set = set(assignment_ids)
+    rows_by_key = {
+        (int(row.get("assignment_id") or 0), row.get("roster_date")): row
+        for row in source_rows
+        if int(row.get("assignment_id") or 0) in assignment_set
+    }
+    copied = 0
+    errors: list[str] = []
+    for assignment_id in assignment_ids:
+        for source_date in source_dates:
+            row = rows_by_key.get((assignment_id, source_date))
+            if not row:
+                continue
+            offset = (datetime.strptime(source_date, "%Y-%m-%d").date() - source_start).days
+            target_date = (target_start + timedelta(days=offset)).strftime("%Y-%m-%d")
+            payload, error = _roster_payload_from_values(
+                assignment_id=assignment_id,
+                roster_date=target_date,
+                shift_id=int(row.get("shift_id") or 0) or None,
+                work_mode_policy_id=int(row.get("work_mode_policy_id") or 0) or None,
+                status=row.get("status") or "scheduled",
+                notes=row.get("notes"),
+                source="copy",
+                actor=actor,
+            )
+            if error:
+                errors.append(f"Assignment {assignment_id} {target_date}: {error}")
+                continue
+            try:
+                _upsert_employee_roster(payload or {}, actor)
+                copied += 1
+            except ValueError as err:
+                errors.append(f"Assignment {assignment_id} {target_date}: {err}")
+    return {"processed": copied, "errors": errors[:5], "error_count": len(errors)}
+
+
+def _roster_import_csv_from_file(file_storage, actor: User | None = None) -> dict:
+    if not file_storage or not getattr(file_storage, "filename", ""):
+        raise ValueError("File CSV roster wajib dipilih.")
+    raw = file_storage.read()
+    text = raw.decode("utf-8-sig")
+    reader = csv.DictReader(io.StringIO(text))
+    required = {"assignment_id", "roster_date"}
+    if not reader.fieldnames or not required <= {name.strip() for name in reader.fieldnames}:
+        raise ValueError("CSV wajib memiliki kolom assignment_id dan roster_date.")
+    imported = 0
+    errors: list[str] = []
+    for idx, row in enumerate(reader, start=2):
+        assignment_raw = (row.get("assignment_id") or "").strip()
+        if not assignment_raw.isdigit():
+            errors.append(f"Baris {idx}: assignment_id tidak valid.")
+            continue
+        shift_raw = (row.get("shift_id") or "").strip()
+        policy_raw = (row.get("work_mode_policy_id") or "").strip()
+        payload, error = _roster_payload_from_values(
+            assignment_id=int(assignment_raw),
+            roster_date=row.get("roster_date") or "",
+            shift_id=int(shift_raw) if shift_raw.isdigit() else None,
+            work_mode_policy_id=int(policy_raw) if policy_raw.isdigit() else None,
+            status=row.get("status") or "scheduled",
+            notes=row.get("notes"),
+            source="import",
+            actor=actor,
+        )
+        if error:
+            errors.append(f"Baris {idx}: {error}")
+            continue
+        if actor and actor.role == "client_admin" and not _tenant_scope_allows_site(actor, (payload or {}).get("site_id")):
+            errors.append(f"Baris {idx}: Assignment di luar scope client admin.")
+            continue
+        try:
+            _upsert_employee_roster(payload or {}, actor)
+            imported += 1
+        except ValueError as err:
+            errors.append(f"Baris {idx}: {err}")
+    return {"processed": imported, "errors": errors[:5], "error_count": len(errors)}
+
+
+def _lock_employee_rosters(
+    *,
+    tenant_id: int | None = None,
+    site_id: int | None = None,
+    employee_user_id: int | None = None,
+    date_from: str,
+    date_to: str,
+    actor: User | None = None,
+) -> int:
+    date_keys = _date_keys_between(date_from, date_to, limit_days=370)
+    conn = _db_connect()
+    try:
+        _ensure_shift_workmode_payroll_schema(conn)
+        clauses = ["roster_date BETWEEN ? AND ?", "locked_at IS NULL"]
+        params: list[object] = [date_keys[0], date_keys[-1]]
+        if tenant_id:
+            clauses.append("tenant_id = ?")
+            params.append(tenant_id)
+        if site_id:
+            clauses.append("site_id = ?")
+            params.append(site_id)
+        if employee_user_id:
+            clauses.append("employee_user_id = ?")
+            params.append(employee_user_id)
+        now = _now_ts()
+        cur = conn.execute(
+            f"""
+            UPDATE employee_rosters
+            SET locked_at = ?, approved_at = ?, approved_by_user_id = ?, updated_at = ?
+            WHERE {' AND '.join(clauses)}
+            """,
+            (now, now, actor.id if actor else None, now, *params),
+        )
+        locked = int(cur.rowcount or 0)
+        conn.commit()
+        _log_audit_event(
+            entity_type="employee_roster",
+            entity_id=0,
+            action="LOCK",
+            actor=actor,
+            summary="Roster harian dikunci.",
+            details={
+                "tenant_id": tenant_id,
+                "site_id": site_id,
+                "employee_user_id": employee_user_id,
+                "date_from": date_keys[0],
+                "date_to": date_keys[-1],
+                "locked_count": locked,
+            },
+        )
+        return locked
+    finally:
+        conn.commit()
+        conn.close()
+
+
+def _work_plan_assignment_context(work_plan: dict | None, assignment: dict | None = None) -> dict | None:
+    if not work_plan:
+        return assignment
+    context = dict(assignment or {})
+    context.update(
+        {
+            "id": work_plan.get("assignment_id") or context.get("id"),
+            "site_id": work_plan.get("site_id") or context.get("site_id"),
+            "client_id": work_plan.get("client_id") or context.get("client_id"),
+            "shift_id": work_plan.get("shift_id") or context.get("shift_id"),
+            "shift_start_time": work_plan.get("start_time") or context.get("shift_start_time"),
+            "shift_end_time": work_plan.get("end_time") or context.get("shift_end_time"),
+            "shift_grace_minutes": work_plan.get("grace_minutes") if work_plan.get("grace_minutes") is not None else context.get("shift_grace_minutes"),
+            "shift_minimum_work_minutes": work_plan.get("minimum_work_minutes") if work_plan.get("minimum_work_minutes") is not None else context.get("shift_minimum_work_minutes"),
+        }
+    )
+    return context
+
+
 def _late_cutoff_minutes_for_assignment(assignment: dict | None) -> int:
     assignment = assignment or {}
     policy = _resolve_attendance_policy(
@@ -33965,6 +36551,203 @@ def _calculate_attendance_summary_by_cycle(
         conn.close()
 
 
+def _calculate_attendance_summary_by_work_plan_cycle(
+    employee_email: str,
+    period: str,
+    period_start: str,
+    period_end: str,
+) -> dict:
+    start = time.perf_counter()
+    conn = _db_connect()
+    try:
+        start_key = _normalize_date_input(period_start)
+        end_key = _normalize_date_input(period_end)
+        if not start_key or not end_key:
+            return {
+                "attendance_days": 0,
+                "late_days": 0,
+                "absent_days": 0,
+                "under_minimum_work_days": 0,
+                "leave_days": 0,
+                "working_days": 0,
+                "off_days": 0,
+                "scheduled_work_days": 0,
+                "roster_source_days": 0,
+                "assignment_fallback_days": 0,
+                "mobile_work_days": 0,
+                "onsite_work_days": 0,
+                "period_start": period_start,
+                "period_end": period_end,
+                "source": "work_plan",
+            }
+        start_dt = datetime.fromisoformat(start_key).date()
+        end_dt = datetime.fromisoformat(end_key).date()
+        if start_dt > end_dt:
+            start_dt, end_dt = end_dt, start_dt
+        start_date = start_dt.strftime("%Y-%m-%d")
+        end_date = end_dt.strftime("%Y-%m-%d")
+        email_key = (employee_email or "").strip().lower()
+        user_row = None
+        if _table_exists(conn, "users"):
+            user_row = conn.execute(
+                "SELECT id FROM users WHERE lower(email) = ? LIMIT 1",
+                (email_key,),
+            ).fetchone()
+        employee_user_id = int(user_row["id"] or 0) if user_row else 0
+
+        cur = conn.execute(
+            """
+            SELECT date, time, action, created_at, scheduled_shift_id,
+                   scheduled_start, scheduled_end, work_plan_snapshot
+            FROM attendance
+            WHERE lower(employee_email) = ?
+              AND date >= ?
+              AND date <= ?
+            ORDER BY date ASC, time ASC, created_at ASC
+            """,
+            (email_key, start_date, end_date),
+        )
+        checkins_by_date: dict[str, dict] = {}
+        checkouts_by_date: dict[str, dict] = {}
+        for row in cur.fetchall():
+            action = _normalize_attendance_action(row["action"])
+            date_key = row["date"]
+            minutes = _extract_minutes(row["time"], row["created_at"])
+            if action == ATTENDANCE_ACTION_CHECKIN:
+                current = checkins_by_date.get(date_key)
+                current_minutes = _extract_minutes(current.get("time"), current.get("created_at")) if current else None
+                if current is None or (minutes is not None and (current_minutes is None or minutes < current_minutes)):
+                    checkins_by_date[date_key] = dict(row)
+            elif action == ATTENDANCE_ACTION_CHECKOUT:
+                current = checkouts_by_date.get(date_key)
+                current_minutes = _extract_minutes(current.get("time"), current.get("created_at")) if current else None
+                if current is None or (minutes is not None and (current_minutes is None or minutes > current_minutes)):
+                    checkouts_by_date[date_key] = dict(row)
+
+        leave_dates: set[str] = set()
+        if _table_exists(conn, "leave_requests"):
+            cur = conn.execute(
+                """
+                SELECT date_from, date_to
+                FROM leave_requests
+                WHERE lower(employee_email) = ?
+                  AND status = 'approved'
+                  AND date_from <= ?
+                  AND date_to >= ?
+                """,
+                (email_key, end_date, start_date),
+            )
+            for row in cur.fetchall():
+                leave_start = _date_from_input(row["date_from"])
+                leave_end = _date_from_input(row["date_to"])
+                if not leave_start or not leave_end:
+                    continue
+                for date_key in _date_keys_between(max(leave_start, start_dt), min(leave_end, end_dt)):
+                    leave_dates.add(date_key)
+
+        working_dates: set[str] = set()
+        off_dates: set[str] = set()
+        roster_source_days = 0
+        assignment_fallback_days = 0
+        mobile_work_days = 0
+        onsite_work_days = 0
+        work_plans: dict[str, dict] = {}
+        if employee_user_id:
+            for date_key in _date_keys_between(start_dt, end_dt):
+                plan = _resolve_employee_work_plan_with_conn(conn, employee_user_id, date_key)
+                if not plan.get("ready"):
+                    continue
+                work_plans[date_key] = plan
+                if plan.get("source") == "roster":
+                    roster_source_days += 1
+                elif plan.get("source") == "assignment":
+                    assignment_fallback_days += 1
+                if plan.get("is_off_day"):
+                    off_dates.add(date_key)
+                    continue
+                working_dates.add(date_key)
+                work_mode = _normalize_work_mode_key(plan.get("work_mode"))
+                if work_mode == "ONSITE":
+                    onsite_work_days += 1
+                else:
+                    mobile_work_days += 1
+
+        attendance_dates = set(checkins_by_date.keys())
+        if working_dates:
+            attendance_dates &= working_dates
+        attendance_days = len(attendance_dates)
+        late_days = 0
+        under_minimum_work_days = 0
+        for date_key in attendance_dates:
+            row = checkins_by_date[date_key]
+            minutes = _extract_minutes(row.get("time"), row.get("created_at"))
+            plan = work_plans.get(date_key)
+            context = _work_plan_assignment_context(plan) if plan else _assignment_for_employee_date_with_conn(conn, email_key, date_key)
+            if _is_late_checkin(minutes, context or {}):
+                late_days += 1
+            checkout = checkouts_by_date.get(date_key)
+            checkout_minutes = _extract_minutes(checkout.get("time"), checkout.get("created_at")) if checkout else None
+            work_duration = calculate_work_duration(minutes, checkout_minutes)
+            minimum_work_minutes = int((context or {}).get("shift_minimum_work_minutes") or (plan or {}).get("minimum_work_minutes") or 0)
+            if minimum_work_minutes > 0 and work_duration is not None and work_duration < minimum_work_minutes:
+                under_minimum_work_days += 1
+
+        if working_dates:
+            leave_dates &= working_dates
+        leave_days = len(leave_dates)
+        working_days = max(len(working_dates), attendance_days + leave_days)
+        absent_days = max(0, working_days - attendance_days - leave_days)
+        result = {
+            "attendance_days": attendance_days,
+            "late_days": late_days,
+            "absent_days": absent_days,
+            "under_minimum_work_days": under_minimum_work_days,
+            "leave_days": leave_days,
+            "working_days": working_days,
+            "off_days": len(off_dates),
+            "scheduled_work_days": len(working_dates),
+            "roster_source_days": roster_source_days,
+            "assignment_fallback_days": assignment_fallback_days,
+            "mobile_work_days": mobile_work_days,
+            "onsite_work_days": onsite_work_days,
+            "period_start": start_date,
+            "period_end": end_date,
+            "source": "work_plan",
+        }
+        _perf_log(
+            "calculate_attendance_summary_by_work_plan_cycle",
+            start,
+            f"employee={employee_email}, period={period}, start={start_date}, end={end_date}",
+        )
+        return result
+    finally:
+        conn.close()
+
+
+def _attendance_summary_diff(baseline: dict, candidate: dict) -> dict:
+    keys = [
+        "attendance_days",
+        "late_days",
+        "absent_days",
+        "under_minimum_work_days",
+        "leave_days",
+        "working_days",
+        "off_days",
+        "scheduled_work_days",
+        "roster_source_days",
+        "assignment_fallback_days",
+        "mobile_work_days",
+        "onsite_work_days",
+    ]
+    diff = {}
+    for key in keys:
+        before = int(baseline.get(key) or 0)
+        after = int(candidate.get(key) or 0)
+        if before != after:
+            diff[key] = {"baseline": before, "work_plan": after, "delta": after - before}
+    return diff
+
+
 def _calculate_payroll(employee_email: str, period: str, salary_base: float, 
                        potongan_telat_rate: float = 50000, 
                        potongan_absen_rate: float = 100000,
@@ -33978,6 +36761,31 @@ def _calculate_payroll(employee_email: str, period: str, salary_base: float,
         pay_cycle["period_start"],
         pay_cycle["period_end"],
     )
+    work_plan_summary = _calculate_attendance_summary_by_work_plan_cycle(
+        employee_email,
+        pay_cycle["period"],
+        pay_cycle["period_start"],
+        pay_cycle["period_end"],
+    )
+    employee_scope = _employee_scope_from_email(employee_email)
+    tenant_id = employee_scope.get("tenant_id")
+    payroll_v2_enabled = _shift_workmode_payroll_v2_enabled(tenant_id)
+    official_calculation_source = "work_plan" if payroll_v2_enabled else "attendance_summary_by_cycle"
+    official_attendance_summary = work_plan_summary if payroll_v2_enabled else attendance_summary
+    work_plan_dry_run = {
+        "enabled": True,
+        "cutover_enabled": payroll_v2_enabled,
+        "tenant_id": tenant_id,
+        "period": pay_cycle["period"],
+        "period_start": pay_cycle["period_start"],
+        "period_end": pay_cycle["period_end"],
+        "baseline": attendance_summary,
+        "work_plan": work_plan_summary,
+        "diff": _attendance_summary_diff(attendance_summary, work_plan_summary),
+        "official_calculation_source": official_calculation_source,
+        "candidate_calculation_source": "work_plan",
+        "rollback_switch": TENANT_SETTING_ENABLE_SHIFT_WORKMODE_PAYROLL_V2,
+    }
     employee = _employee_by_email(employee_email, only_active=False) or {"email": employee_email}
     profile = _get_payroll_profile_for_employee(employee_email) or {}
     allowances = profile.get("allowances") if isinstance(profile.get("allowances"), dict) else {}
@@ -33997,7 +36805,7 @@ def _calculate_payroll(employee_email: str, period: str, salary_base: float,
     payroll_mode = PAYROLL_MODE_ADVANCED if is_advanced else PAYROLL_MODE_STANDARD
     payroll_data = run_payroll_engine(
         dict(employee),
-        attendance_summary,
+        official_attendance_summary,
         {
             "salary_base": salary_base,
             "potongan_telat_rate": potongan_telat_rate,
@@ -34033,6 +36841,8 @@ def _calculate_payroll(employee_email: str, period: str, salary_base: float,
             "period_end": pay_cycle["period_end"],
             "pay_date": pay_cycle["pay_date"],
             "calculation_version": PAYROLL_CALCULATION_VERSION,
+            "official_calculation_source": official_calculation_source,
+            "payroll_v2_cutover_enabled": 1 if payroll_v2_enabled else 0,
             "payroll_profile_id": profile.get("id"),
             "tax_status": tax_status,
             "bpjs_enabled": 1 if bpjs_enabled else 0,
@@ -34043,6 +36853,17 @@ def _calculate_payroll(employee_email: str, period: str, salary_base: float,
             "thr_json": dumps_breakdown(thr_breakdown),
             "overtime_json": dumps_breakdown(overtime_breakdown),
             "breakdown_json": dumps_breakdown(payroll_data.get("breakdown")),
+            "work_plan_dry_run": work_plan_dry_run,
+            "work_plan_dry_run_json": dumps_breakdown(work_plan_dry_run),
+            "scheduled_work_days": int(work_plan_summary.get("scheduled_work_days") or 0),
+            "under_minimum_work_days": int(work_plan_summary.get("under_minimum_work_days") or 0),
+            "potongan_under_minimum_work": payroll_data.get("potongan_under_minimum_work") or 0,
+            "under_minimum_work_rate": payroll_data.get("under_minimum_work_rate") or potongan_telat_rate,
+            "roster_source_days": int(work_plan_summary.get("roster_source_days") or 0),
+            "assignment_fallback_days": int(work_plan_summary.get("assignment_fallback_days") or 0),
+            "off_days": int(work_plan_summary.get("off_days") or 0),
+            "mobile_work_days": int(work_plan_summary.get("mobile_work_days") or 0),
+            "onsite_work_days": int(work_plan_summary.get("onsite_work_days") or 0),
         }
     )
     return payroll_data
@@ -34236,13 +37057,16 @@ def _create_payroll_record(
                     working_days = ?,
                     late_days = ?,
                     absent_days = ?,
+                    under_minimum_work_days = ?,
                     leave_days = ?,
                     daily_rate = ?,
                     gross_salary = ?,
                     potongan_telat = ?,
                     potongan_absen = ?,
+                    potongan_under_minimum_work = ?,
                     late_deduction_rate = ?,
                     absent_deduction_rate = ?,
+                    under_minimum_work_rate = ?,
                     potongan_lain = ?,
                     tunjangan = ?,
                     total_gaji = ?,
@@ -34264,7 +37088,15 @@ def _create_payroll_record(
                     overtime_json = ?,
                     engine_version = ?,
                     payroll_mode = ?,
+                    official_calculation_source = ?,
                     breakdown_json = ?,
+                    work_plan_dry_run_json = ?,
+                    scheduled_work_days = ?,
+                    roster_source_days = ?,
+                    assignment_fallback_days = ?,
+                    off_days = ?,
+                    mobile_work_days = ?,
+                    onsite_work_days = ?,
                     status = 'draft',
                     approved_by_email = NULL,
                     approved_at = NULL,
@@ -34282,13 +37114,16 @@ def _create_payroll_record(
                     payroll_data["working_days"],
                     payroll_data["late_days"],
                     payroll_data["absent_days"],
+                    payroll_data.get("under_minimum_work_days") or 0,
                     payroll_data["leave_days"],
                     payroll_data["daily_rate"],
                     payroll_data["gross_salary"],
                     payroll_data["potongan_telat"],
                     payroll_data["potongan_absen"],
+                    payroll_data.get("potongan_under_minimum_work") or 0,
                     payroll_data["late_deduction_rate"],
                     payroll_data["absent_deduction_rate"],
+                    payroll_data.get("under_minimum_work_rate") or payroll_data["late_deduction_rate"],
                     payroll_data["potongan_lain"],
                     payroll_data["tunjangan"],
                     payroll_data["total_gaji"],
@@ -34310,7 +37145,15 @@ def _create_payroll_record(
                     payroll_data.get("overtime_json"),
                     payroll_data.get("engine_version"),
                     payroll_data.get("payroll_mode") or PAYROLL_MODE_STANDARD,
+                    payroll_data.get("official_calculation_source") or "attendance_summary_by_cycle",
                     payroll_data.get("breakdown_json"),
+                    payroll_data.get("work_plan_dry_run_json"),
+                    int(payroll_data.get("scheduled_work_days") or 0),
+                    int(payroll_data.get("roster_source_days") or 0),
+                    int(payroll_data.get("assignment_fallback_days") or 0),
+                    int(payroll_data.get("off_days") or 0),
+                    int(payroll_data.get("mobile_work_days") or 0),
+                    int(payroll_data.get("onsite_work_days") or 0),
                     _now_ts(),
                     payroll_id,
                 ),
@@ -34321,14 +37164,17 @@ def _create_payroll_record(
             """
             INSERT INTO payroll (
                 employee_id, client_id, site_id, branch_id, employee_email, period, salary_base, attendance_days,
-                working_days, late_days, absent_days, leave_days, daily_rate, gross_salary,
-                potongan_telat, potongan_absen, late_deduction_rate, absent_deduction_rate,
+                working_days, late_days, absent_days, under_minimum_work_days, leave_days, daily_rate, gross_salary,
+                potongan_telat, potongan_absen, potongan_under_minimum_work, late_deduction_rate, absent_deduction_rate,
+                under_minimum_work_rate,
                 potongan_lain, tunjangan, total_gaji, period_start, period_end, pay_date,
                 policy_id, payroll_schedule, payroll_scheme, calculation_version, payroll_profile_id, tax_status,
                 bpjs_enabled, allowance_json, deduction_json, bpjs_json, tax_json, thr_json,
-                overtime_json, engine_version, payroll_mode,
-                breakdown_json, status, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                overtime_json, engine_version, payroll_mode, official_calculation_source,
+                breakdown_json, work_plan_dry_run_json, scheduled_work_days, roster_source_days,
+                assignment_fallback_days, off_days, mobile_work_days, onsite_work_days,
+                status, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 employee.get("id"),
@@ -34342,13 +37188,16 @@ def _create_payroll_record(
                 payroll_data["working_days"],
                 payroll_data["late_days"],
                 payroll_data["absent_days"],
+                payroll_data.get("under_minimum_work_days") or 0,
                 payroll_data["leave_days"],
                 payroll_data["daily_rate"],
                 payroll_data["gross_salary"],
                 payroll_data["potongan_telat"],
                 payroll_data["potongan_absen"],
+                payroll_data.get("potongan_under_minimum_work") or 0,
                 payroll_data["late_deduction_rate"],
                 payroll_data["absent_deduction_rate"],
+                payroll_data.get("under_minimum_work_rate") or payroll_data["late_deduction_rate"],
                 payroll_data["potongan_lain"],
                 payroll_data["tunjangan"],
                 payroll_data["total_gaji"],
@@ -34370,7 +37219,15 @@ def _create_payroll_record(
                 payroll_data.get("overtime_json"),
                 payroll_data.get("engine_version"),
                 payroll_data.get("payroll_mode") or PAYROLL_MODE_STANDARD,
+                payroll_data.get("official_calculation_source") or "attendance_summary_by_cycle",
                 payroll_data.get("breakdown_json"),
+                payroll_data.get("work_plan_dry_run_json"),
+                int(payroll_data.get("scheduled_work_days") or 0),
+                int(payroll_data.get("roster_source_days") or 0),
+                int(payroll_data.get("assignment_fallback_days") or 0),
+                int(payroll_data.get("off_days") or 0),
+                int(payroll_data.get("mobile_work_days") or 0),
+                int(payroll_data.get("onsite_work_days") or 0),
                 "draft",
                 _now_ts(),
                 _now_ts(),
@@ -34386,6 +37243,7 @@ def _list_payroll_by_period(
     period: str,
     site_id: int | None = None,
     client_id: int | None = None,
+    tenant_id: int | None = None,
     payroll_schedule: str | None = None,
     status: str | None = None,
     payroll_mode: str | None = None,
@@ -34419,6 +37277,26 @@ def _list_payroll_by_period(
                 """
             )
             params.extend([site_id, site_id, site_id, site_id])
+        if tenant_id is not None:
+            clauses.append(
+                """
+                (
+                  c.tenant_id = ?
+                  OR s.tenant_id = ?
+                  OR e.tenant_id = ?
+                  OR EXISTS (
+                    SELECT 1 FROM assignments a
+                    JOIN users u ON u.id = a.employee_user_id
+                    WHERE lower(u.email) = lower(p.employee_email)
+                      AND (a.tenant_id = ? OR EXISTS (
+                        SELECT 1 FROM sites ast
+                        WHERE ast.id = a.site_id AND ast.tenant_id = ?
+                      ))
+                  )
+                )
+                """
+            )
+            params.extend([tenant_id, tenant_id, tenant_id, tenant_id, tenant_id])
         schedule = _normalize_payroll_schedule(payroll_schedule) if payroll_schedule else None
         if schedule:
             clauses.append("COALESCE(p.payroll_schedule, 'MONTH_END') = ?")
@@ -34455,8 +37333,147 @@ def _payroll_record_payload(record: dict | None) -> dict | None:
     breakdown = loads_breakdown(payload.get("breakdown_json"))
     if breakdown:
         payload["breakdown"] = breakdown
+    work_plan_dry_run = loads_breakdown(payload.get("work_plan_dry_run_json"))
+    if work_plan_dry_run:
+        diff = work_plan_dry_run.get("diff") if isinstance(work_plan_dry_run, dict) else {}
+        critical_keys = {"working_days", "late_days", "absent_days", "under_minimum_work_days", "off_days"}
+        payload["work_plan_dry_run"] = work_plan_dry_run
+        payload["has_work_plan_diff"] = bool(diff)
+        payload["has_critical_work_plan_diff"] = any(key in diff for key in critical_keys) if isinstance(diff, dict) else False
+    if not payload.get("official_calculation_source"):
+        payload["official_calculation_source"] = (
+            (work_plan_dry_run or {}).get("official_calculation_source")
+            if isinstance(work_plan_dry_run, dict)
+            else None
+        ) or "attendance_summary_by_cycle"
+    payload["payroll_v2_cutover_enabled"] = payload.get("official_calculation_source") == "work_plan"
     payload.update(_workforce_scope_metadata_for_record(payload))
+    payload["work_plan_review_approved"] = bool(payload.get("work_plan_review_approved_at"))
+    payload["work_plan_review"] = _payroll_work_plan_review(payload)
     return payload
+
+
+def _payroll_work_plan_review(record: dict | None) -> dict:
+    record = record or {}
+    dry_run = record.get("work_plan_dry_run") if isinstance(record.get("work_plan_dry_run"), dict) else {}
+    work_plan = dry_run.get("work_plan") if isinstance(dry_run.get("work_plan"), dict) else {}
+    diff = dry_run.get("diff") if isinstance(dry_run.get("diff"), dict) else {}
+    roster_days = int(record.get("roster_source_days") or work_plan.get("roster_source_days") or 0)
+    fallback_days = int(record.get("assignment_fallback_days") or work_plan.get("assignment_fallback_days") or 0)
+    scheduled_days = int(record.get("scheduled_work_days") or work_plan.get("scheduled_work_days") or 0)
+    off_days = int(record.get("off_days") or work_plan.get("off_days") or 0)
+    mobile_days = int(record.get("mobile_work_days") or work_plan.get("mobile_work_days") or 0)
+    onsite_days = int(record.get("onsite_work_days") or work_plan.get("onsite_work_days") or 0)
+    critical_keys = {"working_days", "late_days", "absent_days", "under_minimum_work_days", "off_days"}
+    critical_diff_keys = sorted(key for key in diff if key in critical_keys)
+    approved = bool(record.get("work_plan_review_approved_at") or record.get("work_plan_review_approved"))
+    reasons: list[str] = []
+    status = "ready"
+    if critical_diff_keys:
+        status = "critical_diff"
+        reasons.append("Ada perbedaan kritis baseline vs work plan.")
+    if scheduled_days and fallback_days:
+        status = "fallback_review" if status == "ready" else status
+        reasons.append("Sebagian hari masih memakai assignment fallback.")
+    if not scheduled_days:
+        status = "missing_schedule"
+        reasons.append("Tidak ada scheduled work days dari work plan.")
+    if not reasons:
+        reasons.append("Work plan siap direview.")
+    return {
+        "status": status,
+        "label": {
+            "ready": "Ready",
+            "fallback_review": "Fallback Review",
+            "critical_diff": "Critical Diff",
+            "missing_schedule": "Missing Schedule",
+        }.get(status, "Review"),
+        "reasons": reasons,
+        "scheduled_work_days": scheduled_days,
+        "roster_source_days": roster_days,
+        "assignment_fallback_days": fallback_days,
+        "off_days": off_days,
+        "mobile_work_days": mobile_days,
+        "onsite_work_days": onsite_days,
+        "diff_keys": sorted(diff.keys()),
+        "critical_diff_keys": critical_diff_keys,
+        "official_source": record.get("official_calculation_source") or "attendance_summary_by_cycle",
+        "review_approved": approved,
+        "review_approved_by": record.get("work_plan_review_approved_by"),
+        "review_approved_at": record.get("work_plan_review_approved_at"),
+        "review_note": record.get("work_plan_review_note"),
+        "approval_required": True,
+        "cutover_ready": status == "ready" and fallback_days == 0 and not critical_diff_keys and approved,
+    }
+
+
+def _payroll_work_plan_review_summary(records: list[dict]) -> dict:
+    total = len(records)
+    status_counts: dict[str, int] = {}
+    fallback_records = 0
+    critical_records = 0
+    missing_records = 0
+    approved_records = 0
+    pending_approval_records = 0
+    roster_days = 0
+    fallback_days = 0
+    scheduled_days = 0
+    for record in records:
+        review = record.get("work_plan_review") or _payroll_work_plan_review(record)
+        status = review.get("status") or "unknown"
+        status_counts[status] = status_counts.get(status, 0) + 1
+        if int(review.get("assignment_fallback_days") or 0) > 0:
+            fallback_records += 1
+        if review.get("critical_diff_keys"):
+            critical_records += 1
+        if status == "missing_schedule":
+            missing_records += 1
+        if review.get("review_approved"):
+            approved_records += 1
+        else:
+            pending_approval_records += 1
+        roster_days += int(review.get("roster_source_days") or 0)
+        fallback_days += int(review.get("assignment_fallback_days") or 0)
+        scheduled_days += int(review.get("scheduled_work_days") or 0)
+    return {
+        "total_records": total,
+        "status_counts": status_counts,
+        "fallback_records": fallback_records,
+        "critical_diff_records": critical_records,
+        "missing_schedule_records": missing_records,
+        "approved_records": approved_records,
+        "pending_approval_records": pending_approval_records,
+        "scheduled_work_days": scheduled_days,
+        "roster_source_days": roster_days,
+        "assignment_fallback_days": fallback_days,
+        "cutover_ready": total > 0 and fallback_records == 0 and critical_records == 0 and missing_records == 0 and pending_approval_records == 0,
+    }
+
+
+def _recent_roster_audit_logs_for_tenant(tenant_id: int | None, limit: int = 8) -> list[dict]:
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "audit_logs"):
+            return []
+        clauses = ["entity_type = 'employee_roster'"]
+        params: list[object] = []
+        if tenant_id and "tenant_id" in _table_columns(conn, "audit_logs"):
+            clauses.append("tenant_id = ?")
+            params.append(tenant_id)
+        params.append(limit)
+        rows = conn.execute(
+            f"""
+            SELECT id, action, actor_email, summary, details_json, created_at
+            FROM audit_logs
+            WHERE {' AND '.join(clauses)}
+            ORDER BY created_at DESC, id DESC
+            LIMIT ?
+            """,
+            tuple(params),
+        ).fetchall()
+        return [dict(row) for row in rows]
+    finally:
+        conn.close()
 
 
 def _get_payroll_by_employee_period(employee_email: str, period: str) -> dict | None:
@@ -34842,6 +37859,88 @@ def _approve_payroll_record(payroll_id: int, actor: User) -> dict | None:
         summary="Payroll approved.",
     )
     return _get_payroll_by_id(payroll_id)
+
+
+def _approve_payroll_work_plan_review(payroll_id: int, actor: User, note: str | None = None) -> dict | None:
+    conn = _db_connect()
+    try:
+        if _table_exists(conn, "payroll"):
+            _ensure_column(conn, "payroll", "work_plan_review_approved_by", "work_plan_review_approved_by TEXT")
+            _ensure_column(conn, "payroll", "work_plan_review_approved_at", "work_plan_review_approved_at TEXT")
+            _ensure_column(conn, "payroll", "work_plan_review_note", "work_plan_review_note TEXT")
+        conn.execute(
+            """
+            UPDATE payroll
+            SET work_plan_review_approved_by = ?,
+                work_plan_review_approved_at = ?,
+                work_plan_review_note = ?,
+                updated_at = ?
+            WHERE id = ?
+            """,
+            (actor.email, _now_ts(), _clean_company_profile_text(note, 500), _now_ts(), payroll_id),
+        )
+    finally:
+        conn.commit()
+        conn.close()
+    _log_audit_event(
+        entity_type="payroll",
+        entity_id=payroll_id,
+        action="APPROVE_WORK_PLAN_REVIEW",
+        actor=actor,
+        summary="Payroll Work Plan Review approved.",
+        details={"note": _clean_company_profile_text(note, 500)},
+    )
+    return _get_payroll_by_id(payroll_id)
+
+
+def _bulk_approve_payroll_work_plan_reviews(
+    *,
+    tenant_id: int | None,
+    period: str,
+    actor: User,
+    site_id: int | None = None,
+    client_id: int | None = None,
+    note: str | None = None,
+) -> dict:
+    period_key = _normalize_period_input(period) or _roster_month_bounds(period)[0]
+    records = _list_payroll_by_period(period_key, site_id=site_id, client_id=client_id, tenant_id=tenant_id)
+    approved_ids: list[int] = []
+    skipped: list[dict] = []
+    for record in records:
+        payroll_id = int(record.get("id") or 0)
+        review = record.get("work_plan_review") or _payroll_work_plan_review(record)
+        if not payroll_id:
+            continue
+        if review.get("review_approved"):
+            skipped.append({"id": payroll_id, "reason": "already_approved"})
+            continue
+        if review.get("status") != "ready" or int(review.get("assignment_fallback_days") or 0) > 0 or review.get("critical_diff_keys"):
+            skipped.append({"id": payroll_id, "reason": review.get("status") or "not_clean"})
+            continue
+        _approve_payroll_work_plan_review(payroll_id, actor, note or f"Bulk approve Work Plan Review {period_key}")
+        approved_ids.append(payroll_id)
+    _log_audit_event(
+        entity_type="payroll",
+        entity_id=None,
+        action="BULK_APPROVE_WORK_PLAN_REVIEW",
+        actor=actor,
+        summary="Bulk Work Plan Review approval processed.",
+        details={
+            "tenant_id": tenant_id,
+            "period": period_key,
+            "site_id": site_id,
+            "client_id": client_id,
+            "approved_ids": approved_ids,
+            "skipped": skipped,
+        },
+    )
+    return {
+        "period": period_key,
+        "approved": len(approved_ids),
+        "approved_ids": approved_ids,
+        "skipped": skipped,
+        "total": len(records),
+    }
 
 
 def _late_category_for_checkin(checkin_minutes: int | None, assignment: dict | None) -> str:
@@ -38848,6 +41947,10 @@ def _create_attendance_record(
     device_meta_json: str | None = None,
     selfie_capture_mode: str | None = None,
     selfie_captured_at: str | None = None,
+    work_plan: dict | None = None,
+    work_context: str | None = None,
+    mobile_task_context: str | None = None,
+    client_visit_context: str | None = None,
 ) -> dict:
     # Gunakan tanggal hari ini untuk field 'date', namun gunakan SERVER time sebagai authoritative 'time'.
     # Simpan device_time dan accuracy sebagai raw metadata untuk audit.
@@ -38879,10 +41982,45 @@ def _create_attendance_record(
         elif client_id:
             tenant_id = _resolve_tenant_id_for_client(client_id)
     policy_snapshot = json.dumps(policy or {}, ensure_ascii=True, sort_keys=True)
+    work_plan = work_plan if isinstance(work_plan, dict) else None
+    if work_plan is None and employee_user_id:
+        work_plan = _resolve_employee_work_plan(employee_user_id, date_value)
+    work_plan = work_plan or {}
+    work_plan_source = work_plan.get("source") or None
+    scheduled_shift_id = int(work_plan.get("shift_id") or 0) or None
+    scheduled_shift_name = work_plan.get("shift_name")
+    scheduled_start = work_plan.get("start_time")
+    scheduled_end = work_plan.get("end_time")
+    scheduled_is_overnight = 1 if work_plan.get("is_overnight") else 0
+    scheduled_is_off_day = 1 if work_plan.get("is_off_day") else 0
+    work_mode_policy = work_plan.get("work_mode_policy") if isinstance(work_plan.get("work_mode_policy"), dict) else {}
+    work_mode = work_plan.get("work_mode") or work_mode_policy.get("key") or None
+    work_mode_policy_id = int(work_mode_policy.get("id") or 0) or None
+    location_validation_status = (
+        "site_geofence"
+        if bool(work_mode_policy.get("requires_site_geofence", True))
+        else "mobile_gps"
+    )
+    work_plan_snapshot = json.dumps(
+        {
+            "source": work_plan_source,
+            "assignment_id": work_plan.get("assignment_id"),
+            "shift": work_plan.get("shift"),
+            "work_mode": work_mode,
+            "work_mode_policy": work_mode_policy,
+            "location_validation_status": location_validation_status,
+        },
+        ensure_ascii=True,
+        sort_keys=True,
+    )
+    work_context = _clean_meta_value(work_context, 500)
+    mobile_task_context = _clean_meta_value(mobile_task_context, 500)
+    client_visit_context = _clean_meta_value(client_visit_context, 500)
     created_at = _now_ts()
     action_minutes = _extract_minutes(time_value, created_at)
-    late_flag = action == ATTENDANCE_ACTION_CHECKIN and calculate_late(action_minutes, assignment) > 0
-    early_checkout_flag = action == ATTENDANCE_ACTION_CHECKOUT and _early_checkout_flag(action_minutes, assignment)
+    schedule_context = _work_plan_assignment_context(work_plan, assignment)
+    late_flag = action == ATTENDANCE_ACTION_CHECKIN and calculate_late(action_minutes, schedule_context) > 0
+    early_checkout_flag = action == ATTENDANCE_ACTION_CHECKOUT and _early_checkout_flag(action_minutes, schedule_context)
     location_metrics = _site_location_metrics(lat, lng, site)
     gps_accuracy_m = _parse_accuracy_meters(accuracy)
     gps_accuracy_warning_m = _policy_float((policy or {}).get("gps_accuracy_warning_m"), ATTENDANCE_GPS_ACCURACY_WARNING_M)
@@ -38936,8 +42074,12 @@ def _create_attendance_record(
                 selfie_duplicate_scope, device_hash, user_agent_hash, new_device_flag, device_shared_flag,
                 selfie_capture_mode, selfie_captured_at, selfie_upload_delta_seconds,
                 gallery_selfie_fallback_flag, face_match_score, face_match_status, face_match_reason,
-                risk_score, risk_level, risk_flags_json, review_status, high_risk_action
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                risk_score, risk_level, risk_flags_json, review_status, high_risk_action,
+                work_plan_source, work_plan_snapshot, scheduled_shift_id, scheduled_shift_name,
+                scheduled_start, scheduled_end, scheduled_is_overnight, scheduled_is_off_day,
+                work_mode, work_mode_policy_id, location_validation_status,
+                work_context, mobile_task_context, client_visit_context
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 tenant_id,
@@ -38991,6 +42133,20 @@ def _create_attendance_record(
                 json.dumps(risk["flags"], ensure_ascii=True),
                 review_decision["status"],
                 review_decision["action"],
+                work_plan_source,
+                work_plan_snapshot,
+                scheduled_shift_id,
+                scheduled_shift_name,
+                scheduled_start,
+                scheduled_end,
+                scheduled_is_overnight,
+                scheduled_is_off_day,
+                work_mode,
+                work_mode_policy_id,
+                location_validation_status,
+                work_context or None,
+                mobile_task_context or None,
+                client_visit_context or None,
             ),
         )
         record_id = int(cur.lastrowid)
@@ -39026,6 +42182,13 @@ def _create_attendance_record(
         "risk_flags": risk["flags"],
         "review_status": review_decision["status"],
         "high_risk_action": review_decision["action"],
+        "work_plan_source": work_plan_source,
+        "scheduled_shift_id": scheduled_shift_id,
+        "work_mode": work_mode,
+        "location_validation_status": location_validation_status,
+        "work_context": work_context,
+        "mobile_task_context": mobile_task_context,
+        "client_visit_context": client_visit_context,
     }
 
 
@@ -43662,20 +46825,191 @@ def admin_bp() -> Blueprint:
             orphan_sites=orphan_sites,
             site_context=site_context,
             company_profile_readiness=_company_profile_readiness_status(site_context.get("tenant_id")),
+            site_shift_options=_list_shifts(site_context.get("tenant_id"), include_global=True),
+            site_shift_availability=_site_shift_availability_map(site_context.get("tenant_id")),
         )
 
     @bp.route("/assignments", methods=["GET"])
     def assignments():
         user = _current_user()
         client_scope = _client_admin_client_id(user)
+        tenant_id = _resolve_tenant_id_for_user(user)
         assignments = _list_assignments(client_id=client_scope) if client_scope else _list_assignments()
+        sites = _list_sites_by_client(client_scope) if client_scope else _list_sites()
         return render_template(
             "dashboard/admin_assignments.html",
             user=user,
             employees=_list_employee_users(),
-            sites=_list_sites_by_client(client_scope) if client_scope else _list_sites(),
+            sites=sites,
             assignments=assignments,
+            assignment_shift_options=_list_shifts(tenant_id, include_global=True) if tenant_id else _list_shifts(),
+            assignment_work_mode_options=_list_operational_work_mode_policies(tenant_id, include_global=True) if tenant_id else _list_operational_work_mode_policies(),
+            site_shift_availability=_site_shift_availability_map(tenant_id),
         )
+
+    @bp.route("/rosters", methods=["GET"])
+    def rosters():
+        user = _current_user()
+        _require_hr_or_client_admin(user)
+        client_scope = _client_admin_client_id(user)
+        tenant_id = _resolve_tenant_id_for_user(user)
+        month_key, date_from, date_to = _roster_month_bounds(request.args.get("month"))
+        site_raw = (request.args.get("site_id") or "").strip()
+        employee_raw = (request.args.get("employee_user_id") or "").strip()
+        site_id = int(site_raw) if site_raw.isdigit() else None
+        employee_user_id = int(employee_raw) if employee_raw.isdigit() else None
+        if user and user.role == "client_admin":
+            if site_id:
+                _require_client_admin_site(user, site_id)
+            client_scope = client_scope or _client_admin_client_id(user)
+        sites = _list_sites_by_client(client_scope) if client_scope else _list_sites()
+        allowed_site_ids = {int(site.get("id") or 0) for site in sites}
+        if site_id and allowed_site_ids and site_id not in allowed_site_ids:
+            site_id = None
+        assignments = _list_roster_assignment_options(
+            tenant_id=tenant_id,
+            client_id=client_scope,
+            site_id=site_id,
+            date_from=date_from,
+            date_to=date_to,
+        )
+        allowed_employee_ids = {int(row.get("employee_user_id") or 0) for row in assignments}
+        if employee_user_id and employee_user_id not in allowed_employee_ids:
+            employee_user_id = None
+        rosters = _list_employee_rosters(
+            tenant_id=tenant_id,
+            site_id=site_id,
+            employee_user_id=employee_user_id,
+            date_from=date_from,
+            date_to=date_to,
+        )
+        return render_template(
+            "dashboard/admin_rosters.html",
+            user=user,
+            month_key=month_key,
+            date_from=date_from,
+            date_to=date_to,
+            filters={"site_id": site_id, "employee_user_id": employee_user_id},
+            sites=sites,
+            assignments=assignments,
+            rosters=rosters,
+            shift_options=_list_shifts(tenant_id, include_global=True) if tenant_id else _list_shifts(),
+            work_mode_options=_list_operational_work_mode_policies(tenant_id, include_global=True) if tenant_id else _list_operational_work_mode_policies(),
+            site_shift_availability=_site_shift_availability_map(tenant_id),
+        )
+
+    @bp.route("/rosters/save", methods=["POST"])
+    def rosters_save():
+        user = _current_user()
+        _require_hr_or_client_admin(user)
+        payload, error = _roster_payload_from_form(request.form, user)
+        month_key = (request.form.get("month") or _today_key()[:7]).strip()
+        if error:
+            flash(error)
+            return redirect(url_for("admin.rosters", month=month_key))
+        payload = payload or {}
+        if user and user.role == "client_admin":
+            _require_client_admin_site(user, payload.get("site_id"))
+        try:
+            _upsert_employee_roster(payload, user)
+            flash("Roster harian berhasil disimpan.")
+        except ValueError as err:
+            flash(str(err))
+        return redirect(
+            url_for(
+                "admin.rosters",
+                month=month_key,
+                site_id=payload.get("site_id") or "",
+                employee_user_id=payload.get("employee_user_id") or "",
+            )
+        )
+
+    def _require_roster_assignment_scope(user: User | None, assignment_ids: list[int]) -> None:
+        if not user or user.role != "client_admin":
+            return
+        for assignment_id in assignment_ids:
+            assignment = _get_assignment_by_id(assignment_id)
+            if not assignment:
+                abort(404)
+            _require_client_admin_site(user, assignment.get("site_id"))
+
+    @bp.route("/rosters/bulk-generate", methods=["POST"])
+    def rosters_bulk_generate():
+        user = _current_user()
+        _require_hr_or_client_admin(user)
+        month_key = (request.form.get("month") or _today_key()[:7]).strip()
+        assignment_ids = _parse_roster_assignment_ids(request.form)
+        _require_roster_assignment_scope(user, assignment_ids)
+        try:
+            result = _roster_bulk_generate_from_form(request.form, user)
+            message = f"Bulk roster selesai: {result['processed']} jadwal diproses."
+            if result["error_count"]:
+                message += f" {result['error_count']} gagal. " + "; ".join(result["errors"])
+            flash(message)
+        except ValueError as err:
+            flash(str(err))
+        return redirect(url_for("admin.rosters", month=month_key))
+
+    @bp.route("/rosters/copy", methods=["POST"])
+    def rosters_copy():
+        user = _current_user()
+        _require_hr_or_client_admin(user)
+        month_key = (request.form.get("month") or _today_key()[:7]).strip()
+        assignment_ids = _parse_roster_assignment_ids(request.form)
+        _require_roster_assignment_scope(user, assignment_ids)
+        try:
+            result = _roster_copy_from_form(request.form, user)
+            message = f"Copy roster selesai: {result['processed']} jadwal diproses."
+            if result["error_count"]:
+                message += f" {result['error_count']} gagal. " + "; ".join(result["errors"])
+            flash(message)
+        except ValueError as err:
+            flash(str(err))
+        return redirect(url_for("admin.rosters", month=month_key))
+
+    @bp.route("/rosters/import", methods=["POST"])
+    def rosters_import():
+        user = _current_user()
+        _require_hr_or_client_admin(user)
+        month_key = (request.form.get("month") or _today_key()[:7]).strip()
+        try:
+            result = _roster_import_csv_from_file(request.files.get("roster_csv"), user)
+            message = f"Import roster selesai: {result['processed']} jadwal diproses."
+            if result["error_count"]:
+                message += f" {result['error_count']} gagal. " + "; ".join(result["errors"])
+            flash(message)
+        except (UnicodeDecodeError, ValueError) as err:
+            flash(str(err))
+        return redirect(url_for("admin.rosters", month=month_key))
+
+    @bp.route("/rosters/lock", methods=["POST"])
+    def rosters_lock():
+        user = _current_user()
+        _require_hr_or_client_admin(user)
+        month_key = (request.form.get("month") or _today_key()[:7]).strip()
+        tenant_id = _resolve_tenant_id_for_user(user)
+        site_raw = (request.form.get("site_id") or "").strip()
+        employee_raw = (request.form.get("employee_user_id") or "").strip()
+        site_id = int(site_raw) if site_raw.isdigit() else None
+        employee_user_id = int(employee_raw) if employee_raw.isdigit() else None
+        if user and user.role == "client_admin" and not site_id:
+            flash("Client admin wajib memilih site untuk lock roster.")
+            return redirect(url_for("admin.rosters", month=month_key))
+        if user and user.role == "client_admin" and site_id:
+            _require_client_admin_site(user, site_id)
+        try:
+            locked = _lock_employee_rosters(
+                tenant_id=tenant_id,
+                site_id=site_id,
+                employee_user_id=employee_user_id,
+                date_from=request.form.get("date_from") or "",
+                date_to=request.form.get("date_to") or "",
+                actor=user,
+            )
+            flash(f"Roster dikunci: {locked} jadwal.")
+        except ValueError as err:
+            flash(str(err))
+        return redirect(url_for("admin.rosters", month=month_key, site_id=site_id or "", employee_user_id=employee_user_id or ""))
 
     @bp.route("/policies", methods=["GET"])
     def policies():
@@ -43683,6 +47017,7 @@ def admin_bp() -> Blueprint:
         client_scope = _client_admin_client_id(user)
         client_row = _get_client_by_id(client_scope) if client_scope else None
         policy_context = _admin_policy_context_for_user(user)
+        tenant_id = _resolve_tenant_id_for_user(user)
         return render_template(
             "dashboard/admin_policies.html",
             user=user,
@@ -43690,6 +47025,8 @@ def admin_bp() -> Blueprint:
             sites=policy_context["sites"] if not client_scope else _list_sites_by_client(client_scope),
             policies=policy_context["policies"] if not client_scope else _annotate_policy_statuses(_list_policies_by_client(client_scope)),
             policy_context=policy_context,
+            shift_master=_list_shifts(tenant_id, include_global=True) if tenant_id and user and user.role == "hr_superadmin" else [],
+            work_mode_master=_list_operational_work_mode_policies(tenant_id, include_global=True) if tenant_id and user and user.role == "hr_superadmin" else [],
         )
 
     @bp.route("/clients/create", methods=["POST"])
@@ -43886,18 +47223,29 @@ def admin_bp() -> Blueprint:
         if end_date and not normalized_end:
             flash("Tanggal selesai wajib format DD-MM-YYYY (contoh 01-02-2026) atau 1 Feb 2026.")
             return redirect(url_for("admin.assignments", _anchor="add-assignment"))
+        assignment_defaults, defaults_error = _assignment_shift_workmode_payload(
+            request.form,
+            site_id=site_id,
+            tenant_id=_resolve_tenant_id_for_site(site_id) or _resolve_tenant_id_for_user(user),
+        )
+        if defaults_error:
+            flash(defaults_error)
+            return redirect(url_for("admin.assignments", _anchor="add-assignment"))
+        assignment_defaults = assignment_defaults or {}
 
         assignment_id = _create_assignment_with_log(
             actor=user,
             employee_user_id=employee_id,
             site_id=site_id,
-            shift_id=None,
+            shift_id=assignment_defaults.get("shift_id"),
             job_title=job_title or None,
             start_date=normalized_start,
             end_date=normalized_end,
             status=status,
             summary=f"Assignment dibuat untuk user_id {employee_id} ke site_id {site_id}.",
             portal="admin_dashboard",
+            work_mode_policy_id=assignment_defaults.get("work_mode_policy_id"),
+            default_work_mode=assignment_defaults.get("default_work_mode"),
         )
         flash("Assignment berhasil ditambahkan.")
         return redirect(url_for("admin.assignments", _anchor="add-assignment"))
@@ -43938,6 +47286,15 @@ def admin_bp() -> Blueprint:
         if end_date and not normalized_end:
             flash("Tanggal selesai wajib format DD-MM-YYYY (contoh 01-02-2026) atau 1 Feb 2026.")
             return redirect(url_for("admin.assignments"))
+        assignment_defaults, defaults_error = _assignment_shift_workmode_payload(
+            request.form,
+            site_id=site_id,
+            tenant_id=_resolve_tenant_id_for_site(site_id) or _resolve_tenant_id_for_user(user),
+        )
+        if defaults_error:
+            flash(defaults_error)
+            return redirect(url_for("admin.assignments"))
+        assignment_defaults = assignment_defaults or {}
 
         current = _get_assignment_by_id(assignment_id)
         if not current:
@@ -43978,13 +47335,15 @@ def admin_bp() -> Blueprint:
                     actor=user,
                     employee_user_id=employee_id,
                     site_id=site_id,
-                    shift_id=None,
+                    shift_id=assignment_defaults.get("shift_id"),
                     job_title=job_title or None,
                     start_date=normalized_start,
                     end_date=normalized_end,
                     status=status,
                     summary=f"Assignment baru dibuat untuk user_id {employee_id} ke site_id {site_id}.",
                     portal="admin_dashboard",
+                    work_mode_policy_id=assignment_defaults.get("work_mode_policy_id"),
+                    default_work_mode=assignment_defaults.get("default_work_mode"),
                     extra_details={"previous_assignment_id": assignment_id},
                 )
                 flash("Assignment baru dibuat (history tersimpan).")
@@ -43994,11 +47353,13 @@ def admin_bp() -> Blueprint:
             assignment_id=assignment_id,
             employee_user_id=employee_id,
             site_id=site_id,
-            shift_id=None,
+            shift_id=assignment_defaults.get("shift_id"),
             job_title=job_title or None,
             start_date=normalized_start,
             end_date=normalized_end,
             status=status,
+            work_mode_policy_id=assignment_defaults.get("work_mode_policy_id"),
+            default_work_mode=assignment_defaults.get("default_work_mode"),
         )
         _log_audit_event(
             entity_type="assignment",
@@ -44011,7 +47372,9 @@ def admin_bp() -> Blueprint:
                 "after": {
                     "employee_user_id": employee_id,
                     "site_id": site_id,
-                    "shift_id": None,
+                    "shift_id": assignment_defaults.get("shift_id"),
+                    "work_mode_policy_id": assignment_defaults.get("work_mode_policy_id"),
+                    "default_work_mode": assignment_defaults.get("default_work_mode"),
                     "job_title": job_title or None,
                     "start_date": normalized_start,
                     "end_date": normalized_end,
@@ -45388,6 +48751,9 @@ def admin_bp() -> Blueprint:
             operational_readiness=_tenant_operational_readiness(tenant_id) if tenant_id else None,
             company_profile_readiness=_company_profile_readiness_status(tenant_id) if tenant_id else None,
             internal_ho_scope_status=_internal_ho_scope_status(tenant_id, create=False) if tenant_id else None,
+            payroll_v2_cutover=_shift_workmode_payroll_v2_status(tenant_id) if tenant_id else None,
+            shift_master=_list_shifts(tenant_id, include_global=True) if tenant_id else [],
+            work_mode_master=_list_operational_work_mode_policies(tenant_id, include_global=True) if tenant_id else [],
             outsource_vertical_policy=_tenant_outsource_vertical_policy(tenant_id) if tenant_id else None,
             communication_announcements=communication_announcements,
             communication_recent_messages=communication_recent_messages,
@@ -45438,6 +48804,268 @@ def admin_bp() -> Blueprint:
         )
         flash("Internal HO Attendance diaktifkan." if enabled else "Internal HO Attendance dinonaktifkan.")
         return redirect(url_for("admin.settings", tab="opr_readiness"))
+
+    @bp.route("/settings/payroll-v2/toggle", methods=["POST"])
+    def settings_payroll_v2_toggle():
+        user = _current_user()
+        _require_hr_superadmin(user)
+        tenant_id = _resolve_tenant_id_for_user(user)
+        if not tenant_id:
+            flash("Tenant tidak ditemukan untuk Payroll V2.")
+            return redirect(url_for("admin.settings", tab="opr_readiness"))
+        env_override = os.getenv("SHIFT_WORKMODE_PAYROLL_V2", "").strip()
+        if env_override:
+            flash("Payroll V2 dikunci oleh env SHIFT_WORKMODE_PAYROLL_V2; ubah env untuk rollback global.")
+            return redirect(url_for("admin.settings", tab="opr_readiness"))
+        enabled_values = request.form.getlist(TENANT_SETTING_ENABLE_SHIFT_WORKMODE_PAYROLL_V2)
+        enabled = "1" in enabled_values
+        before = _shift_workmode_payroll_v2_enabled(tenant_id)
+        readiness = _payroll_v2_cutover_readiness(tenant_id)
+        if enabled and not before and not readiness.get("ready"):
+            blockers = readiness.get("blockers") or ["Pre-cutover checklist belum ready."]
+            flash("Payroll V2 belum bisa diaktifkan: " + "; ".join(blockers[:3]))
+            return redirect(url_for("admin.settings", tab="opr_readiness"))
+        _set_shift_workmode_payroll_v2_enabled(tenant_id, enabled)
+        _log_audit_event(
+            entity_type="tenant_setting",
+            entity_id=tenant_id,
+            action="UPDATE",
+            actor=user,
+            summary="Payroll V2 cutover toggle diperbarui.",
+            details={
+                "tenant_id": tenant_id,
+                "before": before,
+                "after": enabled,
+                "setting": TENANT_SETTING_ENABLE_SHIFT_WORKMODE_PAYROLL_V2,
+                "official_source": "work_plan" if enabled else "attendance_summary_by_cycle",
+                "rollback": f"Set {TENANT_SETTING_ENABLE_SHIFT_WORKMODE_PAYROLL_V2}=0",
+                "readiness_status": readiness.get("status"),
+                "readiness_counts": readiness.get("counts"),
+                "readiness_blockers": readiness.get("blockers"),
+                "readiness_warnings": readiness.get("warnings"),
+            },
+        )
+        flash("Payroll V2 aktif: payroll resmi memakai work plan." if enabled else "Payroll V2 rollback: payroll resmi kembali baseline.")
+        return redirect(url_for("admin.settings", tab="opr_readiness"))
+
+    @bp.route("/settings/payroll-v2/default-policy", methods=["POST"])
+    def settings_payroll_v2_default_policy():
+        user = _current_user()
+        _require_hr_superadmin(user)
+        tenant_id = _resolve_tenant_id_for_user(user)
+        if not tenant_id:
+            flash("Tenant tidak ditemukan untuk Payroll V2 default policy.")
+            return redirect(url_for("admin.settings", tab="opr_readiness"))
+        env_policy = os.getenv("PAYROLL_V2_DEFAULT_POLICY", "").strip()
+        if env_policy:
+            flash("Payroll V2 default policy dikunci oleh env PAYROLL_V2_DEFAULT_POLICY.")
+            return redirect(url_for("admin.settings", tab="opr_readiness"))
+        before = _payroll_v2_default_policy_mode(tenant_id)
+        after = _normalize_payroll_v2_default_policy(request.form.get(TENANT_SETTING_PAYROLL_V2_DEFAULT_POLICY))
+        _set_payroll_v2_default_policy_mode(tenant_id, after)
+        _log_audit_event(
+            entity_type="tenant_setting",
+            entity_id=tenant_id,
+            action="UPDATE_PAYROLL_V2_DEFAULT_POLICY",
+            actor=user,
+            summary="Payroll V2 default policy diperbarui.",
+            details={
+                "tenant_id": tenant_id,
+                "before": before,
+                "after": after,
+                "setting": TENANT_SETTING_PAYROLL_V2_DEFAULT_POLICY,
+            },
+        )
+        flash("Payroll V2 default policy diperbarui.")
+        return redirect(url_for("admin.settings", tab="opr_readiness"))
+
+    @bp.route("/settings/payroll-v2/pilot-runbook", methods=["POST"])
+    def settings_payroll_v2_pilot_runbook():
+        user = _current_user()
+        _require_hr_superadmin(user)
+        tenant_id = _resolve_tenant_id_for_user(user)
+        if not tenant_id:
+            flash("Tenant tidak ditemukan untuk pilot runbook.")
+            return redirect(url_for("admin.settings", tab="opr_readiness"))
+        period = _normalize_period_input(request.form.get("period")) or _today_key()[:7]
+        checklist = {
+            "attendance": request.form.get("smoke_attendance") == "1",
+            "roster": request.form.get("smoke_roster") == "1",
+            "payroll": request.form.get("smoke_payroll") == "1",
+            "export": request.form.get("smoke_export") == "1",
+            "employee_v2": request.form.get("smoke_employee_v2") == "1",
+            "rollback": request.form.get("smoke_rollback") == "1",
+            "note": request.form.get("note"),
+        }
+        result = _record_payroll_v2_pilot_runbook(
+            tenant_id=tenant_id,
+            actor=user,
+            period=period,
+            checklist=checklist,
+        )
+        flash(f"Pilot runbook Payroll V2 tersimpan: {result['status']}.")
+        return redirect(url_for("admin.settings", tab="opr_readiness"))
+
+    @bp.route("/settings/payroll-v2/sync-schedules", methods=["POST"])
+    def settings_payroll_v2_sync_schedules():
+        user = _current_user()
+        _require_hr_superadmin(user)
+        tenant_id = _resolve_tenant_id_for_user(user)
+        if not tenant_id:
+            flash("Tenant tidak ditemukan untuk sync schedule.")
+            return redirect(url_for("admin.settings", tab="opr_readiness"))
+        period, date_from, date_to = _roster_month_bounds(request.form.get("period"))
+        site_raw = (request.form.get("site_id") or "").strip()
+        site_id = int(site_raw) if site_raw.isdigit() else None
+        dry_run = request.form.get("dry_run") == "1"
+        result = _sync_employee_schedules_to_rosters(
+            tenant_id=tenant_id,
+            date_from=date_from,
+            date_to=date_to,
+            actor=user,
+            site_id=site_id,
+            dry_run=dry_run,
+        )
+        action = "Dry-run" if dry_run else "Sync"
+        flash(f"{action} schedule ke roster {period}: {result['created_or_updated']} dari {result['processed']} diproses.")
+        return redirect(url_for("admin.settings", tab="opr_readiness"))
+
+    @bp.route("/settings/shift-workmode/shifts/create", methods=["POST"])
+    def settings_shift_master_create():
+        user = _current_user()
+        _require_hr_superadmin(user)
+        tenant_id = _resolve_tenant_id_for_user(user)
+        if not tenant_id:
+            abort(403)
+        payload, error = _shift_payload_from_form(request.form, tenant_id)
+        if error:
+            flash(error)
+            return redirect(url_for("admin.policies", _anchor="shift-setup"))
+        payload = payload or {}
+        try:
+            shift_id = _create_shift(
+                payload["name"],
+                payload.get("start_time"),
+                payload.get("end_time"),
+                payload.get("grace_minutes") or 0,
+                tenant_id=tenant_id,
+                code=payload.get("code"),
+                minimum_work_minutes=payload.get("minimum_work_minutes") or 0,
+                is_overnight=payload.get("is_overnight") or 0,
+                is_off_day=payload.get("is_off_day") or 0,
+                is_active=payload.get("is_active") or 0,
+            )
+            _log_audit_event(
+                entity_type="shift",
+                entity_id=shift_id,
+                action="CREATE",
+                actor=user,
+                summary="Master shift dibuat.",
+                details={"tenant_id": tenant_id, "after": payload},
+            )
+            flash("Master shift berhasil dibuat.")
+        except ValueError as err:
+            flash(str(err))
+        return redirect(url_for("admin.policies", _anchor="shift-setup"))
+
+    @bp.route("/settings/shift-workmode/shifts/<int:shift_id>/update", methods=["POST"])
+    def settings_shift_master_update(shift_id: int):
+        user = _current_user()
+        _require_hr_superadmin(user)
+        tenant_id = _resolve_tenant_id_for_user(user)
+        if not tenant_id:
+            abort(403)
+        payload, error = _shift_payload_from_form(request.form, tenant_id)
+        if error:
+            flash(error)
+            return redirect(url_for("admin.policies", _anchor="shift-setup"))
+        payload = payload or {}
+        before = next((row for row in _list_shifts(tenant_id, include_global=True) if int(row.get("id") or 0) == int(shift_id)), None)
+        try:
+            _update_shift(
+                shift_id,
+                payload["name"],
+                payload.get("start_time"),
+                payload.get("end_time"),
+                payload.get("grace_minutes") or 0,
+                tenant_id=tenant_id,
+                code=payload.get("code"),
+                minimum_work_minutes=payload.get("minimum_work_minutes") or 0,
+                is_overnight=payload.get("is_overnight") or 0,
+                is_off_day=payload.get("is_off_day") or 0,
+                is_active=payload.get("is_active") or 0,
+            )
+            _log_audit_event(
+                entity_type="shift",
+                entity_id=shift_id,
+                action="UPDATE",
+                actor=user,
+                summary="Master shift diperbarui.",
+                details={"tenant_id": tenant_id, "before": before, "after": payload},
+            )
+            flash("Master shift berhasil diperbarui.")
+        except ValueError as err:
+            flash(str(err))
+        return redirect(url_for("admin.policies", _anchor="shift-setup"))
+
+    @bp.route("/settings/shift-workmode/work-modes/create", methods=["POST"])
+    def settings_work_mode_policy_create():
+        user = _current_user()
+        _require_hr_superadmin(user)
+        tenant_id = _resolve_tenant_id_for_user(user)
+        if not tenant_id:
+            abort(403)
+        payload, error = _work_mode_policy_payload_from_form(request.form, tenant_id)
+        if error:
+            flash(error)
+            return redirect(url_for("admin.policies", _anchor="work-mode-setup"))
+        if _normalize_work_mode_key((payload or {}).get("key")) not in WORK_MODE_OPERATIONAL_KEYS:
+            flash("Work mode setup hanya mendukung Office, Visit, atau Remote.")
+            return redirect(url_for("admin.policies", _anchor="work-mode-setup"))
+        try:
+            policy_id = _create_work_mode_policy(payload or {})
+            _log_audit_event(
+                entity_type="work_mode_policy",
+                entity_id=policy_id,
+                action="CREATE",
+                actor=user,
+                summary="Work mode policy dibuat.",
+                details={"tenant_id": tenant_id, "after": payload},
+            )
+            flash("Work mode policy berhasil dibuat.")
+        except ValueError as err:
+            flash(str(err))
+        return redirect(url_for("admin.policies", _anchor="work-mode-setup"))
+
+    @bp.route("/settings/shift-workmode/work-modes/<int:policy_id>/update", methods=["POST"])
+    def settings_work_mode_policy_update(policy_id: int):
+        user = _current_user()
+        _require_hr_superadmin(user)
+        tenant_id = _resolve_tenant_id_for_user(user)
+        if not tenant_id:
+            abort(403)
+        payload, error = _work_mode_policy_payload_from_form(request.form, tenant_id)
+        if error:
+            flash(error)
+            return redirect(url_for("admin.policies", _anchor="work-mode-setup"))
+        if _normalize_work_mode_key((payload or {}).get("key")) not in WORK_MODE_OPERATIONAL_KEYS:
+            flash("Work mode setup hanya mendukung Office, Visit, atau Remote.")
+            return redirect(url_for("admin.policies", _anchor="work-mode-setup"))
+        before = next((row for row in _list_work_mode_policies(tenant_id, include_global=True) if int(row.get("id") or 0) == int(policy_id)), None)
+        try:
+            _update_work_mode_policy(policy_id, payload or {}, tenant_id=tenant_id)
+            _log_audit_event(
+                entity_type="work_mode_policy",
+                entity_id=policy_id,
+                action="UPDATE",
+                actor=user,
+                summary="Work mode policy diperbarui.",
+                details={"tenant_id": tenant_id, "before": before, "after": payload},
+            )
+            flash("Work mode policy berhasil diperbarui.")
+        except ValueError as err:
+            flash(str(err))
+        return redirect(url_for("admin.policies", _anchor="work-mode-setup"))
 
     def _company_profile_page_context(user: User | None, mode: str, errors: dict | None = None, attempted: dict | None = None) -> dict:
         _require_hr_superadmin(user)
@@ -46019,17 +49647,17 @@ def admin_bp() -> Blueprint:
         client_id_raw = (request.form.get("client_id") or "").strip()
         name = (request.form.get("name") or "").strip()
         timezone = (request.form.get("timezone") or "").strip()
-        work_mode = (request.form.get("work_mode") or "").strip().upper()
         latitude_raw = (request.form.get("latitude") or "").strip()
         longitude_raw = (request.form.get("longitude") or "").strip()
         radius_raw = (request.form.get("radius_meters") or "").strip()
         notes = (request.form.get("notes") or "").strip()
         pic_name = (request.form.get("pic_name") or "").strip()
         pic_email = (request.form.get("pic_email") or "").strip().lower()
-        shift_mode, shift_data, shift_error = _parse_site_shift_form(request.form)
-        if shift_error:
-            flash(shift_error)
+        shift_availability, shift_availability_error = _parse_site_shift_availability_form(request.form, tenant_id)
+        if shift_availability_error:
+            flash(shift_availability_error)
             return redirect(url_for("admin.sites", _anchor="add-site"))
+        shift_availability = shift_availability or {"shift_ids": [], "default_shift_id": None}
         default_internal_client_id = None
         if org_type != TENANT_ORG_OUTSOURCING:
             tenant_clients = _list_clients_for_tenant(tenant_id)
@@ -46084,11 +49712,17 @@ def admin_bp() -> Blueprint:
             radius_meters=radius_meters,
             notes=notes,
             timezone=timezone or None,
-            work_mode=work_mode or None,
-            shift_mode=shift_mode,
-            shift_data=shift_data,
+            work_mode=None,
+            shift_mode="2",
+            shift_data=None,
             pic_name=pic_name or None,
             pic_email=pic_email,
+            tenant_id=tenant_id,
+        )
+        _set_site_shift_availability(
+            site_id,
+            shift_availability["shift_ids"],
+            shift_availability.get("default_shift_id"),
             tenant_id=tenant_id,
         )
         ok, message = _ensure_client_superadmin_user(pic_email, client_id, site_id)
@@ -46114,17 +49748,17 @@ def admin_bp() -> Blueprint:
         client_id_raw = (request.form.get("client_id") or "").strip()
         name = (request.form.get("name") or "").strip()
         timezone = (request.form.get("timezone") or "").strip()
-        work_mode = (request.form.get("work_mode") or "").strip().upper()
         latitude_raw = (request.form.get("latitude") or "").strip()
         longitude_raw = (request.form.get("longitude") or "").strip()
         radius_raw = (request.form.get("radius_meters") or "").strip()
         notes = (request.form.get("notes") or "").strip()
         pic_name = (request.form.get("pic_name") or "").strip()
         pic_email = (request.form.get("pic_email") or "").strip().lower()
-        shift_mode, shift_data, shift_error = _parse_site_shift_form(request.form)
-        if shift_error:
-            flash(shift_error)
+        shift_availability, shift_availability_error = _parse_site_shift_availability_form(request.form, tenant_id)
+        if shift_availability_error:
+            flash(shift_availability_error)
             return redirect(url_for("admin.sites"))
+        shift_availability = shift_availability or {"shift_ids": [], "default_shift_id": None}
         default_internal_client_id = int(_row_get(current_site, "client_id") or 0) or None
         if org_type != TENANT_ORG_OUTSOURCING and not default_internal_client_id:
             tenant_clients = _list_clients_for_tenant(tenant_id)
@@ -46184,11 +49818,17 @@ def admin_bp() -> Blueprint:
             radius_meters=radius_meters,
             notes=notes,
             timezone=timezone or None,
-            work_mode=work_mode or None,
-            shift_mode=shift_mode,
-            shift_data=shift_data,
+            work_mode=None,
+            shift_mode="2",
+            shift_data=None,
             pic_name=pic_name or None,
             pic_email=pic_email,
+        )
+        _set_site_shift_availability(
+            site_id,
+            shift_availability["shift_ids"],
+            shift_availability.get("default_shift_id"),
+            tenant_id=tenant_id,
         )
         if message:
             if "dibuat" in message.lower():

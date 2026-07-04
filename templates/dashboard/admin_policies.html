@@ -1,6 +1,6 @@
 {% extends "dashboard/base.html" %}
 {% set active = "policies" %}
-{% set heading = "Policies" %}
+{% set heading = "Work Rules" %}
 {% set policy_context = policy_context or {} %}
 {% set policy_scope_options = policy_context.scope_options or [
   {"value": "CLIENT", "label": "Client"},
@@ -15,12 +15,169 @@
 {% set policy_site_label = policy_context.site_label or "Site" %}
 {% set has_active_policy = policy_context.has_active_policy %}
 {% set active_policy_count = policy_context.active_policy_count or 0 %}
-{% set subtitle = "Aturan presensi per site terpilih" %}
+{% set subtitle = "Setup shift, work mode, dan attendance policies" %}
 
 {% block body %}
-<div class="card card-collapsible is-collapsed" id="add-policy" data-collapsible>
+<style>
+  .work-rules-shell { display:grid; gap:16px; }
+  .work-rules-head { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+  .work-rules-head h4 { margin:0; font-size:18px; }
+  .work-rules-head p { margin:4px 0 0; color:var(--muted); font-size:12px; line-height:1.45; max-width:680px; }
+  .work-rules-grid { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); gap:16px; align-items:start; }
+  .work-rules-section { display:grid; gap:12px; min-width:0; }
+  .work-rules-form { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:10px; align-items:start; }
+  .work-rules-form .form-row { display:grid; gap:6px; min-width:0; margin:0; }
+  .work-rules-form .full { grid-column:1 / -1; }
+  .work-rules-checks { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px; }
+  .work-rules-checks .check { align-items:flex-start; gap:8px; font-size:12px; line-height:1.35; }
+  .work-rules-list { display:grid; gap:10px; }
+  .work-rules-row { border:1px solid rgba(255,255,255,.08); border-radius:8px; padding:12px; background:rgba(255,255,255,.02); display:grid; gap:8px; min-width:0; }
+  .work-rules-row-head { display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap; align-items:flex-start; min-width:0; }
+  .work-rules-title { display:grid; gap:3px; min-width:0; }
+  .work-rules-title strong { overflow-wrap:anywhere; }
+  .work-rules-badges { display:flex; gap:6px; flex-wrap:wrap; }
+  .work-rules-badge { display:inline-flex; align-items:center; min-height:24px; border-radius:999px; padding:0 8px; font-size:11px; font-weight:700; background:rgba(148,163,184,.16); color:#d1d5db; }
+  .work-rules-badge.ok { background:rgba(34,197,94,.12); color:#86efac; }
+  .work-rules-badge.warn { background:rgba(245,158,11,.14); color:#fbbf24; }
+  .work-rules-badge.global { background:rgba(59,130,246,.14); color:#bfdbfe; }
+  html[data-theme="light"] .work-rules-badge { background:#e2e8f0; color:#334155; }
+  html[data-theme="light"] .work-rules-badge.ok { background:#dcfce7; color:#166534; }
+  html[data-theme="light"] .work-rules-badge.warn { background:#fef3c7; color:#92400e; }
+  html[data-theme="light"] .work-rules-badge.global { background:#dbeafe; color:#1e40af; }
+  .work-rules-row details { margin-top:2px; }
+  .work-rules-row summary { cursor:pointer; color:var(--muted); font-size:12px; }
+  @media (max-width: 1080px) {
+    .work-rules-grid,
+    .work-rules-form,
+    .work-rules-checks { grid-template-columns:1fr; }
+  }
+</style>
+
+{% if user.role == "hr_superadmin" %}
+<div class="work-rules-shell">
+  <div class="work-rules-grid">
+    <section class="card work-rules-section" id="shift-setup" data-shift-master-ui>
+      <div class="work-rules-head">
+        <div>
+          <h4>Setup Shift & Jam Kerja</h4>
+          <p>Buat master shift tenant, termasuk off-day dan overnight. Shift global tampil sebagai referensi.</p>
+        </div>
+      </div>
+      <form class="work-rules-form" method="post" action="{{ url_for('admin.settings_shift_master_create') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <div class="form-row"><label class="label" for="shift-create-name">Nama Shift</label><input class="input" id="shift-create-name" name="name" type="text" placeholder="Office Normal" required /></div>
+        <div class="form-row"><label class="label" for="shift-create-code">Kode</label><input class="input" id="shift-create-code" name="code" type="text" placeholder="Auto: SHIFT_PAGI" /></div>
+        <div class="form-row"><label class="label" for="shift-create-start">Start</label><input class="input" id="shift-create-start" name="start_time" type="time" /></div>
+        <div class="form-row"><label class="label" for="shift-create-end">End</label><input class="input" id="shift-create-end" name="end_time" type="time" /></div>
+        <div class="form-row"><label class="label" for="shift-create-grace">Grace Minutes</label><input class="input" id="shift-create-grace" name="grace_minutes" type="number" min="0" value="10" /></div>
+        <div class="form-row"><label class="label" for="shift-create-minimum">Minimum Work Minutes</label><input class="input" id="shift-create-minimum" name="minimum_work_minutes" type="number" min="0" value="0" /></div>
+        <div class="work-rules-checks full">
+          <label class="check"><input type="checkbox" name="is_off_day" value="1" /><span>Off day, tidak dihitung working day payroll</span></label>
+          <label class="check"><input type="checkbox" name="is_active" value="1" checked /><span>Active</span></label>
+        </div>
+        <div class="btn-row full"><button class="btn primary" type="submit">Tambah Shift</button></div>
+      </form>
+      <div class="work-rules-list">
+        {% for sh in shift_master %}
+        {% set is_global = not sh.tenant_id %}
+        <article class="work-rules-row">
+          <div class="work-rules-row-head">
+            <div class="work-rules-title">
+              <strong>{{ sh.name }}</strong>
+              <span class="muted">{{ sh.code or '-' }} · {{ sh.start_time or '-' }} - {{ sh.end_time or '-' }}</span>
+            </div>
+            <div class="work-rules-badges">
+              <span class="work-rules-badge {{ 'global' if is_global else 'ok' }}">{{ 'Global' if is_global else 'Tenant' }}</span>
+              <span class="work-rules-badge {{ 'ok' if sh.is_active else 'warn' }}">{{ 'Active' if sh.is_active else 'Inactive' }}</span>
+              {% if sh.is_off_day %}<span class="work-rules-badge warn">Off Day</span>{% endif %}
+              {% if sh.is_overnight %}<span class="work-rules-badge warn">Overnight</span>{% endif %}
+            </div>
+          </div>
+          <div class="muted">Grace {{ sh.grace_minutes or 0 }} menit · Minimum {{ sh.minimum_work_minutes or 0 }} menit</div>
+          {% if not is_global %}
+          <details>
+            <summary>Edit shift</summary>
+            <form class="work-rules-form" method="post" action="{{ url_for('admin.settings_shift_master_update', shift_id=sh.id) }}" style="margin-top:10px;">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+              <div class="form-row"><label class="label" for="shift-name-{{ sh.id }}">Nama</label><input class="input" id="shift-name-{{ sh.id }}" name="name" value="{{ sh.name }}" required /></div>
+              <div class="form-row"><label class="label" for="shift-code-{{ sh.id }}">Kode</label><input class="input" id="shift-code-{{ sh.id }}" name="code" value="{{ sh.code or '' }}" /></div>
+              <div class="form-row"><label class="label" for="shift-start-{{ sh.id }}">Start</label><input class="input" id="shift-start-{{ sh.id }}" type="time" name="start_time" value="{{ sh.start_time or '' }}" /></div>
+              <div class="form-row"><label class="label" for="shift-end-{{ sh.id }}">End</label><input class="input" id="shift-end-{{ sh.id }}" type="time" name="end_time" value="{{ sh.end_time or '' }}" /></div>
+              <div class="form-row"><label class="label" for="shift-grace-{{ sh.id }}">Grace</label><input class="input" id="shift-grace-{{ sh.id }}" type="number" min="0" name="grace_minutes" value="{{ sh.grace_minutes or 0 }}" /></div>
+              <div class="form-row"><label class="label" for="shift-min-{{ sh.id }}">Minimum</label><input class="input" id="shift-min-{{ sh.id }}" type="number" min="0" name="minimum_work_minutes" value="{{ sh.minimum_work_minutes or 0 }}" /></div>
+              <div class="work-rules-checks full">
+                <label class="check"><input type="checkbox" name="is_off_day" value="1" {% if sh.is_off_day %}checked{% endif %} /><span>Off day</span></label>
+                <label class="check"><input type="checkbox" name="is_active" value="1" {% if sh.is_active %}checked{% endif %} /><span>Active</span></label>
+              </div>
+              <div class="btn-row full"><button class="btn secondary" type="submit">Simpan Shift</button></div>
+            </form>
+          </details>
+          {% endif %}
+        </article>
+        {% else %}
+        <div class="muted">Belum ada shift.</div>
+        {% endfor %}
+      </div>
+    </section>
+
+    <section class="card work-rules-section" id="work-mode-setup" data-work-mode-policy-ui>
+      <div class="work-rules-head">
+        <div>
+          <h4>Work Mode Setup</h4>
+          <p>Pilihan operasional dibatasi ke Office, Visit, dan Remote. Default work mode dipilih di assignment atau roster.</p>
+        </div>
+      </div>
+      <div class="work-rules-list">
+        {% for wm in work_mode_master %}
+        {% set is_global = not wm.tenant_id %}
+        <article class="work-rules-row">
+          <div class="work-rules-row-head">
+            <div class="work-rules-title">
+              <strong>{% if wm.key == "ONSITE" %}Office{% elif wm.key == "CLIENT_VISIT" %}Visit{% elif wm.key == "REMOTE" %}Remote{% else %}{{ wm.name }}{% endif %}</strong>
+              <span class="muted">{{ wm.key }} · {{ wm.description or '-' }}</span>
+            </div>
+            <div class="work-rules-badges">
+              <span class="work-rules-badge {{ 'global' if is_global else 'ok' }}">{{ 'Global' if is_global else 'Tenant' }}</span>
+              <span class="work-rules-badge {{ 'ok' if wm.is_active else 'warn' }}">{{ 'Active' if wm.is_active else 'Inactive' }}</span>
+              {% if wm.requires_site_geofence %}<span class="work-rules-badge warn">Geofence</span>{% endif %}
+              {% if wm.allows_mobile_gps %}<span class="work-rules-badge ok">Mobile GPS</span>{% endif %}
+            </div>
+          </div>
+          <div class="muted">Selfie {{ 'yes' if wm.requires_selfie else 'no' }} · Task {{ 'yes' if wm.requires_task_context else 'no' }} · Client {{ 'yes' if wm.requires_client_context else 'no' }} · Approval {{ 'yes' if wm.requires_approval else 'no' }}</div>
+          {% if not is_global %}
+          <details>
+            <summary>Edit work mode</summary>
+            <form class="work-rules-form" method="post" action="{{ url_for('admin.settings_work_mode_policy_update', policy_id=wm.id) }}" style="margin-top:10px;">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+              <div class="form-row"><label class="label" for="wm-key-{{ wm.id }}">Key</label><input class="input" id="wm-key-{{ wm.id }}" name="key" value="{{ wm.key }}" readonly required /></div>
+              <div class="form-row"><label class="label" for="wm-name-{{ wm.id }}">Nama</label><input class="input" id="wm-name-{{ wm.id }}" name="name" value="{{ wm.name }}" required /></div>
+              <div class="form-row full"><label class="label" for="wm-desc-{{ wm.id }}">Deskripsi</label><input class="input" id="wm-desc-{{ wm.id }}" name="description" value="{{ wm.description or '' }}" /></div>
+              <div class="work-rules-checks full">
+                <label class="check"><input type="checkbox" name="requires_site_geofence" value="1" {% if wm.requires_site_geofence %}checked{% endif %} /><span>Requires site geofence</span></label>
+                <label class="check"><input type="checkbox" name="allows_mobile_gps" value="1" {% if wm.allows_mobile_gps %}checked{% endif %} /><span>Allows mobile GPS</span></label>
+                <label class="check"><input type="checkbox" name="requires_selfie" value="1" {% if wm.requires_selfie %}checked{% endif %} /><span>Requires selfie</span></label>
+                <label class="check"><input type="checkbox" name="requires_task_context" value="1" {% if wm.requires_task_context %}checked{% endif %} /><span>Requires task context</span></label>
+                <label class="check"><input type="checkbox" name="requires_client_context" value="1" {% if wm.requires_client_context %}checked{% endif %} /><span>Requires client context</span></label>
+                <label class="check"><input type="checkbox" name="requires_approval" value="1" {% if wm.requires_approval %}checked{% endif %} /><span>Requires approval</span></label>
+                <label class="check"><input type="checkbox" name="is_active" value="1" {% if wm.is_active %}checked{% endif %} /><span>Active</span></label>
+              </div>
+              <div class="btn-row full"><button class="btn secondary" type="submit">Simpan Work Mode</button></div>
+            </form>
+          </details>
+          {% endif %}
+        </article>
+        {% else %}
+        <div class="muted">Belum ada work mode policy.</div>
+        {% endfor %}
+      </div>
+    </section>
+  </div>
+</div>
+{% endif %}
+
+<div class="card card-collapsible is-collapsed" id="attendance-policy" data-collapsible style="margin-top:16px;">
   <div class="card-header-collapsible">
-    <div>Tambah Policy</div>
+    <div>Attendance Policies</div>
     <div class="card-header-actions">
       <button class="btn secondary collapse-reset" type="button" data-collapse-reset aria-label="Batal input">
         <span aria-hidden="true">×</span>

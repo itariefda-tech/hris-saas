@@ -186,6 +186,93 @@
   color: #0f6d49;
 }
 
+.employee-v2-body--attendance .attendance-work-plan-card {
+  display: grid;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 14px;
+  border: 1px solid rgba(14, 34, 72, .12);
+  border-radius: 18px;
+  background: linear-gradient(145deg, rgba(255, 255, 255, .96), rgba(239, 250, 255, .9));
+  box-shadow: 0 10px 24px rgba(14, 34, 72, .07);
+}
+
+.employee-v2-body--attendance .attendance-work-plan-card__head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: start;
+}
+
+.employee-v2-body--attendance .attendance-work-plan-card__head strong {
+  display: block;
+  margin-top: 3px;
+  color: #0e2248;
+  font-size: 16px;
+  line-height: 1.18;
+}
+
+.employee-v2-body--attendance .attendance-work-plan-card__head small {
+  display: block;
+  margin-top: 3px;
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.employee-v2-body--attendance .attendance-work-mode-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 30px;
+  min-width: 68px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: #0e2248;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 900;
+}
+
+.employee-v2-body--attendance .attendance-work-plan-card[data-work-mode="CLIENT_VISIT"] .attendance-work-mode-badge {
+  background: #0f766e;
+}
+
+.employee-v2-body--attendance .attendance-work-plan-card[data-work-mode="REMOTE"] .attendance-work-mode-badge {
+  background: #6d28d9;
+}
+
+.employee-v2-body--attendance .attendance-work-plan-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.employee-v2-body--attendance .attendance-work-plan-grid span {
+  display: grid;
+  gap: 3px;
+  min-height: 48px;
+  padding: 8px;
+  border: 1px solid rgba(14, 34, 72, .08);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, .72);
+  color: #64748b;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.employee-v2-body--attendance .attendance-work-plan-grid strong {
+  color: #0e2248;
+  font-size: 12px;
+  line-height: 1.2;
+}
+
+@media (max-width: 380px) {
+  .employee-v2-body--attendance .attendance-work-plan-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 .employee-v2-body--attendance .profile-mini {
   display: grid;
   gap: 6px;
@@ -1397,6 +1484,32 @@
   border-radius: 16px;
   background: #0e2248;
   object-fit: cover;
+}
+
+.employee-v2-body--attendance .attendance-work-context {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid rgba(13, 98, 83, .14);
+  border-radius: 14px;
+  background: rgba(244, 250, 247, .92);
+}
+
+.employee-v2-body--attendance .attendance-work-context[hidden] {
+  display: none;
+}
+
+.employee-v2-body--attendance .attendance-work-context__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.employee-v2-body--attendance .attendance-work-context__head strong {
+  font-size: 12px;
+  font-weight: 950;
+  color: #0f6f5c;
 }
 
 .employee-v2-body--attendance .attendance-gps-command {

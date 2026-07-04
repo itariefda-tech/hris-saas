@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 from flask import session
+from werkzeug.datastructures import MultiDict
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -402,6 +403,7 @@ def test_phase2_3_schema_adds_tenant_and_hierarchy_foundation(workforce_saas_bas
         assert {"tenant_id", "project_id"} <= _columns(conn, "attendance")
         assert {"tenant_id", "project_id", "site_id"} <= _columns(conn, "audit_logs")
         assert {"tenant_id", "branch_id", "project_id"} <= _columns(conn, "user_scopes")
+        assert {"enable_shift_workmode_payroll_v2"} <= _columns(conn, "tenant_settings")
 
         tenant = conn.execute(
             "SELECT id, organization_type, status FROM tenants WHERE slug = ?",
@@ -418,6 +420,1440 @@ def test_phase2_3_schema_adds_tenant_and_hierarchy_foundation(workforce_saas_bas
         assert settings == (tenant[0], "Asia/Jakarta", "id-ID")
     finally:
         conn.close()
+
+
+def test_shift_workmode_payroll_phase1_schema_is_additive(workforce_saas_baseline_db):
+    presensi._init_db()
+    presensi._init_db()
+
+    conn = sqlite3.connect(workforce_saas_baseline_db)
+    conn.row_factory = sqlite3.Row
+    try:
+        tables = {
+            row["name"]
+            for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'").fetchall()
+        }
+        assert {
+            "work_mode_policies",
+            "site_shift_availability",
+            "employee_rosters",
+        } <= tables
+
+        assert {
+            "tenant_id",
+            "code",
+            "minimum_work_minutes",
+            "is_overnight",
+            "is_off_day",
+            "updated_at",
+        } <= _columns(conn, "shifts")
+        assert {
+            "work_mode_policy_id",
+            "default_work_mode",
+            "roster_required",
+        } <= _columns(conn, "assignments")
+        assert {
+            "work_plan_dry_run_json",
+            "official_calculation_source",
+            "scheduled_work_days",
+            "roster_source_days",
+            "assignment_fallback_days",
+            "off_days",
+            "mobile_work_days",
+            "onsite_work_days",
+            "under_minimum_work_days",
+            "potongan_under_minimum_work",
+            "under_minimum_work_rate",
+        } <= _columns(conn, "payroll")
+        assert {
+            "work_context",
+            "mobile_task_context",
+            "client_visit_context",
+        } <= _columns(conn, "attendance")
+
+        work_modes = {
+            row["key"]: dict(row)
+            for row in conn.execute(
+                "SELECT * FROM work_mode_policies WHERE tenant_id IS NULL"
+            ).fetchall()
+        }
+        assert {"ONSITE", "MOBILE", "HYBRID", "REMOTE", "CLIENT_VISIT"} <= set(work_modes)
+        assert work_modes["ONSITE"]["requires_site_geofence"] == 1
+        assert work_modes["MOBILE"]["allows_mobile_gps"] == 1
+        assert work_modes["CLIENT_VISIT"]["requires_client_context"] == 1
+        operational_modes = [row["key"] for row in presensi._list_operational_work_mode_policies(None, include_global=True)]
+        assert operational_modes == ["ONSITE", "CLIENT_VISIT", "REMOTE"]
+
+        assignment = conn.execute(
+            "SELECT default_work_mode FROM assignments WHERE id = ?",
+            (1000,),
+        ).fetchone()
+        assert assignment["default_work_mode"] in {"ONSITE", "REMOTE", "CLIENT_VISIT"}
+    finally:
+        conn.close()
+
+
+def test_shift_workmode_phase2_resolver_prefers_roster_over_assignment(workforce_saas_baseline_db):
+    presensi._init_db()
+
+    conn = sqlite3.connect(workforce_saas_baseline_db)
+    conn.row_factory = sqlite3.Row
+    try:
+        conn.execute(
+            """
+            INSERT INTO shifts (
+                id, name, code, start_time, end_time, grace_minutes,
+                minimum_work_minutes, is_overnight, is_off_day, is_active, created_at
+            ) VALUES
+                (501, 'Office Normal', 'OFFICE', '08:00', '17:00', 10, 480, 0, 0, 1, '2026-07-01 00:00:00'),
+                (502, 'Ops Night', 'NIGHT', '17:00', '05:00', 15, 600, 1, 0, 1, '2026-07-01 00:00:00')
+            """
+        )
+        conn.execute(
+            """
+            UPDATE assignments
+            SET shift_id = 501, default_work_mode = 'ONSITE'
+            WHERE id = 1000
+            """
+        )
+        mobile_policy = conn.execute(
+            "SELECT id FROM work_mode_policies WHERE key = 'MOBILE' AND tenant_id IS NULL"
+        ).fetchone()
+        conn.execute(
+            """
+            INSERT INTO employee_rosters (
+                employee_user_id, assignment_id, client_id, site_id,
+                shift_id, work_mode_policy_id, work_mode, roster_date,
+                status, source, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                300,
+                1000,
+                1,
+                10,
+                502,
+                mobile_policy["id"],
+                "MOBILE",
+                "2026-07-08",
+                "scheduled",
+                "manual",
+                "2026-07-01 00:00:00",
+            ),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    assignment_plan = presensi._resolve_employee_work_plan(300, "2026-07-07")
+    assert assignment_plan["source"] == "assignment"
+    assert assignment_plan["ready"] is True
+    assert assignment_plan["shift_id"] == 501
+    assert assignment_plan["start_time"] == "08:00"
+    assert assignment_plan["work_mode"] == "ONSITE"
+    assert assignment_plan["work_mode_policy"]["requires_site_geofence"] is True
+
+    roster_plan = presensi._resolve_employee_work_plan(300, "2026-07-08")
+    assert roster_plan["source"] == "roster"
+    assert roster_plan["ready"] is True
+    assert roster_plan["assignment_id"] == 1000
+    assert roster_plan["shift_id"] == 502
+    assert roster_plan["start_time"] == "17:00"
+    assert roster_plan["end_time"] == "05:00"
+    assert roster_plan["is_overnight"] is True
+    assert roster_plan["work_mode"] == "MOBILE"
+    assert roster_plan["work_mode_policy"]["allows_mobile_gps"] is True
+    assert roster_plan["work_mode_policy"]["requires_task_context"] is True
+
+
+def test_shift_workmode_phase3_attendance_readiness_and_snapshot_use_work_plan(workforce_saas_baseline_db):
+    presensi._init_db()
+
+    conn = sqlite3.connect(workforce_saas_baseline_db)
+    conn.row_factory = sqlite3.Row
+    try:
+        conn.execute(
+            """
+            INSERT INTO shifts (
+                id, name, code, start_time, end_time, grace_minutes,
+                minimum_work_minutes, is_overnight, is_off_day, is_active, created_at
+            ) VALUES (
+                601, 'Mobile Ops', 'MOBOPS', '13:00', '21:00',
+                10, 480, 0, 0, 1, '2026-07-01 00:00:00'
+            )
+            """
+        )
+        mobile_policy = conn.execute(
+            "SELECT id FROM work_mode_policies WHERE key = 'MOBILE' AND tenant_id IS NULL"
+        ).fetchone()
+        conn.execute(
+            """
+            INSERT INTO employee_rosters (
+                employee_user_id, assignment_id, client_id, site_id,
+                shift_id, work_mode_policy_id, work_mode, roster_date,
+                status, source, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                300,
+                1000,
+                1,
+                10,
+                601,
+                mobile_policy["id"],
+                "MOBILE",
+                "2026-07-09",
+                "scheduled",
+                "manual",
+                "2026-07-01 00:00:00",
+            ),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    user = presensi.User(
+        id=300,
+        email="worker@test.local",
+        role="employee",
+        name="Worker",
+        tier="enterprise",
+        client_id=1,
+        site_id=10,
+    )
+    readiness = presensi._attendance_readiness_for_user(
+        user,
+        action="checkin",
+        method="gps",
+        date_key="2026-07-09",
+    )
+    assert readiness["work_plan"]["source"] == "roster"
+    assert readiness["work_plan"]["shift_id"] == 601
+    assert readiness["work_plan"]["work_mode"] == "MOBILE"
+    assert readiness["location_validation"]["status"] == "mobile_gps"
+    assert readiness["location_validation"]["requires_site_geofence"] is False
+
+    employee = {"id": 300, "name": "Worker", "tenant_id": None}
+    assignment = presensi._get_active_assignment(300)
+    site = dict(presensi._get_site_by_id(10))
+    record = presensi._create_attendance_record(
+        employee=employee,
+        employee_email="worker@test.local",
+        action="checkin",
+        method="gps",
+        device_time="",
+        source="test",
+        assignment=assignment,
+        site=site,
+        policy={"allow_gps": 1, "allow_qr": 1, "require_selfie": 0, "strict_proof_required": 0},
+        lat=0.0,
+        lng=0.0,
+        employee_user_id=300,
+        work_plan=readiness["work_plan"],
+        work_context="Area kerja lapangan",
+        mobile_task_context="Patroli customer prioritas",
+    )
+
+    conn = sqlite3.connect(workforce_saas_baseline_db)
+    conn.row_factory = sqlite3.Row
+    try:
+        row = conn.execute(
+            """
+            SELECT work_plan_source, scheduled_shift_id, scheduled_start,
+                   scheduled_end, work_mode, location_validation_status,
+                   work_context, mobile_task_context
+            FROM attendance
+            WHERE id = ?
+            """,
+            (record["id"],),
+        ).fetchone()
+    finally:
+        conn.close()
+    assert row["work_plan_source"] == "roster"
+    assert row["scheduled_shift_id"] == 601
+    assert row["scheduled_start"] == "13:00"
+    assert row["scheduled_end"] == "21:00"
+    assert row["work_mode"] == "MOBILE"
+    assert row["location_validation_status"] == "mobile_gps"
+    assert row["work_context"] == "Area kerja lapangan"
+    assert row["mobile_task_context"] == "Patroli customer prioritas"
+
+
+def test_shift_workmode_phase3b_employee_v2_has_mobile_context_controls():
+    root = Path(presensi.__file__).resolve().parent
+    template = (root / "templates" / "dashboard" / "employee_v2_page.html").read_text(encoding="utf-8")
+    pages_js = (root / "static" / "js" / "employee_v2_pages.js").read_text(encoding="utf-8")
+
+    assert "data-v2-work-context-panel" in template
+    assert "data-v2-client-visit-context" in template
+    assert "data-v2-mobile-task-context" in template
+    assert "function renderWorkContext" in pages_js
+    assert "function appendWorkContext" in pages_js
+    assert 'formData.append("mobile_task_context"' in pages_js
+    assert 'formData.append("client_visit_context"' in pages_js
+
+
+def test_shift_workmode_phase4_payroll_dry_run_reads_work_plan_roster(workforce_saas_baseline_db):
+    presensi._init_db()
+
+    conn = sqlite3.connect(workforce_saas_baseline_db)
+    conn.row_factory = sqlite3.Row
+    try:
+        conn.execute(
+            """
+            INSERT INTO employees (
+                id, nik, name, email, no_hp, address, gender,
+                status_nikah, is_active, client_id, site_id, branch_id, created_at
+            ) VALUES (
+                300, 'EMP-300', 'Worker', 'worker@test.local', '0811',
+                'Jakarta', 'L', 'single', 1, 1, 10, 10, '2026-07-01 00:00:00'
+            )
+            """
+        )
+        conn.execute(
+            """
+            INSERT INTO shifts (
+                id, name, code, start_time, end_time, grace_minutes,
+                minimum_work_minutes, is_overnight, is_off_day, is_active, created_at
+            ) VALUES
+                (701, 'Office Normal', 'OFFICE', '08:00', '17:00', 10, 480, 0, 0, 1, '2026-07-01 00:00:00'),
+                (702, 'Off Day', 'OFF', '00:00', '00:00', 0, 0, 0, 1, 1, '2026-07-01 00:00:00')
+            """
+        )
+        conn.execute(
+            """
+            UPDATE assignments
+            SET shift_id = 701, default_work_mode = 'ONSITE'
+            WHERE id = 1000
+            """
+        )
+        onsite_policy = conn.execute(
+            "SELECT id FROM work_mode_policies WHERE key = 'ONSITE' AND tenant_id IS NULL"
+        ).fetchone()
+        for shift_id, roster_date in ((701, "2026-07-01"), (702, "2026-07-02"), (701, "2026-07-03")):
+            conn.execute(
+                """
+                INSERT INTO employee_rosters (
+                    employee_user_id, assignment_id, client_id, site_id,
+                    shift_id, work_mode_policy_id, work_mode, roster_date,
+                    status, source, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    300,
+                    1000,
+                    1,
+                    10,
+                    shift_id,
+                    onsite_policy["id"],
+                    "ONSITE",
+                    roster_date,
+                    "scheduled",
+                    "manual",
+                    "2026-07-01 00:00:00",
+                ),
+            )
+        conn.execute(
+            """
+            INSERT INTO attendance (
+                employee_id, employee_email, employee_name, date, time,
+                action, method, source, created_at
+            ) VALUES (
+                300, 'worker@test.local', 'Worker', '2026-07-01', '08:30',
+                'checkin', 'gps', 'test', '2026-07-01 08:30:00'
+            )
+            """
+        )
+        conn.execute(
+            """
+            INSERT INTO attendance (
+                employee_id, employee_email, employee_name, date, time,
+                action, method, source, created_at
+            ) VALUES (
+                300, 'worker@test.local', 'Worker', '2026-07-01', '13:00',
+                'checkout', 'gps', 'test', '2026-07-01 13:00:00'
+            )
+            """
+        )
+        tenant = conn.execute(
+            "SELECT id FROM tenants WHERE slug = ?",
+            (presensi.TENANT_DEFAULT_SLUG,),
+        ).fetchone()
+        tenant_id = tenant["id"]
+        conn.commit()
+    finally:
+        conn.close()
+
+    baseline = presensi._calculate_attendance_summary_by_cycle(
+        "worker@test.local",
+        "2026-07",
+        "2026-07-01",
+        "2026-07-03",
+    )
+    work_plan = presensi._calculate_attendance_summary_by_work_plan_cycle(
+        "worker@test.local",
+        "2026-07",
+        "2026-07-01",
+        "2026-07-03",
+    )
+    diff = presensi._attendance_summary_diff(baseline, work_plan)
+
+    assert baseline["working_days"] == 3
+    assert work_plan["working_days"] == 2
+    assert work_plan["scheduled_work_days"] == 2
+    assert work_plan["off_days"] == 1
+    assert work_plan["attendance_days"] == 1
+    assert work_plan["late_days"] == 1
+    assert work_plan["absent_days"] == 1
+    assert work_plan["under_minimum_work_days"] == 1
+    assert work_plan["roster_source_days"] == 3
+    assert work_plan["assignment_fallback_days"] == 0
+    assert diff["working_days"] == {"baseline": 3, "work_plan": 2, "delta": -1}
+    assert diff["under_minimum_work_days"] == {"baseline": 0, "work_plan": 1, "delta": 1}
+
+    payroll_data = presensi._calculate_payroll("worker@test.local", "2026-07", 3100000)
+    dry_run = payroll_data["work_plan_dry_run"]
+    assert payroll_data["working_days"] == 31
+    assert dry_run["work_plan"]["off_days"] == 1
+    assert dry_run["work_plan"]["roster_source_days"] == 3
+    assert dry_run["work_plan"]["scheduled_work_days"] == 30
+    assert dry_run["work_plan"]["under_minimum_work_days"] == 1
+    assert dry_run["diff"]["working_days"]["baseline"] == 31
+    assert payroll_data["work_plan_dry_run_json"]
+
+    presensi._set_shift_workmode_payroll_v2_enabled(tenant_id, True)
+    official_work_plan = presensi._calculate_payroll("worker@test.local", "2026-07", 3100000)
+    assert official_work_plan["official_calculation_source"] == "work_plan"
+    assert official_work_plan["under_minimum_work_days"] == 1
+    assert official_work_plan["potongan_under_minimum_work"] == 50000
+    assert official_work_plan["breakdown"]["deductions"]["potongan_under_minimum_work"] == 50000
+
+    payroll_id = presensi._create_payroll_record("worker@test.local", "2026-07", 3100000)
+    conn = sqlite3.connect(workforce_saas_baseline_db)
+    conn.row_factory = sqlite3.Row
+    try:
+        row = conn.execute(
+            """
+            SELECT work_plan_dry_run_json, scheduled_work_days, roster_source_days,
+                   assignment_fallback_days, off_days, onsite_work_days,
+                   under_minimum_work_days, potongan_under_minimum_work,
+                   official_calculation_source
+            FROM payroll
+            WHERE id = ?
+            """,
+            (payroll_id,),
+        ).fetchone()
+    finally:
+        conn.close()
+
+    persisted = json.loads(row["work_plan_dry_run_json"])
+    assert persisted["enabled"] is True
+    assert row["scheduled_work_days"] == 30
+    assert row["roster_source_days"] == 3
+    assert row["assignment_fallback_days"] == 28
+    assert row["off_days"] == 1
+    assert row["onsite_work_days"] == 30
+    assert row["under_minimum_work_days"] == 1
+    assert row["potongan_under_minimum_work"] == 50000
+    assert row["official_calculation_source"] == "work_plan"
+
+    payload = presensi._get_payroll_by_id(payroll_id)
+    assert payload["work_plan_dry_run"]["enabled"] is True
+    assert payload["has_work_plan_diff"] is True
+    assert payload["has_critical_work_plan_diff"] is True
+    assert payload["work_plan_dry_run"]["diff"]["working_days"]["delta"] == -1
+    assert {"under_minimum_work_days", "working_days"} <= set(payload["work_plan_review"]["critical_diff_keys"])
+
+
+def test_shift_workmode_phase4b_payroll_dry_run_review_ui_markers():
+    root = Path(presensi.__file__).resolve().parent
+    admin_template = (root / "templates" / "dashboard" / "admin_payroll.html").read_text(encoding="utf-8")
+    settings_template = (root / "templates" / "dashboard" / "admin_settings.html").read_text(encoding="utf-8")
+    client_template = (root / "templates" / "dashboard" / "client.html").read_text(encoding="utf-8")
+    client_js = (root / "static" / "js" / "client_dashboard.js").read_text(encoding="utf-8")
+
+    assert "payrollDryRunSection" in admin_template
+    assert "renderPayrollDryRun" in admin_template
+    assert "Work Plan Diff" in admin_template
+    assert "Work Plan Working Days" in admin_template
+    assert "detailOfficialSource" in admin_template
+    assert "data-payroll-v2-cutover" in settings_template
+    assert "enable_shift_workmode_payroll_v2" in settings_template
+    assert "payroll-dry-run-preview" in client_template
+    assert "function payrollDryRunDetail" in client_js
+    assert "Work Plan Working" in client_js
+    assert "Official Source" in client_js
+
+
+def test_shift_workmode_phase4c_payroll_v2_cutover_flag_switches_official_source(workforce_saas_baseline_db):
+    presensi._init_db()
+
+    conn = sqlite3.connect(workforce_saas_baseline_db)
+    conn.row_factory = sqlite3.Row
+    try:
+        tenant = conn.execute(
+            "SELECT id FROM tenants WHERE slug = ?",
+            (presensi.TENANT_DEFAULT_SLUG,),
+        ).fetchone()
+        tenant_id = tenant["id"]
+        conn.execute("UPDATE clients SET tenant_id = ? WHERE id = 1", (tenant_id,))
+        conn.execute("UPDATE sites SET tenant_id = ? WHERE id = 10", (tenant_id,))
+        conn.execute("UPDATE users SET tenant_id = ? WHERE id = 300", (tenant_id,))
+        conn.execute(
+            """
+            INSERT INTO employees (
+                id, tenant_id, nik, name, email, no_hp, address, gender,
+                status_nikah, is_active, client_id, site_id, branch_id, created_at
+            ) VALUES (
+                300, ?, 'EMP-300', 'Worker', 'worker@test.local', '0811',
+                'Jakarta', 'L', 'single', 1, 1, 10, 10, '2026-07-01 00:00:00'
+            )
+            """,
+            (tenant_id,),
+        )
+        conn.execute(
+            """
+            INSERT INTO shifts (
+                id, tenant_id, name, code, start_time, end_time, grace_minutes,
+                minimum_work_minutes, is_overnight, is_off_day, is_active, created_at
+            ) VALUES
+                (801, ?, 'Office Normal', 'OFFICE', '08:00', '17:00', 10, 480, 0, 0, 1, '2026-07-01 00:00:00'),
+                (802, ?, 'Off Day', 'OFF', '00:00', '00:00', 0, 0, 0, 1, 1, '2026-07-01 00:00:00')
+            """,
+            (tenant_id, tenant_id),
+        )
+        conn.execute(
+            """
+            UPDATE assignments
+            SET tenant_id = ?, shift_id = 801, default_work_mode = 'ONSITE'
+            WHERE id = 1000
+            """,
+            (tenant_id,),
+        )
+        onsite_policy = conn.execute(
+            "SELECT id FROM work_mode_policies WHERE key = 'ONSITE' AND tenant_id IS NULL"
+        ).fetchone()
+        for shift_id, roster_date in ((801, "2026-07-01"), (802, "2026-07-02"), (801, "2026-07-03")):
+            conn.execute(
+                """
+                INSERT INTO employee_rosters (
+                    tenant_id, employee_user_id, assignment_id, client_id, site_id,
+                    shift_id, work_mode_policy_id, work_mode, roster_date,
+                    status, source, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    tenant_id,
+                    300,
+                    1000,
+                    1,
+                    10,
+                    shift_id,
+                    onsite_policy["id"],
+                    "ONSITE",
+                    roster_date,
+                    "scheduled",
+                    "manual",
+                    "2026-07-01 00:00:00",
+                ),
+            )
+        conn.execute(
+            """
+            INSERT INTO attendance (
+                tenant_id, employee_id, employee_email, employee_name, date, time,
+                action, method, source, created_at
+            ) VALUES (
+                ?, 300, 'worker@test.local', 'Worker', '2026-07-01', '08:30',
+                'checkin', 'gps', 'test', '2026-07-01 08:30:00'
+            )
+            """,
+            (tenant_id,),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    presensi._set_shift_workmode_payroll_v2_enabled(tenant_id, False)
+    baseline_payroll = presensi._calculate_payroll("worker@test.local", "2026-07", 3100000)
+    assert baseline_payroll["official_calculation_source"] == "attendance_summary_by_cycle"
+    assert baseline_payroll["payroll_v2_cutover_enabled"] == 0
+    assert baseline_payroll["working_days"] == 31
+    assert baseline_payroll["work_plan_dry_run"]["cutover_enabled"] is False
+
+    presensi._set_shift_workmode_payroll_v2_enabled(tenant_id, True)
+    work_plan_payroll = presensi._calculate_payroll("worker@test.local", "2026-07", 3100000)
+    assert work_plan_payroll["official_calculation_source"] == "work_plan"
+    assert work_plan_payroll["payroll_v2_cutover_enabled"] == 1
+    assert work_plan_payroll["working_days"] == 30
+    assert work_plan_payroll["absent_days"] == 29
+    assert work_plan_payroll["off_days"] == 1
+    assert work_plan_payroll["work_plan_dry_run"]["cutover_enabled"] is True
+
+    payroll_id = presensi._create_payroll_record("worker@test.local", "2026-07", 3100000)
+    payload = presensi._get_payroll_by_id(payroll_id)
+    assert payload["official_calculation_source"] == "work_plan"
+    assert payload["payroll_v2_cutover_enabled"] is True
+
+
+def test_shift_workmode_phase5_master_shift_and_work_mode_helpers(workforce_saas_baseline_db):
+    presensi._init_db()
+
+    conn = sqlite3.connect(workforce_saas_baseline_db)
+    conn.row_factory = sqlite3.Row
+    try:
+        tenant = conn.execute(
+            "SELECT id FROM tenants WHERE slug = ?",
+            (presensi.TENANT_DEFAULT_SLUG,),
+        ).fetchone()
+        tenant_id = tenant["id"]
+    finally:
+        conn.close()
+
+    shift_id = presensi._create_shift(
+        "Ops Night",
+        "17:00",
+        "05:00",
+        15,
+        tenant_id=tenant_id,
+        code="OPS_NIGHT",
+        minimum_work_minutes=600,
+        is_overnight=1,
+        is_off_day=0,
+        is_active=1,
+    )
+    off_id = presensi._create_shift(
+        "Roster Off",
+        "00:00",
+        "00:00",
+        0,
+        tenant_id=tenant_id,
+        code="OFF",
+        minimum_work_minutes=0,
+        is_overnight=0,
+        is_off_day=1,
+        is_active=1,
+    )
+    shifts = {row["id"]: row for row in presensi._list_shifts(tenant_id, include_global=True)}
+    assert shifts[shift_id]["code"] == "OPS_NIGHT"
+    assert shifts[shift_id]["is_overnight"] == 1
+    assert shifts[shift_id]["minimum_work_minutes"] == 600
+    assert shifts[off_id]["is_off_day"] == 1
+
+    policy_id = presensi._create_work_mode_policy(
+        {
+            "tenant_id": tenant_id,
+            "key": "FIELD_OPS",
+            "name": "Field Ops",
+            "description": "Absensi lapangan dengan catatan tugas.",
+            "requires_site_geofence": 0,
+            "allows_mobile_gps": 1,
+            "requires_selfie": 1,
+            "requires_task_context": 1,
+            "requires_client_context": 0,
+            "requires_approval": 0,
+            "is_active": 1,
+        }
+    )
+    policies = {row["id"]: row for row in presensi._list_work_mode_policies(tenant_id, include_global=True)}
+    assert policies[policy_id]["key"] == "FIELD_OPS"
+    assert policies[policy_id]["allows_mobile_gps"] == 1
+    assert policies[policy_id]["requires_task_context"] == 1
+    assert any(row["tenant_id"] is None and row["key"] == "ONSITE" for row in policies.values())
+
+
+def test_shift_workmode_phase5_shift_code_autogenerates_from_name():
+    payload, error = presensi._shift_payload_from_form(
+        MultiDict(
+            {
+                "name": "Shift Pagi",
+                "code": "",
+                "start_time": "08:00",
+                "end_time": "17:00",
+                "grace_minutes": "10",
+                "minimum_work_minutes": "480",
+                "is_active": "1",
+            }
+        ),
+        tenant_id=1,
+    )
+
+    assert error is None
+    assert payload["code"] == "SHIFT_PAGI"
+
+
+def test_shift_workmode_phase5_admin_settings_ui_markers():
+    root = Path(presensi.__file__).resolve().parent
+    settings_template = (root / "templates" / "dashboard" / "admin_settings.html").read_text(encoding="utf-8")
+    policies_template = (root / "templates" / "dashboard" / "admin_policies.html").read_text(encoding="utf-8")
+    base_template = (root / "templates" / "dashboard" / "base.html").read_text(encoding="utf-8")
+
+    assert "Shift & Work Mode" not in settings_template
+    assert "data-shift-master-ui" not in settings_template
+    assert "data-work-mode-policy-ui" not in settings_template
+    assert "Work Rules" in policies_template
+    assert "data-shift-master-ui" in policies_template
+    assert "data-shift-setup-flow" not in policies_template
+    assert "Setup Shift & Jam Kerja" in policies_template
+    assert "data-work-mode-policy-ui" in policies_template
+    assert "settings_shift_master_create" in policies_template
+    assert "is_off_day" in policies_template
+    assert "Office, Visit, dan Remote" in policies_template
+    assert "FIELD_OPS" not in policies_template
+    assert "Work Rules" in base_template
+    assert "Shift Setup" not in base_template
+    assert "tab='shift_workmode'" not in base_template
+
+
+def test_shift_workmode_phase6_site_availability_and_assignment_defaults(workforce_saas_baseline_db):
+    presensi._init_db()
+
+    conn = sqlite3.connect(workforce_saas_baseline_db)
+    conn.row_factory = sqlite3.Row
+    try:
+        tenant = conn.execute(
+            "SELECT id FROM tenants WHERE slug = ?",
+            (presensi.TENANT_DEFAULT_SLUG,),
+        ).fetchone()
+        tenant_id = tenant["id"]
+        conn.execute("UPDATE sites SET tenant_id = ? WHERE id = 10", (tenant_id,))
+        conn.execute("UPDATE users SET tenant_id = ? WHERE id = 300", (tenant_id,))
+        conn.commit()
+    finally:
+        conn.close()
+
+    shift_id = presensi._create_shift(
+        "Ops Day",
+        "08:00",
+        "17:00",
+        10,
+        tenant_id=tenant_id,
+        code="OPS_DAY",
+        minimum_work_minutes=480,
+        is_active=1,
+    )
+    presensi._set_site_shift_availability(10, [shift_id], shift_id, tenant_id=tenant_id)
+    availability = presensi._site_shift_availability_map(tenant_id)
+    assert availability[10][0]["shift_id"] == shift_id
+    assert availability[10][0]["is_default"] == 1
+    assert presensi._site_shift_available(10, shift_id, tenant_id=tenant_id) is True
+
+    visit_policy = next(
+        row
+        for row in presensi._list_operational_work_mode_policies(tenant_id, include_global=True)
+        if row["key"] == "CLIENT_VISIT"
+    )
+    assignment_id = presensi._create_assignment(
+        300,
+        10,
+        shift_id,
+        "Guard",
+        "2026-07-03",
+        None,
+        "ACTIVE",
+        work_mode_policy_id=visit_policy["id"],
+        default_work_mode="CLIENT_VISIT",
+    )
+    assignment = presensi._get_assignment_by_id(assignment_id)
+    assert assignment["shift_id"] == shift_id
+    assert assignment["work_mode_policy_id"] == visit_policy["id"]
+    assert assignment["default_work_mode"] == "CLIENT_VISIT"
+
+    listed = {row["id"]: row for row in presensi._list_assignments()}
+    assert listed[assignment_id]["shift_id"] == shift_id
+    assert listed[assignment_id]["shift_name"] == "Ops Day"
+    assert listed[assignment_id]["default_work_mode"] == "CLIENT_VISIT"
+
+    plan = presensi._resolve_employee_work_plan(300, "2026-07-03")
+    assert plan["source"] == "assignment"
+    assert plan["shift_id"] == shift_id
+    assert plan["work_mode"] == "CLIENT_VISIT"
+
+
+def test_shift_workmode_phase6_site_and_assignment_ui_markers():
+    root = Path(presensi.__file__).resolve().parent
+    sites_template = (root / "templates" / "dashboard" / "admin_sites.html").read_text(encoding="utf-8")
+    assignments_template = (root / "templates" / "dashboard" / "admin_assignments.html").read_text(encoding="utf-8")
+    employees_template = (root / "templates" / "dashboard" / "admin_employees.html").read_text(encoding="utf-8")
+
+    assert "data-site-shift-availability-ui" in sites_template
+    assert "available_shift_ids" in sites_template
+    assert "default_shift_id" in sites_template
+    assert "site-work-mode" not in sites_template
+    assert "shift_mode" not in sites_template
+    assert "data-assignment-shift-ui" in assignments_template
+    assert "data-assignment-workmode-ui" in assignments_template
+    assert "data-assignment-shift-select" in assignments_template
+    assert "site_shift_availability|tojson" in assignments_template
+    assert "HYBRID" not in assignments_template
+    assert "MOBILE" not in assignments_template
+    assert "data-employee-default-work-plan" in employees_template
+
+
+def test_shift_workmode_phase7_roster_upsert_overrides_assignment(workforce_saas_baseline_db):
+    presensi._init_db()
+
+    conn = sqlite3.connect(workforce_saas_baseline_db)
+    conn.row_factory = sqlite3.Row
+    try:
+        tenant = conn.execute(
+            "SELECT id FROM tenants WHERE slug = ?",
+            (presensi.TENANT_DEFAULT_SLUG,),
+        ).fetchone()
+        tenant_id = tenant["id"]
+        conn.execute("UPDATE sites SET tenant_id = ? WHERE id = 10", (tenant_id,))
+        conn.execute("UPDATE users SET tenant_id = ? WHERE id IN (200, 300)", (tenant_id,))
+        conn.commit()
+    finally:
+        conn.close()
+
+    office_shift_id = presensi._create_shift(
+        "Office Day",
+        "08:00",
+        "17:00",
+        10,
+        tenant_id=tenant_id,
+        code="OFFICE_DAY",
+        minimum_work_minutes=480,
+        is_active=1,
+    )
+    visit_shift_id = presensi._create_shift(
+        "Visit Day",
+        "10:00",
+        "18:00",
+        10,
+        tenant_id=tenant_id,
+        code="VISIT_DAY",
+        minimum_work_minutes=420,
+        is_active=1,
+    )
+    presensi._set_site_shift_availability(
+        10,
+        [office_shift_id, visit_shift_id],
+        office_shift_id,
+        tenant_id=tenant_id,
+    )
+    visit_policy = next(
+        row
+        for row in presensi._list_operational_work_mode_policies(tenant_id, include_global=True)
+        if row["key"] == "CLIENT_VISIT"
+    )
+    assignment_id = presensi._create_assignment(
+        300,
+        10,
+        office_shift_id,
+        "Field Staff",
+        "2026-07-01",
+        None,
+        "ACTIVE",
+        work_mode_policy_id=visit_policy["id"],
+        default_work_mode="CLIENT_VISIT",
+    )
+    actor = presensi.User(
+        id=200,
+        email="global-admin@test.local",
+        role="hr_superadmin",
+        name="Global Admin",
+        tier="enterprise",
+        tenant_id=tenant_id,
+    )
+    payload, error = presensi._roster_payload_from_form(
+        {
+            "assignment_id": str(assignment_id),
+            "roster_date": "2026-07-03",
+            "shift_id": str(visit_shift_id),
+            "work_mode_policy_id": str(visit_policy["id"]),
+            "status": "scheduled",
+            "notes": "Visit client",
+        },
+        actor,
+    )
+    assert error is None
+
+    roster_id = presensi._upsert_employee_roster(payload, actor)
+    rosters = presensi._list_employee_rosters(
+        tenant_id=tenant_id,
+        date_from="2026-07-01",
+        date_to="2026-07-31",
+    )
+    roster = next(row for row in rosters if row["id"] == roster_id)
+    assert roster["shift_id"] == visit_shift_id
+    assert roster["work_mode"] == "CLIENT_VISIT"
+    assert roster["notes"] == "Visit client"
+
+    assignment_plan = presensi._resolve_employee_work_plan(300, "2026-07-02")
+    assert assignment_plan["source"] == "assignment"
+    assert assignment_plan["shift_id"] == office_shift_id
+
+    roster_plan = presensi._resolve_employee_work_plan(300, "2026-07-03")
+    assert roster_plan["source"] == "roster"
+    assert roster_plan["shift_id"] == visit_shift_id
+    assert roster_plan["work_mode"] == "CLIENT_VISIT"
+
+
+def test_shift_workmode_phase7_roster_ui_markers():
+    root = Path(presensi.__file__).resolve().parent
+    base_template = (root / "templates" / "dashboard" / "base.html").read_text(encoding="utf-8")
+    roster_template = (root / "templates" / "dashboard" / "admin_rosters.html").read_text(encoding="utf-8")
+
+    assert "admin.rosters" in base_template
+    assert "data-roster-ui" in roster_template
+    assert "data-roster-form" in roster_template
+    assert "admin.rosters_save" in roster_template
+    assert "Office" in roster_template
+    assert "Visit" in roster_template
+    assert "Remote" in roster_template
+    assert "HYBRID" not in roster_template
+    assert "MOBILE" not in roster_template
+
+
+def test_shift_workmode_phase7b_bulk_copy_import_and_lock_helpers(workforce_saas_baseline_db):
+    presensi._init_db()
+
+    conn = sqlite3.connect(workforce_saas_baseline_db)
+    conn.row_factory = sqlite3.Row
+    try:
+        tenant = conn.execute(
+            "SELECT id FROM tenants WHERE slug = ?",
+            (presensi.TENANT_DEFAULT_SLUG,),
+        ).fetchone()
+        tenant_id = tenant["id"]
+        conn.execute("UPDATE sites SET tenant_id = ? WHERE id = 10", (tenant_id,))
+        conn.execute("UPDATE users SET tenant_id = ? WHERE id IN (200, 300)", (tenant_id,))
+        conn.commit()
+    finally:
+        conn.close()
+
+    day_shift_id = presensi._create_shift(
+        "Bulk Day",
+        "08:00",
+        "17:00",
+        10,
+        tenant_id=tenant_id,
+        code="BULK_DAY",
+        minimum_work_minutes=480,
+        is_active=1,
+    )
+    night_shift_id = presensi._create_shift(
+        "Bulk Night",
+        "17:00",
+        "05:00",
+        10,
+        tenant_id=tenant_id,
+        code="BULK_NIGHT",
+        minimum_work_minutes=600,
+        is_overnight=1,
+        is_active=1,
+    )
+    presensi._set_site_shift_availability(10, [day_shift_id, night_shift_id], day_shift_id, tenant_id=tenant_id)
+    office_policy = next(
+        row
+        for row in presensi._list_operational_work_mode_policies(tenant_id, include_global=True)
+        if row["key"] == "ONSITE"
+    )
+    assignment_id = presensi._create_assignment(
+        300,
+        10,
+        day_shift_id,
+        "Roster Staff",
+        "2026-07-01",
+        None,
+        "ACTIVE",
+        work_mode_policy_id=office_policy["id"],
+        default_work_mode="ONSITE",
+    )
+    actor = presensi.User(
+        id=200,
+        email="global-admin@test.local",
+        role="hr_superadmin",
+        name="Global Admin",
+        tier="enterprise",
+        tenant_id=tenant_id,
+    )
+
+    generated = presensi._roster_bulk_generate_from_form(
+        {
+            "assignment_ids": str(assignment_id),
+            "date_from": "2026-07-01",
+            "date_to": "2026-07-02",
+            "shift_pattern_ids": f"{day_shift_id},{night_shift_id}",
+            "work_mode_policy_id": str(office_policy["id"]),
+        },
+        actor,
+    )
+    assert generated["processed"] == 2
+
+    copied = presensi._roster_copy_from_form(
+        {
+            "assignment_ids": str(assignment_id),
+            "source_from": "2026-07-01",
+            "source_to": "2026-07-02",
+            "target_from": "2026-07-08",
+        },
+        actor,
+    )
+    assert copied["processed"] == 2
+
+    class CsvFile:
+        filename = "roster.csv"
+
+        def read(self):
+            return (
+                "assignment_id,roster_date,shift_id,work_mode_policy_id,status,notes\n"
+                f"{assignment_id},2026-07-10,{day_shift_id},{office_policy['id']},scheduled,CSV import\n"
+            ).encode("utf-8")
+
+    imported = presensi._roster_import_csv_from_file(CsvFile(), actor)
+    assert imported["processed"] == 1
+
+    locked = presensi._lock_employee_rosters(
+        tenant_id=tenant_id,
+        site_id=10,
+        date_from="2026-07-01",
+        date_to="2026-07-10",
+        actor=actor,
+    )
+    assert locked >= 5
+    payload, error = presensi._roster_payload_from_values(
+        assignment_id=assignment_id,
+        roster_date="2026-07-10",
+        shift_id=night_shift_id,
+        work_mode_policy_id=office_policy["id"],
+        actor=actor,
+    )
+    assert error is None
+    with pytest.raises(ValueError):
+        presensi._upsert_employee_roster(payload, actor)
+
+
+def test_shift_workmode_phase7b_bulk_ui_markers():
+    root = Path(presensi.__file__).resolve().parent
+    roster_template = (root / "templates" / "dashboard" / "admin_rosters.html").read_text(encoding="utf-8")
+
+    assert "data-roster-bulk-tools" in roster_template
+    assert "data-roster-bulk-generate" in roster_template
+    assert "data-roster-copy" in roster_template
+    assert "data-roster-import" in roster_template
+    assert "data-roster-lock" in roster_template
+    assert "admin.rosters_bulk_generate" in roster_template
+    assert "admin.rosters_copy" in roster_template
+    assert "admin.rosters_import" in roster_template
+    assert "admin.rosters_lock" in roster_template
+
+
+def test_shift_workmode_phase8_employee_v2_readiness_work_plan_summary(workforce_saas_baseline_db):
+    presensi._init_db()
+
+    conn = sqlite3.connect(workforce_saas_baseline_db)
+    conn.row_factory = sqlite3.Row
+    try:
+        tenant = conn.execute(
+            "SELECT id FROM tenants WHERE slug = ?",
+            (presensi.TENANT_DEFAULT_SLUG,),
+        ).fetchone()
+        tenant_id = tenant["id"]
+        conn.execute(
+            "UPDATE sites SET tenant_id = ?, latitude = ?, longitude = ?, radius_meters = ? WHERE id = 10",
+            (tenant_id, -6.2, 106.8, 150),
+        )
+        conn.execute("UPDATE users SET tenant_id = ? WHERE id IN (200, 300)", (tenant_id,))
+        conn.execute(
+            """
+            INSERT INTO employees (
+                id, nik, name, email, no_hp, address, gender,
+                status_nikah, is_active, client_id, site_id, branch_id, created_at
+            ) VALUES (
+                300, 'EMP-300', 'Worker', 'worker@test.local', '0811',
+                'Jakarta', 'L', 'single', 1, 1, 10, 10, '2026-07-01 00:00:00'
+            )
+            """
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    shift_id = presensi._create_shift(
+        "Remote Friday",
+        "09:00",
+        "18:00",
+        10,
+        tenant_id=tenant_id,
+        code="REMOTE_FRI",
+        minimum_work_minutes=480,
+        is_active=1,
+    )
+    presensi._set_site_shift_availability(10, [shift_id], shift_id, tenant_id=tenant_id)
+    remote_policy = next(
+        row
+        for row in presensi._list_operational_work_mode_policies(tenant_id, include_global=True)
+        if row["key"] == "REMOTE"
+    )
+    assignment_id = presensi._create_assignment(
+        300,
+        10,
+        shift_id,
+        "Remote Staff",
+        "2026-07-01",
+        None,
+        "ACTIVE",
+        work_mode_policy_id=remote_policy["id"],
+        default_work_mode="REMOTE",
+    )
+    actor = presensi.User(
+        id=200,
+        email="global-admin@test.local",
+        role="hr_superadmin",
+        name="Global Admin",
+        tier="enterprise",
+        tenant_id=tenant_id,
+    )
+    payload, error = presensi._roster_payload_from_values(
+        assignment_id=assignment_id,
+        roster_date=presensi._today_key(),
+        shift_id=shift_id,
+        work_mode_policy_id=remote_policy["id"],
+        actor=actor,
+    )
+    assert error is None
+    presensi._upsert_employee_roster(payload, actor)
+    employee_user = presensi.User(
+        id=300,
+        email="worker@test.local",
+        role="employee",
+        name="Worker",
+        tier="enterprise",
+        tenant_id=tenant_id,
+    )
+
+    readiness = presensi._attendance_readiness_for_user(employee_user, action="checkin", method="gps")
+    summary = readiness["work_plan_summary"]
+    assert readiness["work_plan"]["source"] == "roster"
+    assert summary["source_label"] == "Roster"
+    assert summary["shift_name"] == "Remote Friday"
+    assert summary["work_mode"] == "REMOTE"
+    assert summary["work_mode_label"] == "Remote"
+    assert summary["requires_task_context"] is True
+    assert summary["requires_site_geofence"] is False
+    assert readiness["location_validation"]["status"] == "mobile_gps"
+
+    app = presensi.create_app()
+    with app.test_request_context():
+        dashboard = presensi._employee_dashboard_v2_payload(employee_user, "attendance_check")
+    assert dashboard["attendance"]["work_plan"]["work_mode_label"] == "Remote"
+    assert dashboard["attendance"]["work_plan"]["source_label"] == "Roster"
+
+
+def test_shift_workmode_phase8_employee_v2_ui_markers():
+    root = Path(presensi.__file__).resolve().parent
+    page_template = (root / "templates" / "dashboard" / "employee_v2_page.html").read_text(encoding="utf-8")
+    pages_js = (root / "static" / "js" / "employee_v2_pages.js").read_text(encoding="utf-8")
+
+    assert "data-v2-work-plan-card" in page_template
+    assert "data-v2-work-plan-mode" in page_template
+    assert "data-v2-payroll-work-plan-summary" in page_template
+    assert "work_plan_summary" in pages_js
+    assert "data-v2-work-plan-geofence" in page_template
+    assert "Remote" in pages_js
+
+
+def test_shift_workmode_phase9_payroll_work_plan_review_helper():
+    record = {
+        "official_calculation_source": "attendance_summary_by_cycle",
+        "scheduled_work_days": 22,
+        "roster_source_days": 18,
+        "assignment_fallback_days": 4,
+        "off_days": 2,
+        "mobile_work_days": 3,
+        "onsite_work_days": 17,
+        "work_plan_dry_run": {
+            "enabled": True,
+            "diff": {
+                "working_days": {"baseline": 26, "work_plan": 22, "delta": -4},
+                "under_minimum_work_days": {"baseline": 0, "work_plan": 1, "delta": 1},
+                "roster_source_days": {"baseline": 0, "work_plan": 18, "delta": 18},
+            },
+            "work_plan": {
+                "scheduled_work_days": 22,
+                "roster_source_days": 18,
+                "assignment_fallback_days": 4,
+                "off_days": 2,
+            },
+        },
+    }
+
+    review = presensi._payroll_work_plan_review(record)
+    assert review["status"] == "critical_diff"
+    assert review["label"] == "Critical Diff"
+    assert review["assignment_fallback_days"] == 4
+    assert review["critical_diff_keys"] == ["under_minimum_work_days", "working_days"]
+    assert review["cutover_ready"] is False
+
+    summary = presensi._payroll_work_plan_review_summary([{**record, "work_plan_review": review}])
+    assert summary["total_records"] == 1
+    assert summary["fallback_records"] == 1
+    assert summary["critical_diff_records"] == 1
+    assert summary["cutover_ready"] is False
+
+
+def test_shift_workmode_phase9_payroll_review_ui_markers():
+    root = Path(presensi.__file__).resolve().parent
+    payroll_template = (root / "templates" / "dashboard" / "admin_payroll.html").read_text(encoding="utf-8")
+    client_js = (root / "static" / "js" / "client_dashboard.js").read_text(encoding="utf-8")
+
+    assert "data-payroll-work-plan-review" in payroll_template
+    assert "payrollReviewStatus" in payroll_template
+    assert "payrollWorkPlanReviewNote" in payroll_template
+    assert "work_plan_review" in payroll_template
+    assert "Critical Diff Keys" in payroll_template
+    assert "Under Minimum Work Days" in payroll_template
+    assert "under_minimum_work_days" in client_js
+    assert "Potongan Kurang Minimum" in client_js
+    assert "recent_roster_audit" in payroll_template
+
+
+def test_shift_workmode_phase10_payroll_v2_cutover_readiness_helper(workforce_saas_baseline_db):
+    presensi._init_db()
+
+    conn = sqlite3.connect(workforce_saas_baseline_db)
+    conn.row_factory = sqlite3.Row
+    try:
+        tenant = conn.execute(
+            "SELECT id FROM tenants WHERE slug = ?",
+            (presensi.TENANT_DEFAULT_SLUG,),
+        ).fetchone()
+        tenant_id = tenant["id"]
+        conn.execute("UPDATE clients SET tenant_id = ? WHERE id = 1", (tenant_id,))
+        conn.execute("UPDATE sites SET tenant_id = ? WHERE id = 10", (tenant_id,))
+        conn.execute("UPDATE users SET tenant_id = ? WHERE id = 300", (tenant_id,))
+        conn.execute(
+            """
+            INSERT INTO shifts (
+                id, tenant_id, name, code, start_time, end_time, grace_minutes,
+                minimum_work_minutes, is_overnight, is_off_day, is_active, created_at
+            ) VALUES (
+                910, ?, 'Cutover Office', 'CUTOVER', '08:00', '17:00',
+                10, 480, 0, 0, 1, '2026-07-01 00:00:00'
+            )
+            """,
+            (tenant_id,),
+        )
+        policy = conn.execute(
+            "SELECT id FROM work_mode_policies WHERE key = 'ONSITE' AND tenant_id IS NULL"
+        ).fetchone()
+        conn.execute(
+            """
+            UPDATE assignments
+            SET tenant_id = ?, shift_id = 910, work_mode_policy_id = ?, default_work_mode = 'ONSITE',
+                start_date = '2026-07-01', end_date = NULL, status = 'ACTIVE'
+            WHERE id = 1000
+            """,
+            (tenant_id, policy["id"]),
+        )
+        conn.execute(
+            """
+            INSERT INTO employee_rosters (
+                tenant_id, employee_user_id, assignment_id, client_id, site_id,
+                shift_id, work_mode_policy_id, work_mode, roster_date,
+                status, source, locked_at, created_at
+            ) VALUES (?, 300, 1000, 1, 10, 910, ?, 'ONSITE', '2026-07-01',
+                      'scheduled', 'manual', '2026-07-01 10:00:00', '2026-07-01 00:00:00')
+            """,
+            (tenant_id, policy["id"]),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    readiness = presensi._payroll_v2_cutover_readiness(tenant_id, period="2026-07")
+
+    assert readiness["ready"] is True
+    assert readiness["counts"]["active_assignments"] >= 1
+    assert readiness["counts"]["missing_default_shift"] == 0
+    assert readiness["counts"]["missing_default_work_mode"] == 0
+    assert readiness["counts"]["assignment_fallback_expected_days"] > 0
+    assert readiness["warnings"]
+    assert readiness["rollback"]["tenant_setting"] == presensi.TENANT_SETTING_ENABLE_SHIFT_WORKMODE_PAYROLL_V2
+    assert {item["key"] for item in readiness["production_smoke"]} >= {"attendance", "roster", "payroll", "export", "employee_v2", "rollback"}
+
+
+def test_shift_workmode_phase10_cutover_ui_markers():
+    root = Path(presensi.__file__).resolve().parent
+    settings_template = (root / "templates" / "dashboard" / "admin_settings.html").read_text(encoding="utf-8")
+
+    assert "data-payroll-v2-cutover-readiness" in settings_template
+    assert "Pre-Cutover Checklist" in settings_template
+    assert "Production Smoke" in settings_template
+    assert "Roster Completeness" in settings_template
+    assert "Fallback Days" in settings_template
+    assert "rollback env" in settings_template
+
+
+def test_shift_workmode_phase11_work_plan_review_approval_contract():
+    record = {
+        "official_calculation_source": "work_plan",
+        "scheduled_work_days": 22,
+        "roster_source_days": 22,
+        "assignment_fallback_days": 0,
+        "work_plan_dry_run": {"diff": {}, "work_plan": {"scheduled_work_days": 22}},
+    }
+
+    review = presensi._payroll_work_plan_review(record)
+    assert review["status"] == "ready"
+    assert review["review_approved"] is False
+    assert review["cutover_ready"] is False
+
+    approved_review = presensi._payroll_work_plan_review({
+        **record,
+        "work_plan_review_approved_by": "hr@test.local",
+        "work_plan_review_approved_at": "2026-07-03 10:00:00",
+    })
+    assert approved_review["review_approved"] is True
+    assert approved_review["cutover_ready"] is True
+
+    summary = presensi._payroll_work_plan_review_summary([
+        {**record, "work_plan_review": review},
+        {**record, "work_plan_review": approved_review},
+    ])
+    assert summary["approved_records"] == 1
+    assert summary["pending_approval_records"] == 1
+    assert summary["cutover_ready"] is False
+
+
+def test_shift_workmode_phase11_monitoring_and_backfill_contract(workforce_saas_baseline_db):
+    presensi._init_db()
+
+    conn = sqlite3.connect(workforce_saas_baseline_db)
+    conn.row_factory = sqlite3.Row
+    try:
+        tenant = conn.execute(
+            "SELECT id FROM tenants WHERE slug = ?",
+            (presensi.TENANT_DEFAULT_SLUG,),
+        ).fetchone()
+        tenant_id = tenant["id"]
+        conn.execute("UPDATE clients SET tenant_id = ? WHERE id = 1", (tenant_id,))
+        conn.execute("UPDATE sites SET tenant_id = ? WHERE id = 10", (tenant_id,))
+        conn.execute("UPDATE users SET tenant_id = ? WHERE id = 300", (tenant_id,))
+        conn.execute(
+            """
+            UPDATE assignments
+            SET tenant_id = ?, shift_id = NULL, work_mode_policy_id = NULL, default_work_mode = NULL,
+                start_date = '2026-07-01', status = 'ACTIVE'
+            WHERE id = 1000
+            """,
+            (tenant_id,),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    readiness = presensi._payroll_v2_cutover_readiness(tenant_id, period="2026-07")
+    assert readiness["ready"] is False
+    assert readiness["backfill"]["priority"] == "high"
+    assert any("default shift" in action for action in readiness["backfill"]["actions"])
+
+    monitoring = presensi._payroll_v2_cutover_monitoring("2026-07")
+    assert monitoring["totals"]["tenants"] >= 1
+    assert monitoring["totals"]["blocked"] >= 1
+    assert any(row["tenant_id"] == tenant_id for row in monitoring["tenants"])
+
+
+def test_shift_workmode_phase11_cutover_ui_and_endpoint_markers():
+    root = Path(presensi.__file__).resolve().parent
+    app_text = (root / "app.py").read_text(encoding="utf-8")
+    payroll_template = (root / "templates" / "dashboard" / "admin_payroll.html").read_text(encoding="utf-8")
+    settings_template = (root / "templates" / "dashboard" / "admin_settings.html").read_text(encoding="utf-8")
+
+    assert "payroll_work_plan_review_approve" in app_text
+    assert "work-plan-review/approve" in app_text
+    assert "data-payroll-work-plan-approval" in payroll_template
+    assert "btnApproveWorkPlanReview" in payroll_template
+    assert "Work Plan Review Approved" in payroll_template
+    assert "data-payroll-v2-backfill-plan" in settings_template
+    assert "data-payroll-v2-tenant-monitor" in settings_template
+    assert "Tenant Cutover Monitor" in settings_template
+
+
+def test_shift_workmode_phase12_default_policy_and_override_contract(workforce_saas_baseline_db):
+    presensi._init_db()
+
+    conn = sqlite3.connect(workforce_saas_baseline_db)
+    conn.row_factory = sqlite3.Row
+    try:
+        tenant = conn.execute(
+            "SELECT id FROM tenants WHERE slug = ?",
+            (presensi.TENANT_DEFAULT_SLUG,),
+        ).fetchone()
+        tenant_id = tenant["id"]
+    finally:
+        conn.close()
+
+    assert presensi._set_payroll_v2_default_policy_mode(tenant_id, "global_default") is True
+    assert presensi._payroll_v2_default_policy_mode(tenant_id) == "global_default"
+    assert presensi._shift_workmode_payroll_v2_enabled(tenant_id) is True
+
+    presensi._set_shift_workmode_payroll_v2_enabled(tenant_id, False)
+    assert presensi._shift_workmode_payroll_v2_enabled(tenant_id) is False
+
+
+def test_shift_workmode_phase12_runbook_monitoring_contract(workforce_saas_baseline_db):
+    presensi._init_db()
+
+    conn = sqlite3.connect(workforce_saas_baseline_db)
+    conn.row_factory = sqlite3.Row
+    try:
+        tenant = conn.execute(
+            "SELECT id FROM tenants WHERE slug = ?",
+            (presensi.TENANT_DEFAULT_SLUG,),
+        ).fetchone()
+        tenant_id = tenant["id"]
+    finally:
+        conn.close()
+
+    actor = presensi.User(
+        id=200,
+        email="global-admin@test.local",
+        role="hr_superadmin",
+        name="Global Admin",
+        tier="enterprise",
+        tenant_id=tenant_id,
+    )
+    result = presensi._record_payroll_v2_pilot_runbook(
+        tenant_id=tenant_id,
+        actor=actor,
+        period="2026-07",
+        checklist={
+            "attendance": True,
+            "roster": True,
+            "payroll": True,
+            "export": True,
+            "employee_v2": True,
+            "rollback": True,
+            "note": "pilot smoke",
+        },
+    )
+    assert result["period"] == "2026-07"
+    assert result["passed"] == 6
+
+    runbooks = presensi._recent_payroll_v2_pilot_runbooks(tenant_id)
+    assert runbooks
+    assert (runbooks[0].get("details") or {}).get("period") == "2026-07"
+
+
+def test_shift_workmode_phase12_ui_and_endpoint_markers():
+    root = Path(presensi.__file__).resolve().parent
+    app_text = (root / "app.py").read_text(encoding="utf-8")
+    payroll_template = (root / "templates" / "dashboard" / "admin_payroll.html").read_text(encoding="utf-8")
+    settings_template = (root / "templates" / "dashboard" / "admin_settings.html").read_text(encoding="utf-8")
+
+    assert "payroll_work_plan_review_bulk_approve" in app_text
+    assert "settings_payroll_v2_default_policy" in app_text
+    assert "settings_payroll_v2_pilot_runbook" in app_text
+    assert "settings_payroll_v2_sync_schedules" in app_text
+    assert "_sync_employee_schedules_to_rosters" in app_text
+    assert "btnBulkApproveWorkPlanReview" in payroll_template
+    assert "payrollReviewPendingApproval" in payroll_template
+    assert "data-payroll-v2-default-policy" in settings_template
+    assert "data-payroll-v2-pilot-runbook" in settings_template
+    assert "data-payroll-v2-schedule-sync" in settings_template
 
 
 def test_phase4_subscription_catalog_and_default_subscription_are_seeded(workforce_saas_baseline_db):
