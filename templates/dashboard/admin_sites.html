@@ -62,7 +62,7 @@
 </style>
 <div class="card card-collapsible is-collapsed" id="add-site" data-collapsible>
     <div class="card-header-collapsible">
-    <div>Setup Site Baru</div>
+    <div>Tambah Site</div>
     <div class="card-header-actions">
       <button class="btn secondary collapse-reset" type="button" data-collapse-reset aria-label="Batal input">
         <span aria-hidden="true">×</span>
@@ -76,7 +76,7 @@
   <div class="card-body-collapsible" id="add-site-body">
     {% if create_form_disabled %}
     <div class="muted" style="margin-bottom:12px;">
-      Setup site baru dinonaktifkan untuk single branch. Silakan edit lokasi kerja yang sudah ada, atau upgrade ke organisasi multi branch/site untuk menambah lokasi kerja titik point gps absensi lebih dari satu.
+      Tambah site dinonaktifkan untuk single branch. Silakan edit lokasi kerja yang sudah ada, atau upgrade ke organisasi multi branch/site untuk menambah lokasi kerja titik point gps absensi lebih dari satu.
     </div>
     {% endif %}
     <form class="form-grid site-form-compact" style="grid-template-columns: repeat(2, minmax(260px, 1fr));" method="post" action="{{ url_for('admin.settings_sites_create') }}">
