@@ -9,7 +9,7 @@ Phase 14 finalizes enterprise permission matrix and SaaS administration control 
 - `app.py`
 - `tests/test_workforce_saas_phase2_3_baseline.py`
 - `SAAS_TRANSFORMATION_ROADMAP.md`
-- `docs/workforce-saas-core/README.md`
+- `docs/workforce-saas-core/README_WORKFORCE.md`
 - `docs/workforce-saas-core/08-implementation-readiness-checklist.md`
 - `docs/workforce-saas-core/25-tenant-administration-architecture.md`
 - `docs/workforce-saas-core/28-platform-management-route-mapping.md`

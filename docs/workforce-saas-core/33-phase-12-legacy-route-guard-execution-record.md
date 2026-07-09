@@ -7,7 +7,7 @@ Phase 12 memperluas guard legacy route untuk payroll, attendance approval/manual
 ## File Diubah
 
 - `SAAS_TRANSFORMATION_ROADMAP.md`
-- `docs/workforce-saas-core/README.md`
+- `docs/workforce-saas-core/README_WORKFORCE.md`
 - `docs/workforce-saas-core/08-implementation-readiness-checklist.md`
 - `docs/workforce-saas-core/28-platform-management-route-mapping.md`
 - `docs/workforce-saas-core/30-phase-12-legacy-route-guard-rollout-plan.md`

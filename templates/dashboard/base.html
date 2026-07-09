@@ -57,20 +57,20 @@
           <span class="nav-label" data-i18n="nav.dashboard">Dashboard</span>
         </a>
         {% endif %}
-        {% if permissions.get("manage_clients_view") and menu_visibility.get("clients", true) %}
-        <a href="{{ url_for('admin.clients') }}" class="{% if active == 'clients' %}active{% endif %}" title="Client" data-i18n-title="nav.client">
+        {% set organization_setup_visible = user.role == "hr_superadmin" or (permissions.get("manage_clients_view") and menu_visibility.get("clients", true)) or (permissions.get("manage_sites") and menu_visibility.get("sites", true)) %}
+        {% if organization_setup_visible %}
+          {% if user.role == "hr_superadmin" %}
+            {% set organization_setup_href = url_for('admin.company_profile_settings') %}
+          {% elif permissions.get("manage_clients_view") and menu_visibility.get("clients", true) %}
+            {% set organization_setup_href = url_for('admin.clients') %}
+          {% else %}
+            {% set organization_setup_href = url_for('admin.sites') %}
+          {% endif %}
+        <a href="{{ organization_setup_href }}" class="{% if active == 'organization_setup' %}active{% endif %}" title="Organization Setup">
           <span class="nav-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none"><path d="M4 7h16v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7Zm4-2h8v2H8V5Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+            <svg viewBox="0 0 24 24" fill="none"><path d="M4 7h16v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7Zm4-2h8v2H8V5Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M8 11h8M8 15h5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
           </span>
-          <span class="nav-label" data-i18n="nav.client">Client</span>
-        </a>
-        {% endif %}
-        {% if permissions.get("manage_sites") and menu_visibility.get("sites", true) %}
-        <a href="{{ url_for('admin.sites') }}" class="{% if active == 'sites' %}active{% endif %}" title="{{ menu_visibility.get('site_label', 'Sites') }}" data-i18n-title="nav.sites">
-          <span class="nav-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none"><path d="M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><circle cx="12" cy="10" r="2.5" stroke="currentColor" stroke-width="1.6"/></svg>
-          </span>
-          <span class="nav-label" data-i18n="nav.sites">{{ menu_visibility.get('site_label', 'Sites') }}</span>
+          <span class="nav-label">Organization Setup</span>
         </a>
         {% endif %}
         {% if permissions.get("manage_policies") and menu_visibility.get("policies", true) %}

@@ -9,7 +9,7 @@ Phase 16.1 implements SaaS lifecycle and onboarding orchestration foundation. It
 - `app.py`
 - `README.md`
 - `SAAS_TRANSFORMATION_ROADMAP.md`
-- `docs/workforce-saas-core/README.md`
+- `docs/workforce-saas-core/README_WORKFORCE.md`
 - `docs/workforce-saas-core/08-implementation-readiness-checklist.md`
 - `tests/test_workforce_saas_phase2_3_baseline.py`
 

@@ -11,7 +11,7 @@ Phase ini tidak merombak auth legacy. Implementasi menambahkan guard helper reus
 - `app.py`
 - `tests/test_workforce_saas_phase2_3_baseline.py`
 - `SAAS_TRANSFORMATION_ROADMAP.md`
-- `docs/workforce-saas-core/README.md`
+- `docs/workforce-saas-core/README_WORKFORCE.md`
 - `docs/workforce-saas-core/22-phase-10-route-guard-access-enforcement-plan.md`
 - `docs/workforce-saas-core/23-phase-10-route-guard-access-enforcement-execution-record.md`
 

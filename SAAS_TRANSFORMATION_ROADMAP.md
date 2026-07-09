@@ -53,7 +53,7 @@ Merapikan pondasi SaaS architecture.
 
 ### Output
 
-- `docs/workforce-saas-core/README.md`
+- `docs/workforce-saas-core/README_WORKFORCE.md`
 - `docs/workforce-saas-core/00-product-positioning.md`
 - `docs/workforce-saas-core/01-saas-package-model.md`
 - `docs/workforce-saas-core/02-tenant-and-organization-model.md`
@@ -387,7 +387,7 @@ Membangun fondasi management layer untuk Workforce Operations Enterprise SaaS Pl
 - `docs/workforce-saas-core/28-platform-management-route-mapping.md`
 - `docs/workforce-saas-core/29-phase-11-enterprise-management-foundation-execution-record.md`
 - `docs/workforce-saas-core/08-implementation-readiness-checklist.md`
-- `docs/workforce-saas-core/README.md`
+- `docs/workforce-saas-core/README_WORKFORCE.md`
 - `tests/test_workforce_saas_phase2_3_baseline.py`
 - `app.py`
 

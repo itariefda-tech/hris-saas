@@ -1,7 +1,7 @@
 {% extends "dashboard/base.html" %}
-{% set active = "sites" %}
-{% set heading = "Sites" %}
-{% set subtitle = "Kelola lokasi kantor utama dan cabang" %}
+{% set active = "organization_setup" %}
+{% set heading = "Organization Setup" %}
+{% set subtitle = "Company profile, client, dan site tenant" %}
 
 {% block body %}
 {% set site_context = site_context if site_context is defined else {} %}
@@ -60,6 +60,11 @@
     }
   }
 </style>
+<div class="hr-settings-shell">
+<div class="card hr-binder">
+  {% set organization_setup_active = "sites" %}
+  {% include "dashboard/_organization_setup_tabs.html" %}
+  <div class="hr-binder-panel">
 <div class="card card-collapsible is-collapsed" id="add-site" data-collapsible>
     <div class="card-header-collapsible">
     <div>Tambah Site</div>
@@ -290,6 +295,9 @@
       </tbody>
     </table>
   </div>
+</div>
+  </div>
+</div>
 </div>
 {% for s in sites %}
 <div class="modal" id="site-edit-{{ s.id }}" aria-hidden="true">

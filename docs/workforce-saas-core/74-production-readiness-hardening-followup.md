@@ -35,7 +35,8 @@ Perubahan:
 - Personal center menampilkan marker `Document Validation Status` di ringkasan personal.
 - Shared Employee V2 CSS dipangkas dari legacy inline SVG icon variables yang sudah digantikan lucide variables.
 - Cache-bust `employee_v2.css` disamakan ke `phase57-kpi-cards-20260605` pada home dan group pages.
-- Ditambahkan dokumen frontend boundary: `docs/architecture/employee_v2_frontend_boundary.md`.
+- Ditambahkan dokumen frontend boundary untuk Employee V2.
+- Catatan 2026-07-10: dokumen boundary dan guideline dekorasi Employee V2 sudah digabung ke `docs/workforce-saas-core/76-employee-v2-performance-ux-audit-plan.md` agar acuan Employee V2 berada di workforce core.
 
 ### Static Jinja Integrity Test
 

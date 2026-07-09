@@ -4,24 +4,50 @@
 {% set subtitle = "Users, roles, readiness tenant, dan preferensi HR" %}
 
 {% block body %}
-<div class="card">
-  <div class="tabs">
+<div class="hr-settings-shell">
+<div class="card hr-binder">
+  <div class="hr-binder-head">
+    <div>
+      <div class="hr-binder-eyebrow">HR Control Binder</div>
+      <h3>Pengaturan HR</h3>
+      <p>Kelola akses admin, readiness operasional, kode registrasi, password, dan preferensi tenant dalam satu binder kerja.</p>
+    </div>
+  </div>
+  <nav class="tabs hr-binder-tabs" aria-label="HR Settings Tabs">
     {% if user.role == "hr_superadmin" %}
-    <a class="tab-btn" href="{{ url_for('admin.company_profile_settings') }}">Company Profile</a>
-    <a class="tab-btn {% if tab == 'users' %}active{% endif %}" href="{{ url_for('admin.settings', tab='users') }}">Users</a>
-    <a class="tab-btn {% if tab == 'roles' %}active{% endif %}" href="{{ url_for('admin.settings', tab='roles') }}">Roles</a>
-    <a class="tab-btn {% if tab == 'opr_readiness' %}active{% endif %}" href="{{ url_for('admin.settings', tab='opr_readiness') }}">Operational Readiness</a>
+    <a class="tab-btn hr-binder-tab {% if tab == 'users' %}active{% endif %}" href="{{ url_for('admin.settings', tab='users') }}" {% if tab == 'users' %}aria-current="page"{% endif %}>
+      <span class="hr-binder-tab__index">01</span>
+      <span class="hr-binder-tab__label">Users</span>
+    </a>
+    <a class="tab-btn hr-binder-tab {% if tab == 'roles' %}active{% endif %}" href="{{ url_for('admin.settings', tab='roles') }}" {% if tab == 'roles' %}aria-current="page"{% endif %}>
+      <span class="hr-binder-tab__index">02</span>
+      <span class="hr-binder-tab__label">Roles</span>
+    </a>
+    <a class="tab-btn hr-binder-tab {% if tab == 'opr_readiness' %}active{% endif %}" href="{{ url_for('admin.settings', tab='opr_readiness') }}" {% if tab == 'opr_readiness' %}aria-current="page"{% endif %}>
+      <span class="hr-binder-tab__index">03</span>
+      <span class="hr-binder-tab__label">Operational Readiness</span>
+    </a>
     {% endif %}
     {% if permissions.get('manage_settings_codes') %}
-    <a class="tab-btn {% if tab == 'hr' %}active{% endif %}" href="{{ url_for('admin.settings', tab='hr') }}">Kode Reg</a>
+    <a class="tab-btn hr-binder-tab {% if tab == 'hr' %}active{% endif %}" href="{{ url_for('admin.settings', tab='hr') }}" {% if tab == 'hr' %}aria-current="page"{% endif %}>
+      <span class="hr-binder-tab__index">04</span>
+      <span class="hr-binder-tab__label">Kode Reg</span>
+    </a>
     {% endif %}
     {% if permissions.get('manage_settings_password') %}
-    <a class="tab-btn {% if tab == 'password' %}active{% endif %}" href="{{ url_for('admin.settings', tab='password') }}">Password</a>
+    <a class="tab-btn hr-binder-tab {% if tab == 'password' %}active{% endif %}" href="{{ url_for('admin.settings', tab='password') }}" {% if tab == 'password' %}aria-current="page"{% endif %}>
+      <span class="hr-binder-tab__index">05</span>
+      <span class="hr-binder-tab__label">Password</span>
+    </a>
     {% endif %}
     {% if theme_tab_enabled %}
-    <a class="tab-btn {% if tab == 'theme' %}active{% endif %}" href="{{ url_for('admin.settings', tab='theme') }}">Tema</a>
+    <a class="tab-btn hr-binder-tab {% if tab == 'theme' %}active{% endif %}" href="{{ url_for('admin.settings', tab='theme') }}" {% if tab == 'theme' %}aria-current="page"{% endif %}>
+      <span class="hr-binder-tab__index">06</span>
+      <span class="hr-binder-tab__label">Tema</span>
+    </a>
     {% endif %}
-  </div>
+  </nav>
+  <div class="hr-binder-panel">
 
   {% for msg in get_flashed_messages() %}
   <div class="alert info">{{ msg }}</div>
@@ -1088,6 +1114,8 @@
   </div>
 </form>
 {% endif %}
+</div>
+</div>
 </div>
 {% if tab == 'users' %}
 <script>

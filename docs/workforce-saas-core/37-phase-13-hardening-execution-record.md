@@ -7,7 +7,7 @@ Phase 13 mengamankan legacy employee forms, sebagian admin blueprint tenant conf
 ## File Diubah
 
 - `SAAS_TRANSFORMATION_ROADMAP.md`
-- `docs/workforce-saas-core/README.md`
+- `docs/workforce-saas-core/README_WORKFORCE.md`
 - `docs/workforce-saas-core/08-implementation-readiness-checklist.md`
 - `docs/workforce-saas-core/28-platform-management-route-mapping.md`
 - `docs/workforce-saas-core/31-enterprise-scope-validation-model.md`

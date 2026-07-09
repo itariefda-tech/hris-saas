@@ -61,7 +61,7 @@ Initial audit baseline output record:
 - Files created:
   - `docs/workforce-saas-core/71-operational-workflow-continuity-audit-roadmap.md`
 - Files updated:
-  - `docs/workforce-saas-core/README.md`
+  - `docs/workforce-saas-core/README_WORKFORCE.md`
 - Scope captured:
   - Workflow continuity audit from tenant registration through payroll and reports.
   - Excludes application security hardening as a primary topic.
@@ -232,7 +232,7 @@ Phase 0 output record:
   - `docs/workforce-saas-core/72-operational-workflow-route-map.md`
 - Files updated:
   - `docs/workforce-saas-core/71-operational-workflow-continuity-audit-roadmap.md`
-  - `docs/workforce-saas-core/README.md`
+  - `docs/workforce-saas-core/README_WORKFORCE.md`
 - Deliverables completed:
   - Organization type truth table for `single_branch`, `multi_branch`, and `outsourcing`.
   - Normal route chain from tenant registration to reports.

@@ -1,5 +1,15 @@
 # Workforce Operations Enterprise SaaS Platform
 
+## Start Here
+
+Sebelum coding atau mengubah modul, baca:
+
+1. `DOCS_START_HERE.md`
+2. `docs/README_DOCS_MAP.md`
+3. Dokumen modul yang relevan di `docs/workforce-saas-core/`
+
+Untuk UI Admin Dashboard, wajib baca `docs/UI_UX_DEFAULT_ADMIN_DASHBOARD_RULES.md`.
+
 ## Overview
 
 Platform ini adalah evolusi dari aplikasi HRIS outsource tradisional menjadi:

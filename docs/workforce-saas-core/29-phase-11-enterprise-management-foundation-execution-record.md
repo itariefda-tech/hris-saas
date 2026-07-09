@@ -17,7 +17,7 @@ Perubahan bersifat additive:
 ## File Diubah
 
 - `SAAS_TRANSFORMATION_ROADMAP.md`
-- `docs/workforce-saas-core/README.md`
+- `docs/workforce-saas-core/README_WORKFORCE.md`
 - `docs/workforce-saas-core/08-implementation-readiness-checklist.md`
 - `docs/workforce-saas-core/24-platform-owner-management-architecture.md`
 - `docs/workforce-saas-core/25-tenant-administration-architecture.md`

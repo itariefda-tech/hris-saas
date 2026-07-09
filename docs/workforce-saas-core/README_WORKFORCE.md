@@ -115,10 +115,32 @@ Catatan arah masa depan: workmode kemungkinan memiliki hirarki aturan panjang. C
 54. `53-regression-and-smoke-test-plan.md`
 55. `54-demo-readiness-summary.md`
 56. `55-phase-16-2-final-stabilization-execution-record.md`
-57. `69-hris-core-authority-hierarchy-decision.md`
-58. `70-vertical-add-on-patrol-guard-tour-decision.md`
-59. `71-operational-workflow-continuity-audit-roadmap.md`
-60. `72-operational-workflow-route-map.md`
+57. `56-tenant-registration-flow.md`
+58. `57-platform-tenant-request-core-update.md`
+59. `57-tenant-registration-ui-map.md`
+60. `58-tenant-registration-execution-record.md`
+61. `59-package-tier-refactor-roadmap.md`
+62. `60-package-tier-phase-0-audit-record.md`
+63. `61-package-tier-phase-1-decision-options.md`
+64. `62-package-tier-phase-2-experience-profile.md`
+65. `63-package-tier-phase-3-dashboard-menu-masking.md`
+66. `64-package-tier-phase-4-tool-builder-refactor.md`
+67. `65-package-tier-phase-5-route-guard-tightening.md`
+68. `66-package-tier-phase-6-onboarding-recommendation-refactor.md`
+69. `67-package-pricing-alignment-decision-note.md`
+70. `68-package-tier-phase-8-optional-cutover.md`
+71. `69-hris-core-authority-hierarchy-decision.md`
+72. `70-vertical-add-on-patrol-guard-tour-decision.md`
+73. `71-operational-workflow-continuity-audit-roadmap.md`
+74. `72-operational-workflow-route-map.md`
+75. `73-outsource-enterprise-jinja-workflow-audit.md`
+76. `74-production-readiness-hardening-followup.md`
+77. `75-production-cutover-hardening-execution.md`
+78. `76-employee-v2-performance-ux-audit-plan.md`
+79. `77-staff-ho-roadmap.md`
+80. `78-tenant-company-profile-roadmap.md`
+81. `79-shift-workmode-payroll-roadmap.md`
+82. `80-documentation-classification-index.md`
 
 ## Dokumen Core
 
@@ -182,8 +204,29 @@ Catatan arah masa depan: workmode kemungkinan memiliki hirarki aturan panjang. C
 | `55-phase-16-2-final-stabilization-execution-record.md` | Mencatat hasil final End-to-End QA, Demo Flow & Regression Stabilization Phase 16.2. |
 | `56-tenant-registration-flow.md` | Menjelaskan public tenant registration/request, approve+converted, dan boundary Platform Owner. |
 | `57-platform-tenant-request-core-update.md` | Mencatat update core public tenant request, trial 30 hari, login PIC awal, API key setelah payment, deploy secret, dan cleanup manual attendance legacy. |
+| `58-tenant-registration-execution-record.md` | Mencatat hasil eksekusi tenant registration UI/API dan request conversion. |
+| `59-package-tier-refactor-roadmap.md` | Roadmap refactor package tier, package masking, dan optional cutover. |
+| `60-package-tier-phase-0-audit-record.md` | Audit awal package tier dan dampaknya ke route/menu/module. |
+| `61-package-tier-phase-1-decision-options.md` | Opsi keputusan package tier dan arah refactor. |
+| `62-package-tier-phase-2-experience-profile.md` | Menetapkan experience profile per package/organization shape. |
+| `63-package-tier-phase-3-dashboard-menu-masking.md` | Menetapkan masking menu/dashboard berdasarkan package dan experience profile. |
+| `64-package-tier-phase-4-tool-builder-refactor.md` | Mencatat refactor owner tool builder dan add-on eligibility. |
+| `65-package-tier-phase-5-route-guard-tightening.md` | Mencatat tightening route guard terhadap package/module. |
+| `66-package-tier-phase-6-onboarding-recommendation-refactor.md` | Mencatat refactor rekomendasi onboarding per organization type/package. |
+| `67-package-pricing-alignment-decision-note.md` | Menetapkan alignment package dan pricing. |
+| `68-package-tier-phase-8-optional-cutover.md` | Mencatat cutover optional package tier. |
 | `69-hris-core-authority-hierarchy-decision.md` | Menetapkan HRD/PIC HR (`hr_superadmin`) sebagai kuasa penuh tenant HRIS dan menggantikan konsep Tenant Owner di domain tenant HRIS. |
 | `70-vertical-add-on-patrol-guard-tour-decision.md` | Menetapkan Patrol Ops dan Guard Tour sebagai vertical/custom add-on, bukan default HRIS pure semua tenant. |
+| `71-operational-workflow-continuity-audit-roadmap.md` | Roadmap audit continuity operasional lintas tenant, client, site, employee, attendance, payroll, dan report. |
+| `72-operational-workflow-route-map.md` | Peta route workflow operasional yang dipakai untuk audit continuity. |
+| `73-outsource-enterprise-jinja-workflow-audit.md` | Audit jalur outsource enterprise dari admin/client sampai Employee V2. |
+| `74-production-readiness-hardening-followup.md` | Follow-up hardening production readiness, Employee V2 regression, Jinja integrity, dan readiness gates. |
+| `75-production-cutover-hardening-execution.md` | Eksekusi cutover hardening, audit log assertions, readiness command, dan rehearsal. |
+| `76-employee-v2-performance-ux-audit-plan.md` | Source of truth Employee V2 untuk performance, UX smoothness, decoration, dan frontend boundary. |
+| `77-staff-ho-roadmap.md` | Roadmap dan execution record Pegawai Internal HO untuk tenant outsource sampai Phase 7.2. |
+| `78-tenant-company-profile-roadmap.md` | Roadmap dan execution record Company Profile mandatory sebagai source of truth identitas tenant. |
+| `79-shift-workmode-payroll-roadmap.md` | Roadmap shift, work mode, roster, attendance, dan Payroll V2. |
+| `80-documentation-classification-index.md` | Klasifikasi dokumentasi repo dan aturan mulai coding untuk agent. |
 
 ## Istilah Standar
 

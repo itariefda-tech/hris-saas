@@ -1,12 +1,17 @@
 {% extends "dashboard/base.html" %}
-{% set active = "clients" %}
-{% set heading = "Daftar Client" %}
-{% set subtitle = "Kelola perusahaan pengguna jasa" %}
+{% set active = "organization_setup" %}
+{% set heading = "Organization Setup" %}
+{% set subtitle = "Company profile, client, dan site tenant" %}
 
 {% block body %}
 {% set can_add = permissions.manage_clients_add %}
 {% set can_view = permissions.manage_clients_view %}
 {% set can_actions = permissions.manage_clients_actions %}
+<div class="hr-settings-shell">
+<div class="card hr-binder">
+  {% set organization_setup_active = "clients" %}
+  {% include "dashboard/_organization_setup_tabs.html" %}
+  <div class="hr-binder-panel">
 <div class="card card-collapsible is-collapsed" id="add-client" data-collapsible>
   <div class="card-header-collapsible">
     <div>Tambah Client</div>
@@ -171,6 +176,9 @@
     </tbody>
   </table>
   {% endif %}
+</div>
+  </div>
+</div>
 </div>
 {% if can_actions %}
 {% for c in clients %}

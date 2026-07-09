@@ -1,7 +1,7 @@
 {% extends "dashboard/base.html" %}
-{% set active = "settings" %}
-{% set heading = "Company Profile" %}
-{% set subtitle = "Identitas legal dan operasional tenant" %}
+{% set active = "organization_setup" %}
+{% set heading = "Organization Setup" %}
+{% set subtitle = "Company profile, client, dan site tenant" %}
 
 {% block body %}
 {% set is_onboarding = mode == "onboarding" %}
@@ -110,6 +110,11 @@
     }
   }
 </style>
+<div class="hr-settings-shell">
+<div class="card hr-binder">
+  {% set organization_setup_active = "company_profile" %}
+  {% include "dashboard/_organization_setup_tabs.html" %}
+  <div class="hr-binder-panel">
 <div class="stack">
   <div class="card">
     <div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap;margin-bottom:12px;">
@@ -341,5 +346,8 @@
       {% endif %}
     </div>
   </form>
+</div>
+  </div>
+</div>
 </div>
 {% endblock %}
