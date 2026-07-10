@@ -15,9 +15,12 @@
 {% set policy_site_label = policy_context.site_label or "Site" %}
 {% set has_active_policy = policy_context.has_active_policy %}
 {% set active_policy_count = policy_context.active_policy_count or 0 %}
-{% set subtitle = "Setup shift, work mode, dan attendance policies" %}
+{% set heading = "HR Management" %}
+{% set subtitle = "Attendance policies, assignment, shift, dan work schedule" %}
 
 {% block body %}
+{% set policy_tab = request.args.get('tab') or 'attendance-policies' %}
+{% set hr_management_active = 'shift' if policy_tab == 'shift' else ('policy_list' if policy_tab == 'policy-list' else 'attendance_policies') %}
 <style>
   .work-rules-shell { display:grid; gap:16px; }
   .work-rules-head { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; flex-wrap:wrap; }
@@ -53,7 +56,12 @@
   }
 </style>
 
-{% if user.role == "hr_superadmin" %}
+<div class="hr-settings-shell">
+<div class="card hr-binder">
+  {% include "dashboard/_hr_management_tabs.html" %}
+  <div class="hr-binder-panel">
+
+{% if user.role == "hr_superadmin" and policy_tab == "shift" %}
 <div class="work-rules-shell">
   <div class="work-rules-grid">
     <section class="card work-rules-section" id="shift-setup" data-shift-master-ui>
@@ -175,6 +183,7 @@
 </div>
 {% endif %}
 
+{% if policy_tab == "attendance-policies" %}
 <div class="card card-collapsible is-collapsed" id="attendance-policy" data-collapsible style="margin-top:16px;">
   <div class="card-header-collapsible">
     <div>Attendance Policies</div>
@@ -310,7 +319,9 @@
     </form>
   </div>
 </div>
+{% endif %}
 
+{% if policy_tab == "policy-list" %}
 <div class="card" style="margin-top:12px;">
   <table class="table table-wide policy-list-table" aria-label="Daftar policy">
     <thead>
@@ -540,6 +551,11 @@
   </div>
 </div>
 {% endfor %}
+{% endif %}
+
+  </div>
+</div>
+</div>
 
 <script>
   (function () {

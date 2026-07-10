@@ -1,9 +1,14 @@
 {% extends "dashboard/base.html" %}
 {% set active = "assignments" %}
-{% set heading = "Assignments" %}
-{% set subtitle = "Penempatan pegawai per site" %}
+{% set heading = "HR Management" %}
+{% set subtitle = "Attendance policies, assignment, shift, dan work schedule" %}
 
 {% block body %}
+<div class="hr-settings-shell">
+<div class="card hr-binder">
+  {% set hr_management_active = "assignment" %}
+  {% include "dashboard/_hr_management_tabs.html" %}
+  <div class="hr-binder-panel">
 <div class="card card-collapsible is-collapsed" id="add-assignment" data-collapsible>
   <div class="card-header-collapsible">
     <div>Tambah Assignment</div>
@@ -156,6 +161,9 @@
       {% endfor %}
     </tbody>
   </table>
+</div>
+  </div>
+</div>
 </div>
 
 {% for a in assignments %}

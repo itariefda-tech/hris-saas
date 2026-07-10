@@ -1,0 +1,24 @@
+<div class="hr-binder-head">
+  <div>
+    <div class="hr-binder-eyebrow">Live Report</div>
+    <h3>Live Report</h3>
+    <p>Pantau attendance harian dan proses approval manual dalam satu alur operasional.</p>
+  </div>
+</div>
+
+<nav class="tabs hr-binder-tabs" aria-label="Live Report Tabs">
+  {% set live_tab = namespace(index=1) %}
+  {% if permissions.get("view_attendance") and menu_visibility.get("attendance", true) %}
+  <a class="tab-btn hr-binder-tab {% if live_report_active == 'attendance_live' %}active{% endif %}" href="{{ url_for('admin.attendance') }}" {% if live_report_active == 'attendance_live' %}aria-current="page"{% endif %}>
+    <span class="hr-binder-tab__index">{{ "%02d"|format(live_tab.index) }}</span>
+    <span class="hr-binder-tab__label">Attendance Live Report</span>
+  </a>
+  {% set live_tab.index = live_tab.index + 1 %}
+  {% endif %}
+  {% if permissions.get("approve_requests") and menu_visibility.get("approvals", true) %}
+  <a class="tab-btn hr-binder-tab {% if live_report_active == 'manual_approval' %}active{% endif %}" href="{{ url_for('admin.approvals') }}" {% if live_report_active == 'manual_approval' %}aria-current="page"{% endif %}>
+    <span class="hr-binder-tab__index">{{ "%02d"|format(live_tab.index) }}</span>
+    <span class="hr-binder-tab__label">Manual Approval</span>
+  </a>
+  {% endif %}
+</nav>

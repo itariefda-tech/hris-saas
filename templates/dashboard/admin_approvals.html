@@ -1,9 +1,14 @@
 {% extends "dashboard/base.html" %}
 {% set active = "approvals" %}
-{% set heading = "Approval Center" %}
-{% set subtitle = "Manage manual attendance and leave requests" %}
+{% set heading = "Live Report" %}
+{% set subtitle = "Attendance live report dan manual approval" %}
 
 {% block body %}
+<div class="hr-settings-shell">
+<div class="card hr-binder">
+  {% set live_report_active = "manual_approval" %}
+  {% include "dashboard/_live_report_tabs.html" %}
+  <div class="hr-binder-panel">
 <div class="card">
   <div class="tabs">
     <button class="tab-btn active" data-tab="attendance" type="button">Attendance</button>
@@ -60,6 +65,9 @@
     </div>
   </div>
 
+</div>
+  </div>
+</div>
 </div>
 
 <!-- Approval Modal -->

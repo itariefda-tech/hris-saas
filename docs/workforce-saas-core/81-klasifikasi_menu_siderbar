@@ -1,26 +1,22 @@
 Revisi struktur yang lebih tepat:
-Organization Setup
+
+group binder tab "Organization Setup" :
 Company Profile
 Client
 Tambah Client
 Site
 Tambah Site
 
-Employee
-Employee List
-Tambah Employee
-Biodata / Profile
-Dokumen
-Employment Data
-Payroll Profile
+group binder tab "Employee" :
+lanjut md 82
 
-HR Management
+group binder tab "HR Management" :
 Attendance Policies
 Daftar Policy
 Assignment
 Shift
-Work Mode & Roster
+Work Schedule (Work Mode + Roster)
 
-Live Report
+group binder tab "Live Report" :
 Attendance Live Report
-Manual Request & Approval
+Manual Approval (Manual Request + Approval)

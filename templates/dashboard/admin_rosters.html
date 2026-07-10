@@ -1,7 +1,7 @@
 {% extends "dashboard/base.html" %}
 {% set active = "rosters" %}
-{% set heading = "Roster" %}
-{% set subtitle = "Jadwal shift harian employee" %}
+{% set heading = "HR Management" %}
+{% set subtitle = "Attendance policies, assignment, shift, dan work schedule" %}
 
 {% block body %}
 <style>
@@ -22,6 +22,11 @@
   }
 </style>
 
+<div class="hr-settings-shell">
+<div class="card hr-binder">
+  {% set hr_management_active = "work_schedule" %}
+  {% include "dashboard/_hr_management_tabs.html" %}
+  <div class="hr-binder-panel">
 <div class="roster-shell" data-roster-ui>
   {% for msg in get_flashed_messages() %}
   <div class="alert info">{{ msg }}</div>
@@ -293,5 +298,8 @@
       </table>
     </div>
   </section>
+</div>
+  </div>
+</div>
 </div>
 {% endblock %}

@@ -1,9 +1,14 @@
 {% extends "dashboard/base.html" %}
 {% set active = "attendance" %}
-{% set heading = "Attendance" %}
-{% set subtitle = "Monitoring attendance GPS + selfie" %}
+{% set heading = "Live Report" %}
+{% set subtitle = "Attendance live report dan manual approval" %}
 
 {% block body %}
+<div class="hr-settings-shell">
+<div class="card hr-binder">
+  {% set live_report_active = "attendance_live" %}
+  {% include "dashboard/_live_report_tabs.html" %}
+  <div class="hr-binder-panel">
 <section class="card site-selection-card">
   <div class="card-header-actions" style="justify-content:space-between;">
     <div>
@@ -382,5 +387,8 @@
 </section>
     </div>
 {% endif %}
+  </div>
+</div>
+</div>
 <script src="{{ url_for('static', filename='js/dashboard_admin.js') }}"></script>
 {% endblock %}

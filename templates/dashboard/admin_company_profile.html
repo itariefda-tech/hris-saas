@@ -335,13 +335,11 @@
     <div class="btn-row-fit" style="margin-top:12px;">
       <button class="btn primary" type="submit">{{ 'Save and Continue' if is_onboarding else 'Save Profile' }}</button>
       {% if not is_onboarding %}
-      <a class="btn secondary" href="{{ url_for('admin.settings', tab='opr_readiness') }}">Cancel</a>
       {% if internal_ho_enabled %}
       <form method="post" action="{{ url_for('admin.company_profile_sync_internal_ho') }}" style="display:inline;">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
         <button class="btn secondary" type="submit">Sync Internal HO</button>
       </form>
-      <a class="btn secondary" href="{{ url_for('admin.settings') }}">Back to Setting</a>
       {% endif %}
       {% endif %}
     </div>

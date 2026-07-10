@@ -47047,29 +47047,29 @@ def admin_bp() -> Blueprint:
         tenant_id = _resolve_tenant_id_for_user(user)
         if not name:
             flash("Nama client wajib diisi.")
-            return redirect(url_for("admin.clients", _anchor="add-client"))
+            return redirect(url_for("admin.clients", tab="add-client"))
         if not address:
             flash("Alamat client wajib diisi.")
-            return redirect(url_for("admin.clients", _anchor="add-client"))
+            return redirect(url_for("admin.clients", tab="add-client"))
         if not office_email:
             flash("Email kantor wajib diisi.")
-            return redirect(url_for("admin.clients", _anchor="add-client"))
+            return redirect(url_for("admin.clients", tab="add-client"))
         if not office_phone:
             flash("No telp kantor wajib diisi.")
-            return redirect(url_for("admin.clients", _anchor="add-client"))
+            return redirect(url_for("admin.clients", tab="add-client"))
         if not pic_name:
             flash("Nama PIC wajib diisi.")
-            return redirect(url_for("admin.clients", _anchor="add-client"))
+            return redirect(url_for("admin.clients", tab="add-client"))
         if not pic_title:
             flash("Jabatan PIC wajib diisi.")
-            return redirect(url_for("admin.clients", _anchor="add-client"))
+            return redirect(url_for("admin.clients", tab="add-client"))
         if not pic_phone:
             flash("No HP PIC wajib diisi.")
-            return redirect(url_for("admin.clients", _anchor="add-client"))
+            return redirect(url_for("admin.clients", tab="add-client"))
         conflict = _find_client_identity_conflict(name, legal_name, tenant_id=tenant_id)
         if conflict:
             flash("Nama client atau nama legal sudah digunakan.")
-            return redirect(url_for("admin.clients", _anchor="add-client"))
+            return redirect(url_for("admin.clients", tab="add-client"))
         _create_client(
             name=name,
             legal_name=legal_name or None,
@@ -47083,7 +47083,7 @@ def admin_bp() -> Blueprint:
             tenant_id=tenant_id,
         )
         flash("Client berhasil ditambahkan.")
-        return redirect(url_for("admin.clients", _anchor="add-client"))
+        return redirect(url_for("admin.clients", tab="add-client"))
 
     @bp.route("/clients/<int:client_id>/update", methods=["POST"])
     def clients_update(client_id: int):
@@ -49643,7 +49643,7 @@ def admin_bp() -> Blueprint:
                 "Paket Single branch hanya memiliki satu lokasi kerja. "
                 "Silakan edit lokasi kerja yang ada, atau upgrade ke organisasi multi branch/site untuk menambah lokasi kerja titik point gps absensi lebih dari satu."
             )
-            return redirect(url_for("admin.sites", _anchor="add-site"))
+            return redirect(url_for("admin.sites", tab="add-site"))
         client_id_raw = (request.form.get("client_id") or "").strip()
         name = (request.form.get("name") or "").strip()
         timezone = (request.form.get("timezone") or "").strip()
@@ -49656,7 +49656,7 @@ def admin_bp() -> Blueprint:
         shift_availability, shift_availability_error = _parse_site_shift_availability_form(request.form, tenant_id)
         if shift_availability_error:
             flash(shift_availability_error)
-            return redirect(url_for("admin.sites", _anchor="add-site"))
+            return redirect(url_for("admin.sites", tab="add-site"))
         shift_availability = shift_availability or {"shift_ids": [], "default_shift_id": None}
         default_internal_client_id = None
         if org_type != TENANT_ORG_OUTSOURCING:
@@ -49667,7 +49667,7 @@ def admin_bp() -> Blueprint:
             return redirect(url_for("admin.sites"))
         if not pic_email:
             flash("Email Koordinator Site wajib diisi.")
-            return redirect(url_for("admin.sites", _anchor="add-site"))
+            return redirect(url_for("admin.sites", tab="add-site"))
         try:
             client_id = int(client_id_raw) if client_id_raw else default_internal_client_id
         except ValueError:
