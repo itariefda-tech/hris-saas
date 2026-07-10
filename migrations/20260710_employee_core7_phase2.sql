@@ -1,0 +1,20 @@
+-- Employee Core 7 Phase 2 - Database Foundation
+-- Source: docs/workforce-saas-core/82-EMPLOYEE_DATA_ROADMAP.md
+-- Runtime path: implemented idempotently by app._ensure_employee_core7_phase2_schema().
+--
+-- Up strategy:
+-- 1. Add compatibility columns to employees:
+--    employee_number, full_name, core7_migrated_at.
+-- 2. Create additive tables:
+--    employee_personal_profiles
+--    employee_addresses
+--    employee_emergency_contacts
+--    employee_employments
+-- 3. Add indexes and tenant-scoped unique employee_number constraints.
+-- 4. Backfill from legacy employees columns using INSERT OR IGNORE.
+--
+-- Rollback strategy:
+-- SQLite rollback is table-level. For production-like rollback, restore from backup
+-- taken before running _init_db(), or disable new Core 7 reads and keep legacy
+-- employees columns as source of truth. This phase does not drop or rename legacy
+-- columns, so runtime fallback remains available.

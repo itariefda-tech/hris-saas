@@ -236,7 +236,7 @@ def create_app() -> Flask:
             req_token = header_token or body_token
         else:
             req_token = (request.form.get("csrf_token") or "").strip()
-        
+
         if not token or req_token != token:
             if request.path == "/api/attendance/checkin":
                 print(f"[CSRF_ERROR] Token mismatch - aborting 403")
@@ -3533,11 +3533,11 @@ def create_app() -> Flask:
             return abort(403)
         if request.method == "GET":
             return redirect(url_for("admin.attendance", _anchor="manual-attendance-requests"))
-        
+
         # Check tier access - manual attendance requires PRO
         if not _is_pro(user):
-            return render_template("dashboard/upgrade_prompt.html", 
-                                  user=user, 
+            return render_template("dashboard/upgrade_prompt.html",
+                                  user=user,
                                   feature="Manual Attendance",
                                   message="Manual attendance hanya tersedia untuk HRIS PRO dan Enterprise.")
         employees = _employees()
@@ -3652,7 +3652,7 @@ def create_app() -> Flask:
     def attendance_checkin():
         """
         FLOW LOGIC KONSISTENSI (4 LAYER):
-        
+
         Layer 1 (Policies): Resolved dari site/client/shift -> define allow_gps, allow_qr, require_selfie
         Layer 2 (Assignment): User harus punya active assignment (site + shift)
         Layer 3 (Dashboard Method Selection): User pilih method: gps, gps_selfie, atau qr
@@ -3661,7 +3661,7 @@ def create_app() -> Flask:
           - GPS+Selfie mode: require location + selfie
           - QR mode: require QR code, location TIDAK required
           - Policy require_selfie: HANYA apply untuk gps_selfie method
-        
+
         Konsistensi Logic:
         ✓ Frontend updatePresenceReadiness() harus match backend validation
         ✓ Policy allow_gps/allow_qr harus restrict method selection
@@ -3672,38 +3672,38 @@ def create_app() -> Flask:
             user = _current_user()
         except Exception as e:
             return jsonify(ok=False, message="Error mendapatkan user."), 400
-            
+
         forbidden = _require_api_role(user, EMPLOYEE_ROLES)
         if forbidden:
             return forbidden
-            
+
         try:
             employee = _employee_by_email(user.email, only_active=False)
         except Exception as e:
             return jsonify(ok=False, message=f"Error cari employee: {str(e)}"), 400
-            
+
         if not employee:
             return jsonify(ok=False, message="Lengkapi data master pegawai terlebih dahulu."), 400
-            
+
         try:
             assignment = _get_active_assignment(user.id)
         except Exception as e:
             return jsonify(ok=False, message=f"Error cari assignment: {str(e)}"), 400
-            
+
         if not assignment:
             return jsonify(ok=False, message="Belum ada penempatan aktif. Hubungi admin."), 400
-        
+
         site = _get_site_by_id(assignment.get("site_id"))
-        
+
         if not site:
             return jsonify(ok=False, message="Site penempatan tidak ditemukan. Hubungi admin."), 400
-        
+
         # Convert sqlite3.Row to dict for easier access
         site = dict(site) if hasattr(site, 'keys') else site
-        
+
         if int(site.get("is_active") or 0) != 1:
             return jsonify(ok=False, message="Site penempatan sedang nonaktif."), 400
-        
+
         policy = _resolve_attendance_policy(
             site.get("id"),
             site.get("client_id"),
@@ -3712,7 +3712,7 @@ def create_app() -> Flask:
         work_plan = _resolve_employee_work_plan(user.id, _today_key())
         work_mode_policy = work_plan.get("work_mode_policy") or {}
         requires_site_geofence = bool(work_mode_policy.get("requires_site_geofence", True))
-        
+
         today = _today_key()
         approved_leave = _approved_leave_for_user_date(user.id, today)
         if approved_leave:
@@ -3721,21 +3721,21 @@ def create_app() -> Flask:
                 message="Check-in diblokir karena ada Leave approved pada tanggal ini.",
                 data={"leave_id": approved_leave.get("id"), "attendance_status": "excused"},
             ), 400
-        
+
         try:
             checkin_exists = _attendance_action_exists(user.email, today, "checkin")
             if checkin_exists:
                 return jsonify(ok=False, message="Sudah check-in hari ini."), 400
         except Exception as e:
             return jsonify(ok=False, message=f"Error cek absen: {str(e)}"), 400
-        
+
         try:
             checkout_exists = _attendance_action_exists(user.email, today, "checkout")
             if checkout_exists:
                 return jsonify(ok=False, message="Check-out sudah tercatat hari ini."), 400
         except Exception as e:
             return jsonify(ok=False, message=f"Error cek checkout: {str(e)}"), 400
-        
+
         data = request.form or {}
         method = (data.get("method") or "gps_selfie").strip()
         lat = (data.get("lat") or "").strip()
@@ -3750,7 +3750,7 @@ def create_app() -> Flask:
         work_context = (data.get("work_context") or "").strip()
         mobile_task_context = (data.get("mobile_task_context") or "").strip()
         client_visit_context = (data.get("client_visit_context") or "").strip()
-        
+
         selfie_file = request.files.get("selfie")
         lat_f = None
         lng_f = None
@@ -3763,7 +3763,7 @@ def create_app() -> Flask:
             return jsonify(ok=False, message="Metode GPS tidak diizinkan."), 400
         if not policy.get("allow_qr", 1) and method == "qr":
             return jsonify(ok=False, message="Metode QR tidak diizinkan."), 400
-        
+
         # Validate location for GPS-based methods only
         if method in {"gps", "gps_selfie"}:
             if not lat or not lng:
@@ -3777,7 +3777,7 @@ def create_app() -> Flask:
                 return jsonify(ok=False, message="Lokasi GPS tidak valid."), 400
             if requires_site_geofence and not _within_site_radius(lat_f, lng_f, site):
                 return jsonify(ok=False, message="Lokasi di luar radius site."), 400
-        
+
         # Validate selfie for GPS+Selfie method (policy-based)
         if method == "gps_selfie" and int(policy.get("require_selfie", 1) or 0) == 1:
             if not selfie_file or not selfie_file.filename:
@@ -3789,7 +3789,7 @@ def create_app() -> Flask:
             ):
                 return jsonify(ok=False, message="Selfie live wajib untuk policy site ini."), 400
             print(f"[CHECKIN] Selfie validation passed")
-        
+
         # Validate QR data for QR method only
         if method == "qr":
             if not qr_data:
@@ -3802,7 +3802,7 @@ def create_app() -> Flask:
             print(f"[CHECKIN] QR validation passed")
 
 
-        
+
         # Validate QR data for QR method only
         if method == "qr":
             if not qr_data:
@@ -3870,7 +3870,7 @@ def create_app() -> Flask:
             return jsonify(ok=False, message=f"Error mencatat presensi: {str(e)}"), 400
         except Exception as e:
             return jsonify(ok=False, message=f"Error mencatat presensi: {str(e)}"), 500
-        
+
         _log_audit_event(
             entity_type="attendance",
             entity_id=record.get("id"),
@@ -3942,7 +3942,7 @@ def create_app() -> Flask:
             return jsonify(ok=False, message="Metode GPS tidak diizinkan."), 400
         if not policy.get("allow_qr", 1) and method == "qr":
             return jsonify(ok=False, message="Metode QR tidak diizinkan."), 400
-        
+
         # Validate location for GPS-based methods only
         if method in {"gps", "gps_selfie"}:
             if not lat or not lng:
@@ -3956,7 +3956,7 @@ def create_app() -> Flask:
                 return jsonify(ok=False, message="Lokasi GPS tidak valid."), 400
             if requires_site_geofence and not _within_site_radius(lat_f, lng_f, site):
                 return jsonify(ok=False, message="Lokasi di luar radius site."), 400
-        
+
         # Validate selfie for GPS+Selfie method (policy-based)
         if method == "gps_selfie" and int(policy.get("require_selfie", 1) or 0) == 1:
             if not selfie_file or not selfie_file.filename:
@@ -3966,7 +3966,7 @@ def create_app() -> Flask:
                 and selfie_capture_mode != "live_capture"
             ):
                 return jsonify(ok=False, message="Selfie live wajib untuk policy site ini."), 400
-        
+
         # Validate QR data for QR method only
         if method == "qr":
             if not qr_data:
@@ -5204,17 +5204,17 @@ def create_app() -> Flask:
         user = _current_user()
         if not user or not (_can_approve_leave(user) or _can_approve_manual(user)):
             return _json_forbidden()
-        
+
         # Get manual attendance pending
         manual_items = []
         if _can_approve_manual(user):
             manual_items = _fetch_manual_requests("pending", user)
-        
+
         # Get leave requests pending
         leave_items = []
         if _can_approve_leave(user):
             leave_items = _list_leave_pending(user)
-        
+
         return jsonify(ok=True, data={
             "manual_attendance": manual_items,
             "leave_requests": leave_items
@@ -5415,7 +5415,7 @@ def create_app() -> Flask:
             return _json_forbidden()
         if not _payroll_enabled(user, client_scope if is_client_admin else None):
             return _payroll_required_response()
-        
+
         data = _get_json()
         period = _normalize_period_input(data.get("period"))
         employee_email = (data.get("employee_email") or "").strip()
@@ -5426,7 +5426,7 @@ def create_app() -> Flask:
         advanced_config: dict[str, object] = {
             "is_thr_period": _payroll_bool(data.get("is_thr_period")),
         }
-        
+
         if not period:
             return jsonify(ok=False, message="Period wajib diisi (format: YYYY-MM)."), 400
         if not employee_email:
@@ -5462,7 +5462,7 @@ def create_app() -> Flask:
             return jsonify(ok=False, message="Pegawai tidak berada dalam scope client/site ini."), 403
         if workforce_scope != "all" and not _record_matches_workforce_scope({"employee_email": employee_email}, workforce_scope):
             return jsonify(ok=False, message="Pegawai tidak sesuai filter workforce scope."), 400
-        
+
         try:
             payroll_id = _create_payroll_record(
                 employee_email,
@@ -5502,7 +5502,7 @@ def create_app() -> Flask:
             return jsonify(ok=False, message=str(err)), 400
         except Exception:
             return jsonify(ok=False, message="Gagal membuat payroll."), 500
-    
+
     @app.route("/api/payroll/list", methods=["GET"])
     def payroll_list():
         user = _current_user()
@@ -5530,7 +5530,7 @@ def create_app() -> Flask:
             return _json_forbidden()
         if not _payroll_enabled(user, client_scope if user.role in CLIENT_ROLES else None):
             return _payroll_required_response()
-        
+
         period = _normalize_period_input(request.args.get("period"))
         if not period:
             # Default to current period
@@ -5777,19 +5777,19 @@ def create_app() -> Flask:
         if profile and latest and latest.get("period"):
             data = {**data, "latest_period": latest.get("period")}
         return jsonify(ok=True, data=data), 200
-    
+
     @app.route("/api/payroll/my", methods=["GET"])
     def payroll_my():
         user = _current_user()
         if not user or not _is_pro(user) or not _payroll_enabled(user):
             return _json_forbidden()
-        
+
         period = _normalize_period_input(request.args.get("period"))
         if not period:
             # Default to current period
             now = datetime.now()
             period = f"{now.year:04d}-{now.month:02d}"
-        
+
         payroll_record = _get_payroll_by_employee_period(user.email, period)
         if payroll_record:
             payroll_record = dict(payroll_record)
@@ -6206,7 +6206,7 @@ def create_app() -> Flask:
             after_state=result,
         )
         return jsonify(ok=True, message=f"{result['approved']} Work Plan Review approved.", data=result), 200
-    
+
     @app.route("/api/reports/attendance", methods=["GET"])
     def reports_attendance():
         user = _current_user()
@@ -6218,7 +6218,7 @@ def create_app() -> Flask:
         client_id_raw = (request.args.get("client_id") or "").strip()
         site_id_raw = (request.args.get("site_id") or request.args.get("branch_id") or "").strip()
         workforce_scope = _normalize_workforce_scope_filter(request.args.get("workforce_scope"))
-        
+
         if not start_date or not end_date:
             # Default to current month
             start_dt, end_dt = _month_bounds()
@@ -6226,7 +6226,7 @@ def create_app() -> Flask:
             end_date = end_dt.strftime("%Y-%m-%d")
         if start_date > end_date:
             return jsonify(ok=False, message="Rentang tanggal tidak valid."), 400
-        
+
         client_id = None
         site_id = None
         try:
@@ -6247,7 +6247,7 @@ def create_app() -> Flask:
             if client_id and site_client_id != int(client_id):
                 return jsonify(ok=False, message="site_id tidak berada dalam client ini."), 400
             client_id = client_id or site_client_id
-        
+
         try:
             report_data = _generate_attendance_report(start_date, end_date, client_id, site_id, workforce_scope=workforce_scope)
             return jsonify(
@@ -6257,7 +6257,7 @@ def create_app() -> Flask:
             ), 200
         except Exception:
             return jsonify(ok=False, message="Failed to generate attendance report"), 500
-    
+
     @app.route("/api/reports/late", methods=["GET"])
     def reports_late():
         user = _current_user()
@@ -6269,7 +6269,7 @@ def create_app() -> Flask:
         client_id_raw = (request.args.get("client_id") or "").strip()
         site_id_raw = (request.args.get("site_id") or request.args.get("branch_id") or "").strip()
         workforce_scope = _normalize_workforce_scope_filter(request.args.get("workforce_scope"))
-        
+
         if not start_date or not end_date:
             # Default to current month
             start_dt, end_dt = _month_bounds()
@@ -6277,7 +6277,7 @@ def create_app() -> Flask:
             end_date = end_dt.strftime("%Y-%m-%d")
         if start_date > end_date:
             return jsonify(ok=False, message="Rentang tanggal tidak valid."), 400
-        
+
         client_id = None
         site_id = None
         try:
@@ -6300,7 +6300,7 @@ def create_app() -> Flask:
             client_id = client_id or site_client_id
         if not _advanced_reporting_enabled(user, client_id):
             return _addon_required_response("Advanced reporting")
-        
+
         try:
             report_data = _generate_late_report(start_date, end_date, client_id, site_id, workforce_scope=workforce_scope)
             return jsonify(
@@ -6310,7 +6310,7 @@ def create_app() -> Flask:
             ), 200
         except Exception:
             return jsonify(ok=False, message="Failed to generate late report"), 500
-    
+
     @app.route("/api/reports/absent", methods=["GET"])
     def reports_absent():
         user = _current_user()
@@ -6322,7 +6322,7 @@ def create_app() -> Flask:
         client_id_raw = (request.args.get("client_id") or "").strip()
         site_id_raw = (request.args.get("site_id") or request.args.get("branch_id") or "").strip()
         workforce_scope = _normalize_workforce_scope_filter(request.args.get("workforce_scope"))
-        
+
         if not start_date or not end_date:
             # Default to current month
             start_dt, end_dt = _month_bounds()
@@ -6330,7 +6330,7 @@ def create_app() -> Flask:
             end_date = end_dt.strftime("%Y-%m-%d")
         if start_date > end_date:
             return jsonify(ok=False, message="Rentang tanggal tidak valid."), 400
-        
+
         client_id = None
         site_id = None
         try:
@@ -6353,7 +6353,7 @@ def create_app() -> Flask:
             client_id = client_id or site_client_id
         if not _advanced_reporting_enabled(user, client_id):
             return _addon_required_response("Advanced reporting")
-        
+
         try:
             report_data = _generate_absent_report(start_date, end_date, client_id, site_id, workforce_scope=workforce_scope)
             return jsonify(
@@ -6363,7 +6363,7 @@ def create_app() -> Flask:
             ), 200
         except Exception:
             return jsonify(ok=False, message="Failed to generate absent report"), 500
-    
+
     @app.route("/api/reports/summary", methods=["GET"])
     def reports_summary():
         user = _current_user()
@@ -6375,7 +6375,7 @@ def create_app() -> Flask:
         client_id_raw = (request.args.get("client_id") or "").strip()
         site_id_raw = (request.args.get("site_id") or request.args.get("branch_id") or "").strip()
         workforce_scope = _normalize_workforce_scope_filter(request.args.get("workforce_scope"))
-        
+
         if not start_date or not end_date:
             # Default to current month
             start_dt, end_dt = _month_bounds()
@@ -6383,7 +6383,7 @@ def create_app() -> Flask:
             end_date = end_dt.strftime("%Y-%m-%d")
         if start_date > end_date:
             return jsonify(ok=False, message="Rentang tanggal tidak valid."), 400
-        
+
         client_id = None
         site_id = None
         try:
@@ -6404,7 +6404,7 @@ def create_app() -> Flask:
             if client_id and site_client_id != int(client_id):
                 return jsonify(ok=False, message="site_id tidak berada dalam client ini."), 400
             client_id = client_id or site_client_id
-        
+
         try:
             summary_data = _generate_summary_report(start_date, end_date, client_id, site_id, workforce_scope=workforce_scope)
             return jsonify(
@@ -13447,6 +13447,61 @@ def _upload_storage_root() -> str:
     configured = str(os.environ.get("PRESENSI_UPLOAD_ROOT") or "").strip()
     root = configured or _static_upload_root()
     return os.path.abspath(root)
+
+
+def _employee_document_storage_root() -> str:
+    configured = str(os.environ.get("PRESENSI_EMPLOYEE_DOCUMENT_ROOT") or "").strip()
+    root = configured or os.path.join(_upload_storage_root(), "_employee_documents_private")
+    return os.path.abspath(root)
+
+
+def _employee_document_storage_path(storage_key: str) -> str:
+    root = _employee_document_storage_root()
+    target = os.path.abspath(os.path.join(root, str(storage_key or "").replace("\\", "/").lstrip("/")))
+    if not target.startswith(root + os.sep):
+        raise ValueError("Storage key dokumen tidak valid.")
+    return target
+
+
+def _employee_document_file_payload(file_obj) -> dict:
+    if not file_obj or not file_obj.filename:
+        raise ValueError("File dokumen wajib diunggah.")
+    original_filename = secure_filename(file_obj.filename) or "document"
+    extension = os.path.splitext(original_filename)[1].lower()
+    allowed_extensions = {".pdf", ".jpg", ".jpeg", ".png", ".webp"}
+    if extension not in allowed_extensions:
+        raise ValueError("Extension dokumen tidak diizinkan.")
+    mime_type = (file_obj.mimetype or "").lower()
+    allowed_mimes = {"application/pdf", "image/jpeg", "image/png", "image/webp"}
+    if mime_type not in allowed_mimes:
+        raise ValueError("MIME dokumen tidak diizinkan.")
+    try:
+        file_obj.stream.seek(0, os.SEEK_END)
+        file_size = file_obj.stream.tell()
+        file_obj.stream.seek(0)
+    except Exception:
+        file_size = 0
+    max_size = 10 * 1024 * 1024
+    if file_size <= 0 or file_size > max_size:
+        raise ValueError("Ukuran dokumen tidak valid atau melebihi 10MB.")
+    digest = _upload_sha256(file_obj)
+    storage_key = f"{secrets.token_hex(16)}{extension}"
+    return {
+        "original_filename": original_filename,
+        "storage_key": storage_key,
+        "mime_type": mime_type,
+        "file_size": file_size,
+        "file_sha256": digest,
+    }
+
+
+def _save_employee_document_file(file_obj, storage_key: str) -> None:
+    root = _employee_document_storage_root()
+    os.makedirs(root, exist_ok=True)
+    target = _employee_document_storage_path(storage_key)
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    file_obj.stream.seek(0)
+    file_obj.save(target)
 
 
 def _uploaded_file_path(path: str | None) -> str:
@@ -27107,6 +27162,881 @@ def _ensure_audit_actor_columns(conn: sqlite3.Connection, table: str) -> None:
     _ensure_column(conn, table, "updated_at", "updated_at TEXT")
 
 
+def _employee_core7_normalized_gender_sql(column: str) -> str:
+    return f"""
+        CASE lower(trim(COALESCE({column}, '')))
+            WHEN 'laki-laki' THEN 'male'
+            WHEN 'laki laki' THEN 'male'
+            WHEN 'pria' THEN 'male'
+            WHEN 'male' THEN 'male'
+            WHEN 'perempuan' THEN 'female'
+            WHEN 'wanita' THEN 'female'
+            WHEN 'female' THEN 'female'
+            ELSE NULL
+        END
+    """
+
+
+def _employee_core7_normalized_marital_sql(column: str) -> str:
+    return f"""
+        CASE lower(trim(COALESCE({column}, '')))
+            WHEN 'belum menikah' THEN 'single'
+            WHEN 'single' THEN 'single'
+            WHEN 'menikah' THEN 'married'
+            WHEN 'married' THEN 'married'
+            WHEN 'cerai' THEN 'divorced'
+            WHEN 'divorced' THEN 'divorced'
+            WHEN 'duda' THEN 'widowed'
+            WHEN 'janda' THEN 'widowed'
+            WHEN 'widowed' THEN 'widowed'
+            ELSE NULL
+        END
+    """
+
+
+def _ensure_employee_core7_phase2_schema(conn: sqlite3.Connection) -> None:
+    """Additive Employee Core 7 Phase 2 foundation; keeps legacy employee columns intact."""
+    if not _table_exists(conn, "employees"):
+        return
+    now = _now_ts()
+    _ensure_soft_delete_columns(conn, "employees")
+    _ensure_audit_actor_columns(conn, "employees")
+    _ensure_column(conn, "employees", "employee_number", "employee_number TEXT")
+    _ensure_column(conn, "employees", "full_name", "full_name TEXT")
+    _ensure_column(conn, "employees", "core7_migrated_at", "core7_migrated_at TEXT")
+    for column, definition in (
+        ("place_of_birth", "place_of_birth TEXT"),
+        ("date_of_birth", "date_of_birth TEXT"),
+        ("religion", "religion TEXT"),
+        ("blood_type", "blood_type TEXT"),
+        ("nationality", "nationality TEXT DEFAULT 'Indonesia'"),
+        ("province", "province TEXT"),
+        ("city", "city TEXT"),
+        ("district", "district TEXT"),
+        ("village", "village TEXT"),
+        ("postal_code", "postal_code TEXT"),
+        ("ktp_number", "ktp_number TEXT"),
+        ("npwp_number", "npwp_number TEXT"),
+        ("emergency_contact_name", "emergency_contact_name TEXT"),
+        ("emergency_contact_phone", "emergency_contact_phone TEXT"),
+        ("emergency_contact_relation", "emergency_contact_relation TEXT"),
+    ):
+        _ensure_column(conn, "employees", column, definition)
+    conn.execute("UPDATE employees SET employee_number = nik WHERE employee_number IS NULL OR trim(employee_number) = ''")
+    conn.execute("UPDATE employees SET full_name = name WHERE full_name IS NULL OR trim(full_name) = ''")
+    conn.execute(
+        """
+        UPDATE employees
+        SET core7_migrated_at = ?
+        WHERE core7_migrated_at IS NULL
+          AND (employee_number IS NOT NULL OR full_name IS NOT NULL)
+        """,
+        (now,),
+    )
+
+    try:
+        conn.execute(
+            """
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_employees_core7_employee_number_tenant
+            ON employees(COALESCE(tenant_id, 0), employee_number)
+            WHERE employee_number IS NOT NULL
+              AND trim(employee_number) != ''
+              AND deleted_at IS NULL
+            """
+        )
+    except sqlite3.IntegrityError:
+        pass
+
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS employee_personal_profiles (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            employee_id INTEGER NOT NULL UNIQUE,
+            preferred_name TEXT,
+            profile_photo_document_id INTEGER,
+            gender TEXT,
+            birth_place TEXT,
+            birth_date TEXT,
+            religion TEXT,
+            blood_type TEXT,
+            marital_status TEXT,
+            nationality TEXT DEFAULT 'Indonesia',
+            personal_email TEXT,
+            primary_phone TEXT,
+            secondary_phone TEXT,
+            national_id_number TEXT,
+            tax_number TEXT,
+            migration_source TEXT DEFAULT 'legacy_employees',
+            migration_notes TEXT,
+            created_at TEXT NOT NULL,
+            created_by_user_id INTEGER,
+            updated_at TEXT,
+            updated_by_user_id INTEGER,
+            deleted_at TEXT,
+            deleted_by INTEGER,
+            delete_reason TEXT,
+            FOREIGN KEY (employee_id) REFERENCES employees(id) ON DELETE CASCADE
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS employee_addresses (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            employee_id INTEGER NOT NULL,
+            address_type TEXT NOT NULL DEFAULT 'registered',
+            address_line TEXT,
+            province TEXT,
+            city TEXT,
+            district TEXT,
+            subdistrict TEXT,
+            postal_code TEXT,
+            is_primary INTEGER DEFAULT 1,
+            is_same_as_registered INTEGER DEFAULT 0,
+            migration_source TEXT DEFAULT 'legacy_employees',
+            created_at TEXT NOT NULL,
+            created_by_user_id INTEGER,
+            updated_at TEXT,
+            updated_by_user_id INTEGER,
+            deleted_at TEXT,
+            deleted_by INTEGER,
+            delete_reason TEXT,
+            FOREIGN KEY (employee_id) REFERENCES employees(id) ON DELETE CASCADE,
+            UNIQUE(employee_id, address_type, is_primary)
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS employee_emergency_contacts (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            employee_id INTEGER NOT NULL,
+            full_name TEXT,
+            relationship TEXT,
+            phone_number TEXT,
+            alternate_phone TEXT,
+            address TEXT,
+            priority_order INTEGER DEFAULT 1,
+            is_primary INTEGER DEFAULT 1,
+            migration_source TEXT DEFAULT 'legacy_employees',
+            created_at TEXT NOT NULL,
+            created_by_user_id INTEGER,
+            updated_at TEXT,
+            updated_by_user_id INTEGER,
+            deleted_at TEXT,
+            deleted_by INTEGER,
+            delete_reason TEXT,
+            FOREIGN KEY (employee_id) REFERENCES employees(id) ON DELETE CASCADE,
+            UNIQUE(employee_id, priority_order)
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS employee_employments (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            employee_id INTEGER NOT NULL UNIQUE,
+            tenant_id INTEGER,
+            employee_number TEXT NOT NULL,
+            employment_status TEXT NOT NULL DEFAULT 'draft',
+            employment_type TEXT,
+            join_date TEXT,
+            probation_start_date TEXT,
+            probation_end_date TEXT,
+            permanent_date TEXT,
+            last_working_date TEXT,
+            work_email TEXT,
+            work_phone TEXT,
+            department_id INTEGER,
+            division_id INTEGER,
+            position_id INTEGER,
+            job_level_id INTEGER,
+            grade_id INTEGER,
+            supervisor_employee_id INTEGER,
+            manager_employee_id INTEGER,
+            cost_center_id INTEGER,
+            migration_source TEXT DEFAULT 'legacy_employees',
+            migration_notes TEXT,
+            created_at TEXT NOT NULL,
+            created_by_user_id INTEGER,
+            updated_at TEXT,
+            updated_by_user_id INTEGER,
+            deleted_at TEXT,
+            deleted_by INTEGER,
+            delete_reason TEXT,
+            FOREIGN KEY (employee_id) REFERENCES employees(id) ON DELETE CASCADE,
+            FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE SET NULL,
+            FOREIGN KEY (supervisor_employee_id) REFERENCES employees(id) ON DELETE SET NULL,
+            FOREIGN KEY (manager_employee_id) REFERENCES employees(id) ON DELETE SET NULL
+        )
+        """
+    )
+
+    for table in (
+        "employee_personal_profiles",
+        "employee_addresses",
+        "employee_emergency_contacts",
+        "employee_employments",
+    ):
+        _ensure_soft_delete_columns(conn, table)
+        _ensure_audit_actor_columns(conn, table)
+
+    try:
+        conn.execute(
+            """
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_employee_employments_employee_number_tenant
+            ON employee_employments(COALESCE(tenant_id, 0), employee_number)
+            WHERE employee_number IS NOT NULL
+              AND trim(employee_number) != ''
+              AND deleted_at IS NULL
+            """
+        )
+    except sqlite3.IntegrityError:
+        pass
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_personal_profiles_employee ON employee_personal_profiles(employee_id)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_addresses_employee_type ON employee_addresses(employee_id, address_type, deleted_at)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_emergency_employee_primary ON employee_emergency_contacts(employee_id, is_primary, deleted_at)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_employments_tenant_status ON employee_employments(COALESCE(tenant_id, 0), employment_status, deleted_at)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_employments_work_email ON employee_employments(lower(work_email))")
+
+    normalized_gender = _employee_core7_normalized_gender_sql("e.gender")
+    normalized_marital = _employee_core7_normalized_marital_sql("e.status_nikah")
+    conn.execute(
+        f"""
+        INSERT OR IGNORE INTO employee_personal_profiles (
+            employee_id, gender, birth_place, birth_date, religion, blood_type,
+            marital_status, nationality, primary_phone, national_id_number,
+            tax_number, migration_source, migration_notes, created_at, updated_at
+        )
+        SELECT
+            e.id,
+            {normalized_gender},
+            NULLIF(trim(COALESCE(e.place_of_birth, '')), ''),
+            NULLIF(trim(COALESCE(e.date_of_birth, '')), ''),
+            NULLIF(trim(COALESCE(e.religion, '')), ''),
+            CASE upper(trim(COALESCE(e.blood_type, '')))
+                WHEN 'A' THEN 'A'
+                WHEN 'B' THEN 'B'
+                WHEN 'AB' THEN 'AB'
+                WHEN 'O' THEN 'O'
+                ELSE NULL
+            END,
+            {normalized_marital},
+            COALESCE(NULLIF(trim(COALESCE(e.nationality, '')), ''), 'Indonesia'),
+            NULLIF(trim(COALESCE(e.no_hp, '')), ''),
+            NULLIF(trim(COALESCE(e.ktp_number, '')), ''),
+            NULLIF(trim(COALESCE(e.npwp_number, '')), ''),
+            'legacy_employees',
+            'Backfilled from legacy employees columns during Phase 2.',
+            COALESCE(e.created_at, ?),
+            ?
+        FROM employees e
+        WHERE e.id IS NOT NULL
+        """,
+        (now, now),
+    )
+    conn.execute(
+        """
+        INSERT OR IGNORE INTO employee_addresses (
+            employee_id, address_type, address_line, province, city, district,
+            subdistrict, postal_code, is_primary, is_same_as_registered,
+            migration_source, created_at, updated_at
+        )
+        SELECT
+            e.id,
+            'registered',
+            NULLIF(trim(COALESCE(e.address, '')), ''),
+            NULLIF(trim(COALESCE(e.province, '')), ''),
+            NULLIF(trim(COALESCE(e.city, '')), ''),
+            NULLIF(trim(COALESCE(e.district, '')), ''),
+            NULLIF(trim(COALESCE(e.village, '')), ''),
+            NULLIF(trim(COALESCE(e.postal_code, '')), ''),
+            1,
+            0,
+            'legacy_employees',
+            COALESCE(e.created_at, ?),
+            ?
+        FROM employees e
+        WHERE NULLIF(trim(COALESCE(e.address, '')), '') IS NOT NULL
+           OR NULLIF(trim(COALESCE(e.province, '')), '') IS NOT NULL
+           OR NULLIF(trim(COALESCE(e.city, '')), '') IS NOT NULL
+           OR NULLIF(trim(COALESCE(e.district, '')), '') IS NOT NULL
+           OR NULLIF(trim(COALESCE(e.village, '')), '') IS NOT NULL
+           OR NULLIF(trim(COALESCE(e.postal_code, '')), '') IS NOT NULL
+        """,
+        (now, now),
+    )
+    conn.execute(
+        """
+        INSERT OR IGNORE INTO employee_emergency_contacts (
+            employee_id, full_name, relationship, phone_number, priority_order,
+            is_primary, migration_source, created_at, updated_at
+        )
+        SELECT
+            e.id,
+            NULLIF(trim(COALESCE(e.emergency_contact_name, '')), ''),
+            NULLIF(trim(COALESCE(e.emergency_contact_relation, '')), ''),
+            NULLIF(trim(COALESCE(e.emergency_contact_phone, '')), ''),
+            1,
+            1,
+            'legacy_employees',
+            COALESCE(e.created_at, ?),
+            ?
+        FROM employees e
+        WHERE NULLIF(trim(COALESCE(e.emergency_contact_name, '')), '') IS NOT NULL
+           OR NULLIF(trim(COALESCE(e.emergency_contact_phone, '')), '') IS NOT NULL
+           OR NULLIF(trim(COALESCE(e.emergency_contact_relation, '')), '') IS NOT NULL
+        """,
+        (now, now),
+    )
+    conn.execute(
+        """
+        INSERT OR IGNORE INTO employee_employments (
+            employee_id, tenant_id, employee_number, employment_status,
+            work_email, work_phone, migration_source, migration_notes,
+            created_at, updated_at
+        )
+        SELECT
+            e.id,
+            e.tenant_id,
+            COALESCE(NULLIF(trim(COALESCE(e.employee_number, '')), ''), NULLIF(trim(COALESCE(e.nik, '')), '')),
+            CASE WHEN COALESCE(e.is_active, 1) = 1 THEN 'active' ELSE 'inactive' END,
+            NULLIF(trim(COALESCE(e.email, '')), ''),
+            NULLIF(trim(COALESCE(e.no_hp, '')), ''),
+            'legacy_employees',
+            'Backfilled from legacy employees columns during Phase 2.',
+            COALESCE(e.created_at, ?),
+            ?
+        FROM employees e
+        WHERE COALESCE(NULLIF(trim(COALESCE(e.employee_number, '')), ''), NULLIF(trim(COALESCE(e.nik, '')), '')) IS NOT NULL
+        """,
+        (now, now),
+    )
+
+
+def _ensure_employee_core7_phase5_schema(conn: sqlite3.Connection) -> None:
+    """Additive Employee Core 7 Phase 5 employment foundation."""
+    _ensure_employee_core7_phase2_schema(conn)
+    if not _table_exists(conn, "employee_employments"):
+        return
+    for column, definition in (
+        ("probation_start_date", "probation_start_date TEXT"),
+        ("probation_end_date", "probation_end_date TEXT"),
+        ("permanent_date", "permanent_date TEXT"),
+        ("last_working_date", "last_working_date TEXT"),
+        ("supervisor_employee_id", "supervisor_employee_id INTEGER"),
+        ("manager_employee_id", "manager_employee_id INTEGER"),
+        ("work_location_id", "work_location_id INTEGER"),
+        ("default_shift_id", "default_shift_id INTEGER"),
+        ("contract_summary", "contract_summary TEXT"),
+    ):
+        _ensure_column(conn, "employee_employments", column, definition)
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS employee_contracts (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            employee_id INTEGER NOT NULL,
+            employment_id INTEGER,
+            contract_number TEXT,
+            contract_type TEXT,
+            contract_status TEXT NOT NULL DEFAULT 'draft',
+            start_date TEXT,
+            end_date TEXT,
+            document_id INTEGER,
+            notes TEXT,
+            is_active INTEGER DEFAULT 0,
+            migration_source TEXT DEFAULT 'service',
+            created_at TEXT NOT NULL,
+            created_by_user_id INTEGER,
+            updated_at TEXT,
+            updated_by_user_id INTEGER,
+            deleted_at TEXT,
+            deleted_by INTEGER,
+            delete_reason TEXT,
+            FOREIGN KEY (employee_id) REFERENCES employees(id) ON DELETE CASCADE,
+            FOREIGN KEY (employment_id) REFERENCES employee_employments(id) ON DELETE SET NULL
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS employee_employment_histories (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            employee_id INTEGER NOT NULL,
+            employment_id INTEGER,
+            change_type TEXT NOT NULL,
+            before_json TEXT,
+            after_json TEXT,
+            changed_by_user_id INTEGER,
+            changed_at TEXT NOT NULL,
+            FOREIGN KEY (employee_id) REFERENCES employees(id) ON DELETE CASCADE,
+            FOREIGN KEY (employment_id) REFERENCES employee_employments(id) ON DELETE SET NULL
+        )
+        """
+    )
+    _ensure_soft_delete_columns(conn, "employee_contracts")
+    _ensure_audit_actor_columns(conn, "employee_contracts")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_contracts_employee_status ON employee_contracts(employee_id, contract_status, deleted_at)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_contracts_active ON employee_contracts(employee_id, is_active, deleted_at)")
+    try:
+        conn.execute(
+            """
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_employee_contracts_single_active
+            ON employee_contracts(employee_id)
+            WHERE is_active = 1 AND deleted_at IS NULL
+            """
+        )
+    except sqlite3.IntegrityError:
+        pass
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_employment_histories_employee ON employee_employment_histories(employee_id, changed_at)")
+
+
+def _ensure_employee_core7_phase6_schema(conn: sqlite3.Connection) -> None:
+    """Additive Employee Core 7 Phase 6 education and experience foundation."""
+    _ensure_employee_core7_phase5_schema(conn)
+    if not _table_exists(conn, "employees"):
+        return
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS employee_educations (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            employee_id INTEGER NOT NULL,
+            education_level TEXT,
+            institution_name TEXT NOT NULL,
+            major TEXT,
+            start_year INTEGER,
+            graduation_year INTEGER,
+            gpa REAL,
+            certificate_number TEXT,
+            document_id INTEGER,
+            notes TEXT,
+            sort_order INTEGER DEFAULT 0,
+            migration_source TEXT DEFAULT 'service',
+            created_at TEXT NOT NULL,
+            created_by_user_id INTEGER,
+            updated_at TEXT,
+            updated_by_user_id INTEGER,
+            deleted_at TEXT,
+            deleted_by INTEGER,
+            delete_reason TEXT,
+            FOREIGN KEY (employee_id) REFERENCES employees(id) ON DELETE CASCADE
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS employee_work_experiences (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            employee_id INTEGER NOT NULL,
+            company_name TEXT NOT NULL,
+            position_name TEXT,
+            industry TEXT,
+            start_date TEXT,
+            end_date TEXT,
+            is_current INTEGER DEFAULT 0,
+            job_description TEXT,
+            reason_for_leaving TEXT,
+            reference_contact TEXT,
+            document_id INTEGER,
+            sort_order INTEGER DEFAULT 0,
+            migration_source TEXT DEFAULT 'service',
+            created_at TEXT NOT NULL,
+            created_by_user_id INTEGER,
+            updated_at TEXT,
+            updated_by_user_id INTEGER,
+            deleted_at TEXT,
+            deleted_by INTEGER,
+            delete_reason TEXT,
+            FOREIGN KEY (employee_id) REFERENCES employees(id) ON DELETE CASCADE
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS employee_certifications (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            employee_id INTEGER NOT NULL,
+            certification_name TEXT NOT NULL,
+            issuing_organization TEXT,
+            certificate_number TEXT,
+            issue_date TEXT,
+            expiry_date TEXT,
+            document_id INTEGER,
+            notes TEXT,
+            sort_order INTEGER DEFAULT 0,
+            migration_source TEXT DEFAULT 'service',
+            created_at TEXT NOT NULL,
+            created_by_user_id INTEGER,
+            updated_at TEXT,
+            updated_by_user_id INTEGER,
+            deleted_at TEXT,
+            deleted_by INTEGER,
+            delete_reason TEXT,
+            FOREIGN KEY (employee_id) REFERENCES employees(id) ON DELETE CASCADE
+        )
+        """
+    )
+    for table in ("employee_educations", "employee_work_experiences", "employee_certifications"):
+        _ensure_soft_delete_columns(conn, table)
+        _ensure_audit_actor_columns(conn, table)
+        _ensure_column(conn, table, "sort_order", "sort_order INTEGER DEFAULT 0")
+        _ensure_column(conn, table, "document_id", "document_id INTEGER")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_educations_employee_sort ON employee_educations(employee_id, deleted_at, sort_order, graduation_year)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_work_experiences_employee_sort ON employee_work_experiences(employee_id, deleted_at, is_current, start_date)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_certifications_employee_sort ON employee_certifications(employee_id, deleted_at, expiry_date, certification_name)")
+
+
+def _ensure_employee_core7_phase7_schema(conn: sqlite3.Connection) -> None:
+    """Additive Employee Core 7 Phase 7 payroll and finance profile foundation."""
+    _ensure_employee_core7_phase6_schema(conn)
+    if not _table_exists(conn, "employees"):
+        return
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS employee_bank_accounts (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            employee_id INTEGER NOT NULL,
+            bank_id INTEGER,
+            bank_name TEXT,
+            bank_branch TEXT,
+            account_number TEXT NOT NULL,
+            account_holder_name TEXT,
+            is_primary INTEGER DEFAULT 0,
+            verification_status TEXT NOT NULL DEFAULT 'unverified',
+            document_id INTEGER,
+            migration_source TEXT DEFAULT 'service',
+            created_at TEXT NOT NULL,
+            created_by_user_id INTEGER,
+            updated_at TEXT,
+            updated_by_user_id INTEGER,
+            deleted_at TEXT,
+            deleted_by INTEGER,
+            delete_reason TEXT,
+            FOREIGN KEY (employee_id) REFERENCES employees(id) ON DELETE CASCADE
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS employee_payroll_finance_profiles (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            employee_id INTEGER NOT NULL UNIQUE,
+            tax_number TEXT,
+            tax_status TEXT,
+            ptkp_status TEXT,
+            bpjs_health_number TEXT,
+            bpjs_employment_number TEXT,
+            bpjs_health_status TEXT,
+            bpjs_employment_status TEXT,
+            payroll_group_id INTEGER,
+            salary_structure_id INTEGER,
+            payment_method TEXT,
+            payroll_effective_date TEXT,
+            currency TEXT DEFAULT 'IDR',
+            verification_status TEXT NOT NULL DEFAULT 'unverified',
+            migration_source TEXT DEFAULT 'service',
+            created_at TEXT NOT NULL,
+            created_by_user_id INTEGER,
+            updated_at TEXT,
+            updated_by_user_id INTEGER,
+            deleted_at TEXT,
+            deleted_by INTEGER,
+            delete_reason TEXT,
+            FOREIGN KEY (employee_id) REFERENCES employees(id) ON DELETE CASCADE
+        )
+        """
+    )
+    for table in ("employee_bank_accounts", "employee_payroll_finance_profiles"):
+        _ensure_soft_delete_columns(conn, table)
+        _ensure_audit_actor_columns(conn, table)
+        _ensure_column(conn, table, "document_id", "document_id INTEGER")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_bank_accounts_employee_primary ON employee_bank_accounts(employee_id, is_primary, deleted_at)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_bank_accounts_verification ON employee_bank_accounts(employee_id, verification_status, deleted_at)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_payroll_finance_employee ON employee_payroll_finance_profiles(employee_id, deleted_at)")
+    try:
+        conn.execute(
+            """
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_employee_bank_accounts_single_primary
+            ON employee_bank_accounts(employee_id)
+            WHERE is_primary = 1 AND deleted_at IS NULL
+            """
+        )
+    except sqlite3.IntegrityError:
+        pass
+
+
+def _ensure_employee_core7_phase8_schema(conn: sqlite3.Connection) -> None:
+    """Additive Employee Core 7 Phase 8 legal and compliance foundation."""
+    _ensure_employee_core7_phase7_schema(conn)
+    if not _table_exists(conn, "employees"):
+        return
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS employee_compliance_types (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            code TEXT NOT NULL UNIQUE,
+            label TEXT NOT NULL,
+            category TEXT DEFAULT 'legal',
+            default_expiry_days INTEGER,
+            is_active INTEGER DEFAULT 1,
+            created_at TEXT NOT NULL,
+            updated_at TEXT
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS employee_compliance_records (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            employee_id INTEGER NOT NULL,
+            compliance_type_id INTEGER,
+            compliance_type TEXT NOT NULL,
+            document_number TEXT,
+            issued_date TEXT,
+            expiry_date TEXT,
+            issuing_authority TEXT,
+            status TEXT NOT NULL DEFAULT 'pending_verification',
+            document_id INTEGER,
+            notes TEXT,
+            notification_hook_key TEXT,
+            migration_source TEXT DEFAULT 'service',
+            created_at TEXT NOT NULL,
+            created_by_user_id INTEGER,
+            updated_at TEXT,
+            updated_by_user_id INTEGER,
+            deleted_at TEXT,
+            deleted_by INTEGER,
+            delete_reason TEXT,
+            FOREIGN KEY (employee_id) REFERENCES employees(id) ON DELETE CASCADE,
+            FOREIGN KEY (compliance_type_id) REFERENCES employee_compliance_types(id) ON DELETE SET NULL
+        )
+        """
+    )
+    for table in ("employee_compliance_types", "employee_compliance_records"):
+        _ensure_column(conn, table, "created_at", "created_at TEXT")
+        _ensure_column(conn, table, "updated_at", "updated_at TEXT")
+    _ensure_soft_delete_columns(conn, "employee_compliance_records")
+    _ensure_audit_actor_columns(conn, "employee_compliance_records")
+    for code, label in (
+        ("kta", "KTA"),
+        ("skck", "SKCK"),
+        ("sim_a", "SIM A"),
+        ("sim_b1", "SIM B1"),
+        ("sim_b2", "SIM B2"),
+        ("sim_c", "SIM C"),
+        ("passport", "Passport"),
+        ("visa", "Visa"),
+        ("work_permit", "Work Permit"),
+        ("security_license", "Security License"),
+        ("medical_clearance", "Medical Clearance"),
+        ("other", "Other"),
+    ):
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO employee_compliance_types (
+                code, label, category, is_active, created_at, updated_at
+            ) VALUES (?, ?, 'legal', 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+            """,
+            (code, label),
+        )
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_compliance_records_employee_type ON employee_compliance_records(employee_id, compliance_type, deleted_at)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_compliance_records_expiry ON employee_compliance_records(employee_id, expiry_date, status, deleted_at)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_compliance_types_active ON employee_compliance_types(is_active, code)")
+
+
+def _ensure_employee_core7_phase9_schema(conn: sqlite3.Connection) -> None:
+    """Additive Employee Core 7 Phase 9 additional information foundation."""
+    _ensure_employee_core7_phase8_schema(conn)
+    if not _table_exists(conn, "employees"):
+        return
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS employee_additional_profiles (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            employee_id INTEGER NOT NULL UNIQUE,
+            shirt_size TEXT,
+            pants_size TEXT,
+            jacket_size TEXT,
+            shoe_size TEXT,
+            helmet_size TEXT,
+            height_cm REAL,
+            weight_kg REAL,
+            general_notes TEXT,
+            internal_hr_notes TEXT,
+            special_requirements TEXT,
+            hobbies TEXT,
+            migration_source TEXT DEFAULT 'service',
+            created_at TEXT NOT NULL,
+            created_by_user_id INTEGER,
+            updated_at TEXT,
+            updated_by_user_id INTEGER,
+            deleted_at TEXT,
+            deleted_by INTEGER,
+            delete_reason TEXT,
+            FOREIGN KEY (employee_id) REFERENCES employees(id) ON DELETE CASCADE
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS employee_medical_notes (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            employee_id INTEGER NOT NULL UNIQUE,
+            allergy_notes TEXT,
+            medical_condition_notes TEXT,
+            medication_notes TEXT,
+            work_restriction_notes TEXT,
+            last_medical_check_date TEXT,
+            medical_clearance_status TEXT,
+            migration_source TEXT DEFAULT 'service',
+            created_at TEXT NOT NULL,
+            created_by_user_id INTEGER,
+            updated_at TEXT,
+            updated_by_user_id INTEGER,
+            deleted_at TEXT,
+            deleted_by INTEGER,
+            delete_reason TEXT,
+            FOREIGN KEY (employee_id) REFERENCES employees(id) ON DELETE CASCADE
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS employee_skills (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            employee_id INTEGER NOT NULL,
+            skill_name TEXT NOT NULL,
+            skill_level TEXT,
+            notes TEXT,
+            sort_order INTEGER DEFAULT 0,
+            migration_source TEXT DEFAULT 'service',
+            created_at TEXT NOT NULL,
+            created_by_user_id INTEGER,
+            updated_at TEXT,
+            updated_by_user_id INTEGER,
+            deleted_at TEXT,
+            deleted_by INTEGER,
+            delete_reason TEXT,
+            FOREIGN KEY (employee_id) REFERENCES employees(id) ON DELETE CASCADE
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS employee_languages (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            employee_id INTEGER NOT NULL,
+            language_name TEXT NOT NULL,
+            language_level TEXT,
+            notes TEXT,
+            sort_order INTEGER DEFAULT 0,
+            migration_source TEXT DEFAULT 'service',
+            created_at TEXT NOT NULL,
+            created_by_user_id INTEGER,
+            updated_at TEXT,
+            updated_by_user_id INTEGER,
+            deleted_at TEXT,
+            deleted_by INTEGER,
+            delete_reason TEXT,
+            FOREIGN KEY (employee_id) REFERENCES employees(id) ON DELETE CASCADE
+        )
+        """
+    )
+    for table in ("employee_additional_profiles", "employee_medical_notes", "employee_skills", "employee_languages"):
+        _ensure_soft_delete_columns(conn, table)
+        _ensure_audit_actor_columns(conn, table)
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_skills_employee_sort ON employee_skills(employee_id, deleted_at, sort_order, skill_name)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_languages_employee_sort ON employee_languages(employee_id, deleted_at, sort_order, language_name)")
+
+
+def _ensure_employee_core7_phase10_schema(conn: sqlite3.Connection) -> None:
+    """Additive Employee Core 7 Phase 10 private document foundation."""
+    _ensure_employee_core7_phase9_schema(conn)
+    if not _table_exists(conn, "employees"):
+        return
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS employee_document_types (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            code TEXT NOT NULL UNIQUE,
+            label TEXT NOT NULL,
+            is_active INTEGER DEFAULT 1,
+            created_at TEXT NOT NULL,
+            updated_at TEXT
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS employee_documents (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            employee_id INTEGER NOT NULL,
+            document_type_id INTEGER,
+            document_type TEXT NOT NULL,
+            document_name TEXT NOT NULL,
+            document_number TEXT,
+            original_filename TEXT,
+            storage_key TEXT NOT NULL UNIQUE,
+            mime_type TEXT NOT NULL,
+            file_size INTEGER NOT NULL,
+            file_sha256 TEXT,
+            issued_date TEXT,
+            expiry_date TEXT,
+            verification_status TEXT NOT NULL DEFAULT 'unverified',
+            verified_by INTEGER,
+            verified_at TEXT,
+            uploaded_by INTEGER,
+            uploaded_at TEXT NOT NULL,
+            is_confidential INTEGER DEFAULT 0,
+            notes TEXT,
+            antivirus_status TEXT DEFAULT 'pending',
+            migration_source TEXT DEFAULT 'service',
+            created_at TEXT NOT NULL,
+            created_by_user_id INTEGER,
+            updated_at TEXT,
+            updated_by_user_id INTEGER,
+            deleted_at TEXT,
+            deleted_by INTEGER,
+            delete_reason TEXT,
+            FOREIGN KEY (employee_id) REFERENCES employees(id) ON DELETE CASCADE,
+            FOREIGN KEY (document_type_id) REFERENCES employee_document_types(id) ON DELETE SET NULL
+        )
+        """
+    )
+    _ensure_soft_delete_columns(conn, "employee_documents")
+    _ensure_audit_actor_columns(conn, "employee_documents")
+    for code, label in (
+        ("profile_photo", "Profile Photo"),
+        ("ktp", "KTP"),
+        ("kk", "Kartu Keluarga"),
+        ("npwp", "NPWP"),
+        ("bpjs_health", "BPJS Health"),
+        ("bpjs_employment", "BPJS Employment"),
+        ("bank_book", "Bank Book"),
+        ("diploma", "Diploma"),
+        ("transcript", "Transcript"),
+        ("certificate", "Certificate"),
+        ("skck", "SKCK"),
+        ("kta", "KTA"),
+        ("sim", "SIM"),
+        ("contract", "Contract"),
+        ("cv", "CV"),
+        ("medical_document", "Medical Document"),
+        ("other", "Other"),
+    ):
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO employee_document_types (
+                code, label, is_active, created_at, updated_at
+            ) VALUES (?, ?, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+            """,
+            (code, label),
+        )
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_documents_employee_type ON employee_documents(employee_id, document_type, deleted_at)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_documents_status ON employee_documents(employee_id, verification_status, deleted_at)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_documents_expiry ON employee_documents(employee_id, expiry_date, deleted_at)")
+
+
 def _normalize_tenant_org_type(value: object) -> str:
     key = str(value or "").strip().lower().replace("-", "_")
     aliases = {
@@ -31353,6 +32283,13 @@ def _init_db() -> None:
 
         _ensure_phase16_hardening(conn)
         _ensure_workforce_saas_core(conn)
+        _ensure_employee_core7_phase2_schema(conn)
+        _ensure_employee_core7_phase5_schema(conn)
+        _ensure_employee_core7_phase6_schema(conn)
+        _ensure_employee_core7_phase7_schema(conn)
+        _ensure_employee_core7_phase8_schema(conn)
+        _ensure_employee_core7_phase9_schema(conn)
+        _ensure_employee_core7_phase10_schema(conn)
         _ensure_shift_workmode_payroll_schema(conn)
         _ensure_client_identity_indexes(conn)
         _ensure_platform_owner_from_env(conn)
@@ -36540,7 +37477,7 @@ def _calculate_attendance_summary_by_cycle(
             "period_start": start_date,
             "period_end": end_date,
         }
-        
+
         _perf_log(
             "calculate_attendance_summary_by_cycle",
             start,
@@ -36748,8 +37685,8 @@ def _attendance_summary_diff(baseline: dict, candidate: dict) -> dict:
     return diff
 
 
-def _calculate_payroll(employee_email: str, period: str, salary_base: float, 
-                       potongan_telat_rate: float = 50000, 
+def _calculate_payroll(employee_email: str, period: str, salary_base: float,
+                       potongan_telat_rate: float = 50000,
                        potongan_absen_rate: float = 100000,
                        advanced_config: dict | None = None) -> dict:
     """Calculate payroll for an employee through the shared payroll engine."""
@@ -37031,7 +37968,7 @@ def _create_payroll_record(
         if existing and (existing.get("status") or "").lower() == "approved":
             raise ValueError("Payroll approved tidak dapat digenerate ulang.")
         client_id, branch_id = _enterprise_scope_for_employee_email(employee_email)
-        
+
         # Calculate payroll
         payroll_data = _calculate_payroll(
             employee_email,
@@ -46098,7 +47035,7 @@ def admin_bp() -> Blueprint:
         selected_date = _normalize_date_input(request.args.get("selected_date")) or _today_key()
         month_payload = _calendar_month_payload(year, month, filters)
         day_summary = _calendar_day_summary(selected_date, filters)
-        
+
         # Filter sites based on selected client
         client_id_filter = filters.get("client_id")
         if client_id_filter:
@@ -46109,7 +47046,7 @@ def admin_bp() -> Blueprint:
                 sites = _list_sites()
         else:
             sites = _list_sites()
-        
+
         return render_template(
             "dashboard/admin_calendar.html",
             user=user,
@@ -46338,7 +47275,7 @@ def admin_bp() -> Blueprint:
         if error:
             flash(error)
             return _calendar_redirect(request.form.get("schedule_date"))
-        
+
         # Phase 5: Detect schedule conflicts
         overlaps = _detect_schedule_overlap(
             payload["employee_id"],
@@ -46347,7 +47284,7 @@ def admin_bp() -> Blueprint:
             payload["end_time"],
             exclude_schedule_id=item_id,
         )
-        
+
         if overlaps and request.form.get("confirm_conflict") != "yes":
             # Show conflict warning
             conflict_msg = "Jadwal bentrok dengan schedule lain: "
@@ -46356,7 +47293,7 @@ def admin_bp() -> Blueprint:
             conflict_msg += "Kirim ulang dengan confirm_conflict=yes untuk override."
             flash(conflict_msg, "warning")
             return _calendar_redirect(payload["schedule_date"])
-        
+
         conn = _db_connect()
         try:
             conn.execute(
@@ -46458,14 +47395,14 @@ def admin_bp() -> Blueprint:
     @bp.route("/qr", methods=["GET"])
     def qr_page():
         user = _current_user()
-        
+
         # Check tier access - QR attendance requires PRO
         if not _is_pro(user):
-            return render_template("dashboard/upgrade_prompt.html", 
-                                  user=user, 
+            return render_template("dashboard/upgrade_prompt.html",
+                                  user=user,
                                   feature="QR Attendance",
                                   message="QR attendance hanya tersedia untuk HRIS PRO dan Enterprise.")
-        
+
         client_scope = _client_admin_client_id(user)
         if client_scope:
             client_row = _get_client_by_id(client_scope)
@@ -47976,6 +48913,975 @@ def admin_bp() -> Blueprint:
         else:
             flash("Data pegawai berhasil diperbarui.")
         return redirect(url_for("admin.employees"))
+
+    def _employee_core7_actor_payload(user: User, permissions: dict[str, bool]) -> dict:
+        return {
+            "id": user.id,
+            "role": user.role,
+            "tenant_id": _resolve_tenant_id_for_user(user),
+            "permissions": permissions,
+        }
+
+    def _employee_core7_audit_hook(user: User):
+        def _hook(event: dict) -> None:
+            _audit_sensitive_route_event(
+                event.get("action") or "employee_core7_update",
+                user,
+                target_resource=str(event.get("entity_id") or ""),
+                action=event.get("action") or "employee_core7_update",
+                entity_type="employee",
+                entity_id=int(event.get("entity_id") or 0) or None,
+                before_state=event.get("before"),
+                after_state=event.get("after"),
+                severity="high",
+            )
+
+        return _hook
+
+    def _employee_core7_error_response(exc: Exception):
+        from services.employee import EmployeeServiceError
+
+        if isinstance(exc, EmployeeServiceError):
+            return jsonify(exc.to_dict()), exc.status_code
+        return jsonify(ok=False, message=str(exc)), 400
+
+    @bp.route("/employees/<int:employee_id>/personal", methods=["GET"])
+    def employees_personal_detail(employee_id: int):
+        from services.employee import EmployeeService
+
+        user = _current_user()
+        _require_admin(user)
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_EMPLOYEE,
+            permission_keys=["manage_employees", "manage_employees_view"],
+        )
+        if denied:
+            return denied
+        permissions = _effective_permissions_for(user)
+        reveal_sensitive = (request.args.get("reveal_sensitive") or "").strip() == "1"
+        conn = _db_connect()
+        try:
+            _ensure_employee_core7_phase2_schema(conn)
+            service = EmployeeService(conn)
+            detail = service.get_personal_detail(
+                _employee_core7_actor_payload(user, permissions),
+                employee_id,
+                reveal_sensitive=reveal_sensitive,
+            )
+            return jsonify(ok=True, data=detail), 200
+        except Exception as exc:
+            return _employee_core7_error_response(exc)
+        finally:
+            conn.close()
+
+    @bp.route("/employees/<int:employee_id>/personal/basic", methods=["POST"])
+    @bp.route("/employees/<int:employee_id>/personal/identity", methods=["POST"])
+    def employees_personal_profile_update(employee_id: int):
+        from services.employee import PersonalProfileService
+
+        user = _current_user()
+        _require_admin(user)
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_EMPLOYEE,
+            permission_keys=["manage_employees", "manage_employees_actions"],
+        )
+        if denied:
+            return denied
+        payload = request.get_json(silent=True) or {}
+        permissions = _effective_permissions_for(user)
+        conn = _db_connect()
+        audit_events: list[dict] = []
+        try:
+            _ensure_employee_core7_phase2_schema(conn)
+            service = PersonalProfileService(conn, audit_hook=audit_events.append)
+            row = service.update_profile(_employee_core7_actor_payload(user, permissions), employee_id, payload)
+            conn.commit()
+            audit_hook = _employee_core7_audit_hook(user)
+            for event in audit_events:
+                audit_hook(event)
+            return jsonify(ok=True, data=row), 200
+        except Exception as exc:
+            conn.rollback()
+            return _employee_core7_error_response(exc)
+        finally:
+            conn.close()
+
+    @bp.route("/employees/<int:employee_id>/personal/address", methods=["POST"])
+    def employees_personal_address_update(employee_id: int):
+        from services.employee import AddressService
+
+        user = _current_user()
+        _require_admin(user)
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_EMPLOYEE,
+            permission_keys=["manage_employees", "manage_employees_actions"],
+        )
+        if denied:
+            return denied
+        payload = request.get_json(silent=True) or {}
+        permissions = _effective_permissions_for(user)
+        conn = _db_connect()
+        audit_events: list[dict] = []
+        try:
+            _ensure_employee_core7_phase2_schema(conn)
+            service = AddressService(conn, audit_hook=audit_events.append)
+            row = service.upsert_address(_employee_core7_actor_payload(user, permissions), employee_id, payload)
+            conn.commit()
+            audit_hook = _employee_core7_audit_hook(user)
+            for event in audit_events:
+                audit_hook(event)
+            return jsonify(ok=True, data=row), 200
+        except Exception as exc:
+            conn.rollback()
+            return _employee_core7_error_response(exc)
+        finally:
+            conn.close()
+
+    @bp.route("/employees/<int:employee_id>/personal/emergency", methods=["POST"])
+    def employees_personal_emergency_update(employee_id: int):
+        from services.employee import EmergencyContactService
+
+        user = _current_user()
+        _require_admin(user)
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_EMPLOYEE,
+            permission_keys=["manage_employees", "manage_employees_actions"],
+        )
+        if denied:
+            return denied
+        payload = request.get_json(silent=True) or {}
+        permissions = _effective_permissions_for(user)
+        conn = _db_connect()
+        audit_events: list[dict] = []
+        try:
+            _ensure_employee_core7_phase2_schema(conn)
+            service = EmergencyContactService(conn, audit_hook=audit_events.append)
+            row = service.upsert_contact(_employee_core7_actor_payload(user, permissions), employee_id, payload)
+            conn.commit()
+            audit_hook = _employee_core7_audit_hook(user)
+            for event in audit_events:
+                audit_hook(event)
+            return jsonify(ok=True, data=row), 200
+        except Exception as exc:
+            conn.rollback()
+            return _employee_core7_error_response(exc)
+        finally:
+            conn.close()
+
+    @bp.route("/employees/<int:employee_id>/employment", methods=["GET"])
+    def employees_employment_detail(employee_id: int):
+        from services.employee import EmploymentService
+
+        user = _current_user()
+        _require_admin(user)
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_EMPLOYEE,
+            permission_keys=["manage_employees", "manage_employees_view"],
+        )
+        if denied:
+            return denied
+        permissions = _effective_permissions_for(user)
+        conn = _db_connect()
+        try:
+            _ensure_employee_core7_phase5_schema(conn)
+            service = EmploymentService(conn)
+            detail = service.get_employment_detail(_employee_core7_actor_payload(user, permissions), employee_id)
+            return jsonify(ok=True, data=detail), 200
+        except Exception as exc:
+            return _employee_core7_error_response(exc)
+        finally:
+            conn.close()
+
+    @bp.route("/employees/<int:employee_id>/employment", methods=["POST"])
+    def employees_employment_update(employee_id: int):
+        from services.employee import EmploymentService
+
+        user = _current_user()
+        _require_admin(user)
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_EMPLOYEE,
+            permission_keys=["manage_employees", "manage_employees_actions"],
+        )
+        if denied:
+            return denied
+        payload = request.get_json(silent=True) or {}
+        permissions = _effective_permissions_for(user)
+        conn = _db_connect()
+        audit_events: list[dict] = []
+        try:
+            _ensure_employee_core7_phase5_schema(conn)
+            service = EmploymentService(conn, audit_hook=audit_events.append)
+            row = service.update_employment(_employee_core7_actor_payload(user, permissions), employee_id, payload)
+            conn.commit()
+            audit_hook = _employee_core7_audit_hook(user)
+            for event in audit_events:
+                audit_hook(event)
+            return jsonify(ok=True, data=row), 200
+        except Exception as exc:
+            conn.rollback()
+            return _employee_core7_error_response(exc)
+        finally:
+            conn.close()
+
+    @bp.route("/employees/<int:employee_id>/employment/contracts", methods=["POST"])
+    def employees_employment_contract_create(employee_id: int):
+        from services.employee import EmploymentService
+
+        user = _current_user()
+        _require_admin(user)
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_EMPLOYEE,
+            permission_keys=["manage_employees", "manage_employees_actions"],
+        )
+        if denied:
+            return denied
+        payload = request.get_json(silent=True) or {}
+        permissions = _effective_permissions_for(user)
+        conn = _db_connect()
+        audit_events: list[dict] = []
+        try:
+            _ensure_employee_core7_phase5_schema(conn)
+            service = EmploymentService(conn, audit_hook=audit_events.append)
+            row = service.create_contract(_employee_core7_actor_payload(user, permissions), employee_id, payload)
+            conn.commit()
+            audit_hook = _employee_core7_audit_hook(user)
+            for event in audit_events:
+                audit_hook(event)
+            return jsonify(ok=True, data=row), 201
+        except Exception as exc:
+            conn.rollback()
+            return _employee_core7_error_response(exc)
+        finally:
+            conn.close()
+
+    @bp.route("/employees/<int:employee_id>/education-experience", methods=["GET"])
+    def employees_education_experience_detail(employee_id: int):
+        from services.employee import EducationExperienceService
+
+        user = _current_user()
+        _require_admin(user)
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_EMPLOYEE,
+            permission_keys=["manage_employees", "manage_employees_view"],
+        )
+        if denied:
+            return denied
+        permissions = _effective_permissions_for(user)
+        conn = _db_connect()
+        try:
+            _ensure_employee_core7_phase6_schema(conn)
+            service = EducationExperienceService(conn)
+            detail = service.get_detail(_employee_core7_actor_payload(user, permissions), employee_id)
+            return jsonify(ok=True, data=detail), 200
+        except Exception as exc:
+            return _employee_core7_error_response(exc)
+        finally:
+            conn.close()
+
+    @bp.route("/employees/<int:employee_id>/education-experience/<record_type>", methods=["POST"])
+    @bp.route("/employees/<int:employee_id>/education-experience/<record_type>/<int:record_id>", methods=["POST"])
+    def employees_education_experience_upsert(employee_id: int, record_type: str, record_id: int | None = None):
+        from services.employee import EducationExperienceService
+
+        user = _current_user()
+        _require_admin(user)
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_EMPLOYEE,
+            permission_keys=["manage_employees", "manage_employees_actions"],
+        )
+        if denied:
+            return denied
+        payload = request.get_json(silent=True) or {}
+        permissions = _effective_permissions_for(user)
+        conn = _db_connect()
+        audit_events: list[dict] = []
+        try:
+            _ensure_employee_core7_phase6_schema(conn)
+            service = EducationExperienceService(conn, audit_hook=audit_events.append)
+            row = service.upsert_record(_employee_core7_actor_payload(user, permissions), employee_id, record_type, payload, record_id)
+            conn.commit()
+            audit_hook = _employee_core7_audit_hook(user)
+            for event in audit_events:
+                audit_hook(event)
+            return jsonify(ok=True, data=row), 200 if record_id else 201
+        except Exception as exc:
+            conn.rollback()
+            return _employee_core7_error_response(exc)
+        finally:
+            conn.close()
+
+    @bp.route("/employees/<int:employee_id>/education-experience/<record_type>/<int:record_id>/archive", methods=["POST"])
+    def employees_education_experience_archive(employee_id: int, record_type: str, record_id: int):
+        from services.employee import EducationExperienceService
+
+        user = _current_user()
+        _require_admin(user)
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_EMPLOYEE,
+            permission_keys=["manage_employees", "manage_employees_actions"],
+        )
+        if denied:
+            return denied
+        payload = request.get_json(silent=True) or {}
+        permissions = _effective_permissions_for(user)
+        conn = _db_connect()
+        audit_events: list[dict] = []
+        try:
+            _ensure_employee_core7_phase6_schema(conn)
+            service = EducationExperienceService(conn, audit_hook=audit_events.append)
+            row = service.archive_record(
+                _employee_core7_actor_payload(user, permissions),
+                employee_id,
+                record_type,
+                record_id,
+                reason=(payload.get("reason") or "Archived from Employee Core 7 Phase 6."),
+            )
+            conn.commit()
+            audit_hook = _employee_core7_audit_hook(user)
+            for event in audit_events:
+                audit_hook(event)
+            return jsonify(ok=True, data=row), 200
+        except Exception as exc:
+            conn.rollback()
+            return _employee_core7_error_response(exc)
+        finally:
+            conn.close()
+
+    @bp.route("/employees/<int:employee_id>/payroll-finance", methods=["GET"])
+    def employees_payroll_finance_detail(employee_id: int):
+        from services.employee import PayrollFinanceService
+
+        user = _current_user()
+        _require_admin(user)
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_EMPLOYEE,
+            permission_keys=["manage_employees", "manage_employees_view"],
+        )
+        if denied:
+            return denied
+        permissions = _effective_permissions_for(user)
+        reveal_sensitive = (request.args.get("reveal_sensitive") or "").strip() == "1"
+        conn = _db_connect()
+        try:
+            _ensure_employee_core7_phase7_schema(conn)
+            service = PayrollFinanceService(conn)
+            detail = service.get_detail(
+                _employee_core7_actor_payload(user, permissions),
+                employee_id,
+                reveal_sensitive=reveal_sensitive,
+            )
+            return jsonify(ok=True, data=detail), 200
+        except Exception as exc:
+            return _employee_core7_error_response(exc)
+        finally:
+            conn.close()
+
+    @bp.route("/employees/<int:employee_id>/payroll-finance/profile", methods=["POST"])
+    def employees_payroll_finance_profile_update(employee_id: int):
+        from services.employee import PayrollFinanceService
+
+        user = _current_user()
+        _require_admin(user)
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_EMPLOYEE,
+            permission_keys=["manage_employees", "manage_employees_actions"],
+        )
+        if denied:
+            return denied
+        payload = request.get_json(silent=True) or {}
+        permissions = _effective_permissions_for(user)
+        conn = _db_connect()
+        audit_events: list[dict] = []
+        try:
+            _ensure_employee_core7_phase7_schema(conn)
+            service = PayrollFinanceService(conn, audit_hook=audit_events.append)
+            row = service.update_profile(_employee_core7_actor_payload(user, permissions), employee_id, payload)
+            conn.commit()
+            audit_hook = _employee_core7_audit_hook(user)
+            for event in audit_events:
+                audit_hook(event)
+            return jsonify(ok=True, data=row), 200
+        except Exception as exc:
+            conn.rollback()
+            return _employee_core7_error_response(exc)
+        finally:
+            conn.close()
+
+    @bp.route("/employees/<int:employee_id>/payroll-finance/bank-accounts", methods=["POST"])
+    @bp.route("/employees/<int:employee_id>/payroll-finance/bank-accounts/<int:account_id>", methods=["POST"])
+    def employees_payroll_finance_bank_upsert(employee_id: int, account_id: int | None = None):
+        from services.employee import PayrollFinanceService
+
+        user = _current_user()
+        _require_admin(user)
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_EMPLOYEE,
+            permission_keys=["manage_employees", "manage_employees_actions"],
+        )
+        if denied:
+            return denied
+        payload = request.get_json(silent=True) or {}
+        permissions = _effective_permissions_for(user)
+        conn = _db_connect()
+        audit_events: list[dict] = []
+        try:
+            _ensure_employee_core7_phase7_schema(conn)
+            service = PayrollFinanceService(conn, audit_hook=audit_events.append)
+            row = service.upsert_bank_account(_employee_core7_actor_payload(user, permissions), employee_id, payload, account_id)
+            conn.commit()
+            audit_hook = _employee_core7_audit_hook(user)
+            for event in audit_events:
+                audit_hook(event)
+            return jsonify(ok=True, data=row), 200 if account_id else 201
+        except Exception as exc:
+            conn.rollback()
+            return _employee_core7_error_response(exc)
+        finally:
+            conn.close()
+
+    @bp.route("/employees/<int:employee_id>/payroll-finance/bank-accounts/<int:account_id>/archive", methods=["POST"])
+    def employees_payroll_finance_bank_archive(employee_id: int, account_id: int):
+        from services.employee import PayrollFinanceService
+
+        user = _current_user()
+        _require_admin(user)
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_EMPLOYEE,
+            permission_keys=["manage_employees", "manage_employees_actions"],
+        )
+        if denied:
+            return denied
+        payload = request.get_json(silent=True) or {}
+        permissions = _effective_permissions_for(user)
+        conn = _db_connect()
+        audit_events: list[dict] = []
+        try:
+            _ensure_employee_core7_phase7_schema(conn)
+            service = PayrollFinanceService(conn, audit_hook=audit_events.append)
+            row = service.archive_bank_account(
+                _employee_core7_actor_payload(user, permissions),
+                employee_id,
+                account_id,
+                reason=(payload.get("reason") or "Archived from Employee Core 7 Phase 7."),
+            )
+            conn.commit()
+            audit_hook = _employee_core7_audit_hook(user)
+            for event in audit_events:
+                audit_hook(event)
+            return jsonify(ok=True, data=row), 200
+        except Exception as exc:
+            conn.rollback()
+            return _employee_core7_error_response(exc)
+        finally:
+            conn.close()
+
+    @bp.route("/employees/<int:employee_id>/legal-compliance", methods=["GET"])
+    def employees_legal_compliance_detail(employee_id: int):
+        from services.employee import LegalComplianceService
+
+        user = _current_user()
+        _require_admin(user)
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_EMPLOYEE,
+            permission_keys=["manage_employees", "manage_employees_view"],
+        )
+        if denied:
+            return denied
+        permissions = _effective_permissions_for(user)
+        expiry_filter = (request.args.get("expiry_filter") or "").strip() or None
+        try:
+            expiring_days = int((request.args.get("expiring_days") or "30").strip())
+        except ValueError:
+            expiring_days = 30
+        conn = _db_connect()
+        try:
+            _ensure_employee_core7_phase8_schema(conn)
+            service = LegalComplianceService(conn)
+            detail = service.get_detail(
+                _employee_core7_actor_payload(user, permissions),
+                employee_id,
+                expiry_filter=expiry_filter,
+                expiring_days=expiring_days,
+            )
+            return jsonify(ok=True, data=detail), 200
+        except Exception as exc:
+            return _employee_core7_error_response(exc)
+        finally:
+            conn.close()
+
+    @bp.route("/employees/<int:employee_id>/legal-compliance/records", methods=["POST"])
+    @bp.route("/employees/<int:employee_id>/legal-compliance/records/<int:record_id>", methods=["POST"])
+    def employees_legal_compliance_upsert(employee_id: int, record_id: int | None = None):
+        from services.employee import LegalComplianceService
+
+        user = _current_user()
+        _require_admin(user)
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_EMPLOYEE,
+            permission_keys=["manage_employees", "manage_employees_actions"],
+        )
+        if denied:
+            return denied
+        payload = request.get_json(silent=True) or {}
+        permissions = _effective_permissions_for(user)
+        conn = _db_connect()
+        audit_events: list[dict] = []
+        try:
+            _ensure_employee_core7_phase8_schema(conn)
+            service = LegalComplianceService(conn, audit_hook=audit_events.append)
+            row = service.upsert_record(_employee_core7_actor_payload(user, permissions), employee_id, payload, record_id)
+            conn.commit()
+            audit_hook = _employee_core7_audit_hook(user)
+            for event in audit_events:
+                audit_hook(event)
+            return jsonify(ok=True, data=row), 200 if record_id else 201
+        except Exception as exc:
+            conn.rollback()
+            return _employee_core7_error_response(exc)
+        finally:
+            conn.close()
+
+    @bp.route("/employees/<int:employee_id>/legal-compliance/records/<int:record_id>/archive", methods=["POST"])
+    def employees_legal_compliance_archive(employee_id: int, record_id: int):
+        from services.employee import LegalComplianceService
+
+        user = _current_user()
+        _require_admin(user)
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_EMPLOYEE,
+            permission_keys=["manage_employees", "manage_employees_actions"],
+        )
+        if denied:
+            return denied
+        payload = request.get_json(silent=True) or {}
+        permissions = _effective_permissions_for(user)
+        conn = _db_connect()
+        audit_events: list[dict] = []
+        try:
+            _ensure_employee_core7_phase8_schema(conn)
+            service = LegalComplianceService(conn, audit_hook=audit_events.append)
+            row = service.archive_record(
+                _employee_core7_actor_payload(user, permissions),
+                employee_id,
+                record_id,
+                reason=(payload.get("reason") or "Archived from Employee Core 7 Phase 8."),
+            )
+            conn.commit()
+            audit_hook = _employee_core7_audit_hook(user)
+            for event in audit_events:
+                audit_hook(event)
+            return jsonify(ok=True, data=row), 200
+        except Exception as exc:
+            conn.rollback()
+            return _employee_core7_error_response(exc)
+        finally:
+            conn.close()
+
+    @bp.route("/employees/<int:employee_id>/additional-info", methods=["GET"])
+    def employees_additional_info_detail(employee_id: int):
+        from services.employee import AdditionalInfoService
+
+        user = _current_user()
+        _require_admin(user)
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_EMPLOYEE,
+            permission_keys=["manage_employees", "manage_employees_view"],
+        )
+        if denied:
+            return denied
+        permissions = _effective_permissions_for(user)
+        reveal_sensitive = (request.args.get("reveal_sensitive") or "").strip() == "1"
+        conn = _db_connect()
+        try:
+            _ensure_employee_core7_phase9_schema(conn)
+            service = AdditionalInfoService(conn)
+            detail = service.get_detail(
+                _employee_core7_actor_payload(user, permissions),
+                employee_id,
+                reveal_sensitive=reveal_sensitive,
+            )
+            return jsonify(ok=True, data=detail), 200
+        except Exception as exc:
+            return _employee_core7_error_response(exc)
+        finally:
+            conn.close()
+
+    @bp.route("/employees/<int:employee_id>/additional-info/profile", methods=["POST"])
+    def employees_additional_info_profile_update(employee_id: int):
+        from services.employee import AdditionalInfoService
+
+        user = _current_user()
+        _require_admin(user)
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_EMPLOYEE,
+            permission_keys=["manage_employees", "manage_employees_actions"],
+        )
+        if denied:
+            return denied
+        payload = request.get_json(silent=True) or {}
+        permissions = _effective_permissions_for(user)
+        conn = _db_connect()
+        audit_events: list[dict] = []
+        try:
+            _ensure_employee_core7_phase9_schema(conn)
+            service = AdditionalInfoService(conn, audit_hook=audit_events.append)
+            row = service.update_profile(_employee_core7_actor_payload(user, permissions), employee_id, payload)
+            conn.commit()
+            audit_hook = _employee_core7_audit_hook(user)
+            for event in audit_events:
+                audit_hook(event)
+            return jsonify(ok=True, data=row), 200
+        except Exception as exc:
+            conn.rollback()
+            return _employee_core7_error_response(exc)
+        finally:
+            conn.close()
+
+    @bp.route("/employees/<int:employee_id>/additional-info/medical", methods=["POST"])
+    def employees_additional_info_medical_update(employee_id: int):
+        from services.employee import AdditionalInfoService
+
+        user = _current_user()
+        _require_admin(user)
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_EMPLOYEE,
+            permission_keys=["manage_employees", "manage_employees_actions"],
+        )
+        if denied:
+            return denied
+        payload = request.get_json(silent=True) or {}
+        permissions = _effective_permissions_for(user)
+        conn = _db_connect()
+        audit_events: list[dict] = []
+        try:
+            _ensure_employee_core7_phase9_schema(conn)
+            service = AdditionalInfoService(conn, audit_hook=audit_events.append)
+            row = service.update_medical(_employee_core7_actor_payload(user, permissions), employee_id, payload)
+            conn.commit()
+            audit_hook = _employee_core7_audit_hook(user)
+            for event in audit_events:
+                audit_hook(event)
+            return jsonify(ok=True, data=row), 200
+        except Exception as exc:
+            conn.rollback()
+            return _employee_core7_error_response(exc)
+        finally:
+            conn.close()
+
+    @bp.route("/employees/<int:employee_id>/additional-info/<record_type>", methods=["POST"])
+    @bp.route("/employees/<int:employee_id>/additional-info/<record_type>/<int:record_id>", methods=["POST"])
+    def employees_additional_info_repeatable_upsert(employee_id: int, record_type: str, record_id: int | None = None):
+        from services.employee import AdditionalInfoService
+
+        user = _current_user()
+        _require_admin(user)
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_EMPLOYEE,
+            permission_keys=["manage_employees", "manage_employees_actions"],
+        )
+        if denied:
+            return denied
+        payload = request.get_json(silent=True) or {}
+        permissions = _effective_permissions_for(user)
+        conn = _db_connect()
+        audit_events: list[dict] = []
+        try:
+            _ensure_employee_core7_phase9_schema(conn)
+            service = AdditionalInfoService(conn, audit_hook=audit_events.append)
+            row = service.upsert_repeatable(_employee_core7_actor_payload(user, permissions), employee_id, record_type, payload, record_id)
+            conn.commit()
+            audit_hook = _employee_core7_audit_hook(user)
+            for event in audit_events:
+                audit_hook(event)
+            return jsonify(ok=True, data=row), 200 if record_id else 201
+        except Exception as exc:
+            conn.rollback()
+            return _employee_core7_error_response(exc)
+        finally:
+            conn.close()
+
+    @bp.route("/employees/<int:employee_id>/additional-info/<record_type>/<int:record_id>/archive", methods=["POST"])
+    def employees_additional_info_repeatable_archive(employee_id: int, record_type: str, record_id: int):
+        from services.employee import AdditionalInfoService
+
+        user = _current_user()
+        _require_admin(user)
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_EMPLOYEE,
+            permission_keys=["manage_employees", "manage_employees_actions"],
+        )
+        if denied:
+            return denied
+        payload = request.get_json(silent=True) or {}
+        permissions = _effective_permissions_for(user)
+        conn = _db_connect()
+        audit_events: list[dict] = []
+        try:
+            _ensure_employee_core7_phase9_schema(conn)
+            service = AdditionalInfoService(conn, audit_hook=audit_events.append)
+            row = service.archive_repeatable(
+                _employee_core7_actor_payload(user, permissions),
+                employee_id,
+                record_type,
+                record_id,
+                reason=(payload.get("reason") or "Archived from Employee Core 7 Phase 9."),
+            )
+            conn.commit()
+            audit_hook = _employee_core7_audit_hook(user)
+            for event in audit_events:
+                audit_hook(event)
+            return jsonify(ok=True, data=row), 200
+        except Exception as exc:
+            conn.rollback()
+            return _employee_core7_error_response(exc)
+        finally:
+            conn.close()
+
+    @bp.route("/employees/<int:employee_id>/documents", methods=["GET"])
+    def employees_documents_detail(employee_id: int):
+        from services.employee import DocumentService
+
+        user = _current_user()
+        _require_admin(user)
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_EMPLOYEE,
+            permission_keys=["manage_employees", "manage_employees_view"],
+        )
+        if denied:
+            return denied
+        permissions = _effective_permissions_for(user)
+        include_confidential = (request.args.get("include_confidential") or "").strip() == "1"
+        conn = _db_connect()
+        try:
+            _ensure_employee_core7_phase10_schema(conn)
+            service = DocumentService(conn)
+            detail = service.get_detail(
+                _employee_core7_actor_payload(user, permissions),
+                employee_id,
+                include_confidential=include_confidential,
+            )
+            return jsonify(ok=True, data=detail), 200
+        except Exception as exc:
+            return _employee_core7_error_response(exc)
+        finally:
+            conn.close()
+
+    @bp.route("/employees/<int:employee_id>/documents/upload", methods=["POST"])
+    def employees_documents_upload(employee_id: int):
+        from services.employee import DocumentService
+
+        user = _current_user()
+        _require_admin(user)
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_EMPLOYEE,
+            permission_keys=["manage_employees", "manage_employees_actions"],
+        )
+        if denied:
+            return denied
+        permissions = _effective_permissions_for(user)
+        conn = _db_connect()
+        audit_events: list[dict] = []
+        storage_key = ""
+        try:
+            _ensure_employee_core7_phase10_schema(conn)
+            file_payload = _employee_document_file_payload(request.files.get("file"))
+            storage_key = file_payload["storage_key"]
+            _save_employee_document_file(request.files.get("file"), storage_key)
+            payload = {
+                **file_payload,
+                "document_type": request.form.get("document_type") or "other",
+                "document_name": request.form.get("document_name") or file_payload["original_filename"],
+                "document_number": request.form.get("document_number"),
+                "issued_date": request.form.get("issued_date"),
+                "expiry_date": request.form.get("expiry_date"),
+                "verification_status": request.form.get("verification_status") or "unverified",
+                "is_confidential": (request.form.get("is_confidential") or "").lower() in {"1", "true", "yes", "on"},
+                "notes": request.form.get("notes"),
+                "antivirus_status": "pending",
+            }
+            service = DocumentService(conn, audit_hook=audit_events.append)
+            row = service.create_document(_employee_core7_actor_payload(user, permissions), employee_id, payload)
+            conn.commit()
+            audit_hook = _employee_core7_audit_hook(user)
+            for event in audit_events:
+                audit_hook(event)
+            return jsonify(ok=True, data=row), 201
+        except Exception as exc:
+            conn.rollback()
+            if storage_key:
+                try:
+                    os.remove(_employee_document_storage_path(storage_key))
+                except OSError:
+                    pass
+            return _employee_core7_error_response(exc)
+        finally:
+            conn.close()
+
+    @bp.route("/employees/<int:employee_id>/documents/<int:document_id>/download", methods=["GET"])
+    def employees_documents_download(employee_id: int, document_id: int):
+        from services.employee import DocumentService
+
+        user = _current_user()
+        _require_admin(user)
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_EMPLOYEE,
+            permission_keys=["manage_employees", "manage_employees_view"],
+        )
+        if denied:
+            return denied
+        permissions = _effective_permissions_for(user)
+        conn = _db_connect()
+        audit_events: list[dict] = []
+        try:
+            _ensure_employee_core7_phase10_schema(conn)
+            service = DocumentService(conn, audit_hook=audit_events.append)
+            document = service.document_for_download(_employee_core7_actor_payload(user, permissions), employee_id, document_id)
+            conn.commit()
+            audit_hook = _employee_core7_audit_hook(user)
+            for event in audit_events:
+                audit_hook(event)
+            storage_key = document.get("storage_key") or ""
+            file_path = _employee_document_storage_path(storage_key)
+            if not os.path.exists(file_path):
+                return jsonify(ok=False, message="File dokumen tidak ditemukan."), 404
+            return send_from_directory(
+                _employee_document_storage_root(),
+                storage_key,
+                as_attachment=True,
+                download_name=document.get("original_filename") or document.get("document_name") or "employee-document",
+                mimetype=document.get("mime_type") or None,
+            )
+        except Exception as exc:
+            return _employee_core7_error_response(exc)
+        finally:
+            conn.close()
+
+    @bp.route("/employees/<int:employee_id>/documents/<int:document_id>/verify", methods=["POST"])
+    def employees_documents_verify(employee_id: int, document_id: int):
+        from services.employee import DocumentService
+
+        user = _current_user()
+        _require_admin(user)
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_EMPLOYEE,
+            permission_keys=["manage_employees", "manage_employees_actions"],
+        )
+        if denied:
+            return denied
+        payload = request.get_json(silent=True) or {}
+        permissions = _effective_permissions_for(user)
+        conn = _db_connect()
+        audit_events: list[dict] = []
+        try:
+            _ensure_employee_core7_phase10_schema(conn)
+            service = DocumentService(conn, audit_hook=audit_events.append)
+            row = service.verify_document(
+                _employee_core7_actor_payload(user, permissions),
+                employee_id,
+                document_id,
+                payload.get("verification_status") or "verified",
+                notes=payload.get("notes"),
+            )
+            conn.commit()
+            audit_hook = _employee_core7_audit_hook(user)
+            for event in audit_events:
+                audit_hook(event)
+            return jsonify(ok=True, data=row), 200
+        except Exception as exc:
+            conn.rollback()
+            return _employee_core7_error_response(exc)
+        finally:
+            conn.close()
+
+    @bp.route("/employees/<int:employee_id>/documents/<int:document_id>/archive", methods=["POST"])
+    def employees_documents_archive(employee_id: int, document_id: int):
+        from services.employee import DocumentService
+
+        user = _current_user()
+        _require_admin(user)
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_EMPLOYEE,
+            permission_keys=["manage_employees", "manage_employees_actions"],
+        )
+        if denied:
+            return denied
+        payload = request.get_json(silent=True) or {}
+        permissions = _effective_permissions_for(user)
+        conn = _db_connect()
+        audit_events: list[dict] = []
+        try:
+            _ensure_employee_core7_phase10_schema(conn)
+            service = DocumentService(conn, audit_hook=audit_events.append)
+            row = service.archive_document(
+                _employee_core7_actor_payload(user, permissions),
+                employee_id,
+                document_id,
+                reason=payload.get("reason") or "Archived from Employee Core 7 Phase 10.",
+            )
+            conn.commit()
+            audit_hook = _employee_core7_audit_hook(user)
+            for event in audit_events:
+                audit_hook(event)
+            return jsonify(ok=True, data=row), 200
+        except Exception as exc:
+            conn.rollback()
+            return _employee_core7_error_response(exc)
+        finally:
+            conn.close()
 
     @bp.route("/employees/<int:employee_id>/delete", methods=["POST"])
     def employees_delete(employee_id: int):

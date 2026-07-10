@@ -1,0 +1,34 @@
+from __future__ import annotations
+
+
+class EmployeeServiceError(Exception):
+    status_code = 400
+    code = "employee_service_error"
+
+    def __init__(self, message: str, *, details: dict | None = None):
+        super().__init__(message)
+        self.message = message
+        self.details = details or {}
+
+    def to_dict(self) -> dict:
+        return {
+            "ok": False,
+            "code": self.code,
+            "message": self.message,
+            "details": self.details,
+        }
+
+
+class EmployeeValidationError(EmployeeServiceError):
+    status_code = 422
+    code = "employee_validation_error"
+
+
+class EmployeeServiceForbidden(EmployeeServiceError):
+    status_code = 403
+    code = "employee_forbidden"
+
+
+class EmployeeServiceNotFound(EmployeeServiceError):
+    status_code = 404
+    code = "employee_not_found"

@@ -20,6 +20,32 @@
     margin-bottom: 8px;
   }
   .biodata-section .form-grid { gap: 10px; }
+  .employee-core7-shell { display: grid; gap: 14px; }
+  .employee-core7-tabs { display: flex; flex-wrap: wrap; gap: 8px; border-bottom: 1px solid rgba(255,255,255,.1); padding-bottom: 8px; }
+  .employee-core7-tab { min-width: 92px; }
+  .employee-core7-tab.is-active { border-color: var(--primary); color: var(--primary); }
+  .employee-core7-panel { display: none; gap: 14px; }
+  .employee-core7-panel.is-active { display: grid; }
+  .employee-core7-status { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; color: var(--muted); font-size: 13px; }
+  .employee-core7-pill { border: 1px solid rgba(255,255,255,.12); border-radius: 999px; padding: 4px 8px; }
+  .employee-core7-grid { display: grid; grid-template-columns: repeat(2, minmax(220px, 1fr)); gap: 10px; }
+  .employee-core7-grid .single { grid-column: 1 / -1; }
+  .employee-core7-message { min-height: 20px; font-size: 13px; color: var(--muted); }
+  .employee-core7-message.is-error { color: var(--danger); }
+  .employee-core7-message.is-success { color: var(--success); }
+  .employee-core7-contracts { display: grid; gap: 8px; }
+  .employee-core7-contract-item { display: flex; justify-content: space-between; gap: 10px; padding: 8px; border: 1px solid rgba(255,255,255,.1); border-radius: 8px; }
+  .employee-core7-contract-item strong { display: block; }
+  .employee-core7-records { display: grid; gap: 8px; }
+  .employee-core7-record-item { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center; padding: 8px; border: 1px solid rgba(255,255,255,.1); border-radius: 8px; }
+  .employee-core7-record-item strong { display: block; }
+  .employee-core7-bank-item { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center; padding: 8px; border: 1px solid rgba(255,255,255,.1); border-radius: 8px; }
+  .employee-core7-badge { border: 1px solid rgba(255,255,255,.12); border-radius: 999px; padding: 4px 8px; font-size: 12px; text-transform: capitalize; }
+  .employee-core7-badge.expired { color: var(--danger); border-color: var(--danger); }
+  .employee-core7-badge.expiring_soon { color: var(--warning); border-color: var(--warning); }
+  @media (max-width: 720px) {
+    .employee-core7-grid { grid-template-columns: 1fr; }
+  }
 </style>
 <div class="card card-collapsible is-collapsed" id="add-employee" data-collapsible>
   <div class="card-header-collapsible">
@@ -382,6 +408,7 @@
             </summary>
             <div class="dropdown-menu">
               <button class="btn secondary" type="button" data-modal-open="employee-profile-{{ e.id }}">Profile</button>
+              <button class="btn secondary" type="button" data-modal-open="employee-personal-{{ e.id }}">Personal</button>
               <button class="btn secondary" type="button" data-modal-open="employee-edit-{{ e.id }}">Edit</button>
               <form class="btn-row" method="post" action="{{ url_for('admin.employees_delete', employee_id=e.id) }}" onsubmit="return confirm('Nonaktifkan pegawai ini?');">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
@@ -555,6 +582,727 @@
         <div class="label">Keterangan</div>
         <div>{{ e.notes or '-' }}</div>
       </div>
+      <div class="modal-footer">
+        <button class="btn secondary full" type="button" data-modal-close>Tutup</button>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="modal" id="employee-personal-{{ e.id }}" aria-hidden="true"
+  data-employee-core7-modal
+  data-detail-url="{{ url_for('admin.employees_personal_detail', employee_id=e.id) }}"
+  data-basic-url="{{ url_for('admin.employees_personal_profile_update', employee_id=e.id) }}"
+  data-identity-url="{{ url_for('admin.employees_personal_profile_update', employee_id=e.id) }}"
+  data-address-url="{{ url_for('admin.employees_personal_address_update', employee_id=e.id) }}"
+  data-emergency-url="{{ url_for('admin.employees_personal_emergency_update', employee_id=e.id) }}"
+  data-employment-url="{{ url_for('admin.employees_employment_detail', employee_id=e.id) }}"
+  data-employment-update-url="{{ url_for('admin.employees_employment_update', employee_id=e.id) }}"
+  data-contract-url="{{ url_for('admin.employees_employment_contract_create', employee_id=e.id) }}"
+  data-edu-exp-url="{{ url_for('admin.employees_education_experience_detail', employee_id=e.id) }}"
+  data-education-url="{{ url_for('admin.employees_education_experience_upsert', employee_id=e.id, record_type='education') }}"
+  data-experience-url="{{ url_for('admin.employees_education_experience_upsert', employee_id=e.id, record_type='experience') }}"
+  data-certification-url="{{ url_for('admin.employees_education_experience_upsert', employee_id=e.id, record_type='certification') }}"
+  data-payroll-finance-url="{{ url_for('admin.employees_payroll_finance_detail', employee_id=e.id) }}"
+  data-payroll-profile-url="{{ url_for('admin.employees_payroll_finance_profile_update', employee_id=e.id) }}"
+  data-bank-account-url="{{ url_for('admin.employees_payroll_finance_bank_upsert', employee_id=e.id) }}"
+  data-legal-compliance-url="{{ url_for('admin.employees_legal_compliance_detail', employee_id=e.id) }}"
+  data-compliance-record-url="{{ url_for('admin.employees_legal_compliance_upsert', employee_id=e.id) }}"
+  data-additional-url="{{ url_for('admin.employees_additional_info_detail', employee_id=e.id) }}"
+  data-additional-profile-url="{{ url_for('admin.employees_additional_info_profile_update', employee_id=e.id) }}"
+  data-medical-url="{{ url_for('admin.employees_additional_info_medical_update', employee_id=e.id) }}"
+  data-skill-url="{{ url_for('admin.employees_additional_info_repeatable_upsert', employee_id=e.id, record_type='skill') }}"
+  data-language-url="{{ url_for('admin.employees_additional_info_repeatable_upsert', employee_id=e.id, record_type='language') }}"
+  data-documents-url="{{ url_for('admin.employees_documents_detail', employee_id=e.id) }}"
+  data-document-upload-url="{{ url_for('admin.employees_documents_upload', employee_id=e.id) }}">
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="employee-personal-title-{{ e.id }}" style="max-width:860px;">
+    <div class="modal-title" id="employee-personal-title-{{ e.id }}">Employee Personal</div>
+    <div class="employee-core7-shell">
+      <div class="employee-core7-status">
+        <strong data-core7-name>{{ e.name or "-" }}</strong>
+        <span class="employee-core7-pill" data-core7-number>{{ e.nik or "-" }}</span>
+        <span class="employee-core7-pill" data-core7-completion>Completeness: -</span>
+      </div>
+      <div class="employee-core7-tabs" role="tablist">
+        <button class="btn secondary employee-core7-tab is-active" type="button" data-core7-tab="personal-{{ e.id }}">Personal</button>
+        <button class="btn secondary employee-core7-tab" type="button" data-core7-tab="identity-{{ e.id }}">Identity</button>
+        <button class="btn secondary employee-core7-tab" type="button" data-core7-tab="address-{{ e.id }}">Address</button>
+        <button class="btn secondary employee-core7-tab" type="button" data-core7-tab="emergency-{{ e.id }}">Emergency</button>
+        <button class="btn secondary employee-core7-tab" type="button" data-core7-tab="employment-{{ e.id }}">Employment</button>
+        <button class="btn secondary employee-core7-tab" type="button" data-core7-tab="education-{{ e.id }}">Education</button>
+        <button class="btn secondary employee-core7-tab" type="button" data-core7-tab="finance-{{ e.id }}">Finance</button>
+        <button class="btn secondary employee-core7-tab" type="button" data-core7-tab="legal-{{ e.id }}">Legal</button>
+        <button class="btn secondary employee-core7-tab" type="button" data-core7-tab="additional-{{ e.id }}">Additional</button>
+        <button class="btn secondary employee-core7-tab" type="button" data-core7-tab="documents-{{ e.id }}">Documents</button>
+      </div>
+      <div class="employee-core7-message" data-core7-message></div>
+
+      <section class="employee-core7-panel is-active" data-core7-panel="personal-{{ e.id }}">
+        <form class="employee-core7-grid" data-core7-form data-core7-endpoint="basic">
+          <div class="form-row">
+            <label class="label" for="core7-gender-{{ e.id }}">Gender</label>
+            <select class="input" id="core7-gender-{{ e.id }}" name="gender">
+              <option value="">-</option>
+              <option value="male">Male</option>
+              <option value="female">Female</option>
+            </select>
+          </div>
+          <div class="form-row">
+            <label class="label" for="core7-marital-{{ e.id }}">Status Nikah</label>
+            <select class="input" id="core7-marital-{{ e.id }}" name="marital_status">
+              <option value="">-</option>
+              <option value="single">Single</option>
+              <option value="married">Married</option>
+              <option value="divorced">Divorced</option>
+              <option value="widowed">Widowed</option>
+            </select>
+          </div>
+          <div class="form-row">
+            <label class="label" for="core7-birth-place-{{ e.id }}">Tempat Lahir</label>
+            <input class="input" id="core7-birth-place-{{ e.id }}" name="birth_place" type="text" />
+          </div>
+          <div class="form-row">
+            <label class="label" for="core7-birth-date-{{ e.id }}">Tanggal Lahir</label>
+            <input class="input" id="core7-birth-date-{{ e.id }}" name="birth_date" type="date" />
+          </div>
+          <div class="form-row">
+            <label class="label" for="core7-religion-{{ e.id }}">Agama</label>
+            <input class="input" id="core7-religion-{{ e.id }}" name="religion" type="text" />
+          </div>
+          <div class="form-row">
+            <label class="label" for="core7-blood-{{ e.id }}">Golongan Darah</label>
+            <select class="input" id="core7-blood-{{ e.id }}" name="blood_type">
+              <option value="">-</option>
+              <option value="A">A</option>
+              <option value="B">B</option>
+              <option value="AB">AB</option>
+              <option value="O">O</option>
+              <option value="unknown">Unknown</option>
+            </select>
+          </div>
+          <div class="form-row">
+            <label class="label" for="core7-nationality-{{ e.id }}">Kewarganegaraan</label>
+            <input class="input" id="core7-nationality-{{ e.id }}" name="nationality" type="text" />
+          </div>
+          <div class="form-row">
+            <label class="label" for="core7-primary-phone-{{ e.id }}">No HP Utama</label>
+            <input class="input" id="core7-primary-phone-{{ e.id }}" name="primary_phone" type="tel" />
+          </div>
+          <div class="form-row">
+            <label class="label" for="core7-personal-email-{{ e.id }}">Email Pribadi</label>
+            <input class="input" id="core7-personal-email-{{ e.id }}" name="personal_email" type="email" />
+          </div>
+          <div class="btn-row single">
+            <button class="btn primary btn-fixed-100" type="submit">Simpan</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="employee-core7-panel" data-core7-panel="identity-{{ e.id }}">
+        <form class="employee-core7-grid" data-core7-form data-core7-endpoint="identity">
+          <div class="form-row">
+            <label class="label" for="core7-national-id-{{ e.id }}">No KTP</label>
+            <input class="input" id="core7-national-id-{{ e.id }}" name="national_id_number" type="text" autocomplete="off" />
+            <small class="muted" data-core7-masked="national_id_number">Masked: -</small>
+          </div>
+          <div class="form-row">
+            <label class="label" for="core7-tax-number-{{ e.id }}">No NPWP</label>
+            <input class="input" id="core7-tax-number-{{ e.id }}" name="tax_number" type="text" autocomplete="off" />
+            <small class="muted" data-core7-masked="tax_number">Masked: -</small>
+          </div>
+          <div class="btn-row single">
+            <button class="btn primary btn-fixed-100" type="submit">Simpan</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="employee-core7-panel" data-core7-panel="address-{{ e.id }}">
+        <form class="employee-core7-grid" data-core7-form data-core7-endpoint="address">
+          <div class="form-row">
+            <label class="label" for="core7-address-type-{{ e.id }}">Tipe Alamat</label>
+            <select class="input" id="core7-address-type-{{ e.id }}" name="address_type">
+              <option value="registered">Registered</option>
+              <option value="domicile">Domicile</option>
+              <option value="other">Other</option>
+            </select>
+          </div>
+          <div class="form-row single">
+            <label class="label" for="core7-address-line-{{ e.id }}">Alamat</label>
+            <input class="input" id="core7-address-line-{{ e.id }}" name="address_line" type="text" />
+          </div>
+          <div class="form-row">
+            <label class="label" for="core7-province-{{ e.id }}">Provinsi</label>
+            <input class="input" id="core7-province-{{ e.id }}" name="province" type="text" />
+          </div>
+          <div class="form-row">
+            <label class="label" for="core7-city-{{ e.id }}">Kota/Kab</label>
+            <input class="input" id="core7-city-{{ e.id }}" name="city" type="text" />
+          </div>
+          <div class="form-row">
+            <label class="label" for="core7-district-{{ e.id }}">Kecamatan</label>
+            <input class="input" id="core7-district-{{ e.id }}" name="district" type="text" />
+          </div>
+          <div class="form-row">
+            <label class="label" for="core7-subdistrict-{{ e.id }}">Kelurahan/Desa</label>
+            <input class="input" id="core7-subdistrict-{{ e.id }}" name="subdistrict" type="text" />
+          </div>
+          <div class="form-row">
+            <label class="label" for="core7-postal-{{ e.id }}">Kode Pos</label>
+            <input class="input" id="core7-postal-{{ e.id }}" name="postal_code" type="text" />
+          </div>
+          <label class="form-row">
+            <span class="label">Sama dengan registered</span>
+            <input type="checkbox" name="is_same_as_registered" value="1" />
+          </label>
+          <div class="btn-row single">
+            <button class="btn primary btn-fixed-100" type="submit">Simpan</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="employee-core7-panel" data-core7-panel="emergency-{{ e.id }}">
+        <form class="employee-core7-grid" data-core7-form data-core7-endpoint="emergency">
+          <input type="hidden" name="priority_order" value="1" />
+          <div class="form-row">
+            <label class="label" for="core7-emergency-name-{{ e.id }}">Nama Kontak</label>
+            <input class="input" id="core7-emergency-name-{{ e.id }}" name="full_name" type="text" />
+          </div>
+          <div class="form-row">
+            <label class="label" for="core7-emergency-relation-{{ e.id }}">Hubungan</label>
+            <input class="input" id="core7-emergency-relation-{{ e.id }}" name="relationship" type="text" />
+          </div>
+          <div class="form-row">
+            <label class="label" for="core7-emergency-phone-{{ e.id }}">Telepon</label>
+            <input class="input" id="core7-emergency-phone-{{ e.id }}" name="phone_number" type="tel" />
+          </div>
+          <div class="form-row">
+            <label class="label" for="core7-emergency-alt-{{ e.id }}">Telepon Alternatif</label>
+            <input class="input" id="core7-emergency-alt-{{ e.id }}" name="alternate_phone" type="tel" />
+          </div>
+          <div class="form-row single">
+            <label class="label" for="core7-emergency-address-{{ e.id }}">Alamat</label>
+            <input class="input" id="core7-emergency-address-{{ e.id }}" name="address" type="text" />
+          </div>
+          <div class="btn-row single">
+            <button class="btn primary btn-fixed-100" type="submit">Simpan</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="employee-core7-panel" data-core7-panel="employment-{{ e.id }}">
+        <form class="employee-core7-grid" data-core7-form data-core7-endpoint="employment">
+          <div class="form-row">
+            <label class="label" for="core7-employment-status-{{ e.id }}">Status</label>
+            <select class="input" id="core7-employment-status-{{ e.id }}" name="employment_status">
+              <option value="draft">Draft</option>
+              <option value="active">Active</option>
+              <option value="probation">Probation</option>
+              <option value="contract">Contract</option>
+              <option value="permanent">Permanent</option>
+              <option value="suspended">Suspended</option>
+              <option value="resigned">Resigned</option>
+              <option value="terminated">Terminated</option>
+              <option value="retired">Retired</option>
+              <option value="inactive">Inactive</option>
+            </select>
+          </div>
+          <div class="form-row">
+            <label class="label" for="core7-employment-type-{{ e.id }}">Tipe</label>
+            <select class="input" id="core7-employment-type-{{ e.id }}" name="employment_type">
+              <option value="">-</option>
+              <option value="permanent">Permanent</option>
+              <option value="contract">Contract</option>
+              <option value="probation">Probation</option>
+              <option value="intern">Intern</option>
+              <option value="daily">Daily</option>
+              <option value="freelance">Freelance</option>
+              <option value="outsourced">Outsourced</option>
+            </select>
+          </div>
+          <div class="form-row">
+            <label class="label" for="core7-join-date-{{ e.id }}">Join Date</label>
+            <input class="input" id="core7-join-date-{{ e.id }}" name="join_date" type="date" />
+          </div>
+          <div class="form-row">
+            <label class="label" for="core7-probation-start-{{ e.id }}">Probation Start</label>
+            <input class="input" id="core7-probation-start-{{ e.id }}" name="probation_start_date" type="date" />
+          </div>
+          <div class="form-row">
+            <label class="label" for="core7-probation-end-{{ e.id }}">Probation End</label>
+            <input class="input" id="core7-probation-end-{{ e.id }}" name="probation_end_date" type="date" />
+          </div>
+          <div class="form-row">
+            <label class="label" for="core7-permanent-date-{{ e.id }}">Permanent Date</label>
+            <input class="input" id="core7-permanent-date-{{ e.id }}" name="permanent_date" type="date" />
+          </div>
+          <div class="form-row">
+            <label class="label" for="core7-last-working-date-{{ e.id }}">Last Working</label>
+            <input class="input" id="core7-last-working-date-{{ e.id }}" name="last_working_date" type="date" />
+          </div>
+          <div class="form-row">
+            <label class="label" for="core7-work-email-{{ e.id }}">Work Email</label>
+            <input class="input" id="core7-work-email-{{ e.id }}" name="work_email" type="email" />
+          </div>
+          <div class="form-row">
+            <label class="label" for="core7-work-phone-{{ e.id }}">Work Phone</label>
+            <input class="input" id="core7-work-phone-{{ e.id }}" name="work_phone" type="tel" />
+          </div>
+          <div class="form-row">
+            <label class="label" for="core7-supervisor-{{ e.id }}">Supervisor ID</label>
+            <input class="input" id="core7-supervisor-{{ e.id }}" name="supervisor_employee_id" type="number" min="1" />
+          </div>
+          <div class="form-row">
+            <label class="label" for="core7-manager-{{ e.id }}">Manager ID</label>
+            <input class="input" id="core7-manager-{{ e.id }}" name="manager_employee_id" type="number" min="1" />
+          </div>
+          <div class="btn-row single">
+            <button class="btn primary btn-fixed-100" type="submit">Simpan</button>
+          </div>
+        </form>
+        <form class="employee-core7-grid" data-core7-form data-core7-endpoint="contract">
+          <div class="form-row">
+            <label class="label" for="core7-contract-number-{{ e.id }}">Nomor Kontrak</label>
+            <input class="input" id="core7-contract-number-{{ e.id }}" name="contract_number" type="text" />
+          </div>
+          <div class="form-row">
+            <label class="label" for="core7-contract-type-{{ e.id }}">Tipe Kontrak</label>
+            <input class="input" id="core7-contract-type-{{ e.id }}" name="contract_type" type="text" />
+          </div>
+          <div class="form-row">
+            <label class="label" for="core7-contract-status-{{ e.id }}">Status Kontrak</label>
+            <select class="input" id="core7-contract-status-{{ e.id }}" name="contract_status">
+              <option value="draft">Draft</option>
+              <option value="active">Active</option>
+              <option value="expired">Expired</option>
+              <option value="terminated">Terminated</option>
+              <option value="archived">Archived</option>
+            </select>
+          </div>
+          <div class="form-row">
+            <label class="label" for="core7-contract-start-{{ e.id }}">Mulai</label>
+            <input class="input" id="core7-contract-start-{{ e.id }}" name="start_date" type="date" />
+          </div>
+          <div class="form-row">
+            <label class="label" for="core7-contract-end-{{ e.id }}">Selesai</label>
+            <input class="input" id="core7-contract-end-{{ e.id }}" name="end_date" type="date" />
+          </div>
+          <label class="form-row">
+            <span class="label">Kontrak aktif</span>
+            <input type="checkbox" name="is_active" value="1" />
+          </label>
+          <div class="form-row single">
+            <label class="label" for="core7-contract-notes-{{ e.id }}">Catatan</label>
+            <input class="input" id="core7-contract-notes-{{ e.id }}" name="notes" type="text" />
+          </div>
+          <div class="btn-row single">
+            <button class="btn secondary btn-fixed-100" type="submit">Tambah Kontrak</button>
+          </div>
+        </form>
+        <div class="employee-core7-contracts" data-core7-contracts></div>
+      </section>
+
+      <section class="employee-core7-panel" data-core7-panel="education-{{ e.id }}">
+        <form class="employee-core7-grid" data-core7-form data-core7-endpoint="education">
+          <div class="form-row">
+            <label class="label" for="core7-edu-level-{{ e.id }}">Education Level</label>
+            <input class="input" id="core7-edu-level-{{ e.id }}" name="education_level" type="text" />
+          </div>
+          <div class="form-row">
+            <label class="label" for="core7-edu-institution-{{ e.id }}">Institution</label>
+            <input class="input" id="core7-edu-institution-{{ e.id }}" name="institution_name" type="text" />
+          </div>
+          <div class="form-row">
+            <label class="label" for="core7-edu-major-{{ e.id }}">Major</label>
+            <input class="input" id="core7-edu-major-{{ e.id }}" name="major" type="text" />
+          </div>
+          <div class="form-row">
+            <label class="label" for="core7-edu-start-{{ e.id }}">Start Year</label>
+            <input class="input" id="core7-edu-start-{{ e.id }}" name="start_year" type="number" min="1900" />
+          </div>
+          <div class="form-row">
+            <label class="label" for="core7-edu-grad-{{ e.id }}">Graduation Year</label>
+            <input class="input" id="core7-edu-grad-{{ e.id }}" name="graduation_year" type="number" min="1900" />
+          </div>
+          <div class="form-row">
+            <label class="label" for="core7-edu-doc-{{ e.id }}">Document ID</label>
+            <input class="input" id="core7-edu-doc-{{ e.id }}" name="document_id" type="number" min="1" />
+          </div>
+          <div class="btn-row single">
+            <button class="btn secondary btn-fixed-100" type="submit">Tambah Education</button>
+          </div>
+        </form>
+        <div class="employee-core7-records" data-core7-education-records></div>
+
+        <form class="employee-core7-grid" data-core7-form data-core7-endpoint="experience">
+          <div class="form-row">
+            <label class="label" for="core7-exp-company-{{ e.id }}">Company</label>
+            <input class="input" id="core7-exp-company-{{ e.id }}" name="company_name" type="text" />
+          </div>
+          <div class="form-row">
+            <label class="label" for="core7-exp-position-{{ e.id }}">Position</label>
+            <input class="input" id="core7-exp-position-{{ e.id }}" name="position_name" type="text" />
+          </div>
+          <div class="form-row">
+            <label class="label" for="core7-exp-start-{{ e.id }}">Start Date</label>
+            <input class="input" id="core7-exp-start-{{ e.id }}" name="start_date" type="date" />
+          </div>
+          <div class="form-row">
+            <label class="label" for="core7-exp-end-{{ e.id }}">End Date</label>
+            <input class="input" id="core7-exp-end-{{ e.id }}" name="end_date" type="date" />
+          </div>
+          <label class="form-row">
+            <span class="label">Current</span>
+            <input type="checkbox" name="is_current" value="1" />
+          </label>
+          <div class="form-row">
+            <label class="label" for="core7-exp-doc-{{ e.id }}">Document ID</label>
+            <input class="input" id="core7-exp-doc-{{ e.id }}" name="document_id" type="number" min="1" />
+          </div>
+          <div class="btn-row single">
+            <button class="btn secondary btn-fixed-100" type="submit">Tambah Experience</button>
+          </div>
+        </form>
+        <div class="employee-core7-records" data-core7-experience-records></div>
+
+        <form class="employee-core7-grid" data-core7-form data-core7-endpoint="certification">
+          <div class="form-row">
+            <label class="label" for="core7-cert-name-{{ e.id }}">Certification</label>
+            <input class="input" id="core7-cert-name-{{ e.id }}" name="certification_name" type="text" />
+          </div>
+          <div class="form-row">
+            <label class="label" for="core7-cert-org-{{ e.id }}">Issuer</label>
+            <input class="input" id="core7-cert-org-{{ e.id }}" name="issuing_organization" type="text" />
+          </div>
+          <div class="form-row">
+            <label class="label" for="core7-cert-issue-{{ e.id }}">Issue Date</label>
+            <input class="input" id="core7-cert-issue-{{ e.id }}" name="issue_date" type="date" />
+          </div>
+          <div class="form-row">
+            <label class="label" for="core7-cert-expiry-{{ e.id }}">Expiry Date</label>
+            <input class="input" id="core7-cert-expiry-{{ e.id }}" name="expiry_date" type="date" />
+          </div>
+          <div class="form-row">
+            <label class="label" for="core7-cert-doc-{{ e.id }}">Document ID</label>
+            <input class="input" id="core7-cert-doc-{{ e.id }}" name="document_id" type="number" min="1" />
+          </div>
+          <div class="btn-row single">
+            <button class="btn secondary btn-fixed-100" type="submit">Tambah Certification</button>
+          </div>
+        </form>
+        <div class="employee-core7-records" data-core7-certification-records></div>
+      </section>
+
+      <section class="employee-core7-panel" data-core7-panel="finance-{{ e.id }}">
+        <form class="employee-core7-grid" data-core7-form data-core7-endpoint="payrollProfile">
+          <div class="form-row">
+            <label class="label" for="core7-tax-profile-{{ e.id }}">NPWP</label>
+            <input class="input" id="core7-tax-profile-{{ e.id }}" name="tax_number" type="text" autocomplete="off" />
+            <small class="muted" data-core7-finance-masked="tax_number">Masked: -</small>
+          </div>
+          <div class="form-row">
+            <label class="label" for="core7-ptkp-{{ e.id }}">PTKP</label>
+            <input class="input" id="core7-ptkp-{{ e.id }}" name="ptkp_status" type="text" />
+          </div>
+          <div class="form-row">
+            <label class="label" for="core7-bpjs-health-{{ e.id }}">BPJS Health</label>
+            <input class="input" id="core7-bpjs-health-{{ e.id }}" name="bpjs_health_number" type="text" autocomplete="off" />
+            <small class="muted" data-core7-finance-masked="bpjs_health_number">Masked: -</small>
+          </div>
+          <div class="form-row">
+            <label class="label" for="core7-bpjs-employment-{{ e.id }}">BPJS Employment</label>
+            <input class="input" id="core7-bpjs-employment-{{ e.id }}" name="bpjs_employment_number" type="text" autocomplete="off" />
+            <small class="muted" data-core7-finance-masked="bpjs_employment_number">Masked: -</small>
+          </div>
+          <div class="form-row">
+            <label class="label" for="core7-payment-method-{{ e.id }}">Payment Method</label>
+            <select class="input" id="core7-payment-method-{{ e.id }}" name="payment_method">
+              <option value="">-</option>
+              <option value="bank_transfer">Bank Transfer</option>
+              <option value="cash">Cash</option>
+              <option value="other">Other</option>
+            </select>
+          </div>
+          <div class="form-row">
+            <label class="label" for="core7-payroll-effective-{{ e.id }}">Effective Date</label>
+            <input class="input" id="core7-payroll-effective-{{ e.id }}" name="payroll_effective_date" type="date" />
+          </div>
+          <div class="form-row">
+            <label class="label" for="core7-currency-{{ e.id }}">Currency</label>
+            <input class="input" id="core7-currency-{{ e.id }}" name="currency" type="text" value="IDR" maxlength="3" />
+          </div>
+          <div class="form-row">
+            <label class="label" for="core7-finance-status-{{ e.id }}">Verification</label>
+            <select class="input" id="core7-finance-status-{{ e.id }}" name="verification_status">
+              <option value="unverified">Unverified</option>
+              <option value="pending">Pending</option>
+              <option value="verified">Verified</option>
+              <option value="rejected">Rejected</option>
+            </select>
+          </div>
+          <div class="btn-row single">
+            <button class="btn primary btn-fixed-100" type="submit">Simpan</button>
+          </div>
+        </form>
+        <form class="employee-core7-grid" data-core7-form data-core7-endpoint="bankAccount">
+          <div class="form-row">
+            <label class="label" for="core7-bank-name-{{ e.id }}">Bank</label>
+            <input class="input" id="core7-bank-name-{{ e.id }}" name="bank_name" type="text" />
+          </div>
+          <div class="form-row">
+            <label class="label" for="core7-bank-branch-{{ e.id }}">Branch</label>
+            <input class="input" id="core7-bank-branch-{{ e.id }}" name="bank_branch" type="text" />
+          </div>
+          <div class="form-row">
+            <label class="label" for="core7-account-number-{{ e.id }}">Account Number</label>
+            <input class="input" id="core7-account-number-{{ e.id }}" name="account_number" type="text" autocomplete="off" />
+          </div>
+          <div class="form-row">
+            <label class="label" for="core7-account-holder-{{ e.id }}">Account Holder</label>
+            <input class="input" id="core7-account-holder-{{ e.id }}" name="account_holder_name" type="text" />
+          </div>
+          <label class="form-row">
+            <span class="label">Primary payroll account</span>
+            <input type="checkbox" name="is_primary" value="1" />
+          </label>
+          <div class="form-row">
+            <label class="label" for="core7-bank-status-{{ e.id }}">Verification</label>
+            <select class="input" id="core7-bank-status-{{ e.id }}" name="verification_status">
+              <option value="unverified">Unverified</option>
+              <option value="pending">Pending</option>
+              <option value="verified">Verified</option>
+              <option value="rejected">Rejected</option>
+            </select>
+          </div>
+          <div class="btn-row single">
+            <button class="btn secondary btn-fixed-100" type="submit">Tambah Rekening</button>
+          </div>
+        </form>
+        <div class="employee-core7-records" data-core7-bank-records></div>
+      </section>
+
+      <section class="employee-core7-panel" data-core7-panel="legal-{{ e.id }}">
+        <div class="btn-row">
+          <button class="btn secondary btn-fixed-100" type="button" data-core7-legal-filter="">All</button>
+          <button class="btn secondary btn-fixed-100" type="button" data-core7-legal-filter="expiring_soon">Expiring</button>
+          <button class="btn secondary btn-fixed-100" type="button" data-core7-legal-filter="expired">Expired</button>
+        </div>
+        <form class="employee-core7-grid" data-core7-form data-core7-endpoint="complianceRecord">
+          <div class="form-row">
+            <label class="label" for="core7-compliance-type-{{ e.id }}">Type</label>
+            <select class="input" id="core7-compliance-type-{{ e.id }}" name="compliance_type">
+              <option value="kta">KTA</option>
+              <option value="skck">SKCK</option>
+              <option value="sim_a">SIM A</option>
+              <option value="sim_b1">SIM B1</option>
+              <option value="sim_b2">SIM B2</option>
+              <option value="sim_c">SIM C</option>
+              <option value="passport">Passport</option>
+              <option value="visa">Visa</option>
+              <option value="work_permit">Work Permit</option>
+              <option value="security_license">Security License</option>
+              <option value="medical_clearance">Medical Clearance</option>
+              <option value="other">Other</option>
+            </select>
+          </div>
+          <div class="form-row">
+            <label class="label" for="core7-compliance-number-{{ e.id }}">Document Number</label>
+            <input class="input" id="core7-compliance-number-{{ e.id }}" name="document_number" type="text" />
+          </div>
+          <div class="form-row">
+            <label class="label" for="core7-compliance-issued-{{ e.id }}">Issued Date</label>
+            <input class="input" id="core7-compliance-issued-{{ e.id }}" name="issued_date" type="date" />
+          </div>
+          <div class="form-row">
+            <label class="label" for="core7-compliance-expiry-{{ e.id }}">Expiry Date</label>
+            <input class="input" id="core7-compliance-expiry-{{ e.id }}" name="expiry_date" type="date" />
+          </div>
+          <div class="form-row">
+            <label class="label" for="core7-compliance-authority-{{ e.id }}">Authority</label>
+            <input class="input" id="core7-compliance-authority-{{ e.id }}" name="issuing_authority" type="text" />
+          </div>
+          <div class="form-row">
+            <label class="label" for="core7-compliance-status-{{ e.id }}">Status</label>
+            <select class="input" id="core7-compliance-status-{{ e.id }}" name="status">
+              <option value="pending_verification">Pending Verification</option>
+              <option value="valid">Valid</option>
+              <option value="not_required">Not Required</option>
+              <option value="expired">Expired</option>
+            </select>
+          </div>
+          <div class="form-row">
+            <label class="label" for="core7-compliance-doc-{{ e.id }}">Document ID</label>
+            <input class="input" id="core7-compliance-doc-{{ e.id }}" name="document_id" type="number" min="1" />
+          </div>
+          <div class="form-row single">
+            <label class="label" for="core7-compliance-notes-{{ e.id }}">Notes</label>
+            <input class="input" id="core7-compliance-notes-{{ e.id }}" name="notes" type="text" />
+          </div>
+          <div class="btn-row single">
+            <button class="btn secondary btn-fixed-100" type="submit">Tambah Compliance</button>
+          </div>
+        </form>
+        <div class="employee-core7-records" data-core7-compliance-records></div>
+      </section>
+
+      <section class="employee-core7-panel" data-core7-panel="additional-{{ e.id }}">
+        <form class="employee-core7-grid" data-core7-form data-core7-endpoint="additionalProfile">
+          <div class="form-row">
+            <label class="label" for="core7-shirt-{{ e.id }}">Shirt</label>
+            <input class="input" id="core7-shirt-{{ e.id }}" name="shirt_size" type="text" />
+          </div>
+          <div class="form-row">
+            <label class="label" for="core7-pants-{{ e.id }}">Pants</label>
+            <input class="input" id="core7-pants-{{ e.id }}" name="pants_size" type="text" />
+          </div>
+          <div class="form-row">
+            <label class="label" for="core7-jacket-{{ e.id }}">Jacket</label>
+            <input class="input" id="core7-jacket-{{ e.id }}" name="jacket_size" type="text" />
+          </div>
+          <div class="form-row">
+            <label class="label" for="core7-shoe-{{ e.id }}">Shoe</label>
+            <input class="input" id="core7-shoe-{{ e.id }}" name="shoe_size" type="text" />
+          </div>
+          <div class="form-row">
+            <label class="label" for="core7-height-{{ e.id }}">Height cm</label>
+            <input class="input" id="core7-height-{{ e.id }}" name="height_cm" type="number" min="30" max="260" step="0.1" />
+          </div>
+          <div class="form-row">
+            <label class="label" for="core7-weight-{{ e.id }}">Weight kg</label>
+            <input class="input" id="core7-weight-{{ e.id }}" name="weight_kg" type="number" min="2" max="350" step="0.1" />
+          </div>
+          <div class="form-row single">
+            <label class="label" for="core7-general-notes-{{ e.id }}">General Notes</label>
+            <input class="input" id="core7-general-notes-{{ e.id }}" name="general_notes" type="text" />
+          </div>
+          <div class="form-row single">
+            <label class="label" for="core7-internal-notes-{{ e.id }}">Internal HR Notes</label>
+            <input class="input" id="core7-internal-notes-{{ e.id }}" name="internal_hr_notes" type="text" autocomplete="off" />
+            <small class="muted" data-core7-additional-restricted="internal_hr_notes">Restricted: -</small>
+          </div>
+          <div class="form-row single">
+            <label class="label" for="core7-special-req-{{ e.id }}">Special Requirements</label>
+            <input class="input" id="core7-special-req-{{ e.id }}" name="special_requirements" type="text" />
+          </div>
+          <div class="form-row single">
+            <label class="label" for="core7-hobbies-{{ e.id }}">Hobbies</label>
+            <input class="input" id="core7-hobbies-{{ e.id }}" name="hobbies" type="text" />
+          </div>
+          <div class="btn-row single">
+            <button class="btn primary btn-fixed-100" type="submit">Simpan</button>
+          </div>
+        </form>
+
+        <form class="employee-core7-grid" data-core7-form data-core7-endpoint="medicalNotes">
+          <div class="form-row">
+            <label class="label" for="core7-medical-status-{{ e.id }}">Medical Clearance</label>
+            <select class="input" id="core7-medical-status-{{ e.id }}" name="medical_clearance_status">
+              <option value="unknown">Unknown</option>
+              <option value="fit">Fit</option>
+              <option value="fit_with_restriction">Fit With Restriction</option>
+              <option value="unfit">Unfit</option>
+              <option value="pending">Pending</option>
+            </select>
+          </div>
+          <div class="form-row">
+            <label class="label" for="core7-medical-check-{{ e.id }}">Last Check</label>
+            <input class="input" id="core7-medical-check-{{ e.id }}" name="last_medical_check_date" type="date" />
+          </div>
+          <div class="form-row single">
+            <label class="label" for="core7-allergy-{{ e.id }}">Allergy Notes</label>
+            <input class="input" id="core7-allergy-{{ e.id }}" name="allergy_notes" type="text" autocomplete="off" />
+          </div>
+          <div class="form-row single">
+            <label class="label" for="core7-condition-{{ e.id }}">Condition Notes</label>
+            <input class="input" id="core7-condition-{{ e.id }}" name="medical_condition_notes" type="text" autocomplete="off" />
+          </div>
+          <div class="form-row single">
+            <label class="label" for="core7-restriction-{{ e.id }}">Work Restriction</label>
+            <input class="input" id="core7-restriction-{{ e.id }}" name="work_restriction_notes" type="text" autocomplete="off" />
+          </div>
+          <div class="btn-row single">
+            <button class="btn secondary btn-fixed-100" type="submit">Simpan Medical</button>
+          </div>
+        </form>
+
+        <form class="employee-core7-grid" data-core7-form data-core7-endpoint="skill">
+          <div class="form-row">
+            <label class="label" for="core7-skill-name-{{ e.id }}">Skill</label>
+            <input class="input" id="core7-skill-name-{{ e.id }}" name="skill_name" type="text" />
+          </div>
+          <div class="form-row">
+            <label class="label" for="core7-skill-level-{{ e.id }}">Level</label>
+            <input class="input" id="core7-skill-level-{{ e.id }}" name="skill_level" type="text" />
+          </div>
+          <div class="btn-row single">
+            <button class="btn secondary btn-fixed-100" type="submit">Tambah Skill</button>
+          </div>
+        </form>
+        <div class="employee-core7-records" data-core7-skill-records></div>
+
+        <form class="employee-core7-grid" data-core7-form data-core7-endpoint="language">
+          <div class="form-row">
+            <label class="label" for="core7-language-name-{{ e.id }}">Language</label>
+            <input class="input" id="core7-language-name-{{ e.id }}" name="language_name" type="text" />
+          </div>
+          <div class="form-row">
+            <label class="label" for="core7-language-level-{{ e.id }}">Level</label>
+            <input class="input" id="core7-language-level-{{ e.id }}" name="language_level" type="text" />
+          </div>
+          <div class="btn-row single">
+            <button class="btn secondary btn-fixed-100" type="submit">Tambah Language</button>
+          </div>
+        </form>
+        <div class="employee-core7-records" data-core7-language-records></div>
+      </section>
+
+      <section class="employee-core7-panel" data-core7-panel="documents-{{ e.id }}">
+        <form class="employee-core7-grid" data-core7-form data-core7-endpoint="documentUpload" enctype="multipart/form-data">
+          <div class="form-row">
+            <label class="label" for="core7-document-type-{{ e.id }}">Document Type</label>
+            <select class="input" id="core7-document-type-{{ e.id }}" name="document_type">
+              <option value="ktp">KTP</option>
+              <option value="kk">Kartu Keluarga</option>
+              <option value="npwp">NPWP</option>
+              <option value="bpjs_health">BPJS Health</option>
+              <option value="bpjs_employment">BPJS Employment</option>
+              <option value="bank_book">Bank Book</option>
+              <option value="diploma">Diploma</option>
+              <option value="transcript">Transcript</option>
+              <option value="certificate">Certificate</option>
+              <option value="skck">SKCK</option>
+              <option value="kta">KTA</option>
+              <option value="sim">SIM</option>
+              <option value="contract">Contract</option>
+              <option value="cv">CV</option>
+              <option value="medical_document">Medical Document</option>
+              <option value="other">Other</option>
+            </select>
+          </div>
+          <div class="form-row">
+            <label class="label" for="core7-document-name-{{ e.id }}">Document Name</label>
+            <input class="input" id="core7-document-name-{{ e.id }}" name="document_name" type="text" />
+          </div>
+          <div class="form-row">
+            <label class="label" for="core7-document-number-{{ e.id }}">Document Number</label>
+            <input class="input" id="core7-document-number-{{ e.id }}" name="document_number" type="text" />
+          </div>
+          <div class="form-row">
+            <label class="label" for="core7-document-expiry-{{ e.id }}">Expiry Date</label>
+            <input class="input" id="core7-document-expiry-{{ e.id }}" name="expiry_date" type="date" />
+          </div>
+          <label class="form-row">
+            <span class="label">Confidential</span>
+            <input type="checkbox" name="is_confidential" value="1" />
+          </label>
+          <div class="form-row">
+            <label class="label" for="core7-document-file-{{ e.id }}">File</label>
+            <input class="input" id="core7-document-file-{{ e.id }}" name="file" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" />
+          </div>
+          <div class="btn-row single">
+            <button class="btn secondary btn-fixed-100" type="submit">Upload</button>
+          </div>
+        </form>
+        <div class="employee-core7-records" data-core7-document-records></div>
+      </section>
       <div class="modal-footer">
         <button class="btn secondary full" type="button" data-modal-close>Tutup</button>
       </div>
@@ -781,6 +1529,479 @@
 {% endif %}
 <script>
   (function(){
+    const csrfToken = {{ csrf_token|tojson }};
+    const core7Forms = new WeakSet();
+    const core7ArchiveBindings = new WeakSet();
+    function setMessage(modal, message, type) {
+      const target = modal?.querySelector("[data-core7-message]");
+      if (!target) return;
+      target.textContent = message || "";
+      target.classList.toggle("is-error", type === "error");
+      target.classList.toggle("is-success", type === "success");
+    }
+    function setField(form, name, value) {
+      const field = form?.elements?.[name];
+      if (!field) return;
+      if (field.type === "checkbox") {
+        field.checked = Boolean(value);
+      } else {
+        field.value = value || "";
+      }
+    }
+    function payloadFromForm(form) {
+      const payload = {};
+      Array.from(form.elements).forEach((field) => {
+        if (!field.name || field.disabled) return;
+        if (field.type === "checkbox") {
+          payload[field.name] = field.checked;
+        } else {
+          payload[field.name] = field.value;
+        }
+      });
+      return payload;
+    }
+    function escapeHtml(value) {
+      return String(value ?? "").replace(/[&<>"']/g, (char) => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;",
+      })[char]);
+    }
+    function endpointFor(modal, key) {
+      const map = {
+        basic: "basicUrl",
+        identity: "identityUrl",
+        address: "addressUrl",
+        emergency: "emergencyUrl",
+        employment: "employmentUpdateUrl",
+        contract: "contractUrl",
+        education: "educationUrl",
+        experience: "experienceUrl",
+        certification: "certificationUrl",
+        payrollProfile: "payrollProfileUrl",
+        bankAccount: "bankAccountUrl",
+        complianceRecord: "complianceRecordUrl",
+        additionalProfile: "additionalProfileUrl",
+        medicalNotes: "medicalUrl",
+        skill: "skillUrl",
+        language: "languageUrl",
+        documentUpload: "documentUploadUrl",
+      };
+      return modal.dataset[map[key]];
+    }
+    function documentBaseUrl(modal) {
+      return (modal.dataset.documentUploadUrl || "").replace(/\/upload$/, "");
+    }
+    function recordBaseUrl(modal, type) {
+      const map = {
+        education: "educationUrl",
+        experience: "experienceUrl",
+        certification: "certificationUrl",
+        bank: "bankAccountUrl",
+        compliance: "complianceRecordUrl",
+        skill: "skillUrl",
+        language: "languageUrl",
+      };
+      return modal.dataset[map[type]];
+    }
+    function populateContracts(modal, contracts) {
+      const target = modal.querySelector("[data-core7-contracts]");
+      if (!target) return;
+      if (!contracts || !contracts.length) {
+        target.innerHTML = '<div class="muted">Belum ada kontrak.</div>';
+        return;
+      }
+      target.innerHTML = contracts.map((item) => {
+        const number = item.contract_number || "-";
+        const status = item.contract_status || "draft";
+        const dates = [item.start_date, item.end_date].filter(Boolean).join(" - ") || "-";
+        const active = item.is_active ? "Active" : "Inactive";
+        return `<div class="employee-core7-contract-item"><div><strong>${escapeHtml(number)}</strong><span class="muted">${escapeHtml(dates)}</span></div><span class="employee-core7-pill">${escapeHtml(status)} - ${escapeHtml(active)}</span></div>`;
+      }).join("");
+    }
+    function populateEmploymentModal(modal, data) {
+      const employment = data.employment || {};
+      const form = modal.querySelector('[data-core7-form][data-core7-endpoint="employment"]');
+      setField(form, "employment_status", employment.employment_status || "draft");
+      setField(form, "employment_type", employment.employment_type);
+      setField(form, "join_date", employment.join_date);
+      setField(form, "probation_start_date", employment.probation_start_date);
+      setField(form, "probation_end_date", employment.probation_end_date);
+      setField(form, "permanent_date", employment.permanent_date);
+      setField(form, "last_working_date", employment.last_working_date);
+      setField(form, "work_email", employment.work_email);
+      setField(form, "work_phone", employment.work_phone);
+      setField(form, "supervisor_employee_id", employment.supervisor_employee_id);
+      setField(form, "manager_employee_id", employment.manager_employee_id);
+      populateContracts(modal, data.contracts || []);
+    }
+    function renderRecordList(modal, type, records, formatter) {
+      const target = modal.querySelector(`[data-core7-${type}-records]`);
+      if (!target) return;
+      if (!records || !records.length) {
+        target.innerHTML = '<div class="muted">Belum ada data.</div>';
+        return;
+      }
+      target.innerHTML = records.map((item) => {
+        const lines = formatter(item);
+        return `<div class="employee-core7-record-item"><div><strong>${escapeHtml(lines.title || "-")}</strong><span class="muted">${escapeHtml(lines.meta || "-")}</span></div><button class="btn secondary btn-fixed-100" type="button" data-core7-archive="${type}" data-record-id="${item.id}">Archive</button></div>`;
+      }).join("");
+    }
+    function populateEducationExperienceModal(modal, data) {
+      renderRecordList(modal, "education", data.educations || [], (item) => ({
+        title: item.institution_name,
+        meta: [item.education_level, item.major, item.graduation_year].filter(Boolean).join(" - "),
+      }));
+      renderRecordList(modal, "experience", data.experiences || [], (item) => ({
+        title: item.company_name,
+        meta: [item.position_name, item.start_date, item.end_date || (item.is_current ? "Current" : "")].filter(Boolean).join(" - "),
+      }));
+      renderRecordList(modal, "certification", data.certifications || [], (item) => ({
+        title: item.certification_name,
+        meta: [item.issuing_organization, item.expiry_date ? `Exp ${item.expiry_date}` : ""].filter(Boolean).join(" - "),
+      }));
+    }
+    function populatePayrollFinanceModal(modal, data) {
+      const profile = data.profile || {};
+      const form = modal.querySelector('[data-core7-form][data-core7-endpoint="payrollProfile"]');
+      setField(form, "tax_number", "");
+      setField(form, "ptkp_status", profile.ptkp_status);
+      setField(form, "bpjs_health_number", "");
+      setField(form, "bpjs_employment_number", "");
+      setField(form, "payment_method", profile.payment_method);
+      setField(form, "payroll_effective_date", profile.payroll_effective_date);
+      setField(form, "currency", profile.currency || "IDR");
+      setField(form, "verification_status", profile.verification_status || "unverified");
+      ["tax_number", "bpjs_health_number", "bpjs_employment_number"].forEach((field) => {
+        const target = modal.querySelector(`[data-core7-finance-masked="${field}"]`);
+        if (target) target.textContent = `Masked: ${profile[field] || "-"}`;
+      });
+      const target = modal.querySelector("[data-core7-bank-records]");
+      const accounts = data.bank_accounts || [];
+      if (!target) return;
+      if (!accounts.length) {
+        target.innerHTML = '<div class="muted">Belum ada rekening payroll.</div>';
+        return;
+      }
+      target.innerHTML = accounts.map((item) => {
+        const title = [item.bank_name, item.account_number].filter(Boolean).join(" - ") || "-";
+        const meta = [item.account_holder_name, item.verification_status, item.is_primary ? "Primary" : ""].filter(Boolean).join(" - ");
+        return `<div class="employee-core7-bank-item"><div><strong>${escapeHtml(title)}</strong><span class="muted">${escapeHtml(meta || "-")}</span></div><button class="btn secondary btn-fixed-100" type="button" data-core7-archive="bank" data-record-id="${item.id}">Archive</button></div>`;
+      }).join("");
+    }
+    function populateLegalComplianceModal(modal, data) {
+      const target = modal.querySelector("[data-core7-compliance-records]");
+      const records = data.compliance_records || [];
+      if (!target) return;
+      if (!records.length) {
+        target.innerHTML = '<div class="muted">Belum ada compliance record.</div>';
+        return;
+      }
+      target.innerHTML = records.map((item) => {
+        const title = [item.compliance_type_label || item.compliance_type, item.document_number].filter(Boolean).join(" - ") || "-";
+        const meta = [item.issuing_authority, item.expiry_date ? `Exp ${item.expiry_date}` : "No expiry"].filter(Boolean).join(" - ");
+        const status = item.expiry_status || item.status || "pending_verification";
+        return `<div class="employee-core7-record-item"><div><strong>${escapeHtml(title)}</strong><span class="muted">${escapeHtml(meta)}</span></div><div class="btn-row"><span class="employee-core7-badge ${escapeHtml(status)}">${escapeHtml(status.replace("_", " "))}</span><button class="btn secondary btn-fixed-100" type="button" data-core7-archive="compliance" data-record-id="${item.id}">Archive</button></div></div>`;
+      }).join("");
+    }
+    function populateAdditionalModal(modal, data) {
+      const profile = data.profile || {};
+      const medical = data.medical || {};
+      const form = modal.querySelector('[data-core7-form][data-core7-endpoint="additionalProfile"]');
+      ["shirt_size", "pants_size", "jacket_size", "shoe_size", "helmet_size", "height_cm", "weight_kg", "general_notes", "special_requirements", "hobbies"].forEach((field) => {
+        setField(form, field, profile[field]);
+      });
+      setField(form, "internal_hr_notes", "");
+      const restricted = modal.querySelector('[data-core7-additional-restricted="internal_hr_notes"]');
+      if (restricted) restricted.textContent = `Restricted: ${profile.internal_hr_notes || "-"}`;
+      const medicalForm = modal.querySelector('[data-core7-form][data-core7-endpoint="medicalNotes"]');
+      setField(medicalForm, "medical_clearance_status", medical.medical_clearance_status || "unknown");
+      setField(medicalForm, "last_medical_check_date", medical.last_medical_check_date);
+      setField(medicalForm, "allergy_notes", medical.allergy_notes);
+      setField(medicalForm, "medical_condition_notes", medical.medical_condition_notes);
+      setField(medicalForm, "work_restriction_notes", medical.work_restriction_notes);
+      renderRecordList(modal, "skill", data.skills || [], (item) => ({
+        title: item.skill_name,
+        meta: [item.skill_level, item.notes].filter(Boolean).join(" - "),
+      }));
+      renderRecordList(modal, "language", data.languages || [], (item) => ({
+        title: item.language_name,
+        meta: [item.language_level, item.notes].filter(Boolean).join(" - "),
+      }));
+    }
+    function populateDocumentsModal(modal, data) {
+      const target = modal.querySelector("[data-core7-document-records]");
+      const records = data.documents || [];
+      const base = documentBaseUrl(modal);
+      if (!target) return;
+      if (!records.length) {
+        target.innerHTML = '<div class="muted">Belum ada dokumen.</div>';
+        return;
+      }
+      target.innerHTML = records.map((item) => {
+        const title = [item.document_type_label || item.document_type, item.document_name].filter(Boolean).join(" - ") || "-";
+        const meta = [item.mime_type, item.file_size ? `${item.file_size} bytes` : "", item.verification_status, item.is_confidential ? "Confidential" : ""].filter(Boolean).join(" - ");
+        const downloadUrl = `${base}/${item.id}/download`;
+        return `<div class="employee-core7-record-item"><div><strong>${escapeHtml(title)}</strong><span class="muted">${escapeHtml(meta || "-")}</span></div><div class="btn-row"><a class="btn secondary btn-fixed-100" href="${escapeHtml(downloadUrl)}">Download</a><button class="btn secondary btn-fixed-100" type="button" data-core7-document-verify="${item.id}">Verify</button><button class="btn secondary btn-fixed-100" type="button" data-core7-document-archive="${item.id}">Archive</button></div></div>`;
+      }).join("");
+    }
+    function populateCore7Modal(modal, data) {
+      const summary = data.summary || {};
+      const personal = data.personal || {};
+      const identity = data.identity || {};
+      const addresses = data.addresses || [];
+      const emergency = data.emergency_contacts || [];
+      const primaryAddress = addresses.find((item) => item.is_primary) || addresses[0] || {};
+      const primaryEmergency = emergency.find((item) => item.is_primary) || emergency[0] || {};
+      modal.querySelector("[data-core7-name]").textContent = summary.full_name || "-";
+      modal.querySelector("[data-core7-number]").textContent = summary.employee_number || "-";
+      const completion = data.completion || {};
+      modal.querySelector("[data-core7-completion]").textContent = `Completeness: ${completion.percent || 0}%`;
+      const basic = modal.querySelector('[data-core7-form][data-core7-endpoint="basic"]');
+      setField(basic, "gender", personal.gender);
+      setField(basic, "marital_status", personal.marital_status);
+      setField(basic, "birth_place", personal.birth_place);
+      setField(basic, "birth_date", personal.birth_date);
+      setField(basic, "religion", personal.religion);
+      setField(basic, "blood_type", personal.blood_type);
+      setField(basic, "nationality", personal.nationality || "Indonesia");
+      setField(basic, "primary_phone", personal.primary_phone);
+      setField(basic, "personal_email", personal.personal_email);
+      modal.querySelector('[data-core7-masked="national_id_number"]').textContent = `Masked: ${identity.national_id_number || "-"}`;
+      modal.querySelector('[data-core7-masked="tax_number"]').textContent = `Masked: ${identity.tax_number || "-"}`;
+      const address = modal.querySelector('[data-core7-form][data-core7-endpoint="address"]');
+      setField(address, "address_type", primaryAddress.address_type || "registered");
+      setField(address, "address_line", primaryAddress.address_line);
+      setField(address, "province", primaryAddress.province);
+      setField(address, "city", primaryAddress.city);
+      setField(address, "district", primaryAddress.district);
+      setField(address, "subdistrict", primaryAddress.subdistrict);
+      setField(address, "postal_code", primaryAddress.postal_code);
+      setField(address, "is_same_as_registered", primaryAddress.is_same_as_registered);
+      const emergencyForm = modal.querySelector('[data-core7-form][data-core7-endpoint="emergency"]');
+      setField(emergencyForm, "full_name", primaryEmergency.full_name);
+      setField(emergencyForm, "relationship", primaryEmergency.relationship);
+      setField(emergencyForm, "phone_number", primaryEmergency.phone_number);
+      setField(emergencyForm, "alternate_phone", primaryEmergency.alternate_phone);
+      setField(emergencyForm, "address", primaryEmergency.address);
+      setField(emergencyForm, "priority_order", primaryEmergency.priority_order || 1);
+    }
+    async function loadCore7Modal(modal) {
+      if (!modal?.dataset?.detailUrl) return;
+      setMessage(modal, "Loading personal data...", "");
+      const response = await fetch(modal.dataset.detailUrl, { headers: { Accept: "application/json" } });
+      const payload = await response.json();
+      if (!response.ok || !payload.ok) {
+        setMessage(modal, payload.message || "Gagal memuat data personal.", "error");
+        return;
+      }
+      populateCore7Modal(modal, payload.data || {});
+      setMessage(modal, "Personal data ready.", "success");
+    }
+    async function loadEmploymentModal(modal) {
+      if (!modal?.dataset?.employmentUrl) return;
+      const response = await fetch(modal.dataset.employmentUrl, { headers: { Accept: "application/json" } });
+      const payload = await response.json();
+      if (!response.ok || !payload.ok) {
+        setMessage(modal, payload.message || "Gagal memuat data employment.", "error");
+        return;
+      }
+      populateEmploymentModal(modal, payload.data || {});
+    }
+    async function loadEducationExperienceModal(modal) {
+      if (!modal?.dataset?.eduExpUrl) return;
+      const response = await fetch(modal.dataset.eduExpUrl, { headers: { Accept: "application/json" } });
+      const payload = await response.json();
+      if (!response.ok || !payload.ok) {
+        setMessage(modal, payload.message || "Gagal memuat education & experience.", "error");
+        return;
+      }
+      populateEducationExperienceModal(modal, payload.data || {});
+    }
+    async function loadPayrollFinanceModal(modal) {
+      if (!modal?.dataset?.payrollFinanceUrl) return;
+      const response = await fetch(modal.dataset.payrollFinanceUrl, { headers: { Accept: "application/json" } });
+      const payload = await response.json();
+      if (!response.ok || !payload.ok) {
+        setMessage(modal, payload.message || "Gagal memuat payroll finance.", "error");
+        return;
+      }
+      populatePayrollFinanceModal(modal, payload.data || {});
+    }
+    async function loadLegalComplianceModal(modal, filter) {
+      if (!modal?.dataset?.legalComplianceUrl) return;
+      const url = new URL(modal.dataset.legalComplianceUrl, window.location.origin);
+      const activeFilter = filter !== undefined ? filter : (modal.dataset.legalFilter || "");
+      if (activeFilter) url.searchParams.set("expiry_filter", activeFilter);
+      const response = await fetch(url.toString(), { headers: { Accept: "application/json" } });
+      const payload = await response.json();
+      if (!response.ok || !payload.ok) {
+        setMessage(modal, payload.message || "Gagal memuat legal compliance.", "error");
+        return;
+      }
+      modal.dataset.legalFilter = activeFilter || "";
+      populateLegalComplianceModal(modal, payload.data || {});
+    }
+    async function loadAdditionalModal(modal) {
+      if (!modal?.dataset?.additionalUrl) return;
+      const response = await fetch(modal.dataset.additionalUrl, { headers: { Accept: "application/json" } });
+      const payload = await response.json();
+      if (!response.ok || !payload.ok) {
+        setMessage(modal, payload.message || "Gagal memuat additional information.", "error");
+        return;
+      }
+      populateAdditionalModal(modal, payload.data || {});
+    }
+    async function loadDocumentsModal(modal) {
+      if (!modal?.dataset?.documentsUrl) return;
+      const response = await fetch(modal.dataset.documentsUrl, { headers: { Accept: "application/json" } });
+      const payload = await response.json();
+      if (!response.ok || !payload.ok) {
+        setMessage(modal, payload.message || "Gagal memuat dokumen.", "error");
+        return;
+      }
+      populateDocumentsModal(modal, payload.data || {});
+    }
+    function bindCore7Forms(modal) {
+      modal.querySelectorAll("[data-core7-tab]").forEach((button) => {
+        button.addEventListener("click", () => {
+          const key = button.dataset.core7Tab;
+          modal.querySelectorAll("[data-core7-tab]").forEach((item) => item.classList.toggle("is-active", item === button));
+          modal.querySelectorAll("[data-core7-panel]").forEach((panel) => panel.classList.toggle("is-active", panel.dataset.core7Panel === key));
+        });
+      });
+      modal.querySelectorAll("[data-core7-form]").forEach((form) => {
+        if (core7Forms.has(form)) return;
+        core7Forms.add(form);
+        form.addEventListener("submit", async (event) => {
+          event.preventDefault();
+          const endpoint = endpointFor(modal, form.dataset.core7Endpoint);
+          if (!endpoint) return;
+          setMessage(modal, "Saving...", "");
+          const isUpload = form.dataset.core7Endpoint === "documentUpload";
+          const uploadBody = isUpload ? new FormData(form) : null;
+          if (uploadBody) uploadBody.set("csrf_token", csrfToken);
+          const response = await fetch(endpoint, isUpload ? {
+            method: "POST",
+            headers: {
+              "Accept": "application/json",
+              "X-CSRF-Token": csrfToken,
+            },
+            body: uploadBody,
+          } : {
+            method: "POST",
+            headers: {
+              "Accept": "application/json",
+              "Content-Type": "application/json",
+              "X-CSRF-Token": csrfToken,
+            },
+            body: JSON.stringify(payloadFromForm(form)),
+          });
+          const payload = await response.json();
+          if (!response.ok || !payload.ok) {
+            setMessage(modal, payload.message || "Gagal menyimpan data.", "error");
+            return;
+          }
+          if (form.dataset.core7Endpoint === "identity") {
+            form.reset();
+          }
+          if (form.dataset.core7Endpoint === "contract") {
+            form.reset();
+            setField(form, "contract_status", "draft");
+          }
+          if (["education", "experience", "certification"].includes(form.dataset.core7Endpoint)) {
+            form.reset();
+          }
+          if (form.dataset.core7Endpoint === "bankAccount") {
+            form.reset();
+            setField(form, "verification_status", "unverified");
+          }
+          if (form.dataset.core7Endpoint === "complianceRecord") {
+            form.reset();
+            setField(form, "compliance_type", "kta");
+            setField(form, "status", "pending_verification");
+          }
+          if (["skill", "language"].includes(form.dataset.core7Endpoint)) {
+            form.reset();
+          }
+          if (form.dataset.core7Endpoint === "documentUpload") {
+            form.reset();
+          }
+          await loadCore7Modal(modal);
+          await loadEmploymentModal(modal);
+          await loadEducationExperienceModal(modal);
+          await loadPayrollFinanceModal(modal);
+          await loadLegalComplianceModal(modal);
+          await loadAdditionalModal(modal);
+          await loadDocumentsModal(modal);
+          setMessage(modal, "Data employee tersimpan.", "success");
+        });
+      });
+      if (!core7ArchiveBindings.has(modal)) {
+        core7ArchiveBindings.add(modal);
+        modal.addEventListener("click", async (event) => {
+          const button = event.target.closest("[data-core7-archive]");
+          if (!button) return;
+          const type = button.dataset.core7Archive;
+          const recordId = button.dataset.recordId;
+          const base = recordBaseUrl(modal, type);
+          if (!base || !recordId) return;
+          setMessage(modal, "Archiving...", "");
+          const response = await fetch(`${base}/${recordId}/archive`, {
+            method: "POST",
+            headers: {
+              "Accept": "application/json",
+              "Content-Type": "application/json",
+              "X-CSRF-Token": csrfToken,
+            },
+            body: JSON.stringify({ reason: "Archived from Employee Core 7 UI." }),
+          });
+          const payload = await response.json();
+          if (!response.ok || !payload.ok) {
+            setMessage(modal, payload.message || "Gagal archive record.", "error");
+            return;
+          }
+          await loadEducationExperienceModal(modal);
+          await loadPayrollFinanceModal(modal);
+          await loadLegalComplianceModal(modal);
+          await loadAdditionalModal(modal);
+          await loadDocumentsModal(modal);
+          setMessage(modal, "Record diarsipkan.", "success");
+        });
+        modal.addEventListener("click", async (event) => {
+          const verifyButton = event.target.closest("[data-core7-document-verify]");
+          const archiveButton = event.target.closest("[data-core7-document-archive]");
+          const documentId = verifyButton?.dataset.core7DocumentVerify || archiveButton?.dataset.core7DocumentArchive;
+          if (!documentId) return;
+          const base = documentBaseUrl(modal);
+          const action = verifyButton ? "verify" : "archive";
+          setMessage(modal, action === "verify" ? "Verifying..." : "Archiving...", "");
+          const response = await fetch(`${base}/${documentId}/${action}`, {
+            method: "POST",
+            headers: {
+              "Accept": "application/json",
+              "Content-Type": "application/json",
+              "X-CSRF-Token": csrfToken,
+            },
+            body: JSON.stringify(action === "verify" ? { verification_status: "verified" } : { reason: "Archived from Employee Core 7 UI." }),
+          });
+          const payload = await response.json();
+          if (!response.ok || !payload.ok) {
+            setMessage(modal, payload.message || "Gagal memproses dokumen.", "error");
+            return;
+          }
+          await loadDocumentsModal(modal);
+          setMessage(modal, "Dokumen diperbarui.", "success");
+        });
+        modal.querySelectorAll("[data-core7-legal-filter]").forEach((button) => {
+          button.addEventListener("click", () => {
+            loadLegalComplianceModal(modal, button.dataset.core7LegalFilter || "");
+          });
+        });
+      }
+    }
     const openButtons = document.querySelectorAll("[data-modal-open]");
     const closeButtons = document.querySelectorAll("[data-modal-close]");
     openButtons.forEach((btn) => {
@@ -790,6 +2011,16 @@
         if (!modal) return;
         modal.setAttribute("aria-hidden", "false");
         modal.classList.add("show");
+        if (modal.matches("[data-employee-core7-modal]")) {
+          bindCore7Forms(modal);
+          loadCore7Modal(modal);
+          loadEmploymentModal(modal);
+          loadEducationExperienceModal(modal);
+          loadPayrollFinanceModal(modal);
+          loadLegalComplianceModal(modal);
+          loadAdditionalModal(modal);
+          loadDocumentsModal(modal);
+        }
       });
     });
     closeButtons.forEach((btn) => {
