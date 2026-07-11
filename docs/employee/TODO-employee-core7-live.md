@@ -10,6 +10,8 @@ Menerapkan Employee Core 7 secara bertahap dari dokumen 82. Phase 0 sampai Phase
 
 Assignment & Deployment sudah dipisahkan ke `docs/assignment/TODO-assignment-deployment-live.md`; perubahan lanjutan tidak boleh membuka kembali scope Core 7.
 
+UI correction 2026-07-11: Core 7 sekarang memiliki dedicated Employee Detail route dengan tujuh primary binder tabs dan lazy loading. Catatan implementasi: `docs/employee/EMPLOYEE_CORE7_DEDICATED_DETAIL_UI.md`.
+
 ## Last Recovered Prompt
 
 Prompt terakhir yang berkaitan dengan implementasi Phase 0-1:

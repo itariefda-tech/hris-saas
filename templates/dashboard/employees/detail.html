@@ -1,0 +1,28 @@
+{% extends "dashboard/base.html" %}
+{% set active = "employees" %}
+{% set heading = "Employee Detail" %}
+{% set subtitle = "Employee Data" %}
+
+{% block head_extra %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/employee_core7_detail.css') }}" />
+{% endblock %}
+
+{% block body %}
+<div class="employee-detail-shell" data-employee-detail data-employee-id="{{ employee_id }}" data-active-tab="{{ active_tab }}" data-csrf-token="{{ csrf_token }}">
+  {% include "dashboard/employees/_header.html" %}
+  <div class="card hr-binder employee-binder">
+    {% include "dashboard/employees/_core7_tabs.html" %}
+    <div class="employee-binder__message" role="status" aria-live="polite" data-employee-detail-message></div>
+    <div class="hr-binder-panel">
+    {% include "dashboard/employees/tabs/_personal.html" %}
+    {% include "dashboard/employees/tabs/_employment.html" %}
+    {% include "dashboard/employees/tabs/_education_experience.html" %}
+    {% include "dashboard/employees/tabs/_payroll_finance.html" %}
+    {% include "dashboard/employees/tabs/_legal_compliance.html" %}
+    {% include "dashboard/employees/tabs/_additional_information.html" %}
+    {% include "dashboard/employees/tabs/_documents.html" %}
+    </div>
+  </div>
+</div>
+<script src="{{ url_for('static', filename='js/employee_core7_detail.js') }}" defer></script>
+{% endblock %}

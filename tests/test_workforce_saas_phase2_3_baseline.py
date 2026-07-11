@@ -1091,6 +1091,13 @@ def test_shift_workmode_phase5_admin_settings_ui_markers():
     assert "data-shift-master-ui" not in settings_template
     assert "data-work-mode-policy-ui" not in settings_template
     assert "Work Rules" in policies_template
+    attendance_policy_block = policies_template.split('{% if policy_tab == "attendance-policies" %}', 1)[1].split('{% if policy_tab == "policy-list" %}', 1)[0]
+    assert 'class="card" id="attendance-policy"' in attendance_policy_block
+    assert "card-collapsible" not in attendance_policy_block
+    assert "is-collapsed" not in attendance_policy_block
+    assert "data-collapsible" not in attendance_policy_block
+    assert "collapse-reset" not in attendance_policy_block
+    assert "collapse-toggle" not in attendance_policy_block
     assert "data-shift-master-ui" in policies_template
     assert "data-shift-setup-flow" not in policies_template
     assert "Setup Shift & Jam Kerja" in policies_template
@@ -1099,7 +1106,9 @@ def test_shift_workmode_phase5_admin_settings_ui_markers():
     assert "is_off_day" in policies_template
     assert "Office, Visit, dan Remote" in policies_template
     assert "FIELD_OPS" not in policies_template
-    assert "Work Rules" in base_template
+    assert 'title="HR Management"' in base_template
+    assert '<span class="nav-label">HR Management</span>' in base_template
+    assert 'title="Work Rules"' not in base_template
     assert "Shift Setup" not in base_template
     assert "tab='shift_workmode'" not in base_template
 

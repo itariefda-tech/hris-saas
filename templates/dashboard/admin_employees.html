@@ -43,258 +43,339 @@
   .employee-core7-badge { border: 1px solid rgba(255,255,255,.12); border-radius: 999px; padding: 4px 8px; font-size: 12px; text-transform: capitalize; }
   .employee-core7-badge.expired { color: var(--danger); border-color: var(--danger); }
   .employee-core7-badge.expiring_soon { color: var(--warning); border-color: var(--warning); }
+  .employee-create-binder { margin-top: 0; }
+  .employee-create-form { display: grid; gap: 0; }
+  .employee-create-panel { display: none; padding: 18px; }
+  .employee-create-panel.is-active { display: grid; gap: 14px; }
+  .employee-create-card { display: grid; gap: 14px; padding: 16px; border: 1px solid var(--border); border-radius: 8px; background: rgba(255,255,255,.02); }
+  .employee-create-card h4 { margin: 0; }
+  .employee-create-grid { display: grid; grid-template-columns: repeat(2, minmax(245px, 1fr)); gap: 10px 14px; }
+  .employee-create-grid .single { grid-column: 1 / -1; }
+  .employee-create-note { color: var(--muted); font-size: 13px; line-height: 1.5; margin: 0; }
+  .employee-create-actions { display: flex; justify-content: flex-end; gap: 8px; padding: 16px 18px 18px; border-top: 1px solid var(--border); }
   @media (max-width: 720px) {
     .employee-core7-grid { grid-template-columns: 1fr; }
+    .employee-create-grid { grid-template-columns: 1fr; }
+    .employee-create-panel { padding: 14px; }
+    .employee-create-actions { justify-content: stretch; }
+    .employee-create-actions .btn { width: 100%; }
   }
 </style>
-<div class="card card-collapsible is-collapsed" id="add-employee" data-collapsible>
-  <div class="card-header-collapsible">
-    <div>Tambah Pegawai</div>
-    <div class="card-header-actions">
-      <button class="btn secondary collapse-reset" type="button" data-collapse-reset aria-label="Batal input">
-        <span aria-hidden="true">×</span>
-      </button>
-      <button class="collapse-toggle" type="button" data-collapse-toggle aria-expanded="false" aria-controls="add-employee-body">
-        <span class="icon-burger" aria-hidden="true"><span></span><span></span><span></span></span>
-        <span class="icon-minus" aria-hidden="true"></span>
-      </button>
-    </div>
-  </div>
-  <div class="card-body-collapsible" id="add-employee-body">
-    <form class="form-grid" style="grid-template-columns: repeat(2, minmax(245px, 1fr));" method="post" action="{{ url_for('admin.employees_create') }}">
-  <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-
-    <!-- Basic Info -->
-    <div class="form-row">
-      <label class="label" for="employee-nik">NIK :</label>
-      <input class="input" id="employee-nik" type="text" name="nik" placeholder="Nomor induk karyawan" required {% if not can_add %}disabled{% endif %} />
-    </div>
-    <div class="form-row">
-      <label class="label" for="employee-name">Nama :</label>
-      <input class="input" id="employee-name" type="text" name="name" placeholder="Nama lengkap" required {% if not can_add %}disabled{% endif %} />
-    </div>
-    <div class="form-row">
-      <label class="label" for="employee-email">Email :</label>
-      <input class="input" id="employee-email" type="email" name="email" placeholder="nama@perusahaan.com" required {% if not can_add %}disabled{% endif %} />
-    </div>
-    <div class="form-row">
-      <label class="label" for="employee-phone">No_HP :</label>
-      <input class="input" id="employee-phone" type="tel" name="no_hp" placeholder="08xx-xxxx-xxxx" required {% if not can_add %}disabled{% endif %} />
-    </div>
-    <div class="form-row">
-      <label class="label" for="employee-gender">Jenis kelamin :</label>
-      <select class="input" id="employee-gender" name="gender" required {% if not can_add %}disabled{% endif %}>
-        <option value="" selected>Pilih jenis kelamin</option>
-        <option value="Laki-laki">Laki-laki</option>
-        <option value="Perempuan">Perempuan</option>
-      </select>
-    </div>
-    <div class="form-row">
-      <label class="label" for="employee-marital">Status_nikah :</label>
-      <select class="input" id="employee-marital" name="status_nikah" required {% if not can_add %}disabled{% endif %}>
-        <option value="" selected>Pilih status</option>
-        <option value="Belum menikah">Belum menikah</option>
-        <option value="Menikah">Menikah</option>
-        <option value="Cerai">Cerai</option>
-      </select>
-    </div>
-    <div class="form-row">
-      <label class="label" for="employee-address">Alamat :</label>
-      <input class="input" id="employee-address" type="text" name="address" placeholder="Alamat lengkap" required {% if not can_add %}disabled{% endif %} />
-    </div>
-    <div class="form-row">
-      <label class="label" for="employee-bank-account-name">Nama Pemilik Rekening :</label>
-      <input class="input" id="employee-bank-account-name" type="text" name="bank_account_name" placeholder="Nama sesuai di bukutabungan" {% if not can_add %}disabled{% endif %} />
-    </div>
-
-    <!-- Personal Extended -->
-    <div class="biodata-section" style="grid-column: 1 / -1;">
-      <div class="biodata-section-title">Data Pribadi</div>
-    </div>
-    <div class="form-row">
-      <label class="label" for="employee-place-of-birth">Tempat Lahir :</label>
-      <input class="input" id="employee-place-of-birth" type="text" name="place_of_birth" placeholder="Contoh: Jakarta" {% if not can_add %}disabled{% endif %} />
-    </div>
-    <div class="form-row">
-      <label class="label" for="employee-date-of-birth">Tanggal Lahir :</label>
-      <input class="input" id="employee-date-of-birth" type="date" name="date_of_birth" {% if not can_add %}disabled{% endif %} />
-    </div>
-    <div class="form-row">
-      <label class="label" for="employee-religion">Agama :</label>
-      <select class="input" id="employee-religion" name="religion" {% if not can_add %}disabled{% endif %}>
-        <option value="">Pilih agama</option>
-        <option value="Islam">Islam</option>
-        <option value="Kristen">Kristen</option>
-        <option value="Katolik">Katolik</option>
-        <option value="Hindu">Hindu</option>
-        <option value="Buddha">Buddha</option>
-        <option value="Konghucu">Konghucu</option>
-        <option value="Lainnya">Lainnya</option>
-      </select>
-    </div>
-    <div class="form-row">
-      <label class="label" for="employee-blood-type">Golongan Darah :</label>
-      <select class="input" id="employee-blood-type" name="blood_type" {% if not can_add %}disabled{% endif %}>
-        <option value="">Pilih</option>
-        <option value="A">A</option>
-        <option value="B">B</option>
-        <option value="AB">AB</option>
-        <option value="O">O</option>
-      </select>
-    </div>
-    <div class="form-row">
-      <label class="label" for="employee-nationality">Kewarganegaraan :</label>
-      <input class="input" id="employee-nationality" type="text" name="nationality" value="Indonesia" placeholder="Contoh: Indonesia" {% if not can_add %}disabled{% endif %} />
-    </div>
-
-    <!-- Full Address -->
-    <div class="biodata-section" style="grid-column: 1 / -1;">
-      <div class="biodata-section-title">Alamat Lengkap</div>
-    </div>
-    <div class="form-row">
-      <label class="label" for="employee-province">Provinsi :</label>
-      <input class="input" id="employee-province" type="text" name="province" placeholder="Provinsi" {% if not can_add %}disabled{% endif %} />
-    </div>
-    <div class="form-row">
-      <label class="label" for="employee-city">Kota/Kabupaten :</label>
-      <input class="input" id="employee-city" type="text" name="city" placeholder="Kota atau Kabupaten" {% if not can_add %}disabled{% endif %} />
-    </div>
-    <div class="form-row">
-      <label class="label" for="employee-district">Kecamatan :</label>
-      <input class="input" id="employee-district" type="text" name="district" placeholder="Kecamatan" {% if not can_add %}disabled{% endif %} />
-    </div>
-    <div class="form-row">
-      <label class="label" for="employee-village">Kelurahan/Desa :</label>
-      <input class="input" id="employee-village" type="text" name="village" placeholder="Kelurahan atau Desa" {% if not can_add %}disabled{% endif %} />
-    </div>
-    <div class="form-row">
-      <label class="label" for="employee-postal-code">Kode Pos :</label>
-      <input class="input" id="employee-postal-code" type="text" name="postal_code" placeholder="Contoh: 12345" {% if not can_add %}disabled{% endif %} />
-    </div>
-
-    <!-- Bank Account -->
-    <div class="biodata-section" style="grid-column: 1 / -1;">
-      <div class="biodata-section-title">Akun Bank</div>
-    </div>
-    <div class="form-row">
-      <label class="label" for="employee-bank-name">Nama Bank :</label>
-      <input class="input" id="employee-bank-name" type="text" name="bank_name" placeholder="Contoh: BCA, BRI, Mandiri" {% if not can_add %}disabled{% endif %} />
-    </div>
-    <div class="form-row">
-      <label class="label" for="employee-bank-account-number">Nomor Rekening :</label>
-      <input class="input" id="employee-bank-account-number" type="text" name="bank_account_number" placeholder="Nomor rekening" {% if not can_add %}disabled{% endif %} />
-    </div>
-
-    <!-- Government IDs -->
-    <div class="biodata-section" style="grid-column: 1 / -1;">
-      <div class="biodata-section-title">ID Pemerintah</div>
-    </div>
-    <div class="form-row">
-      <label class="label" for="employee-ktp-number">No KTP :</label>
-      <input class="input" id="employee-ktp-number" type="text" name="ktp_number" placeholder="16 digit nomor KTP" {% if not can_add %}disabled{% endif %} />
-    </div>
-    <div class="form-row">
-      <label class="label" for="employee-npwp-number">No NPWP :</label>
-      <input class="input" id="employee-npwp-number" type="text" name="npwp_number" placeholder="15 digit NPWP" {% if not can_add %}disabled{% endif %} />
-    </div>
-    <div class="form-row">
-      <label class="label" for="employee-bpjs-kesehatan">No BPJS Kesehatan :</label>
-      <input class="input" id="employee-bpjs-kesehatan" type="text" name="bpjs_kesehatan_number" placeholder="Contoh: 0001234567890" {% if not can_add %}disabled{% endif %} />
-    </div>
-    <div class="form-row">
-      <label class="label" for="employee-bpjs-tk">No BPJS TK (JHT) :</label>
-      <input class="input" id="employee-bpjs-tk" type="text" name="bpjs_tk_number" placeholder="Contoh: 1234567890123" {% if not can_add %}disabled{% endif %} />
-    </div>
-
-    <!-- Family Info -->
-    <div class="biodata-section" style="grid-column: 1 / -1;">
-      <div class="biodata-section-title">Keluarga & Darurat</div>
-    </div>
-    <div class="form-row">
-      <label class="label" for="employee-dependents">Jumlah Tanggungan :</label>
-      <input class="input" id="employee-dependents" type="number" name="number_of_dependents" min="0" value="0" placeholder="0" {% if not can_add %}disabled{% endif %} />
-    </div>
-    <div class="form-row">
-      <label class="label" for="employee-family-contact-name">Nama Kontak Keluarga :</label>
-      <input class="input" id="employee-family-contact-name" type="text" name="family_contact_name" placeholder="Nama keluarga" {% if not can_add %}disabled{% endif %} />
-    </div>
-    <div class="form-row">
-      <label class="label" for="employee-family-contact-phone">Telepon Keluarga :</label>
-      <input class="input" id="employee-family-contact-phone" type="tel" name="family_contact_phone" placeholder="08xx-xxxx-xxxx" {% if not can_add %}disabled{% endif %} />
-    </div>
-    <div class="form-row">
-      <label class="label" for="employee-family-contact-relation">Hubungan Keluarga :</label>
-      <select class="input" id="employee-family-contact-relation" name="family_contact_relation" {% if not can_add %}disabled{% endif %}>
-        <option value="">Pilih hubungan</option>
-        <option value="Suami">Suami</option>
-        <option value="Istri">Istri</option>
-        <option value="Ayah">Ayah</option>
-        <option value="Ibu">Ibu</option>
-        <option value="Anak">Anak</option>
-        <option value="Saudara">Saudara</option>
-        <option value="Lainnya">Lainnya</option>
-      </select>
-    </div>
-    <div class="form-row">
-      <label class="label" for="employee-emergency-name">Nama Kontak Darurat :</label>
-      <input class="input" id="employee-emergency-name" type="text" name="emergency_contact_name" placeholder="Nama kontak darurat" {% if not can_add %}disabled{% endif %} />
-    </div>
-    <div class="form-row">
-      <label class="label" for="employee-emergency-phone">Telepon Darurat :</label>
-      <input class="input" id="employee-emergency-phone" type="tel" name="emergency_contact_phone" placeholder="08xx-xxxx-xxxx" {% if not can_add %}disabled{% endif %} />
-    </div>
-    <div class="form-row">
-      <label class="label" for="employee-emergency-relation">Hubungan Darurat :</label>
-      <select class="input" id="employee-emergency-relation" name="emergency_contact_relation" {% if not can_add %}disabled{% endif %}>
-        <option value="">Pilih hubungan</option>
-        <option value="Suami">Suami</option>
-        <option value="Istri">Istri</option>
-        <option value="Ayah">Ayah</option>
-        <option value="Ibu">Ibu</option>
-        <option value="Anak">Anak</option>
-        <option value="Saudara">Saudara</option>
-        <option value="Teman">Teman</option>
-        <option value="Lainnya">Lainnya</option>
-      </select>
-    </div>
-
-    <!-- Notes & Assignment -->
-    <div class="biodata-section" style="grid-column: 1 / -1;">
-      <div class="biodata-section-title">Catatan & Penempatan</div>
-    </div>
-    <div class="form-row">
-      <label class="label" for="employee-notes">Keterangan :</label>
-      <input class="input" id="employee-notes" type="text" name="notes" placeholder="Catatan tambahan (opsional)" {% if not can_add %}disabled{% endif %} />
-    </div>
-    {% if internal_ho_enabled %}
-    <div class="form-row">
-      <label class="label" for="employee-workforce-scope">Tipe Pegawai :</label>
-      <select class="input" id="employee-workforce-scope" name="workforce_scope" {% if not can_add %}disabled{% endif %}>
-        <option value="customer" selected>Penempatan Client</option>
-        <option value="internal_ho" {% if not internal_ho_ready %}disabled{% endif %}>Internal Head Office</option>
-      </select>
-    </div>
-    {% endif %}
-    {% if sites %}
-    <div class="form-row">
-      <label class="label" for="employee-site">Site :</label>
-      <select class="input" id="employee-site" name="site_id" {% if not can_add %}disabled{% endif %}>
-        <option value="">Auto / pilih nanti</option>
-        {% for site in sites %}
-        <option value="{{ site.id }}">{{ site.name or ('Site ' ~ site.id) }}</option>
-        {% endfor %}
-      </select>
-    </div>
-    {% endif %}
-
-    <div class="form-row single" style="grid-column: 1 / -1;">
-      <div class="form-inline">
-        <button class="btn primary btn-fixed-100" type="submit" {% if not can_add %}disabled{% endif %}>Simpan</button>
+<div class="hr-settings-shell">
+  <div class="card hr-binder employee-create-binder" id="add-employee">
+    <div class="hr-binder-head">
+      <div>
+        <div class="hr-binder-eyebrow">Employee</div>
+        <h3 data-i18n="employee.data_title">Employee Data</h3>
+        <p>Tambah employee melalui tujuh klasifikasi data HRIS.</p>
       </div>
     </div>
+    <nav class="tabs hr-binder-tabs" role="tablist" aria-label="Employee Data Create Tabs" data-i18n-aria-label="employee.data_create_tabs">
+      {% set create_tabs = [
+        ('personal', 'Personal Information'),
+        ('employment', 'Employment Information'),
+        ('education-experience', 'Education & Experience'),
+        ('payroll-finance', 'Payroll & Finance'),
+        ('legal-compliance', 'Legal & Compliance'),
+        ('additional-information', 'Additional Information'),
+        ('documents', 'Documents')
+      ] %}
+      {% for key, label in create_tabs %}
+      <button id="employee-create-tab-{{ key }}" class="tab-btn hr-binder-tab{% if loop.first %} active{% endif %}" type="button" role="tab" aria-selected="{{ 'true' if loop.first else 'false' }}" aria-controls="employee-create-panel-{{ key }}" data-employee-create-tab="{{ key }}">
+        <span class="hr-binder-tab__index">{{ "%02d"|format(loop.index) }}</span>
+        <span class="hr-binder-tab__label">{{ label }}</span>
+      </button>
+      {% endfor %}
+    </nav>
+    <form class="employee-create-form" method="post" action="{{ url_for('admin.employees_create') }}" data-employee-create-form>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+
+      <section id="employee-create-panel-personal" class="employee-create-panel is-active" role="tabpanel" aria-labelledby="employee-create-tab-personal" data-employee-create-panel="personal">
+        <div class="employee-create-card">
+          <h4>Personal Information</h4>
+          <div class="employee-create-grid">
+            <div class="form-row">
+              <label class="label" for="employee-nik">NIK :</label>
+              <input class="input" id="employee-nik" type="text" name="nik" placeholder="Nomor induk karyawan" required {% if not can_add %}disabled{% endif %} />
+            </div>
+            <div class="form-row">
+              <label class="label" for="employee-name">Nama :</label>
+              <input class="input" id="employee-name" type="text" name="name" placeholder="Nama lengkap" required {% if not can_add %}disabled{% endif %} />
+            </div>
+            <div class="form-row">
+              <label class="label" for="employee-email">Email :</label>
+              <input class="input" id="employee-email" type="email" name="email" placeholder="nama@perusahaan.com" required {% if not can_add %}disabled{% endif %} />
+            </div>
+            <div class="form-row">
+              <label class="label" for="employee-phone">No_HP :</label>
+              <input class="input" id="employee-phone" type="tel" name="no_hp" placeholder="08xx-xxxx-xxxx" required {% if not can_add %}disabled{% endif %} />
+            </div>
+            <div class="form-row">
+              <label class="label" for="employee-gender">Jenis kelamin :</label>
+              <select class="input" id="employee-gender" name="gender" required {% if not can_add %}disabled{% endif %}>
+                <option value="" selected>Pilih jenis kelamin</option>
+                <option value="Laki-laki">Laki-laki</option>
+                <option value="Perempuan">Perempuan</option>
+              </select>
+            </div>
+            <div class="form-row">
+              <label class="label" for="employee-marital">Status_nikah :</label>
+              <select class="input" id="employee-marital" name="status_nikah" required {% if not can_add %}disabled{% endif %}>
+                <option value="" selected>Pilih status</option>
+                <option value="Belum menikah">Belum menikah</option>
+                <option value="Menikah">Menikah</option>
+                <option value="Cerai">Cerai</option>
+              </select>
+            </div>
+            <div class="form-row">
+              <label class="label" for="employee-place-of-birth">Tempat Lahir :</label>
+              <input class="input" id="employee-place-of-birth" type="text" name="place_of_birth" placeholder="Contoh: Jakarta" {% if not can_add %}disabled{% endif %} />
+            </div>
+            <div class="form-row">
+              <label class="label" for="employee-date-of-birth">Tanggal Lahir :</label>
+              <input class="input" id="employee-date-of-birth" type="date" name="date_of_birth" {% if not can_add %}disabled{% endif %} />
+            </div>
+            <div class="form-row">
+              <label class="label" for="employee-religion">Agama :</label>
+              <select class="input" id="employee-religion" name="religion" {% if not can_add %}disabled{% endif %}>
+                <option value="">Pilih agama</option>
+                <option value="Islam">Islam</option>
+                <option value="Kristen">Kristen</option>
+                <option value="Katolik">Katolik</option>
+                <option value="Hindu">Hindu</option>
+                <option value="Buddha">Buddha</option>
+                <option value="Konghucu">Konghucu</option>
+                <option value="Lainnya">Lainnya</option>
+              </select>
+            </div>
+            <div class="form-row">
+              <label class="label" for="employee-blood-type">Golongan Darah :</label>
+              <select class="input" id="employee-blood-type" name="blood_type" {% if not can_add %}disabled{% endif %}>
+                <option value="">Pilih</option>
+                <option value="A">A</option>
+                <option value="B">B</option>
+                <option value="AB">AB</option>
+                <option value="O">O</option>
+              </select>
+            </div>
+            <div class="form-row">
+              <label class="label" for="employee-nationality">Kewarganegaraan :</label>
+              <input class="input" id="employee-nationality" type="text" name="nationality" value="Indonesia" placeholder="Contoh: Indonesia" {% if not can_add %}disabled{% endif %} />
+            </div>
+            <div class="form-row single">
+              <label class="label" for="employee-address">Alamat :</label>
+              <input class="input" id="employee-address" type="text" name="address" placeholder="Alamat lengkap" required {% if not can_add %}disabled{% endif %} />
+            </div>
+            <div class="form-row">
+              <label class="label" for="employee-province">Provinsi :</label>
+              <input class="input" id="employee-province" type="text" name="province" placeholder="Provinsi" {% if not can_add %}disabled{% endif %} />
+            </div>
+            <div class="form-row">
+              <label class="label" for="employee-city">Kota/Kabupaten :</label>
+              <input class="input" id="employee-city" type="text" name="city" placeholder="Kota atau Kabupaten" {% if not can_add %}disabled{% endif %} />
+            </div>
+            <div class="form-row">
+              <label class="label" for="employee-district">Kecamatan :</label>
+              <input class="input" id="employee-district" type="text" name="district" placeholder="Kecamatan" {% if not can_add %}disabled{% endif %} />
+            </div>
+            <div class="form-row">
+              <label class="label" for="employee-village">Kelurahan/Desa :</label>
+              <input class="input" id="employee-village" type="text" name="village" placeholder="Kelurahan atau Desa" {% if not can_add %}disabled{% endif %} />
+            </div>
+            <div class="form-row">
+              <label class="label" for="employee-postal-code">Kode Pos :</label>
+              <input class="input" id="employee-postal-code" type="text" name="postal_code" placeholder="Contoh: 12345" {% if not can_add %}disabled{% endif %} />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="employee-create-panel-employment" class="employee-create-panel" role="tabpanel" aria-labelledby="employee-create-tab-employment" data-employee-create-panel="employment" hidden>
+        <div class="employee-create-card">
+          <h4>Employment Information</h4>
+          <div class="employee-create-grid">
+            {% if internal_ho_enabled %}
+            <div class="form-row">
+              <label class="label" for="employee-workforce-scope">Tipe Pegawai :</label>
+              <select class="input" id="employee-workforce-scope" name="workforce_scope" {% if not can_add %}disabled{% endif %}>
+                <option value="customer" selected>Penempatan Client</option>
+                <option value="internal_ho" {% if not internal_ho_ready %}disabled{% endif %}>Internal Head Office</option>
+              </select>
+            </div>
+            {% endif %}
+            {% if sites %}
+            <div class="form-row">
+              <label class="label" for="employee-site">Site :</label>
+              <select class="input" id="employee-site" name="site_id" {% if not can_add %}disabled{% endif %}>
+                <option value="">Auto / pilih nanti</option>
+                {% for site in sites %}
+                <option value="{{ site.id }}">{{ site.name or ('Site ' ~ site.id) }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            {% endif %}
+            <div class="form-row single">
+              <label class="label" for="employee-notes">Keterangan :</label>
+              <input class="input" id="employee-notes" type="text" name="notes" placeholder="Catatan tambahan (opsional)" {% if not can_add %}disabled{% endif %} />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="employee-create-panel-education-experience" class="employee-create-panel" role="tabpanel" aria-labelledby="employee-create-tab-education-experience" data-employee-create-panel="education-experience" hidden>
+        <div class="employee-create-card">
+          <h4>Education & Experience</h4>
+          <p class="employee-create-note">Education, work experience, dan certification dikelola setelah employee tersimpan melalui tombol View Employee pada daftar.</p>
+        </div>
+      </section>
+
+      <section id="employee-create-panel-payroll-finance" class="employee-create-panel" role="tabpanel" aria-labelledby="employee-create-tab-payroll-finance" data-employee-create-panel="payroll-finance" hidden>
+        <div class="employee-create-card">
+          <h4>Payroll & Finance</h4>
+          <div class="employee-create-grid">
+            <div class="form-row">
+              <label class="label" for="employee-bank-name">Nama Bank :</label>
+              <input class="input" id="employee-bank-name" type="text" name="bank_name" placeholder="Contoh: BCA, BRI, Mandiri" {% if not can_add %}disabled{% endif %} />
+            </div>
+            <div class="form-row">
+              <label class="label" for="employee-bank-account-number">Nomor Rekening :</label>
+              <input class="input" id="employee-bank-account-number" type="text" name="bank_account_number" placeholder="Nomor rekening" {% if not can_add %}disabled{% endif %} />
+            </div>
+            <div class="form-row">
+              <label class="label" for="employee-bank-account-name">Nama Pemilik Rekening :</label>
+              <input class="input" id="employee-bank-account-name" type="text" name="bank_account_name" placeholder="Nama sesuai di buku tabungan" {% if not can_add %}disabled{% endif %} />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="employee-create-panel-legal-compliance" class="employee-create-panel" role="tabpanel" aria-labelledby="employee-create-tab-legal-compliance" data-employee-create-panel="legal-compliance" hidden>
+        <div class="employee-create-card">
+          <h4>Legal & Compliance</h4>
+          <div class="employee-create-grid">
+            <div class="form-row">
+              <label class="label" for="employee-ktp-number">No KTP :</label>
+              <input class="input" id="employee-ktp-number" type="text" name="ktp_number" placeholder="16 digit nomor KTP" {% if not can_add %}disabled{% endif %} />
+            </div>
+            <div class="form-row">
+              <label class="label" for="employee-npwp-number">No NPWP :</label>
+              <input class="input" id="employee-npwp-number" type="text" name="npwp_number" placeholder="15 digit NPWP" {% if not can_add %}disabled{% endif %} />
+            </div>
+            <div class="form-row">
+              <label class="label" for="employee-bpjs-kesehatan">No BPJS Kesehatan :</label>
+              <input class="input" id="employee-bpjs-kesehatan" type="text" name="bpjs_kesehatan_number" placeholder="Contoh: 0001234567890" {% if not can_add %}disabled{% endif %} />
+            </div>
+            <div class="form-row">
+              <label class="label" for="employee-bpjs-tk">No BPJS TK (JHT) :</label>
+              <input class="input" id="employee-bpjs-tk" type="text" name="bpjs_tk_number" placeholder="Contoh: 1234567890123" {% if not can_add %}disabled{% endif %} />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="employee-create-panel-additional-information" class="employee-create-panel" role="tabpanel" aria-labelledby="employee-create-tab-additional-information" data-employee-create-panel="additional-information" hidden>
+        <div class="employee-create-card">
+          <h4>Additional Information</h4>
+          <div class="employee-create-grid">
+            <div class="form-row">
+              <label class="label" for="employee-dependents">Jumlah Tanggungan :</label>
+              <input class="input" id="employee-dependents" type="number" name="number_of_dependents" min="0" value="0" placeholder="0" {% if not can_add %}disabled{% endif %} />
+            </div>
+            <div class="form-row">
+              <label class="label" for="employee-family-contact-name">Nama Kontak Keluarga :</label>
+              <input class="input" id="employee-family-contact-name" type="text" name="family_contact_name" placeholder="Nama keluarga" {% if not can_add %}disabled{% endif %} />
+            </div>
+            <div class="form-row">
+              <label class="label" for="employee-family-contact-phone">Telepon Keluarga :</label>
+              <input class="input" id="employee-family-contact-phone" type="tel" name="family_contact_phone" placeholder="08xx-xxxx-xxxx" {% if not can_add %}disabled{% endif %} />
+            </div>
+            <div class="form-row">
+              <label class="label" for="employee-family-contact-relation">Hubungan Keluarga :</label>
+              <select class="input" id="employee-family-contact-relation" name="family_contact_relation" {% if not can_add %}disabled{% endif %}>
+                <option value="">Pilih hubungan</option>
+                <option value="Suami">Suami</option>
+                <option value="Istri">Istri</option>
+                <option value="Ayah">Ayah</option>
+                <option value="Ibu">Ibu</option>
+                <option value="Anak">Anak</option>
+                <option value="Saudara">Saudara</option>
+                <option value="Lainnya">Lainnya</option>
+              </select>
+            </div>
+            <div class="form-row">
+              <label class="label" for="employee-emergency-name">Nama Kontak Darurat :</label>
+              <input class="input" id="employee-emergency-name" type="text" name="emergency_contact_name" placeholder="Nama kontak darurat" {% if not can_add %}disabled{% endif %} />
+            </div>
+            <div class="form-row">
+              <label class="label" for="employee-emergency-phone">Telepon Darurat :</label>
+              <input class="input" id="employee-emergency-phone" type="tel" name="emergency_contact_phone" placeholder="08xx-xxxx-xxxx" {% if not can_add %}disabled{% endif %} />
+            </div>
+            <div class="form-row">
+              <label class="label" for="employee-emergency-relation">Hubungan Darurat :</label>
+              <select class="input" id="employee-emergency-relation" name="emergency_contact_relation" {% if not can_add %}disabled{% endif %}>
+                <option value="">Pilih hubungan</option>
+                <option value="Suami">Suami</option>
+                <option value="Istri">Istri</option>
+                <option value="Ayah">Ayah</option>
+                <option value="Ibu">Ibu</option>
+                <option value="Anak">Anak</option>
+                <option value="Saudara">Saudara</option>
+                <option value="Teman">Teman</option>
+                <option value="Lainnya">Lainnya</option>
+              </select>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="employee-create-panel-documents" class="employee-create-panel" role="tabpanel" aria-labelledby="employee-create-tab-documents" data-employee-create-panel="documents" hidden>
+        <div class="employee-create-card">
+          <h4>Documents</h4>
+          <p class="employee-create-note">Upload dan verifikasi dokumen dilakukan setelah employee tersimpan, karena dokumen membutuhkan employee ID untuk penyimpanan aman.</p>
+        </div>
+      </section>
+
+      <div class="employee-create-actions">
+        <button class="btn primary btn-fixed-100" type="submit" {% if not can_add %}disabled{% endif %}>Simpan</button>
+      </div>
     </form>
   </div>
 </div>
+<script>
+  (function(){
+    const form = document.querySelector("[data-employee-create-form]");
+    if (!form) return;
+    const tabs = Array.from(document.querySelectorAll("[data-employee-create-tab]"));
+    const panels = Array.from(document.querySelectorAll("[data-employee-create-panel]"));
+    const activate = (key) => {
+      tabs.forEach((tab) => {
+        const active = tab.dataset.employeeCreateTab === key;
+        tab.classList.toggle("active", active);
+        tab.setAttribute("aria-selected", String(active));
+      });
+      panels.forEach((panel) => {
+        const active = panel.dataset.employeeCreatePanel === key;
+        panel.classList.toggle("is-active", active);
+        panel.hidden = !active;
+      });
+    };
+    tabs.forEach((tab, index) => {
+      tab.addEventListener("click", () => activate(tab.dataset.employeeCreateTab));
+      tab.addEventListener("keydown", (event) => {
+        if (!["ArrowLeft", "ArrowRight"].includes(event.key)) return;
+        event.preventDefault();
+        const next = event.key === "ArrowRight" ? (index + 1) % tabs.length : (index - 1 + tabs.length) % tabs.length;
+        tabs[next].focus();
+        activate(tabs[next].dataset.employeeCreateTab);
+      });
+    });
+    form.addEventListener("invalid", (event) => {
+      const panel = event.target.closest("[data-employee-create-panel]");
+      if (!panel) return;
+      activate(panel.dataset.employeeCreatePanel);
+    }, true);
+  })();
+</script>
 <div class="card" style="margin-top:12px;">
   {% if not can_view %}
   <div class="muted">Anda tidak memiliki akses melihat daftar pegawai.</div>
@@ -419,7 +500,7 @@
             </summary>
             <div class="dropdown-menu">
               <button class="btn secondary" type="button" data-modal-open="employee-profile-{{ e.id }}">Profile</button>
-              <button class="btn secondary" type="button" data-modal-open="employee-personal-{{ e.id }}">Personal</button>
+              <a class="btn secondary" href="{{ url_for('admin.employees_detail', employee_id=e.id) }}">View Employee</a>
               <button class="btn secondary" type="button" data-modal-open="employee-edit-{{ e.id }}">Edit</button>
               <form class="btn-row" method="post" action="{{ url_for('admin.employees_delete', employee_id=e.id) }}" onsubmit="return confirm('Nonaktifkan pegawai ini?');">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
@@ -2029,7 +2110,7 @@
               "Content-Type": "application/json",
               "X-CSRF-Token": csrfToken,
             },
-            body: JSON.stringify({ reason: "Archived from Employee Core 7 UI." }),
+            body: JSON.stringify({ reason: "Archived from Employee Data UI." }),
           });
           const payload = await response.json();
           if (!response.ok || !payload.ok) {
@@ -2058,7 +2139,7 @@
               "Content-Type": "application/json",
               "X-CSRF-Token": csrfToken,
             },
-            body: JSON.stringify(action === "verify" ? { verification_status: "verified" } : { reason: "Archived from Employee Core 7 UI." }),
+            body: JSON.stringify(action === "verify" ? { verification_status: "verified" } : { reason: "Archived from Employee Data UI." }),
           });
           const payload = await response.json();
           if (!response.ok || !payload.ok) {

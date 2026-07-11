@@ -1,0 +1,28 @@
+{% set tabs = [
+  ('personal', 'Personal Information'),
+  ('employment', 'Employment Information'),
+  ('education-experience', 'Education & Experience'),
+  ('payroll-finance', 'Payroll & Finance'),
+  ('legal-compliance', 'Legal & Compliance'),
+  ('additional-information', 'Additional Information'),
+  ('documents', 'Documents')
+] %}
+<div class="hr-binder-head">
+  <div>
+    <div class="hr-binder-eyebrow">Employee</div>
+    <h3 data-i18n="employee.data_title">Employee Data</h3>
+    <p>Kelola tujuh klasifikasi data untuk employee yang sedang dibuka.</p>
+  </div>
+</div>
+<nav class="tabs hr-binder-tabs employee-binder-tabs" role="tablist" aria-label="Employee Data Tabs" data-i18n-aria-label="employee.data_tabs">
+  {% for key, label in tabs %}
+  <a id="employee-tab-{{ key }}"
+     class="tab-btn hr-binder-tab employee-binder-tab{% if active_tab == key %} active is-active{% endif %}"
+     role="tab"
+     href="{{ url_for('admin.employees_detail', employee_id=employee_id, tab=key) }}"
+     aria-selected="{{ 'true' if active_tab == key else 'false' }}"
+     aria-controls="employee-panel-{{ key }}"
+     tabindex="{{ '0' if active_tab == key else '-1' }}"
+     data-employee-tab="{{ key }}"><span class="hr-binder-tab__index">{{ "%02d"|format(loop.index) }}</span><span class="hr-binder-tab__label">{{ label }}</span></a>
+  {% endfor %}
+</nav>

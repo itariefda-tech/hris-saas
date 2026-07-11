@@ -2,7 +2,7 @@
   "use strict";
 
   const STORAGE_KEY = "gmi_language";
-  const DEFAULT_LANG = "id";
+  const DEFAULT_LANG = "en";
   const SUPPORTED_LANGS = new Set(["id", "en"]);
   const dictionaries = {};
 

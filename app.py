@@ -48798,6 +48798,68 @@ def admin_bp() -> Blueprint:
             archive.writestr("xl/worksheets/sheet1.xml", '<?xml version="1.0"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>' + "".join(sheet_rows) + '</sheetData></worksheet>')
         return Response(buffer.getvalue(), mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", headers={"Content-Disposition": "attachment; filename=employees.xlsx"})
 
+    @bp.route("/employees/<int:employee_id>", methods=["GET"])
+    def employees_detail(employee_id: int):
+        from services.employee import EmployeeService, EmployeeSummaryService
+
+        user = _current_user()
+        _require_admin(user)
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_EMPLOYEE,
+            permission_keys=["manage_employees", "manage_employees_view"],
+        )
+        if denied:
+            return denied
+        permissions = _effective_permissions_for(user)
+        actor = _employee_core7_actor_payload(user, permissions)
+        allowed_tabs = {
+            "personal", "employment", "education-experience", "payroll-finance",
+            "legal-compliance", "additional-information", "documents",
+        }
+        active_tab = request.args.get("tab", "personal")
+        if active_tab not in allowed_tabs:
+            active_tab = "personal"
+        conn = _db_connect()
+        try:
+            _ensure_employee_core7_phase10_schema(conn)
+            employee = EmployeeService(conn).get_employee(actor, employee_id)
+            summary = EmployeeSummaryService(conn).get_summary(actor, employee_id)
+        except Exception as exc:
+            return _employee_core7_error_response(exc)
+        finally:
+            conn.close()
+        endpoint_by_tab = {
+            "personal": url_for("admin.employees_personal_detail", employee_id=employee_id),
+            "employment": url_for("admin.employees_employment_detail", employee_id=employee_id),
+            "education-experience": url_for("admin.employees_education_experience_detail", employee_id=employee_id),
+            "payroll-finance": url_for("admin.employees_payroll_finance_detail", employee_id=employee_id),
+            "legal-compliance": url_for("admin.employees_legal_compliance_detail", employee_id=employee_id),
+            "additional-information": url_for("admin.employees_additional_info_detail", employee_id=employee_id),
+            "documents": url_for("admin.employees_documents_detail", employee_id=employee_id),
+        }
+        mutation_by_tab = {
+            "personal": url_for("admin.employees_personal_profile_update", employee_id=employee_id),
+            "employment": url_for("admin.employees_employment_update", employee_id=employee_id),
+            "education-experience": url_for("admin.employees_education_experience_upsert", employee_id=employee_id, record_type="education"),
+            "payroll-finance": url_for("admin.employees_payroll_finance_profile_update", employee_id=employee_id),
+            "legal-compliance": url_for("admin.employees_legal_compliance_upsert", employee_id=employee_id),
+            "additional-information": url_for("admin.employees_additional_info_profile_update", employee_id=employee_id),
+            "documents": url_for("admin.employees_documents_upload", employee_id=employee_id),
+        }
+        return render_template(
+            "dashboard/employees/detail.html",
+            user=user,
+            permissions=permissions,
+            employee=employee,
+            employee_summary=summary,
+            employee_id=employee_id,
+            active_tab=active_tab,
+            endpoint_by_tab=endpoint_by_tab,
+            mutation_by_tab=mutation_by_tab,
+        )
+
     @bp.route("/employees/create", methods=["POST"])
     def employees_create():
         user = _current_user()
@@ -48889,6 +48951,8 @@ def admin_bp() -> Blueprint:
                 flash("Pegawai berhasil ditambahkan dan assignment aktif tersambung.")
         else:
             flash(readiness.get("message") or "Pegawai berhasil ditambahkan. Lanjutkan setup assignment.")
+        if created:
+            return redirect(url_for("admin.employees_detail", employee_id=int(created["id"])))
         return redirect(url_for("admin.employees", _anchor="add-employee"))
 
     @bp.route("/employees/<int:employee_id>/update", methods=["POST"])

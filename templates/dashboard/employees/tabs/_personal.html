@@ -1,0 +1,3 @@
+<section id="employee-panel-personal" class="employee-binder-panel{% if active_tab == 'personal' %} is-active{% endif %}" role="tabpanel" aria-labelledby="employee-tab-personal" {% if active_tab != 'personal' %}hidden{% endif %} data-employee-panel="personal" data-endpoint="{{ endpoint_by_tab.personal }}" data-mutation-endpoint="{{ mutation_by_tab.personal }}">
+  <h3>Personal Information</h3><p class="muted">Basic Information, Identity Information, Registered Address, Domicile Address, Family Information, dan Emergency Contact.</p><div class="employee-tab-content" data-tab-content><div class="muted">Memuat personal information…</div></div>
+</section>

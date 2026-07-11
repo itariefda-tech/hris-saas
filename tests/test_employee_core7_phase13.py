@@ -78,3 +78,67 @@ def test_phase13_indexes_query_plan_and_accessibility_smoke(phase13_db):
     assert 'aria-label="Filter pegawai"' in html
     assert 'aria-label="Cari employee"' in html
     assert "@media (max-width: 720px)" in html
+
+
+def test_assignment_and_roster_navigation_only_live_in_hr_management_binder(phase13_db):
+    root = Path(__file__).resolve().parents[1]
+    base = (root / "templates/dashboard/base.html").read_text(encoding="utf-8")
+    binder = (root / "templates/dashboard/_hr_management_tabs.html").read_text(encoding="utf-8")
+    employees = (root / "templates/dashboard/admin_employees.html").read_text(encoding="utf-8")
+
+    assert "url_for('admin.assignments')" not in base
+    assert "url_for('admin.rosters')" not in base
+    assert "url_for('admin.employees')" not in binder
+    assert "url_for('admin.assignments')" in binder
+    assert "url_for('admin.rosters')" in binder
+    assert '_hr_management_tabs.html' not in employees
+
+
+def test_employee_core7_dedicated_detail_has_seven_binder_tabs_and_lazy_state(phase13_db):
+    app = presensi.create_app(); app.config.update(TESTING=True)
+    with app.test_client() as client:
+        _login(client)
+        response = client.get("/dashboard/admin/employees/9131?tab=employment")
+        invalid = client.get("/dashboard/admin/employees/9131?tab=unknown")
+        missing = client.get("/dashboard/admin/employees/999999")
+
+    html = response.get_data(as_text=True)
+    invalid_html = invalid.get_data(as_text=True)
+    assert response.status_code == 200
+    assert html.count('role="tab"') == 7
+    assert html.count('role="tabpanel"') == 7
+    assert html.count('aria-selected="true"') == 1
+    assert 'data-employee-tab="employment"' in html
+    assert 'data-employee-panel="employment"' in html
+    assert 'data-mutation-endpoint="/dashboard/admin/employees/9131/employment"' in html
+    assert 'data-csrf-token=' in html
+    assert "employee_core7_detail.js" in html
+    assert all(label in html for label in (
+        "Personal Information", "Employment Information", "Education &amp; Experience",
+        "Payroll &amp; Finance", "Legal &amp; Compliance", "Additional Information", "Documents",
+    ))
+    assert invalid.status_code == 200
+    assert 'data-active-tab="personal"' in invalid_html
+    assert missing.status_code == 404
+
+
+def test_employee_sidebar_page_opens_core7_classification_binder(phase13_db):
+    app = presensi.create_app(); app.config.update(TESTING=True)
+    with app.test_client() as client:
+        _login(client)
+        response = client.get("/dashboard/admin/employees")
+    html = response.get_data(as_text=True)
+    assert response.status_code == 200
+    assert 'aria-label="Employee Data Create Tabs"' in html
+    assert html.count('data-employee-create-tab="') == 7
+    assert html.count('data-employee-create-panel="') == 7
+    assert '<h3 data-i18n="employee.data_title">Employee Data</h3>' in html
+    assert "Employee Core 7" not in html
+    assert '<div>Tambah Pegawai</div>' not in html
+    assert 'card-collapsible is-collapsed" id="add-employee"' not in html
+    assert all(label in html for label in (
+        "Personal Information", "Employment Information", "Education &amp; Experience",
+        "Payroll &amp; Finance", "Legal &amp; Compliance", "Additional Information", "Documents",
+    ))
+    assert 'href="/dashboard/admin/employees/9131"' in html
+    assert ">View Employee</a>" in html

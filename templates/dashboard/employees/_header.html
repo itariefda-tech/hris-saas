@@ -1,0 +1,18 @@
+<header class="card employee-detail-header">
+  <div class="employee-detail-avatar" aria-hidden="true">{{ (employee.full_name or '?')[:1]|upper }}</div>
+  <div class="employee-detail-identity">
+    <a class="employee-detail-back" href="{{ url_for('admin.employees') }}">← Kembali ke Employee List</a>
+    <h2>{{ employee.full_name or '-' }}</h2>
+    <div class="employee-detail-meta">
+      <span>{{ employee.employee_number or '-' }}</span>
+      <span>{{ employee.employment_status or 'draft' }}</span>
+      <span>Position {{ employee.position_id or '-' }}</span>
+      <span>Department {{ employee.department_id or '-' }}</span>
+      <span>{{ employee.work_email or employee.email or '-' }}</span>
+    </div>
+  </div>
+  <div class="employee-detail-completeness">
+    <strong>{{ employee_summary.completeness.percent or 0 }}%</strong>
+    <span>Profile completeness</span>
+  </div>
+</header>

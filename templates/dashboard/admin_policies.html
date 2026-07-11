@@ -184,21 +184,11 @@
 {% endif %}
 
 {% if policy_tab == "attendance-policies" %}
-<div class="card card-collapsible is-collapsed" id="attendance-policy" data-collapsible style="margin-top:16px;">
-  <div class="card-header-collapsible">
-    <div>Attendance Policies</div>
-    <div class="card-header-actions">
-      <button class="btn secondary collapse-reset" type="button" data-collapse-reset aria-label="Batal input">
-        <span aria-hidden="true">×</span>
-      </button>
-      <button class="collapse-toggle" type="button" data-collapse-toggle aria-expanded="false" aria-controls="add-policy-body">
-        <span class="icon-burger" aria-hidden="true"><span></span><span></span><span></span></span>
-        <span class="icon-minus" aria-hidden="true"></span>
-      </button>
-    </div>
+<div class="card" id="attendance-policy" style="margin-top:16px;">
+  <div class="work-rules-head">
+    <h4>Attendance Policies</h4>
   </div>
-  <div class="card-body-collapsible" id="add-policy-body">
-    <form class="form-grid" style="grid-template-columns: repeat(2, minmax(260px, 1fr));" method="post" action="{{ url_for('admin.policies_create') }}" data-policy-form>
+  <form class="form-grid" style="grid-template-columns: repeat(2, minmax(260px, 1fr));" method="post" action="{{ url_for('admin.policies_create') }}" data-policy-form>
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
     <div class="form-row">
       <label class="label" for="policy-scope">Scope :</label>
@@ -316,8 +306,7 @@
         <button class="btn primary btn-fixed-100" type="submit">Simpan</button>
       </div>
     </div>
-    </form>
-  </div>
+  </form>
 </div>
 {% endif %}
 
