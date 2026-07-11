@@ -60,6 +60,10 @@ Semua data dipisahkan menggunakan:
 
 > tenant_id isolation
 
+### Employee Core 7
+
+Employee master memakai `employees` sebagai identity/compatibility record dan tabel child additive untuk tujuh klasifikasi Core 7. Business rule berada di service layer, query directory bersifat tenant-scoped, dan dokumen employee berada di private storage. Handover teknis tersedia di `docs/employee/EMPLOYEE_PHASE14_DOCUMENTATION_HANDOVER.md`.
+
 ### Target Awal
 
 - Shared database

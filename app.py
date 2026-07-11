@@ -15,6 +15,7 @@ import hashlib
 import hmac
 import time
 import logging
+import zipfile
 import string
 import smtplib
 import urllib.request
@@ -13475,6 +13476,17 @@ def _employee_document_file_payload(file_obj) -> dict:
     allowed_mimes = {"application/pdf", "image/jpeg", "image/png", "image/webp"}
     if mime_type not in allowed_mimes:
         raise ValueError("MIME dokumen tidak diizinkan.")
+    file_obj.stream.seek(0)
+    signature = file_obj.stream.read(16)
+    file_obj.stream.seek(0)
+    signature_valid = {
+        "application/pdf": signature.startswith(b"%PDF-"),
+        "image/jpeg": signature.startswith(b"\xff\xd8\xff"),
+        "image/png": signature.startswith(b"\x89PNG\r\n\x1a\n"),
+        "image/webp": len(signature) >= 12 and signature[:4] == b"RIFF" and signature[8:12] == b"WEBP",
+    }.get(mime_type, False)
+    if not signature_valid:
+        raise ValueError("Signature file tidak sesuai dengan MIME dokumen.")
     try:
         file_obj.stream.seek(0, os.SEEK_END)
         file_size = file_obj.stream.tell()
@@ -28035,6 +28047,8 @@ def _ensure_employee_core7_phase10_schema(conn: sqlite3.Connection) -> None:
     conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_documents_employee_type ON employee_documents(employee_id, document_type, deleted_at)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_documents_status ON employee_documents(employee_id, verification_status, deleted_at)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_documents_expiry ON employee_documents(employee_id, expiry_date, deleted_at)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_contracts_expiry ON employee_contracts(employee_id, end_date, deleted_at)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_employees_tenant_employee_number ON employees(tenant_id, employee_number, deleted_at)")
 
 
 def _normalize_tenant_org_type(value: object) -> str:
@@ -48670,9 +48684,29 @@ def admin_bp() -> Blueprint:
 
     @bp.route("/employees", methods=["GET"])
     def employees():
+        from services.employee import EmployeeDirectoryService
+
         user = _current_user()
         permissions = _effective_permissions_for(user)
-        employees = _employees()
+        tenant_id = _resolve_tenant_id_for_user(user)
+        filters = {
+            "q": request.args.get("q", ""), "status": request.args.get("status", ""),
+            "department_id": request.args.get("department_id", ""), "position_id": request.args.get("position_id", ""),
+            "contract_expiry_days": request.args.get("contract_expiry_days", ""), "compliance_expiry_days": request.args.get("compliance_expiry_days", ""),
+            "sort": request.args.get("sort", "name"), "direction": request.args.get("direction", "asc"),
+        }
+        page = max(1, request.args.get("page", 1, type=int))
+        per_page = request.args.get("per_page", 25, type=int)
+        conn = _db_connect()
+        try:
+            _ensure_employee_core7_phase10_schema(conn)
+            directory = EmployeeDirectoryService(conn).search(
+                _employee_core7_actor_payload(user, permissions), tenant_id=tenant_id,
+                filters=filters, page=page, per_page=per_page,
+            )
+        finally:
+            conn.close()
+        employees = directory["items"]
         client_scope = _client_admin_client_id(user)
         if client_scope:
             today = _today_key()
@@ -48687,7 +48721,6 @@ def admin_bp() -> Blueprint:
                 for e in employees
                 if (e.get("email") or "").lower() in scoped_emails
             ]
-        tenant_id = _resolve_tenant_id_for_user(user)
         ho_status = _internal_ho_scope_status(tenant_id, create=False) if tenant_id else {}
         ho_enabled = bool(ho_status.get("enabled"))
         readiness_by_email = _employee_attendance_readiness_map(employees, tenant_id)
@@ -48717,7 +48750,53 @@ def admin_bp() -> Blueprint:
             has_employee_readiness_blockers=has_readiness_blockers,
             internal_ho_enabled=ho_enabled,
             internal_ho_ready=bool(ho_status.get("ready")),
+            employee_filters=filters,
+            employee_pagination=directory,
         )
+
+    @bp.route("/employees/export.<export_format>", methods=["GET"])
+    def employees_export(export_format: str):
+        from services.employee import EmployeeDirectoryService
+        from services.employee.core_service import mask_sensitive
+        from xml.sax.saxutils import escape as xml_escape
+
+        user = _current_user()
+        _require_admin(user)
+        denied = _require_enterprise_route_guard(user, allowed_roles=ADMIN_ROLES, module_key=MODULE_EMPLOYEE, permission_keys=["manage_employees", "manage_employees_view"])
+        if denied:
+            return denied
+        if export_format not in {"csv", "xlsx"}:
+            abort(404)
+        permissions = _effective_permissions_for(user)
+        tenant_id = _resolve_tenant_id_for_user(user)
+        filters = {key: request.args.get(key, "") for key in ("q", "status", "department_id", "position_id", "contract_expiry_days", "compliance_expiry_days", "sort", "direction")}
+        conn = _db_connect()
+        try:
+            _ensure_employee_core7_phase10_schema(conn)
+            rows = EmployeeDirectoryService(conn).search(_employee_core7_actor_payload(user, permissions), tenant_id=tenant_id, filters=filters, export_all=True)["items"]
+        finally:
+            conn.close()
+        headers = ["employee_number", "full_name", "email", "phone", "employment_status", "department_id", "position_id"]
+        values = [[row.get("directory_employee_number"), row.get("directory_full_name"), row.get("email"), mask_sensitive(row.get("directory_phone")), row.get("directory_status"), row.get("directory_department_id"), row.get("directory_position_id")] for row in rows]
+        _audit_sensitive_route_event("employee_export", user, target_resource="employee_directory", action=f"export_{export_format}", entity_type="employee_export", extra={"format": export_format, "row_count": len(values), "filters": filters}, severity="high")
+        if export_format == "csv":
+            output = io.StringIO()
+            writer = csv.writer(output)
+            writer.writerow(headers); writer.writerows(values)
+            return Response(output.getvalue(), mimetype="text/csv", headers={"Content-Disposition": "attachment; filename=employees.csv"})
+        shared = [headers] + values
+        sheet_rows = []
+        for row_index, row in enumerate(shared, 1):
+            cells = "".join(f'<c r="{chr(65 + index)}{row_index}" t="inlineStr"><is><t>{xml_escape(str(value or ""))}</t></is></c>' for index, value in enumerate(row))
+            sheet_rows.append(f'<row r="{row_index}">{cells}</row>')
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("[Content_Types].xml", '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>')
+            archive.writestr("_rels/.rels", '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>')
+            archive.writestr("xl/workbook.xml", '<?xml version="1.0"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Employees" sheetId="1" r:id="rId1"/></sheets></workbook>')
+            archive.writestr("xl/_rels/workbook.xml.rels", '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>')
+            archive.writestr("xl/worksheets/sheet1.xml", '<?xml version="1.0"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>' + "".join(sheet_rows) + '</sheetData></worksheet>')
+        return Response(buffer.getvalue(), mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", headers={"Content-Disposition": "attachment; filename=employees.xlsx"})
 
     @bp.route("/employees/create", methods=["POST"])
     def employees_create():
@@ -49677,6 +49756,32 @@ def admin_bp() -> Blueprint:
             return jsonify(ok=True, data=row), 200
         except Exception as exc:
             conn.rollback()
+            return _employee_core7_error_response(exc)
+        finally:
+            conn.close()
+
+    @bp.route("/employees/<int:employee_id>/summary", methods=["GET"])
+    def employees_summary_detail(employee_id: int):
+        from services.employee import EmployeeSummaryService
+
+        user = _current_user()
+        _require_admin(user)
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_EMPLOYEE,
+            permission_keys=["manage_employees", "manage_employees_view"],
+        )
+        if denied:
+            return denied
+        permissions = _effective_permissions_for(user)
+        conn = _db_connect()
+        try:
+            _ensure_employee_core7_phase10_schema(conn)
+            service = EmployeeSummaryService(conn)
+            detail = service.get_summary(_employee_core7_actor_payload(user, permissions), employee_id)
+            return jsonify(ok=True, data=detail), 200
+        except Exception as exc:
             return _employee_core7_error_response(exc)
         finally:
             conn.close()

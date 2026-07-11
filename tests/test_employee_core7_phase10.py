@@ -197,7 +197,7 @@ def test_employee_phase10_confidential_filter_and_file_validation(employee_core7
                 "document_type": "medical_document",
                 "document_name": "Medical Confidential",
                 "is_confidential": "1",
-                "file": (io.BytesIO(b"\x89PNG\r\nphase10"), "medical.png"),
+                "file": (io.BytesIO(b"\x89PNG\r\n\x1a\nphase10"), "medical.png"),
             },
             headers=headers,
             content_type="multipart/form-data",

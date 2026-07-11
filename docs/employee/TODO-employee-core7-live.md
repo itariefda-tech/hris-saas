@@ -1,12 +1,14 @@
 # TODO - Employee Core 7 Live Resume
 
-Last updated: 2026-07-10
-Current phase: Phase 10 - Document Management, complete
+Last updated: 2026-07-11
+Current phase: Phase 14 - Documentation and Handover, complete and scope closed
 Main roadmap: `docs/workforce-saas-core/82-EMPLOYEE_DATA_ROADMAP.md`
 
 ## Current Goal
 
-Menerapkan Employee Core 7 secara bertahap dari dokumen 82. Phase 0 sampai Phase 10 sudah selesai; rekomendasi berikutnya Phase 11 - Employee Completeness and Summary.
+Menerapkan Employee Core 7 secara bertahap dari dokumen 82. Phase 0 sampai Phase 14 sudah selesai; rekomendasi berikutnya audit terpisah Assignment & Deployment.
+
+Assignment & Deployment sudah dipisahkan ke `docs/assignment/TODO-assignment-deployment-live.md`; perubahan lanjutan tidak boleh membuka kembali scope Core 7.
 
 ## Last Recovered Prompt
 
@@ -151,6 +153,11 @@ Stop after Phase 1 and report readiness for Phase 2.
 - [x] Documents tab UI terbatas di admin Employee.
 - [x] Regression tests Phase 10.
 - [x] Validasi akhir Phase 10.
+- [x] Phase 11 - Employee Completeness and Summary.
+- [x] Phase 12 - Search, Filter, and Export.
+- [x] Phase 13 - Testing and Hardening.
+- [x] Phase 14 - Documentation and Handover.
+- [x] Migration, backup/rollback, changelog, limitations, dan rekomendasi Assignment & Deployment terdokumentasi.
 
 ## Validation Log
 
@@ -161,6 +168,8 @@ Stop after Phase 1 and report readiness for Phase 2.
   - `dashboard/_hr_management_tabs.html`
   - `dashboard/_live_report_tabs.html`
 - [x] `git diff --check`
+- [x] `.venv/bin/python -m pytest tests/test_employee_core7_phase11.py tests/test_employee_core7_phase12.py tests/test_employee_core7_phase13.py -q` -> 7 passed
+- [x] Employee Core 7 Phase 2-13 total -> 39 passed
 - [x] `python3 -m py_compile app.py`
 - [x] `python3 -m py_compile app.py models/employee/core.py repositories/employee/core_repository.py`
 - [x] `.venv/bin/python -m pytest tests/test_employee_core7_phase2.py -q` -> 4 passed
@@ -266,6 +275,13 @@ docs/employee/EMPLOYEE_PHASE9_ADDITIONAL_INFORMATION.md
 tests/test_employee_core7_phase9.py
 docs/employee/EMPLOYEE_PHASE10_DOCUMENT_MANAGEMENT.md
 tests/test_employee_core7_phase10.py
+docs/employee/EMPLOYEE_PHASE11_COMPLETENESS_SUMMARY.md
+tests/test_employee_core7_phase11.py
+docs/employee/EMPLOYEE_PHASE12_SEARCH_FILTER_EXPORT.md
+tests/test_employee_core7_phase12.py
+docs/employee/EMPLOYEE_PHASE13_TESTING_HARDENING.md
+tests/test_employee_core7_phase13.py
+docs/employee/EMPLOYEE_PHASE14_DOCUMENTATION_HANDOVER.md
 ```
 
 ## Resume Notes

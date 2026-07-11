@@ -299,6 +299,17 @@
   {% if not can_view %}
   <div class="muted">Anda tidak memiliki akses melihat daftar pegawai.</div>
   {% else %}
+  <form method="get" class="form-grid" style="grid-template-columns:repeat(4,minmax(150px,1fr));margin-bottom:16px;" aria-label="Filter pegawai">
+    <input class="input" type="search" name="q" value="{{ employee_filters.q }}" placeholder="NIK, nama, atau telepon" aria-label="Cari employee" />
+    <select class="input" name="status" aria-label="Filter status employee"><option value="">Semua status</option>{% for value in ['draft','active','probation','contract','permanent','suspended','resigned','terminated','retired','inactive'] %}<option value="{{ value }}" {% if employee_filters.status == value %}selected{% endif %}>{{ value|title }}</option>{% endfor %}</select>
+    <input class="input" type="number" min="1" name="department_id" value="{{ employee_filters.department_id }}" placeholder="Department ID" aria-label="Filter department ID" />
+    <input class="input" type="number" min="1" name="position_id" value="{{ employee_filters.position_id }}" placeholder="Position ID" aria-label="Filter position ID" />
+    <select class="input" name="contract_expiry_days"><option value="">Contract expiry</option>{% for value in [30,60,90] %}<option value="{{ value }}" {% if employee_filters.contract_expiry_days|string == value|string %}selected{% endif %}>≤ {{ value }} hari</option>{% endfor %}</select>
+    <select class="input" name="compliance_expiry_days"><option value="">Compliance expiry</option>{% for value in [30,60,90] %}<option value="{{ value }}" {% if employee_filters.compliance_expiry_days|string == value|string %}selected{% endif %}>≤ {{ value }} hari</option>{% endfor %}</select>
+    <select class="input" name="sort"><option value="name" {% if employee_filters.sort == 'name' %}selected{% endif %}>Urut nama</option><option value="employee_number" {% if employee_filters.sort == 'employee_number' %}selected{% endif %}>Urut NIK</option><option value="status" {% if employee_filters.sort == 'status' %}selected{% endif %}>Urut status</option><option value="created_at" {% if employee_filters.sort == 'created_at' %}selected{% endif %}>Urut dibuat</option></select>
+    <select class="input" name="direction"><option value="asc" {% if employee_filters.direction == 'asc' %}selected{% endif %}>Ascending</option><option value="desc" {% if employee_filters.direction == 'desc' %}selected{% endif %}>Descending</option></select>
+    <div class="btn-row" style="grid-column:1/-1;"><button class="btn primary" type="submit">Terapkan</button><a class="btn secondary" href="{{ url_for('admin.employees') }}">Reset</a><a class="btn secondary" href="{{ url_for('admin.employees_export', export_format='csv', **employee_filters) }}">Export CSV</a><a class="btn secondary" href="{{ url_for('admin.employees_export', export_format='xlsx', **employee_filters) }}">Export XLSX</a></div>
+  </form>
   {% if has_employee_readiness_blockers and employee_readiness_repair_enabled and can_actions %}
   <div class="employee-readiness-banner" data-admin-employee-readiness-banner>
     <div>
@@ -429,6 +440,13 @@
       {% endfor %}
     </tbody>
   </table>
+  <div class="btn-row" style="justify-content:space-between;margin-top:12px;">
+    <span class="muted">{{ employee_pagination.total }} employee · halaman {{ employee_pagination.page }} / {{ employee_pagination.pages }}</span>
+    <div class="btn-row">
+      {% if employee_pagination.page > 1 %}<a class="btn secondary" href="{{ url_for('admin.employees', page=employee_pagination.page-1, **employee_filters) }}">Sebelumnya</a>{% endif %}
+      {% if employee_pagination.page < employee_pagination.pages %}<a class="btn secondary" href="{{ url_for('admin.employees', page=employee_pagination.page+1, **employee_filters) }}">Berikutnya</a>{% endif %}
+    </div>
+  </div>
   {% endif %}
 </div>
 {% if can_actions %}
@@ -613,7 +631,8 @@
   data-skill-url="{{ url_for('admin.employees_additional_info_repeatable_upsert', employee_id=e.id, record_type='skill') }}"
   data-language-url="{{ url_for('admin.employees_additional_info_repeatable_upsert', employee_id=e.id, record_type='language') }}"
   data-documents-url="{{ url_for('admin.employees_documents_detail', employee_id=e.id) }}"
-  data-document-upload-url="{{ url_for('admin.employees_documents_upload', employee_id=e.id) }}">
+  data-document-upload-url="{{ url_for('admin.employees_documents_upload', employee_id=e.id) }}"
+  data-summary-url="{{ url_for('admin.employees_summary_detail', employee_id=e.id) }}">
   <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="employee-personal-title-{{ e.id }}" style="max-width:860px;">
     <div class="modal-title" id="employee-personal-title-{{ e.id }}">Employee Personal</div>
     <div class="employee-core7-shell">
@@ -623,18 +642,31 @@
         <span class="employee-core7-pill" data-core7-completion>Completeness: -</span>
       </div>
       <div class="employee-core7-tabs" role="tablist">
-        <button class="btn secondary employee-core7-tab is-active" type="button" data-core7-tab="personal-{{ e.id }}">Personal</button>
+        <button class="btn secondary employee-core7-tab" type="button" data-core7-tab="summary-{{ e.id }}">Summary</button>
+        <button class="btn secondary employee-core7-tab is-active" type="button" data-core7-tab="personal-{{ e.id }}">Personal <span data-core7-summary-badge="personal"></span></button>
         <button class="btn secondary employee-core7-tab" type="button" data-core7-tab="identity-{{ e.id }}">Identity</button>
         <button class="btn secondary employee-core7-tab" type="button" data-core7-tab="address-{{ e.id }}">Address</button>
         <button class="btn secondary employee-core7-tab" type="button" data-core7-tab="emergency-{{ e.id }}">Emergency</button>
-        <button class="btn secondary employee-core7-tab" type="button" data-core7-tab="employment-{{ e.id }}">Employment</button>
-        <button class="btn secondary employee-core7-tab" type="button" data-core7-tab="education-{{ e.id }}">Education</button>
-        <button class="btn secondary employee-core7-tab" type="button" data-core7-tab="finance-{{ e.id }}">Finance</button>
-        <button class="btn secondary employee-core7-tab" type="button" data-core7-tab="legal-{{ e.id }}">Legal</button>
-        <button class="btn secondary employee-core7-tab" type="button" data-core7-tab="additional-{{ e.id }}">Additional</button>
-        <button class="btn secondary employee-core7-tab" type="button" data-core7-tab="documents-{{ e.id }}">Documents</button>
+        <button class="btn secondary employee-core7-tab" type="button" data-core7-tab="employment-{{ e.id }}">Employment <span data-core7-summary-badge="employment"></span></button>
+        <button class="btn secondary employee-core7-tab" type="button" data-core7-tab="education-{{ e.id }}">Education <span data-core7-summary-badge="education_experience"></span></button>
+        <button class="btn secondary employee-core7-tab" type="button" data-core7-tab="finance-{{ e.id }}">Finance <span data-core7-summary-badge="payroll_finance"></span></button>
+        <button class="btn secondary employee-core7-tab" type="button" data-core7-tab="legal-{{ e.id }}">Legal <span data-core7-summary-badge="legal_compliance"></span></button>
+        <button class="btn secondary employee-core7-tab" type="button" data-core7-tab="additional-{{ e.id }}">Additional <span data-core7-summary-badge="additional_information"></span></button>
+        <button class="btn secondary employee-core7-tab" type="button" data-core7-tab="documents-{{ e.id }}">Documents <span data-core7-summary-badge="documents"></span></button>
       </div>
       <div class="employee-core7-message" data-core7-message></div>
+
+      <section class="employee-core7-panel" data-core7-panel="summary-{{ e.id }}">
+        <div class="employee-core7-grid">
+          <div><strong>Completeness</strong><p data-core7-summary-completeness>-</p></div>
+          <div><strong>Active contract</strong><p data-core7-summary-contract>-</p></div>
+          <div><strong>Latest education</strong><p data-core7-summary-education>-</p></div>
+          <div><strong>Latest certification</strong><p data-core7-summary-certification>-</p></div>
+          <div><strong>Documents</strong><p data-core7-summary-documents>-</p></div>
+          <div class="form-row single"><strong>Missing required data</strong><ul data-core7-summary-missing><li>-</li></ul></div>
+          <div class="form-row single"><strong>Expiring compliance (60 days)</strong><ul data-core7-summary-compliance><li>-</li></ul></div>
+        </div>
+      </section>
 
       <section class="employee-core7-panel is-active" data-core7-panel="personal-{{ e.id }}">
         <form class="employee-core7-grid" data-core7-form data-core7-endpoint="basic">
@@ -1864,12 +1896,53 @@
       }
       populateDocumentsModal(modal, payload.data || {});
     }
+    function populateSummaryModal(modal, data) {
+      const completeness = data.completeness || {};
+      const contract = data.active_contract;
+      const documents = data.documents || {};
+      const setText = (selector, value) => {
+        const node = modal.querySelector(selector);
+        if (node) node.textContent = value || "-";
+      };
+      setText("[data-core7-summary-completeness]", `${completeness.percent || 0}% (${completeness.done || 0}/${completeness.total || 0} sections)`);
+      setText("[data-core7-summary-contract]", contract ? `${contract.contract_number || contract.contract_type || "Active"} · ${contract.end_date || "No end date"}` : "No active contract");
+      setText("[data-core7-summary-education]", data.latest_education);
+      setText("[data-core7-summary-certification]", data.latest_certification);
+      setText("[data-core7-summary-documents]", `${documents.total || 0} total · ${documents.verified || 0} verified · ${documents.pending || 0} pending`);
+      const renderList = (selector, items, formatter) => {
+        const node = modal.querySelector(selector);
+        if (!node) return;
+        node.innerHTML = items.length ? items.map((item) => `<li>${formatter(item)}</li>`).join("") : "<li>None</li>";
+      };
+      renderList("[data-core7-summary-missing]", data.missing_required || [], (item) => item.action);
+      renderList("[data-core7-summary-compliance]", data.expiring_compliance || [], (item) => `${item.compliance_type} · ${item.expiry_date}`);
+      const badge = modal.querySelector("[data-core7-completion]");
+      if (badge) badge.textContent = `Completeness: ${completeness.percent || 0}%`;
+      Object.entries(data.tabs || {}).forEach(([section, status]) => {
+        const tabBadge = modal.querySelector(`[data-core7-summary-badge="${section}"]`);
+        if (tabBadge) {
+          tabBadge.textContent = status.complete ? "✓" : "!";
+          tabBadge.title = status.label || "";
+        }
+      });
+    }
+    async function loadSummaryModal(modal) {
+      if (!modal?.dataset?.summaryUrl) return;
+      const response = await fetch(modal.dataset.summaryUrl, { headers: { Accept: "application/json" } });
+      const payload = await response.json();
+      if (!response.ok || !payload.ok) {
+        setMessage(modal, payload.message || "Gagal memuat summary.", "error");
+        return;
+      }
+      populateSummaryModal(modal, payload.data || {});
+    }
     function bindCore7Forms(modal) {
       modal.querySelectorAll("[data-core7-tab]").forEach((button) => {
         button.addEventListener("click", () => {
           const key = button.dataset.core7Tab;
           modal.querySelectorAll("[data-core7-tab]").forEach((item) => item.classList.toggle("is-active", item === button));
           modal.querySelectorAll("[data-core7-panel]").forEach((panel) => panel.classList.toggle("is-active", panel.dataset.core7Panel === key));
+          modal.querySelectorAll("[data-core7-tab]").forEach((item) => item.setAttribute("aria-selected", item === button ? "true" : "false"));
         });
       });
       modal.querySelectorAll("[data-core7-form]").forEach((form) => {
@@ -2020,6 +2093,7 @@
           loadLegalComplianceModal(modal);
           loadAdditionalModal(modal);
           loadDocumentsModal(modal);
+          loadSummaryModal(modal);
         }
       });
     });

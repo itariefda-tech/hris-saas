@@ -1,7 +1,7 @@
 # EMPLOYEE DATA CLASSIFICATION — CORE 7
 ## HRIS GMI — Blueprint, Data Rules, and Codex Implementation Roadmap
 
-> Status: Foundation specification  
+> Status: Phase 0-14 implemented; two deferred items remain explicitly open
 > Scope: Employee Master Data only  
 > Priority: Build the classification and data foundation before advanced workflow, payroll, deployment, or automation  
 > Target architecture: Modular, scalable, migration-friendly, and production-oriented
@@ -853,16 +853,16 @@ Memahami struktur project saat ini dan mencegah perubahan merusak fitur lama.
 
 ## Tasks
 
-- [ ] Baca README, architecture, database design, API spec, roadmap, dan project rules.
-- [ ] Audit struktur Flask, blueprint, model, service, route, template, CSS, dan JavaScript.
-- [ ] Identifikasi tabel employee yang sudah ada.
-- [ ] Identifikasi field employee existing.
-- [ ] Identifikasi dependency attendance, user/auth, assignment, payroll, dan reporting terhadap employee.
-- [ ] Catat route dan UI employee yang tidak boleh rusak.
-- [ ] Buat backup database development.
-- [ ] Jalankan test/baseline smoke test.
-- [ ] Dokumentasikan technical debt yang ditemukan.
-- [ ] Jangan melakukan refactor besar pada fase ini.
+- [x] Baca README, architecture, database design, API spec, roadmap, dan project rules.
+- [x] Audit struktur Flask, blueprint, model, service, route, template, CSS, dan JavaScript.
+- [x] Identifikasi tabel employee yang sudah ada.
+- [x] Identifikasi field employee existing.
+- [x] Identifikasi dependency attendance, user/auth, assignment, payroll, dan reporting terhadap employee.
+- [x] Catat route dan UI employee yang tidak boleh rusak.
+- [x] Buat backup database development.
+- [x] Jalankan test/baseline smoke test.
+- [x] Dokumentasikan technical debt yang ditemukan.
+- [x] Jangan melakukan refactor besar pada fase ini.
 
 ## Deliverables
 
@@ -889,16 +889,16 @@ Mengunci struktur Core 7 sebelum coding database.
 
 ## Tasks
 
-- [ ] Buat field dictionary.
-- [ ] Tentukan type setiap field.
-- [ ] Tentukan required/optional.
-- [ ] Tentukan enum/reference.
-- [ ] Tentukan unique constraint.
-- [ ] Tentukan masking rules.
-- [ ] Tentukan ownership setiap field.
-- [ ] Tentukan data yang single-record dan repeatable.
-- [ ] Tentukan retention dan soft delete.
-- [ ] Tentukan migration mapping dari field Excel/legacy.
+- [x] Buat field dictionary.
+- [x] Tentukan type setiap field.
+- [x] Tentukan required/optional.
+- [x] Tentukan enum/reference.
+- [x] Tentukan unique constraint.
+- [x] Tentukan masking rules.
+- [x] Tentukan ownership setiap field.
+- [x] Tentukan data yang single-record dan repeatable.
+- [x] Tentukan retention dan soft delete.
+- [x] Tentukan migration mapping dari field Excel/legacy.
 
 ## Deliverables
 
@@ -937,16 +937,16 @@ Family, education, payroll, legal, additional, dan documents belum wajib pada su
 
 ## Tasks
 
-- [ ] Buat schema/migration.
-- [ ] Tambahkan foreign key.
-- [ ] Tambahkan index.
-- [ ] Tambahkan unique constraint.
-- [ ] Tambahkan audit fields.
-- [ ] Tambahkan soft delete.
-- [ ] Buat repository/query layer.
-- [ ] Buat migration data existing.
-- [ ] Pastikan employee ID lama tetap dapat dipakai.
-- [ ] Jangan menghapus kolom legacy sebelum migrasi tervalidasi.
+- [x] Buat schema/migration.
+- [x] Tambahkan foreign key.
+- [x] Tambahkan index.
+- [x] Tambahkan unique constraint.
+- [x] Tambahkan audit fields.
+- [x] Tambahkan soft delete.
+- [x] Buat repository/query layer.
+- [x] Buat migration data existing.
+- [x] Pastikan employee ID lama tetap dapat dipakai.
+- [x] Jangan menghapus kolom legacy sebelum migrasi tervalidasi.
 
 ## Deliverables
 
@@ -974,15 +974,15 @@ Memisahkan business logic dari route/template.
 
 ## Tasks
 
-- [ ] Buat EmployeeService.
-- [ ] Buat PersonalProfileService.
-- [ ] Buat AddressService.
-- [ ] Buat EmergencyContactService.
-- [ ] Buat validation layer.
-- [ ] Buat DTO/schema serialization.
-- [ ] Buat permission checks.
-- [ ] Buat audit event hooks.
-- [ ] Buat error response standard.
+- [x] Buat EmployeeService.
+- [x] Buat PersonalProfileService.
+- [x] Buat AddressService.
+- [x] Buat EmergencyContactService.
+- [x] Buat validation layer.
+- [x] Buat DTO/schema serialization.
+- [x] Buat permission checks.
+- [x] Buat audit event hooks.
+- [x] Buat error response standard.
 
 ## Acceptance Criteria
 
@@ -1001,21 +1001,22 @@ Menyelesaikan klasifikasi Personal secara end-to-end.
 
 ## Tasks
 
-- [ ] Employee list.
-- [ ] Create employee draft.
-- [ ] Employee detail shell.
-- [ ] Tab Personal.
-- [ ] Basic information form.
-- [ ] Identity form.
-- [ ] Registered address form.
-- [ ] Domicile address form.
-- [ ] Checkbox same as registered.
+- [x] Employee list.
+- [x] Create employee draft.
+- [x] Employee detail shell.
+- [x] Tab Personal.
+- [x] Basic information form.
+- [x] Identity form.
+- [x] Registered address form.
+- [x] Domicile address form.
+- [x] Checkbox same as registered.
 - [ ] Family repeatable records.
-- [ ] Emergency contact repeatable records.
-- [ ] Validation messages.
-- [ ] Data completeness indicator.
-- [ ] Masking sensitive fields.
-- [ ] Mobile-responsive basic layout.
+  - Deferred: belum ada CRUD family end-to-end; jangan dicentang sampai service, API/UI, dan test tersedia.
+- [x] Emergency contact repeatable records.
+- [x] Validation messages.
+- [x] Data completeness indicator.
+- [x] Masking sensitive fields.
+- [x] Mobile-responsive basic layout.
 
 ## Acceptance Criteria
 
@@ -1037,18 +1038,19 @@ Menyelesaikan data hubungan kerja dan histori.
 
 ## Tasks
 
-- [ ] Employment detail.
-- [ ] Department/division/position references.
-- [ ] Job level/grade.
-- [ ] Employment type/status.
-- [ ] Join date.
-- [ ] Reporting line.
+- [x] Employment detail.
+- [x] Department/division/position references.
+- [x] Job level/grade.
+- [x] Employment type/status.
+- [x] Join date.
+- [x] Reporting line.
 - [ ] Work location/default shift.
-- [ ] Contract repeatable records.
-- [ ] Contract active rule.
-- [ ] Exit/non-active information.
-- [ ] Employment change history.
-- [ ] Prevent invalid date range.
+  - Deferred: tetap masuk scope Assignment & Deployment terpisah agar tidak mencampur Core 7 dengan histori penempatan.
+- [x] Contract repeatable records.
+- [x] Contract active rule.
+- [x] Exit/non-active information.
+- [x] Employment change history.
+- [x] Prevent invalid date range.
 
 ## Acceptance Criteria
 
@@ -1068,14 +1070,14 @@ Membangun repeatable child records.
 
 ## Tasks
 
-- [ ] Education CRUD.
-- [ ] Work experience CRUD.
-- [ ] Certification CRUD.
-- [ ] Expiry date validation.
-- [ ] Optional attachment reference.
-- [ ] Sort records.
-- [ ] Empty state.
-- [ ] Pagination bila diperlukan.
+- [x] Education CRUD.
+- [x] Work experience CRUD.
+- [x] Certification CRUD.
+- [x] Expiry date validation.
+- [x] Optional attachment reference.
+- [x] Sort records.
+- [x] Empty state.
+- [x] Pagination bila diperlukan.
 
 ## Acceptance Criteria
 
@@ -1095,15 +1097,15 @@ Membuat profil payroll tanpa membangun engine payroll.
 
 ## Tasks
 
-- [ ] Bank account CRUD.
-- [ ] Primary payroll account.
-- [ ] NPWP/PTKP.
-- [ ] BPJS Health.
-- [ ] BPJS Employment.
-- [ ] Masking nomor finansial.
-- [ ] Restricted permissions.
-- [ ] Payroll profile placeholder.
-- [ ] Verification status.
+- [x] Bank account CRUD.
+- [x] Primary payroll account.
+- [x] NPWP/PTKP.
+- [x] BPJS Health.
+- [x] BPJS Employment.
+- [x] Masking nomor finansial.
+- [x] Restricted permissions.
+- [x] Payroll profile placeholder.
+- [x] Verification status.
 
 ## Acceptance Criteria
 
@@ -1122,16 +1124,16 @@ Menyelesaikan data legal secara fleksibel.
 
 ## Tasks
 
-- [ ] Compliance type master/reference.
-- [ ] Compliance record CRUD.
-- [ ] KTA.
-- [ ] SKCK.
-- [ ] SIM.
-- [ ] Other compliance.
-- [ ] Expiry status calculation.
-- [ ] Expiring-soon badge.
-- [ ] Expiry filtering.
-- [ ] Prepare notification hook, tetapi jangan membuat scheduler dulu.
+- [x] Compliance type master/reference.
+- [x] Compliance record CRUD.
+- [x] KTA.
+- [x] SKCK.
+- [x] SIM.
+- [x] Other compliance.
+- [x] Expiry status calculation.
+- [x] Expiring-soon badge.
+- [x] Expiry filtering.
+- [x] Prepare notification hook, tetapi jangan membuat scheduler dulu.
 
 ## Acceptance Criteria
 
@@ -1150,13 +1152,13 @@ Menyimpan data operasional tambahan tanpa mencemari tabel utama.
 
 ## Tasks
 
-- [ ] Uniform sizes.
-- [ ] Height/weight.
-- [ ] Skills.
-- [ ] Languages.
-- [ ] General notes.
-- [ ] Restricted medical notes.
-- [ ] Field-level permissions untuk medical/internal HR notes.
+- [x] Uniform sizes.
+- [x] Height/weight.
+- [x] Skills.
+- [x] Languages.
+- [x] General notes.
+- [x] Restricted medical notes.
+- [x] Field-level permissions untuk medical/internal HR notes.
 
 ## Acceptance Criteria
 
@@ -1175,20 +1177,20 @@ Membuat attachment employee yang aman dan terstruktur.
 
 ## Tasks
 
-- [ ] Document metadata table.
-- [ ] Upload endpoint.
-- [ ] Download endpoint.
-- [ ] Permission check.
-- [ ] File type validation.
-- [ ] File size validation.
-- [ ] UUID/storage key.
-- [ ] Document type classification.
-- [ ] Verification workflow basic.
-- [ ] Expiry date.
-- [ ] Confidential flag.
-- [ ] Soft delete.
-- [ ] Audit upload/download/delete.
-- [ ] Placeholder for antivirus scan.
+- [x] Document metadata table.
+- [x] Upload endpoint.
+- [x] Download endpoint.
+- [x] Permission check.
+- [x] File type validation.
+- [x] File size validation.
+- [x] UUID/storage key.
+- [x] Document type classification.
+- [x] Verification workflow basic.
+- [x] Expiry date.
+- [x] Confidential flag.
+- [x] Soft delete.
+- [x] Audit upload/download/delete.
+- [x] Placeholder for antivirus scan.
 
 ## Acceptance Criteria
 
@@ -1209,14 +1211,14 @@ Membuat satu tampilan ringkas tanpa menyatukan seluruh form.
 
 ## Tasks
 
-- [ ] Employee profile summary.
-- [ ] Completeness percentage.
-- [ ] Missing required data list.
-- [ ] Per-tab completion badge.
-- [ ] Active contract summary.
-- [ ] Expiring compliance summary.
-- [ ] Latest education/certification summary.
-- [ ] Document status summary.
+- [x] Employee profile summary.
+- [x] Completeness percentage.
+- [x] Missing required data list.
+- [x] Per-tab completion badge.
+- [x] Active contract summary.
+- [x] Expiring compliance summary.
+- [x] Latest education/certification summary.
+- [x] Document status summary.
 
 ## Acceptance Criteria
 
@@ -1235,16 +1237,16 @@ Mempermudah operasional HR.
 
 ## Tasks
 
-- [ ] Search employee number/name/phone.
-- [ ] Filter status.
-- [ ] Filter department/position.
-- [ ] Filter contract expiry.
-- [ ] Filter compliance expiry.
-- [ ] Pagination.
-- [ ] Sorting.
-- [ ] Export CSV/XLSX sesuai permission.
-- [ ] Masking pada export.
-- [ ] Audit export.
+- [x] Search employee number/name/phone.
+- [x] Filter status.
+- [x] Filter department/position.
+- [x] Filter contract expiry.
+- [x] Filter compliance expiry.
+- [x] Pagination.
+- [x] Sorting.
+- [x] Export CSV/XLSX sesuai permission.
+- [x] Masking pada export.
+- [x] Audit export.
 
 ## Acceptance Criteria
 
@@ -1263,21 +1265,21 @@ Memastikan modul tidak hanya terlihat selesai, tetapi benar-benar aman dan stabi
 
 ## Tasks
 
-- [ ] Unit test service.
-- [ ] Integration test API.
-- [ ] Permission test.
-- [ ] Validation test.
-- [ ] Migration test.
-- [ ] Upload security test.
-- [ ] Sensitive-data masking test.
-- [ ] N+1 query audit.
-- [ ] Index review.
-- [ ] Error handling.
-- [ ] CSRF review.
-- [ ] File path traversal test.
-- [ ] Regression attendance/auth.
-- [ ] Mobile UI smoke test.
-- [ ] Accessibility basic check.
+- [x] Unit test service.
+- [x] Integration test API.
+- [x] Permission test.
+- [x] Validation test.
+- [x] Migration test.
+- [x] Upload security test.
+- [x] Sensitive-data masking test.
+- [x] N+1 query audit.
+- [x] Index review.
+- [x] Error handling.
+- [x] CSRF review.
+- [x] File path traversal test.
+- [x] Regression attendance/auth.
+- [x] Mobile UI smoke test.
+- [x] Accessibility basic check.
 
 ## Acceptance Criteria
 
@@ -1293,16 +1295,16 @@ Memastikan modul tidak hanya terlihat selesai, tetapi benar-benar aman dan stabi
 
 ## Tasks
 
-- [ ] Update README.
-- [ ] Update architecture.
-- [ ] Update database design.
-- [ ] Update API spec.
-- [ ] Update role permission matrix.
-- [ ] Update changelog.
-- [ ] Tambahkan setup migration.
-- [ ] Tambahkan backup/rollback procedure.
-- [ ] Tambahkan known limitations.
-- [ ] Tambahkan next-step recommendation untuk Assignment & Deployment.
+- [x] Update README.
+- [x] Update architecture.
+- [x] Update database design.
+- [x] Update API spec.
+- [x] Update role permission matrix.
+- [x] Update changelog.
+- [x] Tambahkan setup migration.
+- [x] Tambahkan backup/rollback procedure.
+- [x] Tambahkan known limitations.
+- [x] Tambahkan next-step recommendation untuk Assignment & Deployment.
 
 ## Deliverables
 
@@ -1731,22 +1733,22 @@ Stop and report before proceeding.
 
 Core 7 dianggap selesai apabila:
 
-- [ ] Semua tujuh tab tersedia.
-- [ ] Data repeatable memakai child tables.
-- [ ] Employee existing berhasil dimigrasi.
-- [ ] Attendance dan auth tetap berjalan.
-- [ ] Data sensitif memiliki permission dan masking.
-- [ ] Dokumen tidak publik.
-- [ ] Audit trail tersedia.
-- [ ] Validation server-side lengkap.
-- [ ] Search dan filter tersedia.
-- [ ] Regression tests lulus.
-- [ ] Dokumentasi sinkron.
-- [ ] Tidak ada tabel employee raksasa tanpa struktur.
-- [ ] Tidak ada fixed columns untuk data yang seharusnya repeatable.
-- [ ] Tidak ada hard delete sembarangan.
-- [ ] Tidak ada business logic berat dalam route.
-- [ ] Tidak ada perubahan scope menuju Assignment & Deployment sebelum Core 7 stabil.
+- [x] Semua tujuh tab tersedia.
+- [x] Data repeatable memakai child tables.
+- [x] Employee existing berhasil dimigrasi.
+- [x] Attendance dan auth tetap berjalan.
+- [x] Data sensitif memiliki permission dan masking.
+- [x] Dokumen tidak publik.
+- [x] Audit trail tersedia.
+- [x] Validation server-side lengkap.
+- [x] Search dan filter tersedia.
+- [x] Regression tests lulus.
+- [x] Dokumentasi sinkron.
+- [x] Tidak ada tabel employee raksasa tanpa struktur.
+- [x] Tidak ada fixed columns untuk data yang seharusnya repeatable.
+- [x] Tidak ada hard delete sembarangan.
+- [x] Tidak ada business logic berat dalam route.
+- [x] Tidak ada perubahan scope menuju Assignment & Deployment sebelum Core 7 stabil.
 
 ---
 

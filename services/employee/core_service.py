@@ -181,6 +181,98 @@ class EmployeeService(_BaseEmployeeService):
         return detail
 
 
+class EmployeeSummaryService(_BaseEmployeeService):
+    """Build an actionable Core 7 summary without exposing raw sensitive fields."""
+
+    def get_summary(self, actor: Any, employee_id: int) -> dict:
+        tenant_id = self._employee_tenant_id(employee_id)
+        self.permission_checker.assert_can_view(actor, employee_tenant_id=tenant_id)
+        row = self.conn.execute(
+            """
+            SELECT
+                COALESCE(NULLIF(e.employee_number, ''), e.nik) AS employee_number,
+                COALESCE(NULLIF(e.full_name, ''), e.name) AS full_name,
+                COALESCE(NULLIF(pp.primary_phone, ''), e.no_hp) AS primary_phone,
+                pp.gender,
+                (SELECT COUNT(*) FROM employee_addresses x WHERE x.employee_id=e.id AND x.deleted_at IS NULL) AS address_count,
+                (SELECT COUNT(*) FROM employee_emergency_contacts x WHERE x.employee_id=e.id AND x.deleted_at IS NULL) AS emergency_count,
+                ee.employment_status, ee.join_date, ee.position_id, ee.department_id,
+                (SELECT COUNT(*) FROM employee_educations x WHERE x.employee_id=e.id AND x.deleted_at IS NULL) AS education_count,
+                (SELECT COUNT(*) FROM employee_certifications x WHERE x.employee_id=e.id AND x.deleted_at IS NULL) AS certification_count,
+                (SELECT COUNT(*) FROM employee_bank_accounts x WHERE x.employee_id=e.id AND x.deleted_at IS NULL AND x.is_primary=1) AS primary_bank_count,
+                (SELECT COUNT(*) FROM employee_compliance_records x WHERE x.employee_id=e.id AND x.deleted_at IS NULL) AS compliance_count,
+                (SELECT COUNT(*) FROM employee_additional_profiles x WHERE x.employee_id=e.id AND x.deleted_at IS NULL) AS additional_count,
+                (SELECT COUNT(*) FROM employee_documents x WHERE x.employee_id=e.id AND x.deleted_at IS NULL) AS document_count,
+                (SELECT COUNT(*) FROM employee_documents x WHERE x.employee_id=e.id AND x.deleted_at IS NULL AND x.verification_status='verified') AS verified_document_count,
+                (SELECT COUNT(*) FROM employee_documents x WHERE x.employee_id=e.id AND x.deleted_at IS NULL AND x.verification_status!='verified') AS pending_document_count,
+                (SELECT contract_number FROM employee_contracts x WHERE x.employee_id=e.id AND x.deleted_at IS NULL AND x.is_active=1 ORDER BY x.start_date DESC, x.id DESC LIMIT 1) AS active_contract_number,
+                (SELECT contract_type FROM employee_contracts x WHERE x.employee_id=e.id AND x.deleted_at IS NULL AND x.is_active=1 ORDER BY x.start_date DESC, x.id DESC LIMIT 1) AS active_contract_type,
+                (SELECT start_date FROM employee_contracts x WHERE x.employee_id=e.id AND x.deleted_at IS NULL AND x.is_active=1 ORDER BY x.start_date DESC, x.id DESC LIMIT 1) AS active_contract_start_date,
+                (SELECT end_date FROM employee_contracts x WHERE x.employee_id=e.id AND x.deleted_at IS NULL AND x.is_active=1 ORDER BY x.start_date DESC, x.id DESC LIMIT 1) AS active_contract_end_date,
+                (SELECT institution_name FROM employee_educations x WHERE x.employee_id=e.id AND x.deleted_at IS NULL ORDER BY COALESCE(x.graduation_year,0) DESC, x.id DESC LIMIT 1) AS latest_education,
+                (SELECT certification_name FROM employee_certifications x WHERE x.employee_id=e.id AND x.deleted_at IS NULL ORDER BY COALESCE(x.issue_date,'') DESC, x.id DESC LIMIT 1) AS latest_certification
+            FROM employees e
+            LEFT JOIN employee_personal_profiles pp ON pp.employee_id=e.id AND pp.deleted_at IS NULL
+            LEFT JOIN employee_employments ee ON ee.employee_id=e.id AND ee.deleted_at IS NULL
+            WHERE e.id=? AND e.deleted_at IS NULL
+            LIMIT 1
+            """,
+            (employee_id,),
+        ).fetchone()
+        if not row:
+            raise EmployeeServiceNotFound("Employee tidak ditemukan.", details={"employee_id": employee_id})
+        data = dict(row)
+        expiring = [dict(item) for item in self.conn.execute(
+            """
+            SELECT compliance_type, expiry_date, status
+            FROM employee_compliance_records
+            WHERE employee_id=? AND deleted_at IS NULL AND expiry_date IS NOT NULL
+              AND date(expiry_date) <= date('now', '+60 days')
+            ORDER BY date(expiry_date), id LIMIT 5
+            """, (employee_id,)
+        ).fetchall()]
+        checks = {
+            "personal": bool(data["employee_number"] and data["full_name"] and data["gender"] and data["primary_phone"] and data["address_count"] and data["emergency_count"]),
+            "employment": bool(data["employment_status"] and data["join_date"] and data["position_id"] and data["department_id"]),
+            "education_experience": bool(data["education_count"]),
+            "payroll_finance": bool(data["primary_bank_count"]),
+            "legal_compliance": bool(data["compliance_count"]),
+            "additional_information": bool(data["additional_count"]),
+            "documents": bool(data["document_count"]),
+        }
+        labels = {
+            "personal": "Lengkapi identitas, telepon, alamat, dan kontak darurat.",
+            "employment": "Lengkapi status, tanggal masuk, departemen, dan jabatan.",
+            "education_experience": "Tambahkan minimal satu riwayat pendidikan.",
+            "payroll_finance": "Tentukan rekening payroll utama.",
+            "legal_compliance": "Tambahkan minimal satu data legal/compliance.",
+            "additional_information": "Lengkapi additional information.",
+            "documents": "Unggah minimal satu dokumen employee.",
+        }
+        done = sum(checks.values())
+        return {
+            "employee": {"employee_number": data["employee_number"], "full_name": data["full_name"], "employment_status": data["employment_status"]},
+            "completeness": {"percent": round(done * 100 / len(checks)), "done": done, "total": len(checks)},
+            "tabs": {key: {"complete": value, "label": "Complete" if value else "Incomplete"} for key, value in checks.items()},
+            "missing_required": [{"section": key, "action": labels[key]} for key, value in checks.items() if not value],
+            "active_contract": ({"contract_number": data["active_contract_number"], "contract_type": data["active_contract_type"], "start_date": data["active_contract_start_date"], "end_date": data["active_contract_end_date"]} if data["active_contract_number"] or data["active_contract_type"] else None),
+            "expiring_compliance": expiring,
+            "latest_education": data["latest_education"],
+            "latest_certification": data["latest_certification"],
+            "documents": {"total": data["document_count"], "verified": data["verified_document_count"], "pending": data["pending_document_count"]},
+        }
+
+
+class EmployeeDirectoryService(_BaseEmployeeService):
+    def search(self, actor: Any, *, tenant_id: int | None, filters: dict, page: int = 1, per_page: int = 25, export_all: bool = False) -> dict:
+        self.permission_checker.assert_can_view(actor, employee_tenant_id=tenant_id)
+        page = max(1, int(page or 1))
+        per_page = max(1, min(int(per_page or 25), 100))
+        return EmployeeCore7Repository(self.conn).search_directory(
+            tenant_id=tenant_id, filters=filters, page=page, per_page=per_page, export_all=export_all
+        )
+
+
 class PersonalProfileService(_BaseEmployeeService):
     def update_profile(self, actor: Any, employee_id: int, payload: dict) -> dict:
         tenant_id = self._employee_tenant_id(employee_id)

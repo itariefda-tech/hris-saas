@@ -59,3 +59,52 @@ class EmployeeCore7Repository:
             (employee_id,),
         ).fetchone()
         return EmployeeCore7Summary.from_row(dict(rows)) if rows else None
+
+    def search_directory(self, *, tenant_id: int | None, filters: dict, page: int = 1, per_page: int = 25, export_all: bool = False) -> dict:
+        clauses = ["e.deleted_at IS NULL"]
+        params: list[object] = []
+        if tenant_id is not None:
+            clauses.append("COALESCE(ee.tenant_id,e.tenant_id)=?")
+            params.append(tenant_id)
+        query = str(filters.get("q") or "").strip().lower()
+        if query:
+            like = f"%{query}%"
+            clauses.append("(lower(COALESCE(ee.employee_number,e.employee_number,e.nik,'')) LIKE ? OR lower(COALESCE(e.full_name,e.name,'')) LIKE ? OR COALESCE(pp.primary_phone,e.no_hp,'') LIKE ?)")
+            params.extend([like, like, like])
+        if filters.get("status"):
+            clauses.append("COALESCE(ee.employment_status, CASE WHEN e.is_active=1 THEN 'active' ELSE 'inactive' END)=?")
+            params.append(filters["status"])
+        for key, column in (("department_id", "ee.department_id"), ("position_id", "ee.position_id")):
+            if filters.get(key):
+                clauses.append(f"{column}=?")
+                params.append(int(filters[key]))
+        for key, table, date_column in (("contract_expiry_days", "employee_contracts", "end_date"), ("compliance_expiry_days", "employee_compliance_records", "expiry_date")):
+            if filters.get(key):
+                days = max(1, min(int(filters[key]), 3650))
+                clauses.append(f"EXISTS (SELECT 1 FROM {table} x WHERE x.employee_id=e.id AND x.deleted_at IS NULL AND x.{date_column} IS NOT NULL AND date(x.{date_column}) BETWEEN date('now') AND date('now', ?))")
+                params.append(f"+{days} days")
+        where = " AND ".join(clauses)
+        sort_map = {
+            "name": "COALESCE(e.full_name,e.name)", "employee_number": "COALESCE(ee.employee_number,e.employee_number,e.nik)",
+            "status": "COALESCE(ee.employment_status,'')", "created_at": "e.created_at",
+        }
+        sort = sort_map.get(filters.get("sort"), sort_map["name"])
+        direction = "DESC" if str(filters.get("direction") or "asc").lower() == "desc" else "ASC"
+        total = int(self.conn.execute(f"SELECT COUNT(*) FROM employees e LEFT JOIN employee_employments ee ON ee.employee_id=e.id AND ee.deleted_at IS NULL LEFT JOIN employee_personal_profiles pp ON pp.employee_id=e.id AND pp.deleted_at IS NULL WHERE {where}", tuple(params)).fetchone()[0])
+        sql = f"""
+            SELECT e.*, COALESCE(ee.employee_number,e.employee_number,e.nik) AS directory_employee_number,
+                   COALESCE(e.full_name,e.name) AS directory_full_name,
+                   COALESCE(pp.primary_phone,e.no_hp) AS directory_phone,
+                   COALESCE(ee.employment_status,CASE WHEN e.is_active=1 THEN 'active' ELSE 'inactive' END) AS directory_status,
+                   ee.department_id AS directory_department_id, ee.position_id AS directory_position_id
+            FROM employees e
+            LEFT JOIN employee_employments ee ON ee.employee_id=e.id AND ee.deleted_at IS NULL
+            LEFT JOIN employee_personal_profiles pp ON pp.employee_id=e.id AND pp.deleted_at IS NULL
+            WHERE {where} ORDER BY {sort} {direction}, e.id {direction}
+        """
+        query_params = list(params)
+        if not export_all:
+            sql += " LIMIT ? OFFSET ?"
+            query_params.extend([per_page, (page - 1) * per_page])
+        rows = [dict(row) for row in self.conn.execute(sql, tuple(query_params)).fetchall()]
+        return {"items": rows, "total": total, "page": page, "per_page": per_page, "pages": max(1, (total + per_page - 1) // per_page)}

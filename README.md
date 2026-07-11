@@ -10,6 +10,8 @@ Sebelum coding atau mengubah modul, baca:
 
 Untuk UI Admin Dashboard, wajib baca `docs/UI_UX_DEFAULT_ADMIN_DASHBOARD_RULES.md`.
 
+Employee Core 7 telah mencapai Phase 14. Status, migration/rollback, API/security contract, dan known limitations tersedia di `docs/employee/TODO-employee-core7-live.md` serta `docs/employee/EMPLOYEE_PHASE14_DOCUMENTATION_HANDOVER.md`.
+
 ## Overview
 
 Platform ini adalah evolusi dari aplikasi HRIS outsource tradisional menjadi:
