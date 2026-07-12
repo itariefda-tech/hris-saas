@@ -1,7 +1,7 @@
 # Employee Core 7 - Dedicated Detail UI
 
-Date: 2026-07-11  
-Status: Implemented; main profile editors migrated
+Date: 2026-07-12
+Status: Implemented; list modal removed
 
 ## Root Cause
 
@@ -15,7 +15,10 @@ Core 7 sebelumnya dirender sebagai modal besar di Employee List. Personal bahkan
 - URL menggunakan History API sehingga refresh dan Back/Forward mempertahankan tab.
 - Invalid tab kembali ke `personal`.
 - Employee List tetap mandiri dan membuka detail melalui `View Employee`.
-- Personal, Employment, Payroll & Finance, dan Additional Information memiliki editor subsection utama langsung di panel dengan CSRF, validation response, refresh tab terkait, dan unsaved-change warning.
+- Personal, Employment, Education & Experience, Payroll & Finance, Legal & Compliance, Additional Information, dan Documents memiliki action form langsung di panel detail dengan CSRF, validation response, refresh tab terkait, dan unsaved-change warning.
+- Personal Information memiliki child tab shell enterprise untuk `Basic Information`, `Identity & Address`, `Family Information`, dan `Emergency Contact`, dengan URL state `section=...`.
+- Repeatable records, archive actions, compliance filters, document upload, document verify, dan authenticated document download berjalan dari detail binder.
+- Modal Core 7 lama di Employee List sudah dihapus; Employee List hanya mempertahankan create binder dan legacy edit/view modal non-Core7.
 
 ## Files
 
@@ -32,4 +35,4 @@ Personal, Employment, Education & Experience, Payroll & Finance, Legal & Complia
 
 ## Compatibility
 
-Modal Profile/Edit legacy dipertahankan. Markup modal Core 7 lama sementara masih berada di template list untuk rollback compatibility, tetapi tidak lagi menjadi aksi utama atau sumber navigasi pengguna. Repeatable child actions, compliance, dan document upload masih perlu dipindahkan sebelum markup lama dihapus secara fisik.
+Modal Profile/Edit legacy non-Core7 dipertahankan untuk compatibility operasi lama. Markup modal Core 7 lama sudah dihapus dari `templates/dashboard/admin_employees.html`; sumber navigasi utama adalah `View Employee` menuju dedicated detail route.

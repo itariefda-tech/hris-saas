@@ -128,13 +128,13 @@ def test_employee_phase5_admin_page_exposes_employment_tab(employee_core7_phase5
 
     with flask_app.test_client() as client:
         _session_admin(client)
-        response = client.get("/dashboard/admin/employees")
+        response = client.get("/dashboard/admin/employees/8501?tab=employment")
         html = response.get_data(as_text=True)
 
     assert response.status_code == 200
-    assert "data-employment-url=" in html
-    assert "data-core7-tab=\"employment-8501\"" in html
-    assert "Tambah Kontrak" in html
+    assert 'data-employee-tab="employment"' in html
+    assert 'data-action-employment="/dashboard/admin/employees/8501/employment"' in html
+    assert 'data-action-contract="/dashboard/admin/employees/8501/employment/contracts"' in html
 
 
 def test_employee_phase5_employment_api_updates_core_fields(employee_core7_phase5_db):

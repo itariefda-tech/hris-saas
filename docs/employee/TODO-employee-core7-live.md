@@ -1,6 +1,6 @@
 # TODO - Employee Core 7 Live Resume
 
-Last updated: 2026-07-11
+Last updated: 2026-07-12
 Current phase: Phase 14 - Documentation and Handover, complete and scope closed
 Main roadmap: `docs/workforce-saas-core/82-EMPLOYEE_DATA_ROADMAP.md`
 
@@ -10,7 +10,9 @@ Menerapkan Employee Core 7 secara bertahap dari dokumen 82. Phase 0 sampai Phase
 
 Assignment & Deployment sudah dipisahkan ke `docs/assignment/TODO-assignment-deployment-live.md`; perubahan lanjutan tidak boleh membuka kembali scope Core 7.
 
-UI correction 2026-07-11: Core 7 sekarang memiliki dedicated Employee Detail route dengan tujuh primary binder tabs dan lazy loading. Catatan implementasi: `docs/employee/EMPLOYEE_CORE7_DEDICATED_DETAIL_UI.md`.
+UI correction 2026-07-12: Core 7 sekarang memiliki dedicated Employee Detail route dengan tujuh primary binder tabs, lazy loading, action form repeatable, document upload/verify/download, dan archive action. Modal Core 7 lama sudah dihapus dari Employee List. Catatan implementasi: `docs/employee/EMPLOYEE_CORE7_DEDICATED_DETAIL_UI.md`.
+
+Personal Information UX correction 2026-07-12: tab Personal sekarang memiliki child tab shell `Basic Information`, `Identity & Address`, `Family Information`, dan `Emergency Contact` dengan URL state `section=...`. Pass ini hanya mengunci UI/UX structure; field content detail akan dipetakan setelah struktur disetujui.
 
 ## Last Recovered Prompt
 
@@ -160,6 +162,10 @@ Stop after Phase 1 and report readiness for Phase 2.
 - [x] Phase 13 - Testing and Hardening.
 - [x] Phase 14 - Documentation and Handover.
 - [x] Migration, backup/rollback, changelog, limitations, dan rekomendasi Assignment & Deployment terdokumentasi.
+- [x] Post-handover UI cleanup - tujuh tab binder Employee dipindahkan tuntas ke dedicated detail route.
+- [x] Hapus modal Core 7 legacy dari `templates/dashboard/admin_employees.html`.
+- [x] Detail binder sekarang memegang repeatable child actions, compliance filters, document upload/verify/download, dan archive actions.
+- [x] Personal Information child tab shell selesai untuk Basic, Identity & Address, Family, dan Emergency.
 
 ## Validation Log
 

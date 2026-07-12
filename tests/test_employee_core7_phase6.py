@@ -115,13 +115,13 @@ def test_employee_phase6_schema_and_admin_page_expose_education_tab(employee_cor
     flask_app.config.update(TESTING=True)
     with flask_app.test_client() as client:
         _session_admin(client)
-        response = client.get("/dashboard/admin/employees")
+        response = client.get("/dashboard/admin/employees/8601?tab=education-experience")
         html = response.get_data(as_text=True)
 
     assert response.status_code == 200
-    assert "data-edu-exp-url=" in html
-    assert "data-core7-tab=\"education-8601\"" in html
-    assert "Tambah Certification" in html
+    assert 'data-employee-tab="education-experience"' in html
+    assert 'data-action-education="/dashboard/admin/employees/8601/education-experience/education"' in html
+    assert 'data-action-certification="/dashboard/admin/employees/8601/education-experience/certification"' in html
 
 
 def test_employee_phase6_create_update_archive_repeatable_records(employee_core7_phase6_db):

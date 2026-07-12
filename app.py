@@ -48821,6 +48821,10 @@ def admin_bp() -> Blueprint:
         active_tab = request.args.get("tab", "personal")
         if active_tab not in allowed_tabs:
             active_tab = "personal"
+        allowed_personal_sections = {"basic", "identity-address", "family", "emergency"}
+        active_section = request.args.get("section", "basic")
+        if active_section not in allowed_personal_sections:
+            active_section = "basic"
         conn = _db_connect()
         try:
             _ensure_employee_core7_phase10_schema(conn)
@@ -48848,6 +48852,40 @@ def admin_bp() -> Blueprint:
             "additional-information": url_for("admin.employees_additional_info_profile_update", employee_id=employee_id),
             "documents": url_for("admin.employees_documents_upload", employee_id=employee_id),
         }
+        action_by_tab = {
+            "personal": {
+                "basic": f"{url_for('admin.employees_personal_detail', employee_id=employee_id)}/basic",
+                "identity": f"{url_for('admin.employees_personal_detail', employee_id=employee_id)}/identity",
+                "address": url_for("admin.employees_personal_address_update", employee_id=employee_id),
+                "emergency": url_for("admin.employees_personal_emergency_update", employee_id=employee_id),
+            },
+            "employment": {
+                "employment": url_for("admin.employees_employment_update", employee_id=employee_id),
+                "contract": url_for("admin.employees_employment_contract_create", employee_id=employee_id),
+            },
+            "education-experience": {
+                "education": url_for("admin.employees_education_experience_upsert", employee_id=employee_id, record_type="education"),
+                "experience": url_for("admin.employees_education_experience_upsert", employee_id=employee_id, record_type="experience"),
+                "certification": url_for("admin.employees_education_experience_upsert", employee_id=employee_id, record_type="certification"),
+            },
+            "payroll-finance": {
+                "profile": url_for("admin.employees_payroll_finance_profile_update", employee_id=employee_id),
+                "bank": url_for("admin.employees_payroll_finance_bank_upsert", employee_id=employee_id),
+            },
+            "legal-compliance": {
+                "record": url_for("admin.employees_legal_compliance_upsert", employee_id=employee_id),
+            },
+            "additional-information": {
+                "profile": url_for("admin.employees_additional_info_profile_update", employee_id=employee_id),
+                "medical": url_for("admin.employees_additional_info_medical_update", employee_id=employee_id),
+                "skill": url_for("admin.employees_additional_info_repeatable_upsert", employee_id=employee_id, record_type="skill"),
+                "language": url_for("admin.employees_additional_info_repeatable_upsert", employee_id=employee_id, record_type="language"),
+            },
+            "documents": {
+                "upload": url_for("admin.employees_documents_upload", employee_id=employee_id),
+                "base": url_for("admin.employees_documents_detail", employee_id=employee_id),
+            },
+        }
         return render_template(
             "dashboard/employees/detail.html",
             user=user,
@@ -48856,8 +48894,10 @@ def admin_bp() -> Blueprint:
             employee_summary=summary,
             employee_id=employee_id,
             active_tab=active_tab,
+            active_section=active_section,
             endpoint_by_tab=endpoint_by_tab,
             mutation_by_tab=mutation_by_tab,
+            action_by_tab=action_by_tab,
         )
 
     @bp.route("/employees/create", methods=["POST"])

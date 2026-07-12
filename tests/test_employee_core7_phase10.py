@@ -117,13 +117,13 @@ def test_employee_phase10_schema_and_admin_page_expose_documents_tab(employee_co
     flask_app.config.update(TESTING=True)
     with flask_app.test_client() as client:
         _session_admin(client)
-        response = client.get("/dashboard/admin/employees")
+        response = client.get("/dashboard/admin/employees/9001?tab=documents")
         html = response.get_data(as_text=True)
 
     assert response.status_code == 200
-    assert "data-documents-url=" in html
-    assert "data-core7-tab=\"documents-9001\"" in html
-    assert "Upload" in html
+    assert 'data-employee-tab="documents"' in html
+    assert 'data-action-upload="/dashboard/admin/employees/9001/documents/upload"' in html
+    assert 'data-document-base="/dashboard/admin/employees/9001/documents"' in html
 
 
 def test_employee_phase10_upload_download_verify_and_archive(employee_core7_phase10_db):

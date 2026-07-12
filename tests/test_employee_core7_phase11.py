@@ -61,10 +61,9 @@ def test_phase11_admin_ui_exposes_summary_without_raw_sensitive_fields(phase11_d
     app.config.update(TESTING=True)
     with app.test_client() as client:
         _login(client)
-        response = client.get("/dashboard/admin/employees")
+        response = client.get("/dashboard/admin/employees/9111")
     html = response.get_data(as_text=True)
     assert response.status_code == 200
-    assert 'data-summary-url=' in html
-    assert 'data-core7-tab="summary-9111"' in html
-    assert "Missing required data" in html
-    assert "national_id_number" not in html.split('data-core7-panel="summary-9111"', 1)[1].split("</section>", 1)[0]
+    assert "Profile completeness" in html
+    assert 'data-employee-tab="personal"' in html
+    assert "national_id_number" not in html

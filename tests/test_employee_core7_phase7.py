@@ -114,13 +114,13 @@ def test_employee_phase7_schema_and_admin_page_expose_finance_tab(employee_core7
     flask_app.config.update(TESTING=True)
     with flask_app.test_client() as client:
         _session_admin(client)
-        response = client.get("/dashboard/admin/employees")
+        response = client.get("/dashboard/admin/employees/8701?tab=payroll-finance")
         html = response.get_data(as_text=True)
 
     assert response.status_code == 200
-    assert "data-payroll-finance-url=" in html
-    assert "data-core7-tab=\"finance-8701\"" in html
-    assert "Primary payroll account" in html
+    assert 'data-employee-tab="payroll-finance"' in html
+    assert 'data-action-profile="/dashboard/admin/employees/8701/payroll-finance/profile"' in html
+    assert 'data-action-bank="/dashboard/admin/employees/8701/payroll-finance/bank-accounts"' in html
 
 
 def test_employee_phase7_profile_and_bank_accounts_are_masked_by_default(employee_core7_phase7_db):

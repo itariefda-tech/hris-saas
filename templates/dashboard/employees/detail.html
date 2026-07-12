@@ -8,7 +8,7 @@
 {% endblock %}
 
 {% block body %}
-<div class="employee-detail-shell" data-employee-detail data-employee-id="{{ employee_id }}" data-active-tab="{{ active_tab }}" data-csrf-token="{{ csrf_token }}">
+<div class="employee-detail-shell" data-employee-detail data-employee-id="{{ employee_id }}" data-active-tab="{{ active_tab }}" data-active-section="{{ active_section }}" data-csrf-token="{{ csrf_token }}">
   {% include "dashboard/employees/_header.html" %}
   <div class="card hr-binder employee-binder">
     {% include "dashboard/employees/_core7_tabs.html" %}

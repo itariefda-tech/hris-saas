@@ -105,9 +105,11 @@ def test_employee_core7_dedicated_detail_has_seven_binder_tabs_and_lazy_state(ph
     html = response.get_data(as_text=True)
     invalid_html = invalid.get_data(as_text=True)
     assert response.status_code == 200
-    assert html.count('role="tab"') == 7
-    assert html.count('role="tabpanel"') == 7
-    assert html.count('aria-selected="true"') == 1
+    assert html.count('data-employee-tab="') == 7
+    assert html.count('data-employee-panel="') == 7
+    assert html.count('data-personal-section-tab="') == 4
+    assert html.count('data-personal-section-panel="') == 4
+    assert html.count('class="tab-btn hr-binder-tab employee-binder-tab') == 7
     assert 'data-employee-tab="employment"' in html
     assert 'data-employee-panel="employment"' in html
     assert 'data-mutation-endpoint="/dashboard/admin/employees/9131/employment"' in html

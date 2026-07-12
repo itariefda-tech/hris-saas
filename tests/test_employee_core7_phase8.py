@@ -117,13 +117,12 @@ def test_employee_phase8_schema_and_admin_page_expose_legal_tab(employee_core7_p
     flask_app.config.update(TESTING=True)
     with flask_app.test_client() as client:
         _session_admin(client)
-        response = client.get("/dashboard/admin/employees")
+        response = client.get("/dashboard/admin/employees/8801?tab=legal-compliance")
         html = response.get_data(as_text=True)
 
     assert response.status_code == 200
-    assert "data-legal-compliance-url=" in html
-    assert "data-core7-tab=\"legal-8801\"" in html
-    assert "Tambah Compliance" in html
+    assert 'data-employee-tab="legal-compliance"' in html
+    assert 'data-action-record="/dashboard/admin/employees/8801/legal-compliance/records"' in html
 
 
 def test_employee_phase8_compliance_crud_archive_and_expiry_filter(employee_core7_phase8_db):

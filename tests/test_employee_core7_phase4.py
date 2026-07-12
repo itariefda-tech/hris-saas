@@ -127,13 +127,30 @@ def test_employee_phase4_admin_page_exposes_personal_shell(employee_core7_phase4
 
     with flask_app.test_client() as client:
         _session_admin(client)
-        response = client.get("/dashboard/admin/employees")
+        response = client.get("/dashboard/admin/employees/8101?tab=personal")
         html = response.get_data(as_text=True)
 
     assert response.status_code == 200
-    assert 'data-modal-open="employee-personal-8101"' in html
-    assert "Employee Personal" in html
-    assert "data-core7-form" in html
+    assert 'data-employee-panel="personal"' in html
+    assert html.count('data-personal-section-tab="') == 4
+    assert html.count('data-personal-section-panel="') == 4
+    assert 'data-active-section="basic"' in html
+    assert "Basic Information" in html
+    assert "Identity &amp; Address" in html
+    assert "Family Information" in html
+    assert "Emergency Contact" in html
+    assert 'data-action-basic="/dashboard/admin/employees/8101/personal/basic"' in html
+    assert 'data-action-emergency="/dashboard/admin/employees/8101/personal/emergency"' in html
+
+    with flask_app.test_client() as client:
+        _session_admin(client)
+        identity = client.get("/dashboard/admin/employees/8101?tab=personal&section=identity-address")
+        invalid = client.get("/dashboard/admin/employees/8101?tab=personal&section=unknown")
+    identity_html = identity.get_data(as_text=True)
+    invalid_html = invalid.get_data(as_text=True)
+    assert 'data-active-section="identity-address"' in identity_html
+    assert 'data-personal-section-panel="identity-address"' in identity_html
+    assert 'data-active-section="basic"' in invalid_html
 
 
 def test_employee_phase4_personal_detail_api_masks_identity(employee_core7_phase4_db):

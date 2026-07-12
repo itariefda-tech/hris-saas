@@ -116,13 +116,13 @@ def test_employee_phase9_schema_and_admin_page_expose_additional_tab(employee_co
     flask_app.config.update(TESTING=True)
     with flask_app.test_client() as client:
         _session_admin(client)
-        response = client.get("/dashboard/admin/employees")
+        response = client.get("/dashboard/admin/employees/8901?tab=additional-information")
         html = response.get_data(as_text=True)
 
     assert response.status_code == 200
-    assert "data-additional-url=" in html
-    assert "data-core7-tab=\"additional-8901\"" in html
-    assert "Tambah Skill" in html
+    assert 'data-employee-tab="additional-information"' in html
+    assert 'data-action-profile="/dashboard/admin/employees/8901/additional-info/profile"' in html
+    assert 'data-action-skill="/dashboard/admin/employees/8901/additional-info/skill"' in html
 
 
 def test_employee_phase9_additional_profile_medical_and_restricted_masking(employee_core7_phase9_db):
