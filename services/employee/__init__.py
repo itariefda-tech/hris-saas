@@ -1,4 +1,4 @@
-"""Employee Core 7 service layer."""
+"""Employee Data Tab 6 service layer."""
 
 from .core_service import (
     AdditionalInfoService,

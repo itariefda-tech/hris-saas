@@ -1,4 +1,4 @@
-# Employee Core 7 - Validation Rules
+# Employee Data Tab 6 - Validation Rules
 
 Last updated: 2026-07-10
 Source roadmap: `docs/workforce-saas-core/82-EMPLOYEE_DATA_ROADMAP.md`
@@ -26,7 +26,7 @@ Current legacy create remains valid until later phases:
 - `gender` required.
 - `status_nikah` required.
 
-Future Core 7 minimal create:
+Future Employee Data Tab 6 minimal create:
 
 - `employee_number` required.
 - `full_name` required.
@@ -67,7 +67,7 @@ male
 female
 ```
 
-Legacy values must be mapped before storing in Core 7.
+Legacy values must be mapped before storing in Employee Data Tab 6.
 
 ### marital_status
 
@@ -211,7 +211,7 @@ Full reveal requires:
 | Payroll finance | Payroll and HR |
 | Legal compliance | HR/legal/payroll by compliance type |
 | Documents | HR/legal/system uploader |
-| Assignment/deployment | Assignment module owner, not Employee Core 7 |
+| Assignment/deployment | Assignment module owner, not Employee Data Tab 6 |
 
 ## Retention and Delete Rules
 
@@ -224,5 +224,5 @@ Full reveal requires:
 
 - Do not drop legacy employee columns.
 - Do not rename current form fields before adding compatibility mapping.
-- Do not make Assignment & Deployment fields part of Core 7.
+- Do not make Assignment & Deployment fields part of Employee Data Tab 6.
 - Add tests for enum normalization, masking helpers, and backfill idempotency before exposing new UI.

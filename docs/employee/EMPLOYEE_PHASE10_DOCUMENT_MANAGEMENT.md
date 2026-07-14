@@ -1,4 +1,4 @@
-# Employee Core 7 - Phase 10 Document Management
+# Employee Data Tab 6 - Phase 10 Document Management
 
 Date: 2026-07-11
 
@@ -36,7 +36,7 @@ Files are not served through predictable public static URLs. Downloads go throug
   - `GET /dashboard/admin/employees/<employee_id>/documents/<document_id>/download`
   - `POST /dashboard/admin/employees/<employee_id>/documents/<document_id>/verify`
   - `POST /dashboard/admin/employees/<employee_id>/documents/<document_id>/archive`
-- Admin Employee Core 7 modal now has a `Documents` tab.
+- Admin Employee Data Tab 6 modal now has a `Documents` tab.
 
 ## Storage
 

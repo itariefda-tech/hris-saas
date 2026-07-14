@@ -27,6 +27,10 @@ VERIFICATION_STATUS_VALUES = {"unverified", "pending", "verified", "rejected"}
 PAYMENT_METHOD_VALUES = {"bank_transfer", "cash", "other"}
 COMPLIANCE_STATUS_VALUES = {"valid", "expiring_soon", "expired", "not_required", "pending_verification"}
 COMPLIANCE_TYPE_VALUES = {
+    "ktp",
+    "npwp",
+    "bpjs_kesehatan",
+    "bpjs_tk",
     "kta",
     "skck",
     "sim_a",

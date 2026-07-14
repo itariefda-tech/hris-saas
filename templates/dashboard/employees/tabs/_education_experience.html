@@ -1,3 +1,25 @@
 <section id="employee-panel-education-experience" class="employee-binder-panel{% if active_tab == 'education-experience' %} is-active{% endif %}" role="tabpanel" aria-labelledby="employee-tab-education-experience" {% if active_tab != 'education-experience' %}hidden{% endif %} data-employee-panel="education-experience" data-endpoint="{{ endpoint_by_tab['education-experience'] }}" data-action-education="{{ action_by_tab['education-experience'].education }}" data-action-experience="{{ action_by_tab['education-experience'].experience }}" data-action-certification="{{ action_by_tab['education-experience'].certification }}">
-  <h3>Education & Experience</h3><p class="muted">Education, Work Experience, dan Certification.</p><div class="employee-tab-content" data-tab-content><div class="muted">Memuat education & experience…</div></div>
+  {% set education_sections = [
+    ('education', 'Education', 'Pendidikan terakhir dan histori pendidikan'),
+    ('work-experience', 'Work Experience', 'Riwayat pengalaman kerja'),
+    ('certification', 'Certification', 'Sertifikasi dan masa berlaku')
+  ] %}
+  <div class="employee-child-shell" data-detail-child-shell="education-experience" data-active-section="education">
+    <nav class="employee-child-tabs" role="tablist" aria-label="Education and Experience Sections">
+      {% for key, label, hint in education_sections %}
+      <button id="education-section-tab-{{ key }}" class="employee-child-tab{% if loop.first %} is-active{% endif %}" type="button" role="tab" aria-selected="{{ 'true' if loop.first else 'false' }}" aria-controls="education-section-panel-{{ key }}" data-detail-section-tab="{{ key }}" data-detail-section-group="education-experience">
+        <span>{{ label }}</span>
+        <small>{{ hint }}</small>
+      </button>
+      {% endfor %}
+    </nav>
+    <div class="employee-child-content">
+      {% for key, label, hint in education_sections %}
+      <section id="education-section-panel-{{ key }}" class="employee-child-panel{% if loop.first %} is-active{% endif %}" role="tabpanel" aria-labelledby="education-section-tab-{{ key }}" {% if not loop.first %}hidden{% endif %} data-detail-section-panel="{{ key }}" data-detail-section-group="education-experience">
+        <div class="employee-child-panel__head"><div><h4>{{ label }}</h4><p class="muted">{{ hint }}.</p></div><span class="employee-child-status" data-detail-section-status="{{ key }}">Loading</span></div>
+        <div class="employee-child-layout" data-detail-section-content="{{ key }}"><div class="employee-child-skeleton"><span></span><span></span><span></span><span></span></div></div>
+      </section>
+      {% endfor %}
+    </div>
+  </div>
 </section>

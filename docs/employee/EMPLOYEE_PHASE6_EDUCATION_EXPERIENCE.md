@@ -1,4 +1,4 @@
-# Employee Core 7 - Phase 6 Education and Experience
+# Employee Data Tab 6 - Phase 6 Education and Experience
 
 Date: 2026-07-10
 
@@ -10,7 +10,7 @@ Phase 6 implements repeatable child records for:
 - work experience;
 - certification.
 
-This phase keeps the implementation additive. It does not drop or rename legacy employee columns, and it does not implement Payroll/Finance, Legal/Compliance, Additional Information, or full Documents management.
+This phase keeps the implementation additive. It does not drop or rename legacy employee columns, and it does not implement Payroll/Finance, Legal/Compliance, Add On, or full Documents management.
 
 ## Runtime Changes
 
@@ -26,7 +26,7 @@ This phase keeps the implementation additive. It does not drop or rename legacy 
   - `POST /dashboard/admin/employees/<employee_id>/education-experience/<record_type>`
   - `POST /dashboard/admin/employees/<employee_id>/education-experience/<record_type>/<record_id>`
   - `POST /dashboard/admin/employees/<employee_id>/education-experience/<record_type>/<record_id>/archive`
-- Admin Employee Core 7 modal now has an `Education` tab with basic forms and repeatable lists.
+- Admin Employee Data Tab 6 modal now has an `Education` tab with basic forms and repeatable lists.
 
 ## Validation
 

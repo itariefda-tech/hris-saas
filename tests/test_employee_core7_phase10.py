@@ -103,7 +103,7 @@ def _columns(conn, table):
     return {row["name"] for row in conn.execute(f"PRAGMA table_info({table})").fetchall()}
 
 
-def test_employee_phase10_schema_and_admin_page_expose_documents_tab(employee_core7_phase10_db):
+def test_employee_phase10_schema_and_admin_page_expose_documents_inside_add_on_tab(employee_core7_phase10_db):
     conn = sqlite3.connect(employee_core7_phase10_db)
     conn.row_factory = sqlite3.Row
     try:
@@ -117,11 +117,12 @@ def test_employee_phase10_schema_and_admin_page_expose_documents_tab(employee_co
     flask_app.config.update(TESTING=True)
     with flask_app.test_client() as client:
         _session_admin(client)
-        response = client.get("/dashboard/admin/employees/9001?tab=documents")
+        response = client.get("/dashboard/admin/employees/9001?tab=additional-information")
         html = response.get_data(as_text=True)
 
     assert response.status_code == 200
-    assert 'data-employee-tab="documents"' in html
+    assert 'data-employee-tab="' + 'documents"' not in html
+    assert 'data-employee-tab="additional-information"' in html
     assert 'data-action-upload="/dashboard/admin/employees/9001/documents/upload"' in html
     assert 'data-document-base="/dashboard/admin/employees/9001/documents"' in html
 

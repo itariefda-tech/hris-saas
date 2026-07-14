@@ -1,12 +1,12 @@
-# Employee Core 7 - Phase 4 Personal UI and API
+# Employee Data Tab 6 - Phase 4 Personal UI and API
 
 Last updated: 2026-07-10
 Source roadmap: `docs/workforce-saas-core/82-EMPLOYEE_DATA_ROADMAP.md`
-Phase: 4 - Personal Information UI and API
+Phase: 4 - Personal UI and API
 
 ## Scope Implemented
 
-Implemented a limited Personal Information UI/API layer:
+Implemented a limited Personal UI/API layer:
 
 - admin Employee detail shell through a `Personal` action;
 - Personal tab group in a modal shell;
@@ -17,7 +17,7 @@ Implemented a limited Personal Information UI/API layer:
 - completeness indicator;
 - JSON API connected to Phase 3 service layer.
 
-This phase does not implement Employment UI, Education, Payroll/Finance, Legal/Compliance, Additional Information, or Documents.
+This phase does not implement Employment UI, Education, Payroll/Finance, Legal/Compliance, Add On, or Documents.
 
 ## API Endpoints
 

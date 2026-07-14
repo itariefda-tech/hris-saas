@@ -1,4 +1,4 @@
-# Employee Core 7 - Phase 2 Database Foundation
+# Employee Data Tab 6 - Phase 2 Database Foundation
 
 Last updated: 2026-07-10
 Source roadmap: `docs/workforce-saas-core/82-EMPLOYEE_DATA_ROADMAP.md`
@@ -62,14 +62,14 @@ models/employee/core.py
 repositories/employee/core_repository.py
 ```
 
-The repository reads Core 7 tables first and falls back to legacy `employees` columns.
+The repository reads Employee Data Tab 6 tables first and falls back to legacy `employees` columns.
 
 ## Rollback
 
 This phase is additive. The rollback boundary is:
 
 1. Restore the pre-migration SQLite backup for full rollback.
-2. Or stop reading Core 7 tables and continue using legacy `employees` columns.
+2. Or stop reading Employee Data Tab 6 tables and continue using legacy `employees` columns.
 
 Do not drop the new tables in a production-like database until backfill/export has been verified and a backup exists.
 

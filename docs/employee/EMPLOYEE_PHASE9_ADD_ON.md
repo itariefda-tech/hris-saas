@@ -1,4 +1,4 @@
-# Employee Core 7 - Phase 9 Additional Information
+# Employee Data Tab 6 - Phase 9 Add On
 
 Date: 2026-07-11
 
@@ -33,7 +33,7 @@ Implemented:
   - `POST /dashboard/admin/employees/<employee_id>/additional-info/<record_type>`
   - `POST /dashboard/admin/employees/<employee_id>/additional-info/<record_type>/<record_id>`
   - `POST /dashboard/admin/employees/<employee_id>/additional-info/<record_type>/<record_id>/archive`
-- Admin Employee Core 7 modal now has an `Additional` tab.
+- Admin Employee Data Tab 6 modal now has an `Additional` tab.
 
 ## Field-Level Permissions
 

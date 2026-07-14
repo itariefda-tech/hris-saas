@@ -1,18 +1,32 @@
-# TODO - Employee Core 7 Live Resume
+# TODO - Employee Data Tab 6 Live Resume
 
-Last updated: 2026-07-12
+Last updated: 2026-07-14
 Current phase: Phase 14 - Documentation and Handover, complete and scope closed
 Main roadmap: `docs/workforce-saas-core/82-EMPLOYEE_DATA_ROADMAP.md`
 
 ## Current Goal
 
-Menerapkan Employee Core 7 secara bertahap dari dokumen 82. Phase 0 sampai Phase 14 sudah selesai; rekomendasi berikutnya audit terpisah Assignment & Deployment.
+Menerapkan Employee Data Tab 6 secara bertahap dari dokumen 82. Phase 0 sampai Phase 14 sudah selesai; rekomendasi berikutnya audit terpisah Assignment & Deployment.
 
-Assignment & Deployment sudah dipisahkan ke `docs/assignment/TODO-assignment-deployment-live.md`; perubahan lanjutan tidak boleh membuka kembali scope Core 7.
+Assignment & Deployment sudah dipisahkan ke `docs/assignment/TODO-assignment-deployment-live.md`; perubahan lanjutan tidak boleh membuka kembali scope Employee Data Tab 6.
 
-UI correction 2026-07-12: Core 7 sekarang memiliki dedicated Employee Detail route dengan tujuh primary binder tabs, lazy loading, action form repeatable, document upload/verify/download, dan archive action. Modal Core 7 lama sudah dihapus dari Employee List. Catatan implementasi: `docs/employee/EMPLOYEE_CORE7_DEDICATED_DETAIL_UI.md`.
+UI correction 2026-07-12: Employee Data Tab 6 sekarang memiliki dedicated Employee Detail route dengan enam primary binder tabs, lazy loading, action form repeatable, document upload/verify/download, dan archive action. Modal Employee Data Tab 6 lama sudah dihapus dari Employee List. Catatan implementasi: `docs/employee/EMPLOYEE_DATA_TAB6_DEDICATED_DETAIL_UI.md`.
 
-Personal Information UX correction 2026-07-12: tab Personal sekarang memiliki child tab shell `Basic Information`, `Identity & Address`, `Family Information`, dan `Emergency Contact` dengan URL state `section=...`. Pass ini hanya mengunci UI/UX structure; field content detail akan dipetakan setelah struktur disetujui.
+UI/domain correction 2026-07-13: binder Employee Data dipadatkan dari 7 menjadi 6 tab. Documents digabung ke Add On; `?tab=documents` dinormalisasi ke `additional-information` untuk compatibility link lama. Label `Information` dihapus dari main binder tab: `Personal`, `Employment`, dan `Add On`.
+
+Personal child tab UI pass 2026-07-13: tab Personal sekarang merender empat child tab sesuai rancangan bertahap: `Basic Information`, `Identity & Address`, `Family Information`, dan `Emergency Contact`. Konten Basic, Identity & Address, dan Emergency memakai endpoint personal existing pada detail route; Family dirender sebagai panel siap isi bila endpoint family belum tersedia. Employee List/Create binder juga sudah menampilkan child tab Personal yang sama agar perubahan terlihat langsung di `/dashboard/admin/employees`.
+
+Child tab style default 2026-07-13: gaya child tab Personal dikunci sebagai default untuk child tab Employee berikutnya. Label child tab 16px bold, keterangan 12px muted, kartu radius 8px dengan border tenang, siluet panel/binder halus, active state primary, dan khusus light theme active child tab memakai gradasi calm biru-hijau-kuning lembut. Jangan tampilkan heading parent yang menduplikasi label main tab di area child tab.
+
+Outsource client field mapping 2026-07-14: 69 field spreadsheet calon pengguna sudah dipetakan ke Employee Data Tab 6 di `docs/employee/EMPLOYEE_DATA_MAPPING.md`. Keputusan abu-abu dikunci sementara untuk uji manual UI/UX: `NPWP` ke Legal & Compliance dengan referensi lintas payroll/identity, `Divisi_Project` ke Employment > Work Information, `Status_Bekerja` ke Employment Detail, `Gol_Darah` tetap Personal Basic, `No_BPJS_Kesahatan` dinormalisasi ke `No_BPJS_Kesehatan` di Legal & Compliance, `KET` ke Add On > Notes, dan field anak/pasangan menjadi repeatable Family Information.
+
+UI distribution pass 2026-07-14: mapping 69 field outsource sudah didistribusikan ke dashboard admin Employee Data Tab 6. Create binder sekarang memiliki 14 child tab: Personal 4, Employment 3, Education & Experience 3, dan Add On 4. Detail route juga memakai child shell untuk Employment, Education & Experience, dan Add On selain Personal. Payroll & Finance serta Legal & Compliance menampilkan field mapping domainnya langsung pada panel utama. Field yang belum punya persistence service khusus ditampilkan sebagai UI/readiness shell dengan nama target stabil untuk uji manual sebelum backend/schema pass lanjutan.
+
+Field logic and persistence audit 2026-07-14: jalur 69 field sudah diaudit di `docs/employee/EMPLOYEE_FIELD_LOGIC_PERSISTENCE_AUDIT.md`. Kesimpulan: banyak field sudah tampil di UI, tetapi create route masih legacy-subset. Next implementation pass yang direkomendasikan adalah post-create Employee Data Tab 6 sync layer untuk menulis field yang sudah didukung service/table ke personal profile, address, emergency, employment, education/certification, payroll/bank, legal compliance, dan add-on profile. Family members/work experience/detail document refinement bisa menjadi pass berikutnya.
+
+Post-create persistence sync 2026-07-14: admin create Employee sekarang memperluas `_parse_employee_form()` untuk field create Tab 6 yang sudah tampil, lalu setelah root employee dibuat menjalankan sync service-table Employee Data Tab 6. Sync menulis Personal profile, registered address, emergency contact, Employment detail, Education latest row, Certification latest row, Payroll profile, Bank account, Legal compliance KTP/NPWP/BPJS/KTA/SKCK/SIM, dan Add On physical/notes. Compliance types `ktp`, `npwp`, `bpjs_kesehatan`, dan `bpjs_tk` ditambahkan secara additive ke validation dan seed. Test `test_employee_create_syncs_visible_tab6_fields_to_service_tables` menjaga jalur ini.
+
+Personal UX correction 2026-07-12: tab Personal sekarang memiliki child tab shell `Basic`, `Identity & Address`, `Family`, dan `Emergency Contact` dengan URL state `section=...`. Pass ini hanya mengunci UI/UX structure; field content detail akan dipetakan setelah struktur disetujui.
 
 ## Last Recovered Prompt
 
@@ -25,7 +39,7 @@ lanjut group employee dengan membaca dan memahami 82, lalu terapkan dari phase 0
 Prompt teknis Phase 1 dari dokumen 82:
 
 ```text
-Continue the Employee Core 7 roadmap.
+Continue the Employee Data Tab 6 roadmap.
 
 Execute PHASE 1 — FINALIZE DATA CONTRACT only.
 
@@ -57,8 +71,8 @@ Stop after Phase 1 and report readiness for Phase 2.
 
 ## Live Progress
 
-- [x] Membaca dokumen 82 bagian tujuan, scope, Core 7, prinsip data, UI/UX, role baseline, validation, audit, API direction, dan roadmap Phase 0-1.
-- [x] Menetapkan batas kerja sesi: tidak membuat schema Core 7 baru, tidak refactor besar, tidak mengubah sidebar.
+- [x] Membaca dokumen 82 bagian tujuan, scope, Employee Data Tab 6, prinsip data, UI/UX, role baseline, validation, audit, API direction, dan roadmap Phase 0-1.
+- [x] Menetapkan batas kerja sesi: tidak membuat schema Employee Data Tab 6 baru, tidak refactor besar, tidak mengubah sidebar.
 - [x] Phase 0 - audit repo dan safety baseline.
 - [x] Membuat backup database development: `backups/presensi_employee_core7_phase0_20260710.db`.
 - [x] Membuat `docs/employee/EMPLOYEE_CURRENT_STATE_AUDIT.md`.
@@ -70,7 +84,7 @@ Stop after Phase 1 and report readiness for Phase 2.
 - [x] Validasi akhir.
 - [x] Review kontrak Phase 1 sebelum Phase 2: kontrak layak lanjut dengan guardrail additive, `nik` sebagai `employee_number`, `email` sebagai compatibility key, dan Assignment & Deployment tetap modul terpisah.
 - [x] Phase 2 - database foundation additive.
-- [x] Membuat schema/migration Core 7 prioritas di `_ensure_employee_core7_phase2_schema(conn)`.
+- [x] Membuat schema/migration Employee Data Tab 6 prioritas di `_ensure_employee_core7_phase2_schema(conn)`.
 - [x] Membuat repository/query layer ringan:
   - `models/employee/core.py`
   - `repositories/employee/core_repository.py`
@@ -91,7 +105,7 @@ Stop after Phase 1 and report readiness for Phase 2.
 - [x] Membuat regression tests Phase 3.
 - [x] Validasi akhir Phase 3.
 - [x] Review hasil Phase 3: service layer, validation, permission check, audit hook, dan test sudah cukup untuk mulai Phase 4 terbatas.
-- [x] Phase 4 - Personal Information UI and API terbatas.
+- [x] Phase 4 - Personal UI and API terbatas.
 - [x] Detail shell dan tab Personal pada Employee admin.
 - [x] API detail Personal terhubung ke service layer.
 - [x] API update basic/identity/address/emergency terhubung ke service layer.
@@ -99,7 +113,7 @@ Stop after Phase 1 and report readiness for Phase 2.
 - [x] Regression tests Phase 4.
 - [x] Validasi akhir Phase 4.
 - [x] User confirm 2026-07-10: review manual tidak wajib dilakukan sebelum lanjut; Phase 4 dianggap cukup untuk lanjut Phase 5.
-- [x] Phase 5 - Employment Information.
+- [x] Phase 5 - Employment.
 - [x] Employment detail API terhubung ke service layer.
 - [x] Employment update API untuk status/type/date/reporting/work contact.
 - [x] Contract repeatable records minimal.
@@ -136,7 +150,7 @@ Stop after Phase 1 and report readiness for Phase 2.
 - [x] Legal & Compliance tab UI terbatas di admin Employee.
 - [x] Regression tests Phase 8.
 - [x] Validasi akhir Phase 8.
-- [x] Phase 9 - Additional Information.
+- [x] Phase 9 - Add On.
 - [x] Additive schema untuk additional profile, medical notes, skills, dan languages.
 - [x] Service layer additional profile + repeatable skills/languages.
 - [x] Field-level permission untuk medical/internal HR notes.
@@ -154,7 +168,7 @@ Stop after Phase 1 and report readiness for Phase 2.
 - [x] Audit upload/download/delete.
 - [x] Soft delete/archive.
 - [x] Antivirus scan placeholder.
-- [x] Documents tab UI terbatas di admin Employee.
+- [x] Documents UI terbatas di admin Employee, sekarang berada di Add On.
 - [x] Regression tests Phase 10.
 - [x] Validasi akhir Phase 10.
 - [x] Phase 11 - Employee Completeness and Summary.
@@ -162,10 +176,12 @@ Stop after Phase 1 and report readiness for Phase 2.
 - [x] Phase 13 - Testing and Hardening.
 - [x] Phase 14 - Documentation and Handover.
 - [x] Migration, backup/rollback, changelog, limitations, dan rekomendasi Assignment & Deployment terdokumentasi.
-- [x] Post-handover UI cleanup - tujuh tab binder Employee dipindahkan tuntas ke dedicated detail route.
-- [x] Hapus modal Core 7 legacy dari `templates/dashboard/admin_employees.html`.
+- [x] Post-handover UI cleanup - enam tab binder Employee dipindahkan tuntas ke dedicated detail route.
+- [x] Hapus modal Employee Data Tab 6 legacy dari `templates/dashboard/admin_employees.html`.
 - [x] Detail binder sekarang memegang repeatable child actions, compliance filters, document upload/verify/download, dan archive actions.
-- [x] Personal Information child tab shell selesai untuk Basic, Identity & Address, Family, dan Emergency.
+- [x] Personal child tab shell selesai untuk Basic, Identity & Address, Family, dan Emergency.
+- [x] Employee Data Tab 6 cutover: enam tab binder, Documents digabung ke Add On, label `Information` dihapus dari tab.
+- [x] Personal child tab design pass: Basic Information, Identity & Address, Family Information, dan Emergency Contact tampil di Employee Detail dan Employee List/Create binder.
 
 ## Validation Log
 
@@ -177,7 +193,7 @@ Stop after Phase 1 and report readiness for Phase 2.
   - `dashboard/_live_report_tabs.html`
 - [x] `git diff --check`
 - [x] `.venv/bin/python -m pytest tests/test_employee_core7_phase11.py tests/test_employee_core7_phase12.py tests/test_employee_core7_phase13.py -q` -> 7 passed
-- [x] Employee Core 7 Phase 2-13 total -> 39 passed
+- [x] Employee Data Tab 6 Phase 2-13 total -> 39 passed
 - [x] `python3 -m py_compile app.py`
 - [x] `python3 -m py_compile app.py models/employee/core.py repositories/employee/core_repository.py`
 - [x] `.venv/bin/python -m pytest tests/test_employee_core7_phase2.py -q` -> 4 passed
@@ -271,7 +287,7 @@ tests/test_employee_core7_phase3.py
 docs/employee/EMPLOYEE_PHASE3_CORE_SERVICE.md
 docs/employee/EMPLOYEE_PHASE4_PERSONAL_UI_API.md
 tests/test_employee_core7_phase4.py
-docs/employee/EMPLOYEE_PHASE5_EMPLOYMENT_INFORMATION.md
+docs/employee/EMPLOYEE_PHASE5_EMPLOYMENT.md
 tests/test_employee_core7_phase5.py
 docs/employee/EMPLOYEE_PHASE6_EDUCATION_EXPERIENCE.md
 tests/test_employee_core7_phase6.py
@@ -279,7 +295,7 @@ docs/employee/EMPLOYEE_PHASE7_PAYROLL_FINANCE_PROFILE.md
 tests/test_employee_core7_phase7.py
 docs/employee/EMPLOYEE_PHASE8_LEGAL_COMPLIANCE.md
 tests/test_employee_core7_phase8.py
-docs/employee/EMPLOYEE_PHASE9_ADDITIONAL_INFORMATION.md
+docs/employee/EMPLOYEE_PHASE9_ADD_ON.md
 tests/test_employee_core7_phase9.py
 docs/employee/EMPLOYEE_PHASE10_DOCUMENT_MANAGEMENT.md
 tests/test_employee_core7_phase10.py
@@ -294,12 +310,12 @@ docs/employee/EMPLOYEE_PHASE14_DOCUMENTATION_HANDOVER.md
 
 ## Resume Notes
 
-- Employee group UI implementation harus mengikuti Core 7, tetapi Phase 0-1 hanya mengunci fondasi dan kontrak.
-- Assignment & Deployment tetap modul terpisah sesuai dokumen 82, bukan klasifikasi utama Core 7.
+- Employee group UI implementation harus mengikuti Employee Data Tab 6, tetapi Phase 0-1 hanya mengunci fondasi dan kontrak.
+- Assignment & Deployment tetap modul terpisah sesuai dokumen 82, bukan klasifikasi utama Employee Data Tab 6.
 - Data sensitif harus dimasking dan permission-protected pada fase implementasi berikutnya.
 - Jangan drop/rename kolom legacy `employees` pada Phase 2. Gunakan migration additive, backfill idempotent, dan fallback read.
 - Field `nik` saat ini diperlakukan sebagai `employee_number`, bukan `national_id_number`.
-- Field `site_id`, `client_id`, dan `branch_id` tetap compatibility/deployment fallback, bukan Core 7.
+- Field `site_id`, `client_id`, dan `branch_id` tetap compatibility/deployment fallback, bukan Employee Data Tab 6.
 
 ## Recommended Next Step
 
@@ -307,8 +323,8 @@ Review dan approve kontrak Phase 1 terlebih dahulu, terutama keputusan:
 
 - `nik` menjadi `employee_number`.
 - `email` tetap compatibility key untuk login, assignment, attendance, payroll, dan report.
-- Assignment & Deployment tidak masuk Core 7.
-- Sensitive fields wajib masking sebelum UI Core 7.
+- Assignment & Deployment tidak masuk Employee Data Tab 6.
+- Sensitive fields wajib masking sebelum UI Employee Data Tab 6.
 
 Setelah disetujui, lanjut ke Phase 2 - Database Foundation dengan migration additive, bukan refactor besar.
 
@@ -357,11 +373,11 @@ Belum masuk full UI Personal tab sampai Phase 4.
 
 ## Recommended Next Step After Phase 3
 
-Lanjut Phase 4 - Personal Information UI and API secara terbatas:
+Lanjut Phase 4 - Personal UI and API secara terbatas:
 
 - create employee draft/detail shell;
 - Personal tab end-to-end;
-- basic information;
+- basic;
 - identity;
 - registered/domicile address;
 - emergency contact repeatable;
@@ -372,12 +388,12 @@ Tetap belum masuk Employment UI penuh, Education, Payroll/Finance, Legal/Complia
 
 ## Phase 4 Execution Notes
 
-- Scope terbatas pada Personal Information.
+- Scope terbatas pada Personal.
 - Tidak membangun Employment UI penuh.
 - Tidak membangun Education, Payroll/Finance, Legal/Compliance, Additional, atau Documents.
 - API harus memakai service layer Phase 3.
 - Data identity sensitif wajib dimasking di response default.
-- Admin Employee list memiliki aksi `Personal` yang membuka shell Core 7 terbatas.
+- Admin Employee list memiliki aksi `Personal` yang membuka shell Employee Data Tab 6 terbatas.
 - Endpoint Phase 4:
   - `GET /dashboard/admin/employees/<employee_id>/personal`
   - `POST /dashboard/admin/employees/<employee_id>/personal/basic`
@@ -388,7 +404,7 @@ Tetap belum masuk Employment UI penuh, Education, Payroll/Finance, Legal/Complia
 
 ## Recommended Next Step After Phase 4
 
-Review hasil Phase 4 terlebih dahulu, khususnya UX modal Personal dan API payload. Setelah itu lanjut Phase 5 - Employment Information:
+Review hasil Phase 4 terlebih dahulu, khususnya UX modal Personal dan API payload. Setelah itu lanjut Phase 5 - Employment:
 
 - employment detail;
 - employment type/status;
@@ -401,7 +417,7 @@ Review hasil Phase 4 terlebih dahulu, khususnya UX modal Personal dan API payloa
 
 ## Phase 5 Execution Notes
 
-- Scope terbatas pada Employment Information.
+- Scope terbatas pada Employment.
 - Schema Phase 5 tetap additive:
   - menambah kolom employment Phase 5 bila belum ada;
   - menambah `employee_contracts`;
@@ -410,7 +426,7 @@ Review hasil Phase 4 terlebih dahulu, khususnya UX modal Personal dan API payloa
   - `GET /dashboard/admin/employees/<employee_id>/employment`
   - `POST /dashboard/admin/employees/<employee_id>/employment`
   - `POST /dashboard/admin/employees/<employee_id>/employment/contracts`
-- UI Phase 5 berada di tab `Employment` dalam modal Employee Core 7 existing.
+- UI Phase 5 berada di tab `Employment` dalam modal Employee Data Tab 6 existing.
 - Kontrak bersifat repeatable. Saat kontrak baru ditandai aktif, kontrak aktif sebelumnya untuk employee yang sama dinonaktifkan.
 - Employment update dan contract create mencatat `employee_employment_histories`.
 - Validasi Phase 5 meliputi status/type, email kerja, probation range, permanent date, last working date, dan contract date range.
@@ -427,7 +443,7 @@ Lanjut Phase 6 - Education and Experience:
 - Sorting, empty state, dan pagination bila diperlukan.
 - Soft delete/archive record.
 
-Tetap jangan masuk Payroll/Finance, Legal/Compliance, Additional Information, atau Documents penuh sebelum fase masing-masing.
+Tetap jangan masuk Payroll/Finance, Legal/Compliance, Add On, atau Documents penuh sebelum fase masing-masing.
 
 ## Phase 6 Execution Notes
 
@@ -441,7 +457,7 @@ Tetap jangan masuk Payroll/Finance, Legal/Compliance, Additional Information, at
   - `POST /dashboard/admin/employees/<employee_id>/education-experience/<record_type>`
   - `POST /dashboard/admin/employees/<employee_id>/education-experience/<record_type>/<record_id>`
   - `POST /dashboard/admin/employees/<employee_id>/education-experience/<record_type>/<record_id>/archive`
-- UI Phase 6 berada di tab `Education` dalam modal Employee Core 7 existing.
+- UI Phase 6 berada di tab `Education` dalam modal Employee Data Tab 6 existing.
 - Record bersifat repeatable dan dapat diarsipkan via soft delete.
 - `document_id` sudah tersedia sebagai optional document reference, tetapi belum membuat full document manager.
 - Validasi Phase 6 meliputi required minimal, year/date range, GPA, dan positive `document_id`.
@@ -471,7 +487,7 @@ Tetap jangan membangun payroll engine, salary calculation, atau full payroll run
   - `POST /dashboard/admin/employees/<employee_id>/payroll-finance/bank-accounts`
   - `POST /dashboard/admin/employees/<employee_id>/payroll-finance/bank-accounts/<account_id>`
   - `POST /dashboard/admin/employees/<employee_id>/payroll-finance/bank-accounts/<account_id>/archive`
-- UI Phase 7 berada di tab `Finance` dalam modal Employee Core 7 existing.
+- UI Phase 7 berada di tab `Finance` dalam modal Employee Data Tab 6 existing.
 - Detail API memasking nomor finansial secara default.
 - `reveal_sensitive=1` memakai restricted permission checks.
 - Satu employee hanya memiliki satu active primary payroll bank account.
@@ -502,7 +518,7 @@ Tetap jangan membangun scheduler notifikasi atau full legal workflow sebelum fas
   - `POST /dashboard/admin/employees/<employee_id>/legal-compliance/records`
   - `POST /dashboard/admin/employees/<employee_id>/legal-compliance/records/<record_id>`
   - `POST /dashboard/admin/employees/<employee_id>/legal-compliance/records/<record_id>/archive`
-- UI Phase 8 berada di tab `Legal` dalam modal Employee Core 7 existing.
+- UI Phase 8 berada di tab `Legal` dalam modal Employee Data Tab 6 existing.
 - Compliance type dibuat generik agar jenis baru tidak perlu alter table besar.
 - Expiry status dihitung di service:
   - `valid`
@@ -515,7 +531,7 @@ Tetap jangan membangun scheduler notifikasi atau full legal workflow sebelum fas
 
 ## Recommended Next Step After Phase 8
 
-Lanjut Phase 9 - Additional Information:
+Lanjut Phase 9 - Add On:
 
 - uniform sizes;
 - height/weight;
@@ -525,11 +541,11 @@ Lanjut Phase 9 - Additional Information:
 - restricted medical/internal HR notes;
 - field-level permission untuk medical/internal HR notes.
 
-Tetap jangan mencampur additional information ke tabel identity, payroll, atau compliance.
+Tetap jangan mencampur Add On ke tabel identity, payroll, atau compliance.
 
 ## Phase 9 Execution Notes
 
-- Scope terbatas pada Additional Information.
+- Scope terbatas pada Add On.
 - Schema Phase 9 tetap additive:
   - `employee_additional_profiles`
   - `employee_medical_notes`
@@ -542,7 +558,7 @@ Tetap jangan mencampur additional information ke tabel identity, payroll, atau c
   - `POST /dashboard/admin/employees/<employee_id>/additional-info/<record_type>`
   - `POST /dashboard/admin/employees/<employee_id>/additional-info/<record_type>/<record_id>`
   - `POST /dashboard/admin/employees/<employee_id>/additional-info/<record_type>/<record_id>/archive`
-- UI Phase 9 berada di tab `Additional` dalam modal Employee Core 7 existing.
+- UI Phase 9 berada di tab `Additional` dalam modal Employee Data Tab 6 existing.
 - Medical notes dan internal HR notes disembunyikan secara default.
 - `reveal_sensitive=1` memakai restricted permission checks.
 - Skills dan languages bersifat repeatable dan soft-delete/archive.
@@ -576,7 +592,7 @@ Tetap jangan membuat public static URL untuk dokumen employee.
   - `GET /dashboard/admin/employees/<employee_id>/documents/<document_id>/download`
   - `POST /dashboard/admin/employees/<employee_id>/documents/<document_id>/verify`
   - `POST /dashboard/admin/employees/<employee_id>/documents/<document_id>/archive`
-- UI Phase 10 berada di tab `Documents` dalam modal Employee Core 7 existing.
+- UI Phase 10 berada di area `Documents` dalam tab Add On Employee Data Tab 6.
 - File disimpan di private storage root, bukan URL static publik.
 - `storage_key` memakai generated key dan tidak dikirim di response metadata.
 - Confidential document disembunyikan dari list default.

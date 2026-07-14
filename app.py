@@ -21853,12 +21853,43 @@ def _parse_employee_form(form: dict) -> tuple[dict, str | None]:
     village = (form.get("village") or "").strip() or None
     postal_code = (form.get("postal_code") or "").strip() or None
     bank_name = (form.get("bank_name") or "").strip() or None
+    bank_branch = (form.get("bank_branch") or "").strip() or None
     bank_account_number = (form.get("bank_account_number") or "").strip() or None
     bank_account_name = (form.get("bank_account_name") or "").strip() or None
     ktp_number = (form.get("ktp_number") or "").strip() or None
     npwp_number = (form.get("npwp_number") or "").strip() or None
     bpjs_kesehatan_number = (form.get("bpjs_kesehatan_number") or "").strip() or None
     bpjs_tk_number = (form.get("bpjs_tk_number") or "").strip() or None
+    ptkp_status = (form.get("ptkp_status") or "").strip() or None
+    join_date = (form.get("join_date") or "").strip() or None
+    employment_status = (form.get("employment_status") or "").strip() or None
+    employment_type = (form.get("employment_type") or "").strip() or None
+    last_working_date = (form.get("last_working_date") or "").strip() or None
+    exit_reason = (form.get("exit_reason") or "").strip() or None
+    department_name = (form.get("department_name") or "").strip() or None
+    position_name = (form.get("position_name") or "").strip() or None
+    job_level_name = (form.get("job_level_name") or "").strip() or None
+    project_or_division_name = (form.get("project_or_division_name") or "").strip() or None
+    education_level = (form.get("education_level") or "").strip() or None
+    institution_name = (form.get("institution_name") or "").strip() or None
+    major = (form.get("major") or "").strip() or None
+    graduation_year_raw = (form.get("graduation_year") or "").strip()
+    graduation_year = int(graduation_year_raw) if graduation_year_raw.isdigit() else None
+    certification_name = (form.get("certification_name") or "").strip() or None
+    certification_year_raw = (form.get("certification_year") or "").strip()
+    certification_year = int(certification_year_raw) if certification_year_raw.isdigit() else None
+    kta_ownership_status = (form.get("kta_ownership_status") or "").strip() or None
+    kta_expiry_date = (form.get("kta_expiry_date") or "").strip() or None
+    skck_status = (form.get("skck_status") or "").strip() or None
+    skck_expiry_date = (form.get("skck_expiry_date") or "").strip() or None
+    sim_a_ownership_status = (form.get("sim_a_ownership_status") or "").strip() or None
+    sim_a_expiry_date = (form.get("sim_a_expiry_date") or "").strip() or None
+    sim_c_ownership_status = (form.get("sim_c_ownership_status") or "").strip() or None
+    sim_c_expiry_date = (form.get("sim_c_expiry_date") or "").strip() or None
+    shirt_size = (form.get("shirt_size") or "").strip() or None
+    shoe_size = (form.get("shoe_size") or "").strip() or None
+    height_cm = (form.get("height_cm") or "").strip() or None
+    weight_kg = (form.get("weight_kg") or "").strip() or None
     number_of_dependents_raw = (form.get("number_of_dependents") or "0").strip()
     number_of_dependents = int(number_of_dependents_raw) if number_of_dependents_raw.isdigit() else 0
     family_contact_name = (form.get("family_contact_name") or "").strip() or None
@@ -21912,12 +21943,41 @@ def _parse_employee_form(form: dict) -> tuple[dict, str | None]:
         "village": village,
         "postal_code": postal_code,
         "bank_name": bank_name,
+        "bank_branch": bank_branch,
         "bank_account_number": bank_account_number,
         "bank_account_name": bank_account_name,
         "ktp_number": ktp_number,
         "npwp_number": npwp_number,
         "bpjs_kesehatan_number": bpjs_kesehatan_number,
         "bpjs_tk_number": bpjs_tk_number,
+        "ptkp_status": ptkp_status,
+        "join_date": join_date,
+        "employment_status": employment_status,
+        "employment_type": employment_type,
+        "last_working_date": last_working_date,
+        "exit_reason": exit_reason,
+        "department_name": department_name,
+        "position_name": position_name,
+        "job_level_name": job_level_name,
+        "project_or_division_name": project_or_division_name,
+        "education_level": education_level,
+        "institution_name": institution_name,
+        "major": major,
+        "graduation_year": graduation_year,
+        "certification_name": certification_name,
+        "certification_year": certification_year,
+        "kta_ownership_status": kta_ownership_status,
+        "kta_expiry_date": kta_expiry_date,
+        "skck_status": skck_status,
+        "skck_expiry_date": skck_expiry_date,
+        "sim_a_ownership_status": sim_a_ownership_status,
+        "sim_a_expiry_date": sim_a_expiry_date,
+        "sim_c_ownership_status": sim_c_ownership_status,
+        "sim_c_expiry_date": sim_c_expiry_date,
+        "shirt_size": shirt_size,
+        "shoe_size": shoe_size,
+        "height_cm": height_cm,
+        "weight_kg": weight_kg,
         "number_of_dependents": number_of_dependents,
         "family_contact_name": family_contact_name,
         "family_contact_phone": family_contact_phone,
@@ -21926,6 +21986,232 @@ def _parse_employee_form(form: dict) -> tuple[dict, str | None]:
         "emergency_contact_phone": emergency_contact_phone,
         "emergency_contact_relation": emergency_contact_relation,
     }, None
+
+
+def _employee_tab6_gender_value(value: object) -> str | None:
+    text = str(value or "").strip().lower()
+    if text in {"laki-laki", "laki laki", "male", "m"}:
+        return "male"
+    if text in {"perempuan", "female", "f"}:
+        return "female"
+    return None
+
+
+def _employee_tab6_marital_value(value: object) -> str | None:
+    text = str(value or "").strip().lower()
+    mapping = {
+        "belum menikah": "single",
+        "single": "single",
+        "menikah": "married",
+        "married": "married",
+        "cerai": "divorced",
+        "divorced": "divorced",
+        "duda": "widowed",
+        "janda": "widowed",
+        "widowed": "widowed",
+    }
+    return mapping.get(text)
+
+
+def _employee_tab6_compliance_status(value: object) -> str:
+    text = str(value or "").strip().lower()
+    if text in {"ada", "yes", "ya", "valid", "aktif", "active", "owned", "verified"}:
+        return "valid"
+    if text in {"tidak", "no", "none", "not_required", "n/a", "na"}:
+        return "not_required"
+    if text in {"expired", "kedaluwarsa", "kadaluarsa"}:
+        return "expired"
+    if text in {"proses", "pending", "process"}:
+        return "pending_verification"
+    return "pending_verification" if text else "valid"
+
+
+def _employee_tab6_has_any(payload: dict, *keys: str) -> bool:
+    return any(payload.get(key) not in (None, "", []) for key in keys)
+
+
+def _sync_employee_data_tab6_post_create(employee_id: int, payload: dict, user: User) -> dict:
+    """Mirror create-binder fields into Employee Data Tab 6 service tables after root employee create."""
+    from services.employee import (
+        AdditionalInfoService,
+        AddressService,
+        EducationExperienceService,
+        EmergencyContactService,
+        EmploymentService,
+        LegalComplianceService,
+        PayrollFinanceService,
+        PersonalProfileService,
+    )
+
+    conn = _db_connect()
+    audit_events: list[dict] = []
+    synced: list[str] = []
+    errors: list[str] = []
+    try:
+        _ensure_employee_core7_phase10_schema(conn)
+        permissions = _effective_permissions_for(user)
+        actor = {
+            "id": user.id,
+            "role": user.role,
+            "tenant_id": _resolve_tenant_id_for_user(user),
+            "permissions": permissions,
+        }
+        personal_service = PersonalProfileService(conn, audit_hook=audit_events.append)
+        address_service = AddressService(conn, audit_hook=audit_events.append)
+        emergency_service = EmergencyContactService(conn, audit_hook=audit_events.append)
+        employment_service = EmploymentService(conn, audit_hook=audit_events.append)
+        education_service = EducationExperienceService(conn, audit_hook=audit_events.append)
+        payroll_service = PayrollFinanceService(conn, audit_hook=audit_events.append)
+        legal_service = LegalComplianceService(conn, audit_hook=audit_events.append)
+        additional_service = AdditionalInfoService(conn, audit_hook=audit_events.append)
+
+        personal_payload = {
+            "gender": _employee_tab6_gender_value(payload.get("gender")),
+            "marital_status": _employee_tab6_marital_value(payload.get("status_nikah")),
+            "birth_place": payload.get("place_of_birth"),
+            "birth_date": payload.get("date_of_birth"),
+            "religion": payload.get("religion"),
+            "blood_type": payload.get("blood_type"),
+            "nationality": payload.get("nationality"),
+            "personal_email": payload.get("email"),
+            "primary_phone": payload.get("no_hp"),
+            "national_id_number": payload.get("ktp_number"),
+            "tax_number": payload.get("npwp_number"),
+        }
+        if _employee_tab6_has_any(personal_payload, *personal_payload.keys()):
+            personal_service.update_profile(actor, employee_id, personal_payload)
+            synced.append("personal_profile")
+
+        address_payload = {
+            "address_type": "registered",
+            "address_line": payload.get("address"),
+            "province": payload.get("province"),
+            "city": payload.get("city"),
+            "district": payload.get("district"),
+            "subdistrict": payload.get("village"),
+            "postal_code": payload.get("postal_code"),
+            "is_primary": True,
+        }
+        if _employee_tab6_has_any(address_payload, "address_line", "province", "city", "district", "subdistrict", "postal_code"):
+            address_service.upsert_address(actor, employee_id, address_payload)
+            synced.append("registered_address")
+
+        emergency_payload = {
+            "full_name": payload.get("emergency_contact_name"),
+            "relationship": payload.get("emergency_contact_relation"),
+            "phone_number": payload.get("emergency_contact_phone"),
+            "priority_order": 1,
+            "is_primary": True,
+        }
+        if _employee_tab6_has_any(emergency_payload, "full_name", "relationship", "phone_number"):
+            emergency_service.upsert_contact(actor, employee_id, emergency_payload)
+            synced.append("emergency_contact")
+
+        employment_payload = {
+            "employment_status": payload.get("employment_status") or "draft",
+            "employment_type": payload.get("employment_type"),
+            "join_date": payload.get("join_date"),
+            "last_working_date": payload.get("last_working_date"),
+            "work_email": payload.get("email"),
+            "work_phone": payload.get("no_hp"),
+            "supervisor_employee_id": payload.get("supervisor_employee_id"),
+        }
+        if _employee_tab6_has_any(employment_payload, "employment_status", "employment_type", "join_date", "last_working_date", "work_email", "work_phone", "supervisor_employee_id"):
+            employment_service.update_employment(actor, employee_id, employment_payload)
+            synced.append("employment")
+
+        if payload.get("institution_name"):
+            education_service.upsert_record(actor, employee_id, "education", {
+                "education_level": payload.get("education_level"),
+                "institution_name": payload.get("institution_name"),
+                "major": payload.get("major"),
+                "graduation_year": payload.get("graduation_year"),
+            })
+            synced.append("education")
+
+        if payload.get("certification_name"):
+            certification_payload = {"certification_name": payload.get("certification_name")}
+            if payload.get("certification_year"):
+                certification_payload["issue_date"] = f"{int(payload['certification_year']):04d}-01-01"
+            education_service.upsert_record(actor, employee_id, "certification", certification_payload)
+            synced.append("certification")
+
+        payroll_payload = {
+            "tax_number": payload.get("npwp_number"),
+            "ptkp_status": payload.get("ptkp_status"),
+            "bpjs_health_number": payload.get("bpjs_kesehatan_number"),
+            "bpjs_employment_number": payload.get("bpjs_tk_number"),
+            "currency": "IDR",
+            "payment_method": "bank_transfer" if payload.get("bank_account_number") else None,
+            "verification_status": "unverified",
+        }
+        if _employee_tab6_has_any(payroll_payload, "tax_number", "ptkp_status", "bpjs_health_number", "bpjs_employment_number", "payment_method"):
+            payroll_service.update_profile(actor, employee_id, payroll_payload)
+            synced.append("payroll_profile")
+
+        if payload.get("bank_account_number") and payload.get("bank_account_name"):
+            payroll_service.upsert_bank_account(actor, employee_id, {
+                "bank_name": payload.get("bank_name"),
+                "bank_branch": payload.get("bank_branch"),
+                "account_number": payload.get("bank_account_number"),
+                "account_holder_name": payload.get("bank_account_name"),
+                "is_primary": True,
+                "verification_status": "unverified",
+            })
+            synced.append("bank_account")
+
+        compliance_specs = [
+            ("ktp", payload.get("ktp_number"), None, "valid" if payload.get("ktp_number") else None, None),
+            ("npwp", payload.get("npwp_number"), None, "valid" if payload.get("npwp_number") else None, None),
+            ("bpjs_kesehatan", payload.get("bpjs_kesehatan_number"), None, "valid" if payload.get("bpjs_kesehatan_number") else None, None),
+            ("bpjs_tk", payload.get("bpjs_tk_number"), None, "valid" if payload.get("bpjs_tk_number") else None, None),
+            ("kta", None, payload.get("kta_expiry_date"), _employee_tab6_compliance_status(payload.get("kta_ownership_status")), payload.get("kta_ownership_status")),
+            ("skck", None, payload.get("skck_expiry_date"), _employee_tab6_compliance_status(payload.get("skck_status")), payload.get("skck_status")),
+            ("sim_a", None, payload.get("sim_a_expiry_date"), _employee_tab6_compliance_status(payload.get("sim_a_ownership_status")), payload.get("sim_a_ownership_status")),
+            ("sim_c", None, payload.get("sim_c_expiry_date"), _employee_tab6_compliance_status(payload.get("sim_c_ownership_status")), payload.get("sim_c_ownership_status")),
+        ]
+        for compliance_type, number, expiry_date, status, source_status in compliance_specs:
+            if not any((number, expiry_date, source_status)):
+                continue
+            legal_service.upsert_record(actor, employee_id, {
+                "compliance_type": compliance_type,
+                "document_number": number,
+                "expiry_date": expiry_date,
+                "status": status or "pending_verification",
+                "notes": f"Source status: {source_status}" if source_status else None,
+            })
+            synced.append(f"compliance:{compliance_type}")
+
+        additional_payload = {
+            "shirt_size": payload.get("shirt_size"),
+            "shoe_size": payload.get("shoe_size"),
+            "height_cm": payload.get("height_cm"),
+            "weight_kg": payload.get("weight_kg"),
+            "general_notes": payload.get("notes"),
+        }
+        if _employee_tab6_has_any(additional_payload, *additional_payload.keys()):
+            additional_service.update_profile(actor, employee_id, additional_payload)
+            synced.append("additional_profile")
+
+        conn.commit()
+        for event in audit_events:
+            _audit_sensitive_route_event(
+                event.get("action") or "employee_data_tab6_post_create_sync",
+                user,
+                target_resource=str(event.get("entity_id") or employee_id),
+                action=event.get("action") or "employee_data_tab6_post_create_sync",
+                entity_type="employee",
+                entity_id=int(event.get("entity_id") or employee_id),
+                before_state=event.get("before"),
+                after_state=event.get("after"),
+                severity="high",
+            )
+    except Exception as exc:
+        conn.rollback()
+        errors.append(str(exc))
+    finally:
+        conn.close()
+    return {"ok": not errors, "synced": synced, "errors": errors}
 
 
 def _resolve_employee_workforce_scope_payload(
@@ -27207,7 +27493,7 @@ def _employee_core7_normalized_marital_sql(column: str) -> str:
 
 
 def _ensure_employee_core7_phase2_schema(conn: sqlite3.Connection) -> None:
-    """Additive Employee Core 7 Phase 2 foundation; keeps legacy employee columns intact."""
+    """Additive Employee Data Tab 6 Phase 2 foundation; keeps legacy employee columns intact."""
     if not _table_exists(conn, "employees"):
         return
     now = _now_ts()
@@ -27527,7 +27813,7 @@ def _ensure_employee_core7_phase2_schema(conn: sqlite3.Connection) -> None:
 
 
 def _ensure_employee_core7_phase5_schema(conn: sqlite3.Connection) -> None:
-    """Additive Employee Core 7 Phase 5 employment foundation."""
+    """Additive Employee Data Tab 6 Phase 5 employment foundation."""
     _ensure_employee_core7_phase2_schema(conn)
     if not _table_exists(conn, "employee_employments"):
         return
@@ -27604,7 +27890,7 @@ def _ensure_employee_core7_phase5_schema(conn: sqlite3.Connection) -> None:
 
 
 def _ensure_employee_core7_phase6_schema(conn: sqlite3.Connection) -> None:
-    """Additive Employee Core 7 Phase 6 education and experience foundation."""
+    """Additive Employee Data Tab 6 Phase 6 education and experience foundation."""
     _ensure_employee_core7_phase5_schema(conn)
     if not _table_exists(conn, "employees"):
         return
@@ -27699,7 +27985,7 @@ def _ensure_employee_core7_phase6_schema(conn: sqlite3.Connection) -> None:
 
 
 def _ensure_employee_core7_phase7_schema(conn: sqlite3.Connection) -> None:
-    """Additive Employee Core 7 Phase 7 payroll and finance profile foundation."""
+    """Additive Employee Data Tab 6 Phase 7 payroll and finance profile foundation."""
     _ensure_employee_core7_phase6_schema(conn)
     if not _table_exists(conn, "employees"):
         return
@@ -27778,7 +28064,7 @@ def _ensure_employee_core7_phase7_schema(conn: sqlite3.Connection) -> None:
 
 
 def _ensure_employee_core7_phase8_schema(conn: sqlite3.Connection) -> None:
-    """Additive Employee Core 7 Phase 8 legal and compliance foundation."""
+    """Additive Employee Data Tab 6 Phase 8 legal and compliance foundation."""
     _ensure_employee_core7_phase7_schema(conn)
     if not _table_exists(conn, "employees"):
         return
@@ -27830,6 +28116,10 @@ def _ensure_employee_core7_phase8_schema(conn: sqlite3.Connection) -> None:
     _ensure_soft_delete_columns(conn, "employee_compliance_records")
     _ensure_audit_actor_columns(conn, "employee_compliance_records")
     for code, label in (
+        ("ktp", "KTP"),
+        ("npwp", "NPWP"),
+        ("bpjs_kesehatan", "BPJS Kesehatan"),
+        ("bpjs_tk", "BPJS TK"),
         ("kta", "KTA"),
         ("skck", "SKCK"),
         ("sim_a", "SIM A"),
@@ -27857,7 +28147,7 @@ def _ensure_employee_core7_phase8_schema(conn: sqlite3.Connection) -> None:
 
 
 def _ensure_employee_core7_phase9_schema(conn: sqlite3.Connection) -> None:
-    """Additive Employee Core 7 Phase 9 additional information foundation."""
+    """Additive Employee Data Tab 6 Phase 9 add on foundation."""
     _ensure_employee_core7_phase8_schema(conn)
     if not _table_exists(conn, "employees"):
         return
@@ -27962,7 +28252,7 @@ def _ensure_employee_core7_phase9_schema(conn: sqlite3.Connection) -> None:
 
 
 def _ensure_employee_core7_phase10_schema(conn: sqlite3.Connection) -> None:
-    """Additive Employee Core 7 Phase 10 private document foundation."""
+    """Additive Employee Data Tab 6 Phase 10 private document foundation."""
     _ensure_employee_core7_phase9_schema(conn)
     if not _table_exists(conn, "employees"):
         return
@@ -48816,9 +49106,11 @@ def admin_bp() -> Blueprint:
         actor = _employee_core7_actor_payload(user, permissions)
         allowed_tabs = {
             "personal", "employment", "education-experience", "payroll-finance",
-            "legal-compliance", "additional-information", "documents",
+            "legal-compliance", "additional-information",
         }
         active_tab = request.args.get("tab", "personal")
+        if active_tab == "documents":
+            active_tab = "additional-information"
         if active_tab not in allowed_tabs:
             active_tab = "personal"
         allowed_personal_sections = {"basic", "identity-address", "family", "emergency"}
@@ -48841,7 +49133,6 @@ def admin_bp() -> Blueprint:
             "payroll-finance": url_for("admin.employees_payroll_finance_detail", employee_id=employee_id),
             "legal-compliance": url_for("admin.employees_legal_compliance_detail", employee_id=employee_id),
             "additional-information": url_for("admin.employees_additional_info_detail", employee_id=employee_id),
-            "documents": url_for("admin.employees_documents_detail", employee_id=employee_id),
         }
         mutation_by_tab = {
             "personal": url_for("admin.employees_personal_profile_update", employee_id=employee_id),
@@ -48850,7 +49141,6 @@ def admin_bp() -> Blueprint:
             "payroll-finance": url_for("admin.employees_payroll_finance_profile_update", employee_id=employee_id),
             "legal-compliance": url_for("admin.employees_legal_compliance_upsert", employee_id=employee_id),
             "additional-information": url_for("admin.employees_additional_info_profile_update", employee_id=employee_id),
-            "documents": url_for("admin.employees_documents_upload", employee_id=employee_id),
         }
         action_by_tab = {
             "personal": {
@@ -48880,10 +49170,8 @@ def admin_bp() -> Blueprint:
                 "medical": url_for("admin.employees_additional_info_medical_update", employee_id=employee_id),
                 "skill": url_for("admin.employees_additional_info_repeatable_upsert", employee_id=employee_id, record_type="skill"),
                 "language": url_for("admin.employees_additional_info_repeatable_upsert", employee_id=employee_id, record_type="language"),
-            },
-            "documents": {
                 "upload": url_for("admin.employees_documents_upload", employee_id=employee_id),
-                "base": url_for("admin.employees_documents_detail", employee_id=employee_id),
+                "document_base": url_for("admin.employees_documents_detail", employee_id=employee_id),
             },
         }
         return render_template(
@@ -48970,6 +49258,9 @@ def admin_bp() -> Blueprint:
             emergency_contact_relation=payload.get("emergency_contact_relation"),
         )
         created = _employee_by_email(payload["email"], only_active=False)
+        tab6_sync = {"ok": False, "synced": [], "errors": ["Employee root row was not found after create."]}
+        if created:
+            tab6_sync = _sync_employee_data_tab6_post_create(int(created["id"]), payload, user)
         readiness = _ensure_admin_employee_operational_ready(user, payload, target_tenant_id)
         _audit_sensitive_route_event(
             "employee_create",
@@ -48978,7 +49269,7 @@ def admin_bp() -> Blueprint:
             action="admin_employee_create",
             entity_type="employee",
             entity_id=int(created.get("id") or 0) if created else None,
-            after_state={**(created or {}), "operational_readiness": readiness},
+            after_state={**(created or {}), "operational_readiness": readiness, "employee_data_tab6_sync": tab6_sync},
             severity="high",
         )
         if readiness.get("ok"):
@@ -48991,6 +49282,8 @@ def admin_bp() -> Blueprint:
                 flash("Pegawai berhasil ditambahkan dan assignment aktif tersambung.")
         else:
             flash(readiness.get("message") or "Pegawai berhasil ditambahkan. Lanjutkan setup assignment.")
+        if not tab6_sync.get("ok"):
+            flash("Employee Data Tab 6 sync belum lengkap: " + "; ".join(tab6_sync.get("errors") or []))
         if created:
             return redirect(url_for("admin.employees_detail", employee_id=int(created["id"])))
         return redirect(url_for("admin.employees", _anchor="add-employee"))
@@ -49437,7 +49730,7 @@ def admin_bp() -> Blueprint:
                 employee_id,
                 record_type,
                 record_id,
-                reason=(payload.get("reason") or "Archived from Employee Core 7 Phase 6."),
+                reason=(payload.get("reason") or "Archived from Employee Data Tab 6 Phase 6."),
             )
             conn.commit()
             audit_hook = _employee_core7_audit_hook(user)
@@ -49573,7 +49866,7 @@ def admin_bp() -> Blueprint:
                 _employee_core7_actor_payload(user, permissions),
                 employee_id,
                 account_id,
-                reason=(payload.get("reason") or "Archived from Employee Core 7 Phase 7."),
+                reason=(payload.get("reason") or "Archived from Employee Data Tab 6 Phase 7."),
             )
             conn.commit()
             audit_hook = _employee_core7_audit_hook(user)
@@ -49681,7 +49974,7 @@ def admin_bp() -> Blueprint:
                 _employee_core7_actor_payload(user, permissions),
                 employee_id,
                 record_id,
-                reason=(payload.get("reason") or "Archived from Employee Core 7 Phase 8."),
+                reason=(payload.get("reason") or "Archived from Employee Data Tab 6 Phase 8."),
             )
             conn.commit()
             audit_hook = _employee_core7_audit_hook(user)
@@ -49851,7 +50144,7 @@ def admin_bp() -> Blueprint:
                 employee_id,
                 record_type,
                 record_id,
-                reason=(payload.get("reason") or "Archived from Employee Core 7 Phase 9."),
+                reason=(payload.get("reason") or "Archived from Employee Data Tab 6 Phase 9."),
             )
             conn.commit()
             audit_hook = _employee_core7_audit_hook(user)
@@ -50079,7 +50372,7 @@ def admin_bp() -> Blueprint:
                 _employee_core7_actor_payload(user, permissions),
                 employee_id,
                 document_id,
-                reason=payload.get("reason") or "Archived from Employee Core 7 Phase 10.",
+                reason=payload.get("reason") or "Archived from Employee Data Tab 6 Phase 10.",
             )
             conn.commit()
             audit_hook = _employee_core7_audit_hook(user)

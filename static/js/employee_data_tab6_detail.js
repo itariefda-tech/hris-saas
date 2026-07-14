@@ -14,15 +14,32 @@
     family: "Family Information",
     emergency: "Emergency Contact",
   };
+  const detailSectionLabels = {
+    employment: {
+      "employment-detail": "Employment Detail",
+      "reporting-structure": "Reporting Structure",
+      "work-information": "Work Information",
+    },
+    "education-experience": {
+      education: "Education",
+      "work-experience": "Work Experience",
+      certification: "Certification",
+    },
+    "additional-information": {
+      physical: "Physical",
+      medical: "Medical",
+      notes: "Notes",
+      document: "Document",
+    },
+  };
 
   const tabLabels = {
-    personal: "Personal Information",
-    employment: "Employment Information",
+    personal: "Personal",
+    employment: "Employment",
     "education-experience": "Education & Experience",
     "payroll-finance": "Payroll & Finance",
     "legal-compliance": "Legal & Compliance",
-    "additional-information": "Additional Information",
-    documents: "Documents",
+    "additional-information": "Add On",
   };
 
   const formConfigs = {
@@ -40,7 +57,7 @@
           ["nationality"], ["personal_email", "email"], ["primary_phone", "tel"], ["secondary_phone", "tel"],
         ],
       },
-      { title: "Identity Information", action: "identity", source: "identity", submit: "Simpan Identity", fields: [["national_id_number"], ["tax_number"]] },
+      { title: "Identity", action: "identity", source: "identity", submit: "Simpan Identity", fields: [["national_id_number"], ["tax_number"]] },
       {
         title: "Registered or Domicile Address",
         action: "address",
@@ -99,12 +116,10 @@
       { title: "Add Compliance Record", action: "record", submit: "Tambah Compliance", resetAfterSubmit: true, fields: [["compliance_type", "select", [["kta", "KTA"], ["skck", "SKCK"], ["sim_a", "SIM A"], ["sim_b1", "SIM B1"], ["sim_b2", "SIM B2"], ["sim_c", "SIM C"], ["passport", "Passport"], ["visa", "Visa"], ["work_permit", "Work Permit"], ["security_license", "Security License"], ["medical_clearance", "Medical Clearance"], ["other", "Other"]]], ["document_number"], ["issued_date", "date"], ["expiry_date", "date"], ["issuing_authority"], ["status", "select", [["pending_verification", "Pending Verification"], ["valid", "Valid"], ["not_required", "Not Required"], ["expired", "Expired"]]], ["document_id", "number"], ["notes"]] },
     ],
     "additional-information": [
-      { title: "Additional Profile", action: "profile", source: "profile", submit: "Simpan Profile", fields: [["shirt_size"], ["pants_size"], ["jacket_size"], ["shoe_size"], ["height_cm", "number"], ["weight_kg", "number"], ["general_notes"], ["internal_hr_notes"], ["special_requirements"], ["hobbies"]] },
-      { title: "Medical Information", action: "medical", source: "medical", submit: "Simpan Medical", fields: [["medical_clearance_status", "select", [["unknown", "Unknown"], ["fit", "Fit"], ["fit_with_restriction", "Fit With Restriction"], ["unfit", "Unfit"], ["pending", "Pending"]]], ["last_medical_check_date", "date"], ["allergy_notes"], ["medical_condition_notes"], ["work_restriction_notes"]] },
+      { title: "Add On Profile", action: "profile", source: "profile", submit: "Simpan Profile", fields: [["shirt_size"], ["pants_size"], ["jacket_size"], ["shoe_size"], ["height_cm", "number"], ["weight_kg", "number"], ["general_notes"], ["internal_hr_notes"], ["special_requirements"], ["hobbies"]] },
+      { title: "Medical", action: "medical", source: "medical", submit: "Simpan Medical", fields: [["medical_clearance_status", "select", [["unknown", "Unknown"], ["fit", "Fit"], ["fit_with_restriction", "Fit With Restriction"], ["unfit", "Unfit"], ["pending", "Pending"]]], ["last_medical_check_date", "date"], ["allergy_notes"], ["medical_condition_notes"], ["work_restriction_notes"]] },
       { title: "Add Skill", action: "skill", submit: "Tambah Skill", resetAfterSubmit: true, fields: [["skill_name"], ["skill_level"], ["notes"]] },
       { title: "Add Language", action: "language", submit: "Tambah Language", resetAfterSubmit: true, fields: [["language_name"], ["language_level"], ["notes"]] },
-    ],
-    documents: [
       { title: "Upload Document", action: "upload", submit: "Upload", upload: true, resetAfterSubmit: true, fields: [["document_type", "select", [["ktp", "KTP"], ["kk", "Kartu Keluarga"], ["npwp", "NPWP"], ["bpjs_health", "BPJS Health"], ["bpjs_employment", "BPJS Employment"], ["bank_book", "Bank Book"], ["diploma", "Diploma"], ["transcript", "Transcript"], ["certificate", "Certificate"], ["skck", "SKCK"], ["kta", "KTA"], ["sim", "SIM"], ["contract", "Contract"], ["cv", "CV"], ["medical_document", "Medical Document"], ["other", "Other"]]], ["document_name"], ["document_number"], ["expiry_date", "date"], ["is_confidential", "checkbox"], ["file", "file"]] },
     ],
   };
@@ -147,6 +162,156 @@
     const fields = config.fields.map((field) => fieldHtml(field, values)).join("");
     return `<form class="employee-inline-editor" data-detail-form data-action="${escapeHtml(config.action)}"${config.upload ? " enctype=\"multipart/form-data\"" : ""}${config.resetAfterSubmit ? " data-reset-after-submit=\"1\"" : ""}><h4>${escapeHtml(config.title)}</h4>${fields}<div class="employee-editor-status" role="status" data-editor-status></div><div class="employee-editor-actions"><button class="btn primary" type="submit">${escapeHtml(config.submit)}</button><button class="btn secondary" type="reset">Reset</button></div></form>`;
   }
+  function readonlyField(labelText, value) {
+    return `<div class="employee-data-field"><span>${escapeHtml(labelText)}</span><strong>${escapeHtml(value === null || value === undefined || value === "" ? "-" : value)}</strong></div>`;
+  }
+  function readonlyGrid(fields) {
+    return `<div class="employee-data-grid">${fields.map(([labelText, value]) => readonlyField(labelText, value)).join("")}</div>`;
+  }
+  function personalForm(action, data) {
+    const config = (formConfigs.personal || []).find((item) => item.action === action);
+    return config ? renderForm(config, null, data) : "";
+  }
+  function renderPersonalRecordList(title, rows, emptyText, renderRow) {
+    return `<section class="employee-data-section"><h4>${escapeHtml(title)}</h4>${rows.length ? rows.map(renderRow).join("") : `<div class="employee-empty-state">${escapeHtml(emptyText)}</div>`}</section>`;
+  }
+  function renderPersonalSection(section, data) {
+    const summary = data.summary || {};
+    const personal = data.personal || {};
+    const identity = data.identity || {};
+    const addresses = data.addresses || [];
+    const contacts = data.emergency_contacts || [];
+    if (section === "basic") {
+      return `
+        <div class="employee-child-overview">
+          ${readonlyGrid([
+            ["Employee Number", summary.employee_number], ["Full Name", summary.full_name],
+            ["Gender", personal.gender], ["Birth Place", personal.birth_place], ["Birth Date", personal.birth_date],
+            ["Religion", personal.religion], ["Blood Type", personal.blood_type], ["Marital Status", personal.marital_status],
+            ["Nationality", personal.nationality], ["Personal Email", personal.personal_email],
+            ["Primary Phone", personal.primary_phone], ["Secondary Phone", personal.secondary_phone],
+          ])}
+        </div>
+        ${personalForm("basic", data)}
+      `;
+    }
+    if (section === "identity-address") {
+      const addressCards = renderPersonalRecordList("Address Records", addresses, "Belum ada alamat.", (item) => recordCard(
+        item.address_type || "Address",
+        [item.address_line, item.city, item.province, item.postal_code, item.is_primary ? "Primary" : ""].filter(Boolean).join(" - "),
+        ""
+      ));
+      return `
+        <div class="employee-child-overview">
+          ${readonlyGrid([["National ID", identity.national_id_number], ["Tax Number", identity.tax_number], ["Sensitive Masked", data.sensitive_masked ? "Yes" : "No"]])}
+        </div>
+        ${addressCards}
+        <div class="employee-child-form-grid">${personalForm("identity", data)}${personalForm("address", data)}</div>
+      `;
+    }
+    if (section === "family") {
+      const rows = data.family_members || [];
+      return `
+        ${renderPersonalRecordList("Family Members", rows, "Belum ada data keluarga.", (item) => recordCard(item.full_name, [item.relationship, item.phone_number, item.is_dependent ? "Dependent" : ""].filter(Boolean).join(" - "), ""))}
+        <section class="employee-data-section"><h4>Family Contact Snapshot</h4>${readonlyGrid([["Primary Emergency Contact", contacts[0]?.full_name], ["Relationship", contacts[0]?.relationship], ["Phone", contacts[0]?.phone_number]])}</section>
+      `;
+    }
+    if (section === "emergency") {
+      const contactCards = renderPersonalRecordList("Emergency Contacts", contacts, "Belum ada kontak darurat.", (item) => recordCard(
+        item.full_name,
+        [item.relationship, item.phone_number, item.alternate_phone, item.is_primary ? "Primary" : ""].filter(Boolean).join(" - "),
+        ""
+      ));
+      return `${contactCards}${personalForm("emergency", data)}`;
+    }
+    return "";
+  }
+  function renderPersonalSections(panel, data) {
+    panel.querySelectorAll("[data-personal-section-content]").forEach((container) => {
+      const section = container.dataset.personalSectionContent;
+      container.innerHTML = renderPersonalSection(section, data);
+    });
+    panel.querySelectorAll("[data-personal-section-status]").forEach((status) => {
+      status.textContent = status.dataset.personalSectionStatus === "family" ? "Ready" : "API Ready";
+    });
+  }
+  function detailReadyField(name, hint) {
+    return `<label class="form-row employee-field-ready"><span class="label">${escapeHtml(name)}</span><input class="input" type="text" value="" placeholder="${escapeHtml(hint || "Siap dipetakan ke backend")}" disabled></label>`;
+  }
+  function detailReadyGrid(fields) {
+    return `<div class="employee-child-form-grid">${fields.map(([name, hint]) => detailReadyField(name, hint)).join("")}</div>`;
+  }
+  function formByAction(tabKey, action, data, panel) {
+    const config = (formConfigs[tabKey] || []).find((item) => item.action === action);
+    return config ? renderForm(config, panel, data) : "";
+  }
+  function renderDetailSection(key, section, data, panel) {
+    if (key === "employment") {
+      const employment = data.employment || {};
+      if (section === "employment-detail") {
+        return `
+          <div class="employee-child-overview">${readonlyGrid([
+            ["Status Bekerja", employment.employment_status], ["Status Karyawan", employment.employment_type],
+            ["Tanggal Masuk", employment.join_date], ["Tanggal NonAktif", employment.last_working_date],
+            ["Ket NonAktif", employment.exit_reason || employment.migration_notes],
+          ])}</div>
+          ${formByAction(key, "employment", data, panel)}
+          ${formByAction(key, "contract", data, panel)}
+          ${renderRecords(key, data, panel)}
+        `;
+      }
+      if (section === "reporting-structure") {
+        return `
+          <div class="employee-child-overview">${readonlyGrid([
+            ["Departement", employment.department_name || employment.department_id], ["Jabatan", employment.position_name || employment.position_id],
+            ["Level Jabatan", employment.job_level_name || employment.job_level_id], ["Supervisor", employment.supervisor_employee_id],
+            ["Manager", employment.manager_employee_id],
+          ])}</div>
+          ${detailReadyGrid([["Departement", "Master department/display name"], ["Jabatan", "Master position/display name"], ["Level Jabatan", "Master job level/display name"]])}
+        `;
+      }
+      if (section === "work-information") {
+        return `
+          <div class="employee-child-overview">${readonlyGrid([
+            ["Work Email", employment.work_email], ["Work Phone", employment.work_phone],
+            ["Work Location", employment.work_location_id], ["Default Shift", employment.default_shift_id],
+            ["Divisi Project", employment.project_or_division_name || employment.division_id],
+          ])}</div>
+          ${detailReadyGrid([["Divisi Project", "Konteks UI Employment; kandidat Assignment & Deployment"], ["Work Location", "ID lokasi kerja"], ["Default Shift", "ID shift default"]])}
+        `;
+      }
+    }
+    if (key === "education-experience") {
+      if (section === "education") return `${formByAction(key, "education", data, panel)}${renderRecordCollection("Educations", data.educations || [], (item) => recordCard(item.institution_name || item.education_level, [item.education_level, item.major, item.graduation_year || item.end_year].filter(Boolean).join(" - "), archiveButton("education", item.id)))}`;
+      if (section === "work-experience") return `${formByAction(key, "experience", data, panel)}${renderRecordCollection("Work Experiences", data.experiences || [], (item) => recordCard(item.company_name, [item.position_name, item.start_date, item.end_date, item.is_current ? "Current" : ""].filter(Boolean).join(" - "), archiveButton("experience", item.id)))}`;
+      if (section === "certification") return `${formByAction(key, "certification", data, panel)}${renderRecordCollection("Certifications", data.certifications || [], (item) => recordCard(item.certification_name, [item.issuing_organization, item.issue_date || item.issued_year, item.expiry_date].filter(Boolean).join(" - "), archiveButton("certification", item.id)))}`;
+    }
+    if (key === "additional-information") {
+      const profile = data.profile || {};
+      if (section === "physical") return `<div class="employee-child-overview">${readonlyGrid([["Size Baju", profile.shirt_size], ["Size Sepatu", profile.shoe_size], ["Tinggi Badan", profile.height_cm], ["Berat Badan", profile.weight_kg]])}</div>${formByAction(key, "profile", data, panel)}`;
+      if (section === "medical") return `<div class="employee-child-overview">${readonlyGrid([["Medical Clearance", data.medical?.medical_clearance_status], ["Last Check", data.medical?.last_medical_check_date], ["Restricted", data.medical?.restricted ? "Yes" : "No"]])}</div>${formByAction(key, "medical", data, panel)}<p class="muted">Golongan darah dan BPJS Kesehatan tampil sebagai referensi dari Personal/Legal sesuai mapping.</p>`;
+      if (section === "notes") return `<div class="employee-child-overview">${readonlyGrid([["KET", profile.general_notes], ["Internal HR Notes", profile.internal_hr_notes], ["Special Requirements", profile.special_requirements]])}</div>${formByAction(key, "skill", data, panel)}${formByAction(key, "language", data, panel)}${renderRecordCollection("Skills", data.skills || [], (item) => recordCard(item.skill_name, [item.skill_level, item.notes].filter(Boolean).join(" - "), archiveButton("skill", item.id)))}${renderRecordCollection("Languages", data.languages || [], (item) => recordCard(item.language_name, [item.language_level, item.notes].filter(Boolean).join(" - "), archiveButton("language", item.id)))}`;
+      if (section === "document") return `${formByAction(key, "upload", data, panel)}${renderDocuments(panel, data.documents || [])}`;
+    }
+    return `<section class="employee-data-section"><h4>Raw Detail</h4>${renderObject(data)}</section>`;
+  }
+  function renderRecordCollection(title, rows, renderRow) {
+    return `<section class="employee-data-section"><h4>${escapeHtml(title)}</h4>${rows.length ? rows.map(renderRow).join("") : '<div class="muted">Belum ada data.</div>'}</section>`;
+  }
+  function renderDocuments(panel, rows) {
+    const base = panel.dataset.documentBase || "";
+    return `<section class="employee-data-section"><h4>Documents</h4>${rows.length ? rows.map((item) => {
+      const download = `${base}/${item.id}/download`;
+      const actions = `<a class="btn secondary" href="${escapeHtml(download)}">Download</a><button class="btn secondary" type="button" data-document-verify="${escapeHtml(item.id)}">Verify</button><button class="btn secondary" type="button" data-document-archive="${escapeHtml(item.id)}">Archive</button>`;
+      return recordCard(item.document_name || item.document_type, [item.document_type_label || item.document_type, item.mime_type, item.verification_status, item.is_confidential ? "Confidential" : ""].filter(Boolean).join(" - "), actions);
+    }).join("") : '<div class="muted">Belum ada dokumen.</div>'}</section>`;
+  }
+  function renderDetailChildSections(panel, key, data) {
+    panel.querySelectorAll("[data-detail-section-content]").forEach((container) => {
+      container.innerHTML = renderDetailSection(key, container.dataset.detailSectionContent, data, panel);
+    });
+    panel.querySelectorAll("[data-detail-section-status]").forEach((status) => { status.textContent = "API Ready"; });
+  }
   function renderObject(value) {
     if (Array.isArray(value)) {
       return value.length ? value.map((item, index) => `<section class="employee-data-section"><h4>Record ${index + 1}</h4>${renderObject(item)}</section>`).join("") : '<div class="muted">Belum ada data.</div>';
@@ -183,20 +348,19 @@
       return `<section class="employee-data-section"><h4>Compliance Records</h4><div class="employee-filter-row"><button class="btn secondary" type="button" data-legal-filter="">All</button><button class="btn secondary" type="button" data-legal-filter="expiring_soon">Expiring</button><button class="btn secondary" type="button" data-legal-filter="expired">Expired</button></div>${rows.length ? rows.map((item) => recordCard(item.document_number || item.compliance_type, [item.compliance_type_label || item.compliance_type, item.expiry_date, item.expiry_status, item.status].filter(Boolean).join(" - "), archiveButton("compliance", item.id))).join("") : '<div class="muted">Belum ada compliance.</div>'}</section>`;
     }
     if (key === "additional-information") {
-      return ["skill", "language"].map((type) => {
+      const addOnRecords = ["skill", "language"].map((type) => {
         const source = type === "skill" ? "skills" : "languages";
         const rows = data[source] || [];
         return `<section class="employee-data-section"><h4>${label(source)}</h4>${rows.length ? rows.map((item) => recordCard(item.skill_name || item.language_name, [item.skill_level, item.language_level, item.notes].filter(Boolean).join(" - "), archiveButton(type, item.id))).join("") : '<div class="muted">Belum ada data.</div>'}</section>`;
       }).join("");
-    }
-    if (key === "documents") {
       const rows = data.documents || [];
       const base = panel.dataset.documentBase || "";
-      return `<section class="employee-data-section"><h4>Document List</h4>${rows.length ? rows.map((item) => {
+      const documents = `<section class="employee-data-section"><h4>Documents</h4>${rows.length ? rows.map((item) => {
         const download = `${base}/${item.id}/download`;
         const actions = `<a class="btn secondary" href="${escapeHtml(download)}">Download</a><button class="btn secondary" type="button" data-document-verify="${escapeHtml(item.id)}">Verify</button><button class="btn secondary" type="button" data-document-archive="${escapeHtml(item.id)}">Archive</button>`;
         return recordCard(item.document_name || item.document_type, [item.document_type_label || item.document_type, item.mime_type, item.verification_status, item.is_confidential ? "Confidential" : ""].filter(Boolean).join(" - "), actions);
       }).join("") : '<div class="muted">Belum ada dokumen.</div>'}</section>`;
+      return `${addOnRecords}${documents}`;
     }
     return "";
   }
@@ -326,34 +490,107 @@
     });
     activatePersonalSection(shell.dataset.activeSection || new URL(location.href).searchParams.get("section") || shellNode.dataset.activeSection || "basic", false);
   }
+  function activateDetailSection(group, section) {
+    const labels = detailSectionLabels[group] || {};
+    if (!labels[section]) section = Object.keys(labels)[0];
+    const shellNode = shell.querySelector(`[data-detail-child-shell="${group}"]`);
+    if (!shellNode || !section) return;
+    shellNode.dataset.activeSection = section;
+    shellNode.querySelectorAll("[data-detail-section-tab]").forEach((tab) => {
+      const active = tab.dataset.detailSectionTab === section;
+      tab.classList.toggle("is-active", active);
+      tab.setAttribute("aria-selected", String(active));
+    });
+    shellNode.querySelectorAll("[data-detail-section-panel]").forEach((panel) => {
+      const active = panel.dataset.detailSectionPanel === section;
+      panel.classList.toggle("is-active", active);
+      panel.hidden = !active;
+    });
+  }
+  function bindDetailChildShell(group) {
+    const shellNode = shell.querySelector(`[data-detail-child-shell="${group}"]`);
+    if (!shellNode || shellNode.dataset.bound === "1") return;
+    shellNode.dataset.bound = "1";
+    const sectionTabs = Array.from(shellNode.querySelectorAll("[data-detail-section-tab]"));
+    sectionTabs.forEach((tab, index) => {
+      tab.addEventListener("click", () => activateDetailSection(group, tab.dataset.detailSectionTab));
+      tab.addEventListener("keydown", (event) => {
+        if (!["ArrowLeft", "ArrowRight"].includes(event.key)) return;
+        event.preventDefault();
+        const next = event.key === "ArrowRight" ? (index + 1) % sectionTabs.length : (index - 1 + sectionTabs.length) % sectionTabs.length;
+        sectionTabs[next].focus();
+        activateDetailSection(group, sectionTabs[next].dataset.detailSectionTab);
+      });
+    });
+    activateDetailSection(group, shellNode.dataset.activeSection || Object.keys(detailSectionLabels[group] || {})[0]);
+  }
   async function load(key, force) {
     const panel = panels.find((item) => item.dataset.employeePanel === key);
     if (!panel) return;
     if (key === "personal") {
       bindPersonalChildShell();
       activatePersonalSection(new URL(location.href).searchParams.get("section") || shell.dataset.activeSection || "basic", false);
+      if (cache.has(key) && !force) {
+        renderPersonalSections(panel, cache.get(key));
+        bindPanel(key, panel);
+        return;
+      }
+      panel.querySelectorAll("[data-personal-section-status]").forEach((status) => { status.textContent = "Loading"; });
+      try {
+        const response = await fetch(panel.dataset.endpoint, { headers: { Accept: "application/json" } });
+        const payload = await response.json();
+        if (!response.ok || payload.ok === false) throw new Error(payload.message || "Gagal memuat personal.");
+        const data = normalizedData(key, payload.data || payload);
+        cache.set(key, data);
+        renderPersonalSections(panel, data);
+        bindPanel(key, panel);
+      } catch (error) {
+        message.textContent = error.message;
+        panel.querySelectorAll("[data-personal-section-content]").forEach((container) => {
+          container.innerHTML = '<div class="alert error">Data personal tidak dapat dimuat.</div>';
+        });
+      }
       return;
     }
+    const hasDetailChildShell = Boolean(panel.querySelector("[data-detail-child-shell]"));
+    if (hasDetailChildShell) bindDetailChildShell(key);
     const target = panel.querySelector("[data-tab-content]");
     if (cache.has(key) && !force) {
-      target.innerHTML = cache.get(key);
+      if (hasDetailChildShell) renderDetailChildSections(panel, key, cache.get(key));
+      else target.innerHTML = cache.get(key);
       bindPanel(key, panel);
       return;
     }
-    target.innerHTML = '<div class="muted">Memuat data...</div>';
+    if (hasDetailChildShell) panel.querySelectorAll("[data-detail-section-status]").forEach((status) => { status.textContent = "Loading"; });
+    else target.innerHTML = '<div class="muted">Memuat data...</div>';
     message.textContent = "";
     try {
       const response = await fetch(panel.dataset.endpoint, { headers: { Accept: "application/json" } });
       const payload = await response.json();
       if (!response.ok || payload.ok === false) throw new Error(payload.message || "Gagal memuat data.");
       const data = normalizedData(key, payload.data || payload);
-      const forms = (formConfigs[key] || []).map((config) => renderForm(config, panel, data)).join("");
-      const html = `${forms}${renderRecords(key, data, panel)}<section class="employee-data-section"><h4>Raw Detail</h4>${renderObject(data)}</section>`;
-      cache.set(key, html);
-      target.innerHTML = html;
+      if (key === "additional-information" && panel.dataset.documentEndpoint) {
+        const documentResponse = await fetch(panel.dataset.documentEndpoint, { headers: { Accept: "application/json" } });
+        const documentPayload = await documentResponse.json();
+        if (!documentResponse.ok || documentPayload.ok === false) throw new Error(documentPayload.message || "Gagal memuat dokumen.");
+        data.documents = (documentPayload.data || documentPayload).documents || [];
+      }
+      if (hasDetailChildShell) {
+        cache.set(key, data);
+        renderDetailChildSections(panel, key, data);
+      } else {
+        const forms = (formConfigs[key] || []).map((config) => renderForm(config, panel, data)).join("");
+        const html = `${forms}${renderRecords(key, data, panel)}<section class="employee-data-section"><h4>Raw Detail</h4>${renderObject(data)}</section>`;
+        cache.set(key, html);
+        target.innerHTML = html;
+      }
       bindPanel(key, panel);
     } catch (error) {
-      target.innerHTML = '<div class="alert error">Data tidak dapat dimuat.</div>';
+      if (hasDetailChildShell) {
+        panel.querySelectorAll("[data-detail-section-content]").forEach((container) => { container.innerHTML = '<div class="alert error">Data tidak dapat dimuat.</div>'; });
+      } else {
+        target.innerHTML = '<div class="alert error">Data tidak dapat dimuat.</div>';
+      }
       message.textContent = error.message;
     }
   }

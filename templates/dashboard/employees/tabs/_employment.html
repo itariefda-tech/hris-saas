@@ -1,3 +1,25 @@
 <section id="employee-panel-employment" class="employee-binder-panel{% if active_tab == 'employment' %} is-active{% endif %}" role="tabpanel" aria-labelledby="employee-tab-employment" {% if active_tab != 'employment' %}hidden{% endif %} data-employee-panel="employment" data-endpoint="{{ endpoint_by_tab.employment }}" data-mutation-endpoint="{{ mutation_by_tab.employment }}" data-action-employment="{{ action_by_tab.employment.employment }}" data-action-contract="{{ action_by_tab.employment.contract }}">
-  <h3>Employment Information</h3><p class="muted">Employment Detail, Organization & Position, Reporting Line, Work Contact, Contract History, Employment History, dan Exit Information.</p><div class="employee-tab-content" data-tab-content><div class="muted">Memuat employment information…</div></div>
+  {% set employment_sections = [
+    ('employment-detail', 'Employment Detail', 'Status, tanggal masuk, dan nonaktif'),
+    ('reporting-structure', 'Reporting Structure', 'Departement, jabatan, dan level'),
+    ('work-information', 'Work Information', 'Work contact, scope, dan project')
+  ] %}
+  <div class="employee-child-shell" data-detail-child-shell="employment" data-active-section="employment-detail">
+    <nav class="employee-child-tabs" role="tablist" aria-label="Employment Sections">
+      {% for key, label, hint in employment_sections %}
+      <button id="employment-section-tab-{{ key }}" class="employee-child-tab{% if loop.first %} is-active{% endif %}" type="button" role="tab" aria-selected="{{ 'true' if loop.first else 'false' }}" aria-controls="employment-section-panel-{{ key }}" data-detail-section-tab="{{ key }}" data-detail-section-group="employment">
+        <span>{{ label }}</span>
+        <small>{{ hint }}</small>
+      </button>
+      {% endfor %}
+    </nav>
+    <div class="employee-child-content">
+      {% for key, label, hint in employment_sections %}
+      <section id="employment-section-panel-{{ key }}" class="employee-child-panel{% if loop.first %} is-active{% endif %}" role="tabpanel" aria-labelledby="employment-section-tab-{{ key }}" {% if not loop.first %}hidden{% endif %} data-detail-section-panel="{{ key }}" data-detail-section-group="employment">
+        <div class="employee-child-panel__head"><div><h4>{{ label }}</h4><p class="muted">{{ hint }}.</p></div><span class="employee-child-status" data-detail-section-status="{{ key }}">Loading</span></div>
+        <div class="employee-child-layout" data-detail-section-content="{{ key }}"><div class="employee-child-skeleton"><span></span><span></span><span></span><span></span></div></div>
+      </section>
+      {% endfor %}
+    </div>
+  </div>
 </section>

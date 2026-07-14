@@ -1,4 +1,4 @@
-# Employee Core 7 - Phase 3 Core Service
+# Employee Data Tab 6 - Phase 3 Core Service
 
 Last updated: 2026-07-10
 Source roadmap: `docs/workforce-saas-core/82-EMPLOYEE_DATA_ROADMAP.md`
@@ -38,7 +38,7 @@ tests/test_employee_core7_phase3.py
 - Services accept a `sqlite3.Connection` and do not require Flask request/render context.
 - Actor permission can be passed as a simple dict/object with `role`, `tenant_id`, `id`/`user_id`, and `permissions`.
 - Audit hook is injectable so runtime routes can bridge to existing audit logging later.
-- Services read/write the additive Core 7 tables from Phase 2.
+- Services read/write the additive Employee Data Tab 6 tables from Phase 2.
 - Existing legacy routes remain unchanged in this phase.
 
 ## Guardrails

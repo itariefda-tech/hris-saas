@@ -1,6 +1,6 @@
-# Employee Core 7 - Field Dictionary
+# Employee Data Tab 6 - Field Dictionary
 
-Last updated: 2026-07-10
+Last updated: 2026-07-14
 Source roadmap: `docs/workforce-saas-core/82-EMPLOYEE_DATA_ROADMAP.md`
 Phase: 1 - Finalize Data Contract
 
@@ -11,7 +11,7 @@ Phase: 1 - Finalize Data Contract
 - `employees` remains the root/compatibility record during migration.
 - Repeatable data belongs in child tables.
 - Sensitive data must be masked by default and audited when viewed/exported.
-- Assignment & Deployment is outside Core 7 and must remain a separate module.
+- Assignment & Deployment is outside Employee Data Tab 6 and must remain a separate module.
 
 ## Sensitivity Levels
 
@@ -22,9 +22,9 @@ Phase: 1 - Finalize Data Contract
 | sensitive | Mask by default | address, family, emergency contact |
 | restricted | Strict permission and audit | KTP, NPWP, bank account, BPJS, medical notes |
 
-## 1. Personal Information
+## 1. Personal
 
-### Basic Information
+### Basic
 
 | Field | Type | Required at create | Required for active | Enum/reference | Unique | Sensitivity | Ownership | Target |
 |---|---|---:|---:|---|---:|---|---|---|
@@ -76,6 +76,7 @@ Phase: 1 - Finalize Data Contract
 | gender | enum | no | no | male/female | no | sensitive | HR/employee | employee_family_members |
 | birth_place | string | no | no | none | no | sensitive | HR/employee | employee_family_members |
 | birth_date | date | no | no | date | no | sensitive | HR/employee | employee_family_members |
+| birth_notes | text | no | no | source text | no | sensitive | HR | employee_family_members |
 | national_id_number | string | no | no | digits/string | no | restricted | HR | employee_family_members |
 | is_dependent | boolean | no | no | boolean | no | sensitive | HR/payroll | employee_family_members |
 | notes | text | no | no | none | no | sensitive | HR | employee_family_members |
@@ -92,7 +93,7 @@ Phase: 1 - Finalize Data Contract
 | priority_order | integer | no | no | integer | employee scoped | sensitive | HR/employee | employee_emergency_contacts |
 | is_primary | boolean | no | recommended | boolean | one primary per employee | sensitive | HR/employee | employee_emergency_contacts |
 
-## 2. Employment Information
+## 2. Employment
 
 | Field | Type | Required at create | Required for active | Enum/reference | Unique | Sensitivity | Ownership | Target |
 |---|---|---:|---:|---|---:|---|---|---|
@@ -107,13 +108,18 @@ Phase: 1 - Finalize Data Contract
 | work_email | email | legacy yes | yes | email | tenant scoped | internal | HR/IT | employee_employments |
 | work_phone | string | no | no | phone | no | internal | HR | employee_employments |
 | department_id | integer | no | no | future reference | no | internal | HR | employee_employments |
+| department_name | string | no | no | fallback display | no | internal | HR | employee_employments |
 | division_id | integer | no | no | future reference | no | internal | HR | employee_employments |
+| project_or_division_name | string | no | no | fallback display | no | internal | HR | employee_employments |
 | position_id | integer | no | no | future reference | no | internal | HR | employee_employments |
+| position_name | string | no | no | fallback display | no | public_work | HR | employee_employments |
 | job_level_id | integer | no | no | future reference | no | internal | HR | employee_employments |
+| job_level_name | string | no | no | fallback display | no | internal | HR | employee_employments |
 | grade_id | integer | no | no | future reference | no | internal | HR/payroll | employee_employments |
 | supervisor_employee_id | integer | no | no | employees.id | no | internal | HR | employee_employments |
 | manager_employee_id | integer | no | no | employees.id | no | internal | HR | employee_employments |
 | cost_center_id | integer | no | no | future reference | no | internal | HR/payroll | employee_employments |
+| exit_reason | text | no | conditional | none | no | internal | HR | employee_employments |
 
 ## 3. Education and Experience
 
@@ -123,13 +129,14 @@ Repeatable records:
 |---|---|---|---|---|
 | employee_educations | education_level, institution_name, major | start_year, end_year, gpa, certificate_document_id, notes | internal | HR/employee |
 | employee_work_experiences | company_name, position_title | start_date, end_date, employment_type, reason_for_leaving, reference_contact, notes | internal | HR/employee |
-| employee_certifications | certification_name, issuer_name | issued_date, expiry_date, credential_number, document_id, verification_status | internal | HR/employee |
+| employee_certifications | certification_name | issuer_name, issued_date, issued_year, expiry_date, credential_number, document_id, verification_status | internal | HR/employee |
 
 ## 4. Payroll and Finance
 
 | Field | Type | Required at create | Required for active | Enum/reference | Unique | Sensitivity | Ownership | Target |
 |---|---|---:|---:|---|---:|---|---|---|
 | bank_name | string/reference | no | payroll policy | bank/reference | no | restricted | payroll/HR | employee_finance_profiles |
+| bank_branch_name | string | no | no | none | no | restricted | payroll/HR | employee_finance_profiles |
 | bank_account_number | string | no | payroll policy | digits/string | employee scoped | restricted | payroll/HR | employee_finance_profiles |
 | bank_account_name | string | no | payroll policy | none | no | restricted | payroll/HR | employee_finance_profiles |
 | is_primary_payroll_account | boolean | no | payroll policy | boolean | one primary per employee | restricted | payroll/HR | employee_finance_profiles |
@@ -143,14 +150,15 @@ Repeatable compliance records:
 
 | Field | Type | Required at create | Required for active | Enum/reference | Unique | Sensitivity | Ownership | Target |
 |---|---|---:|---:|---|---:|---|---|---|
-| compliance_type | enum | no | policy based | ktp/npwp/bpjs_kesehatan/bpjs_tk/work_permit/other | employee scoped | restricted | HR/legal | employee_legal_compliances |
+| compliance_type | enum | no | policy based | ktp/npwp/bpjs_kesehatan/bpjs_tk/kta/skck/sim_a/sim_c/work_permit/other | employee scoped | restricted | HR/legal | employee_legal_compliances |
 | compliance_number | string | no | policy based | digits/string | type scoped optional | restricted | HR/legal/payroll | employee_legal_compliances |
+| ownership_status | enum/string | no | policy based | owned/not_owned/valid/invalid/pending/raw source | no | restricted | HR/legal | employee_legal_compliances |
 | issued_date | date | no | no | date | no | restricted | HR/legal | employee_legal_compliances |
 | expiry_date | date | no | conditional | date/null | no | restricted | HR/legal | employee_legal_compliances |
 | verification_status | enum | no | yes if present | pending/verified/rejected/expired | no | restricted | HR/legal | employee_legal_compliances |
 | document_id | integer | no | no | employee_documents.id | no | restricted | HR/legal | employee_legal_compliances |
 
-## 6. Additional Information
+## 6. Add On
 
 | Field | Type | Required at create | Required for active | Enum/reference | Unique | Sensitivity | Ownership | Target |
 |---|---|---:|---:|---|---:|---|---|---|
@@ -158,9 +166,14 @@ Repeatable compliance records:
 | skills | json/text | no | no | future reference | no | internal | HR/employee | employee_additional_profiles |
 | languages | json/text | no | no | future reference | no | internal | HR/employee | employee_additional_profiles |
 | uniform_size | string | no | no | reference | no | internal | HR/operations | employee_additional_profiles |
+| shoe_size | string | no | no | reference | no | internal | HR/operations | employee_additional_profiles |
+| height_cm | decimal/integer | no | no | centimeters | no | sensitive | HR/medical authorized | employee_additional_profiles |
+| weight_kg | decimal/integer | no | no | kilograms | no | sensitive | HR/medical authorized | employee_additional_profiles |
 | medical_notes | text | no | no | none | no | restricted | HR/medical authorized | employee_medical_notes |
 
-## 7. Documents
+### Documents
+
+Documents adalah bagian dari tab Add On, bukan tab binder terpisah.
 
 | Field | Type | Required at create | Required for active | Enum/reference | Unique | Sensitivity | Ownership | Target |
 |---|---|---:|---:|---|---:|---|---|---|
@@ -176,7 +189,7 @@ Repeatable compliance records:
 
 ## Minimal Create Contract
 
-For future Core 7 UI, minimal create should be:
+For future Employee Data Tab 6 UI, minimal create should be:
 
 - `employee_number`
 - `full_name`

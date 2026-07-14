@@ -1,10 +1,10 @@
-# Employee Core 7 - Phase 5 Employment Information
+# Employee Data Tab 6 - Phase 5 Employment
 
 Date: 2026-07-10
 
 ## Scope
 
-Phase 5 implements a limited Employment Information foundation:
+Phase 5 implements a limited Employment foundation:
 
 - additive schema for employment Phase 5 columns;
 - repeatable `employee_contracts`;
@@ -14,7 +14,7 @@ Phase 5 implements a limited Employment Information foundation:
 - API routes connected to the service layer;
 - validation for employment and contract date ranges.
 
-This phase does not drop or rename legacy `employees` columns. It also does not implement Education, Payroll/Finance, Legal/Compliance, Additional Information, or Documents.
+This phase does not drop or rename legacy `employees` columns. It also does not implement Education, Payroll/Finance, Legal/Compliance, Add On, or Documents.
 
 ## Runtime Changes
 

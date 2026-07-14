@@ -1,8 +1,7 @@
 <section id="employee-panel-personal" class="employee-binder-panel{% if active_tab == 'personal' %} is-active{% endif %}" role="tabpanel" aria-labelledby="employee-tab-personal" {% if active_tab != 'personal' %}hidden{% endif %} data-employee-panel="personal" data-endpoint="{{ endpoint_by_tab.personal }}" data-mutation-endpoint="{{ mutation_by_tab.personal }}" data-action-basic="{{ action_by_tab.personal.basic }}" data-action-identity="{{ action_by_tab.personal.identity }}" data-action-address="{{ action_by_tab.personal.address }}" data-action-emergency="{{ action_by_tab.personal.emergency }}">
   <div class="employee-section-head">
     <div>
-      <h3>Personal Information</h3>
-      <p class="muted">Kelola identitas personal, alamat, keluarga, dan kontak darurat dalam child tab yang terstruktur.</p>
+      <p class="muted">Kelola data personal melalui child tab yang terstruktur dan siap dihubungkan ke API detail personal.</p>
     </div>
     <div class="employee-section-score" aria-label="Personal completeness">
       <strong>{{ employee_summary.completeness.percent or 0 }}%</strong>
@@ -16,7 +15,7 @@
     ('emergency', 'Emergency Contact', 'Priority emergency contacts')
   ] %}
   <div class="employee-child-shell" data-personal-child-shell data-active-section="{{ active_section }}">
-    <nav class="employee-child-tabs" role="tablist" aria-label="Personal Information Sections">
+    <nav class="employee-child-tabs" role="tablist" aria-label="Personal Sections">
       {% for key, label, hint in personal_sections %}
       <button id="personal-section-tab-{{ key }}" class="employee-child-tab{% if active_section == key %} is-active{% endif %}" type="button" role="tab" aria-selected="{{ 'true' if active_section == key else 'false' }}" aria-controls="personal-section-panel-{{ key }}" data-personal-section-tab="{{ key }}">
         <span>{{ label }}</span>
@@ -30,19 +29,14 @@
         <div class="employee-child-panel__head">
           <div>
             <h4>{{ label }}</h4>
-            <p class="muted">{{ hint }}. Content fields will be mapped in the next pass.</p>
+            <p class="muted">{{ hint }}.</p>
           </div>
-          <span class="employee-child-status">Structure Ready</span>
+          <span class="employee-child-status" data-personal-section-status="{{ key }}">Loading</span>
         </div>
-        <div class="employee-child-placeholder">
-          <div>
-            <strong>{{ label }} workspace</strong>
-            <p class="muted">Area ini disiapkan untuk form, validation state, audit hint, dan save action per child tab.</p>
+        <div class="employee-child-layout" data-personal-section-content="{{ key }}">
+          <div class="employee-child-skeleton">
+            <span></span><span></span><span></span><span></span>
           </div>
-        </div>
-        <div class="employee-child-actions" aria-label="{{ label }} actions">
-          <button class="btn secondary" type="button" disabled>Discard Changes</button>
-          <button class="btn primary" type="button" disabled>Save Changes</button>
         </div>
       </section>
       {% endfor %}

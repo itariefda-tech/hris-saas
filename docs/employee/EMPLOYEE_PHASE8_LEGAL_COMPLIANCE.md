@@ -1,4 +1,4 @@
-# Employee Core 7 - Phase 8 Legal and Compliance
+# Employee Data Tab 6 - Phase 8 Legal and Compliance
 
 Date: 2026-07-11
 
@@ -33,7 +33,7 @@ This phase does not implement background notifications, schedulers, or notificat
   - `POST /dashboard/admin/employees/<employee_id>/legal-compliance/records`
   - `POST /dashboard/admin/employees/<employee_id>/legal-compliance/records/<record_id>`
   - `POST /dashboard/admin/employees/<employee_id>/legal-compliance/records/<record_id>/archive`
-- Admin Employee Core 7 modal now has a `Legal` tab with generic compliance forms, status badges, filtering, and archive.
+- Admin Employee Data Tab 6 modal now has a `Legal` tab with generic compliance forms, status badges, filtering, and archive.
 
 ## Expiry Status
 
@@ -86,4 +86,4 @@ Covered:
 
 ## Next Step
 
-Proceed to Phase 9 - Additional Information after reviewing Phase 8. Keep Phase 9 limited to operational additional data and restricted notes; do not mix it into identity, payroll, or compliance tables.
+Proceed to Phase 9 - Add On after reviewing Phase 8. Keep Phase 9 limited to operational additional data and restricted notes; do not mix it into identity, payroll, or compliance tables.

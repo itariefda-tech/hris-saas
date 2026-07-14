@@ -1,4 +1,4 @@
-# Employee Core 7 - Current State Audit
+# Employee Data Tab 6 - Current State Audit
 
 Last updated: 2026-07-10
 Source roadmap: `docs/workforce-saas-core/82-EMPLOYEE_DATA_ROADMAP.md`
@@ -7,7 +7,7 @@ Verdict: READY FOR PHASE 1
 
 ## Scope
 
-Audit ini memotret kondisi Employee Master Data saat ini sebelum Core 7 dibuat. Tidak ada schema baru, migration, atau perubahan runtime Employee pada Phase 0.
+Audit ini memotret kondisi Employee Master Data saat ini sebelum Employee Data Tab 6 dibuat. Tidak ada schema baru, migration, atau perubahan runtime Employee pada Phase 0.
 
 ## Application Shape
 
@@ -32,7 +32,7 @@ Database development memakai SQLite (`presensi.db`). Tabel `employees` saat ini 
 
 Kolom yang ditemukan:
 
-| Column | Current role | Core 7 concern |
+| Column | Current role | Employee Data Tab 6 concern |
 |---|---|---|
 | id | Primary key legacy | Tetap menjadi legacy root id |
 | nik | Nomor induk karyawan pada UI saat ini | Perlu dipetakan ke `employee_number`, bukan otomatis NIK KTP |
@@ -42,12 +42,12 @@ Kolom yang ditemukan:
 | address | Alamat tunggal | Perlu dipindah bertahap ke `employee_addresses` |
 | gender | Enum bebas Bahasa Indonesia | Perlu normalisasi enum |
 | status_nikah | Enum bebas Bahasa Indonesia | Perlu normalisasi ke `marital_status` |
-| notes | Catatan umum | Target additional information |
+| notes | Catatan umum | Target Add On |
 | is_active | Status aktif legacy | Tetap compatibility flag, perlu status HR terpisah |
 | created_at | Audit timestamp | Tetap audit metadata |
-| site_id | Scope penempatan legacy | Bukan Core 7, belongs to Assignment & Deployment |
-| client_id | Scope customer legacy | Bukan Core 7, belongs to Assignment & Deployment |
-| branch_id | Scope branch legacy | Bukan Core 7, belongs to Assignment & Deployment |
+| site_id | Scope penempatan legacy | Bukan Employee Data Tab 6, belongs to Assignment & Deployment |
+| client_id | Scope customer legacy | Bukan Employee Data Tab 6, belongs to Assignment & Deployment |
+| branch_id | Scope branch legacy | Bukan Employee Data Tab 6, belongs to Assignment & Deployment |
 | deleted_at | Soft delete timestamp | Retain |
 | deleted_by | Soft delete actor | Retain |
 | delete_reason | Soft delete reason | Retain |
@@ -117,7 +117,7 @@ These helpers currently assume `employees` remains the write surface for create/
 - Auth/users: `users.email` and `employees.email` are matched in several flows. Employee login is role `employee`.
 - Assignment: `assignments.employee_user_id` points to `users.id`, not `employees.id`. Assignment is used to decide client/site scope and active placement.
 - Attendance: attendance flows depend on employee email, user, active assignment, site, shift, work mode, and readiness state.
-- Payroll: payroll and payroll profiles reference employee id and/or email. Existing salary and BPJS/tax fields overlap with Employee Core 7 finance and compliance.
+- Payroll: payroll and payroll profiles reference employee id and/or email. Existing salary and BPJS/tax fields overlap with Employee Data Tab 6 finance and compliance.
 - Client dashboard: employee list and CRUD depend on site/client scope.
 - Reporting and analytics: late/absent reports and operational views use employee identity, email, site, and attendance relationships.
 
@@ -129,7 +129,7 @@ The detailed dependency contract is in `docs/employee/EMPLOYEE_DEPENDENCY_MAP.md
 - Moving columns out of `employees` too early can break existing admin/client forms and `_parse_employee_form`.
 - Treating `nik` as national identity would be wrong for the current UI because it is labeled as employee number.
 - Hard delete is risky because historical attendance/payroll/report records may still reference employee or user identity.
-- Current enums use display labels such as `Laki-laki`, `Perempuan`, `Belum menikah`, and `Menikah`; Core 7 requires normalized enum values.
+- Current enums use display labels such as `Laki-laki`, `Perempuan`, `Belum menikah`, and `Menikah`; Employee Data Tab 6 requires normalized enum values.
 - Sensitive fields are not consistently masked in current admin UI.
 - Assignment & Deployment is mixed into Employee create/update through `site_id`, `client_id`, `branch_id`, and workforce scope, while roadmap 82 states this must become a separate module.
 
@@ -140,10 +140,10 @@ Recommended strategy for Phase 2 and later:
 1. Keep `employees.id`, `employees.email`, `employees.nik`, `tenant_id`, and `is_active` stable during initial rollout.
 2. Add child tables additively. Do not drop or rename legacy columns in the first migration.
 3. Backfill child tables from current `employees` columns.
-4. Read new Core 7 tables where present, with fallback to legacy columns until migration confidence is high.
+4. Read new Employee Data Tab 6 tables where present, with fallback to legacy columns until migration confidence is high.
 5. Keep create/update writing to both legacy columns and new child tables during transition.
 6. Normalize enum values through mapping tables/functions, not direct destructive updates.
-7. Introduce masking and role checks before exposing sensitive Core 7 views.
+7. Introduce masking and role checks before exposing sensitive Employee Data Tab 6 views.
 8. Move assignment/deployment fields out of Employee UI only after Assignment module contract is ready.
 
 ## Baseline Backup
@@ -154,7 +154,7 @@ Development database backup:
 backups/presensi_employee_core7_phase0_20260710.db
 ```
 
-## Files Not To Change During Initial Core 7 Foundation
+## Files Not To Change During Initial Employee Data Tab 6 Foundation
 
 - Existing login/session helpers unless a compatibility bug is proven.
 - Existing attendance check-in, manual attendance, and proof routes.
@@ -175,7 +175,7 @@ backups/presensi_employee_core7_phase0_20260710.db
 
 ## Phase 0 Acceptance
 
-- Existing app runtime code was not changed for Employee Core 7 Phase 0.
+- Existing app runtime code was not changed for Employee Data Tab 6 Phase 0.
 - Dependency map is available.
 - Database backup is available.
 - Phase 0 verdict: READY FOR PHASE 1.

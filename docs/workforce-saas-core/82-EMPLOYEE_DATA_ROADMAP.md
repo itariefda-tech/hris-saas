@@ -1,7 +1,7 @@
-# EMPLOYEE DATA CLASSIFICATION — CORE 7
+# EMPLOYEE DATA CLASSIFICATION — EMPLOYEE DATA TAB 6
 ## HRIS GMI — Blueprint, Data Rules, and Codex Implementation Roadmap
 
-> Status: Phase 0-14 implemented; two deferred items remain explicitly open
+> Status: Phase 0-14 implemented; Employee Data Tab 6 UI/domain cutover applied; two deferred items remain explicitly open
 > Scope: Employee Master Data only  
 > Priority: Build the classification and data foundation before advanced workflow, payroll, deployment, or automation  
 > Target architecture: Modular, scalable, migration-friendly, and production-oriented
@@ -14,7 +14,7 @@ Dokumen ini menjadi acuan utama untuk membangun klasifikasi data employee pada H
 
 Tujuan utamanya:
 
-1. Menata seluruh data employee ke dalam tujuh kelompok inti yang jelas.
+1. Menata seluruh data employee ke dalam enam tab inti yang jelas.
 2. Menghindari satu tabel employee yang terlalu besar, sulit dirawat, dan rawan duplikasi.
 3. Menyiapkan struktur data yang dapat dikembangkan ke HRIS Enterprise.
 4. Menjaga agar UI form employee tetap mudah digunakan.
@@ -26,17 +26,18 @@ Tujuan utamanya:
 
 # 2. SCOPE
 
-Core Employee Data terdiri dari tujuh klasifikasi:
+Employee Data Tab 6 terdiri dari enam tab binder:
 
-1. Personal Information
-2. Employment Information
+1. Personal
+2. Employment
 3. Education & Experience
 4. Payroll & Finance
 5. Legal & Compliance
-6. Additional Information
-7. Documents
+6. Add On
 
-Untuk tahap ini, `Assignment & Deployment` belum menjadi klasifikasi utama dan akan dikerjakan sebagai modul terpisah setelah Core 7 stabil.
+Documents tidak lagi menjadi tab berdiri sendiri. Field dan workflow document management digabungkan ke tab Add On agar binder admin employee tetap ringkas.
+
+Untuk tahap ini, `Assignment & Deployment` belum menjadi klasifikasi utama dan akan dikerjakan sebagai modul terpisah setelah Employee Data Tab 6 stabil.
 
 ---
 
@@ -164,11 +165,11 @@ Tidak semua tabel harus langsung dibuat pada fase pertama. Implementasi harus be
 
 # 5. CLASSIFICATION DETAILS
 
-# 5.1 PERSONAL INFORMATION
+# 5.1 PERSONAL
 
-Personal Information menyimpan identitas personal, alamat, keluarga, dan kontak darurat.
+Personal menyimpan identitas personal, alamat, keluarga, dan kontak darurat.
 
-## 5.1.1 Basic Information
+## 5.1.1 Basic
 
 Field utama:
 
@@ -215,7 +216,7 @@ Gunakan tabel terpisah karena employee dapat memiliki alamat KTP dan domisili.
 | is_primary | boolean |
 | is_same_as_registered | boolean |
 
-## 5.1.4 Family Information
+## 5.1.4 Family
 
 Gunakan tabel repeatable.
 
@@ -260,9 +261,9 @@ Minimal satu kontak darurat disarankan untuk employee aktif.
 
 ---
 
-# 5.2 EMPLOYMENT INFORMATION
+# 5.2 EMPLOYMENT
 
-Employment Information adalah data hubungan kerja employee dengan perusahaan.
+Employment adalah data hubungan kerja employee dengan perusahaan.
 
 ## 5.2.1 Employment Core
 
@@ -404,7 +405,7 @@ Seluruh bagian ini bersifat repeatable.
 
 # 5.4 PAYROLL & FINANCE
 
-Pada fase Core 7, bagian ini hanya menyimpan profil finansial employee. Perhitungan payroll bukan scope tahap ini.
+Pada fase Employee Data Tab 6, bagian ini hanya menyimpan profil finansial employee. Perhitungan payroll bukan scope tahap ini.
 
 ## 5.4.1 Bank Information
 
@@ -499,7 +500,7 @@ Batas `expiring_soon` dibuat configurable, default 30 hari.
 
 ---
 
-# 5.6 ADDITIONAL INFORMATION
+# 5.6 ADD ON
 
 Bagian ini menyimpan data tambahan yang berguna untuk operasional tetapi bukan identitas utama.
 
@@ -658,7 +659,7 @@ Aturan tersebut harus configurable karena kebutuhan tiap client berbeda.
 
 # 7. UI/UX CLASSIFICATION
 
-Halaman Employee Detail menggunakan tujuh tab utama:
+Halaman Employee Detail menggunakan enam tab utama:
 
 ```text
 1. Personal
@@ -666,9 +667,10 @@ Halaman Employee Detail menggunakan tujuh tab utama:
 3. Education & Experience
 4. Payroll & Finance
 5. Legal & Compliance
-6. Additional Information
-7. Documents
+6. Add On
 ```
+
+Documents berada di dalam Add On. Route API dokumen tetap ada sebagai action backend upload/download/verify/archive, tetapi bukan tab binder tersendiri.
 
 ## Tab Personal
 
@@ -683,6 +685,19 @@ Family
 Emergency Contact
 ```
 
+UI pass 2026-07-13 memakai child tab Personal tahap awal:
+
+```text
+Basic Information
+Identity & Address
+Family Information
+Emergency Contact
+```
+
+Konten child tab boleh memakai endpoint personal existing terlebih dulu. Jika endpoint detail seperti family member belum tersedia, child tab tetap dirender sebagai UI shell siap isi tanpa memaksa schema/API baru.
+
+Default child tab UI/UX style per 2026-07-13: child tab Employee berikutnya harus mengikuti gaya Personal yang sudah disetujui. Label tab anak memakai 16px bold, keterangan tab tetap 12px muted, kartu radius 8px dengan border tenang, siluet panel/binder halus di kanan bawah, active state primary, dan khusus `html[data-theme="light"]` active child tab memakai gradasi calm biru-hijau-kuning lembut. Jangan menampilkan heading parent yang menduplikasi label main tab di dalam area child tab.
+
 ## Tab Employment
 
 Subsection:
@@ -694,7 +709,7 @@ Contract
 Reporting Line
 Work Configuration
 Employment History
-Exit Information
+Exit
 ```
 
 ## Tab Education & Experience
@@ -839,7 +854,7 @@ GET    /api/employees/{employee_id}/documents
 POST   /api/employees/{employee_id}/documents
 ```
 
-Jangan membuat satu endpoint yang menerima seluruh Core 7 sekaligus pada fase awal.
+Jangan membuat satu endpoint yang menerima seluruh Employee Data Tab 6 sekaligus pada fase awal.
 
 ---
 
@@ -885,7 +900,7 @@ docs/employee/EMPLOYEE_DEPENDENCY_MAP.md
 
 ## Goal
 
-Mengunci struktur Core 7 sebelum coding database.
+Mengunci struktur Employee Data Tab 6 sebelum coding database.
 
 ## Tasks
 
@@ -993,7 +1008,7 @@ Memisahkan business logic dari route/template.
 
 ---
 
-# PHASE 4 — PERSONAL INFORMATION UI AND API
+# PHASE 4 — PERSONAL UI AND API
 
 ## Goal
 
@@ -1005,7 +1020,7 @@ Menyelesaikan klasifikasi Personal secara end-to-end.
 - [x] Create employee draft.
 - [x] Employee detail shell.
 - [x] Tab Personal.
-- [x] Basic information form.
+- [x] Basic form.
 - [x] Identity form.
 - [x] Registered address form.
 - [x] Domicile address form.
@@ -1030,7 +1045,7 @@ Menyelesaikan klasifikasi Personal secara end-to-end.
 
 ---
 
-# PHASE 5 — EMPLOYMENT INFORMATION
+# PHASE 5 — EMPLOYMENT
 
 ## Goal
 
@@ -1045,7 +1060,7 @@ Menyelesaikan data hubungan kerja dan histori.
 - [x] Join date.
 - [x] Reporting line.
 - [ ] Work location/default shift.
-  - Deferred: tetap masuk scope Assignment & Deployment terpisah agar tidak mencampur Core 7 dengan histori penempatan.
+  - Deferred: tetap masuk scope Assignment & Deployment terpisah agar tidak mencampur Employee Data Tab 6 dengan histori penempatan.
 - [x] Contract repeatable records.
 - [x] Contract active rule.
 - [x] Exit/non-active information.
@@ -1144,7 +1159,7 @@ Menyelesaikan data legal secara fleksibel.
 
 ---
 
-# PHASE 9 — ADDITIONAL INFORMATION
+# PHASE 9 — ADD ON
 
 ## Goal
 
@@ -1334,7 +1349,7 @@ Audit
 → Education & Experience
 → Payroll & Finance
 → Legal & Compliance
-→ Additional Information
+→ Add On
 → Documents
 → Summary
 → Search/Export
@@ -1354,7 +1369,7 @@ Salin prompt berikut ke Codex.
 
 ## MASTER PROMPT FOR CODEX
 
-You are implementing the Employee Master Data Core 7 classification for the HRIS GMI repository.
+You are implementing the Employee Data Tab 6 classification for the HRIS GMI repository.
 
 Read this document completely before changing code:
 
@@ -1380,17 +1395,18 @@ If any listed file does not exist, record it in the audit. Do not invent its con
 
 ## Main objective
 
-Build a modular and scalable employee master data foundation using these seven classifications:
+Build a modular and scalable employee master data foundation using these six binder tabs:
 
 ```text
-1. Personal Information
-2. Employment Information
+1. Personal
+2. Employment
 3. Education & Experience
 4. Payroll & Finance
 5. Legal & Compliance
-6. Additional Information
-7. Documents
+6. Add On
 ```
+
+Document fields and actions belong inside Add On; do not expose Documents as a separate binder tab.
 
 ## Critical constraints
 
@@ -1468,7 +1484,7 @@ The audit must cover:
 - recommended backward-compatible migration strategy;
 - files that must not be changed during initial implementation.
 
-Do not create the new Core 7 schema yet during Phase 0.
+Do not create the new Employee Data Tab 6 schema yet during Phase 0.
 
 At the end, provide a readiness verdict:
 
@@ -1489,7 +1505,7 @@ Gunakan prompt berikut setelah fase sebelumnya selesai dan direview.
 ## Prompt Phase 1
 
 ```text
-Continue the Employee Core 7 roadmap.
+Continue the Employee Data Tab 6 roadmap.
 
 Execute PHASE 1 — FINALIZE DATA CONTRACT only.
 
@@ -1522,7 +1538,7 @@ Stop after Phase 1 and report readiness for Phase 2.
 ## Prompt Phase 2
 
 ```text
-Continue the Employee Core 7 roadmap.
+Continue the Employee Data Tab 6 roadmap.
 
 Execute PHASE 2 — DATABASE FOUNDATION only.
 
@@ -1552,7 +1568,7 @@ Stop after Phase 2.
 ## Prompt Phase 3
 
 ```text
-Continue the Employee Core 7 roadmap.
+Continue the Employee Data Tab 6 roadmap.
 
 Execute PHASE 3 — EMPLOYEE CORE SERVICE only.
 
@@ -1567,19 +1583,19 @@ Build:
 - audit hooks
 
 Keep route handlers thin.
-Do not build remaining Core 7 modules.
+Do not build remaining Employee Data Tab 6 modules.
 Stop after Phase 3.
 ```
 
 ## Prompt Phase 4
 
 ```text
-Continue the Employee Core 7 roadmap.
+Continue the Employee Data Tab 6 roadmap.
 
-Execute PHASE 4 — PERSONAL INFORMATION UI AND API only.
+Execute PHASE 4 — PERSONAL UI AND API only.
 
 Build the Personal tab end-to-end:
-- basic information;
+- basic;
 - identity;
 - registered address;
 - domicile address;
@@ -1597,9 +1613,9 @@ Stop after Phase 4.
 ## Prompt Phase 5
 
 ```text
-Continue the Employee Core 7 roadmap.
+Continue the Employee Data Tab 6 roadmap.
 
-Execute PHASE 5 — EMPLOYMENT INFORMATION only.
+Execute PHASE 5 — EMPLOYMENT only.
 
 Build:
 - employment detail;
@@ -1618,7 +1634,7 @@ Stop after Phase 5.
 ## Prompt Phase 6
 
 ```text
-Continue the Employee Core 7 roadmap.
+Continue the Employee Data Tab 6 roadmap.
 
 Execute PHASE 6 — EDUCATION AND EXPERIENCE only.
 
@@ -1634,7 +1650,7 @@ Stop after Phase 6.
 ## Prompt Phase 7
 
 ```text
-Continue the Employee Core 7 roadmap.
+Continue the Employee Data Tab 6 roadmap.
 
 Execute PHASE 7 — PAYROLL AND FINANCE PROFILE only.
 
@@ -1655,7 +1671,7 @@ Stop after Phase 7.
 ## Prompt Phase 8
 
 ```text
-Continue the Employee Core 7 roadmap.
+Continue the Employee Data Tab 6 roadmap.
 
 Execute PHASE 8 — LEGAL AND COMPLIANCE only.
 
@@ -1674,9 +1690,9 @@ Stop after Phase 8.
 ## Prompt Phase 9
 
 ```text
-Continue the Employee Core 7 roadmap.
+Continue the Employee Data Tab 6 roadmap.
 
-Execute PHASE 9 — ADDITIONAL INFORMATION only.
+Execute PHASE 9 — ADD ON only.
 
 Build:
 - uniform sizes;
@@ -1693,7 +1709,7 @@ Stop after Phase 9.
 ## Prompt Phase 10
 
 ```text
-Continue the Employee Core 7 roadmap.
+Continue the Employee Data Tab 6 roadmap.
 
 Execute PHASE 10 — DOCUMENT MANAGEMENT only.
 
@@ -1716,7 +1732,7 @@ Stop after Phase 10.
 ## Prompt Phase 11–14
 
 ```text
-Continue the Employee Core 7 roadmap.
+Continue the Employee Data Tab 6 roadmap.
 
 Execute only the next incomplete phase.
 
@@ -1731,9 +1747,10 @@ Stop and report before proceeding.
 
 # 16. DEFINITION OF DONE
 
-Core 7 dianggap selesai apabila:
+Employee Data Tab 6 dianggap selesai apabila:
 
-- [x] Semua tujuh tab tersedia.
+- [x] Semua enam tab tersedia.
+- [x] Documents digabung ke Add On dan tidak tampil sebagai tab binder terpisah.
 - [x] Data repeatable memakai child tables.
 - [x] Employee existing berhasil dimigrasi.
 - [x] Attendance dan auth tetap berjalan.
@@ -1748,13 +1765,13 @@ Core 7 dianggap selesai apabila:
 - [x] Tidak ada fixed columns untuk data yang seharusnya repeatable.
 - [x] Tidak ada hard delete sembarangan.
 - [x] Tidak ada business logic berat dalam route.
-- [x] Tidak ada perubahan scope menuju Assignment & Deployment sebelum Core 7 stabil.
+- [x] Tidak ada perubahan scope menuju Assignment & Deployment sebelum Employee Data Tab 6 stabil.
 
 ---
 
-# 17. NEXT MODULE AFTER CORE 7
+# 17. NEXT MODULE AFTER EMPLOYEE DATA TAB 6
 
-Setelah Core 7 stabil, modul berikutnya yang direkomendasikan:
+Setelah Employee Data Tab 6 stabil, modul berikutnya yang direkomendasikan:
 
 ```text
 Assignment & Deployment
@@ -1786,8 +1803,8 @@ Employee Core
 ├── Education & Experience
 ├── Payroll & Finance
 ├── Legal & Compliance
-├── Additional Information
-└── Documents
+└── Add On
+    └── Documents
 
 Operational Modules
 ├── Assignment & Deployment

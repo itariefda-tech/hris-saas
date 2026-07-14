@@ -1,4 +1,4 @@
-# Employee Core 7 - Dependency Map
+# Employee Data Tab 6 - Dependency Map
 
 Last updated: 2026-07-10
 Source roadmap: `docs/workforce-saas-core/82-EMPLOYEE_DATA_ROADMAP.md`
@@ -17,7 +17,7 @@ Current employee identity is split across:
 | users | `email` | Login email, matched to employee email |
 | assignments | `employee_user_id` | Points to `users.id`, not `employees.id` |
 
-Critical invariant: `employees.id` and `users.id` are different concepts. Any Core 7 design must keep this separation explicit.
+Critical invariant: `employees.id` and `users.id` are different concepts. Any Employee Data Tab 6 design must keep this separation explicit.
 
 ## Auth and Users
 
@@ -45,7 +45,7 @@ Dependency points:
 
 Compatibility rule:
 
-- Assignment & Deployment is not Core 7. Keep it as a separate module.
+- Assignment & Deployment is not Employee Data Tab 6. Keep it as a separate module.
 - During migration, legacy scope columns can remain as fallback but should not be the authoritative long-term placement model.
 
 ## Attendance
@@ -71,8 +71,8 @@ Dependency points:
 
 Compatibility rule:
 
-- Finance and legal fields should move to Core 7 child tables additively.
-- Payroll should keep reading legacy values until new Core 7 finance/legal tables are backfilled and verified.
+- Finance and legal fields should move to Employee Data Tab 6 child tables additively.
+- Payroll should keep reading legacy values until new Employee Data Tab 6 finance/legal tables are backfilled and verified.
 
 ## Reporting and Analytics
 
@@ -109,18 +109,18 @@ Dependency points:
 
 Compatibility rule:
 
-- Admin and client employee flows must not diverge silently. If Core 7 fields are added, decide which fields are editable by client admin.
+- Admin and client employee flows must not diverge silently. If Employee Data Tab 6 fields are added, decide which fields are editable by client admin.
 
 ## Employee V2
 
 Dependency points:
 
 - Employee V2 personal, attendance, HR, payroll, and document pages consume employee/user context.
-- These pages are user-facing and should remain stable during Core 7 foundation work.
+- These pages are user-facing and should remain stable during Employee Data Tab 6 foundation work.
 
 Compatibility rule:
 
-- Do not change Employee V2 data shape until Core 7 read APIs are introduced and tested.
+- Do not change Employee V2 data shape until Employee Data Tab 6 read APIs are introduced and tested.
 
 ## High Risk Identifiers
 
@@ -138,7 +138,7 @@ Do not directly rewrite these without a compatibility plan:
 
 Phase 2 should be additive only:
 
-- Add Core 7 child tables.
+- Add Employee Data Tab 6 child tables.
 - Add migration/backfill scripts.
 - Keep legacy columns.
 - Add read helpers with fallback.

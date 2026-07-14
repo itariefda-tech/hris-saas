@@ -1,4 +1,4 @@
-# Employee Core 7 - Phase 7 Payroll and Finance Profile
+# Employee Data Tab 6 - Phase 7 Payroll and Finance Profile
 
 Date: 2026-07-10
 
@@ -31,7 +31,7 @@ Implemented:
   - `POST /dashboard/admin/employees/<employee_id>/payroll-finance/bank-accounts`
   - `POST /dashboard/admin/employees/<employee_id>/payroll-finance/bank-accounts/<account_id>`
   - `POST /dashboard/admin/employees/<employee_id>/payroll-finance/bank-accounts/<account_id>/archive`
-- Admin Employee Core 7 modal now has a `Finance` tab with basic profile and bank account forms.
+- Admin Employee Data Tab 6 modal now has a `Finance` tab with basic profile and bank account forms.
 
 ## Validation
 

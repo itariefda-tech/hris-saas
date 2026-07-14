@@ -1,6 +1,6 @@
-# Employee Core 7 - Legacy Data Mapping
+# Employee Data Tab 6 - Legacy Data Mapping
 
-Last updated: 2026-07-10
+Last updated: 2026-07-14
 Source roadmap: `docs/workforce-saas-core/82-EMPLOYEE_DATA_ROADMAP.md`
 Phase: 1 - Finalize Data Contract
 
@@ -8,8 +8,95 @@ Phase: 1 - Finalize Data Contract
 
 - Mapping is additive. Keep legacy columns until new tables are backfilled and runtime reads are proven.
 - `nik` currently means employee number in UI, not national identity number.
-- `site_id`, `client_id`, and `branch_id` are deployment scope fields and should not become Core 7 classifications.
-- Sensitive values must be masked before any new Core 7 UI exposes them.
+- `site_id`, `client_id`, and `branch_id` are deployment scope fields and should not become Employee Data Tab 6 classifications.
+- Sensitive values must be masked before any new Employee Data Tab 6 UI exposes them.
+
+## Outsource Client Spreadsheet Mapping - 2026-07-14
+
+This mapping locks the 69-field spreadsheet shape from the prospective outsource user into Employee Data Tab 6. Ambiguous fields are intentionally decided here so UI/UX can be tested manually before coding.
+
+Decision summary:
+
+- `NPWP` is stored as Legal & Compliance `npwp`, and may be displayed as a reference in Personal Identity or Payroll & Finance.
+- `Divisi_Project` is placed in Employment > Work Information for this Employee Data Tab 6 pass. It remains a candidate for Assignment & Deployment after the employee UI is accepted.
+- `Status_Bekerja` is the operational employment status in Employment Detail.
+- `Gol_Darah` stays in Personal > Basic Information. Add On > Medical may show it as read-only reference.
+- `No_BPJS_Kesahatan` is normalized to `No_BPJS_Kesehatan` and stored in Legal & Compliance. Add On > Medical may show it as read-only reference.
+- `KET` is stored in Add On > Notes as general employee notes.
+- `Tempat_Tanggal_Lahir` is interpreted as spouse birth place/date notes until source data is split into structured spouse birth fields.
+- Children fields `Nama_anak(n)` and `TTL_anak(n)` must migrate to repeatable family member rows, not fixed child columns.
+
+| No | Source field | Employee tab | Child tab / section | Target entity | Target field | Type | Sensitivity | Migration / UI decision |
+|---:|---|---|---|---|---|---|---|---|
+| 1 | NIK | Personal | Basic Information | employees | employee_number | string | public_work | Trim; keep as employee number, not KTP number. |
+| 2 | Nama | Personal | Basic Information | employees | full_name | string | public_work | Trim as legal/display full name. |
+| 3 | NPWP | Legal & Compliance | Tax compliance | employee_legal_compliances | compliance_number | string | restricted | Create `compliance_type=npwp`; show reference in payroll/tax views when needed. |
+| 4 | Tempat Lahir | Personal | Basic Information | employee_personal_profiles | birth_place | string | sensitive | Trim. |
+| 5 | Tanggal Lahir | Personal | Basic Information | employee_personal_profiles | birth_date | date | sensitive | Parse to ISO date. |
+| 6 | Alamat KTP | Personal | Identity & Address | employee_addresses | address_line | text | sensitive | Create registered/KTP address. |
+| 7 | Kelurahan | Personal | Identity & Address | employee_addresses | subdistrict | string/reference | sensitive | Registered address component. |
+| 8 | Kecamatan | Personal | Identity & Address | employee_addresses | district | string/reference | sensitive | Registered address component. |
+| 9 | Kota KTP | Personal | Identity & Address | employee_addresses | city | string/reference | sensitive | Registered address city/regency. |
+| 10 | Kode Pos | Personal | Identity & Address | employee_addresses | postal_code | string | sensitive | Trim as string to preserve leading zeros. |
+| 11 | Alamat_(2) | Personal | Identity & Address | employee_addresses | address_line | text | sensitive | Create domicile/secondary address. |
+| 12 | Kota_(2) | Personal | Identity & Address | employee_addresses | city | string/reference | sensitive | Domicile/secondary city. |
+| 13 | HP_(1) | Personal | Basic Information | employee_personal_profiles | primary_phone | string | internal | Normalize phone display. |
+| 14 | HP_(2) | Personal | Basic Information | employee_personal_profiles | secondary_phone | string | internal | Normalize phone display. |
+| 15 | NO_KTP | Personal | Identity & Address | employee_personal_profiles or employee_legal_compliances | national_id_number / compliance_number | string | restricted | Store as national identity; create `compliance_type=ktp` when legal compliance workflow is enabled. |
+| 16 | MasaBerlaku_KTP | Personal | Identity & Address | employee_legal_compliances | expiry_date | date/null | restricted | Attach to KTP compliance; allow null/lifetime values. |
+| 17 | Gender | Personal | Basic Information | employee_personal_profiles | gender | enum | internal | Normalize to `male`/`female`. |
+| 18 | Agama | Personal | Basic Information | employee_personal_profiles | religion | string/reference | sensitive | Trim; later map to reference. |
+| 19 | Gol_Darah | Personal | Basic Information | employee_personal_profiles | blood_type | enum | sensitive | Normalize A/B/AB/O/unknown; Medical may display reference. |
+| 20 | Pendidikan_Terakhir | Education & Experience | Education | employee_educations | education_level | string/reference | internal | Create latest education row. |
+| 21 | Institusi | Education & Experience | Education | employee_educations | institution_name | string | internal | Latest education row. |
+| 22 | Jurusan | Education & Experience | Education | employee_educations | major | string | internal | Latest education row. |
+| 23 | Tahun_Lulus | Education & Experience | Education | employee_educations | end_year | integer/string | internal | Parse year when possible. |
+| 24 | Rekening_Bank | Payroll & Finance | Bank account | employee_finance_profiles | bank_name | string/reference | restricted | Bank name/reference. |
+| 25 | Kantor_Cabang_Bank | Payroll & Finance | Bank account | employee_finance_profiles | bank_branch_name | string | restricted | Keep as branch display name. |
+| 26 | No_Rekening | Payroll & Finance | Bank account | employee_finance_profiles | bank_account_number | string | restricted | Remove spaces for storage; mask in UI/export. |
+| 27 | Nama Pemilik Rekening | Payroll & Finance | Bank account | employee_finance_profiles | bank_account_name | string | restricted | Trim. |
+| 28 | Tanggal_Masuk | Employment | Employment Detail | employee_employments | join_date | date | internal | Parse to ISO date. |
+| 29 | Status_Bekerja | Employment | Employment Detail | employee_employments | employment_status | enum/string | internal | Operational work status; normalize to active/inactive/etc. when values are known. |
+| 30 | Departement | Employment | Reporting Structure | employee_employments | department_name / department_id | string/reference | internal | Store display name until department master exists. |
+| 31 | Divisi_Project | Employment | Work Information | employee_employments | project_or_division_name | string/reference | internal | Kept in Employment for current UI; candidate for Assignment & Deployment later. |
+| 32 | Jabatan | Employment | Reporting Structure | employee_employments | position_name / position_id | string/reference | public_work | Store display name until position master exists. |
+| 33 | Level_Jabatan | Employment | Reporting Structure | employee_employments | job_level_name / job_level_id | string/reference | internal | Store display name until job level master exists. |
+| 34 | Status_Karyawan | Employment | Employment Detail | employee_employments | employment_type | enum/string | internal | Permanent/contract/outsourced/etc. |
+| 35 | Tanggal_NonAktif | Employment | Employment Detail | employee_employments | last_working_date | date | internal | Required when inactive/resigned/terminated. |
+| 36 | Ket_NonAktif | Employment | Employment Detail | employee_employments | exit_reason | text | internal | Inactive/exit reason. |
+| 37 | Nama_Jenis_Sertifikasi | Education & Experience | Certification | employee_certifications | certification_name | string | internal | Create certification row. |
+| 38 | Tahun_Sertifikasi | Education & Experience | Certification | employee_certifications | issued_year | integer/string | internal | Parse year when possible. |
+| 39 | Kepemilikan_KTA | Legal & Compliance | KTA | employee_legal_compliances | verification_status / ownership_status | enum/string | restricted | Create `compliance_type=kta`; map ownership/status. |
+| 40 | MasaBerlaku_KTA | Legal & Compliance | KTA | employee_legal_compliances | expiry_date | date | restricted | KTA expiry. |
+| 41 | Status_SKCK | Legal & Compliance | SKCK | employee_legal_compliances | verification_status / ownership_status | enum/string | restricted | Create `compliance_type=skck`. |
+| 42 | MasaBerlaku_SKCK | Legal & Compliance | SKCK | employee_legal_compliances | expiry_date | date | restricted | SKCK expiry. |
+| 43 | Status_PTKP | Payroll & Finance | Tax profile | employee_finance_profiles | tax_status | string/reference | restricted | Payroll tax status. |
+| 44 | NO_KartuKeluarga | Personal | Family Information | employee_personal_profiles or employee_legal_compliances | family_card_number | string | restricted | Store family card number; mask by default. |
+| 45 | Nama_Ibu_Kandung | Personal | Family Information | employee_personal_profiles | mother_maiden_name | string | restricted | Sensitive identity recovery field; mask by default. |
+| 46 | Nama_suami_istri | Personal | Family Information | employee_family_members | full_name | string | sensitive | Create spouse family member row. |
+| 47 | Tempat_Tanggal_Lahir | Personal | Family Information | employee_family_members | birth_notes | text | sensitive | Interpreted as spouse TTL text until split into structured birth place/date. |
+| 48 | No_KTP_suami_istri | Personal | Family Information | employee_family_members | national_id_number | string | restricted | Spouse identity number. |
+| 49 | Nama_anak(1) | Personal | Family Information | employee_family_members | full_name | string | sensitive | Create child row priority 1. |
+| 50 | TTL_anak(1) | Personal | Family Information | employee_family_members | birth_notes | text | sensitive | Child row priority 1 TTL text. |
+| 51 | Nama_anak(2) | Personal | Family Information | employee_family_members | full_name | string | sensitive | Create child row priority 2. |
+| 52 | TTL_anak(2) | Personal | Family Information | employee_family_members | birth_notes | text | sensitive | Child row priority 2 TTL text. |
+| 53 | Nama_anak(3) | Personal | Family Information | employee_family_members | full_name | string | sensitive | Create child row priority 3. |
+| 54 | TTL_anak(3) | Personal | Family Information | employee_family_members | birth_notes | text | sensitive | Child row priority 3 TTL text. |
+| 55 | Kepemilikan_SIM_A | Legal & Compliance | Driver license | employee_legal_compliances | verification_status / ownership_status | enum/string | restricted | Create `compliance_type=sim_a`. |
+| 56 | MasaBerlaku_SIM_A | Legal & Compliance | Driver license | employee_legal_compliances | expiry_date | date | restricted | SIM A expiry. |
+| 57 | Kepemilikan_SIM_C | Legal & Compliance | Driver license | employee_legal_compliances | verification_status / ownership_status | enum/string | restricted | Create `compliance_type=sim_c`. |
+| 58 | MasaBerlaku_SIM_C | Legal & Compliance | Driver license | employee_legal_compliances | expiry_date | date | restricted | SIM C expiry. |
+| 59 | Nama_KontakDarurat | Personal | Emergency Contact | employee_emergency_contacts | full_name | string | sensitive | Create primary emergency contact. |
+| 60 | Hubungan | Personal | Emergency Contact | employee_emergency_contacts | relationship | enum/string | sensitive | Emergency relation. |
+| 61 | No_telp_KontakDarurat | Personal | Emergency Contact | employee_emergency_contacts | phone_number | string | sensitive | Normalize phone display. |
+| 62 | Size_Baju | Add On | Physical | employee_additional_profiles | uniform_size | string/reference | internal | Uniform/shirt size. |
+| 63 | Size_Sepatu | Add On | Physical | employee_additional_profiles | shoe_size | string/reference | internal | Shoe size. |
+| 64 | TinggiBadan | Add On | Physical | employee_additional_profiles | height_cm | decimal/integer | sensitive | Store in centimeters when possible. |
+| 65 | BeratBadan | Add On | Physical | employee_additional_profiles | weight_kg | decimal/integer | sensitive | Store in kilograms when possible. |
+| 66 | Email | Personal | Basic Information | employee_personal_profiles | personal_email | email | sensitive | Use as contact email; sync to work/login email only if policy requires. |
+| 67 | No_BPJS_Kesahatan | Legal & Compliance | BPJS Kesehatan | employee_legal_compliances | compliance_number | string | restricted | Normalize label to `No_BPJS_Kesehatan`; create `compliance_type=bpjs_kesehatan`. |
+| 68 | No_BPJSTK | Legal & Compliance | BPJS TK | employee_legal_compliances | compliance_number | string | restricted | Create `compliance_type=bpjs_tk`. |
+| 69 | KET | Add On | Notes | employee_additional_profiles | notes | text | internal | General notes. If later proven employment-only, show filtered copy in Employment. |
 
 ## Legacy Employees Table Mapping
 
@@ -79,7 +166,7 @@ Unknown legacy values should be stored as raw legacy value in migration notes an
 
 ## Derived Records
 
-When backfilling Core 7:
+When backfilling Employee Data Tab 6:
 
 - Create one `employee_personal_profiles` row for each employee.
 - Create one `employee_addresses` row if any address field exists.
@@ -91,7 +178,7 @@ When backfilling Core 7:
 
 ## Deprecated In Employee Core
 
-These fields remain for compatibility but are not part of Core 7 master data:
+These fields remain for compatibility but are not part of Employee Data Tab 6 master data:
 
 - `site_id`
 - `client_id`
@@ -106,5 +193,5 @@ They belong to Assignment & Deployment and operational scheduling modules.
 - Backfill must be idempotent.
 - Backfill should record source legacy column and timestamp.
 - Migration should not delete legacy values.
-- Runtime should read Core 7 first and fallback to legacy fields during transition.
+- Runtime should read Employee Data Tab 6 first and fallback to legacy fields during transition.
 - Export/reporting should continue to use stable display identity: employee number, full name, email.

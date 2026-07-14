@@ -139,6 +139,10 @@ def test_employee_phase4_admin_page_exposes_personal_shell(employee_core7_phase4
     assert "Identity &amp; Address" in html
     assert "Family Information" in html
     assert "Emergency Contact" in html
+    assert 'data-personal-section-content="basic"' in html
+    assert 'data-personal-section-content="identity-address"' in html
+    assert 'data-personal-section-content="family"' in html
+    assert 'data-personal-section-content="emergency"' in html
     assert 'data-action-basic="/dashboard/admin/employees/8101/personal/basic"' in html
     assert 'data-action-emergency="/dashboard/admin/employees/8101/personal/emergency"' in html
 

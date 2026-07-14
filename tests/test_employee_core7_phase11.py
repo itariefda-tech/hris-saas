@@ -47,8 +47,8 @@ def test_phase11_summary_is_actionable_and_aggregated(phase11_db):
         response = client.get("/dashboard/admin/employees/9111/summary")
     data = response.get_json()["data"]
     assert response.status_code == 200
-    assert data["completeness"] == {"percent": 57, "done": 4, "total": 7}
-    assert {item["section"] for item in data["missing_required"]} == {"payroll_finance", "additional_information", "documents"}
+    assert data["completeness"] == {"percent": 67, "done": 4, "total": 6}
+    assert {item["section"] for item in data["missing_required"]} == {"payroll_finance", "additional_information"}
     assert data["active_contract"]["contract_number"] == "CTR-11"
     assert data["latest_education"] == "Universitas Test"
     assert data["latest_certification"] == "First Aid"

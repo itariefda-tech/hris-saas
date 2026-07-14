@@ -1,4 +1,4 @@
-# Employee Core 7 - Phase 12 Search, Filter, and Export
+# Employee Data Tab 6 - Phase 12 Search, Filter, and Export
 
 Date: 2026-07-11
 

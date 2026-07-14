@@ -1,10 +1,10 @@
-# Employee Core 7 - Phase 11 Completeness and Summary
+# Employee Data Tab 6 - Phase 11 Completeness and Summary
 
 Date: 2026-07-11
 
 ## Scope
 
-Phase 11 adds a permission-protected employee summary endpoint and UI tab. Completeness is calculated in `EmployeeSummaryService` across the seven Core 7 classifications. Missing sections return an actionable instruction instead of raw fields.
+Phase 11 adds a permission-protected employee summary endpoint and UI tab. Completeness is calculated in `EmployeeSummaryService` across the six Employee Data Tab 6 classifications. Missing sections return an actionable instruction instead of raw fields.
 
 The summary includes active contract, compliance expiring within 60 days, latest education and certification, and aggregate document verification status. Sensitive identity, finance, medical, and document storage values are excluded.
 

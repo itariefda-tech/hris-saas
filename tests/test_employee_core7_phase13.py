@@ -22,6 +22,49 @@ def phase13_db(tmp_path, monkeypatch):
     conn.execute("INSERT OR IGNORE INTO tenants (id,name,slug,organization_type,status,created_at) VALUES (1,'P13','p13','company','active',CURRENT_TIMESTAMP)")
     conn.execute("INSERT OR REPLACE INTO tenant_settings (tenant_id,timezone,locale,attendance_policy_json,payroll_policy_json,api_policy_json,module_preferences_json,company_profile_required,company_profile_completed,company_profile_completed_at,created_at,updated_at) VALUES (1,'Asia/Jakarta','id-ID','{}','{}','{}','{}',0,1,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)")
     conn.execute("INSERT INTO users (id,email,name,role,password_hash,is_active,tier,tenant_id,created_at) VALUES (913,'p13@test.local','P13 Admin','hr_superadmin','hash',1,'enterprise',1,CURRENT_TIMESTAMP)")
+    client_columns = presensi._table_columns(conn, "clients")
+    client_payload = {
+        "id": 91301,
+        "name": "P13 Client",
+        "legal_name": "P13 Client Legal",
+        "address": "Jl Client",
+        "office_email": "client.p13@test.local",
+        "office_phone": "02191301",
+        "pic_name": "PIC Client",
+        "pic_title": "HR",
+        "pic_phone": "081391301",
+        "tenant_id": 1,
+        "status": "ACTIVE",
+        "scope_type": "customer",
+        "is_internal": 0,
+        "is_active": 1,
+        "created_at": "2026-07-14 08:00:00",
+        "updated_at": "2026-07-14 08:00:00",
+    }
+    client_insert = {key: value for key, value in client_payload.items() if key in client_columns}
+    conn.execute(
+        f"INSERT OR IGNORE INTO clients ({', '.join(client_insert)}) VALUES ({', '.join('?' for _ in client_insert)})",
+        tuple(client_insert.values()),
+    )
+    site_columns = presensi._table_columns(conn, "sites")
+    site_payload = {
+        "id": 91302,
+        "client_id": 91301,
+        "client_name": "P13 Client",
+        "name": "P13 Site",
+        "address": "Jl Site",
+        "timezone": "Asia/Jakarta",
+        "scope_type": "customer",
+        "is_internal": 0,
+        "is_active": 1,
+        "created_at": "2026-07-14 08:00:00",
+        "updated_at": "2026-07-14 08:00:00",
+    }
+    site_insert = {key: value for key, value in site_payload.items() if key in site_columns}
+    conn.execute(
+        f"INSERT OR IGNORE INTO sites ({', '.join(site_insert)}) VALUES ({', '.join('?' for _ in site_insert)})",
+        tuple(site_insert.values()),
+    )
     conn.execute("INSERT INTO employees (id,nik,name,email,no_hp,address,gender,status_nikah,is_active,created_at,tenant_id,employee_number) VALUES (9131,'EMP-13','Phase Thirteen','employee13@test.local','0813131313','Jl Test','Laki-laki','Belum Menikah',1,CURRENT_TIMESTAMP,1,'EMP-13')")
     presensi._ensure_employee_core7_phase10_schema(conn)
     presensi._ensure_employee_core7_phase10_schema(conn)
@@ -94,7 +137,7 @@ def test_assignment_and_roster_navigation_only_live_in_hr_management_binder(phas
     assert '_hr_management_tabs.html' not in employees
 
 
-def test_employee_core7_dedicated_detail_has_seven_binder_tabs_and_lazy_state(phase13_db):
+def test_employee_data_tab6_dedicated_detail_has_six_binder_tabs_and_lazy_state(phase13_db):
     app = presensi.create_app(); app.config.update(TESTING=True)
     with app.test_client() as client:
         _login(client)
@@ -105,26 +148,39 @@ def test_employee_core7_dedicated_detail_has_seven_binder_tabs_and_lazy_state(ph
     html = response.get_data(as_text=True)
     invalid_html = invalid.get_data(as_text=True)
     assert response.status_code == 200
-    assert html.count('data-employee-tab="') == 7
-    assert html.count('data-employee-panel="') == 7
+    assert html.count('data-employee-tab="') == 6
+    assert html.count('data-employee-panel="') == 6
     assert html.count('data-personal-section-tab="') == 4
     assert html.count('data-personal-section-panel="') == 4
-    assert html.count('class="tab-btn hr-binder-tab employee-binder-tab') == 7
+    assert html.count('data-detail-section-tab="') == 10
+    assert html.count('data-detail-section-panel="') == 10
+    assert html.count('class="tab-btn hr-binder-tab employee-binder-tab') == 6
     assert 'data-employee-tab="employment"' in html
     assert 'data-employee-panel="employment"' in html
+    assert 'data-employee-tab="' + 'documents"' not in html
+    assert 'data-employee-panel="' + 'documents"' not in html
     assert 'data-mutation-endpoint="/dashboard/admin/employees/9131/employment"' in html
+    assert 'data-action-upload="/dashboard/admin/employees/9131/documents/upload"' in html
     assert 'data-csrf-token=' in html
-    assert "employee_core7_detail.js" in html
+    assert "employee_data_tab6_detail.js" in html
     assert all(label in html for label in (
-        "Personal Information", "Employment Information", "Education &amp; Experience",
-        "Payroll &amp; Finance", "Legal &amp; Compliance", "Additional Information", "Documents",
+        "Personal", "Employment", "Education &amp; Experience",
+        "Payroll &amp; Finance", "Legal &amp; Compliance", "Add On",
     ))
+    assert "Employment " + "Information" not in html
+    assert "Additional " + "Information" not in html
     assert invalid.status_code == 200
     assert 'data-active-tab="personal"' in invalid_html
     assert missing.status_code == 404
 
+    with app.test_client() as client:
+        _login(client)
+        legacy_documents = client.get("/dashboard/admin/employees/9131?tab=documents")
+    assert legacy_documents.status_code == 200
+    assert 'data-active-tab="additional-information"' in legacy_documents.get_data(as_text=True)
 
-def test_employee_sidebar_page_opens_core7_classification_binder(phase13_db):
+
+def test_employee_sidebar_page_opens_employee_data_tab6_binder(phase13_db):
     app = presensi.create_app(); app.config.update(TESTING=True)
     with app.test_client() as client:
         _login(client)
@@ -132,15 +188,131 @@ def test_employee_sidebar_page_opens_core7_classification_binder(phase13_db):
     html = response.get_data(as_text=True)
     assert response.status_code == 200
     assert 'aria-label="Employee Data Create Tabs"' in html
-    assert html.count('data-employee-create-tab="') == 7
-    assert html.count('data-employee-create-panel="') == 7
+    assert html.count('data-employee-create-tab="') == 6
+    assert html.count('data-employee-create-panel="') == 6
+    assert html.count('data-employee-create-child-tab="') == 14
+    assert html.count('data-employee-create-child-panel="') == 14
     assert '<h3 data-i18n="employee.data_title">Employee Data</h3>' in html
-    assert "Employee Core 7" not in html
+    assert "Employee " + "Core " + "7" not in html
+    assert 'data-employee-create-tab="' + 'documents"' not in html
+    assert 'data-employee-create-panel="' + 'documents"' not in html
     assert '<div>Tambah Pegawai</div>' not in html
     assert 'card-collapsible is-collapsed" id="add-employee"' not in html
     assert all(label in html for label in (
-        "Personal Information", "Employment Information", "Education &amp; Experience",
-        "Payroll &amp; Finance", "Legal &amp; Compliance", "Additional Information", "Documents",
+        "Personal", "Employment", "Education &amp; Experience",
+        "Payroll &amp; Finance", "Legal &amp; Compliance", "Add On",
     ))
+    assert "Basic Information" in html
+    assert "Employment Detail" in html
+    assert "Reporting Structure" in html
+    assert "Work Information" in html
+    assert "Certification" in html
+    assert "Physical" in html
+    assert "Document" in html
+    assert ("Identity &amp; Address" in html) or ("Identity & Address" in html)
+    assert "Family Information" in html
+    assert "Emergency Contact" in html
+    assert "Employment " + "Information" not in html
+    assert "Additional " + "Information" not in html
     assert 'href="/dashboard/admin/employees/9131"' in html
     assert ">View Employee</a>" in html
+
+
+def test_employee_create_syncs_visible_tab6_fields_to_service_tables(phase13_db):
+    app = presensi.create_app(); app.config.update(TESTING=True)
+    with app.test_client() as client:
+      _login(client)
+      response = client.post(
+          "/dashboard/admin/employees/create",
+          data={
+              "csrf_token": "csrf-p13",
+              "nik": "EMP-SYNC-1",
+              "name": "Sync Employee",
+              "email": "sync.employee@test.local",
+              "no_hp": "08129990001",
+              "gender": "Laki-laki",
+              "status_nikah": "Menikah",
+              "address": "Jl Sync KTP",
+              "site_id": "91302",
+              "place_of_birth": "Jakarta",
+              "date_of_birth": "1990-01-02",
+              "religion": "Islam",
+              "blood_type": "O",
+              "province": "DKI Jakarta",
+              "city": "Jakarta Selatan",
+              "district": "Kebayoran",
+              "village": "Gandaria",
+              "postal_code": "12140",
+              "ktp_number": "3174000000000101",
+              "npwp_number": "099999999999991",
+              "join_date": "2026-01-15",
+              "employment_status": "active",
+              "employment_type": "outsourced",
+              "last_working_date": "",
+              "education_level": "S1",
+              "institution_name": "Universitas Sync",
+              "major": "Teknik",
+              "graduation_year": "2012",
+              "certification_name": "Gada Pratama",
+              "certification_year": "2020",
+              "bank_name": "BCA",
+              "bank_branch": "Kebayoran",
+              "bank_account_number": "1234567890",
+              "bank_account_name": "Sync Employee",
+              "ptkp_status": "K/1",
+              "kta_ownership_status": "Ada",
+              "kta_expiry_date": "2027-12-31",
+              "skck_status": "Valid",
+              "skck_expiry_date": "2026-12-31",
+              "sim_a_ownership_status": "Ada",
+              "sim_a_expiry_date": "2028-01-01",
+              "sim_c_ownership_status": "Ada",
+              "sim_c_expiry_date": "2028-02-01",
+              "bpjs_kesehatan_number": "0001234567890",
+              "bpjs_tk_number": "1234567890123",
+              "shirt_size": "L",
+              "shoe_size": "42",
+              "height_cm": "172",
+              "weight_kg": "70",
+              "notes": "KET sync",
+              "emergency_contact_name": "Emergency Sync",
+              "emergency_contact_phone": "08128880001",
+              "emergency_contact_relation": "Istri",
+          },
+      )
+    assert response.status_code == 302
+
+    conn = sqlite3.connect(phase13_db); conn.row_factory = sqlite3.Row
+    employee = conn.execute("SELECT id FROM employees WHERE email=?", ("sync.employee@test.local",)).fetchone()
+    assert employee is not None
+    employee_id = int(employee["id"])
+    personal = conn.execute("SELECT * FROM employee_personal_profiles WHERE employee_id=?", (employee_id,)).fetchone()
+    address = conn.execute("SELECT * FROM employee_addresses WHERE employee_id=?", (employee_id,)).fetchone()
+    emergency = conn.execute("SELECT * FROM employee_emergency_contacts WHERE employee_id=?", (employee_id,)).fetchone()
+    employment = conn.execute("SELECT * FROM employee_employments WHERE employee_id=?", (employee_id,)).fetchone()
+    education = conn.execute("SELECT * FROM employee_educations WHERE employee_id=?", (employee_id,)).fetchone()
+    certification = conn.execute("SELECT * FROM employee_certifications WHERE employee_id=?", (employee_id,)).fetchone()
+    payroll = conn.execute("SELECT * FROM employee_payroll_finance_profiles WHERE employee_id=?", (employee_id,)).fetchone()
+    bank = conn.execute("SELECT * FROM employee_bank_accounts WHERE employee_id=?", (employee_id,)).fetchone()
+    additional = conn.execute("SELECT * FROM employee_additional_profiles WHERE employee_id=?", (employee_id,)).fetchone()
+    compliance = {row["compliance_type"]: dict(row) for row in conn.execute("SELECT * FROM employee_compliance_records WHERE employee_id=?", (employee_id,)).fetchall()}
+    conn.close()
+
+    assert personal["birth_place"] == "Jakarta"
+    assert personal["gender"] == "male"
+    assert personal["marital_status"] == "married"
+    assert address["city"] == "Jakarta Selatan"
+    assert emergency["full_name"] == "Emergency Sync"
+    assert employment["employment_status"] == "active"
+    assert employment["employment_type"] == "outsourced"
+    assert education["institution_name"] == "Universitas Sync"
+    assert certification["certification_name"] == "Gada Pratama"
+    assert certification["issue_date"] == "2020-01-01"
+    assert payroll["ptkp_status"] == "K/1"
+    assert payroll["bpjs_health_number"] == "0001234567890"
+    assert bank["bank_branch"] == "Kebayoran"
+    assert additional["shirt_size"] == "L"
+    assert float(additional["height_cm"]) == 172
+    assert {"ktp", "npwp", "bpjs_kesehatan", "bpjs_tk", "kta", "skck", "sim_a", "sim_c"} <= set(compliance)
+    assert compliance["kta"]["expiry_date"] == "2027-12-31"
+    assert compliance["sim_c"]["status"] == "valid"

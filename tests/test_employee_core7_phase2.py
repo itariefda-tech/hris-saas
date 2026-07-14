@@ -73,7 +73,7 @@ def test_employee_core7_phase2_backfills_legacy_employee(employee_core7_db):
                 emergency_contact_phone, emergency_contact_relation
             ) VALUES (
                 'EMP-001', 'Sari Core', 'sari.core@test.local', '08123456789',
-                'Jl. Core 7', 'Perempuan', 'Menikah', 1,
+                'Jl. Employee Data Tab 6', 'Perempuan', 'Menikah', 1,
                 '2026-07-10 08:00:00', 10, 'Jakarta', '1991-01-02',
                 'Indonesia', 'DKI Jakarta', 'Jakarta Selatan', 'Kebayoran',
                 'Gandaria', '12140', '3174000000000001', '099999999999999',
@@ -104,7 +104,7 @@ def test_employee_core7_phase2_backfills_legacy_employee(employee_core7_db):
             (employee["id"],),
         ).fetchone()
         assert address["address_type"] == "registered"
-        assert address["address_line"] == "Jl. Core 7"
+        assert address["address_line"] == "Jl. Employee Data Tab 6"
         assert address["subdistrict"] == "Gandaria"
 
         emergency = conn.execute(

@@ -182,7 +182,7 @@ class EmployeeService(_BaseEmployeeService):
 
 
 class EmployeeSummaryService(_BaseEmployeeService):
-    """Build an actionable Core 7 summary without exposing raw sensitive fields."""
+    """Build an actionable Employee Data Tab 6 summary without exposing raw sensitive fields."""
 
     def get_summary(self, actor: Any, employee_id: int) -> dict:
         tenant_id = self._employee_tenant_id(employee_id)
@@ -237,8 +237,7 @@ class EmployeeSummaryService(_BaseEmployeeService):
             "education_experience": bool(data["education_count"]),
             "payroll_finance": bool(data["primary_bank_count"]),
             "legal_compliance": bool(data["compliance_count"]),
-            "additional_information": bool(data["additional_count"]),
-            "documents": bool(data["document_count"]),
+            "additional_information": bool(data["additional_count"] and data["document_count"]),
         }
         labels = {
             "personal": "Lengkapi identitas, telepon, alamat, dan kontak darurat.",
@@ -246,8 +245,7 @@ class EmployeeSummaryService(_BaseEmployeeService):
             "education_experience": "Tambahkan minimal satu riwayat pendidikan.",
             "payroll_finance": "Tentukan rekening payroll utama.",
             "legal_compliance": "Tambahkan minimal satu data legal/compliance.",
-            "additional_information": "Lengkapi additional information.",
-            "documents": "Unggah minimal satu dokumen employee.",
+            "additional_information": "Lengkapi Add On dan unggah minimal satu dokumen employee.",
         }
         done = sum(checks.values())
         return {
