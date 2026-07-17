@@ -1,10 +1,14 @@
 # Employee Data Tab 6 - Field Logic and Persistence Audit
 
-Last updated: 2026-07-14
+Last updated: 2026-07-15
 Source mapping: `docs/employee/EMPLOYEE_DATA_MAPPING.md`
 Scope: Prospective outsource client 69-field spreadsheet mapped into Employee Data Tab 6 UI
 
-Implementation note 2026-07-14: the recommended post-create Employee Data Tab 6 sync layer has been implemented for fields that already have service/table support. Remaining gaps are now mainly repeatable family members, work experience source fields, optional employment display/project persistence, and deeper medical/document refinements.
+Implementation note 2026-07-14: the recommended post-create Employee Data Tab 6 sync layer has been implemented for fields that already have service/table support.
+
+Implementation note 2026-07-15: Family Members refinement is implemented as repeatable `employee_family_members` service/table with detail API create/update/archive, legacy family contact backfill, post-create sync, and sensitive national ID masking. Work Experience detail UI now exposes the richer service fields (`industry`, description, reason for leaving, reference, document, sort order). Medical and Document child tabs now expose the supported medication, issued date, verification status, and notes metadata.
+
+Implementation note 2026-07-15 follow-up: Employment display/project fallback persistence is implemented additively in `employee_employments` for `department_name`, `position_name`, `job_level_name`, `project_or_division_name`, and `exit_reason`. These fields are service-validated, writable from detail API, synced after create, and intentionally remain fallback display snapshots until master/reference or Assignment & Deployment is opened.
 
 ## Purpose
 
@@ -29,10 +33,9 @@ The 2026-07-14 UI distribution pass made the fields visible in Employee Data Tab
 
 ## Executive Summary
 
-- Personal basic, identity, address, bank basics, BPJS numbers, emergency contact, and notes have a legacy create path today, but several still need Employee Data Tab 6 service-table backfill for a clean final architecture.
-- Employment, Education, Certification, Legal expiry/ownership, and Add On Physical fields are now visible in the create UI, but most are not parsed by `_parse_employee_form()` yet.
-- Detail routes for Employment, Education & Experience, Payroll & Finance, Legal & Compliance, Add On, Medical, and Documents already have services/endpoints; the main gap is connecting create-binder fields to those services after employee creation.
-- Work Experience, Family children/spouse, Certification, Compliance records, Skills/Languages, and Documents should remain repeatable, not fixed legacy columns.
+- Personal basic, identity, address, bank basics, BPJS numbers, emergency contact, family contact, employment, education/certification, legal compliance, and Add On physical/notes now have service-table sync after create where supported.
+- Detail routes for Employment, Education & Experience, Payroll & Finance, Legal & Compliance, Add On, Medical, Documents, and Personal Family have services/endpoints.
+- Family children/spouse, Work Experience, Certification, Compliance records, Skills/Languages, and Documents remain repeatable, not fixed legacy columns.
 - Document upload is correctly detail-only because it requires an employee ID.
 
 ## 69 Field Runtime Audit
@@ -68,13 +71,13 @@ The 2026-07-14 UI distribution pass made the fields visible in Employee Data Tab
 | 27 | Nama Pemilik Rekening | Payroll & Finance | yes | yes: `bank_account_name` legacy compatibility | yes: bank account service | partial_legacy | Post-create bank account upsert. |
 | 28 | Tanggal_Masuk | Employment > Employment Detail | yes | no | yes: employment service `join_date` | detail_service_ready | Add parser + post-create employment update. |
 | 29 | Status_Bekerja | Employment > Employment Detail | yes | no | yes: employment service `employment_status` | detail_service_ready | Add parser + post-create employment update. |
-| 30 | Departement | Employment > Reporting Structure | yes | no | DB has `department_id`, no display-name column | ui_only | Decide master reference vs additive `department_name`. |
-| 31 | Divisi_Project | Employment > Work Information | yes | no | DB has `division_id`, no project display column | ui_only | Keep UI shell; backend candidate for Assignment & Deployment or additive display field. |
-| 32 | Jabatan | Employment > Reporting Structure | yes | no | DB has `position_id`, no display-name column | ui_only | Decide master reference vs additive `position_name`. |
-| 33 | Level_Jabatan | Employment > Reporting Structure | yes | no | DB has `job_level_id`, no display-name column | ui_only | Decide master reference vs additive `job_level_name`. |
+| 30 | Departement | Employment > Reporting Structure | yes | yes: `department_name` | yes: fallback display column | complete | Keep as display snapshot until department master exists. |
+| 31 | Divisi_Project | Employment > Work Information | yes | yes: `project_or_division_name` | yes: fallback display column | complete | Keep employee-only snapshot; Assignment & Deployment can reference later. |
+| 32 | Jabatan | Employment > Reporting Structure | yes | yes: `position_name` | yes: fallback display column | complete | Keep as display snapshot until position master exists. |
+| 33 | Level_Jabatan | Employment > Reporting Structure | yes | yes: `job_level_name` | yes: fallback display column | complete | Keep as display snapshot until job level master exists. |
 | 34 | Status_Karyawan | Employment > Employment Detail | yes | no | yes: employment service `employment_type` | detail_service_ready | Add parser + post-create employment update. |
 | 35 | Tanggal_NonAktif | Employment > Employment Detail | yes | no | yes: employment service `last_working_date` | detail_service_ready | Add parser + post-create employment update. |
-| 36 | Ket_NonAktif | Employment > Employment Detail | yes | no | dictionary target exists; DB/service field missing | ui_only | Add `exit_reason` to schema/service or store in migration notes. |
+| 36 | Ket_NonAktif | Employment > Employment Detail | yes | yes: `exit_reason` | yes: fallback display column | complete | Keep as employee employment exit/inactive reason. |
 | 37 | Nama_Jenis_Sertifikasi | Education & Experience > Certification | yes | no | yes: certification service | detail_service_ready | Post-create certification upsert. |
 | 38 | Tahun_Sertifikasi | Education & Experience > Certification | yes | no | service uses `issue_date`; dictionary has `issued_year` but DB/service missing | ui_only | Map year to `issue_date=YYYY-01-01` or add `issued_year`. |
 | 39 | Kepemilikan_KTA | Legal & Compliance | yes | no | compliance service supports `status`/`notes`, no ownership field | ui_only | Create compliance record using `status`/notes or add `ownership_status`. |
@@ -82,17 +85,17 @@ The 2026-07-14 UI distribution pass made the fields visible in Employee Data Tab
 | 41 | Status_SKCK | Legal & Compliance | yes | no | compliance service supports `status`/`notes` | detail_service_ready | Post-create `compliance_type=skck` upsert. |
 | 42 | MasaBerlaku_SKCK | Legal & Compliance | yes | no | yes: compliance `expiry_date` | detail_service_ready | Post-create SKCK upsert. |
 | 43 | Status_PTKP | Payroll & Finance | yes | no | yes: payroll finance profile `ptkp_status` | detail_service_ready | Add parser + post-create payroll profile update. |
-| 44 | NO_KartuKeluarga | Personal > Family Information | no explicit create field | no | legal/document supports KK as compliance/document, profile lacks field | ui_only | Add family card field or handle as document/compliance. |
-| 45 | Nama_Ibu_Kandung | Personal > Family Information | no explicit create field | no | dictionary target exists; schema/service missing | ui_only | Add restricted field only if required. |
-| 46 | Nama_suami_istri | Personal > Family Information | no explicit create field | no | family member table not present in current schema | repeatable_needed | Add `employee_family_members` schema/service. |
-| 47 | Tempat_Tanggal_Lahir | Personal > Family Information | no explicit create field | no | family member table not present | repeatable_needed | Add spouse `birth_notes` in family member service. |
-| 48 | No_KTP_suami_istri | Personal > Family Information | no explicit create field | no | family member table not present | repeatable_needed | Add spouse national ID in family member service. |
-| 49 | Nama_anak(1) | Personal > Family Information | no explicit create field | no | family member table not present | repeatable_needed | Add repeatable children. |
-| 50 | TTL_anak(1) | Personal > Family Information | no explicit create field | no | family member table not present | repeatable_needed | Add repeatable children. |
-| 51 | Nama_anak(2) | Personal > Family Information | no explicit create field | no | family member table not present | repeatable_needed | Add repeatable children. |
-| 52 | TTL_anak(2) | Personal > Family Information | no explicit create field | no | family member table not present | repeatable_needed | Add repeatable children. |
-| 53 | Nama_anak(3) | Personal > Family Information | no explicit create field | no | family member table not present | repeatable_needed | Add repeatable children. |
-| 54 | TTL_anak(3) | Personal > Family Information | no explicit create field | no | family member table not present | repeatable_needed | Add repeatable children. |
+| 44 | NO_KartuKeluarga | Add On > Document / Personal > Family reference | document detail-only | no create upload | document service supports `kk`; family table exists for member records | document_ready | Upload KK after employee exists; no create-time file upload. |
+| 45 | Nama_Ibu_Kandung | Personal > Family Information | detail-only via family member | no fixed create column | yes: `employee_family_members` | detail_service_ready | Add as family member `relationship=mother` when needed. |
+| 46 | Nama_suami_istri | Personal > Family Information | detail-only via family member | legacy family contact can sync | yes: `employee_family_members.full_name` | detail_service_ready | Use repeatable family form; no fixed spouse column. |
+| 47 | Tempat_Tanggal_Lahir | Personal > Family Information | detail-only via family member | no fixed create column | yes: `birth_place`, `birth_date`, `birth_notes` | detail_service_ready | Use repeatable family form for spouse/child TTL. |
+| 48 | No_KTP_suami_istri | Personal > Family Information | detail-only via family member | no fixed create column | yes: `national_id_number`, masked by default | detail_service_ready | Use repeatable family form; restricted display by permission. |
+| 49 | Nama_anak(1) | Personal > Family Information | detail-only via family member | no fixed create column | yes: repeatable family member | detail_service_ready | Add child rows through Family child tab. |
+| 50 | TTL_anak(1) | Personal > Family Information | detail-only via family member | no fixed create column | yes: `birth_date`/`birth_notes` | detail_service_ready | Add child rows through Family child tab. |
+| 51 | Nama_anak(2) | Personal > Family Information | detail-only via family member | no fixed create column | yes: repeatable family member | detail_service_ready | Add child rows through Family child tab. |
+| 52 | TTL_anak(2) | Personal > Family Information | detail-only via family member | no fixed create column | yes: `birth_date`/`birth_notes` | detail_service_ready | Add child rows through Family child tab. |
+| 53 | Nama_anak(3) | Personal > Family Information | detail-only via family member | no fixed create column | yes: repeatable family member | detail_service_ready | Add child rows through Family child tab. |
+| 54 | TTL_anak(3) | Personal > Family Information | detail-only via family member | no fixed create column | yes: `birth_date`/`birth_notes` | detail_service_ready | Add child rows through Family child tab. |
 | 55 | Kepemilikan_SIM_A | Legal & Compliance | yes | no | compliance service supports `sim_a`; ownership field missing | detail_service_ready | Post-create SIM A compliance using status/notes. |
 | 56 | MasaBerlaku_SIM_A | Legal & Compliance | yes | no | yes: compliance `expiry_date` | detail_service_ready | Post-create SIM A upsert. |
 | 57 | Kepemilikan_SIM_C | Legal & Compliance | yes | no | compliance service supports `sim_c`; ownership field missing | detail_service_ready | Post-create SIM C compliance using status/notes. |
@@ -114,7 +117,7 @@ The 2026-07-14 UI distribution pass made the fields visible in Employee Data Tab
 1. Create a post-create Employee Data Tab 6 sync layer that runs after `_create_employee()` obtains the new employee ID.
 2. In that sync layer, write existing parsed fields into service tables: personal profile, registered address, emergency contact, payroll finance, bank account, and additional profile.
 3. Extend `_parse_employee_form()` for UI-only fields that already have service/table support: employment dates/status/type, bank branch, PTKP, education, certification name, compliance expiry/status, and physical fields.
-4. Add service/schema only for fields that truly have no current target: `exit_reason`, optional employment display names, `project_or_division_name`, family members, and optional `ownership_status`.
+4. Add service/schema only for fields that truly have no current target: optional `ownership_status` remains deferred; family members and employment display/project fallback fields are already implemented.
 5. Keep document upload detail-only; refine document types and metadata in Add On rather than adding file upload to create binder.
 
 ## Next Backend Pass Candidate
@@ -122,16 +125,11 @@ The 2026-07-14 UI distribution pass made the fields visible in Employee Data Tab
 Recommended next implementation pass:
 
 ```text
-Employee Data Tab 6 post-create persistence sync
+Employee Data Tab 6 manual UX validation and closeout
 ```
 
 Minimum scope:
 
-- Extend `_parse_employee_form()` for fields already visible in create UI and supported by existing services.
-- After create, call Employee Data Tab 6 services to persist:
-  - Employment detail: `join_date`, `employment_status`, `employment_type`, `last_working_date`.
-  - Education latest row and Certification latest row.
-  - Payroll profile and bank account including `bank_branch` and `ptkp_status`.
-  - Legal compliance records for KTA, SKCK, SIM A, SIM C, BPJS Kesehatan, BPJSTK, NPWP, and KTP where values exist.
-  - Add On physical and notes.
-- Leave repeatable family members and work experience as the following pass unless the user wants that next.
+- Manually validate create + detail edit flows for Personal Family, Employment fallback display fields, Work Experience, Medical, and Document metadata.
+- If manual UX is acceptable, run final Employee Data Tab 6 regression and mark the employee-specific roadmap closed.
+- Keep Assignment & Deployment separate unless placement/site/project workflow is explicitly opened.

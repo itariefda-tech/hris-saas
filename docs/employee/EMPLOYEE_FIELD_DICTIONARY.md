@@ -78,7 +78,9 @@ Phase: 1 - Finalize Data Contract
 | birth_date | date | no | no | date | no | sensitive | HR/employee | employee_family_members |
 | birth_notes | text | no | no | source text | no | sensitive | HR | employee_family_members |
 | national_id_number | string | no | no | digits/string | no | restricted | HR | employee_family_members |
+| phone_number | string | no | no | phone | no | sensitive | HR/employee | employee_family_members |
 | is_dependent | boolean | no | no | boolean | no | sensitive | HR/payroll | employee_family_members |
+| sort_order | integer | no | no | integer | employee scoped | internal | HR | employee_family_members |
 | notes | text | no | no | none | no | sensitive | HR | employee_family_members |
 
 ### Emergency Contacts
@@ -169,7 +171,12 @@ Repeatable compliance records:
 | shoe_size | string | no | no | reference | no | internal | HR/operations | employee_additional_profiles |
 | height_cm | decimal/integer | no | no | centimeters | no | sensitive | HR/medical authorized | employee_additional_profiles |
 | weight_kg | decimal/integer | no | no | kilograms | no | sensitive | HR/medical authorized | employee_additional_profiles |
-| medical_notes | text | no | no | none | no | restricted | HR/medical authorized | employee_medical_notes |
+| allergy_notes | text | no | no | none | no | restricted | HR/medical authorized | employee_medical_notes |
+| medical_condition_notes | text | no | no | none | no | restricted | HR/medical authorized | employee_medical_notes |
+| medication_notes | text | no | no | none | no | restricted | HR/medical authorized | employee_medical_notes |
+| work_restriction_notes | text | no | no | none | no | restricted | HR/medical authorized | employee_medical_notes |
+| last_medical_check_date | date | no | no | date | no | restricted | HR/medical authorized | employee_medical_notes |
+| medical_clearance_status | enum | no | no | unknown/fit/fit_with_restriction/unfit/pending | no | restricted | HR/medical authorized | employee_medical_notes |
 
 ### Documents
 
@@ -177,15 +184,22 @@ Documents adalah bagian dari tab Add On, bukan tab binder terpisah.
 
 | Field | Type | Required at create | Required for active | Enum/reference | Unique | Sensitivity | Ownership | Target |
 |---|---|---:|---:|---|---:|---|---|---|
-| document_type | enum | no | policy based | ktp/npwp/bpjs/contract/certificate/photo/other | no | restricted | HR/legal/employee | employee_documents |
-| file_path | string | no | policy based | storage path | no | restricted | system | employee_documents |
+| document_type | enum | no | policy based | profile_photo/ktp/kk/npwp/bpjs_health/bpjs_employment/bank_book/diploma/transcript/certificate/skck/kta/sim/contract/cv/medical_document/other | no | restricted | HR/legal/employee | employee_documents |
+| document_name | string | no | policy based | none | no | restricted | HR/legal/employee | employee_documents |
+| document_number | string | no | no | source document number | no | restricted | HR/legal/employee | employee_documents |
+| storage_key | string | no | policy based | private storage key | yes | restricted | system | employee_documents |
 | original_filename | string | no | no | none | no | restricted | system | employee_documents |
 | mime_type | string | no | no | MIME | no | restricted | system | employee_documents |
 | file_size | integer | no | no | bytes | no | restricted | system | employee_documents |
-| verification_status | enum | no | yes if required | pending/verified/rejected/expired | no | restricted | HR/legal | employee_documents |
-| uploaded_by_user_id | integer | no | no | users.id | no | restricted | system | employee_documents |
-| verified_by_user_id | integer | no | no | users.id | no | restricted | HR/legal | employee_documents |
+| issued_date | date | no | no | date | no | restricted | HR/legal | employee_documents |
+| expiry_date | date | no | policy based | date | no | restricted | HR/legal | employee_documents |
+| verification_status | enum | no | yes if required | unverified/pending/verified/rejected | no | restricted | HR/legal | employee_documents |
+| uploaded_by | integer | no | no | users.id | no | restricted | system | employee_documents |
+| verified_by | integer | no | no | users.id | no | restricted | HR/legal | employee_documents |
 | verified_at | datetime | no | no | datetime | no | restricted | HR/legal | employee_documents |
+| is_confidential | boolean | no | no | boolean | no | restricted | HR/legal | employee_documents |
+| notes | text | no | no | none | no | restricted | HR/legal | employee_documents |
+| antivirus_status | enum/string | no | policy based | pending/scan result | no | restricted | system | employee_documents |
 
 ## Minimal Create Contract
 

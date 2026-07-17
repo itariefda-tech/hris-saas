@@ -75,6 +75,17 @@
         submit: "Simpan Emergency",
         fields: [["full_name"], ["relationship"], ["phone_number", "tel"], ["alternate_phone", "tel"], ["address"], ["priority_order", "number"]],
       },
+      {
+        title: "Add Family Member",
+        action: "family",
+        submit: "Tambah Family",
+        resetAfterSubmit: true,
+        fields: [
+          ["full_name"], ["relationship"], ["gender", "select", [["", "-"], ["male", "Male"], ["female", "Female"]]],
+          ["birth_place"], ["birth_date", "date"], ["birth_notes"], ["national_id_number"], ["phone_number", "tel"],
+          ["is_dependent", "checkbox"], ["sort_order", "number"], ["notes"],
+        ],
+      },
     ],
     employment: [
       {
@@ -85,8 +96,9 @@
         fields: [
           ["employment_status", "select", [["draft", "Draft"], ["active", "Active"], ["probation", "Probation"], ["contract", "Contract"], ["permanent", "Permanent"], ["suspended", "Suspended"], ["resigned", "Resigned"], ["terminated", "Terminated"], ["retired", "Retired"], ["inactive", "Inactive"]]],
           ["employment_type", "select", [["", "-"], ["permanent", "Permanent"], ["contract", "Contract"], ["probation", "Probation"], ["intern", "Intern"], ["daily", "Daily"], ["freelance", "Freelance"], ["outsourced", "Outsourced"]]],
-          ["join_date", "date"], ["probation_start_date", "date"], ["probation_end_date", "date"], ["permanent_date", "date"], ["last_working_date", "date"],
-          ["work_email", "email"], ["work_phone", "tel"], ["supervisor_employee_id", "number"], ["manager_employee_id", "number"], ["department_id", "number"], ["position_id", "number"], ["job_level"], ["job_grade"],
+          ["join_date", "date"], ["probation_start_date", "date"], ["probation_end_date", "date"], ["permanent_date", "date"], ["last_working_date", "date"], ["exit_reason"],
+          ["department_name"], ["position_name"], ["job_level_name"], ["project_or_division_name"],
+          ["work_email", "email"], ["work_phone", "tel"], ["supervisor_employee_id", "number"], ["manager_employee_id", "number"], ["department_id", "number"], ["position_id", "number"], ["job_level_id", "number"], ["grade_id", "number"],
         ],
       },
       {
@@ -99,8 +111,8 @@
     ],
     "education-experience": [
       { title: "Add Education", action: "education", submit: "Tambah Education", resetAfterSubmit: true, fields: [["education_level"], ["institution_name"], ["major"], ["start_year", "number"], ["graduation_year", "number"], ["document_id", "number"]] },
-      { title: "Add Work Experience", action: "experience", submit: "Tambah Experience", resetAfterSubmit: true, fields: [["company_name"], ["position_name"], ["start_date", "date"], ["end_date", "date"], ["is_current", "checkbox"], ["document_id", "number"]] },
-      { title: "Add Certification", action: "certification", submit: "Tambah Certification", resetAfterSubmit: true, fields: [["certification_name"], ["issuing_organization"], ["issue_date", "date"], ["expiry_date", "date"], ["credential_number"], ["document_id", "number"]] },
+      { title: "Add Work Experience", action: "experience", submit: "Tambah Experience", resetAfterSubmit: true, fields: [["company_name"], ["position_name"], ["industry"], ["start_date", "date"], ["end_date", "date"], ["is_current", "checkbox"], ["job_description"], ["reason_for_leaving"], ["reference_contact"], ["document_id", "number"], ["sort_order", "number"]] },
+      { title: "Add Certification", action: "certification", submit: "Tambah Certification", resetAfterSubmit: true, fields: [["certification_name"], ["issuing_organization"], ["issue_date", "date"], ["expiry_date", "date"], ["certificate_number"], ["document_id", "number"]] },
     ],
     "payroll-finance": [
       {
@@ -117,10 +129,10 @@
     ],
     "additional-information": [
       { title: "Add On Profile", action: "profile", source: "profile", submit: "Simpan Profile", fields: [["shirt_size"], ["pants_size"], ["jacket_size"], ["shoe_size"], ["height_cm", "number"], ["weight_kg", "number"], ["general_notes"], ["internal_hr_notes"], ["special_requirements"], ["hobbies"]] },
-      { title: "Medical", action: "medical", source: "medical", submit: "Simpan Medical", fields: [["medical_clearance_status", "select", [["unknown", "Unknown"], ["fit", "Fit"], ["fit_with_restriction", "Fit With Restriction"], ["unfit", "Unfit"], ["pending", "Pending"]]], ["last_medical_check_date", "date"], ["allergy_notes"], ["medical_condition_notes"], ["work_restriction_notes"]] },
+      { title: "Medical", action: "medical", source: "medical", submit: "Simpan Medical", fields: [["medical_clearance_status", "select", [["unknown", "Unknown"], ["fit", "Fit"], ["fit_with_restriction", "Fit With Restriction"], ["unfit", "Unfit"], ["pending", "Pending"]]], ["last_medical_check_date", "date"], ["allergy_notes"], ["medical_condition_notes"], ["medication_notes"], ["work_restriction_notes"]] },
       { title: "Add Skill", action: "skill", submit: "Tambah Skill", resetAfterSubmit: true, fields: [["skill_name"], ["skill_level"], ["notes"]] },
       { title: "Add Language", action: "language", submit: "Tambah Language", resetAfterSubmit: true, fields: [["language_name"], ["language_level"], ["notes"]] },
-      { title: "Upload Document", action: "upload", submit: "Upload", upload: true, resetAfterSubmit: true, fields: [["document_type", "select", [["ktp", "KTP"], ["kk", "Kartu Keluarga"], ["npwp", "NPWP"], ["bpjs_health", "BPJS Health"], ["bpjs_employment", "BPJS Employment"], ["bank_book", "Bank Book"], ["diploma", "Diploma"], ["transcript", "Transcript"], ["certificate", "Certificate"], ["skck", "SKCK"], ["kta", "KTA"], ["sim", "SIM"], ["contract", "Contract"], ["cv", "CV"], ["medical_document", "Medical Document"], ["other", "Other"]]], ["document_name"], ["document_number"], ["expiry_date", "date"], ["is_confidential", "checkbox"], ["file", "file"]] },
+      { title: "Upload Document", action: "upload", submit: "Upload", upload: true, resetAfterSubmit: true, fields: [["document_type", "select", [["ktp", "KTP"], ["kk", "Kartu Keluarga"], ["npwp", "NPWP"], ["bpjs_health", "BPJS Health"], ["bpjs_employment", "BPJS Employment"], ["bank_book", "Bank Book"], ["diploma", "Diploma"], ["transcript", "Transcript"], ["certificate", "Certificate"], ["skck", "SKCK"], ["kta", "KTA"], ["sim", "SIM"], ["contract", "Contract"], ["cv", "CV"], ["medical_document", "Medical Document"], ["other", "Other"]]], ["document_name"], ["document_number"], ["issued_date", "date"], ["expiry_date", "date"], ["verification_status", "select", [["unverified", "Unverified"], ["pending", "Pending"], ["verified", "Verified"], ["rejected", "Rejected"]]], ["notes"], ["is_confidential", "checkbox"], ["file", "file"]] },
     ],
   };
 
@@ -128,6 +140,12 @@
     return String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));
   }
   function label(name) {
+    const overrides = {
+      account_holder_name: "Nama Pemilik Rek.",
+      bank_account_name: "Nama Pemilik Rek.",
+      supervisor_employee_id: "Supervisor ID",
+    };
+    if (overrides[name]) return overrides[name];
     return String(name).replace(/_/g, " ").replace(/\b\w/g, (char) => char.toUpperCase());
   }
   function valueAt(data, path) {
@@ -212,7 +230,8 @@
     if (section === "family") {
       const rows = data.family_members || [];
       return `
-        ${renderPersonalRecordList("Family Members", rows, "Belum ada data keluarga.", (item) => recordCard(item.full_name, [item.relationship, item.phone_number, item.is_dependent ? "Dependent" : ""].filter(Boolean).join(" - "), ""))}
+        ${personalForm("family", data)}
+        ${renderPersonalRecordList("Family Members", rows, "Belum ada data keluarga.", (item) => recordCard(item.full_name, [item.relationship, item.gender, item.birth_date || item.birth_notes, item.phone_number, item.is_dependent ? "Dependent" : ""].filter(Boolean).join(" - "), archiveButton("family", item.id)))}
         <section class="employee-data-section"><h4>Family Contact Snapshot</h4>${readonlyGrid([["Primary Emergency Contact", contacts[0]?.full_name], ["Relationship", contacts[0]?.relationship], ["Phone", contacts[0]?.phone_number]])}</section>
       `;
     }
@@ -283,13 +302,13 @@
     }
     if (key === "education-experience") {
       if (section === "education") return `${formByAction(key, "education", data, panel)}${renderRecordCollection("Educations", data.educations || [], (item) => recordCard(item.institution_name || item.education_level, [item.education_level, item.major, item.graduation_year || item.end_year].filter(Boolean).join(" - "), archiveButton("education", item.id)))}`;
-      if (section === "work-experience") return `${formByAction(key, "experience", data, panel)}${renderRecordCollection("Work Experiences", data.experiences || [], (item) => recordCard(item.company_name, [item.position_name, item.start_date, item.end_date, item.is_current ? "Current" : ""].filter(Boolean).join(" - "), archiveButton("experience", item.id)))}`;
+      if (section === "work-experience") return `${formByAction(key, "experience", data, panel)}${renderRecordCollection("Work Experiences", data.experiences || [], (item) => recordCard(item.company_name, [item.position_name, item.industry, item.start_date, item.end_date, item.is_current ? "Current" : "", item.reference_contact].filter(Boolean).join(" - "), archiveButton("experience", item.id)))}`;
       if (section === "certification") return `${formByAction(key, "certification", data, panel)}${renderRecordCollection("Certifications", data.certifications || [], (item) => recordCard(item.certification_name, [item.issuing_organization, item.issue_date || item.issued_year, item.expiry_date].filter(Boolean).join(" - "), archiveButton("certification", item.id)))}`;
     }
     if (key === "additional-information") {
       const profile = data.profile || {};
       if (section === "physical") return `<div class="employee-child-overview">${readonlyGrid([["Size Baju", profile.shirt_size], ["Size Sepatu", profile.shoe_size], ["Tinggi Badan", profile.height_cm], ["Berat Badan", profile.weight_kg]])}</div>${formByAction(key, "profile", data, panel)}`;
-      if (section === "medical") return `<div class="employee-child-overview">${readonlyGrid([["Medical Clearance", data.medical?.medical_clearance_status], ["Last Check", data.medical?.last_medical_check_date], ["Restricted", data.medical?.restricted ? "Yes" : "No"]])}</div>${formByAction(key, "medical", data, panel)}<p class="muted">Golongan darah dan BPJS Kesehatan tampil sebagai referensi dari Personal/Legal sesuai mapping.</p>`;
+      if (section === "medical") return `<div class="employee-child-overview">${readonlyGrid([["Medical Clearance", data.medical?.medical_clearance_status], ["Last Check", data.medical?.last_medical_check_date], ["Medication", data.medical?.medication_notes], ["Restricted", data.medical?.restricted ? "Yes" : "No"]])}</div>${formByAction(key, "medical", data, panel)}<p class="muted">Golongan darah dan BPJS Kesehatan tampil sebagai referensi dari Personal/Legal sesuai mapping.</p>`;
       if (section === "notes") return `<div class="employee-child-overview">${readonlyGrid([["KET", profile.general_notes], ["Internal HR Notes", profile.internal_hr_notes], ["Special Requirements", profile.special_requirements]])}</div>${formByAction(key, "skill", data, panel)}${formByAction(key, "language", data, panel)}${renderRecordCollection("Skills", data.skills || [], (item) => recordCard(item.skill_name, [item.skill_level, item.notes].filter(Boolean).join(" - "), archiveButton("skill", item.id)))}${renderRecordCollection("Languages", data.languages || [], (item) => recordCard(item.language_name, [item.language_level, item.notes].filter(Boolean).join(" - "), archiveButton("language", item.id)))}`;
       if (section === "document") return `${formByAction(key, "upload", data, panel)}${renderDocuments(panel, data.documents || [])}`;
     }

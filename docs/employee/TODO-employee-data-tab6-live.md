@@ -1,6 +1,6 @@
 # TODO - Employee Data Tab 6 Live Resume
 
-Last updated: 2026-07-14
+Last updated: 2026-07-15
 Current phase: Phase 14 - Documentation and Handover, complete and scope closed
 Main roadmap: `docs/workforce-saas-core/82-EMPLOYEE_DATA_ROADMAP.md`
 
@@ -25,6 +25,14 @@ UI distribution pass 2026-07-14: mapping 69 field outsource sudah didistribusika
 Field logic and persistence audit 2026-07-14: jalur 69 field sudah diaudit di `docs/employee/EMPLOYEE_FIELD_LOGIC_PERSISTENCE_AUDIT.md`. Kesimpulan: banyak field sudah tampil di UI, tetapi create route masih legacy-subset. Next implementation pass yang direkomendasikan adalah post-create Employee Data Tab 6 sync layer untuk menulis field yang sudah didukung service/table ke personal profile, address, emergency, employment, education/certification, payroll/bank, legal compliance, dan add-on profile. Family members/work experience/detail document refinement bisa menjadi pass berikutnya.
 
 Post-create persistence sync 2026-07-14: admin create Employee sekarang memperluas `_parse_employee_form()` untuk field create Tab 6 yang sudah tampil, lalu setelah root employee dibuat menjalankan sync service-table Employee Data Tab 6. Sync menulis Personal profile, registered address, emergency contact, Employment detail, Education latest row, Certification latest row, Payroll profile, Bank account, Legal compliance KTP/NPWP/BPJS/KTA/SKCK/SIM, dan Add On physical/notes. Compliance types `ktp`, `npwp`, `bpjs_kesehatan`, dan `bpjs_tk` ditambahkan secara additive ke validation dan seed. Test `test_employee_create_syncs_visible_tab6_fields_to_service_tables` menjaga jalur ini.
+
+Family + Work Experience + Medical/Document refinement 2026-07-15: Personal > Family sekarang punya repeatable `employee_family_members` service/table, detail API create/update/archive, legacy family contact backfill, post-create sync, masking `national_id_number`, dan UI form pada child tab Family. Education & Experience > Work Experience UI detail diperluas mengikuti service fields (`industry`, `job_description`, `reason_for_leaving`, `reference_contact`, `document_id`, `sort_order`). Add On > Medical menampilkan `medication_notes`; Add On > Document upload menampilkan `issued_date`, `verification_status`, dan `notes`. Test Phase 2/6/9/10 targeted lulus.
+
+Recommended next step 2026-07-15: lakukan audit kecil Employment display/project persistence khusus field `Departement`, `Jabatan`, `Level_Jabatan`, `Divisi_Project`, dan `Ket_NonAktif`. Putuskan apakah memakai fallback display columns additive di `employee_employments` atau menunggu master/reference/Assignment & Deployment. Jangan melebar ke Assignment & Deployment kecuali user eksplisit membuka scope itu.
+
+Employment fallback display persistence 2026-07-15: keputusan yang dipilih adalah menyimpan dulu sebagai fallback display columns additive di `employee_employments`. Kolom `department_name`, `position_name`, `job_level_name`, `project_or_division_name`, dan `exit_reason` sekarang tersedia di schema Phase 5, validasi/service `EmploymentService`, detail edit API, dan post-create Employee Data Tab 6 sync. Field ini tetap snapshot employee-only sampai master/reference atau Assignment & Deployment dibuka eksplisit.
+
+Recommended next step 2026-07-15 follow-up: lakukan manual UX validation untuk create + detail edit pada Family, Employment fallback fields, Work Experience, Medical, dan Document metadata. Jika oke, jalankan final regression Employee Data Tab 6 dan tutup roadmap employee-specific sebelum pindah modul.
 
 Personal UX correction 2026-07-12: tab Personal sekarang memiliki child tab shell `Basic`, `Identity & Address`, `Family`, dan `Emergency Contact` dengan URL state `section=...`. Pass ini hanya mengunci UI/UX structure; field content detail akan dipetakan setelah struktur disetujui.
 

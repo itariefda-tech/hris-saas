@@ -122,6 +122,10 @@ def _session_admin(client):
         sess["csrf_token"] = "csrf-phase5"
 
 
+def _columns(conn, table):
+    return {row["name"] for row in conn.execute(f"PRAGMA table_info({table})").fetchall()}
+
+
 def test_employee_phase5_admin_page_exposes_employment_tab(employee_core7_phase5_db):
     flask_app = presensi.create_app()
     flask_app.config.update(TESTING=True)
@@ -135,6 +139,21 @@ def test_employee_phase5_admin_page_exposes_employment_tab(employee_core7_phase5
     assert 'data-employee-tab="employment"' in html
     assert 'data-action-employment="/dashboard/admin/employees/8501/employment"' in html
     assert 'data-action-contract="/dashboard/admin/employees/8501/employment/contracts"' in html
+
+
+def test_employee_phase5_schema_has_employment_fallback_display_columns(employee_core7_phase5_db):
+    conn = sqlite3.connect(employee_core7_phase5_db)
+    conn.row_factory = sqlite3.Row
+    try:
+        assert {
+            "department_name",
+            "position_name",
+            "job_level_name",
+            "project_or_division_name",
+            "exit_reason",
+        } <= _columns(conn, "employee_employments")
+    finally:
+        conn.close()
 
 
 def test_employee_phase5_employment_api_updates_core_fields(employee_core7_phase5_db):
@@ -153,6 +172,12 @@ def test_employee_phase5_employment_api_updates_core_fields(employee_core7_phase
                 "probation_start_date": "2026-01-01",
                 "probation_end_date": "2026-03-31",
                 "permanent_date": "2026-04-01",
+                "last_working_date": "2026-12-31",
+                "exit_reason": "Kontrak selesai",
+                "department_name": "Operations",
+                "position_name": "Security Guard",
+                "job_level_name": "Staff",
+                "project_or_division_name": "Project Alpha",
                 "work_email": "Phase5.Work@Test.Local",
                 "work_phone": "0215555",
             },
@@ -165,6 +190,11 @@ def test_employee_phase5_employment_api_updates_core_fields(employee_core7_phase
     assert employment["employment_status"] == "probation"
     assert employment["employment_type"] == "contract"
     assert employment["work_email"] == "phase5.work@test.local"
+    assert employment["exit_reason"] == "Kontrak selesai"
+    assert employment["department_name"] == "Operations"
+    assert employment["position_name"] == "Security Guard"
+    assert employment["job_level_name"] == "Staff"
+    assert employment["project_or_division_name"] == "Project Alpha"
     assert detail["data"]["histories"][0]["change_type"] == "employment_update"
 
 

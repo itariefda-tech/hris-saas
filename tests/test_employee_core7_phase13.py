@@ -249,6 +249,11 @@ def test_employee_create_syncs_visible_tab6_fields_to_service_tables(phase13_db)
               "employment_status": "active",
               "employment_type": "outsourced",
               "last_working_date": "",
+              "exit_reason": "",
+              "department_name": "Operations Sync",
+              "position_name": "Security Sync",
+              "job_level_name": "Level Sync",
+              "project_or_division_name": "Project Sync",
               "education_level": "S1",
               "institution_name": "Universitas Sync",
               "major": "Teknik",
@@ -305,6 +310,10 @@ def test_employee_create_syncs_visible_tab6_fields_to_service_tables(phase13_db)
     assert emergency["full_name"] == "Emergency Sync"
     assert employment["employment_status"] == "active"
     assert employment["employment_type"] == "outsourced"
+    assert employment["department_name"] == "Operations Sync"
+    assert employment["position_name"] == "Security Sync"
+    assert employment["job_level_name"] == "Level Sync"
+    assert employment["project_or_division_name"] == "Project Sync"
     assert education["institution_name"] == "Universitas Sync"
     assert certification["certification_name"] == "Gada Pratama"
     assert certification["issue_date"] == "2020-01-01"

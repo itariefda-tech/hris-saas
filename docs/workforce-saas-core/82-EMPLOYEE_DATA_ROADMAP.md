@@ -1767,6 +1767,8 @@ Employee Data Tab 6 dianggap selesai apabila:
 - [x] Tidak ada business logic berat dalam route.
 - [x] Tidak ada perubahan scope menuju Assignment & Deployment sebelum Employee Data Tab 6 stabil.
 
+Refinement note 2026-07-15: Family Members gap ditutup dengan repeatable `employee_family_members` service/table, detail API create/update/archive, legacy family contact backfill, post-create sync, dan masking sensitive national ID. Work Experience, Medical, dan Document child tabs sudah diperluas mengikuti service fields yang ada. Employment display/project fallback persistence juga ditutup secara additive di `employee_employments` untuk `department_name`, `position_name`, `job_level_name`, `project_or_division_name`, dan `exit_reason`. Field tersebut tetap employee-only snapshot sampai master/reference atau Assignment & Deployment dibuka eksplisit.
+
 ---
 
 # 17. NEXT MODULE AFTER EMPLOYEE DATA TAB 6

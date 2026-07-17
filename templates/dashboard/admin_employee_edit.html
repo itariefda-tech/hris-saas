@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <title>Edit Employee</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/output.css') }}" />
+</head>
+<body class="app">
+  <div class="app-container">
+    <header class="app-header">
+      <div class="app-header-inner">
+        <h1 class="app-title">Edit Employee</h1>
+        <div class="app-actions">
+          <a href="/admin/employees" class="btn btn-secondary">Back to Employee List</a>
+        </div>
+      </div>
+    </header>
+
+    <div class="card">
+      <div class="card-body">
+        {% include "dashboard/partials/employee_create_form.html" %}
+      </div>
+    </div>
+  </div>
+</body>
+</html>

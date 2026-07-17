@@ -116,6 +116,21 @@ class EmergencyContactPayload:
 
 
 @dataclass(frozen=True)
+class FamilyMemberPayload:
+    relationship: str | None = None
+    full_name: str | None = None
+    gender: str | None = None
+    birth_place: str | None = None
+    birth_date: str | None = None
+    birth_notes: str | None = None
+    national_id_number: str | None = None
+    phone_number: str | None = None
+    is_dependent: bool = False
+    sort_order: int = 0
+    notes: str | None = None
+
+
+@dataclass(frozen=True)
 class EmploymentPayload:
     employment_status: str = "draft"
     employment_type: str | None = None
@@ -124,12 +139,20 @@ class EmploymentPayload:
     probation_end_date: str | None = None
     permanent_date: str | None = None
     last_working_date: str | None = None
+    exit_reason: str | None = None
     work_email: str | None = None
     work_phone: str | None = None
+    department_name: str | None = None
+    position_name: str | None = None
+    job_level_name: str | None = None
+    project_or_division_name: str | None = None
     supervisor_employee_id: int | None = None
     manager_employee_id: int | None = None
     work_location_id: int | None = None
     default_shift_id: int | None = None
+    department_id: int | None = None
+    position_id: int | None = None
+    job_level_id: int | None = None
 
 
 @dataclass(frozen=True)
@@ -449,6 +472,28 @@ def validate_emergency_contact(payload: dict) -> EmergencyContactPayload:
     )
 
 
+def validate_family_member(payload: dict) -> FamilyMemberPayload:
+    full_name = clean_text(payload.get("full_name"))
+    if not full_name:
+        raise EmployeeValidationError("Nama anggota keluarga wajib diisi.", details={"field": "full_name"})
+    gender = clean_text(payload.get("gender"))
+    if gender and gender not in GENDER_VALUES:
+        raise EmployeeValidationError("Gender anggota keluarga tidak valid.", details={"field": "gender", "allowed": sorted(GENDER_VALUES)})
+    return FamilyMemberPayload(
+        relationship=clean_text(payload.get("relationship")),
+        full_name=full_name,
+        gender=gender,
+        birth_place=clean_text(payload.get("birth_place")),
+        birth_date=validate_iso_date(payload.get("birth_date"), "birth_date"),
+        birth_notes=clean_text(payload.get("birth_notes")),
+        national_id_number=clean_text(payload.get("national_id_number")),
+        phone_number=clean_text(payload.get("phone_number")),
+        is_dependent=bool(payload.get("is_dependent", False)),
+        sort_order=validate_sort_order(payload.get("sort_order")),
+        notes=clean_text(payload.get("notes")),
+    )
+
+
 def validate_employment(payload: dict) -> EmploymentPayload:
     employment_status = clean_text(payload.get("employment_status")) or "draft"
     if employment_status not in EMPLOYMENT_STATUS_VALUES:
@@ -472,12 +517,20 @@ def validate_employment(payload: dict) -> EmploymentPayload:
         probation_end_date=probation_end_date,
         permanent_date=permanent_date,
         last_working_date=last_working_date,
+        exit_reason=clean_text(payload.get("exit_reason")),
         work_email=normalize_email(payload.get("work_email")) if clean_text(payload.get("work_email")) else None,
         work_phone=clean_text(payload.get("work_phone")),
+        department_name=clean_text(payload.get("department_name")),
+        position_name=clean_text(payload.get("position_name")),
+        job_level_name=clean_text(payload.get("job_level_name")),
+        project_or_division_name=clean_text(payload.get("project_or_division_name")),
         supervisor_employee_id=validate_optional_int(payload.get("supervisor_employee_id"), "supervisor_employee_id"),
         manager_employee_id=validate_optional_int(payload.get("manager_employee_id"), "manager_employee_id"),
         work_location_id=validate_optional_int(payload.get("work_location_id"), "work_location_id"),
         default_shift_id=validate_optional_int(payload.get("default_shift_id"), "default_shift_id"),
+        department_id=validate_optional_int(payload.get("department_id"), "department_id"),
+        position_id=validate_optional_int(payload.get("position_id"), "position_id"),
+        job_level_id=validate_optional_int(payload.get("job_level_id"), "job_level_id"),
     )
 
 

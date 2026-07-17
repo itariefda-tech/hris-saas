@@ -21,6 +21,7 @@ from .validation import (
     validate_education,
     validate_emergency_contact,
     validate_employment,
+    validate_family_member,
     validate_language,
     validate_medical_notes,
     validate_personal_profile,
@@ -151,6 +152,20 @@ class EmployeeService(_BaseEmployeeService):
                 (employee_id,),
             ).fetchall()
         ]
+        family_members = [
+            dict(row)
+            for row in self.conn.execute(
+                """
+                SELECT * FROM employee_family_members
+                WHERE employee_id = ? AND deleted_at IS NULL
+                ORDER BY sort_order ASC, id ASC
+                """,
+                (employee_id,),
+            ).fetchall()
+        ]
+        if not reveal_sensitive:
+            for member in family_members:
+                member["national_id_number"] = mask_sensitive(member.get("national_id_number"))
         personal = dict(personal_row) if personal_row else {}
         identity = {
             "national_id_number": personal.get("national_id_number"),
@@ -174,6 +189,7 @@ class EmployeeService(_BaseEmployeeService):
             },
             "identity": identity,
             "addresses": addresses,
+            "family_members": family_members,
             "emergency_contacts": emergency_contacts,
             "sensitive_masked": not reveal_sensitive,
         }
@@ -457,6 +473,93 @@ class EmergencyContactService(_BaseEmployeeService):
         return after_dict or {}
 
 
+class FamilyMemberService(_BaseEmployeeService):
+    _FIELDS = [
+        "relationship",
+        "full_name",
+        "gender",
+        "birth_place",
+        "birth_date",
+        "birth_notes",
+        "national_id_number",
+        "phone_number",
+        "is_dependent",
+        "sort_order",
+        "notes",
+    ]
+
+    def upsert_member(self, actor: Any, employee_id: int, payload: dict, member_id: int | None = None) -> dict:
+        tenant_id = self._employee_tenant_id(employee_id)
+        actor_user = self.permission_checker.assert_can_manage(actor, employee_tenant_id=tenant_id)
+        clean = validate_family_member(payload)
+        values = asdict(clean)
+        before = None
+        if member_id:
+            before = self._member_row(employee_id, member_id)
+            assignments = ", ".join([f"{field} = ?" for field in self._FIELDS])
+            self.conn.execute(
+                f"""
+                UPDATE employee_family_members
+                SET {assignments},
+                    updated_at = CURRENT_TIMESTAMP,
+                    updated_by_user_id = ?
+                WHERE id = ? AND employee_id = ? AND deleted_at IS NULL
+                """,
+                tuple(1 if values[field] is True else 0 if values[field] is False else values[field] for field in self._FIELDS)
+                + (actor_user.user_id, member_id, employee_id),
+            )
+            after = self._member_row(employee_id, member_id)
+            action = "employee_family_member_update"
+        else:
+            columns = ", ".join(["employee_id", *self._FIELDS, "migration_source", "created_at", "created_by_user_id", "updated_at", "updated_by_user_id"])
+            cur = self.conn.execute(
+                f"""
+                INSERT INTO employee_family_members ({columns})
+                VALUES (?, {", ".join(["?"] * len(self._FIELDS))}, 'service', CURRENT_TIMESTAMP, ?, CURRENT_TIMESTAMP, ?)
+                """,
+                (employee_id,)
+                + tuple(1 if values[field] is True else 0 if values[field] is False else values[field] for field in self._FIELDS)
+                + (actor_user.user_id, actor_user.user_id),
+            )
+            after = self._member_row(employee_id, int(cur.lastrowid))
+            action = "employee_family_member_create"
+        self._emit_audit(actor_user, action, employee_id, before, after)
+        return after or {}
+
+    def archive_member(self, actor: Any, employee_id: int, member_id: int, reason: str | None = None) -> dict:
+        tenant_id = self._employee_tenant_id(employee_id)
+        actor_user = self.permission_checker.assert_can_manage(actor, employee_tenant_id=tenant_id)
+        before = self._member_row(employee_id, member_id)
+        self.conn.execute(
+            """
+            UPDATE employee_family_members
+            SET deleted_at = CURRENT_TIMESTAMP,
+                deleted_by = ?,
+                delete_reason = ?,
+                updated_at = CURRENT_TIMESTAMP,
+                updated_by_user_id = ?
+            WHERE id = ? AND employee_id = ? AND deleted_at IS NULL
+            """,
+            (actor_user.user_id, reason, actor_user.user_id, member_id, employee_id),
+        )
+        row = self.conn.execute("SELECT * FROM employee_family_members WHERE id = ? AND employee_id = ?", (member_id, employee_id)).fetchone()
+        after = dict(row) if row else None
+        self._emit_audit(actor_user, "employee_family_member_archive", employee_id, before, after)
+        return after or {}
+
+    def _member_row(self, employee_id: int, member_id: int) -> dict | None:
+        row = self.conn.execute(
+            """
+            SELECT * FROM employee_family_members
+            WHERE id = ? AND employee_id = ? AND deleted_at IS NULL
+            """,
+            (member_id, employee_id),
+        ).fetchone()
+        if not row:
+            raise EmployeeServiceNotFound("Anggota keluarga employee tidak ditemukan.", details={"member_id": member_id})
+        return dict(row)
+
+
 class EmploymentService(_BaseEmployeeService):
     def _write_history(
         self,
@@ -538,11 +641,13 @@ class EmploymentService(_BaseEmployeeService):
                 employee_id, tenant_id, employee_number, employment_status,
                 employment_type, join_date, probation_start_date, probation_end_date,
                 permanent_date, last_working_date, work_email, work_phone,
-                supervisor_employee_id, manager_employee_id, work_location_id,
-                default_shift_id,
+                exit_reason, department_name, position_name, job_level_name,
+                project_or_division_name, supervisor_employee_id,
+                manager_employee_id, work_location_id, default_shift_id,
+                department_id, position_id, job_level_id,
                 migration_source, created_at, created_by_user_id,
                 updated_at, updated_by_user_id
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'service', CURRENT_TIMESTAMP, ?, CURRENT_TIMESTAMP, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'service', CURRENT_TIMESTAMP, ?, CURRENT_TIMESTAMP, ?)
             ON CONFLICT(employee_id) DO UPDATE SET
                 employment_status = excluded.employment_status,
                 employment_type = excluded.employment_type,
@@ -553,10 +658,18 @@ class EmploymentService(_BaseEmployeeService):
                 last_working_date = excluded.last_working_date,
                 work_email = excluded.work_email,
                 work_phone = excluded.work_phone,
+                exit_reason = excluded.exit_reason,
+                department_name = excluded.department_name,
+                position_name = excluded.position_name,
+                job_level_name = excluded.job_level_name,
+                project_or_division_name = excluded.project_or_division_name,
                 supervisor_employee_id = excluded.supervisor_employee_id,
                 manager_employee_id = excluded.manager_employee_id,
                 work_location_id = excluded.work_location_id,
                 default_shift_id = excluded.default_shift_id,
+                department_id = excluded.department_id,
+                position_id = excluded.position_id,
+                job_level_id = excluded.job_level_id,
                 updated_at = CURRENT_TIMESTAMP,
                 updated_by_user_id = excluded.updated_by_user_id
             """,
@@ -573,10 +686,18 @@ class EmploymentService(_BaseEmployeeService):
                 clean.last_working_date,
                 clean.work_email,
                 clean.work_phone,
+                clean.exit_reason,
+                clean.department_name,
+                clean.position_name,
+                clean.job_level_name,
+                clean.project_or_division_name,
                 clean.supervisor_employee_id,
                 clean.manager_employee_id,
                 clean.work_location_id,
                 clean.default_shift_id,
+                clean.department_id,
+                clean.position_id,
+                clean.job_level_id,
                 actor_user.user_id,
                 actor_user.user_id,
             ),
