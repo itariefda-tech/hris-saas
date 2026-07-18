@@ -1,0 +1,425 @@
+{% extends "dashboard/base.html" %}
+{% set active = "employees" %}
+{% set heading = "Employee Movement & Status" %}
+{% set subtitle = "Kelola request movement, approval, apply, dan history employee." %}
+
+{% block head_extra %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/employee_movement_status.css') }}" />
+{% endblock %}
+
+{% block body %}
+{% set selected_employee_id = movement_filters.get('employee_id') if movement_filters else '' %}
+<div class="employee-movement-shell"
+     data-employee-movement
+     data-api-base="{{ movement_api_base }}"
+     data-history-base="{{ movement_history_base }}"
+     data-rehire-api-base="{{ rehire_api_base }}"
+     data-rehire-former-lookup-url="{{ rehire_former_lookup_url }}"
+     data-rehire-history-base="{{ rehire_history_base }}"
+     data-csrf-token="{{ csrf_token }}"
+     data-prefill-employee-id="{{ selected_employee_id or '' }}">
+  <div class="card hr-binder">
+    {% include "dashboard/employees/_list_binder.html" %}
+    <div class="hr-binder-panel">
+      <div class="movement-toolbar">
+        <form class="movement-filter-form" method="get" action="{{ url_for('admin.employees_movement_status_page') }}" data-movement-filter-form>
+          <label class="form-row">
+            <span>Employee</span>
+            <select class="input" name="employee_id">
+              <option value="">All employee</option>
+              {% for employee in employees %}
+              {% set option_name = employee.directory_full_name or employee.full_name or employee.name or '-' %}
+              <option value="{{ employee.id }}" {% if selected_employee_id|string == employee.id|string %}selected{% endif %}>{{ employee.directory_employee_number or employee.employee_number or employee.nik or '-' }} - {{ option_name }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <label class="form-row">
+            <span>Status</span>
+            <select class="input" name="status">
+              <option value="">All status</option>
+              {% for status in ["DRAFT", "PENDING_APPROVAL", "APPROVED", "SCHEDULED", "APPLIED", "REJECTED", "CANCELLED", "FAILED"] %}
+              <option value="{{ status }}" {% if movement_filters.get('status') == status %}selected{% endif %}>{{ status|replace("_", " ")|title }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <label class="form-row">
+            <span>Movement Type</span>
+            <select class="input" name="movement_type">
+              <option value="">All type</option>
+              {% for type in ["PROMOTION", "MUTATION", "ROTATION", "DEMOTION", "EMPLOYMENT_STATUS_CHANGE", "CONTRACT_EXTENSION"] %}
+              <option value="{{ type }}" {% if movement_filters.get('movement_type') == type %}selected{% endif %}>{{ type|replace("_", " ")|title }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <label class="form-row">
+            <span>Effective From</span>
+            <input class="input" type="date" name="effective_from" value="{{ movement_filters.get('effective_from', '') }}" />
+          </label>
+          <label class="form-row">
+            <span>Effective To</span>
+            <input class="input" type="date" name="effective_to" value="{{ movement_filters.get('effective_to', '') }}" />
+          </label>
+          <label class="form-row">
+            <span>Department</span>
+            <input class="input" type="search" name="department" value="{{ movement_filters.get('department', '') }}" placeholder="Department" />
+          </label>
+          <label class="form-row">
+            <span>Site</span>
+            <select class="input" name="site_id">
+              <option value="">All site</option>
+              {% for site in sites %}
+              <option value="{{ site.id }}" {% if movement_filters.get('site_id')|string == site.id|string %}selected{% endif %}>{{ site.name }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <label class="form-row">
+            <span>Sort</span>
+            <select class="input" name="sort">
+              {% for value, label in [("created_desc", "Newest"), ("created_asc", "Oldest"), ("effective_asc", "Effective Asc"), ("effective_desc", "Effective Desc"), ("status", "Status")] %}
+              <option value="{{ value }}" {% if movement_filters.get('sort', 'created_desc') == value %}selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <div class="movement-filter-actions">
+            <a class="btn secondary" href="{{ url_for('admin.employees_movement_status_page') }}">Reset</a>
+            <button class="btn secondary" type="submit">Filter</button>
+          </div>
+        </form>
+        <button class="btn" type="button" data-movement-open-create>Create Movement</button>
+      </div>
+
+      <div class="movement-status-tabs" aria-label="Movement status quick filters">
+        {% set status_links = [("", "All Requests"), ("DRAFT", "Draft"), ("PENDING_APPROVAL", "Pending Approval"), ("SCHEDULED", "Scheduled"), ("APPLIED", "Applied"), ("REJECTED", "Rejected"), ("CANCELLED", "Cancelled")] %}
+        {% for status, label in status_links %}
+        <a class="tab-btn{% if movement_filters.get('status', '') == status %} active{% endif %}"
+           href="{{ url_for('admin.employees_movement_status_page', status=status, movement_type=movement_filters.get('movement_type'), employee_id=movement_filters.get('employee_id')) }}"
+           {% if movement_filters.get('status', '') == status %}aria-current="page"{% endif %}>{{ label }}</a>
+        {% endfor %}
+      </div>
+
+      <div class="movement-message" role="status" aria-live="polite" data-movement-message></div>
+
+      <div class="movement-layout">
+        <section class="movement-list-panel" aria-label="Movement request list">
+          <div class="movement-table-wrap">
+            <table class="table">
+              <thead>
+                <tr>
+                  <th>Movement No</th>
+                  <th>Employee</th>
+                  <th>Type</th>
+                  <th>Status</th>
+                  <th>Effective</th>
+                  <th>Current Position</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody data-movement-list-body>
+                {% for movement in movement_requests %}
+                <tr data-movement-row="{{ movement.id }}">
+                  <td>
+                    <strong>{{ movement.movement_number }}</strong>
+                    <div class="muted">{{ movement.created_at or "-" }}</div>
+                  </td>
+                  <td>
+                    <div>{{ movement.employee_name or "-" }}</div>
+                    <div class="muted">{{ movement.employee_number or movement.employee_id }}</div>
+                  </td>
+                  <td>{{ movement.movement_type|replace("_", " ")|title }}</td>
+                  <td><span class="movement-badge is-{{ movement.request_status|lower|replace('_', '-') }}">{{ movement.request_status|replace("_", " ")|title }}</span></td>
+                  <td>{{ movement.effective_date or "-" }}</td>
+                  <td>
+                    <div>{{ movement.current_position_name or "-" }}</div>
+                    <div class="muted">{{ movement.current_department_name or "-" }}</div>
+                  </td>
+                  <td>
+                    <button class="btn secondary" type="button" data-movement-open-detail="{{ movement.id }}">Detail</button>
+                  </td>
+                </tr>
+                {% else %}
+                <tr>
+                  <td colspan="7" class="muted">Belum ada movement request sesuai filter.</td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+          <div class="movement-table-footer">
+            <span class="muted">{{ movement_pagination.total or 0 }} request ditemukan</span>
+            <span class="muted">Page {{ movement_pagination.page or 1 }} / {{ ((movement_pagination.total or 0) // (movement_pagination.limit or 25)) + (1 if (movement_pagination.total or 0) % (movement_pagination.limit or 25) else 0) }}</span>
+          </div>
+        </section>
+
+        <aside class="movement-detail-panel" data-movement-detail-panel>
+          <div class="movement-detail-empty">
+            <strong>Pilih movement request</strong>
+            <span class="muted">Detail, before/after, dan action approval tampil di sini.</span>
+          </div>
+        </aside>
+      </div>
+
+      <section class="rehire-section" aria-label="Rehire requests">
+        <div class="movement-section-head">
+          <div>
+            <h3>Rehire Requests</h3>
+            <p class="muted">Lookup former employee, ajukan rehire, dan pantau follow-up assignment/account/payroll.</p>
+          </div>
+          <button class="btn" type="button" data-rehire-open-create>Create Rehire</button>
+        </div>
+        <form class="movement-filter-form" method="get" action="{{ url_for('admin.employees_movement_status_page') }}">
+          <label class="form-row">
+            <span>Search Rehire</span>
+            <input class="input" type="search" name="rehire_query" value="{{ rehire_filters.get('query', '') if rehire_filters else '' }}" placeholder="Name, NIK, NIP, email, request no" />
+          </label>
+          <label class="form-row">
+            <span>Rehire Status</span>
+            <select class="input" name="rehire_status">
+              <option value="">All status</option>
+              {% for status in ["DRAFT", "PENDING_APPROVAL", "APPROVED", "SCHEDULED", "APPLIED", "REJECTED", "CANCELLED", "FAILED"] %}
+              <option value="{{ status }}" {% if rehire_filters and rehire_filters.get('status') == status %}selected{% endif %}>{{ status|replace("_", " ")|title }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <div class="movement-filter-actions">
+            <button class="btn secondary" type="submit">Filter Rehire</button>
+          </div>
+        </form>
+        <div class="movement-layout">
+          <section class="movement-list-panel" aria-label="Rehire request list">
+            <div class="movement-table-wrap">
+              <table class="table">
+                <thead>
+                  <tr>
+                    <th>Rehire No</th>
+                    <th>Former Employee</th>
+                    <th>Status</th>
+                    <th>Rehire Date</th>
+                    <th>Current Target</th>
+                    <th>Follow-Up</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody data-rehire-list-body>
+                  {% for rehire in rehire_requests %}
+                  {% set pending = rehire.integration_status if rehire.integration_status else {} %}
+                  <tr data-rehire-row="{{ rehire.id }}">
+                    <td>
+                      <strong>{{ rehire.movement_number }}</strong>
+                      <div class="muted">{{ rehire.created_at or "-" }}</div>
+                    </td>
+                    <td>
+                      <div>{{ rehire.employee_name or "-" }}</div>
+                      <div class="muted">{{ rehire.employee_number or rehire.employee_nik or rehire.employee_id }}</div>
+                    </td>
+                    <td><span class="movement-badge is-{{ rehire.request_status|lower|replace('_', '-') }}">{{ rehire.request_status|replace("_", " ")|title }}</span></td>
+                    <td>{{ rehire.effective_date or "-" }}</td>
+                    <td>
+                      <div>{{ rehire.current_position_name or "-" }}</div>
+                      <div class="muted">{{ rehire.current_department_name or "-" }}</div>
+                    </td>
+                    <td>
+                      {% if pending %}
+                      <span class="movement-badge is-scheduled">Integration Status</span>
+                      {% else %}
+                      <span class="muted">Belum ada status apply</span>
+                      {% endif %}
+                    </td>
+                    <td>
+                      <button class="btn secondary" type="button" data-rehire-open-detail="{{ rehire.id }}">Detail</button>
+                    </td>
+                  </tr>
+                  {% else %}
+                  <tr>
+                    <td colspan="7" class="muted">Belum ada rehire request sesuai filter.</td>
+                  </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+            <div class="movement-table-footer">
+              <span class="muted">{{ rehire_pagination.total or 0 }} rehire request ditemukan</span>
+              <span class="muted">Page {{ rehire_pagination.page or 1 }}</span>
+            </div>
+          </section>
+
+          <aside class="movement-detail-panel" data-rehire-detail-panel>
+            <div class="movement-detail-empty">
+              <strong>Pilih rehire request</strong>
+              <span class="muted">Detail, approval action, history, dan integration status tampil di sini.</span>
+            </div>
+          </aside>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <div class="movement-modal" data-movement-modal hidden aria-hidden="true">
+    <section class="movement-modal-panel" role="dialog" aria-modal="true" aria-labelledby="movement-form-title">
+      <form data-movement-form>
+        <div class="movement-modal-header">
+          <h3 id="movement-form-title">Create Movement</h3>
+          <button class="movement-icon-btn" type="button" data-movement-close aria-label="Close movement form">&times;</button>
+        </div>
+        <div class="movement-modal-body">
+          <input type="hidden" name="movement_id" />
+          <label class="form-row">
+            <span>Employee</span>
+            <select class="input" name="employee_id" required>
+              <option value="">Select employee</option>
+              {% for employee in employees %}
+              {% set option_name = employee.directory_full_name or employee.full_name or employee.name or '-' %}
+              <option value="{{ employee.id }}">{{ employee.directory_employee_number or employee.employee_number or employee.nik or '-' }} - {{ option_name }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <label class="form-row">
+            <span>Movement Type</span>
+            <select class="input" name="movement_type" required>
+              <option value="PROMOTION">Promotion</option>
+              <option value="MUTATION">Mutation</option>
+              <option value="ROTATION">Rotation</option>
+              <option value="DEMOTION">Demotion</option>
+              <option value="EMPLOYMENT_STATUS_CHANGE">Employment Status Change</option>
+              <option value="CONTRACT_EXTENSION">Contract Extension/Renewal</option>
+            </select>
+          </label>
+          <label class="form-row">
+            <span>Effective Date</span>
+            <input class="input" type="date" name="effective_date" required />
+          </label>
+          <label class="form-row">
+            <span>Field</span>
+            <select class="input" name="field_name" required>
+              <option value="position_name">Position</option>
+              <option value="department_name">Department</option>
+              <option value="job_level_name">Job Level</option>
+              <option value="employment_status">Employment Status</option>
+              <option value="employment_type">Employment Type</option>
+              <option value="project_or_division_name">Project/Division</option>
+              <option value="work_location_id">Work Location ID</option>
+              <option value="default_shift_id">Default Shift ID</option>
+              <option value="contract_number">Contract Number</option>
+              <option value="contract_start_date">Contract Start Date</option>
+              <option value="contract_end_date">Contract End Date</option>
+            </select>
+          </label>
+          <label class="form-row">
+            <span>After Value</span>
+            <input class="input" name="after_value" required />
+          </label>
+          <label class="form-row">
+            <span>Supporting Document ID</span>
+            <input class="input" name="supporting_document_id" inputmode="numeric" placeholder="Optional document id" />
+          </label>
+          <label class="form-row form-row--wide">
+            <span>Reason</span>
+            <textarea class="input" name="reason" rows="3" required></textarea>
+          </label>
+          <label class="form-row form-row--wide">
+            <span>Notes</span>
+            <textarea class="input" name="notes" rows="2"></textarea>
+          </label>
+        </div>
+        <div class="movement-modal-footer">
+          <button class="btn secondary" type="button" data-movement-close>Cancel</button>
+          <button class="btn" type="submit">Save Draft</button>
+        </div>
+      </form>
+    </section>
+  </div>
+
+  <div class="movement-modal" data-rehire-modal hidden aria-hidden="true">
+    <section class="movement-modal-panel" role="dialog" aria-modal="true" aria-labelledby="rehire-form-title">
+      <form data-rehire-form>
+        <div class="movement-modal-header">
+          <h3 id="rehire-form-title">Create Rehire</h3>
+          <button class="movement-icon-btn" type="button" data-rehire-close aria-label="Close rehire form">&times;</button>
+        </div>
+        <div class="movement-modal-body">
+          <input type="hidden" name="employee_id" />
+          <label class="form-row form-row--wide">
+            <span>Former Employee Lookup</span>
+            <div class="movement-inline-field">
+              <input class="input" type="search" name="former_query" placeholder="Min 2 karakter: NIK, NIP, nama, email, phone" />
+              <button class="btn secondary" type="button" data-rehire-search-former>Search</button>
+            </div>
+          </label>
+          <div class="form-row form-row--wide">
+            <span>Lookup Result</span>
+            <div class="rehire-lookup-results" data-rehire-lookup-results>
+              <div class="muted">Cari former employee untuk memilih profile lama.</div>
+            </div>
+          </div>
+          <label class="form-row">
+            <span>Rehire Date</span>
+            <input class="input" type="date" name="rehire_date" required />
+          </label>
+          <label class="form-row">
+            <span>Employment Type</span>
+            <select class="input" name="employment_type">
+              <option value="contract">Contract</option>
+              <option value="permanent">Permanent</option>
+              <option value="probation">Probation</option>
+            </select>
+          </label>
+          <label class="form-row">
+            <span>Department</span>
+            <input class="input" name="department_name" />
+          </label>
+          <label class="form-row">
+            <span>Position</span>
+            <input class="input" name="position_name" />
+          </label>
+          <label class="form-row">
+            <span>Job Level</span>
+            <input class="input" name="job_level_name" />
+          </label>
+          <label class="form-row">
+            <span>Contract Number</span>
+            <input class="input" name="contract_number" />
+          </label>
+          <label class="form-row">
+            <span>Contract End Date</span>
+            <input class="input" type="date" name="contract_end_date" />
+          </label>
+          <label class="form-row">
+            <span>Supporting Document ID</span>
+            <input class="input" name="supporting_document_id" inputmode="numeric" placeholder="Optional document id" />
+          </label>
+          <label class="form-row">
+            <span>Assignment Hook</span>
+            <input class="input" name="assignment_payload" placeholder="site_id=1, shift_id=2, work_mode=onsite" />
+          </label>
+          <label class="form-row">
+            <span>Payroll Hooks</span>
+            <input class="input" name="payroll_hooks" placeholder="payroll,benefit,leave,bpjs,tax" />
+          </label>
+          <label class="form-row">
+            <span>Account</span>
+            <select class="input" name="reactivate_account">
+              <option value="">No account action</option>
+              <option value="1">Request reactivation policy review</option>
+            </select>
+          </label>
+          <label class="form-row form-row--wide">
+            <span>Reason</span>
+            <textarea class="input" name="reason" rows="3" required></textarea>
+          </label>
+          <label class="form-row form-row--wide">
+            <span>Notes</span>
+            <textarea class="input" name="notes" rows="2"></textarea>
+          </label>
+        </div>
+        <div class="movement-modal-footer">
+          <button class="btn secondary" type="button" data-rehire-close>Cancel</button>
+          <button class="btn" type="submit">Save Draft</button>
+        </div>
+      </form>
+    </section>
+  </div>
+</div>
+
+<script type="application/json" id="movement-initial-data">{{ movement_requests|tojson }}</script>
+<script type="application/json" id="rehire-initial-data">{{ rehire_requests|tojson }}</script>
+<script src="{{ url_for('static', filename='js/employee_movement_status.js') }}" defer></script>
+{% endblock %}

@@ -1,0 +1,167 @@
+{% extends "dashboard/base.html" %}
+{% set active = "employees" %}
+{% set heading = "Employee" %}
+{% set subtitle = "Lookup Autocomplete" %}
+
+{% block body %}
+<style>
+  .employee-lookup-shell { display: grid; gap: 14px; }
+  .employee-lookup-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .employee-lookup-card { display: grid; gap: 10px; }
+  .employee-lookup-results { display: grid; gap: 6px; min-height: 120px; }
+  .employee-lookup-item { display: flex; justify-content: space-between; gap: 10px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; }
+  .employee-lookup-table-wrap { overflow-x: auto; margin-top: 10px; }
+  @media (max-width: 980px) { .employee-lookup-grid { grid-template-columns: 1fr; } }
+</style>
+
+<div class="employee-lookup-shell">
+  <div class="card hr-binder">
+    {% set employee_management_tab = "lookup" %}
+    {% include "dashboard/employees/_list_binder.html" %}
+    <div class="hr-binder-panel">
+      <section class="card employee-lookup-card" data-employee-table-lookup>
+        <div>
+          <div class="label">Employee Lookup</div>
+          <div class="muted">Endpoint: {{ url_for('admin.employees_lookup', lookup_type='employees') }}</div>
+        </div>
+        <input class="input" type="search" placeholder="Cari employee dari nama, NIP, atau nomor telepon" data-employee-table-lookup-input />
+        <div class="employee-lookup-table-wrap">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>NIP</th>
+                <th>Nama</th>
+                <th>Email</th>
+                <th>Phone</th>
+                <th>Status</th>
+                <th>Department</th>
+                <th>Position</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody data-employee-table-lookup-body>
+              <tr>
+                <td colspan="8" class="muted">Ketik kata kunci untuk lookup employee.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <div class="employee-lookup-grid">
+        {% set lookup_cards = [
+          ("departments", "Department"),
+          ("positions", "Position"),
+          ("job_levels", "Job Level")
+        ] %}
+        {% for lookup_type, label in lookup_cards %}
+        <section class="card employee-lookup-card" data-employee-lookup-card data-lookup-type="{{ lookup_type }}">
+          <div>
+            <div class="label">{{ label }}</div>
+            <div class="muted">Endpoint: {{ url_for('admin.employees_lookup', lookup_type=lookup_type) }}</div>
+          </div>
+          <input class="input" type="search" placeholder="Cari {{ label|lower }}" data-employee-lookup-input />
+          <div class="employee-lookup-results" data-employee-lookup-results>
+            <div class="muted">Ketik kata kunci untuk melihat hasil autocomplete.</div>
+          </div>
+        </section>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  (() => {
+    const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&#39;'
+    }[char]));
+
+    const employeeInput = document.querySelector('[data-employee-table-lookup-input]');
+    const employeeBody = document.querySelector('[data-employee-table-lookup-body]');
+    let employeeTimer = null;
+
+    const renderEmployeeRows = (payload) => {
+      const rows = payload.data || [];
+      if (!rows.length) {
+        employeeBody.innerHTML = '<tr><td colspan="8" class="muted">Tidak ada employee yang cocok.</td></tr>';
+        return;
+      }
+      employeeBody.innerHTML = rows.map((row) => `
+        <tr>
+          <td>${escapeHtml(row.employee_number || '-')}</td>
+          <td>${escapeHtml(row.label || '-')}</td>
+          <td>${escapeHtml(row.email || '-')}</td>
+          <td>${escapeHtml(row.phone || '-')}</td>
+          <td>${escapeHtml(row.status || '-')}</td>
+          <td>${escapeHtml(row.department || '-')}</td>
+          <td>${escapeHtml(row.position || '-')}</td>
+          <td><a class="btn secondary" href="${escapeHtml(row.profile_url || '#')}">View Profile</a></td>
+        </tr>
+      `).join('');
+    };
+
+    if (employeeInput && employeeBody) {
+      const runEmployeeLookup = async () => {
+        const query = employeeInput.value.trim();
+        const response = await fetch(`{{ url_for('admin.employees_lookup', lookup_type='employees') }}?q=${encodeURIComponent(query)}&limit=20`, {
+          credentials: 'same-origin'
+        });
+        const payload = await response.json();
+        if (!response.ok || !payload.success) throw new Error(payload.message || payload.error || 'Lookup employee gagal.');
+        renderEmployeeRows(payload);
+      };
+      employeeInput.addEventListener('input', () => {
+        clearTimeout(employeeTimer);
+        employeeTimer = setTimeout(() => {
+          runEmployeeLookup().catch((error) => {
+            employeeBody.innerHTML = `<tr><td colspan="8" class="muted">${escapeHtml(error.message || 'Lookup employee gagal.')}</td></tr>`;
+          });
+        }, 180);
+      });
+    }
+
+    const renderResults = (target, payload) => {
+      const rows = payload.data || [];
+      if (!rows.length) {
+        target.innerHTML = '<div class="muted">Tidak ada hasil.</div>';
+        return;
+      }
+      target.innerHTML = rows.map((row) => `
+        <div class="employee-lookup-item">
+          <span>${escapeHtml(row.label)}</span>
+          <span class="muted">ID ${escapeHtml(row.id)}</span>
+        </div>
+      `).join('');
+    };
+
+    document.querySelectorAll('[data-employee-lookup-card]').forEach((card) => {
+      const lookupType = card.getAttribute('data-lookup-type');
+      const input = card.querySelector('[data-employee-lookup-input]');
+      const results = card.querySelector('[data-employee-lookup-results]');
+      let timer = null;
+      const runLookup = async () => {
+        const query = input.value.trim();
+        const response = await fetch(`{{ url_for('admin.employees_lookup_page') }}/${lookupType}?q=${encodeURIComponent(query)}&limit=10`, {
+          credentials: 'same-origin'
+        });
+        const payload = await response.json();
+        if (!response.ok || !payload.success) throw new Error(payload.message || payload.error || 'Lookup gagal.');
+        renderResults(results, payload);
+      };
+      input.addEventListener('input', () => {
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+          runLookup().catch((error) => {
+            results.innerHTML = `<div class="muted">${error.message || 'Lookup gagal.'}</div>`;
+          });
+        }, 180);
+      });
+    });
+  })();
+</script>
+{% endblock %}

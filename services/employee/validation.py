@@ -60,6 +60,8 @@ DOCUMENT_TYPE_VALUES = {
     "skck",
     "kta",
     "sim",
+    "passport",
+    "visa",
     "contract",
     "cv",
     "medical_document",

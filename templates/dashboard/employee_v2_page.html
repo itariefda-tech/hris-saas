@@ -1365,7 +1365,7 @@
           <span class="section-kicker">Profile Archive</span>
           <h2>{{ employee_personal_payload.profile.name }}</h2>
           <div class="profile-mini">
-            <span>NIK {{ employee_personal_payload.employee.nik }}</span>
+            <span>NIP {{ employee_personal_payload.employee.employee_number or employee_personal_payload.employee.nik }}</span>
             <span>{{ employee_personal_payload.employee.no_hp }}</span>
             <span>{{ employee_personal_payload.employee.address }}</span>
           </div>

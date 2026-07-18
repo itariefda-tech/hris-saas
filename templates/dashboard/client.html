@@ -106,6 +106,7 @@
     data-employee-id="{{ employee.id }}"
     data-employee-name="{{ (employee.name or '')|e }}"
     data-employee-email="{{ (employee.email or '')|e }}"
+    data-employee-nip="{{ (employee.employee_number or employee.nik or '')|e }}"
     data-employee-nik="{{ (employee.nik or '')|e }}"
     data-employee-no-hp="{{ (employee.no_hp or '')|e }}"
     data-employee-address="{{ (employee.address or '')|e }}"
@@ -727,8 +728,8 @@
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
                 <div class="form-grid">
                   <div class="form-row">
-                    <label class="label" for="employee-nik">NIK</label>
-                    <input class="input" id="employee-nik" name="nik" type="text" required />
+                    <label class="label" for="employee-nip">NIP</label>
+                    <input class="input" id="employee-nip" name="employee_number" type="text" required />
                   </div>
                   <div class="form-row">
                     <label class="label" for="employee-name">Nama</label>
@@ -1650,8 +1651,8 @@
         </div>
         <div class="profile-grid">
           <div class="profile-row">
-            <div class="profile-label">NIK</div>
-            <div class="profile-value" data-employee-profile="nik">-</div>
+            <div class="profile-label">NIP</div>
+            <div class="profile-value" data-employee-profile="nip">-</div>
           </div>
           <div class="profile-row">
             <div class="profile-label">Nama</div>
@@ -1704,8 +1705,8 @@
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
           <div class="form-grid">
             <div class="form-row">
-              <label class="label" for="employeeEditNik">NIK</label>
-              <input class="input" id="employeeEditNik" name="nik" type="text" required />
+              <label class="label" for="employeeEditNip">NIP</label>
+              <input class="input" id="employeeEditNip" name="employee_number" type="text" required />
             </div>
             <div class="form-row">
               <label class="label" for="employeeEditName">Nama</label>

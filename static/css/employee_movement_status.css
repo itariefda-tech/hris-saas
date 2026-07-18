@@ -1,0 +1,367 @@
+.employee-movement-shell {
+  display: grid;
+  gap: 14px;
+}
+
+.movement-toolbar {
+  display: grid;
+  gap: 12px;
+}
+
+.rehire-section {
+  display: grid;
+  gap: 12px;
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.movement-section-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: center;
+}
+
+.movement-section-head h3 {
+  margin: 0;
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.movement-section-head p {
+  margin: 3px 0 0;
+}
+
+.movement-filter-form {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  align-items: end;
+}
+
+.movement-filter-form .form-row {
+  grid-template-columns: 1fr;
+  gap: 5px;
+}
+
+.movement-filter-form .input,
+.movement-modal-body .input {
+  min-height: 36px;
+  font-size: 13px;
+}
+
+.movement-filter-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  align-items: center;
+}
+
+.movement-inline-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.movement-status-tabs {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 12px 0 4px;
+}
+
+.movement-status-tabs .tab-btn {
+  flex: 0 0 auto;
+}
+
+.movement-message {
+  min-height: 22px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.movement-message.is-error {
+  color: #ef4444;
+}
+
+.movement-message.is-success {
+  color: #16a34a;
+}
+
+.movement-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(320px, .9fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.movement-list-panel,
+.movement-detail-panel {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, .025);
+}
+
+.movement-table-wrap {
+  overflow-x: auto;
+}
+
+.movement-table-footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-top: 1px solid var(--border);
+}
+
+.movement-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, .16);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.movement-badge.is-draft {
+  background: rgba(148, 163, 184, .18);
+  color: #64748b;
+}
+
+.movement-badge.is-pending-approval,
+.movement-badge.is-scheduled {
+  background: rgba(245, 158, 11, .16);
+  color: #d97706;
+}
+
+.movement-badge.is-approved,
+.movement-badge.is-applied {
+  background: rgba(34, 197, 94, .16);
+  color: #16a34a;
+}
+
+.movement-badge.is-rejected,
+.movement-badge.is-cancelled,
+.movement-badge.is-failed {
+  background: rgba(239, 68, 68, .14);
+  color: #ef4444;
+}
+
+.movement-detail-panel {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+}
+
+.movement-detail-empty,
+.movement-detail-header,
+.movement-detail-grid,
+.movement-item-list,
+.movement-action-bar,
+.rehire-lookup-results,
+.rehire-integration-list {
+  display: grid;
+  gap: 8px;
+}
+
+.movement-detail-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.movement-detail-field,
+.movement-item-card,
+.rehire-lookup-card,
+.rehire-integration-card {
+  display: grid;
+  gap: 4px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: rgba(148, 163, 184, .08);
+}
+
+.movement-detail-field span,
+.movement-item-card span,
+.rehire-integration-card span {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.movement-detail-field strong,
+.movement-item-card strong,
+.rehire-integration-card strong {
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.rehire-lookup-card {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+
+.rehire-lookup-card strong {
+  color: var(--text);
+}
+
+.rehire-integration-card.is-pending {
+  border-color: rgba(245, 158, 11, .42);
+  background: rgba(245, 158, 11, .1);
+}
+
+.rehire-integration-card.is-ok {
+  border-color: rgba(34, 197, 94, .32);
+  background: rgba(34, 197, 94, .08);
+}
+
+.movement-action-bar {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.movement-action-bar .btn,
+.movement-filter-actions .btn {
+  min-height: 36px;
+}
+
+.movement-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 130;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  background: rgba(15, 23, 42, .48);
+}
+
+.movement-modal[hidden] {
+  display: none;
+}
+
+.movement-modal-panel {
+  width: min(100%, 760px);
+  max-height: min(92vh, 860px);
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+  box-shadow: 0 28px 80px rgba(0, 0, 0, .42);
+}
+
+.movement-modal-header,
+.movement-modal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+}
+
+.movement-modal-header {
+  border-bottom: 1px solid var(--border);
+}
+
+.movement-modal-header h3 {
+  margin: 0;
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.movement-modal-body {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  padding: 16px;
+}
+
+.movement-modal-body .form-row {
+  grid-template-columns: 1fr;
+  gap: 6px;
+}
+
+.movement-modal-body .form-row--wide {
+  grid-column: 1 / -1;
+}
+
+.movement-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.movement-icon-btn:hover,
+.movement-icon-btn:focus-visible {
+  background: rgba(148, 163, 184, .14);
+  color: var(--text);
+  outline: none;
+}
+
+html[data-theme="light"] .movement-list-panel,
+html[data-theme="light"] .movement-detail-panel {
+  background: rgba(255, 255, 255, .58);
+}
+
+html[data-theme="light"] .movement-modal-panel {
+  background: var(--card-light);
+  box-shadow: 0 28px 80px rgba(15, 23, 42, .24);
+}
+
+html[data-theme="light"] .movement-detail-field strong,
+html[data-theme="light"] .movement-item-card strong,
+html[data-theme="light"] .rehire-lookup-card strong,
+html[data-theme="light"] .rehire-integration-card strong,
+html[data-theme="light"] .movement-section-head h3,
+html[data-theme="light"] .movement-modal-header h3 {
+  color: var(--ink);
+}
+
+@media (max-width: 1080px) {
+  .movement-filter-form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .movement-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .movement-filter-form,
+  .movement-modal-body,
+  .movement-detail-grid,
+  .movement-action-bar,
+  .movement-section-head,
+  .movement-inline-field {
+    grid-template-columns: 1fr;
+  }
+
+  .movement-section-head {
+    display: grid;
+  }
+
+  .movement-filter-actions {
+    justify-content: stretch;
+  }
+
+  .movement-filter-actions .btn {
+    flex: 1 1 0;
+  }
+}

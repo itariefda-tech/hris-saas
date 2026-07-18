@@ -1,340 +1,879 @@
-<!DOCTYPE html>
-<html lang="id">
-<head>
-  <meta charset="utf-8" />
-  <title>Employee Management</title>
-  <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/output.css') }}" />
-  <style>
-    .employee-table {
-      width: 100%;
-      border-collapse: collapse;
-    }
-    
-    .employee-table th,
-    .employee-table td {
-      padding: 12px;
-      text-align: left;
-      border-bottom: 1px solid #e5e7eb;
-    }
-    
-    .employee-table th {
-      background-color: #f9fafb;
-      font-weight: 600;
-    }
-    
-    .employee-actions {
-      display: flex;
-      gap: 8px;
-    }
-    
-    .filter-toggle-panel {
-      background-color: #f9fafb;
-      padding: 16px;
-      border: 1px solid #e5e7eb;
-      margin-bottom: 16px;
-      border-radius: 4px;
-    }
-    
-    .hidden {
-      display: none;
-    }
-    
-    .employee-detail-modal {
-      position: fixed;
-      top: 0;
-      left: 0;
-      right: 0;
-      bottom: 0;
-      background-color: rgba(0, 0, 0, 0.5);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      z-index: 1000;
-    }
-    
-    .employee-detail-content {
-      background-color: white;
-      padding: 24px;
-      border-radius: 8px;
-      max-width: 80%;
-      max-height: 80%;
-      overflow-y: auto;
-      position: relative;
-    }
-    
-    .close-modal {
-      position: absolute;
-      top: 16px;
-      right: 16px;
-      cursor: pointer;
-      font-size: 24px;
-    }
-    
-    .status-badge {
-      padding: 4px 8px;
-      border-radius: 4px;
-      font-size: 0.8em;
-    }
-    
-    .status-active {
-      background-color: #d1fae5;
-      color: #065f46;
-    }
-    
-    .status-inactive {
-      background-color: #fee2e2;
-      color: #991b1b;
-    }
-    
-    .status-probation {
-      background-color: #fef3c7;
-      color: #92400e;
-    }
-    
-    .status-contract {
-      background-color: #dbeafe;
-      color: #1e40af;
-    }
-  </style>
-</head>
-<body class="app">
-  <div class="app-container">
-    <header class="app-header">
-      <div class="app-header-inner">
-        <h1 class="app-title">Employee Management</h1>
-        <div class="app-actions">
-          <a href="/admin/employees/create" class="btn btn-primary">Add Employee</a>
+{% extends "dashboard/base.html" %}
+{% set active = "employees" %}
+{% set heading = "Employee List" %}
+{% set subtitle = "Kelola daftar dan pencarian employee." %}
+
+{% block body %}
+{% set pagination = employee_pagination %}
+<style>
+  .employee-list-shell { display: grid; gap: 14px; }
+  .employee-toolbar { display: flex; justify-content: space-between; gap: 12px; align-items: center; flex-wrap: wrap; }
+  .employee-toolbar--actions { justify-content: space-between; }
+  .employee-toolbar-controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .employee-search-form { display: flex; align-items: center; gap: 8px; }
+  .employee-search-input { min-width: 260px; min-height: 34px; padding: 7px 10px; font-size: 13px; }
+  .employee-search-trigger { min-width: 38px; min-height: 34px; justify-content: center; padding: 7px 10px; font-size: 15px; line-height: 1; }
+  .employee-filter-shell { position: relative; }
+  .employee-filter-trigger { min-width: 0; min-height: 34px; justify-content: center; gap: 8px; padding: 7px 11px; }
+  .employee-filter-chevron { font-size: 15px; line-height: 1; }
+  .employee-filter-panel { position: absolute; top: calc(100% + 6px); right: 0; z-index: 40; display: grid; grid-template-columns: minmax(200px, .8fr) minmax(280px, 1fr); width: min(640px, calc(100vw - 48px)); overflow: hidden; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); box-shadow: 0 18px 42px rgba(0,0,0,.34); }
+  .employee-filter-panel[hidden] { display: none; }
+  .employee-filter-categories { display: grid; align-content: start; padding: 5px; border-right: 1px solid var(--border); }
+  .employee-filter-category { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 34px; padding: 7px 10px; border: 1px solid transparent; border-radius: 7px; background: transparent; color: var(--text); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+  .employee-filter-category:hover, .employee-filter-category:focus-visible, .employee-filter-category.is-active { border-color: rgba(56,189,248,.35); background: rgba(56,189,248,.12); outline: none; }
+  .employee-filter-arrow { color: var(--muted); font-size: 18px; line-height: 1; }
+  .employee-filter-panels { display: grid; min-width: 0; padding: 8px; }
+  .employee-filter-section { display: grid; gap: 8px; align-content: start; }
+  .employee-filter-section[hidden] { display: none; }
+  .employee-filter-section .form-row { grid-template-columns: 1fr; gap: 5px; min-height: 34px; padding: 7px 10px; border: 1px solid transparent; border-radius: 7px; background: rgba(255,255,255,.025); color: var(--text); font-size: 13px; font-weight: 700; }
+  .employee-filter-section .input { min-height: 34px; padding: 7px 34px 7px 10px; font-size: 13px; }
+  .employee-filter-actions { display: flex; justify-content: flex-end; gap: 8px; padding: 8px; border-top: 1px solid var(--border); grid-column: 1 / -1; }
+  .employee-filter-actions .btn { min-height: 34px; padding: 7px 11px; font-size: 13px; }
+  .employee-column-selector { position: relative; }
+  .employee-column-trigger { min-width: 38px; min-height: 34px; justify-content: center; padding: 7px 10px; font-size: 16px; line-height: 1; }
+  .employee-column-selector-panel { position: absolute; top: calc(100% + 8px); right: 0; z-index: 20; display: grid; gap: 8px; min-width: 220px; padding: 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); box-shadow: 0 16px 36px rgba(0,0,0,.24); }
+  .employee-column-selector-panel[hidden] { display: none; }
+  .employee-column-option { display: flex; align-items: center; gap: 8px; color: var(--text); font-size: 13px; }
+  .employee-column-option input { margin: 0; }
+  .employee-month-overview { display: grid; grid-template-columns: minmax(170px, 1.25fr) repeat(5, minmax(118px, 1fr)) minmax(130px, auto); align-items: stretch; margin-top: 12px; overflow: hidden; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
+  .employee-month-kpi { display: grid; align-content: center; gap: 7px; min-height: 74px; padding: 12px 14px; border-right: 1px solid var(--border); }
+  .employee-month-kpi span { color: var(--muted); font-size: 12px; font-weight: 700; line-height: 1.2; }
+  .employee-month-kpi strong { color: var(--text); font-size: 20px; font-weight: 800; line-height: 1.1; }
+  .employee-month-details { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 74px; padding: 12px 14px; color: var(--accent); font-size: 13px; font-weight: 800; text-decoration: none; white-space: nowrap; }
+  .employee-month-details:hover, .employee-month-details:focus-visible { background: rgba(56,189,248,.10); outline: none; }
+  .employee-table-wrap { margin-top: 10px; overflow-x: auto; }
+  .employee-status-badge { display: inline-flex; align-items: center; padding: 4px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; background: rgba(148,163,184,.16); color: var(--muted); }
+  .employee-status-badge.is-active, .employee-status-badge.is-permanent { background: rgba(34,197,94,.16); color: #16a34a; }
+  .employee-status-badge.is-inactive, .employee-status-badge.is-resigned, .employee-status-badge.is-terminated { background: rgba(239,68,68,.14); color: #ef4444; }
+  .employee-status-badge.is-probation, .employee-status-badge.is-contract { background: rgba(245,158,11,.16); color: #d97706; }
+  .employee-actions { display: flex; justify-content: flex-end; }
+  .employee-row-action { position: relative; display: inline-flex; }
+  .employee-action-trigger { min-height: 34px; gap: 8px; padding: 7px 11px; color: var(--accent); font-size: 13px; font-weight: 800; }
+  .employee-action-chevron { font-size: 12px; line-height: 1; }
+  .employee-action-menu { position: absolute; top: calc(100% + 6px); right: 0; z-index: 35; display: grid; min-width: 146px; overflow: hidden; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); box-shadow: 0 16px 36px rgba(0,0,0,.24); }
+  .employee-action-menu.is-floating { position: fixed; top: 0; right: auto; z-index: 80; }
+  .employee-action-menu[hidden] { display: none; }
+  .employee-action-menu a,
+  .employee-action-menu button { display: flex; align-items: center; width: 100%; min-height: 34px; padding: 8px 12px; border: 0; border-bottom: 1px solid var(--border); background: transparent; color: var(--text); font: inherit; font-size: 13px; font-weight: 700; text-align: left; text-decoration: none; cursor: pointer; }
+  .employee-action-menu form:last-child button,
+  .employee-action-menu > *:last-child { border-bottom: 0; }
+  .employee-action-menu a:hover,
+  .employee-action-menu a:focus-visible,
+  .employee-action-menu button:hover,
+  .employee-action-menu button:focus-visible { background: rgba(56,189,248,.12); outline: none; }
+  .employee-action-menu .employee-action-delete { color: #ef4444; }
+  .employee-table-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 14px; }
+  .employee-list-summary { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+  .employee-pagination { display: flex; gap: 8px; align-items: center; justify-content: flex-end; flex-wrap: wrap; }
+  .employee-pagination .active { pointer-events: none; }
+  .employee-modal-backdrop { position: fixed; inset: 0; z-index: 120; display: flex; align-items: center; justify-content: center; padding: 18px; background: rgba(15,23,42,.46); }
+  .employee-modal-backdrop[hidden] { display: none; }
+  .employee-modal-card { width: min(100%, 880px); max-height: min(92vh, 900px); overflow: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); box-shadow: 0 28px 80px rgba(0,0,0,.42); }
+  .employee-modal-card--confirm { width: min(100%, 420px); }
+  .employee-modal-header { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 16px 18px; border-bottom: 1px solid var(--border); }
+  .employee-modal-header h3 { margin: 0; color: var(--text); font-size: 16px; font-weight: 800; }
+  .employee-modal-close { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); font-size: 22px; line-height: 1; cursor: pointer; }
+  .employee-modal-close:hover, .employee-modal-close:focus-visible { background: rgba(148,163,184,.14); color: var(--text); outline: none; }
+  .employee-modal-body { display: grid; gap: 16px; padding: 18px; }
+  .employee-modal-footer { display: flex; align-items: center; justify-content: flex-end; gap: 10px; padding: 14px 18px 18px; }
+  .employee-resign-warning { display: grid; grid-template-columns: auto 1fr; gap: 12px; padding: 14px; border-radius: 8px; background: #fff1c9; color: #4b3f1d; }
+  .employee-resign-warning-icon { color: #eab308; font-size: 22px; line-height: 1; }
+  .employee-resign-warning strong { display: block; margin-bottom: 6px; }
+  .employee-resign-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 24px; }
+  .employee-resign-grid .form-row { grid-template-columns: 1fr; gap: 7px; }
+  .employee-resign-grid .form-row--wide { grid-column: 1 / -1; }
+  .employee-readonly { opacity: .72; }
+  .employee-money-field { display: grid; grid-template-columns: 48px 1fr; align-items: stretch; }
+  .employee-money-field span { display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--border); border-right: 0; border-radius: 8px 0 0 8px; background: rgba(148,163,184,.12); color: var(--muted); font-weight: 800; }
+  .employee-money-field .input { border-radius: 0 8px 8px 0; }
+  .employee-resign-assets { overflow-x: auto; }
+  .employee-resign-assets .table { margin: 0; }
+  .employee-resign-submit { background: #dc2626; border-color: #dc2626; color: #fff; }
+  .employee-resign-submit:hover, .employee-resign-submit:focus-visible { background: #b91c1c; border-color: #b91c1c; }
+  html[data-theme="light"] .employee-filter-panel { background: var(--card-light); box-shadow: 0 18px 42px rgba(15,23,42,.16); }
+  html[data-theme="light"] .employee-filter-category { color: var(--ink); }
+  html[data-theme="light"] .employee-filter-category:hover, html[data-theme="light"] .employee-filter-category:focus-visible, html[data-theme="light"] .employee-filter-category.is-active { border-color: rgba(37,99,235,.28); background: rgba(255,255,255,.58); }
+  html[data-theme="light"] .employee-filter-section .form-row { border-color: rgba(37,99,235,.12); background: rgba(255,255,255,.58); color: var(--ink); }
+  html[data-theme="light"] .employee-column-selector-panel { background: var(--card-light); box-shadow: 0 16px 36px rgba(15,23,42,.14); }
+  html[data-theme="light"] .employee-month-overview { background: var(--card-light); box-shadow: 0 12px 28px rgba(15,23,42,.08); }
+  html[data-theme="light"] .employee-month-kpi strong { color: var(--ink); }
+  html[data-theme="light"] .employee-month-details:hover, html[data-theme="light"] .employee-month-details:focus-visible { background: rgba(37,99,235,.08); }
+  html[data-theme="light"] .employee-action-menu { background: var(--card-light); box-shadow: 0 16px 36px rgba(15,23,42,.14); }
+  html[data-theme="light"] .employee-action-menu a, html[data-theme="light"] .employee-action-menu button { color: var(--ink); }
+  html[data-theme="light"] .employee-action-menu .employee-action-delete { color: #dc2626; }
+  html[data-theme="light"] .employee-modal-card { background: var(--card-light); box-shadow: 0 28px 80px rgba(15,23,42,.24); }
+  html[data-theme="light"] .employee-modal-header h3 { color: var(--ink); }
+  @media (max-width: 760px) { .employee-toolbar-controls, .employee-filter-shell, .employee-search-form { width: 100%; } .employee-search-input { flex: 1 1 auto; min-width: 0; } .employee-filter-panel { left: 0; right: auto; grid-template-columns: 1fr; } .employee-filter-categories { border-right: 0; border-bottom: 1px solid var(--border); } .employee-filter-actions { justify-content: stretch; } .employee-filter-actions .btn { flex: 1 1 0; } }
+  @media (max-width: 960px) { .employee-month-overview { grid-template-columns: repeat(2, minmax(0, 1fr)); } .employee-month-kpi:nth-child(2n) { border-right: 0; } .employee-month-details { grid-column: 1 / -1; border-top: 1px solid var(--border); } }
+  @media (max-width: 640px) { .employee-column-selector-panel { left: 0; right: auto; } .employee-month-overview { grid-template-columns: 1fr; } .employee-month-kpi { border-right: 0; border-bottom: 1px solid var(--border); } .employee-resign-grid { grid-template-columns: 1fr; } }
+</style>
+
+<div class="employee-list-shell">
+  <div class="card">
+      <div class="employee-toolbar employee-toolbar--actions">
+        <div class="employee-toolbar-controls">
+          <a class="btn" href="{{ url_for('admin.employees_create_form') }}">Add Employee</a>
+        </div>
+        <div class="employee-toolbar-controls">
+          <div class="employee-filter-shell" data-employee-filter>
+            <button class="btn secondary employee-filter-trigger" type="button" data-employee-filter-toggle aria-expanded="false" aria-controls="employee-filter-panel">
+              <span>Filter</span>
+              <span class="employee-filter-chevron" aria-hidden="true">⌄</span>
+            </button>
+            <form class="employee-filter-panel" id="employee-filter-panel" method="get" hidden data-employee-filter-panel>
+              <input type="hidden" name="q" value="{{ request.args.get('q', '') }}" />
+              <div class="employee-filter-categories" role="tablist" aria-label="Employee filter categories">
+                <button class="employee-filter-category is-active" type="button" role="tab" aria-selected="true" data-employee-filter-category="status" aria-controls="employee-filter-section-status">
+                  <span>Status</span>
+                  <span class="employee-filter-arrow" aria-hidden="true">›</span>
+                </button>
+                <button class="employee-filter-category" type="button" role="tab" aria-selected="false" data-employee-filter-category="branch" aria-controls="employee-filter-section-branch">
+                  <span>Branch</span>
+                  <span class="employee-filter-arrow" aria-hidden="true">›</span>
+                </button>
+                <button class="employee-filter-category" type="button" role="tab" aria-selected="false" data-employee-filter-category="organization" aria-controls="employee-filter-section-organization">
+                  <span>Organization</span>
+                  <span class="employee-filter-arrow" aria-hidden="true">›</span>
+                </button>
+                <button class="employee-filter-category" type="button" role="tab" aria-selected="false" data-employee-filter-category="job-position" aria-controls="employee-filter-section-job-position">
+                  <span>Job position</span>
+                  <span class="employee-filter-arrow" aria-hidden="true">›</span>
+                </button>
+                <button class="employee-filter-category" type="button" role="tab" aria-selected="false" data-employee-filter-category="job-level" aria-controls="employee-filter-section-job-level">
+                  <span>Job level</span>
+                  <span class="employee-filter-arrow" aria-hidden="true">›</span>
+                </button>
+                <button class="employee-filter-category" type="button" role="tab" aria-selected="false" data-employee-filter-category="join-date" aria-controls="employee-filter-section-join-date">
+                  <span>Join date</span>
+                  <span class="employee-filter-arrow" aria-hidden="true">›</span>
+                </button>
+              </div>
+              <div class="employee-filter-panels">
+                <section class="employee-filter-section is-active" id="employee-filter-section-status" role="tabpanel" data-employee-filter-section="status">
+                  <label class="form-row">Status
+                    <select class="input" name="status">
+                      <option value="">All Status</option>
+                      {% for status in ["active", "inactive", "probation", "contract", "permanent", "resigned", "terminated"] %}
+                      <option value="{{ status }}" {% if request.args.get('status') == status %}selected{% endif %}>{{ status|replace('_', ' ')|title }}</option>
+                      {% endfor %}
+                    </select>
+                  </label>
+                </section>
+                <section class="employee-filter-section" id="employee-filter-section-branch" role="tabpanel" data-employee-filter-section="branch" hidden>
+                  <label class="form-row">Branch
+                    <select class="input" name="site_id">
+                      <option value="">All Branches</option>
+                      {% for site in sites %}
+                      <option value="{{ site.id }}" {% if request.args.get('site_id') == site.id|string %}selected{% endif %}>{{ site.name or ('Site ' ~ site.id) }}</option>
+                      {% endfor %}
+                    </select>
+                  </label>
+                </section>
+                <section class="employee-filter-section" id="employee-filter-section-organization" role="tabpanel" data-employee-filter-section="organization" hidden>
+                  <label class="form-row">Organization
+                    <select class="input" name="department_id">
+                      <option value="">All Organizations</option>
+                      {% for department in departments %}
+                      <option value="{{ department.id }}" {% if request.args.get('department_id') == department.id|string %}selected{% endif %}>{{ department.name }}</option>
+                      {% endfor %}
+                    </select>
+                  </label>
+                </section>
+                <section class="employee-filter-section" id="employee-filter-section-job-position" role="tabpanel" data-employee-filter-section="job-position" hidden>
+                  <label class="form-row">Job position
+                    <select class="input" name="position_id">
+                      <option value="">All Job Positions</option>
+                      {% for position in positions %}
+                      <option value="{{ position.id }}" {% if request.args.get('position_id') == position.id|string %}selected{% endif %}>{{ position.name }}</option>
+                      {% endfor %}
+                    </select>
+                  </label>
+                </section>
+                <section class="employee-filter-section" id="employee-filter-section-job-level" role="tabpanel" data-employee-filter-section="job-level" hidden>
+                  <label class="form-row">Job level
+                    <select class="input" name="job_level_id">
+                      <option value="">All Job Levels</option>
+                      {% for job_level in job_levels %}
+                      <option value="{{ job_level.id }}" {% if request.args.get('job_level_id') == job_level.id|string %}selected{% endif %}>{{ job_level.name }}</option>
+                      {% endfor %}
+                    </select>
+                  </label>
+                </section>
+                <section class="employee-filter-section" id="employee-filter-section-join-date" role="tabpanel" data-employee-filter-section="join-date" hidden>
+                  <label class="form-row">Join From
+                    <input class="input" type="date" name="join_from" value="{{ request.args.get('join_from', '') }}" />
+                  </label>
+                  <label class="form-row">Join To
+                    <input class="input" type="date" name="join_to" value="{{ request.args.get('join_to', '') }}" />
+                  </label>
+                </section>
+              </div>
+              <div class="employee-filter-actions">
+                <a class="btn secondary" href="{{ url_for('admin.employees') }}">Reset</a>
+                <button class="btn" type="submit">Apply</button>
+              </div>
+            </form>
+          </div>
+          <div class="employee-column-selector" data-component="ColumnSelector" data-column-selector>
+            <button class="btn secondary employee-column-trigger" type="button" data-column-selector-toggle aria-expanded="false" aria-controls="employee-column-selector-panel" aria-label="Manage Columns" title="Manage Columns">
+              <span aria-hidden="true">▦</span>
+            </button>
+            <div class="employee-column-selector-panel" id="employee-column-selector-panel" hidden data-column-selector-panel role="menu" aria-label="Column Visibility Selector">
+              {% set column_selector_options = [
+                ("nip", "NIP"),
+                ("name", "Nama"),
+                ("department", "Departemen"),
+                ("position", "Position"),
+                ("status", "Status"),
+                ("join-date", "Tanggal Bergabung")
+              ] %}
+              {% for column_key, column_label in column_selector_options %}
+              <label class="employee-column-option">
+                <input type="checkbox" value="{{ column_key }}" checked data-column-selector-option role="menuitemcheckbox" />
+                <span>{{ column_label }}</span>
+              </label>
+              {% endfor %}
+            </div>
+          </div>
+          <form class="employee-search-form" method="get" role="search" aria-label="Search employees">
+            {% for key in ["status", "site_id", "department_id", "position_id", "job_level_id", "join_from", "join_to"] %}
+            {% if request.args.get(key) %}
+            <input type="hidden" name="{{ key }}" value="{{ request.args.get(key) }}" />
+            {% endif %}
+            {% endfor %}
+            <input class="input employee-search-input" type="search" name="q" value="{{ request.args.get('q', '') }}" placeholder="NIP/ Name/Email" />
+            <button class="btn secondary employee-search-trigger" type="submit" aria-label="Search employees" title="Search">
+              <span aria-hidden="true">⌕</span>
+            </button>
+          </form>
         </div>
       </div>
-    </header>
 
-    <!-- Filter Toggle Panel -->
-    <div class="filter-toggle-panel" id="filterPanel">
-      <h3>Filters</h3>
-      <div class="form-row">
-        <label class="label" for="filter-search">Search</label>
-        <input class="input" id="filter-search" type="text" placeholder="Search by name, email, etc." value="{{ request.args.get('q', '') }}" />
-      </div>
-      <div class="form-row">
-        <label class="label" for="filter-status">Status</label>
-        <select class="input" id="filter-status">
-          <option value="">All Status</option>
-          <option value="active" {% if request.args.get('status') == 'active' %}selected{% endif %}>Active</option>
-          <option value="inactive" {% if request.args.get('status') == 'inactive' %}selected{% endif %}>Inactive</option>
-          <option value="probation" {% if request.args.get('status') == 'probation' %}selected{% endif %}>Probation</option>
-          <option value="contract" {% if request.args.get('status') == 'contract' %}selected{% endif %}>Contract</option>
-        </select>
-      </div>
-      <div class="form-row">
-        <label class="label" for="filter-department">Department</label>
-        <select class="input" id="filter-department">
-          <option value="">All Departments</option>
-        </select>
-      </div>
-      <div class="form-row">
-        <label class="label" for="filter-position">Position</label>
-        <select class="input" id="filter-position">
-          <option value="">All Positions</option>
-        </select>
-      </div>
-      <div class="form-row">
-        <button class="btn btn-secondary" onclick="resetFilters()">Reset Filters</button>
-        <button class="btn btn-primary" onclick="applyFilters()">Apply Filters</button>
-      </div>
-    </div>
+      {% set overview = employee_overview|default({}) %}
+      <section class="employee-month-overview" aria-label="Employee overview this month">
+        <div class="employee-month-kpi">
+          <span>Overview this month</span>
+          <strong>{{ overview.period_label|default("-") }}</strong>
+        </div>
+        <div class="employee-month-kpi">
+          <span>Total employees</span>
+          <strong>{{ overview.total_employees|default(0) }}</strong>
+        </div>
+        <div class="employee-month-kpi">
+          <span>New hire</span>
+          <strong>{{ overview.new_hire|default(0) }}</strong>
+        </div>
+        <div class="employee-month-kpi">
+          <span>Leaving</span>
+          <strong>{{ overview.leaving|default(0) }}</strong>
+        </div>
+        <div class="employee-month-kpi">
+          <span>Active</span>
+          <strong>{{ overview.active|default(0) }}</strong>
+        </div>
+        <div class="employee-month-kpi">
+          <span>Probation/Contract</span>
+          <strong>{{ overview.probation_contract|default(0) }}</strong>
+        </div>
+        <a class="employee-month-details" href="#employee-list-table">
+          <span>See details</span>
+          <span aria-hidden="true">→</span>
+        </a>
+      </section>
 
-    <!-- Employee Table -->
-    <div class="card">
-      <div class="card-header">
-        <h2>Employee List</h2>
-      </div>
-      <div class="card-body">
-        <table class="employee-table">
+      <div class="employee-table-wrap" id="employee-list-table">
+        <table class="table" data-column-selector-table>
           <thead>
             <tr>
-              <th>NIK</th>
-              <th>Nama</th>
-              <th>Email</th>
-              <th>Department</th>
-              <th>Position</th>
-              <th>Status</th>
-              <th>Tanggal Bergabung</th>
+              <th data-column-key="nip">NIP</th>
+              <th data-column-key="name">Nama</th>
+              <th data-column-key="department">Departemen</th>
+              <th data-column-key="position">Position</th>
+              <th data-column-key="status">Status</th>
+              <th data-column-key="join-date">Tanggal Bergabung</th>
               <th>Actions</th>
             </tr>
           </thead>
           <tbody>
             {% for employee in employees %}
+            {% set employee_name = employee.directory_full_name or employee.full_name or employee.name or "-" %}
+            {% set employee_status = employee.directory_status or employee.employment_status or ("active" if employee.is_active else "inactive") %}
             <tr>
-              <td>{{ employee.nik or '-' }}</td>
-              <td>{{ employee.name or '-' }}</td>
-              <td>{{ employee.email or '-' }}</td>
-              <td>{{ employee.department_name or '-' }}</td>
-              <td>{{ employee.position_name or '-' }}</td>
-              <td>
-                <span class="status-badge status-{{ employee.employment_status }}">
-                  {{ employee.employment_status|title }}
-                </span>
+              <td data-column-key="nip">{{ employee.directory_employee_number or employee.employee_number or employee.nik or "-" }}</td>
+              <td data-column-key="name">
+                <div>{{ employee_name }}</div>
+                <div class="muted">{{ employee.work_email or employee.email or employee.directory_phone or "-" }}</div>
               </td>
-              <td>{{ employee.hire_date or '-' }}</td>
-              <td class="employee-actions">
-                <div class="dropdown">
-                  <button class="btn btn-outline dropdown-toggle" type="button" id="actionDropdown{{ employee.id }}" data-bs-toggle="dropdown">
-                    Actions
-                  </button>
-                  <div class="dropdown-menu" aria-labelledby="actionDropdown{{ employee.id }}">
-                    <a class="dropdown-item" href="#" onclick="showEmployeeDetail({{ employee.id }})">View Profile</a>
-                    <a class="dropdown-item" href="/admin/employees/{{ employee.id }}/edit">Edit</a>
-                    <a class="dropdown-item" href="#" onclick="toggleEmployeeStatus({{ employee.id }}, '{{ employee.employment_status }}')">Toggle Status</a>
+              <td data-column-key="department">{{ employee.directory_department_name or employee.department_name or employee.department or employee.directory_department_id or employee.department_id or "-" }}</td>
+              <td data-column-key="position">{{ employee.directory_position_name or employee.position_name or employee.position or employee.directory_position_id or employee.position_id or "-" }}</td>
+              <td data-column-key="status"><span class="employee-status-badge is-{{ employee_status }}">{{ employee_status|replace("_", " ")|title }}</span></td>
+              <td data-column-key="join-date">{{ employee.directory_join_date or employee.join_date or employee.hire_date or employee.created_at or "-" }}</td>
+              <td>
+                <div class="employee-actions">
+                  <div class="employee-row-action" data-employee-row-action>
+                    <button class="btn secondary employee-action-trigger" type="button" data-employee-action-toggle aria-expanded="false" aria-label="Open employee actions for {{ employee_name }}">
+                      <span>Actions</span>
+                      <span class="employee-action-chevron" aria-hidden="true">▼</span>
+                    </button>
+                    <div class="employee-action-menu" data-employee-action-menu role="menu" hidden>
+                      <a href="{{ url_for('admin.employees_detail', employee_id=employee.id) }}" role="menuitem">Detail</a>
+                      <a href="{{ url_for('admin.employees_movement_status_page', employee_id=employee.id) }}" role="menuitem">Create Movement</a>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        data-employee-resign-open
+                        data-resign-url="{{ url_for('admin.employees_resign', employee_id=employee.id) }}"
+                        data-employee-id="{{ employee.directory_employee_number or employee.employee_number or employee.nik or '-' }}"
+                        data-employee-name="{{ employee_name }}"
+                        data-job-level="{{ employee.directory_job_level_name or employee.job_level_name or employee.directory_job_level_id or employee.job_level_id or '-' }}"
+                        data-join-date="{{ employee.directory_join_date or employee.join_date or employee.hire_date or employee.created_at or '' }}"
+                      >Resign</button>
+                      <form method="post" action="{{ url_for('admin.employees_delete', employee_id=employee.id) }}" data-employee-delete-form data-employee-name="{{ employee_name }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                        <button class="employee-action-delete" type="submit" role="menuitem">Delete</button>
+                      </form>
+                    </div>
                   </div>
                 </div>
               </td>
             </tr>
+            {% else %}
+            <tr>
+              <td colspan="7" class="muted">Belum ada data employee sesuai filter.</td>
+            </tr>
             {% endfor %}
           </tbody>
         </table>
-        
-        <!-- Pagination -->
-        <div class="pagination">
-          {% if employee_pagination %}
-            {% set pagination = employee_pagination %}
-            <nav aria-label="Employee pagination">
-              <ul class="pagination-list">
-                {% if pagination.page > 1 %}
-                  <li><a href="?page={{ pagination.page - 1 }}&per_page={{ pagination.per_page }}{% for key, value in request.args.items() %}{% if key != 'page' and key != 'per_page' %}&{{ key }}={{ value }}{% endif %}{% endfor %}" class="pagination-link">Previous</a></li>
-                {% endif %}
-                
-                {% for page_num in range(max(1, pagination.page - 2), min(pagination.pages + 1, pagination.page + 3)) %}
-                  <li>
-                    <a href="?page={{ page_num }}&per_page={{ pagination.per_page }}{% for key, value in request.args.items() %}{% if key != 'page' and key != 'per_page' %}&{{ key }}={{ value }}{% endif %}{% endfor %}" 
-                       class="pagination-link {% if page_num == pagination.page %}active{% endif %}">
-                      {{ page_num }}
-                    </a>
-                  </li>
-                {% endfor %}
-                
-                {% if pagination.page < pagination.pages %}
-                  <li><a href="?page={{ pagination.page + 1 }}&per_page={{ pagination.per_page }}{% for key, value in request.args.items() %}{% if key != 'page' and key != 'per_page' %}&{{ key }}={{ value }}{% endif %}{% endfor %}" class="pagination-link">Next</a></li>
-                {% endif %}
-              </ul>
-            </nav>
+      </div>
+
+      <div class="employee-table-footer">
+        <div class="employee-list-summary">
+          <span class="label">Employee List</span>
+          <span class="muted">{{ pagination.total if pagination else employees|length }} employee ditemukan</span>
+        </div>
+        {% if pagination and pagination.pages > 1 %}
+        <nav class="employee-pagination" aria-label="Employee pagination">
+          {% set start_page = pagination.page - 2 if pagination.page > 2 else 1 %}
+          {% set end_page = pagination.page + 3 if pagination.page + 2 < pagination.pages else pagination.pages + 1 %}
+          {% if pagination.page > 1 %}
+          <a class="btn secondary" href="{{ url_for('admin.employees', page=pagination.page - 1, per_page=pagination.per_page, q=request.args.get('q'), status=request.args.get('status'), department_id=request.args.get('department_id'), position_id=request.args.get('position_id'), job_level_id=request.args.get('job_level_id'), site_id=request.args.get('site_id'), join_from=request.args.get('join_from'), join_to=request.args.get('join_to')) }}">Previous</a>
           {% endif %}
+          {% for page_num in range(start_page, end_page) %}
+          <a class="btn secondary{% if page_num == pagination.page %} active{% endif %}" {% if page_num == pagination.page %}aria-current="page"{% endif %} href="{{ url_for('admin.employees', page=page_num, per_page=pagination.per_page, q=request.args.get('q'), status=request.args.get('status'), department_id=request.args.get('department_id'), position_id=request.args.get('position_id'), job_level_id=request.args.get('job_level_id'), site_id=request.args.get('site_id'), join_from=request.args.get('join_from'), join_to=request.args.get('join_to')) }}">{{ page_num }}</a>
+          {% endfor %}
+          {% if pagination.page < pagination.pages %}
+          <a class="btn secondary" href="{{ url_for('admin.employees', page=pagination.page + 1, per_page=pagination.per_page, q=request.args.get('q'), status=request.args.get('status'), department_id=request.args.get('department_id'), position_id=request.args.get('position_id'), job_level_id=request.args.get('job_level_id'), site_id=request.args.get('site_id'), join_from=request.args.get('join_from'), join_to=request.args.get('join_to')) }}">Next</a>
+          {% endif %}
+        </nav>
+        {% endif %}
+      </div>
+  </div>
+</div>
+
+<div class="employee-modal-backdrop" data-resign-confirm-modal hidden aria-hidden="true">
+  <section class="employee-modal-card employee-modal-card--confirm" role="dialog" aria-modal="true" aria-labelledby="employee-resign-confirm-title">
+    <div class="employee-modal-header">
+      <h3 id="employee-resign-confirm-title">Create resignation</h3>
+      <button class="employee-modal-close" type="button" data-resign-confirm-close aria-label="Close resignation confirmation">&times;</button>
+    </div>
+    <div class="employee-modal-body">
+      <p data-resign-confirm-question>Do you want to resign this employee?</p>
+      <div class="employee-resign-warning">
+        <span class="employee-resign-warning-icon" aria-hidden="true">⚠</span>
+        <div>
+          <strong>Warning</strong>
+          <div>Resigning this employee will affect approval level, payroll for next month, and this employee cannot log in anymore.</div>
         </div>
       </div>
     </div>
-  </div>
-
-  <!-- Employee Detail Modal -->
-  <div class="employee-detail-modal hidden" id="employeeDetailModal">
-    <div class="employee-detail-content">
-      <span class="close-modal" onclick="closeEmployeeDetail()">&times;</span>
-      <h3>Employee Profile Detail</h3>
-      <div id="employeeDetailContent">
-        <!-- Content will be loaded dynamically -->
-      </div>
+    <div class="employee-modal-footer">
+      <button class="btn secondary" type="button" data-resign-confirm-no>No</button>
+      <button class="btn employee-resign-submit" type="button" data-resign-confirm-yes>Yes, resign</button>
     </div>
-  </div>
+  </section>
+</div>
 
-  <script>
-    // Toggle filter panel
-    function toggleFilterPanel() {
-      const panel = document.getElementById('filterPanel');
-      panel.classList.toggle('hidden');
+<div class="employee-modal-backdrop" data-resign-form-modal hidden aria-hidden="true">
+  <section class="employee-modal-card" role="dialog" aria-modal="true" aria-labelledby="employee-resign-form-title">
+    <form method="post" data-resign-form>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+      <div class="employee-modal-header">
+        <h3 id="employee-resign-form-title">Resign</h3>
+        <button class="employee-modal-close" type="button" data-resign-form-close aria-label="Close resignation form">&times;</button>
+      </div>
+      <div class="employee-modal-body">
+        <div class="employee-resign-grid">
+          <label class="form-row">
+            <span>Employee ID</span>
+            <input class="input employee-readonly" type="text" data-resign-employee-id readonly />
+          </label>
+          <label class="form-row">
+            <span>Employee Name</span>
+            <input class="input employee-readonly" type="text" data-resign-employee-name readonly />
+          </label>
+          <label class="form-row">
+            <span>Job Level</span>
+            <input class="input employee-readonly" type="text" data-resign-job-level readonly />
+          </label>
+          <label class="form-row">
+            <span>Join Date</span>
+            <input class="input employee-readonly" type="text" data-resign-join-date readonly />
+          </label>
+          <label class="form-row">
+            <span>Resign Date</span>
+            <input class="input" type="date" name="resign_date" data-resign-date required />
+          </label>
+          <label class="form-row">
+            <span>Length of Service</span>
+            <input class="input employee-readonly" type="text" data-resign-length readonly />
+          </label>
+          <label class="form-row">
+            <span>Merit Pay</span>
+            <span class="employee-money-field">
+              <span>Rp</span>
+              <input class="input" type="text" inputmode="decimal" name="merit_pay" data-resign-money value="0" />
+            </span>
+          </label>
+          <label class="form-row form-row--wide">
+            <span>Reason</span>
+            <select class="input" name="reason" required>
+              <option value="">Select reason</option>
+              <option>Mengundurkan Diri Tanpa Tekanan</option>
+              <option>Mengundurkan Diri Dengan Kesepakatan</option>
+              <option>Kontrak Berakhir</option>
+              <option>Pensiun</option>
+              <option>Tidak Lanjut Probation</option>
+              <option>Lainnya</option>
+            </select>
+          </label>
+          <label class="form-row">
+            <span>Severance</span>
+            <span class="employee-money-field">
+              <span>Rp</span>
+              <input class="input" type="text" inputmode="decimal" name="severance" data-resign-money value="0" />
+            </span>
+          </label>
+          <label class="form-row">
+            <span>Compensation Pay</span>
+            <span class="employee-money-field">
+              <span>Rp</span>
+              <input class="input" type="text" inputmode="decimal" name="compensation_pay" data-resign-money value="0" />
+            </span>
+          </label>
+          <label class="form-row">
+            <span>Time Off Compensation</span>
+            <input class="input" type="text" inputmode="decimal" name="time_off_compensation" data-resign-time-off value="0" />
+          </label>
+          <label class="form-row">
+            <span>Amount per day</span>
+            <span class="employee-money-field">
+              <span>Rp</span>
+              <input class="input" type="text" inputmode="decimal" name="amount_per_day" data-resign-amount-per-day data-resign-money value="0" />
+            </span>
+          </label>
+          <label class="form-row">
+            <span>Total Amount</span>
+            <span class="employee-money-field">
+              <span>Rp</span>
+              <input class="input employee-readonly" type="text" inputmode="decimal" name="total_amount" data-resign-total value="0" readonly />
+            </span>
+          </label>
+        </div>
+
+        <div class="employee-resign-assets">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>No</th>
+                <th>Asset Category</th>
+                <th>Serial Number</th>
+                <th>Description</th>
+                <th>Date Loaned</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>1</td>
+                <td>LAPTOP</td>
+                <td>A-LAP-2019/0021</td>
+                <td>-</td>
+                <td>2019-09-01</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <label class="form-row">
+          <span>Notes</span>
+          <textarea class="input" name="notes" rows="4" placeholder="Tambahkan catatan resign jika diperlukan"></textarea>
+        </label>
+      </div>
+      <div class="employee-modal-footer">
+        <button class="btn secondary" type="button" data-resign-form-cancel>Cancel</button>
+        <button class="btn employee-resign-submit" type="submit">Submit</button>
+      </div>
+    </form>
+  </section>
+</div>
+
+<script>
+  (() => {
+    const filterRoot = document.querySelector('[data-employee-filter]');
+    const panel = filterRoot?.querySelector('[data-employee-filter-panel]');
+    const toggle = filterRoot?.querySelector('[data-employee-filter-toggle]');
+    if (filterRoot && panel && toggle) {
+      const closeFilter = () => {
+        panel.hidden = true;
+        toggle.setAttribute('aria-expanded', 'false');
+      };
+      const openFilter = () => {
+        panel.hidden = false;
+        toggle.setAttribute('aria-expanded', 'true');
+      };
+      const activateFilterCategory = (key) => {
+        filterRoot.querySelectorAll('[data-employee-filter-category]').forEach((item) => {
+          const isActive = item.getAttribute('data-employee-filter-category') === key;
+          item.classList.toggle('is-active', isActive);
+          item.setAttribute('aria-selected', isActive ? 'true' : 'false');
+        });
+        filterRoot.querySelectorAll('[data-employee-filter-section]').forEach((section) => {
+          const isActive = section.getAttribute('data-employee-filter-section') === key;
+          section.classList.toggle('is-active', isActive);
+          section.hidden = !isActive;
+        });
+      };
+
+      toggle.addEventListener('click', () => {
+        if (panel.hidden) {
+          openFilter();
+          return;
+        }
+        closeFilter();
+      });
+
+      filterRoot.querySelectorAll('[data-employee-filter-category]').forEach((item) => {
+        item.addEventListener('click', () => {
+          activateFilterCategory(item.getAttribute('data-employee-filter-category'));
+        });
+      });
+
+      document.addEventListener('click', (event) => {
+        if (panel.hidden || filterRoot.contains(event.target)) return;
+        closeFilter();
+      });
+
+      document.addEventListener('keydown', (event) => {
+        if (event.key !== 'Escape' || panel.hidden) return;
+        closeFilter();
+        toggle.focus();
+      });
     }
-    
-    // Reset filters
-    function resetFilters() {
-      document.getElementById('filter-search').value = '';
-      document.getElementById('filter-status').value = '';
-      document.getElementById('filter-department').value = '';
-      document.getElementById('filter-position').value = '';
-      applyFilters();
-    }
-    
-    // Apply filters
-    function applyFilters() {
-      const search = document.getElementById('filter-search').value;
-      const status = document.getElementById('filter-status').value;
-      const department = document.getElementById('filter-department').value;
-      const position = document.getElementById('filter-position').value;
-      
-      // Build query string
-      let queryString = '?';
-      if (search) queryString += `q=${encodeURIComponent(search)}&`;
-      if (status) queryString += `status=${encodeURIComponent(status)}&`;
-      if (department) queryString += `department_id=${encodeURIComponent(department)}&`;
-      if (position) queryString += `position_id=${encodeURIComponent(position)}&`;
-      
-      // Remove trailing &
-      if (queryString.endsWith('&')) {
-        queryString = queryString.slice(0, -1);
-      }
-      
-      // Redirect to filtered page
-      window.location.href = window.location.pathname + queryString;
-    }
-    
-    // Show employee detail
-    function showEmployeeDetail(employeeId) {
-      // In a real implementation, this would fetch and display employee detail
-      const modal = document.getElementById('employeeDetailModal');
-      const content = document.getElementById('employeeDetailContent');
-      
-      content.innerHTML = `
-        <p>Loading employee detail for ID: ${employeeId}</p>
-        <p>This would display complete employee profile information.</p>
-      `;
-      
-      modal.classList.remove('hidden');
-    }
-    
-    // Close employee detail
-    function closeEmployeeDetail() {
-      const modal = document.getElementById('employeeDetailModal');
-      modal.classList.add('hidden');
-    }
-    
-    // Toggle employee status
-    async function toggleEmployeeStatus(employeeId, currentStatus) {
-      if (confirm(`Are you sure you want to toggle status for employee ${employeeId}? Current status: ${currentStatus}`)) {
+
+    const columnSelector = document.querySelector('[data-component="ColumnSelector"]');
+    if (columnSelector) {
+      const storageKey = 'hris.employeeList.ColumnSelector.v1';
+      const table = document.querySelector('[data-column-selector-table]');
+      const toggleButton = columnSelector.querySelector('[data-column-selector-toggle]');
+      const selectorPanel = columnSelector.querySelector('[data-column-selector-panel]');
+      const options = Array.from(columnSelector.querySelectorAll('[data-column-selector-option]'));
+
+      const readVisibleColumns = () => {
         try {
-          const response = await fetch(`/admin/employees/${employeeId}/toggle-status`, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'X-CSRF-Token': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || ''
-            },
-            credentials: 'same-origin'
-          });
-          
-          const result = await response.json();
-          
-          if (result.success) {
-            alert(`Employee status updated to ${result.new_status}`);
-            // Refresh the page to show updated status
-            location.reload();
-          } else {
-            alert('Failed to update employee status: ' + result.message);
+          const stored = JSON.parse(localStorage.getItem(storageKey) || 'null');
+          if (Array.isArray(stored)) {
+            const knownColumns = new Set(options.map((option) => option.value));
+            const visibleColumns = stored.filter((columnKey) => knownColumns.has(columnKey));
+            if (visibleColumns.length) return new Set(visibleColumns);
           }
         } catch (error) {
-          console.error('Error toggling employee status:', error);
-          alert('An error occurred while updating employee status');
+          localStorage.removeItem(storageKey);
         }
-      }
+        return new Set(options.map((option) => option.value));
+      };
+
+      const writeVisibleColumns = () => {
+        const visibleColumns = options
+          .filter((option) => option.checked)
+          .map((option) => option.value);
+        localStorage.setItem(storageKey, JSON.stringify(visibleColumns));
+      };
+
+      const applyColumns = () => {
+        const visibleColumns = new Set(
+          options
+            .filter((option) => option.checked)
+            .map((option) => option.value)
+        );
+        table?.querySelectorAll('[data-column-key]').forEach((cell) => {
+          cell.hidden = !visibleColumns.has(cell.getAttribute('data-column-key'));
+        });
+      };
+
+      const syncOptionStates = () => {
+        options.forEach((option) => {
+          option.setAttribute('aria-checked', option.checked ? 'true' : 'false');
+        });
+      };
+
+      const initialVisibleColumns = readVisibleColumns();
+      options.forEach((option) => {
+        option.checked = initialVisibleColumns.has(option.value);
+      });
+      syncOptionStates();
+      applyColumns();
+
+      toggleButton?.addEventListener('click', () => {
+        if (!selectorPanel) return;
+        const willOpen = selectorPanel.hidden;
+        selectorPanel.hidden = !willOpen;
+        toggleButton.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+      });
+
+      options.forEach((option) => {
+        option.addEventListener('change', () => {
+          if (!options.some((item) => item.checked)) option.checked = true;
+          syncOptionStates();
+          writeVisibleColumns();
+          applyColumns();
+        });
+      });
+
+      document.addEventListener('click', (event) => {
+        if (!selectorPanel || selectorPanel.hidden || columnSelector.contains(event.target)) return;
+        selectorPanel.hidden = true;
+        toggleButton?.setAttribute('aria-expanded', 'false');
+      });
+
+      document.addEventListener('keydown', (event) => {
+        if (event.key !== 'Escape' || !selectorPanel || selectorPanel.hidden) return;
+        selectorPanel.hidden = true;
+        toggleButton?.setAttribute('aria-expanded', 'false');
+        toggleButton?.focus();
+      });
     }
-    
-    // Close modal when clicking outside
-    document.getElementById('employeeDetailModal').addEventListener('click', function(e) {
-      if (e.target === this) {
-        closeEmployeeDetail();
+
+    const actionRows = Array.from(document.querySelectorAll('[data-employee-row-action]'));
+    const closeActionMenus = (exceptRow = null) => {
+      actionRows.forEach((row) => {
+        if (row === exceptRow) return;
+        const menu = row.querySelector('[data-employee-action-menu]');
+        const trigger = row.querySelector('[data-employee-action-toggle]');
+        if (menu) {
+          menu.hidden = true;
+          menu.classList.remove('is-floating');
+          menu.style.top = '';
+          menu.style.left = '';
+        }
+        trigger?.setAttribute('aria-expanded', 'false');
+      });
+    };
+    const positionActionMenu = (trigger, menu) => {
+      const rect = trigger.getBoundingClientRect();
+      menu.classList.add('is-floating');
+      menu.hidden = false;
+      const menuWidth = menu.offsetWidth || 146;
+      const menuHeight = menu.offsetHeight || 150;
+      const margin = 8;
+      let left = rect.right - menuWidth;
+      let top = rect.bottom + 6;
+      if (left < margin) left = margin;
+      if (left + menuWidth > window.innerWidth - margin) left = window.innerWidth - menuWidth - margin;
+      if (top + menuHeight > window.innerHeight - margin) top = rect.top - menuHeight - 6;
+      if (top < margin) top = margin;
+      menu.style.left = `${Math.round(left)}px`;
+      menu.style.top = `${Math.round(top)}px`;
+    };
+
+    actionRows.forEach((row) => {
+      const trigger = row.querySelector('[data-employee-action-toggle]');
+      const menu = row.querySelector('[data-employee-action-menu]');
+      trigger?.addEventListener('click', (event) => {
+        event.stopPropagation();
+        if (!menu) return;
+        const willOpen = menu.hidden;
+        closeActionMenus(row);
+        if (willOpen) {
+          positionActionMenu(trigger, menu);
+        } else {
+          menu.hidden = true;
+          menu.classList.remove('is-floating');
+          menu.style.top = '';
+          menu.style.left = '';
+        }
+        trigger.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+      });
+    });
+
+    const resignConfirmModal = document.querySelector('[data-resign-confirm-modal]');
+    const resignFormModal = document.querySelector('[data-resign-form-modal]');
+    const resignForm = document.querySelector('[data-resign-form]');
+    const resignQuestion = document.querySelector('[data-resign-confirm-question]');
+    let pendingResign = null;
+
+    const setModalOpen = (modal, isOpen) => {
+      if (!modal) return;
+      modal.hidden = !isOpen;
+      modal.setAttribute('aria-hidden', isOpen ? 'false' : 'true');
+    };
+
+    const normalizeNumber = (value) => {
+      const raw = String(value || '').trim().replace(/[^\d,.\-]/g, '');
+      if (!raw || raw === '-' || raw === '.' || raw === ',') return 0;
+      let cleaned = raw;
+      if (cleaned.includes(',') && cleaned.includes('.')) {
+        cleaned = cleaned.lastIndexOf(',') > cleaned.lastIndexOf('.')
+          ? cleaned.replace(/\./g, '').replace(',', '.')
+          : cleaned.replace(/,/g, '');
+      } else if (cleaned.includes(',')) {
+        const parts = cleaned.split(',');
+        cleaned = parts.length > 1 && parts.slice(1).every((part) => part.length === 3)
+          ? parts.join('')
+          : cleaned.replace(',', '.');
+      } else if ((cleaned.match(/\./g) || []).length > 1) {
+        cleaned = cleaned.replace(/\./g, '');
+      }
+      const parsed = Number.parseFloat(cleaned);
+      return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+    };
+
+    const formatAmount = (value) => String(Math.round(value || 0));
+
+    const parseDateValue = (value) => {
+      const raw = String(value || '').slice(0, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) return null;
+      const parsed = new Date(`${raw}T00:00:00`);
+      return Number.isNaN(parsed.getTime()) ? null : parsed;
+    };
+
+    const lengthOfService = (joinValue, resignValue) => {
+      const start = parseDateValue(joinValue);
+      const end = parseDateValue(resignValue);
+      if (!start || !end || end < start) return '0 Day';
+      let months = (end.getFullYear() - start.getFullYear()) * 12 + (end.getMonth() - start.getMonth());
+      if (end.getDate() < start.getDate()) months -= 1;
+      months = Math.max(months, 0);
+      const anchor = new Date(start);
+      anchor.setMonth(start.getMonth() + months);
+      if (anchor > end) anchor.setDate(0);
+      const days = Math.max(Math.floor((end - anchor) / 86400000), 0);
+      const years = Math.floor(months / 12);
+      const remainingMonths = months % 12;
+      const parts = [];
+      if (years) parts.push(`${years} Year${years > 1 ? 's' : ''}`);
+      if (remainingMonths) parts.push(`${remainingMonths} Month${remainingMonths > 1 ? 's' : ''}`);
+      if (days || !parts.length) parts.push(`${days} Day${days > 1 ? 's' : ''}`);
+      return parts.join(' ');
+    };
+
+    const refreshResignAmounts = () => {
+      if (!resignForm) return;
+      const merit = normalizeNumber(resignForm.querySelector('[name="merit_pay"]')?.value);
+      const severance = normalizeNumber(resignForm.querySelector('[name="severance"]')?.value);
+      const compensation = normalizeNumber(resignForm.querySelector('[name="compensation_pay"]')?.value);
+      const timeOff = normalizeNumber(resignForm.querySelector('[name="time_off_compensation"]')?.value);
+      const amountPerDay = normalizeNumber(resignForm.querySelector('[name="amount_per_day"]')?.value);
+      const total = merit + severance + compensation + (timeOff * amountPerDay);
+      const totalInput = resignForm.querySelector('[data-resign-total]');
+      if (totalInput) totalInput.value = formatAmount(total);
+    };
+
+    const refreshLengthOfService = () => {
+      if (!resignForm || !pendingResign) return;
+      const resignDate = resignForm.querySelector('[data-resign-date]')?.value || '';
+      const lengthInput = resignForm.querySelector('[data-resign-length]');
+      if (lengthInput) lengthInput.value = lengthOfService(pendingResign.joinDate, resignDate);
+    };
+
+    const openResignForm = () => {
+      if (!pendingResign || !resignForm) return;
+      resignForm.reset();
+      resignForm.action = pendingResign.url;
+      resignForm.querySelector('[data-resign-employee-id]').value = pendingResign.employeeId || '-';
+      resignForm.querySelector('[data-resign-employee-name]').value = pendingResign.employeeName || '-';
+      resignForm.querySelector('[data-resign-job-level]').value = pendingResign.jobLevel || '-';
+      resignForm.querySelector('[data-resign-join-date]').value = pendingResign.joinDate || '-';
+      const resignDate = resignForm.querySelector('[data-resign-date]');
+      if (resignDate && !resignDate.value) resignDate.value = new Date().toISOString().slice(0, 10);
+      resignForm.querySelectorAll('[data-resign-money], [data-resign-time-off]').forEach((input) => {
+        if (!input.value) input.value = '0';
+      });
+      refreshLengthOfService();
+      refreshResignAmounts();
+      setModalOpen(resignConfirmModal, false);
+      setModalOpen(resignFormModal, true);
+      resignDate?.focus();
+    };
+
+    document.querySelectorAll('[data-employee-resign-open]').forEach((button) => {
+      button.addEventListener('click', () => {
+        pendingResign = {
+          url: button.getAttribute('data-resign-url') || '',
+          employeeId: button.getAttribute('data-employee-id') || '',
+          employeeName: button.getAttribute('data-employee-name') || '',
+          jobLevel: button.getAttribute('data-job-level') || '',
+          joinDate: button.getAttribute('data-join-date') || '',
+        };
+        closeActionMenus();
+        if (resignQuestion) {
+          resignQuestion.textContent = `Do you want to resign ${pendingResign.employeeName || 'this employee'}?`;
+        }
+        setModalOpen(resignConfirmModal, true);
+        resignConfirmModal?.querySelector('[data-resign-confirm-no]')?.focus();
+      });
+    });
+
+    document.querySelector('[data-resign-confirm-yes]')?.addEventListener('click', openResignForm);
+    document.querySelectorAll('[data-resign-confirm-no], [data-resign-confirm-close]').forEach((button) => {
+      button.addEventListener('click', () => setModalOpen(resignConfirmModal, false));
+    });
+    document.querySelectorAll('[data-resign-form-cancel], [data-resign-form-close]').forEach((button) => {
+      button.addEventListener('click', () => setModalOpen(resignFormModal, false));
+    });
+    resignFormModal?.addEventListener('click', (event) => {
+      if (event.target === resignFormModal) setModalOpen(resignFormModal, false);
+    });
+    resignConfirmModal?.addEventListener('click', (event) => {
+      if (event.target === resignConfirmModal) setModalOpen(resignConfirmModal, false);
+    });
+    resignForm?.querySelector('[data-resign-date]')?.addEventListener('change', refreshLengthOfService);
+    resignForm?.querySelectorAll('[data-resign-money], [data-resign-time-off]').forEach((input) => {
+      input.addEventListener('input', refreshResignAmounts);
+    });
+    resignForm?.addEventListener('submit', (event) => {
+      const employeeName = pendingResign?.employeeName || 'employee ini';
+      if (!confirm(`Submit resignation untuk ${employeeName}? Status employee akan menjadi resigned.`)) {
+        event.preventDefault();
       }
     });
-    
-    // Initialize department and position dropdowns with actual values
-    document.addEventListener('DOMContentLoaded', function() {
-      // In a real implementation, this would load departments and positions from the server
-      // For now, we'll skip this since it's handled in the backend
+
+    document.querySelectorAll('[data-employee-action-mock]').forEach((button) => {
+      button.addEventListener('click', () => {
+        const action = button.getAttribute('data-employee-action-mock') || 'Action';
+        closeActionMenus();
+        alert(`${action} masih mock dan belum mengubah data employee.`);
+      });
     });
-  </script>
-</body>
-</html>
+
+    document.querySelectorAll('[data-employee-delete-form]').forEach((form) => {
+      form.addEventListener('submit', (event) => {
+        const employeeName = form.getAttribute('data-employee-name') || 'employee ini';
+        if (!confirm(`Delete ${employeeName}? Data akan dinonaktifkan dan tetap tersimpan.`)) {
+          event.preventDefault();
+        }
+      });
+    });
+
+    document.addEventListener('click', (event) => {
+      if (event.target.closest('[data-employee-row-action]')) return;
+      closeActionMenus();
+    });
+
+    document.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape') return;
+      closeActionMenus();
+      setModalOpen(resignConfirmModal, false);
+      setModalOpen(resignFormModal, false);
+    });
+  })();
+</script>
+{% endblock %}

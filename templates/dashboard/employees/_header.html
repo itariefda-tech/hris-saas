@@ -15,4 +15,8 @@
     <strong>{{ employee_summary.completeness.percent or 0 }}%</strong>
     <span>Profile completeness</span>
   </div>
+  <div class="employee-detail-actions">
+    <a class="btn secondary" href="{{ url_for('admin.employees_movement_status_page', employee_id=employee_id) }}">Create Movement</a>
+    <a class="btn secondary" href="{{ url_for('admin.employees_movement_status_page', employee_id=employee_id, status='APPLIED') }}">Movement History</a>
+  </div>
 </header>

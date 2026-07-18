@@ -8,8 +8,8 @@ import sqlite3
 
 from repositories.employee import EmployeeCore7Repository
 
-from .errors import EmployeeServiceNotFound
-from .permissions import EmployeePermissionChecker
+from .errors import EmployeeServiceForbidden, EmployeeServiceNotFound, EmployeeValidationError
+from .permissions import EMPLOYEE_GLOBAL_ROLES, EmployeeActor, EmployeePermissionChecker
 from .validation import (
     validate_address,
     validate_additional_profile,
@@ -31,6 +31,52 @@ from .validation import (
 )
 
 AuditHook = Callable[[dict], None]
+
+MOVEMENT_TYPES = {
+    "PROMOTION",
+    "MUTATION",
+    "ROTATION",
+    "DEMOTION",
+    "EMPLOYMENT_STATUS_CHANGE",
+    "CONTRACT_EXTENSION",
+}
+MOVEMENT_STATUSES = {
+    "DRAFT",
+    "PENDING_APPROVAL",
+    "APPROVED",
+    "REJECTED",
+    "SCHEDULED",
+    "APPLIED",
+    "CANCELLED",
+    "FAILED",
+}
+MOVEMENT_EMPLOYMENT_FIELDS = {
+    "employment_status",
+    "employment_type",
+    "join_date",
+    "probation_start_date",
+    "probation_end_date",
+    "permanent_date",
+    "last_working_date",
+    "exit_reason",
+    "work_email",
+    "work_phone",
+    "department_name",
+    "position_name",
+    "job_level_name",
+    "project_or_division_name",
+    "supervisor_employee_id",
+    "manager_employee_id",
+    "work_location_id",
+    "default_shift_id",
+    "department_id",
+    "position_id",
+    "job_level_id",
+}
+MOVEMENT_CONTRACT_FIELDS = {"contract_number", "contract_type", "contract_status", "contract_start_date", "contract_end_date", "contract_notes"}
+MOVEMENT_APPROVE_PERMISSIONS = {"employee_movement.approve", "employee.manage", "manage_employees_actions"}
+MOVEMENT_APPLY_PERMISSIONS = {"employee_movement.apply", "employee.manage", "manage_employees_actions"}
+MOVEMENT_CANCEL_PERMISSIONS = {"employee_movement.cancel", "employee.manage", "manage_employees_actions"}
 
 
 def _noop_audit(_: dict) -> None:
@@ -89,10 +135,39 @@ class _BaseEmployeeService:
                 "entity_id": employee_id,
                 "action": action,
                 "actor_user_id": actor_user.user_id,
-                "before": before,
-                "after": after,
+                "before": self._audit_safe(before),
+                "after": self._audit_safe(after),
             }
         )
+
+    def _audit_safe(self, value: Any) -> Any:
+        sensitive_keys = {
+            "nik",
+            "email",
+            "personal_email",
+            "work_email",
+            "no_hp",
+            "phone",
+            "address",
+            "address_line_1",
+            "address_line_2",
+            "password_hash",
+        }
+        snapshot_keys = {"baseline_snapshot_json", "before_snapshot_json", "after_snapshot_json", "conflict_check_json"}
+        if isinstance(value, dict):
+            sanitized: dict[str, Any] = {}
+            for key, item in value.items():
+                key_text = str(key)
+                if key_text in sensitive_keys:
+                    sanitized[key_text] = "[REDACTED]"
+                elif key_text in snapshot_keys:
+                    sanitized[key_text] = "[SNAPSHOT_REDACTED]"
+                else:
+                    sanitized[key_text] = self._audit_safe(item)
+            return sanitized
+        if isinstance(value, list):
+            return [self._audit_safe(item) for item in value[:50]]
+        return value
 
     def _row_dict(self, table: str, employee_id: int) -> dict | None:
         row = self.conn.execute(
@@ -762,6 +837,1509 @@ class EmploymentService(_BaseEmployeeService):
         self._write_history(actor_user, employee_id, employment.get("id"), "contract_create", None, after)
         self._emit_audit(actor_user, "employee_contract_create", employee_id, None, after)
         return after
+
+
+class MovementService(_BaseEmployeeService):
+    def _actor_for_movement(self, actor: Any, *, employee_tenant_id: int | None, permission_keys: set[str] | None = None) -> EmployeeActor:
+        actor_user = self.permission_checker.assert_can_manage(actor, employee_tenant_id=employee_tenant_id)
+        if permission_keys and not actor_user.has_any(permission_keys):
+            raise EmployeeServiceForbidden("Role tidak memiliki permission untuk memproses employee movement.")
+        return actor_user
+
+    def _request_row(self, request_id: int) -> dict:
+        row = self.conn.execute(
+            """
+            SELECT * FROM employee_movement_requests
+            WHERE id = ? AND deleted_at IS NULL
+            """,
+            (request_id,),
+        ).fetchone()
+        if not row:
+            raise EmployeeServiceNotFound("Movement request tidak ditemukan.", details={"movement_request_id": request_id})
+        return dict(row)
+
+    def _request_items(self, request_id: int) -> list[dict]:
+        return [
+            dict(row)
+            for row in self.conn.execute(
+                """
+                SELECT * FROM employee_movement_request_items
+                WHERE movement_request_id = ? AND deleted_at IS NULL
+                ORDER BY id ASC
+                """,
+                (request_id,),
+            ).fetchall()
+        ]
+
+    def _employment_snapshot(self, employee_id: int) -> dict:
+        row = self.conn.execute(
+            """
+            SELECT * FROM employee_employments
+            WHERE employee_id = ? AND deleted_at IS NULL
+            LIMIT 1
+            """,
+            (employee_id,),
+        ).fetchone()
+        return dict(row) if row else {}
+
+    def _contract_snapshot(self, employee_id: int) -> dict:
+        row = self.conn.execute(
+            """
+            SELECT * FROM employee_contracts
+            WHERE employee_id = ? AND deleted_at IS NULL AND is_active = 1
+            ORDER BY id DESC
+            LIMIT 1
+            """,
+            (employee_id,),
+        ).fetchone()
+        if not row:
+            return {}
+        contract = dict(row)
+        return {
+            "contract_number": contract.get("contract_number"),
+            "contract_type": contract.get("contract_type"),
+            "contract_status": contract.get("contract_status"),
+            "contract_start_date": contract.get("start_date"),
+            "contract_end_date": contract.get("end_date"),
+            "contract_notes": contract.get("notes"),
+        }
+
+    def _normalize_movement_type(self, value: object) -> str:
+        movement_type = str(value or "").strip().upper()
+        if movement_type not in MOVEMENT_TYPES:
+            raise EmployeeValidationError("Movement type tidak valid.", details={"field": "movement_type", "allowed": sorted(MOVEMENT_TYPES)})
+        return movement_type
+
+    def _normalize_status(self, value: object) -> str:
+        status = str(value or "").strip().upper()
+        if status not in MOVEMENT_STATUSES:
+            raise EmployeeValidationError("Movement status tidak valid.", details={"field": "request_status", "allowed": sorted(MOVEMENT_STATUSES)})
+        return status
+
+    def _normalize_effective_date(self, value: object) -> str:
+        text = str(value or "").strip()
+        try:
+            date.fromisoformat(text)
+        except ValueError as exc:
+            raise EmployeeValidationError("Effective date tidak valid.", details={"field": "effective_date"}) from exc
+        return text
+
+    def _today(self) -> str:
+        return date.today().isoformat()
+
+    def _json_dump(self, value: dict | list | None) -> str | None:
+        if value is None:
+            return None
+        return json.dumps(value, sort_keys=True)
+
+    def _json_load(self, value: str | None) -> dict | list:
+        if not value:
+            return {}
+        try:
+            loaded = json.loads(value)
+        except json.JSONDecodeError:
+            return {}
+        return loaded if isinstance(loaded, (dict, list)) else {}
+
+    def _generate_movement_number(self, tenant_id: int | None, employee_id: int) -> str:
+        prefix = datetime.now().strftime("MOV-%Y%m%d")
+        scope = int(tenant_id or 0)
+        total = int(
+            self.conn.execute(
+                """
+                SELECT COUNT(*) FROM employee_movement_requests
+                WHERE COALESCE(tenant_id, 0) = ?
+                  AND movement_number LIKE ?
+                """,
+                (scope, f"{prefix}%"),
+            ).fetchone()[0]
+            or 0
+        )
+        return f"{prefix}-{employee_id}-{total + 1:04d}"
+
+    def _coerce_item_value(self, value: object) -> str | None:
+        if value is None:
+            return None
+        if isinstance(value, (dict, list)):
+            return json.dumps(value, sort_keys=True)
+        return str(value)
+
+    def _normalize_items(self, payload_items: list[dict], current: dict) -> list[dict]:
+        if not payload_items:
+            raise EmployeeValidationError("Movement item wajib diisi.", details={"field": "items"})
+        normalized: list[dict] = []
+        seen: set[str] = set()
+        for raw in payload_items:
+            field_name = str(raw.get("field_name") or "").strip()
+            if not field_name:
+                raise EmployeeValidationError("Field movement wajib diisi.", details={"field": "field_name"})
+            if field_name in seen:
+                raise EmployeeValidationError("Field movement duplikat.", details={"field": field_name})
+            seen.add(field_name)
+            if field_name not in MOVEMENT_EMPLOYMENT_FIELDS | MOVEMENT_CONTRACT_FIELDS:
+                raise EmployeeValidationError("Field movement belum didukung backend Phase 3.", details={"field": field_name})
+            value_type = str(raw.get("value_type") or "text").strip().lower()
+            if value_type not in {"text", "integer", "decimal", "date", "boolean", "json"}:
+                raise EmployeeValidationError("Value type movement tidak valid.", details={"field": "value_type"})
+            before_value = raw.get("before_value")
+            if before_value is None and field_name in current:
+                before_value = current.get(field_name)
+            normalized.append(
+                {
+                    "field_name": field_name,
+                    "before_value": self._coerce_item_value(before_value),
+                    "before_display": raw.get("before_display") or self._coerce_item_value(before_value),
+                    "before_ref_table": raw.get("before_ref_table"),
+                    "before_ref_id": raw.get("before_ref_id"),
+                    "after_value": self._coerce_item_value(raw.get("after_value")),
+                    "after_display": raw.get("after_display") or self._coerce_item_value(raw.get("after_value")),
+                    "after_ref_table": raw.get("after_ref_table"),
+                    "after_ref_id": raw.get("after_ref_id"),
+                    "value_type": value_type,
+                }
+            )
+        return normalized
+
+    def _insert_items(self, actor_user: EmployeeActor, request_id: int, items: list[dict]) -> None:
+        for item in items:
+            self.conn.execute(
+                """
+                INSERT INTO employee_movement_request_items (
+                    movement_request_id, field_name, before_value, before_display,
+                    before_ref_table, before_ref_id, after_value, after_display,
+                    after_ref_table, after_ref_id, value_type, created_at,
+                    created_by_user_id, updated_at, updated_by_user_id
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, ?, CURRENT_TIMESTAMP, ?)
+                """,
+                (
+                    request_id,
+                    item["field_name"],
+                    item["before_value"],
+                    item["before_display"],
+                    item["before_ref_table"],
+                    item["before_ref_id"],
+                    item["after_value"],
+                    item["after_display"],
+                    item["after_ref_table"],
+                    item["after_ref_id"],
+                    item["value_type"],
+                    actor_user.user_id,
+                    actor_user.user_id,
+                ),
+            )
+
+    def _assert_no_open_field_conflict(self, employee_id: int, effective_date: str, items: list[dict], exclude_request_id: int | None = None) -> None:
+        fields = sorted({item["field_name"] for item in items})
+        if not fields:
+            return
+        params: list[object] = [employee_id, effective_date, *fields]
+        exclude_sql = ""
+        if exclude_request_id is not None:
+            exclude_sql = "AND r.id != ?"
+            params.append(exclude_request_id)
+        row = self.conn.execute(
+            f"""
+            SELECT r.id, r.movement_number, i.field_name
+            FROM employee_movement_requests r
+            JOIN employee_movement_request_items i ON i.movement_request_id = r.id AND i.deleted_at IS NULL
+            WHERE r.employee_id = ?
+              AND r.effective_date = ?
+              AND r.deleted_at IS NULL
+              AND r.movement_type != 'REHIRE'
+              AND r.request_status IN ('DRAFT', 'PENDING_APPROVAL', 'APPROVED', 'SCHEDULED', 'FAILED')
+              AND i.field_name IN ({','.join('?' for _ in fields)})
+              {exclude_sql}
+            ORDER BY r.id ASC
+            LIMIT 1
+            """,
+            tuple(params),
+        ).fetchone()
+        if row:
+            raise EmployeeValidationError(
+                "Movement conflict: sudah ada request terbuka untuk field dan effective date yang sama.",
+                details={"movement_request_id": int(row["id"]), "movement_number": row["movement_number"], "field": row["field_name"]},
+            )
+
+    def create_request(self, actor: Any, payload: dict) -> dict:
+        employee_id = int(payload.get("employee_id") or 0)
+        if employee_id <= 0:
+            raise EmployeeValidationError("Employee wajib dipilih.", details={"field": "employee_id"})
+        tenant_id = self._employee_tenant_id(employee_id)
+        actor_user = self._actor_for_movement(actor, employee_tenant_id=tenant_id)
+        movement_type = self._normalize_movement_type(payload.get("movement_type"))
+        effective_date = self._normalize_effective_date(payload.get("effective_date"))
+        reason = str(payload.get("reason") or "").strip()
+        if not reason:
+            raise EmployeeValidationError("Reason movement wajib diisi.", details={"field": "reason"})
+        current = self._employment_snapshot(employee_id)
+        current_for_items = {**current, **self._contract_snapshot(employee_id)}
+        items = self._normalize_items(payload.get("items") or [], current_for_items)
+        self._assert_no_open_field_conflict(employee_id, effective_date, items)
+        after_snapshot = {item["field_name"]: item["after_value"] for item in items}
+        before_snapshot = {item["field_name"]: item["before_value"] for item in items}
+        movement_number = str(payload.get("movement_number") or "").strip() or self._generate_movement_number(tenant_id, employee_id)
+        cur = self.conn.execute(
+            """
+            INSERT INTO employee_movement_requests (
+                tenant_id, employee_id, movement_number, movement_type,
+                request_status, requested_by_user_id, requested_at,
+                effective_date, reason, notes, supporting_document_id,
+                baseline_snapshot_json, before_snapshot_json, after_snapshot_json,
+                conflict_check_json, source, created_at, created_by_user_id,
+                updated_at, updated_by_user_id
+            ) VALUES (?, ?, ?, ?, 'DRAFT', ?, CURRENT_TIMESTAMP, ?, ?, ?, ?, ?, ?, ?, ?, 'employee_movement_service', CURRENT_TIMESTAMP, ?, CURRENT_TIMESTAMP, ?)
+            """,
+            (
+                tenant_id,
+                employee_id,
+                movement_number,
+                movement_type,
+                actor_user.user_id,
+                effective_date,
+                reason,
+                payload.get("notes"),
+                payload.get("supporting_document_id"),
+                self._json_dump(current_for_items),
+                self._json_dump(before_snapshot),
+                self._json_dump(after_snapshot),
+                self._json_dump(before_snapshot),
+                actor_user.user_id,
+                actor_user.user_id,
+            ),
+        )
+        request_id = int(cur.lastrowid)
+        self._insert_items(actor_user, request_id, items)
+        row = self.get_request(actor, request_id)
+        self._emit_audit(actor_user, "employee_movement_create", employee_id, None, row)
+        return row
+
+    def get_request(self, actor: Any, request_id: int) -> dict:
+        row = self._request_row(request_id)
+        self.permission_checker.assert_can_view(actor, employee_tenant_id=row.get("tenant_id"))
+        row["items"] = self._request_items(request_id)
+        return row
+
+    def list_requests(self, actor: Any, filters: dict | None = None) -> dict:
+        filters = filters or {}
+        actor_user = self.permission_checker.assert_can_view(actor, employee_tenant_id=None)
+        clauses = ["r.deleted_at IS NULL"]
+        params: list[object] = []
+        if actor_user.role not in EMPLOYEE_GLOBAL_ROLES and actor_user.tenant_id is not None:
+            clauses.append("r.tenant_id = ?")
+            params.append(actor_user.tenant_id)
+        if filters.get("employee_id"):
+            clauses.append("r.employee_id = ?")
+            params.append(int(filters["employee_id"]))
+        if filters.get("status"):
+            clauses.append("r.request_status = ?")
+            params.append(self._normalize_status(filters["status"]))
+        if filters.get("movement_type"):
+            clauses.append("r.movement_type = ?")
+            params.append(self._normalize_movement_type(filters["movement_type"]))
+        if filters.get("effective_from"):
+            try:
+                date.fromisoformat(str(filters["effective_from"]))
+            except ValueError as exc:
+                raise EmployeeValidationError("Effective date filter tidak valid.", details={"field": "effective_from"}) from exc
+            clauses.append("r.effective_date >= ?")
+            params.append(str(filters["effective_from"]))
+        if filters.get("effective_to"):
+            try:
+                date.fromisoformat(str(filters["effective_to"]))
+            except ValueError as exc:
+                raise EmployeeValidationError("Effective date filter tidak valid.", details={"field": "effective_to"}) from exc
+            clauses.append("r.effective_date <= ?")
+            params.append(str(filters["effective_to"]))
+        if filters.get("department"):
+            clauses.append("LOWER(COALESCE(ee.department_name, '')) LIKE ?")
+            params.append(f"%{str(filters['department']).strip().lower()}%")
+        if filters.get("site_id"):
+            clauses.append("e.site_id = ?")
+            params.append(int(filters["site_id"]))
+
+        limit = max(1, min(int(filters.get("limit") or 50), 200))
+        page = max(1, int(filters.get("page") or 1))
+        offset = (page - 1) * limit
+        sort_key = str(filters.get("sort") or "created_desc").strip().lower()
+        sort_sql = {
+            "created_asc": "r.created_at ASC, r.id ASC",
+            "created_desc": "r.created_at DESC, r.id DESC",
+            "effective_asc": "r.effective_date ASC, r.id ASC",
+            "effective_desc": "r.effective_date DESC, r.id DESC",
+            "status": "r.request_status ASC, r.created_at DESC, r.id DESC",
+        }.get(sort_key, "r.created_at DESC, r.id DESC")
+        where_sql = " AND ".join(clauses)
+        total = int(
+            self.conn.execute(
+                f"""
+                SELECT COUNT(*)
+                FROM employee_movement_requests r
+                LEFT JOIN employee_employments ee ON ee.employee_id = r.employee_id AND ee.deleted_at IS NULL
+                LEFT JOIN employees e ON e.id = r.employee_id
+                WHERE {where_sql}
+                """,
+                tuple(params),
+            ).fetchone()[0]
+            or 0
+        )
+        rows = [
+            dict(row)
+            for row in self.conn.execute(
+                f"""
+                SELECT r.*,
+                       e.name AS employee_name,
+                       e.employee_number AS employee_number,
+                       ee.department_name AS current_department_name,
+                       ee.position_name AS current_position_name
+                FROM employee_movement_requests r
+                LEFT JOIN employee_employments ee ON ee.employee_id = r.employee_id AND ee.deleted_at IS NULL
+                LEFT JOIN employees e ON e.id = r.employee_id
+                WHERE {where_sql}
+                ORDER BY {sort_sql}
+                LIMIT ? OFFSET ?
+                """,
+                tuple(params + [limit, offset]),
+            ).fetchall()
+        ]
+        for row in rows:
+            row["items"] = self._request_items(int(row["id"]))
+        return {"items": rows, "pagination": {"page": page, "limit": limit, "total": total}}
+
+    def update_draft(self, actor: Any, request_id: int, payload: dict) -> dict:
+        row = self._request_row(request_id)
+        actor_user = self._actor_for_movement(actor, employee_tenant_id=row.get("tenant_id"))
+        if row["request_status"] != "DRAFT":
+            raise EmployeeValidationError("Hanya draft movement yang dapat diubah.", details={"request_status": row["request_status"]})
+        before = self.get_request(actor_user, request_id)
+        current = self._employment_snapshot(int(row["employee_id"]))
+        movement_type = self._normalize_movement_type(payload.get("movement_type") or row["movement_type"])
+        effective_date = self._normalize_effective_date(payload.get("effective_date") or row["effective_date"])
+        reason = str(payload.get("reason") if payload.get("reason") is not None else row["reason"]).strip()
+        if not reason:
+            raise EmployeeValidationError("Reason movement wajib diisi.", details={"field": "reason"})
+        current_for_items = {**current, **self._contract_snapshot(int(row["employee_id"]))}
+        items = self._normalize_items(payload.get("items") or self._request_items(request_id), current_for_items)
+        self._assert_no_open_field_conflict(int(row["employee_id"]), effective_date, items, exclude_request_id=request_id)
+        after_snapshot = {item["field_name"]: item["after_value"] for item in items}
+        before_snapshot = {item["field_name"]: item["before_value"] for item in items}
+        self.conn.execute(
+            """
+            UPDATE employee_movement_requests
+            SET movement_type = ?,
+                effective_date = ?,
+                reason = ?,
+                notes = ?,
+                supporting_document_id = ?,
+                baseline_snapshot_json = ?,
+                before_snapshot_json = ?,
+                after_snapshot_json = ?,
+                conflict_check_json = ?,
+                updated_at = CURRENT_TIMESTAMP,
+                updated_by_user_id = ?
+            WHERE id = ?
+            """,
+            (
+                movement_type,
+                effective_date,
+                reason,
+                payload.get("notes") if payload.get("notes") is not None else row.get("notes"),
+                payload.get("supporting_document_id") if payload.get("supporting_document_id") is not None else row.get("supporting_document_id"),
+                self._json_dump(current_for_items),
+                self._json_dump(before_snapshot),
+                self._json_dump(after_snapshot),
+                self._json_dump(before_snapshot),
+                actor_user.user_id,
+                request_id,
+            ),
+        )
+        self.conn.execute("DELETE FROM employee_movement_request_items WHERE movement_request_id = ?", (request_id,))
+        self._insert_items(actor_user, request_id, items)
+        after = self.get_request(actor_user, request_id)
+        self._emit_audit(actor_user, "employee_movement_update_draft", int(row["employee_id"]), before, after)
+        return after
+
+    def submit_request(self, actor: Any, request_id: int) -> dict:
+        row = self._request_row(request_id)
+        actor_user = self._actor_for_movement(actor, employee_tenant_id=row.get("tenant_id"))
+        if row["request_status"] != "DRAFT":
+            raise EmployeeValidationError("Hanya draft movement yang dapat diajukan.", details={"request_status": row["request_status"]})
+        self._assert_no_open_field_conflict(int(row["employee_id"]), str(row["effective_date"]), self._request_items(request_id), exclude_request_id=request_id)
+        before = dict(row)
+        self.conn.execute(
+            """
+            UPDATE employee_movement_requests
+            SET request_status = 'PENDING_APPROVAL',
+                requested_by_user_id = COALESCE(requested_by_user_id, ?),
+                requested_at = COALESCE(requested_at, CURRENT_TIMESTAMP),
+                updated_at = CURRENT_TIMESTAMP,
+                updated_by_user_id = ?
+            WHERE id = ?
+            """,
+            (actor_user.user_id, actor_user.user_id, request_id),
+        )
+        after = self.get_request(actor_user, request_id)
+        self._emit_audit(actor_user, "employee_movement_submit", int(row["employee_id"]), before, after)
+        return after
+
+    def approve_request(self, actor: Any, request_id: int) -> dict:
+        row = self._request_row(request_id)
+        actor_user = self._actor_for_movement(actor, employee_tenant_id=row.get("tenant_id"), permission_keys=MOVEMENT_APPROVE_PERMISSIONS)
+        if row["request_status"] != "PENDING_APPROVAL":
+            raise EmployeeValidationError("Hanya pending movement yang dapat disetujui.", details={"request_status": row["request_status"]})
+        if row.get("requested_by_user_id") is not None and actor_user.user_id == int(row["requested_by_user_id"]) and actor_user.role not in {"owner", "hr_superadmin"}:
+            raise EmployeeServiceForbidden("Requester tidak boleh menyetujui movement sendiri.")
+        next_status = "SCHEDULED" if str(row["effective_date"]) > self._today() else "APPROVED"
+        before = dict(row)
+        self.conn.execute(
+            """
+            UPDATE employee_movement_requests
+            SET request_status = ?,
+                approved_by_user_id = ?,
+                approved_at = CURRENT_TIMESTAMP,
+                updated_at = CURRENT_TIMESTAMP,
+                updated_by_user_id = ?
+            WHERE id = ?
+            """,
+            (next_status, actor_user.user_id, actor_user.user_id, request_id),
+        )
+        after = self.get_request(actor_user, request_id)
+        self._emit_audit(actor_user, "employee_movement_approve", int(row["employee_id"]), before, after)
+        return after
+
+    def reject_request(self, actor: Any, request_id: int, reason: str) -> dict:
+        row = self._request_row(request_id)
+        actor_user = self._actor_for_movement(actor, employee_tenant_id=row.get("tenant_id"), permission_keys=MOVEMENT_APPROVE_PERMISSIONS)
+        if row["request_status"] != "PENDING_APPROVAL":
+            raise EmployeeValidationError("Hanya pending movement yang dapat ditolak.", details={"request_status": row["request_status"]})
+        reason = str(reason or "").strip()
+        if not reason:
+            raise EmployeeValidationError("Alasan rejection wajib diisi.", details={"field": "rejection_reason"})
+        before = dict(row)
+        self.conn.execute(
+            """
+            UPDATE employee_movement_requests
+            SET request_status = 'REJECTED',
+                rejected_by_user_id = ?,
+                rejected_at = CURRENT_TIMESTAMP,
+                rejection_reason = ?,
+                updated_at = CURRENT_TIMESTAMP,
+                updated_by_user_id = ?
+            WHERE id = ?
+            """,
+            (actor_user.user_id, reason, actor_user.user_id, request_id),
+        )
+        after = self.get_request(actor_user, request_id)
+        self._emit_audit(actor_user, "employee_movement_reject", int(row["employee_id"]), before, after)
+        return after
+
+    def cancel_request(self, actor: Any, request_id: int, reason: str) -> dict:
+        row = self._request_row(request_id)
+        actor_user = self._actor_for_movement(actor, employee_tenant_id=row.get("tenant_id"), permission_keys=MOVEMENT_CANCEL_PERMISSIONS)
+        if row["request_status"] in {"APPLIED", "REJECTED", "CANCELLED"}:
+            raise EmployeeValidationError("Movement sudah final dan tidak dapat dibatalkan.", details={"request_status": row["request_status"]})
+        reason = str(reason or "").strip()
+        if not reason:
+            raise EmployeeValidationError("Alasan cancellation wajib diisi.", details={"field": "cancellation_reason"})
+        before = dict(row)
+        self.conn.execute(
+            """
+            UPDATE employee_movement_requests
+            SET request_status = 'CANCELLED',
+                cancelled_by_user_id = ?,
+                cancelled_at = CURRENT_TIMESTAMP,
+                cancellation_reason = ?,
+                updated_at = CURRENT_TIMESTAMP,
+                updated_by_user_id = ?
+            WHERE id = ?
+            """,
+            (actor_user.user_id, reason, actor_user.user_id, request_id),
+        )
+        after = self.get_request(actor_user, request_id)
+        self._emit_audit(actor_user, "employee_movement_cancel", int(row["employee_id"]), before, after)
+        return after
+
+    def _merged_employment_payload(self, employee_id: int, items: list[dict]) -> dict:
+        current = self._employment_snapshot(employee_id)
+        payload = {field: current.get(field) for field in MOVEMENT_EMPLOYMENT_FIELDS if field in current}
+        for item in items:
+            field_name = item["field_name"]
+            if field_name in MOVEMENT_CONTRACT_FIELDS:
+                continue
+            if field_name not in MOVEMENT_EMPLOYMENT_FIELDS:
+                raise EmployeeValidationError("Field movement belum memiliki apply adapter.", details={"field": field_name})
+            payload[field_name] = item["after_value"]
+        return payload
+
+    def _contract_payload(self, items: list[dict]) -> dict | None:
+        values = {item["field_name"]: item["after_value"] for item in items if item["field_name"] in MOVEMENT_CONTRACT_FIELDS}
+        if not values:
+            return None
+        return {
+            "contract_number": values.get("contract_number"),
+            "contract_type": values.get("contract_type"),
+            "contract_status": values.get("contract_status") or "active",
+            "start_date": values.get("contract_start_date"),
+            "end_date": values.get("contract_end_date"),
+            "notes": values.get("contract_notes"),
+            "is_active": True,
+        }
+
+    def _assert_not_stale(self, employee_id: int, items: list[dict]) -> None:
+        current = self._employment_snapshot(employee_id)
+        contract = self._contract_snapshot(employee_id)
+        for item in items:
+            field_name = item["field_name"]
+            if field_name in MOVEMENT_CONTRACT_FIELDS:
+                current_value = self._coerce_item_value(contract.get(field_name))
+            else:
+                current_value = self._coerce_item_value(current.get(field_name))
+            if current_value != item.get("before_value"):
+                raise EmployeeValidationError(
+                    "Movement conflict: current employee state berubah sejak request dibuat.",
+                    details={"field": field_name, "expected": item.get("before_value"), "actual": current_value},
+                )
+
+    def _assert_employee_applyable(self, row: dict) -> None:
+        employee = self.conn.execute(
+            """
+            SELECT e.is_active, ee.employment_status
+            FROM employees e
+            LEFT JOIN employee_employments ee ON ee.employee_id = e.id AND ee.deleted_at IS NULL
+            WHERE e.id = ? AND e.deleted_at IS NULL
+            LIMIT 1
+            """,
+            (int(row["employee_id"]),),
+        ).fetchone()
+        if not employee:
+            raise EmployeeServiceNotFound("Employee tidak ditemukan.", details={"employee_id": int(row["employee_id"])})
+        movement_type = str(row.get("movement_type") or "")
+        employment_status = str(employee["employment_status"] or "").strip().lower()
+        if movement_type not in {"EMPLOYMENT_STATUS_CHANGE", "CONTRACT_EXTENSION"}:
+            if not int(employee["is_active"] or 0) or employment_status in {"inactive", "resigned", "terminated"}:
+                raise EmployeeValidationError(
+                    "Movement conflict: employee sudah tidak aktif untuk movement ini.",
+                    details={"employee_id": int(row["employee_id"]), "employment_status": employment_status or "inactive"},
+                )
+
+    def apply_approved_request(self, actor: Any, request_id: int) -> dict:
+        row = self._request_row(request_id)
+        actor_user = self._actor_for_movement(actor, employee_tenant_id=row.get("tenant_id"), permission_keys=MOVEMENT_APPLY_PERMISSIONS)
+        if row["request_status"] not in {"APPROVED", "SCHEDULED", "FAILED"}:
+            raise EmployeeValidationError("Hanya approved/scheduled/failed movement yang dapat diterapkan.", details={"request_status": row["request_status"]})
+        if row.get("applied_at"):
+            raise EmployeeValidationError("Movement sudah pernah diterapkan.", details={"request_status": row["request_status"]})
+        if str(row["effective_date"]) > self._today():
+            raise EmployeeValidationError("Effective date movement belum tiba.", details={"effective_date": row["effective_date"]})
+        items = self._request_items(request_id)
+        before = self.get_request(actor_user, request_id)
+        self.conn.execute("SAVEPOINT employee_movement_apply")
+        try:
+            self._assert_employee_applyable(row)
+            self._assert_not_stale(int(row["employee_id"]), items)
+            employment_payload = self._merged_employment_payload(int(row["employee_id"]), items)
+            employment_after = EmploymentService(self.conn, permission_checker=self.permission_checker, audit_hook=self.audit_hook).update_employment(
+                actor_user,
+                int(row["employee_id"]),
+                employment_payload,
+            )
+            contract_payload = self._contract_payload(items)
+            contract_after = None
+            if contract_payload:
+                contract_after = EmploymentService(self.conn, permission_checker=self.permission_checker, audit_hook=self.audit_hook).create_contract(
+                    actor_user,
+                    int(row["employee_id"]),
+                    contract_payload,
+                )
+            self.conn.execute(
+                """
+                UPDATE employee_movement_requests
+                SET request_status = 'APPLIED',
+                    applied_by_user_id = ?,
+                    applied_at = CURRENT_TIMESTAMP,
+                    apply_error = NULL,
+                    updated_at = CURRENT_TIMESTAMP,
+                    updated_by_user_id = ?
+                WHERE id = ?
+                """,
+                (actor_user.user_id, actor_user.user_id, request_id),
+            )
+            self.conn.execute("RELEASE SAVEPOINT employee_movement_apply")
+        except Exception as exc:
+            self.conn.execute("ROLLBACK TO SAVEPOINT employee_movement_apply")
+            self.conn.execute("RELEASE SAVEPOINT employee_movement_apply")
+            self.conn.execute(
+                """
+                UPDATE employee_movement_requests
+                SET request_status = 'FAILED',
+                    apply_error = ?,
+                    updated_at = CURRENT_TIMESTAMP,
+                    updated_by_user_id = ?
+                WHERE id = ?
+                """,
+                (str(exc)[:500], actor_user.user_id, request_id),
+            )
+            raise
+        after = self.get_request(actor_user, request_id)
+        after["employment_after"] = employment_after
+        after["contract_after"] = contract_after
+        self._emit_audit(actor_user, "employee_movement_apply", int(row["employee_id"]), before, after)
+        return after
+
+    def get_history(self, actor: Any, employee_id: int, *, limit: int = 50) -> list[dict]:
+        tenant_id = self._employee_tenant_id(employee_id)
+        self.permission_checker.assert_can_view(actor, employee_tenant_id=tenant_id)
+        rows = [
+            dict(row)
+            for row in self.conn.execute(
+                """
+                SELECT * FROM employee_movement_requests
+                WHERE employee_id = ? AND deleted_at IS NULL
+                ORDER BY COALESCE(applied_at, approved_at, requested_at, created_at) DESC, id DESC
+                LIMIT ?
+                """,
+                (employee_id, max(1, min(int(limit or 50), 200))),
+            ).fetchall()
+        ]
+        for row in rows:
+            row["items"] = self._request_items(int(row["id"]))
+        return rows
+
+
+class RehireService(_BaseEmployeeService):
+    def _actor_for_rehire(self, actor: Any, *, employee_tenant_id: int | None, permission_keys: set[str] | None = None) -> EmployeeActor:
+        actor_user = self.permission_checker.assert_can_manage(actor, employee_tenant_id=employee_tenant_id)
+        if permission_keys and not actor_user.has_any(permission_keys):
+            raise EmployeeServiceForbidden("Role tidak memiliki permission untuk memproses rehire employee.")
+        return actor_user
+
+    def _employee_row(self, employee_id: int) -> dict:
+        row = self.conn.execute(
+            """
+            SELECT * FROM employees
+            WHERE id = ? AND deleted_at IS NULL
+            """,
+            (employee_id,),
+        ).fetchone()
+        if not row:
+            raise EmployeeServiceNotFound("Employee tidak ditemukan.", details={"employee_id": employee_id})
+        return dict(row)
+
+    def _request_row(self, request_id: int) -> dict:
+        row = self.conn.execute(
+            """
+            SELECT * FROM employee_movement_requests
+            WHERE id = ? AND movement_type = 'REHIRE' AND deleted_at IS NULL
+            """,
+            (request_id,),
+        ).fetchone()
+        if not row:
+            raise EmployeeServiceNotFound("Rehire request tidak ditemukan.", details={"rehire_request_id": request_id})
+        return dict(row)
+
+    def _request_items(self, request_id: int) -> list[dict]:
+        return MovementService(self.conn, permission_checker=self.permission_checker, audit_hook=self.audit_hook)._request_items(request_id)
+
+    def _json_dump(self, value: dict | list | None) -> str | None:
+        if value is None:
+            return None
+        return json.dumps(value, sort_keys=True)
+
+    def _json_load(self, value: str | None) -> dict | list:
+        if not value:
+            return {}
+        try:
+            loaded = json.loads(value)
+        except json.JSONDecodeError:
+            return {}
+        return loaded if isinstance(loaded, (dict, list)) else {}
+
+    def _normalize_rehire_date(self, value: object) -> str:
+        text = str(value or "").strip()
+        try:
+            date.fromisoformat(text)
+        except ValueError as exc:
+            raise EmployeeValidationError("Rehire date tidak valid.", details={"field": "rehire_date"}) from exc
+        return text
+
+    def _generate_rehire_number(self, tenant_id: int | None, employee_id: int) -> str:
+        prefix = datetime.now().strftime("REH-%Y%m%d")
+        scope = int(tenant_id or 0)
+        total = int(
+            self.conn.execute(
+                """
+                SELECT COUNT(*) FROM employee_movement_requests
+                WHERE COALESCE(tenant_id, 0) = ?
+                  AND movement_number LIKE ?
+                """,
+                (scope, f"{prefix}%"),
+            ).fetchone()[0]
+            or 0
+        )
+        return f"{prefix}-{employee_id}-{total + 1:04d}"
+
+    def _employment_snapshot(self, employee_id: int) -> dict:
+        return MovementService(self.conn, permission_checker=self.permission_checker, audit_hook=self.audit_hook)._employment_snapshot(employee_id)
+
+    def _periods(self, employee_id: int) -> list[dict]:
+        return [
+            dict(row)
+            for row in self.conn.execute(
+                """
+                SELECT * FROM employee_employment_periods
+                WHERE employee_id = ? AND deleted_at IS NULL
+                ORDER BY period_number DESC, start_date DESC, id DESC
+                """,
+                (employee_id,),
+            ).fetchall()
+        ]
+
+    def _latest_period(self, employee_id: int) -> dict | None:
+        periods = self._periods(employee_id)
+        return periods[0] if periods else None
+
+    def _eligibility(self, employee_id: int) -> dict:
+        employee = self._employee_row(employee_id)
+        employment = self._employment_snapshot(employee_id)
+        periods = self._periods(employee_id)
+        active_period = next((period for period in periods if period.get("status") == "ACTIVE"), None)
+        latest_period = periods[0] if periods else None
+        employee_active = bool(int(employee.get("is_active") or 0))
+        employment_status = str(employment.get("employment_status") or "").strip().lower()
+        can_rehire = not active_period and not employee_active and employment_status in {"", "inactive", "resigned", "terminated"}
+        if latest_period and int(latest_period.get("eligible_for_rehire") or 0) != 1:
+            can_rehire = False
+        blockers: list[dict] = []
+        if active_period:
+            blockers.append({"code": "active_period_exists", "message": "Employee masih memiliki employment period aktif."})
+        if employee_active:
+            blockers.append({"code": "employee_active", "message": "Employee masih aktif."})
+        if employment_status and employment_status not in {"inactive", "resigned", "terminated"}:
+            blockers.append({"code": "employment_status_active", "message": "Employment status belum former/terminated."})
+        if latest_period and int(latest_period.get("eligible_for_rehire") or 0) != 1:
+            blockers.append({"code": "not_eligible", "message": "Latest employment period tidak eligible untuk rehire."})
+        return {
+            "eligible": can_rehire,
+            "blockers": blockers,
+            "latest_period": latest_period,
+            "periods": periods,
+            "employment": employment,
+            "employee": employee,
+        }
+
+    def lookup_former_employees(self, actor: Any, query: str, *, limit: int = 20) -> list[dict]:
+        actor_user = self.permission_checker.assert_can_view(actor, employee_tenant_id=None)
+        text = str(query or "").strip().lower()
+        if len(text) < 2:
+            raise EmployeeValidationError("Keyword former employee minimal 2 karakter.", details={"field": "query"})
+        clauses = [
+            "e.deleted_at IS NULL",
+            "(e.is_active = 0 OR LOWER(COALESCE(ee.employment_status, '')) IN ('inactive', 'resigned', 'terminated'))",
+            """
+            (
+                LOWER(COALESCE(e.nik, '')) LIKE ?
+                OR LOWER(COALESCE(e.employee_number, '')) LIKE ?
+                OR LOWER(COALESCE(e.name, '')) LIKE ?
+                OR LOWER(COALESCE(e.email, '')) LIKE ?
+                OR LOWER(COALESCE(e.no_hp, '')) LIKE ?
+            )
+            """,
+        ]
+        params: list[object] = [f"%{text}%"] * 5
+        if actor_user.role not in EMPLOYEE_GLOBAL_ROLES and actor_user.tenant_id is not None:
+            clauses.append("e.tenant_id = ?")
+            params.append(actor_user.tenant_id)
+        rows = [
+            dict(row)
+            for row in self.conn.execute(
+                f"""
+                SELECT e.id, e.tenant_id, e.nik, e.employee_number, e.name, e.email, e.no_hp,
+                       e.is_active, ee.employment_status, ee.employment_type,
+                       ee.department_name, ee.position_name, ee.job_level_name,
+                       ep.period_number AS latest_period_number,
+                       ep.start_date AS latest_start_date,
+                       ep.end_date AS latest_end_date,
+                       ep.exit_reason AS latest_exit_reason,
+                       ep.eligible_for_rehire AS eligible_for_rehire
+                FROM employees e
+                LEFT JOIN employee_employments ee ON ee.employee_id = e.id AND ee.deleted_at IS NULL
+                LEFT JOIN employee_employment_periods ep ON ep.employee_id = e.id AND ep.deleted_at IS NULL
+                   AND ep.period_number = (
+                       SELECT MAX(ep2.period_number)
+                       FROM employee_employment_periods ep2
+                       WHERE ep2.employee_id = e.id AND ep2.deleted_at IS NULL
+                   )
+                WHERE {' AND '.join(clauses)}
+                ORDER BY e.name ASC, e.id ASC
+                LIMIT ?
+                """,
+                tuple(params + [max(1, min(int(limit or 20), 50))]),
+            ).fetchall()
+        ]
+        for row in rows:
+            row["eligibility"] = self._eligibility(int(row["id"]))
+        return rows
+
+    def _enrich_request_payload(self, row: dict) -> dict:
+        after_snapshot = self._json_load(row.get("after_snapshot_json"))
+        row["integration_hooks"] = after_snapshot.get("integration_hooks") or {} if isinstance(after_snapshot, dict) else {}
+        row["integration_status"] = after_snapshot.get("integration_status") or {} if isinstance(after_snapshot, dict) else {}
+        return row
+
+    def list_requests(self, actor: Any, filters: dict | None = None) -> dict:
+        filters = filters or {}
+        actor_user = self.permission_checker.assert_can_view(actor, employee_tenant_id=None)
+        clauses = ["r.deleted_at IS NULL", "r.movement_type = 'REHIRE'"]
+        params: list[object] = []
+        if actor_user.role not in EMPLOYEE_GLOBAL_ROLES and actor_user.tenant_id is not None:
+            clauses.append("r.tenant_id = ?")
+            params.append(actor_user.tenant_id)
+        if filters.get("employee_id"):
+            clauses.append("r.employee_id = ?")
+            params.append(int(filters["employee_id"]))
+        if filters.get("status"):
+            clauses.append("r.request_status = ?")
+            params.append(MovementService(self.conn, permission_checker=self.permission_checker, audit_hook=self.audit_hook)._normalize_status(filters["status"]))
+        if filters.get("query"):
+            query = f"%{str(filters['query']).strip().lower()}%"
+            clauses.append(
+                """
+                (
+                    LOWER(COALESCE(e.name, '')) LIKE ?
+                    OR LOWER(COALESCE(e.nik, '')) LIKE ?
+                    OR LOWER(COALESCE(e.employee_number, '')) LIKE ?
+                    OR LOWER(COALESCE(e.email, '')) LIKE ?
+                    OR LOWER(COALESCE(r.movement_number, '')) LIKE ?
+                )
+                """
+            )
+            params.extend([query] * 5)
+        limit = max(1, min(int(filters.get("limit") or 25), 100))
+        page = max(1, int(filters.get("page") or 1))
+        offset = (page - 1) * limit
+        where_sql = " AND ".join(clauses)
+        total = int(
+            self.conn.execute(
+                f"""
+                SELECT COUNT(*)
+                FROM employee_movement_requests r
+                LEFT JOIN employees e ON e.id = r.employee_id
+                WHERE {where_sql}
+                """,
+                tuple(params),
+            ).fetchone()[0]
+            or 0
+        )
+        rows = [
+            self._enrich_request_payload(dict(row))
+            for row in self.conn.execute(
+                f"""
+                SELECT r.*,
+                       e.name AS employee_name,
+                       e.employee_number AS employee_number,
+                       e.nik AS employee_nik,
+                       ee.department_name AS current_department_name,
+                       ee.position_name AS current_position_name
+                FROM employee_movement_requests r
+                LEFT JOIN employees e ON e.id = r.employee_id
+                LEFT JOIN employee_employments ee ON ee.employee_id = r.employee_id AND ee.deleted_at IS NULL
+                WHERE {where_sql}
+                ORDER BY COALESCE(r.applied_at, r.approved_at, r.requested_at, r.created_at) DESC, r.id DESC
+                LIMIT ? OFFSET ?
+                """,
+                tuple(params + [limit, offset]),
+            ).fetchall()
+        ]
+        for row in rows:
+            row["items"] = self._request_items(int(row["id"]))
+        return {"items": rows, "pagination": {"page": page, "limit": limit, "total": total}}
+
+    def _assert_no_identity_duplicate(self, employee_id: int, employee: dict) -> None:
+        checks = {
+            "nik": employee.get("nik"),
+            "employee_number": employee.get("employee_number"),
+            "email": employee.get("email"),
+            "no_hp": employee.get("no_hp"),
+        }
+        for field, value in checks.items():
+            text = str(value or "").strip().lower()
+            if not text:
+                continue
+            row = self.conn.execute(
+                f"""
+                SELECT id FROM employees
+                WHERE id != ? AND deleted_at IS NULL AND LOWER(COALESCE({field}, '')) = ?
+                LIMIT 1
+                """,
+                (employee_id, text),
+            ).fetchone()
+            if row:
+                raise EmployeeValidationError(
+                    "Duplicate identity ditemukan; rehire harus memakai employee profile lama.",
+                    details={"field": field, "duplicate_employee_id": int(row["id"])},
+                )
+
+    def _assert_no_open_rehire(self, employee_id: int, exclude_request_id: int | None = None) -> None:
+        params: list[object] = [employee_id]
+        extra = ""
+        if exclude_request_id:
+            extra = "AND id != ?"
+            params.append(exclude_request_id)
+        row = self.conn.execute(
+            f"""
+            SELECT id FROM employee_movement_requests
+            WHERE employee_id = ?
+              AND movement_type = 'REHIRE'
+              AND request_status IN ('DRAFT', 'PENDING_APPROVAL', 'APPROVED', 'SCHEDULED')
+              AND deleted_at IS NULL
+              {extra}
+            LIMIT 1
+            """,
+            tuple(params),
+        ).fetchone()
+        if row:
+            raise EmployeeValidationError("Employee sudah memiliki rehire request aktif.", details={"rehire_request_id": int(row["id"])})
+
+    def _payload_keys(self, value: Any) -> list[str]:
+        if isinstance(value, dict):
+            return sorted(str(key) for key, item in value.items() if item not in (None, "", [], {}))
+        if value not in (None, "", [], {}):
+            return ["requested"]
+        return []
+
+    def _rehire_integration_request(self, payload: dict) -> dict:
+        assignment_payload = payload.get("assignment_payload") or payload.get("assignment") or {}
+        if not isinstance(assignment_payload, dict):
+            assignment_payload = {"value": assignment_payload}
+        for key in ("assignment_id", "client_id", "site_id", "work_location_id", "shift_id", "default_shift_id", "work_mode"):
+            if payload.get(key) not in (None, "", [], {}):
+                assignment_payload[key] = payload.get(key)
+
+        payroll_payload = {}
+        for key in ("payroll", "benefit", "leave", "bpjs", "tax"):
+            value = payload.get(f"{key}_payload", payload.get(key))
+            if value not in (None, "", [], {}):
+                payroll_payload[key] = value
+
+        return {
+            "assignment": {
+                "requested": bool(self._payload_keys(assignment_payload)),
+                "payload_keys": self._payload_keys(assignment_payload),
+            },
+            "account": {
+                "reactivate_requested": bool(payload.get("reactivate_account") or payload.get("account_reactivation")),
+            },
+            "payroll": {
+                key: {"requested": bool(self._payload_keys(payroll_payload.get(key))), "payload_keys": self._payload_keys(payroll_payload.get(key))}
+                for key in ("payroll", "benefit", "leave", "bpjs", "tax")
+            },
+        }
+
+    def _rehire_integration_status(self, actor_user: EmployeeActor, employee_id: int, after_snapshot: dict) -> dict:
+        hooks = after_snapshot.get("integration_hooks") or {}
+        assignment_hook = hooks.get("assignment") or {}
+        account_hook = hooks.get("account") or {}
+        payroll_hooks = hooks.get("payroll") or {}
+        employee = self._employee_row(employee_id)
+        user = None
+        if employee.get("email"):
+            user_row = self.conn.execute(
+                """
+                SELECT id, role, is_active, tenant_id
+                FROM users
+                WHERE LOWER(email) = LOWER(?) AND COALESCE(tenant_id, ?) = ?
+                ORDER BY id DESC
+                LIMIT 1
+                """,
+                (employee.get("email"), actor_user.tenant_id, actor_user.tenant_id),
+            ).fetchone()
+            user = dict(user_row) if user_row else None
+
+        account_requested = bool(account_hook.get("reactivate_requested"))
+        if account_requested or (user and not int(user.get("is_active") or 0)):
+            account_status = {
+                "status": "pending_policy_review",
+                "message": "Account reactivation membutuhkan keputusan policy/admin; tidak diaktifkan otomatis oleh rehire apply.",
+                "reactivate_requested": account_requested,
+                "user": {
+                    "id": user.get("id") if user else None,
+                    "role": user.get("role") if user else None,
+                    "is_active": bool(user.get("is_active")) if user else None,
+                },
+            }
+        else:
+            account_status = {
+                "status": "not_requested" if not user else "no_action_required",
+                "message": "Tidak ada request reaktivasi account atau user account sudah aktif.",
+                "reactivate_requested": account_requested,
+            }
+
+        components = {}
+        for key in ("payroll", "benefit", "leave", "bpjs", "tax"):
+            hook = payroll_hooks.get(key) or {}
+            if hook.get("requested"):
+                components[key] = {
+                    "status": "pending_manual_setup",
+                    "payload_keys": hook.get("payload_keys") or [],
+                    "message": f"{key.upper()} hook tercatat untuk follow-up; belum diproses otomatis oleh rehire apply.",
+                }
+            else:
+                components[key] = {"status": "not_requested", "payload_keys": []}
+        payroll_pending = any(item["status"] == "pending_manual_setup" for item in components.values())
+
+        return {
+            "assignment": {
+                "status": "pending_manual_setup" if assignment_hook.get("requested") else "not_requested",
+                "payload_keys": assignment_hook.get("payload_keys") or [],
+                "message": (
+                    "Assignment/site/shift/work mode hook tercatat untuk follow-up; belum dibuat otomatis oleh rehire apply."
+                    if assignment_hook.get("requested")
+                    else "Tidak ada assignment payload pada request rehire."
+                ),
+            },
+            "account": account_status,
+            "payroll": {
+                "status": "pending_manual_setup" if payroll_pending else "not_requested",
+                "components": components,
+            },
+        }
+
+    def create_draft(self, actor: Any, payload: dict) -> dict:
+        employee_id = int(payload.get("employee_id") or 0)
+        if employee_id <= 0:
+            raise EmployeeValidationError("Former employee wajib dipilih.", details={"field": "employee_id"})
+        tenant_id = self._employee_tenant_id(employee_id)
+        actor_user = self._actor_for_rehire(actor, employee_tenant_id=tenant_id)
+        employee = self._employee_row(employee_id)
+        self._assert_no_identity_duplicate(employee_id, employee)
+        self._assert_no_open_rehire(employee_id)
+        eligibility = self._eligibility(employee_id)
+        if not eligibility["eligible"]:
+            raise EmployeeValidationError("Employee tidak eligible untuk rehire.", details={"blockers": eligibility["blockers"]})
+        rehire_date = self._normalize_rehire_date(payload.get("rehire_date"))
+        reason = str(payload.get("reason") or "").strip()
+        if not reason:
+            raise EmployeeValidationError("Reason rehire wajib diisi.", details={"field": "reason"})
+        after_snapshot = {
+            "employee_number": payload.get("employee_number") or employee.get("employee_number"),
+            "employment_status": payload.get("employment_status") or "active",
+            "employment_type": payload.get("employment_type") or eligibility["employment"].get("employment_type") or "contract",
+            "join_date": rehire_date,
+            "department_name": payload.get("department_name") or eligibility["employment"].get("department_name"),
+            "position_name": payload.get("position_name") or eligibility["employment"].get("position_name"),
+            "job_level_name": payload.get("job_level_name") or eligibility["employment"].get("job_level_name"),
+        }
+        integration_hooks = self._rehire_integration_request(payload)
+        if any(
+            [
+                integration_hooks["assignment"]["requested"],
+                integration_hooks["account"]["reactivate_requested"],
+                any(item["requested"] for item in integration_hooks["payroll"].values()),
+            ]
+        ):
+            after_snapshot["integration_hooks"] = integration_hooks
+        contract_snapshot = {
+            "contract_number": payload.get("contract_number"),
+            "contract_type": payload.get("contract_type") or payload.get("employment_type") or "contract",
+            "contract_status": payload.get("contract_status") or "active",
+            "contract_start_date": payload.get("contract_start_date") or rehire_date,
+            "contract_end_date": payload.get("contract_end_date"),
+            "contract_notes": payload.get("contract_notes"),
+        }
+        if any(contract_snapshot.get(key) for key in ("contract_number", "contract_end_date")):
+            after_snapshot.update(contract_snapshot)
+        baseline = {"employee": employee, "employment": eligibility["employment"], "periods": eligibility["periods"]}
+        request_number = str(payload.get("rehire_number") or "").strip() or self._generate_rehire_number(tenant_id, employee_id)
+        cur = self.conn.execute(
+            """
+            INSERT INTO employee_movement_requests (
+                tenant_id, employee_id, movement_number, movement_type,
+                request_status, requested_by_user_id, requested_at,
+                effective_date, reason, notes, supporting_document_id,
+                baseline_snapshot_json, before_snapshot_json, after_snapshot_json,
+                conflict_check_json, source, created_at, created_by_user_id,
+                updated_at, updated_by_user_id
+            ) VALUES (?, ?, ?, 'REHIRE', 'DRAFT', ?, CURRENT_TIMESTAMP, ?, ?, ?, ?, ?, ?, ?, ?, 'rehire_service', CURRENT_TIMESTAMP, ?, CURRENT_TIMESTAMP, ?)
+            """,
+            (
+                tenant_id,
+                employee_id,
+                request_number,
+                actor_user.user_id,
+                rehire_date,
+                reason,
+                payload.get("notes"),
+                payload.get("supporting_document_id"),
+                self._json_dump(baseline),
+                self._json_dump(eligibility["employment"]),
+                self._json_dump(after_snapshot),
+                self._json_dump({"latest_period_id": eligibility["latest_period"].get("id") if eligibility["latest_period"] else None}),
+                actor_user.user_id,
+                actor_user.user_id,
+            ),
+        )
+        request_id = int(cur.lastrowid)
+        for field_name, after_value in after_snapshot.items():
+            before_value = eligibility["employment"].get(field_name)
+            after_display = self._json_dump(after_value) if isinstance(after_value, (dict, list)) else after_value
+            self.conn.execute(
+                """
+                INSERT INTO employee_movement_request_items (
+                    movement_request_id, field_name, before_value, before_display,
+                    after_value, after_display, value_type, created_at,
+                    created_by_user_id, updated_at, updated_by_user_id
+                ) VALUES (?, ?, ?, ?, ?, ?, 'text', CURRENT_TIMESTAMP, ?, CURRENT_TIMESTAMP, ?)
+                """,
+                (request_id, field_name, before_value, before_value, after_display, after_display, actor_user.user_id, actor_user.user_id),
+            )
+        row = self.get_request(actor_user, request_id)
+        self._emit_audit(actor_user, "employee_rehire_create", employee_id, None, row)
+        return row
+
+    def get_request(self, actor: Any, request_id: int) -> dict:
+        row = self._request_row(request_id)
+        self.permission_checker.assert_can_view(actor, employee_tenant_id=row.get("tenant_id"))
+        after_snapshot = self._json_load(row.get("after_snapshot_json"))
+        row["integration_hooks"] = after_snapshot.get("integration_hooks") or {}
+        row["integration_status"] = after_snapshot.get("integration_status") or {}
+        row["items"] = self._request_items(request_id)
+        row["eligibility"] = self._eligibility(int(row["employee_id"]))
+        return row
+
+    def submit_request(self, actor: Any, request_id: int) -> dict:
+        row = self._request_row(request_id)
+        actor_user = self._actor_for_rehire(actor, employee_tenant_id=row.get("tenant_id"))
+        if row["request_status"] != "DRAFT":
+            raise EmployeeValidationError("Hanya draft rehire yang dapat diajukan.", details={"request_status": row["request_status"]})
+        self._assert_no_open_rehire(int(row["employee_id"]), exclude_request_id=request_id)
+        eligibility = self._eligibility(int(row["employee_id"]))
+        if not eligibility["eligible"]:
+            raise EmployeeValidationError("Employee tidak eligible untuk rehire.", details={"blockers": eligibility["blockers"]})
+        before = dict(row)
+        self.conn.execute(
+            """
+            UPDATE employee_movement_requests
+            SET request_status = 'PENDING_APPROVAL',
+                requested_by_user_id = COALESCE(requested_by_user_id, ?),
+                requested_at = COALESCE(requested_at, CURRENT_TIMESTAMP),
+                updated_at = CURRENT_TIMESTAMP,
+                updated_by_user_id = ?
+            WHERE id = ?
+            """,
+            (actor_user.user_id, actor_user.user_id, request_id),
+        )
+        after = self.get_request(actor_user, request_id)
+        self._emit_audit(actor_user, "employee_rehire_submit", int(row["employee_id"]), before, after)
+        return after
+
+    def approve_request(self, actor: Any, request_id: int) -> dict:
+        row = self._request_row(request_id)
+        actor_user = self._actor_for_rehire(actor, employee_tenant_id=row.get("tenant_id"), permission_keys=MOVEMENT_APPROVE_PERMISSIONS)
+        if row["request_status"] != "PENDING_APPROVAL":
+            raise EmployeeValidationError("Hanya pending rehire yang dapat disetujui.", details={"request_status": row["request_status"]})
+        if row.get("requested_by_user_id") is not None and actor_user.user_id == int(row["requested_by_user_id"]) and actor_user.role not in {"owner", "hr_superadmin"}:
+            raise EmployeeServiceForbidden("Requester tidak boleh menyetujui rehire sendiri.")
+        next_status = "SCHEDULED" if str(row["effective_date"]) > date.today().isoformat() else "APPROVED"
+        before = dict(row)
+        self.conn.execute(
+            """
+            UPDATE employee_movement_requests
+            SET request_status = ?,
+                approved_by_user_id = ?,
+                approved_at = CURRENT_TIMESTAMP,
+                updated_at = CURRENT_TIMESTAMP,
+                updated_by_user_id = ?
+            WHERE id = ?
+            """,
+            (next_status, actor_user.user_id, actor_user.user_id, request_id),
+        )
+        after = self.get_request(actor_user, request_id)
+        self._emit_audit(actor_user, "employee_rehire_approve", int(row["employee_id"]), before, after)
+        return after
+
+    def reject_request(self, actor: Any, request_id: int, reason: str) -> dict:
+        row = self._request_row(request_id)
+        actor_user = self._actor_for_rehire(actor, employee_tenant_id=row.get("tenant_id"), permission_keys=MOVEMENT_APPROVE_PERMISSIONS)
+        if row["request_status"] != "PENDING_APPROVAL":
+            raise EmployeeValidationError("Hanya pending rehire yang dapat ditolak.", details={"request_status": row["request_status"]})
+        reason = str(reason or "").strip()
+        if not reason:
+            raise EmployeeValidationError("Alasan rejection wajib diisi.", details={"field": "rejection_reason"})
+        before = dict(row)
+        self.conn.execute(
+            """
+            UPDATE employee_movement_requests
+            SET request_status = 'REJECTED',
+                rejected_by_user_id = ?,
+                rejected_at = CURRENT_TIMESTAMP,
+                rejection_reason = ?,
+                updated_at = CURRENT_TIMESTAMP,
+                updated_by_user_id = ?
+            WHERE id = ?
+            """,
+            (actor_user.user_id, reason, actor_user.user_id, request_id),
+        )
+        after = self.get_request(actor_user, request_id)
+        self._emit_audit(actor_user, "employee_rehire_reject", int(row["employee_id"]), before, after)
+        return after
+
+    def cancel_request(self, actor: Any, request_id: int, reason: str) -> dict:
+        row = self._request_row(request_id)
+        actor_user = self._actor_for_rehire(actor, employee_tenant_id=row.get("tenant_id"), permission_keys=MOVEMENT_CANCEL_PERMISSIONS)
+        if row["request_status"] in {"APPLIED", "REJECTED", "CANCELLED"}:
+            raise EmployeeValidationError("Rehire sudah final dan tidak dapat dibatalkan.", details={"request_status": row["request_status"]})
+        reason = str(reason or "").strip()
+        if not reason:
+            raise EmployeeValidationError("Alasan cancellation wajib diisi.", details={"field": "cancellation_reason"})
+        before = dict(row)
+        self.conn.execute(
+            """
+            UPDATE employee_movement_requests
+            SET request_status = 'CANCELLED',
+                cancelled_by_user_id = ?,
+                cancelled_at = CURRENT_TIMESTAMP,
+                cancellation_reason = ?,
+                updated_at = CURRENT_TIMESTAMP,
+                updated_by_user_id = ?
+            WHERE id = ?
+            """,
+            (actor_user.user_id, reason, actor_user.user_id, request_id),
+        )
+        after = self.get_request(actor_user, request_id)
+        self._emit_audit(actor_user, "employee_rehire_cancel", int(row["employee_id"]), before, after)
+        return after
+
+    def apply_request(self, actor: Any, request_id: int) -> dict:
+        row = self._request_row(request_id)
+        actor_user = self._actor_for_rehire(actor, employee_tenant_id=row.get("tenant_id"), permission_keys=MOVEMENT_APPLY_PERMISSIONS)
+        if row["request_status"] not in {"APPROVED", "SCHEDULED", "FAILED"}:
+            raise EmployeeValidationError("Hanya approved/scheduled/failed rehire yang dapat diterapkan.", details={"request_status": row["request_status"]})
+        if row.get("applied_at"):
+            raise EmployeeValidationError("Rehire sudah pernah diterapkan.", details={"request_status": row["request_status"]})
+        if str(row["effective_date"]) > date.today().isoformat():
+            raise EmployeeValidationError("Rehire date belum tiba.", details={"effective_date": row["effective_date"]})
+        employee_id = int(row["employee_id"])
+        before = self.get_request(actor_user, request_id)
+        after_snapshot = self._json_load(row.get("after_snapshot_json"))
+        latest_period = self._latest_period(employee_id)
+        self.conn.execute("SAVEPOINT employee_rehire_apply")
+        try:
+            eligibility = self._eligibility(employee_id)
+            if not eligibility["eligible"]:
+                raise EmployeeValidationError("Employee tidak eligible untuk rehire.", details={"blockers": eligibility["blockers"]})
+            previous_period_id = int(latest_period["id"]) if latest_period else None
+            next_period_number = int(latest_period["period_number"] or 0) + 1 if latest_period else 1
+            employment_payload = {
+                "employee_number": after_snapshot.get("employee_number"),
+                "employment_status": after_snapshot.get("employment_status") or "active",
+                "employment_type": after_snapshot.get("employment_type") or "contract",
+                "join_date": after_snapshot.get("join_date") or row["effective_date"],
+                "department_name": after_snapshot.get("department_name"),
+                "position_name": after_snapshot.get("position_name"),
+                "job_level_name": after_snapshot.get("job_level_name"),
+            }
+            employment_after = EmploymentService(self.conn, permission_checker=self.permission_checker, audit_hook=self.audit_hook).update_employment(
+                actor_user,
+                employee_id,
+                employment_payload,
+            )
+            contract_after = None
+            if after_snapshot.get("contract_number") or after_snapshot.get("contract_end_date"):
+                contract_after = EmploymentService(self.conn, permission_checker=self.permission_checker, audit_hook=self.audit_hook).create_contract(
+                    actor_user,
+                    employee_id,
+                    {
+                        "contract_number": after_snapshot.get("contract_number"),
+                        "contract_type": after_snapshot.get("contract_type") or "contract",
+                        "contract_status": after_snapshot.get("contract_status") or "active",
+                        "start_date": after_snapshot.get("contract_start_date") or row["effective_date"],
+                        "end_date": after_snapshot.get("contract_end_date"),
+                        "notes": after_snapshot.get("contract_notes"),
+                        "is_active": True,
+                    },
+                )
+            integration_status = self._rehire_integration_status(actor_user, employee_id, after_snapshot)
+            after_snapshot["integration_status"] = integration_status
+            self.conn.execute(
+                """
+                INSERT INTO employee_employment_periods (
+                    tenant_id, employee_id, period_number, employee_number,
+                    start_date, entry_type, eligible_for_rehire,
+                    previous_period_id, status, source, created_at,
+                    created_by_user_id, updated_at, updated_by_user_id
+                ) VALUES (?, ?, ?, ?, ?, 'REHIRE', 1, ?, 'ACTIVE', 'rehire_service', CURRENT_TIMESTAMP, ?, CURRENT_TIMESTAMP, ?)
+                """,
+                (
+                    row.get("tenant_id"),
+                    employee_id,
+                    next_period_number,
+                    employment_payload.get("employee_number"),
+                    row["effective_date"],
+                    previous_period_id,
+                    actor_user.user_id,
+                    actor_user.user_id,
+                ),
+            )
+            self.conn.execute("UPDATE employees SET is_active = 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?", (employee_id,))
+            self.conn.execute(
+                """
+                UPDATE employee_movement_requests
+                SET request_status = 'APPLIED',
+                    applied_by_user_id = ?,
+                    applied_at = CURRENT_TIMESTAMP,
+                    apply_error = NULL,
+                    after_snapshot_json = ?,
+                    updated_at = CURRENT_TIMESTAMP,
+                    updated_by_user_id = ?
+                WHERE id = ?
+                """,
+                (actor_user.user_id, self._json_dump(after_snapshot), actor_user.user_id, request_id),
+            )
+            self.conn.execute("RELEASE SAVEPOINT employee_rehire_apply")
+        except Exception as exc:
+            self.conn.execute("ROLLBACK TO SAVEPOINT employee_rehire_apply")
+            self.conn.execute("RELEASE SAVEPOINT employee_rehire_apply")
+            self.conn.execute(
+                """
+                UPDATE employee_movement_requests
+                SET request_status = 'FAILED',
+                    apply_error = ?,
+                    updated_at = CURRENT_TIMESTAMP,
+                    updated_by_user_id = ?
+                WHERE id = ?
+                """,
+                (str(exc)[:500], actor_user.user_id, request_id),
+            )
+            raise
+        after = self.get_request(actor_user, request_id)
+        after["employment_after"] = employment_after
+        after["contract_after"] = contract_after
+        after["integration_status"] = integration_status
+        self._emit_audit(actor_user, "employee_rehire_apply", employee_id, before, after)
+        return after
+
+    def get_history(self, actor: Any, employee_id: int, *, limit: int = 50) -> list[dict]:
+        tenant_id = self._employee_tenant_id(employee_id)
+        self.permission_checker.assert_can_view(actor, employee_tenant_id=tenant_id)
+        rows = [
+            dict(row)
+            for row in self.conn.execute(
+                """
+                SELECT * FROM employee_movement_requests
+                WHERE employee_id = ? AND movement_type = 'REHIRE' AND deleted_at IS NULL
+                ORDER BY COALESCE(applied_at, approved_at, requested_at, created_at) DESC, id DESC
+                LIMIT ?
+                """,
+                (employee_id, max(1, min(int(limit or 50), 200))),
+            ).fetchall()
+        ]
+        for row in rows:
+            self._enrich_request_payload(row)
+            row["items"] = self._request_items(int(row["id"]))
+        return rows
+
+
+class EffectiveDateProcessingService(_BaseEmployeeService):
+    def _normalize_as_of_date(self, value: object | None) -> str:
+        text = str(value or date.today().isoformat()).strip()
+        try:
+            date.fromisoformat(text)
+        except ValueError as exc:
+            raise EmployeeValidationError("As-of date tidak valid.", details={"field": "as_of_date"}) from exc
+        return text
+
+    def _processor_actor(self, actor: Any) -> EmployeeActor:
+        actor_user = self.permission_checker.assert_can_manage(actor, employee_tenant_id=None)
+        if not actor_user.has_any(MOVEMENT_APPLY_PERMISSIONS):
+            raise EmployeeServiceForbidden("Role tidak memiliki permission untuk menjalankan scheduled apply.")
+        return actor_user
+
+    def _due_requests(self, actor_user: EmployeeActor, *, as_of_date: str, limit: int, retry_failed: bool, include_movements: bool, include_rehires: bool) -> list[dict]:
+        movement_types: list[str] = []
+        if include_movements:
+            movement_types.extend(sorted(MOVEMENT_TYPES))
+        if include_rehires:
+            movement_types.append("REHIRE")
+        if not movement_types:
+            return []
+        statuses = ["APPROVED", "SCHEDULED"]
+        if retry_failed:
+            statuses.append("FAILED")
+        clauses = [
+            "deleted_at IS NULL",
+            "applied_at IS NULL",
+            f"movement_type IN ({','.join('?' for _ in movement_types)})",
+            f"request_status IN ({','.join('?' for _ in statuses)})",
+            "effective_date <= ?",
+        ]
+        params: list[object] = [*movement_types, *statuses, as_of_date]
+        if actor_user.role not in EMPLOYEE_GLOBAL_ROLES and actor_user.tenant_id is not None:
+            clauses.append("tenant_id = ?")
+            params.append(actor_user.tenant_id)
+        rows = self.conn.execute(
+            f"""
+            SELECT id, tenant_id, employee_id, movement_number, movement_type,
+                   request_status, effective_date, apply_error
+            FROM employee_movement_requests
+            WHERE {' AND '.join(clauses)}
+            ORDER BY effective_date ASC, id ASC
+            LIMIT ?
+            """,
+            tuple(params + [max(1, min(int(limit or 100), 500))]),
+        ).fetchall()
+        return [dict(row) for row in rows]
+
+    def process_due_requests(
+        self,
+        actor: Any,
+        *,
+        as_of_date: object | None = None,
+        limit: int = 100,
+        retry_failed: bool = False,
+        include_movements: bool = True,
+        include_rehires: bool = True,
+    ) -> dict:
+        actor_user = self._processor_actor(actor)
+        effective_as_of = self._normalize_as_of_date(as_of_date)
+        rows = self._due_requests(
+            actor_user,
+            as_of_date=effective_as_of,
+            limit=limit,
+            retry_failed=retry_failed,
+            include_movements=include_movements,
+            include_rehires=include_rehires,
+        )
+        summary = {
+            "as_of_date": effective_as_of,
+            "retry_failed": bool(retry_failed),
+            "selected": len(rows),
+            "applied": 0,
+            "failed": 0,
+            "results": [],
+        }
+        movement_service = MovementService(self.conn, permission_checker=self.permission_checker, audit_hook=self.audit_hook)
+        rehire_service = RehireService(self.conn, permission_checker=self.permission_checker, audit_hook=self.audit_hook)
+        for row in rows:
+            result = {
+                "id": int(row["id"]),
+                "employee_id": int(row["employee_id"]),
+                "movement_number": row.get("movement_number"),
+                "movement_type": row.get("movement_type"),
+                "before_status": row.get("request_status"),
+                "effective_date": row.get("effective_date"),
+            }
+            try:
+                if row.get("movement_type") == "REHIRE":
+                    applied = rehire_service.apply_request(actor_user, int(row["id"]))
+                else:
+                    applied = movement_service.apply_approved_request(actor_user, int(row["id"]))
+                result.update({"status": "applied", "after_status": applied.get("request_status"), "apply_error": None})
+                summary["applied"] += 1
+            except Exception as exc:
+                result.update({"status": "failed", "after_status": "FAILED", "apply_error": str(exc)[:500]})
+                summary["failed"] += 1
+                self._emit_audit(actor_user, "employee_effective_date_apply_failed", int(row["employee_id"]), row, result)
+            summary["results"].append(result)
+        return summary
 
 
 class EducationExperienceService(_BaseEmployeeService):

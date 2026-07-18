@@ -174,6 +174,82 @@ def create_app() -> Flask:
             click.echo(f"[{status}] {gate.get('label')}: {gate.get('detail')}")
         raise SystemExit(0 if payload.get("ready") else 1)
 
+    @app.cli.command("employee-effective-date-apply")
+    @click.option("--as-of", "as_of_date", default=None, help="Tanggal batas apply dalam format YYYY-MM-DD. Default hari ini.")
+    @click.option("--limit", type=int, default=100, show_default=True, help="Maksimum request yang diproses.")
+    @click.option("--retry-failed", is_flag=True, help="Ikut proses ulang request FAILED yang belum applied.")
+    @click.option("--movement-only", is_flag=True, help="Proses employee movement saja.")
+    @click.option("--rehire-only", is_flag=True, help="Proses rehire saja.")
+    @click.option("--json-output", is_flag=True, help="Cetak payload JSON penuh.")
+    def employee_effective_date_apply_command(
+        as_of_date: str | None,
+        limit: int,
+        retry_failed: bool,
+        movement_only: bool,
+        rehire_only: bool,
+        json_output: bool,
+    ) -> None:
+        """Apply due employee movement/rehire requests idempotently for scheduler jobs."""
+        from services.employee import EffectiveDateProcessingService
+
+        include_movements = not rehire_only
+        include_rehires = not movement_only
+        if movement_only and rehire_only:
+            raise click.ClickException("Pilih salah satu: --movement-only atau --rehire-only.")
+        actor = {
+            "id": 0,
+            "role": "hr_superadmin",
+            "tenant_id": None,
+            "permissions": {
+                "manage_employees": True,
+                "manage_employees_actions": True,
+                "employee_movement.apply": True,
+            },
+        }
+        conn = _db_connect()
+        audit_events: list[dict] = []
+        try:
+            _ensure_employee_movement_status_rehire_schema(conn)
+            service = EffectiveDateProcessingService(conn, audit_hook=audit_events.append)
+            payload = service.process_due_requests(
+                actor,
+                as_of_date=as_of_date,
+                limit=limit,
+                retry_failed=retry_failed,
+                include_movements=include_movements,
+                include_rehires=include_rehires,
+            )
+            conn.commit()
+            for event in audit_events:
+                _record_audit_event(
+                    None,
+                    event.get("action") or "employee_effective_date_apply",
+                    entity_type="employee",
+                    entity_id=int(event.get("entity_id") or 0) or None,
+                    before_state=event.get("before"),
+                    after_state=event.get("after"),
+                    severity="high",
+                )
+        except Exception as exc:
+            conn.rollback()
+            raise click.ClickException(str(exc)) from exc
+        finally:
+            conn.close()
+
+        if json_output:
+            click.echo(json.dumps(payload, ensure_ascii=True, indent=2))
+        else:
+            click.echo(
+                f"Employee effective-date apply as_of={payload['as_of_date']} "
+                f"selected={payload['selected']} applied={payload['applied']} failed={payload['failed']}"
+            )
+            for item in payload["results"]:
+                click.echo(
+                    f"[{item['status'].upper()}] {item['movement_number']} "
+                    f"{item['movement_type']} employee={item['employee_id']} error={item.get('apply_error') or '-'}"
+                )
+        raise SystemExit(1 if payload.get("failed") else 0)
+
     @app.before_request
     def _enforce_active_user():
         if not session.get("user"):
@@ -763,7 +839,7 @@ def create_app() -> Flask:
             return jsonify(ok=False, message="Data master pegawai sudah terdaftar."), 400
         conflict = _employee_conflict(
             payload["email"],
-            payload["nik"],
+            payload["employee_number"],
             payload["no_hp"],
             tenant_id=_resolve_tenant_id_for_user(user),
         )
@@ -2072,7 +2148,7 @@ def create_app() -> Flask:
         target_tenant_id = _resolve_tenant_id_for_site(site_id)
         conflict = _employee_conflict(
             payload["email"],
-            payload["nik"],
+            payload["employee_number"],
             payload["no_hp"],
             tenant_id=target_tenant_id,
         )
@@ -2087,7 +2163,7 @@ def create_app() -> Flask:
             flash("Site penempatan sedang nonaktif.")
             return redirect(url_for("dashboard_client", _anchor="employees"))
         _create_employee(
-            nik=payload["nik"],
+            employee_number=payload["employee_number"],
             name=payload["name"],
             email=payload["email"],
             no_hp=payload["no_hp"],
@@ -2204,7 +2280,7 @@ def create_app() -> Flask:
             return redirect(url_for("dashboard_client", _anchor="employees"))
         conflict = _employee_conflict(
             payload["email"],
-            payload["nik"],
+            payload["employee_number"],
             payload["no_hp"],
             exclude_id=int(employee.get("id") or 0),
             tenant_id=_resolve_tenant_id_for_site(site_id),
@@ -2215,7 +2291,7 @@ def create_app() -> Flask:
         is_active = 1 if (request.form.get("is_active") or "0") == "1" else 0
         _update_employee(
             employee_id=int(employee.get("id") or employee_id),
-            nik=payload["nik"],
+            employee_number=payload["employee_number"],
             name=payload["name"],
             email=payload["email"],
             no_hp=payload["no_hp"],
@@ -9958,7 +10034,29 @@ def _permission_for_admin_endpoint(endpoint: str | None) -> str | None:
         "admin.employees": "manage_employees_view",
         "admin.employees_create": "manage_employees_add",
         "admin.employees_update": "manage_employees_actions",
+        "admin.employees_resign": "manage_employees_actions",
         "admin.employees_delete": "manage_employees_actions",
+        "admin.employees_movement_status_page": "manage_employees_view",
+        "admin.employees_movement_list": "manage_employees_view",
+        "admin.employees_movement_create": "manage_employees_actions",
+        "admin.employees_movement_detail": "manage_employees_view",
+        "admin.employees_movement_update": "manage_employees_actions",
+        "admin.employees_movement_submit": "manage_employees_actions",
+        "admin.employees_movement_approve": "manage_employees_actions",
+        "admin.employees_movement_reject": "manage_employees_actions",
+        "admin.employees_movement_cancel": "manage_employees_actions",
+        "admin.employees_movement_apply": "manage_employees_actions",
+        "admin.employees_movement_history": "manage_employees_view",
+        "admin.employees_rehire_list": "manage_employees_view",
+        "admin.employees_rehire_former_lookup": "manage_employees_view",
+        "admin.employees_rehire_create": "manage_employees_actions",
+        "admin.employees_rehire_detail": "manage_employees_view",
+        "admin.employees_rehire_submit": "manage_employees_actions",
+        "admin.employees_rehire_approve": "manage_employees_actions",
+        "admin.employees_rehire_reject": "manage_employees_actions",
+        "admin.employees_rehire_cancel": "manage_employees_actions",
+        "admin.employees_rehire_apply": "manage_employees_actions",
+        "admin.employees_rehire_history": "manage_employees_view",
         "admin.assignments": "manage_assignments",
         "admin.assignments_create": "manage_project",
         "admin.assignments_update": "manage_project",
@@ -11841,6 +11939,7 @@ def _admin_endpoint_menu_key(endpoint: str | None) -> str | None:
         "admin.employees": "employees",
         "admin.employees_create": "employees",
         "admin.employees_update": "employees",
+        "admin.employees_resign": "employees",
         "admin.employees_delete": "employees",
         "admin.assignments": "assignments",
         "admin.assignments_create": "assignments",
@@ -21725,7 +21824,7 @@ def _list_employees_by_site(site_id: int) -> list[dict]:
 
 
 def _create_employee(
-    nik: str,
+    employee_number: str,
     name: str,
     email: str,
     no_hp: str,
@@ -21762,7 +21861,10 @@ def _create_employee(
     emergency_contact_name: str | None = None,
     emergency_contact_phone: str | None = None,
     emergency_contact_relation: str | None = None,
+    nik: str | None = None,
+    **_unused_fields: object,
 ) -> None:
+    employee_number = (employee_number or nik or "").strip()
     conn = _db_connect()
     try:
         if site_id and (not client_id or not tenant_id):
@@ -21780,7 +21882,7 @@ def _create_employee(
             ).fetchone()
             if client and client["tenant_id"] is not None:
                 tenant_id = int(client["tenant_id"])
-        _purge_stale_employee_identity_for_tenant(conn, email, nik, no_hp, tenant_id)
+        _purge_stale_employee_identity_for_tenant(conn, email, employee_number, no_hp, tenant_id)
         columns = [
             "nik",
             "name",
@@ -21795,7 +21897,7 @@ def _create_employee(
             "site_id",
         ]
         values = [
-            nik,
+            employee_number,
             name,
             email,
             no_hp,
@@ -21814,6 +21916,9 @@ def _create_employee(
         if "tenant_id" in employee_columns:
             columns.append("tenant_id")
             values.append(tenant_id)
+        if "employee_number" in employee_columns:
+            columns.append("employee_number")
+            values.append(employee_number)
 
         # Add extended biodata columns if they exist in the table
         extended_fields = {
@@ -21929,20 +22034,35 @@ def _purge_stale_employee_identity_for_tenant(
 
 
 def _parse_employee_form(form: dict) -> tuple[dict, str | None]:
-    nik = (form.get("nik") or "").strip()
+    def _field(*names: str, default: str = "") -> str:
+        for name in names:
+            value = form.get(name)
+            if value not in (None, ""):
+                return str(value)
+        return default
+
+    def _optional_int(value: object) -> int | None:
+        text = str(value or "").strip()
+        return int(text) if text.isdigit() else None
+
+    def _truthy(value: object) -> bool:
+        return str(value or "").strip().lower() in {"1", "true", "yes", "on", "y"}
+
+    employee_number = _field("employee_number", "nip", "nik").strip()
     name = (form.get("name") or "").strip()
     email = (form.get("email") or "").strip().lower()
-    no_hp = (form.get("no_hp") or "").strip()
+    no_hp = _field("no_hp", "phone").strip()
+    secondary_phone = (form.get("secondary_phone") or "").strip() or None
     address = (form.get("address") or "").strip()
     gender = (form.get("gender") or "").strip()
-    status_nikah = (form.get("status_nikah") or "").strip()
+    status_nikah = _field("status_nikah", "marital_status").strip()
     site_id_raw = (form.get("site_id") or "").strip()
     workforce_scope = _normalize_workforce_scope_type(form.get("workforce_scope"))
     notes = (form.get("notes") or "").strip()
 
     # Extended biodata fields
-    place_of_birth = (form.get("place_of_birth") or "").strip() or None
-    date_of_birth = (form.get("date_of_birth") or "").strip() or None
+    place_of_birth = _field("place_of_birth", "birth_place").strip() or None
+    date_of_birth = _field("date_of_birth", "birth_date").strip() or None
     religion = (form.get("religion") or "").strip() or None
     blood_type = (form.get("blood_type") or "").strip() or None
     nationality = (form.get("nationality") or "").strip() or "Indonesia"
@@ -21953,14 +22073,14 @@ def _parse_employee_form(form: dict) -> tuple[dict, str | None]:
     postal_code = (form.get("postal_code") or "").strip() or None
     bank_name = (form.get("bank_name") or "").strip() or None
     bank_branch = (form.get("bank_branch") or "").strip() or None
-    bank_account_number = (form.get("bank_account_number") or "").strip() or None
-    bank_account_name = (form.get("bank_account_name") or "").strip() or None
-    ktp_number = (form.get("ktp_number") or "").strip() or None
-    npwp_number = (form.get("npwp_number") or "").strip() or None
-    bpjs_kesehatan_number = (form.get("bpjs_kesehatan_number") or "").strip() or None
-    bpjs_tk_number = (form.get("bpjs_tk_number") or "").strip() or None
+    bank_account_number = _field("bank_account_number", "account_number").strip() or None
+    bank_account_name = _field("bank_account_name", "account_holder_name").strip() or None
+    ktp_number = _field("ktp_number", "national_id_number").strip() or None
+    npwp_number = _field("npwp_number", "tax_number").strip() or None
+    bpjs_kesehatan_number = _field("bpjs_kesehatan_number", "bpjs_health_number").strip() or None
+    bpjs_tk_number = _field("bpjs_tk_number", "bpjs_pension_number").strip() or None
     ptkp_status = (form.get("ptkp_status") or "").strip() or None
-    join_date = (form.get("join_date") or "").strip() or None
+    join_date = _field("join_date", "hire_date").strip() or None
     employment_status = (form.get("employment_status") or "").strip() or None
     employment_type = (form.get("employment_type") or "").strip() or None
     last_working_date = (form.get("last_working_date") or "").strip() or None
@@ -21969,14 +22089,31 @@ def _parse_employee_form(form: dict) -> tuple[dict, str | None]:
     position_name = (form.get("position_name") or "").strip() or None
     job_level_name = (form.get("job_level_name") or "").strip() or None
     project_or_division_name = (form.get("project_or_division_name") or "").strip() or None
-    education_level = (form.get("education_level") or "").strip() or None
-    institution_name = (form.get("institution_name") or "").strip() or None
+    supervisor_employee_id = _optional_int(form.get("supervisor_employee_id"))
+    education_level = _field("education_level", "education_degree").strip() or None
+    institution_name = _field("institution_name", "school_name").strip() or None
     major = (form.get("major") or "").strip() or None
     graduation_year_raw = (form.get("graduation_year") or "").strip()
     graduation_year = int(graduation_year_raw) if graduation_year_raw.isdigit() else None
+    education_notes = (form.get("education_notes") or "").strip() or None
+    company_name = (form.get("company_name") or "").strip() or None
+    position_name_exp = (form.get("position_name_exp") or "").strip() or None
+    industry = (form.get("industry") or "").strip() or None
+    work_experience_start_date = (form.get("work_experience_start_date") or "").strip() or None
+    work_experience_end_date = (form.get("work_experience_end_date") or "").strip() or None
+    work_experience_is_current = _truthy(form.get("work_experience_is_current"))
+    job_description = (form.get("job_description") or "").strip() or None
+    reason_for_leaving = (form.get("reason_for_leaving") or "").strip() or None
+    reference_contact = (form.get("reference_contact") or "").strip() or None
     certification_name = (form.get("certification_name") or "").strip() or None
     certification_year_raw = (form.get("certification_year") or "").strip()
     certification_year = int(certification_year_raw) if certification_year_raw.isdigit() else None
+    kta_number = (form.get("kta_number") or "").strip() or None
+    skck_number = (form.get("skck_number") or "").strip() or None
+    sim_number = (form.get("sim_number") or "").strip() or None
+    passport_number = (form.get("passport_number") or "").strip() or None
+    visa_expiry_date = (form.get("visa_expiry_date") or "").strip() or None
+    document_expiry_date = (form.get("document_expiry_date") or "").strip() or None
     kta_ownership_status = (form.get("kta_ownership_status") or "").strip() or None
     kta_expiry_date = (form.get("kta_expiry_date") or "").strip() or None
     skck_status = (form.get("skck_status") or "").strip() or None
@@ -21987,8 +22124,17 @@ def _parse_employee_form(form: dict) -> tuple[dict, str | None]:
     sim_c_expiry_date = (form.get("sim_c_expiry_date") or "").strip() or None
     shirt_size = (form.get("shirt_size") or "").strip() or None
     shoe_size = (form.get("shoe_size") or "").strip() or None
-    height_cm = (form.get("height_cm") or "").strip() or None
-    weight_kg = (form.get("weight_kg") or "").strip() or None
+    height_cm = _field("height_cm", "height").strip() or None
+    weight_kg = _field("weight_kg", "weight").strip() or None
+    medical_notes = (form.get("medical_notes") or "").strip() or None
+    skills = (form.get("skills") or "").strip() or None
+    languages = (form.get("languages") or "").strip() or None
+    document_type = (form.get("document_type") or "").strip() or None
+    document_name = (form.get("document_name") or "").strip() or None
+    document_number = (form.get("document_number") or "").strip() or None
+    issued_date = (form.get("issued_date") or "").strip() or None
+    expiry_date = (form.get("expiry_date") or "").strip() or None
+    document_notes = (form.get("document_notes") or "").strip() or None
     number_of_dependents_raw = (form.get("number_of_dependents") or "0").strip()
     number_of_dependents = int(number_of_dependents_raw) if number_of_dependents_raw.isdigit() else 0
     family_contact_name = (form.get("family_contact_name") or "").strip() or None
@@ -21998,8 +22144,8 @@ def _parse_employee_form(form: dict) -> tuple[dict, str | None]:
     emergency_contact_phone = (form.get("emergency_contact_phone") or "").strip() or None
     emergency_contact_relation = (form.get("emergency_contact_relation") or "").strip() or None
 
-    if not nik:
-        return {}, "NIK wajib diisi."
+    if not employee_number:
+        return {}, "NIP wajib diisi."
     if not name:
         return {}, "Nama wajib diisi."
     if not email:
@@ -22020,10 +22166,12 @@ def _parse_employee_form(form: dict) -> tuple[dict, str | None]:
             return {}, "Site tidak valid."
         site_id = int(site_id_raw)
     return {
-        "nik": nik,
+        "nik": employee_number,
+        "employee_number": employee_number,
         "name": name,
         "email": email,
         "no_hp": no_hp,
+        "secondary_phone": secondary_phone,
         "address": address,
         "gender": gender,
         "status_nikah": status_nikah,
@@ -22059,12 +22207,29 @@ def _parse_employee_form(form: dict) -> tuple[dict, str | None]:
         "position_name": position_name,
         "job_level_name": job_level_name,
         "project_or_division_name": project_or_division_name,
+        "supervisor_employee_id": supervisor_employee_id,
         "education_level": education_level,
         "institution_name": institution_name,
         "major": major,
         "graduation_year": graduation_year,
+        "education_notes": education_notes,
+        "company_name": company_name,
+        "position_name_exp": position_name_exp,
+        "industry": industry,
+        "work_experience_start_date": work_experience_start_date,
+        "work_experience_end_date": work_experience_end_date,
+        "work_experience_is_current": work_experience_is_current,
+        "job_description": job_description,
+        "reason_for_leaving": reason_for_leaving,
+        "reference_contact": reference_contact,
         "certification_name": certification_name,
         "certification_year": certification_year,
+        "kta_number": kta_number,
+        "skck_number": skck_number,
+        "sim_number": sim_number,
+        "passport_number": passport_number,
+        "visa_expiry_date": visa_expiry_date,
+        "document_expiry_date": document_expiry_date,
         "kta_ownership_status": kta_ownership_status,
         "kta_expiry_date": kta_expiry_date,
         "skck_status": skck_status,
@@ -22077,6 +22242,15 @@ def _parse_employee_form(form: dict) -> tuple[dict, str | None]:
         "shoe_size": shoe_size,
         "height_cm": height_cm,
         "weight_kg": weight_kg,
+        "medical_notes": medical_notes,
+        "skills": skills,
+        "languages": languages,
+        "document_type": document_type,
+        "document_name": document_name,
+        "document_number": document_number,
+        "issued_date": issued_date,
+        "expiry_date": expiry_date,
+        "document_notes": document_notes,
         "number_of_dependents": number_of_dependents,
         "family_contact_name": family_contact_name,
         "family_contact_phone": family_contact_phone,
@@ -22129,11 +22303,12 @@ def _employee_tab6_has_any(payload: dict, *keys: str) -> bool:
     return any(payload.get(key) not in (None, "", []) for key in keys)
 
 
-def _sync_employee_data_tab6_post_create(employee_id: int, payload: dict, user: User) -> dict:
-    """Mirror create-binder fields into Employee Data Tab 6 service tables after root employee create."""
+def _sync_employee_data_tab6_post_create(employee_id: int, payload: dict, user: User, files: object | None = None) -> dict:
+    """Mirror add/edit employee form fields into Employee Data Tab 6 service tables."""
     from services.employee import (
         AdditionalInfoService,
         AddressService,
+        DocumentService,
         EducationExperienceService,
         EmergencyContactService,
         EmploymentService,
@@ -22147,6 +22322,7 @@ def _sync_employee_data_tab6_post_create(employee_id: int, payload: dict, user: 
     audit_events: list[dict] = []
     synced: list[str] = []
     errors: list[str] = []
+    storage_key = ""
     try:
         _ensure_employee_core7_phase10_schema(conn)
         permissions = _effective_permissions_for(user)
@@ -22165,6 +22341,24 @@ def _sync_employee_data_tab6_post_create(employee_id: int, payload: dict, user: 
         payroll_service = PayrollFinanceService(conn, audit_hook=audit_events.append)
         legal_service = LegalComplianceService(conn, audit_hook=audit_events.append)
         additional_service = AdditionalInfoService(conn, audit_hook=audit_events.append)
+        document_service = DocumentService(conn, audit_hook=audit_events.append)
+
+        def _existing_record_id(table: str, *conditions: tuple[str, object]) -> int | None:
+            clauses = ["employee_id = ?", "deleted_at IS NULL"]
+            params: list[object] = [employee_id]
+            for column, value in conditions:
+                text = str(value or "").strip()
+                if not text:
+                    continue
+                clauses.append(f"lower({column}) = ?")
+                params.append(text.lower())
+            if len(params) == 1:
+                return None
+            row = conn.execute(
+                f"SELECT id FROM {table} WHERE {' AND '.join(clauses)} ORDER BY id DESC LIMIT 1",
+                tuple(params),
+            ).fetchone()
+            return int(row["id"]) if row else None
 
         personal_payload = {
             "gender": _employee_tab6_gender_value(payload.get("gender")),
@@ -22176,6 +22370,7 @@ def _sync_employee_data_tab6_post_create(employee_id: int, payload: dict, user: 
             "nationality": payload.get("nationality"),
             "personal_email": payload.get("email"),
             "primary_phone": payload.get("no_hp"),
+            "secondary_phone": payload.get("secondary_phone"),
             "national_id_number": payload.get("ktp_number"),
             "tax_number": payload.get("npwp_number"),
         }
@@ -22246,12 +22441,17 @@ def _sync_employee_data_tab6_post_create(employee_id: int, payload: dict, user: 
             synced.append("employment")
 
         if payload.get("institution_name"):
+            education_record_id = _existing_record_id(
+                "employee_educations",
+                ("institution_name", payload.get("institution_name")),
+            )
             education_service.upsert_record(actor, employee_id, "education", {
                 "education_level": payload.get("education_level"),
                 "institution_name": payload.get("institution_name"),
                 "major": payload.get("major"),
                 "graduation_year": payload.get("graduation_year"),
-            })
+                "notes": payload.get("education_notes"),
+            }, record_id=education_record_id)
             synced.append("education")
 
         # Handle work experience
@@ -22259,7 +22459,7 @@ def _sync_employee_data_tab6_post_create(employee_id: int, payload: dict, user: 
         if company_name:  # Only process if company name is provided
             work_experience_payload = {
                 "company_name": payload.get("company_name"),
-                "position_name": payload.get("position_name"),
+                "position_name": payload.get("position_name_exp") or payload.get("position_name"),
                 "industry": payload.get("industry"),
                 "start_date": payload.get("work_experience_start_date"),  # Match form field name
                 "end_date": payload.get("work_experience_end_date"),      # Match form field name
@@ -22278,14 +22478,23 @@ def _sync_employee_data_tab6_post_create(employee_id: int, payload: dict, user: 
             work_experience_payload = {k: v for k, v in work_experience_payload.items() if v is not None and v != ""}
             
             if work_experience_payload.get("company_name") and len(work_experience_payload) > 0:
-                education_service.upsert_record(actor, employee_id, "work_experience", work_experience_payload)
+                experience_record_id = _existing_record_id(
+                    "employee_work_experiences",
+                    ("company_name", work_experience_payload.get("company_name")),
+                    ("position_name", work_experience_payload.get("position_name")),
+                )
+                education_service.upsert_record(actor, employee_id, "experience", work_experience_payload, record_id=experience_record_id)
                 synced.append("work_experience")
 
         if payload.get("certification_name"):
             certification_payload = {"certification_name": payload.get("certification_name")}
             if payload.get("certification_year"):
                 certification_payload["issue_date"] = f"{int(payload['certification_year']):04d}-01-01"
-            education_service.upsert_record(actor, employee_id, "certification", certification_payload)
+            certification_record_id = _existing_record_id(
+                "employee_certifications",
+                ("certification_name", payload.get("certification_name")),
+            )
+            education_service.upsert_record(actor, employee_id, "certification", certification_payload, record_id=certification_record_id)
             synced.append("certification")
 
         payroll_payload = {
@@ -22317,21 +22526,27 @@ def _sync_employee_data_tab6_post_create(employee_id: int, payload: dict, user: 
             ("npwp", payload.get("npwp_number"), None, "valid" if payload.get("npwp_number") else None, None),
             ("bpjs_kesehatan", payload.get("bpjs_kesehatan_number"), None, "valid" if payload.get("bpjs_kesehatan_number") else None, None),
             ("bpjs_tk", payload.get("bpjs_tk_number"), None, "valid" if payload.get("bpjs_tk_number") else None, None),
-            ("kta", None, payload.get("kta_expiry_date"), _employee_tab6_compliance_status(payload.get("kta_ownership_status")), payload.get("kta_ownership_status")),
-            ("skck", None, payload.get("skck_expiry_date"), _employee_tab6_compliance_status(payload.get("skck_status")), payload.get("skck_status")),
-            ("sim_a", None, payload.get("sim_a_expiry_date"), _employee_tab6_compliance_status(payload.get("sim_a_ownership_status")), payload.get("sim_a_ownership_status")),
+            ("kta", payload.get("kta_number"), payload.get("kta_expiry_date") or payload.get("document_expiry_date"), _employee_tab6_compliance_status(payload.get("kta_ownership_status")) if payload.get("kta_ownership_status") else "valid", payload.get("kta_ownership_status")),
+            ("skck", payload.get("skck_number"), payload.get("skck_expiry_date") or payload.get("document_expiry_date"), _employee_tab6_compliance_status(payload.get("skck_status")) if payload.get("skck_status") else "valid", payload.get("skck_status")),
+            ("sim_a", payload.get("sim_number"), payload.get("sim_a_expiry_date") or payload.get("document_expiry_date"), _employee_tab6_compliance_status(payload.get("sim_a_ownership_status")) if payload.get("sim_a_ownership_status") else "valid", payload.get("sim_a_ownership_status") or ("Source field: sim_number" if payload.get("sim_number") else None)),
             ("sim_c", None, payload.get("sim_c_expiry_date"), _employee_tab6_compliance_status(payload.get("sim_c_ownership_status")), payload.get("sim_c_ownership_status")),
+            ("passport", payload.get("passport_number"), payload.get("document_expiry_date"), "valid", None),
+            ("visa", None, payload.get("visa_expiry_date"), "valid", None),
         ]
         for compliance_type, number, expiry_date, status, source_status in compliance_specs:
             if not any((number, expiry_date, source_status)):
                 continue
+            compliance_record_id = _existing_record_id(
+                "employee_compliance_records",
+                ("compliance_type", compliance_type),
+            )
             legal_service.upsert_record(actor, employee_id, {
                 "compliance_type": compliance_type,
                 "document_number": number,
                 "expiry_date": expiry_date,
                 "status": status or "pending_verification",
                 "notes": f"Source status: {source_status}" if source_status else None,
-            })
+            }, record_id=compliance_record_id)
             synced.append(f"compliance:{compliance_type}")
 
         additional_payload = {
@@ -22344,6 +22559,70 @@ def _sync_employee_data_tab6_post_create(employee_id: int, payload: dict, user: 
         if _employee_tab6_has_any(additional_payload, *additional_payload.keys()):
             additional_service.update_profile(actor, employee_id, additional_payload)
             synced.append("additional_profile")
+
+        if payload.get("medical_notes"):
+            additional_service.update_medical(actor, employee_id, {
+                "medical_condition_notes": payload.get("medical_notes"),
+                "medical_clearance_status": "unknown",
+            })
+            synced.append("medical_notes")
+
+        for index, skill_name in enumerate(
+            item.strip() for item in str(payload.get("skills") or "").split(",") if item.strip()
+        ):
+            skill_record_id = _existing_record_id("employee_skills", ("skill_name", skill_name))
+            additional_service.upsert_repeatable(
+                actor,
+                employee_id,
+                "skill",
+                {"skill_name": skill_name, "sort_order": index},
+                record_id=skill_record_id,
+            )
+            synced.append("skill")
+
+        for index, language_name in enumerate(
+            item.strip() for item in str(payload.get("languages") or "").split(",") if item.strip()
+        ):
+            language_record_id = _existing_record_id("employee_languages", ("language_name", language_name))
+            additional_service.upsert_repeatable(
+                actor,
+                employee_id,
+                "language",
+                {"language_name": language_name, "sort_order": index},
+                record_id=language_record_id,
+            )
+            synced.append("language")
+
+        document_file = files.get("file") if files and hasattr(files, "get") else None
+        if document_file and getattr(document_file, "filename", ""):
+            file_payload = _employee_document_file_payload(document_file)
+            storage_key = file_payload["storage_key"]
+            _save_employee_document_file(document_file, storage_key)
+            document_payload = {
+                **file_payload,
+                "document_type": payload.get("document_type") or "other",
+                "document_name": payload.get("document_name") or file_payload["original_filename"],
+                "document_number": payload.get("document_number"),
+                "issued_date": payload.get("issued_date"),
+                "expiry_date": payload.get("expiry_date"),
+                "verification_status": "unverified",
+                "is_confidential": False,
+                "notes": payload.get("document_notes"),
+                "antivirus_status": "pending",
+            }
+            document_service.create_document(actor, employee_id, document_payload)
+            storage_key = ""
+            synced.append("document")
+        elif _employee_tab6_has_any(
+            payload,
+            "document_type",
+            "document_name",
+            "document_number",
+            "issued_date",
+            "expiry_date",
+            "document_notes",
+        ):
+            errors.append("Metadata dokumen belum disimpan karena file dokumen tidak diunggah.")
 
         conn.commit()
         for event in audit_events:
@@ -22360,6 +22639,11 @@ def _sync_employee_data_tab6_post_create(employee_id: int, payload: dict, user: 
             )
     except Exception as exc:
         conn.rollback()
+        if storage_key:
+            try:
+                os.remove(_employee_document_storage_path(storage_key))
+            except OSError:
+                pass
         errors.append(str(exc))
     finally:
         conn.close()
@@ -22557,7 +22841,7 @@ def _set_employee_active_with_conn(
 
 def _update_employee(
     employee_id: int,
-    nik: str,
+    employee_number: str,
     name: str,
     email: str,
     no_hp: str,
@@ -22596,6 +22880,7 @@ def _update_employee(
     emergency_contact_phone: str | None = None,
     emergency_contact_relation: str | None = None,
 ) -> None:
+    employee_number = (employee_number or "").strip()
     conn = _db_connect()
     try:
         updates = [
@@ -22611,7 +22896,7 @@ def _update_employee(
             "updated_at = ?",
         ]
         params: list[object] = [
-            nik,
+            employee_number,
             name,
             email,
             no_hp,
@@ -22636,6 +22921,11 @@ def _update_employee(
             if "tenant_id" in columns:
                 updates.append("tenant_id = ?")
                 params.append(tenant_id)
+        else:
+            columns = _table_columns(conn, "employees")
+        if "employee_number" in columns:
+            updates.append("employee_number = ?")
+            params.append(employee_number)
 
         # Add extended biodata fields if they exist in the table
         extended_fields = {
@@ -22771,6 +23061,235 @@ def _delete_employee(employee_id: int) -> None:
         )
     finally:
         conn.commit()
+        conn.close()
+
+
+def _parse_employee_money_amount(value: object) -> float:
+    raw = str(value or "").strip()
+    if not raw:
+        return 0.0
+    cleaned = re.sub(r"[^\d,.\-]", "", raw)
+    if not cleaned or cleaned in {"-", ".", ","}:
+        return 0.0
+    if "," in cleaned and "." in cleaned:
+        if cleaned.rfind(",") > cleaned.rfind("."):
+            cleaned = cleaned.replace(".", "").replace(",", ".")
+        else:
+            cleaned = cleaned.replace(",", "")
+    elif "," in cleaned:
+        parts = cleaned.split(",")
+        if len(parts) > 1 and all(len(part) == 3 for part in parts[1:]):
+            cleaned = "".join(parts)
+        else:
+            cleaned = cleaned.replace(",", ".")
+    elif cleaned.count(".") > 1:
+        cleaned = cleaned.replace(".", "")
+    try:
+        return max(float(cleaned), 0.0)
+    except ValueError:
+        return 0.0
+
+
+def _parse_employee_date(value: object) -> date | None:
+    raw = str(value or "").strip()
+    if not raw:
+        return None
+    for fmt in ("%Y-%m-%d", "%Y-%m-%d %H:%M:%S", "%d-%m-%Y", "%d/%m/%Y"):
+        try:
+            return datetime.strptime(raw[:19], fmt).date()
+        except ValueError:
+            continue
+    try:
+        return datetime.fromisoformat(raw.replace("Z", "+00:00")).date()
+    except ValueError:
+        return None
+
+
+def _employee_length_of_service_text(join_date: object, resign_date: object) -> str:
+    start = _parse_employee_date(join_date)
+    end = _parse_employee_date(resign_date)
+    if not start or not end or end < start:
+        return "0 Day"
+    total_months = (end.year - start.year) * 12 + (end.month - start.month)
+    if end.day < start.day:
+        total_months -= 1
+    total_months = max(total_months, 0)
+    anchor_year = start.year + ((start.month - 1 + total_months) // 12)
+    anchor_month = ((start.month - 1 + total_months) % 12) + 1
+    anchor_day = min(start.day, calendar.monthrange(anchor_year, anchor_month)[1])
+    anchor = date(anchor_year, anchor_month, anchor_day)
+    days = max((end - anchor).days, 0)
+    years, months = divmod(total_months, 12)
+    parts: list[str] = []
+    if years:
+        parts.append(f"{years} Year" + ("" if years == 1 else "s"))
+    if months:
+        parts.append(f"{months} Month" + ("" if months == 1 else "s"))
+    if days or not parts:
+        parts.append(f"{days} Day" + ("" if days == 1 else "s"))
+    return " ".join(parts)
+
+
+def _create_employee_resignation(employee_id: int, form: dict, actor: User | None) -> dict:
+    conn = _db_connect()
+    try:
+        _ensure_employee_core7_phase10_schema(conn)
+        employee_row = conn.execute(
+            """
+            SELECT
+                e.id,
+                e.email,
+                e.is_active,
+                COALESCE(e.full_name, e.name) AS employee_name,
+                COALESCE(ee.employee_number, e.employee_number, e.nik) AS employee_number,
+                COALESCE(ee.job_level_name, CAST(ee.job_level_id AS TEXT), '') AS job_level,
+                COALESCE(ee.join_date, e.created_at) AS join_date,
+                COALESCE(ee.tenant_id, e.tenant_id) AS tenant_id,
+                COALESCE(ee.employment_status, CASE WHEN e.is_active = 1 THEN 'active' ELSE 'inactive' END) AS employment_status
+            FROM employees e
+            LEFT JOIN employee_employments ee ON ee.employee_id = e.id AND ee.deleted_at IS NULL
+            WHERE e.id = ? AND e.deleted_at IS NULL
+            LIMIT 1
+            """,
+            (employee_id,),
+        ).fetchone()
+        if not employee_row:
+            raise ValueError("Pegawai tidak ditemukan.")
+        employee = dict(employee_row)
+        if str(employee.get("employment_status") or "").strip().lower() == "resigned":
+            raise ValueError("Employee ini sudah berstatus resigned.")
+        existing = conn.execute(
+            """
+            SELECT id
+            FROM employee_resignations
+            WHERE employee_id = ?
+              AND deleted_at IS NULL
+              AND COALESCE(status, 'submitted') IN ('submitted', 'approved', 'completed')
+            LIMIT 1
+            """,
+            (employee_id,),
+        ).fetchone()
+        if existing:
+            raise ValueError("Resignation employee ini sudah tercatat.")
+
+        resign_date = (form.get("resign_date") or "").strip()
+        if not _parse_employee_date(resign_date):
+            raise ValueError("Resign Date wajib diisi dengan tanggal valid.")
+        reason = (form.get("reason") or "").strip()
+        if not reason:
+            raise ValueError("Reason wajib dipilih.")
+
+        merit_pay = _parse_employee_money_amount(form.get("merit_pay"))
+        severance = _parse_employee_money_amount(form.get("severance"))
+        compensation_pay = _parse_employee_money_amount(form.get("compensation_pay"))
+        time_off_compensation = _parse_employee_money_amount(form.get("time_off_compensation"))
+        amount_per_day = _parse_employee_money_amount(form.get("amount_per_day"))
+        submitted_total = _parse_employee_money_amount(form.get("total_amount"))
+        calculated_total = merit_pay + severance + compensation_pay + (time_off_compensation * amount_per_day)
+        total_amount = submitted_total if submitted_total > 0 else calculated_total
+        join_date = employee.get("join_date") or ""
+        length_of_service = _employee_length_of_service_text(join_date, resign_date)
+        now = _now_ts()
+        actor_id = getattr(actor, "id", None) if actor else None
+        cursor = conn.execute(
+            """
+            INSERT INTO employee_resignations (
+                employee_id, tenant_id, employee_number, employee_name, job_level,
+                join_date, resign_date, length_of_service, reason,
+                merit_pay, severance, compensation_pay, time_off_compensation,
+                amount_per_day, total_amount, notes, status,
+                created_at, created_by_user_id, updated_at, updated_by_user_id
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'submitted', ?, ?, ?, ?)
+            """,
+            (
+                employee_id,
+                employee.get("tenant_id"),
+                employee.get("employee_number"),
+                employee.get("employee_name"),
+                employee.get("job_level"),
+                join_date,
+                resign_date,
+                length_of_service,
+                reason,
+                merit_pay,
+                severance,
+                compensation_pay,
+                time_off_compensation,
+                amount_per_day,
+                total_amount,
+                (form.get("notes") or "").strip(),
+                now,
+                actor_id,
+                now,
+                actor_id,
+            ),
+        )
+        conn.execute(
+            """
+            INSERT INTO employee_employments (
+                employee_id, tenant_id, employee_number, employment_status,
+                join_date, last_working_date, exit_reason, work_email,
+                migration_source, created_at, created_by_user_id, updated_at, updated_by_user_id
+            ) VALUES (?, ?, ?, 'resigned', ?, ?, ?, ?, 'resignation_module', ?, ?, ?, ?)
+            ON CONFLICT(employee_id) DO UPDATE SET
+                employment_status = excluded.employment_status,
+                last_working_date = excluded.last_working_date,
+                exit_reason = excluded.exit_reason,
+                updated_at = excluded.updated_at,
+                updated_by_user_id = excluded.updated_by_user_id
+            """,
+            (
+                employee_id,
+                employee.get("tenant_id"),
+                employee.get("employee_number") or f"EMP-{employee_id}",
+                join_date,
+                resign_date,
+                reason,
+                employee.get("email"),
+                now,
+                actor_id,
+                now,
+                actor_id,
+            ),
+        )
+        employee_columns = _table_columns(conn, "employees")
+        employee_updates = ["is_active = 0"]
+        employee_params: list[object] = []
+        if "updated_at" in employee_columns:
+            employee_updates.append("updated_at = ?")
+            employee_params.append(now)
+        if "updated_by_user_id" in employee_columns:
+            employee_updates.append("updated_by_user_id = ?")
+            employee_params.append(actor_id)
+        employee_params.append(employee_id)
+        conn.execute(f"UPDATE employees SET {', '.join(employee_updates)} WHERE id = ?", tuple(employee_params))
+
+        email = str(employee.get("email") or "").strip().lower()
+        if email and _table_exists(conn, "users"):
+            user_columns = _table_columns(conn, "users")
+            user_updates = ["is_active = 0"]
+            user_params: list[object] = []
+            if "updated_at" in user_columns:
+                user_updates.append("updated_at = ?")
+                user_params.append(now)
+            user_params.append(email)
+            conn.execute(
+                f"UPDATE users SET {', '.join(user_updates)} WHERE lower(email) = ? AND role = 'employee'",
+                tuple(user_params),
+            )
+        conn.commit()
+        return {
+            **employee,
+            "resignation_id": cursor.lastrowid,
+            "resign_date": resign_date,
+            "reason": reason,
+            "length_of_service": length_of_service,
+            "total_amount": total_amount,
+        }
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
         conn.close()
 
 
@@ -28568,6 +29087,26 @@ def _ensure_employee_core7_phase10_schema(conn: sqlite3.Connection) -> None:
     _ensure_column(conn, "employee_employments", "position_id", "position_id INTEGER")
     _ensure_column(conn, "employee_employments", "job_level_id", "job_level_id INTEGER")
     
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS employee_document_types (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            code TEXT NOT NULL UNIQUE,
+            label TEXT NOT NULL,
+            is_active INTEGER DEFAULT 1,
+            created_at TEXT NOT NULL,
+            created_by_user_id INTEGER,
+            updated_at TEXT,
+            updated_by_user_id INTEGER,
+            deleted_at TEXT,
+            deleted_by INTEGER,
+            delete_reason TEXT
+        )
+        """
+    )
+    _ensure_soft_delete_columns(conn, "employee_document_types")
+    _ensure_audit_actor_columns(conn, "employee_document_types")
+
     # Create employee_documents table
     conn.execute(
         """
@@ -28601,6 +29140,90 @@ def _ensure_employee_core7_phase10_schema(conn: sqlite3.Connection) -> None:
         )
         """
     )
+    for column, definition in (
+        ("document_type_id", "document_type_id INTEGER"),
+        ("document_name", "document_name TEXT"),
+        ("document_number", "document_number TEXT"),
+        ("original_filename", "original_filename TEXT"),
+        ("storage_key", "storage_key TEXT"),
+        ("file_path", "file_path TEXT"),
+        ("file_name", "file_name TEXT"),
+        ("file_size", "file_size INTEGER"),
+        ("file_sha256", "file_sha256 TEXT"),
+        ("mime_type", "mime_type TEXT"),
+        ("issued_date", "issued_date TEXT"),
+        ("expiry_date", "expiry_date TEXT"),
+        ("verification_status", "verification_status TEXT DEFAULT 'pending'"),
+        ("verified_by", "verified_by INTEGER"),
+        ("verified_by_user_id", "verified_by_user_id INTEGER"),
+        ("verified_at", "verified_at TEXT"),
+        ("uploaded_by", "uploaded_by INTEGER"),
+        ("uploaded_at", "uploaded_at TEXT"),
+        ("upload_date", "upload_date TEXT"),
+        ("is_confidential", "is_confidential INTEGER DEFAULT 0"),
+        ("notes", "notes TEXT"),
+        ("sort_order", "sort_order INTEGER DEFAULT 0"),
+        ("antivirus_status", "antivirus_status TEXT DEFAULT 'pending'"),
+        ("migration_source", "migration_source TEXT DEFAULT 'service'"),
+    ):
+        _ensure_column(conn, "employee_documents", column, definition)
+    _ensure_soft_delete_columns(conn, "employee_documents")
+    _ensure_audit_actor_columns(conn, "employee_documents")
+
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS employee_resignations (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            employee_id INTEGER NOT NULL,
+            tenant_id INTEGER,
+            employee_number TEXT,
+            employee_name TEXT,
+            job_level TEXT,
+            join_date TEXT,
+            resign_date TEXT NOT NULL,
+            length_of_service TEXT,
+            reason TEXT NOT NULL,
+            merit_pay REAL DEFAULT 0,
+            severance REAL DEFAULT 0,
+            compensation_pay REAL DEFAULT 0,
+            time_off_compensation REAL DEFAULT 0,
+            amount_per_day REAL DEFAULT 0,
+            total_amount REAL DEFAULT 0,
+            notes TEXT,
+            status TEXT DEFAULT 'submitted',
+            created_at TEXT NOT NULL,
+            created_by_user_id INTEGER,
+            updated_at TEXT,
+            updated_by_user_id INTEGER,
+            deleted_at TEXT,
+            deleted_by INTEGER,
+            delete_reason TEXT,
+            FOREIGN KEY (employee_id) REFERENCES employees(id) ON DELETE CASCADE
+        )
+        """
+    )
+    _ensure_soft_delete_columns(conn, "employee_resignations")
+    _ensure_audit_actor_columns(conn, "employee_resignations")
+    for column, definition in (
+        ("tenant_id", "tenant_id INTEGER"),
+        ("employee_number", "employee_number TEXT"),
+        ("employee_name", "employee_name TEXT"),
+        ("job_level", "job_level TEXT"),
+        ("join_date", "join_date TEXT"),
+        ("resign_date", "resign_date TEXT"),
+        ("length_of_service", "length_of_service TEXT"),
+        ("reason", "reason TEXT"),
+        ("merit_pay", "merit_pay REAL DEFAULT 0"),
+        ("severance", "severance REAL DEFAULT 0"),
+        ("compensation_pay", "compensation_pay REAL DEFAULT 0"),
+        ("time_off_compensation", "time_off_compensation REAL DEFAULT 0"),
+        ("amount_per_day", "amount_per_day REAL DEFAULT 0"),
+        ("total_amount", "total_amount REAL DEFAULT 0"),
+        ("notes", "notes TEXT"),
+        ("status", "status TEXT DEFAULT 'submitted'"),
+        ("created_at", "created_at TEXT"),
+    ):
+        _ensure_column(conn, "employee_resignations", column, definition)
     
     conn.execute("CREATE INDEX IF NOT EXISTS idx_departments_name ON departments(name, deleted_at)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_positions_name ON positions(name, deleted_at)")
@@ -28608,6 +29231,8 @@ def _ensure_employee_core7_phase10_schema(conn: sqlite3.Connection) -> None:
     conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_employments_department ON employee_employments(department_id, deleted_at)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_employments_position ON employee_employments(position_id, deleted_at)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_employments_job_level ON employee_employments(job_level_id, deleted_at)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_resignations_employee ON employee_resignations(employee_id, deleted_at)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_resignations_date ON employee_resignations(resign_date, status, deleted_at)")
 
     for code, label in (
         ("profile_photo", "Profile Photo"),
@@ -28641,6 +29266,175 @@ def _ensure_employee_core7_phase10_schema(conn: sqlite3.Connection) -> None:
     conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_documents_expiry ON employee_documents(employee_id, expiry_date, deleted_at)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_contracts_expiry ON employee_contracts(employee_id, end_date, deleted_at)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_employees_tenant_employee_number ON employees(tenant_id, employee_number, deleted_at)")
+
+
+def _ensure_employee_movement_status_rehire_schema(conn: sqlite3.Connection) -> None:
+    """Additive foundation for Employee Movement, Status workflows, and Rehire periods."""
+    _ensure_employee_core7_phase10_schema(conn)
+    if not _table_exists(conn, "employees"):
+        return
+
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS employee_movement_requests (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            tenant_id INTEGER,
+            employee_id INTEGER NOT NULL,
+            movement_number TEXT NOT NULL,
+            movement_type TEXT NOT NULL CHECK (
+                movement_type IN (
+                    'PROMOTION',
+                    'MUTATION',
+                    'ROTATION',
+                    'DEMOTION',
+                    'EMPLOYMENT_STATUS_CHANGE',
+                    'CONTRACT_EXTENSION',
+                    'REHIRE'
+                )
+            ),
+            request_status TEXT NOT NULL DEFAULT 'DRAFT' CHECK (
+                request_status IN (
+                    'DRAFT',
+                    'PENDING_APPROVAL',
+                    'APPROVED',
+                    'REJECTED',
+                    'SCHEDULED',
+                    'APPLIED',
+                    'CANCELLED',
+                    'FAILED'
+                )
+            ),
+            requested_by_user_id INTEGER,
+            requested_at TEXT,
+            effective_date TEXT NOT NULL,
+            reason TEXT NOT NULL,
+            notes TEXT,
+            supporting_document_id INTEGER,
+            baseline_snapshot_json TEXT,
+            before_snapshot_json TEXT,
+            after_snapshot_json TEXT,
+            conflict_check_json TEXT,
+            approved_by_user_id INTEGER,
+            approved_at TEXT,
+            rejected_by_user_id INTEGER,
+            rejected_at TEXT,
+            rejection_reason TEXT,
+            applied_by_user_id INTEGER,
+            applied_at TEXT,
+            apply_error TEXT,
+            cancelled_by_user_id INTEGER,
+            cancelled_at TEXT,
+            cancellation_reason TEXT,
+            source TEXT NOT NULL DEFAULT 'employee_movement',
+            created_at TEXT NOT NULL,
+            created_by_user_id INTEGER,
+            updated_at TEXT,
+            updated_by_user_id INTEGER,
+            deleted_at TEXT,
+            deleted_by INTEGER,
+            delete_reason TEXT,
+            FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE SET NULL,
+            FOREIGN KEY (employee_id) REFERENCES employees(id) ON DELETE CASCADE,
+            FOREIGN KEY (requested_by_user_id) REFERENCES users(id) ON DELETE SET NULL,
+            FOREIGN KEY (approved_by_user_id) REFERENCES users(id) ON DELETE SET NULL,
+            FOREIGN KEY (rejected_by_user_id) REFERENCES users(id) ON DELETE SET NULL,
+            FOREIGN KEY (applied_by_user_id) REFERENCES users(id) ON DELETE SET NULL,
+            FOREIGN KEY (cancelled_by_user_id) REFERENCES users(id) ON DELETE SET NULL,
+            FOREIGN KEY (supporting_document_id) REFERENCES employee_documents(id) ON DELETE SET NULL,
+            UNIQUE(tenant_id, movement_number)
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS employee_movement_request_items (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            movement_request_id INTEGER NOT NULL,
+            field_name TEXT NOT NULL,
+            before_value TEXT,
+            before_display TEXT,
+            before_ref_table TEXT,
+            before_ref_id INTEGER,
+            after_value TEXT,
+            after_display TEXT,
+            after_ref_table TEXT,
+            after_ref_id INTEGER,
+            value_type TEXT NOT NULL DEFAULT 'text' CHECK (
+                value_type IN ('text', 'integer', 'decimal', 'date', 'boolean', 'json')
+            ),
+            created_at TEXT NOT NULL,
+            created_by_user_id INTEGER,
+            updated_at TEXT,
+            updated_by_user_id INTEGER,
+            deleted_at TEXT,
+            deleted_by INTEGER,
+            delete_reason TEXT,
+            FOREIGN KEY (movement_request_id) REFERENCES employee_movement_requests(id) ON DELETE CASCADE,
+            UNIQUE(movement_request_id, field_name)
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS employee_employment_periods (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            tenant_id INTEGER,
+            employee_id INTEGER NOT NULL,
+            period_number INTEGER NOT NULL,
+            employee_number TEXT,
+            start_date TEXT NOT NULL,
+            end_date TEXT,
+            entry_type TEXT NOT NULL DEFAULT 'INITIAL' CHECK (
+                entry_type IN ('INITIAL', 'REHIRE', 'TRANSFER_IN', 'CORRECTION')
+            ),
+            exit_type TEXT,
+            exit_reason TEXT,
+            eligible_for_rehire INTEGER NOT NULL DEFAULT 1,
+            rehire_notes TEXT,
+            previous_period_id INTEGER,
+            status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK (
+                status IN ('DRAFT', 'ACTIVE', 'ENDED', 'CANCELLED')
+            ),
+            source TEXT NOT NULL DEFAULT 'employee_employment_period',
+            created_at TEXT NOT NULL,
+            created_by_user_id INTEGER,
+            updated_at TEXT,
+            updated_by_user_id INTEGER,
+            deleted_at TEXT,
+            deleted_by INTEGER,
+            delete_reason TEXT,
+            FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE SET NULL,
+            FOREIGN KEY (employee_id) REFERENCES employees(id) ON DELETE CASCADE,
+            FOREIGN KEY (previous_period_id) REFERENCES employee_employment_periods(id) ON DELETE SET NULL,
+            UNIQUE(employee_id, period_number)
+        )
+        """
+    )
+
+    for table in (
+        "employee_movement_requests",
+        "employee_movement_request_items",
+        "employee_employment_periods",
+    ):
+        _ensure_soft_delete_columns(conn, table)
+        _ensure_audit_actor_columns(conn, table)
+
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_movement_requests_employee_status ON employee_movement_requests(employee_id, request_status, effective_date, deleted_at)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_movement_requests_tenant_status ON employee_movement_requests(COALESCE(tenant_id, 0), request_status, movement_type, effective_date, deleted_at)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_movement_requests_effective ON employee_movement_requests(effective_date, request_status, deleted_at)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_movement_items_request_field ON employee_movement_request_items(movement_request_id, field_name, deleted_at)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_employment_periods_employee_status ON employee_employment_periods(employee_id, status, start_date, deleted_at)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_employment_periods_tenant_status ON employee_employment_periods(COALESCE(tenant_id, 0), status, start_date, deleted_at)")
+    try:
+        conn.execute(
+            """
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_employee_employment_periods_single_active
+            ON employee_employment_periods(employee_id)
+            WHERE status = 'ACTIVE' AND deleted_at IS NULL
+            """
+        )
+    except sqlite3.IntegrityError:
+        pass
 
 
 def _normalize_tenant_org_type(value: object) -> str:
@@ -32896,6 +33690,7 @@ def _init_db() -> None:
         _ensure_employee_core7_phase8_schema(conn)
         _ensure_employee_core7_phase9_schema(conn)
         _ensure_employee_core7_phase10_schema(conn)
+        _ensure_employee_movement_status_rehire_schema(conn)
         _ensure_shift_workmode_payroll_schema(conn)
         _ensure_client_identity_indexes(conn)
         _ensure_platform_owner_from_env(conn)
@@ -42734,11 +43529,14 @@ def _approve_manual_request_atomic(
 
 def _employee_conflict(
     email: str,
-    nik: str,
-    no_hp: str,
+    employee_number: str | None = None,
+    no_hp: str = "",
     exclude_id: int | None = None,
     tenant_id: int | None = None,
+    nik: str | None = None,
 ) -> str | None:
+    employee_number = (employee_number or nik or "").strip()
+
     def _row_matches_scope(row: sqlite3.Row) -> bool:
         if not tenant_id:
             return True
@@ -42750,6 +43548,8 @@ def _employee_conflict(
             return None
         employee_columns = _table_columns(conn, "employees")
         columns = ["id", "email", "nik", "no_hp"]
+        if "employee_number" in employee_columns:
+            columns.append("employee_number")
         for column in ("tenant_id", "client_id", "site_id", "branch_id"):
             if column in employee_columns:
                 columns.append(column)
@@ -42765,17 +43565,23 @@ def _employee_conflict(
             for row in rows:
                 if _row_matches_scope(row):
                     return "Email pegawai sudah terdaftar."
-        if nik:
+        if employee_number:
+            nip_clause = "employee_number = ? OR nik = ?" if "employee_number" in employee_columns else "nik = ?"
+            nip_params = (
+                employee_number,
+                employee_number,
+                params["exclude_id"],
+            ) if "employee_number" in employee_columns else (employee_number, params["exclude_id"])
             rows = conn.execute(
                 f"""
                 SELECT {", ".join(columns)} FROM employees
-                WHERE nik = ? AND id != ?
+                WHERE ({nip_clause}) AND id != ?
                 """,
-                (nik, params["exclude_id"]),
+                nip_params,
             ).fetchall()
             for row in rows:
                 if _row_matches_scope(row):
-                    return "NIK pegawai sudah terdaftar."
+                    return "NIP pegawai sudah terdaftar."
         normalized = _normalize_phone(no_hp)
         if normalized:
             cur = conn.execute(
@@ -49284,6 +50090,8 @@ def admin_bp() -> Blueprint:
         filters = {
             "q": request.args.get("q", ""), "status": request.args.get("status", ""),
             "department_id": request.args.get("department_id", ""), "position_id": request.args.get("position_id", ""),
+            "job_level_id": request.args.get("job_level_id", ""), "site_id": request.args.get("site_id", ""),
+            "join_from": request.args.get("join_from", ""), "join_to": request.args.get("join_to", ""),
             "contract_expiry_days": request.args.get("contract_expiry_days", ""), "compliance_expiry_days": request.args.get("compliance_expiry_days", ""),
             "sort": request.args.get("sort", "name"), "direction": request.args.get("direction", "asc"),
         }
@@ -49292,13 +50100,22 @@ def admin_bp() -> Blueprint:
         conn = _db_connect()
         try:
             _ensure_employee_core7_phase10_schema(conn)
+            actor_payload = _employee_core7_actor_payload(user, permissions)
             directory = EmployeeDirectoryService(conn).search(
-                _employee_core7_actor_payload(user, permissions), tenant_id=tenant_id,
+                actor_payload, tenant_id=tenant_id,
                 filters=filters, page=page, per_page=per_page,
             )
+            overview_directory = EmployeeDirectoryService(conn).search(
+                actor_payload, tenant_id=tenant_id,
+                filters={"sort": "name", "direction": "asc"}, page=1, per_page=100, export_all=True,
+            )
+            departments = conn.execute("SELECT id, name FROM departments WHERE deleted_at IS NULL ORDER BY name").fetchall()
+            positions = conn.execute("SELECT id, name FROM positions WHERE deleted_at IS NULL ORDER BY name").fetchall()
+            job_levels = conn.execute("SELECT id, name FROM job_levels WHERE deleted_at IS NULL ORDER BY level_number, name").fetchall()
         finally:
             conn.close()
         employees = directory["items"]
+        overview_employees = overview_directory["items"]
         client_scope = _client_admin_client_id(user)
         if client_scope:
             today = _today_key()
@@ -49308,11 +50125,92 @@ def admin_bp() -> Blueprint:
                 for a in assignments
                 if int(a.get("client_id") or 0) == client_scope
             }
+            employee_email = lambda item: ((item.get("work_email") or item.get("email") or "")).strip().lower()
             employees = [
                 e
                 for e in employees
-                if (e.get("email") or "").lower() in scoped_emails
+                if employee_email(e) in scoped_emails
             ]
+            overview_employees = [
+                e
+                for e in overview_employees
+                if employee_email(e) in scoped_emails
+            ]
+        today_key = _today_key()
+        try:
+            period_today = datetime.strptime(today_key, "%Y-%m-%d").date()
+        except (TypeError, ValueError):
+            period_today = date.today()
+        period_start = period_today.replace(day=1)
+        next_month = (period_start.replace(day=28) + timedelta(days=4)).replace(day=1)
+        period_end = next_month - timedelta(days=1)
+
+        def employee_date(value):
+            if not value:
+                return None
+            raw_value = str(value).strip()
+            if not raw_value:
+                return None
+            for date_format in ("%Y-%m-%d", "%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M:%S"):
+                try:
+                    return datetime.strptime(raw_value[:19], date_format).date()
+                except ValueError:
+                    continue
+            try:
+                return date.fromisoformat(raw_value[:10])
+            except ValueError:
+                return None
+
+        def is_in_overview_period(value):
+            parsed = employee_date(value)
+            return bool(parsed and period_start <= parsed <= period_end)
+
+        inactive_statuses = {"inactive", "resigned", "terminated", "retired"}
+        leaving_statuses = {"resigned", "terminated", "retired"}
+
+        def employee_status(item):
+            return str(item.get("directory_status") or item.get("employment_status") or "").strip().lower()
+
+        new_hire_count = sum(
+            1
+            for employee in overview_employees
+            if is_in_overview_period(
+                employee.get("directory_join_date")
+                or employee.get("join_date")
+                or employee.get("hire_date")
+                or employee.get("created_at")
+            )
+        )
+        leaving_count = sum(
+            1
+            for employee in overview_employees
+            if employee_status(employee) in leaving_statuses
+            and is_in_overview_period(
+                employee.get("directory_last_working_date")
+                or employee.get("last_working_date")
+                or employee.get("updated_at")
+            )
+        )
+        active_count = sum(
+            1
+            for employee in overview_employees
+            if employee_status(employee) not in inactive_statuses
+        )
+        probation_contract_count = sum(
+            1
+            for employee in overview_employees
+            if employee_status(employee) in {"probation", "contract"}
+            or str(employee.get("directory_employment_type") or employee.get("employment_type") or "").strip().lower()
+            in {"probation", "contract"}
+        )
+        employee_overview = {
+            "period_label": f"{calendar.month_name[period_start.month]} {period_start.year}",
+            "total_employees": len(overview_employees),
+            "new_hire": new_hire_count,
+            "leaving": leaving_count,
+            "active": active_count,
+            "probation_contract": probation_contract_count,
+        }
         ho_status = _internal_ho_scope_status(tenant_id, create=False) if tenant_id else {}
         ho_enabled = bool(ho_status.get("enabled"))
         readiness_by_email = _employee_attendance_readiness_map(employees, tenant_id)
@@ -49344,6 +50242,10 @@ def admin_bp() -> Blueprint:
             internal_ho_ready=bool(ho_status.get("ready")),
             employee_filters=filters,
             employee_pagination=directory,
+            employee_overview=employee_overview,
+            departments=[{"id": row["id"], "name": row["name"]} for row in departments],
+            positions=[{"id": row["id"], "name": row["name"]} for row in positions],
+            job_levels=[{"id": row["id"], "name": row["name"]} for row in job_levels],
         )
 
     @bp.route("/employees/export.<export_format>", methods=["GET"])
@@ -49491,6 +50393,7 @@ def admin_bp() -> Blueprint:
             action_by_tab=action_by_tab,
         )
 
+    @bp.route("/employees", methods=["POST"])
     @bp.route("/employees/create", methods=["POST"])
     def employees_create():
         user = _current_user()
@@ -49514,7 +50417,7 @@ def admin_bp() -> Blueprint:
             return redirect(url_for("admin.employees", _anchor="add-employee"))
         conflict = _employee_conflict(
             payload["email"],
-            payload["nik"],
+            payload["employee_number"],
             payload["no_hp"],
             tenant_id=target_tenant_id,
         )
@@ -49522,7 +50425,7 @@ def admin_bp() -> Blueprint:
             flash(conflict)
             return redirect(url_for("admin.employees", _anchor="add-employee"))
         _create_employee(
-            nik=payload["nik"],
+            employee_number=payload["employee_number"],
             name=payload["name"],
             email=payload["email"],
             no_hp=payload["no_hp"],
@@ -49563,7 +50466,7 @@ def admin_bp() -> Blueprint:
         created = _employee_by_email(payload["email"], only_active=False)
         tab6_sync = {"ok": False, "synced": [], "errors": ["Employee root row was not found after create."]}
         if created:
-            tab6_sync = _sync_employee_data_tab6_post_create(int(created["id"]), payload, user)
+            tab6_sync = _sync_employee_data_tab6_post_create(int(created["id"]), payload, user, request.files)
         readiness = _ensure_admin_employee_operational_ready(user, payload, target_tenant_id)
         _audit_sensitive_route_event(
             "employee_create",
@@ -49616,7 +50519,7 @@ def admin_bp() -> Blueprint:
             return redirect(url_for("admin.employees"))
         conflict = _employee_conflict(
             payload["email"],
-            payload["nik"],
+            payload["employee_number"],
             payload["no_hp"],
             exclude_id=employee_id,
             tenant_id=target_tenant_id,
@@ -49627,7 +50530,7 @@ def admin_bp() -> Blueprint:
         update_scope = payload.get("workforce_scope") == WORKFORCE_SCOPE_INTERNAL_HO
         _update_employee(
             employee_id=employee_id,
-            nik=payload["nik"],
+            employee_number=payload["employee_number"],
             name=payload["name"],
             email=payload["email"],
             no_hp=payload["no_hp"],
@@ -49666,6 +50569,7 @@ def admin_bp() -> Blueprint:
             emergency_contact_phone=payload.get("emergency_contact_phone"),
             emergency_contact_relation=payload.get("emergency_contact_relation"),
         )
+        tab6_sync = _sync_employee_data_tab6_post_create(employee_id, payload, user, request.files)
         scope_readiness = None
         if update_scope and is_active:
             scope_readiness = _assign_employee_user_to_site_for_scope(
@@ -49684,9 +50588,11 @@ def admin_bp() -> Blueprint:
             entity_type="employee",
             entity_id=employee_id,
             before_state=before,
-            after_state={**(_employee_by_id(employee_id) or {}), "workforce_scope_readiness": scope_readiness},
+            after_state={**(_employee_by_id(employee_id) or {}), "workforce_scope_readiness": scope_readiness, "employee_data_tab6_sync": tab6_sync},
             severity="high",
         )
+        if not tab6_sync.get("ok"):
+            flash("Employee Data Tab 6 sync belum lengkap: " + "; ".join(tab6_sync.get("errors") or []))
         if update_scope and scope_readiness and scope_readiness.get("ok"):
             flash("Data pegawai berhasil diperbarui dan assignment Internal HO tersambung.")
         else:
@@ -49723,6 +50629,329 @@ def admin_bp() -> Blueprint:
         if isinstance(exc, EmployeeServiceError):
             return jsonify(exc.to_dict()), exc.status_code
         return jsonify(ok=False, message=str(exc)), 400
+
+    @bp.route("/employees/movement-status", methods=["GET"])
+    def employees_movement_status_page():
+        from services.employee import EmployeeDirectoryService, MovementService, RehireService
+
+        user = _current_user()
+        _require_admin(user)
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_EMPLOYEE,
+            permission_keys=["manage_employees", "manage_employees_view"],
+        )
+        if denied:
+            return denied
+        permissions = _effective_permissions_for(user)
+        tenant_id = _resolve_tenant_id_for_user(user)
+        filters = {
+            "employee_id": request.args.get("employee_id"),
+            "status": request.args.get("status"),
+            "movement_type": request.args.get("movement_type"),
+            "effective_from": request.args.get("effective_from"),
+            "effective_to": request.args.get("effective_to"),
+            "department": request.args.get("department"),
+            "site_id": request.args.get("site_id"),
+            "page": request.args.get("page") or 1,
+            "limit": request.args.get("limit") or 25,
+            "sort": request.args.get("sort") or "created_desc",
+        }
+        filters = {key: value for key, value in filters.items() if value not in (None, "")}
+        conn = _db_connect()
+        try:
+            _ensure_employee_movement_status_rehire_schema(conn)
+            actor = _employee_core7_actor_payload(user, permissions)
+            movements = MovementService(conn).list_requests(actor, filters)
+            rehire_filters = {
+                "employee_id": request.args.get("rehire_employee_id") or request.args.get("employee_id"),
+                "status": request.args.get("rehire_status"),
+                "query": request.args.get("rehire_query"),
+                "page": request.args.get("rehire_page") or 1,
+                "limit": request.args.get("rehire_limit") or 25,
+            }
+            rehire_filters = {key: value for key, value in rehire_filters.items() if value not in (None, "")}
+            rehires = RehireService(conn).list_requests(actor, rehire_filters)
+            employees_result = EmployeeDirectoryService(conn).search(
+                actor,
+                tenant_id=tenant_id,
+                filters={"sort": "name", "direction": "asc"},
+                page=1,
+                per_page=200,
+                export_all=True,
+            )
+            departments = conn.execute("SELECT id, name FROM departments WHERE deleted_at IS NULL ORDER BY name").fetchall()
+            sites = _list_sites_for_user_scope(user)
+            selected_employee = None
+            employee_id = request.args.get("employee_id", type=int)
+            if employee_id:
+                selected_employee = next((item for item in employees_result.get("items", []) if int(item.get("id") or 0) == employee_id), None)
+            return render_template(
+                "dashboard/employees/movement_status.html",
+                user=user,
+                permissions=permissions,
+                employee_management_tab="movement",
+                movement_filters=filters,
+                movement_requests=movements.get("items", []),
+                movement_pagination=movements.get("pagination", {}),
+                movement_api_base=url_for("admin.employees_movement_list"),
+                movement_history_base="/dashboard/admin/employees",
+                rehire_filters=rehire_filters,
+                rehire_requests=rehires.get("items", []),
+                rehire_pagination=rehires.get("pagination", {}),
+                rehire_api_base=url_for("admin.employees_rehire_list"),
+                rehire_former_lookup_url=url_for("admin.employees_rehire_former_lookup"),
+                rehire_history_base="/dashboard/admin/employees",
+                employees=employees_result.get("items", []),
+                selected_employee=selected_employee,
+                departments=[{"id": row["id"], "name": row["name"]} for row in departments],
+                sites=sites,
+            )
+        except Exception as exc:
+            return _employee_core7_error_response(exc)
+        finally:
+            conn.close()
+
+    def _employee_rehire_response(service_call, *, permission_keys: list[str], status_code: int = 200):
+        from services.employee import RehireService
+
+        user = _current_user()
+        _require_admin(user)
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_EMPLOYEE,
+            permission_keys=permission_keys,
+        )
+        if denied:
+            return denied
+        permissions = _effective_permissions_for(user)
+        conn = _db_connect()
+        audit_events: list[dict] = []
+        try:
+            _ensure_employee_movement_status_rehire_schema(conn)
+            service = RehireService(conn, audit_hook=audit_events.append)
+            data = service_call(service, _employee_core7_actor_payload(user, permissions))
+            conn.commit()
+            audit_hook = _employee_core7_audit_hook(user)
+            for event in audit_events:
+                audit_hook(event)
+            return jsonify(ok=True, data=data), status_code
+        except Exception as exc:
+            conn.rollback()
+            return _employee_core7_error_response(exc)
+        finally:
+            conn.close()
+
+    def _employee_movement_response(service_call, *, permission_keys: list[str], status_code: int = 200):
+        from services.employee import MovementService
+
+        user = _current_user()
+        _require_admin(user)
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_EMPLOYEE,
+            permission_keys=permission_keys,
+        )
+        if denied:
+            return denied
+        permissions = _effective_permissions_for(user)
+        conn = _db_connect()
+        audit_events: list[dict] = []
+        try:
+            _ensure_employee_movement_status_rehire_schema(conn)
+            service = MovementService(conn, audit_hook=audit_events.append)
+            data = service_call(service, _employee_core7_actor_payload(user, permissions))
+            conn.commit()
+            audit_hook = _employee_core7_audit_hook(user)
+            for event in audit_events:
+                audit_hook(event)
+            return jsonify(ok=True, data=data), status_code
+        except Exception as exc:
+            conn.rollback()
+            return _employee_core7_error_response(exc)
+        finally:
+            conn.close()
+
+    @bp.route("/employees/movements", methods=["GET"])
+    def employees_movement_list():
+        filters = {
+            "employee_id": request.args.get("employee_id"),
+            "status": request.args.get("status"),
+            "movement_type": request.args.get("movement_type"),
+            "effective_from": request.args.get("effective_from"),
+            "effective_to": request.args.get("effective_to"),
+            "department": request.args.get("department"),
+            "site_id": request.args.get("site_id"),
+            "page": request.args.get("page"),
+            "limit": request.args.get("limit"),
+            "sort": request.args.get("sort"),
+        }
+        filters = {key: value for key, value in filters.items() if value not in (None, "")}
+        return _employee_movement_response(
+            lambda service, actor: service.list_requests(actor, filters),
+            permission_keys=["manage_employees", "manage_employees_view"],
+        )
+
+    @bp.route("/employees/movements", methods=["POST"])
+    def employees_movement_create():
+        payload = request.get_json(silent=True) or {}
+        return _employee_movement_response(
+            lambda service, actor: service.create_request(actor, payload),
+            permission_keys=["manage_employees", "manage_employees_actions"],
+            status_code=201,
+        )
+
+    @bp.route("/employees/movements/<int:movement_id>", methods=["GET"])
+    def employees_movement_detail(movement_id: int):
+        return _employee_movement_response(
+            lambda service, actor: service.get_request(actor, movement_id),
+            permission_keys=["manage_employees", "manage_employees_view"],
+        )
+
+    @bp.route("/employees/movements/<int:movement_id>", methods=["POST"])
+    def employees_movement_update(movement_id: int):
+        payload = request.get_json(silent=True) or {}
+        return _employee_movement_response(
+            lambda service, actor: service.update_draft(actor, movement_id, payload),
+            permission_keys=["manage_employees", "manage_employees_actions"],
+        )
+
+    @bp.route("/employees/movements/<int:movement_id>/submit", methods=["POST"])
+    def employees_movement_submit(movement_id: int):
+        return _employee_movement_response(
+            lambda service, actor: service.submit_request(actor, movement_id),
+            permission_keys=["manage_employees", "manage_employees_actions"],
+        )
+
+    @bp.route("/employees/movements/<int:movement_id>/approve", methods=["POST"])
+    def employees_movement_approve(movement_id: int):
+        return _employee_movement_response(
+            lambda service, actor: service.approve_request(actor, movement_id),
+            permission_keys=["manage_employees", "manage_employees_actions"],
+        )
+
+    @bp.route("/employees/movements/<int:movement_id>/reject", methods=["POST"])
+    def employees_movement_reject(movement_id: int):
+        payload = request.get_json(silent=True) or {}
+        reason = payload.get("reason") or payload.get("rejection_reason") or ""
+        return _employee_movement_response(
+            lambda service, actor: service.reject_request(actor, movement_id, reason),
+            permission_keys=["manage_employees", "manage_employees_actions"],
+        )
+
+    @bp.route("/employees/movements/<int:movement_id>/cancel", methods=["POST"])
+    def employees_movement_cancel(movement_id: int):
+        payload = request.get_json(silent=True) or {}
+        reason = payload.get("reason") or payload.get("cancellation_reason") or ""
+        return _employee_movement_response(
+            lambda service, actor: service.cancel_request(actor, movement_id, reason),
+            permission_keys=["manage_employees", "manage_employees_actions"],
+        )
+
+    @bp.route("/employees/movements/<int:movement_id>/apply", methods=["POST"])
+    def employees_movement_apply(movement_id: int):
+        return _employee_movement_response(
+            lambda service, actor: service.apply_approved_request(actor, movement_id),
+            permission_keys=["manage_employees", "manage_employees_actions"],
+        )
+
+    @bp.route("/employees/<int:employee_id>/movements", methods=["GET"])
+    def employees_movement_history(employee_id: int):
+        limit = request.args.get("limit") or 50
+        return _employee_movement_response(
+            lambda service, actor: service.get_history(actor, employee_id, limit=int(limit)),
+            permission_keys=["manage_employees", "manage_employees_view"],
+        )
+
+    @bp.route("/employees/rehire-requests", methods=["GET"])
+    def employees_rehire_list():
+        filters = {
+            "employee_id": request.args.get("employee_id"),
+            "status": request.args.get("status"),
+            "query": request.args.get("query"),
+            "page": request.args.get("page"),
+            "limit": request.args.get("limit"),
+        }
+        filters = {key: value for key, value in filters.items() if value not in (None, "")}
+        return _employee_rehire_response(
+            lambda service, actor: service.list_requests(actor, filters),
+            permission_keys=["manage_employees", "manage_employees_view"],
+        )
+
+    @bp.route("/employees/rehire-requests/former", methods=["GET"])
+    def employees_rehire_former_lookup():
+        query = request.args.get("query") or request.args.get("q") or ""
+        limit = request.args.get("limit") or 20
+        return _employee_rehire_response(
+            lambda service, actor: service.lookup_former_employees(actor, query, limit=int(limit)),
+            permission_keys=["manage_employees", "manage_employees_view"],
+        )
+
+    @bp.route("/employees/rehire-requests", methods=["POST"])
+    def employees_rehire_create():
+        payload = request.get_json(silent=True) or {}
+        return _employee_rehire_response(
+            lambda service, actor: service.create_draft(actor, payload),
+            permission_keys=["manage_employees", "manage_employees_actions"],
+            status_code=201,
+        )
+
+    @bp.route("/employees/rehire-requests/<int:rehire_id>", methods=["GET"])
+    def employees_rehire_detail(rehire_id: int):
+        return _employee_rehire_response(
+            lambda service, actor: service.get_request(actor, rehire_id),
+            permission_keys=["manage_employees", "manage_employees_view"],
+        )
+
+    @bp.route("/employees/rehire-requests/<int:rehire_id>/submit", methods=["POST"])
+    def employees_rehire_submit(rehire_id: int):
+        return _employee_rehire_response(
+            lambda service, actor: service.submit_request(actor, rehire_id),
+            permission_keys=["manage_employees", "manage_employees_actions"],
+        )
+
+    @bp.route("/employees/rehire-requests/<int:rehire_id>/approve", methods=["POST"])
+    def employees_rehire_approve(rehire_id: int):
+        return _employee_rehire_response(
+            lambda service, actor: service.approve_request(actor, rehire_id),
+            permission_keys=["manage_employees", "manage_employees_actions"],
+        )
+
+    @bp.route("/employees/rehire-requests/<int:rehire_id>/reject", methods=["POST"])
+    def employees_rehire_reject(rehire_id: int):
+        payload = request.get_json(silent=True) or {}
+        reason = payload.get("reason") or payload.get("rejection_reason") or ""
+        return _employee_rehire_response(
+            lambda service, actor: service.reject_request(actor, rehire_id, reason),
+            permission_keys=["manage_employees", "manage_employees_actions"],
+        )
+
+    @bp.route("/employees/rehire-requests/<int:rehire_id>/cancel", methods=["POST"])
+    def employees_rehire_cancel(rehire_id: int):
+        payload = request.get_json(silent=True) or {}
+        reason = payload.get("reason") or payload.get("cancellation_reason") or ""
+        return _employee_rehire_response(
+            lambda service, actor: service.cancel_request(actor, rehire_id, reason),
+            permission_keys=["manage_employees", "manage_employees_actions"],
+        )
+
+    @bp.route("/employees/rehire-requests/<int:rehire_id>/apply", methods=["POST"])
+    def employees_rehire_apply(rehire_id: int):
+        return _employee_rehire_response(
+            lambda service, actor: service.apply_request(actor, rehire_id),
+            permission_keys=["manage_employees", "manage_employees_actions"],
+        )
+
+    @bp.route("/employees/<int:employee_id>/rehires", methods=["GET"])
+    def employees_rehire_history(employee_id: int):
+        limit = request.args.get("limit") or 50
+        return _employee_rehire_response(
+            lambda service, actor: service.get_history(actor, employee_id, limit=int(limit)),
+            permission_keys=["manage_employees", "manage_employees_view"],
+        )
 
     @bp.route("/employees/<int:employee_id>/personal", methods=["GET"])
     def employees_personal_detail(employee_id: int):
@@ -50079,9 +51308,30 @@ def admin_bp() -> Blueprint:
         finally:
             conn.close()
 
+    @bp.route("/employees/lookup", methods=["GET"])
+    def employees_lookup_page():
+        user = _current_user()
+        _require_admin(user)
+        permissions = _effective_permissions_for(user)
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_EMPLOYEE,
+            permission_keys=["view_employees", "manage_employees"],
+        )
+        if denied:
+            return denied
+        return render_template(
+            "dashboard/admin_employee_lookup.html",
+            user=user,
+            permissions=permissions,
+        )
+
     @bp.route("/employees/lookup/<lookup_type>", methods=["GET"])
     def employees_lookup(lookup_type: str):
-        """Endpoint untuk autocomplete department, position, dan job level"""
+        """Endpoint untuk autocomplete employee, department, position, dan job level."""
+        from services.employee import EmployeeDirectoryService
+
         user = _current_user()
         _require_admin(user)
         
@@ -50097,11 +51347,45 @@ def admin_bp() -> Blueprint:
             
         # Parameter pencarian opsional
         query = (request.args.get("q") or "").strip().lower()
-        limit = min(int(request.args.get("limit", 20)), 100)  # Batasi maksimal 100
+        try:
+            limit = min(max(int(request.args.get("limit", 20)), 1), 100)
+        except (TypeError, ValueError):
+            limit = 20
         
         conn = _db_connect()
         try:
             # Sesuaikan query berdasarkan tipe lookup
+            if lookup_type == "employees":
+                permissions = _effective_permissions_for(user)
+                tenant_id = _resolve_tenant_id_for_user(user)
+                directory = EmployeeDirectoryService(conn).search(
+                    _employee_core7_actor_payload(user, permissions),
+                    tenant_id=tenant_id,
+                    filters={"q": query, "sort": "name", "direction": "asc"},
+                    page=1,
+                    per_page=limit,
+                )
+                results = [
+                    {
+                        "id": row.get("id"),
+                        "label": row.get("directory_full_name") or row.get("full_name") or row.get("name") or "-",
+                        "employee_number": row.get("directory_employee_number") or row.get("employee_number") or row.get("nik") or "-",
+                        "email": row.get("work_email") or row.get("email") or "-",
+                        "phone": row.get("directory_phone") or row.get("no_hp") or "-",
+                        "status": row.get("directory_status") or row.get("employment_status") or ("active" if row.get("is_active") else "inactive"),
+                        "department": row.get("department_name") or row.get("directory_department_id") or row.get("department_id") or "-",
+                        "position": row.get("position_name") or row.get("directory_position_id") or row.get("position_id") or "-",
+                        "profile_url": url_for("admin.employees_detail", employee_id=row.get("id")),
+                    }
+                    for row in directory.get("items", [])
+                ]
+                return jsonify({
+                    "success": True,
+                    "data": results,
+                    "count": len(results),
+                    "total": directory.get("total", len(results)),
+                }), 200
+
             if lookup_type == "departments":
                 sql = """
                 SELECT id, name as label 
@@ -50642,8 +51926,11 @@ def admin_bp() -> Blueprint:
                 job_levels=[{"id": level["id"], "name": level["name"]} for level in job_levels],
                 sites=sites,
                 permissions=permissions,
+                form_action=url_for("admin.employees_create"),
+                form_submit_label="Save Employee",
                 internal_ho_enabled=_internal_ho_scope_status(_resolve_tenant_id_for_user(user), create=False),
                 internal_ho_ready=_internal_ho_scope_status(_resolve_tenant_id_for_user(user), create=False).get("ready", False),
+                employee=None,
                 can_add=True
             )
         except Exception as exc:
@@ -50651,41 +51938,9 @@ def admin_bp() -> Blueprint:
         finally:
             conn.close()
 
-    @bp.route("/employees/create", methods=["POST"])
-    def employees_create():
-        """Endpoint untuk menambah employee baru"""
-        from services.employee import EmployeeService
-        
-        user = _current_user()
-        _require_admin(user)
-        
-        # Cek izin akses
-        denied = _require_enterprise_route_guard(
-            user,
-            allowed_roles=ADMIN_ROLES,
-            module_key=MODULE_EMPLOYEE,
-            permission_keys=["manage_employees"],
-        )
-        if denied:
-            return denied
-            
-        conn = _db_connect()
-        audit_events: list[dict] = []
-        try:
-            _ensure_employee_core7_phase10_schema(conn)
-            
-            payload = request.get_json()
-            employee_service = EmployeeService(conn, audit_hook=audit_events.append)
-            row = employee_service.create_employee(
-                payload=payload,
-                action_by_tab=action_by_tab,
-            )
-
     @bp.route("/employees/<int:employee_id>/edit", methods=["GET"])
     def employees_edit(employee_id: int):
         """Endpoint untuk menampilkan form edit employee"""
-        from services.employee import EmployeeService
-        
         user = _current_user()
         _require_admin(user)
         
@@ -50703,13 +51958,12 @@ def admin_bp() -> Blueprint:
         try:
             _ensure_employee_core7_phase10_schema(conn)
             
-            # Dapatkan data employee lengkap
-            employee_service = EmployeeService(conn)
-            employee_data = employee_service.get_complete_employee_data(employee_id)
+            employee_data = _employee_by_id(employee_id)
             
             # Jika employee tidak ditemukan
             if not employee_data:
-                return jsonify({"error": "Employee not found"}), 404
+                flash("Employee tidak ditemukan.")
+                return redirect(url_for("admin.employees"))
                 
             # Dapatkan data tambahan untuk autocomplete
             departments = conn.execute("SELECT id, name FROM departments WHERE deleted_at IS NULL ORDER BY name").fetchall()
@@ -50730,6 +51984,8 @@ def admin_bp() -> Blueprint:
                 job_levels=[{"id": level["id"], "name": level["name"]} for level in job_levels],
                 sites=sites,
                 permissions=permissions,
+                form_action=url_for("admin.employees_update", employee_id=employee_id),
+                form_submit_label="Update Employee",
                 internal_ho_enabled=_internal_ho_scope_status(_resolve_tenant_id_for_user(user), create=False),
                 internal_ho_ready=_internal_ho_scope_status(_resolve_tenant_id_for_user(user), create=False).get("ready", False),
                 can_add=True  # User bisa mengedit karena sudah lolos validasi hak akses
@@ -51026,6 +52282,61 @@ def admin_bp() -> Blueprint:
             return _employee_core7_error_response(exc)
         finally:
             conn.close()
+
+    @bp.route("/employees/<int:employee_id>/resign", methods=["POST"])
+    def employees_resign(employee_id: int):
+        user = _current_user()
+        _require_admin(user)
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_EMPLOYEE,
+            permission_keys=["manage_employees", "manage_employees_actions"],
+        )
+        if denied:
+            return denied
+        try:
+            resignation = _create_employee_resignation(employee_id, request.form, user)
+        except ValueError as exc:
+            flash(str(exc))
+            return redirect(url_for("admin.employees"))
+        except sqlite3.Error as exc:
+            flash(f"Gagal membuat resignation: {exc}")
+            return redirect(url_for("admin.employees"))
+
+        employee_name = resignation.get("employee_name") or resignation.get("email") or f"Employee #{employee_id}"
+        _log_audit_event(
+            entity_type="employee_resignation",
+            entity_id=int(resignation.get("resignation_id") or 0),
+            action="CREATE",
+            actor=user,
+            summary=f"Resignation dibuat untuk {employee_name}.",
+            details={
+                "employee_id": employee_id,
+                "resign_date": resignation.get("resign_date"),
+                "reason": resignation.get("reason"),
+                "status": "submitted",
+                "employment_status": "resigned",
+            },
+        )
+        _audit_sensitive_route_event(
+            "employee_resign",
+            user,
+            target_resource=str(employee_name),
+            action="admin_employee_resign",
+            entity_type="employee",
+            entity_id=employee_id,
+            after_state={
+                "resignation_id": resignation.get("resignation_id"),
+                "employment_status": "resigned",
+                "resign_date": resignation.get("resign_date"),
+                "reason": resignation.get("reason"),
+            },
+            tenant_id=resignation.get("tenant_id"),
+            severity="high",
+        )
+        flash("Resignation berhasil dibuat. Employee diubah menjadi resigned dan login employee dinonaktifkan.")
+        return redirect(url_for("admin.employees"))
 
     @bp.route("/employees/<int:employee_id>/delete", methods=["POST"])
     def employees_delete(employee_id: int):

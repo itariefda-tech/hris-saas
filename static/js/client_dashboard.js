@@ -2368,7 +2368,7 @@
     const deleteForm = document.getElementById("employeeDeleteForm");
     const deleteEmail = deleteForm?.querySelector("input[name='email']");
     const editInputs = {
-      nik: editForm?.querySelector("#employeeEditNik"),
+      nip: editForm?.querySelector("#employeeEditNip"),
       name: editForm?.querySelector("#employeeEditName"),
       email: editForm?.querySelector("#employeeEditEmail"),
       noHp: editForm?.querySelector("#employeeEditPhone"),
@@ -2485,7 +2485,7 @@
       const name = datasetValue(menu, "name") || "-";
       const email = datasetValue(menu, "email") || "-";
       editForm.action = `/client/employees/${employeeId}/update`;
-      editInputs.nik && (editInputs.nik.value = datasetValue(menu, "nik"));
+      editInputs.nip && (editInputs.nip.value = datasetValue(menu, "nip") || datasetValue(menu, "nik"));
       editInputs.name && (editInputs.name.value = datasetValue(menu, "name"));
       editInputs.email && (editInputs.email.value = datasetValue(menu, "email"));
       editInputs.noHp && (editInputs.noHp.value = datasetValue(menu, "noHp"));

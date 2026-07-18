@@ -5,7 +5,7 @@
 
 .employee-detail-header {
   display: grid;
-  grid-template-columns: auto 1fr auto;
+  grid-template-columns: auto 1fr auto auto;
   align-items: center;
   gap: 16px;
 }
@@ -55,6 +55,13 @@
 .employee-detail-completeness span {
   color: var(--muted);
   font-size: 12px;
+}
+
+.employee-detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
 }
 
 .employee-binder.card {
@@ -366,9 +373,220 @@ html[data-theme="light"] .employee-child-tab.is-active::after {
   overflow-wrap: anywhere;
 }
 
+/* Employee create rhythm: Add Employee parent binder tab -> child tab */
+#employee-create-form {
+  display: grid;
+  gap: 16px;
+}
+
+.employee-create-parent-tabs {
+  margin-bottom: 0;
+}
+
+.employee-create-parent-tab {
+  font: inherit;
+  cursor: pointer;
+}
+
+.employee-create-parent-tab.hr-binder-tab {
+  min-width: max-content;
+}
+
+.employee-create-parent-panel { display: grid; gap: 12px; }
+
+.employee-create-parent-panel[hidden], .employee-create-child-panel[hidden] { display: none !important; }
+
+.employee-create-card {
+  display: grid;
+  gap: 14px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+}
+
+.employee-create-card h3,
+.employee-create-child-panel h4,
+.employee-create-card > h4 {
+  margin: 0;
+}
+
+.employee-create-card h3 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+  font-size: 18px;
+}
+
+.employee-create-card h3::before {
+  content: "";
+  width: 10px;
+  height: 28px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(56, 189, 248, .9), rgba(34, 197, 94, .72));
+}
+
+.employee-create-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 14px;
+}
+
+.employee-create-grid .single {
+  grid-column: 1 / -1;
+}
+
+.employee-create-child-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #c9ddf7;
+}
+
+.employee-create-child-tab {
+  width: max-content;
+  max-width: 100%;
+  display: inline-flex;
+  align-items: center;
+  min-width: auto;
+  flex: 0 0 auto;
+  padding: 10px 12px;
+  font: inherit;
+  text-align: left;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--muted);
+  background: rgba(255, 255, 255, .02);
+  cursor: pointer;
+}
+
+.employee-create-child-tab span {
+  display: block;
+  min-width: 0;
+  color: inherit;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+
+.employee-create-child-tab:hover,
+.employee-create-child-tab:focus-visible {
+  border-color: rgba(56, 189, 248, .35);
+  color: var(--text);
+  outline: none;
+}
+
+.employee-create-child-tab.is-active {
+  border-color: rgba(34, 197, 94, .38);
+  background: rgba(34, 197, 94, .08);
+  box-shadow: inset 0 -2px 0 rgba(34, 197, 94, .65);
+}
+
+.employee-create-child-panels {
+  display: grid;
+  gap: 12px;
+}
+
+.employee-create-child-panel {
+  display: grid;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+}
+
+.employee-create-child-panel > h4 {
+  display: none !important;
+}
+
+.employee-create-child-panel h4,
+.employee-create-card > h4 {
+  display: inline-flex;
+  width: fit-content;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 1px solid rgba(250, 204, 21, .32);
+  border-radius: 999px;
+  background: rgba(250, 204, 21, .08);
+  color: var(--text);
+  font-size: 13px;
+}
+
+.employee-create-child-panel h4::before,
+.employee-create-card > h4::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(250, 204, 21, .92);
+}
+
+.employee-create-note {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+  color: var(--muted);
+  background: rgba(255, 255, 255, .018);
+}
+
+.employee-create-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 0 0;
+  background: linear-gradient(180deg, transparent, var(--panel) 36%);
+}
+
+html[data-theme="light"] .employee-create-card {
+  background: var(--card-light);
+}
+
+html[data-theme="light"] .employee-create-child-tabs {
+  background: #c9ddf7;
+}
+
+html[data-theme="light"] .employee-create-child-panel {
+  background: var(--card-light);
+}
+
+html[data-theme="light"] .employee-create-child-tab:not(.is-active) {
+  color: rgba(15, 23, 42, .64);
+  border-color: rgba(15, 23, 42, .10);
+  background: linear-gradient(180deg, rgba(226, 232, 240, .82), rgba(203, 213, 225, .62));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .44);
+}
+
+html[data-theme="light"] .employee-create-child-tab.is-active {
+  border-color: rgba(22, 163, 74, .28);
+  background: rgba(22, 163, 74, .08);
+}
+
 @media (max-width: 900px) {
   .employee-child-tabs {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .employee-create-parent-tabs {
+    flex-wrap: nowrap;
+  }
+
+  .employee-create-grid {
+    grid-template-columns: 1fr;
   }
 }
 
@@ -378,10 +596,15 @@ html[data-theme="light"] .employee-child-tab.is-active::after {
   }
 
   .employee-detail-completeness,
+  .employee-detail-actions,
   .employee-section-score {
     grid-column: 1 / -1;
     text-align: left;
     justify-items: start;
+  }
+
+  .employee-detail-actions {
+    justify-content: flex-start;
   }
 
   .employee-section-head,
@@ -404,5 +627,21 @@ html[data-theme="light"] .employee-child-tab.is-active::after {
 
   .employee-binder-panel {
     padding: 14px;
+  }
+
+  .employee-create-parent-tabs {
+    flex-wrap: nowrap;
+  }
+
+  .employee-create-card {
+    padding: 12px;
+  }
+
+  .employee-create-actions {
+    justify-content: stretch;
+  }
+
+  .employee-create-actions .btn {
+    flex: 1 1 140px;
   }
 }

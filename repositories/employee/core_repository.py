@@ -69,15 +69,21 @@ class EmployeeCore7Repository:
         query = str(filters.get("q") or "").strip().lower()
         if query:
             like = f"%{query}%"
-            clauses.append("(lower(COALESCE(ee.employee_number,e.employee_number,e.nik,'')) LIKE ? OR lower(COALESCE(e.full_name,e.name,'')) LIKE ? OR COALESCE(pp.primary_phone,e.no_hp,'') LIKE ?)")
-            params.extend([like, like, like])
+            clauses.append("(lower(COALESCE(ee.employee_number,e.employee_number,e.nik,'')) LIKE ? OR lower(COALESCE(e.full_name,e.name,'')) LIKE ? OR lower(COALESCE(ee.work_email,e.email,'')) LIKE ? OR COALESCE(pp.primary_phone,e.no_hp,'') LIKE ?)")
+            params.extend([like, like, like, like])
         if filters.get("status"):
             clauses.append("COALESCE(ee.employment_status, CASE WHEN e.is_active=1 THEN 'active' ELSE 'inactive' END)=?")
             params.append(filters["status"])
-        for key, column in (("department_id", "ee.department_id"), ("position_id", "ee.position_id")):
+        for key, column in (("department_id", "ee.department_id"), ("position_id", "ee.position_id"), ("job_level_id", "ee.job_level_id"), ("site_id", "e.site_id")):
             if filters.get(key):
                 clauses.append(f"{column}=?")
                 params.append(int(filters[key]))
+        if filters.get("join_from"):
+            clauses.append("date(COALESCE(ee.join_date,e.created_at)) >= date(?)")
+            params.append(filters["join_from"])
+        if filters.get("join_to"):
+            clauses.append("date(COALESCE(ee.join_date,e.created_at)) <= date(?)")
+            params.append(filters["join_to"])
         for key, table, date_column in (("contract_expiry_days", "employee_contracts", "end_date"), ("compliance_expiry_days", "employee_compliance_records", "expiry_date")):
             if filters.get(key):
                 days = max(1, min(int(filters[key]), 3650))
@@ -96,7 +102,15 @@ class EmployeeCore7Repository:
                    COALESCE(e.full_name,e.name) AS directory_full_name,
                    COALESCE(pp.primary_phone,e.no_hp) AS directory_phone,
                    COALESCE(ee.employment_status,CASE WHEN e.is_active=1 THEN 'active' ELSE 'inactive' END) AS directory_status,
-                   ee.department_id AS directory_department_id, ee.position_id AS directory_position_id
+                   ee.department_id AS directory_department_id, ee.position_id AS directory_position_id,
+                   ee.job_level_id AS directory_job_level_id,
+                   ee.department_name AS directory_department_name,
+                   ee.position_name AS directory_position_name,
+                   ee.job_level_name AS directory_job_level_name,
+                   e.site_id AS directory_site_id,
+                   COALESCE(ee.join_date,e.created_at) AS directory_join_date,
+                   ee.last_working_date AS directory_last_working_date,
+                   ee.employment_type AS directory_employment_type
             FROM employees e
             LEFT JOIN employee_employments ee ON ee.employee_id=e.id AND ee.deleted_at IS NULL
             LEFT JOIN employee_personal_profiles pp ON pp.employee_id=e.id AND pp.deleted_at IS NULL

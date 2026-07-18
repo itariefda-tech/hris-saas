@@ -1,27 +1,25 @@
-<!DOCTYPE html>
-<html lang="id">
-<head>
-  <meta charset="utf-8" />
-  <title>Edit Employee</title>
-  <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/output.css') }}" />
-</head>
-<body class="app">
-  <div class="app-container">
-    <header class="app-header">
-      <div class="app-header-inner">
-        <h1 class="app-title">Edit Employee</h1>
-        <div class="app-actions">
-          <a href="/admin/employees" class="btn btn-secondary">Back to Employee List</a>
-        </div>
-      </div>
-    </header>
+{% extends "dashboard/base.html" %}
+{% set active = "employees" %}
+{% set heading = "Edit Employee" %}
+{% set subtitle = "Perbarui data employee." %}
 
-    <div class="card">
-      <div class="card-body">
-        {% include "dashboard/partials/employee_create_form.html" %}
+{% block head_extra %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/employee_data_tab6_detail.css') }}" />
+{% endblock %}
+
+{% block body %}
+<div class="hr-settings-shell">
+  <div class="card hr-binder">
+    <div class="hr-binder-head">
+      <div>
+        <div class="hr-binder-eyebrow">Employee</div>
+        <h3>Edit Employee</h3>
       </div>
+      <a href="{{ url_for('admin.employees') }}" class="btn secondary">Back to Employee List</a>
+    </div>
+    <div class="hr-binder-panel">
+      {% include "dashboard/partials/employee_create_form.html" %}
     </div>
   </div>
-</body>
-</html>
+</div>
+{% endblock %}

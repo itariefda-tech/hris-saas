@@ -1,19 +1,28 @@
-<!-- Employee Creation Form using Employee Data Tab 6 Structure -->
-<form id="employee-create-form" method="post" action="/admin/employees/create" enctype="multipart/form-data">
-  <nav class="employee-create-tabs" role="tablist" aria-label="Employee Create Tabs">
-    <button class="employee-create-tab is-active" type="button" role="tab" aria-selected="true" data-employee-create-tab="personal" aria-controls="employee-create-panel-personal"><span>Personal</span><small>Data pribadi karyawan</small></button>
-    <button class="employee-create-tab" type="button" role="tab" aria-selected="false" data-employee-create-tab="employment" aria-controls="employee-create-panel-employment"><span>Employment</span><small>Data kepegawaian</small></button>
-    <button class="employee-create-tab" type="button" role="tab" aria-selected="false" data-employee-create-tab="education-experience" aria-controls="employee-create-panel-education-experience"><span>Education & Experience</span><small>Riwayat pendidikan & kerja</small></button>
-    <button class="employee-create-tab" type="button" role="tab" aria-selected="false" data-employee-create-tab="payroll-finance" aria-controls="employee-create-panel-payroll-finance"><span>Payroll & Finance</span><small>Data keuangan & perbankan</small></button>
-    <button class="employee-create-tab" type="button" role="tab" aria-selected="false" data-employee-create-tab="legal-compliance" aria-controls="employee-create-panel-legal-compliance"><span>Legal & Compliance</span><small>Dokumen legal & kepatuhan</small></button>
-    <button class="employee-create-tab" type="button" role="tab" aria-selected="false" data-employee-create-tab="additional-information" aria-controls="employee-create-panel-additional-information"><span>Additional Information</span><small>Informasi tambahan</small></button>
+<!-- Add Employee parent tabs using Employee Data Tab 6 Structure -->
+<form id="employee-create-form" method="post" action="{{ form_action or url_for('admin.employees_create') }}" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+  <nav class="tabs hr-binder-tabs employee-create-parent-tabs" role="tablist" aria-label="Add Employee Parent Tabs">
+    <button class="tab-btn hr-binder-tab employee-create-parent-tab active is-active" type="button" role="tab" aria-selected="true" data-employee-create-parent-tab="personal" aria-controls="employee-create-parent-panel-personal"><span class="hr-binder-tab__index">01</span><span class="hr-binder-tab__label">Personal</span></button>
+    <button class="tab-btn hr-binder-tab employee-create-parent-tab" type="button" role="tab" aria-selected="false" data-employee-create-parent-tab="employment" aria-controls="employee-create-parent-panel-employment"><span class="hr-binder-tab__index">02</span><span class="hr-binder-tab__label">Employment</span></button>
+    <button class="tab-btn hr-binder-tab employee-create-parent-tab" type="button" role="tab" aria-selected="false" data-employee-create-parent-tab="education-experience" aria-controls="employee-create-parent-panel-education-experience"><span class="hr-binder-tab__index">03</span><span class="hr-binder-tab__label">Education &amp; Experience</span></button>
+    <button class="tab-btn hr-binder-tab employee-create-parent-tab" type="button" role="tab" aria-selected="false" data-employee-create-parent-tab="payroll-finance" aria-controls="employee-create-parent-panel-payroll-finance"><span class="hr-binder-tab__index">04</span><span class="hr-binder-tab__label">Payroll &amp; Finance</span></button>
+    <button class="tab-btn hr-binder-tab employee-create-parent-tab" type="button" role="tab" aria-selected="false" data-employee-create-parent-tab="legal-compliance" aria-controls="employee-create-parent-panel-legal-compliance"><span class="hr-binder-tab__index">05</span><span class="hr-binder-tab__label">Legal &amp; Compliance</span></button>
+    <button class="tab-btn hr-binder-tab employee-create-parent-tab" type="button" role="tab" aria-selected="false" data-employee-create-parent-tab="additional-information" aria-controls="employee-create-parent-panel-additional-information"><span class="hr-binder-tab__index">06</span><span class="hr-binder-tab__label">Additional</span></button>
   </nav>
 
-  <section id="employee-create-panel-personal" class="employee-create-panel is-active" role="tabpanel" aria-labelledby="employee-create-tab-personal" data-employee-create-panel="personal">
+  <section id="employee-create-parent-panel-personal" class="employee-create-parent-panel is-active" role="tabpanel" data-employee-create-parent-panel="personal">
     <div class="employee-create-card">
-      <h3>Personal Information</h3>
+      <nav class="employee-create-child-tabs" role="tablist" aria-label="Personal Child Tabs" data-employee-create-child-group="personal">
+        <button class="employee-create-child-tab is-active" type="button" role="tab" aria-selected="true" data-employee-create-child-tab="basic" data-employee-create-child-group="personal" aria-controls="employee-create-child-personal-basic"><span>Basic Information</span></button>
+        <button class="employee-create-child-tab" type="button" role="tab" aria-selected="false" data-employee-create-child-tab="identity-address" data-employee-create-child-group="personal" aria-controls="employee-create-child-personal-identity"><span>Identity &amp; Address</span></button>
+        <button class="employee-create-child-tab" type="button" role="tab" aria-selected="false" data-employee-create-child-tab="family" data-employee-create-child-group="personal" aria-controls="employee-create-child-personal-family"><span>Family Information</span></button>
+        <button class="employee-create-child-tab" type="button" role="tab" aria-selected="false" data-employee-create-child-tab="emergency" data-employee-create-child-group="personal" aria-controls="employee-create-child-personal-emergency"><span>Emergency Contact</span></button>
+      </nav>
+      <div class="employee-create-child-panels">
+      <div class="employee-create-child-panel is-active" id="employee-create-child-personal-basic" role="tabpanel" data-employee-create-child-panel="basic" data-employee-create-child-group="personal">
+      <h4>Basic Information</h4>
       <div class="employee-create-grid">
-        <div class="form-row"><label class="label" for="employee-nik">NIK</label><input class="input" id="employee-nik" type="text" name="nik" placeholder="Nomor Induk Karyawan" value="{{ employee.nik if employee and employee.nik else '' }}" {% if not can_add %}disabled{% endif %} /></div>
+        <div class="form-row"><label class="label" for="employee-nip">NIP</label><input class="input" id="employee-nip" type="text" name="employee_number" placeholder="Nomor Induk Pegawai" value="{{ employee.employee_number if employee and employee.employee_number else (employee.nik if employee and employee.nik else '') }}" {% if not can_add %}disabled{% endif %} /></div>
         <div class="form-row"><label class="label" for="employee-name">Nama Lengkap</label><input class="input" id="employee-name" type="text" name="name" placeholder="Nama lengkap karyawan" value="{{ employee.name if employee and employee.name else '' }}" required {% if not can_add %}disabled{% endif %} /></div>
         <div class="form-row"><label class="label" for="employee-email">Email</label><input class="input" id="employee-email" type="email" name="email" placeholder="Alamat email aktif" value="{{ employee.email if employee and employee.email else '' }}" required {% if not can_add %}disabled{% endif %} /></div>
         <div class="form-row"><label class="label" for="employee-phone">Telepon</label><input class="input" id="employee-phone" type="tel" name="phone" placeholder="Nomor telepon aktif" value="{{ employee.phone if employee and employee.phone else '' }}" {% if not can_add %}disabled{% endif %} /></div>
@@ -26,87 +35,131 @@
         <div class="form-row"><label class="label" for="employee-nationality">Kewarganegaraan</label><input class="input" id="employee-nationality" type="text" name="nationality" placeholder="WNI/WNA" {% if not can_add %}disabled{% endif %} value="{{ employee.nationality if employee and employee.nationality else 'WNI' }}" /></div>
         <div class="form-row single"><label class="label" for="employee-address">Alamat Lengkap</label><textarea class="input" id="employee-address" name="address" placeholder="Alamat lengkap tempat tinggal" {% if not can_add %}disabled{% endif %}>{{ employee.address if employee and employee.address else '' }}</textarea></div>
       </div>
-    </div>
-  </section>
-
-  <section id="employee-create-panel-employment" class="employee-create-panel" role="tabpanel" aria-labelledby="employee-create-tab-employment" data-employee-create-panel="employment" hidden>
-    <div class="employee-create-card">
-      <h3>Employment Information</h3>
-      <div class="employee-create-grid">
-        <div class="form-row"><label class="label" for="employee-hire-date">Tanggal Bergabung</label><input class="input" id="employee-hire-date" type="date" name="hire_date" value="{{ employee.hire_date if employee and employee.hire_date else '' }}" required {% if not can_add %}disabled{% endif %} /></div>
-        <div class="form-row"><label class="label" for="employee-employment-status">Status Bekerja</label><select class="input" id="employee-employment-status" name="employment_status" {% if not can_add %}disabled{% endif %}><option value="draft" {% if employee and employee.employment_status == 'draft' %}selected{% endif %}>Draft</option><option value="active" {% if employee and employee.employment_status == 'active' %}selected{% endif %}>Active</option><option value="probation" {% if employee and employee.employment_status == 'probation' %}selected{% endif %}>Probation</option><option value="contract" {% if employee and employee.employment_status == 'contract' %}selected{% endif %}>Contract</option><option value="permanent" {% if employee and employee.employment_status == 'permanent' %}selected{% endif %}>Permanent</option><option value="suspended" {% if employee and employee.employment_status == 'suspended' %}selected{% endif %}>Suspended</option><option value="resigned" {% if employee and employee.employment_status == 'resigned' %}selected{% endif %}>Resigned</option><option value="terminated" {% if employee and employee.employment_status == 'terminated' %}selected{% endif %}>Terminated</option><option value="inactive" {% if employee and employee.employment_status == 'inactive' %}selected{% endif %}>Inactive</option></select></div>
-        <div class="form-row"><label class="label" for="employee-employment-type">Status Karyawan</label><select class="input" id="employee-employment-type" name="employment_type" {% if not can_add %}disabled{% endif %}><option value="">Pilih status</option><option value="permanent" {% if employee and employee.employment_type == 'permanent' %}selected{% endif %}>Permanent</option><option value="contract" {% if employee and employee.employment_type == 'contract' %}selected{% endif %}>Contract</option><option value="probation" {% if employee and employee.employment_type == 'probation' %}selected{% endif %}>Probation</option><option value="daily" {% if employee and employee.employment_type == 'daily' %}selected{% endif %}>Daily</option><option value="outsourced" {% if employee and employee.employment_type == 'outsourced' %}selected{% endif %}>Outsourced</option></select></div>
-        <div class="form-row"><label class="label" for="employee-last-working-date">Tanggal NonAktif</label><input class="input" id="employee-last-working-date" type="date" name="last_working_date" value="{{ employee.last_working_date if employee and employee.last_working_date else '' }}" {% if not can_add %}disabled{% endif %} /></div>
-        <div class="form-row single"><label class="label" for="employee-exit-reason">Ket NonAktif</label><input class="input" id="employee-exit-reason" type="text" name="exit_reason" placeholder="Alasan nonaktif/resign/terminasi" value="{{ employee.exit_reason if employee and employee.exit_reason else '' }}" {% if not can_add %}disabled{% endif %} /></div>
       </div>
-      
-      <h4>Reporting Structure</h4>
-      <div class="employee-create-grid">
-        <div class="form-row">
-          <label class="label" for="employee-department-name">Departement</label>
-          <select class="input" id="employee-department-name" name="department_name" {% if not can_add %}disabled{% endif %} data-autocomplete-url="/admin/employees/lookup/departments">
-            <option value="">Pilih departemen</option>
-            {% for dept in departments %}
-            <option value="{{ dept.name }}" {% if employee and employee.department_name == dept.name %}selected{% endif %}>{{ dept.name }}</option>
-            {% endfor %}
-          </select>
+      <div class="employee-create-child-panel" id="employee-create-child-personal-identity" role="tabpanel" data-employee-create-child-panel="identity-address" data-employee-create-child-group="personal" hidden>
+        <h4>Identity &amp; Address</h4>
+        <div class="employee-create-grid">
+          <div class="form-row"><label class="label" for="employee-province">Provinsi</label><input class="input" id="employee-province" name="province" value="{{ employee.province if employee and employee.province else '' }}" {% if not can_add %}disabled{% endif %} /></div>
+          <div class="form-row"><label class="label" for="employee-city">Kota/Kabupaten</label><input class="input" id="employee-city" name="city" value="{{ employee.city if employee and employee.city else '' }}" {% if not can_add %}disabled{% endif %} /></div>
+          <div class="form-row"><label class="label" for="employee-district">Kecamatan</label><input class="input" id="employee-district" name="district" value="{{ employee.district if employee and employee.district else '' }}" {% if not can_add %}disabled{% endif %} /></div>
+          <div class="form-row"><label class="label" for="employee-village">Kelurahan</label><input class="input" id="employee-village" name="village" value="{{ employee.village if employee and employee.village else '' }}" {% if not can_add %}disabled{% endif %} /></div>
+          <div class="form-row"><label class="label" for="employee-postal-code">Kode Pos</label><input class="input" id="employee-postal-code" name="postal_code" value="{{ employee.postal_code if employee and employee.postal_code else '' }}" {% if not can_add %}disabled{% endif %} /></div>
+          <div class="form-row"><label class="label" for="employee-secondary-phone">HP Sekunder</label><input class="input" id="employee-secondary-phone" name="secondary_phone" value="{{ employee.secondary_phone if employee and employee.secondary_phone else '' }}" {% if not can_add %}disabled{% endif %} /></div>
         </div>
-        <div class="form-row">
-          <label class="label" for="employee-position-name">Jabatan</label>
-          <select class="input" id="employee-position-name" name="position_name" {% if not can_add %}disabled{% endif %} data-autocomplete-url="/admin/employees/lookup/positions">
-            <option value="">Pilih jabatan</option>
-            {% for pos in positions %}
-            <option value="{{ pos.name }}" {% if employee and employee.position_name == pos.name %}selected{% endif %}>{{ pos.name }}</option>
-            {% endfor %}
-          </select>
-        </div>
-        <div class="form-row">
-          <label class="label" for="employee-job-level-name">Level Jabatan</label>
-          <select class="input" id="employee-job-level-name" name="job_level_name" {% if not can_add %}disabled{% endif %} data-autocomplete-url="/admin/employees/lookup/job_levels">
-            <option value="">Pilih level jabatan</option>
-            {% for level in job_levels %}
-            <option value="{{ level.name }}" {% if employee and employee.job_level_name == level.name %}selected{% endif %}>{{ level.name }}</option>
-            {% endfor %}
-          </select>
-        </div>
-        <div class="form-row"><label class="label" for="employee-supervisor-id">Supervisor ID</label><input class="input" id="employee-supervisor-id" type="number" name="supervisor_employee_id" placeholder="Opsional" value="{{ employee.supervisor_employee_id if employee and employee.supervisor_employee_id else '' }}" {% if not can_add %}disabled{% endif %} /></div>
       </div>
-      
-      <h4>Work Information</h4>
-      <div class="employee-create-grid">
-        {% if internal_ho_enabled %}
-        <div class="form-row">
-          <label class="label" for="employee-workforce-scope">Tipe Pegawai</label>
-          <select class="input" id="employee-workforce-scope" name="workforce_scope" {% if not can_add %}disabled{% endif %}>
-            <option value="customer" {% if employee and employee.workforce_scope == 'customer' %}selected{% endif %}>Penempatan Client</option>
-            <option value="internal_ho" {% if employee and employee.workforce_scope == 'internal_ho' %}selected{% endif %} {% if not internal_ho_ready %}disabled{% endif %}>Internal Head Office</option>
-          </select>
+      <div class="employee-create-child-panel" id="employee-create-child-personal-family" role="tabpanel" data-employee-create-child-panel="family" data-employee-create-child-group="personal" hidden>
+        <h4>Family Information</h4>
+        <div class="employee-create-grid">
+          <div class="form-row"><label class="label" for="employee-family-contact-name">Nama Keluarga/Pasangan</label><input class="input" id="employee-family-contact-name" name="family_contact_name" value="{{ employee.family_contact_name if employee and employee.family_contact_name else '' }}" {% if not can_add %}disabled{% endif %} /></div>
+          <div class="form-row"><label class="label" for="employee-family-contact-relation">Hubungan</label><input class="input" id="employee-family-contact-relation" name="family_contact_relation" value="{{ employee.family_contact_relation if employee and employee.family_contact_relation else '' }}" {% if not can_add %}disabled{% endif %} /></div>
+          <div class="form-row"><label class="label" for="employee-family-contact-phone">Telepon Keluarga</label><input class="input" id="employee-family-contact-phone" name="family_contact_phone" value="{{ employee.family_contact_phone if employee and employee.family_contact_phone else '' }}" {% if not can_add %}disabled{% endif %} /></div>
+          <div class="form-row"><label class="label" for="employee-number-of-dependents">Jumlah Tanggungan</label><input class="input" id="employee-number-of-dependents" type="number" min="0" name="number_of_dependents" value="{{ employee.number_of_dependents if employee and employee.number_of_dependents is not none else 0 }}" {% if not can_add %}disabled{% endif %} /></div>
         </div>
-        {% endif %}
-        {% if sites %}
-        <div class="form-row">
-          <label class="label" for="employee-site">Site</label>
-          <select class="input" id="employee-site" name="site_id" {% if not can_add %}disabled{% endif %}>
-            <option value="">Auto / pilih nanti</option>
-            {% for site in sites %}
-            <option value="{{ site.id }}" {% if employee and employee.site_id == site.id %}selected{% endif %}>{{ site.name or ('Site ' ~ site.id) }}</option>
-            {% endfor %}
-          </select>
+      </div>
+      <div class="employee-create-child-panel" id="employee-create-child-personal-emergency" role="tabpanel" data-employee-create-child-panel="emergency" data-employee-create-child-group="personal" hidden>
+        <h4>Emergency Contact</h4>
+        <div class="employee-create-grid">
+          <div class="form-row"><label class="label" for="employee-emergency-contact-name">Nama Kontak Darurat</label><input class="input" id="employee-emergency-contact-name" name="emergency_contact_name" value="{{ employee.emergency_contact_name if employee and employee.emergency_contact_name else '' }}" {% if not can_add %}disabled{% endif %} /></div>
+          <div class="form-row"><label class="label" for="employee-emergency-contact-relation">Hubungan</label><input class="input" id="employee-emergency-contact-relation" name="emergency_contact_relation" value="{{ employee.emergency_contact_relation if employee and employee.emergency_contact_relation else '' }}" {% if not can_add %}disabled{% endif %} /></div>
+          <div class="form-row"><label class="label" for="employee-emergency-contact-phone">Nomor Telepon</label><input class="input" id="employee-emergency-contact-phone" name="emergency_contact_phone" value="{{ employee.emergency_contact_phone if employee and employee.emergency_contact_phone else '' }}" {% if not can_add %}disabled{% endif %} /></div>
         </div>
-        {% endif %}
-        <div class="form-row"><label class="label" for="employee-project-division-name">Divisi Project</label><input class="input" id="employee-project-division-name" type="text" name="project_or_division_name" placeholder="Divisi atau project penempatan" value="{{ employee.project_or_division_name if employee and employee.project_or_division_name else '' }}" {% if not can_add %}disabled{% endif %} /></div>
-        <div class="form-row single">
-          <p class="employee-create-note">Field project/divisi disimpan sebagai konteks UI Employment saat ini; histori penempatan detail tetap kandidat Assignment & Deployment setelah Employee Data Tab 6 stabil.</p>
-        </div>
+      </div>
       </div>
     </div>
   </section>
 
-  <section id="employee-create-panel-education-experience" class="employee-create-panel" role="tabpanel" aria-labelledby="employee-create-tab-education-experience" data-employee-create-panel="education-experience" hidden>
+  <section id="employee-create-parent-panel-employment" class="employee-create-parent-panel" role="tabpanel" data-employee-create-parent-panel="employment" hidden>
     <div class="employee-create-card">
-      <nav class="employee-create-child-tabs" role="tablist" aria-label="Education and Experience Create Tabs" data-employee-create-child-group="education-experience">
-        <button class="employee-create-child-tab is-active" type="button" role="tab" aria-selected="true" data-employee-create-child-tab="education" data-employee-create-child-group="education-experience" aria-controls="employee-create-child-education"><span>Education</span><small>Pendidikan terakhir</small></button>
-        <button class="employee-create-child-tab" type="button" role="tab" aria-selected="false" data-employee-create-child-tab="work-experience" data-employee-create-child-group="education-experience" aria-controls="employee-create-child-work-experience"><span>Work Experience</span><small>Pengalaman kerja</small></button>
+      <nav class="employee-create-child-tabs" role="tablist" aria-label="Employment Child Tabs" data-employee-create-child-group="employment">
+        <button class="employee-create-child-tab is-active" type="button" role="tab" aria-selected="true" data-employee-create-child-tab="detail" data-employee-create-child-group="employment" aria-controls="employee-create-child-employment-detail"><span>Employment Detail</span></button>
+        <button class="employee-create-child-tab" type="button" role="tab" aria-selected="false" data-employee-create-child-tab="reporting" data-employee-create-child-group="employment" aria-controls="employee-create-child-employment-reporting"><span>Reporting Structure</span></button>
+        <button class="employee-create-child-tab" type="button" role="tab" aria-selected="false" data-employee-create-child-tab="work" data-employee-create-child-group="employment" aria-controls="employee-create-child-employment-work"><span>Work Information</span></button>
+      </nav>
+      <div class="employee-create-child-panels">
+        <div class="employee-create-child-panel is-active" id="employee-create-child-employment-detail" role="tabpanel" data-employee-create-child-panel="detail" data-employee-create-child-group="employment">
+          <h4>Employment Detail</h4>
+          <div class="employee-create-grid">
+            <div class="form-row"><label class="label" for="employee-hire-date">Tanggal Bergabung</label><input class="input" id="employee-hire-date" type="date" name="hire_date" value="{{ employee.hire_date if employee and employee.hire_date else '' }}" required {% if not can_add %}disabled{% endif %} /></div>
+            <div class="form-row"><label class="label" for="employee-employment-status">Status Bekerja</label><select class="input" id="employee-employment-status" name="employment_status" {% if not can_add %}disabled{% endif %}><option value="draft" {% if employee and employee.employment_status == 'draft' %}selected{% endif %}>Draft</option><option value="active" {% if employee and employee.employment_status == 'active' %}selected{% endif %}>Active</option><option value="probation" {% if employee and employee.employment_status == 'probation' %}selected{% endif %}>Probation</option><option value="contract" {% if employee and employee.employment_status == 'contract' %}selected{% endif %}>Contract</option><option value="permanent" {% if employee and employee.employment_status == 'permanent' %}selected{% endif %}>Permanent</option><option value="suspended" {% if employee and employee.employment_status == 'suspended' %}selected{% endif %}>Suspended</option><option value="resigned" {% if employee and employee.employment_status == 'resigned' %}selected{% endif %}>Resigned</option><option value="terminated" {% if employee and employee.employment_status == 'terminated' %}selected{% endif %}>Terminated</option><option value="inactive" {% if employee and employee.employment_status == 'inactive' %}selected{% endif %}>Inactive</option></select></div>
+            <div class="form-row"><label class="label" for="employee-employment-type">Status Karyawan</label><select class="input" id="employee-employment-type" name="employment_type" {% if not can_add %}disabled{% endif %}><option value="">Pilih status</option><option value="permanent" {% if employee and employee.employment_type == 'permanent' %}selected{% endif %}>Permanent</option><option value="contract" {% if employee and employee.employment_type == 'contract' %}selected{% endif %}>Contract</option><option value="probation" {% if employee and employee.employment_type == 'probation' %}selected{% endif %}>Probation</option><option value="daily" {% if employee and employee.employment_type == 'daily' %}selected{% endif %}>Daily</option><option value="outsourced" {% if employee and employee.employment_type == 'outsourced' %}selected{% endif %}>Outsourced</option></select></div>
+            <div class="form-row"><label class="label" for="employee-last-working-date">Tanggal NonAktif</label><input class="input" id="employee-last-working-date" type="date" name="last_working_date" value="{{ employee.last_working_date if employee and employee.last_working_date else '' }}" {% if not can_add %}disabled{% endif %} /></div>
+            <div class="form-row single"><label class="label" for="employee-exit-reason">Ket NonAktif</label><input class="input" id="employee-exit-reason" type="text" name="exit_reason" placeholder="Alasan nonaktif/resign/terminasi" value="{{ employee.exit_reason if employee and employee.exit_reason else '' }}" {% if not can_add %}disabled{% endif %} /></div>
+          </div>
+        </div>
+
+        <div class="employee-create-child-panel" id="employee-create-child-employment-reporting" role="tabpanel" data-employee-create-child-panel="reporting" data-employee-create-child-group="employment" hidden>
+          <h4>Reporting Structure</h4>
+          <div class="employee-create-grid">
+            <div class="form-row">
+              <label class="label" for="employee-department-name">Departement</label>
+              <select class="input" id="employee-department-name" name="department_name" {% if not can_add %}disabled{% endif %} data-autocomplete-url="/admin/employees/lookup/departments">
+                <option value="">Pilih departemen</option>
+                {% for dept in departments %}
+                <option value="{{ dept.name }}" {% if employee and employee.department_name == dept.name %}selected{% endif %}>{{ dept.name }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="form-row">
+              <label class="label" for="employee-position-name">Jabatan</label>
+              <select class="input" id="employee-position-name" name="position_name" {% if not can_add %}disabled{% endif %} data-autocomplete-url="/admin/employees/lookup/positions">
+                <option value="">Pilih jabatan</option>
+                {% for pos in positions %}
+                <option value="{{ pos.name }}" {% if employee and employee.position_name == pos.name %}selected{% endif %}>{{ pos.name }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="form-row">
+              <label class="label" for="employee-job-level-name">Level Jabatan</label>
+              <select class="input" id="employee-job-level-name" name="job_level_name" {% if not can_add %}disabled{% endif %} data-autocomplete-url="/admin/employees/lookup/job_levels">
+                <option value="">Pilih level jabatan</option>
+                {% for level in job_levels %}
+                <option value="{{ level.name }}" {% if employee and employee.job_level_name == level.name %}selected{% endif %}>{{ level.name }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="form-row"><label class="label" for="employee-supervisor-id">Supervisor ID</label><input class="input" id="employee-supervisor-id" type="number" name="supervisor_employee_id" placeholder="Opsional" value="{{ employee.supervisor_employee_id if employee and employee.supervisor_employee_id else '' }}" {% if not can_add %}disabled{% endif %} /></div>
+          </div>
+        </div>
+
+        <div class="employee-create-child-panel" id="employee-create-child-employment-work" role="tabpanel" data-employee-create-child-panel="work" data-employee-create-child-group="employment" hidden>
+          <h4>Work Information</h4>
+          <div class="employee-create-grid">
+            {% if internal_ho_enabled %}
+            <div class="form-row">
+              <label class="label" for="employee-workforce-scope">Tipe Pegawai</label>
+              <select class="input" id="employee-workforce-scope" name="workforce_scope" {% if not can_add %}disabled{% endif %}>
+                <option value="customer" {% if employee and employee.workforce_scope == 'customer' %}selected{% endif %}>Penempatan Client</option>
+                <option value="internal_ho" {% if employee and employee.workforce_scope == 'internal_ho' %}selected{% endif %} {% if not internal_ho_ready %}disabled{% endif %}>Internal Head Office</option>
+              </select>
+            </div>
+            {% endif %}
+            {% if sites %}
+            <div class="form-row">
+              <label class="label" for="employee-site">Site</label>
+              <select class="input" id="employee-site" name="site_id" {% if not can_add %}disabled{% endif %}>
+                <option value="">Auto / pilih nanti</option>
+                {% for site in sites %}
+                <option value="{{ site.id }}" {% if employee and employee.site_id == site.id %}selected{% endif %}>{{ site.name or ('Site ' ~ site.id) }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            {% endif %}
+            <div class="form-row"><label class="label" for="employee-project-division-name">Divisi Project</label><input class="input" id="employee-project-division-name" type="text" name="project_or_division_name" placeholder="Divisi atau project penempatan" value="{{ employee.project_or_division_name if employee and employee.project_or_division_name else '' }}" {% if not can_add %}disabled{% endif %} /></div>
+            <div class="form-row single">
+              <p class="employee-create-note">Field project/divisi disimpan sebagai konteks UI Employment saat ini; histori penempatan detail tetap kandidat Assignment & Deployment setelah Employee Data Tab 6 stabil.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="employee-create-parent-panel-education-experience" class="employee-create-parent-panel" role="tabpanel" data-employee-create-parent-panel="education-experience" hidden>
+    <div class="employee-create-card">
+      <nav class="employee-create-child-tabs" role="tablist" aria-label="Education and Experience Child Tabs" data-employee-create-child-group="education-experience">
+        <button class="employee-create-child-tab is-active" type="button" role="tab" aria-selected="true" data-employee-create-child-tab="education" data-employee-create-child-group="education-experience" aria-controls="employee-create-child-education"><span>Education</span></button>
+        <button class="employee-create-child-tab" type="button" role="tab" aria-selected="false" data-employee-create-child-tab="work-experience" data-employee-create-child-group="education-experience" aria-controls="employee-create-child-work-experience"><span>Work Experience</span></button>
+        <button class="employee-create-child-tab" type="button" role="tab" aria-selected="false" data-employee-create-child-tab="certification" data-employee-create-child-group="education-experience" aria-controls="employee-create-child-certification"><span>Certification</span></button>
       </nav>
 
       <div class="employee-create-child-panels">
@@ -135,54 +188,64 @@
             <div class="form-row single"><label class="label" for="employee-reference-contact">Kontak Referensi</label><input class="input" id="employee-reference-contact" type="text" name="reference_contact" placeholder="Kontak referensi dari pekerjaan sebelumnya" value="{{ employee.reference_contact if employee and employee.reference_contact else '' }}" {% if not can_add %}disabled{% endif %} /></div>
           </div>
         </div>
+        <div class="employee-create-child-panel" id="employee-create-child-certification" role="tabpanel" data-employee-create-child-panel="certification" data-employee-create-child-group="education-experience" hidden>
+          <h4>Certification</h4>
+          <div class="employee-create-grid">
+            <div class="form-row"><label class="label" for="employee-certification-name">Nama Sertifikasi</label><input class="input" id="employee-certification-name" name="certification_name" value="{{ employee.certification_name if employee and employee.certification_name else '' }}" {% if not can_add %}disabled{% endif %} /></div>
+            <div class="form-row"><label class="label" for="employee-certification-year">Tahun Sertifikasi</label><input class="input" id="employee-certification-year" type="number" name="certification_year" min="1950" max="2100" value="{{ employee.certification_year if employee and employee.certification_year else '' }}" {% if not can_add %}disabled{% endif %} /></div>
+          </div>
+        </div>
       </div>
     </div>
   </section>
 
-  <section id="employee-create-panel-payroll-finance" class="employee-create-panel" role="tabpanel" aria-labelledby="employee-create-tab-payroll-finance" data-employee-create-panel="payroll-finance" hidden>
+  <section id="employee-create-parent-panel-payroll-finance" class="employee-create-parent-panel" role="tabpanel" data-employee-create-parent-panel="payroll-finance" hidden>
     <div class="employee-create-card">
-      <h3>Payroll & Finance</h3>
-      <div class="employee-create-grid">
-        <div class="form-row"><label class="label" for="employee-bank-name">Nama Bank</label><input class="input" id="employee-bank-name" type="text" name="bank_name" placeholder="Nama bank utama" value="{{ employee.bank_name if employee and employee.bank_name else '' }}" {% if not can_add %}disabled{% endif %} /></div>
-        <div class="form-row"><label class="label" for="employee-bank-branch">Cabang Bank</label><input class="input" id="employee-bank-branch" type="text" name="bank_branch" placeholder="Cabang bank" value="{{ employee.bank_branch if employee and employee.bank_branch else '' }}" {% if not can_add %}disabled{% endif %} /></div>
-        <div class="form-row"><label class="label" for="employee-account-number">Nomor Rekening</label><input class="input" id="employee-account-number" type="text" name="account_number" placeholder="Nomor rekening bank" value="{{ employee.account_number if employee and employee.account_number else '' }}" {% if not can_add %}disabled{% endif %} /></div>
-        <div class="form-row"><label class="label" for="employee-account-holder">Atas Nama</label><input class="input" id="employee-account-holder" type="text" name="account_holder_name" placeholder="Nama pemilik rekening" value="{{ employee.account_holder_name if employee and employee.account_holder_name else '' }}" {% if not can_add %}disabled{% endif %} /></div>
-        <div class="form-row"><label class="label" for="employee-ptkp-status">Status PTKP</label><select class="input" id="employee-ptkp-status" name="ptkp_status" {% if not can_add %}disabled{% endif %}><option value="tk0" {% if employee and employee.ptkp_status == 'tk0' %}selected{% endif %}>TK/0</option><option value="k1" {% if employee and employee.ptkp_status == 'k1' %}selected{% endif %}>K/1</option><option value="k2" {% if employee and employee.ptkp_status == 'k2' %}selected{% endif %}>K/2</option><option value="k3" {% if employee and employee.ptkp_status == 'k3' %}selected{% endif %}>K/3</option><option value="k4" {% if employee and employee.ptkp_status == 'k4' %}selected{% endif %}>K/4</option></select></div>
+      <div class="employee-create-child-panel">
+        <h4>Payroll &amp; Finance</h4>
+        <div class="employee-create-grid">
+          <div class="form-row"><label class="label" for="employee-bank-name">Nama Bank</label><input class="input" id="employee-bank-name" type="text" name="bank_name" placeholder="Nama bank utama" value="{{ employee.bank_name if employee and employee.bank_name else '' }}" {% if not can_add %}disabled{% endif %} /></div>
+          <div class="form-row"><label class="label" for="employee-bank-branch">Cabang Bank</label><input class="input" id="employee-bank-branch" type="text" name="bank_branch" placeholder="Cabang bank" value="{{ employee.bank_branch if employee and employee.bank_branch else '' }}" {% if not can_add %}disabled{% endif %} /></div>
+          <div class="form-row"><label class="label" for="employee-account-number">Nomor Rekening</label><input class="input" id="employee-account-number" type="text" name="account_number" placeholder="Nomor rekening bank" value="{{ employee.account_number if employee and employee.account_number else '' }}" {% if not can_add %}disabled{% endif %} /></div>
+          <div class="form-row"><label class="label" for="employee-account-holder">Atas Nama</label><input class="input" id="employee-account-holder" type="text" name="account_holder_name" placeholder="Nama pemilik rekening" value="{{ employee.account_holder_name if employee and employee.account_holder_name else '' }}" {% if not can_add %}disabled{% endif %} /></div>
+          <div class="form-row"><label class="label" for="employee-ptkp-status">Status PTKP</label><select class="input" id="employee-ptkp-status" name="ptkp_status" {% if not can_add %}disabled{% endif %}><option value="tk0" {% if employee and employee.ptkp_status == 'tk0' %}selected{% endif %}>TK/0</option><option value="k1" {% if employee and employee.ptkp_status == 'k1' %}selected{% endif %}>K/1</option><option value="k2" {% if employee and employee.ptkp_status == 'k2' %}selected{% endif %}>K/2</option><option value="k3" {% if employee and employee.ptkp_status == 'k3' %}selected{% endif %}>K/3</option><option value="k4" {% if employee and employee.ptkp_status == 'k4' %}selected{% endif %}>K/4</option></select></div>
+        </div>
       </div>
     </div>
   </section>
 
-  <section id="employee-create-panel-legal-compliance" class="employee-create-panel" role="tabpanel" aria-labelledby="employee-create-tab-legal-compliance" data-employee-create-panel="legal-compliance" hidden>
+  <section id="employee-create-parent-panel-legal-compliance" class="employee-create-parent-panel" role="tabpanel" data-employee-create-parent-panel="legal-compliance" hidden>
     <div class="employee-create-card">
-      <h3>Legal & Compliance</h3>
-      <div class="employee-create-grid">
-        <div class="form-row"><label class="label" for="employee-national-id-number">Nomor KTP</label><input class="input" id="employee-national-id-number" type="text" name="national_id_number" placeholder="Nomor KTP" value="{{ employee.national_id_number if employee and employee.national_id_number else '' }}" {% if not can_add %}disabled{% endif %} /></div>
-        <div class="form-row"><label class="label" for="employee-tax-number">Nomor NPWP</label><input class="input" id="employee-tax-number" type="text" name="tax_number" placeholder="Nomor NPWP" value="{{ employee.tax_number if employee and employee.tax_number else '' }}" {% if not can_add %}disabled{% endif %} /></div>
-        <div class="form-row"><label class="label" for="employee-bpjs-health-number">Nomor BPJS Kesehatan</label><input class="input" id="employee-bpjs-health-number" type="text" name="bpjs_health_number" placeholder="Nomor BPJS Kesehatan" value="{{ employee.bpjs_health_number if employee and employee.bpjs_health_number else '' }}" {% if not can_add %}disabled{% endif %} /></div>
-        <div class="form-row"><label class="label" for="employee-bpjs-pension-number">Nomor BPJS Ketenagakerjaan</label><input class="input" id="employee-bpjs-pension-number" type="text" name="bpjs_pension_number" placeholder="Nomor BPJS Ketenagakerjaan" value="{{ employee.bpjs_pension_number if employee and employee.bpjs_pension_number else '' }}" {% if not can_add %}disabled{% endif %} /></div>
-        <div class="form-row"><label class="label" for="employee-kta-number">Nomor KTA</label><input class="input" id="employee-kta-number" type="text" name="kta_number" placeholder="Nomor KTA" value="{{ employee.kta_number if employee and employee.kta_number else '' }}" {% if not can_add %}disabled{% endif %} /></div>
-        <div class="form-row"><label class="label" for="employee-skck-number">Nomor SKCK</label><input class="input" id="employee-skck-number" type="text" name="skck_number" placeholder="Nomor SKCK" value="{{ employee.skck_number if employee and employee.skck_number else '' }}" {% if not can_add %}disabled{% endif %} /></div>
-        <div class="form-row"><label class="label" for="employee-sim-number">Nomor SIM</label><input class="input" id="employee-sim-number" type="text" name="sim_number" placeholder="Nomor SIM (A/C)" value="{{ employee.sim_number if employee and employee.sim_number else '' }}" {% if not can_add %}disabled{% endif %} /></div>
-        <div class="form-row"><label class="label" for="employee-passport-number">Nomor Paspor</label><input class="input" id="employee-passport-number" type="text" name="passport_number" placeholder="Nomor Paspor" value="{{ employee.passport_number if employee and employee.passport_number else '' }}" {% if not can_add %}disabled{% endif %} /></div>
-        <div class="form-row"><label class="label" for="employee-visa-expiry">Masa Berlaku Visa</label><input class="input" id="employee-visa-expiry" type="date" name="visa_expiry_date" value="{{ employee.visa_expiry_date if employee and employee.visa_expiry_date else '' }}" {% if not can_add %}disabled{% endif %} /></div>
-        <div class="form-row"><label class="label" for="employee-document-expiry">Masa Berlaku Dokumen</label><input class="input" id="employee-document-expiry" type="date" name="document_expiry_date" value="{{ employee.document_expiry_date if employee and employee.document_expiry_date else '' }}" {% if not can_add %}disabled{% endif %} /></div>
+      <div class="employee-create-child-panel">
+        <h4>Legal &amp; Compliance</h4>
+        <div class="employee-create-grid">
+          <div class="form-row"><label class="label" for="employee-national-id-number">Nomor KTP</label><input class="input" id="employee-national-id-number" type="text" name="national_id_number" placeholder="Nomor KTP" value="{{ employee.national_id_number if employee and employee.national_id_number else '' }}" {% if not can_add %}disabled{% endif %} /></div>
+          <div class="form-row"><label class="label" for="employee-tax-number">Nomor NPWP</label><input class="input" id="employee-tax-number" type="text" name="tax_number" placeholder="Nomor NPWP" value="{{ employee.tax_number if employee and employee.tax_number else '' }}" {% if not can_add %}disabled{% endif %} /></div>
+          <div class="form-row"><label class="label" for="employee-passport-number">Nomor Paspor</label><input class="input" id="employee-passport-number" type="text" name="passport_number" placeholder="Nomor Paspor" value="{{ employee.passport_number if employee and employee.passport_number else '' }}" {% if not can_add %}disabled{% endif %} /></div>
+          <div class="form-row"><label class="label" for="employee-visa-expiry">Masa Berlaku Visa</label><input class="input" id="employee-visa-expiry" type="date" name="visa_expiry_date" value="{{ employee.visa_expiry_date if employee and employee.visa_expiry_date else '' }}" {% if not can_add %}disabled{% endif %} /></div>
+          <div class="form-row"><label class="label" for="employee-kta-number">Nomor KTA</label><input class="input" id="employee-kta-number" type="text" name="kta_number" placeholder="Nomor KTA" value="{{ employee.kta_number if employee and employee.kta_number else '' }}" {% if not can_add %}disabled{% endif %} /></div>
+          <div class="form-row"><label class="label" for="employee-skck-number">Nomor SKCK</label><input class="input" id="employee-skck-number" type="text" name="skck_number" placeholder="Nomor SKCK" value="{{ employee.skck_number if employee and employee.skck_number else '' }}" {% if not can_add %}disabled{% endif %} /></div>
+          <div class="form-row"><label class="label" for="employee-document-expiry">Masa Berlaku Dokumen</label><input class="input" id="employee-document-expiry" type="date" name="document_expiry_date" value="{{ employee.document_expiry_date if employee and employee.document_expiry_date else '' }}" {% if not can_add %}disabled{% endif %} /></div>
+          <div class="form-row"><label class="label" for="employee-sim-number">Nomor SIM</label><input class="input" id="employee-sim-number" type="text" name="sim_number" placeholder="Nomor SIM (A/C)" value="{{ employee.sim_number if employee and employee.sim_number else '' }}" {% if not can_add %}disabled{% endif %} /></div>
+          <div class="form-row"><label class="label" for="employee-bpjs-health-number">Nomor BPJS Kesehatan</label><input class="input" id="employee-bpjs-health-number" type="text" name="bpjs_health_number" placeholder="Nomor BPJS Kesehatan" value="{{ employee.bpjs_health_number if employee and employee.bpjs_health_number else '' }}" {% if not can_add %}disabled{% endif %} /></div>
+          <div class="form-row"><label class="label" for="employee-bpjs-pension-number">Nomor BPJS Ketenagakerjaan</label><input class="input" id="employee-bpjs-pension-number" type="text" name="bpjs_pension_number" placeholder="Nomor BPJS Ketenagakerjaan" value="{{ employee.bpjs_pension_number if employee and employee.bpjs_pension_number else '' }}" {% if not can_add %}disabled{% endif %} /></div>
+        </div>
       </div>
     </div>
   </section>
 
-  <section id="employee-create-panel-additional-information" class="employee-create-panel" role="tabpanel" aria-labelledby="employee-create-tab-additional-information" data-employee-create-panel="additional-information" hidden>
+  <section id="employee-create-parent-panel-additional-information" class="employee-create-parent-panel" role="tabpanel" data-employee-create-parent-panel="additional-information" hidden>
     <div class="employee-create-card">
-      <nav class="employee-create-child-tabs" role="tablist" aria-label="Additional Information Create Tabs" data-employee-create-child-group="additional-information">
-        <button class="employee-create-child-tab is-active" type="button" role="tab" aria-selected="true" data-employee-create-child-tab="profile" data-employee-create-child-group="additional-information" aria-controls="employee-create-child-profile"><span>Profile</span><small>Profil tambahan</small></button>
-        <button class="employee-create-child-tab" type="button" role="tab" aria-selected="false" data-employee-create-child-tab="medical-notes" data-employee-create-child-group="additional-information" aria-controls="employee-create-child-medical-notes"><span>Medical Notes</span><small>Catatan medis</small></button>
-        <button class="employee-create-child-tab" type="button" role="tab" aria-selected="false" data-employee-create-child-tab="skills" data-employee-create-child-group="additional-information" aria-controls="employee-create-child-skills"><span>Skills</span><small>Keterampilan</small></button>
-        <button class="employee-create-child-tab" type="button" role="tab" aria-selected="false" data-employee-create-child-tab="languages" data-employee-create-child-group="additional-information" aria-controls="employee-create-child-languages"><span>Languages</span><small>Bahasa</small></button>
-        <button class="employee-create-child-tab" type="button" role="tab" aria-selected="false" data-employee-create-child-tab="document" data-employee-create-child-group="additional-information" aria-controls="employee-create-child-document"><span>Document</span><small>Upload dokumen</small></button>
+      <nav class="employee-create-child-tabs" role="tablist" aria-label="Additional Information Child Tabs" data-employee-create-child-group="additional-information">
+        <button class="employee-create-child-tab is-active" type="button" role="tab" aria-selected="true" data-employee-create-child-tab="physical" data-employee-create-child-group="additional-information" aria-controls="employee-create-child-profile"><span>Physical</span></button>
+        <button class="employee-create-child-tab" type="button" role="tab" aria-selected="false" data-employee-create-child-tab="medical" data-employee-create-child-group="additional-information" aria-controls="employee-create-child-medical"><span>Medical</span></button>
+        <button class="employee-create-child-tab" type="button" role="tab" aria-selected="false" data-employee-create-child-tab="notes" data-employee-create-child-group="additional-information" aria-controls="employee-create-child-notes"><span>Notes</span></button>
+        <button class="employee-create-child-tab" type="button" role="tab" aria-selected="false" data-employee-create-child-tab="documents" data-employee-create-child-group="additional-information" aria-controls="employee-create-child-documents"><span>Documents</span></button>
       </nav>
 
       <div class="employee-create-child-panels">
-        <div class="employee-create-child-panel is-active" id="employee-create-child-profile" role="tabpanel" data-employee-create-child-panel="profile" data-employee-create-child-group="additional-information">
-          <h4>Additional Profile</h4>
+        <div class="employee-create-child-panel is-active" id="employee-create-child-profile" role="tabpanel" data-employee-create-child-panel="physical" data-employee-create-child-group="additional-information">
+          <h4>Physical</h4>
           <div class="employee-create-grid">
             <div class="form-row"><label class="label" for="employee-shirt-size">Ukuran Kaos</label><select class="input" id="employee-shirt-size" name="shirt_size" {% if not can_add %}disabled{% endif %}><option value="">Pilih ukuran</option><option value="s" {% if employee and employee.shirt_size == 's' %}selected{% endif %}>S</option><option value="m" {% if employee and employee.shirt_size == 'm' %}selected{% endif %}>M</option><option value="l" {% if employee and employee.shirt_size == 'l' %}selected{% endif %}>L</option><option value="xl" {% if employee and employee.shirt_size == 'xl' %}selected{% endif %}>XL</option><option value="xxl" {% if employee and employee.shirt_size == 'xxl' %}selected{% endif %}>XXL</option></select></div>
             <div class="form-row"><label class="label" for="employee-shoe-size">Ukuran Sepatu</label><input class="input" id="employee-shoe-size" type="number" name="shoe_size" placeholder="Contoh: 40" value="{{ employee.shoe_size if employee and employee.shoe_size else '' }}" {% if not can_add %}disabled{% endif %} min="30" max="50" /></div>
@@ -191,29 +254,24 @@
           </div>
         </div>
 
-        <div class="employee-create-child-panel" id="employee-create-child-medical-notes" role="tabpanel" data-employee-create-child-panel="medical-notes" data-employee-create-child-group="additional-information" hidden>
-          <h4>Medical Notes</h4>
+        <div class="employee-create-child-panel" id="employee-create-child-medical" role="tabpanel" data-employee-create-child-panel="medical" data-employee-create-child-group="additional-information" hidden>
+          <h4>Medical</h4>
           <div class="employee-create-grid">
             <div class="form-row single"><label class="label" for="employee-medical-notes">Catatan Medis</label><textarea class="input" id="employee-medical-notes" name="medical_notes" placeholder="Catatan medis penting atau kondisi kesehatan khusus" {% if not can_add %}disabled{% endif %}>{{ employee.medical_notes if employee and employee.medical_notes else '' }}</textarea></div>
           </div>
         </div>
 
-        <div class="employee-create-child-panel" id="employee-create-child-skills" role="tabpanel" data-employee-create-child-panel="skills" data-employee-create-child-group="additional-information" hidden>
-          <h4>Skills</h4>
+        <div class="employee-create-child-panel" id="employee-create-child-notes" role="tabpanel" data-employee-create-child-panel="notes" data-employee-create-child-group="additional-information" hidden>
+          <h4>Notes</h4>
           <div class="employee-create-grid">
+            <div class="form-row single"><label class="label" for="employee-notes">Catatan Karyawan</label><textarea class="input" id="employee-notes" name="notes" placeholder="Catatan umum karyawan" {% if not can_add %}disabled{% endif %}>{{ employee.notes if employee and employee.notes else '' }}</textarea></div>
             <div class="form-row single"><label class="label" for="employee-skills">Keterampilan</label><input class="input" id="employee-skills" type="text" name="skills" placeholder="Daftar keterampilan (pisahkan dengan koma)" value="{{ employee.skills if employee and employee.skills else '' }}" {% if not can_add %}disabled{% endif %} /></div>
-          </div>
-        </div>
-
-        <div class="employee-create-child-panel" id="employee-create-child-languages" role="tabpanel" data-employee-create-child-panel="languages" data-employee-create-child-group="additional-information" hidden>
-          <h4>Languages</h4>
-          <div class="employee-create-grid">
             <div class="form-row single"><label class="label" for="employee-languages">Bahasa yang Dikuasai</label><input class="input" id="employee-languages" type="text" name="languages" placeholder="Daftar bahasa yang dikuasai (pisahkan dengan koma)" value="{{ employee.languages if employee and employee.languages else '' }}" {% if not can_add %}disabled{% endif %} /></div>
           </div>
         </div>
 
-        <div class="employee-create-child-panel" id="employee-create-child-document" role="tabpanel" data-employee-create-child-panel="document" data-employee-create-child-group="additional-information" hidden>
-          <h4>Document</h4>
+        <div class="employee-create-child-panel" id="employee-create-child-documents" role="tabpanel" data-employee-create-child-panel="documents" data-employee-create-child-group="additional-information" hidden>
+          <h4>Documents</h4>
           <div class="employee-create-grid">
             <div class="form-row"><label class="label" for="employee-document-type">Jenis Dokumen</label><select class="input" id="employee-document-type" name="document_type" {% if not can_add %}disabled{% endif %}>
               <option value="">Pilih jenis dokumen</option>
@@ -241,7 +299,7 @@
             <div class="form-row"><label class="label" for="employee-document-file">File Dokumen</label><input class="input" id="employee-document-file" type="file" name="file" accept=".pdf,.jpg,.jpeg,.png,.webp" {% if not can_add %}disabled{% endif %} /></div>
             <div class="form-row"><label class="label" for="employee-document-issued">Tanggal Terbit</label><input class="input" id="employee-document-issued" type="date" name="issued_date" value="{{ employee.issued_date if employee and employee.issued_date else '' }}" {% if not can_add %}disabled{% endif %} /></div>
             <div class="form-row"><label class="label" for="employee-document-expiry">Tanggal Kadaluarsa</label><input class="input" id="employee-document-expiry" type="date" name="expiry_date" value="{{ employee.expiry_date if employee and employee.expiry_date else '' }}" {% if not can_add %}disabled{% endif %} /></div>
-            <div class="form-row single"><label class="label" for="employee-document-notes">Catatan Dokumen</label><input class="input" id="employee-document-notes" type="text" name="notes" placeholder="Catatan tambahan tentang dokumen" value="{{ employee.notes if employee and employee.notes else '' }}" {% if not can_add %}disabled{% endif %} /></div>
+            <div class="form-row single"><label class="label" for="employee-document-notes">Catatan Dokumen</label><input class="input" id="employee-document-notes" type="text" name="document_notes" placeholder="Catatan tambahan tentang dokumen" value="{{ employee.document_notes if employee and employee.document_notes else '' }}" {% if not can_add %}disabled{% endif %} /></div>
           </div>
           <p class="employee-create-note">Catatan: Untuk dokumen yang memerlukan verifikasi, upload akan dilakukan setelah employee disimpan karena membutuhkan employee ID.</p>
         </div>
@@ -250,7 +308,69 @@
   </section>
 
   <div class="employee-create-actions">
-    <button type="submit" class="btn btn-primary">Save Employee</button>
-    <a href="/admin/employees" class="btn btn-secondary">Cancel</a>
+    <button type="submit" class="btn">{{ form_submit_label or 'Save Employee' }}</button>
+    <a href="{{ url_for('admin.employees') }}" class="btn secondary">Cancel</a>
   </div>
 </form>
+<script>
+  (() => {
+    const form = document.getElementById('employee-create-form');
+    if (!form) return;
+
+    const activate = (selector, activeAttr, key) => {
+      form.querySelectorAll(selector).forEach((item) => {
+        const isActive = item.getAttribute(activeAttr) === key;
+        item.classList.toggle('is-active', isActive);
+        item.classList.toggle('active', isActive);
+        item.setAttribute('aria-selected', isActive ? 'true' : 'false');
+        if (item.matches('[role="tab"]')) item.tabIndex = isActive ? 0 : -1;
+      });
+    };
+
+    const activateChild = (group, key) => {
+      const groupSelector = `[data-employee-create-child-group="${group}"]`;
+      form.querySelectorAll(`[data-employee-create-child-tab]${groupSelector}`).forEach((item) => {
+        const isActive = item.getAttribute('data-employee-create-child-tab') === key;
+        item.classList.toggle('is-active', isActive);
+        item.classList.toggle('active', isActive);
+        item.setAttribute('aria-selected', isActive ? 'true' : 'false');
+        item.tabIndex = isActive ? 0 : -1;
+      });
+      form.querySelectorAll(`[data-employee-create-child-panel]${groupSelector}`).forEach((panel) => {
+        const isActive = panel.getAttribute('data-employee-create-child-panel') === key;
+        panel.classList.toggle('is-active', isActive);
+        panel.hidden = !isActive;
+      });
+    };
+
+    const activateFirstChild = (panel) => {
+      const firstChild = panel.querySelector('[data-employee-create-child-tab]');
+      if (!firstChild) return;
+      activateChild(
+        firstChild.getAttribute('data-employee-create-child-group'),
+        firstChild.getAttribute('data-employee-create-child-tab')
+      );
+    };
+
+    form.addEventListener('click', (event) => {
+      const parentTab = event.target.closest('[data-employee-create-parent-tab]');
+      if (parentTab) {
+        const key = parentTab.getAttribute('data-employee-create-parent-tab');
+        activate('[data-employee-create-parent-tab]', 'data-employee-create-parent-tab', key);
+        form.querySelectorAll('[data-employee-create-parent-panel]').forEach((panel) => {
+          const isActive = panel.getAttribute('data-employee-create-parent-panel') === key;
+          panel.classList.toggle('is-active', isActive);
+          panel.hidden = !isActive;
+          if (isActive) activateFirstChild(panel);
+        });
+        return;
+      }
+
+      const childTab = event.target.closest('[data-employee-create-child-tab]');
+      if (!childTab) return;
+      const group = childTab.getAttribute('data-employee-create-child-group');
+      const key = childTab.getAttribute('data-employee-create-child-tab');
+      activateChild(group, key);
+    });
+  })();
+</script>
