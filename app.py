@@ -193,6 +193,137 @@ def create_app() -> Flask:
             click.echo(f"[{severity}] {check.get('key')}: {check.get('count', 0)}")
         raise SystemExit(1 if payload.get("blocker_count") else 0)
 
+    @app.cli.command("attendance-context-data-quality-report")
+    @click.option("--sample-limit", type=int, default=25, show_default=True, help="Maksimum sample rows per check.")
+    @click.option("--json-output", is_flag=True, help="Cetak payload JSON penuh.")
+    def attendance_context_data_quality_report_command(sample_limit: int, json_output: bool) -> None:
+        """Print read-only Attendance identity, Assignment, and site context checks."""
+        payload = _attendance_context_data_quality_report(sample_limit=sample_limit)
+        if json_output:
+            click.echo(json.dumps(payload, ensure_ascii=True, indent=2))
+            raise SystemExit(1 if payload.get("blocker_count") else 0)
+
+        click.echo("Attendance context data-quality report")
+        click.echo(f"Status: {'READY' if payload.get('ready_for_stage2') else 'BLOCKED'}")
+        click.echo(f"Blockers: {payload.get('blocker_count', 0)}")
+        click.echo(f"Warnings: {payload.get('warning_count', 0)}")
+        for check in payload.get("checks") or []:
+            severity = str(check.get("severity") or "info").upper()
+            click.echo(f"[{severity}] {check.get('key')}: {check.get('count', 0)}")
+        raise SystemExit(1 if payload.get("blocker_count") else 0)
+
+    @app.cli.command("work-plan-data-quality-report")
+    @click.option("--sample-limit", type=int, default=25, show_default=True, help="Maksimum sample rows per check.")
+    @click.option("--json-output", is_flag=True, help="Cetak payload JSON penuh.")
+    def work_plan_data_quality_report_command(sample_limit: int, json_output: bool) -> None:
+        """Print read-only Shift/Roster/Work Plan data-quality checks."""
+        payload = _work_plan_data_quality_report(sample_limit=sample_limit)
+        if json_output:
+            click.echo(json.dumps(payload, ensure_ascii=True, indent=2))
+            raise SystemExit(1 if payload.get("blocker_count") else 0)
+
+        click.echo("Work plan data-quality report")
+        click.echo(f"Status: {'READY' if payload.get('ready_for_stage3') else 'BLOCKED'}")
+        click.echo(f"Blockers: {payload.get('blocker_count', 0)}")
+        click.echo(f"Warnings: {payload.get('warning_count', 0)}")
+        for check in payload.get("checks") or []:
+            severity = str(check.get("severity") or "info").upper()
+            click.echo(f"[{severity}] {check.get('key')}: {check.get('count', 0)}")
+        raise SystemExit(1 if payload.get("blocker_count") else 0)
+
+    @app.cli.command("attendance-event-data-quality-report")
+    @click.option("--sample-limit", type=int, default=25, show_default=True, help="Maksimum sample rows per check.")
+    @click.option("--json-output", is_flag=True, help="Cetak payload JSON penuh.")
+    def attendance_event_data_quality_report_command(sample_limit: int, json_output: bool) -> None:
+        """Print Attendance Event contract and idempotency data-quality checks."""
+        payload = _attendance_event_data_quality_report(sample_limit=sample_limit)
+        if json_output:
+            click.echo(json.dumps(payload, ensure_ascii=True, indent=2))
+            raise SystemExit(1 if payload.get("blocker_count") else 0)
+
+        click.echo("Attendance event data-quality report")
+        click.echo(f"Status: {'READY' if payload.get('ready_for_stage4') else 'BLOCKED'}")
+        click.echo(f"Blockers: {payload.get('blocker_count', 0)}")
+        click.echo(f"Warnings: {payload.get('warning_count', 0)}")
+        for check in payload.get("checks") or []:
+            severity = str(check.get("severity") or "info").upper()
+            click.echo(f"[{severity}] {check.get('key')}: {check.get('count', 0)}")
+        raise SystemExit(1 if payload.get("blocker_count") else 0)
+
+    @app.cli.command("attendance-calculation-dry-run-report")
+    @click.option("--employee-id", type=int, default=None, help="Canonical employees.id yang akan dihitung.")
+    @click.option("--employee-user-id", type=int, default=None, help="Legacy users.id compatibility yang akan dihitung.")
+    @click.option("--employee-email", default=None, help="Email employee/user yang akan dihitung.")
+    @click.option("--start-date", default=None, help="Tanggal awal YYYY-MM-DD. Default hari ini.")
+    @click.option("--end-date", default=None, help="Tanggal akhir YYYY-MM-DD. Default sama dengan start-date.")
+    @click.option("--persist", is_flag=True, help="Simpan hasil ke attendance_calculation_dry_runs.")
+    @click.option("--json-output", is_flag=True, help="Cetak payload JSON penuh.")
+    def attendance_calculation_dry_run_report_command(
+        employee_id: int | None,
+        employee_user_id: int | None,
+        employee_email: str | None,
+        start_date: str | None,
+        end_date: str | None,
+        persist: bool,
+        json_output: bool,
+    ) -> None:
+        """Print Stage 5 dry-run Attendance calculation output."""
+        payload = _attendance_calculation_dry_run(
+            employee_id=employee_id,
+            employee_user_id=employee_user_id,
+            employee_email=employee_email,
+            start_date=start_date,
+            end_date=end_date,
+            persist=persist,
+        )
+        if json_output:
+            click.echo(json.dumps(payload, ensure_ascii=True, indent=2))
+            raise SystemExit(1 if payload.get("blocker_count") else 0)
+        click.echo("Attendance calculation dry-run report")
+        click.echo(f"Status: {'READY' if payload.get('ready_for_stage5') else 'BLOCKED'}")
+        click.echo(f"Rows: {len(payload.get('days') or [])}")
+        click.echo(f"Blockers: {payload.get('blocker_count', 0)}")
+        click.echo(f"Warnings: {payload.get('warning_count', 0)}")
+        raise SystemExit(1 if payload.get("blocker_count") else 0)
+
+    @app.cli.command("attendance-correction-data-quality-report")
+    @click.option("--sample-limit", type=int, default=25, show_default=True, help="Maksimum sample rows per check.")
+    @click.option("--json-output", is_flag=True, help="Cetak payload JSON penuh.")
+    def attendance_correction_data_quality_report_command(sample_limit: int, json_output: bool) -> None:
+        """Print Stage 6 Attendance correction/approval contract checks."""
+        payload = _attendance_correction_data_quality_report(sample_limit=sample_limit)
+        if json_output:
+            click.echo(json.dumps(payload, ensure_ascii=True, indent=2))
+            raise SystemExit(1 if payload.get("blocker_count") else 0)
+        click.echo("Attendance correction data-quality report")
+        click.echo(f"Status: {'READY' if payload.get('ready_for_stage6') else 'BLOCKED'}")
+        click.echo(f"Blockers: {payload.get('blocker_count', 0)}")
+        click.echo(f"Warnings: {payload.get('warning_count', 0)}")
+        for check in payload.get("checks") or []:
+            severity = str(check.get("severity") or "info").upper()
+            click.echo(f"[{severity}] {check.get('key')}: {check.get('count', 0)}")
+        raise SystemExit(1 if payload.get("blocker_count") else 0)
+
+    @app.cli.command("attendance-canonical-writer-data-quality-report")
+    @click.option("--sample-limit", type=int, default=25, show_default=True, help="Maksimum sample rows per check.")
+    @click.option("--json-output", is_flag=True, help="Cetak payload JSON penuh.")
+    def attendance_canonical_writer_data_quality_report_command(sample_limit: int, json_output: bool) -> None:
+        """Print Stage 7 feature-flagged canonical writer bridge checks."""
+        payload = _attendance_canonical_writer_data_quality_report(sample_limit=sample_limit)
+        if json_output:
+            click.echo(json.dumps(payload, ensure_ascii=True, indent=2))
+            raise SystemExit(1 if payload.get("blocker_count") else 0)
+        click.echo("Attendance canonical writer data-quality report")
+        click.echo(f"Status: {'READY' if payload.get('ready_for_stage7') else 'BLOCKED'}")
+        click.echo(f"Feature flag: {payload.get('feature_flag')}={payload.get('feature_flag_enabled')}")
+        click.echo(f"Report/payroll cutover: {payload.get('official_report_payroll_cutover')}")
+        click.echo(f"Blockers: {payload.get('blocker_count', 0)}")
+        click.echo(f"Warnings: {payload.get('warning_count', 0)}")
+        for check in payload.get("checks") or []:
+            severity = str(check.get("severity") or "info").upper()
+            click.echo(f"[{severity}] {check.get('key')}: {check.get('count', 0)}")
+        raise SystemExit(1 if payload.get("blocker_count") else 0)
+
     @app.cli.command("employee-effective-date-apply")
     @click.option("--as-of", "as_of_date", default=None, help="Tanggal batas apply dalam format YYYY-MM-DD. Default hari ini.")
     @click.option("--limit", type=int, default=100, show_default=True, help="Maksimum request yang diproses.")
@@ -20921,6 +21052,7 @@ def _attendance_readiness_for_user(
         "site": None,
         "client": None,
         "policy": None,
+        "work_plan": None,
         "location_validation": {
             "site_geofence_configured": False,
             "fallback": "platform_default_radius",
@@ -20938,10 +21070,19 @@ def _attendance_readiness_for_user(
         block("invalid_method", "Metode presensi tidak dikenal.")
         return payload
 
+    work_plan = _resolve_employee_work_plan(user.id, target_date)
+    payload["work_plan"] = work_plan
     employee = _employee_by_email(user.email, only_active=False)
     if not employee:
-        block("employee_missing", "Lengkapi data master pegawai terlebih dahulu.")
-        return payload
+        warn("employee_canonical_missing", "Data master pegawai belum ditemukan; readiness memakai user compatibility.")
+        employee = {
+            "id": user.id,
+            "email": user.email,
+            "is_active": 1 if getattr(user, "is_active", True) else 0,
+            "tenant_id": getattr(user, "tenant_id", None),
+            "client_id": getattr(user, "client_id", None),
+            "site_id": getattr(user, "site_id", None),
+        }
     payload["employee"] = {
         "id": int(_row_get(employee, "id") or 0) or None,
         "email": _row_get(employee, "email") or user.email,
@@ -20954,8 +21095,6 @@ def _attendance_readiness_for_user(
     if not assignment:
         block("assignment_missing", "Belum ada penempatan aktif. Hubungi admin.")
         return payload
-    work_plan = _resolve_employee_work_plan(user.id, target_date)
-    payload["work_plan"] = work_plan
     if not work_plan.get("ready"):
         warn("work_plan_missing", "Jadwal kerja detail belum lengkap; sistem memakai penempatan aktif sebagai fallback.")
     payload["assignment"] = {
@@ -24276,6 +24415,12 @@ def _list_assignments(
                 a.site_id,
                 s.name AS site_name,
                 COALESCE(c.name, s.client_name) AS client_name,
+                a.shift_id,
+                sh.name AS shift_name,
+                sh.code AS shift_code,
+                a.work_mode_policy_id,
+                wmp.key AS work_mode_key,
+                COALESCE(a.default_work_mode, wmp.key, s.work_mode) AS default_work_mode,
                 a.job_title,
                 a.start_date,
                 a.end_date,
@@ -27597,14 +27742,60 @@ def _site_shift_availability_map(tenant_id: int | None = None) -> dict[int, list
         conn.close()
 
 
+def _site_shift_available_with_conn(
+    conn: sqlite3.Connection,
+    site_id: int,
+    shift_id: int,
+    *,
+    tenant_id: int | None = None,
+) -> bool:
+    if not shift_id:
+        return True
+    if not site_id:
+        return False
+    if _table_exists(conn, "site_shift_availability"):
+        site_rows = conn.execute(
+            """
+            SELECT shift_id
+            FROM site_shift_availability
+            WHERE site_id = ?
+              AND COALESCE(is_active, 1) = 1
+            """,
+            (int(site_id),),
+        ).fetchall()
+        if site_rows:
+            return any(int(_row_get(row, "shift_id") or 0) == int(shift_id) for row in site_rows)
+    if not _table_exists(conn, "shifts"):
+        return False
+    tenant_clause = ""
+    params: list[object] = [int(shift_id)]
+    if tenant_id:
+        tenant_clause = "AND (tenant_id = ? OR tenant_id IS NULL)"
+        params.append(int(tenant_id))
+    row = conn.execute(
+        f"""
+        SELECT id
+        FROM shifts
+        WHERE id = ?
+          AND COALESCE(is_active, 1) = 1
+          {tenant_clause}
+        LIMIT 1
+        """,
+        tuple(params),
+    ).fetchone()
+    return row is not None
+
+
 def _site_shift_available(site_id: int, shift_id: int, *, tenant_id: int | None = None) -> bool:
     if not shift_id:
         return True
-    mapping = _site_shift_availability_map(tenant_id)
-    site_rows = mapping.get(int(site_id), [])
-    if site_rows:
-        return any(int(row.get("shift_id") or 0) == int(shift_id) for row in site_rows)
-    return any(int(row.get("id") or 0) == int(shift_id) for row in _list_shifts(tenant_id, include_global=True))
+    conn = _db_connect()
+    try:
+        _ensure_shift_workmode_payroll_schema(conn)
+        return _site_shift_available_with_conn(conn, site_id, shift_id, tenant_id=tenant_id)
+    finally:
+        conn.commit()
+        conn.close()
 
 
 def _get_supervisor_sites_map() -> dict[int, set[int]]:
@@ -28099,6 +28290,1952 @@ def _assignment_data_quality_report(sample_limit: int = 25) -> dict:
         conn.close()
 
 
+def _attendance_context_identity_with_conn(
+    conn: sqlite3.Connection,
+    *,
+    employee_id: int | None = None,
+    user_id: int | None = None,
+    employee_email: str | None = None,
+) -> dict:
+    blockers: list[dict[str, str]] = []
+    warnings: list[dict[str, str]] = []
+    result = {
+        "employee_id": None,
+        "employee_email": None,
+        "employee_name": None,
+        "employee_active": None,
+        "user_id": None,
+        "user_email": None,
+        "source": "missing",
+        "blockers": blockers,
+        "warnings": warnings,
+    }
+    if not _table_exists(conn, "employees"):
+        blockers.append({"code": "employees_table_missing", "message": "Tabel employees tidak tersedia."})
+        return result
+
+    employee_row = None
+    if employee_id:
+        employee_row = conn.execute(
+            "SELECT * FROM employees WHERE id = ?",
+            (int(employee_id),),
+        ).fetchone()
+        if not employee_row:
+            blockers.append({"code": "employee_missing", "message": "Employee canonical tidak ditemukan."})
+            return result
+        result["source"] = "employee_id"
+
+    user_row = None
+    if user_id and _table_exists(conn, "users"):
+        user_row = conn.execute("SELECT * FROM users WHERE id = ?", (int(user_id),)).fetchone()
+        if not user_row:
+            blockers.append({"code": "user_missing", "message": "User compatibility tidak ditemukan."})
+        else:
+            result["user_id"] = int(_row_get(user_row, "id") or 0) or None
+            result["user_email"] = (_row_get(user_row, "email") or "").strip().lower() or None
+
+    email_candidates = [
+        (employee_email or "").strip().lower(),
+        (result.get("user_email") or "").strip().lower(),
+    ]
+    email_key = next((item for item in email_candidates if item), "")
+
+    if not employee_row and email_key:
+        rows = conn.execute(
+            """
+            SELECT *
+            FROM employees
+            WHERE lower(email) = ?
+            ORDER BY id
+            """,
+            (email_key,),
+        ).fetchall()
+        if len(rows) == 1:
+            employee_row = rows[0]
+            result["source"] = "user_email" if result.get("user_email") else "employee_email"
+        elif len(rows) > 1:
+            blockers.append({"code": "employee_identity_ambiguous", "message": "Email employee memetakan lebih dari satu employee."})
+        elif _table_exists(conn, "employee_employments"):
+            deleted_filter = "AND ee.deleted_at IS NULL" if "deleted_at" in _table_columns(conn, "employee_employments") else ""
+            employment_rows = conn.execute(
+                f"""
+                SELECT DISTINCT e.*
+                FROM employee_employments ee
+                JOIN employees e ON e.id = ee.employee_id
+                WHERE lower(ee.work_email) = ?
+                  {deleted_filter}
+                ORDER BY e.id
+                """,
+                (email_key,),
+            ).fetchall()
+            if len(employment_rows) == 1:
+                employee_row = employment_rows[0]
+                result["source"] = "employment_work_email"
+            elif len(employment_rows) > 1:
+                blockers.append({"code": "employment_identity_ambiguous", "message": "Work email employment memetakan lebih dari satu employee."})
+
+    if employee_row:
+        result.update(
+            {
+                "employee_id": int(_row_get(employee_row, "id") or 0) or None,
+                "employee_email": (_row_get(employee_row, "email") or "").strip().lower() or None,
+                "employee_name": _row_get(employee_row, "name") or _row_get(employee_row, "full_name"),
+                "employee_active": int(_row_get(employee_row, "is_active", 1) or 0),
+            }
+        )
+        if result.get("user_email") and result.get("employee_email") and result["user_email"] != result["employee_email"]:
+            blockers.append({"code": "employee_user_email_conflict", "message": "employee_id tidak cocok dengan user/email compatibility."})
+    else:
+        blockers.append({"code": "employee_unresolved", "message": "Canonical employee_id tidak dapat di-resolve."})
+
+    if not result.get("user_id") and result.get("employee_email") and _table_exists(conn, "users"):
+        user_rows = conn.execute(
+            """
+            SELECT *
+            FROM users
+            WHERE lower(email) = ?
+            ORDER BY id
+            """,
+            (result["employee_email"],),
+        ).fetchall()
+        if len(user_rows) == 1:
+            result["user_id"] = int(_row_get(user_rows[0], "id") or 0) or None
+            result["user_email"] = (_row_get(user_rows[0], "email") or "").strip().lower() or None
+        elif len(user_rows) > 1:
+            warnings.append({"code": "user_compatibility_ambiguous", "message": "Employee memiliki lebih dari satu user compatibility."})
+
+    return result
+
+
+def _attendance_assignment_context_with_conn(
+    conn: sqlite3.Connection,
+    *,
+    employee_id: int | None,
+    user_id: int | None,
+    employee_email: str | None,
+    work_date: str,
+) -> dict | None:
+    if not _table_exists(conn, "assignments"):
+        return None
+    assignment_columns = _table_columns(conn, "assignments")
+    select_employee_id = "a.employee_id" if "employee_id" in assignment_columns else "NULL AS employee_id"
+    select_work_mode_policy = "a.work_mode_policy_id" if "work_mode_policy_id" in assignment_columns else "NULL AS work_mode_policy_id"
+    select_default_work_mode = "a.default_work_mode" if "default_work_mode" in assignment_columns else "NULL AS default_work_mode"
+    select_archived_at = "a.archived_at" if "archived_at" in assignment_columns else "NULL AS archived_at"
+    base_select = f"""
+        SELECT
+            a.id,
+            a.employee_user_id,
+            {select_employee_id},
+            a.client_id,
+            a.site_id,
+            a.branch_id,
+            a.shift_id,
+            a.start_date,
+            a.end_date,
+            a.status,
+            a.tenant_id,
+            {select_work_mode_policy},
+            {select_default_work_mode},
+            {select_archived_at},
+            s.id AS resolved_site_id,
+            s.name AS site_name,
+            s.client_id AS site_client_id,
+            s.tenant_id AS site_tenant_id,
+            s.timezone AS site_timezone,
+            s.is_active AS site_is_active,
+            c.tenant_id AS client_tenant_id,
+            c.name AS client_name
+        FROM assignments a
+        LEFT JOIN sites s ON s.id = a.site_id
+        LEFT JOIN clients c ON c.id = COALESCE(a.client_id, s.client_id)
+    """
+    date_filter = """
+        AND upper(COALESCE(a.status, 'ACTIVE')) = 'ACTIVE'
+        AND a.start_date <= ?
+        AND (a.end_date IS NULL OR a.end_date = '' OR a.end_date >= ?)
+    """
+    order_by = "ORDER BY a.start_date DESC, a.id DESC LIMIT 1"
+    queries: list[tuple[str, tuple]] = []
+    if employee_id and "employee_id" in assignment_columns:
+        queries.append((f"{base_select} WHERE a.employee_id = ? {date_filter} {order_by}", (int(employee_id), work_date, work_date)))
+    if user_id:
+        queries.append((f"{base_select} WHERE a.employee_user_id = ? {date_filter} {order_by}", (int(user_id), work_date, work_date)))
+    if employee_email and _table_exists(conn, "users"):
+        queries.append(
+            (
+                f"""
+                {base_select}
+                JOIN users au ON au.id = a.employee_user_id
+                WHERE lower(au.email) = ?
+                {date_filter}
+                {order_by}
+                """,
+                ((employee_email or "").strip().lower(), work_date, work_date),
+            )
+        )
+    for query, params in queries:
+        row = conn.execute(query, params).fetchone()
+        if row:
+            return dict(row)
+    return None
+
+
+def _attendance_context_from_assignment(
+    conn: sqlite3.Connection,
+    assignment: dict | None,
+    *,
+    expected_tenant_id: int | None = None,
+    expected_client_id: int | None = None,
+    expected_site_id: int | None = None,
+) -> tuple[dict | None, list[dict[str, str]], list[dict[str, str]]]:
+    blockers: list[dict[str, str]] = []
+    warnings: list[dict[str, str]] = []
+    if not assignment:
+        blockers.append({"code": "assignment_unresolved", "message": "Assignment as-of-date tidak ditemukan."})
+        return None, blockers, warnings
+
+    site_id = int(_row_get(assignment, "resolved_site_id") or _row_get(assignment, "site_id") or 0) or None
+    if not site_id:
+        blockers.append({"code": "site_unresolved", "message": "Assignment tidak memiliki canonical site_id yang valid."})
+    if int(_row_get(assignment, "site_is_active", 1) or 0) != 1:
+        blockers.append({"code": "site_inactive", "message": "Canonical site assignment sedang nonaktif."})
+
+    assignment_client_id = int(_row_get(assignment, "client_id") or 0) or None
+    site_client_id = int(_row_get(assignment, "site_client_id") or 0) or None
+    client_id = site_client_id or assignment_client_id
+    if assignment_client_id and site_client_id and assignment_client_id != site_client_id:
+        blockers.append({"code": "client_site_mismatch", "message": "Assignment client_id tidak cocok dengan site.client_id."})
+
+    assignment_tenant_id = int(_row_get(assignment, "tenant_id") or 0) or None
+    site_tenant_id = int(_row_get(assignment, "site_tenant_id") or 0) or None
+    client_tenant_id = int(_row_get(assignment, "client_tenant_id") or 0) or None
+    tenant_id = assignment_tenant_id or site_tenant_id or client_tenant_id
+    if assignment_tenant_id and site_tenant_id and assignment_tenant_id != site_tenant_id:
+        blockers.append({"code": "tenant_site_mismatch", "message": "Assignment tenant_id tidak cocok dengan site.tenant_id."})
+    if tenant_id and client_tenant_id and tenant_id != client_tenant_id:
+        blockers.append({"code": "tenant_client_mismatch", "message": "Assignment/site tenant tidak cocok dengan client.tenant_id."})
+
+    if expected_site_id and site_id != int(expected_site_id):
+        blockers.append({"code": "site_scope_mismatch", "message": "Resolved site_id di luar scope yang diminta."})
+    if expected_client_id and client_id != int(expected_client_id):
+        blockers.append({"code": "client_scope_mismatch", "message": "Resolved client_id di luar scope yang diminta."})
+    if expected_tenant_id and tenant_id != int(expected_tenant_id):
+        blockers.append({"code": "tenant_scope_mismatch", "message": "Resolved tenant_id di luar scope yang diminta."})
+
+    branch_id = int(_row_get(assignment, "branch_id") or 0) or None
+    if branch_id and site_id and branch_id != site_id:
+        warnings.append({"code": "branch_compatibility_differs", "message": "branch_id berbeda dari canonical site_id dan hanya boleh menjadi metadata compatibility."})
+
+    context = {
+        "assignment_id": int(_row_get(assignment, "id") or 0) or None,
+        "employee_user_id": int(_row_get(assignment, "employee_user_id") or 0) or None,
+        "employee_id": int(_row_get(assignment, "employee_id") or 0) or None,
+        "tenant_id": tenant_id,
+        "client_id": client_id,
+        "site_id": site_id,
+        "site_name": _row_get(assignment, "site_name"),
+        "site_timezone": _row_get(assignment, "site_timezone"),
+        "branch_id": branch_id,
+        "shift_id": int(_row_get(assignment, "shift_id") or 0) or None,
+        "work_mode_policy_id": int(_row_get(assignment, "work_mode_policy_id") or 0) or None,
+        "default_work_mode": _row_get(assignment, "default_work_mode"),
+        "start_date": _row_get(assignment, "start_date"),
+        "end_date": _row_get(assignment, "end_date"),
+        "status": _row_get(assignment, "status") or "ACTIVE",
+    }
+    return context, blockers, warnings
+
+
+def _resolve_attendance_context_with_conn(
+    conn: sqlite3.Connection,
+    *,
+    employee_id: int | None = None,
+    user_id: int | None = None,
+    employee_email: str | None = None,
+    work_date: str | None = None,
+    tenant_id: int | None = None,
+    client_id: int | None = None,
+    site_id: int | None = None,
+) -> dict:
+    target_date = _normalize_date_input(work_date) or _today_key()
+    blockers: list[dict[str, str]] = []
+    warnings: list[dict[str, str]] = []
+    identity = _attendance_context_identity_with_conn(
+        conn,
+        employee_id=employee_id,
+        user_id=user_id,
+        employee_email=employee_email,
+    )
+    blockers.extend(identity.get("blockers") or [])
+    warnings.extend(identity.get("warnings") or [])
+    canonical_employee_id = int(identity.get("employee_id") or 0) or None
+    compatibility_user_id = int(identity.get("user_id") or user_id or 0) or None
+    canonical_email = identity.get("employee_email") or (employee_email or "").strip().lower() or None
+
+    assignment = None
+    assignment_context = None
+    if canonical_employee_id:
+        assignment = _attendance_assignment_context_with_conn(
+            conn,
+            employee_id=canonical_employee_id,
+            user_id=compatibility_user_id,
+            employee_email=canonical_email,
+            work_date=target_date,
+        )
+    assignment_context, assignment_blockers, assignment_warnings = _attendance_context_from_assignment(
+        conn,
+        assignment,
+        expected_tenant_id=tenant_id,
+        expected_client_id=client_id,
+        expected_site_id=site_id,
+    )
+    blockers.extend(assignment_blockers)
+    warnings.extend(assignment_warnings)
+
+    if assignment_context and canonical_employee_id and assignment_context.get("employee_id") and int(assignment_context["employee_id"]) != canonical_employee_id:
+        blockers.append({"code": "assignment_employee_mismatch", "message": "Assignment employee_id tidak cocok dengan canonical employee."})
+
+    work_plan = None
+    if compatibility_user_id:
+        work_plan = _resolve_employee_work_plan_with_conn(conn, compatibility_user_id, target_date)
+        if not work_plan.get("ready"):
+            warnings.append({"code": "schedule_unresolved", "message": "Work plan belum lengkap untuk tanggal ini."})
+    else:
+        warnings.append({"code": "work_plan_requires_user_compatibility", "message": "Resolver work plan existing masih membutuhkan employee_user_id."})
+
+    return {
+        "ready": not blockers,
+        "date": target_date,
+        "identity": {
+            "employee_id": canonical_employee_id,
+            "employee_email": identity.get("employee_email") or canonical_email,
+            "employee_name": identity.get("employee_name"),
+            "employee_active": identity.get("employee_active"),
+            "user_id": compatibility_user_id,
+            "user_email": identity.get("user_email"),
+            "source": identity.get("source"),
+        },
+        "assignment": assignment_context,
+        "site": {
+            "id": assignment_context.get("site_id") if assignment_context else None,
+            "name": assignment_context.get("site_name") if assignment_context else None,
+            "tenant_id": assignment_context.get("tenant_id") if assignment_context else None,
+            "client_id": assignment_context.get("client_id") if assignment_context else None,
+            "timezone": assignment_context.get("site_timezone") if assignment_context else None,
+        },
+        "work_plan": work_plan,
+        "blockers": blockers,
+        "warnings": warnings,
+    }
+
+
+def _resolve_attendance_context(
+    *,
+    employee_id: int | None = None,
+    user_id: int | None = None,
+    employee_email: str | None = None,
+    work_date: str | None = None,
+    tenant_id: int | None = None,
+    client_id: int | None = None,
+    site_id: int | None = None,
+) -> dict:
+    conn = _db_connect()
+    try:
+        return _resolve_attendance_context_with_conn(
+            conn,
+            employee_id=employee_id,
+            user_id=user_id,
+            employee_email=employee_email,
+            work_date=work_date,
+            tenant_id=tenant_id,
+            client_id=client_id,
+            site_id=site_id,
+        )
+    finally:
+        conn.close()
+
+
+def _attendance_context_data_quality_report(sample_limit: int = 25) -> dict:
+    limit = max(1, min(int(sample_limit or 25), 100))
+    generated_at = _now_ts()
+    checks: list[dict] = []
+
+    def add_check(key: str, label: str, severity: str, rows: list[sqlite3.Row | dict], detail: str) -> None:
+        normalized_rows = [dict(row) for row in rows]
+        checks.append(
+            {
+                "key": key,
+                "label": label,
+                "severity": severity,
+                "count": len(normalized_rows),
+                "sample_limit": limit,
+                "rows": normalized_rows[:limit],
+                "detail": detail,
+            }
+        )
+
+    conn = _db_connect()
+    try:
+        required_tables = {"employees", "users", "assignments", "sites", "attendance", "employee_rosters"}
+        existing_tables = {name for name in required_tables if _table_exists(conn, name)}
+        missing_tables = sorted(required_tables - existing_tables)
+        if missing_tables:
+            add_check(
+                "missing_required_tables",
+                "Missing required tables",
+                "blocker",
+                [{"table_name": name} for name in missing_tables],
+                "Attendance context cannot validate canonical employee, Assignment, site, and roster contracts without these tables.",
+            )
+
+        assignment_employee_expr = "a.employee_id" if "assignments" in existing_tables and "employee_id" in _table_columns(conn, "assignments") else "NULL"
+        if {"assignments", "employees"}.issubset(existing_tables):
+            add_check(
+                "active_assignments_missing_employee_id",
+                "Active assignments missing canonical employee_id",
+                "blocker",
+                conn.execute(
+                    f"""
+                    SELECT a.id AS assignment_id, a.employee_user_id, a.site_id, a.start_date
+                    FROM assignments a
+                    WHERE upper(COALESCE(a.status, 'ACTIVE')) = 'ACTIVE'
+                      AND {assignment_employee_expr} IS NULL
+                    ORDER BY a.id
+                    """
+                ).fetchall(),
+                "Attendance context must resolve active assignments by canonical employees.id before writer cutover.",
+            )
+
+        if {"assignments", "sites"}.issubset(existing_tables):
+            add_check(
+                "assignment_site_missing",
+                "Assignments missing canonical site",
+                "blocker",
+                conn.execute(
+                    """
+                    SELECT a.id AS assignment_id, a.site_id
+                    FROM assignments a
+                    LEFT JOIN sites s ON s.id = a.site_id
+                    WHERE upper(COALESCE(a.status, 'ACTIVE')) = 'ACTIVE'
+                      AND s.id IS NULL
+                    ORDER BY a.id
+                    """
+                ).fetchall(),
+                "Attendance must use assignments.site_id as canonical operational location.",
+            )
+            add_check(
+                "assignment_site_client_mismatch",
+                "Assignment client_id conflicts with site.client_id",
+                "blocker",
+                conn.execute(
+                    """
+                    SELECT a.id AS assignment_id, a.client_id AS assignment_client_id, s.client_id AS site_client_id
+                    FROM assignments a
+                    JOIN sites s ON s.id = a.site_id
+                    WHERE a.client_id IS NOT NULL
+                      AND s.client_id IS NOT NULL
+                      AND a.client_id <> s.client_id
+                    ORDER BY a.id
+                    """
+                ).fetchall(),
+                "Attendance context cannot validate tenant/client scope when Assignment and Site disagree.",
+            )
+            add_check(
+                "assignment_branch_site_warning",
+                "Assignment branch_id differs from canonical site_id",
+                "warning",
+                conn.execute(
+                    """
+                    SELECT a.id AS assignment_id, a.site_id, a.branch_id
+                    FROM assignments a
+                    WHERE a.branch_id IS NOT NULL
+                      AND a.site_id IS NOT NULL
+                      AND a.branch_id <> a.site_id
+                    ORDER BY a.id
+                    """
+                ).fetchall(),
+                "branch_id must stay compatibility metadata and must not choose Attendance location.",
+            )
+
+        if {"attendance", "employees"}.issubset(existing_tables):
+            add_check(
+                "attendance_employee_id_missing_unmapped",
+                "Attendance rows without resolvable canonical employee_id",
+                "blocker",
+                conn.execute(
+                    """
+                    SELECT a.id AS attendance_id, a.employee_email, a.date, a.action
+                    FROM attendance a
+                    LEFT JOIN employees e ON lower(e.email) = lower(a.employee_email)
+                    WHERE a.employee_id IS NULL
+                    GROUP BY a.id, a.employee_email, a.date, a.action
+                    HAVING COUNT(DISTINCT e.id) <> 1
+                    ORDER BY a.id
+                    """
+                ).fetchall(),
+                "Legacy attendance rows must map to exactly one employee before canonical-only reads are enforced.",
+            )
+            add_check(
+                "attendance_employee_email_conflict",
+                "Attendance employee_id conflicts with employee_email",
+                "blocker",
+                conn.execute(
+                    """
+                    SELECT a.id AS attendance_id, a.employee_id, a.employee_email, e.email AS canonical_email
+                    FROM attendance a
+                    JOIN employees e ON e.id = a.employee_id
+                    WHERE a.employee_email IS NOT NULL
+                      AND trim(a.employee_email) <> ''
+                      AND lower(a.employee_email) <> lower(e.email)
+                    ORDER BY a.id
+                    """
+                ).fetchall(),
+                "Stored attendance.employee_id and legacy email snapshot must not point to different employees.",
+            )
+            add_check(
+                "attendance_branch_site_warning",
+                "Attendance branch_id differs from canonical site_id",
+                "warning",
+                conn.execute(
+                    """
+                    SELECT id AS attendance_id, site_id, branch_id, employee_email, date
+                    FROM attendance
+                    WHERE site_id IS NOT NULL
+                      AND branch_id IS NOT NULL
+                      AND site_id <> branch_id
+                    ORDER BY id
+                    """
+                ).fetchall(),
+                "Legacy attendance branch_id should be treated as compatibility metadata only.",
+            )
+
+        if {"employee_rosters", "users", "employees"}.issubset(existing_tables):
+            add_check(
+                "roster_employee_identity_unresolved",
+                "Roster employee_user_id cannot map to one canonical employee",
+                "blocker",
+                conn.execute(
+                    """
+                    SELECT r.id AS roster_id, r.employee_user_id, r.roster_date, u.email, COUNT(DISTINCT e.id) AS employee_matches
+                    FROM employee_rosters r
+                    LEFT JOIN users u ON u.id = r.employee_user_id
+                    LEFT JOIN employees e ON lower(e.email) = lower(u.email)
+                    GROUP BY r.id, r.employee_user_id, r.roster_date, u.email
+                    HAVING COUNT(DISTINCT e.id) <> 1
+                    ORDER BY r.id
+                    """
+                ).fetchall(),
+                "Roster precedence still uses employee_user_id and needs unambiguous canonical employee mapping.",
+            )
+
+        blocker_count = sum(check["count"] for check in checks if check.get("severity") == "blocker")
+        warning_count = sum(check["count"] for check in checks if check.get("severity") == "warning")
+        return {
+            "generated_at": generated_at,
+            "database_path": DB_PATH if _database_driver() == "sqlite" else None,
+            "database_driver": _database_driver(),
+            "ready_for_stage2": blocker_count == 0,
+            "blocker_count": blocker_count,
+            "warning_count": warning_count,
+            "checks": checks,
+        }
+    finally:
+        conn.close()
+
+
+def _work_plan_data_quality_report(sample_limit: int = 25) -> dict:
+    limit = max(1, min(int(sample_limit or 25), 100))
+    generated_at = _now_ts()
+    checks: list[dict] = []
+
+    def add_check(key: str, label: str, severity: str, rows: list[sqlite3.Row | dict], detail: str) -> None:
+        normalized_rows = [dict(row) for row in rows]
+        checks.append(
+            {
+                "key": key,
+                "label": label,
+                "severity": severity,
+                "count": len(normalized_rows),
+                "sample_limit": limit,
+                "rows": normalized_rows[:limit],
+                "detail": detail,
+            }
+        )
+
+    conn = _db_connect()
+    try:
+        _ensure_shift_workmode_payroll_schema(conn)
+        required_tables = {
+            "assignments",
+            "employee_rosters",
+            "shifts",
+            "sites",
+            "users",
+            "employees",
+            "site_shift_availability",
+        }
+        existing_tables = {name for name in required_tables if _table_exists(conn, name)}
+        missing_tables = sorted(required_tables - existing_tables)
+        if missing_tables:
+            add_check(
+                "missing_required_tables",
+                "Missing required Work Plan tables",
+                "blocker",
+                [{"table_name": name} for name in missing_tables],
+                "Work Plan cannot validate roster, assignment, shift, and site contracts without these tables.",
+            )
+
+        roster_employee_expr = "r.employee_id" if "employee_rosters" in existing_tables and "employee_id" in _table_columns(conn, "employee_rosters") else "NULL"
+        assignment_employee_expr = "a.employee_id" if "assignments" in existing_tables and "employee_id" in _table_columns(conn, "assignments") else "NULL"
+
+        if {"employee_rosters", "users", "employees"}.issubset(existing_tables):
+            add_check(
+                "rosters_missing_canonical_employee",
+                "Rosters missing canonical employee_id",
+                "blocker",
+                conn.execute(
+                    f"""
+                    SELECT r.id AS roster_id, r.employee_user_id, r.assignment_id, r.roster_date, u.email
+                    FROM employee_rosters r
+                    LEFT JOIN users u ON u.id = r.employee_user_id
+                    WHERE {roster_employee_expr} IS NULL
+                    ORDER BY r.id
+                    """
+                ).fetchall(),
+                "Stage 3 bridges roster to canonical employees.id while keeping employee_user_id compatibility.",
+            )
+            add_check(
+                "roster_canonical_employee_overlap",
+                "Overlapping roster rows for one canonical employee/date",
+                "blocker",
+                conn.execute(
+                    f"""
+                    SELECT {roster_employee_expr} AS employee_id, r.roster_date, COUNT(*) AS roster_count
+                    FROM employee_rosters r
+                    WHERE {roster_employee_expr} IS NOT NULL
+                      AND lower(COALESCE(r.status, 'scheduled')) NOT IN ('cancelled', 'deleted')
+                    GROUP BY {roster_employee_expr}, r.roster_date
+                    HAVING COUNT(*) > 1
+                    ORDER BY r.roster_date, employee_id
+                    """
+                ).fetchall(),
+                "Roster precedence must produce at most one active roster per canonical employee/date.",
+            )
+
+        if {"employee_rosters", "assignments"}.issubset(existing_tables):
+            add_check(
+                "roster_assignment_identity_mismatch",
+                "Roster identity differs from assignment identity",
+                "blocker",
+                conn.execute(
+                    f"""
+                    SELECT r.id AS roster_id, r.assignment_id, r.employee_user_id, a.employee_user_id AS assignment_employee_user_id,
+                           {roster_employee_expr} AS roster_employee_id, {assignment_employee_expr} AS assignment_employee_id
+                    FROM employee_rosters r
+                    JOIN assignments a ON a.id = r.assignment_id
+                    WHERE r.employee_user_id <> a.employee_user_id
+                       OR ({roster_employee_expr} IS NOT NULL AND {assignment_employee_expr} IS NOT NULL AND {roster_employee_expr} <> {assignment_employee_expr})
+                    ORDER BY r.id
+                    """
+                ).fetchall(),
+                "Roster must stay bound to the same employee identity as its assignment.",
+            )
+            add_check(
+                "roster_assignment_scope_mismatch",
+                "Roster site/client/tenant differs from assignment",
+                "blocker",
+                conn.execute(
+                    """
+                    SELECT r.id AS roster_id, r.assignment_id,
+                           r.tenant_id AS roster_tenant_id, a.tenant_id AS assignment_tenant_id,
+                           r.client_id AS roster_client_id, a.client_id AS assignment_client_id,
+                           r.site_id AS roster_site_id, a.site_id AS assignment_site_id
+                    FROM employee_rosters r
+                    JOIN assignments a ON a.id = r.assignment_id
+                    WHERE (r.site_id IS NOT NULL AND a.site_id IS NOT NULL AND r.site_id <> a.site_id)
+                       OR (r.client_id IS NOT NULL AND a.client_id IS NOT NULL AND r.client_id <> a.client_id)
+                       OR (r.tenant_id IS NOT NULL AND a.tenant_id IS NOT NULL AND r.tenant_id <> a.tenant_id)
+                    ORDER BY r.id
+                    """
+                ).fetchall(),
+                "Roster cannot cross assignment tenant/client/site scope.",
+            )
+
+        if {"employee_rosters", "shifts"}.issubset(existing_tables):
+            add_check(
+                "roster_shift_missing_or_inactive",
+                "Roster references missing or inactive shift",
+                "blocker",
+                conn.execute(
+                    """
+                    SELECT r.id AS roster_id, r.shift_id, r.roster_date
+                    FROM employee_rosters r
+                    LEFT JOIN shifts sh ON sh.id = r.shift_id
+                    WHERE r.shift_id IS NOT NULL
+                      AND (sh.id IS NULL OR COALESCE(sh.is_active, 1) <> 1)
+                    ORDER BY r.id
+                    """
+                ).fetchall(),
+                "Scheduled roster rows must reference an active shift when a shift override is present.",
+            )
+            add_check(
+                "shift_hours_missing",
+                "Active working shifts missing start/end time",
+                "warning",
+                conn.execute(
+                    """
+                    SELECT id AS shift_id, name, start_time, end_time
+                    FROM shifts
+                    WHERE COALESCE(is_active, 1) = 1
+                      AND COALESCE(is_off_day, 0) = 0
+                      AND (start_time IS NULL OR trim(start_time) = '' OR end_time IS NULL OR trim(end_time) = '')
+                    ORDER BY id
+                    """
+                ).fetchall(),
+                "Work Plan contract marks shift_unresolved if a working shift lacks hours.",
+            )
+
+        if {"employee_rosters", "site_shift_availability"}.issubset(existing_tables):
+            add_check(
+                "roster_shift_not_available_for_site",
+                "Roster shift is not available for its site",
+                "blocker",
+                conn.execute(
+                    """
+                    SELECT r.id AS roster_id, r.site_id, r.shift_id, r.roster_date
+                    FROM employee_rosters r
+                    WHERE r.shift_id IS NOT NULL
+                      AND r.site_id IS NOT NULL
+                      AND EXISTS (
+                          SELECT 1
+                          FROM site_shift_availability sva
+                          WHERE sva.site_id = r.site_id
+                            AND COALESCE(sva.is_active, 1) = 1
+                      )
+                      AND NOT EXISTS (
+                          SELECT 1
+                          FROM site_shift_availability sva
+                          WHERE sva.site_id = r.site_id
+                            AND sva.shift_id = r.shift_id
+                            AND COALESCE(sva.is_active, 1) = 1
+                      )
+                    ORDER BY r.id
+                    """
+                ).fetchall(),
+                "When a site has explicit shift availability, roster shift must be one of the active site shifts.",
+            )
+
+        if _table_exists(conn, "employee_schedules"):
+            add_check(
+                "employee_schedules_supporting_source",
+                "Legacy employee_schedules rows kept as supporting source",
+                "info",
+                conn.execute(
+                    """
+                    SELECT COUNT(*) AS schedule_count
+                    FROM employee_schedules
+                    """
+                ).fetchall(),
+                "employee_schedules remains a supporting/sync source, not the authoritative roster owner.",
+            )
+
+        blocker_count = sum(check["count"] for check in checks if check.get("severity") == "blocker")
+        warning_count = sum(check["count"] for check in checks if check.get("severity") == "warning")
+        return {
+            "generated_at": generated_at,
+            "database_path": DB_PATH if _database_driver() == "sqlite" else None,
+            "database_driver": _database_driver(),
+            "ready_for_stage3": blocker_count == 0,
+            "blocker_count": blocker_count,
+            "warning_count": warning_count,
+            "checks": checks,
+        }
+    finally:
+        conn.commit()
+        conn.close()
+
+
+ATTENDANCE_EVENT_SOURCES = {"self_service", "manual", "device", "import", "system"}
+ATTENDANCE_EVENT_TYPES = {
+    ATTENDANCE_ACTION_CHECKIN,
+    ATTENDANCE_ACTION_CHECKOUT,
+    "missing_checkin",
+    "missing_checkout",
+    "correction",
+}
+
+
+def _ensure_attendance_event_contract_schema(conn: sqlite3.Connection) -> None:
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS attendance_events (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            idempotency_key TEXT NOT NULL UNIQUE,
+            tenant_id INTEGER,
+            employee_id INTEGER,
+            employee_user_id INTEGER,
+            employee_email TEXT,
+            assignment_id INTEGER,
+            client_id INTEGER,
+            site_id INTEGER,
+            event_type TEXT NOT NULL,
+            event_source TEXT NOT NULL,
+            event_time TEXT,
+            work_date TEXT,
+            timezone TEXT DEFAULT 'Asia/Jakarta',
+            event_status TEXT NOT NULL DEFAULT 'raw',
+            source_record_id INTEGER,
+            source_request_id TEXT,
+            device_hash TEXT,
+            selfie_sha256 TEXT,
+            lat REAL,
+            lng REAL,
+            gps_accuracy_m REAL,
+            raw_payload_json TEXT NOT NULL,
+            context_snapshot_json TEXT,
+            metadata_json TEXT,
+            created_at TEXT NOT NULL,
+            created_by_user_id INTEGER,
+            FOREIGN KEY (employee_id) REFERENCES employees(id) ON DELETE SET NULL,
+            FOREIGN KEY (employee_user_id) REFERENCES users(id) ON DELETE SET NULL,
+            FOREIGN KEY (assignment_id) REFERENCES assignments(id) ON DELETE SET NULL,
+            FOREIGN KEY (site_id) REFERENCES sites(id) ON DELETE SET NULL
+        )
+        """
+    )
+    for column, definition in (
+        ("idempotency_key", "idempotency_key TEXT"),
+        ("employee_user_id", "employee_user_id INTEGER"),
+        ("event_source", "event_source TEXT"),
+        ("event_time", "event_time TEXT"),
+        ("work_date", "work_date TEXT"),
+        ("timezone", "timezone TEXT DEFAULT 'Asia/Jakarta'"),
+        ("event_status", "event_status TEXT NOT NULL DEFAULT 'raw'"),
+        ("source_record_id", "source_record_id INTEGER"),
+        ("source_request_id", "source_request_id TEXT"),
+        ("device_hash", "device_hash TEXT"),
+        ("selfie_sha256", "selfie_sha256 TEXT"),
+        ("gps_accuracy_m", "gps_accuracy_m REAL"),
+        ("raw_payload_json", "raw_payload_json TEXT"),
+        ("context_snapshot_json", "context_snapshot_json TEXT"),
+        ("metadata_json", "metadata_json TEXT"),
+        ("created_by_user_id", "created_by_user_id INTEGER"),
+    ):
+        _ensure_column(conn, "attendance_events", column, definition)
+    conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_attendance_events_idempotency ON attendance_events(idempotency_key)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_attendance_events_employee_date ON attendance_events(employee_id, work_date)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_attendance_events_user_date ON attendance_events(employee_user_id, work_date)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_attendance_events_assignment_date ON attendance_events(assignment_id, work_date)")
+
+
+def _attendance_event_idempotency_key(payload: dict) -> str:
+    source_request_id = str(payload.get("source_request_id") or "").strip()
+    if source_request_id:
+        basis = f"source_request_id:{source_request_id}"
+    else:
+        basis_parts = [
+            str(payload.get("event_source") or ""),
+            str(payload.get("event_type") or ""),
+            str(payload.get("employee_id") or payload.get("employee_user_id") or payload.get("employee_email") or ""),
+            str(payload.get("assignment_id") or ""),
+            str(payload.get("event_time") or ""),
+            str(payload.get("work_date") or ""),
+            str(payload.get("source_record_id") or ""),
+        ]
+        basis = "|".join(basis_parts)
+    digest = hashlib.sha256(basis.encode("utf-8")).hexdigest()
+    return f"att_evt_{digest[:32]}"
+
+
+def _attendance_event_contract_from_payload(payload: dict, *, context: dict | None = None) -> dict:
+    raw = dict(payload or {})
+    context_snapshot = context if isinstance(context, dict) else {}
+    event_type = _normalize_attendance_action(raw.get("event_type") or raw.get("action"))
+    if event_type not in ATTENDANCE_EVENT_TYPES:
+        event_type = str(raw.get("event_type") or raw.get("action") or "").strip().lower()
+    event_source = str(raw.get("event_source") or raw.get("source") or "self_service").strip().lower()
+    if event_source not in ATTENDANCE_EVENT_SOURCES:
+        event_source = "system"
+    work_date = _normalize_date_input(raw.get("work_date") or raw.get("date")) or _today_key()
+    event_time = str(raw.get("event_time") or raw.get("created_at") or raw.get("time") or "").strip() or None
+    employee_id = int(raw.get("employee_id") or (context_snapshot.get("identity") or {}).get("employee_id") or 0) or None
+    employee_user_id = int(raw.get("employee_user_id") or (context_snapshot.get("identity") or {}).get("user_id") or 0) or None
+    assignment = context_snapshot.get("assignment") if isinstance(context_snapshot.get("assignment"), dict) else {}
+    site = context_snapshot.get("site") if isinstance(context_snapshot.get("site"), dict) else {}
+    contract = {
+        "idempotency_key": raw.get("idempotency_key"),
+        "tenant_id": int(raw.get("tenant_id") or assignment.get("tenant_id") or site.get("tenant_id") or 0) or None,
+        "employee_id": employee_id,
+        "employee_user_id": employee_user_id,
+        "employee_email": (raw.get("employee_email") or (context_snapshot.get("identity") or {}).get("employee_email") or "").strip().lower() or None,
+        "assignment_id": int(raw.get("assignment_id") or assignment.get("assignment_id") or assignment.get("id") or 0) or None,
+        "client_id": int(raw.get("client_id") or assignment.get("client_id") or site.get("client_id") or 0) or None,
+        "site_id": int(raw.get("site_id") or assignment.get("site_id") or site.get("id") or 0) or None,
+        "event_type": event_type,
+        "event_source": event_source,
+        "event_time": event_time,
+        "work_date": work_date,
+        "timezone": raw.get("timezone") or site.get("timezone") or assignment.get("site_timezone") or "Asia/Jakarta",
+        "event_status": str(raw.get("event_status") or "raw").strip().lower(),
+        "source_record_id": int(raw.get("source_record_id") or 0) or None,
+        "source_request_id": str(raw.get("source_request_id") or "").strip() or None,
+        "device_hash": str(raw.get("device_hash") or "").strip() or None,
+        "selfie_sha256": str(raw.get("selfie_sha256") or "").strip() or None,
+        "lat": raw.get("lat"),
+        "lng": raw.get("lng"),
+        "gps_accuracy_m": raw.get("gps_accuracy_m"),
+        "raw_payload_json": json.dumps(raw, ensure_ascii=True, sort_keys=True),
+        "context_snapshot_json": json.dumps(context_snapshot, ensure_ascii=True, sort_keys=True) if context_snapshot else None,
+        "metadata_json": json.dumps(raw.get("metadata") or {}, ensure_ascii=True, sort_keys=True),
+        "created_at": raw.get("created_at") or _now_ts(),
+        "created_by_user_id": int(raw.get("created_by_user_id") or 0) or None,
+    }
+    contract["idempotency_key"] = str(contract.get("idempotency_key") or _attendance_event_idempotency_key(contract))
+    return contract
+
+
+def _insert_attendance_event_contract_with_conn(conn: sqlite3.Connection, event: dict) -> int | None:
+    _ensure_attendance_event_contract_schema(conn)
+    cur = conn.execute(
+        """
+        INSERT OR IGNORE INTO attendance_events (
+            idempotency_key, tenant_id, employee_id, employee_user_id, employee_email,
+            assignment_id, client_id, site_id, event_type, event_source, event_time,
+            work_date, timezone, event_status, source_record_id, source_request_id,
+            device_hash, selfie_sha256, lat, lng, gps_accuracy_m, raw_payload_json,
+            context_snapshot_json, metadata_json, created_at, created_by_user_id
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            event.get("idempotency_key"),
+            event.get("tenant_id"),
+            event.get("employee_id"),
+            event.get("employee_user_id"),
+            event.get("employee_email"),
+            event.get("assignment_id"),
+            event.get("client_id"),
+            event.get("site_id"),
+            event.get("event_type"),
+            event.get("event_source"),
+            event.get("event_time"),
+            event.get("work_date"),
+            event.get("timezone"),
+            event.get("event_status") or "raw",
+            event.get("source_record_id"),
+            event.get("source_request_id"),
+            event.get("device_hash"),
+            event.get("selfie_sha256"),
+            event.get("lat"),
+            event.get("lng"),
+            event.get("gps_accuracy_m"),
+            event.get("raw_payload_json"),
+            event.get("context_snapshot_json"),
+            event.get("metadata_json"),
+            event.get("created_at") or _now_ts(),
+            event.get("created_by_user_id"),
+        ),
+    )
+    if cur.lastrowid:
+        return int(cur.lastrowid)
+    row = conn.execute(
+        "SELECT id FROM attendance_events WHERE idempotency_key = ? LIMIT 1",
+        (event.get("idempotency_key"),),
+    ).fetchone()
+    return int(row["id"]) if row else None
+
+
+def _attendance_event_data_quality_report(sample_limit: int = 25) -> dict:
+    limit = max(1, min(int(sample_limit or 25), 100))
+    generated_at = _now_ts()
+    checks: list[dict] = []
+
+    def add_check(key: str, label: str, severity: str, rows: list[sqlite3.Row | dict], detail: str) -> None:
+        normalized_rows = [dict(row) for row in rows]
+        checks.append(
+            {
+                "key": key,
+                "label": label,
+                "severity": severity,
+                "count": len(normalized_rows),
+                "sample_limit": limit,
+                "rows": normalized_rows[:limit],
+                "detail": detail,
+            }
+        )
+
+    conn = _db_connect()
+    try:
+        _ensure_attendance_event_contract_schema(conn)
+        add_check(
+            "attendance_events_missing_core_fields",
+            "Attendance events missing required contract fields",
+            "blocker",
+            conn.execute(
+                """
+                SELECT id, event_type, event_source, work_date, raw_payload_json
+                FROM attendance_events
+                WHERE idempotency_key IS NULL OR trim(idempotency_key) = ''
+                   OR event_type IS NULL OR trim(event_type) = ''
+                   OR event_source IS NULL OR trim(event_source) = ''
+                   OR work_date IS NULL OR trim(work_date) = ''
+                   OR raw_payload_json IS NULL OR trim(raw_payload_json) = ''
+                ORDER BY id
+                """
+            ).fetchall(),
+            "Stage 4 raw events must be immutable and self-describing.",
+        )
+        add_check(
+            "attendance_events_invalid_type_or_source",
+            "Attendance events use unknown type/source",
+            "blocker",
+            conn.execute(
+                f"""
+                SELECT id, event_type, event_source
+                FROM attendance_events
+                WHERE event_type NOT IN ({",".join("?" for _ in ATTENDANCE_EVENT_TYPES)})
+                   OR event_source NOT IN ({",".join("?" for _ in ATTENDANCE_EVENT_SOURCES)})
+                ORDER BY id
+                """,
+                tuple(sorted(ATTENDANCE_EVENT_TYPES)) + tuple(sorted(ATTENDANCE_EVENT_SOURCES)),
+            ).fetchall(),
+            "Event type/source must distinguish self-service, manual, device, import, system, and missing punches.",
+        )
+        add_check(
+            "attendance_events_missing_context",
+            "Attendance events missing employee and assignment context",
+            "warning",
+            conn.execute(
+                """
+                SELECT id, employee_id, employee_user_id, employee_email, assignment_id
+                FROM attendance_events
+                WHERE employee_id IS NULL
+                  AND employee_user_id IS NULL
+                  AND (employee_email IS NULL OR trim(employee_email) = '')
+                ORDER BY id
+                """
+            ).fetchall(),
+            "Stage 4 allows legacy compatibility, but every event should keep at least one employee identity.",
+        )
+        add_check(
+            "attendance_events_missing_proof_metadata",
+            "GPS/selfie events missing proof metadata",
+            "warning",
+            conn.execute(
+                """
+                SELECT id, event_source, event_type, lat, lng, selfie_sha256, device_hash
+                FROM attendance_events
+                WHERE event_source IN ('self_service', 'device')
+                  AND event_type IN ('checkin', 'checkout')
+                  AND lat IS NULL
+                  AND lng IS NULL
+                  AND (selfie_sha256 IS NULL OR trim(selfie_sha256) = '')
+                  AND (device_hash IS NULL OR trim(device_hash) = '')
+                ORDER BY id
+                """
+            ).fetchall(),
+            "Self-service/device raw events should preserve geolocation, selfie hash, or device metadata when provided.",
+        )
+        add_check(
+            "attendance_events_missing_punch_rows",
+            "Missing punch representation rows",
+            "info",
+            conn.execute(
+                """
+                SELECT COUNT(*) AS missing_punch_count
+                FROM attendance_events
+                WHERE event_type IN ('missing_checkin', 'missing_checkout')
+                """
+            ).fetchall(),
+            "Missing punches are represented as explicit raw event types before calculation.",
+        )
+        blocker_count = sum(check["count"] for check in checks if check.get("severity") == "blocker")
+        warning_count = sum(check["count"] for check in checks if check.get("severity") == "warning")
+        return {
+            "generated_at": generated_at,
+            "database_path": DB_PATH if _database_driver() == "sqlite" else None,
+            "database_driver": _database_driver(),
+            "ready_for_stage4": blocker_count == 0,
+            "blocker_count": blocker_count,
+            "warning_count": warning_count,
+            "checks": checks,
+        }
+    finally:
+        conn.commit()
+        conn.close()
+
+
+ATTENDANCE_CALCULATION_VERSION = "stage5.dry_run.v1"
+
+
+def _ensure_attendance_calculation_dry_run_schema(conn: sqlite3.Connection) -> None:
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS attendance_calculation_dry_runs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            calculation_key TEXT NOT NULL UNIQUE,
+            calculation_version TEXT NOT NULL,
+            tenant_id INTEGER,
+            employee_id INTEGER,
+            employee_user_id INTEGER,
+            employee_email TEXT,
+            assignment_id INTEGER,
+            client_id INTEGER,
+            site_id INTEGER,
+            work_date TEXT NOT NULL,
+            source_system TEXT NOT NULL,
+            status TEXT NOT NULL,
+            scheduled_start TEXT,
+            scheduled_end TEXT,
+            actual_checkin TEXT,
+            actual_checkout TEXT,
+            late_minutes INTEGER DEFAULT 0,
+            early_checkout_minutes INTEGER DEFAULT 0,
+            gross_work_minutes INTEGER DEFAULT 0,
+            break_minutes INTEGER DEFAULT 0,
+            net_work_minutes INTEGER DEFAULT 0,
+            is_overnight INTEGER DEFAULT 0,
+            multiple_punch_policy TEXT,
+            event_ids_json TEXT,
+            work_plan_snapshot_json TEXT,
+            result_json TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        )
+        """
+    )
+    for column, definition in (
+        ("calculation_key", "calculation_key TEXT"),
+        ("calculation_version", "calculation_version TEXT"),
+        ("employee_user_id", "employee_user_id INTEGER"),
+        ("source_system", "source_system TEXT"),
+        ("multiple_punch_policy", "multiple_punch_policy TEXT"),
+        ("event_ids_json", "event_ids_json TEXT"),
+        ("work_plan_snapshot_json", "work_plan_snapshot_json TEXT"),
+        ("result_json", "result_json TEXT"),
+    ):
+        _ensure_column(conn, "attendance_calculation_dry_runs", column, definition)
+    conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_att_calc_dry_key ON attendance_calculation_dry_runs(calculation_key)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_att_calc_dry_employee_date ON attendance_calculation_dry_runs(employee_id, work_date)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_att_calc_dry_user_date ON attendance_calculation_dry_runs(employee_user_id, work_date)")
+
+
+def _attendance_calculation_key(identity: dict, work_date: str, version: str = ATTENDANCE_CALCULATION_VERSION) -> str:
+    basis = "|".join(
+        [
+            version,
+            work_date,
+            str(identity.get("employee_id") or ""),
+            str(identity.get("user_id") or identity.get("employee_user_id") or ""),
+            str(identity.get("employee_email") or identity.get("user_email") or ""),
+        ]
+    )
+    return f"att_calc_{hashlib.sha256(basis.encode('utf-8')).hexdigest()[:32]}"
+
+
+def _attendance_event_minute(row: dict) -> int | None:
+    value = row.get("event_time") or row.get("time") or row.get("created_at")
+    if value and isinstance(value, str) and " " in value:
+        minutes = _parse_hhmm(value.split(" ")[1][:5])
+        if minutes is not None:
+            return minutes
+    if value and isinstance(value, str) and "T" in value:
+        minutes = _parse_hhmm(value.split("T", 1)[1][:5])
+        if minutes is not None:
+            return minutes
+    return _extract_minutes(value, row.get("created_at"))
+
+
+def _attendance_calculation_event_rows(
+    conn: sqlite3.Connection,
+    *,
+    identity: dict,
+    start_date: str,
+    end_date: str,
+) -> list[dict]:
+    rows: list[dict] = []
+    employee_id = int(identity.get("employee_id") or 0) or None
+    employee_user_id = int(identity.get("user_id") or identity.get("employee_user_id") or 0) or None
+    email = (identity.get("employee_email") or identity.get("user_email") or "").strip().lower()
+    if _table_exists(conn, "attendance_events"):
+        clauses = ["work_date BETWEEN ? AND ?"]
+        params: list[object] = [start_date, end_date]
+        identity_clauses: list[str] = []
+        if employee_id:
+            identity_clauses.append("employee_id = ?")
+            params.append(employee_id)
+        if employee_user_id:
+            identity_clauses.append("employee_user_id = ?")
+            params.append(employee_user_id)
+        if email:
+            identity_clauses.append("lower(employee_email) = ?")
+            params.append(email)
+        if identity_clauses:
+            clauses.append("(" + " OR ".join(identity_clauses) + ")")
+            event_rows = conn.execute(
+                f"""
+                SELECT id, event_type, event_source, event_time, work_date, created_at
+                FROM attendance_events
+                WHERE {' AND '.join(clauses)}
+                ORDER BY work_date, event_time, created_at, id
+                """,
+                tuple(params),
+            ).fetchall()
+            for row in event_rows:
+                item = dict(row)
+                item["source_system"] = "attendance_events"
+                rows.append(item)
+    if email and _table_exists(conn, "attendance"):
+        legacy_rows = conn.execute(
+            """
+            SELECT id, action AS event_type, source AS event_source, time, date AS work_date, created_at
+            FROM attendance
+            WHERE lower(employee_email) = ?
+              AND date BETWEEN ? AND ?
+            ORDER BY date, time, created_at, id
+            """,
+            (email, start_date, end_date),
+        ).fetchall()
+        for row in legacy_rows:
+            item = dict(row)
+            item["event_type"] = _normalize_attendance_action(item.get("event_type"))
+            item["event_time"] = item.get("time")
+            item["source_system"] = "legacy_attendance"
+            rows.append(item)
+    return rows
+
+
+def _attendance_calculation_day_result(
+    conn: sqlite3.Connection,
+    *,
+    identity: dict,
+    work_date: str,
+    day_events: list[dict],
+) -> dict:
+    employee_id = int(identity.get("employee_id") or 0) or None
+    employee_user_id = int(identity.get("user_id") or identity.get("employee_user_id") or 0) or None
+    plan = _resolve_employee_work_plan_context_with_conn(
+        conn,
+        employee_id=employee_id,
+        employee_user_id=employee_user_id,
+        date_key=work_date,
+    )
+    contract = plan.get("contract") if isinstance(plan.get("contract"), dict) else _work_plan_contract(plan)
+    checkins: list[tuple[int, dict]] = []
+    checkouts: list[tuple[int, dict]] = []
+    missing_punches: list[dict] = []
+    for event in day_events:
+        event_type = _normalize_attendance_action(event.get("event_type"))
+        if event_type in {"missing_checkin", "missing_checkout"}:
+            missing_punches.append(event)
+            continue
+        minutes = _attendance_event_minute(event)
+        if minutes is None:
+            continue
+        if event_type == ATTENDANCE_ACTION_CHECKIN:
+            checkins.append((minutes, event))
+        elif event_type == ATTENDANCE_ACTION_CHECKOUT:
+            checkouts.append((minutes, event))
+    checkins.sort(key=lambda item: item[0])
+    checkouts.sort(key=lambda item: item[0])
+    actual_checkin_minutes = checkins[0][0] if checkins else None
+    actual_checkout_minutes = checkouts[-1][0] if checkouts else None
+    scheduled_start_minutes = _parse_hhmm(contract.get("scheduled_start"))
+    scheduled_end_minutes = _parse_hhmm(contract.get("scheduled_end"))
+    is_overnight = bool(contract.get("is_overnight"))
+    adjusted_checkout = actual_checkout_minutes
+    adjusted_scheduled_end = scheduled_end_minutes
+    if adjusted_checkout is not None and actual_checkin_minutes is not None and adjusted_checkout < actual_checkin_minutes:
+        adjusted_checkout += 24 * 60
+    if adjusted_scheduled_end is not None and scheduled_start_minutes is not None and (is_overnight or adjusted_scheduled_end <= scheduled_start_minutes):
+        adjusted_scheduled_end += 24 * 60
+    grace_minutes = int(contract.get("grace_minutes") or 0)
+    late_minutes = 0
+    if actual_checkin_minutes is not None and scheduled_start_minutes is not None:
+        late_minutes = max(0, actual_checkin_minutes - (scheduled_start_minutes + grace_minutes))
+    early_checkout_minutes = 0
+    if adjusted_checkout is not None and adjusted_scheduled_end is not None:
+        early_checkout_minutes = max(0, adjusted_scheduled_end - adjusted_checkout)
+    gross_minutes = calculate_work_duration(actual_checkin_minutes, actual_checkout_minutes) or 0
+    break_minutes = int((contract.get("break_policy") or {}).get("break_minutes") or 0)
+    net_minutes = max(0, gross_minutes - break_minutes)
+    if contract.get("is_off_day"):
+        status = "off_day"
+    elif missing_punches:
+        status = "missing_punch"
+    elif actual_checkin_minutes is None:
+        status = "absent"
+    elif actual_checkout_minutes is None:
+        status = "missing_checkout"
+    elif late_minutes:
+        status = "late"
+    elif early_checkout_minutes:
+        status = "early_checkout"
+    else:
+        status = "present"
+    source_systems = sorted({event.get("source_system") or "unknown" for event in day_events})
+    event_ids = [
+        {"source": event.get("source_system"), "id": event.get("id"), "type": event.get("event_type")}
+        for event in day_events
+    ]
+    result = {
+        "calculation_key": _attendance_calculation_key(identity, work_date),
+        "calculation_version": ATTENDANCE_CALCULATION_VERSION,
+        "tenant_id": contract.get("tenant_id"),
+        "employee_id": employee_id,
+        "employee_user_id": employee_user_id,
+        "employee_email": identity.get("employee_email") or identity.get("user_email"),
+        "assignment_id": contract.get("assignment_id"),
+        "client_id": contract.get("client_id"),
+        "site_id": contract.get("site_id"),
+        "work_date": work_date,
+        "source_system": "+".join(source_systems) if source_systems else "none",
+        "status": status,
+        "scheduled_start": contract.get("scheduled_start"),
+        "scheduled_end": contract.get("scheduled_end"),
+        "actual_checkin": _format_minutes(actual_checkin_minutes),
+        "actual_checkout": _format_minutes(actual_checkout_minutes),
+        "late_minutes": late_minutes,
+        "early_checkout_minutes": early_checkout_minutes,
+        "gross_work_minutes": gross_minutes,
+        "break_minutes": break_minutes,
+        "net_work_minutes": net_minutes,
+        "is_overnight": is_overnight,
+        "multiple_punch_policy": "earliest_checkin_latest_checkout",
+        "event_ids": event_ids,
+        "work_plan_snapshot": contract,
+        "blockers": list(contract.get("blockers") or []),
+        "warnings": [],
+    }
+    if len(checkins) > 1 or len(checkouts) > 1:
+        result["warnings"].append({"code": "multiple_punches", "message": "Dry-run memakai check-in pertama dan check-out terakhir."})
+    if source_systems == ["legacy_attendance"]:
+        result["warnings"].append({"code": "legacy_source", "message": "Dry-run memakai tabel attendance legacy karena raw attendance_events belum menjadi writer resmi."})
+    return result
+
+
+def _persist_attendance_calculation_dry_run(conn: sqlite3.Connection, result: dict) -> None:
+    _ensure_attendance_calculation_dry_run_schema(conn)
+    result_json = json.dumps(result, ensure_ascii=True, sort_keys=True)
+    conn.execute(
+        """
+        INSERT INTO attendance_calculation_dry_runs (
+            calculation_key, calculation_version, tenant_id, employee_id, employee_user_id,
+            employee_email, assignment_id, client_id, site_id, work_date, source_system,
+            status, scheduled_start, scheduled_end, actual_checkin, actual_checkout,
+            late_minutes, early_checkout_minutes, gross_work_minutes, break_minutes,
+            net_work_minutes, is_overnight, multiple_punch_policy, event_ids_json,
+            work_plan_snapshot_json, result_json, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(calculation_key) DO UPDATE SET
+            calculation_version = excluded.calculation_version,
+            tenant_id = excluded.tenant_id,
+            employee_id = excluded.employee_id,
+            employee_user_id = excluded.employee_user_id,
+            employee_email = excluded.employee_email,
+            assignment_id = excluded.assignment_id,
+            client_id = excluded.client_id,
+            site_id = excluded.site_id,
+            source_system = excluded.source_system,
+            status = excluded.status,
+            scheduled_start = excluded.scheduled_start,
+            scheduled_end = excluded.scheduled_end,
+            actual_checkin = excluded.actual_checkin,
+            actual_checkout = excluded.actual_checkout,
+            late_minutes = excluded.late_minutes,
+            early_checkout_minutes = excluded.early_checkout_minutes,
+            gross_work_minutes = excluded.gross_work_minutes,
+            break_minutes = excluded.break_minutes,
+            net_work_minutes = excluded.net_work_minutes,
+            is_overnight = excluded.is_overnight,
+            multiple_punch_policy = excluded.multiple_punch_policy,
+            event_ids_json = excluded.event_ids_json,
+            work_plan_snapshot_json = excluded.work_plan_snapshot_json,
+            result_json = excluded.result_json,
+            created_at = excluded.created_at
+        """,
+        (
+            result.get("calculation_key"),
+            result.get("calculation_version"),
+            result.get("tenant_id"),
+            result.get("employee_id"),
+            result.get("employee_user_id"),
+            result.get("employee_email"),
+            result.get("assignment_id"),
+            result.get("client_id"),
+            result.get("site_id"),
+            result.get("work_date"),
+            result.get("source_system"),
+            result.get("status"),
+            result.get("scheduled_start"),
+            result.get("scheduled_end"),
+            result.get("actual_checkin"),
+            result.get("actual_checkout"),
+            result.get("late_minutes"),
+            result.get("early_checkout_minutes"),
+            result.get("gross_work_minutes"),
+            result.get("break_minutes"),
+            result.get("net_work_minutes"),
+            1 if result.get("is_overnight") else 0,
+            result.get("multiple_punch_policy"),
+            json.dumps(result.get("event_ids") or [], ensure_ascii=True, sort_keys=True),
+            json.dumps(result.get("work_plan_snapshot") or {}, ensure_ascii=True, sort_keys=True),
+            result_json,
+            _now_ts(),
+        ),
+    )
+
+
+def _attendance_calculation_dry_run(
+    *,
+    employee_id: int | None = None,
+    employee_user_id: int | None = None,
+    employee_email: str | None = None,
+    start_date: str | None = None,
+    end_date: str | None = None,
+    persist: bool = False,
+) -> dict:
+    start_key = _normalize_date_input(start_date) or _today_key()
+    end_key = _normalize_date_input(end_date) or start_key
+    if end_key < start_key:
+        start_key, end_key = end_key, start_key
+    start_dt = _date_from_input(start_key)
+    end_dt = _date_from_input(end_key)
+    blockers: list[dict[str, str]] = []
+    warnings: list[dict[str, str]] = []
+    if not start_dt or not end_dt:
+        blockers.append({"code": "invalid_period", "message": "Periode dry-run tidak valid."})
+        return {"ready_for_stage5": False, "blocker_count": len(blockers), "warning_count": 0, "blockers": blockers, "warnings": warnings, "days": []}
+    conn = _db_connect()
+    try:
+        _ensure_attendance_event_contract_schema(conn)
+        _ensure_attendance_calculation_dry_run_schema(conn)
+        identity = _attendance_context_identity_with_conn(
+            conn,
+            employee_id=employee_id,
+            user_id=employee_user_id,
+            employee_email=employee_email,
+        )
+        identity_blockers = identity.get("blockers") or []
+        compatibility_user_id = int(identity.get("user_id") or employee_user_id or 0) or None
+        if identity_blockers and not compatibility_user_id and not employee_email:
+            blockers.extend(identity_blockers)
+        event_rows = _attendance_calculation_event_rows(
+            conn,
+            identity={
+                **identity,
+                "user_id": compatibility_user_id,
+                "employee_email": identity.get("employee_email") or (employee_email or "").strip().lower() or None,
+            },
+            start_date=start_key,
+            end_date=end_key,
+        )
+        events_by_date: dict[str, list[dict]] = {}
+        for event in event_rows:
+            events_by_date.setdefault(event.get("work_date") or "", []).append(event)
+        days: list[dict] = []
+        calc_identity = {
+            **identity,
+            "user_id": compatibility_user_id,
+            "employee_email": identity.get("employee_email") or (employee_email or "").strip().lower() or None,
+        }
+        for date_key in _date_keys_between(start_dt, end_dt):
+            result = _attendance_calculation_day_result(
+                conn,
+                identity=calc_identity,
+                work_date=date_key,
+                day_events=events_by_date.get(date_key, []),
+            )
+            days.append(result)
+            warnings.extend(result.get("warnings") or [])
+            if persist:
+                _persist_attendance_calculation_dry_run(conn, result)
+        return {
+            "generated_at": _now_ts(),
+            "database_path": DB_PATH if _database_driver() == "sqlite" else None,
+            "database_driver": _database_driver(),
+            "ready_for_stage5": not blockers,
+            "dry_run_only": True,
+            "persisted": bool(persist),
+            "period_start": start_key,
+            "period_end": end_key,
+            "identity": calc_identity,
+            "blocker_count": len(blockers),
+            "warning_count": len(warnings),
+            "blockers": blockers,
+            "warnings": warnings,
+            "days": days,
+        }
+    finally:
+        conn.commit()
+        conn.close()
+
+
+ATTENDANCE_CORRECTION_VERSION = "stage6.correction.v1"
+ATTENDANCE_CORRECTION_STATUSES = {"DRAFT", "PENDING", "APPROVED", "REJECTED", "CANCELLED"}
+ATTENDANCE_CORRECTION_TYPES = {"add_event", "update_event", "remove_event", "missing_punch", "metadata_only"}
+
+
+def _ensure_attendance_correction_schema(conn: sqlite3.Connection) -> None:
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS attendance_correction_requests (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            correction_key TEXT NOT NULL UNIQUE,
+            correction_version TEXT NOT NULL,
+            tenant_id INTEGER,
+            employee_id INTEGER,
+            employee_user_id INTEGER,
+            employee_email TEXT,
+            assignment_id INTEGER,
+            client_id INTEGER,
+            site_id INTEGER,
+            work_date TEXT NOT NULL,
+            correction_type TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'DRAFT',
+            before_json TEXT NOT NULL,
+            after_json TEXT NOT NULL,
+            reason TEXT NOT NULL,
+            dry_run_calculation_key TEXT,
+            dry_run_before_json TEXT,
+            dry_run_after_json TEXT,
+            payroll_lock_status TEXT NOT NULL DEFAULT 'not_checked',
+            report_lock_status TEXT NOT NULL DEFAULT 'not_checked',
+            requested_by_user_id INTEGER,
+            requested_by_email TEXT,
+            requested_at TEXT,
+            reviewed_by_user_id INTEGER,
+            reviewed_by_email TEXT,
+            reviewed_at TEXT,
+            review_note TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT,
+            FOREIGN KEY (employee_id) REFERENCES employees(id) ON DELETE SET NULL,
+            FOREIGN KEY (employee_user_id) REFERENCES users(id) ON DELETE SET NULL,
+            FOREIGN KEY (assignment_id) REFERENCES assignments(id) ON DELETE SET NULL
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS attendance_correction_histories (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            correction_request_id INTEGER NOT NULL,
+            action TEXT NOT NULL,
+            actor_user_id INTEGER,
+            actor_email TEXT,
+            before_status TEXT,
+            after_status TEXT,
+            before_json TEXT,
+            after_json TEXT,
+            note TEXT,
+            created_at TEXT NOT NULL,
+            FOREIGN KEY (correction_request_id) REFERENCES attendance_correction_requests(id) ON DELETE CASCADE
+        )
+        """
+    )
+    for column, definition in (
+        ("correction_key", "correction_key TEXT"),
+        ("correction_version", "correction_version TEXT"),
+        ("employee_user_id", "employee_user_id INTEGER"),
+        ("dry_run_calculation_key", "dry_run_calculation_key TEXT"),
+        ("dry_run_before_json", "dry_run_before_json TEXT"),
+        ("dry_run_after_json", "dry_run_after_json TEXT"),
+        ("payroll_lock_status", "payroll_lock_status TEXT NOT NULL DEFAULT 'not_checked'"),
+        ("report_lock_status", "report_lock_status TEXT NOT NULL DEFAULT 'not_checked'"),
+        ("requested_by_email", "requested_by_email TEXT"),
+        ("reviewed_by_email", "reviewed_by_email TEXT"),
+        ("review_note", "review_note TEXT"),
+        ("updated_at", "updated_at TEXT"),
+    ):
+        _ensure_column(conn, "attendance_correction_requests", column, definition)
+    conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_att_corr_key ON attendance_correction_requests(correction_key)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_att_corr_employee_date ON attendance_correction_requests(employee_id, work_date)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_att_corr_status ON attendance_correction_requests(status, work_date)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_att_corr_history_request ON attendance_correction_histories(correction_request_id, created_at)")
+
+
+def _attendance_correction_key(payload: dict) -> str:
+    basis = "|".join(
+        [
+            ATTENDANCE_CORRECTION_VERSION,
+            str(payload.get("employee_id") or payload.get("employee_user_id") or payload.get("employee_email") or ""),
+            str(payload.get("work_date") or ""),
+            str(payload.get("correction_type") or ""),
+            json.dumps(payload.get("after") or {}, ensure_ascii=True, sort_keys=True),
+            str(payload.get("reason") or ""),
+        ]
+    )
+    return f"att_corr_{hashlib.sha256(basis.encode('utf-8')).hexdigest()[:32]}"
+
+
+def _attendance_correction_history_with_conn(
+    conn: sqlite3.Connection,
+    *,
+    correction_request_id: int,
+    action: str,
+    actor: User | None,
+    before_status: str | None,
+    after_status: str | None,
+    before_json: dict | None = None,
+    after_json: dict | None = None,
+    note: str | None = None,
+) -> None:
+    conn.execute(
+        """
+        INSERT INTO attendance_correction_histories (
+            correction_request_id, action, actor_user_id, actor_email,
+            before_status, after_status, before_json, after_json, note, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            correction_request_id,
+            action,
+            actor.id if actor else None,
+            actor.email if actor else None,
+            before_status,
+            after_status,
+            json.dumps(before_json or {}, ensure_ascii=True, sort_keys=True),
+            json.dumps(after_json or {}, ensure_ascii=True, sort_keys=True),
+            note,
+            _now_ts(),
+        ),
+    )
+
+
+def _attendance_correction_dry_run_preview(
+    *,
+    employee_id: int | None,
+    employee_user_id: int | None,
+    employee_email: str | None,
+    work_date: str,
+    after_payload: dict,
+) -> tuple[dict, dict]:
+    before = _attendance_calculation_dry_run(
+        employee_id=employee_id,
+        employee_user_id=employee_user_id,
+        employee_email=employee_email,
+        start_date=work_date,
+        end_date=work_date,
+        persist=False,
+    )
+    after = dict(before)
+    after["dry_run_only"] = True
+    after["correction_preview_only"] = True
+    after["correction_after_payload"] = after_payload
+    return before, after
+
+
+def _create_attendance_correction_request(payload: dict, actor: User | None = None, *, submit: bool = False) -> dict:
+    work_date = _normalize_date_input(payload.get("work_date") or payload.get("date"))
+    if not work_date:
+        raise ValueError("Tanggal koreksi tidak valid.")
+    correction_type = str(payload.get("correction_type") or "").strip().lower()
+    if correction_type not in ATTENDANCE_CORRECTION_TYPES:
+        raise ValueError("Jenis koreksi tidak valid.")
+    reason = str(payload.get("reason") or "").strip()
+    if not reason:
+        raise ValueError("Alasan koreksi wajib diisi.")
+    before_payload = payload.get("before") if isinstance(payload.get("before"), dict) else {}
+    after_payload = payload.get("after") if isinstance(payload.get("after"), dict) else {}
+    conn = _db_connect()
+    try:
+        _ensure_attendance_correction_schema(conn)
+        identity = _attendance_context_identity_with_conn(
+            conn,
+            employee_id=payload.get("employee_id"),
+            user_id=payload.get("employee_user_id"),
+            employee_email=payload.get("employee_email"),
+        )
+        employee_id = int(identity.get("employee_id") or payload.get("employee_id") or 0) or None
+        employee_user_id = int(identity.get("user_id") or payload.get("employee_user_id") or 0) or None
+        employee_email = (identity.get("employee_email") or payload.get("employee_email") or "").strip().lower() or None
+        context = _resolve_attendance_context_with_conn(
+            conn,
+            employee_id=employee_id,
+            user_id=employee_user_id,
+            employee_email=employee_email,
+            work_date=work_date,
+        )
+        assignment = context.get("assignment") or {}
+        before_dry_run, after_dry_run = _attendance_correction_dry_run_preview(
+            employee_id=employee_id,
+            employee_user_id=employee_user_id,
+            employee_email=employee_email,
+            work_date=work_date,
+            after_payload=after_payload,
+        )
+        correction_payload = {
+            **payload,
+            "employee_id": employee_id,
+            "employee_user_id": employee_user_id,
+            "employee_email": employee_email,
+            "work_date": work_date,
+            "correction_type": correction_type,
+            "after": after_payload,
+            "reason": reason,
+        }
+        correction_key = str(payload.get("correction_key") or _attendance_correction_key(correction_payload))
+        status = "PENDING" if submit else "DRAFT"
+        now = _now_ts()
+        cur = conn.execute(
+            """
+            INSERT INTO attendance_correction_requests (
+                correction_key, correction_version, tenant_id, employee_id, employee_user_id,
+                employee_email, assignment_id, client_id, site_id, work_date, correction_type,
+                status, before_json, after_json, reason, dry_run_calculation_key,
+                dry_run_before_json, dry_run_after_json, payroll_lock_status, report_lock_status,
+                requested_by_user_id, requested_by_email, requested_at, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                correction_key,
+                ATTENDANCE_CORRECTION_VERSION,
+                assignment.get("tenant_id") or context.get("site", {}).get("tenant_id"),
+                employee_id,
+                employee_user_id,
+                employee_email,
+                assignment.get("assignment_id"),
+                assignment.get("client_id"),
+                assignment.get("site_id"),
+                work_date,
+                correction_type,
+                status,
+                json.dumps(before_payload, ensure_ascii=True, sort_keys=True),
+                json.dumps(after_payload, ensure_ascii=True, sort_keys=True),
+                reason,
+                (before_dry_run.get("days") or [{}])[0].get("calculation_key"),
+                json.dumps(before_dry_run, ensure_ascii=True, sort_keys=True),
+                json.dumps(after_dry_run, ensure_ascii=True, sort_keys=True),
+                str(payload.get("payroll_lock_status") or "not_checked"),
+                str(payload.get("report_lock_status") or "not_checked"),
+                actor.id if actor else None,
+                actor.email if actor else None,
+                now,
+                now,
+                now,
+            ),
+        )
+        request_id = int(cur.lastrowid)
+        _attendance_correction_history_with_conn(
+            conn,
+            correction_request_id=request_id,
+            action="SUBMIT" if submit else "DRAFT",
+            actor=actor,
+            before_status=None,
+            after_status=status,
+            before_json=before_payload,
+            after_json=after_payload,
+            note=reason,
+        )
+        conn.commit()
+        return _attendance_correction_by_id(request_id) or {}
+    finally:
+        conn.close()
+
+
+def _attendance_correction_by_id(request_id: int) -> dict | None:
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "attendance_correction_requests"):
+            return None
+        row = conn.execute("SELECT * FROM attendance_correction_requests WHERE id = ?", (int(request_id),)).fetchone()
+        return dict(row) if row else None
+    finally:
+        conn.close()
+
+
+def _transition_attendance_correction_request(
+    request_id: int,
+    *,
+    action: str,
+    actor: User | None = None,
+    note: str | None = None,
+) -> dict:
+    action_key = str(action or "").strip().upper()
+    if action_key not in {"SUBMIT", "APPROVE", "REJECT", "CANCEL"}:
+        raise ValueError("Aksi koreksi tidak valid.")
+    target_by_action = {"SUBMIT": "PENDING", "APPROVE": "APPROVED", "REJECT": "REJECTED", "CANCEL": "CANCELLED"}
+    conn = _db_connect()
+    try:
+        _ensure_attendance_correction_schema(conn)
+        row = conn.execute("SELECT * FROM attendance_correction_requests WHERE id = ?", (int(request_id),)).fetchone()
+        if not row:
+            raise ValueError("Correction request tidak ditemukan.")
+        before = dict(row)
+        current_status = str(row["status"] or "").upper()
+        target_status = target_by_action[action_key]
+        allowed = {
+            "SUBMIT": {"DRAFT"},
+            "APPROVE": {"PENDING"},
+            "REJECT": {"PENDING"},
+            "CANCEL": {"DRAFT", "PENDING"},
+        }
+        if current_status not in allowed[action_key]:
+            raise ValueError("Status correction request tidak valid untuk aksi ini.")
+        now = _now_ts()
+        review_fields = ""
+        params: list[object] = [target_status, now]
+        if action_key in {"APPROVE", "REJECT"}:
+            review_fields = ", reviewed_by_user_id = ?, reviewed_by_email = ?, reviewed_at = ?, review_note = ?"
+            params.extend([actor.id if actor else None, actor.email if actor else None, now, note])
+        params.append(int(request_id))
+        conn.execute(
+            f"""
+            UPDATE attendance_correction_requests
+            SET status = ?, updated_at = ?
+                {review_fields}
+            WHERE id = ?
+            """,
+            tuple(params),
+        )
+        after = dict(conn.execute("SELECT * FROM attendance_correction_requests WHERE id = ?", (int(request_id),)).fetchone())
+        _attendance_correction_history_with_conn(
+            conn,
+            correction_request_id=int(request_id),
+            action=action_key,
+            actor=actor,
+            before_status=current_status,
+            after_status=target_status,
+            before_json=before,
+            after_json=after,
+            note=note,
+        )
+        conn.commit()
+        return after
+    finally:
+        conn.close()
+
+
+def _attendance_correction_data_quality_report(sample_limit: int = 25) -> dict:
+    limit = max(1, min(int(sample_limit or 25), 100))
+    generated_at = _now_ts()
+    checks: list[dict] = []
+
+    def add_check(key: str, label: str, severity: str, rows: list[sqlite3.Row | dict], detail: str) -> None:
+        normalized_rows = [dict(row) for row in rows]
+        checks.append(
+            {
+                "key": key,
+                "label": label,
+                "severity": severity,
+                "count": len(normalized_rows),
+                "sample_limit": limit,
+                "rows": normalized_rows[:limit],
+                "detail": detail,
+            }
+        )
+
+    conn = _db_connect()
+    try:
+        _ensure_attendance_correction_schema(conn)
+        add_check(
+            "corrections_missing_required_contract",
+            "Correction requests missing required contract fields",
+            "blocker",
+            conn.execute(
+                """
+                SELECT id, correction_key, work_date, correction_type, status, reason
+                FROM attendance_correction_requests
+                WHERE correction_key IS NULL OR trim(correction_key) = ''
+                   OR work_date IS NULL OR trim(work_date) = ''
+                   OR correction_type IS NULL OR trim(correction_type) = ''
+                   OR status IS NULL OR trim(status) = ''
+                   OR reason IS NULL OR trim(reason) = ''
+                   OR before_json IS NULL OR after_json IS NULL
+                ORDER BY id
+                """
+            ).fetchall(),
+            "Corrections must retain before/after/reason/status for auditability.",
+        )
+        add_check(
+            "corrections_invalid_status_or_type",
+            "Correction requests use unknown status/type",
+            "blocker",
+            conn.execute(
+                f"""
+                SELECT id, correction_type, status
+                FROM attendance_correction_requests
+                WHERE status NOT IN ({",".join("?" for _ in ATTENDANCE_CORRECTION_STATUSES)})
+                   OR correction_type NOT IN ({",".join("?" for _ in ATTENDANCE_CORRECTION_TYPES)})
+                ORDER BY id
+                """,
+                tuple(sorted(ATTENDANCE_CORRECTION_STATUSES)) + tuple(sorted(ATTENDANCE_CORRECTION_TYPES)),
+            ).fetchall(),
+            "Stage 6 status and correction type must stay within the explicit contract.",
+        )
+        add_check(
+            "approved_corrections_without_history",
+            "Approved corrections missing history rows",
+            "blocker",
+            conn.execute(
+                """
+                SELECT r.id, r.status
+                FROM attendance_correction_requests r
+                WHERE r.status = 'APPROVED'
+                  AND NOT EXISTS (
+                      SELECT 1
+                      FROM attendance_correction_histories h
+                      WHERE h.correction_request_id = r.id
+                        AND h.action = 'APPROVE'
+                  )
+                ORDER BY r.id
+                """
+            ).fetchall(),
+            "Approval must be traceable through correction history.",
+        )
+        add_check(
+            "corrections_missing_dry_run_link",
+            "Corrections missing dry-run recalculation preview",
+            "warning",
+            conn.execute(
+                """
+                SELECT id, status, dry_run_calculation_key
+                FROM attendance_correction_requests
+                WHERE dry_run_calculation_key IS NULL OR trim(dry_run_calculation_key) = ''
+                   OR dry_run_before_json IS NULL OR trim(dry_run_before_json) = ''
+                   OR dry_run_after_json IS NULL OR trim(dry_run_after_json) = ''
+                ORDER BY id
+                """
+            ).fetchall(),
+            "Stage 6 links correction approval to Stage 5 dry-run only; it is not official payroll/report output.",
+        )
+        add_check(
+            "approved_corrections_locked_downstream",
+            "Approved corrections with locked downstream state",
+            "warning",
+            conn.execute(
+                """
+                SELECT id, payroll_lock_status, report_lock_status
+                FROM attendance_correction_requests
+                WHERE status = 'APPROVED'
+                  AND (
+                      lower(COALESCE(payroll_lock_status, '')) = 'locked'
+                      OR lower(COALESCE(report_lock_status, '')) = 'locked'
+                  )
+                ORDER BY id
+                """
+            ).fetchall(),
+            "Payroll/report lock interaction is tracked here, but official downstream handling waits for later stages.",
+        )
+        blocker_count = sum(check["count"] for check in checks if check.get("severity") == "blocker")
+        warning_count = sum(check["count"] for check in checks if check.get("severity") == "warning")
+        return {
+            "generated_at": generated_at,
+            "database_path": DB_PATH if _database_driver() == "sqlite" else None,
+            "database_driver": _database_driver(),
+            "ready_for_stage6": blocker_count == 0,
+            "dry_run_linkage_only": True,
+            "official_report_payroll_cutover": False,
+            "writer_cutover": False,
+            "blocker_count": blocker_count,
+            "warning_count": warning_count,
+            "checks": checks,
+        }
+    finally:
+        conn.commit()
+        conn.close()
+
+
 def _foreign_key_exists(
     conn: sqlite3.Connection,
     table: str,
@@ -28392,6 +30529,58 @@ def _ensure_shift_workmode_payroll_schema(conn: sqlite3.Connection) -> None:
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_employee_rosters_tenant_date ON employee_rosters(tenant_id, roster_date)"
     )
+    if _table_exists(conn, "employee_rosters"):
+        _ensure_column(conn, "employee_rosters", "employee_id", "employee_id INTEGER")
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_employee_rosters_employee_id_date ON employee_rosters(employee_id, roster_date)"
+        )
+        if _table_exists(conn, "assignments"):
+            assignment_employee_expr = "a.employee_id" if "employee_id" in _table_columns(conn, "assignments") else "NULL"
+            conn.execute(
+                f"""
+                UPDATE employee_rosters
+                SET employee_id = (
+                    SELECT {assignment_employee_expr}
+                    FROM assignments a
+                    WHERE a.id = employee_rosters.assignment_id
+                      AND {assignment_employee_expr} IS NOT NULL
+                    LIMIT 1
+                )
+                WHERE employee_id IS NULL
+                  AND assignment_id IS NOT NULL
+                  AND EXISTS (
+                      SELECT 1
+                      FROM assignments a
+                      WHERE a.id = employee_rosters.assignment_id
+                        AND {assignment_employee_expr} IS NOT NULL
+                  )
+                """
+            )
+        if _table_exists(conn, "users") and _table_exists(conn, "employees"):
+            conn.execute(
+                """
+                UPDATE employee_rosters
+                SET employee_id = (
+                    SELECT MIN(e.id)
+                    FROM users u
+                    JOIN employees e ON lower(e.email) = lower(u.email)
+                    WHERE u.id = employee_rosters.employee_user_id
+                )
+                WHERE employee_id IS NULL
+                  AND EXISTS (
+                      SELECT 1
+                      FROM users u
+                      JOIN employees e ON lower(e.email) = lower(u.email)
+                      WHERE u.id = employee_rosters.employee_user_id
+                  )
+                  AND (
+                      SELECT COUNT(DISTINCT e.id)
+                      FROM users u
+                      JOIN employees e ON lower(e.email) = lower(u.email)
+                      WHERE u.id = employee_rosters.employee_user_id
+                  ) = 1
+                """
+            )
 
     if _table_exists(conn, "assignments"):
         _ensure_column(conn, "assignments", "work_mode_policy_id", "work_mode_policy_id INTEGER")
@@ -34227,6 +36416,9 @@ def _init_db() -> None:
         _ensure_employee_movement_status_rehire_schema(conn)
         _ensure_organization_structure_schema(conn)
         _ensure_shift_workmode_payroll_schema(conn)
+        _ensure_attendance_event_contract_schema(conn)
+        _ensure_attendance_calculation_dry_run_schema(conn)
+        _ensure_attendance_correction_schema(conn)
         _ensure_client_identity_indexes(conn)
         _ensure_platform_owner_from_env(conn)
 
@@ -38467,10 +40659,12 @@ def _resolve_employee_work_plan_with_conn(
         "ready": False,
         "blockers": [{"code": "work_plan_missing", "message": "Jadwal kerja belum tersedia."}],
         "assignment_id": None,
+        "employee_id": None,
         "tenant_id": None,
         "client_id": None,
         "site_id": None,
         "site_name": None,
+        "timezone": None,
         "shift": _shift_snapshot_from_row(None),
         "shift_id": None,
         "shift_name": None,
@@ -38493,6 +40687,7 @@ def _resolve_employee_work_plan_with_conn(
             SELECT
                 r.*,
                 s.name AS site_name,
+                s.timezone AS site_timezone,
                 sh.id AS shift_row_id,
                 sh.name AS shift_name,
                 sh.code AS shift_code,
@@ -38543,10 +40738,12 @@ def _resolve_employee_work_plan_with_conn(
             "ready": True,
             "blockers": [],
             "assignment_id": int(_row_get(roster, "assignment_id") or 0) or None,
+            "employee_id": int(_row_get(roster, "employee_id") or 0) or None,
             "tenant_id": tenant_id,
             "client_id": int(_row_get(roster, "client_id") or 0) or None,
             "site_id": site_id,
             "site_name": _row_get(roster, "site_name"),
+            "timezone": _row_get(roster, "site_timezone") or "Asia/Jakarta",
             "shift": shift,
             "shift_id": shift["id"],
             "shift_name": shift["name"],
@@ -38569,6 +40766,7 @@ def _resolve_employee_work_plan_with_conn(
                 s.client_id AS site_client_id,
                 s.tenant_id AS site_tenant_id,
                 s.name AS site_name,
+                s.timezone AS site_timezone,
                 s.work_mode AS site_work_mode,
                 sh.id AS shift_row_id,
                 sh.name AS shift_name,
@@ -38624,10 +40822,12 @@ def _resolve_employee_work_plan_with_conn(
         "ready": True,
         "blockers": [],
         "assignment_id": int(_row_get(assignment, "id") or 0) or None,
+        "employee_id": int(_row_get(assignment, "employee_id") or 0) or None,
         "tenant_id": tenant_id,
         "client_id": int(_row_get(assignment, "client_id") or _row_get(assignment, "site_client_id") or 0) or None,
         "site_id": site_id,
         "site_name": _row_get(assignment, "site_name"),
+        "timezone": _row_get(assignment, "site_timezone") or "Asia/Jakarta",
         "shift": shift,
         "shift_id": shift["id"],
         "shift_name": shift["name"],
@@ -38640,6 +40840,75 @@ def _resolve_employee_work_plan_with_conn(
         "work_mode": work_mode_policy["key"],
         "work_mode_policy": work_mode_policy,
     }
+
+
+def _work_plan_contract(work_plan: dict | None) -> dict:
+    plan = work_plan if isinstance(work_plan, dict) else {}
+    shift = plan.get("shift") if isinstance(plan.get("shift"), dict) else {}
+    start_time = plan.get("start_time") or shift.get("start_time")
+    end_time = plan.get("end_time") or shift.get("end_time")
+    timezone = plan.get("timezone") or "Asia/Jakarta"
+    blockers = list(plan.get("blockers") or [])
+    if plan.get("source") == "missing":
+        blockers = blockers or [{"code": "schedule_unresolved", "message": "Jadwal kerja belum tersedia."}]
+    if not plan.get("is_off_day") and not (start_time and end_time):
+        blockers.append({"code": "shift_unresolved", "message": "Shift aktif belum memiliki jam mulai dan selesai."})
+    return {
+        "ready": bool(plan.get("ready")) and not blockers,
+        "source": plan.get("source") or "missing",
+        "employee_id": int(plan.get("employee_id") or 0) or None,
+        "employee_user_id": int(plan.get("employee_user_id") or 0) or None,
+        "assignment_id": int(plan.get("assignment_id") or 0) or None,
+        "tenant_id": int(plan.get("tenant_id") or 0) or None,
+        "client_id": int(plan.get("client_id") or 0) or None,
+        "site_id": int(plan.get("site_id") or 0) or None,
+        "timezone": timezone,
+        "shift_id": int(plan.get("shift_id") or shift.get("id") or 0) or None,
+        "scheduled_start": start_time,
+        "scheduled_end": end_time,
+        "grace_minutes": int(plan.get("grace_minutes") or shift.get("grace_minutes") or 0),
+        "minimum_work_minutes": int(plan.get("minimum_work_minutes") or shift.get("minimum_work_minutes") or 0),
+        "is_overnight": bool(plan.get("is_overnight") or shift.get("is_overnight")),
+        "is_off_day": bool(plan.get("is_off_day") or shift.get("is_off_day")),
+        "work_mode": plan.get("work_mode") or "ONSITE",
+        "break_policy": {"source": "documented_only", "status": "not_configured", "break_minutes": 0},
+        "calendar_policy": {"source": "documented_only", "status": "not_configured"},
+        "blockers": blockers,
+    }
+
+
+def _resolve_employee_work_plan_context_with_conn(
+    conn: sqlite3.Connection,
+    *,
+    employee_id: int | None = None,
+    employee_user_id: int | None = None,
+    date_key: str | None = None,
+) -> dict:
+    identity = _attendance_context_identity_with_conn(
+        conn,
+        employee_id=employee_id,
+        user_id=employee_user_id,
+    )
+    user_id = int(identity.get("user_id") or employee_user_id or 0) or None
+    if not user_id:
+        plan = {
+            "employee_user_id": None,
+            "employee_id": identity.get("employee_id"),
+            "date": _normalize_date_input(date_key) or _today_key(),
+            "source": "missing",
+            "ready": False,
+            "blockers": [{"code": "user_compatibility_unresolved", "message": "Work plan existing masih membutuhkan employee_user_id."}],
+        }
+    else:
+        plan = _resolve_employee_work_plan_with_conn(conn, user_id, date_key)
+        plan["employee_id"] = int(identity.get("employee_id") or plan.get("employee_id") or 0) or None
+    plan["identity"] = {
+        "employee_id": int(identity.get("employee_id") or 0) or None,
+        "employee_user_id": user_id,
+        "source": identity.get("source"),
+    }
+    plan["contract"] = _work_plan_contract(plan)
+    return plan
 
 
 def _resolve_employee_work_plan(employee_user_id: int, date_key: str | None = None) -> dict:
@@ -38892,6 +41161,7 @@ def _roster_payload_from_form(form: dict, actor: User | None = None) -> tuple[di
 
     return {
         "tenant_id": tenant_id,
+        "employee_id": int(assignment.get("employee_id") or 0) or None,
         "employee_user_id": int(assignment.get("employee_user_id") or 0),
         "assignment_id": int(assignment.get("id") or 0),
         "client_id": int(assignment.get("client_id") or 0) or None,
@@ -38907,10 +41177,68 @@ def _roster_payload_from_form(form: dict, actor: User | None = None) -> tuple[di
     }, None
 
 
+def _validate_employee_roster_payload_with_conn(conn: sqlite3.Connection, payload: dict) -> dict:
+    normalized = dict(payload or {})
+    assignment_id = int(normalized.get("assignment_id") or 0)
+    if not assignment_id:
+        raise ValueError("Assignment wajib dipilih untuk roster.")
+    assignment = conn.execute("SELECT * FROM assignments WHERE id = ?", (assignment_id,)).fetchone()
+    if not assignment:
+        raise ValueError("Assignment tidak ditemukan.")
+    assignment_employee_user_id = int(_row_get(assignment, "employee_user_id") or 0)
+    if assignment_employee_user_id and int(normalized.get("employee_user_id") or 0) != assignment_employee_user_id:
+        raise ValueError("Roster employee_user_id tidak cocok dengan assignment.")
+    assignment_employee_id = int(_row_get(assignment, "employee_id") or 0) or _resolve_assignment_employee_id(conn, assignment_employee_user_id)
+    if assignment_employee_id:
+        payload_employee_id = int(normalized.get("employee_id") or 0) or None
+        if payload_employee_id and payload_employee_id != assignment_employee_id:
+            raise ValueError("Roster employee_id tidak cocok dengan assignment.")
+        normalized["employee_id"] = assignment_employee_id
+    normalized["employee_user_id"] = assignment_employee_user_id
+    normalized["site_id"] = int(_row_get(assignment, "site_id") or normalized.get("site_id") or 0) or None
+    normalized["client_id"] = int(_row_get(assignment, "client_id") or normalized.get("client_id") or 0) or None
+    normalized["tenant_id"] = int(_row_get(assignment, "tenant_id") or normalized.get("tenant_id") or 0) or _resolve_tenant_id_for_site(normalized.get("site_id"))
+    roster_date = _normalize_date_input(normalized.get("roster_date"))
+    if not roster_date:
+        raise ValueError("Tanggal roster tidak valid.")
+    normalized["roster_date"] = roster_date
+    start_date = _normalize_date_input(_row_get(assignment, "start_date")) or _row_get(assignment, "start_date")
+    end_date = _normalize_date_input(_row_get(assignment, "end_date")) if _row_get(assignment, "end_date") else None
+    if start_date and roster_date < start_date:
+        raise ValueError("Tanggal roster berada sebelum assignment aktif.")
+    if end_date and roster_date > end_date:
+        raise ValueError("Tanggal roster berada setelah assignment selesai.")
+    shift_id = int(normalized.get("shift_id") or 0) or None
+    if shift_id and normalized.get("site_id") and not _site_shift_available_with_conn(
+        conn,
+        int(normalized["site_id"]),
+        shift_id,
+        tenant_id=normalized.get("tenant_id"),
+    ):
+        raise ValueError("Shift roster belum tersedia di site.")
+    if assignment_employee_id and "employee_id" in _table_columns(conn, "employee_rosters"):
+        row = conn.execute(
+            """
+            SELECT id, employee_user_id
+            FROM employee_rosters
+            WHERE employee_id = ?
+              AND roster_date = ?
+              AND employee_user_id <> ?
+              AND lower(COALESCE(status, 'scheduled')) NOT IN ('cancelled', 'deleted')
+            LIMIT 1
+            """,
+            (assignment_employee_id, roster_date, assignment_employee_user_id),
+        ).fetchone()
+        if row:
+            raise ValueError("Roster canonical employee sudah ada pada tanggal ini.")
+    return normalized
+
+
 def _upsert_employee_roster(payload: dict, actor: User | None = None) -> int:
     conn = _db_connect()
     try:
         _ensure_shift_workmode_payroll_schema(conn)
+        payload = _validate_employee_roster_payload_with_conn(conn, payload)
         existing = conn.execute(
             """
             SELECT *
@@ -38928,13 +41256,14 @@ def _upsert_employee_roster(payload: dict, actor: User | None = None) -> int:
             conn.execute(
                 """
                 UPDATE employee_rosters
-                SET tenant_id = ?, assignment_id = ?, client_id = ?, site_id = ?,
+                SET tenant_id = ?, employee_id = ?, assignment_id = ?, client_id = ?, site_id = ?,
                     shift_id = ?, work_mode_policy_id = ?, work_mode = ?, status = ?,
                     source = ?, notes = ?, updated_at = ?
                 WHERE id = ?
                 """,
                 (
                     payload.get("tenant_id"),
+                    payload.get("employee_id"),
                     payload.get("assignment_id"),
                     payload.get("client_id"),
                     payload.get("site_id"),
@@ -38954,13 +41283,14 @@ def _upsert_employee_roster(payload: dict, actor: User | None = None) -> int:
             cur = conn.execute(
                 """
                 INSERT INTO employee_rosters (
-                    tenant_id, employee_user_id, assignment_id, client_id, site_id,
+                    tenant_id, employee_id, employee_user_id, assignment_id, client_id, site_id,
                     shift_id, work_mode_policy_id, work_mode, roster_date, status,
                     source, notes, created_by_user_id, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     payload.get("tenant_id"),
+                    payload.get("employee_id"),
                     payload.get("employee_user_id"),
                     payload.get("assignment_id"),
                     payload.get("client_id"),
@@ -44819,6 +47149,196 @@ def _attendance_policy_review_decision(policy: dict | None, risk: dict, *, new_d
     return {"action": action, "status": status}
 
 
+ATTENDANCE_CANONICAL_WRITER_FLAG = "ATTENDANCE_CANONICAL_WRITER_ENABLED"
+
+
+def _attendance_canonical_writer_enabled() -> bool:
+    return str(os.environ.get(ATTENDANCE_CANONICAL_WRITER_FLAG, "")).strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _attendance_canonical_writer_context(
+    *,
+    employee_id: int | None,
+    employee_user_id: int | None,
+    employee_email: str | None,
+    work_date: str,
+    tenant_id: int | None = None,
+    client_id: int | None = None,
+    site_id: int | None = None,
+) -> dict:
+    return _resolve_attendance_context(
+        employee_id=employee_id,
+        user_id=employee_user_id,
+        employee_email=employee_email,
+        work_date=work_date,
+        tenant_id=tenant_id,
+        client_id=client_id,
+        site_id=site_id,
+    )
+
+
+def _attendance_event_source_for_writer(source: str | None, method: str | None) -> str:
+    source_key = str(source or "").strip().lower()
+    method_key = str(method or "").strip().lower()
+    if "manual" in {source_key, method_key} or "manual" in source_key:
+        return "manual"
+    if source_key in {"device", "import", "system"}:
+        return source_key
+    return "self_service"
+
+
+def _attendance_canonical_writer_event_payload(
+    *,
+    record_id: int,
+    employee_email: str,
+    action: str,
+    method: str,
+    source: str,
+    created_at: str,
+    date_value: str,
+    device_context: dict,
+    selfie_sha256: str | None,
+    lat: float | None,
+    lng: float | None,
+    gps_accuracy_m: float | None,
+    canonical_context: dict,
+) -> dict:
+    identity = canonical_context.get("identity") if isinstance(canonical_context.get("identity"), dict) else {}
+    assignment = canonical_context.get("assignment") if isinstance(canonical_context.get("assignment"), dict) else {}
+    site = canonical_context.get("site") if isinstance(canonical_context.get("site"), dict) else {}
+    return {
+        "action": action,
+        "method": method,
+        "source": source,
+        "event_source": _attendance_event_source_for_writer(source, method),
+        "event_time": created_at,
+        "work_date": date_value,
+        "source_record_id": record_id,
+        "source_request_id": f"attendance:{record_id}",
+        "employee_id": identity.get("employee_id"),
+        "employee_user_id": identity.get("user_id"),
+        "employee_email": identity.get("employee_email") or employee_email,
+        "tenant_id": assignment.get("tenant_id") or site.get("tenant_id"),
+        "client_id": assignment.get("client_id") or site.get("client_id"),
+        "site_id": assignment.get("site_id") or site.get("id"),
+        "assignment_id": assignment.get("assignment_id") or assignment.get("id"),
+        "timezone": site.get("timezone") or assignment.get("site_timezone") or "Asia/Jakarta",
+        "device_hash": device_context.get("device_hash") if isinstance(device_context, dict) else None,
+        "selfie_sha256": selfie_sha256 or None,
+        "lat": lat,
+        "lng": lng,
+        "gps_accuracy_m": gps_accuracy_m,
+        "metadata": {
+            "stage": "stage7_canonical_writer_bridge",
+            "legacy_attendance_preserved": True,
+            "official_report_payroll_cutover": False,
+        },
+    }
+
+
+def _attendance_canonical_writer_data_quality_report(sample_limit: int = 25) -> dict:
+    limit = max(1, min(int(sample_limit or 25), 100))
+    checks: list[dict] = []
+
+    def add_check(key: str, label: str, severity: str, rows: list[sqlite3.Row | dict], detail: str) -> None:
+        normalized_rows = [dict(row) for row in rows]
+        checks.append(
+            {
+                "key": key,
+                "label": label,
+                "severity": severity,
+                "count": len(normalized_rows),
+                "sample_limit": limit,
+                "rows": normalized_rows[:limit],
+                "detail": detail,
+            }
+        )
+
+    conn = _db_connect()
+    try:
+        _ensure_attendance_event_contract_schema(conn)
+        add_check(
+            "canonical_writer_events_without_legacy_attendance",
+            "Canonical writer events without preserved legacy attendance row",
+            "blocker",
+            conn.execute(
+                """
+                SELECT e.id, e.source_record_id, e.employee_id, e.employee_email, e.work_date, e.event_type
+                FROM attendance_events e
+                LEFT JOIN attendance a ON a.id = e.source_record_id
+                WHERE e.source_request_id LIKE 'attendance:%'
+                  AND e.source_record_id IS NOT NULL
+                  AND a.id IS NULL
+                ORDER BY e.id
+                """
+            ).fetchall(),
+            "Stage 7 writer bridge must preserve legacy attendance and only add canonical event linkage.",
+        )
+        add_check(
+            "canonical_writer_scope_mismatch",
+            "Canonical writer event snapshot mismatches preserved legacy row",
+            "blocker",
+            conn.execute(
+                """
+                SELECT e.id, e.source_record_id, e.employee_id AS event_employee_id,
+                       a.employee_id AS attendance_employee_id, e.site_id AS event_site_id,
+                       a.site_id AS attendance_site_id, e.client_id AS event_client_id,
+                       a.client_id AS attendance_client_id, e.event_type, a.action, e.work_date, a.date
+                FROM attendance_events e
+                JOIN attendance a ON a.id = e.source_record_id
+                WHERE e.source_request_id LIKE 'attendance:%'
+                  AND (
+                    COALESCE(e.employee_id, 0) != COALESCE(a.employee_id, 0)
+                    OR COALESCE(e.site_id, 0) != COALESCE(a.site_id, 0)
+                    OR COALESCE(e.client_id, 0) != COALESCE(a.client_id, 0)
+                    OR COALESCE(e.work_date, '') != COALESCE(a.date, '')
+                    OR COALESCE(e.event_type, '') != COALESCE(a.action, '')
+                  )
+                ORDER BY e.id
+                """
+            ).fetchall(),
+            "Canonical event and legacy row must describe the same employee/date/action/site snapshot during reversible bridge mode.",
+        )
+        add_check(
+            "legacy_attendance_without_stage7_event",
+            "Legacy attendance rows not yet linked to a Stage 7 canonical writer event",
+            "info" if not _attendance_canonical_writer_enabled() else "warning",
+            conn.execute(
+                """
+                SELECT a.id, a.employee_id, a.employee_email, a.date, a.action, a.site_id, a.client_id
+                FROM attendance a
+                LEFT JOIN attendance_events e
+                  ON e.source_record_id = a.id
+                 AND e.source_request_id = 'attendance:' || a.id
+                WHERE e.id IS NULL
+                ORDER BY a.id DESC
+                LIMIT ?
+                """,
+                (limit,),
+            ).fetchall(),
+            "Expected for old rows and while the feature flag is off; new flagged writes should create canonical events.",
+        )
+    finally:
+        conn.close()
+
+    blocker_count = sum(1 for check in checks if check["severity"] == "blocker" and check["count"] > 0)
+    warning_count = sum(1 for check in checks if check["severity"] == "warning" and check["count"] > 0)
+    return {
+        "generated_at": _now_ts(),
+        "stage": "STAGE 7",
+        "ready_for_stage7": blocker_count == 0,
+        "feature_flag": ATTENDANCE_CANONICAL_WRITER_FLAG,
+        "feature_flag_enabled": _attendance_canonical_writer_enabled(),
+        "reversible_path": True,
+        "legacy_attendance_preserved": True,
+        "writer_cutover_allowed": _attendance_canonical_writer_enabled(),
+        "official_report_payroll_cutover": False,
+        "blocker_count": blocker_count,
+        "warning_count": warning_count,
+        "checks": checks,
+    }
+
+
 def _create_attendance_record(
     employee: dict | None,
     employee_email: str,
@@ -44872,6 +47392,41 @@ def _create_attendance_record(
             tenant_id = _resolve_tenant_id_for_site(site_id)
         elif client_id:
             tenant_id = _resolve_tenant_id_for_client(client_id)
+    canonical_writer_enabled = _attendance_canonical_writer_enabled()
+    canonical_context: dict | None = None
+    canonical_writer_event_id = None
+    if canonical_writer_enabled:
+        try:
+            canonical_context = _attendance_canonical_writer_context(
+                employee_id=int(employee_id or 0) or None,
+                employee_user_id=employee_user_id,
+                employee_email=employee_email,
+                work_date=date_value,
+                tenant_id=tenant_id,
+                client_id=client_id,
+                site_id=site_id,
+            )
+        except Exception as exc:
+            canonical_context = {
+                "ready": False,
+                "blockers": [{"code": "canonical_context_error", "message": str(exc)}],
+                "warnings": [],
+            }
+        if canonical_context.get("ready"):
+            identity_context = canonical_context.get("identity") if isinstance(canonical_context.get("identity"), dict) else {}
+            assignment_context = canonical_context.get("assignment") if isinstance(canonical_context.get("assignment"), dict) else {}
+            site_context = canonical_context.get("site") if isinstance(canonical_context.get("site"), dict) else {}
+            employee_id = int(identity_context.get("employee_id") or 0) or employee_id
+            employee_user_id = int(identity_context.get("user_id") or 0) or employee_user_id
+            employee_email = identity_context.get("employee_email") or employee_email
+            employee_name = identity_context.get("employee_name") or employee_name
+            assignment_id = int(assignment_context.get("assignment_id") or assignment_context.get("id") or 0) or assignment_id
+            site_id = int(assignment_context.get("site_id") or site_context.get("id") or 0) or site_id
+            client_id = int(assignment_context.get("client_id") or site_context.get("client_id") or 0) or client_id
+            tenant_id = int(assignment_context.get("tenant_id") or site_context.get("tenant_id") or 0) or tenant_id
+            branch_id = site_id
+            if isinstance(canonical_context.get("work_plan"), dict) and canonical_context["work_plan"].get("ready"):
+                work_plan = canonical_context["work_plan"]
     policy_snapshot = json.dumps(policy or {}, ensure_ascii=True, sort_keys=True)
     work_plan = work_plan if isinstance(work_plan, dict) else None
     if work_plan is None and employee_user_id:
@@ -44953,6 +47508,10 @@ def _create_attendance_record(
     print(f"[API] INSERT attendance: email={employee_email}, date={date_value}, time={time_value}, action={action}, method={method}, device_time={device_time}, source={source}, selfie_path={selfie_path}, created_at={created_at}")
     conn = _db_connect()
     try:
+        if employee_id and _table_exists(conn, "employees"):
+            employee_exists = conn.execute("SELECT 1 FROM employees WHERE id = ? LIMIT 1", (int(employee_id),)).fetchone()
+            if not employee_exists:
+                employee_id = None
         cur = conn.execute(
             """
             INSERT INTO attendance (
@@ -45041,6 +47600,24 @@ def _create_attendance_record(
             ),
         )
         record_id = int(cur.lastrowid)
+        if canonical_writer_enabled and canonical_context and canonical_context.get("ready"):
+            event_payload = _attendance_canonical_writer_event_payload(
+                record_id=record_id,
+                employee_email=employee_email,
+                action=action,
+                method=method,
+                source=source,
+                created_at=created_at,
+                date_value=date_value,
+                device_context=device_context,
+                selfie_sha256=selfie_sha256,
+                lat=lat,
+                lng=lng,
+                gps_accuracy_m=gps_accuracy_m,
+                canonical_context=canonical_context,
+            )
+            canonical_writer_event = _attendance_event_contract_from_payload(event_payload, context=canonical_context)
+            canonical_writer_event_id = _insert_attendance_event_contract_with_conn(conn, canonical_writer_event)
     finally:
         conn.commit()
         conn.close()
@@ -45080,6 +47657,10 @@ def _create_attendance_record(
         "work_context": work_context,
         "mobile_task_context": mobile_task_context,
         "client_visit_context": client_visit_context,
+        "canonical_writer_enabled": canonical_writer_enabled,
+        "canonical_writer_event_id": canonical_writer_event_id,
+        "canonical_context_ready": bool(canonical_context and canonical_context.get("ready")),
+        "canonical_context_blockers": (canonical_context or {}).get("blockers") or [],
     }
 
 
