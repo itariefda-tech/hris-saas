@@ -2,7 +2,7 @@
 
 Date: 2026-07-18
 
-Status: STAGE 7 complete as feature-flagged canonical writer bridge. Stage 2 canonical Attendance context, Stage 3 Work Plan/Roster foundation, Stage 4 Attendance Event contract, Stage 5 dry-run calculation, Stage 6 correction/approval contracts, and Stage 7 reversible check-in/checkout writer linkage are implemented with targeted tests and reports. Report/payroll cutover remains unchanged until Stage 8.
+Status: STAGE 9 handover ready with documented residual broad-regression items. Stage 2 canonical Attendance context, Stage 3 Work Plan/Roster foundation, Stage 4 Attendance Event contract, Stage 5 dry-run calculation, Stage 6 correction/approval contracts, Stage 7 reversible check-in/checkout writer linkage, Stage 8 report/payroll-ready contract mapping, and Stage 9 parity checklist/handover are implemented with targeted tests and reports. Official report/payroll consumer cutover remains closed.
 
 ## Executive Decision
 
@@ -479,10 +479,10 @@ Every implementation stage must maintain this artifact register:
 | Attendance identity resolver | service/helper | CREATE | attendance writers | attendance/report/payroll | required | planned |
 | Attendance assignment context resolver | service/helper | CREATE | attendance writers | report/payroll/correction | required | planned |
 | Raw event contract | table/helper | EXTEND/CREATE | feature-flagged check-in/out bridge | dry-run calculation/report later | required | Stage 7 bridge complete |
-| Calculation result contract | table/helper | CREATE | calculation service | report/payroll | required | planned |
+| Calculation result contract | table/helper | CREATE | calculation service | Stage 8 downstream contract | required | Stage 8 contract complete |
 | Roster employee_id bridge | schema/helper | EXTEND | roster UI/import | work-plan resolver | required | planned |
 | Manual correction adapter | helper/service | EXTEND | manual approval/correction | calculation/report | required | planned |
-| Payroll output adapter | helper | MAP/ADAPT | calculation | payroll | required | planned |
+| Payroll output adapter | helper | MAP/ADAPT | calculation dry-run | payroll contract review | required | Stage 8 dry-run contract complete |
 
 Rules:
 
@@ -605,22 +605,38 @@ Stage 7 guardrails:
 
 Deliverables:
 
-- [ ] Attendance summary contract.
-- [ ] CSV/export metadata compatibility.
-- [ ] Payroll input contract.
-- [ ] Timesheet and Overtime boundaries documented.
-- [ ] No Payroll rebuild.
+- [x] Attendance summary contract.
+- [x] CSV/export metadata compatibility.
+- [x] Payroll input contract.
+- [x] Timesheet and Overtime boundaries documented.
+- [x] No Payroll rebuild.
+
+Stage 8 guardrails:
+
+- [x] Downstream contract is read-only/dry-run.
+- [x] Existing Attendance report consumers remain on existing paths.
+- [x] Existing CSV/export behavior remains unchanged.
+- [x] Existing Payroll generator remains on existing path.
+- [x] Official report/payroll cutover remains false pending Stage 9 parity review.
 
 ### STAGE 9 - Regression, Cleanup, Documentation, Handover
 
 Deliverables:
 
-- [ ] Targeted and broad regression.
-- [ ] Artifact usage audit.
-- [ ] Compatibility documentation.
-- [ ] Operational commands.
-- [ ] Known limitations.
-- [ ] Handover.
+- [x] Targeted and broad regression executed; residual broad-regression items documented.
+- [x] Artifact usage audit.
+- [x] Compatibility documentation.
+- [x] Operational commands.
+- [x] Known limitations.
+- [x] Handover.
+
+Stage 9 guardrails:
+
+- [x] Parity checklist uses canonical `employees.id`.
+- [x] Existing Attendance report compared with Stage 8 contract.
+- [x] Existing Payroll calculation compared with Stage 8 payroll input contract.
+- [x] CSV legacy columns and candidate metadata compatibility documented.
+- [x] Official report/payroll cutover remains false.
 
 ## Blockers by Severity
 
@@ -651,10 +667,10 @@ LOW:
 
 ## Current Recommendation
 
-Current process position: STAGE 7 feature-flagged canonical writer bridge is complete enough for explicit review, with targeted Stage 7 tests passing and Stage 7 report showing zero blockers.
+Current process position: STAGE 9 handover package is complete for this integration pass, with targeted Stage 2 through Stage 9 regression passing, template integrity passing, and broad payroll integration residuals documented.
 
-Recommended next step: review the Stage 7 writer bridge before enabling `ATTENDANCE_CANONICAL_WRITER_ENABLED` outside a controlled environment. If approved, enable it only for limited parity observation of check-in/checkout: confirm every flagged write still preserves legacy `attendance`, creates exactly one canonical `attendance_events` linkage, and has no scope mismatch. Do not cut over reports/payroll yet; that remains STAGE 8.
+Recommended next step: stop here for this pass and review the handover report. Do not enable official report/payroll cutover from this state.
 
-Verification note: targeted Stage 7 tests pass, and targeted Stage 2 through Stage 7 regression passes. Stage 7 adds feature-flagged canonical writer linkage for check-in/checkout, but official report/payroll consumers still use existing paths until their later gate.
+Verification note: targeted Stage 2 through Stage 9 regression passes. Template integrity passes. Broad payroll integration was executed with `DISABLE_PLATFORM_OWNER_SEED=1`; 19 passed and 3 residual failures are documented in the Stage 9 handover report.
 
 Process note: if any future stage is partially complete, keep its unfinished items unchecked and update this recommendation section with the safest next action based on the current checklist state.

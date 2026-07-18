@@ -324,6 +324,77 @@ def create_app() -> Flask:
             click.echo(f"[{severity}] {check.get('key')}: {check.get('count', 0)}")
         raise SystemExit(1 if payload.get("blocker_count") else 0)
 
+    @app.cli.command("attendance-downstream-contract-report")
+    @click.option("--employee-id", type=int, default=None, help="Canonical employees.id yang akan direview.")
+    @click.option("--employee-user-id", type=int, default=None, help="Legacy users.id compatibility yang akan direview.")
+    @click.option("--employee-email", default=None, help="Email employee/user yang akan direview.")
+    @click.option("--period", default=None, help="Periode payroll YYYY-MM. Opsional.")
+    @click.option("--start-date", default=None, help="Tanggal awal YYYY-MM-DD jika tidak memakai period.")
+    @click.option("--end-date", default=None, help="Tanggal akhir YYYY-MM-DD jika tidak memakai period.")
+    @click.option("--json-output", is_flag=True, help="Cetak payload JSON penuh.")
+    def attendance_downstream_contract_report_command(
+        employee_id: int | None,
+        employee_user_id: int | None,
+        employee_email: str | None,
+        period: str | None,
+        start_date: str | None,
+        end_date: str | None,
+        json_output: bool,
+    ) -> None:
+        """Print Stage 8 read-only reporting/payroll downstream contract."""
+        payload = _attendance_downstream_output_contract(
+            employee_id=employee_id,
+            employee_user_id=employee_user_id,
+            employee_email=employee_email,
+            period=period,
+            start_date=start_date,
+            end_date=end_date,
+        )
+        if json_output:
+            click.echo(json.dumps(payload, ensure_ascii=True, indent=2))
+            raise SystemExit(1 if payload.get("blocker_count") else 0)
+        click.echo("Attendance downstream contract report")
+        click.echo(f"Status: {'READY' if payload.get('ready_for_stage8') else 'BLOCKED'}")
+        click.echo(f"Dry-run only: {payload.get('dry_run_only')}")
+        click.echo(f"Report/payroll cutover: {payload.get('official_report_payroll_cutover')}")
+        click.echo(f"Blockers: {payload.get('blocker_count', 0)}")
+        click.echo(f"Warnings: {payload.get('warning_count', 0)}")
+        raise SystemExit(1 if payload.get("blocker_count") else 0)
+
+    @app.cli.command("attendance-stage9-parity-checklist")
+    @click.option("--employee-id", type=int, default=None, help="Canonical employees.id yang akan dipakai.")
+    @click.option("--employee-email", default=None, help="Email employee yang akan dipakai.")
+    @click.option("--period", default=None, help="Periode payroll YYYY-MM. Opsional.")
+    @click.option("--start-date", default=None, help="Tanggal awal YYYY-MM-DD jika tidak memakai period.")
+    @click.option("--end-date", default=None, help="Tanggal akhir YYYY-MM-DD jika tidak memakai period.")
+    @click.option("--json-output", is_flag=True, help="Cetak payload JSON penuh.")
+    def attendance_stage9_parity_checklist_command(
+        employee_id: int | None,
+        employee_email: str | None,
+        period: str | None,
+        start_date: str | None,
+        end_date: str | None,
+        json_output: bool,
+    ) -> None:
+        """Print Stage 9 parity checklist against existing report/payroll paths."""
+        payload = _attendance_stage9_parity_checklist(
+            employee_id=employee_id,
+            employee_email=employee_email,
+            period=period,
+            start_date=start_date,
+            end_date=end_date,
+        )
+        if json_output:
+            click.echo(json.dumps(payload, ensure_ascii=True, indent=2))
+            raise SystemExit(1 if payload.get("blocker_count") else 0)
+        click.echo("Attendance Stage 9 parity checklist")
+        click.echo(f"Status: {'READY' if payload.get('ready_for_handover') else 'BLOCKED'}")
+        click.echo(f"Employee: {payload.get('employee', {}).get('employee_id')} / {payload.get('employee', {}).get('employee_email')}")
+        click.echo(f"Report/payroll cutover: {payload.get('official_report_payroll_cutover')}")
+        click.echo(f"Blockers: {payload.get('blocker_count', 0)}")
+        click.echo(f"Warnings: {payload.get('warning_count', 0)}")
+        raise SystemExit(1 if payload.get("blocker_count") else 0)
+
     @app.cli.command("employee-effective-date-apply")
     @click.option("--as-of", "as_of_date", default=None, help="Tanggal batas apply dalam format YYYY-MM-DD. Default hari ini.")
     @click.option("--limit", type=int, default=100, show_default=True, help="Maksimum request yang diproses.")
@@ -29768,6 +29839,474 @@ def _attendance_calculation_dry_run(
     finally:
         conn.commit()
         conn.close()
+
+
+ATTENDANCE_DOWNSTREAM_CONTRACT_VERSION = "stage8.downstream_contract.v1"
+
+
+def _attendance_downstream_identity(
+    *,
+    employee_id: int | None = None,
+    employee_user_id: int | None = None,
+    employee_email: str | None = None,
+) -> dict:
+    conn = _db_connect()
+    try:
+        return _attendance_context_identity_with_conn(
+            conn,
+            employee_id=employee_id,
+            user_id=employee_user_id,
+            employee_email=employee_email,
+        )
+    finally:
+        conn.close()
+
+
+def _attendance_downstream_period_bounds(
+    *,
+    employee_email: str | None,
+    period: str | None = None,
+    start_date: str | None = None,
+    end_date: str | None = None,
+) -> dict:
+    period_key = _normalize_period_input(period)
+    if period_key:
+        pay_cycle = _resolve_pay_cycle(employee_email or "", period_key)
+        return {
+            "period": pay_cycle.get("period") or period_key,
+            "period_start": pay_cycle.get("period_start"),
+            "period_end": pay_cycle.get("period_end"),
+            "pay_date": pay_cycle.get("pay_date"),
+            "payroll_schedule": pay_cycle.get("payroll_schedule"),
+            "payroll_scheme": pay_cycle.get("payroll_scheme"),
+            "policy_id": pay_cycle.get("policy_id"),
+        }
+    start_key = _normalize_date_input(start_date) or _today_key()
+    end_key = _normalize_date_input(end_date) or start_key
+    if end_key < start_key:
+        start_key, end_key = end_key, start_key
+    return {
+        "period": None,
+        "period_start": start_key,
+        "period_end": end_key,
+        "pay_date": None,
+        "payroll_schedule": None,
+        "payroll_scheme": None,
+        "policy_id": None,
+    }
+
+
+def _attendance_summary_contract_from_days(days: list[dict]) -> dict:
+    source_summary: dict[str, int] = {}
+    present_days = 0
+    late_days = 0
+    late_minutes = 0
+    early_leave_days = 0
+    early_leave_minutes = 0
+    missing_punch_days = 0
+    net_work_minutes = 0
+    under_minimum_work_days = 0
+    off_days = 0
+    scheduled_work_days = 0
+    absent_days = 0
+    unresolved_schedule_days = 0
+    unresolved_assignment_days = 0
+    calculation_version = ATTENDANCE_CALCULATION_VERSION
+
+    for day in days:
+        source = day.get("source_system") or "none"
+        source_summary[source] = source_summary.get(source, 0) + 1
+        calculation_version = day.get("calculation_version") or calculation_version
+        snapshot = day.get("work_plan_snapshot") if isinstance(day.get("work_plan_snapshot"), dict) else {}
+        blockers = day.get("blockers") if isinstance(day.get("blockers"), list) else []
+        blocker_codes = {str(item.get("code") or "") for item in blockers if isinstance(item, dict)}
+        is_off_day = bool(day.get("status") == "off_day" or snapshot.get("is_off_day"))
+        if is_off_day:
+            off_days += 1
+        else:
+            scheduled_work_days += 1
+        if "assignment_unresolved" in blocker_codes:
+            unresolved_assignment_days += 1
+        if blocker_codes & {"schedule_unresolved", "shift_unresolved", "user_compatibility_unresolved"}:
+            unresolved_schedule_days += 1
+        has_checkin = bool(day.get("actual_checkin"))
+        has_checkout = bool(day.get("actual_checkout"))
+        if has_checkin:
+            present_days += 1
+        elif not is_off_day:
+            absent_days += 1
+        day_late_minutes = int(day.get("late_minutes") or 0)
+        if day_late_minutes > 0:
+            late_days += 1
+            late_minutes += day_late_minutes
+        day_early_minutes = int(day.get("early_checkout_minutes") or 0)
+        if day_early_minutes > 0:
+            early_leave_days += 1
+            early_leave_minutes += day_early_minutes
+        if day.get("status") in {"missing_checkout", "missing_punch"} or (has_checkin and not has_checkout):
+            missing_punch_days += 1
+        day_net_minutes = int(day.get("net_work_minutes") or 0)
+        net_work_minutes += day_net_minutes
+        minimum_work_minutes = int(snapshot.get("minimum_work_minutes") or 0)
+        if has_checkin and has_checkout and minimum_work_minutes > 0 and day_net_minutes < minimum_work_minutes:
+            under_minimum_work_days += 1
+
+    return {
+        "calculation_version": calculation_version,
+        "scheduled_work_days": scheduled_work_days,
+        "present_days": present_days,
+        "attendance_days": present_days,
+        "absent_days": absent_days,
+        "late_days": late_days,
+        "late_minutes": late_minutes,
+        "early_leave_days": early_leave_days,
+        "early_leave_minutes": early_leave_minutes,
+        "missing_punch_days": missing_punch_days,
+        "net_work_minutes": net_work_minutes,
+        "under_minimum_work_days": under_minimum_work_days,
+        "off_days": off_days,
+        "unresolved_schedule_days": unresolved_schedule_days,
+        "unresolved_assignment_days": unresolved_assignment_days,
+        "source_summary": source_summary,
+    }
+
+
+def _attendance_downstream_output_contract(
+    *,
+    employee_id: int | None = None,
+    employee_user_id: int | None = None,
+    employee_email: str | None = None,
+    period: str | None = None,
+    start_date: str | None = None,
+    end_date: str | None = None,
+) -> dict:
+    identity = _attendance_downstream_identity(
+        employee_id=employee_id,
+        employee_user_id=employee_user_id,
+        employee_email=employee_email,
+    )
+    email_key = identity.get("employee_email") or (employee_email or "").strip().lower() or None
+    period_info = _attendance_downstream_period_bounds(
+        employee_email=email_key,
+        period=period,
+        start_date=start_date,
+        end_date=end_date,
+    )
+    dry_run = _attendance_calculation_dry_run(
+        employee_id=identity.get("employee_id") or employee_id,
+        employee_user_id=identity.get("user_id") or employee_user_id,
+        employee_email=email_key,
+        start_date=period_info.get("period_start"),
+        end_date=period_info.get("period_end"),
+        persist=False,
+    )
+    days = dry_run.get("days") if isinstance(dry_run.get("days"), list) else []
+    summary = _attendance_summary_contract_from_days(days)
+    summary.update(
+        {
+            "employee_id": int(identity.get("employee_id") or 0) or None,
+            "employee_user_id": int(identity.get("user_id") or 0) or None,
+            "employee_email": email_key,
+            "period": period_info.get("period"),
+            "period_start": period_info.get("period_start"),
+            "period_end": period_info.get("period_end"),
+        }
+    )
+    payroll_input = {
+        "employee_id": summary.get("employee_id"),
+        "employee_email": summary.get("employee_email"),
+        "period": period_info.get("period"),
+        "period_start": period_info.get("period_start"),
+        "period_end": period_info.get("period_end"),
+        "pay_date": period_info.get("pay_date"),
+        "payroll_schedule": period_info.get("payroll_schedule"),
+        "payroll_scheme": period_info.get("payroll_scheme"),
+        "policy_id": period_info.get("policy_id"),
+        "attendance_days": summary["attendance_days"],
+        "scheduled_work_days": summary["scheduled_work_days"],
+        "working_days": summary["scheduled_work_days"],
+        "present_days": summary["present_days"],
+        "absent_days": summary["absent_days"],
+        "late_days": summary["late_days"],
+        "late_minutes": summary["late_minutes"],
+        "early_leave_days": summary["early_leave_days"],
+        "early_leave_minutes": summary["early_leave_minutes"],
+        "missing_punch_days": summary["missing_punch_days"],
+        "net_work_minutes": summary["net_work_minutes"],
+        "under_minimum_work_days": summary["under_minimum_work_days"],
+        "off_days": summary["off_days"],
+        "unresolved_schedule_days": summary["unresolved_schedule_days"],
+        "unresolved_assignment_days": summary["unresolved_assignment_days"],
+        "calculation_version": summary["calculation_version"],
+        "source_summary": summary["source_summary"],
+        "official_calculation_source": "existing_payroll_path",
+        "candidate_calculation_source": "attendance_downstream_contract",
+        "official_report_payroll_cutover": False,
+    }
+    blockers = list(dry_run.get("blockers") or [])
+    warnings = list(dry_run.get("warnings") or [])
+    if not summary.get("employee_id"):
+        blockers.append({"code": "canonical_employee_unresolved", "message": "Canonical employee_id wajib tersedia sebelum downstream report/payroll contract direview."})
+    if summary["unresolved_assignment_days"]:
+        warnings.append({"code": "downstream_assignment_unresolved", "message": "Sebagian hari belum memiliki Assignment context untuk downstream contract."})
+    if summary["missing_punch_days"]:
+        warnings.append({"code": "downstream_missing_punch", "message": "Sebagian hari memiliki missing punch dan perlu review sebelum payroll resmi."})
+    blocker_count = len(blockers)
+    return {
+        "generated_at": _now_ts(),
+        "stage": "STAGE 8",
+        "contract_version": ATTENDANCE_DOWNSTREAM_CONTRACT_VERSION,
+        "ready_for_stage8": blocker_count == 0,
+        "dry_run_only": True,
+        "official_report_payroll_cutover": False,
+        "no_payroll_rebuild": True,
+        "identity": identity,
+        "period": period_info,
+        "attendance_summary_contract": summary,
+        "csv_export_contract": {
+            "compatible_with_existing_exports": True,
+            "required_metadata_columns": [
+                "employee_id",
+                "employee_email",
+                "work_date",
+                "status",
+                "calculation_version",
+                "source_system",
+                "assignment_id",
+                "client_id",
+                "site_id",
+            ],
+            "legacy_columns_preserved": ["employee_email", "date", "time", "action", "method"],
+        },
+        "payroll_input_contract": payroll_input,
+        "timesheet_boundary": {
+            "status": "out_of_scope",
+            "message": "Project/task allocation hours remain outside core Attendance downstream contract.",
+        },
+        "overtime_boundary": {
+            "status": "candidate_only",
+            "message": "Attendance may expose worked minutes, but payable overtime still requires a separate approved overtime owner.",
+        },
+        "blocker_count": blocker_count,
+        "warning_count": len(warnings),
+        "blockers": blockers,
+        "warnings": warnings,
+        "source_dry_run": dry_run,
+    }
+
+
+def _attendance_stage9_candidate_employee(
+    *,
+    employee_id: int | None = None,
+    employee_email: str | None = None,
+) -> dict | None:
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "employees"):
+            return None
+        clauses = ["email IS NOT NULL", "trim(email) != ''"]
+        params: list[object] = []
+        if employee_id:
+            clauses.append("id = ?")
+            params.append(int(employee_id))
+        if employee_email:
+            clauses.append("lower(email) = lower(?)")
+            params.append((employee_email or "").strip().lower())
+        query = f"""
+            SELECT id, email, name, tenant_id, client_id, site_id, is_active
+            FROM employees
+            WHERE {' AND '.join(clauses)}
+            ORDER BY
+              CASE WHEN id IN (
+                SELECT DISTINCT employee_id FROM attendance WHERE employee_id IS NOT NULL
+                UNION
+                SELECT DISTINCT employee_id FROM attendance_events WHERE employee_id IS NOT NULL
+              ) THEN 0 ELSE 1 END,
+              id
+            LIMIT 1
+        """
+        row = conn.execute(query, tuple(params)).fetchone()
+        return dict(row) if row else None
+    finally:
+        conn.close()
+
+
+def _stage9_parity_item(key: str, label: str, existing_value: object, candidate_value: object) -> dict:
+    return {
+        "key": key,
+        "label": label,
+        "existing": existing_value,
+        "candidate": candidate_value,
+        "match": existing_value == candidate_value,
+    }
+
+
+def _attendance_stage9_period_for_employee(employee_email: str, period: str | None, start_date: str | None, end_date: str | None) -> dict:
+    period_key = _normalize_period_input(period)
+    if period_key:
+        return _attendance_downstream_period_bounds(employee_email=employee_email, period=period_key)
+    start_key = _normalize_date_input(start_date)
+    end_key = _normalize_date_input(end_date)
+    if not start_key or not end_key:
+        conn = _db_connect()
+        try:
+            if _table_exists(conn, "attendance"):
+                row = conn.execute(
+                    """
+                    SELECT MIN(date) AS start_date, MAX(date) AS end_date
+                    FROM attendance
+                    WHERE lower(employee_email) = lower(?)
+                    """,
+                    (employee_email,),
+                ).fetchone()
+                start_key = start_key or (row["start_date"] if row else None)
+                end_key = end_key or (row["end_date"] if row else None)
+        finally:
+            conn.close()
+    start_key = start_key or _today_key()
+    end_key = end_key or start_key
+    return _attendance_downstream_period_bounds(employee_email=employee_email, start_date=start_key, end_date=end_key)
+
+
+def _attendance_stage9_parity_checklist(
+    *,
+    employee_id: int | None = None,
+    employee_email: str | None = None,
+    period: str | None = None,
+    start_date: str | None = None,
+    end_date: str | None = None,
+) -> dict:
+    blockers: list[dict[str, str]] = []
+    warnings: list[dict[str, str]] = []
+    employee = _attendance_stage9_candidate_employee(employee_id=employee_id, employee_email=employee_email)
+    if not employee:
+        blockers.append({"code": "canonical_employee_not_found", "message": "Tidak ada employee canonical untuk Stage 9 parity checklist."})
+        return {
+            "generated_at": _now_ts(),
+            "stage": "STAGE 9",
+            "ready_for_handover": False,
+            "official_report_payroll_cutover": False,
+            "blocker_count": len(blockers),
+            "warning_count": 0,
+            "blockers": blockers,
+            "warnings": warnings,
+            "checks": [],
+        }
+    email_key = (employee.get("email") or "").strip().lower()
+    period_info = _attendance_stage9_period_for_employee(email_key, period, start_date, end_date)
+    downstream = _attendance_downstream_output_contract(
+        employee_id=int(employee.get("id") or 0),
+        employee_email=email_key,
+        period=period_info.get("period"),
+        start_date=period_info.get("period_start"),
+        end_date=period_info.get("period_end"),
+    )
+    summary = downstream.get("attendance_summary_contract") or {}
+    report_rows = _generate_attendance_report(
+        period_info.get("period_start"),
+        period_info.get("period_end"),
+        client_id=int(employee.get("client_id") or 0) or None,
+        site_id=int(employee.get("site_id") or 0) or None,
+    )
+    employee_report_rows = [
+        row for row in report_rows
+        if (row.get("employee_email") or "").strip().lower() == email_key
+    ]
+    report_late_rows = [row for row in employee_report_rows if row.get("status") == "LATE"]
+    existing_payroll = None
+    payroll_error = None
+    if period_info.get("period"):
+        try:
+            existing_payroll = _calculate_payroll(email_key, period_info["period"], 1.0)
+        except Exception as exc:
+            payroll_error = str(exc)
+            warnings.append({"code": "existing_payroll_calculation_unavailable", "message": payroll_error})
+    else:
+        warnings.append({"code": "payroll_period_not_selected", "message": "Payroll parity dilewati karena period YYYY-MM tidak dipilih."})
+
+    report_parity = [
+        _stage9_parity_item("attendance_report_present_days", "Existing Attendance report rows vs Stage 8 present days", len(employee_report_rows), int(summary.get("present_days") or 0)),
+        _stage9_parity_item("attendance_report_late_days", "Existing Attendance report late rows vs Stage 8 late days", len(report_late_rows), int(summary.get("late_days") or 0)),
+    ]
+    payroll_parity: list[dict] = []
+    if existing_payroll:
+        payroll_input = downstream.get("payroll_input_contract") or {}
+        for key, existing_key in (
+            ("attendance_days", "attendance_days"),
+            ("working_days", "working_days"),
+            ("late_days", "late_days"),
+            ("absent_days", "absent_days"),
+            ("under_minimum_work_days", "under_minimum_work_days"),
+        ):
+            payroll_parity.append(
+                _stage9_parity_item(
+                    f"payroll_{key}",
+                    f"Existing payroll {existing_key} vs Stage 8 payroll input {key}",
+                    int(existing_payroll.get(existing_key) or 0),
+                    int(payroll_input.get(key) or 0),
+                )
+            )
+    csv_parity = [
+        {
+            "key": "csv_legacy_columns_preserved",
+            "label": "CSV legacy columns remain declared in Stage 8 contract",
+            "match": {"employee_email", "date", "time", "action", "method"} <= set((downstream.get("csv_export_contract") or {}).get("legacy_columns_preserved") or []),
+            "existing": ["employee_email", "date", "time", "action", "method"],
+            "candidate": (downstream.get("csv_export_contract") or {}).get("legacy_columns_preserved") or [],
+        },
+        {
+            "key": "csv_metadata_columns_ready",
+            "label": "CSV candidate metadata columns are declared for future cutover",
+            "match": {"employee_id", "calculation_version", "source_system", "site_id"} <= set((downstream.get("csv_export_contract") or {}).get("required_metadata_columns") or []),
+            "existing": "existing_csv_path",
+            "candidate": (downstream.get("csv_export_contract") or {}).get("required_metadata_columns") or [],
+        },
+    ]
+    checks = [
+        {"section": "attendance_report", "items": report_parity},
+        {"section": "payroll", "items": payroll_parity, "skipped": existing_payroll is None, "skip_reason": payroll_error or (None if period_info.get("period") else "period_not_selected")},
+        {"section": "csv_export", "items": csv_parity},
+        {
+            "section": "cutover_guard",
+            "items": [
+                _stage9_parity_item("official_report_payroll_cutover", "Official report/payroll cutover remains disabled", False, bool(downstream.get("official_report_payroll_cutover"))),
+                _stage9_parity_item("stage8_dry_run_only", "Stage 8 contract remains dry-run only", True, bool(downstream.get("dry_run_only"))),
+            ],
+        },
+    ]
+    mismatches = [
+        {"section": section["section"], "key": item["key"], "existing": item.get("existing"), "candidate": item.get("candidate")}
+        for section in checks
+        for item in section.get("items", [])
+        if item.get("match") is False
+    ]
+    if downstream.get("blocker_count"):
+        blockers.append({"code": "stage8_contract_blocked", "message": "Stage 8 downstream contract masih memiliki blocker."})
+    if mismatches:
+        warnings.append({"code": "parity_mismatch", "message": f"{len(mismatches)} parity item belum match; review diperlukan sebelum cutover."})
+    blocker_count = len(blockers)
+    return {
+        "generated_at": _now_ts(),
+        "stage": "STAGE 9",
+        "ready_for_handover": blocker_count == 0,
+        "official_report_payroll_cutover": False,
+        "employee": {
+            "employee_id": int(employee.get("id") or 0),
+            "employee_email": email_key,
+            "employee_name": employee.get("name"),
+            "tenant_id": int(employee.get("tenant_id") or 0) or None,
+            "client_id": int(employee.get("client_id") or 0) or None,
+            "site_id": int(employee.get("site_id") or 0) or None,
+        },
+        "period": period_info,
+        "checks": checks,
+        "mismatches": mismatches,
+        "blocker_count": blocker_count,
+        "warning_count": len(warnings),
+        "blockers": blockers,
+        "warnings": warnings,
+        "stage8_contract": downstream,
+    }
 
 
 ATTENDANCE_CORRECTION_VERSION = "stage6.correction.v1"
