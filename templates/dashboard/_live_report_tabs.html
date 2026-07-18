@@ -1,11 +1,3 @@
-<div class="hr-binder-head">
-  <div>
-    <div class="hr-binder-eyebrow">Live Report</div>
-    <h3>Live Report</h3>
-    <p>Pantau attendance harian dan proses approval manual dalam satu alur operasional.</p>
-  </div>
-</div>
-
 <nav class="tabs hr-binder-tabs" aria-label="Live Report Tabs">
   {% set live_tab = namespace(index=1) %}
   {% if permissions.get("view_attendance") and menu_visibility.get("attendance", true) %}
