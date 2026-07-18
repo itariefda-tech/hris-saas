@@ -8,6 +8,20 @@
   gap: 12px;
 }
 
+.movement-primary-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+  align-items: center;
+}
+
+.movement-primary-actions .btn {
+  justify-content: center;
+  min-height: 36px;
+  width: max-content;
+  white-space: nowrap;
+}
+
 .rehire-section {
   display: grid;
   gap: 12px;
@@ -53,10 +67,19 @@
 }
 
 .movement-filter-actions {
+  grid-column: 1 / -1;
   display: flex;
   gap: 8px;
   justify-content: flex-end;
   align-items: center;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+}
+
+.movement-filter-actions .btn {
+  flex: 0 0 auto;
+  width: max-content;
+  white-space: nowrap;
 }
 
 .movement-inline-field {
@@ -357,11 +380,14 @@ html[data-theme="light"] .movement-modal-header h3 {
     display: grid;
   }
 
-  .movement-filter-actions {
-    justify-content: stretch;
+  .movement-filter-actions,
+  .movement-primary-actions {
+    justify-content: flex-start;
   }
 
-  .movement-filter-actions .btn {
-    flex: 1 1 0;
+  .movement-filter-actions .btn,
+  .movement-primary-actions .btn {
+    flex: 0 0 auto;
+    width: max-content;
   }
 }

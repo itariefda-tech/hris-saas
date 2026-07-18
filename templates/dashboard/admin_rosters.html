@@ -4,6 +4,7 @@
 {% set subtitle = "Attendance policies, assignment, shift, dan work schedule" %}
 
 {% block body %}
+{% set roster_tab = request.args.get('roster_tab') or 'list' %}
 <style>
   .roster-shell { display:grid; gap:12px; }
   .roster-filter-grid,
@@ -32,8 +33,19 @@
   <div class="alert info">{{ msg }}</div>
   {% endfor %}
 
+  <nav class="tabs" aria-label="Work Schedule Tabs">
+    <a class="tab-btn {% if roster_tab == 'list' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='list', month=month_key, site_id=filters.site_id or '', employee_user_id=filters.employee_user_id or '') }}" {% if roster_tab == 'list' %}aria-current="page"{% endif %}>Daftar Roster</a>
+    <a class="tab-btn {% if roster_tab == 'daily' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='daily', month=month_key) }}" {% if roster_tab == 'daily' %}aria-current="page"{% endif %}>Create / Update</a>
+    <a class="tab-btn {% if roster_tab == 'bulk' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='bulk', month=month_key) }}" {% if roster_tab == 'bulk' %}aria-current="page"{% endif %}>Bulk Generate</a>
+    <a class="tab-btn {% if roster_tab == 'copy' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='copy', month=month_key) }}" {% if roster_tab == 'copy' %}aria-current="page"{% endif %}>Copy Roster</a>
+    <a class="tab-btn {% if roster_tab == 'import' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='import', month=month_key) }}" {% if roster_tab == 'import' %}aria-current="page"{% endif %}>Import CSV</a>
+    <a class="tab-btn {% if roster_tab == 'lock' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='lock', month=month_key, site_id=filters.site_id or '', employee_user_id=filters.employee_user_id or '') }}" {% if roster_tab == 'lock' %}aria-current="page"{% endif %}>Lock Roster</a>
+  </nav>
+
+  {% if roster_tab == "list" %}
   <section class="card">
     <form class="roster-filter-grid" method="get" action="{{ url_for('admin.rosters') }}">
+      <input type="hidden" name="roster_tab" value="list" />
       <div class="form-row">
         <label class="label" for="roster-month">Bulan</label>
         <input class="input" id="roster-month" type="month" name="month" value="{{ month_key }}" />
@@ -58,11 +70,12 @@
       </div>
       <div class="btn-row">
         <button class="btn primary" type="submit">Filter</button>
-        <a class="btn secondary" href="{{ url_for('admin.rosters') }}">Reset</a>
+        <a class="btn secondary" href="{{ url_for('admin.rosters', roster_tab='list') }}">Reset</a>
       </div>
     </form>
   </section>
 
+  {% elif roster_tab == "daily" %}
   <section class="card" data-roster-form>
     <div style="font-weight:700; margin-bottom:8px;">Create / Update Roster Harian</div>
     <form class="roster-form-grid" method="post" action="{{ url_for('admin.rosters_save') }}">
@@ -116,7 +129,7 @@
     </form>
   </section>
 
-  <section class="roster-tools-grid" data-roster-bulk-tools>
+  {% elif roster_tab == "bulk" %}
     <form class="card roster-tool-card" method="post" action="{{ url_for('admin.rosters_bulk_generate') }}" data-roster-bulk-generate>
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
       <input type="hidden" name="month" value="{{ month_key }}" />
@@ -166,6 +179,7 @@
       </div>
     </form>
 
+  {% elif roster_tab == "copy" %}
     <form class="card roster-tool-card" method="post" action="{{ url_for('admin.rosters_copy') }}" data-roster-copy>
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
       <input type="hidden" name="month" value="{{ month_key }}" />
@@ -197,6 +211,7 @@
       </div>
     </form>
 
+  {% elif roster_tab == "import" %}
     <form class="card roster-tool-card" method="post" action="{{ url_for('admin.rosters_import') }}" enctype="multipart/form-data" data-roster-import>
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
       <input type="hidden" name="month" value="{{ month_key }}" />
@@ -211,6 +226,7 @@
       </div>
     </form>
 
+  {% elif roster_tab == "lock" %}
     <form class="card roster-tool-card" method="post" action="{{ url_for('admin.rosters_lock') }}" data-roster-lock>
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
       <input type="hidden" name="month" value="{{ month_key }}" />
@@ -247,8 +263,9 @@
         <button class="btn danger" type="submit">Lock</button>
       </div>
     </form>
-  </section>
+  {% endif %}
 
+  {% if roster_tab == "list" %}
   <section class="card">
     <div class="table-wrap">
       <table class="table table-wide" aria-label="Roster list">
@@ -298,6 +315,7 @@
       </table>
     </div>
   </section>
+  {% endif %}
 </div>
   </div>
 </div>

@@ -83,12 +83,24 @@
         </a>
         {% endif %}
         {% if permissions.get("manage_employees_view") and menu_visibility.get("employees", true) %}
-        <a href="{{ url_for('admin.employees') }}" class="{% if active == 'employees' %}active{% endif %}" title="Employee" data-i18n-title="nav.employee">
-          <span class="nav-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none"><path d="M16 19c0-2.2-2.7-4-4-4s-4 1.8-4 4m8-10a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
-          </span>
-          <span class="nav-label" data-i18n="nav.employee">Employee</span>
-        </a>
+        {% set employee_endpoint = request.endpoint or "" %}
+        <div class="nav-disclosure{% if active == 'employees' %} active{% endif %}">
+          <a href="{{ url_for('admin.employees') }}" class="nav-parent-button{% if active == 'employees' %} active{% endif %}" title="Employee" data-i18n-title="nav.employee">
+            <span class="nav-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none"><path d="M16 19c0-2.2-2.7-4-4-4s-4 1.8-4 4m8-10a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+            </span>
+            <span class="nav-label" data-i18n="nav.employee">Employee</span>
+          </a>
+          {% if active == 'employees' %}
+          <div class="nav-children" aria-label="Employee submenu">
+            <a class="nav-child-link{% if employee_endpoint == 'admin.employees' %} active{% endif %}" href="{{ url_for('admin.employees') }}"{% if employee_endpoint == 'admin.employees' %} aria-current="page"{% endif %}>List Employee</a>
+            {% if permissions.get("manage_employees_add") %}
+            <a class="nav-child-link{% if employee_endpoint == 'admin.employees_create_form' %} active{% endif %}" href="{{ url_for('admin.employees_create_form') }}"{% if employee_endpoint == 'admin.employees_create_form' %} aria-current="page"{% endif %}>Add Employee</a>
+            {% endif %}
+            <a class="nav-child-link{% if employee_endpoint == 'admin.employees_movement_status_page' %} active{% endif %}" href="{{ url_for('admin.employees_movement_status_page') }}"{% if employee_endpoint == 'admin.employees_movement_status_page' %} aria-current="page"{% endif %}>Movement &amp; Status</a>
+          </div>
+          {% endif %}
+        </div>
         {% endif %}
         {% if permissions.get("view_calendar") and menu_visibility.get("calendar", true) %}
         <a href="{{ url_for('admin.calendar_page') }}" class="{% if active == 'calendar' %}active{% endif %}" title="Calendar">

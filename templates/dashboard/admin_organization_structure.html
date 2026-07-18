@@ -9,14 +9,6 @@
     {% set organization_setup_active = "organization_structure" %}
     {% include "dashboard/_organization_setup_tabs.html" %}
     <div class="hr-binder-panel">
-      <div class="organization-structure-toolbar">
-        <div>
-          <div class="hr-binder-eyebrow">Organization Structure</div>
-          <h3>Organization Structure</h3>
-        </div>
-        <a class="btn secondary" href="{{ url_for('admin.organization_structure_chart') }}">Chart JSON</a>
-      </div>
-
       <nav class="tabs organization-structure-tabs" aria-label="Organization Structure Sections" data-org-tabs>
         <a class="tab-btn active" href="#org-units" aria-current="page" data-org-tab-target="org-units">Units</a>
         <a class="tab-btn" href="#org-positions" data-org-tab-target="org-positions">Positions</a>

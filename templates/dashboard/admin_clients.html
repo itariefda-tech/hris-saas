@@ -7,15 +7,22 @@
 {% set can_add = permissions.manage_clients_add %}
 {% set can_view = permissions.manage_clients_view %}
 {% set can_actions = permissions.manage_clients_actions %}
-{% set client_tab = request.args.get('tab') or 'clients' %}
+{% set client_tab = request.args.get('tab') or ('clients' if can_view else 'add-client') %}
 <div class="hr-settings-shell">
 <div class="card hr-binder">
-  {% set organization_setup_active = "add_client" if client_tab == "add-client" else "clients" %}
+  {% set organization_setup_active = "clients" %}
   {% include "dashboard/_organization_setup_tabs.html" %}
   <div class="hr-binder-panel">
-{% if organization_setup_active == "add_client" %}
+<nav class="tabs" aria-label="Client Tabs">
+  {% if can_view %}
+  <a class="tab-btn {% if client_tab == 'clients' %}active{% endif %}" href="{{ url_for('admin.clients', tab='clients') }}" {% if client_tab == 'clients' %}aria-current="page"{% endif %}>Daftar Client</a>
+  {% endif %}
+  {% if can_add %}
+  <a class="tab-btn {% if client_tab == 'add-client' %}active{% endif %}" href="{{ url_for('admin.clients', tab='add-client') }}" {% if client_tab == 'add-client' %}aria-current="page"{% endif %}>Tambah Client</a>
+  {% endif %}
+</nav>
+{% if client_tab == "add-client" %}
 <div class="card" id="add-client">
-  <div style="font-weight:700; margin-bottom:12px;">Tambah Client</div>
     <form class="form-grid" style="grid-template-columns: repeat(2, minmax(260px, 1fr));" method="post" action="{{ url_for('admin.clients_create') }}">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
     <div class="form-row">

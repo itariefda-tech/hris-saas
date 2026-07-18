@@ -63,12 +63,15 @@
 </style>
 <div class="hr-settings-shell">
 <div class="card hr-binder">
-  {% set organization_setup_active = "add_site" if site_tab == "add-site" else "sites" %}
+  {% set organization_setup_active = "sites" %}
   {% include "dashboard/_organization_setup_tabs.html" %}
   <div class="hr-binder-panel">
-{% if organization_setup_active == "add_site" %}
+<nav class="tabs" aria-label="Site Tabs">
+  <a class="tab-btn {% if site_tab == 'sites' %}active{% endif %}" href="{{ url_for('admin.sites', tab='sites') }}" {% if site_tab == 'sites' %}aria-current="page"{% endif %}>Daftar {{ menu_visibility.get('site_label', 'Site') }}</a>
+  <a class="tab-btn {% if site_tab == 'add-site' %}active{% endif %}" href="{{ url_for('admin.sites', tab='add-site') }}" {% if site_tab == 'add-site' %}aria-current="page"{% endif %}>Tambah {{ menu_visibility.get('site_label', 'Site') }}</a>
+</nav>
+{% if site_tab == "add-site" %}
 <div class="card" id="add-site">
-    <div style="font-weight:700; margin-bottom:12px;">Tambah Site</div>
     {% if create_form_disabled %}
     <div class="muted" style="margin-bottom:12px;">
       Tambah site dinonaktifkan untuk single branch. Silakan edit lokasi kerja yang sudah ada, atau upgrade ke organisasi multi branch/site untuk menambah lokasi kerja titik point gps absensi lebih dari satu.

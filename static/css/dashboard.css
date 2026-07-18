@@ -404,6 +404,10 @@ a:hover{ text-decoration:underline; }
   background: linear-gradient(135deg, rgba(12,18,34,.2), rgba(10,16,28,.4));
   transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease, background .2s ease;
 }
+.nav-disclosure{
+  display:grid;
+  gap:6px;
+}
 .nav a::after{
   content:"";
   position:absolute;
@@ -434,6 +438,79 @@ a:hover{ text-decoration:underline; }
 .nav a.active::after{
   opacity: 1;
   transform: translateY(-50%) scaleY(1);
+}
+.nav-children{
+  display:grid;
+  gap:2px;
+  margin-left:20px;
+  padding-left:14px;
+  border-left:1px solid rgba(148,163,184,.28);
+}
+.sidebar .nav .nav-child-link{
+  position:relative;
+  display:block;
+  width:auto;
+  min-height:0;
+  padding:6px 4px 6px 14px;
+  border:0;
+  border-radius:0;
+  background:transparent;
+  box-shadow:none;
+  color:var(--muted);
+  font-size:13px;
+  font-weight:700;
+  letter-spacing:0;
+  line-height:1.25;
+  text-decoration:none;
+  text-align:left;
+  transform:none;
+  transition:color .2s ease;
+}
+.sidebar .nav .nav-child-link::before{
+  content:"";
+  position:absolute;
+  left:0;
+  top:50%;
+  width:8px;
+  border-top:1px solid rgba(148,163,184,.45);
+}
+.sidebar .nav .nav-child-link::after{
+  display:none;
+}
+.sidebar .nav .nav-child-link:hover,
+.sidebar .nav .nav-child-link:focus-visible{
+  border:0;
+  background:transparent;
+  box-shadow:none;
+  color:var(--accent);
+  outline:none;
+  transform:none;
+}
+.sidebar .nav .nav-child-link.active,
+.sidebar .nav .nav-child-link[aria-current="page"]{
+  border:0;
+  background:transparent;
+  box-shadow:none;
+  color:var(--accent);
+  transform:none;
+}
+.sidebar .nav .nav-child-link.active::before,
+.sidebar .nav .nav-child-link[aria-current="page"]::before{
+  border-top-color:var(--accent);
+}
+html[data-theme="light"] .sidebar .nav .nav-child-link{
+  background:transparent;
+  color:#334155;
+}
+html[data-theme="light"] .sidebar .nav .nav-child-link:hover,
+html[data-theme="light"] .sidebar .nav .nav-child-link:focus-visible{
+  background:transparent;
+  color:#1d4ed8;
+}
+html[data-theme="light"] .sidebar .nav .nav-child-link.active,
+html[data-theme="light"] .sidebar .nav .nav-child-link[aria-current="page"]{
+  background:transparent;
+  color:#1d4ed8;
 }
 .nav-icon{
   width: 20px;
@@ -480,6 +557,9 @@ a:hover{ text-decoration:underline; }
   left: 6px;
 }
 .shell.sidebar-collapsed .nav-label{
+  display:none;
+}
+.shell.sidebar-collapsed .nav-children{
   display:none;
 }
 
@@ -3485,6 +3565,9 @@ html[data-theme="light"] .check-grid label{
   }
   .nav-icon{
     margin: 0;
+  }
+  .nav-children{
+    display:none;
   }
   main.content{
     padding: 20px;

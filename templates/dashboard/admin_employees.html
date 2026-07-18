@@ -10,6 +10,7 @@
   .employee-toolbar { display: flex; justify-content: space-between; gap: 12px; align-items: center; flex-wrap: wrap; }
   .employee-toolbar--actions { justify-content: space-between; }
   .employee-toolbar-controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .employee-toolbar--actions > .employee-toolbar-controls { justify-content: flex-end; margin-left: auto; }
   .employee-search-form { display: flex; align-items: center; gap: 8px; }
   .employee-search-input { min-width: 260px; min-height: 34px; padding: 7px 10px; font-size: 13px; }
   .employee-search-trigger { min-width: 38px; min-height: 34px; justify-content: center; padding: 7px 10px; font-size: 15px; line-height: 1; }
@@ -111,9 +112,6 @@
 <div class="employee-list-shell">
   <div class="card">
       <div class="employee-toolbar employee-toolbar--actions">
-        <div class="employee-toolbar-controls">
-          <a class="btn" href="{{ url_for('admin.employees_create_form') }}">Add Employee</a>
-        </div>
         <div class="employee-toolbar-controls">
           <div class="employee-filter-shell" data-employee-filter>
             <button class="btn secondary employee-filter-trigger" type="button" data-employee-filter-toggle aria-expanded="false" aria-controls="employee-filter-panel">

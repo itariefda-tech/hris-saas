@@ -117,17 +117,6 @@
   <div class="hr-binder-panel">
 <div class="stack">
   <div class="card">
-    <div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap;margin-bottom:12px;">
-      <div>
-        <div style="font-weight:700;">{{ 'Onboarding Company Profile' if is_onboarding else 'Company Profile Settings' }}</div>
-        <div class="muted">
-          {{ 'Lengkapi identitas tenant sebelum dashboard admin dipakai penuh.' if is_onboarding else 'Identitas ini menjadi sumber legal untuk report, payroll, dokumen, Site HO, dan Internal HO.' }}
-        </div>
-      </div>
-      <div class="badge {{ 'approved' if readiness.ready else ('pending' if readiness.repairable else 'rejected') }}">
-        {{ readiness.status|replace('_',' ')|title }}
-      </div>
-    </div>
     <div class="kpi-grid company-profile-kpi-grid">
       <div class="kpi-card">
         <div class="kpi-card__meta">Completion</div>

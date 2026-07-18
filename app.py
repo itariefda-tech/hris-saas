@@ -49797,7 +49797,7 @@ def admin_bp() -> Blueprint:
         month_key = (request.form.get("month") or _today_key()[:7]).strip()
         if error:
             flash(error)
-            return redirect(url_for("admin.rosters", month=month_key))
+            return redirect(url_for("admin.rosters", roster_tab="daily", month=month_key))
         payload = payload or {}
         if user and user.role == "client_admin":
             _require_client_admin_site(user, payload.get("site_id"))
@@ -49809,6 +49809,7 @@ def admin_bp() -> Blueprint:
         return redirect(
             url_for(
                 "admin.rosters",
+                roster_tab="list",
                 month=month_key,
                 site_id=payload.get("site_id") or "",
                 employee_user_id=payload.get("employee_user_id") or "",
@@ -49839,7 +49840,7 @@ def admin_bp() -> Blueprint:
             flash(message)
         except ValueError as err:
             flash(str(err))
-        return redirect(url_for("admin.rosters", month=month_key))
+        return redirect(url_for("admin.rosters", roster_tab="bulk", month=month_key))
 
     @bp.route("/rosters/copy", methods=["POST"])
     def rosters_copy():
@@ -49856,7 +49857,7 @@ def admin_bp() -> Blueprint:
             flash(message)
         except ValueError as err:
             flash(str(err))
-        return redirect(url_for("admin.rosters", month=month_key))
+        return redirect(url_for("admin.rosters", roster_tab="copy", month=month_key))
 
     @bp.route("/rosters/import", methods=["POST"])
     def rosters_import():
@@ -49871,7 +49872,7 @@ def admin_bp() -> Blueprint:
             flash(message)
         except (UnicodeDecodeError, ValueError) as err:
             flash(str(err))
-        return redirect(url_for("admin.rosters", month=month_key))
+        return redirect(url_for("admin.rosters", roster_tab="import", month=month_key))
 
     @bp.route("/rosters/lock", methods=["POST"])
     def rosters_lock():
@@ -49885,7 +49886,7 @@ def admin_bp() -> Blueprint:
         employee_user_id = int(employee_raw) if employee_raw.isdigit() else None
         if user and user.role == "client_admin" and not site_id:
             flash("Client admin wajib memilih site untuk lock roster.")
-            return redirect(url_for("admin.rosters", month=month_key))
+            return redirect(url_for("admin.rosters", roster_tab="lock", month=month_key))
         if user and user.role == "client_admin" and site_id:
             _require_client_admin_site(user, site_id)
         try:
@@ -49900,7 +49901,7 @@ def admin_bp() -> Blueprint:
             flash(f"Roster dikunci: {locked} jadwal.")
         except ValueError as err:
             flash(str(err))
-        return redirect(url_for("admin.rosters", month=month_key, site_id=site_id or "", employee_user_id=employee_user_id or ""))
+        return redirect(url_for("admin.rosters", roster_tab="lock", month=month_key, site_id=site_id or "", employee_user_id=employee_user_id or ""))
 
     @bp.route("/policies", methods=["GET"])
     def policies():
@@ -49974,7 +49975,7 @@ def admin_bp() -> Blueprint:
             tenant_id=tenant_id,
         )
         flash("Client berhasil ditambahkan.")
-        return redirect(url_for("admin.clients", tab="add-client"))
+        return redirect(url_for("admin.clients", tab="clients"))
 
     @bp.route("/clients/<int:client_id>/update", methods=["POST"])
     def clients_update(client_id: int):
@@ -50091,16 +50092,16 @@ def admin_bp() -> Blueprint:
 
         if not employee_id_raw or not site_id_raw:
             flash("Pegawai dan site wajib dipilih.")
-            return redirect(url_for("admin.assignments", _anchor="add-assignment"))
+            return redirect(url_for("admin.assignments", tab="create"))
         if not start_date:
             flash("Tanggal mulai wajib diisi.")
-            return redirect(url_for("admin.assignments", _anchor="add-assignment"))
+            return redirect(url_for("admin.assignments", tab="create"))
         try:
             employee_id = int(employee_id_raw)
             site_id = int(site_id_raw)
         except ValueError:
             flash("Pegawai atau site tidak valid.")
-            return redirect(url_for("admin.assignments", _anchor="add-assignment"))
+            return redirect(url_for("admin.assignments", tab="create"))
         if user and user.role == "client_admin":
             _require_client_admin_site(user, site_id)
         if status not in {"ACTIVE", "ENDED"}:
@@ -50109,11 +50110,11 @@ def admin_bp() -> Blueprint:
         normalized_start = _normalize_date_input(start_date)
         if not normalized_start:
             flash("Tanggal mulai wajib format DD-MM-YYYY (contoh 01-02-2026) atau 1 Feb 2026.")
-            return redirect(url_for("admin.assignments", _anchor="add-assignment"))
+            return redirect(url_for("admin.assignments", tab="create"))
         normalized_end = _normalize_date_input(end_date) if end_date else None
         if end_date and not normalized_end:
             flash("Tanggal selesai wajib format DD-MM-YYYY (contoh 01-02-2026) atau 1 Feb 2026.")
-            return redirect(url_for("admin.assignments", _anchor="add-assignment"))
+            return redirect(url_for("admin.assignments", tab="create"))
         assignment_defaults, defaults_error = _assignment_shift_workmode_payload(
             request.form,
             site_id=site_id,
@@ -50121,7 +50122,7 @@ def admin_bp() -> Blueprint:
         )
         if defaults_error:
             flash(defaults_error)
-            return redirect(url_for("admin.assignments", _anchor="add-assignment"))
+            return redirect(url_for("admin.assignments", tab="create"))
         assignment_defaults = assignment_defaults or {}
 
         assignment_id = _create_assignment_with_log(
@@ -50139,7 +50140,7 @@ def admin_bp() -> Blueprint:
             default_work_mode=assignment_defaults.get("default_work_mode"),
         )
         flash("Assignment berhasil ditambahkan.")
-        return redirect(url_for("admin.assignments", _anchor="add-assignment"))
+        return redirect(url_for("admin.assignments", tab="list"))
 
     @bp.route("/assignments/<int:assignment_id>/update", methods=["POST"])
     def assignments_update(assignment_id: int):
@@ -50344,18 +50345,18 @@ def admin_bp() -> Blueprint:
             scope_type = "CLIENT"
         if not effective_from:
             flash("Tanggal mulai wajib diisi.")
-            return redirect(url_for("admin.policies", _anchor="add-policy"))
+            return redirect(url_for("admin.policies", tab="policies", policy_child_tab="create"))
         normalized_effective_from = _normalize_date_input(effective_from)
         if not normalized_effective_from:
             flash("Tanggal mulai wajib format DD-MM-YYYY, YYYY-MM-DD, atau nama bulan yang valid.")
-            return redirect(url_for("admin.policies", _anchor="add-policy"))
+            return redirect(url_for("admin.policies", tab="policies", policy_child_tab="create"))
         normalized_effective_to = _normalize_date_input(effective_to) if effective_to else None
         if effective_to and not normalized_effective_to:
             flash("Tanggal selesai wajib format DD-MM-YYYY, YYYY-MM-DD, atau nama bulan yang valid.")
-            return redirect(url_for("admin.policies", _anchor="add-policy"))
+            return redirect(url_for("admin.policies", tab="policies", policy_child_tab="create"))
         if normalized_effective_to and normalized_effective_to < normalized_effective_from:
             flash("Tanggal selesai tidak boleh lebih awal dari tanggal mulai.")
-            return redirect(url_for("admin.policies", _anchor="add-policy"))
+            return redirect(url_for("admin.policies", tab="policies", policy_child_tab="create"))
 
         client_id = int(client_id_raw) if client_id_raw.isdigit() else None
         site_id = int(site_id_raw) if site_id_raw.isdigit() else None
@@ -50367,10 +50368,10 @@ def admin_bp() -> Blueprint:
         )
         if scope_type == "CLIENT" and not client_id:
             flash("Client wajib dipilih untuk scope CLIENT.")
-            return redirect(url_for("admin.policies", _anchor="add-policy"))
+            return redirect(url_for("admin.policies", tab="policies", policy_child_tab="create"))
         if scope_type == "SITE" and not site_id:
             flash("Site wajib dipilih untuk scope SITE.")
-            return redirect(url_for("admin.policies", _anchor="add-policy"))
+            return redirect(url_for("admin.policies", tab="policies", policy_child_tab="create"))
         if user and user.role == "client_admin":
             if scope_type == "CLIENT":
                 _require_client_admin_client(user, client_id)
@@ -50404,7 +50405,7 @@ def admin_bp() -> Blueprint:
             )
         except ValueError as exc:
             flash(str(exc))
-            return redirect(url_for("admin.policies", _anchor="add-policy"))
+            return redirect(url_for("admin.policies", tab="policies", policy_child_tab="create"))
         _log_audit_event(
             entity_type="policy",
             entity_id=policy_id,
@@ -50432,7 +50433,7 @@ def admin_bp() -> Blueprint:
             },
         )
         flash("Policy berhasil ditambahkan.")
-        return redirect(url_for("admin.policies", _anchor="add-policy"))
+        return redirect(url_for("admin.policies", tab="policies", policy_child_tab="list"))
 
     @bp.route("/policies/<int:policy_id>/update", methods=["POST"])
     def policies_update(policy_id: int):
@@ -50459,18 +50460,18 @@ def admin_bp() -> Blueprint:
             scope_type = "CLIENT"
         if not effective_from:
             flash("Tanggal mulai wajib diisi.")
-            return redirect(url_for("admin.policies"))
+            return redirect(url_for("admin.policies", tab="policies", policy_child_tab="list"))
         normalized_effective_from = _normalize_date_input(effective_from)
         if not normalized_effective_from:
             flash("Tanggal mulai wajib format DD-MM-YYYY, YYYY-MM-DD, atau nama bulan yang valid.")
-            return redirect(url_for("admin.policies"))
+            return redirect(url_for("admin.policies", tab="policies", policy_child_tab="list"))
         normalized_effective_to = _normalize_date_input(effective_to) if effective_to else None
         if effective_to and not normalized_effective_to:
             flash("Tanggal selesai wajib format DD-MM-YYYY, YYYY-MM-DD, atau nama bulan yang valid.")
-            return redirect(url_for("admin.policies"))
+            return redirect(url_for("admin.policies", tab="policies", policy_child_tab="list"))
         if normalized_effective_to and normalized_effective_to < normalized_effective_from:
             flash("Tanggal selesai tidak boleh lebih awal dari tanggal mulai.")
-            return redirect(url_for("admin.policies"))
+            return redirect(url_for("admin.policies", tab="policies", policy_child_tab="list"))
 
         client_id = int(client_id_raw) if client_id_raw.isdigit() else None
         site_id = int(site_id_raw) if site_id_raw.isdigit() else None
@@ -50486,10 +50487,10 @@ def admin_bp() -> Blueprint:
             site_id = int(before.get("site_id") or 0) or site_id
         if scope_type == "CLIENT" and not client_id:
             flash("Client wajib dipilih untuk scope CLIENT.")
-            return redirect(url_for("admin.policies"))
+            return redirect(url_for("admin.policies", tab="policies", policy_child_tab="list"))
         if scope_type == "SITE" and not site_id:
             flash("Site wajib dipilih untuk scope SITE.")
-            return redirect(url_for("admin.policies"))
+            return redirect(url_for("admin.policies", tab="policies", policy_child_tab="list"))
         if user and user.role == "client_admin":
             if before:
                 before_scope = before.get("scope_type")
@@ -50530,7 +50531,7 @@ def admin_bp() -> Blueprint:
             )
         except ValueError as exc:
             flash(str(exc))
-            return redirect(url_for("admin.policies"))
+            return redirect(url_for("admin.policies", tab="policies", policy_child_tab="list"))
         _log_audit_event(
             entity_type="policy",
             entity_id=policy_id,
@@ -50561,7 +50562,7 @@ def admin_bp() -> Blueprint:
             },
         )
         flash("Policy berhasil diperbarui.")
-        return redirect(url_for("admin.policies"))
+        return redirect(url_for("admin.policies", tab="policies", policy_child_tab="list"))
 
     @bp.route("/policies/<int:policy_id>/end", methods=["POST"])
     def policies_end(policy_id: int):
@@ -50577,7 +50578,7 @@ def admin_bp() -> Blueprint:
             _end_policy(policy_id)
         except ValueError as exc:
             flash(str(exc))
-            return redirect(url_for("admin.policies"))
+            return redirect(url_for("admin.policies", tab="policies", policy_child_tab="list"))
         _log_audit_event(
             entity_type="policy",
             entity_id=policy_id,
@@ -50590,7 +50591,7 @@ def admin_bp() -> Blueprint:
             },
         )
         flash("Policy ditutup.")
-        return redirect(url_for("admin.policies"))
+        return redirect(url_for("admin.policies", tab="policies", policy_child_tab="list"))
 
     @bp.route("/policies/<int:policy_id>/delete", methods=["POST"])
     def policies_delete(policy_id: int):
@@ -50599,7 +50600,7 @@ def admin_bp() -> Blueprint:
         before = _get_policy_by_id(policy_id)
         if not before:
             flash("Policy tidak ditemukan.")
-            return redirect(url_for("admin.policies"))
+            return redirect(url_for("admin.policies", tab="policies", policy_child_tab="list"))
         if user and user.role == "client_admin":
             scope = before.get("scope_type")
             if scope == "CLIENT":
@@ -50610,7 +50611,7 @@ def admin_bp() -> Blueprint:
             _delete_policy(policy_id)
         except ValueError as exc:
             flash(str(exc))
-            return redirect(url_for("admin.policies"))
+            return redirect(url_for("admin.policies", tab="policies", policy_child_tab="list"))
         _log_audit_event(
             entity_type="policy",
             entity_id=policy_id,
@@ -50620,7 +50621,7 @@ def admin_bp() -> Blueprint:
             details={"before": before},
         )
         flash("Policy berhasil dihapus.")
-        return redirect(url_for("admin.policies"))
+        return redirect(url_for("admin.policies", tab="policies", policy_child_tab="list"))
 
     @bp.route("/employees", methods=["GET"])
     def employees():
@@ -54139,7 +54140,7 @@ def admin_bp() -> Blueprint:
         payload, error = _shift_payload_from_form(request.form, tenant_id)
         if error:
             flash(error)
-            return redirect(url_for("admin.policies", _anchor="shift-setup"))
+            return redirect(url_for("admin.policies", tab="shift", shift_tab="shift-setup"))
         payload = payload or {}
         try:
             shift_id = _create_shift(
@@ -54165,7 +54166,7 @@ def admin_bp() -> Blueprint:
             flash("Master shift berhasil dibuat.")
         except ValueError as err:
             flash(str(err))
-        return redirect(url_for("admin.policies", _anchor="shift-setup"))
+        return redirect(url_for("admin.policies", tab="shift", shift_tab="shift-setup"))
 
     @bp.route("/settings/shift-workmode/shifts/<int:shift_id>/update", methods=["POST"])
     def settings_shift_master_update(shift_id: int):
@@ -54177,7 +54178,7 @@ def admin_bp() -> Blueprint:
         payload, error = _shift_payload_from_form(request.form, tenant_id)
         if error:
             flash(error)
-            return redirect(url_for("admin.policies", _anchor="shift-setup"))
+            return redirect(url_for("admin.policies", tab="shift", shift_tab="shift-setup"))
         payload = payload or {}
         before = next((row for row in _list_shifts(tenant_id, include_global=True) if int(row.get("id") or 0) == int(shift_id)), None)
         try:
@@ -54205,7 +54206,7 @@ def admin_bp() -> Blueprint:
             flash("Master shift berhasil diperbarui.")
         except ValueError as err:
             flash(str(err))
-        return redirect(url_for("admin.policies", _anchor="shift-setup"))
+        return redirect(url_for("admin.policies", tab="shift", shift_tab="shift-setup"))
 
     @bp.route("/settings/shift-workmode/work-modes/create", methods=["POST"])
     def settings_work_mode_policy_create():
@@ -54217,10 +54218,10 @@ def admin_bp() -> Blueprint:
         payload, error = _work_mode_policy_payload_from_form(request.form, tenant_id)
         if error:
             flash(error)
-            return redirect(url_for("admin.policies", _anchor="work-mode-setup"))
+            return redirect(url_for("admin.policies", tab="shift", shift_tab="work-mode"))
         if _normalize_work_mode_key((payload or {}).get("key")) not in WORK_MODE_OPERATIONAL_KEYS:
             flash("Work mode setup hanya mendukung Office, Visit, atau Remote.")
-            return redirect(url_for("admin.policies", _anchor="work-mode-setup"))
+            return redirect(url_for("admin.policies", tab="shift", shift_tab="work-mode"))
         try:
             policy_id = _create_work_mode_policy(payload or {})
             _log_audit_event(
@@ -54234,7 +54235,7 @@ def admin_bp() -> Blueprint:
             flash("Work mode policy berhasil dibuat.")
         except ValueError as err:
             flash(str(err))
-        return redirect(url_for("admin.policies", _anchor="work-mode-setup"))
+        return redirect(url_for("admin.policies", tab="shift", shift_tab="work-mode"))
 
     @bp.route("/settings/shift-workmode/work-modes/<int:policy_id>/update", methods=["POST"])
     def settings_work_mode_policy_update(policy_id: int):
@@ -54246,10 +54247,10 @@ def admin_bp() -> Blueprint:
         payload, error = _work_mode_policy_payload_from_form(request.form, tenant_id)
         if error:
             flash(error)
-            return redirect(url_for("admin.policies", _anchor="work-mode-setup"))
+            return redirect(url_for("admin.policies", tab="shift", shift_tab="work-mode"))
         if _normalize_work_mode_key((payload or {}).get("key")) not in WORK_MODE_OPERATIONAL_KEYS:
             flash("Work mode setup hanya mendukung Office, Visit, atau Remote.")
-            return redirect(url_for("admin.policies", _anchor="work-mode-setup"))
+            return redirect(url_for("admin.policies", tab="shift", shift_tab="work-mode"))
         before = next((row for row in _list_work_mode_policies(tenant_id, include_global=True) if int(row.get("id") or 0) == int(policy_id)), None)
         try:
             _update_work_mode_policy(policy_id, payload or {}, tenant_id=tenant_id)
@@ -54264,7 +54265,7 @@ def admin_bp() -> Blueprint:
             flash("Work mode policy berhasil diperbarui.")
         except ValueError as err:
             flash(str(err))
-        return redirect(url_for("admin.policies", _anchor="work-mode-setup"))
+        return redirect(url_for("admin.policies", tab="shift", shift_tab="work-mode"))
 
     def _company_profile_page_context(user: User | None, mode: str, errors: dict | None = None, attempted: dict | None = None) -> dict:
         _require_hr_superadmin(user)
@@ -54863,7 +54864,7 @@ def admin_bp() -> Blueprint:
             default_internal_client_id = int(tenant_clients[0]["id"]) if tenant_clients else None
         if not client_id_raw and org_type == TENANT_ORG_OUTSOURCING:
             flash("Client wajib dipilih.")
-            return redirect(url_for("admin.sites"))
+            return redirect(url_for("admin.sites", tab="add-site"))
         if not pic_email:
             flash("Email Koordinator Site wajib diisi.")
             return redirect(url_for("admin.sites", tab="add-site"))
@@ -54871,38 +54872,38 @@ def admin_bp() -> Blueprint:
             client_id = int(client_id_raw) if client_id_raw else default_internal_client_id
         except ValueError:
             flash("Client tidak valid.")
-            return redirect(url_for("admin.sites"))
+            return redirect(url_for("admin.sites", tab="add-site"))
         if user and user.role == "client_admin":
             _require_client_admin_client(user, client_id)
         if client_id and not _get_client_by_id(client_id):
             flash("Client tidak ditemukan.")
-            return redirect(url_for("admin.sites"))
+            return redirect(url_for("admin.sites", tab="add-site"))
         existing_pic = _get_user_by_email(pic_email)
         if existing_pic:
             if _row_get(existing_pic, "role") != "client_admin":
                 flash("Email Koordinator Site sudah dipakai role lain.")
-                return redirect(url_for("admin.sites"))
+                return redirect(url_for("admin.sites", tab="add-site"))
             existing_client = int(_row_get(existing_pic, "client_id") or 0)
             existing_site = int(_row_get(existing_pic, "site_id") or 0)
             if existing_client and existing_client != client_id:
                 flash("Email Koordinator Site sudah terikat organisasi lain.")
-                return redirect(url_for("admin.sites"))
+                return redirect(url_for("admin.sites", tab="add-site"))
             if existing_site:
                 flash("Email Koordinator Site sudah terikat site lain.")
-                return redirect(url_for("admin.sites"))
+                return redirect(url_for("admin.sites", tab="add-site"))
         if not name:
             flash("Nama site wajib diisi.")
-            return redirect(url_for("admin.sites"))
+            return redirect(url_for("admin.sites", tab="add-site"))
         try:
             latitude = float(latitude_raw)
             longitude = float(longitude_raw)
             radius_meters = int(radius_raw)
         except ValueError:
             flash("Latitude, longitude, dan radius wajib angka.")
-            return redirect(url_for("admin.sites"))
+            return redirect(url_for("admin.sites", tab="add-site"))
         if radius_meters <= 0:
             flash("Radius harus lebih besar dari 0.")
-            return redirect(url_for("admin.sites"))
+            return redirect(url_for("admin.sites", tab="add-site"))
         site_id = _create_site(
             client_id=client_id,
             name=name,
@@ -54927,14 +54928,14 @@ def admin_bp() -> Blueprint:
         ok, message = _ensure_client_superadmin_user(pic_email, client_id, site_id)
         if not ok:
             flash(message)
-            return redirect(url_for("admin.sites"))
+            return redirect(url_for("admin.sites", tab="add-site"))
         if message:
             if "dibuat" in message.lower():
                 flash(f"{message} Password awal: {DEFAULT_CLIENT_PASSWORD} (segera ganti).")
             else:
                 flash(message)
         flash("Site berhasil ditambahkan.")
-        return redirect(url_for("admin.sites"))
+        return redirect(url_for("admin.sites", tab="sites"))
 
     @bp.route("/settings/sites/<int:site_id>/update", methods=["POST"])
     def settings_sites_update(site_id: int):

@@ -19,8 +19,10 @@
 {% set subtitle = "Attendance policies, assignment, shift, dan work schedule" %}
 
 {% block body %}
-{% set policy_tab = request.args.get('tab') or 'attendance-policies' %}
-{% set hr_management_active = 'shift' if policy_tab == 'shift' else ('policy_list' if policy_tab == 'policy-list' else 'attendance_policies') %}
+{% set policy_tab = request.args.get('tab') or 'policies' %}
+{% set policy_child_tab = request.args.get('policy_child_tab') or 'list' %}
+{% set shift_child_tab = request.args.get('shift_tab') or 'shift-setup' %}
+{% set hr_management_active = 'shift' if policy_tab == 'shift' else 'policies' %}
 <style>
   .work-rules-shell { display:grid; gap:16px; }
   .work-rules-head { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; flex-wrap:wrap; }
@@ -63,7 +65,11 @@
 
 {% if user.role == "hr_superadmin" and policy_tab == "shift" %}
 <div class="work-rules-shell">
-  <div class="work-rules-grid">
+  <nav class="tabs" aria-label="Shift Tabs">
+    <a class="tab-btn {% if shift_child_tab == 'shift-setup' %}active{% endif %}" href="{{ url_for('admin.policies', tab='shift', shift_tab='shift-setup') }}" {% if shift_child_tab == 'shift-setup' %}aria-current="page"{% endif %}>Shift Setup</a>
+    <a class="tab-btn {% if shift_child_tab == 'work-mode' %}active{% endif %}" href="{{ url_for('admin.policies', tab='shift', shift_tab='work-mode') }}" {% if shift_child_tab == 'work-mode' %}aria-current="page"{% endif %}>Work Mode Setup</a>
+  </nav>
+  {% if shift_child_tab == "shift-setup" %}
     <section class="card work-rules-section" id="shift-setup" data-shift-master-ui>
       <div class="work-rules-head">
         <div>
@@ -128,6 +134,7 @@
       </div>
     </section>
 
+  {% else %}
     <section class="card work-rules-section" id="work-mode-setup" data-work-mode-policy-ui>
       <div class="work-rules-head">
         <div>
@@ -179,11 +186,18 @@
         {% endfor %}
       </div>
     </section>
-  </div>
+  {% endif %}
 </div>
 {% endif %}
 
-{% if policy_tab == "attendance-policies" %}
+{% if policy_tab != "shift" %}
+<nav class="tabs" aria-label="Policies Tabs">
+  <a class="tab-btn {% if policy_child_tab == 'create' %}active{% endif %}" href="{{ url_for('admin.policies', tab='policies', policy_child_tab='create') }}" {% if policy_child_tab == 'create' %}aria-current="page"{% endif %}>Attendance Policies</a>
+  <a class="tab-btn {% if policy_child_tab == 'list' %}active{% endif %}" href="{{ url_for('admin.policies', tab='policies', policy_child_tab='list') }}" {% if policy_child_tab == 'list' %}aria-current="page"{% endif %}>Daftar Policy</a>
+</nav>
+{% endif %}
+
+{% if policy_tab != "shift" and policy_child_tab == "create" %}
 <div class="card" id="attendance-policy" style="margin-top:16px;">
   <div class="work-rules-head">
     <h4>Attendance Policies</h4>
@@ -310,7 +324,7 @@
 </div>
 {% endif %}
 
-{% if policy_tab == "policy-list" %}
+{% if policy_tab != "shift" and policy_child_tab == "list" %}
 <div class="card" style="margin-top:12px;">
   <table class="table table-wide policy-list-table" aria-label="Daftar policy">
     <thead>

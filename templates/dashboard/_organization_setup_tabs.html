@@ -1,11 +1,3 @@
-<div class="hr-binder-head">
-  <div>
-    <div class="hr-binder-eyebrow">Organization Setup</div>
-    <h3>Organization Setup</h3>
-    <p>Kelola identitas perusahaan, client, dan site operasional dalam satu alur setup tenant.</p>
-  </div>
-</div>
-
 <nav class="tabs hr-binder-tabs" aria-label="Organization Setup Tabs">
   {% set org_tab = namespace(index=1) %}
   {% if user.role == "hr_superadmin" %}
@@ -15,29 +7,17 @@
   </a>
   {% set org_tab.index = org_tab.index + 1 %}
   {% endif %}
-  {% if permissions.get("manage_clients_view") and menu_visibility.get("clients", true) %}
-  <a class="tab-btn hr-binder-tab {% if organization_setup_active == 'clients' %}active{% endif %}" href="{{ url_for('admin.clients') }}" {% if organization_setup_active == 'clients' %}aria-current="page"{% endif %}>
+  {% if (permissions.get("manage_clients_view") or permissions.get("manage_clients_add")) and menu_visibility.get("clients", true) %}
+  <a class="tab-btn hr-binder-tab {% if organization_setup_active == 'clients' %}active{% endif %}" href="{{ url_for('admin.clients', tab='clients') }}" {% if organization_setup_active == 'clients' %}aria-current="page"{% endif %}>
     <span class="hr-binder-tab__index">{{ "%02d"|format(org_tab.index) }}</span>
     <span class="hr-binder-tab__label">Client</span>
   </a>
   {% set org_tab.index = org_tab.index + 1 %}
   {% endif %}
-  {% if permissions.get("manage_clients_add") and menu_visibility.get("clients", true) %}
-  <a class="tab-btn hr-binder-tab {% if organization_setup_active == 'add_client' %}active{% endif %}" href="{{ url_for('admin.clients', tab='add-client') }}" {% if organization_setup_active == 'add_client' %}aria-current="page"{% endif %}>
-    <span class="hr-binder-tab__index">{{ "%02d"|format(org_tab.index) }}</span>
-    <span class="hr-binder-tab__label">Tambah Client</span>
-  </a>
-  {% set org_tab.index = org_tab.index + 1 %}
-  {% endif %}
   {% if permissions.get("manage_sites") and menu_visibility.get("sites", true) %}
-  <a class="tab-btn hr-binder-tab {% if organization_setup_active == 'sites' %}active{% endif %}" href="{{ url_for('admin.sites') }}" {% if organization_setup_active == 'sites' %}aria-current="page"{% endif %}>
+  <a class="tab-btn hr-binder-tab {% if organization_setup_active == 'sites' %}active{% endif %}" href="{{ url_for('admin.sites', tab='sites') }}" {% if organization_setup_active == 'sites' %}aria-current="page"{% endif %}>
     <span class="hr-binder-tab__index">{{ "%02d"|format(org_tab.index) }}</span>
     <span class="hr-binder-tab__label">{{ menu_visibility.get('site_label', 'Site') }}</span>
-  </a>
-  {% set org_tab.index = org_tab.index + 1 %}
-  <a class="tab-btn hr-binder-tab {% if organization_setup_active == 'add_site' %}active{% endif %}" href="{{ url_for('admin.sites', tab='add-site') }}" {% if organization_setup_active == 'add_site' %}aria-current="page"{% endif %}>
-    <span class="hr-binder-tab__index">{{ "%02d"|format(org_tab.index) }}</span>
-    <span class="hr-binder-tab__label">Tambah Site</span>
   </a>
   {% set org_tab.index = org_tab.index + 1 %}
   {% endif %}

@@ -18,9 +18,7 @@
      data-rehire-history-base="{{ rehire_history_base }}"
      data-csrf-token="{{ csrf_token }}"
      data-prefill-employee-id="{{ selected_employee_id or '' }}">
-  <div class="card hr-binder">
-    {% include "dashboard/employees/_list_binder.html" %}
-    <div class="hr-binder-panel">
+  <div class="card">
       <div class="movement-toolbar">
         <form class="movement-filter-form" method="get" action="{{ url_for('admin.employees_movement_status_page') }}" data-movement-filter-form>
           <label class="form-row">
@@ -83,9 +81,12 @@
           <div class="movement-filter-actions">
             <a class="btn secondary" href="{{ url_for('admin.employees_movement_status_page') }}">Reset</a>
             <button class="btn secondary" type="submit">Filter</button>
+            <button class="btn" type="button" data-movement-open-create>Create Movement</button>
           </div>
         </form>
-        <button class="btn" type="button" data-movement-open-create>Create Movement</button>
+        <div class="movement-primary-actions">
+          <a class="btn secondary" href="{{ url_for('admin.employees') }}">Back to Employee List</a>
+        </div>
       </div>
 
       <div class="movement-status-tabs" aria-label="Movement status quick filters">

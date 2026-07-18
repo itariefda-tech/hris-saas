@@ -4,25 +4,18 @@
 {% set subtitle = "Attendance policies, assignment, shift, dan work schedule" %}
 
 {% block body %}
+{% set assignment_tab = request.args.get('tab') or 'list' %}
 <div class="hr-settings-shell">
 <div class="card hr-binder">
   {% set hr_management_active = "assignment" %}
   {% include "dashboard/_hr_management_tabs.html" %}
   <div class="hr-binder-panel">
-<div class="card card-collapsible is-collapsed" id="add-assignment" data-collapsible>
-  <div class="card-header-collapsible">
-    <div>Tambah Assignment</div>
-    <div class="card-header-actions">
-      <button class="btn secondary collapse-reset" type="button" data-collapse-reset aria-label="Batal input">
-        <span aria-hidden="true">×</span>
-      </button>
-      <button class="collapse-toggle" type="button" data-collapse-toggle aria-expanded="false" aria-controls="add-assignment-body">
-        <span class="icon-burger" aria-hidden="true"><span></span><span></span><span></span></span>
-        <span class="icon-minus" aria-hidden="true"></span>
-      </button>
-    </div>
-  </div>
-  <div class="card-body-collapsible" id="add-assignment-body">
+<nav class="tabs" aria-label="Assignment Tabs">
+  <a class="tab-btn {% if assignment_tab == 'create' %}active{% endif %}" href="{{ url_for('admin.assignments', tab='create') }}" {% if assignment_tab == 'create' %}aria-current="page"{% endif %}>Tambah Assignment</a>
+  <a class="tab-btn {% if assignment_tab == 'list' %}active{% endif %}" href="{{ url_for('admin.assignments', tab='list') }}" {% if assignment_tab == 'list' %}aria-current="page"{% endif %}>Daftar Assignment</a>
+</nav>
+{% if assignment_tab == "create" %}
+<div class="card" id="add-assignment">
     <form class="form-grid" id="assignment-create-form" style="grid-template-columns: repeat(2, minmax(260px, 1fr));" method="post" action="{{ url_for('admin.assignments_create') }}">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
     <div class="form-row">
@@ -87,10 +80,9 @@
       </div>
     </div>
     </form>
-  </div>
 </div>
-
-<div class="card" style="margin-top:12px;">
+{% else %}
+<div class="card" id="assignment-list">
   <table class="table table-wide assignment-table" aria-label="Daftar assignment">
     <thead>
       <tr>
@@ -162,10 +154,12 @@
     </tbody>
   </table>
 </div>
+{% endif %}
   </div>
 </div>
 </div>
 
+{% if assignment_tab == "list" %}
 {% for a in assignments %}
 <div class="modal" id="assignment-edit-{{ a.id }}" aria-hidden="true">
   <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="assignment-edit-title-{{ a.id }}">
@@ -238,6 +232,7 @@
   </div>
 </div>
 {% endfor %}
+{% endif %}
 
 <script>
   (function(){
