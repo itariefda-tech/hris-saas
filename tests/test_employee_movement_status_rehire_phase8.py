@@ -29,6 +29,12 @@ def _actor(user_id=940):
 def _seed_rehire_candidate(conn):
     conn.execute(
         """
+        INSERT OR IGNORE INTO sites (id, name, address, created_at)
+        VALUES (8, 'Phase 8 Rehire Site', 'Jl Phase 8', CURRENT_TIMESTAMP)
+        """
+    )
+    conn.execute(
+        """
         INSERT OR IGNORE INTO users (id, email, name, role, password_hash, is_active, tier, tenant_id, created_at)
         VALUES (980, 'rehire.phase8@test.local', 'rehire.phase8@test.local', 'employee', 'hash', 0, 'enterprise', 1, CURRENT_TIMESTAMP)
         """

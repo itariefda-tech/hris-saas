@@ -1,0 +1,497 @@
+{% extends "dashboard/base.html" %}
+{% set active = "organization_setup" %}
+{% set heading = "Organization Setup" %}
+{% set subtitle = "Organization structure tenant" %}
+
+{% block body %}
+<div class="hr-settings-shell organization-structure-page">
+  <div class="card hr-binder">
+    {% set organization_setup_active = "organization_structure" %}
+    {% include "dashboard/_organization_setup_tabs.html" %}
+    <div class="hr-binder-panel">
+      <div class="organization-structure-toolbar">
+        <div>
+          <div class="hr-binder-eyebrow">Organization Structure</div>
+          <h3>Organization Structure</h3>
+        </div>
+        <a class="btn secondary" href="{{ url_for('admin.organization_structure_chart') }}">Chart JSON</a>
+      </div>
+
+      <nav class="tabs organization-structure-tabs" aria-label="Organization Structure Sections" data-org-tabs>
+        <a class="tab-btn active" href="#org-units" aria-current="page" data-org-tab-target="org-units">Units</a>
+        <a class="tab-btn" href="#org-positions" data-org-tab-target="org-positions">Positions</a>
+        <a class="tab-btn" href="#org-levels" data-org-tab-target="org-levels">Job Levels</a>
+        <a class="tab-btn" href="#org-grades" data-org-tab-target="org-grades">Grades</a>
+        <a class="tab-btn" href="#org-chart" data-org-tab-target="org-chart">Chart</a>
+      </nav>
+
+      <section class="organization-section" id="org-units" data-org-tab-panel>
+        <div class="card organization-panel">
+          <div class="organization-panel-head">
+            <h4>Organization Unit</h4>
+            <button class="btn secondary" type="button" data-org-reset="unit-form">Reset</button>
+          </div>
+          <form class="form-grid organization-form" id="unit-form" data-org-form="unit" data-create-url="{{ api.units }}" data-update-base="{{ api.unit_detail }}">
+            <input type="hidden" name="id" />
+            <div class="form-row">
+              <label class="label" for="unit-code">Code</label>
+              <input class="input" id="unit-code" name="unit_code" required />
+            </div>
+            <div class="form-row">
+              <label class="label" for="unit-name">Name</label>
+              <input class="input" id="unit-name" name="unit_name" required />
+            </div>
+            <div class="form-row">
+              <label class="label" for="unit-type">Type</label>
+              <select class="input" id="unit-type" name="unit_type">
+                {% for unit_type in ["COMPANY", "BUSINESS_UNIT", "DIRECTORATE", "DIVISION", "DEPARTMENT", "SECTION", "TEAM", "BRANCH", "OTHER"] %}
+                <option value="{{ unit_type }}">{{ unit_type }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="form-row">
+              <label class="label" for="unit-parent">Parent</label>
+              <select class="input" id="unit-parent" name="parent_unit_id">
+                <option value="">-</option>
+                {% for unit in units %}
+                <option value="{{ unit.id }}">{{ unit.unit_code }} - {{ unit.name }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="form-row">
+              <label class="label" for="unit-status">Status</label>
+              <select class="input" id="unit-status" name="status">
+                <option value="ACTIVE">ACTIVE</option>
+                <option value="INACTIVE">INACTIVE</option>
+                <option value="ARCHIVED">ARCHIVED</option>
+              </select>
+            </div>
+            <div class="form-row">
+              <label class="label" for="unit-sort">Sort</label>
+              <input class="input" id="unit-sort" type="number" name="sort_order" value="0" />
+            </div>
+            <div class="form-row organization-form-wide">
+              <label class="label" for="unit-description">Description</label>
+              <input class="input" id="unit-description" name="description" />
+            </div>
+            <div class="form-row organization-form-actions">
+              <button class="btn primary" type="submit" {% if not can_manage %}disabled{% endif %}>Simpan</button>
+            </div>
+          </form>
+          <div class="table-wrap">
+            <table class="table organization-table" aria-label="Organization Unit List">
+              <thead>
+                <tr>
+                  <th>Unit</th>
+                  <th>Parent</th>
+                  <th>Type</th>
+                  <th>Status</th>
+                  <th>Aksi</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for unit in units %}
+                <tr>
+                  <td><strong>{{ unit.unit_code }}</strong><br><span class="muted">{{ unit.name }}</span></td>
+                  <td>{{ unit.parent_department_id or "-" }}</td>
+                  <td>{{ unit.unit_type or "-" }}</td>
+                  <td><span class="badge">{{ unit.status or "ACTIVE" }}</span></td>
+                  <td>
+                    <button class="btn secondary" type="button" data-org-edit="unit" data-record="{{ {
+                      "id": unit.id,
+                      "unit_code": unit.unit_code,
+                      "unit_name": unit.name,
+                      "unit_type": unit.unit_type,
+                      "parent_unit_id": unit.parent_department_id,
+                      "status": unit.status,
+                      "sort_order": unit.sort_order,
+                      "description": unit.description
+                    }|tojson|forceescape }}">Edit</button>
+                    <button class="btn secondary" type="button" data-org-status="{{ api.unit_detail }}/{{ unit.id }}/status" data-status="INACTIVE" {% if not can_manage %}disabled{% endif %}>Non Aktif</button>
+                  </td>
+                </tr>
+                {% else %}
+                <tr><td colspan="5" class="muted">Belum ada organization unit.</td></tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section class="organization-section" id="org-positions" data-org-tab-panel hidden>
+        <div class="card organization-panel">
+          <div class="organization-panel-head">
+            <h4>Position</h4>
+            <button class="btn secondary" type="button" data-org-reset="position-form">Reset</button>
+          </div>
+          <form class="form-grid organization-form" id="position-form" data-org-form="position" data-create-url="{{ api.positions }}" data-update-base="{{ api.position_detail }}">
+            <input type="hidden" name="id" />
+            <div class="form-row">
+              <label class="label" for="position-code">Code</label>
+              <input class="input" id="position-code" name="position_code" required />
+            </div>
+            <div class="form-row">
+              <label class="label" for="position-name">Name</label>
+              <input class="input" id="position-name" name="position_name" required />
+            </div>
+            <div class="form-row">
+              <label class="label" for="position-unit">Unit</label>
+              <select class="input" id="position-unit" name="organization_unit_id" required>
+                <option value="">Pilih unit</option>
+                {% for unit in units %}
+                <option value="{{ unit.id }}">{{ unit.unit_code }} - {{ unit.name }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="form-row">
+              <label class="label" for="position-level">Job Level</label>
+              <select class="input" id="position-level" name="job_level_id">
+                <option value="">-</option>
+                {% for level in levels %}
+                <option value="{{ level.id }}">{{ level.level_code }} - {{ level.name }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="form-row">
+              <label class="label" for="position-grade">Grade</label>
+              <select class="input" id="position-grade" name="grade_id">
+                <option value="">-</option>
+                {% for grade in grades %}
+                <option value="{{ grade.id }}">{{ grade.grade_code }} - {{ grade.grade_name }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="form-row">
+              <label class="label" for="position-reports-to">Reports To</label>
+              <select class="input" id="position-reports-to" name="reports_to_position_id">
+                <option value="">-</option>
+                {% for position in positions %}
+                <option value="{{ position.id }}">{{ position.position_code }} - {{ position.name }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="form-row">
+              <label class="label" for="position-headcount">Headcount</label>
+              <input class="input" id="position-headcount" type="number" name="headcount_limit" min="0" />
+            </div>
+            <div class="form-row">
+              <label class="label" for="position-status">Status</label>
+              <select class="input" id="position-status" name="status">
+                <option value="ACTIVE">ACTIVE</option>
+                <option value="INACTIVE">INACTIVE</option>
+                <option value="ARCHIVED">ARCHIVED</option>
+              </select>
+            </div>
+            <div class="form-row organization-form-wide">
+              <label class="label" for="position-description">Description</label>
+              <input class="input" id="position-description" name="description" />
+            </div>
+            <div class="form-row organization-form-actions">
+              <button class="btn primary" type="submit" {% if not can_manage %}disabled{% endif %}>Simpan</button>
+            </div>
+          </form>
+          <div class="table-wrap">
+            <table class="table organization-table" aria-label="Position List">
+              <thead>
+                <tr>
+                  <th>Position</th>
+                  <th>Unit</th>
+                  <th>Level / Grade</th>
+                  <th>Reports To</th>
+                  <th>Aksi</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for position in positions %}
+                <tr>
+                  <td><strong>{{ position.position_code }}</strong><br><span class="muted">{{ position.name }}</span></td>
+                  <td>{{ position.organization_unit_name or "-" }}</td>
+                  <td>{{ position.job_level_name or "-" }} / {{ position.grade_name or "-" }}</td>
+                  <td>{{ position.reports_to_position_id or "-" }}</td>
+                  <td>
+                    <button class="btn secondary" type="button" data-org-edit="position" data-record="{{ {
+                      "id": position.id,
+                      "position_code": position.position_code,
+                      "position_name": position.name,
+                      "organization_unit_id": position.organization_unit_id,
+                      "job_level_id": position.job_level_id,
+                      "grade_id": position.grade_id,
+                      "reports_to_position_id": position.reports_to_position_id,
+                      "headcount_limit": position.headcount_limit,
+                      "status": position.status,
+                      "description": position.description
+                    }|tojson|forceescape }}">Edit</button>
+                    <button class="btn secondary" type="button" data-org-status="{{ api.position_detail }}/{{ position.id }}/status" data-status="INACTIVE" {% if not can_manage %}disabled{% endif %}>Non Aktif</button>
+                  </td>
+                </tr>
+                {% else %}
+                <tr><td colspan="5" class="muted">Belum ada position.</td></tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section class="organization-section" id="org-levels" data-org-tab-panel hidden>
+        <div class="card organization-panel">
+          <div class="organization-panel-head">
+            <h4>Job Level</h4>
+            <button class="btn secondary" type="button" data-org-reset="level-form">Reset</button>
+          </div>
+          <form class="form-grid organization-form" id="level-form" data-org-form="level" data-create-url="{{ api.levels }}" data-update-base="{{ api.level_detail }}">
+            <input type="hidden" name="id" />
+            <div class="form-row">
+              <label class="label" for="level-code">Code</label>
+              <input class="input" id="level-code" name="level_code" required />
+            </div>
+            <div class="form-row">
+              <label class="label" for="level-name">Name</label>
+              <input class="input" id="level-name" name="level_name" required />
+            </div>
+            <div class="form-row">
+              <label class="label" for="level-rank">Rank</label>
+              <input class="input" id="level-rank" type="number" name="hierarchy_rank" min="1" required />
+            </div>
+            <div class="form-row">
+              <label class="label" for="level-status">Status</label>
+              <select class="input" id="level-status" name="status">
+                <option value="ACTIVE">ACTIVE</option>
+                <option value="INACTIVE">INACTIVE</option>
+                <option value="ARCHIVED">ARCHIVED</option>
+              </select>
+            </div>
+            <div class="form-row organization-form-wide">
+              <label class="label" for="level-description">Description</label>
+              <input class="input" id="level-description" name="description" />
+            </div>
+            <div class="form-row organization-form-actions">
+              <button class="btn primary" type="submit" {% if not can_manage %}disabled{% endif %}>Simpan</button>
+            </div>
+          </form>
+          <div class="table-wrap">
+            <table class="table organization-table" aria-label="Job Level List">
+              <thead>
+                <tr>
+                  <th>Level</th>
+                  <th>Rank</th>
+                  <th>Status</th>
+                  <th>Aksi</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for level in levels %}
+                <tr>
+                  <td><strong>{{ level.level_code }}</strong><br><span class="muted">{{ level.name }}</span></td>
+                  <td>{{ level.hierarchy_rank or level.level_number or "-" }}</td>
+                  <td><span class="badge">{{ level.status or "ACTIVE" }}</span></td>
+                  <td>
+                    <button class="btn secondary" type="button" data-org-edit="level" data-record="{{ {
+                      "id": level.id,
+                      "level_code": level.level_code,
+                      "level_name": level.name,
+                      "hierarchy_rank": level.hierarchy_rank,
+                      "status": level.status,
+                      "description": level.description
+                    }|tojson|forceescape }}">Edit</button>
+                    <button class="btn secondary" type="button" data-org-status="{{ api.level_detail }}/{{ level.id }}/status" data-status="INACTIVE" {% if not can_manage %}disabled{% endif %}>Non Aktif</button>
+                  </td>
+                </tr>
+                {% else %}
+                <tr><td colspan="4" class="muted">Belum ada job level.</td></tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section class="organization-section" id="org-grades" data-org-tab-panel hidden>
+        <div class="card organization-panel">
+          <div class="organization-panel-head">
+            <h4>Grade</h4>
+            <button class="btn secondary" type="button" data-org-reset="grade-form">Reset</button>
+          </div>
+          <form class="form-grid organization-form" id="grade-form" data-org-form="grade" data-create-url="{{ api.grades }}" data-update-base="{{ api.grade_detail }}">
+            <input type="hidden" name="id" />
+            <div class="form-row">
+              <label class="label" for="grade-code">Code</label>
+              <input class="input" id="grade-code" name="grade_code" required />
+            </div>
+            <div class="form-row">
+              <label class="label" for="grade-name">Name</label>
+              <input class="input" id="grade-name" name="grade_name" required />
+            </div>
+            <div class="form-row">
+              <label class="label" for="grade-rank">Rank</label>
+              <input class="input" id="grade-rank" type="number" name="grade_rank" min="1" required />
+            </div>
+            <div class="form-row">
+              <label class="label" for="grade-level">Job Level</label>
+              <select class="input" id="grade-level" name="job_level_id">
+                <option value="">-</option>
+                {% for level in levels %}
+                <option value="{{ level.id }}">{{ level.level_code }} - {{ level.name }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="form-row">
+              <label class="label" for="grade-min">Minimum Salary</label>
+              <input class="input" id="grade-min" type="number" name="minimum_salary" min="0" />
+            </div>
+            <div class="form-row">
+              <label class="label" for="grade-max">Maximum Salary</label>
+              <input class="input" id="grade-max" type="number" name="maximum_salary" min="0" />
+            </div>
+            <div class="form-row">
+              <label class="label" for="grade-currency">Currency</label>
+              <input class="input" id="grade-currency" name="currency" value="IDR" />
+            </div>
+            <div class="form-row">
+              <label class="label" for="grade-status">Status</label>
+              <select class="input" id="grade-status" name="status">
+                <option value="ACTIVE">ACTIVE</option>
+                <option value="INACTIVE">INACTIVE</option>
+                <option value="ARCHIVED">ARCHIVED</option>
+              </select>
+            </div>
+            <div class="form-row organization-form-actions">
+              <button class="btn primary" type="submit" {% if not can_manage %}disabled{% endif %}>Simpan</button>
+            </div>
+          </form>
+          <div class="table-wrap">
+            <table class="table organization-table" aria-label="Grade List">
+              <thead>
+                <tr>
+                  <th>Grade</th>
+                  <th>Rank</th>
+                  <th>Job Level</th>
+                  <th>Status</th>
+                  <th>Aksi</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for grade in grades %}
+                <tr>
+                  <td><strong>{{ grade.grade_code }}</strong><br><span class="muted">{{ grade.grade_name }}</span></td>
+                  <td>{{ grade.grade_rank }}</td>
+                  <td>{{ grade.job_level_id or "-" }}</td>
+                  <td><span class="badge">{{ grade.status or "ACTIVE" }}</span></td>
+                  <td>
+                    <button class="btn secondary" type="button" data-org-edit="grade" data-record="{{ {
+                      "id": grade.id,
+                      "grade_code": grade.grade_code,
+                      "grade_name": grade.grade_name,
+                      "grade_rank": grade.grade_rank,
+                      "job_level_id": grade.job_level_id,
+                      "minimum_salary": grade.minimum_salary,
+                      "maximum_salary": grade.maximum_salary,
+                      "currency": grade.currency,
+                      "status": grade.status
+                    }|tojson|forceescape }}">Edit</button>
+                    <button class="btn secondary" type="button" data-org-status="{{ api.grade_detail }}/{{ grade.id }}/status" data-status="INACTIVE" {% if not can_manage %}disabled{% endif %}>Non Aktif</button>
+                  </td>
+                </tr>
+                {% else %}
+                <tr><td colspan="5" class="muted">Belum ada grade.</td></tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section class="organization-section" id="org-chart" data-org-tab-panel hidden>
+        <div class="card organization-panel">
+          <div class="organization-panel-head">
+            <h4>Organization Chart</h4>
+            <div class="organization-chart-actions">
+              <select class="input" data-org-chart-filter="unit_type" aria-label="Filter unit type">
+                <option value="">All unit types</option>
+                {% for unit_type in ["COMPANY", "BUSINESS_UNIT", "DIRECTORATE", "DIVISION", "DEPARTMENT", "SECTION", "TEAM", "BRANCH", "OTHER"] %}
+                <option value="{{ unit_type }}">{{ unit_type }}</option>
+                {% endfor %}
+              </select>
+              <select class="input" data-org-chart-filter="position_state" aria-label="Filter position state">
+                <option value="">All positions</option>
+                <option value="filled">Filled only</option>
+                <option value="vacant">Vacant only</option>
+              </select>
+              <button class="btn secondary" type="button" data-org-refresh-chart="{{ api.chart }}">Refresh</button>
+            </div>
+          </div>
+          <div class="organization-chart-summary" data-org-chart-summary>
+            {% set chart_totals = namespace(unit=0, position=0, filled=0, vacant=0, holder=0) %}
+            {% for unit in chart %}
+              {% set chart_totals.unit = chart_totals.unit + (unit.summary.unit_count if unit.summary else 1) %}
+              {% set chart_totals.position = chart_totals.position + (unit.summary.position_count if unit.summary else unit.positions|length) %}
+              {% set chart_totals.filled = chart_totals.filled + (unit.summary.filled_position_count if unit.summary else 0) %}
+              {% set chart_totals.vacant = chart_totals.vacant + (unit.summary.vacant_position_count if unit.summary else 0) %}
+              {% set chart_totals.holder = chart_totals.holder + (unit.summary.holder_count if unit.summary else 0) %}
+            {% endfor %}
+            <div><strong>{{ chart_totals.unit }}</strong><span>Unit</span></div>
+            <div><strong>{{ chart_totals.position }}</strong><span>Position</span></div>
+            <div><strong>{{ chart_totals.filled }}</strong><span>Filled</span></div>
+            <div><strong>{{ chart_totals.vacant }}</strong><span>Vacant</span></div>
+            <div><strong>{{ chart_totals.holder }}</strong><span>Holder</span></div>
+          </div>
+          <div class="organization-chart-tree" data-org-chart>
+            {% macro render_unit(unit) %}
+            <article class="organization-chart-unit" data-unit-type="{{ unit.unit_type or '' }}">
+              <div class="organization-chart-unit-head">
+                <div>
+                  <strong>{{ unit.unit_code }} - {{ unit.name }}</strong>
+                  <div class="organization-chart-meta">{{ unit.unit_type or "UNIT" }} &middot; {{ unit.status or "ACTIVE" }}</div>
+                </div>
+                <div class="organization-chart-counts">
+                  <span>{{ unit.summary.direct_position_count if unit.summary else unit.positions|length }} direct</span>
+                  <span>{{ unit.summary.vacant_position_count if unit.summary else 0 }} vacant</span>
+                </div>
+              </div>
+              {% if unit.positions %}
+              <div class="organization-chart-positions">
+                {% for position in unit.positions %}
+                <div class="organization-chart-position {% if position.is_vacant %}is-vacant{% else %}is-filled{% endif %}" data-position-state="{% if position.is_vacant %}vacant{% else %}filled{% endif %}">
+                  <div class="organization-chart-position-head">
+                    <strong>{{ position.position_code }} - {{ position.name }}</strong>
+                    <span class="badge">{{ "Vacant" if position.is_vacant else "Filled" }}</span>
+                  </div>
+                  <div class="organization-chart-meta">
+                    {{ position.job_level_name or "-" }} / {{ position.grade_name or "-" }}
+                    {% if position.reports_to_label %}<br>Reports to {{ position.reports_to_label }}{% endif %}
+                  </div>
+                  <div class="organization-chart-holders">
+                    {% for holder in position.holders %}
+                    <span>{{ holder.employee_number or holder.employment_number or holder.employee_id }} &middot; {{ holder.employee_name }}</span>
+                    {% else %}
+                    <span>Vacant position</span>
+                    {% endfor %}
+                  </div>
+                </div>
+                {% endfor %}
+              </div>
+              {% endif %}
+              {% if unit.children %}
+              <div class="organization-chart-children">
+                {% for child in unit.children %}
+                  {{ render_unit(child) }}
+                {% endfor %}
+              </div>
+              {% endif %}
+            </article>
+            {% endmacro %}
+            {% for unit in chart %}
+              {{ render_unit(unit) }}
+            {% else %}
+            <div class="muted">Belum ada chart.</div>
+            {% endfor %}
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+<script id="organization-structure-api" type="application/json">{{ api|tojson }}</script>
+<script src="{{ url_for('static', filename='js/organization_structure.js') }}"></script>
+{% endblock %}

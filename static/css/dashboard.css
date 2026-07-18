@@ -922,6 +922,174 @@ a:hover{ text-decoration:underline; }
 .client-list-table td:nth-child(6){
   width:10%;
 }
+.organization-structure-page{
+  display:grid;
+  gap:16px;
+}
+.organization-structure-toolbar,
+.organization-panel-head{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  margin-bottom:12px;
+}
+.organization-structure-toolbar h3,
+.organization-panel h4{
+  margin:0;
+}
+.organization-structure-tabs{
+  margin-bottom:12px;
+}
+.organization-section{
+  scroll-margin-top:90px;
+}
+.organization-section[hidden]{
+  display:none;
+}
+.organization-panel{
+  margin-top:12px;
+}
+.organization-form{
+  grid-template-columns:repeat(2, minmax(220px, 1fr));
+  margin-bottom:14px;
+}
+.organization-form-wide,
+.organization-form-actions{
+  grid-column:1 / -1;
+}
+.organization-form-actions{
+  align-items:flex-end;
+}
+.organization-table{
+  table-layout:fixed;
+  min-width:920px;
+}
+.organization-table td{
+  vertical-align:top;
+}
+.organization-table td:last-child{
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px;
+}
+.organization-chart-actions{
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px;
+  justify-content:flex-end;
+}
+.organization-chart-actions .input{
+  min-width:160px;
+}
+.organization-chart-summary{
+  display:grid;
+  grid-template-columns:repeat(5, minmax(110px, 1fr));
+  gap:8px;
+  margin-bottom:12px;
+}
+.organization-chart-summary div{
+  border:1px solid rgba(255,255,255,.1);
+  border-radius:8px;
+  padding:12px;
+  background:rgba(255,255,255,.03);
+}
+.organization-chart-summary strong,
+.organization-chart-summary span{
+  display:block;
+}
+.organization-chart-summary strong{
+  font-size:20px;
+}
+.organization-chart-summary span{
+  color:var(--muted);
+  font-size:12px;
+}
+.organization-chart-tree{
+  display:grid;
+  gap:12px;
+}
+.organization-chart-unit{
+  border:1px solid rgba(255,255,255,.12);
+  border-radius:8px;
+  padding:12px;
+  background:rgba(255,255,255,.025);
+}
+.organization-chart-unit[hidden],
+.organization-chart-position[hidden]{
+  display:none;
+}
+.organization-chart-unit-head,
+.organization-chart-position-head{
+  display:flex;
+  align-items:flex-start;
+  justify-content:space-between;
+  gap:12px;
+}
+.organization-chart-counts{
+  display:flex;
+  flex-wrap:wrap;
+  gap:6px;
+  justify-content:flex-end;
+}
+.organization-chart-counts span,
+.organization-chart-holders span{
+  border:1px solid rgba(255,255,255,.1);
+  border-radius:999px;
+  padding:3px 8px;
+  color:var(--muted);
+  font-size:12px;
+}
+.organization-chart-positions,
+.organization-chart-children{
+  display:grid;
+  gap:10px;
+  margin-top:10px;
+}
+.organization-chart-children{
+  border-left:1px solid rgba(255,255,255,.12);
+  padding-left:14px;
+}
+.organization-chart-position{
+  border:1px solid rgba(255,255,255,.1);
+  border-radius:8px;
+  padding:10px;
+  background:rgba(255,255,255,.035);
+}
+.organization-chart-position.is-vacant{
+  border-style:dashed;
+}
+.organization-chart-holders{
+  display:flex;
+  flex-wrap:wrap;
+  gap:6px;
+  margin-top:8px;
+}
+.organization-chart-meta{
+  margin-top:4px;
+  color:var(--muted);
+  font-size:12px;
+}
+@media (max-width:720px){
+  .organization-structure-toolbar,
+  .organization-panel-head{
+    align-items:flex-start;
+    flex-direction:column;
+  }
+  .organization-form{
+    grid-template-columns:1fr;
+  }
+  .organization-chart-summary{
+    grid-template-columns:repeat(2, minmax(0, 1fr));
+  }
+  .organization-chart-actions{
+    justify-content:flex-start;
+  }
+  .organization-chart-unit-head,
+  .organization-chart-position-head{
+    flex-direction:column;
+  }
+}
 .employee-list-table{
   table-layout:fixed;
   min-width:900px;

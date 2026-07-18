@@ -174,6 +174,25 @@ def create_app() -> Flask:
             click.echo(f"[{status}] {gate.get('label')}: {gate.get('detail')}")
         raise SystemExit(0 if payload.get("ready") else 1)
 
+    @app.cli.command("assignment-data-quality-report")
+    @click.option("--sample-limit", type=int, default=25, show_default=True, help="Maksimum sample rows per check.")
+    @click.option("--json-output", is_flag=True, help="Cetak payload JSON penuh.")
+    def assignment_data_quality_report_command(sample_limit: int, json_output: bool) -> None:
+        """Print read-only Assignment identity and location data-quality checks."""
+        payload = _assignment_data_quality_report(sample_limit=sample_limit)
+        if json_output:
+            click.echo(json.dumps(payload, ensure_ascii=True, indent=2))
+            raise SystemExit(1 if payload.get("blocker_count") else 0)
+
+        click.echo("Assignment data-quality report")
+        click.echo(f"Status: {'READY' if payload.get('ready_for_additive_schema') else 'BLOCKED'}")
+        click.echo(f"Blockers: {payload.get('blocker_count', 0)}")
+        click.echo(f"Warnings: {payload.get('warning_count', 0)}")
+        for check in payload.get("checks") or []:
+            severity = str(check.get("severity") or "info").upper()
+            click.echo(f"[{severity}] {check.get('key')}: {check.get('count', 0)}")
+        raise SystemExit(1 if payload.get("blocker_count") else 0)
+
     @app.cli.command("employee-effective-date-apply")
     @click.option("--as-of", "as_of_date", default=None, help="Tanggal batas apply dalam format YYYY-MM-DD. Default hari ini.")
     @click.option("--limit", type=int, default=100, show_default=True, help="Maksimum request yang diproses.")
@@ -10031,6 +10050,26 @@ def _permission_for_admin_endpoint(endpoint: str | None) -> str | None:
         "admin.settings_sites_create": "manage_site",
         "admin.settings_sites_update": "manage_site",
         "admin.settings_sites_toggle": "manage_site",
+        "admin.organization_structure_page": "manage_employees_view",
+        "admin.organization_structure_units": "manage_employees_view",
+        "admin.organization_structure_units_create": "manage_employees_actions",
+        "admin.organization_structure_unit_patch": "manage_employees_actions",
+        "admin.organization_structure_unit_update": "manage_employees_actions",
+        "admin.organization_structure_unit_status": "manage_employees_actions",
+        "admin.organization_structure_units_tree": "manage_employees_view",
+        "admin.organization_structure_levels": "manage_employees_view",
+        "admin.organization_structure_levels_create": "manage_employees_actions",
+        "admin.organization_structure_level_update": "manage_employees_actions",
+        "admin.organization_structure_level_status": "manage_employees_actions",
+        "admin.organization_structure_grades": "manage_employees_view",
+        "admin.organization_structure_grades_create": "manage_employees_actions",
+        "admin.organization_structure_grade_update": "manage_employees_actions",
+        "admin.organization_structure_grade_status": "manage_employees_actions",
+        "admin.organization_structure_positions": "manage_employees_view",
+        "admin.organization_structure_positions_create": "manage_employees_actions",
+        "admin.organization_structure_position_update": "manage_employees_actions",
+        "admin.organization_structure_position_status": "manage_employees_actions",
+        "admin.organization_structure_chart": "manage_employees_view",
         "admin.employees": "manage_employees_view",
         "admin.employees_create": "manage_employees_add",
         "admin.employees_update": "manage_employees_actions",
@@ -21824,14 +21863,14 @@ def _list_employees_by_site(site_id: int) -> list[dict]:
 
 
 def _create_employee(
-    employee_number: str,
-    name: str,
-    email: str,
-    no_hp: str,
-    address: str,
-    gender: str,
-    status_nikah: str,
-    notes: str | None,
+    employee_number: str | None = None,
+    name: str = "",
+    email: str = "",
+    no_hp: str = "",
+    address: str = "",
+    gender: str = "",
+    status_nikah: str = "",
+    notes: str | None = None,
     is_active: int = 1,
     site_id: int | None = None,
     client_id: int | None = None,
@@ -25890,57 +25929,23 @@ def _create_assignment_with_conn(
     work_mode_policy_id: int | None = None,
     default_work_mode: str | None = None,
 ) -> int:
-    status = (status or "ACTIVE").strip().upper()
-    if status not in {"ACTIVE", "ENDED"}:
-        status = "ACTIVE"
-    if status == "ENDED" and not end_date:
-        end_date = start_date
-    if status == "ACTIVE":
-        conn.execute(
-            """
-            UPDATE assignments
-            SET status = 'ENDED', end_date = ?, updated_at = ?
-            WHERE employee_user_id = ? AND upper(COALESCE(status, 'ACTIVE')) = 'ACTIVE'
-            """,
-            (start_date, _now_ts(), employee_user_id),
-        )
-    site_row = conn.execute("SELECT client_id, tenant_id FROM sites WHERE id = ?", (site_id,)).fetchone()
-    client_id = site_row["client_id"] if site_row else None
-    tenant_id = site_row["tenant_id"] if site_row and "tenant_id" in site_row.keys() else None
-    assignment_columns = _table_columns(conn, "assignments")
-    tenant_column = "tenant_id, " if "tenant_id" in assignment_columns else ""
-    tenant_placeholder = "?, " if "tenant_id" in assignment_columns else ""
-    tenant_values = (tenant_id,) if "tenant_id" in assignment_columns else ()
-    work_mode_column = "work_mode_policy_id, default_work_mode, " if "work_mode_policy_id" in assignment_columns and "default_work_mode" in assignment_columns else ""
-    work_mode_placeholder = "?, ?, " if work_mode_column else ""
-    work_mode_values = (
-        work_mode_policy_id,
-        _normalize_work_mode_key(default_work_mode or "") or None,
-    ) if work_mode_column else ()
-    cur = conn.execute(
-        f"""
-        INSERT INTO assignments (
-            {tenant_column}{work_mode_column}employee_user_id, client_id, site_id, branch_id, shift_id, job_title, start_date, end_date,
-            status, created_at, updated_at
-        ) VALUES ({tenant_placeholder}{work_mode_placeholder}?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """,
-        tenant_values
-        + work_mode_values
-        + (
-            employee_user_id,
-            client_id,
-            site_id,
-            site_id,
-            shift_id,
-            job_title,
-            start_date,
-            end_date,
-            status,
-            _now_ts(),
-            _now_ts(),
-        ),
+    from services.assignment import AssignmentService
+
+    service = AssignmentService(conn)
+    row = service.create_assignment(
+        {
+            "employee_user_id": employee_user_id,
+            "site_id": site_id,
+            "shift_id": shift_id,
+            "job_title": job_title,
+            "start_date": start_date,
+            "end_date": end_date,
+            "status": status,
+            "work_mode_policy_id": work_mode_policy_id,
+            "default_work_mode": _normalize_work_mode_key(default_work_mode or "") or None,
+        }
     )
-    return int(cur.lastrowid)
+    return int(row["id"])
 
 
 def _create_assignment_with_log(
@@ -26289,55 +26294,24 @@ def _update_assignment(
     work_mode_policy_id: int | None = None,
     default_work_mode: str | None = None,
 ) -> None:
-    status = (status or "ACTIVE").strip().upper()
-    if status not in {"ACTIVE", "ENDED"}:
-        status = "ACTIVE"
-    if status == "ENDED" and not end_date:
-        end_date = start_date
     conn = _db_connect()
     try:
         conn.execute("BEGIN IMMEDIATE")
-        if status == "ACTIVE":
-            conn.execute(
-                """
-                UPDATE assignments
-                SET status = 'ENDED', end_date = ?, updated_at = ?
-                WHERE employee_user_id = ? AND upper(COALESCE(status, 'ACTIVE')) = 'ACTIVE' AND id != ?
-                """,
-                (start_date, _now_ts(), employee_user_id, assignment_id),
-            )
-        site_row = conn.execute("SELECT client_id, tenant_id FROM sites WHERE id = ?", (site_id,)).fetchone()
-        client_id = site_row["client_id"] if site_row else None
-        tenant_id = site_row["tenant_id"] if site_row and "tenant_id" in site_row.keys() else None
-        assignment_columns = _table_columns(conn, "assignments")
-        tenant_assignment = "tenant_id = ?, client_id = ?, " if "tenant_id" in assignment_columns else "client_id = ?, "
-        tenant_values = (tenant_id, client_id) if "tenant_id" in assignment_columns else (client_id,)
-        work_mode_assignment = "work_mode_policy_id = ?, default_work_mode = ?, " if "work_mode_policy_id" in assignment_columns and "default_work_mode" in assignment_columns else ""
-        work_mode_values = (
-            work_mode_policy_id,
-            _normalize_work_mode_key(default_work_mode or "") or None,
-        ) if work_mode_assignment else ()
-        conn.execute(
-            f"""
-            UPDATE assignments
-            SET {tenant_assignment}{work_mode_assignment}employee_user_id = ?, site_id = ?, branch_id = ?, shift_id = ?, job_title = ?, start_date = ?, end_date = ?,
-                status = ?, updated_at = ?
-            WHERE id = ?
-            """,
-            tenant_values
-            + work_mode_values
-            + (
-                employee_user_id,
-                site_id,
-                site_id,
-                shift_id,
-                job_title,
-                start_date,
-                end_date,
-                status,
-                _now_ts(),
-                assignment_id,
-            ),
+        from services.assignment import AssignmentService
+
+        AssignmentService(conn).update_assignment(
+            assignment_id,
+            {
+                "employee_user_id": employee_user_id,
+                "site_id": site_id,
+                "shift_id": shift_id,
+                "job_title": job_title,
+                "start_date": start_date,
+                "end_date": end_date,
+                "status": status,
+                "work_mode_policy_id": work_mode_policy_id,
+                "default_work_mode": _normalize_work_mode_key(default_work_mode or "") or None,
+            },
         )
     finally:
         conn.commit()
@@ -26347,19 +26321,9 @@ def _update_assignment(
 def _end_assignment(assignment_id: int) -> None:
     conn = _db_connect()
     try:
-        conn.execute(
-            """
-            UPDATE assignments
-            SET status = 'ENDED',
-                end_date = CASE
-                    WHEN end_date IS NULL OR end_date = '' THEN ?
-                    ELSE end_date
-                END,
-                updated_at = ?
-            WHERE id = ?
-            """,
-            (_today_key(), _now_ts(), assignment_id),
-        )
+        from services.assignment import AssignmentService
+
+        AssignmentService(conn).end_assignment(assignment_id)
     finally:
         conn.commit()
         conn.close()
@@ -26368,25 +26332,24 @@ def _end_assignment(assignment_id: int) -> None:
 def _end_assignment_with_date(assignment_id: int, end_date: str) -> None:
     conn = _db_connect()
     try:
-        conn.execute(
-            """
-            UPDATE assignments
-            SET status = 'ENDED',
-                end_date = ?,
-                updated_at = ?
-            WHERE id = ?
-            """,
-            (end_date, _now_ts(), assignment_id),
-        )
+        from services.assignment import AssignmentService
+
+        AssignmentService(conn).end_assignment(assignment_id, end_date=end_date)
     finally:
         conn.commit()
         conn.close()
 
 
 def _delete_assignment(assignment_id: int) -> None:
+    _archive_assignment(assignment_id)
+
+
+def _archive_assignment(assignment_id: int, actor: User | None = None, reason: str | None = None) -> None:
     conn = _db_connect()
     try:
-        conn.execute("DELETE FROM assignments WHERE id = ?", (assignment_id,))
+        from services.assignment import AssignmentService
+
+        AssignmentService(conn).archive_assignment(assignment_id, actor=actor, reason=reason)
     finally:
         conn.commit()
         conn.close()
@@ -27681,6 +27644,459 @@ def _table_exists(conn: sqlite3.Connection, name: str) -> bool:
 def _table_columns(conn: sqlite3.Connection, name: str) -> set[str]:
     cur = conn.execute(f"PRAGMA table_info({name})")
     return {row[1] for row in cur.fetchall()}
+
+
+def _resolve_assignment_employee_id(conn: sqlite3.Connection, employee_user_id: int | None) -> int | None:
+    if not employee_user_id or not (_table_exists(conn, "users") and _table_exists(conn, "employees")):
+        return None
+    user_row = conn.execute(
+        "SELECT lower(email) AS email FROM users WHERE id = ?",
+        (employee_user_id,),
+    ).fetchone()
+    email = (_row_get(user_row, "email") or "").strip().lower()
+    if not email:
+        return None
+
+    rows = conn.execute(
+        """
+        SELECT id
+        FROM employees
+        WHERE lower(email) = ?
+        ORDER BY id
+        """,
+        (email,),
+    ).fetchall()
+    if len(rows) == 1:
+        return int(rows[0]["id"])
+
+    if not _table_exists(conn, "employee_employments"):
+        return None
+    deleted_filter = "AND deleted_at IS NULL" if "deleted_at" in _table_columns(conn, "employee_employments") else ""
+    rows = conn.execute(
+        f"""
+        SELECT DISTINCT employee_id AS id
+        FROM employee_employments
+        WHERE lower(work_email) = ?
+          {deleted_filter}
+        ORDER BY employee_id
+        """,
+        (email,),
+    ).fetchall()
+    if len(rows) == 1:
+        return int(rows[0]["id"])
+    return None
+
+
+def _ensure_assignment_employee_identity_schema(conn: sqlite3.Connection) -> None:
+    if not _table_exists(conn, "assignments"):
+        return
+    _ensure_column(conn, "assignments", "employee_id", "employee_id INTEGER")
+    _ensure_column(conn, "assignments", "archived_at", "archived_at TEXT")
+    _ensure_column(conn, "assignments", "archived_by_user_id", "archived_by_user_id INTEGER")
+    _ensure_column(conn, "assignments", "archive_reason", "archive_reason TEXT")
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_assignments_employee_status ON assignments(employee_id, status, start_date)"
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_assignments_status_archived ON assignments(status, archived_at)"
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_assignments_employee_site ON assignments(employee_id, site_id, start_date)"
+    )
+    if not (_table_exists(conn, "users") and _table_exists(conn, "employees")):
+        return
+
+    conn.execute(
+        """
+        UPDATE assignments
+        SET employee_id = (
+            SELECT MIN(e.id)
+            FROM users u
+            JOIN employees e ON lower(e.email) = lower(u.email)
+            WHERE u.id = assignments.employee_user_id
+        )
+        WHERE employee_id IS NULL
+          AND EXISTS (
+              SELECT 1
+              FROM users u
+              JOIN employees e ON lower(e.email) = lower(u.email)
+              WHERE u.id = assignments.employee_user_id
+          )
+          AND (
+              SELECT COUNT(DISTINCT e.id)
+              FROM users u
+              JOIN employees e ON lower(e.email) = lower(u.email)
+              WHERE u.id = assignments.employee_user_id
+          ) = 1
+        """
+    )
+
+    if not _table_exists(conn, "employee_employments"):
+        return
+    deleted_filter = "AND ee.deleted_at IS NULL" if "deleted_at" in _table_columns(conn, "employee_employments") else ""
+    conn.execute(
+        f"""
+        UPDATE assignments
+        SET employee_id = (
+            SELECT MIN(ee.employee_id)
+            FROM users u
+            JOIN employee_employments ee ON lower(ee.work_email) = lower(u.email)
+            WHERE u.id = assignments.employee_user_id
+              {deleted_filter}
+        )
+        WHERE employee_id IS NULL
+          AND EXISTS (
+              SELECT 1
+              FROM users u
+              JOIN employee_employments ee ON lower(ee.work_email) = lower(u.email)
+              WHERE u.id = assignments.employee_user_id
+                {deleted_filter}
+          )
+          AND (
+              SELECT COUNT(DISTINCT ee.employee_id)
+              FROM users u
+              JOIN employee_employments ee ON lower(ee.work_email) = lower(u.email)
+              WHERE u.id = assignments.employee_user_id
+                {deleted_filter}
+          ) = 1
+        """
+    )
+
+
+def _assignment_data_quality_report(sample_limit: int = 25) -> dict:
+    limit = max(1, min(int(sample_limit or 25), 100))
+    generated_at = _now_ts()
+    checks: list[dict] = []
+
+    def add_check(key: str, label: str, severity: str, rows: list[sqlite3.Row | dict], detail: str) -> None:
+        normalized_rows = [dict(row) for row in rows]
+        checks.append(
+            {
+                "key": key,
+                "label": label,
+                "severity": severity,
+                "count": len(normalized_rows),
+                "sample_limit": limit,
+                "rows": normalized_rows[:limit],
+                "detail": detail,
+            }
+        )
+
+    def fetch_all(conn: sqlite3.Connection, query: str, params: tuple = ()) -> list[sqlite3.Row]:
+        return conn.execute(query, params).fetchall()
+
+    conn = _db_connect()
+    try:
+        required_tables = {
+            "assignments",
+            "users",
+            "employees",
+            "employee_employments",
+            "sites",
+            "pending_employee_assignments",
+        }
+        existing_tables = {
+            name for name in required_tables if _table_exists(conn, name)
+        }
+        missing_tables = sorted(required_tables - existing_tables)
+        if missing_tables:
+            add_check(
+                "missing_required_tables",
+                "Missing required tables",
+                "blocker",
+                [{"table_name": name} for name in missing_tables],
+                "Assignment data-quality report cannot validate identity/location contracts without these tables.",
+            )
+
+        if "users" in existing_tables:
+            add_check(
+                "duplicate_user_emails",
+                "Duplicate user emails",
+                "blocker",
+                fetch_all(
+                    conn,
+                    """
+                    SELECT lower(email) AS normalized_email, COUNT(*) AS user_count
+                    FROM users
+                    WHERE email IS NOT NULL AND trim(email) <> ''
+                    GROUP BY lower(email)
+                    HAVING COUNT(*) > 1
+                    ORDER BY user_count DESC, normalized_email
+                    """,
+                ),
+                "User email must resolve to one account before assignment employee identity can be backfilled.",
+            )
+
+        if "employees" in existing_tables:
+            add_check(
+                "duplicate_employee_emails",
+                "Duplicate employee emails",
+                "blocker",
+                fetch_all(
+                    conn,
+                    """
+                    SELECT lower(email) AS normalized_email, COUNT(*) AS employee_count
+                    FROM employees
+                    WHERE email IS NOT NULL AND trim(email) <> ''
+                    GROUP BY lower(email)
+                    HAVING COUNT(*) > 1
+                    ORDER BY employee_count DESC, normalized_email
+                    """,
+                ),
+                "Employee email must be unique enough for user-to-employee assignment mapping.",
+            )
+
+        employment_deleted_filter = "AND deleted_at IS NULL"
+        if "employee_employments" in existing_tables and "deleted_at" not in _table_columns(conn, "employee_employments"):
+            employment_deleted_filter = ""
+
+        if "employee_employments" in existing_tables:
+            add_check(
+                "duplicate_employment_work_emails",
+                "Duplicate active employment work emails",
+                "blocker",
+                fetch_all(
+                    conn,
+                    f"""
+                    SELECT lower(work_email) AS normalized_work_email, COUNT(*) AS employment_count
+                    FROM employee_employments
+                    WHERE work_email IS NOT NULL
+                      AND trim(work_email) <> ''
+                      {employment_deleted_filter}
+                    GROUP BY lower(work_email)
+                    HAVING COUNT(*) > 1
+                    ORDER BY employment_count DESC, normalized_work_email
+                    """,
+                ),
+                "Employment work email fallback must not map to multiple active employee records.",
+            )
+
+        if {"assignments", "users"}.issubset(existing_tables):
+            add_check(
+                "assignments_missing_user",
+                "Assignments missing user",
+                "blocker",
+                fetch_all(
+                    conn,
+                    """
+                    SELECT a.id AS assignment_id, a.employee_user_id
+                    FROM assignments a
+                    LEFT JOIN users u ON u.id = a.employee_user_id
+                    WHERE u.id IS NULL
+                    ORDER BY a.id
+                    """,
+                ),
+                "Existing assignment rows must keep a valid compatibility user bridge.",
+            )
+
+        if {"assignments", "users", "employees"}.issubset(existing_tables):
+            add_check(
+                "assignment_employee_email_mapping_not_one",
+                "Assignment user email does not map to exactly one employee email",
+                "blocker",
+                fetch_all(
+                    conn,
+                    """
+                    SELECT
+                        a.id AS assignment_id,
+                        a.employee_user_id,
+                        lower(u.email) AS user_email,
+                        COUNT(DISTINCT e.id) AS employee_matches
+                    FROM assignments a
+                    JOIN users u ON u.id = a.employee_user_id
+                    LEFT JOIN employees e ON lower(e.email) = lower(u.email)
+                    GROUP BY a.id, a.employee_user_id, lower(u.email)
+                    HAVING COUNT(DISTINCT e.id) <> 1
+                    ORDER BY a.id
+                    """,
+                ),
+                "Each assignment user email should map to exactly one employee email before canonical employee_id backfill.",
+            )
+            if "employee_id" in _table_columns(conn, "assignments"):
+                add_check(
+                    "assignment_employee_id_missing_after_backfill",
+                    "Assignment employee_id missing after additive backfill",
+                    "blocker",
+                    fetch_all(
+                        conn,
+                        """
+                        SELECT a.id AS assignment_id, a.employee_user_id, lower(u.email) AS user_email
+                        FROM assignments a
+                        JOIN users u ON u.id = a.employee_user_id
+                        WHERE a.employee_id IS NULL
+                        ORDER BY a.id
+                        """,
+                    ),
+                    "After additive schema/backfill, assignment rows should carry canonical employees.id when identity is unambiguous.",
+                )
+                add_check(
+                    "assignment_employee_id_email_mismatch",
+                    "Assignment employee_id email conflicts with employee_user_id email",
+                    "blocker",
+                    fetch_all(
+                        conn,
+                        """
+                        SELECT
+                            a.id AS assignment_id,
+                            a.employee_id,
+                            a.employee_user_id,
+                            lower(e.email) AS employee_email,
+                            lower(u.email) AS user_email
+                        FROM assignments a
+                        JOIN users u ON u.id = a.employee_user_id
+                        JOIN employees e ON e.id = a.employee_id
+                        WHERE lower(e.email) <> lower(u.email)
+                        ORDER BY a.id
+                        """,
+                    ),
+                    "Canonical employee_id must match the legacy employee_user_id email bridge during compatibility window.",
+                )
+
+        if {"assignments", "users", "employee_employments"}.issubset(existing_tables):
+            add_check(
+                "assignment_employment_work_email_ambiguous",
+                "Assignment user email maps to multiple employment work emails",
+                "blocker",
+                fetch_all(
+                    conn,
+                    f"""
+                    SELECT
+                        a.id AS assignment_id,
+                        a.employee_user_id,
+                        lower(u.email) AS user_email,
+                        COUNT(DISTINCT ee.employee_id) AS employment_employee_matches
+                    FROM assignments a
+                    JOIN users u ON u.id = a.employee_user_id
+                    LEFT JOIN employee_employments ee
+                        ON lower(ee.work_email) = lower(u.email)
+                       {employment_deleted_filter}
+                    GROUP BY a.id, a.employee_user_id, lower(u.email)
+                    HAVING COUNT(DISTINCT ee.employee_id) > 1
+                    ORDER BY a.id
+                    """,
+                ),
+                "Work-email fallback cannot be used when it resolves to multiple employees.",
+            )
+
+        if {"assignments", "sites"}.issubset(existing_tables):
+            add_check(
+                "assignments_missing_site",
+                "Assignments missing site",
+                "blocker",
+                fetch_all(
+                    conn,
+                    """
+                    SELECT a.id AS assignment_id, a.site_id
+                    FROM assignments a
+                    LEFT JOIN sites s ON s.id = a.site_id
+                    WHERE s.id IS NULL
+                    ORDER BY a.id
+                    """,
+                ),
+                "Assignment site_id must resolve to canonical sites.id.",
+            )
+            add_check(
+                "assignment_site_client_mismatch",
+                "Assignment client_id conflicts with site client_id",
+                "blocker",
+                fetch_all(
+                    conn,
+                    """
+                    SELECT
+                        a.id AS assignment_id,
+                        a.client_id AS assignment_client_id,
+                        s.client_id AS site_client_id
+                    FROM assignments a
+                    JOIN sites s ON s.id = a.site_id
+                    WHERE a.client_id IS NOT NULL
+                      AND s.client_id IS NOT NULL
+                      AND a.client_id <> s.client_id
+                    ORDER BY a.id
+                    """,
+                ),
+                "Assignment client_id must be derived from or consistent with canonical site scope.",
+            )
+            add_check(
+                "assignment_branch_non_site_snapshot",
+                "Assignment branch_id differs from site_id",
+                "warning",
+                fetch_all(
+                    conn,
+                    """
+                    SELECT
+                        a.id AS assignment_id,
+                        a.site_id,
+                        a.branch_id,
+                        s.name AS site_name
+                    FROM assignments a
+                    JOIN sites s ON s.id = a.site_id
+                    WHERE a.branch_id IS NOT NULL
+                      AND a.site_id IS NOT NULL
+                      AND a.branch_id <> a.site_id
+                    ORDER BY a.id
+                    """,
+                ),
+                "Nonmatching branch_id rows require compatibility classification before branch is treated as alias-only.",
+            )
+            branch_equals_site_count = conn.execute(
+                """
+                SELECT COUNT(*) AS row_count
+                FROM assignments
+                WHERE branch_id IS NOT NULL
+                  AND site_id IS NOT NULL
+                  AND branch_id = site_id
+                """
+            ).fetchone()
+            checks.append(
+                {
+                    "key": "assignment_branch_equals_site_count",
+                    "label": "Assignment rows with branch_id equal to site_id",
+                    "severity": "info",
+                    "count": int(_row_get(branch_equals_site_count, "row_count", 0) or 0),
+                    "sample_limit": 0,
+                    "rows": [],
+                    "detail": "Informational count for legacy branch-as-site compatibility rows.",
+                }
+            )
+
+        if {"pending_employee_assignments", "employees", "users"}.issubset(existing_tables):
+            add_check(
+                "pending_assignment_identity_ambiguous",
+                "Pending assignment email identity ambiguity",
+                "blocker",
+                fetch_all(
+                    conn,
+                    """
+                    SELECT
+                        lower(pa.employee_email) AS normalized_email,
+                        COUNT(DISTINCT e.id) AS employee_matches,
+                        COUNT(DISTINCT u.id) AS user_matches
+                    FROM pending_employee_assignments pa
+                    LEFT JOIN employees e ON lower(e.email) = lower(pa.employee_email)
+                    LEFT JOIN users u ON lower(u.email) = lower(pa.employee_email)
+                    WHERE pa.consumed_at IS NULL
+                    GROUP BY lower(pa.employee_email)
+                    HAVING COUNT(DISTINCT e.id) <> 1
+                        OR COUNT(DISTINCT u.id) > 1
+                    ORDER BY normalized_email
+                    """,
+                ),
+                "Pending assignment rows need an unambiguous employee identity before automatic apply.",
+            )
+
+        blocker_count = sum(check["count"] for check in checks if check.get("severity") == "blocker")
+        warning_count = sum(check["count"] for check in checks if check.get("severity") == "warning")
+        return {
+            "generated_at": generated_at,
+            "database_path": DB_PATH if _database_driver() == "sqlite" else None,
+            "database_driver": _database_driver(),
+            "ready_for_additive_schema": blocker_count == 0,
+            "blocker_count": blocker_count,
+            "warning_count": warning_count,
+            "checks": checks,
+        }
+    finally:
+        conn.close()
 
 
 def _foreign_key_exists(
@@ -29435,6 +29851,120 @@ def _ensure_employee_movement_status_rehire_schema(conn: sqlite3.Connection) -> 
         )
     except sqlite3.IntegrityError:
         pass
+
+
+def _ensure_organization_structure_schema(conn: sqlite3.Connection) -> None:
+    """Additive Organization Structure foundation.
+
+    Runtime decision: extend active departments/positions/job_levels in place.
+    Branch is a business alias for site; sites remain the canonical runtime
+    master for branch/site operational placement.
+    """
+    _ensure_employee_core7_phase10_schema(conn)
+    if not _table_exists(conn, "departments"):
+        return
+
+    for column, definition in (
+        ("tenant_id", "tenant_id INTEGER"),
+        ("unit_code", "unit_code TEXT"),
+        ("unit_type", "unit_type TEXT DEFAULT 'DEPARTMENT'"),
+        ("effective_start_date", "effective_start_date TEXT"),
+        ("effective_end_date", "effective_end_date TEXT"),
+        ("status", "status TEXT DEFAULT 'ACTIVE'"),
+        ("sort_order", "sort_order INTEGER DEFAULT 0"),
+        ("legacy_source", "legacy_source TEXT DEFAULT 'departments'"),
+    ):
+        _ensure_column(conn, "departments", column, definition)
+    conn.execute("UPDATE departments SET unit_type = COALESCE(NULLIF(unit_type, ''), 'DEPARTMENT') WHERE unit_type IS NULL OR unit_type = ''")
+    conn.execute("UPDATE departments SET status = CASE WHEN COALESCE(is_active, 1) = 1 THEN 'ACTIVE' ELSE 'INACTIVE' END WHERE status IS NULL OR status = ''")
+    conn.execute("UPDATE departments SET unit_code = 'DEPT-' || id WHERE unit_code IS NULL OR TRIM(unit_code) = ''")
+
+    for column, definition in (
+        ("tenant_id", "tenant_id INTEGER"),
+        ("position_code", "position_code TEXT"),
+        ("organization_unit_id", "organization_unit_id INTEGER"),
+        ("job_level_id", "job_level_id INTEGER"),
+        ("grade_id", "grade_id INTEGER"),
+        ("parent_position_id", "parent_position_id INTEGER"),
+        ("reports_to_position_id", "reports_to_position_id INTEGER"),
+        ("position_type", "position_type TEXT DEFAULT 'STANDARD'"),
+        ("headcount_limit", "headcount_limit INTEGER"),
+        ("effective_start_date", "effective_start_date TEXT"),
+        ("effective_end_date", "effective_end_date TEXT"),
+        ("status", "status TEXT DEFAULT 'ACTIVE'"),
+        ("sort_order", "sort_order INTEGER DEFAULT 0"),
+        ("legacy_source", "legacy_source TEXT DEFAULT 'positions'"),
+    ):
+        _ensure_column(conn, "positions", column, definition)
+    conn.execute("UPDATE positions SET organization_unit_id = COALESCE(organization_unit_id, department_id) WHERE organization_unit_id IS NULL")
+    conn.execute("UPDATE positions SET position_code = 'POS-' || id WHERE position_code IS NULL OR TRIM(position_code) = ''")
+    conn.execute("UPDATE positions SET status = CASE WHEN COALESCE(is_active, 1) = 1 THEN 'ACTIVE' ELSE 'INACTIVE' END WHERE status IS NULL OR status = ''")
+
+    for column, definition in (
+        ("tenant_id", "tenant_id INTEGER"),
+        ("level_code", "level_code TEXT"),
+        ("hierarchy_rank", "hierarchy_rank INTEGER"),
+        ("status", "status TEXT DEFAULT 'ACTIVE'"),
+        ("sort_order", "sort_order INTEGER DEFAULT 0"),
+        ("legacy_source", "legacy_source TEXT DEFAULT 'job_levels'"),
+    ):
+        _ensure_column(conn, "job_levels", column, definition)
+    conn.execute("UPDATE job_levels SET hierarchy_rank = COALESCE(hierarchy_rank, level_number) WHERE hierarchy_rank IS NULL")
+    conn.execute("UPDATE job_levels SET hierarchy_rank = id WHERE hierarchy_rank IS NULL")
+    conn.execute("UPDATE job_levels SET level_code = 'LVL-' || id WHERE level_code IS NULL OR TRIM(level_code) = ''")
+    conn.execute("UPDATE job_levels SET status = CASE WHEN COALESCE(is_active, 1) = 1 THEN 'ACTIVE' ELSE 'INACTIVE' END WHERE status IS NULL OR status = ''")
+
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS grades (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            tenant_id INTEGER,
+            grade_code TEXT NOT NULL,
+            grade_name TEXT NOT NULL,
+            grade_rank INTEGER NOT NULL,
+            job_level_id INTEGER,
+            minimum_salary DECIMAL(15,2),
+            maximum_salary DECIMAL(15,2),
+            currency TEXT DEFAULT 'IDR',
+            description TEXT,
+            status TEXT NOT NULL DEFAULT 'ACTIVE',
+            sort_order INTEGER DEFAULT 0,
+            created_at TEXT NOT NULL,
+            created_by_user_id INTEGER,
+            updated_at TEXT,
+            updated_by_user_id INTEGER,
+            deleted_at TEXT,
+            deleted_by INTEGER,
+            delete_reason TEXT,
+            FOREIGN KEY (job_level_id) REFERENCES job_levels(id) ON DELETE SET NULL
+        )
+        """
+    )
+    _ensure_soft_delete_columns(conn, "grades")
+    _ensure_audit_actor_columns(conn, "grades")
+    for column, definition in (
+        ("grade_rank", "grade_rank INTEGER DEFAULT 0"),
+        ("currency", "currency TEXT DEFAULT 'IDR'"),
+        ("status", "status TEXT DEFAULT 'ACTIVE'"),
+        ("sort_order", "sort_order INTEGER DEFAULT 0"),
+    ):
+        _ensure_column(conn, "grades", column, definition)
+
+    _ensure_column(conn, "employee_employments", "organization_unit_id", "organization_unit_id INTEGER")
+    _ensure_column(conn, "employee_employments", "grade_id", "grade_id INTEGER")
+    _ensure_column(conn, "employee_employments", "reports_to_position_id", "reports_to_position_id INTEGER")
+
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_org_departments_parent ON departments(parent_department_id, status, deleted_at)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_org_departments_tenant_type ON departments(COALESCE(tenant_id, 0), unit_type, status, deleted_at)")
+    conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_org_departments_code_unique ON departments(COALESCE(tenant_id, 0), unit_code) WHERE deleted_at IS NULL")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_org_positions_unit ON positions(organization_unit_id, status, deleted_at)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_org_positions_reports_to ON positions(reports_to_position_id, status, deleted_at)")
+    conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_org_positions_code_unique ON positions(COALESCE(tenant_id, 0), position_code) WHERE deleted_at IS NULL")
+    conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_org_job_levels_code_unique ON job_levels(COALESCE(tenant_id, 0), level_code) WHERE deleted_at IS NULL")
+    conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_org_job_levels_rank_unique ON job_levels(COALESCE(tenant_id, 0), hierarchy_rank) WHERE deleted_at IS NULL")
+    conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_org_grades_code_unique ON grades(COALESCE(tenant_id, 0), grade_code) WHERE deleted_at IS NULL")
+    conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_org_grades_rank_unique ON grades(COALESCE(tenant_id, 0), grade_rank) WHERE deleted_at IS NULL")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_org_grades_level ON grades(job_level_id, status, deleted_at)")
 
 
 def _normalize_tenant_org_type(value: object) -> str:
@@ -32867,6 +33397,7 @@ def _init_db() -> None:
             _ensure_column(conn, "assignments", "client_id", "client_id INTEGER")
             _ensure_column(conn, "assignments", "branch_id", "branch_id INTEGER")
             _ensure_column(conn, "assignments", "tenant_id", "tenant_id INTEGER")
+            _ensure_assignment_employee_identity_schema(conn)
         if _table_exists(conn, "leave_requests"):
             _ensure_column(conn, "leave_requests", "employee_id", "employee_id INTEGER")
             _ensure_column(conn, "leave_requests", "employee_user_id", "employee_user_id INTEGER")
@@ -33353,6 +33884,7 @@ def _init_db() -> None:
         if _table_exists(conn, "assignments"):
             _ensure_column(conn, "assignments", "shift_id", "shift_id INTEGER")
             _ensure_column(conn, "assignments", "tenant_id", "tenant_id INTEGER")
+            _ensure_assignment_employee_identity_schema(conn)
         if _table_exists(conn, "pending_employee_assignments"):
             _ensure_column(conn, "pending_employee_assignments", "shift_id", "shift_id INTEGER")
             _ensure_column(conn, "pending_employee_assignments", "source", "source TEXT")
@@ -33649,6 +34181,7 @@ def _init_db() -> None:
                 conn.execute("DROP TABLE sites_old")
 
         if _table_exists(conn, "assignments"):
+            _ensure_assignment_employee_identity_schema(conn)
             conn.execute(
                 "CREATE INDEX IF NOT EXISTS idx_assignments_user_status ON assignments(employee_user_id, status)"
             )
@@ -33680,6 +34213,7 @@ def _init_db() -> None:
                                 _now_ts(),
                             ),
                         )
+                    _ensure_assignment_employee_identity_schema(conn)
 
         _ensure_phase16_hardening(conn)
         _ensure_workforce_saas_core(conn)
@@ -33691,6 +34225,7 @@ def _init_db() -> None:
         _ensure_employee_core7_phase9_schema(conn)
         _ensure_employee_core7_phase10_schema(conn)
         _ensure_employee_movement_status_rehire_schema(conn)
+        _ensure_organization_structure_schema(conn)
         _ensure_shift_workmode_payroll_schema(conn)
         _ensure_client_identity_indexes(conn)
         _ensure_platform_owner_from_env(conn)
@@ -33704,6 +34239,8 @@ def _init_db() -> None:
 
 
 def _ensure_platform_owner_from_env(conn: sqlite3.Connection) -> None:
+    if (os.environ.get("DISABLE_PLATFORM_OWNER_SEED") or "").strip().lower() in {"1", "true", "yes"}:
+        return
     if not OWNER_USERNAME and not OWNER_PASSWORD:
         return
     if not OWNER_USERNAME or not OWNER_PASSWORD:
@@ -33882,6 +34419,11 @@ def _ensure_demo_tenant_admin_user(tenant_id: int) -> int:
 
 def _seed_users(conn: sqlite3.Connection) -> None:
     for seed in SEED_USERS:
+        if (
+            (os.environ.get("DISABLE_PLATFORM_OWNER_SEED") or "").strip().lower() in {"1", "true", "yes"}
+            and _normalize_role(seed.get("role")) == OWNER_ROLE_PLATFORM
+        ):
+            continue
         email = seed["email"].lower()
         cur = conn.execute("SELECT id FROM users WHERE email = ?", (email,))
         if cur.fetchone():
@@ -49766,16 +50308,16 @@ def admin_bp() -> Blueprint:
             return redirect(url_for("admin.assignments"))
         if user and user.role == "client_admin":
             _require_client_admin_site(user, current.get("site_id"))
-        _delete_assignment(assignment_id)
+        _archive_assignment(assignment_id, actor=user, reason="admin_delete_compat_route")
         _log_audit_event(
             entity_type="assignment",
             entity_id=assignment_id,
-            action="DELETE",
+            action="ARCHIVE",
             actor=user,
-            summary=f"Assignment dihapus untuk id {assignment_id}.",
+            summary=f"Assignment diarsipkan untuk id {assignment_id}.",
             details={"before": current},
         )
-        flash("Assignment dihapus.")
+        flash("Assignment diarsipkan.")
         return redirect(url_for("admin.assignments"))
 
     @bp.route("/policies/create", methods=["POST"])
@@ -50774,6 +51316,302 @@ def admin_bp() -> Blueprint:
             return _employee_core7_error_response(exc)
         finally:
             conn.close()
+
+    def _organization_structure_response(service_factory, service_call, *, permission_keys: list[str], status_code: int = 200):
+        user = _current_user()
+        _require_admin(user)
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_EMPLOYEE,
+            permission_keys=permission_keys,
+        )
+        if denied:
+            return denied
+        permissions = _effective_permissions_for(user)
+        conn = _db_connect()
+        audit_events: list[dict] = []
+        try:
+            _ensure_organization_structure_schema(conn)
+            service = service_factory(conn, audit_events.append)
+            data = service_call(service, _employee_core7_actor_payload(user, permissions))
+            conn.commit()
+            audit_hook = _employee_core7_audit_hook(user)
+            for event in audit_events:
+                audit_hook(event)
+            return jsonify(ok=True, data=data), status_code
+        except Exception as exc:
+            conn.rollback()
+            return _employee_core7_error_response(exc)
+        finally:
+            conn.close()
+
+    @bp.route("/organization-structure", methods=["GET"])
+    def organization_structure_page():
+        from services.organization import GradeService, JobLevelService, OrganizationChartService, OrganizationUnitService, PositionService
+
+        user = _current_user()
+        _require_admin(user)
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_EMPLOYEE,
+            permission_keys=["manage_employees", "manage_employees_view"],
+        )
+        if denied:
+            return denied
+        permissions = _effective_permissions_for(user)
+        actor = _employee_core7_actor_payload(user, permissions)
+        conn = _db_connect()
+        try:
+            _ensure_organization_structure_schema(conn)
+            units = OrganizationUnitService(conn).list_units(actor)
+            levels = JobLevelService(conn).list_levels(actor)
+            grades = GradeService(conn).list_grades(actor)
+            positions = PositionService(conn).list_positions(actor)
+            chart = OrganizationChartService(conn).chart(actor)
+            return render_template(
+                "dashboard/admin_organization_structure.html",
+                units=units,
+                levels=levels,
+                grades=grades,
+                positions=positions,
+                chart=chart,
+                can_manage=bool(permissions.get("manage_employees_actions") or permissions.get("manage_employees")),
+                user=user,
+                permissions=permissions,
+                menu_visibility=_dashboard_menu_visibility_for_user(user),
+                api={
+                    "units": url_for("admin.organization_structure_units"),
+                    "unit_detail": "/dashboard/admin/organization-structure/units",
+                    "levels": url_for("admin.organization_structure_levels"),
+                    "level_detail": "/dashboard/admin/organization-structure/levels",
+                    "grades": url_for("admin.organization_structure_grades"),
+                    "grade_detail": "/dashboard/admin/organization-structure/grades",
+                    "positions": url_for("admin.organization_structure_positions"),
+                    "position_detail": "/dashboard/admin/organization-structure/positions",
+                    "chart": url_for("admin.organization_structure_chart"),
+                },
+            )
+        except Exception as exc:
+            return _employee_core7_error_response(exc)
+        finally:
+            conn.close()
+
+    @bp.route("/organization-structure/units", methods=["GET"])
+    def organization_structure_units():
+        from services.organization import OrganizationUnitService
+
+        filters = {
+            "status": request.args.get("status"),
+            "unit_type": request.args.get("unit_type"),
+        }
+        filters = {key: value for key, value in filters.items() if value not in (None, "")}
+        return _organization_structure_response(
+            lambda conn, audit_hook: OrganizationUnitService(conn, audit_hook=audit_hook),
+            lambda service, actor: service.list_units(actor, filters),
+            permission_keys=["manage_employees", "manage_employees_view"],
+        )
+
+    @bp.route("/organization-structure/units", methods=["POST"])
+    def organization_structure_units_create():
+        from services.organization import OrganizationUnitService
+
+        payload = request.get_json(silent=True) or {}
+        return _organization_structure_response(
+            lambda conn, audit_hook: OrganizationUnitService(conn, audit_hook=audit_hook),
+            lambda service, actor: service.create_unit(actor, payload),
+            permission_keys=["manage_employees", "manage_employees_actions"],
+            status_code=201,
+        )
+
+    @bp.route("/organization-structure/units/<int:unit_id>", methods=["PATCH"])
+    def organization_structure_unit_patch(unit_id: int):
+        from services.organization import OrganizationUnitService
+
+        payload = request.get_json(silent=True) or {}
+        return _organization_structure_response(
+            lambda conn, audit_hook: OrganizationUnitService(conn, audit_hook=audit_hook),
+            lambda service, actor: service.update_unit(actor, unit_id, payload),
+            permission_keys=["manage_employees", "manage_employees_actions"],
+        )
+
+    @bp.route("/organization-structure/units/<int:unit_id>", methods=["POST"])
+    def organization_structure_unit_update(unit_id: int):
+        from services.organization import OrganizationUnitService
+
+        payload = request.get_json(silent=True) or {}
+        return _organization_structure_response(
+            lambda conn, audit_hook: OrganizationUnitService(conn, audit_hook=audit_hook),
+            lambda service, actor: service.update_unit(actor, unit_id, payload),
+            permission_keys=["manage_employees", "manage_employees_actions"],
+        )
+
+    @bp.route("/organization-structure/units/<int:unit_id>/status", methods=["POST"])
+    def organization_structure_unit_status(unit_id: int):
+        from services.organization import OrganizationUnitService
+
+        payload = request.get_json(silent=True) or {}
+        return _organization_structure_response(
+            lambda conn, audit_hook: OrganizationUnitService(conn, audit_hook=audit_hook),
+            lambda service, actor: service.set_status(actor, unit_id, payload.get("status") or ""),
+            permission_keys=["manage_employees", "manage_employees_actions"],
+        )
+
+    @bp.route("/organization-structure/units/tree", methods=["GET"])
+    def organization_structure_units_tree():
+        from services.organization import OrganizationUnitService
+
+        return _organization_structure_response(
+            lambda conn, audit_hook: OrganizationUnitService(conn, audit_hook=audit_hook),
+            lambda service, actor: service.tree(actor),
+            permission_keys=["manage_employees", "manage_employees_view"],
+        )
+
+    @bp.route("/organization-structure/levels", methods=["GET"])
+    def organization_structure_levels():
+        from services.organization import JobLevelService
+
+        return _organization_structure_response(
+            lambda conn, audit_hook: JobLevelService(conn, audit_hook=audit_hook),
+            lambda service, actor: service.list_levels(actor),
+            permission_keys=["manage_employees", "manage_employees_view"],
+        )
+
+    @bp.route("/organization-structure/levels", methods=["POST"])
+    def organization_structure_levels_create():
+        from services.organization import JobLevelService
+
+        payload = request.get_json(silent=True) or {}
+        return _organization_structure_response(
+            lambda conn, audit_hook: JobLevelService(conn, audit_hook=audit_hook),
+            lambda service, actor: service.create_level(actor, payload),
+            permission_keys=["manage_employees", "manage_employees_actions"],
+            status_code=201,
+        )
+
+    @bp.route("/organization-structure/levels/<int:level_id>", methods=["PATCH"])
+    def organization_structure_level_update(level_id: int):
+        from services.organization import JobLevelService
+
+        payload = request.get_json(silent=True) or {}
+        return _organization_structure_response(
+            lambda conn, audit_hook: JobLevelService(conn, audit_hook=audit_hook),
+            lambda service, actor: service.update_level(actor, level_id, payload),
+            permission_keys=["manage_employees", "manage_employees_actions"],
+        )
+
+    @bp.route("/organization-structure/levels/<int:level_id>/status", methods=["POST"])
+    def organization_structure_level_status(level_id: int):
+        from services.organization import JobLevelService
+
+        payload = request.get_json(silent=True) or {}
+        return _organization_structure_response(
+            lambda conn, audit_hook: JobLevelService(conn, audit_hook=audit_hook),
+            lambda service, actor: service.set_status(actor, level_id, payload.get("status") or ""),
+            permission_keys=["manage_employees", "manage_employees_actions"],
+        )
+
+    @bp.route("/organization-structure/grades", methods=["GET"])
+    def organization_structure_grades():
+        from services.organization import GradeService
+
+        reveal_salary = str(request.args.get("reveal_salary") or "").strip().lower() in {"1", "true", "yes"}
+        return _organization_structure_response(
+            lambda conn, audit_hook: GradeService(conn, audit_hook=audit_hook),
+            lambda service, actor: service.list_grades(actor, reveal_salary=reveal_salary),
+            permission_keys=["manage_employees", "manage_employees_view"],
+        )
+
+    @bp.route("/organization-structure/grades", methods=["POST"])
+    def organization_structure_grades_create():
+        from services.organization import GradeService
+
+        payload = request.get_json(silent=True) or {}
+        return _organization_structure_response(
+            lambda conn, audit_hook: GradeService(conn, audit_hook=audit_hook),
+            lambda service, actor: service.create_grade(actor, payload),
+            permission_keys=["manage_employees", "manage_employees_actions"],
+            status_code=201,
+        )
+
+    @bp.route("/organization-structure/grades/<int:grade_id>", methods=["PATCH"])
+    def organization_structure_grade_update(grade_id: int):
+        from services.organization import GradeService
+
+        payload = request.get_json(silent=True) or {}
+        return _organization_structure_response(
+            lambda conn, audit_hook: GradeService(conn, audit_hook=audit_hook),
+            lambda service, actor: service.update_grade(actor, grade_id, payload),
+            permission_keys=["manage_employees", "manage_employees_actions"],
+        )
+
+    @bp.route("/organization-structure/grades/<int:grade_id>/status", methods=["POST"])
+    def organization_structure_grade_status(grade_id: int):
+        from services.organization import GradeService
+
+        payload = request.get_json(silent=True) or {}
+        return _organization_structure_response(
+            lambda conn, audit_hook: GradeService(conn, audit_hook=audit_hook),
+            lambda service, actor: service.set_status(actor, grade_id, payload.get("status") or ""),
+            permission_keys=["manage_employees", "manage_employees_actions"],
+        )
+
+    @bp.route("/organization-structure/positions", methods=["GET"])
+    def organization_structure_positions():
+        from services.organization import PositionService
+
+        filters = {"organization_unit_id": request.args.get("organization_unit_id")}
+        filters = {key: value for key, value in filters.items() if value not in (None, "")}
+        return _organization_structure_response(
+            lambda conn, audit_hook: PositionService(conn, audit_hook=audit_hook),
+            lambda service, actor: service.list_positions(actor, filters),
+            permission_keys=["manage_employees", "manage_employees_view"],
+        )
+
+    @bp.route("/organization-structure/positions", methods=["POST"])
+    def organization_structure_positions_create():
+        from services.organization import PositionService
+
+        payload = request.get_json(silent=True) or {}
+        return _organization_structure_response(
+            lambda conn, audit_hook: PositionService(conn, audit_hook=audit_hook),
+            lambda service, actor: service.create_position(actor, payload),
+            permission_keys=["manage_employees", "manage_employees_actions"],
+            status_code=201,
+        )
+
+    @bp.route("/organization-structure/positions/<int:position_id>", methods=["PATCH"])
+    def organization_structure_position_update(position_id: int):
+        from services.organization import PositionService
+
+        payload = request.get_json(silent=True) or {}
+        return _organization_structure_response(
+            lambda conn, audit_hook: PositionService(conn, audit_hook=audit_hook),
+            lambda service, actor: service.update_position(actor, position_id, payload),
+            permission_keys=["manage_employees", "manage_employees_actions"],
+        )
+
+    @bp.route("/organization-structure/positions/<int:position_id>/status", methods=["POST"])
+    def organization_structure_position_status(position_id: int):
+        from services.organization import PositionService
+
+        payload = request.get_json(silent=True) or {}
+        return _organization_structure_response(
+            lambda conn, audit_hook: PositionService(conn, audit_hook=audit_hook),
+            lambda service, actor: service.set_status(actor, position_id, payload.get("status") or ""),
+            permission_keys=["manage_employees", "manage_employees_actions"],
+        )
+
+    @bp.route("/organization-structure/chart", methods=["GET"])
+    def organization_structure_chart():
+        from services.organization import OrganizationChartService
+
+        return _organization_structure_response(
+            lambda conn, audit_hook: OrganizationChartService(conn, audit_hook=audit_hook),
+            lambda service, actor: service.chart(actor),
+            permission_keys=["manage_employees", "manage_employees_view"],
+        )
 
     @bp.route("/employees/movements", methods=["GET"])
     def employees_movement_list():

@@ -150,9 +150,9 @@
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
                 <button class="btn secondary" type="submit">End</button>
               </form>
-              <form method="post" action="{{ url_for('admin.assignments_delete', assignment_id=a.id) }}" onsubmit="return confirm('Hapus assignment ini?');">
+              <form method="post" action="{{ url_for('admin.assignments_delete', assignment_id=a.id) }}" onsubmit="return confirm('Arsipkan assignment ini?');">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-                <button class="btn secondary" type="submit">Delete</button>
+                <button class="btn secondary" type="submit">Archive</button>
               </form>
             </div>
           </details>

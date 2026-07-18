@@ -153,8 +153,11 @@ class EmploymentPayload:
     work_location_id: int | None = None
     default_shift_id: int | None = None
     department_id: int | None = None
+    organization_unit_id: int | None = None
     position_id: int | None = None
     job_level_id: int | None = None
+    grade_id: int | None = None
+    reports_to_position_id: int | None = None
 
 
 @dataclass(frozen=True)
@@ -531,8 +534,11 @@ def validate_employment(payload: dict) -> EmploymentPayload:
         work_location_id=validate_optional_int(payload.get("work_location_id"), "work_location_id"),
         default_shift_id=validate_optional_int(payload.get("default_shift_id"), "default_shift_id"),
         department_id=validate_optional_int(payload.get("department_id"), "department_id"),
+        organization_unit_id=validate_optional_int(payload.get("organization_unit_id"), "organization_unit_id"),
         position_id=validate_optional_int(payload.get("position_id"), "position_id"),
         job_level_id=validate_optional_int(payload.get("job_level_id"), "job_level_id"),
+        grade_id=validate_optional_int(payload.get("grade_id"), "grade_id"),
+        reports_to_position_id=validate_optional_int(payload.get("reports_to_position_id"), "reports_to_position_id"),
     )
 
 

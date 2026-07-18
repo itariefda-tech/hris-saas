@@ -140,7 +140,8 @@ def test_rehire_phase7_routes_apply_integration_status_and_page(rehire_phase6_db
     assert approved.get_json()["data"]["request_status"] == "APPROVED"
     assert applied.status_code == 200
     assert applied_data["request_status"] == "APPLIED"
-    assert applied_data["integration_status"]["assignment"]["status"] == "pending_manual_setup"
+    assert applied_data["integration_status"]["assignment"]["status"] == "applied"
+    assert applied_data["integration_status"]["assignment"]["assignment"]["site_id"] == 31
     assert applied_data["integration_status"]["account"]["status"] == "pending_policy_review"
     assert applied_data["integration_status"]["payroll"]["components"]["bpjs"]["status"] == "pending_manual_setup"
     assert listing.status_code == 200

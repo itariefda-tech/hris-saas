@@ -39,5 +39,12 @@
     <span class="hr-binder-tab__index">{{ "%02d"|format(org_tab.index) }}</span>
     <span class="hr-binder-tab__label">Tambah Site</span>
   </a>
+  {% set org_tab.index = org_tab.index + 1 %}
+  {% endif %}
+  {% if permissions.get("manage_employees_view") %}
+  <a class="tab-btn hr-binder-tab {% if organization_setup_active == 'organization_structure' %}active{% endif %}" href="{{ url_for('admin.organization_structure_page') }}" {% if organization_setup_active == 'organization_structure' %}aria-current="page"{% endif %}>
+    <span class="hr-binder-tab__index">{{ "%02d"|format(org_tab.index) }}</span>
+    <span class="hr-binder-tab__label">Organization Structure</span>
+  </a>
   {% endif %}
 </nav>

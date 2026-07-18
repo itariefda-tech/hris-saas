@@ -70,10 +70,22 @@ MOVEMENT_EMPLOYMENT_FIELDS = {
     "work_location_id",
     "default_shift_id",
     "department_id",
+    "organization_unit_id",
     "position_id",
     "job_level_id",
+    "grade_id",
+    "reports_to_position_id",
+}
+MOVEMENT_ORG_REF_FIELDS = {"department_id", "organization_unit_id", "position_id", "job_level_id", "grade_id"}
+MOVEMENT_ORG_REF_MAP = {
+    "department_id": ("departments", "name", "unit_code"),
+    "organization_unit_id": ("departments", "name", "unit_code"),
+    "position_id": ("positions", "name", "position_code"),
+    "job_level_id": ("job_levels", "name", "level_code"),
+    "grade_id": ("grades", "grade_name", "grade_code"),
 }
 MOVEMENT_CONTRACT_FIELDS = {"contract_number", "contract_type", "contract_status", "contract_start_date", "contract_end_date", "contract_notes"}
+MOVEMENT_ASSIGNMENT_TYPES = {"MUTATION", "ROTATION", "PROMOTION", "DEMOTION"}
 MOVEMENT_APPROVE_PERMISSIONS = {"employee_movement.approve", "employee.manage", "manage_employees_actions"}
 MOVEMENT_APPLY_PERMISSIONS = {"employee_movement.apply", "employee.manage", "manage_employees_actions"}
 MOVEMENT_CANCEL_PERMISSIONS = {"employee_movement.cancel", "employee.manage", "manage_employees_actions"}
@@ -167,6 +179,17 @@ class _BaseEmployeeService:
             return sanitized
         if isinstance(value, list):
             return [self._audit_safe(item) for item in value[:50]]
+        if isinstance(value, EmployeeActor):
+            return {
+                "user_id": value.user_id,
+                "role": value.role,
+                "tenant_id": value.tenant_id,
+                "permissions": sorted(value.permissions),
+            }
+        if isinstance(value, (set, frozenset, tuple)):
+            return [self._audit_safe(item) for item in list(value)[:50]]
+        if isinstance(value, (date, datetime)):
+            return value.isoformat()
         return value
 
     def _row_dict(self, table: str, employee_id: int) -> dict | None:
@@ -719,10 +742,11 @@ class EmploymentService(_BaseEmployeeService):
                 exit_reason, department_name, position_name, job_level_name,
                 project_or_division_name, supervisor_employee_id,
                 manager_employee_id, work_location_id, default_shift_id,
-                department_id, position_id, job_level_id,
+                department_id, organization_unit_id, position_id, job_level_id,
+                grade_id, reports_to_position_id,
                 migration_source, created_at, created_by_user_id,
                 updated_at, updated_by_user_id
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'service', CURRENT_TIMESTAMP, ?, CURRENT_TIMESTAMP, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'service', CURRENT_TIMESTAMP, ?, CURRENT_TIMESTAMP, ?)
             ON CONFLICT(employee_id) DO UPDATE SET
                 employment_status = excluded.employment_status,
                 employment_type = excluded.employment_type,
@@ -743,8 +767,11 @@ class EmploymentService(_BaseEmployeeService):
                 work_location_id = excluded.work_location_id,
                 default_shift_id = excluded.default_shift_id,
                 department_id = excluded.department_id,
+                organization_unit_id = excluded.organization_unit_id,
                 position_id = excluded.position_id,
                 job_level_id = excluded.job_level_id,
+                grade_id = excluded.grade_id,
+                reports_to_position_id = excluded.reports_to_position_id,
                 updated_at = CURRENT_TIMESTAMP,
                 updated_by_user_id = excluded.updated_by_user_id
             """,
@@ -771,8 +798,11 @@ class EmploymentService(_BaseEmployeeService):
                 clean.work_location_id,
                 clean.default_shift_id,
                 clean.department_id,
+                clean.organization_unit_id,
                 clean.position_id,
                 clean.job_level_id,
+                clean.grade_id,
+                clean.reports_to_position_id,
                 actor_user.user_id,
                 actor_user.user_id,
             ),
@@ -964,7 +994,87 @@ class MovementService(_BaseEmployeeService):
             return json.dumps(value, sort_keys=True)
         return str(value)
 
-    def _normalize_items(self, payload_items: list[dict], current: dict) -> list[dict]:
+    def _movement_ref_lookup(self, field_name: str, raw_id: object, tenant_id: int | None) -> dict | None:
+        if raw_id in (None, "") or field_name not in MOVEMENT_ORG_REF_MAP:
+            return None
+        try:
+            ref_id = int(raw_id)
+        except (TypeError, ValueError) as exc:
+            raise EmployeeValidationError("Referensi organization structure tidak valid.", details={"field": field_name}) from exc
+        table, name_column, code_column = MOVEMENT_ORG_REF_MAP[field_name]
+        tenant_sql = ""
+        params: list[object] = [ref_id]
+        if tenant_id is not None:
+            tenant_sql = " AND COALESCE(tenant_id, ?) = ?"
+            params.extend([tenant_id, tenant_id])
+        row = self.conn.execute(
+            f"""
+            SELECT id, tenant_id, {name_column} AS display_name, {code_column} AS display_code,
+                   status, updated_at, deleted_at
+            FROM {table}
+            WHERE id = ? AND deleted_at IS NULL{tenant_sql}
+            LIMIT 1
+            """,
+            tuple(params),
+        ).fetchone()
+        if not row:
+            raise EmployeeValidationError("Referensi organization structure tidak ditemukan.", details={"field": field_name, "ref_id": ref_id})
+        ref = dict(row)
+        if str(ref.get("status") or "ACTIVE").upper() != "ACTIVE":
+            raise EmployeeValidationError("Referensi organization structure tidak aktif.", details={"field": field_name, "ref_id": ref_id})
+        return {
+            "field_name": field_name,
+            "ref_table": table,
+            "ref_id": ref_id,
+            "display": f"{ref.get('display_code') or '-'} - {ref.get('display_name') or '-'}",
+            "updated_at": ref.get("updated_at"),
+            "status": ref.get("status") or "ACTIVE",
+        }
+
+    def _normalize_movement_ref_item(self, item: dict, current: dict, tenant_id: int | None) -> dict:
+        field_name = item["field_name"]
+        if field_name not in MOVEMENT_ORG_REF_FIELDS:
+            return item
+        before_ref = self._movement_ref_lookup(field_name, item.get("before_value"), tenant_id) if item.get("before_value") not in (None, "") else None
+        after_ref = self._movement_ref_lookup(field_name, item.get("after_value"), tenant_id)
+        item["value_type"] = "integer"
+        item["after_value"] = str(after_ref["ref_id"])
+        item["after_display"] = after_ref["display"]
+        item["after_ref_table"] = item.get("after_ref_table") or after_ref["ref_table"]
+        item["after_ref_id"] = item.get("after_ref_id") or after_ref["ref_id"]
+        if before_ref:
+            item["before_display"] = before_ref["display"]
+            item["before_ref_table"] = item.get("before_ref_table") or before_ref["ref_table"]
+            item["before_ref_id"] = item.get("before_ref_id") or before_ref["ref_id"]
+        return item
+
+    def _movement_structure_guard(self, items: list[dict]) -> dict:
+        refs = {}
+        for item in items:
+            if item["field_name"] not in MOVEMENT_ORG_REF_FIELDS or not item.get("after_ref_table") or not item.get("after_ref_id"):
+                continue
+            refs[item["field_name"]] = {
+                "ref_table": item.get("after_ref_table"),
+                "ref_id": int(item.get("after_ref_id")),
+                "updated_at": self._current_ref_updated_at(str(item.get("after_ref_table")), int(item.get("after_ref_id"))),
+                "after_display": item.get("after_display"),
+            }
+        return {"structure_refs": refs}
+
+    def _current_ref_updated_at(self, table: str, ref_id: int) -> str | None:
+        if table not in {"departments", "positions", "job_levels", "grades"}:
+            return None
+        row = self.conn.execute(f"SELECT updated_at FROM {table} WHERE id = ? AND deleted_at IS NULL LIMIT 1", (ref_id,)).fetchone()
+        return row["updated_at"] if row else None
+
+    def _current_ref_display_name(self, table: str, ref_id: object) -> str | None:
+        if table not in {"departments", "positions", "job_levels", "grades"} or ref_id in (None, ""):
+            return None
+        name_column = "grade_name" if table == "grades" else "name"
+        row = self.conn.execute(f"SELECT {name_column} AS display_name FROM {table} WHERE id = ? AND deleted_at IS NULL LIMIT 1", (int(ref_id),)).fetchone()
+        return row["display_name"] if row else None
+
+    def _normalize_items(self, payload_items: list[dict], current: dict, tenant_id: int | None = None) -> list[dict]:
         if not payload_items:
             raise EmployeeValidationError("Movement item wajib diisi.", details={"field": "items"})
         normalized: list[dict] = []
@@ -984,20 +1094,19 @@ class MovementService(_BaseEmployeeService):
             before_value = raw.get("before_value")
             if before_value is None and field_name in current:
                 before_value = current.get(field_name)
-            normalized.append(
-                {
-                    "field_name": field_name,
-                    "before_value": self._coerce_item_value(before_value),
-                    "before_display": raw.get("before_display") or self._coerce_item_value(before_value),
-                    "before_ref_table": raw.get("before_ref_table"),
-                    "before_ref_id": raw.get("before_ref_id"),
-                    "after_value": self._coerce_item_value(raw.get("after_value")),
-                    "after_display": raw.get("after_display") or self._coerce_item_value(raw.get("after_value")),
-                    "after_ref_table": raw.get("after_ref_table"),
-                    "after_ref_id": raw.get("after_ref_id"),
-                    "value_type": value_type,
-                }
-            )
+            item = {
+                "field_name": field_name,
+                "before_value": self._coerce_item_value(before_value),
+                "before_display": raw.get("before_display") or self._coerce_item_value(before_value),
+                "before_ref_table": raw.get("before_ref_table"),
+                "before_ref_id": raw.get("before_ref_id"),
+                "after_value": self._coerce_item_value(raw.get("after_value")),
+                "after_display": raw.get("after_display") or self._coerce_item_value(raw.get("after_value")),
+                "after_ref_table": raw.get("after_ref_table"),
+                "after_ref_id": raw.get("after_ref_id"),
+                "value_type": value_type,
+            }
+            normalized.append(self._normalize_movement_ref_item(item, current, tenant_id))
         return normalized
 
     def _insert_items(self, actor_user: EmployeeActor, request_id: int, items: list[dict]) -> None:
@@ -1073,10 +1182,18 @@ class MovementService(_BaseEmployeeService):
             raise EmployeeValidationError("Reason movement wajib diisi.", details={"field": "reason"})
         current = self._employment_snapshot(employee_id)
         current_for_items = {**current, **self._contract_snapshot(employee_id)}
-        items = self._normalize_items(payload.get("items") or [], current_for_items)
+        items = self._normalize_items(payload.get("items") or [], current_for_items, tenant_id)
         self._assert_no_open_field_conflict(employee_id, effective_date, items)
         after_snapshot = {item["field_name"]: item["after_value"] for item in items}
         before_snapshot = {item["field_name"]: item["before_value"] for item in items}
+        assignment_payload = self._movement_assignment_payload(payload, employee_id, movement_type)
+        if assignment_payload:
+            after_snapshot["assignment_payload"] = assignment_payload
+        conflict_check = {
+            **before_snapshot,
+            **self._movement_structure_guard(items),
+            **self._assignment_conflict_payload(employee_id, assignment_payload),
+        }
         movement_number = str(payload.get("movement_number") or "").strip() or self._generate_movement_number(tenant_id, employee_id)
         cur = self.conn.execute(
             """
@@ -1102,7 +1219,7 @@ class MovementService(_BaseEmployeeService):
                 self._json_dump(current_for_items),
                 self._json_dump(before_snapshot),
                 self._json_dump(after_snapshot),
-                self._json_dump(before_snapshot),
+                self._json_dump(conflict_check),
                 actor_user.user_id,
                 actor_user.user_id,
             ),
@@ -1218,10 +1335,18 @@ class MovementService(_BaseEmployeeService):
         if not reason:
             raise EmployeeValidationError("Reason movement wajib diisi.", details={"field": "reason"})
         current_for_items = {**current, **self._contract_snapshot(int(row["employee_id"]))}
-        items = self._normalize_items(payload.get("items") or self._request_items(request_id), current_for_items)
+        items = self._normalize_items(payload.get("items") or self._request_items(request_id), current_for_items, row.get("tenant_id"))
         self._assert_no_open_field_conflict(int(row["employee_id"]), effective_date, items, exclude_request_id=request_id)
         after_snapshot = {item["field_name"]: item["after_value"] for item in items}
         before_snapshot = {item["field_name"]: item["before_value"] for item in items}
+        assignment_payload = self._movement_assignment_payload(payload, int(row["employee_id"]), movement_type)
+        if assignment_payload:
+            after_snapshot["assignment_payload"] = assignment_payload
+        conflict_check = {
+            **before_snapshot,
+            **self._movement_structure_guard(items),
+            **self._assignment_conflict_payload(int(row["employee_id"]), assignment_payload),
+        }
         self.conn.execute(
             """
             UPDATE employee_movement_requests
@@ -1247,7 +1372,7 @@ class MovementService(_BaseEmployeeService):
                 self._json_dump(current_for_items),
                 self._json_dump(before_snapshot),
                 self._json_dump(after_snapshot),
-                self._json_dump(before_snapshot),
+                self._json_dump(conflict_check),
                 actor_user.user_id,
                 request_id,
             ),
@@ -1368,6 +1493,14 @@ class MovementService(_BaseEmployeeService):
             if field_name not in MOVEMENT_EMPLOYMENT_FIELDS:
                 raise EmployeeValidationError("Field movement belum memiliki apply adapter.", details={"field": field_name})
             payload[field_name] = item["after_value"]
+            if field_name in {"department_id", "organization_unit_id"}:
+                payload["department_id"] = item["after_value"]
+                payload["organization_unit_id"] = item["after_value"]
+                payload["department_name"] = self._current_ref_display_name("departments", item["after_value"]) or payload.get("department_name")
+            elif field_name == "position_id":
+                payload["position_name"] = self._current_ref_display_name("positions", item["after_value"]) or payload.get("position_name")
+            elif field_name == "job_level_id":
+                payload["job_level_name"] = self._current_ref_display_name("job_levels", item["after_value"]) or payload.get("job_level_name")
         return payload
 
     def _contract_payload(self, items: list[dict]) -> dict | None:
@@ -1384,6 +1517,94 @@ class MovementService(_BaseEmployeeService):
             "is_active": True,
         }
 
+    def _movement_assignment_payload(self, payload: dict, employee_id: int, movement_type: str) -> dict | None:
+        raw = payload.get("assignment_payload") or payload.get("assignment")
+        if raw in (None, "", {}):
+            return None
+        if not isinstance(raw, dict):
+            raise EmployeeValidationError("Assignment payload movement tidak valid.", details={"field": "assignment_payload"})
+        if movement_type not in MOVEMENT_ASSIGNMENT_TYPES:
+            raise EmployeeValidationError(
+                "Assignment payload hanya didukung untuk movement operasional.",
+                details={"movement_type": movement_type, "field": "assignment_payload"},
+            )
+        assignment_payload = dict(raw)
+        assignment_payload["employee_id"] = employee_id
+        for key in ("site_id", "shift_id", "work_mode_policy_id", "assignment_id"):
+            if assignment_payload.get(key) not in (None, ""):
+                try:
+                    assignment_payload[key] = int(assignment_payload[key])
+                except (TypeError, ValueError) as exc:
+                    raise EmployeeValidationError("Assignment payload berisi id tidak valid.", details={"field": key}) from exc
+        if not assignment_payload.get("site_id"):
+            raise EmployeeValidationError("Assignment payload wajib memiliki site_id.", details={"field": "assignment_payload.site_id"})
+        if assignment_payload.get("expected_updated_at") is None:
+            current = self._current_assignment_snapshot(employee_id)
+            if current:
+                assignment_payload["expected_updated_at"] = current.get("updated_at")
+                assignment_payload.setdefault("assignment_id", current.get("id"))
+        return assignment_payload
+
+    def _current_assignment_snapshot(self, employee_id: int) -> dict | None:
+        row = self.conn.execute(
+            """
+            SELECT id, employee_id, employee_user_id, site_id, client_id, branch_id, shift_id,
+                   job_title, start_date, end_date, status, updated_at
+            FROM assignments
+            WHERE employee_id = ?
+              AND upper(COALESCE(status, 'ACTIVE')) = 'ACTIVE'
+            ORDER BY date(COALESCE(start_date, '1900-01-01')) DESC, id DESC
+            LIMIT 1
+            """,
+            (employee_id,),
+        ).fetchone()
+        return dict(row) if row else None
+
+    def _assignment_conflict_payload(self, employee_id: int, assignment_payload: dict | None) -> dict:
+        if not assignment_payload:
+            return {}
+        current = self._current_assignment_snapshot(employee_id)
+        return {
+            "assignment_before": current,
+            "assignment_payload": {
+                key: assignment_payload.get(key)
+                for key in (
+                    "assignment_id",
+                    "site_id",
+                    "shift_id",
+                    "job_title",
+                    "start_date",
+                    "end_date",
+                    "status",
+                    "work_mode_policy_id",
+                    "default_work_mode",
+                    "expected_updated_at",
+                )
+                if assignment_payload.get(key) not in (None, "")
+            },
+        }
+
+    def _apply_assignment_payload(self, actor_user: EmployeeActor, row: dict, assignment_payload: dict | None) -> dict | None:
+        if not assignment_payload:
+            return None
+        payload = dict(assignment_payload)
+        payload.setdefault("employee_id", int(row["employee_id"]))
+        payload.setdefault("start_date", row["effective_date"])
+        payload.setdefault("status", "ACTIVE")
+        assignment_id = payload.pop("assignment_id", None)
+        expected_updated_at = payload.pop("expected_updated_at", None)
+        from services.assignment import AssignmentService
+
+        service = AssignmentService(self.conn, audit_hook=self.audit_hook)
+        if assignment_id:
+            return service.update_assignment(
+                int(assignment_id),
+                payload,
+                actor=actor_user,
+                expected_updated_at=expected_updated_at,
+            )
+        return service.create_assignment(payload, actor=actor_user)
+
     def _assert_not_stale(self, employee_id: int, items: list[dict]) -> None:
         current = self._employment_snapshot(employee_id)
         contract = self._contract_snapshot(employee_id)
@@ -1397,6 +1618,41 @@ class MovementService(_BaseEmployeeService):
                 raise EmployeeValidationError(
                     "Movement conflict: current employee state berubah sejak request dibuat.",
                     details={"field": field_name, "expected": item.get("before_value"), "actual": current_value},
+                )
+
+    def _assert_structure_refs_not_stale(self, row: dict, items: list[dict]) -> None:
+        conflict_check = self._json_load(row.get("conflict_check_json"))
+        structure_refs = conflict_check.get("structure_refs") if isinstance(conflict_check, dict) else {}
+        for item in items:
+            field_name = item["field_name"]
+            if field_name not in MOVEMENT_ORG_REF_FIELDS:
+                continue
+            expected = structure_refs.get(field_name) if isinstance(structure_refs, dict) else None
+            table = (expected or {}).get("ref_table") or item.get("after_ref_table")
+            ref_id = (expected or {}).get("ref_id") or item.get("after_ref_id")
+            if not table or not ref_id:
+                continue
+            if table not in {"departments", "positions", "job_levels", "grades"}:
+                raise EmployeeValidationError("Movement conflict: referensi organization structure tidak valid.", details={"field": field_name, "ref_table": table})
+            ref = self.conn.execute(
+                f"SELECT id, status, updated_at, deleted_at FROM {table} WHERE id = ? LIMIT 1",
+                (int(ref_id),),
+            ).fetchone()
+            if not ref or ref["deleted_at"]:
+                raise EmployeeValidationError(
+                    "Movement conflict: referensi organization structure sudah dihapus.",
+                    details={"field": field_name, "ref_table": table, "ref_id": int(ref_id)},
+                )
+            if str(ref["status"] or "ACTIVE").upper() != "ACTIVE":
+                raise EmployeeValidationError(
+                    "Movement conflict: referensi organization structure tidak aktif.",
+                    details={"field": field_name, "ref_table": table, "ref_id": int(ref_id), "status": ref["status"]},
+                )
+            expected_updated_at = (expected or {}).get("updated_at")
+            if expected_updated_at and ref["updated_at"] != expected_updated_at:
+                raise EmployeeValidationError(
+                    "Movement conflict: referensi organization structure berubah sejak request dibuat.",
+                    details={"field": field_name, "ref_table": table, "ref_id": int(ref_id), "expected_updated_at": expected_updated_at, "actual_updated_at": ref["updated_at"]},
                 )
 
     def _assert_employee_applyable(self, row: dict) -> None:
@@ -1436,6 +1692,7 @@ class MovementService(_BaseEmployeeService):
         try:
             self._assert_employee_applyable(row)
             self._assert_not_stale(int(row["employee_id"]), items)
+            self._assert_structure_refs_not_stale(row, items)
             employment_payload = self._merged_employment_payload(int(row["employee_id"]), items)
             employment_after = EmploymentService(self.conn, permission_checker=self.permission_checker, audit_hook=self.audit_hook).update_employment(
                 actor_user,
@@ -1450,6 +1707,23 @@ class MovementService(_BaseEmployeeService):
                     int(row["employee_id"]),
                     contract_payload,
                 )
+            after_snapshot = self._json_load(row.get("after_snapshot_json"))
+            assignment_payload = after_snapshot.get("assignment_payload") if isinstance(after_snapshot, dict) else None
+            assignment_after = self._apply_assignment_payload(actor_user, row, assignment_payload if isinstance(assignment_payload, dict) else None)
+            if isinstance(after_snapshot, dict) and assignment_after:
+                after_snapshot["operational_assignment_snapshot"] = {
+                    "assignment_id": assignment_after.get("id"),
+                    "employee_id": assignment_after.get("employee_id"),
+                    "employee_user_id": assignment_after.get("employee_user_id"),
+                    "site_id": assignment_after.get("site_id"),
+                    "client_id": assignment_after.get("client_id"),
+                    "branch_id": assignment_after.get("branch_id"),
+                    "shift_id": assignment_after.get("shift_id"),
+                    "job_title": assignment_after.get("job_title"),
+                    "start_date": assignment_after.get("start_date"),
+                    "end_date": assignment_after.get("end_date"),
+                    "status": assignment_after.get("status"),
+                }
             self.conn.execute(
                 """
                 UPDATE employee_movement_requests
@@ -1457,11 +1731,17 @@ class MovementService(_BaseEmployeeService):
                     applied_by_user_id = ?,
                     applied_at = CURRENT_TIMESTAMP,
                     apply_error = NULL,
+                    after_snapshot_json = ?,
                     updated_at = CURRENT_TIMESTAMP,
                     updated_by_user_id = ?
                 WHERE id = ?
                 """,
-                (actor_user.user_id, actor_user.user_id, request_id),
+                (
+                    actor_user.user_id,
+                    self._json_dump(after_snapshot) if isinstance(after_snapshot, dict) else row.get("after_snapshot_json"),
+                    actor_user.user_id,
+                    request_id,
+                ),
             )
             self.conn.execute("RELEASE SAVEPOINT employee_movement_apply")
         except Exception as exc:
@@ -1482,6 +1762,7 @@ class MovementService(_BaseEmployeeService):
         after = self.get_request(actor_user, request_id)
         after["employment_after"] = employment_after
         after["contract_after"] = contract_after
+        after["assignment_after"] = assignment_after
         self._emit_audit(actor_user, "employee_movement_apply", int(row["employee_id"]), before, after)
         return after
 
@@ -1834,6 +2115,58 @@ class RehireService(_BaseEmployeeService):
             },
         }
 
+    def _rehire_assignment_payload(self, payload: dict, employee_id: int, rehire_date: str) -> dict | None:
+        raw = payload.get("assignment_payload") or payload.get("assignment") or {}
+        if raw in (None, "", {}):
+            raw = {}
+        if not isinstance(raw, dict):
+            raise EmployeeValidationError("Assignment payload rehire tidak valid.", details={"field": "assignment_payload"})
+        assignment_payload = dict(raw)
+        for key in ("assignment_id", "client_id", "site_id", "work_location_id", "shift_id", "default_shift_id", "work_mode"):
+            if payload.get(key) not in (None, "", [], {}):
+                assignment_payload[key] = payload.get(key)
+        if not self._payload_keys(assignment_payload):
+            return None
+        if assignment_payload.get("work_location_id") and not assignment_payload.get("site_id"):
+            assignment_payload["site_id"] = assignment_payload.get("work_location_id")
+        if assignment_payload.get("default_shift_id") and not assignment_payload.get("shift_id"):
+            assignment_payload["shift_id"] = assignment_payload.get("default_shift_id")
+        if assignment_payload.get("work_mode") and not assignment_payload.get("default_work_mode"):
+            assignment_payload["default_work_mode"] = assignment_payload.get("work_mode")
+        assignment_payload["employee_id"] = employee_id
+        assignment_payload.setdefault("start_date", rehire_date)
+        assignment_payload.setdefault("status", "ACTIVE")
+        for key in ("assignment_id", "site_id", "shift_id", "work_mode_policy_id"):
+            if assignment_payload.get(key) not in (None, ""):
+                try:
+                    assignment_payload[key] = int(assignment_payload[key])
+                except (TypeError, ValueError) as exc:
+                    raise EmployeeValidationError("Assignment payload rehire berisi id tidak valid.", details={"field": key}) from exc
+        if not assignment_payload.get("site_id"):
+            return None
+        return assignment_payload
+
+    def _apply_rehire_assignment_payload(self, actor_user: EmployeeActor, employee_id: int, after_snapshot: dict) -> dict | None:
+        assignment_payload = after_snapshot.get("assignment_payload")
+        if not isinstance(assignment_payload, dict):
+            return None
+        payload = dict(assignment_payload)
+        payload.setdefault("employee_id", employee_id)
+        payload.setdefault("status", "ACTIVE")
+        from services.assignment import AssignmentService
+
+        service = AssignmentService(self.conn, audit_hook=self.audit_hook)
+        assignment_id = payload.pop("assignment_id", None)
+        expected_updated_at = payload.pop("expected_updated_at", None)
+        if assignment_id:
+            return service.update_assignment(
+                int(assignment_id),
+                payload,
+                actor=actor_user,
+                expected_updated_at=expected_updated_at,
+            )
+        return service.create_assignment(payload, actor=actor_user)
+
     def _rehire_integration_status(self, actor_user: EmployeeActor, employee_id: int, after_snapshot: dict) -> dict:
         hooks = after_snapshot.get("integration_hooks") or {}
         assignment_hook = hooks.get("assignment") or {}
@@ -1888,13 +2221,20 @@ class RehireService(_BaseEmployeeService):
 
         return {
             "assignment": {
-                "status": "pending_manual_setup" if assignment_hook.get("requested") else "not_requested",
+                "status": (
+                    "applied"
+                    if after_snapshot.get("operational_assignment_snapshot")
+                    else "pending_manual_setup" if assignment_hook.get("requested") else "not_requested"
+                ),
                 "payload_keys": assignment_hook.get("payload_keys") or [],
                 "message": (
-                    "Assignment/site/shift/work mode hook tercatat untuk follow-up; belum dibuat otomatis oleh rehire apply."
+                    "Assignment operational placement berhasil dibuat melalui AssignmentService."
+                    if after_snapshot.get("operational_assignment_snapshot")
+                    else "Assignment/site/shift/work mode hook tercatat untuk follow-up; belum dibuat otomatis oleh rehire apply."
                     if assignment_hook.get("requested")
                     else "Tidak ada assignment payload pada request rehire."
                 ),
+                "assignment": after_snapshot.get("operational_assignment_snapshot"),
             },
             "account": account_status,
             "payroll": {
@@ -1937,6 +2277,9 @@ class RehireService(_BaseEmployeeService):
             ]
         ):
             after_snapshot["integration_hooks"] = integration_hooks
+        assignment_apply_payload = self._rehire_assignment_payload(payload, employee_id, rehire_date)
+        if assignment_apply_payload:
+            after_snapshot["assignment_payload"] = assignment_apply_payload
         contract_snapshot = {
             "contract_number": payload.get("contract_number"),
             "contract_type": payload.get("contract_type") or payload.get("employment_type") or "contract",
@@ -2120,6 +2463,7 @@ class RehireService(_BaseEmployeeService):
         employee_id = int(row["employee_id"])
         before = self.get_request(actor_user, request_id)
         after_snapshot = self._json_load(row.get("after_snapshot_json"))
+        assignment_after = None
         latest_period = self._latest_period(employee_id)
         self.conn.execute("SAVEPOINT employee_rehire_apply")
         try:
@@ -2157,8 +2501,6 @@ class RehireService(_BaseEmployeeService):
                         "is_active": True,
                     },
                 )
-            integration_status = self._rehire_integration_status(actor_user, employee_id, after_snapshot)
-            after_snapshot["integration_status"] = integration_status
             self.conn.execute(
                 """
                 INSERT INTO employee_employment_periods (
@@ -2180,6 +2522,23 @@ class RehireService(_BaseEmployeeService):
                 ),
             )
             self.conn.execute("UPDATE employees SET is_active = 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?", (employee_id,))
+            assignment_after = self._apply_rehire_assignment_payload(actor_user, employee_id, after_snapshot)
+            if assignment_after:
+                after_snapshot["operational_assignment_snapshot"] = {
+                    "assignment_id": assignment_after.get("id"),
+                    "employee_id": assignment_after.get("employee_id"),
+                    "employee_user_id": assignment_after.get("employee_user_id"),
+                    "site_id": assignment_after.get("site_id"),
+                    "client_id": assignment_after.get("client_id"),
+                    "branch_id": assignment_after.get("branch_id"),
+                    "shift_id": assignment_after.get("shift_id"),
+                    "job_title": assignment_after.get("job_title"),
+                    "start_date": assignment_after.get("start_date"),
+                    "end_date": assignment_after.get("end_date"),
+                    "status": assignment_after.get("status"),
+                }
+            integration_status = self._rehire_integration_status(actor_user, employee_id, after_snapshot)
+            after_snapshot["integration_status"] = integration_status
             self.conn.execute(
                 """
                 UPDATE employee_movement_requests
@@ -2213,6 +2572,7 @@ class RehireService(_BaseEmployeeService):
         after = self.get_request(actor_user, request_id)
         after["employment_after"] = employment_after
         after["contract_after"] = contract_after
+        after["assignment_after"] = assignment_after
         after["integration_status"] = integration_status
         self._emit_audit(actor_user, "employee_rehire_apply", employee_id, before, after)
         return after

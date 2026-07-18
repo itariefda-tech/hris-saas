@@ -61,6 +61,29 @@ def rehire_phase6_db(tmp_path, monkeypatch):
                 (employee_id, nik, name, email, phone, active, number),
             )
         presensi._ensure_employee_movement_status_rehire_schema(conn)
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO clients (
+                id, name, address, office_email, office_phone,
+                pic_name, pic_title, pic_phone, created_at
+            ) VALUES (
+                17, 'Rehire Client', 'Jl Client', 'client.rehire@test.local',
+                '021000', 'Client PIC', 'HR', '0817000', CURRENT_TIMESTAMP
+            )
+            """
+        )
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO shifts (id, name, start_time, end_time, created_at)
+            VALUES (7, 'Rehire Shift', '08:00', '17:00', CURRENT_TIMESTAMP)
+            """
+        )
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO sites (id, client_id, name, address, created_at)
+            VALUES (31, 17, 'Rehire Site', 'Jl Rehire Site', CURRENT_TIMESTAMP)
+            """
+        )
         for employee_id, number, status, position in (
             (9601, "EMP-REH-P6", "terminated", "Former Guard"),
             (9602, "EMP-REH-BLOCK", "terminated", "Blocked Guard"),
@@ -167,7 +190,8 @@ def test_rehire_lookup_draft_submit_approve_apply_and_history(rehire_phase6_db):
         assert approved["request_status"] == "APPROVED"
         applied = service.apply_request(_actor(961, approve=True, apply=True), draft["id"])
         assert applied["request_status"] == "APPLIED"
-        assert applied["integration_status"]["assignment"]["status"] == "pending_manual_setup"
+        assert applied["integration_status"]["assignment"]["status"] == "applied"
+        assert applied["integration_status"]["assignment"]["assignment"]["site_id"] == 31
         assert applied["integration_status"]["account"]["status"] == "pending_policy_review"
         assert applied["integration_status"]["account"]["user"]["id"] == 963
         assert applied["integration_status"]["payroll"]["status"] == "pending_manual_setup"
@@ -177,15 +201,18 @@ def test_rehire_lookup_draft_submit_approve_apply_and_history(rehire_phase6_db):
         employee = conn.execute("SELECT is_active FROM employees WHERE id=9601").fetchone()
         employment = conn.execute("SELECT employment_status, position_name, join_date FROM employee_employments WHERE employee_id=9601").fetchone()
         contract = conn.execute("SELECT contract_number, contract_status, is_active FROM employee_contracts WHERE employee_id=9601 ORDER BY id DESC LIMIT 1").fetchone()
+        assignment = conn.execute("SELECT employee_id, employee_user_id, site_id, shift_id, status FROM assignments WHERE employee_id=9601 ORDER BY id DESC LIMIT 1").fetchone()
         periods = conn.execute("SELECT id, period_number, entry_type, previous_period_id, status FROM employee_employment_periods WHERE employee_id=9601 ORDER BY period_number").fetchall()
         snapshot = conn.execute("SELECT after_snapshot_json FROM employee_movement_requests WHERE id=?", (draft["id"],)).fetchone()
         assert employee["is_active"] == 1
         assert dict(employment) == {"employment_status": "active", "position_name": "Senior Guard", "join_date": date.today().isoformat()}
         assert dict(contract) == {"contract_number": "REH-PKWT-P6", "contract_status": "active", "is_active": 1}
+        assert dict(assignment) == {"employee_id": 9601, "employee_user_id": 963, "site_id": 31, "shift_id": 7, "status": "ACTIVE"}
         assert [period["period_number"] for period in periods] == [1, 2]
         assert periods[1]["entry_type"] == "REHIRE"
         assert periods[1]["previous_period_id"] == periods[0]["id"]
         assert '"integration_status"' in snapshot["after_snapshot_json"]
+        assert '"operational_assignment_snapshot"' in snapshot["after_snapshot_json"]
         history = service.get_history(_actor(), 9601)
         assert history[0]["request_status"] == "APPLIED"
         assert any(event["action"] == "employee_rehire_apply" for event in audit_events)
