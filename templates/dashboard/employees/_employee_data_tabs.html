@@ -6,13 +6,6 @@
   ('legal-compliance', 'Legal & Compliance'),
   ('additional-information', 'Add On')
 ] %}
-<div class="hr-binder-head">
-  <div>
-    <div class="hr-binder-eyebrow">Employee</div>
-    <h3 data-i18n="employee.data_title">Employee Data</h3>
-    <p>Kelola enam tab data employee; dokumen berada di dalam Add On.</p>
-  </div>
-</div>
 <nav class="tabs hr-binder-tabs employee-binder-tabs" role="tablist" aria-label="Employee Data Tabs" data-i18n-aria-label="employee.data_tabs">
   {% for key, label in tabs %}
   <a id="employee-tab-{{ key }}"

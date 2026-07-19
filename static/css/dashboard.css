@@ -3900,3 +3900,117 @@ html[data-theme="light"] .admin-theme-pill input:checked + .admin-theme-pill__la
     min-width:0;
   }
 }
+
+/* Organization Setup child tabs use the approved default child-tab visual. */
+.hr-settings-shell .organization-setup-child-tabs,
+.hr-settings-shell .hr-management-child-tabs,
+.hr-settings-shell .live-report-child-tabs{
+  display:grid;
+  grid-template-columns:repeat(auto-fit, minmax(140px, 1fr));
+  gap:8px;
+  margin-bottom:12px;
+}
+.hr-settings-shell .organization-setup-child-tabs--compact,
+.hr-settings-shell .hr-management-child-tabs--compact,
+.hr-settings-shell .live-report-child-tabs--compact{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:stretch;
+}
+.hr-settings-shell .organization-setup-child-tabs--compact .organization-setup-child-tab,
+.hr-settings-shell .hr-management-child-tabs--compact .hr-management-child-tab,
+.hr-settings-shell .live-report-child-tabs--compact .live-report-child-tab{
+  width:220px !important;
+  min-width:220px !important;
+  max-width:100%;
+  flex:0 0 220px !important;
+}
+.hr-settings-shell .tab-btn.organization-setup-child-tab,
+.hr-settings-shell .tab-btn.hr-management-child-tab,
+.hr-settings-shell .tab-btn.live-report-child-tab{
+  position:relative;
+  isolation:isolate;
+  display:grid;
+  align-items:center;
+  justify-content:stretch;
+  min-width:0;
+  min-height:56px;
+  padding:12px;
+  overflow:hidden;
+  border:1px solid var(--border);
+  border-radius:8px;
+  background:transparent;
+  color:var(--text);
+  text-align:left;
+}
+.hr-settings-shell .tab-btn.organization-setup-child-tab::after,
+.hr-settings-shell .tab-btn.hr-management-child-tab::after,
+.hr-settings-shell .tab-btn.live-report-child-tab::after{
+  content:"";
+  position:absolute;
+  right:10px;
+  bottom:8px;
+  z-index:0;
+  width:46px;
+  height:36px;
+  border:1px solid rgba(148,163,184,.16);
+  border-radius:8px 8px 14px 8px;
+  background:linear-gradient(145deg, rgba(56,189,248,.09), rgba(148,163,184,.035));
+  box-shadow:-10px -8px 0 -5px rgba(148,163,184,.1);
+  opacity:.76;
+  pointer-events:none;
+  transform:skewX(-6deg);
+}
+.hr-settings-shell .tab-btn.organization-setup-child-tab > span,
+.hr-settings-shell .tab-btn.hr-management-child-tab > span,
+.hr-settings-shell .tab-btn.live-report-child-tab > span{
+  position:relative;
+  z-index:1;
+  min-width:0;
+  font-size:16px;
+  font-weight:800;
+  line-height:1.2;
+  overflow-wrap:anywhere;
+}
+.hr-settings-shell .tab-btn.organization-setup-child-tab.active,
+.hr-settings-shell .tab-btn.organization-setup-child-tab[aria-current="page"],
+.hr-settings-shell .tab-btn.hr-management-child-tab.active,
+.hr-settings-shell .tab-btn.hr-management-child-tab[aria-current="page"],
+.hr-settings-shell .tab-btn.live-report-child-tab.active{
+  border-color:var(--primary);
+  background:rgba(56,189,248,.1);
+  box-shadow:none;
+  transform:none;
+}
+html[data-theme="light"] .hr-settings-shell .tab-btn.organization-setup-child-tab.active,
+html[data-theme="light"] .hr-settings-shell .tab-btn.organization-setup-child-tab[aria-current="page"],
+html[data-theme="light"] .hr-settings-shell .tab-btn.hr-management-child-tab.active,
+html[data-theme="light"] .hr-settings-shell .tab-btn.hr-management-child-tab[aria-current="page"],
+html[data-theme="light"] .hr-settings-shell .tab-btn.live-report-child-tab.active{
+  border-color:rgba(14,165,233,.46);
+  background:linear-gradient(135deg, rgba(14,165,233,.16), rgba(34,197,94,.1) 52%, rgba(250,204,21,.12));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.75), 0 10px 24px rgba(14,165,233,.1);
+}
+html[data-theme="light"] .hr-settings-shell .tab-btn.organization-setup-child-tab.active::after,
+html[data-theme="light"] .hr-settings-shell .tab-btn.organization-setup-child-tab[aria-current="page"]::after,
+html[data-theme="light"] .hr-settings-shell .tab-btn.hr-management-child-tab.active::after,
+html[data-theme="light"] .hr-settings-shell .tab-btn.hr-management-child-tab[aria-current="page"]::after,
+html[data-theme="light"] .hr-settings-shell .tab-btn.live-report-child-tab.active::after{
+  border-color:rgba(14,165,233,.18);
+  background:linear-gradient(145deg, rgba(14,165,233,.16), rgba(34,197,94,.08));
+  box-shadow:-10px -8px 0 -5px rgba(250,204,21,.14);
+}
+@media (max-width:760px){
+  .hr-settings-shell .organization-setup-child-tabs,
+  .hr-settings-shell .hr-management-child-tabs,
+  .hr-settings-shell .live-report-child-tabs{
+    grid-template-columns:repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width:420px){
+  .hr-settings-shell .organization-setup-child-tabs,
+  .hr-settings-shell .hr-management-child-tabs,
+  .hr-settings-shell .live-report-child-tabs{
+    grid-template-columns:1fr;
+  }
+}

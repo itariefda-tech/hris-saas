@@ -645,7 +645,6 @@ class OrganizationChartService(_BaseOrganizationService):
                 a.site_id,
                 a.client_id,
                 a.branch_id,
-                a.shift_id,
                 a.job_title,
                 a.start_date,
                 a.end_date,
@@ -653,12 +652,11 @@ class OrganizationChartService(_BaseOrganizationService):
                 a.updated_at,
                 s.name AS site_name,
                 c.name AS client_name,
-                sh.name AS shift_name
+                NULL AS shift_name
             FROM assignments a
             {employee_join}
             LEFT JOIN sites s ON s.id = a.site_id
             LEFT JOIN clients c ON c.id = a.client_id
-            LEFT JOIN shifts sh ON sh.id = a.shift_id
             WHERE upper(COALESCE(a.status, 'ACTIVE')) = 'ACTIVE'
               AND a.site_id IS NOT NULL
               {tenant_filter}
@@ -681,8 +679,8 @@ class OrganizationChartService(_BaseOrganizationService):
                 "client_id": row["client_id"],
                 "client_name": row["client_name"],
                 "branch_id": row["branch_id"],
-                "shift_id": row["shift_id"],
-                "shift_name": row["shift_name"],
+                "shift_id": None,
+                "shift_name": None,
                 "job_title": row["job_title"],
                 "start_date": row["start_date"],
                 "end_date": row["end_date"],

@@ -5,12 +5,28 @@
 
 {% block body %}
 <section class="admin-patrol-ops-pane">
-  <article class="card">
+  {% set patrol_ops_parent_tab = request.args.get('patroli_ops_section', 'overview') %}
+  {% if patrol_ops_parent_tab not in ['overview', 'live', 'analytics'] %}
+    {% set patrol_ops_parent_tab = 'overview' %}
+  {% endif %}
+  <div class="card hr-binder patrol-ops-parent-binder" data-patrol-ops-parent-binder data-active-tab="{{ patrol_ops_parent_tab }}">
+    <nav class="tabs hr-binder-tabs" role="tablist" aria-label="Patroli Ops Sections">
+      <button class="tab-btn hr-binder-tab{% if patrol_ops_parent_tab == 'overview' %} active{% endif %}" type="button" role="tab" aria-selected="{{ 'true' if patrol_ops_parent_tab == 'overview' else 'false' }}" aria-controls="patrol-ops-parent-panel-overview" data-patrol-ops-parent-tab="overview">
+        <span class="hr-binder-tab__index">01</span>
+        <span class="hr-binder-tab__label">Patroli Operasional</span>
+      </button>
+      <button class="tab-btn hr-binder-tab{% if patrol_ops_parent_tab == 'live' %} active{% endif %}" type="button" role="tab" aria-selected="{{ 'true' if patrol_ops_parent_tab == 'live' else 'false' }}" aria-controls="patrol-ops-parent-panel-live" data-patrol-ops-parent-tab="live">
+        <span class="hr-binder-tab__index">02</span>
+        <span class="hr-binder-tab__label">Live Activity</span>
+      </button>
+      <button class="tab-btn hr-binder-tab{% if patrol_ops_parent_tab == 'analytics' %} active{% endif %}" type="button" role="tab" aria-selected="{{ 'true' if patrol_ops_parent_tab == 'analytics' else 'false' }}" aria-controls="patrol-ops-parent-panel-analytics" data-patrol-ops-parent-tab="analytics">
+        <span class="hr-binder-tab__index">03</span>
+        <span class="hr-binder-tab__label">Report &amp; Analytics</span>
+      </button>
+    </nav>
+    <div class="hr-binder-panel patrol-ops-parent-binder__panel">
+  <section class="patrol-ops-parent-panel" id="patrol-ops-parent-panel-overview" role="tabpanel" data-patrol-ops-parent-panel="overview"{% if patrol_ops_parent_tab != 'overview' %} hidden{% endif %}>
     <div class="card-header-actions">
-      <div>
-      <h3>Patroli Operasional</h3>
-        <div class="panel-sub">Catatan, gate log, insiden, dan handover dari pegawai site.</div>
-      </div>
       <div class="header-actions">
         <select id="patrolOpsSite" class="input" required aria-label="Site">
           <option value="">Pilih Site</option>
@@ -34,7 +50,6 @@
       </div>
     </div>
     <div class="alert info" id="patrolOpsAlert" style="display:none;"></div>
-  </article>
 
   <div class="patrol-ops-kpis">
     <article class="card patrol-ops-kpi">
@@ -134,13 +149,10 @@
       <small class="patrol-ops-kpi-note">Critical incident yang melewati SLA response.</small>
     </article>
   </div>
+  </section>
 
-  <article class="card">
+  <section class="patrol-ops-parent-panel" id="patrol-ops-parent-panel-live" role="tabpanel" data-patrol-ops-parent-panel="live"{% if patrol_ops_parent_tab != 'live' %} hidden{% endif %}>
     <div class="panel-head">
-      <div>
-        <h3>Live Activity</h3>
-        <div class="panel-sub">Validasi status tanpa masuk ke halaman Guard Tour.</div>
-      </div>
       <div class="patrol-ops-live-tools">
         <span class="panel-badge muted" id="patrolOpsLiveState"><span class="patrol-ops-live-dot"></span>Manual</span>
         <span class="panel-badge muted" id="patrolOpsUnackCritical">0 unack critical</span>
@@ -150,15 +162,9 @@
     </div>
     <div class="patrol-ops-list" id="patrolOpsList"></div>
     <div class="empty-state patrol-empty-state" id="patrolOpsEmpty">Pilih site untuk menampilkan aktivitas patroli.</div>
-  </article>
+  </section>
 
-  <article class="card">
-    <div class="panel-head">
-      <div>
-        <h3>Report & Analytics</h3>
-        <div class="panel-sub">Ringkasan kategori, performa pegawai, dan tren harian dari aktivitas patroli ops.</div>
-      </div>
-    </div>
+  <section class="patrol-ops-parent-panel" id="patrol-ops-parent-panel-analytics" role="tabpanel" data-patrol-ops-parent-panel="analytics"{% if patrol_ops_parent_tab != 'analytics' %} hidden{% endif %}>
     <div class="patrol-ops-report-grid">
       <section>
         <h4>Per Kategori</h4>
@@ -173,7 +179,9 @@
         <div class="patrol-ops-mini-list" id="patrolOpsDailyReport"></div>
       </section>
     </div>
-  </article>
+  </section>
+    </div>
+  </div>
 </section>
 
 <style>
@@ -181,6 +189,25 @@
 .patrol-ops-list {
   display: grid;
   gap: 1rem;
+}
+.patrol-ops-parent-binder.card {
+  padding: 0;
+  overflow: hidden;
+}
+.patrol-ops-parent-binder__panel,
+.patrol-ops-parent-panel {
+  min-width: 0;
+}
+.patrol-ops-parent-panel {
+  display: grid;
+  gap: 1rem;
+}
+.patrol-ops-parent-panel[hidden] {
+  display: none;
+}
+.patrol-ops-parent-panel > .card-header-actions,
+.patrol-ops-parent-panel > .panel-head {
+  justify-content: flex-end;
 }
 .patrol-ops-live-tools {
   display: flex;
@@ -429,6 +456,37 @@ html[data-theme="light"] .patrol-ops-kpi strong {
 
 <script>
   (function(){
+    const patrolOpsParentBinder = document.querySelector("[data-patrol-ops-parent-binder]");
+    const patrolOpsParentTabs = Array.from(patrolOpsParentBinder?.querySelectorAll("[data-patrol-ops-parent-tab]") || []);
+    const patrolOpsParentPanels = Array.from(patrolOpsParentBinder?.querySelectorAll("[data-patrol-ops-parent-panel]") || []);
+
+    function activatePatrolOpsParentTab(key, focusTab) {
+      patrolOpsParentTabs.forEach((tab) => {
+        const isActive = tab.dataset.patrolOpsParentTab === key;
+        tab.classList.toggle("active", isActive);
+        tab.setAttribute("aria-selected", isActive ? "true" : "false");
+        if (isActive && focusTab) tab.focus();
+      });
+      patrolOpsParentPanels.forEach((panel) => {
+        panel.hidden = panel.dataset.patrolOpsParentPanel !== key;
+      });
+      if (patrolOpsParentBinder) patrolOpsParentBinder.dataset.activeTab = key;
+      const url = new URL(window.location.href);
+      url.searchParams.set("patroli_ops_section", key);
+      window.history.replaceState({}, "", `${url.pathname}${url.search}${url.hash}`);
+    }
+
+    patrolOpsParentTabs.forEach((tab, index) => {
+      tab.addEventListener("click", () => activatePatrolOpsParentTab(tab.dataset.patrolOpsParentTab, false));
+      tab.addEventListener("keydown", (event) => {
+        if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+        event.preventDefault();
+        const offset = event.key === "ArrowRight" ? 1 : -1;
+        const next = patrolOpsParentTabs[(index + offset + patrolOpsParentTabs.length) % patrolOpsParentTabs.length];
+        activatePatrolOpsParentTab(next.dataset.patrolOpsParentTab, true);
+      });
+    });
+
     const siteSelect = document.getElementById("patrolOpsSite");
     const startInput = document.getElementById("patrolOpsStart");
     const endInput = document.getElementById("patrolOpsEnd");

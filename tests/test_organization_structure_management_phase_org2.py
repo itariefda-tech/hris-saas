@@ -256,6 +256,10 @@ def test_organization_structure_admin_routes_expose_services(organization_db):
         tree = client.get("/dashboard/admin/organization-structure/units/tree")
         chart = client.get("/dashboard/admin/organization-structure/chart")
         masked_grades = client.get("/dashboard/admin/organization-structure/grades")
+        canonical_page = client.get("/admin/organization/structure")
+        canonical_listing = client.get("/admin/organization/structure/units")
+        canonical_tree = client.get("/admin/organization/structure/units/tree")
+        canonical_chart = client.get("/admin/organization/structure/chart")
 
     assert created_unit.status_code == 201
     assert created_level.status_code == 201
@@ -267,6 +271,10 @@ def test_organization_structure_admin_routes_expose_services(organization_db):
     assert updated_position.get_json()["data"]["name"] == "Operations Lead"
     assert inactive_position.get_json()["data"]["status"] == "INACTIVE"
     assert page.status_code == 200
+    assert canonical_page.status_code == 200
+    assert canonical_listing.status_code == 200
+    assert canonical_tree.status_code == 200
+    assert canonical_chart.status_code == 200
     assert b"Organization Structure" in page.data
     assert b"data-org-tabs" in page.data
     assert b"data-org-tab-target=\"org-positions\"" in page.data

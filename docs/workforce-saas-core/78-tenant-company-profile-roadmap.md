@@ -320,8 +320,8 @@ Endpoint page:
 ```text
 GET  /dashboard/admin/onboarding/company-profile
 POST /dashboard/admin/onboarding/company-profile
-GET  /dashboard/admin/settings/company-profile
-POST /dashboard/admin/settings/company-profile
+GET  /admin/organization/company
+POST /admin/organization/company
 ```
 
 Behavior:
@@ -738,10 +738,10 @@ File terdampak:
 
 ```text
 app.py
-templates/dashboard/admin_company_profile.html
+templates/organization/company/index.html
 templates/dashboard/admin_settings.html
-templates/dashboard/admin_sites.html
-templates/dashboard/admin_client_profile.html
+templates/organization/locations/index.html
+templates/organization/clients/profile.html
 tests/test_operational_workflow_continuity.py
 tests/test_production_readiness_gates.py
 docs/workforce-saas-core/78-tenant-company-profile-roadmap.md
@@ -752,5 +752,4 @@ Status MD 78:
 - [x] Implementasi fungsional MD 78 selesai dan siap uji manual.
 - [ ] Jalankan full regression saat `pytest` tersedia.
 - [ ] Tambah/aktifkan Playwright atau browser automation untuk smoke visual penuh.
-
 

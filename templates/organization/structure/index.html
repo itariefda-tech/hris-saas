@@ -1,20 +1,20 @@
 {% extends "dashboard/base.html" %}
-{% set active = "organization_setup" %}
-{% set heading = "Organization Setup" %}
+{% set active = "organization" %}
+{% set heading = "Organization" %}
 {% set subtitle = "Organization structure tenant" %}
 
 {% block body %}
 <div class="hr-settings-shell organization-structure-page">
   <div class="card hr-binder">
-    {% set organization_setup_active = "organization_structure" %}
-    {% include "dashboard/_organization_setup_tabs.html" %}
+    {% set organization_active = "structure" %}
+    {% include "organization/_tabs.html" %}
     <div class="hr-binder-panel">
-      <nav class="tabs organization-structure-tabs" aria-label="Organization Structure Sections" data-org-tabs>
-        <a class="tab-btn active" href="#org-units" aria-current="page" data-org-tab-target="org-units">Units</a>
-        <a class="tab-btn" href="#org-positions" data-org-tab-target="org-positions">Positions</a>
-        <a class="tab-btn" href="#org-levels" data-org-tab-target="org-levels">Job Levels</a>
-        <a class="tab-btn" href="#org-grades" data-org-tab-target="org-grades">Grades</a>
-        <a class="tab-btn" href="#org-chart" data-org-tab-target="org-chart">Chart</a>
+      <nav class="tabs organization-setup-child-tabs organization-structure-tabs" aria-label="Organization Structure Sections" data-org-tabs>
+        <a class="tab-btn organization-setup-child-tab active" href="#org-units" aria-current="page" data-org-tab-target="org-units"><span>Units</span></a>
+        <a class="tab-btn organization-setup-child-tab" href="#org-positions" data-org-tab-target="org-positions"><span>Positions</span></a>
+        <a class="tab-btn organization-setup-child-tab" href="#org-levels" data-org-tab-target="org-levels"><span>Job Levels</span></a>
+        <a class="tab-btn organization-setup-child-tab" href="#org-grades" data-org-tab-target="org-grades"><span>Grades</span></a>
+        <a class="tab-btn organization-setup-child-tab" href="#org-chart" data-org-tab-target="org-chart"><span>Chart</span></a>
       </nav>
 
       <section class="organization-section" id="org-units" data-org-tab-panel>

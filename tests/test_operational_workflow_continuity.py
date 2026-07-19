@@ -21,6 +21,10 @@ def operational_workflow_db(tmp_path, monkeypatch):
     monkeypatch.setattr(presensi, "DB_PATH", str(db_path))
     monkeypatch.setenv("FLASK_SECRET", "test-secret-operational-workflow")
     presensi._init_db()
+    conn = presensi._db_connect()
+    presensi._shift_r1h_install_legacy_test_contract_with_conn(conn)
+    conn.commit()
+    conn.close()
     return db_path
 
 
@@ -490,7 +494,7 @@ def test_company_profile_phase4_readiness_checklist_includes_profile_gate(operat
     operator_gate = next(item for item in operator_blocked["gates"] if item["key"] == "company_profile")
 
     assert blocked_gate["ok"] is False
-    assert blocked_gate["href"] == "/dashboard/admin/settings/company-profile"
+    assert blocked_gate["href"] == "/admin/organization/company"
     assert operator_gate["ok"] is False
     assert operator_blocked["ready"] is False
 
@@ -593,9 +597,19 @@ def test_company_profile_phase5_settings_status_and_existing_incomplete_smoke(op
         assert "Company Profile" in settings_html
         assert "Company Profile lengkap dan target HO siap." in settings_html
 
-        profile_page = client.get("/dashboard/admin/settings/company-profile")
+        legacy_profile_page = client.get("/dashboard/admin/settings/company-profile")
+        legacy_clients_page = client.get("/dashboard/admin/clients")
+        legacy_locations_page = client.get("/dashboard/admin/sites")
+        profile_page = client.get("/admin/organization/company")
+        canonical_clients_page = client.get("/admin/organization/clients")
+        canonical_locations_page = client.get("/admin/organization/locations")
         profile_html = profile_page.get_data(as_text=True)
+        assert legacy_profile_page.status_code == 200
+        assert legacy_clients_page.status_code == 200
+        assert legacy_locations_page.status_code == 200
         assert profile_page.status_code == 200
+        assert canonical_clients_page.status_code == 200
+        assert canonical_locations_page.status_code == 200
         assert "Completion" in profile_html
         assert "Site HO" in profile_html
 

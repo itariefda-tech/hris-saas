@@ -29,7 +29,7 @@
     })();
   </script>
   <title>{{ title or ((hris_brand_title or "HRIS PRO") ~ " - Dashboard") }}</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}?v={{ boot_id|default('') }}" />
   {% block head_extra %}{% endblock %}
 </head>
 <body data-dashboard-home="{{ url_for('admin.overview') }}">
@@ -61,17 +61,17 @@
         {% set organization_setup_visible = user.role == "hr_superadmin" or (permissions.get("manage_clients_view") and menu_visibility.get("clients", true)) or (permissions.get("manage_sites") and menu_visibility.get("sites", true)) %}
         {% if organization_setup_visible %}
           {% if user.role == "hr_superadmin" %}
-            {% set organization_setup_href = url_for('admin.company_profile_settings') %}
+            {% set organization_setup_href = url_for('organization.company') %}
           {% elif permissions.get("manage_clients_view") and menu_visibility.get("clients", true) %}
-            {% set organization_setup_href = url_for('admin.clients') %}
+            {% set organization_setup_href = url_for('organization.clients') %}
           {% else %}
-            {% set organization_setup_href = url_for('admin.sites') %}
+            {% set organization_setup_href = url_for('organization.locations') %}
           {% endif %}
-        <a href="{{ organization_setup_href }}" class="{% if active == 'organization_setup' %}active{% endif %}" title="Organization Setup">
+        <a href="{{ organization_setup_href }}" class="{% if active == 'organization' %}active{% endif %}" title="Organization">
           <span class="nav-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none"><path d="M4 7h16v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7Zm4-2h8v2H8V5Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M8 11h8M8 15h5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
           </span>
-          <span class="nav-label">Organization Setup</span>
+          <span class="nav-label">Organization</span>
         </a>
         {% endif %}
         {% if permissions.get("manage_policies") and menu_visibility.get("policies", true) %}
@@ -122,11 +122,11 @@
         {% set live_report_visible = (permissions.get("view_attendance") and menu_visibility.get("attendance", true)) or (permissions.get("approve_requests") and menu_visibility.get("approvals", true)) %}
         {% if live_report_visible %}
           {% set live_report_href = url_for('admin.attendance') if permissions.get("view_attendance") and menu_visibility.get("attendance", true) else url_for('admin.approvals') %}
-        <a href="{{ live_report_href }}" class="{% if active in ['attendance', 'approvals'] %}active{% endif %}" title="Live Report">
+        <a href="{{ live_report_href }}" class="{% if active in ['attendance', 'approvals'] %}active{% endif %}" title="Attendance">
           <span class="nav-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none"><path d="M7 4v3M17 4v3M4 9h16M6 6h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
           </span>
-          <span class="nav-label">Live Report</span>
+          <span class="nav-label">Attendance</span>
         </a>
         {% endif %}
         {% if user.role in ["hr_superadmin", "manager_operational", "supervisor", "admin_asistent"] and menu_visibility.get("communication", true) %}

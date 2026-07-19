@@ -151,7 +151,6 @@ class EmploymentPayload:
     supervisor_employee_id: int | None = None
     manager_employee_id: int | None = None
     work_location_id: int | None = None
-    default_shift_id: int | None = None
     department_id: int | None = None
     organization_unit_id: int | None = None
     position_id: int | None = None
@@ -532,7 +531,6 @@ def validate_employment(payload: dict) -> EmploymentPayload:
         supervisor_employee_id=validate_optional_int(payload.get("supervisor_employee_id"), "supervisor_employee_id"),
         manager_employee_id=validate_optional_int(payload.get("manager_employee_id"), "manager_employee_id"),
         work_location_id=validate_optional_int(payload.get("work_location_id"), "work_location_id"),
-        default_shift_id=validate_optional_int(payload.get("default_shift_id"), "default_shift_id"),
         department_id=validate_optional_int(payload.get("department_id"), "department_id"),
         organization_unit_id=validate_optional_int(payload.get("organization_unit_id"), "organization_unit_id"),
         position_id=validate_optional_int(payload.get("position_id"), "position_id"),

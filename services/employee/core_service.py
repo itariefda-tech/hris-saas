@@ -68,7 +68,6 @@ MOVEMENT_EMPLOYMENT_FIELDS = {
     "supervisor_employee_id",
     "manager_employee_id",
     "work_location_id",
-    "default_shift_id",
     "department_id",
     "organization_unit_id",
     "position_id",
@@ -741,12 +740,12 @@ class EmploymentService(_BaseEmployeeService):
                 permanent_date, last_working_date, work_email, work_phone,
                 exit_reason, department_name, position_name, job_level_name,
                 project_or_division_name, supervisor_employee_id,
-                manager_employee_id, work_location_id, default_shift_id,
+                manager_employee_id, work_location_id,
                 department_id, organization_unit_id, position_id, job_level_id,
                 grade_id, reports_to_position_id,
                 migration_source, created_at, created_by_user_id,
                 updated_at, updated_by_user_id
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'service', CURRENT_TIMESTAMP, ?, CURRENT_TIMESTAMP, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'service', CURRENT_TIMESTAMP, ?, CURRENT_TIMESTAMP, ?)
             ON CONFLICT(employee_id) DO UPDATE SET
                 employment_status = excluded.employment_status,
                 employment_type = excluded.employment_type,
@@ -765,7 +764,6 @@ class EmploymentService(_BaseEmployeeService):
                 supervisor_employee_id = excluded.supervisor_employee_id,
                 manager_employee_id = excluded.manager_employee_id,
                 work_location_id = excluded.work_location_id,
-                default_shift_id = excluded.default_shift_id,
                 department_id = excluded.department_id,
                 organization_unit_id = excluded.organization_unit_id,
                 position_id = excluded.position_id,
@@ -796,7 +794,6 @@ class EmploymentService(_BaseEmployeeService):
                 clean.supervisor_employee_id,
                 clean.manager_employee_id,
                 clean.work_location_id,
-                clean.default_shift_id,
                 clean.department_id,
                 clean.organization_unit_id,
                 clean.position_id,
@@ -1530,7 +1527,9 @@ class MovementService(_BaseEmployeeService):
             )
         assignment_payload = dict(raw)
         assignment_payload["employee_id"] = employee_id
-        for key in ("site_id", "shift_id", "work_mode_policy_id", "assignment_id"):
+        assignment_payload.pop("shift_id", None)
+        assignment_payload.pop("default_shift_id", None)
+        for key in ("site_id", "work_mode_policy_id", "assignment_id"):
             if assignment_payload.get(key) not in (None, ""):
                 try:
                     assignment_payload[key] = int(assignment_payload[key])
@@ -1548,7 +1547,7 @@ class MovementService(_BaseEmployeeService):
     def _current_assignment_snapshot(self, employee_id: int) -> dict | None:
         row = self.conn.execute(
             """
-            SELECT id, employee_id, employee_user_id, site_id, client_id, branch_id, shift_id,
+            SELECT id, employee_id, employee_user_id, site_id, client_id, branch_id,
                    job_title, start_date, end_date, status, updated_at
             FROM assignments
             WHERE employee_id = ?
@@ -1571,7 +1570,6 @@ class MovementService(_BaseEmployeeService):
                 for key in (
                     "assignment_id",
                     "site_id",
-                    "shift_id",
                     "job_title",
                     "start_date",
                     "end_date",
@@ -1718,7 +1716,6 @@ class MovementService(_BaseEmployeeService):
                     "site_id": assignment_after.get("site_id"),
                     "client_id": assignment_after.get("client_id"),
                     "branch_id": assignment_after.get("branch_id"),
-                    "shift_id": assignment_after.get("shift_id"),
                     "job_title": assignment_after.get("job_title"),
                     "start_date": assignment_after.get("start_date"),
                     "end_date": assignment_after.get("end_date"),
@@ -2091,7 +2088,7 @@ class RehireService(_BaseEmployeeService):
         assignment_payload = payload.get("assignment_payload") or payload.get("assignment") or {}
         if not isinstance(assignment_payload, dict):
             assignment_payload = {"value": assignment_payload}
-        for key in ("assignment_id", "client_id", "site_id", "work_location_id", "shift_id", "default_shift_id", "work_mode"):
+        for key in ("assignment_id", "client_id", "site_id", "work_location_id", "work_mode"):
             if payload.get(key) not in (None, "", [], {}):
                 assignment_payload[key] = payload.get(key)
 
@@ -2122,21 +2119,21 @@ class RehireService(_BaseEmployeeService):
         if not isinstance(raw, dict):
             raise EmployeeValidationError("Assignment payload rehire tidak valid.", details={"field": "assignment_payload"})
         assignment_payload = dict(raw)
-        for key in ("assignment_id", "client_id", "site_id", "work_location_id", "shift_id", "default_shift_id", "work_mode"):
+        for key in ("assignment_id", "client_id", "site_id", "work_location_id", "work_mode"):
             if payload.get(key) not in (None, "", [], {}):
                 assignment_payload[key] = payload.get(key)
         if not self._payload_keys(assignment_payload):
             return None
         if assignment_payload.get("work_location_id") and not assignment_payload.get("site_id"):
             assignment_payload["site_id"] = assignment_payload.get("work_location_id")
-        if assignment_payload.get("default_shift_id") and not assignment_payload.get("shift_id"):
-            assignment_payload["shift_id"] = assignment_payload.get("default_shift_id")
         if assignment_payload.get("work_mode") and not assignment_payload.get("default_work_mode"):
             assignment_payload["default_work_mode"] = assignment_payload.get("work_mode")
         assignment_payload["employee_id"] = employee_id
         assignment_payload.setdefault("start_date", rehire_date)
         assignment_payload.setdefault("status", "ACTIVE")
-        for key in ("assignment_id", "site_id", "shift_id", "work_mode_policy_id"):
+        assignment_payload.pop("shift_id", None)
+        assignment_payload.pop("default_shift_id", None)
+        for key in ("assignment_id", "site_id", "work_mode_policy_id"):
             if assignment_payload.get(key) not in (None, ""):
                 try:
                     assignment_payload[key] = int(assignment_payload[key])
@@ -2531,7 +2528,6 @@ class RehireService(_BaseEmployeeService):
                     "site_id": assignment_after.get("site_id"),
                     "client_id": assignment_after.get("client_id"),
                     "branch_id": assignment_after.get("branch_id"),
-                    "shift_id": assignment_after.get("shift_id"),
                     "job_title": assignment_after.get("job_title"),
                     "start_date": assignment_after.get("start_date"),
                     "end_date": assignment_after.get("end_date"),

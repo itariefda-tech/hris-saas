@@ -35,6 +35,11 @@
   .work-rules-form .full { grid-column:1 / -1; }
   .work-rules-checks { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px; }
   .work-rules-checks .check { align-items:flex-start; gap:8px; font-size:12px; line-height:1.35; }
+  .shift-status-group { border:1px solid var(--border); border-radius:10px; padding:10px 12px 12px; background:var(--surface-subtle, rgba(148, 163, 184, .06)); }
+  .shift-status-group legend { padding:0 6px; color:var(--muted); font-size:12px; font-weight:700; }
+  .shift-table-actions { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+  .shift-table-actions form { margin:0; }
+  .shift-table td { vertical-align:middle; }
   .work-rules-list { display:grid; gap:10px; }
   .work-rules-row { border:1px solid rgba(255,255,255,.08); border-radius:8px; padding:12px; background:rgba(255,255,255,.02); display:grid; gap:8px; min-width:0; }
   .work-rules-row-head { display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap; align-items:flex-start; min-width:0; }
@@ -65,73 +70,107 @@
 
 {% if user.role == "hr_superadmin" and policy_tab == "shift" %}
 <div class="work-rules-shell">
-  <nav class="tabs" aria-label="Shift Tabs">
-    <a class="tab-btn {% if shift_child_tab == 'shift-setup' %}active{% endif %}" href="{{ url_for('admin.policies', tab='shift', shift_tab='shift-setup') }}" {% if shift_child_tab == 'shift-setup' %}aria-current="page"{% endif %}>Shift Setup</a>
-    <a class="tab-btn {% if shift_child_tab == 'work-mode' %}active{% endif %}" href="{{ url_for('admin.policies', tab='shift', shift_tab='work-mode') }}" {% if shift_child_tab == 'work-mode' %}aria-current="page"{% endif %}>Work Mode Setup</a>
+  <nav class="tabs hr-management-child-tabs hr-management-child-tabs--compact" aria-label="Shift Tabs">
+    <a class="tab-btn hr-management-child-tab {% if shift_child_tab == 'shift-setup' %}active{% endif %}" href="{{ url_for('admin.policies', tab='shift', shift_tab='shift-setup') }}" {% if shift_child_tab == 'shift-setup' %}aria-current="page"{% endif %}><span>Shift Setup</span></a>
+    <a class="tab-btn hr-management-child-tab {% if shift_child_tab == 'work-mode' %}active{% endif %}" href="{{ url_for('admin.policies', tab='shift', shift_tab='work-mode') }}" {% if shift_child_tab == 'work-mode' %}aria-current="page"{% endif %}><span>Work Mode Setup</span></a>
   </nav>
   {% if shift_child_tab == "shift-setup" %}
     <section class="card work-rules-section" id="shift-setup" data-shift-master-ui>
-      <div class="work-rules-head">
-        <div>
-          <h4>Setup Shift & Jam Kerja</h4>
-          <p>Buat master shift tenant, termasuk off-day dan overnight. Shift global tampil sebagai referensi.</p>
-        </div>
-      </div>
       <form class="work-rules-form" method="post" action="{{ url_for('admin.settings_shift_master_create') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-        <div class="form-row"><label class="label" for="shift-create-name">Nama Shift</label><input class="input" id="shift-create-name" name="name" type="text" placeholder="Office Normal" required /></div>
-        <div class="form-row"><label class="label" for="shift-create-code">Kode</label><input class="input" id="shift-create-code" name="code" type="text" placeholder="Auto: SHIFT_PAGI" /></div>
+        <div class="form-row"><label class="label" for="shift-create-name">Nama Shift</label><input class="input" id="shift-create-name" name="name" type="text" placeholder="Office Normal" data-shift-code-source required /></div>
+        <div class="form-row"><label class="label" for="shift-create-code">Kode (otomatis)</label><input class="input" id="shift-create-code" type="text" placeholder="Otomatis dari nama shift" data-shift-code-target disabled /></div>
         <div class="form-row"><label class="label" for="shift-create-start">Start</label><input class="input" id="shift-create-start" name="start_time" type="time" /></div>
         <div class="form-row"><label class="label" for="shift-create-end">End</label><input class="input" id="shift-create-end" name="end_time" type="time" /></div>
-        <div class="form-row"><label class="label" for="shift-create-grace">Grace Minutes</label><input class="input" id="shift-create-grace" name="grace_minutes" type="number" min="0" value="10" /></div>
-        <div class="form-row"><label class="label" for="shift-create-minimum">Minimum Work Minutes</label><input class="input" id="shift-create-minimum" name="minimum_work_minutes" type="number" min="0" value="0" /></div>
-        <div class="work-rules-checks full">
-          <label class="check"><input type="checkbox" name="is_off_day" value="1" /><span>Off day, tidak dihitung working day payroll</span></label>
-          <label class="check"><input type="checkbox" name="is_active" value="1" checked /><span>Active</span></label>
-        </div>
+        <div class="form-row"><label class="label" for="shift-create-grace">Grace (mnt)</label><input class="input" id="shift-create-grace" name="grace_minutes" type="number" min="0" value="10" /></div>
+        <div class="form-row"><label class="label" for="shift-create-minimum">Minimum Work (mnt)</label><input class="input" id="shift-create-minimum" name="minimum_work_minutes" type="number" min="0" placeholder="0 - (default off)" /></div>
+        <fieldset class="work-rules-checks full shift-status-group">
+          <legend>Status &amp; Jenis Shift</legend>
+          <label class="check"><input type="checkbox" name="is_active" value="1" checked /><span>Active — master shift digunakan untuk operasional</span></label>
+          <label class="check"><input type="checkbox" name="is_off_day" value="1" /><span>Off Day — jadwal libur dan tidak dihitung sebagai hari kerja</span></label>
+        </fieldset>
         <div class="btn-row full"><button class="btn primary" type="submit">Tambah Shift</button></div>
       </form>
-      <div class="work-rules-list">
-        {% for sh in shift_master %}
-        {% set is_global = not sh.tenant_id %}
-        <article class="work-rules-row">
-          <div class="work-rules-row-head">
-            <div class="work-rules-title">
-              <strong>{{ sh.name }}</strong>
-              <span class="muted">{{ sh.code or '-' }} · {{ sh.start_time or '-' }} - {{ sh.end_time or '-' }}</span>
-            </div>
-            <div class="work-rules-badges">
-              <span class="work-rules-badge {{ 'global' if is_global else 'ok' }}">{{ 'Global' if is_global else 'Tenant' }}</span>
-              <span class="work-rules-badge {{ 'ok' if sh.is_active else 'warn' }}">{{ 'Active' if sh.is_active else 'Inactive' }}</span>
-              {% if sh.is_off_day %}<span class="work-rules-badge warn">Off Day</span>{% endif %}
-              {% if sh.is_overnight %}<span class="work-rules-badge warn">Overnight</span>{% endif %}
-            </div>
-          </div>
-          <div class="muted">Grace {{ sh.grace_minutes or 0 }} menit · Minimum {{ sh.minimum_work_minutes or 0 }} menit</div>
-          {% if not is_global %}
-          <details>
-            <summary>Edit shift</summary>
-            <form class="work-rules-form" method="post" action="{{ url_for('admin.settings_shift_master_update', shift_id=sh.id) }}" style="margin-top:10px;">
+      <div class="table-wrap">
+        <table class="table shift-table" aria-label="Daftar shift">
+          <thead>
+            <tr>
+              <th>Nama</th>
+              <th>Kode</th>
+              <th>Jam</th>
+              <th>Grace</th>
+              <th>Minimum Work</th>
+              <th>Status</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for sh in shift_master %}
+            {% set is_global = not sh.tenant_id %}
+            <tr>
+              <td><strong>{{ sh.name }}</strong></td>
+              <td>{{ sh.code or '-' }}</td>
+              <td>{{ sh.start_time or '-' }} - {{ sh.end_time or '-' }}</td>
+              <td>{{ sh.grace_minutes or 0 }} mnt</td>
+              <td>{% if sh.minimum_work_minutes %}{{ sh.minimum_work_minutes }} mnt{% else %}OFF{% endif %}</td>
+              <td>
+                <div class="work-rules-badges">
+                  <span class="work-rules-badge {{ 'global' if is_global else 'ok' }}">{{ 'Global' if is_global else 'Tenant' }}</span>
+                  <span class="work-rules-badge {{ 'ok' if sh.is_active else 'warn' }}">{{ 'Active' if sh.is_active else 'Inactive' }}</span>
+                  {% if sh.is_off_day %}<span class="work-rules-badge warn">Off Day</span>{% endif %}
+                  {% if sh.is_overnight %}<span class="work-rules-badge warn">Overnight</span>{% endif %}
+                </div>
+              </td>
+              <td>
+                {% if not is_global %}
+                <div class="shift-table-actions">
+                  <button class="btn secondary" type="button" data-modal-open="shift-edit-{{ sh.id }}">Edit</button>
+                  <form method="post" action="{{ url_for('admin.settings_shift_master_delete', shift_id=sh.id) }}" onsubmit="return confirm('Hapus shift ini? Shift yang masih digunakan tidak dapat dihapus.');">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                    <button class="btn danger" type="submit">Hapus</button>
+                  </form>
+                </div>
+                {% else %}
+                <span class="muted">—</span>
+                {% endif %}
+              </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="7" class="muted">Belum ada shift.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      {% for sh in shift_master %}
+      {% if sh.tenant_id %}
+      <div class="modal" id="shift-edit-{{ sh.id }}" aria-hidden="true">
+        <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="shift-edit-title-{{ sh.id }}">
+          <div class="modal-title" id="shift-edit-title-{{ sh.id }}">Edit Shift</div>
+          <div class="stack">
+            <form class="work-rules-form" method="post" action="{{ url_for('admin.settings_shift_master_update', shift_id=sh.id) }}">
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-              <div class="form-row"><label class="label" for="shift-name-{{ sh.id }}">Nama</label><input class="input" id="shift-name-{{ sh.id }}" name="name" value="{{ sh.name }}" required /></div>
-              <div class="form-row"><label class="label" for="shift-code-{{ sh.id }}">Kode</label><input class="input" id="shift-code-{{ sh.id }}" name="code" value="{{ sh.code or '' }}" /></div>
+              <div class="form-row"><label class="label" for="shift-name-{{ sh.id }}">Nama</label><input class="input" id="shift-name-{{ sh.id }}" name="name" value="{{ sh.name }}" data-shift-code-source required /></div>
+              <div class="form-row"><label class="label" for="shift-code-{{ sh.id }}">Kode (otomatis)</label><input class="input" id="shift-code-{{ sh.id }}" type="text" value="{{ sh.code or '' }}" data-shift-code-target disabled /></div>
               <div class="form-row"><label class="label" for="shift-start-{{ sh.id }}">Start</label><input class="input" id="shift-start-{{ sh.id }}" type="time" name="start_time" value="{{ sh.start_time or '' }}" /></div>
               <div class="form-row"><label class="label" for="shift-end-{{ sh.id }}">End</label><input class="input" id="shift-end-{{ sh.id }}" type="time" name="end_time" value="{{ sh.end_time or '' }}" /></div>
-              <div class="form-row"><label class="label" for="shift-grace-{{ sh.id }}">Grace</label><input class="input" id="shift-grace-{{ sh.id }}" type="number" min="0" name="grace_minutes" value="{{ sh.grace_minutes or 0 }}" /></div>
-              <div class="form-row"><label class="label" for="shift-min-{{ sh.id }}">Minimum</label><input class="input" id="shift-min-{{ sh.id }}" type="number" min="0" name="minimum_work_minutes" value="{{ sh.minimum_work_minutes or 0 }}" /></div>
-              <div class="work-rules-checks full">
-                <label class="check"><input type="checkbox" name="is_off_day" value="1" {% if sh.is_off_day %}checked{% endif %} /><span>Off day</span></label>
-                <label class="check"><input type="checkbox" name="is_active" value="1" {% if sh.is_active %}checked{% endif %} /><span>Active</span></label>
-              </div>
-              <div class="btn-row full"><button class="btn secondary" type="submit">Simpan Shift</button></div>
+              <div class="form-row"><label class="label" for="shift-grace-{{ sh.id }}">Grace (mnt)</label><input class="input" id="shift-grace-{{ sh.id }}" type="number" min="0" name="grace_minutes" value="{{ sh.grace_minutes or 0 }}" /></div>
+              <div class="form-row"><label class="label" for="shift-min-{{ sh.id }}">Minimum Work (mnt)</label><input class="input" id="shift-min-{{ sh.id }}" type="number" min="0" name="minimum_work_minutes" value="{{ sh.minimum_work_minutes or '' }}" placeholder="0 - (default off)" /></div>
+              <fieldset class="work-rules-checks full shift-status-group">
+                <legend>Status &amp; Jenis Shift</legend>
+                <label class="check"><input type="checkbox" name="is_active" value="1" {% if sh.is_active %}checked{% endif %} /><span>Active — master shift digunakan untuk operasional</span></label>
+                <label class="check"><input type="checkbox" name="is_off_day" value="1" {% if sh.is_off_day %}checked{% endif %} /><span>Off Day — jadwal libur dan tidak dihitung sebagai hari kerja</span></label>
+              </fieldset>
+              <div class="btn-row full"><button class="btn primary" type="submit">Simpan Shift</button></div>
             </form>
-          </details>
-          {% endif %}
-        </article>
-        {% else %}
-        <div class="muted">Belum ada shift.</div>
-        {% endfor %}
+            <div class="modal-footer">
+              <button class="btn secondary full" type="button" data-modal-close>Tutup</button>
+            </div>
+          </div>
+        </div>
       </div>
+      {% endif %}
+      {% endfor %}
     </section>
 
   {% else %}
@@ -191,9 +230,9 @@
 {% endif %}
 
 {% if policy_tab != "shift" %}
-<nav class="tabs" aria-label="Policies Tabs">
-  <a class="tab-btn {% if policy_child_tab == 'create' %}active{% endif %}" href="{{ url_for('admin.policies', tab='policies', policy_child_tab='create') }}" {% if policy_child_tab == 'create' %}aria-current="page"{% endif %}>Attendance Policies</a>
-  <a class="tab-btn {% if policy_child_tab == 'list' %}active{% endif %}" href="{{ url_for('admin.policies', tab='policies', policy_child_tab='list') }}" {% if policy_child_tab == 'list' %}aria-current="page"{% endif %}>Daftar Policy</a>
+<nav class="tabs hr-management-child-tabs hr-management-child-tabs--compact" aria-label="Policies Tabs">
+  <a class="tab-btn hr-management-child-tab {% if policy_child_tab == 'create' %}active{% endif %}" href="{{ url_for('admin.policies', tab='policies', policy_child_tab='create') }}" {% if policy_child_tab == 'create' %}aria-current="page"{% endif %}><span>Attendance Policies</span></a>
+  <a class="tab-btn hr-management-child-tab {% if policy_child_tab == 'list' %}active{% endif %}" href="{{ url_for('admin.policies', tab='policies', policy_child_tab='list') }}" {% if policy_child_tab == 'list' %}aria-current="page"{% endif %}><span>Daftar Policy</span></a>
 </nav>
 {% endif %}
 
@@ -562,6 +601,26 @@
 
 <script>
   (function () {
+    function shiftCodeFromName(value) {
+      const code = String(value || "")
+        .trim()
+        .toUpperCase()
+        .replace(/[^A-Z0-9]+/g, "_")
+        .replace(/^_+|_+$/g, "")
+        .slice(0, 40);
+      return code || "SHIFT";
+    }
+
+    document.querySelectorAll("[data-shift-code-source]").forEach((source) => {
+      const target = source.closest("form")?.querySelector("[data-shift-code-target]");
+      if (!target) return;
+      const syncCode = () => {
+        target.value = shiftCodeFromName(source.value);
+      };
+      syncCode();
+      source.addEventListener("input", syncCode);
+    });
+
     function updateScope(scopeSelect) {
       const suffix = scopeSelect.id.replace("policy-scope", "");
       const clientSelect = document.getElementById(`policy-client${suffix}`);

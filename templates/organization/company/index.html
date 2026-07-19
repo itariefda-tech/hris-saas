@@ -1,6 +1,6 @@
 {% extends "dashboard/base.html" %}
-{% set active = "organization_setup" %}
-{% set heading = "Organization Setup" %}
+{% set active = "organization" %}
+{% set heading = "Organization" %}
 {% set subtitle = "Company profile, client, dan site tenant" %}
 
 {% block body %}
@@ -112,8 +112,8 @@
 </style>
 <div class="hr-settings-shell">
 <div class="card hr-binder">
-  {% set organization_setup_active = "company_profile" %}
-  {% include "dashboard/_organization_setup_tabs.html" %}
+  {% set organization_active = "company" %}
+  {% include "organization/_tabs.html" %}
   <div class="hr-binder-panel">
 <div class="stack">
   <div class="card">
@@ -143,8 +143,6 @@
     <div class="alert info" style="margin-top:12px;">Lengkapi field wajib: {{ readiness.missing_fields|join(', ') }}.</div>
     {% elif readiness.repairable %}
     <div class="alert info" style="margin-top:12px;">Profile sudah lengkap. Jalankan sync untuk melengkapi target operasional yang belum siap.</div>
-    {% else %}
-    <div class="alert info" style="margin-top:12px;">Company Profile siap dipakai sebagai identitas tenant.</div>
     {% endif %}
   </div>
 
@@ -325,7 +323,7 @@
       <button class="btn primary" type="submit">{{ 'Save and Continue' if is_onboarding else 'Save Profile' }}</button>
       {% if not is_onboarding %}
       {% if internal_ho_enabled %}
-      <form method="post" action="{{ url_for('admin.company_profile_sync_internal_ho') }}" style="display:inline;">
+      <form method="post" action="{{ url_for('organization.company_sync_internal_ho') }}" style="display:inline;">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
         <button class="btn secondary" type="submit">Sync Internal HO</button>
       </form>

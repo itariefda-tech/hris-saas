@@ -1,13 +1,47 @@
 # TODO - Shift Work Mode Payroll
 
-Last updated: 2026-07-04
-Current phase: Phase 12 - Pilot Rollout and Default Policy, complete
+Last updated: 2026-07-19
+Current phase: SHIFT-R1H - Schema Contract Cleanup, complete
 Current branch: main
 Last commit: not recorded
 
 ## Current Goal
 
 Menyiapkan penerapan shift/jam kerja dan work mode yang tersambung ke attendance dan payroll sesuai roadmap 79.
+
+> Correction status: keputusan Employee-centric SHIFT-R1B–R1H menggantikan
+> keterangan lama di bawah yang menyebut Assignment sebagai fallback/default Shift.
+> Employee Roster sekarang satu-satunya pemilik jadwal Shift aktif; Assignment dan
+> Site hanya menjadi konteks operasional; kontrak Shift legacy telah dihapus.
+
+## SHIFT-R1F Update
+
+- [x] Shift dihapus dari form/list Site dan Assignment.
+- [x] Route Site tidak lagi menulis `site_shift_availability`.
+- [x] Service/route Assignment tidak lagi menerima atau materialize `shift_id`.
+- [x] Existing Assignment Shift dipertahankan read-only sebagai migration evidence.
+- [x] Pending Assignment tidak lagi menulis atau meneruskan Shift.
+- [x] Payload lama diabaikan dengan compatibility warning eksplisit.
+- [x] Schema legacy tidak dihapus.
+- [x] Gate gabungan: 89 passed, 3 baseline legacy unrelated deselected.
+- [x] SHIFT-R1G bulk Employee Shift Management:
+  - filter Site/search Employee;
+  - canonical `employee_id` selection;
+  - persisted preview and dry-run;
+  - checksum-protected apply;
+  - one roster row per Employee/date;
+  - existing roster wins;
+  - canonical copy and CSV import;
+  - per-row and batch audit;
+  - bounded batch up to 100 Employee × 31 dates.
+- [x] SHIFT-R1H verified zero-use schema contract cleanup:
+  - zero-use gate untuk Assignment, pending Assignment, Employment, dan Site relation;
+  - checksum-protected migration rehearsal;
+  - physical drop kolom/tabel legacy;
+  - migration audit dan rollback;
+  - post-bootstrap no-recreation check;
+  - foreign-key check tanpa pelanggaran;
+  - 108 test gabungan lulus.
 
 Dokumen utama:
 
@@ -228,7 +262,7 @@ templates/dashboard/admin_assignments.html
 templates/dashboard/admin_employees.html
 templates/dashboard/base.html
 templates/dashboard/admin_rosters.html
-templates/dashboard/admin_sites.html
+templates/organization/locations/index.html
 templates/dashboard/admin_payroll.html
 templates/dashboard/admin_settings.html
 templates/dashboard/employee_v2.html

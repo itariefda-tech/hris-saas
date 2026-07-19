@@ -5,12 +5,15 @@
 
 {% block body %}
 <section class="ai-analysis-shell">
+  {% for layer in range(1, 4) %}
+    <div class="card hr-binder ai-analysis-parent-binder" data-ai-analysis-parent-binder="{{ layer }}">
+      <nav class="tabs hr-binder-tabs" role="tablist" aria-label="AI Analysis Sections Layer {{ layer }}" data-ai-analysis-parent-tabs></nav>
+      <div class="hr-binder-panel ai-analysis-parent-binder__panel" data-ai-analysis-parent-panels></div>
+    </div>
+  {% endfor %}
+
   <div class="card ai-filter-card">
     <div class="section-head">
-      <div>
-        <h3>AI Analysis</h3>
-        <p>Insight otomatis untuk risiko attendance, workload, task, dan approval.</p>
-      </div>
       <button class="btn primary" type="button" id="aiRunSnapshot">Generate Snapshot</button>
     </div>
     <div class="form-grid ai-analysis-filters ai-compact-filters">
@@ -30,24 +33,12 @@
 
   <div class="ai-analysis-grid">
     <article class="card ai-config-card">
-      <div class="section-head">
-        <div>
-          <h3>Threshold Configuration</h3>
-          <p>Rule scoring dan alert bisa disesuaikan oleh HR/Admin.</p>
-        </div>
-      </div>
       <div class="form-grid ai-config-grid" id="aiConfigGrid"></div>
       <div class="btn-row ai-card-actions">
         <button class="btn secondary" type="button" id="aiSaveConfig">Simpan Config</button>
       </div>
     </article>
     <article class="card ai-export-card">
-      <div class="section-head">
-        <div>
-          <h3>Reports & Export</h3>
-          <p>Export report terfilter untuk audit dan evidence.</p>
-        </div>
-      </div>
       <div class="form-grid ai-export-grid">
         <div class="form-row"><label class="label">Report</label><select class="input" id="aiExportType">
           <option value="discipline_ranking">Discipline Ranking</option>
@@ -71,13 +62,11 @@
 
   <div class="ai-analysis-grid">
     <article class="card">
-      <h4>Summary</h4>
       <div class="ai-kpi-grid" id="aiSummaryCards">
         <div class="muted">Belum ada data.</div>
       </div>
     </article>
     <article class="card">
-      <h4>Recommendations</h4>
       <div class="ai-list" id="aiRecommendations">
         <div class="muted">Generate analysis untuk melihat rekomendasi.</div>
       </div>
@@ -86,18 +75,15 @@
 
   <div class="ai-analysis-grid">
     <article class="card">
-      <h4>Insights</h4>
       <div class="ai-list" id="aiInsights"></div>
     </article>
     <article class="card">
-      <h4>Risks</h4>
       <div class="ai-list" id="aiRisks"></div>
     </article>
   </div>
 
   <div class="ai-analysis-grid">
     <article class="card">
-      <h4>Weekly Trends</h4>
       <div class="ai-chart-pair">
         <div>
           <div class="label">Late per week</div>
@@ -110,7 +96,6 @@
       </div>
     </article>
     <article class="card">
-      <h4>Score & Location</h4>
       <div class="ai-chart-pair">
         <div>
           <div class="label">Score distribution</div>
@@ -126,11 +111,9 @@
 
   <div class="ai-analysis-grid">
     <article class="card">
-      <h4>Risk Alerts</h4>
       <div class="ai-list" id="aiAlerts"></div>
     </article>
     <article class="card">
-      <h4>Period Comparison</h4>
       <div class="ai-kpi-grid" id="aiComparisonCards">
         <div class="muted">Belum ada comparison.</div>
       </div>
@@ -139,12 +122,6 @@
   </div>
 
   <div class="card">
-    <div class="section-head">
-      <div>
-        <h3>Predictive AI Readiness</h3>
-        <p>Phase 19 disiapkan sebagai pondasi upgrade ML, tetapi keputusan tetap rule-based dan transparan.</p>
-      </div>
-    </div>
     <div class="ai-kpi-grid" id="aiPredictiveCards">
       <div class="muted">Belum ada readiness data.</div>
     </div>
@@ -152,12 +129,6 @@
   </div>
 
   <div class="card">
-    <div class="section-head">
-      <div>
-        <h3>Employee Workload Signals</h3>
-        <p>Top employee berdasarkan schedule, late/absent, dan urgent task.</p>
-      </div>
-    </div>
     <div class="table-wrap">
       <table class="table" aria-label="AI workload signals">
         <thead>
@@ -180,10 +151,6 @@
 
   <div class="card">
     <div class="section-head">
-      <div>
-        <h3>AI Case Management</h3>
-        <p>Catatan HR/Supervisor untuk follow-up risk employee. Tidak tampil ke employee.</p>
-      </div>
       <button class="btn secondary" type="button" id="aiRefreshCases">Refresh Cases</button>
     </div>
     <div class="table-wrap">
@@ -196,7 +163,6 @@
 
   <div class="ai-analysis-grid">
     <article class="card">
-      <h4>Discipline Ranking</h4>
       <div class="table-wrap">
         <table class="table" aria-label="AI discipline ranking">
           <thead><tr><th>Employee</th><th>Score</th><th>Grade</th><th>Category</th></tr></thead>
@@ -205,7 +171,6 @@
       </div>
     </article>
     <article class="card">
-      <h4>Watchlist</h4>
       <div class="table-wrap">
         <table class="table" aria-label="AI watchlist">
           <thead><tr><th>Employee</th><th>Late</th><th>Absent</th><th>Category</th></tr></thead>
@@ -217,7 +182,6 @@
 
   <div class="ai-analysis-grid">
     <article class="card">
-      <h4>Chronic Late</h4>
       <div class="table-wrap">
         <table class="table" aria-label="AI chronic late employees">
           <thead><tr><th>Employee</th><th>Late Days</th><th>Late Minutes</th></tr></thead>
@@ -226,7 +190,6 @@
       </div>
     </article>
     <article class="card">
-      <h4>High Absence</h4>
       <div class="table-wrap">
         <table class="table" aria-label="AI high absence employees">
           <thead><tr><th>Employee</th><th>Absent Days</th><th>Absence Rate</th></tr></thead>
@@ -237,7 +200,6 @@
   </div>
 
   <div class="card">
-    <h4>Client / Location Insight</h4>
     <div class="table-wrap">
       <table class="table" aria-label="AI site insight">
         <thead><tr><th>Client</th><th>Site</th><th>Attendance</th><th>Late</th><th>Absent</th><th>Problem Shift</th><th>Recommendation</th></tr></thead>
@@ -247,12 +209,6 @@
   </div>
 
   <div class="card">
-    <div class="section-head">
-      <div>
-        <h3>Employee Classification</h3>
-        <p>Kategori late, absence, discipline score, insight, dan rekomendasi HR.</p>
-      </div>
-    </div>
     <div class="table-wrap">
       <table class="table ai-classification-table" aria-label="AI employee classification">
         <colgroup>
@@ -285,7 +241,6 @@
   </div>
 
   <div class="card">
-    <h4>Snapshot History</h4>
     <div class="table-wrap">
       <table class="table" aria-label="AI analysis history">
         <thead><tr><th>Created</th><th>Range</th><th>Attendance</th><th>Late</th><th>Risks</th></tr></thead>
@@ -318,8 +273,152 @@
   </div>
 </div>
 
+<style>
+.ai-analysis-parent-binder.card {
+  padding: 0;
+  overflow: hidden;
+}
+.ai-analysis-parent-binder__panel,
+.ai-analysis-parent-panel {
+  min-width: 0;
+}
+.ai-analysis-parent-panel {
+  overflow: hidden;
+}
+.ai-analysis-parent-panel > .section-head {
+  justify-content: flex-end;
+}
+.ai-analysis-parent-panel[hidden] {
+  display: none;
+}
+</style>
+
 <script>
 (function(){
+  const aiAnalysisShell = document.querySelector(".ai-analysis-shell");
+  const aiAnalysisParentBinders = Array.from(document.querySelectorAll("[data-ai-analysis-parent-binder]")).map((binder, index) => ({
+    binder,
+    layer: index + 1,
+    tabsHost: binder.querySelector("[data-ai-analysis-parent-tabs]"),
+    panelsHost: binder.querySelector("[data-ai-analysis-parent-panels]"),
+    tabs: [],
+    panels: [],
+  }));
+  const aiAnalysisSections = [
+    ["analysis", "AI Analysis"],
+    ["threshold", "Threshold Configuration"],
+    ["export", "Reports & Export"],
+    ["summary", "Summary"],
+    ["recommendations", "Recommendations"],
+    ["insights", "Insights"],
+    ["risks", "Risks"],
+    ["weekly-trends", "Weekly Trends"],
+    ["score-location", "Score & Location"],
+    ["risk-alerts", "Risk Alerts"],
+    ["period-comparison", "Period Comparison"],
+    ["predictive-readiness", "Predictive AI Readiness"],
+    ["workload-signals", "Employee Workload Signals"],
+    ["case-management", "AI Case Management"],
+    ["discipline-ranking", "Discipline Ranking"],
+    ["watchlist", "Watchlist"],
+    ["chronic-late", "Chronic Late"],
+    ["high-absence", "High Absence"],
+    ["location-insight", "Client / Location Insight"],
+    ["employee-classification", "Employee Classification"],
+    ["snapshot-history", "Snapshot History"],
+  ];
+  const aiAnalysisSourceCards = [];
+
+  Array.from(aiAnalysisShell?.children || []).forEach((child) => {
+    if (child.hasAttribute("data-ai-analysis-parent-binder")) return;
+    if (child.classList.contains("card")) {
+      aiAnalysisSourceCards.push(child);
+      return;
+    }
+    if (child.classList.contains("ai-analysis-grid")) {
+      aiAnalysisSourceCards.push(...Array.from(child.children).filter((item) => item.classList.contains("card")));
+    }
+  });
+
+  const aiAnalysisUrl = new URL(window.location.href);
+  const legacyRequestedAiAnalysisTab = aiAnalysisUrl.searchParams.get("ai_analysis_section");
+  const initialAiAnalysisTabs = aiAnalysisParentBinders.map(({ layer }) => {
+    const layerSections = aiAnalysisSections.slice((layer - 1) * 7, layer * 7);
+    const layerKeys = layerSections.map(([key]) => key);
+    const requestedTab = aiAnalysisUrl.searchParams.get(`ai_analysis_layer_${layer}`) || legacyRequestedAiAnalysisTab;
+    return layerKeys.includes(requestedTab) ? requestedTab : layerKeys[0];
+  });
+
+  aiAnalysisSourceCards.forEach((card, index) => {
+    const [key, label] = aiAnalysisSections[index] || [`section-${index + 1}`, `Section ${index + 1}`];
+    const binderIndex = Math.floor(index / 7);
+    const binderState = aiAnalysisParentBinders[binderIndex];
+    const initialTab = initialAiAnalysisTabs[binderIndex];
+    if (!binderState) return;
+
+    const tab = document.createElement("button");
+    tab.className = `tab-btn hr-binder-tab${key === initialTab ? " active" : ""}`;
+    tab.type = "button";
+    tab.setAttribute("role", "tab");
+    tab.setAttribute("aria-selected", key === initialTab ? "true" : "false");
+    tab.setAttribute("aria-controls", `ai-analysis-parent-panel-${key}`);
+    tab.dataset.aiAnalysisParentTab = key;
+
+    const tabIndex = document.createElement("span");
+    tabIndex.className = "hr-binder-tab__index";
+    tabIndex.textContent = String(index + 1).padStart(2, "0");
+    const tabLabel = document.createElement("span");
+    tabLabel.className = "hr-binder-tab__label";
+    tabLabel.textContent = label;
+    tab.append(tabIndex, tabLabel);
+    binderState.tabsHost?.appendChild(tab);
+    binderState.tabs.push(tab);
+
+    card.classList.remove("card");
+    card.classList.add("ai-analysis-parent-panel");
+    card.id = `ai-analysis-parent-panel-${key}`;
+    card.setAttribute("role", "tabpanel");
+    card.dataset.aiAnalysisParentPanel = key;
+    card.hidden = key !== initialTab;
+    binderState.panelsHost?.appendChild(card);
+    binderState.panels.push(card);
+  });
+
+  Array.from(aiAnalysisShell?.querySelectorAll(":scope > .ai-analysis-grid") || []).forEach((grid) => grid.remove());
+  aiAnalysisParentBinders.forEach(({ binder }, index) => {
+    binder.dataset.activeTab = initialAiAnalysisTabs[index];
+  });
+
+  function activateAiAnalysisParentTab(binderState, key, focusTab) {
+    binderState.tabs.forEach((tab) => {
+      const isActive = tab.dataset.aiAnalysisParentTab === key;
+      tab.classList.toggle("active", isActive);
+      tab.setAttribute("aria-selected", isActive ? "true" : "false");
+      if (isActive && focusTab) tab.focus();
+    });
+    binderState.panels.forEach((panel) => {
+      panel.hidden = panel.dataset.aiAnalysisParentPanel !== key;
+    });
+    binderState.binder.dataset.activeTab = key;
+    const url = new URL(window.location.href);
+    url.searchParams.delete("ai_analysis_section");
+    url.searchParams.set(`ai_analysis_layer_${binderState.layer}`, key);
+    window.history.replaceState({}, "", `${url.pathname}${url.search}${url.hash}`);
+  }
+
+  aiAnalysisParentBinders.forEach((binderState) => {
+    binderState.tabs.forEach((tab, index) => {
+      tab.addEventListener("click", () => activateAiAnalysisParentTab(binderState, tab.dataset.aiAnalysisParentTab, false));
+      tab.addEventListener("keydown", (event) => {
+        if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+        event.preventDefault();
+        const offset = event.key === "ArrowRight" ? 1 : -1;
+        const next = binderState.tabs[(index + offset + binderState.tabs.length) % binderState.tabs.length];
+        activateAiAnalysisParentTab(binderState, next.dataset.aiAnalysisParentTab, true);
+      });
+    });
+  });
+
   const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || "";
   const alertBox = document.getElementById("aiAnalysisAlert");
   const summaryCards = document.getElementById("aiSummaryCards");

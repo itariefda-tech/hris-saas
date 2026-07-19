@@ -1,13 +1,4 @@
 <section id="employee-panel-personal" class="employee-binder-panel{% if active_tab == 'personal' %} is-active{% endif %}" role="tabpanel" aria-labelledby="employee-tab-personal" {% if active_tab != 'personal' %}hidden{% endif %} data-employee-panel="personal" data-endpoint="{{ endpoint_by_tab.personal }}" data-mutation-endpoint="{{ mutation_by_tab.personal }}" data-action-basic="{{ action_by_tab.personal.basic }}" data-action-identity="{{ action_by_tab.personal.identity }}" data-action-address="{{ action_by_tab.personal.address }}" data-action-family="{{ action_by_tab.personal.family }}" data-action-emergency="{{ action_by_tab.personal.emergency }}">
-  <div class="employee-section-head">
-    <div>
-      <p class="muted">Kelola data personal melalui child tab yang terstruktur dan siap dihubungkan ke API detail personal.</p>
-    </div>
-    <div class="employee-section-score" aria-label="Personal completeness">
-      <strong>{{ employee_summary.completeness.percent or 0 }}%</strong>
-      <span>Personal readiness</span>
-    </div>
-  </div>
   {% set personal_sections = [
     ('basic', 'Basic Information', 'Core identity snapshot'),
     ('identity-address', 'Identity & Address', 'Legal identity and address records'),
@@ -19,7 +10,6 @@
       {% for key, label, hint in personal_sections %}
       <button id="personal-section-tab-{{ key }}" class="employee-child-tab{% if active_section == key %} is-active{% endif %}" type="button" role="tab" aria-selected="{{ 'true' if active_section == key else 'false' }}" aria-controls="personal-section-panel-{{ key }}" data-personal-section-tab="{{ key }}">
         <span>{{ label }}</span>
-        <small>{{ hint }}</small>
       </button>
       {% endfor %}
     </nav>

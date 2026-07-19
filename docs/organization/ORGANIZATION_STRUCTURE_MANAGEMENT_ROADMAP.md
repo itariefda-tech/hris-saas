@@ -11,7 +11,7 @@
 
 | Area | Existing Runtime Source | Decision | Notes |
 | --- | --- | --- | --- |
-| Company / Legal Entity | `tenants`, `company_profiles` | Reuse | Tetap bagian Organization Setup. |
+| Company / Legal Entity | `tenants`, `company_profiles` | Reuse | Tetap bagian domain Organization. |
 | Branch / Site | `sites` | Reuse as canonical | Branch adalah alias bisnis dari site. |
 | Legacy Branch | `branches` | Compatibility only | Tidak dipakai sebagai org placement runtime baru. |
 | Organization Unit | `departments` | Extend | Menjadi compatibility source untuk unit hierarchy. |
@@ -55,7 +55,7 @@
 
 ## ORG-4 - Management UI
 
-- [x] Add Organization Structure admin entry under Organization Setup or HR setup boundary.
+- [x] Add Structure entry under the canonical Organization domain.
 - [x] Add Organization Unit CRUD UI.
 - [x] Add Position CRUD UI with reports-to selector.
 - [x] Add Job Level and Grade management UI.

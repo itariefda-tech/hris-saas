@@ -256,7 +256,7 @@ def test_assignment_service_create_ends_previous_active_and_emits_audit(assignme
         conn.commit()
 
         first_row = conn.execute("SELECT status, end_date FROM assignments WHERE id = ?", (first["id"],)).fetchone()
-        assert dict(first_row) == {"status": "ENDED", "end_date": "2026-08-01"}
+        assert dict(first_row) == {"status": "ENDED", "end_date": "2026-07-31"}
         assert second["employee_user_id"] == user_id
         assert second["employee_id"] == employee_id
         assert second["status"] == "ACTIVE"

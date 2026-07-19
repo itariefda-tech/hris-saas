@@ -13,13 +13,19 @@
   .roster-tools-grid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:12px; }
   .roster-tool-card { display:grid; gap:10px; }
   .roster-tool-card select[multiple] { min-height:112px; }
+  .roster-bulk-selection { max-height:320px; overflow:auto; border:1px solid rgba(255,255,255,.08); border-radius:10px; }
+  .roster-bulk-option { display:grid; grid-template-columns:auto 1fr auto; gap:10px; align-items:center; padding:9px 10px; border-bottom:1px solid rgba(255,255,255,.06); }
+  .roster-bulk-option:last-child { border-bottom:0; }
+  .roster-bulk-summary { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:8px; }
+  .roster-bulk-summary > div { padding:10px; border:1px solid rgba(255,255,255,.08); border-radius:8px; }
   .roster-mode-label { font-weight:700; }
   .roster-status { display:inline-flex; align-items:center; min-height:24px; border-radius:999px; padding:0 8px; font-size:11px; font-weight:700; background:rgba(34,197,94,.12); color:#86efac; }
   .roster-status.is-cancelled { background:rgba(245,158,11,.14); color:#fbbf24; }
   @media (max-width: 980px) {
     .roster-filter-grid,
     .roster-form-grid,
-    .roster-tools-grid { grid-template-columns:1fr; }
+    .roster-tools-grid,
+    .roster-bulk-summary { grid-template-columns:1fr; }
   }
 </style>
 
@@ -33,13 +39,13 @@
   <div class="alert info">{{ msg }}</div>
   {% endfor %}
 
-  <nav class="tabs" aria-label="Work Schedule Tabs">
-    <a class="tab-btn {% if roster_tab == 'list' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='list', month=month_key, site_id=filters.site_id or '', employee_user_id=filters.employee_user_id or '') }}" {% if roster_tab == 'list' %}aria-current="page"{% endif %}>Daftar Roster</a>
-    <a class="tab-btn {% if roster_tab == 'daily' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='daily', month=month_key) }}" {% if roster_tab == 'daily' %}aria-current="page"{% endif %}>Create / Update</a>
-    <a class="tab-btn {% if roster_tab == 'bulk' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='bulk', month=month_key) }}" {% if roster_tab == 'bulk' %}aria-current="page"{% endif %}>Bulk Generate</a>
-    <a class="tab-btn {% if roster_tab == 'copy' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='copy', month=month_key) }}" {% if roster_tab == 'copy' %}aria-current="page"{% endif %}>Copy Roster</a>
-    <a class="tab-btn {% if roster_tab == 'import' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='import', month=month_key) }}" {% if roster_tab == 'import' %}aria-current="page"{% endif %}>Import CSV</a>
-    <a class="tab-btn {% if roster_tab == 'lock' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='lock', month=month_key, site_id=filters.site_id or '', employee_user_id=filters.employee_user_id or '') }}" {% if roster_tab == 'lock' %}aria-current="page"{% endif %}>Lock Roster</a>
+  <nav class="tabs hr-management-child-tabs" aria-label="Work Schedule Tabs">
+    <a class="tab-btn hr-management-child-tab {% if roster_tab == 'list' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='list', month=month_key, site_id=filters.site_id or '', employee_user_id=filters.employee_user_id or '') }}" {% if roster_tab == 'list' %}aria-current="page"{% endif %}><span>Daftar Roster</span></a>
+    <a class="tab-btn hr-management-child-tab {% if roster_tab == 'daily' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='daily', month=month_key) }}" {% if roster_tab == 'daily' %}aria-current="page"{% endif %}><span>Create / Update</span></a>
+    <a class="tab-btn hr-management-child-tab {% if roster_tab == 'bulk' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='bulk', month=month_key) }}" {% if roster_tab == 'bulk' %}aria-current="page"{% endif %}><span>Bulk Employee Shift</span></a>
+    <a class="tab-btn hr-management-child-tab {% if roster_tab == 'copy' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='copy', month=month_key) }}" {% if roster_tab == 'copy' %}aria-current="page"{% endif %}><span>Copy Roster</span></a>
+    <a class="tab-btn hr-management-child-tab {% if roster_tab == 'import' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='import', month=month_key) }}" {% if roster_tab == 'import' %}aria-current="page"{% endif %}><span>Import CSV</span></a>
+    <a class="tab-btn hr-management-child-tab {% if roster_tab == 'lock' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='lock', month=month_key, site_id=filters.site_id or '', employee_user_id=filters.employee_user_id or '') }}" {% if roster_tab == 'lock' %}aria-current="page"{% endif %}><span>Lock Roster</span></a>
   </nav>
 
   {% if roster_tab == "list" %}
@@ -97,7 +103,7 @@
       <div class="form-row" data-roster-shift-ui>
         <label class="label" for="roster-shift">Shift</label>
         <select class="input" id="roster-shift" name="shift_id">
-          <option value="">Default assignment</option>
+          <option value="">Pilih Shift</option>
           {% for sh in shift_options %}
           <option value="{{ sh.id }}">{{ sh.name }}{% if sh.code %} · {{ sh.code }}{% endif %}{% if sh.is_off_day %} · Off Day{% endif %}</option>
           {% endfor %}
@@ -106,7 +112,7 @@
       <div class="form-row" data-roster-workmode-ui>
         <label class="label" for="roster-work-mode">Work Mode</label>
         <select class="input" id="roster-work-mode" name="work_mode_policy_id">
-          <option value="">Default assignment</option>
+          <option value="">Office</option>
           {% for wm in work_mode_options %}
           <option value="{{ wm.id }}">{% if wm.key == "ONSITE" %}Office{% elif wm.key == "CLIENT_VISIT" %}Visit{% elif wm.key == "REMOTE" %}Remote{% else %}{{ wm.name }}{% endif %}</option>
           {% endfor %}
@@ -130,17 +136,48 @@
   </section>
 
   {% elif roster_tab == "bulk" %}
-    <form class="card roster-tool-card" method="post" action="{{ url_for('admin.rosters_bulk_generate') }}" data-roster-bulk-generate>
-      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+    <form class="card roster-filter-grid" method="get" action="{{ url_for('admin.rosters') }}" data-r1g-employee-filter>
+      <input type="hidden" name="roster_tab" value="bulk" />
       <input type="hidden" name="month" value="{{ month_key }}" />
-      <div style="font-weight:700;">Bulk Generate</div>
       <div class="form-row">
-        <label class="label" for="bulk-assignment-ids">Assignment</label>
-        <select class="input" id="bulk-assignment-ids" name="assignment_ids" multiple required>
-          {% for item in assignments %}
-          <option value="{{ item.assignment_id }}">{{ item.employee_name or item.employee_email }} · {{ item.site_name or "-" }}</option>
+        <label class="label" for="bulk-site-filter">Filter Site</label>
+        <select class="input" id="bulk-site-filter" name="bulk_site_id">
+          <option value="">Semua site</option>
+          {% for site in sites %}
+          <option value="{{ site.id }}" {% if bulk_filters.site_id == site.id %}selected{% endif %}>{{ site.client_name or "-" }} - {{ site.name }}</option>
           {% endfor %}
         </select>
+      </div>
+      <div class="form-row">
+        <label class="label" for="bulk-query">Cari Employee</label>
+        <input class="input" id="bulk-query" name="bulk_query" value="{{ bulk_filters.query or '' }}" placeholder="Nama, email, NIK, atau site" />
+      </div>
+      <div class="btn-row">
+        <button class="btn secondary" type="submit">Terapkan Filter</button>
+        <a class="btn secondary" href="{{ url_for('admin.rosters', roster_tab='bulk', month=month_key) }}">Reset</a>
+      </div>
+    </form>
+    <form class="card roster-tool-card" method="post" action="{{ url_for('admin.rosters_bulk_generate') }}" data-roster-bulk-tools data-roster-bulk-generate>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+      <input type="hidden" name="month" value="{{ month_key }}" />
+      <input type="hidden" name="site_filter_id" value="{{ bulk_filters.site_id or '' }}" />
+      <div style="font-weight:700;">Bulk Employee Shift · Dry-run</div>
+      <div class="muted">Site hanya digunakan untuk filter dan konteks lokasi. Setiap hasil tetap dibuat sebagai record Employee/tanggal individual.</div>
+      <label class="roster-bulk-option">
+        <input type="checkbox" data-r1g-select-all />
+        <strong>Pilih semua hasil filter</strong>
+        <span>{{ bulk_employees|length }} Employee</span>
+      </label>
+      <div class="roster-bulk-selection" data-r1g-employee-selection>
+        {% for item in bulk_employees %}
+        <label class="roster-bulk-option">
+          <input type="checkbox" name="employee_ids" value="{{ item.employee_id }}" />
+          <span><strong>{{ item.name or item.email }}</strong><br><span class="muted">{{ item.nik or "-" }} · {{ item.email }}</span></span>
+          <span>{{ item.site_name or "Tanpa site" }}</span>
+        </label>
+        {% else %}
+        <div class="muted" style="padding:12px;">Tidak ada Employee canonical dengan mapping akun yang valid pada filter ini.</div>
+        {% endfor %}
       </div>
       <div class="roster-form-grid">
         <div class="form-row">
@@ -152,9 +189,8 @@
           <input class="input" id="bulk-date-to" type="date" name="date_to" value="{{ date_to }}" required />
         </div>
         <div class="form-row">
-          <label class="label" for="bulk-shift">Shift Default</label>
-          <select class="input" id="bulk-shift" name="shift_id">
-            <option value="">Pilih shift</option>
+          <label class="label" for="bulk-pattern">Pattern Shift</label>
+          <select class="input" id="bulk-pattern" name="shift_pattern_ids" multiple required>
             {% for sh in shift_options %}
             <option value="{{ sh.id }}">{{ sh.name }}{% if sh.code %} · {{ sh.code }}{% endif %}</option>
             {% endfor %}
@@ -163,21 +199,72 @@
         <div class="form-row">
           <label class="label" for="bulk-work-mode">Work Mode</label>
           <select class="input" id="bulk-work-mode" name="work_mode_policy_id">
-            <option value="">Default assignment</option>
+            <option value="">Office</option>
             {% for wm in work_mode_options %}
             <option value="{{ wm.id }}">{% if wm.key == "ONSITE" %}Office{% elif wm.key == "CLIENT_VISIT" %}Visit{% elif wm.key == "REMOTE" %}Remote{% else %}{{ wm.name }}{% endif %}</option>
             {% endfor %}
           </select>
         </div>
-      </div>
-      <div class="form-row">
-        <label class="label" for="bulk-pattern">Pattern Shift</label>
-        <input class="input" id="bulk-pattern" name="shift_pattern_ids" placeholder="Contoh: 12,13,14" />
+        <div class="form-row">
+          <label class="label" for="bulk-status">Status</label>
+          <select class="input" id="bulk-status" name="status">
+            <option value="scheduled">Scheduled</option>
+            <option value="cancelled">Cancelled</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label class="label" for="bulk-notes">Catatan Batch</label>
+          <input class="input" id="bulk-notes" name="notes" placeholder="Opsional" />
+        </div>
       </div>
       <div class="btn-row">
-        <button class="btn primary" type="submit">Generate</button>
+        <button class="btn primary" type="submit">Preview Dry-run</button>
       </div>
     </form>
+
+    {% if bulk_batch %}
+    {% set preview = bulk_batch.preview %}
+    <section class="card roster-tool-card" data-r1g-bulk-preview>
+      <div style="font-weight:700;">Preview Batch {{ bulk_batch.batch_key }}</div>
+      <div class="roster-bulk-summary">
+        <div><strong>{{ preview.summary.selected_employee_count }}</strong><br><span class="muted">Employee</span></div>
+        <div><strong>{{ preview.summary.candidate_count }}</strong><br><span class="muted">Employee/tanggal</span></div>
+        <div><strong>{{ preview.summary.would_create }}</strong><br><span class="muted">Akan dibuat</span></div>
+        <div><strong>{{ preview.summary.existing_preserved + preview.summary.unchanged }}</strong><br><span class="muted">Existing dipertahankan</span></div>
+      </div>
+      <div class="table-wrap">
+        <table class="table table-wide" aria-label="Preview bulk Employee Shift">
+          <thead><tr><th>Employee</th><th>Tanggal</th><th>Shift</th><th>Hasil</th></tr></thead>
+          <tbody>
+            {% for row in preview.rows[:200] %}
+            <tr>
+              <td><strong>{{ row.employee_name }}</strong><br><span class="muted">{{ row.site_name or "-" }}</span></td>
+              <td>{{ row.roster_date|ddmmyyyy }}</td>
+              <td>{{ row.shift_name or ("#" ~ row.shift_id) }}</td>
+              <td><strong>{{ row.action }}</strong><br><span class="muted">{{ row.message }}</span></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% if preview.rows|length > 200 %}
+      <div class="muted">Menampilkan 200 dari {{ preview.rows|length }} hasil preview.</div>
+      {% endif %}
+      {% if bulk_batch.status == "dry_run_completed" %}
+      <form method="post" action="{{ url_for('admin.rosters_bulk_apply') }}" data-r1g-bulk-apply onsubmit="return confirm('Terapkan batch ini sebagai roster Employee individual?');">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <input type="hidden" name="month" value="{{ month_key }}" />
+        <input type="hidden" name="batch_key" value="{{ bulk_batch.batch_key }}" />
+        <input type="hidden" name="source_checksum" value="{{ bulk_batch.source_checksum }}" />
+        <button class="btn primary" type="submit">Apply Batch</button>
+      </form>
+      {% elif bulk_batch.status == "applied" %}
+      <div class="alert info">Batch sudah diterapkan. Replay aman dan tidak membuat duplikasi.</div>
+      {% else %}
+      <div class="alert info">Batch tidak dapat diterapkan. Perbaiki error lalu buat dry-run baru.</div>
+      {% endif %}
+    </section>
+    {% endif %}
 
   {% elif roster_tab == "copy" %}
     <form class="card roster-tool-card" method="post" action="{{ url_for('admin.rosters_copy') }}" data-roster-copy>
@@ -185,10 +272,10 @@
       <input type="hidden" name="month" value="{{ month_key }}" />
       <div style="font-weight:700;">Copy Roster</div>
       <div class="form-row">
-        <label class="label" for="copy-assignment-ids">Assignment</label>
-        <select class="input" id="copy-assignment-ids" name="assignment_ids" multiple required>
-          {% for item in assignments %}
-          <option value="{{ item.assignment_id }}">{{ item.employee_name or item.employee_email }} · {{ item.site_name or "-" }}</option>
+        <label class="label" for="copy-employee-ids">Employee</label>
+        <select class="input" id="copy-employee-ids" name="employee_ids" multiple required>
+          {% for item in bulk_employees %}
+          <option value="{{ item.employee_id }}">{{ item.name or item.email }} · {{ item.site_name or "-" }}</option>
           {% endfor %}
         </select>
       </div>
@@ -220,7 +307,7 @@
         <label class="label" for="roster-csv">CSV</label>
         <input class="input" id="roster-csv" type="file" name="roster_csv" accept=".csv,text/csv" required />
       </div>
-      <div class="muted">Kolom: assignment_id, roster_date, shift_id, work_mode_policy_id, status, notes.</div>
+      <div class="muted">Kolom: employee_id, roster_date, shift_id, work_mode_policy_id, status, notes.</div>
       <div class="btn-row">
         <button class="btn secondary" type="submit">Import</button>
       </div>
@@ -317,7 +404,18 @@
   </section>
   {% endif %}
 </div>
-  </div>
 </div>
 </div>
+</div>
+<script>
+  (function () {
+    const selectAll = document.querySelector("[data-r1g-select-all]");
+    const selection = document.querySelector("[data-r1g-employee-selection]");
+    if (!selectAll || !selection) return;
+    const boxes = Array.from(selection.querySelectorAll('input[name="employee_ids"]'));
+    selectAll.addEventListener("change", () => {
+      boxes.forEach((box) => { box.checked = selectAll.checked; });
+    });
+  })();
+</script>
 {% endblock %}

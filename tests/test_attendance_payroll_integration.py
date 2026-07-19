@@ -24,6 +24,7 @@ def payroll_db(tmp_path, monkeypatch):
 def _seed_employee_policy(db_path, *, schedule: str, scheme: str) -> None:
     conn = sqlite3.connect(db_path)
     try:
+        presensi._shift_r1h_install_legacy_test_contract_with_conn(conn)
         conn.execute(
             """
             INSERT INTO clients (
@@ -60,11 +61,43 @@ def _seed_employee_policy(db_path, *, schedule: str, scheme: str) -> None:
         conn.execute(
             """
             INSERT INTO assignments (
-                id, employee_user_id, client_id, site_id, start_date,
-                end_date, status, created_at
-            ) VALUES (1, 1, 1, 1, '2026-01-01', NULL, 'ACTIVE',
+                id, employee_user_id, employee_id, client_id, site_id, shift_id,
+                start_date, end_date, status, created_at
+            ) VALUES (1, 1, 1, 1, 1, 9001, '2026-01-01', NULL, 'ACTIVE',
                 '2026-01-01 00:00:00')
             """
+        )
+        conn.execute(
+            """
+            INSERT INTO shifts (
+                id, name, code, start_time, end_time, grace_minutes,
+                minimum_work_minutes, is_overnight, is_off_day, is_active,
+                created_at
+            ) VALUES (
+                9001, 'Attendance Integration Shift', 'ATT-INTEGRATION',
+                '09:00', '17:00', 0, 420, 0, 0, 1,
+                '2026-01-01 00:00:00'
+            )
+            """
+        )
+        roster_dates = {
+            "2026-01-01", "2026-01-02", "2026-01-15", "2026-01-16",
+            "2026-01-17", "2026-01-18", "2026-01-31", "2026-02-01",
+            "2026-02-15", "2026-02-16", "2026-02-28", "2026-03-01",
+            presensi._today_key(),
+        }
+        conn.executemany(
+            """
+            INSERT INTO employee_rosters (
+                employee_id, employee_user_id, assignment_id, client_id,
+                site_id, shift_id, work_mode, roster_date, status, source,
+                created_at
+            ) VALUES (
+                1, 1, 1, 1, 1, 9001, 'ONSITE', ?, 'scheduled',
+                'test_fixture', '2026-01-01 00:00:00'
+            )
+            """,
+            [(roster_date,) for roster_date in sorted(roster_dates)],
         )
         conn.execute(
             """
@@ -131,11 +164,24 @@ def _seed_second_site_employee(db_path) -> None:
         conn.execute(
             """
             INSERT INTO assignments (
-                id, employee_user_id, client_id, site_id, start_date,
-                end_date, status, created_at
-            ) VALUES (2, 2, 1, 2, '2026-01-01', NULL, 'ACTIVE',
+                id, employee_user_id, employee_id, client_id, site_id, shift_id,
+                start_date, end_date, status, created_at
+            ) VALUES (2, 2, 2, 1, 2, 9001, '2026-01-01', NULL, 'ACTIVE',
                 '2026-01-01 00:00:00')
             """
+        )
+        conn.executemany(
+            """
+            INSERT INTO employee_rosters (
+                employee_id, employee_user_id, assignment_id, client_id,
+                site_id, shift_id, work_mode, roster_date, status, source,
+                created_at
+            ) VALUES (
+                2, 2, 2, 1, 2, 9001, 'ONSITE', ?,
+                'scheduled', 'test_fixture', '2026-01-01 00:00:00'
+            )
+            """,
+            [(roster_date,) for roster_date in sorted({"2026-01-16", presensi._today_key()})],
         )
         conn.execute(
             """

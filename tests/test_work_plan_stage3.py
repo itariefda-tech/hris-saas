@@ -26,6 +26,7 @@ def _seed_work_plan_base(
     shift_id=10700,
     email="work.plan.stage3@test.local",
 ):
+    presensi._shift_r1h_install_legacy_test_contract_with_conn(conn)
     now = presensi._now_ts()
     conn.execute(
         """

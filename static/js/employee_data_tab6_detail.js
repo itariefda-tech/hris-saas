@@ -293,7 +293,7 @@
         return `
           <div class="employee-child-overview">${readonlyGrid([
             ["Work Email", employment.work_email], ["Work Phone", employment.work_phone],
-            ["Work Location", employment.work_location_id], ["Default Shift", employment.default_shift_id],
+            ["Work Location", employment.work_location_id],
             ["Divisi Project", employment.project_or_division_name || employment.division_id],
           ])}</div>
           ${detailReadyGrid([["Divisi Project", "Konteks UI Employment; kandidat Assignment & Deployment"], ["Work Location", "ID lokasi kerja"], ["Default Shift", "ID shift default"]])}
@@ -321,7 +321,7 @@
     const base = panel.dataset.documentBase || "";
     return `<section class="employee-data-section"><h4>Documents</h4>${rows.length ? rows.map((item) => {
       const download = `${base}/${item.id}/download`;
-      const actions = `<a class="btn secondary" href="${escapeHtml(download)}">Download</a><button class="btn secondary" type="button" data-document-verify="${escapeHtml(item.id)}">Verify</button><button class="btn secondary" type="button" data-document-archive="${escapeHtml(item.id)}">Archive</button>`;
+      const actions = `<span class="employee-document-upload-badge"><span aria-hidden="true">✓</span> File sudah diupload</span><a class="btn secondary" href="${escapeHtml(download)}">Download</a><button class="btn secondary" type="button" data-document-verify="${escapeHtml(item.id)}">Verify</button><button class="btn secondary" type="button" data-document-archive="${escapeHtml(item.id)}">Archive</button>`;
       return recordCard(item.document_name || item.document_type, [item.document_type_label || item.document_type, item.mime_type, item.verification_status, item.is_confidential ? "Confidential" : ""].filter(Boolean).join(" - "), actions);
     }).join("") : '<div class="muted">Belum ada dokumen.</div>'}</section>`;
   }
@@ -376,7 +376,7 @@
       const base = panel.dataset.documentBase || "";
       const documents = `<section class="employee-data-section"><h4>Documents</h4>${rows.length ? rows.map((item) => {
         const download = `${base}/${item.id}/download`;
-        const actions = `<a class="btn secondary" href="${escapeHtml(download)}">Download</a><button class="btn secondary" type="button" data-document-verify="${escapeHtml(item.id)}">Verify</button><button class="btn secondary" type="button" data-document-archive="${escapeHtml(item.id)}">Archive</button>`;
+        const actions = `<span class="employee-document-upload-badge"><span aria-hidden="true">✓</span> File sudah diupload</span><a class="btn secondary" href="${escapeHtml(download)}">Download</a><button class="btn secondary" type="button" data-document-verify="${escapeHtml(item.id)}">Verify</button><button class="btn secondary" type="button" data-document-archive="${escapeHtml(item.id)}">Archive</button>`;
         return recordCard(item.document_name || item.document_type, [item.document_type_label || item.document_type, item.mime_type, item.verification_status, item.is_confidential ? "Confidential" : ""].filter(Boolean).join(" - "), actions);
       }).join("") : '<div class="muted">Belum ada dokumen.</div>'}</section>`;
       return `${addOnRecords}${documents}`;

@@ -5,12 +5,32 @@
 
 {% block body %}
 <section class="admin-patrol-pane" id="adminPatrolPane">
-  <article class="card patrol-hero-panel">
+  {% set guard_tour_parent_tab = request.args.get('guard_tour_section', 'monitor') %}
+  {% if guard_tour_parent_tab not in ['monitor', 'report', 'setup', 'permission'] %}
+    {% set guard_tour_parent_tab = 'monitor' %}
+  {% endif %}
+  <div class="card hr-binder guard-tour-parent-binder" data-guard-tour-parent-binder data-active-tab="{{ guard_tour_parent_tab }}">
+    <nav class="tabs hr-binder-tabs" role="tablist" aria-label="Guard Tour Sections">
+      <button class="tab-btn hr-binder-tab{% if guard_tour_parent_tab == 'monitor' %} active{% endif %}" type="button" role="tab" aria-selected="{{ 'true' if guard_tour_parent_tab == 'monitor' else 'false' }}" aria-controls="guard-tour-parent-panel-monitor" data-guard-tour-parent-tab="monitor">
+        <span class="hr-binder-tab__index">01</span>
+        <span class="hr-binder-tab__label">Monitoring</span>
+      </button>
+      <button class="tab-btn hr-binder-tab{% if guard_tour_parent_tab == 'report' %} active{% endif %}" type="button" role="tab" aria-selected="{{ 'true' if guard_tour_parent_tab == 'report' else 'false' }}" aria-controls="guard-tour-parent-panel-report" data-guard-tour-parent-tab="report">
+        <span class="hr-binder-tab__index">02</span>
+        <span class="hr-binder-tab__label">Scan Report</span>
+      </button>
+      <button class="tab-btn hr-binder-tab{% if guard_tour_parent_tab == 'setup' %} active{% endif %}" type="button" role="tab" aria-selected="{{ 'true' if guard_tour_parent_tab == 'setup' else 'false' }}" aria-controls="guard-tour-parent-panel-setup" data-guard-tour-parent-tab="setup">
+        <span class="hr-binder-tab__index">03</span>
+        <span class="hr-binder-tab__label">Setup &amp; Approval</span>
+      </button>
+      <button class="tab-btn hr-binder-tab{% if guard_tour_parent_tab == 'permission' %} active{% endif %}" type="button" role="tab" aria-selected="{{ 'true' if guard_tour_parent_tab == 'permission' else 'false' }}" aria-controls="guard-tour-parent-panel-permission" data-guard-tour-parent-tab="permission">
+        <span class="hr-binder-tab__index">04</span>
+        <span class="hr-binder-tab__label">Permission Approval</span>
+      </button>
+    </nav>
+    <div class="hr-binder-panel guard-tour-parent-binder__panel">
+  <article class="guard-tour-parent-panel patrol-hero-panel" id="guard-tour-parent-panel-monitor" role="tabpanel" data-guard-tour-parent-panel="monitor"{% if guard_tour_parent_tab != 'monitor' %} hidden{% endif %}>
     <div class="panel-head patrol-hero-head">
-      <div>
-        <h3>Guard Tour Control Center</h3>
-        <div class="panel-sub">Monitor patroli aktif dan report scan checkpoint pegawai.</div>
-      </div>
       <span class="status-pill muted" id="guardTourFilterLabel">Site belum dipilih</span>
     </div>
     <div class="admin-card-filter">
@@ -97,12 +117,8 @@
     </div>
   </article>
 
-  <article class="card patrol-report-panel">
+  <article class="guard-tour-parent-panel patrol-report-panel" id="guard-tour-parent-panel-report" role="tabpanel" data-guard-tour-parent-panel="report"{% if guard_tour_parent_tab != 'report' %} hidden{% endif %}>
     <div class="panel-head">
-      <div>
-        <h3>Report Scan Checkpoint</h3>
-        <div class="panel-sub">Log scan checkpoint sesuai site dan tanggal yang dipilih.</div>
-      </div>
       <span class="panel-badge muted" id="guardTourReportTotal">0 scan</span>
     </div>
     <div class="table-wrap">
@@ -123,12 +139,8 @@
     </div>
   </article>
 
-  <article class="card admin-guard-setup-card" id="guardTourSetupCard">
+  <article class="guard-tour-parent-panel admin-guard-setup-card" id="guard-tour-parent-panel-setup" role="tabpanel" data-guard-tour-parent-panel="setup"{% if guard_tour_parent_tab != 'setup' %} hidden{% endif %}>
     <div class="panel-head">
-      <div>
-        <h3>Setup & Approval Site</h3>
-        <div class="panel-sub">Kelola master route, checkpoint, dan approval setup Guard Tour per site.</div>
-      </div>
       <span class="panel-badge muted" id="guardTourSetupBadge">0/30 checkpoint</span>
     </div>
     <div class="admin-card-filter admin-card-filter--setup">
@@ -146,9 +158,6 @@
         </svg>
         <span>Reset Route 0</span>
       </button>
-    </div>
-    <div class="admin-guard-setup-title">
-      <h3>Setup Guard Tur</h3>
     </div>
     <div class="admin-guard-action-toggle" role="radiogroup" aria-label="Pilih aksi setup Guard Tur">
       <label>
@@ -328,23 +337,40 @@
     </div>
   </article>
 
-  <article class="card admin-guard-permission-card">
+  <article class="guard-tour-parent-panel admin-guard-permission-card" id="guard-tour-parent-panel-permission" role="tabpanel" data-guard-tour-parent-panel="permission"{% if guard_tour_parent_tab != 'permission' %} hidden{% endif %}>
     <div class="panel-head">
-      <div>
-        <h3>Approval Permission Pegawai</h3>
-      </div>
       <span class="panel-badge muted" id="guardTourPermissionBadge">0 pending</span>
     </div>
     <div class="guard-permission-list" id="guardTourPermissionList"></div>
     <div class="empty-state patrol-empty-state" id="guardTourPermissionEmpty">Pilih site untuk melihat permission pending pegawai.</div>
   </article>
 
+    </div>
+  </div>
 </section>
 
 <style>
 .admin-patrol-pane {
   display: grid;
   gap: 1rem;
+}
+
+.guard-tour-parent-binder.card {
+  padding: 0;
+  overflow: hidden;
+}
+
+.guard-tour-parent-binder__panel,
+.guard-tour-parent-panel {
+  min-width: 0;
+}
+
+.guard-tour-parent-panel[hidden] {
+  display: none;
+}
+
+.guard-tour-parent-panel > .panel-head {
+  justify-content: flex-end;
 }
 
 .sr-only {
@@ -1442,6 +1468,37 @@ html[data-theme="light"] .route-filter-options {
 
 <script>
   (function(){
+    const guardTourParentBinder = document.querySelector("[data-guard-tour-parent-binder]");
+    const guardTourParentTabs = Array.from(guardTourParentBinder?.querySelectorAll("[data-guard-tour-parent-tab]") || []);
+    const guardTourParentPanels = Array.from(guardTourParentBinder?.querySelectorAll("[data-guard-tour-parent-panel]") || []);
+
+    function activateGuardTourParentTab(key, focusTab) {
+      guardTourParentTabs.forEach((tab) => {
+        const isActive = tab.dataset.guardTourParentTab === key;
+        tab.classList.toggle("active", isActive);
+        tab.setAttribute("aria-selected", isActive ? "true" : "false");
+        if (isActive && focusTab) tab.focus();
+      });
+      guardTourParentPanels.forEach((panel) => {
+        panel.hidden = panel.dataset.guardTourParentPanel !== key;
+      });
+      if (guardTourParentBinder) guardTourParentBinder.dataset.activeTab = key;
+      const url = new URL(window.location.href);
+      url.searchParams.set("guard_tour_section", key);
+      window.history.replaceState({}, "", `${url.pathname}${url.search}${url.hash}`);
+    }
+
+    guardTourParentTabs.forEach((tab, index) => {
+      tab.addEventListener("click", () => activateGuardTourParentTab(tab.dataset.guardTourParentTab, false));
+      tab.addEventListener("keydown", (event) => {
+        if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+        event.preventDefault();
+        const offset = event.key === "ArrowRight" ? 1 : -1;
+        const next = guardTourParentTabs[(index + offset + guardTourParentTabs.length) % guardTourParentTabs.length];
+        activateGuardTourParentTab(next.dataset.guardTourParentTab, true);
+      });
+    });
+
     const clientSelect = document.getElementById("guardTourClient");
     const siteSelect = document.getElementById("guardTourSite");
     const startInput = document.getElementById("guardTourStart");

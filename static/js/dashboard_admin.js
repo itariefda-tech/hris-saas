@@ -1,4 +1,4 @@
-const tabButtons = Array.from(document.querySelectorAll(".tab-btn"));
+const tabButtons = Array.from(document.querySelectorAll(".live-report-child-tab"));
 const tabPanels = Array.from(document.querySelectorAll(".tab-panel"));
 const leaveRows = document.getElementById("leaveRows");
 const canApproveLeave = leaveRows?.dataset?.canApproveLeave === "1";
@@ -7,7 +7,11 @@ const approvalAlert = document.getElementById("approvalAlert");
 const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || "";
 
 function setActiveTab(name){
-  tabButtons.forEach((btn) => btn.classList.toggle("active", btn.dataset.tab === name));
+  tabButtons.forEach((btn) => {
+    const isActive = btn.dataset.tab === name;
+    btn.classList.toggle("active", isActive);
+    btn.setAttribute("aria-selected", isActive ? "true" : "false");
+  });
   tabPanels.forEach((panel) => panel.classList.toggle("active", panel.id === `tab-${name}`));
 }
 

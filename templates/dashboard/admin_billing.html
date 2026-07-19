@@ -61,7 +61,7 @@
               </div>
             </div>
           </td>
-          <td><a class="btn secondary" href="{{ url_for('admin.client_profile', client_id=row.client.id) }}#tab-billing">Detail</a></td>
+          <td><a class="btn secondary" href="{{ url_for('organization.client_profile', client_id=row.client.id) }}#tab-billing">Detail</a></td>
         </tr>
         {% endfor %}
       </tbody>

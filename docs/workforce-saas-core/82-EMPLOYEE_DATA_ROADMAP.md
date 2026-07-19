@@ -696,7 +696,7 @@ Emergency Contact
 
 Konten child tab boleh memakai endpoint personal existing terlebih dulu. Jika endpoint detail seperti family member belum tersedia, child tab tetap dirender sebagai UI shell siap isi tanpa memaksa schema/API baru.
 
-Default child tab UI/UX style per 2026-07-13: child tab Employee berikutnya harus mengikuti gaya Personal yang sudah disetujui. Label tab anak memakai 16px bold, keterangan tab tetap 12px muted, kartu radius 8px dengan border tenang, siluet panel/binder halus di kanan bawah, active state primary, dan khusus `html[data-theme="light"]` active child tab memakai gradasi calm biru-hijau-kuning lembut. Jangan menampilkan heading parent yang menduplikasi label main tab di dalam area child tab.
+Default child tab UI/UX style diperbarui 2026-07-18: child tab Employee berikutnya harus mengikuti gaya Personal yang sudah disetujui. Child tab hanya menampilkan label utama 16px bold tanpa teks penjelasan tambahan, dengan tinggi minimum 56px, kartu radius 8px, border tenang, siluet panel/binder halus di kanan bawah, active state primary, dan khusus `html[data-theme="light"]` active child tab memakai gradasi calm biru-hijau-kuning lembut. Jangan menampilkan heading parent yang menduplikasi label main tab di dalam area child tab. Untuk dedicated Employee Profile, total ruang atas child content ditetapkan 20px dari padding parent 4px, padding panel aktif 10px, dan margin child shell 6px. Message container kosong tidak mengambil ruang. Seluruh override spacing ini harus berada di bawah `.employee-detail-shell` agar tidak mengubah halaman dan binder Employee lain.
 
 ## Tab Employment
 

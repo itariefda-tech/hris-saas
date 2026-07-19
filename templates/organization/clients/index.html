@@ -1,6 +1,6 @@
 {% extends "dashboard/base.html" %}
-{% set active = "organization_setup" %}
-{% set heading = "Organization Setup" %}
+{% set active = "organization" %}
+{% set heading = "Organization" %}
 {% set subtitle = "Company profile, client, dan site tenant" %}
 
 {% block body %}
@@ -10,20 +10,20 @@
 {% set client_tab = request.args.get('tab') or ('clients' if can_view else 'add-client') %}
 <div class="hr-settings-shell">
 <div class="card hr-binder">
-  {% set organization_setup_active = "clients" %}
-  {% include "dashboard/_organization_setup_tabs.html" %}
+  {% set organization_active = "clients" %}
+  {% include "organization/_tabs.html" %}
   <div class="hr-binder-panel">
-<nav class="tabs" aria-label="Client Tabs">
+<nav class="tabs organization-setup-child-tabs organization-setup-child-tabs--compact" aria-label="Client Tabs">
   {% if can_view %}
-  <a class="tab-btn {% if client_tab == 'clients' %}active{% endif %}" href="{{ url_for('admin.clients', tab='clients') }}" {% if client_tab == 'clients' %}aria-current="page"{% endif %}>Daftar Client</a>
+  <a class="tab-btn organization-setup-child-tab {% if client_tab == 'clients' %}active{% endif %}" href="{{ url_for('organization.clients', tab='clients') }}" {% if client_tab == 'clients' %}aria-current="page"{% endif %}><span>Daftar Client</span></a>
   {% endif %}
   {% if can_add %}
-  <a class="tab-btn {% if client_tab == 'add-client' %}active{% endif %}" href="{{ url_for('admin.clients', tab='add-client') }}" {% if client_tab == 'add-client' %}aria-current="page"{% endif %}>Tambah Client</a>
+  <a class="tab-btn organization-setup-child-tab {% if client_tab == 'add-client' %}active{% endif %}" href="{{ url_for('organization.clients', tab='add-client') }}" {% if client_tab == 'add-client' %}aria-current="page"{% endif %}><span>Tambah Client</span></a>
   {% endif %}
 </nav>
 {% if client_tab == "add-client" %}
 <div class="card" id="add-client">
-    <form class="form-grid" style="grid-template-columns: repeat(2, minmax(260px, 1fr));" method="post" action="{{ url_for('admin.clients_create') }}">
+    <form class="form-grid" style="grid-template-columns: repeat(2, minmax(260px, 1fr));" method="post" action="{{ url_for('organization.clients_create') }}">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
     <div class="form-row">
       <label class="label" for="client-name">Nama Client :</label>
@@ -150,12 +150,12 @@
               <span></span>
             </summary>
               <div class="dropdown-menu">
-                <a class="btn secondary dropdown-center" href="{{ url_for('admin.client_profile', client_id=c.id) }}">Profile</a>
+                <a class="btn secondary dropdown-center" href="{{ url_for('organization.client_profile', client_id=c.id) }}">Profile</a>
                 <button class="btn secondary" type="button" data-modal-open="client-edit-{{ c.id }}">Edit</button>
                 {% if client_is_ho %}
                 <span class="muted dropdown-center">Protected</span>
                 {% else %}
-                <form method="post" action="{{ url_for('admin.clients_delete', client_id=c.id) }}" onsubmit="return confirm('Hapus client ini?');">
+                <form method="post" action="{{ url_for('organization.clients_delete', client_id=c.id) }}" onsubmit="return confirm('Hapus client ini?');">
                   <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
                   <button class="btn secondary" type="submit">Delete</button>
                 </form>
@@ -163,7 +163,7 @@
               </div>
             </details>
             {% elif can_view %}
-              <a class="btn secondary dropdown-center" href="{{ url_for('admin.client_profile', client_id=c.id) }}">Profile</a>
+              <a class="btn secondary dropdown-center" href="{{ url_for('organization.client_profile', client_id=c.id) }}">Profile</a>
             {% else %}
           <span class="muted">-</span>
           {% endif %}
@@ -184,7 +184,7 @@
   <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="client-edit-title-{{ c.id }}">
     <div class="modal-title" id="client-edit-title-{{ c.id }}">Edit Client</div>
     <div class="stack">
-      <form method="post" action="{{ url_for('admin.clients_update', client_id=c.id) }}">
+      <form method="post" action="{{ url_for('organization.clients_update', client_id=c.id) }}">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
         <div class="form-row">
           <label class="label" for="client-name-{{ c.id }}">Nama Perusahaan</label>

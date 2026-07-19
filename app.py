@@ -20,6 +20,7 @@ import string
 import smtplib
 import urllib.request
 from datetime import datetime, date, timedelta, timezone
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from dataclasses import dataclass
 from email.message import EmailMessage
 from typing import Dict
@@ -230,6 +231,84 @@ def create_app() -> Flask:
             severity = str(check.get("severity") or "info").upper()
             click.echo(f"[{severity}] {check.get('key')}: {check.get('count', 0)}")
         raise SystemExit(1 if payload.get("blocker_count") else 0)
+
+    @app.cli.command("shift-r1c-migrate")
+    @click.option("--tenant-id", type=int, required=True, help="Tenant yang dimigrasikan.")
+    @click.option("--date-from", required=True, help="Batas awal YYYY-MM-DD.")
+    @click.option("--date-to", required=True, help="Batas akhir YYYY-MM-DD.")
+    @click.option("--batch-key", required=True, help="Idempotency key batch.")
+    @click.option("--apply", "apply_changes", is_flag=True, help="Apply dry-run batch yang sudah diverifikasi.")
+    @click.option("--expected-checksum", default=None, help="Source checksum dari dry-run; wajib untuk apply.")
+    @click.option("--json-output", is_flag=True, help="Cetak payload JSON penuh.")
+    def shift_r1c_migrate_command(
+        tenant_id: int,
+        date_from: str,
+        date_to: str,
+        batch_key: str,
+        apply_changes: bool,
+        expected_checksum: str | None,
+        json_output: bool,
+    ) -> None:
+        """Dry-run or apply Assignment Shift to canonical Employee roster migration."""
+        actor = User(
+            id=0,
+            email="shift-r1c-migration@system.local",
+            role="hr_superadmin",
+            name="SHIFT-R1C Migration",
+            tenant_id=tenant_id,
+        )
+        try:
+            payload = _run_shift_r1c_assignment_migration(
+                tenant_id=tenant_id,
+                date_from=date_from,
+                date_to=date_to,
+                batch_key=batch_key,
+                apply_changes=apply_changes,
+                expected_source_checksum=expected_checksum,
+                actor=actor,
+            )
+        except ValueError as exc:
+            raise click.ClickException(str(exc)) from exc
+        if json_output:
+            click.echo(json.dumps(payload, ensure_ascii=True, indent=2))
+        else:
+            click.echo(f"Batch: {payload.get('batch_key')}")
+            click.echo(f"Mode: {payload.get('mode')}")
+            click.echo(f"Status: {payload.get('status')}")
+            click.echo(f"Source checksum: {payload.get('source_checksum')}")
+            for key, value in (payload.get("summary") or {}).items():
+                click.echo(f"{key}: {value}")
+        raise SystemExit(1 if payload.get("status") in {"blocked", "failed"} else 0)
+
+    @app.cli.command("shift-r1c-rollback")
+    @click.option("--tenant-id", type=int, required=True, help="Tenant pemilik batch.")
+    @click.option("--batch-key", required=True, help="Batch apply yang akan di-rollback.")
+    @click.option("--json-output", is_flag=True, help="Cetak payload JSON penuh.")
+    def shift_r1c_rollback_command(tenant_id: int, batch_key: str, json_output: bool) -> None:
+        """Rollback untouched roster rows created by one SHIFT-R1C batch."""
+        actor = User(
+            id=0,
+            email="shift-r1c-migration@system.local",
+            role="hr_superadmin",
+            name="SHIFT-R1C Migration",
+            tenant_id=tenant_id,
+        )
+        try:
+            payload = _rollback_shift_r1c_assignment_migration(
+                tenant_id=tenant_id,
+                batch_key=batch_key,
+                actor=actor,
+            )
+        except ValueError as exc:
+            raise click.ClickException(str(exc)) from exc
+        if json_output:
+            click.echo(json.dumps(payload, ensure_ascii=True, indent=2))
+        else:
+            click.echo(f"Batch: {payload.get('batch_key')}")
+            click.echo(f"Rollback: {payload.get('rollback_status')}")
+            click.echo(f"Deleted: {payload.get('deleted_count')}")
+            click.echo(f"Protected: {payload.get('protected_count')}")
+        raise SystemExit(1 if payload.get("rollback_status") == "partial" else 0)
 
     @app.cli.command("attendance-event-data-quality-report")
     @click.option("--sample-limit", type=int, default=25, show_default=True, help="Maksimum sample rows per check.")
@@ -659,6 +738,9 @@ def create_app() -> Flask:
         return ""
 
     app.register_blueprint(admin_bp())
+    from organization import organization_bp
+
+    app.register_blueprint(organization_bp())
     _init_db()
     _ensure_initial_tenant_admins_for_converted_requests()
     _ensure_demo_trial_tenant_from_env()
@@ -3853,8 +3935,8 @@ def create_app() -> Flask:
 
             if not employee_id:
                 error = "Pegawai wajib dipilih."
-            elif not date or not time:
-                error = "Tanggal dan waktu wajib diisi."
+            elif not _normalize_date_input(date) or _parse_hhmm(time) is None:
+                error = "Tanggal atau waktu tidak valid."
             elif action not in {ATTENDANCE_ACTION_CHECKIN, ATTENDANCE_ACTION_CHECKOUT}:
                 error = "Tipe presensi wajib dipilih."
             elif not reason:
@@ -3952,7 +4034,7 @@ def create_app() -> Flask:
         FLOW LOGIC KONSISTENSI (4 LAYER):
 
         Layer 1 (Policies): Resolved dari site/client/shift -> define allow_gps, allow_qr, require_selfie
-        Layer 2 (Assignment): User harus punya active assignment (site + shift)
+        Layer 2 (Assignment): User harus punya active assignment sebagai konteks site
         Layer 3 (Dashboard Method Selection): User pilih method: gps, gps_selfie, atau qr
         Layer 4 (Validation Rules):
           - GPS mode: require location (lat, lng), selfie TIDAK required
@@ -4002,16 +4084,31 @@ def create_app() -> Flask:
         if int(site.get("is_active") or 0) != 1:
             return jsonify(ok=False, message="Site penempatan sedang nonaktif."), 400
 
-        policy = _resolve_attendance_policy(
-            site.get("id"),
-            site.get("client_id"),
-            assignment.get("shift_id") if assignment else None,
+        local_now = _attendance_local_now(site.get("timezone"))
+        today = local_now.strftime("%Y-%m-%d")
+        work_plan = _resolve_employee_work_plan(user.id, today)
+        if not work_plan.get("ready"):
+            return jsonify(
+                ok=False,
+                message="Employee Roster belum siap untuk tanggal ini.",
+                data={
+                    "code": "schedule_unresolved",
+                    "work_plan": _work_plan_contract(work_plan),
+                },
+            ), 409
+        policy = (
+            dict(work_plan.get("attendance_policy"))
+            if isinstance(work_plan.get("attendance_policy"), dict)
+            else _resolve_attendance_policy(
+                work_plan.get("site_id"),
+                work_plan.get("client_id"),
+                work_plan.get("shift_id"),
+                today,
+            )
         )
-        work_plan = _resolve_employee_work_plan(user.id, _today_key())
         work_mode_policy = work_plan.get("work_mode_policy") or {}
         requires_site_geofence = bool(work_mode_policy.get("requires_site_geofence", True))
 
-        today = _today_key()
         approved_leave = _approved_leave_for_user_date(user.id, today)
         if approved_leave:
             return jsonify(
@@ -4019,6 +4116,15 @@ def create_app() -> Flask:
                 message="Check-in diblokir karena ada Leave approved pada tanggal ini.",
                 data={"leave_id": approved_leave.get("id"), "attendance_status": "excused"},
             ), 400
+        request_idempotency_key = request.headers.get("Idempotency-Key")
+        source_request_id = (
+            f"attendance:{user.id}:checkin:{request_idempotency_key}"
+            if request_idempotency_key
+            else None
+        )
+        replay = _attendance_idempotent_replay(source_request_id)
+        if replay:
+            return jsonify(ok=True, message="Presensi sudah tercatat.", data=replay), 200
 
         try:
             checkin_exists = _attendance_action_exists(user.email, today, "checkin")
@@ -4160,6 +4266,8 @@ def create_app() -> Flask:
                 work_context=work_context,
                 mobile_task_context=mobile_task_context,
                 client_visit_context=client_visit_context,
+                source_request_id=source_request_id,
+                created_by_user_id=user.id,
             )
         except sqlite3.IntegrityError as e:
             # Handle UNIQUE constraint violation (sudah checkin hari ini)
@@ -4193,7 +4301,35 @@ def create_app() -> Flask:
         employee = _employee_by_email(user.email, only_active=False)
         if not employee:
             return jsonify(ok=False, message="Lengkapi data master pegawai terlebih dahulu."), 400
-        assignment = _get_active_assignment(user.id)
+        current_assignment = _get_active_assignment(user.id)
+        current_site = _get_site_by_id(current_assignment.get("site_id")) if current_assignment else None
+        checkout_local_now = _attendance_local_now(
+            _row_get(current_site, "timezone") if current_site else None
+        )
+        calendar_date = checkout_local_now.strftime("%Y-%m-%d")
+        business_date, open_snapshot = _attendance_open_business_date(
+            user.email,
+            calendar_date=calendar_date,
+            event_time=checkout_local_now.strftime("%H:%M"),
+        )
+        work_plan = (
+            _work_plan_from_attendance_snapshot(open_snapshot)
+            or _resolve_employee_work_plan(user.id, business_date)
+        )
+        if not work_plan.get("ready"):
+            return jsonify(
+                ok=False,
+                message="Employee Roster belum siap untuk tanggal kerja ini.",
+                data={
+                    "code": "schedule_unresolved",
+                    "work_plan": _work_plan_contract(work_plan),
+                },
+            ), 409
+        assignment = (
+            _get_assignment_by_id(int(work_plan.get("assignment_id")))
+            if work_plan.get("assignment_id")
+            else current_assignment
+        )
         if not assignment:
             return jsonify(ok=False, message="Belum ada penempatan aktif. Hubungi admin."), 400
         site = _get_site_by_id(assignment.get("site_id"))
@@ -4201,18 +4337,30 @@ def create_app() -> Flask:
             return jsonify(ok=False, message="Site penempatan tidak ditemukan. Hubungi admin."), 400
         if int(site["is_active"] or 0) != 1:
             return jsonify(ok=False, message="Site penempatan sedang nonaktif."), 400
-        policy = _resolve_attendance_policy(
-            site["id"] if site else None,
-            site["client_id"] if site else None,
-            assignment.get("shift_id") if assignment else None,
+        policy = (
+            work_plan.get("attendance_policy")
+            if isinstance(work_plan.get("attendance_policy"), dict)
+            else _resolve_attendance_policy(
+                work_plan.get("site_id"),
+                work_plan.get("client_id"),
+                work_plan.get("shift_id"),
+                business_date,
+            )
         )
-        work_plan = _resolve_employee_work_plan(user.id, _today_key())
         work_mode_policy = work_plan.get("work_mode_policy") or {}
         requires_site_geofence = bool(work_mode_policy.get("requires_site_geofence", True))
-        today = _today_key()
-        if not _attendance_action_exists(user.email, today, "checkin"):
+        request_idempotency_key = request.headers.get("Idempotency-Key")
+        source_request_id = (
+            f"attendance:{user.id}:checkout:{request_idempotency_key}"
+            if request_idempotency_key
+            else None
+        )
+        replay = _attendance_idempotent_replay(source_request_id)
+        if replay:
+            return jsonify(ok=True, message="Check-out sudah tercatat.", data=replay), 200
+        if not _attendance_action_exists(user.email, business_date, "checkin"):
             return jsonify(ok=False, message="Belum ada check-in hari ini."), 400
-        if _attendance_action_exists(user.email, today, "checkout"):
+        if _attendance_action_exists(user.email, business_date, "checkout"):
             return jsonify(ok=False, message="Check-out sudah tercatat hari ini."), 400
         data = request.form or {}
         method = (data.get("method") or "gps_selfie").strip()
@@ -4323,8 +4471,11 @@ def create_app() -> Flask:
             work_context=work_context,
             mobile_task_context=mobile_task_context,
             client_visit_context=client_visit_context,
+            work_date=business_date,
+            source_request_id=source_request_id,
+            created_by_user_id=user.id,
         )
-        closed_tours = _close_open_patrol_tours_on_checkout(user.email, today)
+        closed_tours = _close_open_patrol_tours_on_checkout(user.email, business_date)
         _log_audit_event(
             entity_type="attendance",
             entity_id=record.get("id"),
@@ -7792,7 +7943,10 @@ def create_app() -> Flask:
         if _attendance_action_exists(user.email, today, "checkout"):
             return jsonify(ok=False, message="Shift sudah check-out. Guard Tour ditutup."), 400
 
-        available_routes = _patrol_routes_for_assignment(_row_get(assignment, "site_id"), _row_get(assignment, "shift_id"))
+        available_routes = _patrol_routes_for_assignment(
+            _row_get(assignment, "site_id"),
+            _canonical_employee_shift_id(user.id, today),
+        )
         try:
             requested_route_id = int((request.form or {}).get("route_id") or 0)
         except (TypeError, ValueError):
@@ -10219,9 +10373,52 @@ def _has_role_permission(role: str, permission: str) -> bool:
     return bool(perms.get(permission))
 
 
+_ORGANIZATION_ADMIN_ENDPOINT_ALIASES = {
+    "organization.company": "admin.company_profile_settings",
+    "organization.company_save": "admin.company_profile_settings_save",
+    "organization.company_sync_ho_site": "admin.company_profile_sync_ho_site",
+    "organization.company_sync_internal_ho": "admin.company_profile_sync_internal_ho",
+    "organization.clients": "admin.clients",
+    "organization.clients_create": "admin.clients_create",
+    "organization.client_profile": "admin.client_profile",
+    "organization.clients_update": "admin.clients_update",
+    "organization.clients_delete": "admin.clients_delete",
+    "organization.client_contract_save": "admin.client_contract_save",
+    "organization.client_billing_save": "admin.client_billing_save",
+    "organization.client_contacts_create": "admin.client_contacts_create",
+    "organization.client_contacts_primary": "admin.client_contacts_primary",
+    "organization.client_contacts_delete": "admin.client_contacts_delete",
+    "organization.locations": "admin.sites",
+    "organization.locations_create": "admin.settings_sites_create",
+    "organization.locations_update": "admin.settings_sites_update",
+    "organization.locations_toggle": "admin.settings_sites_toggle",
+    "organization.locations_delete": "admin.settings_sites_delete",
+    "organization.structure": "admin.organization_structure_page",
+    "organization.structure_units": "admin.organization_structure_units",
+    "organization.structure_units_create": "admin.organization_structure_units_create",
+    "organization.structure_unit_update": "admin.organization_structure_unit_update",
+    "organization.structure_unit_status": "admin.organization_structure_unit_status",
+    "organization.structure_units_tree": "admin.organization_structure_units_tree",
+    "organization.structure_levels": "admin.organization_structure_levels",
+    "organization.structure_levels_create": "admin.organization_structure_levels_create",
+    "organization.structure_level_update": "admin.organization_structure_level_update",
+    "organization.structure_level_status": "admin.organization_structure_level_status",
+    "organization.structure_grades": "admin.organization_structure_grades",
+    "organization.structure_grades_create": "admin.organization_structure_grades_create",
+    "organization.structure_grade_update": "admin.organization_structure_grade_update",
+    "organization.structure_grade_status": "admin.organization_structure_grade_status",
+    "organization.structure_positions": "admin.organization_structure_positions",
+    "organization.structure_positions_create": "admin.organization_structure_positions_create",
+    "organization.structure_position_update": "admin.organization_structure_position_update",
+    "organization.structure_position_status": "admin.organization_structure_position_status",
+    "organization.structure_chart": "admin.organization_structure_chart",
+}
+
+
 def _permission_for_admin_endpoint(endpoint: str | None) -> str | None:
     if not endpoint:
         return None
+    endpoint = _ORGANIZATION_ADMIN_ENDPOINT_ALIASES.get(endpoint, endpoint)
     mapping = {
         "admin.overview": "view_overview",
         "admin.calendar_page": "view_calendar",
@@ -10252,6 +10449,7 @@ def _permission_for_admin_endpoint(endpoint: str | None) -> str | None:
         "admin.settings_sites_create": "manage_site",
         "admin.settings_sites_update": "manage_site",
         "admin.settings_sites_toggle": "manage_site",
+        "admin.settings_sites_delete": "manage_site",
         "admin.organization_structure_page": "manage_employees_view",
         "admin.organization_structure_units": "manage_employees_view",
         "admin.organization_structure_units_create": "manage_employees_actions",
@@ -10338,6 +10536,14 @@ def _now_ts() -> str:
 
 def _today_key() -> str:
     return datetime.now().strftime("%Y-%m-%d")
+
+
+def _attendance_local_now(timezone_name: str | None = None) -> datetime:
+    zone_name = str(timezone_name or "Asia/Jakarta").strip() or "Asia/Jakarta"
+    try:
+        return datetime.now(ZoneInfo(zone_name))
+    except (ZoneInfoNotFoundError, ValueError):
+        return datetime.now(ZoneInfo("Asia/Jakarta"))
 
 
 def _detect_schedule_overlap(
@@ -10923,18 +11129,21 @@ def _list_active_assignments(today: str) -> list[dict]:
                 a.employee_user_id,
                 u.email AS employee_email,
                 a.site_id,
-                a.shift_id,
+                r.shift_id,
                 s.client_id,
                 COALESCE(c.name, s.client_name) AS client_name
             FROM assignments a
             JOIN users u ON u.id = a.employee_user_id
             JOIN sites s ON s.id = a.site_id
             LEFT JOIN clients c ON c.id = s.client_id
+            LEFT JOIN employee_rosters r
+              ON r.employee_user_id = a.employee_user_id
+             AND r.roster_date = ?
             WHERE upper(COALESCE(a.status, 'ACTIVE')) = 'ACTIVE'
               AND a.start_date <= ?
               AND (a.end_date IS NULL OR a.end_date = '' OR a.end_date >= ?)
             """,
-            (today, today),
+            (today, today, today),
         )
         users = []
         for row in cur.fetchall():
@@ -11002,13 +11211,17 @@ def _attendance_checkins_for_date(
 def _is_late_checkin(checkin_minutes: int | None, assignment: dict) -> bool:
     if checkin_minutes is None:
         return False
-    return checkin_minutes > _late_cutoff_minutes_for_assignment(assignment)
+    cutoff_minutes = _late_cutoff_minutes_for_assignment(assignment)
+    return cutoff_minutes is not None and checkin_minutes > cutoff_minutes
 
 
 def calculate_late(checkin_minutes: int | None, assignment: dict | None) -> int:
     if checkin_minutes is None:
         return 0
-    return max(0, checkin_minutes - _late_cutoff_minutes_for_assignment(assignment or {}))
+    cutoff_minutes = _late_cutoff_minutes_for_assignment(assignment or {})
+    if cutoff_minutes is None:
+        return 0
+    return max(0, checkin_minutes - cutoff_minutes)
 
 
 def calculate_work_duration(checkin_minutes: int | None, checkout_minutes: int | None) -> int | None:
@@ -11024,8 +11237,12 @@ def _early_checkout_flag(checkout_minutes: int | None, assignment: dict | None) 
         return False
     assignment = assignment or {}
     end_minutes = _parse_hhmm(assignment.get("shift_end_time"))
-    if end_minutes is None and assignment.get("shift_id"):
-        shift = _get_shift_by_id(int(assignment["shift_id"]))
+    canonical_shift_id = _canonical_employee_shift_id(
+        int(assignment.get("employee_user_id") or 0) or None,
+        assignment.get("date"),
+    )
+    if end_minutes is None and canonical_shift_id:
+        shift = _get_shift_by_id(canonical_shift_id)
         if shift and "end_time" in shift.keys():
             end_minutes = _parse_hhmm(shift["end_time"])
     return bool(end_minutes is not None and checkout_minutes < end_minutes)
@@ -12159,6 +12376,7 @@ def _dashboard_menu_visibility_for_user(user: "User | None") -> dict[str, object
 def _admin_endpoint_menu_key(endpoint: str | None) -> str | None:
     if not endpoint:
         return None
+    endpoint = _ORGANIZATION_ADMIN_ENDPOINT_ALIASES.get(endpoint, endpoint)
     mapping = {
         "admin.overview": "overview",
         "admin.clients": "clients",
@@ -15177,7 +15395,7 @@ def _ensure_default_chat_rooms_for_user(user: User | None) -> list[int]:
     shift_id = None
     if user.role in EMPLOYEE_ROLES:
         assignment = _get_active_assignment(user.id)
-        shift_id = int(_row_get(assignment, "shift_id", 0) or 0) or None
+        shift_id = _canonical_employee_shift_id(user.id)
     if site_id:
         room_ids.append(
             _ensure_chat_room(
@@ -15285,7 +15503,7 @@ def _user_can_access_chat_room(user: User | None, room: sqlite3.Row | dict | Non
         if user.role in EMPLOYEE_ROLES:
             assignment = _get_active_assignment(user.id)
             return (
-                room_shift_id == int(_row_get(assignment, "shift_id", 0) or 0)
+                room_shift_id == int(_canonical_employee_shift_id(user.id) or 0)
                 and room_site_id == int(_row_get(assignment, "site_id", 0) or 0)
             )
         if user.role in CLIENT_ROLES:
@@ -16907,8 +17125,8 @@ def _payroll_v2_cutover_readiness(
         if int(row.get("assignment_id") or 0)
     }
     missing_shift = [
-        row for row in assignments
-        if not int(row.get("default_shift_id") or 0)
+        row for row in scheduled_rosters
+        if not int(row.get("shift_id") or 0)
     ]
     missing_work_mode = [
         row for row in assignments
@@ -16938,7 +17156,7 @@ def _payroll_v2_cutover_readiness(
     if not assignments:
         blockers.append("Belum ada assignment aktif untuk periode cutover.")
     if missing_shift:
-        blockers.append(f"{len(missing_shift)} assignment belum punya default shift.")
+        blockers.append(f"{len(missing_shift)} roster Employee belum punya Shift.")
     if missing_work_mode:
         blockers.append(f"{len(missing_work_mode)} assignment belum punya default work mode.")
     if review_summary.get("total_records") and review_summary.get("critical_diff_records"):
@@ -16946,7 +17164,7 @@ def _payroll_v2_cutover_readiness(
     if review_summary.get("total_records") and review_summary.get("pending_approval_records"):
         blockers.append(f"{review_summary['pending_approval_records']} payroll record belum approved untuk Work Plan Review.")
     if fallback_expected_days:
-        warnings.append(f"{fallback_expected_days} hari masih akan memakai assignment fallback.")
+        warnings.append(f"{fallback_expected_days} hari Employee belum memiliki roster canonical.")
     if missing_roster_assignment_count:
         warnings.append(f"{missing_roster_assignment_count} assignment belum punya roster pada periode ini.")
     if roster_days and locked_days < roster_days:
@@ -16955,11 +17173,11 @@ def _payroll_v2_cutover_readiness(
         warnings.append("Payroll review belum sepenuhnya clean untuk cutover.")
     backfill_actions: list[str] = []
     if missing_shift:
-        backfill_actions.append("Lengkapi default shift pada assignment aktif.")
+        backfill_actions.append("Lengkapi Shift pada roster Employee/date.")
     if missing_work_mode:
         backfill_actions.append("Lengkapi default work mode Office/Visit/Remote pada assignment aktif.")
     if fallback_expected_days:
-        backfill_actions.append("Generate roster untuk periode cutover agar assignment fallback berkurang.")
+        backfill_actions.append("Generate roster Employee untuk seluruh periode cutover.")
     if roster_days and locked_days < roster_days:
         backfill_actions.append("Lock roster yang sudah final sebagai approval jadwal sederhana.")
     if review_summary.get("pending_approval_records"):
@@ -17243,7 +17461,6 @@ def _find_shift_for_schedule_sync(
     shift_name: str,
     start_time: str | None,
     end_time: str | None,
-    fallback_shift_id: int | None = None,
 ) -> int | None:
     clauses = ["COALESCE(is_active, 1) = 1"]
     params: list[object] = []
@@ -17280,7 +17497,7 @@ def _find_shift_for_schedule_sync(
         ).fetchone()
         if row:
             return int(row["id"])
-    return int(fallback_shift_id or 0) or None
+    return None
 
 
 def _sync_employee_schedules_to_rosters(
@@ -17315,15 +17532,10 @@ def _sync_employee_schedules_to_rosters(
                 (
                   u.tenant_id = ?
                   OR s.tenant_id = ?
-                  OR EXISTS (
-                    SELECT 1 FROM assignments ta
-                    WHERE ta.employee_user_id = es.employee_id
-                      AND (ta.tenant_id = ? OR ta.site_id = es.site_id)
-                  )
                 )
                 """
             )
-            params.extend([tenant_id, tenant_id, tenant_id])
+            params.extend([tenant_id, tenant_id])
         rows = conn.execute(
             f"""
             SELECT
@@ -17339,49 +17551,45 @@ def _sync_employee_schedules_to_rosters(
             """,
             tuple(params),
         ).fetchall()
+        created_rows: list[dict] = []
         for row in rows:
             processed += 1
             date_key = row["schedule_date"]
-            assignment = conn.execute(
-                """
-                SELECT *
-                FROM assignments
-                WHERE employee_user_id = ?
-                  AND upper(COALESCE(status, 'ACTIVE')) = 'ACTIVE'
-                  AND start_date <= ?
-                  AND (end_date IS NULL OR end_date = '' OR end_date >= ?)
-                ORDER BY CASE WHEN site_id = ? THEN 0 ELSE 1 END, start_date DESC, id DESC
-                LIMIT 1
-                """,
-                (row["employee_id"], date_key, date_key, row["site_id"] or 0),
-            ).fetchone()
-            if not assignment:
-                skipped.append({"schedule_id": row["id"], "reason": "missing_assignment"})
+            try:
+                identity = _resolve_roster_employee_identity_with_conn(
+                    conn,
+                    tenant_id=tenant_id,
+                    employee_user_id=int(row["employee_id"]),
+                    require_active_employee=True,
+                )
+            except ValueError as exc:
+                skipped.append({"schedule_id": row["id"], "reason": f"employee_orphan: {exc}"})
                 continue
-            assignment = dict(assignment)
-            resolved_tenant_id = int(tenant_id or assignment.get("tenant_id") or row["site_tenant_id"] or row["user_tenant_id"] or 0) or None
+            resolved_tenant_id = int(identity["tenant_id"])
             shift_id = _find_shift_for_schedule_sync(
                 conn,
                 resolved_tenant_id,
                 row["shift_name"],
                 row["start_time"],
                 row["end_time"],
-                assignment.get("shift_id"),
             )
             if not shift_id:
-                skipped.append({"schedule_id": row["id"], "reason": "missing_shift"})
+                skipped.append({"schedule_id": row["id"], "reason": "missing_explicit_shift"})
                 continue
-            work_mode = _normalize_work_mode_key(assignment.get("default_work_mode") or "ONSITE")
-            work_mode_policy_id = int(assignment.get("work_mode_policy_id") or 0) or None
-            if not work_mode_policy_id:
-                policy = _resolve_work_mode_policy_with_conn(conn, tenant_id=resolved_tenant_id, work_mode=work_mode)
-                work_mode_policy_id = int((policy or {}).get("id") or 0) or None
+            work_mode = "ONSITE"
+            policy = _resolve_work_mode_policy_with_conn(
+                conn,
+                tenant_id=resolved_tenant_id,
+                work_mode=work_mode,
+            )
+            work_mode_policy_id = int((policy or {}).get("id") or 0) or None
             payload = {
                 "tenant_id": resolved_tenant_id,
-                "employee_user_id": int(row["employee_id"]),
-                "assignment_id": int(assignment.get("id") or 0),
-                "client_id": int(row["resolved_client_id"] or assignment.get("client_id") or 0) or None,
-                "site_id": int(row["site_id"] or assignment.get("site_id") or 0) or None,
+                "employee_id": int(identity["employee_id"]),
+                "employee_user_id": int(identity["employee_user_id"]),
+                "assignment_id": None,
+                "client_id": int(row["resolved_client_id"] or 0) or None,
+                "site_id": int(row["site_id"] or 0) or None,
                 "shift_id": shift_id,
                 "work_mode_policy_id": work_mode_policy_id,
                 "work_mode": work_mode,
@@ -17390,82 +17598,98 @@ def _sync_employee_schedules_to_rosters(
                 "source": "schedule_sync",
                 "notes": f"Synced from employee_schedules #{row['id']}",
                 "created_by_user_id": actor.id,
+                "updated_by_user_id": actor.id,
             }
+            try:
+                payload = _validate_employee_roster_payload_with_conn(conn, payload)
+            except ValueError as exc:
+                skipped.append({"schedule_id": row["id"], "reason": str(exc)})
+                continue
+            existing = conn.execute(
+                """
+                SELECT id
+                FROM employee_rosters
+                WHERE (tenant_id = ? AND employee_id = ? AND roster_date = ?)
+                   OR (employee_user_id = ? AND roster_date = ?)
+                LIMIT 1
+                """,
+                (
+                    payload["tenant_id"],
+                    payload["employee_id"],
+                    payload["roster_date"],
+                    payload["employee_user_id"],
+                    payload["roster_date"],
+                ),
+            ).fetchone()
+            if existing:
+                skipped.append({
+                    "schedule_id": row["id"],
+                    "roster_id": int(existing["id"]),
+                    "reason": "existing_roster_wins",
+                })
+                continue
             if dry_run:
                 created_or_updated += 1
                 continue
             try:
-                existing = conn.execute(
-                    """
-                    SELECT *
-                    FROM employee_rosters
-                    WHERE employee_user_id = ? AND roster_date = ?
-                    LIMIT 1
-                    """,
-                    (payload["employee_user_id"], payload["roster_date"]),
-                ).fetchone()
-                if existing and _row_get(existing, "locked_at"):
-                    raise ValueError("Roster sudah locked dan tidak bisa diubah.")
                 now = _now_ts()
-                if existing:
-                    conn.execute(
-                        """
-                        UPDATE employee_rosters
-                        SET tenant_id = ?, assignment_id = ?, client_id = ?, site_id = ?,
-                            shift_id = ?, work_mode_policy_id = ?, work_mode = ?, status = ?,
-                            source = ?, notes = ?, updated_at = ?
-                        WHERE id = ?
-                        """,
-                        (
-                            payload.get("tenant_id"),
-                            payload.get("assignment_id"),
-                            payload.get("client_id"),
-                            payload.get("site_id"),
-                            payload.get("shift_id"),
-                            payload.get("work_mode_policy_id"),
-                            payload.get("work_mode"),
-                            payload.get("status"),
-                            payload.get("source"),
-                            payload.get("notes"),
-                            now,
-                            int(existing["id"]),
-                        ),
-                    )
-                else:
-                    conn.execute(
-                        """
-                        INSERT INTO employee_rosters (
-                            tenant_id, employee_user_id, assignment_id, client_id, site_id,
-                            shift_id, work_mode_policy_id, work_mode, roster_date, status,
-                            source, notes, created_by_user_id, created_at, updated_at
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                        """,
-                        (
-                            payload.get("tenant_id"),
-                            payload.get("employee_user_id"),
-                            payload.get("assignment_id"),
-                            payload.get("client_id"),
-                            payload.get("site_id"),
-                            payload.get("shift_id"),
-                            payload.get("work_mode_policy_id"),
-                            payload.get("work_mode"),
-                            payload.get("roster_date"),
-                            payload.get("status"),
-                            payload.get("source"),
-                            payload.get("notes"),
-                            payload.get("created_by_user_id"),
-                            now,
-                            now,
-                        ),
-                    )
+                cur = conn.execute(
+                    """
+                    INSERT INTO employee_rosters (
+                        tenant_id, employee_id, employee_user_id, assignment_id, client_id, site_id,
+                        shift_id, work_mode_policy_id, work_mode, roster_date, status,
+                        source, notes, source_reference, created_by_user_id, updated_by_user_id,
+                        created_at, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        payload.get("tenant_id"),
+                        payload.get("employee_id"),
+                        payload.get("employee_user_id"),
+                        payload.get("assignment_id"),
+                        payload.get("client_id"),
+                        payload.get("site_id"),
+                        payload.get("shift_id"),
+                        payload.get("work_mode_policy_id"),
+                        payload.get("work_mode"),
+                        payload.get("roster_date"),
+                        payload.get("status"),
+                        payload.get("source"),
+                        payload.get("notes"),
+                        f"employee_schedule:{row['id']}",
+                        payload.get("created_by_user_id"),
+                        payload.get("updated_by_user_id"),
+                        now,
+                        now,
+                    ),
+                )
+                created_rows.append({**payload, "id": int(cur.lastrowid)})
                 created_or_updated += 1
-            except ValueError as exc:
+            except (ValueError, sqlite3.IntegrityError) as exc:
                 skipped.append({"schedule_id": row["id"], "reason": str(exc)})
         if not dry_run:
             conn.commit()
     finally:
         conn.close()
     if not dry_run:
+        for roster in created_rows:
+            _log_audit_event(
+                entity_type="employee_roster",
+                entity_id=roster["id"],
+                action="CREATE",
+                actor=actor,
+                summary="Roster Employee dibuat dari schedule sync.",
+                details={
+                    "tenant_id": roster.get("tenant_id"),
+                    "employee_id": roster.get("employee_id"),
+                    "employee_user_id": roster.get("employee_user_id"),
+                    "roster_date": roster.get("roster_date"),
+                    "old_shift_id": None,
+                    "new_shift_id": roster.get("shift_id"),
+                    "source": "schedule_sync",
+                    "reason": roster.get("notes"),
+                },
+            )
         _log_audit_event(
             entity_type="employee_roster",
             entity_id=None,
@@ -21084,7 +21308,7 @@ def _active_assignment_context(user: User | None, date_key: str | None = None) -
     policy = _resolve_attendance_policy(
         _row_get(site, "id"),
         _row_get(site, "client_id"),
-        _row_get(assignment, "shift_id"),
+        _canonical_employee_shift_id(user.id, date_key),
         as_of_date=date_key,
     )
     policy = _attendance_policy_with_owner_method_override(policy)
@@ -21167,7 +21391,14 @@ def _attendance_readiness_for_user(
         block("assignment_missing", "Belum ada penempatan aktif. Hubungi admin.")
         return payload
     if not work_plan.get("ready"):
-        warn("work_plan_missing", "Jadwal kerja detail belum lengkap; sistem memakai penempatan aktif sebagai fallback.")
+        block(
+            "schedule_unresolved",
+            "Employee Roster belum siap untuk tanggal ini. Hubungi admin untuk menetapkan Shift.",
+        )
+        for item in work_plan.get("blockers") or []:
+            code = str(item.get("code") or "")
+            if code and code not in {entry["code"] for entry in blockers}:
+                block(code, item.get("message") or "Jadwal Employee belum siap.")
     payload["assignment"] = {
         "id": int(_row_get(assignment, "id") or 0) or None,
         "tenant_id": int(_row_get(assignment, "tenant_id") or 0) or None,
@@ -21219,7 +21450,12 @@ def _attendance_readiness_for_user(
     if work_plan.get("is_off_day"):
         block("off_day", "Hari ini ditandai Off Day di roster kerja.")
 
-    policy = policy or _policy_with_defaults(None)
+    resolved_work_plan_policy = work_plan.get("attendance_policy")
+    policy = (
+        dict(resolved_work_plan_policy)
+        if isinstance(resolved_work_plan_policy, dict) and resolved_work_plan_policy
+        else policy or _policy_with_defaults(None)
+    )
     payload["policy"] = {
         "id": int(policy.get("policy_id") or 0) or None,
         "source": policy.get("policy_source") or "owner_platform_default",
@@ -21279,7 +21515,10 @@ def _assignment_working_period_contains(assignment: dict | None, timestamp_value
         report_dt = datetime.fromisoformat(str(timestamp_value).replace("Z", "+00:00"))
     except ValueError:
         return False
-    shift_id = _row_get(assignment, "shift_id")
+    shift_id = _canonical_employee_shift_id(
+        int(_row_get(assignment, "employee_user_id") or 0) or None,
+        report_dt.date().isoformat(),
+    )
     if not shift_id:
         return True
     shift = _get_shift_by_id(int(shift_id))
@@ -21492,7 +21731,7 @@ def _owner_display_settings_for_employee(user: User | None) -> dict[str, object]
     policy = _resolve_attendance_policy(
         _row_get(site, "id") if site else None,
         _row_get(site, "client_id") if site else None,
-        _row_get(assignment, "shift_id") if assignment else None,
+        _canonical_employee_shift_id(user.id) if assignment else None,
     )
     settings["attendanceModes"] = _attendance_policy_to_display_modes(policy)
     settings["attendancePolicySource"] = policy.get("policy_source") or "owner_platform_default"
@@ -21508,58 +21747,114 @@ def _resolve_attendance_policy(
 ) -> dict:
     conn = _db_connect()
     try:
-        if not _table_exists(conn, "attendance_policies"):
-            return _owner_platform_default_attendance_policy()
-        today = _normalize_date_input(as_of_date) or _today_key()
-        policy_columns = _table_columns(conn, "attendance_policies")
-        tenant_id = _resolve_tenant_id_for_site(site_id) if site_id else None
-        if not tenant_id and client_id:
-            tenant_id = _resolve_tenant_id_for_client(client_id)
-        if site_id:
-            cur = conn.execute(
-                """
-                SELECT *
-                FROM attendance_policies
-                WHERE scope_type = 'SITE'
-                  AND site_id = ?
-                  AND (shift_id IS NULL OR shift_id = ?)
-                  AND effective_from <= ?
-                  AND (effective_to IS NULL OR effective_to = '' OR effective_to >= ?)
-                ORDER BY CASE WHEN shift_id = ? THEN 0 ELSE 1 END, effective_from DESC
-                LIMIT 1
-                """,
-                (site_id, shift_id, today, today, shift_id),
-            )
-            row = cur.fetchone()
-            if row:
-                policy = _policy_with_defaults(row)
-                policy["policy_source"] = "tenant_site_policy"
-                policy["policy_locked"] = 1
-                return policy
-        if client_id and _client_active_site_count(client_id) <= 1:
-            cur = conn.execute(
-                """
-                SELECT *
-                FROM attendance_policies
-                WHERE scope_type = 'CLIENT'
-                  AND client_id = ?
-                  AND (shift_id IS NULL OR shift_id = ?)
-                  AND effective_from <= ?
-                  AND (effective_to IS NULL OR effective_to = '' OR effective_to >= ?)
-                ORDER BY CASE WHEN shift_id = ? THEN 0 ELSE 1 END, effective_from DESC
-                LIMIT 1
-                """,
-                (client_id, shift_id, today, today, shift_id),
-            )
-            row = cur.fetchone()
-            if row:
-                policy = _policy_with_defaults(row)
-                policy["policy_source"] = "tenant_client_policy"
-                policy["policy_locked"] = 1
-                return policy
-        return _owner_platform_default_attendance_policy()
+        return _resolve_attendance_policy_with_conn(
+            conn,
+            site_id=site_id,
+            client_id=client_id,
+            shift_id=shift_id,
+            as_of_date=as_of_date,
+        )
     finally:
         conn.close()
+
+
+def _resolve_attendance_policy_with_conn(
+    conn: sqlite3.Connection,
+    *,
+    site_id: int | None,
+    client_id: int | None,
+    shift_id: int | None,
+    as_of_date: str | None = None,
+    tenant_id: int | None = None,
+) -> dict:
+    if not _table_exists(conn, "attendance_policies"):
+        return _owner_platform_default_attendance_policy()
+
+    target_date = _normalize_date_input(as_of_date) or _today_key()
+    site_id = int(site_id or 0) or None
+    client_id = int(client_id or 0) or None
+    shift_id = int(shift_id or 0) or None
+    tenant_id = int(tenant_id or 0) or None
+    if not tenant_id and site_id and _table_exists(conn, "sites"):
+        row = conn.execute(
+            "SELECT tenant_id, client_id FROM sites WHERE id = ?",
+            (site_id,),
+        ).fetchone()
+        if row:
+            tenant_id = int(_row_get(row, "tenant_id") or 0) or None
+            client_id = client_id or (int(_row_get(row, "client_id") or 0) or None)
+    if not tenant_id and client_id and _table_exists(conn, "clients"):
+        row = conn.execute("SELECT tenant_id FROM clients WHERE id = ?", (client_id,)).fetchone()
+        tenant_id = int(_row_get(row, "tenant_id") or 0) or None if row else None
+
+    policy_columns = _table_columns(conn, "attendance_policies")
+    tenant_clause = ""
+    tenant_params: list[object] = []
+    tenant_order = ""
+    tenant_order_params: list[object] = []
+    if tenant_id and "tenant_id" in policy_columns:
+        # NULL is retained only for legacy rows whose Site/Client relationship
+        # already scopes them. A row owned by another tenant is never eligible.
+        tenant_clause = " AND (tenant_id = ? OR tenant_id IS NULL)"
+        tenant_params.append(tenant_id)
+        tenant_order = ", CASE WHEN tenant_id = ? THEN 0 ELSE 1 END"
+        tenant_order_params.append(tenant_id)
+
+    def _select(scope_column: str, scope_id: int, source: str) -> dict | None:
+        row = conn.execute(
+            f"""
+            SELECT *
+            FROM attendance_policies
+            WHERE scope_type = ?
+              AND {scope_column} = ?
+              AND (shift_id IS NULL OR shift_id = ?)
+              AND effective_from <= ?
+              AND (effective_to IS NULL OR effective_to = '' OR effective_to >= ?)
+              {tenant_clause}
+            ORDER BY CASE WHEN shift_id = ? THEN 0 ELSE 1 END
+                     {tenant_order},
+                     effective_from DESC,
+                     id DESC
+            LIMIT 1
+            """,
+            (
+                scope_column.removesuffix("_id").upper(),
+                scope_id,
+                shift_id,
+                target_date,
+                target_date,
+                *tenant_params,
+                shift_id,
+                *tenant_order_params,
+            ),
+        ).fetchone()
+        if not row:
+            return None
+        policy = _policy_with_defaults(row)
+        policy["policy_source"] = source
+        policy["policy_locked"] = 1
+        policy["policy_match"] = "shift_specific" if _row_get(row, "shift_id") else "scope_default"
+        return policy
+
+    if site_id:
+        policy = _select("site_id", site_id, "tenant_site_policy")
+        if policy:
+            return policy
+    if client_id and _table_exists(conn, "sites"):
+        site_count = conn.execute(
+            """
+            SELECT COUNT(*) AS total
+            FROM sites
+            WHERE client_id = ?
+              AND COALESCE(is_active, 1) = 1
+            """,
+            (client_id,),
+        ).fetchone()
+        if int(_row_get(site_count, "total", 0) or 0) <= 1:
+            policy = _select("client_id", client_id, "tenant_client_policy")
+            if policy:
+                return policy
+    return _owner_platform_default_attendance_policy()
 
 
 def _create_user(
@@ -22971,15 +23266,6 @@ def _assignment_shift_workmode_payload(
     site_id: int,
     tenant_id: int | None = None,
 ) -> tuple[dict | None, str | None]:
-    shift_raw = (form.get("shift_id") or "").strip()
-    shift_id = None
-    if shift_raw:
-        if not shift_raw.isdigit():
-            return None, "Shift assignment tidak valid."
-        shift_id = int(shift_raw)
-        if not _site_shift_available(site_id, shift_id, tenant_id=tenant_id):
-            return None, "Shift belum tersedia untuk site ini. Aktifkan dulu di Site Availability."
-
     work_mode_raw = _normalize_work_mode_key(form.get("default_work_mode") or "")
     policy_id_raw = (form.get("work_mode_policy_id") or "").strip()
     work_mode_policy_id = None
@@ -22998,10 +23284,26 @@ def _assignment_shift_workmode_payload(
         work_mode_policy_id = int(policy.get("id") or 0) if policy else None
 
     return {
-        "shift_id": shift_id,
+        # SHIFT-R1F: retained in the helper result only so older callers do not
+        # crash; Assignment Shift input is deprecated and is never persisted.
+        "shift_id": None,
         "work_mode_policy_id": work_mode_policy_id,
         "default_work_mode": work_mode_raw or "ONSITE",
     }, None
+
+
+def _deprecated_shift_input_warning(form: dict, *, owner: str) -> str | None:
+    keys = (
+        ("shift_id",)
+        if owner == "Assignment"
+        else ("available_shift_ids", "default_shift_id")
+    )
+    if any(key in form for key in keys):
+        return (
+            f"Input Shift pada {owner} sudah deprecated dan diabaikan. "
+            "Kelola jadwal Shift per Employee melalui Employee Roster."
+        )
+    return None
 
 
 def _parse_site_shift_form(form: dict) -> tuple[str, list[dict] | None, str | None]:
@@ -24188,8 +24490,8 @@ def _list_sites() -> list[dict]:
                 s.notes,
                 s.pic_name,
                 s.pic_email,
-                s.shift_mode,
-                s.shift_data,
+                NULL AS shift_mode,
+                NULL AS shift_data,
                 s.scope_type,
                 s.is_internal,
                 s.is_default,
@@ -24229,8 +24531,8 @@ def _list_sites_by_client(client_id: int) -> list[dict]:
                 s.notes,
                 s.pic_name,
                 s.pic_email,
-                s.shift_mode,
-                s.shift_data,
+                NULL AS shift_mode,
+                NULL AS shift_data,
                 s.is_active,
                 s.created_at
             FROM sites s
@@ -24435,9 +24737,9 @@ def _list_assignments_by_client(client_id: int) -> list[dict]:
                 a.site_id,
                 s.name AS site_name,
                 COALESCE(c.name, s.client_name) AS client_name,
-                a.shift_id,
-                sh.name AS shift_name,
-                sh.code AS shift_code,
+                NULL AS shift_id,
+                NULL AS shift_name,
+                NULL AS shift_code,
                 a.work_mode_policy_id,
                 wmp.key AS work_mode_key,
                 COALESCE(a.default_work_mode, wmp.key, s.work_mode) AS default_work_mode,
@@ -24451,7 +24753,6 @@ def _list_assignments_by_client(client_id: int) -> list[dict]:
             JOIN users u ON u.id = a.employee_user_id
             JOIN sites s ON s.id = a.site_id
             LEFT JOIN clients c ON c.id = s.client_id
-            LEFT JOIN shifts sh ON sh.id = a.shift_id
             LEFT JOIN work_mode_policies wmp ON wmp.id = a.work_mode_policy_id
             WHERE s.client_id = ?
             ORDER BY a.created_at DESC
@@ -24486,9 +24787,9 @@ def _list_assignments(
                 a.site_id,
                 s.name AS site_name,
                 COALESCE(c.name, s.client_name) AS client_name,
-                a.shift_id,
-                sh.name AS shift_name,
-                sh.code AS shift_code,
+                NULL AS shift_id,
+                NULL AS shift_name,
+                NULL AS shift_code,
                 a.work_mode_policy_id,
                 wmp.key AS work_mode_key,
                 COALESCE(a.default_work_mode, wmp.key, s.work_mode) AS default_work_mode,
@@ -24502,7 +24803,6 @@ def _list_assignments(
             JOIN users u ON u.id = a.employee_user_id
             JOIN sites s ON s.id = a.site_id
             LEFT JOIN clients c ON c.id = s.client_id
-            LEFT JOIN shifts sh ON sh.id = a.shift_id
             LEFT JOIN work_mode_policies wmp ON wmp.id = a.work_mode_policy_id
         """
         clauses = []
@@ -25463,7 +25763,7 @@ def _tenant_operational_readiness(tenant_id: int | None) -> dict:
             "ok": bool(company_profile_status.get("ready")),
             "repairable": bool(company_profile_status.get("repairable")),
             "detail": company_detail,
-            "href": "/dashboard/admin/settings/company-profile",
+            "href": "/admin/organization/company",
             "action_label": "Lengkapi profile" if company_profile_status.get("status") == "blocked" else "Sync profile",
         },
         {
@@ -25471,7 +25771,7 @@ def _tenant_operational_readiness(tenant_id: int | None) -> dict:
             "label": "Baseline site aktif",
             "ok": bool(active_sites),
             "detail": f"{len(active_sites)} site aktif" if active_sites else "Belum ada site aktif untuk policy, assignment, attendance, payroll, dan report.",
-            "href": "/dashboard/admin/sites",
+            "href": "/admin/organization/locations",
             "action_label": "Setup site",
         },
         {
@@ -25665,7 +25965,7 @@ def _admin_workflow_page_readiness(user: User | None, site_id: int | None = None
             "site_missing",
             "Site aktif belum tersedia",
             "Setup site diperlukan sebelum policy, assignment, presensi, payroll, dan report bisa berjalan.",
-            "/dashboard/admin/sites",
+            "/admin/organization/locations",
         )
     if int(counts.get("sites_without_policy") or 0) > 0:
         add_blocker(
@@ -26194,7 +26494,7 @@ def _create_assignment_with_log(
     details: dict = {
         "employee_user_id": employee_user_id,
         "site_id": site_id,
-        "shift_id": shift_id,
+        "shift_id": None,
         "job_title": job_title,
         "start_date": start_date,
         "end_date": end_date,
@@ -26203,6 +26503,11 @@ def _create_assignment_with_log(
         "work_mode_policy_id": work_mode_policy_id,
         "default_work_mode": _normalize_work_mode_key(default_work_mode or "") or None,
     }
+    if shift_id is not None:
+        details["deprecated_shift_id_ignored"] = shift_id
+        details["compatibility_warning"] = (
+            "Assignment shift_id deprecated; Employee Roster is canonical."
+        )
     if extra_details:
         details.update(extra_details)
     _log_audit_event(
@@ -26261,6 +26566,9 @@ def _create_pending_assignment_with_conn(
     actor: User | None,
     source: str,
 ) -> int:
+    # SHIFT-R1F compatibility: keep the legacy column until R1H, but no new
+    # pending Assignment may own or propagate a Shift.
+    shift_id = None
     cur = conn.execute(
         """
         INSERT INTO pending_employee_assignments (
@@ -26366,7 +26674,10 @@ def _attach_pending_assignments_for_user_with_conn(
     assignment_ids: list[int] = []
     if not email or not employee_user_id or not _table_exists(conn, "assignments"):
         return assignment_ids
-    if _table_exists(conn, "pending_employee_assignments"):
+    if (
+        _table_exists(conn, "pending_employee_assignments")
+        and "shift_id" in _table_columns(conn, "pending_employee_assignments")
+    ):
         rows = conn.execute(
             """
             SELECT *
@@ -27213,8 +27524,6 @@ def _create_site(
     tenant_id = tenant_id or _resolve_tenant_id_for_client(client_id)
     conn = _db_connect()
     try:
-        shift_mode_value = shift_mode or "2"
-        shift_data_value = json.dumps(shift_data or [], ensure_ascii=True) if shift_mode_value == "custom" else None
         site_columns = _table_columns(conn, "sites")
         tenant_column = "tenant_id, " if "tenant_id" in site_columns else ""
         tenant_placeholder = "?, " if "tenant_id" in site_columns else ""
@@ -27223,9 +27532,9 @@ def _create_site(
             f"""
             INSERT INTO sites (
                 {tenant_column}client_id, client_name, name, timezone, work_mode, latitude,
-                longitude, radius_meters, notes, pic_name, pic_email, shift_mode, shift_data, is_active, created_at
+                longitude, radius_meters, notes, pic_name, pic_email, is_active, created_at
             )
-            VALUES ({tenant_placeholder}?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES ({tenant_placeholder}?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             tenant_values
             + (
@@ -27240,8 +27549,6 @@ def _create_site(
                 notes or None,
                 pic_name,
                 pic_email,
-                shift_mode_value,
-                shift_data_value,
                 1,
                 _now_ts(),
             ),
@@ -27270,14 +27577,12 @@ def _update_site(
     client_name = _client_name_by_id(client_id) or ""
     conn = _db_connect()
     try:
-        shift_mode_value = shift_mode or "2"
-        shift_data_value = json.dumps(shift_data or [], ensure_ascii=True) if shift_mode_value == "custom" else None
         conn.execute(
             """
             UPDATE sites
             SET client_id = ?, client_name = ?, name = ?, timezone = ?, work_mode = ?,
                 latitude = ?, longitude = ?, radius_meters = ?, notes = ?, pic_name = ?, pic_email = ?,
-                shift_mode = ?, shift_data = ?, updated_at = ?
+                updated_at = ?
             WHERE id = ?
             """,
             (
@@ -27292,8 +27597,6 @@ def _update_site(
                 notes or None,
                 pic_name,
                 pic_email,
-                shift_mode_value,
-                shift_data_value,
                 _now_ts(),
                 site_id,
             ),
@@ -27361,42 +27664,92 @@ def _shift_code_from_name(value: object) -> str:
     return (code or "SHIFT")[:40]
 
 
-def _shift_payload_from_form(form, tenant_id: int | None = None) -> tuple[dict | None, str | None]:
-    name = _clean_company_profile_text(form.get("name"), 120)
-    code = _shift_code_from_name(form.get("code"))
-    is_off_day = "1" in form.getlist("is_off_day")
-    start_time = _time_hhmm(form.get("start_time"))
-    end_time = _time_hhmm(form.get("end_time"))
-    if not name:
-        return None, "Nama shift wajib diisi."
-    if not _clean_company_profile_text(form.get("code"), 40):
-        code = _shift_code_from_name(name)
-    if not is_off_day and (not start_time or not end_time):
-        return None, "Start dan end time wajib valid untuk shift kerja."
-    if is_off_day:
-        start_time = start_time or "00:00"
-        end_time = end_time or "00:00"
+def _normalize_shift_master_values(
+    *,
+    name: object,
+    code: object = None,
+    start_time: object = None,
+    end_time: object = None,
+    grace_minutes: object = 0,
+    minimum_work_minutes: object = 0,
+    is_off_day: object = 0,
+    is_active: object = 1,
+) -> dict:
+    normalized_name = _clean_company_profile_text(name, 120)
+    if not normalized_name:
+        raise ValueError("Nama shift wajib diisi.")
+    normalized_code = _shift_code_from_name(code or normalized_name)
+    start = _time_hhmm(start_time)
+    end = _time_hhmm(end_time)
+    off_day = 1 if int(is_off_day or 0) else 0
+    active = 1 if int(is_active or 0) else 0
     try:
-        grace_minutes = max(0, int(form.get("grace_minutes") or 0))
-        minimum_work_minutes = max(0, int(form.get("minimum_work_minutes") or 0))
-    except (TypeError, ValueError):
-        return None, "Grace dan minimum work minutes wajib angka valid."
-    is_overnight = bool(start_time and end_time and start_time > end_time and not is_off_day)
+        grace = int(grace_minutes or 0)
+        minimum = int(minimum_work_minutes or 0)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("Grace dan minimum work minutes wajib angka valid.") from exc
+    if grace < 0 or minimum < 0:
+        raise ValueError("Grace dan minimum work minutes tidak boleh negatif.")
+    if off_day:
+        start = start or "00:00"
+        end = end or "00:00"
+        grace = 0
+        minimum = 0
+        overnight = 0
+    else:
+        if not start or not end:
+            raise ValueError("Start dan end time wajib valid untuk shift kerja.")
+        if start == end:
+            raise ValueError("Start dan end time tidak boleh sama untuk shift kerja.")
+        start_minutes = _parse_hhmm(start)
+        end_minutes = _parse_hhmm(end)
+        duration_minutes = ((end_minutes or 0) - (start_minutes or 0)) % (24 * 60)
+        if duration_minutes <= 0:
+            raise ValueError("Durasi shift wajib lebih dari 0 menit.")
+        if grace > duration_minutes:
+            raise ValueError("Grace tidak boleh melebihi durasi shift.")
+        if minimum > duration_minutes:
+            raise ValueError("Minimum Work tidak boleh melebihi durasi shift.")
+        overnight = 1 if start > end else 0
+    return {
+        "name": normalized_name,
+        "code": normalized_code,
+        "start_time": start,
+        "end_time": end,
+        "grace_minutes": grace,
+        "minimum_work_minutes": minimum,
+        "is_overnight": overnight,
+        "is_off_day": off_day,
+        "is_active": active,
+    }
+
+
+def _shift_payload_from_form(form, tenant_id: int | None = None) -> tuple[dict | None, str | None]:
+    is_off_day = "1" in form.getlist("is_off_day")
+    try:
+        payload = _normalize_shift_master_values(
+            name=form.get("name"),
+            start_time=form.get("start_time"),
+            end_time=form.get("end_time"),
+            grace_minutes=form.get("grace_minutes") or 0,
+            minimum_work_minutes=form.get("minimum_work_minutes") or 0,
+            is_off_day=1 if is_off_day else 0,
+            is_active=1 if "1" in form.getlist("is_active") else 0,
+        )
+    except ValueError as exc:
+        return None, str(exc)
     return {
         "tenant_id": int(tenant_id or 0) or None,
-        "name": name,
-        "code": code or None,
-        "start_time": start_time,
-        "end_time": end_time,
-        "grace_minutes": grace_minutes,
-        "minimum_work_minutes": minimum_work_minutes,
-        "is_overnight": 1 if is_overnight else 0,
-        "is_off_day": 1 if is_off_day else 0,
-        "is_active": 1 if "1" in form.getlist("is_active") else 0,
+        **payload,
     }, None
 
 
-def _list_shifts(tenant_id: int | None = None, include_global: bool = True) -> list[dict]:
+def _list_shifts(
+    tenant_id: int | None = None,
+    include_global: bool = True,
+    *,
+    active_only: bool = False,
+) -> list[dict]:
     conn = _db_connect()
     try:
         _ensure_shift_workmode_payroll_schema(conn)
@@ -27407,6 +27760,8 @@ def _list_shifts(tenant_id: int | None = None, include_global: bool = True) -> l
             params.append(int(tenant_id))
         elif not include_global:
             clauses.append("tenant_id IS NOT NULL")
+        if active_only:
+            clauses.append("COALESCE(is_active, 1) = 1")
         where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
         cur = conn.execute(
             f"""
@@ -27424,6 +27779,24 @@ def _list_shifts(tenant_id: int | None = None, include_global: bool = True) -> l
         conn.close()
 
 
+def _shift_code_conflict_with_conn(
+    conn: sqlite3.Connection,
+    *,
+    tenant_id: int | None,
+    code: str,
+    exclude_shift_id: int | None = None,
+) -> bool:
+    clauses = ["COALESCE(tenant_id, 0) = COALESCE(?, 0)", "upper(code) = upper(?)"]
+    params: list[object] = [int(tenant_id or 0) or None, code]
+    if exclude_shift_id:
+        clauses.append("id <> ?")
+        params.append(int(exclude_shift_id))
+    return conn.execute(
+        f"SELECT 1 FROM shifts WHERE {' AND '.join(clauses)} LIMIT 1",
+        tuple(params),
+    ).fetchone() is not None
+
+
 def _create_shift(
     name: str,
     start_time: str | None,
@@ -27436,32 +27809,56 @@ def _create_shift(
     is_overnight: int = 0,
     is_off_day: int = 0,
     is_active: int = 1,
+    actor_user_id: int | None = None,
 ) -> int:
+    normalized = _normalize_shift_master_values(
+        name=name,
+        code=code,
+        start_time=start_time,
+        end_time=end_time,
+        grace_minutes=grace_minutes,
+        minimum_work_minutes=minimum_work_minutes,
+        is_off_day=is_off_day,
+        is_active=is_active,
+    )
     conn = _db_connect()
     try:
         _ensure_shift_workmode_payroll_schema(conn)
-        cur = conn.execute(
-            """
-            INSERT INTO shifts (
-                tenant_id, name, code, start_time, end_time, grace_minutes,
-                minimum_work_minutes, is_overnight, is_off_day, is_active, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                int(tenant_id or 0) or None,
-                name,
-                code or None,
-                start_time or None,
-                end_time or None,
-                grace_minutes,
-                int(minimum_work_minutes or 0),
-                int(is_overnight or 0),
-                int(is_off_day or 0),
-                int(is_active),
-                _now_ts(),
-                _now_ts(),
-            ),
-        )
+        if _shift_code_conflict_with_conn(
+            conn,
+            tenant_id=tenant_id,
+            code=normalized["code"],
+        ):
+            raise ValueError("Kode shift sudah digunakan dalam tenant ini.")
+        columns = _table_columns(conn, "shifts")
+        actor_column = ", created_by_user_id" if "created_by_user_id" in columns else ""
+        actor_placeholder = ", ?" if actor_column else ""
+        try:
+            cur = conn.execute(
+                f"""
+                INSERT INTO shifts (
+                    tenant_id, name, code, start_time, end_time, grace_minutes,
+                    minimum_work_minutes, is_overnight, is_off_day, is_active, created_at, updated_at
+                    {actor_column}
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?{actor_placeholder})
+                """,
+                (
+                    int(tenant_id or 0) or None,
+                    normalized["name"],
+                    normalized["code"],
+                    normalized["start_time"],
+                    normalized["end_time"],
+                    normalized["grace_minutes"],
+                    normalized["minimum_work_minutes"],
+                    normalized["is_overnight"],
+                    normalized["is_off_day"],
+                    normalized["is_active"],
+                    _now_ts(),
+                    _now_ts(),
+                ) + ((int(actor_user_id),) if actor_column and actor_user_id else (None,) if actor_column else ()),
+            )
+        except sqlite3.IntegrityError as exc:
+            raise ValueError("Kode shift sudah digunakan dalam tenant ini.") from exc
         return int(cur.lastrowid)
     finally:
         conn.commit()
@@ -27481,7 +27878,18 @@ def _update_shift(
     is_overnight: int = 0,
     is_off_day: int = 0,
     is_active: int = 1,
+    actor_user_id: int | None = None,
 ) -> None:
+    normalized = _normalize_shift_master_values(
+        name=name,
+        code=code,
+        start_time=start_time,
+        end_time=end_time,
+        grace_minutes=grace_minutes,
+        minimum_work_minutes=minimum_work_minutes,
+        is_off_day=is_off_day,
+        is_active=is_active,
+    )
     conn = _db_connect()
     try:
         _ensure_shift_workmode_payroll_schema(conn)
@@ -27490,28 +27898,45 @@ def _update_shift(
             raise ValueError("Shift tidak ditemukan.")
         if row["tenant_id"] is None and tenant_id:
             raise ValueError("Shift global tidak dapat diubah dari tenant.")
-        conn.execute(
-            """
-            UPDATE shifts
-            SET name = ?, code = ?, start_time = ?, end_time = ?, grace_minutes = ?,
-                minimum_work_minutes = ?, is_overnight = ?, is_off_day = ?,
-                is_active = ?, updated_at = ?
-            WHERE id = ?
-            """,
-            (
-                name,
-                code or None,
-                start_time or None,
-                end_time or None,
-                grace_minutes,
-                int(minimum_work_minutes or 0),
-                int(is_overnight or 0),
-                int(is_off_day or 0),
-                int(is_active),
-                _now_ts(),
-                shift_id,
-            ),
-        )
+        if tenant_id and int(row["tenant_id"] or 0) != int(tenant_id):
+            raise ValueError("Shift tidak berada dalam tenant Anda.")
+        if _shift_code_conflict_with_conn(
+            conn,
+            tenant_id=int(row["tenant_id"] or 0) or None,
+            code=normalized["code"],
+            exclude_shift_id=shift_id,
+        ):
+            raise ValueError("Kode shift sudah digunakan dalam tenant ini.")
+        columns = _table_columns(conn, "shifts")
+        actor_assignment = ", updated_by_user_id = ?" if "updated_by_user_id" in columns else ""
+        values = [
+            normalized["name"],
+            normalized["code"],
+            normalized["start_time"],
+            normalized["end_time"],
+            normalized["grace_minutes"],
+            normalized["minimum_work_minutes"],
+            normalized["is_overnight"],
+            normalized["is_off_day"],
+            normalized["is_active"],
+            _now_ts(),
+        ]
+        if actor_assignment:
+            values.append(int(actor_user_id) if actor_user_id else None)
+        values.append(shift_id)
+        try:
+            conn.execute(
+                f"""
+                UPDATE shifts
+                SET name = ?, code = ?, start_time = ?, end_time = ?, grace_minutes = ?,
+                    minimum_work_minutes = ?, is_overnight = ?, is_off_day = ?,
+                    is_active = ?, updated_at = ?{actor_assignment}
+                WHERE id = ?
+                """,
+                tuple(values),
+            )
+        except sqlite3.IntegrityError as exc:
+            raise ValueError("Kode shift sudah digunakan dalam tenant ini.") from exc
     finally:
         conn.commit()
         conn.close()
@@ -27529,12 +27954,42 @@ def _toggle_shift(shift_id: int, is_active: int) -> None:
         conn.close()
 
 
-def _delete_shift(shift_id: int) -> None:
+def _delete_shift(shift_id: int, tenant_id: int | None = None) -> None:
     conn = _db_connect()
     try:
         row = conn.execute("SELECT tenant_id FROM shifts WHERE id = ?", (shift_id,)).fetchone()
-        if row and row["tenant_id"] is None:
+        if not row:
+            raise ValueError("Shift tidak ditemukan.")
+        if row["tenant_id"] is None:
             raise ValueError("Shift global tidak dapat dihapus dari tenant.")
+        if tenant_id and int(row["tenant_id"] or 0) != int(tenant_id):
+            raise ValueError("Shift tidak berada dalam tenant Anda.")
+        references: list[str] = []
+        table_rows = conn.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
+        ).fetchall()
+        for table_row in table_rows:
+            table_name = str(table_row["name"])
+            if table_name == "shifts":
+                continue
+            columns = _table_columns(conn, table_name)
+            for column in ("shift_id", "scheduled_shift_id", "default_shift_id"):
+                if column not in columns:
+                    continue
+                count = int(
+                    conn.execute(
+                        f'SELECT COUNT(*) AS total FROM "{table_name}" WHERE "{column}" = ?',
+                        (shift_id,),
+                    ).fetchone()["total"]
+                    or 0
+                )
+                if count:
+                    references.append(f"{table_name}.{column} ({count})")
+        if references:
+            raise ValueError(
+                "Shift masih digunakan dan tidak dapat dihapus. Nonaktifkan shift untuk mempertahankan riwayat: "
+                + ", ".join(references[:8])
+            )
         conn.execute("DELETE FROM shifts WHERE id = ?", (shift_id,))
     finally:
         conn.commit()
@@ -27726,7 +28181,10 @@ def _parse_site_shift_availability_form(form: dict, tenant_id: int | None = None
         if default_shift_id not in shift_ids:
             shift_ids.append(default_shift_id)
 
-    known_shift_ids = {int(row.get("id") or 0) for row in _list_shifts(tenant_id, include_global=True)}
+    known_shift_ids = {
+        int(row.get("id") or 0)
+        for row in _list_shifts(tenant_id, include_global=True, active_only=True)
+    }
     invalid = [shift_id for shift_id in shift_ids if shift_id not in known_shift_ids]
     if invalid:
         return None, "Shift tersedia tidak ditemukan."
@@ -27741,42 +28199,17 @@ def _set_site_shift_availability(
     *,
     tenant_id: int | None = None,
 ) -> None:
-    conn = _db_connect()
-    try:
-        _ensure_shift_workmode_payroll_schema(conn)
-        now = _now_ts()
-        normalized_shift_ids = []
-        for shift_id in shift_ids:
-            if int(shift_id or 0) and int(shift_id) not in normalized_shift_ids:
-                normalized_shift_ids.append(int(shift_id))
-        if default_shift_id and int(default_shift_id) not in normalized_shift_ids:
-            normalized_shift_ids.append(int(default_shift_id))
-        conn.execute("DELETE FROM site_shift_availability WHERE site_id = ?", (site_id,))
-        for shift_id in normalized_shift_ids:
-            conn.execute(
-                """
-                INSERT INTO site_shift_availability (
-                    tenant_id, site_id, shift_id, is_default, is_active, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, 1, ?, ?)
-                """,
-                (
-                    int(tenant_id or 0) or None,
-                    site_id,
-                    shift_id,
-                    1 if default_shift_id and int(default_shift_id) == shift_id else 0,
-                    now,
-                    now,
-                ),
-            )
-    finally:
-        conn.commit()
-        conn.close()
+    # Compatibility no-op after SHIFT-R1H. Legacy callers are allowed to
+    # complete, but Site can no longer own or constrain Employee Shift.
+    return None
 
 
 def _site_shift_availability_map(tenant_id: int | None = None) -> dict[int, list[dict]]:
     conn = _db_connect()
     try:
         _ensure_shift_workmode_payroll_schema(conn)
+        if not _table_exists(conn, "site_shift_availability"):
+            return {}
         clauses = ["ssa.is_active = 1"]
         params: list[object] = []
         if tenant_id:
@@ -27800,6 +28233,7 @@ def _site_shift_availability_map(tenant_id: int | None = None) -> dict[int, list
             JOIN shifts sh ON sh.id = ssa.shift_id
             JOIN sites s ON s.id = ssa.site_id
             WHERE {' AND '.join(clauses)}
+              AND COALESCE(sh.is_active, 1) = 1
             ORDER BY ssa.site_id ASC, ssa.is_default DESC, sh.name ASC
             """,
             tuple(params),
@@ -27947,6 +28381,257 @@ def _resolve_assignment_employee_id(conn: sqlite3.Connection, employee_user_id: 
     if len(rows) == 1:
         return int(rows[0]["id"])
     return None
+
+
+def _roster_employee_candidates_for_user_with_conn(
+    conn: sqlite3.Connection,
+    employee_user_id: int | None,
+) -> tuple[sqlite3.Row | None, list[sqlite3.Row]]:
+    if not employee_user_id or not (_table_exists(conn, "users") and _table_exists(conn, "employees")):
+        return None, []
+    user_row = conn.execute(
+        "SELECT id, email, tenant_id, is_active FROM users WHERE id = ?",
+        (employee_user_id,),
+    ).fetchone()
+    if not user_row:
+        return None, []
+    email = str(_row_get(user_row, "email") or "").strip().lower()
+    if not email:
+        return user_row, []
+
+    employee_ids = {
+        int(row["id"])
+        for row in conn.execute(
+            "SELECT id FROM employees WHERE lower(email) = ?",
+            (email,),
+        ).fetchall()
+    }
+    if _table_exists(conn, "employee_employments"):
+        deleted_filter = (
+            "AND ee.deleted_at IS NULL"
+            if "deleted_at" in _table_columns(conn, "employee_employments")
+            else ""
+        )
+        employee_ids.update(
+            int(row["id"])
+            for row in conn.execute(
+                f"""
+                SELECT DISTINCT e.id
+                FROM employee_employments ee
+                JOIN employees e ON e.id = ee.employee_id
+                WHERE lower(ee.work_email) = ?
+                  {deleted_filter}
+                """,
+                (email,),
+            ).fetchall()
+        )
+    if not employee_ids:
+        return user_row, []
+    placeholders = ", ".join("?" for _ in employee_ids)
+    rows = conn.execute(
+        f"""
+        SELECT id, email, tenant_id, is_active, client_id, site_id
+        FROM employees
+        WHERE id IN ({placeholders})
+        ORDER BY id
+        """,
+        tuple(sorted(employee_ids)),
+    ).fetchall()
+    return user_row, list(rows)
+
+
+def _roster_user_candidates_for_employee_with_conn(
+    conn: sqlite3.Connection,
+    employee: sqlite3.Row | dict,
+) -> list[sqlite3.Row]:
+    if not _table_exists(conn, "users"):
+        return []
+    emails = {str(_row_get(employee, "email") or "").strip().lower()}
+    employee_id = int(_row_get(employee, "id") or 0)
+    if employee_id and _table_exists(conn, "employee_employments"):
+        deleted_filter = (
+            "AND deleted_at IS NULL"
+            if "deleted_at" in _table_columns(conn, "employee_employments")
+            else ""
+        )
+        rows = conn.execute(
+            f"""
+            SELECT work_email
+            FROM employee_employments
+            WHERE employee_id = ?
+              AND work_email IS NOT NULL
+              AND trim(work_email) <> ''
+              {deleted_filter}
+            """,
+            (employee_id,),
+        ).fetchall()
+        emails.update(str(row["work_email"]).strip().lower() for row in rows)
+    emails.discard("")
+    if not emails:
+        return []
+    placeholders = ", ".join("?" for _ in emails)
+    return list(
+        conn.execute(
+            f"""
+            SELECT id, email, tenant_id, is_active
+            FROM users
+            WHERE lower(email) IN ({placeholders})
+            ORDER BY id
+            """,
+            tuple(sorted(emails)),
+        ).fetchall()
+    )
+
+
+def _resolve_roster_employee_identity_with_conn(
+    conn: sqlite3.Connection,
+    *,
+    tenant_id: int | None,
+    employee_id: int | None = None,
+    employee_user_id: int | None = None,
+    require_active_employee: bool = True,
+) -> dict:
+    requested_tenant_id = int(tenant_id or 0) or None
+    if not requested_tenant_id:
+        raise ValueError("Tenant roster wajib diisi.")
+    if not _table_exists(conn, "tenants"):
+        raise ValueError("Tabel tenant tidak tersedia.")
+    tenant = conn.execute(
+        "SELECT id, status FROM tenants WHERE id = ?",
+        (requested_tenant_id,),
+    ).fetchone()
+    if not tenant or str(_row_get(tenant, "status") or "active").strip().lower() != "active":
+        raise ValueError("Tenant roster tidak ditemukan atau tidak aktif.")
+
+    canonical_employee = None
+    compatibility_user = None
+    canonical_employee_id = int(employee_id or 0) or None
+    compatibility_user_id = int(employee_user_id or 0) or None
+
+    if canonical_employee_id:
+        canonical_employee = conn.execute(
+            """
+            SELECT id, email, tenant_id, is_active, client_id, site_id
+            FROM employees
+            WHERE id = ?
+            """,
+            (canonical_employee_id,),
+        ).fetchone()
+        if not canonical_employee:
+            raise ValueError("Employee canonical tidak ditemukan.")
+        employee_tenant_id = int(_row_get(canonical_employee, "tenant_id") or 0) or None
+        if employee_tenant_id != requested_tenant_id:
+            raise ValueError("Employee canonical berasal dari tenant berbeda.")
+
+        user_candidates = _roster_user_candidates_for_employee_with_conn(conn, canonical_employee)
+        if compatibility_user_id:
+            compatibility_user = next(
+                (row for row in user_candidates if int(row["id"]) == compatibility_user_id),
+                None,
+            )
+            if not compatibility_user:
+                raise ValueError("Roster canonical employee tidak cocok dengan employee_user_id.")
+            if len(user_candidates) != 1:
+                raise ValueError("Mapping Employee ke akun user ambigu.")
+        else:
+            if not user_candidates:
+                raise ValueError("Employee belum memiliki mapping akun user yang deterministik.")
+            if len(user_candidates) > 1:
+                raise ValueError("Mapping Employee ke akun user ambigu.")
+            compatibility_user = user_candidates[0]
+            compatibility_user_id = int(compatibility_user["id"])
+        _, reverse_employee_candidates = _roster_employee_candidates_for_user_with_conn(
+            conn,
+            compatibility_user_id,
+        )
+        if (
+            len(reverse_employee_candidates) != 1
+            or int(reverse_employee_candidates[0]["id"]) != canonical_employee_id
+        ):
+            raise ValueError("Mapping Employee dan akun user ambigu.")
+    elif compatibility_user_id:
+        compatibility_user, employee_candidates = _roster_employee_candidates_for_user_with_conn(
+            conn,
+            compatibility_user_id,
+        )
+        if not compatibility_user:
+            raise ValueError("employee_user_id tidak ditemukan.")
+        if not employee_candidates:
+            raise ValueError("employee_user_id tidak dapat dipetakan ke Employee canonical.")
+        if len(employee_candidates) > 1:
+            raise ValueError("Mapping employee_user_id ke Employee canonical ambigu.")
+        canonical_employee = employee_candidates[0]
+        canonical_employee_id = int(canonical_employee["id"])
+        employee_tenant_id = int(_row_get(canonical_employee, "tenant_id") or 0) or None
+        if employee_tenant_id != requested_tenant_id:
+            raise ValueError("Mapping Employee dan tenant roster berbeda.")
+    else:
+        raise ValueError("Employee canonical wajib dipilih untuk roster.")
+
+    user_tenant_id = int(_row_get(compatibility_user, "tenant_id") or 0) or None
+    if user_tenant_id and user_tenant_id != requested_tenant_id:
+        raise ValueError("Akun user Employee berasal dari tenant berbeda.")
+    if require_active_employee and int(_row_get(canonical_employee, "is_active", 0) or 0) != 1:
+        raise ValueError("Employee inactive tidak dapat menerima roster baru.")
+
+    return {
+        "tenant_id": requested_tenant_id,
+        "employee_id": canonical_employee_id,
+        "employee_user_id": compatibility_user_id,
+        "employee": dict(canonical_employee),
+        "user": dict(compatibility_user),
+    }
+
+
+def _backfill_roster_employee_identity_with_conn(conn: sqlite3.Connection) -> dict:
+    result = {"scanned": 0, "backfilled": 0, "unresolved": 0, "ambiguous": 0, "cross_tenant": 0}
+    if not (
+        _table_exists(conn, "employee_rosters")
+        and _table_exists(conn, "users")
+        and _table_exists(conn, "employees")
+    ):
+        return result
+    rows = conn.execute(
+        """
+        SELECT id, tenant_id, employee_user_id
+        FROM employee_rosters
+        WHERE employee_id IS NULL
+        ORDER BY id
+        """
+    ).fetchall()
+    for roster in rows:
+        result["scanned"] += 1
+        user, candidates = _roster_employee_candidates_for_user_with_conn(
+            conn,
+            int(_row_get(roster, "employee_user_id") or 0) or None,
+        )
+        if not user or not candidates:
+            result["unresolved"] += 1
+            continue
+        if len(candidates) > 1:
+            result["ambiguous"] += 1
+            continue
+        employee = candidates[0]
+        roster_tenant_id = int(_row_get(roster, "tenant_id") or 0) or None
+        employee_tenant_id = int(_row_get(employee, "tenant_id") or 0) or None
+        user_tenant_id = int(_row_get(user, "tenant_id") or 0) or None
+        expected_tenant_id = roster_tenant_id or user_tenant_id or employee_tenant_id
+        if not expected_tenant_id or any(
+            value and value != expected_tenant_id
+            for value in (roster_tenant_id, user_tenant_id, employee_tenant_id)
+        ):
+            result["cross_tenant"] += 1
+            continue
+        conn.execute(
+            """
+            UPDATE employee_rosters
+            SET employee_id = ?, tenant_id = COALESCE(tenant_id, ?)
+            WHERE id = ? AND employee_id IS NULL
+            """,
+            (int(employee["id"]), expected_tenant_id, int(roster["id"])),
+        )
+        result["backfilled"] += 1
+    return result
 
 
 def _ensure_assignment_employee_identity_schema(conn: sqlite3.Connection) -> None:
@@ -28493,6 +29178,7 @@ def _attendance_assignment_context_with_conn(
     select_work_mode_policy = "a.work_mode_policy_id" if "work_mode_policy_id" in assignment_columns else "NULL AS work_mode_policy_id"
     select_default_work_mode = "a.default_work_mode" if "default_work_mode" in assignment_columns else "NULL AS default_work_mode"
     select_archived_at = "a.archived_at" if "archived_at" in assignment_columns else "NULL AS archived_at"
+    select_legacy_shift = "a.shift_id" if "shift_id" in assignment_columns else "NULL AS shift_id"
     base_select = f"""
         SELECT
             a.id,
@@ -28501,7 +29187,7 @@ def _attendance_assignment_context_with_conn(
             a.client_id,
             a.site_id,
             a.branch_id,
-            a.shift_id,
+            {select_legacy_shift},
             a.start_date,
             a.end_date,
             a.status,
@@ -28944,7 +29630,6 @@ def _work_plan_data_quality_report(sample_limit: int = 25) -> dict:
             "sites",
             "users",
             "employees",
-            "site_shift_availability",
         }
         existing_tables = {name for name in required_tables if _table_exists(conn, name)}
         missing_tables = sorted(required_tables - existing_tables)
@@ -28960,7 +29645,156 @@ def _work_plan_data_quality_report(sample_limit: int = 25) -> dict:
         roster_employee_expr = "r.employee_id" if "employee_rosters" in existing_tables and "employee_id" in _table_columns(conn, "employee_rosters") else "NULL"
         assignment_employee_expr = "a.employee_id" if "assignments" in existing_tables and "employee_id" in _table_columns(conn, "assignments") else "NULL"
 
+        if (
+            {"assignments", "shifts", "sites"}.issubset(existing_tables)
+            and "shift_id" in _table_columns(conn, "assignments")
+            and _table_exists(conn, "site_shift_availability")
+        ):
+            add_check(
+                "active_assignment_shift_unresolved",
+                "Active assignments without an explicit Shift",
+                "warning",
+                conn.execute(
+                    """
+                    SELECT a.id AS assignment_id, a.employee_user_id, a.site_id, a.start_date
+                    FROM assignments a
+                    WHERE upper(COALESCE(a.status, 'ACTIVE')) = 'ACTIVE'
+                      AND a.shift_id IS NULL
+                    ORDER BY a.id
+                    """
+                ).fetchall(),
+                "SHIFT-2 materializes an active Site default when available; nullable legacy rows remain explicit unresolved work plans.",
+            )
+            add_check(
+                "assignment_shift_missing_or_inactive",
+                "Assignments reference missing or inactive Shift",
+                "blocker",
+                conn.execute(
+                    """
+                    SELECT a.id AS assignment_id, a.shift_id, a.site_id, a.status
+                    FROM assignments a
+                    LEFT JOIN shifts sh ON sh.id = a.shift_id
+                    WHERE a.shift_id IS NOT NULL
+                      AND (sh.id IS NULL OR (
+                            upper(COALESCE(a.status, 'ACTIVE')) = 'ACTIVE'
+                            AND COALESCE(sh.is_active, 1) <> 1
+                          ))
+                    ORDER BY a.id
+                    """
+                ).fetchall(),
+                "New active assignments may only use existing active Shifts; inactive historical references remain preserved.",
+            )
+            add_check(
+                "assignment_shift_tenant_mismatch",
+                "Assignment Shift tenant differs from Site tenant",
+                "blocker",
+                conn.execute(
+                    """
+                    SELECT a.id AS assignment_id, a.tenant_id AS assignment_tenant_id,
+                           s.tenant_id AS site_tenant_id, sh.tenant_id AS shift_tenant_id,
+                           a.site_id, a.shift_id
+                    FROM assignments a
+                    JOIN sites s ON s.id = a.site_id
+                    JOIN shifts sh ON sh.id = a.shift_id
+                    WHERE sh.tenant_id IS NOT NULL
+                      AND COALESCE(s.tenant_id, a.tenant_id, 0) <> sh.tenant_id
+                    ORDER BY a.id
+                    """
+                ).fetchall(),
+                "Tenant-owned Shifts cannot be assigned to a Site in another tenant; global Shifts remain reusable.",
+            )
+            add_check(
+                "assignment_shift_not_available_for_site",
+                "Assignment Shift is outside Site availability",
+                "blocker",
+                conn.execute(
+                    """
+                    SELECT a.id AS assignment_id, a.site_id, a.shift_id
+                    FROM assignments a
+                    WHERE a.shift_id IS NOT NULL
+                      AND EXISTS (
+                          SELECT 1
+                          FROM site_shift_availability sva
+                          WHERE sva.site_id = a.site_id
+                            AND COALESCE(sva.is_active, 1) = 1
+                      )
+                      AND NOT EXISTS (
+                          SELECT 1
+                          FROM site_shift_availability sva
+                          WHERE sva.site_id = a.site_id
+                            AND sva.shift_id = a.shift_id
+                            AND COALESCE(sva.is_active, 1) = 1
+                      )
+                    ORDER BY a.id
+                    """
+                ).fetchall(),
+                "When a Site declares Shift availability, every new operational Assignment must use one of those Shifts.",
+            )
+            add_check(
+                "assignment_effective_period_overlap",
+                "Employee assignments have overlapping effective periods",
+                "blocker",
+                conn.execute(
+                    """
+                    SELECT a.id AS assignment_id, b.id AS conflicting_assignment_id,
+                           a.employee_user_id, a.start_date, a.end_date,
+                           b.start_date AS conflicting_start_date,
+                           b.end_date AS conflicting_end_date
+                    FROM assignments a
+                    JOIN assignments b
+                      ON b.employee_user_id = a.employee_user_id
+                     AND b.id > a.id
+                    WHERE upper(COALESCE(a.status, 'ACTIVE')) NOT IN ('ARCHIVED', 'DELETED')
+                      AND upper(COALESCE(b.status, 'ACTIVE')) NOT IN ('ARCHIVED', 'DELETED')
+                      AND date(a.start_date) <= date(COALESCE(NULLIF(b.end_date, ''), '9999-12-31'))
+                      AND date(b.start_date) <= date(COALESCE(NULLIF(a.end_date, ''), '9999-12-31'))
+                    ORDER BY a.employee_user_id, a.id, b.id
+                    """
+                ).fetchall(),
+                "SHIFT-2 closes the previous Assignment on the day before the next Assignment starts.",
+            )
+
         if {"employee_rosters", "users", "employees"}.issubset(existing_tables):
+            identity_missing_rows: list[dict] = []
+            identity_ambiguous_rows: list[dict] = []
+            roster_identity_rows = conn.execute(
+                """
+                SELECT id, tenant_id, employee_id, employee_user_id, roster_date
+                FROM employee_rosters
+                ORDER BY id
+                """
+            ).fetchall()
+            for roster in roster_identity_rows:
+                user, candidates = _roster_employee_candidates_for_user_with_conn(
+                    conn,
+                    int(_row_get(roster, "employee_user_id") or 0) or None,
+                )
+                finding = {
+                    "roster_id": int(roster["id"]),
+                    "tenant_id": _row_get(roster, "tenant_id"),
+                    "employee_id": _row_get(roster, "employee_id"),
+                    "employee_user_id": _row_get(roster, "employee_user_id"),
+                    "roster_date": _row_get(roster, "roster_date"),
+                    "candidate_employee_ids": [int(row["id"]) for row in candidates],
+                }
+                if not user or not candidates:
+                    identity_missing_rows.append(finding)
+                elif len(candidates) > 1:
+                    identity_ambiguous_rows.append(finding)
+            add_check(
+                "roster_employee_mapping_missing",
+                "Roster employee_user_id has no canonical Employee mapping",
+                "blocker",
+                identity_missing_rows,
+                "Missing identity mappings are not guessed or backfilled.",
+            )
+            add_check(
+                "roster_employee_mapping_ambiguous",
+                "Roster employee_user_id maps to multiple canonical Employees",
+                "blocker",
+                identity_ambiguous_rows,
+                "Ambiguous identity mappings require explicit remediation and are never auto-fixed.",
+            )
             add_check(
                 "rosters_missing_canonical_employee",
                 "Rosters missing canonical employee_id",
@@ -28974,7 +29808,7 @@ def _work_plan_data_quality_report(sample_limit: int = 25) -> dict:
                     ORDER BY r.id
                     """
                 ).fetchall(),
-                "Stage 3 bridges roster to canonical employees.id while keeping employee_user_id compatibility.",
+                "SHIFT-R1B requires canonical employees.id while keeping employee_user_id as a compatibility bridge.",
             )
             add_check(
                 "roster_canonical_employee_overlap",
@@ -28985,13 +29819,30 @@ def _work_plan_data_quality_report(sample_limit: int = 25) -> dict:
                     SELECT {roster_employee_expr} AS employee_id, r.roster_date, COUNT(*) AS roster_count
                     FROM employee_rosters r
                     WHERE {roster_employee_expr} IS NOT NULL
-                      AND lower(COALESCE(r.status, 'scheduled')) NOT IN ('cancelled', 'deleted')
-                    GROUP BY {roster_employee_expr}, r.roster_date
+                    GROUP BY r.tenant_id, {roster_employee_expr}, r.roster_date
                     HAVING COUNT(*) > 1
-                    ORDER BY r.roster_date, employee_id
+                    ORDER BY r.tenant_id, r.roster_date, employee_id
                     """
                 ).fetchall(),
-                "Roster precedence must produce at most one active roster per canonical employee/date.",
+                "Canonical uniqueness is tenant + employee_id + roster_date, including compatibility statuses.",
+            )
+            add_check(
+                "roster_employee_tenant_mismatch",
+                "Roster and canonical Employee tenant differ",
+                "blocker",
+                conn.execute(
+                    """
+                    SELECT r.id AS roster_id, r.tenant_id AS roster_tenant_id,
+                           r.employee_id, e.tenant_id AS employee_tenant_id, r.roster_date
+                    FROM employee_rosters r
+                    JOIN employees e ON e.id = r.employee_id
+                    WHERE r.tenant_id IS NULL
+                       OR e.tenant_id IS NULL
+                       OR r.tenant_id <> e.tenant_id
+                    ORDER BY r.id
+                    """
+                ).fetchall(),
+                "Every canonical roster must have one valid tenant matching its Employee.",
             )
 
         if {"employee_rosters", "assignments"}.issubset(existing_tables):
@@ -29010,7 +29861,7 @@ def _work_plan_data_quality_report(sample_limit: int = 25) -> dict:
                     ORDER BY r.id
                     """
                 ).fetchall(),
-                "Roster must stay bound to the same employee identity as its assignment.",
+                "When optional Assignment context is captured, it must refer to the same canonical Employee.",
             )
             add_check(
                 "roster_assignment_scope_mismatch",
@@ -29033,22 +29884,106 @@ def _work_plan_data_quality_report(sample_limit: int = 25) -> dict:
                 "Roster cannot cross assignment tenant/client/site scope.",
             )
 
+        if all(_table_exists(conn, name) for name in ("employee_rosters", "sites", "clients")):
+            add_check(
+                "roster_operational_context_mismatch",
+                "Roster Site/Client context differs from tenant or relationship",
+                "blocker",
+                conn.execute(
+                    """
+                    SELECT r.id AS roster_id, r.tenant_id AS roster_tenant_id,
+                           r.site_id, s.tenant_id AS site_tenant_id,
+                           r.client_id, c.tenant_id AS client_tenant_id,
+                           s.client_id AS site_client_id, r.roster_date
+                    FROM employee_rosters r
+                    LEFT JOIN sites s ON s.id = r.site_id
+                    LEFT JOIN clients c ON c.id = r.client_id
+                    WHERE (r.site_id IS NOT NULL AND (
+                              s.id IS NULL
+                              OR s.tenant_id IS NULL
+                              OR r.tenant_id IS NULL
+                              OR s.tenant_id <> r.tenant_id
+                          ))
+                       OR (r.client_id IS NOT NULL AND (
+                              c.id IS NULL
+                              OR c.tenant_id IS NULL
+                              OR r.tenant_id IS NULL
+                              OR c.tenant_id <> r.tenant_id
+                          ))
+                       OR (r.site_id IS NOT NULL AND r.client_id IS NOT NULL
+                           AND s.client_id IS NOT NULL AND s.client_id <> r.client_id)
+                    ORDER BY r.id
+                    """
+                ).fetchall(),
+                "Optional Site/Client fields are captured context and must remain tenant- and relationship-consistent.",
+            )
+
         if {"employee_rosters", "shifts"}.issubset(existing_tables):
             add_check(
-                "roster_shift_missing_or_inactive",
-                "Roster references missing or inactive shift",
+                "roster_shift_missing",
+                "Roster references a missing Shift",
                 "blocker",
                 conn.execute(
                     """
                     SELECT r.id AS roster_id, r.shift_id, r.roster_date
                     FROM employee_rosters r
                     LEFT JOIN shifts sh ON sh.id = r.shift_id
-                    WHERE r.shift_id IS NOT NULL
-                      AND (sh.id IS NULL OR COALESCE(sh.is_active, 1) <> 1)
+                    WHERE r.shift_id IS NULL OR sh.id IS NULL
                     ORDER BY r.id
                     """
                 ).fetchall(),
-                "Scheduled roster rows must reference an active shift when a shift override is present.",
+                "Every canonical Employee/date roster must resolve an explicit Shift.",
+            )
+            add_check(
+                "roster_inactive_shift_future",
+                "Future roster references an inactive Shift",
+                "blocker",
+                conn.execute(
+                    """
+                    SELECT r.id AS roster_id, r.shift_id, r.roster_date
+                    FROM employee_rosters r
+                    JOIN shifts sh ON sh.id = r.shift_id
+                    WHERE COALESCE(sh.is_active, 1) <> 1
+                      AND r.roster_date >= ?
+                    ORDER BY r.id
+                    """,
+                    (_today_key(),),
+                ).fetchall(),
+                "Inactive Shifts cannot be used for new or future Employee schedules.",
+            )
+            add_check(
+                "roster_inactive_shift_historical",
+                "Historical roster retains an inactive Shift",
+                "info",
+                conn.execute(
+                    """
+                    SELECT r.id AS roster_id, r.shift_id, r.roster_date
+                    FROM employee_rosters r
+                    JOIN shifts sh ON sh.id = r.shift_id
+                    WHERE COALESCE(sh.is_active, 1) <> 1
+                      AND r.roster_date < ?
+                    ORDER BY r.id
+                    """,
+                    (_today_key(),),
+                ).fetchall(),
+                "Historical inactive Shift references remain readable and are not auto-mutated.",
+            )
+            add_check(
+                "roster_shift_tenant_mismatch",
+                "Roster Shift belongs to another tenant",
+                "blocker",
+                conn.execute(
+                    """
+                    SELECT r.id AS roster_id, r.tenant_id AS roster_tenant_id,
+                           r.shift_id, sh.tenant_id AS shift_tenant_id, r.roster_date
+                    FROM employee_rosters r
+                    JOIN shifts sh ON sh.id = r.shift_id
+                    WHERE sh.tenant_id IS NOT NULL
+                      AND (r.tenant_id IS NULL OR sh.tenant_id <> r.tenant_id)
+                    ORDER BY r.id
+                    """
+                ).fetchall(),
+                "Tenant-owned Shifts may only be used by Employees in the same tenant; global Shift is allowed.",
             )
             add_check(
                 "shift_hours_missing",
@@ -29067,11 +30002,11 @@ def _work_plan_data_quality_report(sample_limit: int = 25) -> dict:
                 "Work Plan contract marks shift_unresolved if a working shift lacks hours.",
             )
 
-        if {"employee_rosters", "site_shift_availability"}.issubset(existing_tables):
+        if "employee_rosters" in existing_tables and _table_exists(conn, "site_shift_availability"):
             add_check(
                 "roster_shift_not_available_for_site",
-                "Roster shift is not available for its site",
-                "blocker",
+                "Legacy Site availability differs from Employee roster Shift",
+                "info",
                 conn.execute(
                     """
                     SELECT r.id AS roster_id, r.site_id, r.shift_id, r.roster_date
@@ -29094,7 +30029,38 @@ def _work_plan_data_quality_report(sample_limit: int = 25) -> dict:
                     ORDER BY r.id
                     """
                 ).fetchall(),
-                "When a site has explicit shift availability, roster shift must be one of the active site shifts.",
+                "Informational compatibility finding only; Site availability is not Employee Shift validation authority.",
+            )
+
+        if "employee_rosters" in existing_tables:
+            attendance_referenced_rows: list[dict] = []
+            unlocked_sync_rows: list[dict] = []
+            for roster in conn.execute(
+                """
+                SELECT id, tenant_id, employee_id, employee_user_id, roster_date,
+                       shift_id, source, locked_at
+                FROM employee_rosters
+                ORDER BY id
+                """
+            ).fetchall():
+                item = dict(roster)
+                if _roster_has_attendance_snapshot_with_conn(conn, roster):
+                    attendance_referenced_rows.append(item)
+                if not _row_get(roster, "locked_at"):
+                    unlocked_sync_rows.append(item)
+            add_check(
+                "roster_used_by_attendance_snapshot",
+                "Roster is referenced by immutable Attendance snapshot",
+                "info",
+                attendance_referenced_rows,
+                "Referenced roster rows are protected from overwrite; historical snapshot remains authoritative.",
+            )
+            add_check(
+                "roster_unlocked_sync_overwrite_risk",
+                "Unlocked roster exists",
+                "warning",
+                unlocked_sync_rows,
+                "Schedule sync/import now preserves every existing roster, including unlocked rows.",
             )
 
         if _table_exists(conn, "employee_schedules"):
@@ -29118,6 +30084,7 @@ def _work_plan_data_quality_report(sample_limit: int = 25) -> dict:
             "database_path": DB_PATH if _database_driver() == "sqlite" else None,
             "database_driver": _database_driver(),
             "ready_for_stage3": blocker_count == 0,
+            "ready_for_r1c": blocker_count == 0,
             "blocker_count": blocker_count,
             "warning_count": warning_count,
             "checks": checks,
@@ -29127,7 +30094,7 @@ def _work_plan_data_quality_report(sample_limit: int = 25) -> dict:
         conn.close()
 
 
-ATTENDANCE_EVENT_SOURCES = {"self_service", "manual", "device", "import", "system"}
+ATTENDANCE_EVENT_SOURCES = {"self_service", "manual", "correction", "device", "import", "system"}
 ATTENDANCE_EVENT_TYPES = {
     ATTENDANCE_ACTION_CHECKIN,
     ATTENDANCE_ACTION_CHECKOUT,
@@ -29221,7 +30188,14 @@ def _attendance_event_idempotency_key(payload: dict) -> str:
 
 def _attendance_event_contract_from_payload(payload: dict, *, context: dict | None = None) -> dict:
     raw = dict(payload or {})
-    context_snapshot = context if isinstance(context, dict) else {}
+    context_snapshot = dict(context) if isinstance(context, dict) else {}
+    work_plan = context_snapshot.get("work_plan") if isinstance(context_snapshot.get("work_plan"), dict) else {}
+    if work_plan and not isinstance(context_snapshot.get("work_plan_contract"), dict):
+        context_snapshot["work_plan_contract"] = (
+            dict(work_plan.get("contract"))
+            if isinstance(work_plan.get("contract"), dict)
+            else _work_plan_contract(work_plan)
+        )
     event_type = _normalize_attendance_action(raw.get("event_type") or raw.get("action"))
     if event_type not in ATTENDANCE_EVENT_TYPES:
         event_type = str(raw.get("event_type") or raw.get("action") or "").strip().lower()
@@ -29544,9 +30518,11 @@ def _attendance_calculation_event_rows(
             clauses.append("(" + " OR ".join(identity_clauses) + ")")
             event_rows = conn.execute(
                 f"""
-                SELECT id, event_type, event_source, event_time, work_date, created_at
+                SELECT id, event_type, event_source, event_time, work_date, created_at,
+                       source_record_id, context_snapshot_json, metadata_json, event_status
                 FROM attendance_events
                 WHERE {' AND '.join(clauses)}
+                  AND lower(COALESCE(event_status, 'raw')) NOT IN ('rejected', 'superseded', 'void')
                 ORDER BY work_date, event_time, created_at, id
                 """,
                 tuple(params),
@@ -29558,7 +30534,10 @@ def _attendance_calculation_event_rows(
     if email and _table_exists(conn, "attendance"):
         legacy_rows = conn.execute(
             """
-            SELECT id, action AS event_type, source AS event_source, time, date AS work_date, created_at
+            SELECT id, action AS event_type, source AS event_source, time, date AS work_date,
+                   created_at, work_plan_snapshot, policy_snapshot,
+                   scheduled_shift_id, scheduled_start, scheduled_end,
+                   scheduled_is_overnight, scheduled_is_off_day
             FROM attendance
             WHERE lower(employee_email) = ?
               AND date BETWEEN ? AND ?
@@ -29572,7 +30551,108 @@ def _attendance_calculation_event_rows(
             item["event_time"] = item.get("time")
             item["source_system"] = "legacy_attendance"
             rows.append(item)
+    canonical_source_ids = {
+        int(row.get("source_record_id") or 0)
+        for row in rows
+        if row.get("source_system") == "attendance_events" and row.get("source_record_id")
+    }
+    if canonical_source_ids:
+        rows = [
+            row
+            for row in rows
+            if not (
+                row.get("source_system") == "legacy_attendance"
+                and int(row.get("id") or 0) in canonical_source_ids
+            )
+        ]
     return rows
+
+
+def _attendance_snapshot_contract_from_event(row: dict | None) -> dict | None:
+    if not isinstance(row, dict):
+        return None
+    context_raw = row.get("context_snapshot_json")
+    if context_raw:
+        try:
+            context = json.loads(context_raw)
+        except (TypeError, ValueError):
+            context = {}
+        contract = context.get("work_plan_contract") if isinstance(context, dict) else None
+        if isinstance(contract, dict) and contract:
+            snapshot = dict(contract)
+            snapshot["snapshot_source"] = "attendance_event"
+            snapshot["snapshot_event_id"] = row.get("id")
+            return snapshot
+    legacy_raw = row.get("work_plan_snapshot")
+    if legacy_raw:
+        try:
+            legacy = json.loads(legacy_raw)
+        except (TypeError, ValueError):
+            legacy = {}
+        if isinstance(legacy, dict) and legacy:
+            if "scheduled_start" in legacy or "ready" in legacy:
+                snapshot = dict(legacy)
+            else:
+                shift = legacy.get("shift") if isinstance(legacy.get("shift"), dict) else {}
+                snapshot = {
+                    "ready": bool(shift),
+                    "source": legacy.get("source") or "legacy_snapshot",
+                    "assignment_id": legacy.get("assignment_id"),
+                    "shift_id": shift.get("id") or row.get("scheduled_shift_id"),
+                    "scheduled_start": shift.get("start_time") or row.get("scheduled_start"),
+                    "scheduled_end": shift.get("end_time") or row.get("scheduled_end"),
+                    "grace_minutes": shift.get("grace_minutes") or 0,
+                    "minimum_work_minutes": shift.get("minimum_work_minutes") or 0,
+                    "is_overnight": bool(shift.get("is_overnight") or row.get("scheduled_is_overnight")),
+                    "is_off_day": bool(shift.get("is_off_day") or row.get("scheduled_is_off_day")),
+                    "work_mode": legacy.get("work_mode") or "ONSITE",
+                    "blockers": [],
+                }
+            snapshot["snapshot_source"] = "legacy_attendance"
+            snapshot["snapshot_event_id"] = row.get("id")
+            return snapshot
+    if row.get("scheduled_shift_id") or row.get("scheduled_start") or row.get("scheduled_end"):
+        return {
+            "ready": bool(row.get("scheduled_start") and row.get("scheduled_end")),
+            "source": "legacy_columns",
+            "shift_id": row.get("scheduled_shift_id"),
+            "scheduled_start": row.get("scheduled_start"),
+            "scheduled_end": row.get("scheduled_end"),
+            "grace_minutes": 0,
+            "minimum_work_minutes": 0,
+            "is_overnight": bool(row.get("scheduled_is_overnight")),
+            "is_off_day": bool(row.get("scheduled_is_off_day")),
+            "blockers": [],
+            "snapshot_source": "legacy_attendance_columns",
+            "snapshot_event_id": row.get("id"),
+        }
+    return None
+
+
+def _attendance_snapshot_for_identity_date_with_conn(
+    conn: sqlite3.Connection,
+    *,
+    employee_id: int | None,
+    employee_user_id: int | None,
+    employee_email: str | None,
+    work_date: str,
+) -> dict | None:
+    identity = {
+        "employee_id": int(employee_id or 0) or None,
+        "user_id": int(employee_user_id or 0) or None,
+        "employee_email": (employee_email or "").strip().lower() or None,
+    }
+    rows = _attendance_calculation_event_rows(
+        conn,
+        identity=identity,
+        start_date=work_date,
+        end_date=work_date,
+    )
+    for row in rows:
+        snapshot = _attendance_snapshot_contract_from_event(row)
+        if snapshot:
+            return snapshot
+    return None
 
 
 def _attendance_calculation_day_result(
@@ -29584,13 +30664,76 @@ def _attendance_calculation_day_result(
 ) -> dict:
     employee_id = int(identity.get("employee_id") or 0) or None
     employee_user_id = int(identity.get("user_id") or identity.get("employee_user_id") or 0) or None
-    plan = _resolve_employee_work_plan_context_with_conn(
-        conn,
-        employee_id=employee_id,
-        employee_user_id=employee_user_id,
-        date_key=work_date,
+    snapshot_contracts = [
+        snapshot
+        for snapshot in (_attendance_snapshot_contract_from_event(event) for event in day_events)
+        if snapshot
+    ]
+    if snapshot_contracts:
+        contract = dict(snapshot_contracts[0])
+        contract["resolution_provenance"] = {
+            **dict(contract.get("resolution_provenance") or {}),
+            "strategy": "immutable_attendance_snapshot",
+            "snapshot_event_id": contract.get("snapshot_event_id"),
+        }
+    else:
+        plan = _resolve_employee_work_plan_context_with_conn(
+            conn,
+            employee_id=employee_id,
+            employee_user_id=employee_user_id,
+            date_key=work_date,
+        )
+        contract = plan.get("contract") if isinstance(plan.get("contract"), dict) else _work_plan_contract(plan)
+        contract = dict(contract)
+        contract["snapshot_source"] = "legacy_backfill"
+        contract["resolution_provenance"] = {
+            **dict(contract.get("resolution_provenance") or {}),
+            "strategy": "legacy_backfill_live_resolver",
+        }
+    correction_events = sorted(
+        [
+            event
+            for event in day_events
+            if str(event.get("event_source") or "").lower() == "correction"
+        ],
+        key=lambda event: int(event.get("id") or 0),
     )
-    contract = plan.get("contract") if isinstance(plan.get("contract"), dict) else _work_plan_contract(plan)
+    effective_events = [
+        event
+        for event in day_events
+        if str(event.get("event_source") or "").lower() != "correction"
+    ]
+    for correction_event in correction_events:
+        try:
+            metadata = json.loads(correction_event.get("metadata_json") or "{}")
+        except (TypeError, ValueError):
+            metadata = {}
+        correction_type = str(metadata.get("correction_type") or "").lower()
+        event_type = _normalize_attendance_action(correction_event.get("event_type"))
+        if correction_type == "remove_event":
+            before = metadata.get("before") if isinstance(metadata.get("before"), dict) else {}
+            removed_actions = {
+                action
+                for action in (ATTENDANCE_ACTION_CHECKIN, ATTENDANCE_ACTION_CHECKOUT)
+                if action in before
+            }
+            before_action = _normalize_attendance_action(before.get("action"))
+            if before_action in {ATTENDANCE_ACTION_CHECKIN, ATTENDANCE_ACTION_CHECKOUT}:
+                removed_actions.add(before_action)
+            effective_events = [
+                event
+                for event in effective_events
+                if _normalize_attendance_action(event.get("event_type")) not in removed_actions
+            ]
+        elif event_type in {ATTENDANCE_ACTION_CHECKIN, ATTENDANCE_ACTION_CHECKOUT}:
+            if correction_type == "update_event":
+                effective_events = [
+                    event
+                    for event in effective_events
+                    if _normalize_attendance_action(event.get("event_type")) != event_type
+                ]
+            effective_events.append(correction_event)
+    day_events = effective_events
     checkins: list[tuple[int, dict]] = []
     checkouts: list[tuple[int, dict]] = []
     missing_punches: list[dict] = []
@@ -29619,10 +30762,14 @@ def _attendance_calculation_day_result(
         adjusted_checkout += 24 * 60
     if adjusted_scheduled_end is not None and scheduled_start_minutes is not None and (is_overnight or adjusted_scheduled_end <= scheduled_start_minutes):
         adjusted_scheduled_end += 24 * 60
-    grace_minutes = int(contract.get("grace_minutes") or 0)
+    allowed_late_minutes = int(
+        contract.get("allowed_late_minutes")
+        if contract.get("allowed_late_minutes") is not None
+        else contract.get("grace_minutes") or 0
+    )
     late_minutes = 0
     if actual_checkin_minutes is not None and scheduled_start_minutes is not None:
-        late_minutes = max(0, actual_checkin_minutes - (scheduled_start_minutes + grace_minutes))
+        late_minutes = max(0, actual_checkin_minutes - (scheduled_start_minutes + allowed_late_minutes))
     early_checkout_minutes = 0
     if adjusted_checkout is not None and adjusted_scheduled_end is not None:
         early_checkout_minutes = max(0, adjusted_scheduled_end - adjusted_checkout)
@@ -29677,6 +30824,29 @@ def _attendance_calculation_day_result(
         "blockers": list(contract.get("blockers") or []),
         "warnings": [],
     }
+    if not snapshot_contracts:
+        result["warnings"].append({
+            "code": "legacy_backfill_live_resolver",
+            "message": "Event lama belum memiliki immutable Work Plan snapshot; resolver live dipakai sebagai fallback.",
+        })
+    snapshot_fingerprints = {
+        json.dumps(
+            {
+                "assignment_id": item.get("assignment_id"),
+                "shift_id": item.get("shift_id"),
+                "scheduled_start": item.get("scheduled_start"),
+                "scheduled_end": item.get("scheduled_end"),
+                "attendance_policy_id": item.get("attendance_policy_id"),
+            },
+            sort_keys=True,
+        )
+        for item in snapshot_contracts
+    }
+    if len(snapshot_fingerprints) > 1:
+        result["warnings"].append({
+            "code": "attendance_snapshot_mismatch",
+            "message": "Punch pada business date yang sama memiliki snapshot jadwal berbeda.",
+        })
     if len(checkins) > 1 or len(checkouts) > 1:
         result["warnings"].append({"code": "multiple_punches", "message": "Dry-run memakai check-in pertama dan check-out terakhir."})
     if source_systems == ["legacy_attendance"]:
@@ -30583,6 +31753,133 @@ def _attendance_correction_by_id(request_id: int) -> dict | None:
         conn.close()
 
 
+def _attendance_correction_punches(row: dict) -> list[tuple[str, str]]:
+    try:
+        after_payload = json.loads(row.get("after_json") or "{}")
+    except (TypeError, ValueError):
+        after_payload = {}
+    punches: list[tuple[str, str]] = []
+    for action in (ATTENDANCE_ACTION_CHECKIN, ATTENDANCE_ACTION_CHECKOUT):
+        minute = _parse_hhmm(after_payload.get(action))
+        if minute is not None:
+            punches.append((action, _format_minutes(minute)))
+    action = _normalize_attendance_action(after_payload.get("action"))
+    minute = _parse_hhmm(after_payload.get("time"))
+    if action in {ATTENDANCE_ACTION_CHECKIN, ATTENDANCE_ACTION_CHECKOUT} and minute is not None:
+        candidate = (action, _format_minutes(minute))
+        if candidate not in punches:
+            punches.append(candidate)
+    return punches
+
+
+def _materialize_attendance_correction_with_conn(
+    conn: sqlite3.Connection,
+    correction: dict,
+    actor: User | None,
+) -> list[int]:
+    work_date = _normalize_date_input(correction.get("work_date"))
+    if not work_date:
+        raise ValueError("Business date correction tidak valid.")
+    employee_id = int(correction.get("employee_id") or 0) or None
+    employee_user_id = int(correction.get("employee_user_id") or 0) or None
+    employee_email = (correction.get("employee_email") or "").strip().lower() or None
+    plan_context = _resolve_employee_work_plan_context_with_conn(
+        conn,
+        employee_id=employee_id,
+        employee_user_id=employee_user_id,
+        date_key=work_date,
+    )
+    historical_snapshot = _attendance_snapshot_for_identity_date_with_conn(
+        conn,
+        employee_id=employee_id,
+        employee_user_id=employee_user_id,
+        employee_email=employee_email,
+        work_date=work_date,
+    )
+    snapshot_plan = _work_plan_from_attendance_snapshot(historical_snapshot)
+    if snapshot_plan:
+        work_plan = snapshot_plan
+        contract = _work_plan_contract(work_plan)
+    else:
+        work_plan = {
+            key: value
+            for key, value in plan_context.items()
+            if key not in {"identity", "contract"}
+        }
+        contract = (
+            dict(plan_context.get("contract"))
+            if isinstance(plan_context.get("contract"), dict)
+            else _work_plan_contract(work_plan)
+        )
+    if not contract.get("ready"):
+        raise ValueError("Employee Roster atau immutable Attendance snapshot belum siap untuk correction.")
+    event_context = {
+        "ready": bool(contract.get("ready")),
+        "date": work_date,
+        "identity": plan_context.get("identity") or {
+            "employee_id": employee_id,
+            "user_id": employee_user_id,
+            "employee_email": employee_email,
+        },
+        "assignment": {
+            "assignment_id": contract.get("assignment_id"),
+            "tenant_id": contract.get("tenant_id"),
+            "client_id": contract.get("client_id"),
+            "site_id": contract.get("site_id"),
+        },
+        "site": {
+            "id": contract.get("site_id"),
+            "tenant_id": contract.get("tenant_id"),
+            "client_id": contract.get("client_id"),
+            "timezone": contract.get("timezone"),
+        },
+        "work_plan": work_plan,
+        "work_plan_contract": contract,
+        "attendance_policy": work_plan.get("attendance_policy") or {},
+        "blockers": list(contract.get("blockers") or []),
+        "warnings": [],
+    }
+    correction_type = str(correction.get("correction_type") or "").lower()
+    punches = _attendance_correction_punches(correction)
+    materialized: list[int] = []
+    payloads: list[tuple[str, str | None]] = punches
+    if not payloads:
+        payloads = [("correction", None)]
+    for index, (event_type, time_value) in enumerate(payloads):
+        metadata = {
+            "correction_request_id": int(correction.get("id") or 0),
+            "correction_key": correction.get("correction_key"),
+            "correction_type": correction_type,
+            "before": json.loads(correction.get("before_json") or "{}"),
+            "after": json.loads(correction.get("after_json") or "{}"),
+            "reason": correction.get("reason"),
+        }
+        event = _attendance_event_contract_from_payload(
+            {
+                "event_type": event_type,
+                "event_source": "correction",
+                "event_time": f"{work_date}T{time_value}:00" if time_value else _now_ts(),
+                "work_date": work_date,
+                "source_request_id": f"correction:{correction.get('id')}:{index}:{event_type}",
+                "employee_id": employee_id,
+                "employee_user_id": employee_user_id,
+                "employee_email": employee_email,
+                "assignment_id": contract.get("assignment_id"),
+                "tenant_id": contract.get("tenant_id"),
+                "client_id": contract.get("client_id"),
+                "site_id": contract.get("site_id"),
+                "timezone": contract.get("timezone"),
+                "created_by_user_id": actor.id if actor else None,
+                "metadata": metadata,
+            },
+            context=event_context,
+        )
+        event_id = _insert_attendance_event_contract_with_conn(conn, event)
+        if event_id:
+            materialized.append(event_id)
+    return materialized
+
+
 def _transition_attendance_correction_request(
     request_id: int,
     *,
@@ -30627,6 +31924,8 @@ def _transition_attendance_correction_request(
             """,
             tuple(params),
         )
+        if action_key == "APPROVE":
+            _materialize_attendance_correction_with_conn(conn, before, actor)
         after = dict(conn.execute("SELECT * FROM attendance_correction_requests WHERE id = ?", (int(request_id),)).fetchone())
         _attendance_correction_history_with_conn(
             conn,
@@ -30929,6 +32228,8 @@ def _ensure_shift_workmode_payroll_schema(conn: sqlite3.Connection) -> None:
         _ensure_column(conn, "shifts", "minimum_work_minutes", "minimum_work_minutes INTEGER DEFAULT 0")
         _ensure_column(conn, "shifts", "is_overnight", "is_overnight INTEGER DEFAULT 0")
         _ensure_column(conn, "shifts", "is_off_day", "is_off_day INTEGER DEFAULT 0")
+        _ensure_column(conn, "shifts", "created_by_user_id", "created_by_user_id INTEGER")
+        _ensure_column(conn, "shifts", "updated_by_user_id", "updated_by_user_id INTEGER")
         _ensure_column(conn, "shifts", "updated_at", "updated_at TEXT")
         conn.execute(
             """
@@ -30946,6 +32247,13 @@ def _ensure_shift_workmode_payroll_schema(conn: sqlite3.Connection) -> None:
             """
         )
         conn.execute("CREATE INDEX IF NOT EXISTS idx_shifts_tenant_active ON shifts(COALESCE(tenant_id, 0), is_active)")
+        conn.execute(
+            """
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_shifts_tenant_code_unique
+            ON shifts(COALESCE(tenant_id, 0), upper(code))
+            WHERE code IS NOT NULL AND trim(code) != ''
+            """
+        )
 
     conn.execute(
         """
@@ -31006,26 +32314,19 @@ def _ensure_shift_workmode_payroll_schema(conn: sqlite3.Connection) -> None:
 
     conn.execute(
         """
-        CREATE TABLE IF NOT EXISTS site_shift_availability (
+        CREATE TABLE IF NOT EXISTS shift_r1h_schema_migrations (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
-            tenant_id INTEGER,
-            site_id INTEGER NOT NULL,
-            shift_id INTEGER NOT NULL,
-            is_default INTEGER DEFAULT 0,
-            is_active INTEGER DEFAULT 1,
-            created_at TEXT NOT NULL,
-            updated_at TEXT,
-            UNIQUE(site_id, shift_id),
-            FOREIGN KEY (site_id) REFERENCES sites(id) ON DELETE CASCADE,
-            FOREIGN KEY (shift_id) REFERENCES shifts(id) ON DELETE CASCADE
+            migration_key TEXT NOT NULL UNIQUE,
+            status TEXT NOT NULL,
+            source_checksum TEXT NOT NULL,
+            gate_json TEXT NOT NULL,
+            schema_before_json TEXT NOT NULL,
+            schema_after_json TEXT,
+            applied_at TEXT,
+            rolled_back_at TEXT,
+            created_at TEXT NOT NULL
         )
         """
-    )
-    conn.execute(
-        "CREATE INDEX IF NOT EXISTS idx_site_shift_availability_site ON site_shift_availability(site_id, is_active)"
-    )
-    conn.execute(
-        "CREATE INDEX IF NOT EXISTS idx_site_shift_availability_shift ON site_shift_availability(shift_id, is_active)"
     )
 
     conn.execute(
@@ -31070,56 +32371,98 @@ def _ensure_shift_workmode_payroll_schema(conn: sqlite3.Connection) -> None:
     )
     if _table_exists(conn, "employee_rosters"):
         _ensure_column(conn, "employee_rosters", "employee_id", "employee_id INTEGER")
+        _ensure_column(conn, "employee_rosters", "updated_by_user_id", "updated_by_user_id INTEGER")
+        _ensure_column(conn, "employee_rosters", "migration_batch_id", "migration_batch_id INTEGER")
+        _ensure_column(conn, "employee_rosters", "source_reference", "source_reference TEXT")
         conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_employee_rosters_employee_id_date ON employee_rosters(employee_id, roster_date)"
         )
-        if _table_exists(conn, "assignments"):
-            assignment_employee_expr = "a.employee_id" if "employee_id" in _table_columns(conn, "assignments") else "NULL"
-            conn.execute(
-                f"""
-                UPDATE employee_rosters
-                SET employee_id = (
-                    SELECT {assignment_employee_expr}
-                    FROM assignments a
-                    WHERE a.id = employee_rosters.assignment_id
-                      AND {assignment_employee_expr} IS NOT NULL
-                    LIMIT 1
-                )
-                WHERE employee_id IS NULL
-                  AND assignment_id IS NOT NULL
-                  AND EXISTS (
-                      SELECT 1
-                      FROM assignments a
-                      WHERE a.id = employee_rosters.assignment_id
-                        AND {assignment_employee_expr} IS NOT NULL
-                  )
-                """
-            )
-        if _table_exists(conn, "users") and _table_exists(conn, "employees"):
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_employee_rosters_tenant_employee_date "
+            "ON employee_rosters(tenant_id, employee_id, roster_date)"
+        )
+        _backfill_roster_employee_identity_with_conn(conn)
+        duplicate = conn.execute(
+            """
+            SELECT 1
+            FROM employee_rosters
+            WHERE tenant_id IS NOT NULL
+              AND employee_id IS NOT NULL
+            GROUP BY tenant_id, employee_id, roster_date
+            HAVING COUNT(*) > 1
+            LIMIT 1
+            """
+        ).fetchone()
+        if not duplicate:
             conn.execute(
                 """
-                UPDATE employee_rosters
-                SET employee_id = (
-                    SELECT MIN(e.id)
-                    FROM users u
-                    JOIN employees e ON lower(e.email) = lower(u.email)
-                    WHERE u.id = employee_rosters.employee_user_id
-                )
-                WHERE employee_id IS NULL
-                  AND EXISTS (
-                      SELECT 1
-                      FROM users u
-                      JOIN employees e ON lower(e.email) = lower(u.email)
-                      WHERE u.id = employee_rosters.employee_user_id
-                  )
-                  AND (
-                      SELECT COUNT(DISTINCT e.id)
-                      FROM users u
-                      JOIN employees e ON lower(e.email) = lower(u.email)
-                      WHERE u.id = employee_rosters.employee_user_id
-                  ) = 1
+                CREATE UNIQUE INDEX IF NOT EXISTS uq_employee_rosters_tenant_employee_date
+                ON employee_rosters(tenant_id, employee_id, roster_date)
+                WHERE tenant_id IS NOT NULL AND employee_id IS NOT NULL
                 """
             )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_employee_rosters_migration_batch "
+            "ON employee_rosters(migration_batch_id, roster_date)"
+        )
+
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS shift_r1c_migration_batches (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            batch_key TEXT NOT NULL UNIQUE,
+            tenant_id INTEGER NOT NULL,
+            date_from TEXT NOT NULL,
+            date_to TEXT NOT NULL,
+            mode TEXT NOT NULL DEFAULT 'dry_run',
+            status TEXT NOT NULL,
+            source_assignment_count INTEGER NOT NULL DEFAULT 0,
+            source_checksum TEXT NOT NULL,
+            candidate_count INTEGER NOT NULL DEFAULT 0,
+            result_checksum TEXT NOT NULL,
+            summary_json TEXT NOT NULL,
+            site_review_json TEXT NOT NULL,
+            created_by_user_id INTEGER,
+            created_at TEXT NOT NULL,
+            completed_at TEXT,
+            rollback_status TEXT,
+            rolled_back_by_user_id INTEGER,
+            rolled_back_at TEXT
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS shift_r1c_migration_rows (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            batch_id INTEGER NOT NULL,
+            tenant_id INTEGER NOT NULL,
+            assignment_id INTEGER,
+            employee_id INTEGER,
+            employee_user_id INTEGER,
+            roster_date TEXT,
+            shift_id INTEGER,
+            outcome TEXT NOT NULL,
+            severity TEXT NOT NULL,
+            message TEXT,
+            roster_id INTEGER,
+            source_reference TEXT,
+            rollback_status TEXT,
+            created_at TEXT NOT NULL,
+            rolled_back_at TEXT,
+            UNIQUE(batch_id, assignment_id, roster_date),
+            FOREIGN KEY (batch_id) REFERENCES shift_r1c_migration_batches(id) ON DELETE CASCADE
+        )
+        """
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_shift_r1c_batches_tenant_status "
+        "ON shift_r1c_migration_batches(tenant_id, status, created_at)"
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_shift_r1c_rows_batch_outcome "
+        "ON shift_r1c_migration_rows(batch_id, outcome, roster_date)"
+    )
 
     if _table_exists(conn, "assignments"):
         _ensure_column(conn, "assignments", "work_mode_policy_id", "work_mode_policy_id INTEGER")
@@ -31182,6 +32525,8 @@ def _ensure_shift_workmode_payroll_schema(conn: sqlite3.Connection) -> None:
             WHERE {TENANT_SETTING_ENABLE_SHIFT_WORKMODE_PAYROLL_V2} IS NULL
             """
         )
+
+    _ensure_shift_r1g_bulk_schema(conn)
 
 
 def _backfill_company_profiles(conn: sqlite3.Connection) -> None:
@@ -31721,7 +33066,6 @@ def _ensure_employee_core7_phase5_schema(conn: sqlite3.Connection) -> None:
         ("supervisor_employee_id", "supervisor_employee_id INTEGER"),
         ("manager_employee_id", "manager_employee_id INTEGER"),
         ("work_location_id", "work_location_id INTEGER"),
-        ("default_shift_id", "default_shift_id INTEGER"),
         ("contract_summary", "contract_summary TEXT"),
     ):
         _ensure_column(conn, "employee_employments", column, definition)
@@ -34160,20 +35504,30 @@ def _cleanup_orphans(conn: sqlite3.Connection) -> None:
             """
         )
     if _table_exists(conn, "assignments"):
+        shift_orphan_clause = (
+            " OR (shift_id IS NOT NULL AND shift_id NOT IN (SELECT id FROM shifts))"
+            if "shift_id" in _table_columns(conn, "assignments")
+            else ""
+        )
         conn.execute(
-            """
+            f"""
             DELETE FROM assignments
             WHERE employee_user_id NOT IN (SELECT id FROM users)
                OR site_id NOT IN (SELECT id FROM sites)
-               OR (shift_id IS NOT NULL AND shift_id NOT IN (SELECT id FROM shifts))
+               {shift_orphan_clause}
             """
         )
     if _table_exists(conn, "pending_employee_assignments"):
+        shift_orphan_clause = (
+            " OR (shift_id IS NOT NULL AND shift_id NOT IN (SELECT id FROM shifts))"
+            if "shift_id" in _table_columns(conn, "pending_employee_assignments")
+            else ""
+        )
         conn.execute(
-            """
+            f"""
             DELETE FROM pending_employee_assignments
             WHERE site_id NOT IN (SELECT id FROM sites)
-               OR (shift_id IS NOT NULL AND shift_id NOT IN (SELECT id FROM shifts))
+               {shift_orphan_clause}
             """
         )
         conn.execute(
@@ -34991,8 +36345,6 @@ def _init_db() -> None:
                 notes TEXT,
                 pic_name TEXT,
                 pic_email TEXT,
-                shift_mode TEXT,
-                shift_data TEXT,
                 communication_configured INTEGER DEFAULT 0,
                 communication_enabled INTEGER DEFAULT 0,
                 communication_message_limit_per_day INTEGER DEFAULT 300,
@@ -35104,7 +36456,6 @@ def _init_db() -> None:
                 client_id INTEGER,
                 site_id INTEGER NOT NULL,
                 branch_id INTEGER,
-                shift_id INTEGER,
                 job_title TEXT,
                 start_date TEXT NOT NULL,
                 end_date TEXT,
@@ -35112,8 +36463,7 @@ def _init_db() -> None:
                 created_at TEXT,
                 updated_at TEXT,
                 FOREIGN KEY (employee_user_id) REFERENCES users(id) ON DELETE RESTRICT,
-                FOREIGN KEY (site_id) REFERENCES sites(id) ON DELETE RESTRICT,
-                FOREIGN KEY (shift_id) REFERENCES shifts(id) ON DELETE RESTRICT
+                FOREIGN KEY (site_id) REFERENCES sites(id) ON DELETE RESTRICT
             )
             """
         )
@@ -35123,7 +36473,6 @@ def _init_db() -> None:
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 employee_email TEXT NOT NULL,
                 site_id INTEGER NOT NULL,
-                shift_id INTEGER,
                 job_title TEXT,
                 start_date TEXT NOT NULL,
                 end_date TEXT,
@@ -35135,7 +36484,6 @@ def _init_db() -> None:
                 consumed_at TEXT,
                 assignment_id INTEGER,
                 FOREIGN KEY (site_id) REFERENCES sites(id) ON DELETE CASCADE,
-                FOREIGN KEY (shift_id) REFERENCES shifts(id) ON DELETE SET NULL,
                 FOREIGN KEY (assignment_id) REFERENCES assignments(id) ON DELETE SET NULL
             )
             """
@@ -36071,8 +37419,6 @@ def _init_db() -> None:
             _ensure_column(conn, "sites", "radius_meters", "radius_meters INTEGER")
             _ensure_column(conn, "sites", "pic_name", "pic_name TEXT")
             _ensure_column(conn, "sites", "pic_email", "pic_email TEXT")
-            _ensure_column(conn, "sites", "shift_mode", "shift_mode TEXT")
-            _ensure_column(conn, "sites", "shift_data", "shift_data TEXT")
             _ensure_column(conn, "sites", "updated_at", "updated_at TEXT")
         conn.execute(
             """
@@ -36610,11 +37956,9 @@ def _init_db() -> None:
             except sqlite3.IntegrityError:
                 pass
         if _table_exists(conn, "assignments"):
-            _ensure_column(conn, "assignments", "shift_id", "shift_id INTEGER")
             _ensure_column(conn, "assignments", "tenant_id", "tenant_id INTEGER")
             _ensure_assignment_employee_identity_schema(conn)
         if _table_exists(conn, "pending_employee_assignments"):
-            _ensure_column(conn, "pending_employee_assignments", "shift_id", "shift_id INTEGER")
             _ensure_column(conn, "pending_employee_assignments", "source", "source TEXT")
             _ensure_column(conn, "pending_employee_assignments", "created_by_user_id", "created_by_user_id INTEGER")
             _ensure_column(conn, "pending_employee_assignments", "created_by_email", "created_by_email TEXT")
@@ -38646,7 +39990,10 @@ def _employee_dashboard_v2_attendance_payload(user: User) -> dict:
 
 def _employee_dashboard_v2_attendance_method_config(user: User, today: str) -> dict:
     assignment, site, client, _employee, policy = _active_assignment_context(user, today)
-    shift_id = _row_get(assignment, "shift_id") if assignment else None
+    work_plan = _resolve_employee_work_plan(user.id, today)
+    shift_id = work_plan.get("shift_id")
+    if isinstance(work_plan.get("attendance_policy"), dict):
+        policy = dict(work_plan["attendance_policy"])
     policy_method = policy.get("policy_method_before_owner") or _attendance_policy_method(policy)
     owner_method = policy.get("owner_method")
     effective_method = owner_method or _attendance_policy_method(policy)
@@ -39124,7 +40471,7 @@ def _employee_v2_vertical_access(
         if site_id is None:
             site_id = int(_row_get(site, "id") or 0) if site else None
         if shift_id is None:
-            shift_id = _row_get(assignment, "shift_id") if assignment else None
+            shift_id = _canonical_employee_shift_id(user.id) if assignment else None
     policy = attendance_policy or _resolve_attendance_policy(
         site_id=site_id,
         client_id=client_id,
@@ -39637,7 +40984,7 @@ def _employee_dashboard_v2_payload(user: User, page_key: str = "home", preferred
     employee = _employee_by_email(user.email, only_active=False)
     assignment = _get_active_assignment(user.id)
     site, client = _employee_site_client_context(user, employee, assignment)
-    shift = _get_shift_by_id(_row_get(assignment, "shift_id")) if assignment else None
+    work_plan = _resolve_employee_work_plan(user.id, today)
     client_id = int(_row_get(client, "id") or 0) if client else None
     site_id = int(_row_get(site, "id") or 0) if site else None
 
@@ -39645,13 +40992,15 @@ def _employee_dashboard_v2_payload(user: User, page_key: str = "home", preferred
     attendance_policy = _resolve_attendance_policy(
         site_id=site_id,
         client_id=client_id,
-        shift_id=_row_get(assignment, "shift_id") if assignment else None,
+        shift_id=work_plan.get("shift_id"),
     )
+    if isinstance(work_plan.get("attendance_policy"), dict):
+        attendance_policy = dict(work_plan["attendance_policy"])
     vertical_access = _employee_v2_vertical_access(
         user,
         client_id=client_id,
         site_id=site_id,
-        shift_id=_row_get(assignment, "shift_id") if assignment else None,
+        shift_id=work_plan.get("shift_id"),
         attendance_policy=attendance_policy,
     )
 
@@ -39705,7 +41054,7 @@ def _employee_dashboard_v2_payload(user: User, page_key: str = "home", preferred
     guard_id = _row_get(employee, "nik") or f"G-{user.id:04d}"
     profile_photo = str(user.selfie_path or _row_get(employee, "photo_path") or "").strip().replace("\\", "/")
     profile_photo_url = _public_upload_url(profile_photo)
-    shift_label = _row_get(shift, "name") or _row_get(assignment, "shift_name") or "Belum ada shift"
+    shift_label = work_plan.get("shift_name") or "Belum ada shift"
     scope_display = _employee_scope_display(site, client, tenant_id=_resolve_tenant_id_for_user(user))
     site_name = scope_display["secondary_value"]
     client_name = scope_display["primary_value"]
@@ -40608,12 +41957,12 @@ def _get_supervisor_shift_ids(user_id: int) -> set[tuple[int, int]]:
         rows = conn.execute(
             f"""
             SELECT DISTINCT shift_id, site_id
-            FROM assignments
-            WHERE upper(COALESCE(status, 'ACTIVE')) = 'ACTIVE'
+            FROM employee_rosters
+            WHERE roster_date = ?
               AND shift_id IS NOT NULL
               AND site_id IN ({placeholders})
             """,
-            tuple(site_ids),
+            (_today_key(), *site_ids),
         ).fetchall()
         return {
             (int(_row_get(row, "shift_id", 0) or 0), int(_row_get(row, "site_id", 0) or 0))
@@ -40999,7 +42348,7 @@ def _assignment_for_employee_date_with_conn(
                 a.id,
                 a.employee_user_id,
                 a.site_id,
-                a.shift_id,
+                r.shift_id,
                 a.start_date,
                 a.end_date,
                 s.client_id,
@@ -41010,7 +42359,10 @@ def _assignment_for_employee_date_with_conn(
             FROM assignments a
             JOIN users u ON u.id = a.employee_user_id
             JOIN sites s ON s.id = a.site_id
-            LEFT JOIN shifts sh ON sh.id = a.shift_id
+            LEFT JOIN employee_rosters r
+              ON r.employee_user_id = a.employee_user_id
+             AND r.roster_date = ?
+            LEFT JOIN shifts sh ON sh.id = r.shift_id
             WHERE lower(u.email) = ?
               AND upper(COALESCE(a.status, 'ACTIVE')) = 'ACTIVE'
               AND a.start_date <= ?
@@ -41018,7 +42370,7 @@ def _assignment_for_employee_date_with_conn(
             ORDER BY a.start_date DESC, a.id DESC
             LIMIT 1
             """,
-            (email_key, date_key, date_key),
+            (date_key, email_key, date_key, date_key),
         ).fetchone()
         if row:
             return dict(row)
@@ -41195,6 +42547,11 @@ def _resolve_employee_work_plan_with_conn(
         "employee_user_id": employee_user_id,
         "date": target_date,
         "source": "missing",
+        "resolution_reason": "work_plan_missing",
+        "resolution_provenance": {
+            "strategy": "none",
+            "candidate_count": 0,
+        },
         "ready": False,
         "blockers": [{"code": "work_plan_missing", "message": "Jadwal kerja belum tersedia."}],
         "assignment_id": None,
@@ -41215,9 +42572,38 @@ def _resolve_employee_work_plan_with_conn(
         "is_off_day": False,
         "work_mode": "ONSITE",
         "work_mode_policy": _resolve_work_mode_policy_with_conn(conn, tenant_id=None, work_mode="ONSITE"),
+        "attendance_policy": _owner_platform_default_attendance_policy(),
     }
     if not employee_user_id or not _table_exists(conn, "users"):
         return missing_plan
+    user_row = conn.execute(
+        "SELECT id, tenant_id FROM users WHERE id = ?",
+        (employee_user_id,),
+    ).fetchone()
+    if not user_row:
+        return {
+            **missing_plan,
+            "resolution_reason": "employee_user_missing",
+            "blockers": [{"code": "employee_user_missing", "message": "Akun employee tidak ditemukan."}],
+        }
+    user_tenant_id = int(_row_get(user_row, "tenant_id") or 0) or None
+    missing_plan = {
+        **missing_plan,
+        "resolution_reason": "employee_roster_missing",
+        "resolution_provenance": {
+            "strategy": "employee_roster_business_date",
+            "authoritative_source": "employee_rosters",
+            "business_date": target_date,
+            "candidate_count": 0,
+            "fallback_used": False,
+            "legacy_sources_consulted": [],
+        },
+        "blockers": [{
+            "code": "employee_roster_missing",
+            "message": "Employee belum memiliki roster pada tanggal kerja ini.",
+        }],
+        "tenant_id": user_tenant_id,
+    }
 
     roster = None
     if _table_exists(conn, "employee_rosters"):
@@ -41225,9 +42611,15 @@ def _resolve_employee_work_plan_with_conn(
             """
             SELECT
                 r.*,
+                e.id AS employee_row_id,
+                e.tenant_id AS employee_tenant_id,
+                s.id AS site_row_id,
+                s.tenant_id AS site_tenant_id,
                 s.name AS site_name,
                 s.timezone AS site_timezone,
+                s.is_active AS site_is_active,
                 sh.id AS shift_row_id,
+                sh.tenant_id AS shift_tenant_id,
                 sh.name AS shift_name,
                 sh.code AS shift_code,
                 sh.start_time AS shift_start_time,
@@ -41235,8 +42627,10 @@ def _resolve_employee_work_plan_with_conn(
                 sh.grace_minutes AS shift_grace_minutes,
                 sh.minimum_work_minutes AS shift_minimum_work_minutes,
                 sh.is_overnight AS shift_is_overnight,
-                sh.is_off_day AS shift_is_off_day
+                sh.is_off_day AS shift_is_off_day,
+                sh.is_active AS shift_is_active
             FROM employee_rosters r
+            LEFT JOIN employees e ON e.id = r.employee_id
             LEFT JOIN sites s ON s.id = r.site_id
             LEFT JOIN shifts sh ON sh.id = r.shift_id
             WHERE r.employee_user_id = ?
@@ -41248,10 +42642,9 @@ def _resolve_employee_work_plan_with_conn(
             (employee_user_id, target_date),
         ).fetchone()
     if roster:
-        tenant_id = int(_row_get(roster, "tenant_id") or 0) or None
+        tenant_id = int(_row_get(roster, "tenant_id") or _row_get(roster, "site_tenant_id") or user_tenant_id or 0) or None
         site_id = int(_row_get(roster, "site_id") or 0) or None
-        if not tenant_id and site_id:
-            tenant_id = _resolve_tenant_id_for_site(site_id)
+        client_id = int(_row_get(roster, "client_id") or 0) or None
         shift = _shift_snapshot_from_row(
             {
                 "id": _row_get(roster, "shift_row_id") or _row_get(roster, "shift_id"),
@@ -41265,21 +42658,75 @@ def _resolve_employee_work_plan_with_conn(
                 "is_off_day": _row_get(roster, "shift_is_off_day", 0),
             }
         )
+        blockers = []
+        if site_id and not _row_get(roster, "site_row_id"):
+            blockers.append({"code": "site_missing", "message": "Site pada roster tidak ditemukan."})
+        elif site_id and int(_row_get(roster, "site_is_active", 1) or 0) != 1:
+            blockers.append({"code": "site_inactive", "message": "Site pada roster sudah tidak aktif."})
+        site_tenant_id = int(_row_get(roster, "site_tenant_id") or 0) or None
+        roster_tenant_id = int(_row_get(roster, "tenant_id") or 0) or None
+        employee_tenant_id = int(_row_get(roster, "employee_tenant_id") or 0) or None
+        if not _row_get(roster, "employee_row_id"):
+            blockers.append({
+                "code": "employee_unresolved",
+                "message": "Roster belum terhubung ke Employee canonical.",
+            })
+        if user_tenant_id and any(
+            value and value != user_tenant_id
+            for value in (
+                tenant_id,
+                employee_tenant_id,
+                site_tenant_id,
+                roster_tenant_id,
+            )
+        ):
+            blockers.append({
+                "code": "tenant_mismatch",
+                "message": "Roster, Employee, Site, dan akun user berada pada tenant berbeda.",
+            })
+        if not shift["id"]:
+            blockers.append({"code": "shift_unresolved", "message": "Roster belum memiliki Shift yang valid."})
+        elif int(_row_get(roster, "shift_is_active", 0) or 0) != 1:
+            blockers.append({"code": "shift_inactive", "message": "Shift pada roster sudah tidak aktif."})
+        shift_tenant_id = int(_row_get(roster, "shift_tenant_id") or 0) or None
+        if shift_tenant_id and tenant_id and shift_tenant_id != tenant_id:
+            blockers.append({"code": "shift_tenant_mismatch", "message": "Shift pada roster berasal dari tenant berbeda."})
         work_mode_policy = _resolve_work_mode_policy_with_conn(
             conn,
             tenant_id=tenant_id,
             policy_id=int(_row_get(roster, "work_mode_policy_id") or 0) or None,
             work_mode=_row_get(roster, "work_mode"),
         )
+        attendance_policy = _resolve_attendance_policy_with_conn(
+            conn,
+            site_id=site_id,
+            client_id=client_id,
+            shift_id=shift["id"],
+            as_of_date=target_date,
+            tenant_id=tenant_id,
+        )
         return {
             **missing_plan,
             "source": "roster",
-            "ready": True,
-            "blockers": [],
+            "resolution_reason": "roster_date_override",
+            "resolution_provenance": {
+                "strategy": "employee_roster_business_date",
+                "authoritative_source": "employee_rosters",
+                "roster_id": int(_row_get(roster, "id") or 0) or None,
+                "roster_source": _row_get(roster, "source"),
+                "employee_id": int(_row_get(roster, "employee_id") or 0) or None,
+                "business_date": target_date,
+                "assignment_id": int(_row_get(roster, "assignment_id") or 0) or None,
+                "candidate_count": 1,
+                "fallback_used": False,
+                "legacy_sources_consulted": [],
+            },
+            "ready": not blockers,
+            "blockers": blockers,
             "assignment_id": int(_row_get(roster, "assignment_id") or 0) or None,
             "employee_id": int(_row_get(roster, "employee_id") or 0) or None,
             "tenant_id": tenant_id,
-            "client_id": int(_row_get(roster, "client_id") or 0) or None,
+            "client_id": client_id,
             "site_id": site_id,
             "site_name": _row_get(roster, "site_name"),
             "timezone": _row_get(roster, "site_timezone") or "Asia/Jakarta",
@@ -41294,107 +42741,50 @@ def _resolve_employee_work_plan_with_conn(
             "is_off_day": shift["is_off_day"],
             "work_mode": work_mode_policy["key"],
             "work_mode_policy": work_mode_policy,
+            "attendance_policy": attendance_policy,
         }
-
-    assignment = None
-    if _table_exists(conn, "assignments"):
-        assignment = conn.execute(
-            """
-            SELECT
-                a.*,
-                s.client_id AS site_client_id,
-                s.tenant_id AS site_tenant_id,
-                s.name AS site_name,
-                s.timezone AS site_timezone,
-                s.work_mode AS site_work_mode,
-                sh.id AS shift_row_id,
-                sh.name AS shift_name,
-                sh.code AS shift_code,
-                sh.start_time AS shift_start_time,
-                sh.end_time AS shift_end_time,
-                sh.grace_minutes AS shift_grace_minutes,
-                sh.minimum_work_minutes AS shift_minimum_work_minutes,
-                sh.is_overnight AS shift_is_overnight,
-                sh.is_off_day AS shift_is_off_day
-            FROM assignments a
-            LEFT JOIN sites s ON s.id = a.site_id
-            LEFT JOIN shifts sh ON sh.id = a.shift_id
-            WHERE a.employee_user_id = ?
-              AND upper(COALESCE(a.status, 'ACTIVE')) = 'ACTIVE'
-              AND a.start_date <= ?
-              AND (a.end_date IS NULL OR a.end_date = '' OR a.end_date >= ?)
-            ORDER BY a.start_date DESC, a.id DESC
-            LIMIT 1
-            """,
-            (employee_user_id, target_date, target_date),
-        ).fetchone()
-    if not assignment:
-        return missing_plan
-
-    tenant_id = int(_row_get(assignment, "tenant_id") or _row_get(assignment, "site_tenant_id") or 0) or None
-    site_id = int(_row_get(assignment, "site_id") or 0) or None
-    if not tenant_id and site_id:
-        tenant_id = _resolve_tenant_id_for_site(site_id)
-    shift = _shift_snapshot_from_row(
-        {
-            "id": _row_get(assignment, "shift_row_id") or _row_get(assignment, "shift_id"),
-            "name": _row_get(assignment, "shift_name"),
-            "code": _row_get(assignment, "shift_code"),
-            "start_time": _row_get(assignment, "shift_start_time"),
-            "end_time": _row_get(assignment, "shift_end_time"),
-            "grace_minutes": _row_get(assignment, "shift_grace_minutes", 0),
-            "minimum_work_minutes": _row_get(assignment, "shift_minimum_work_minutes", 0),
-            "is_overnight": _row_get(assignment, "shift_is_overnight", 0),
-            "is_off_day": _row_get(assignment, "shift_is_off_day", 0),
-        }
-    )
-    work_mode = _row_get(assignment, "default_work_mode") or _row_get(assignment, "site_work_mode") or "ONSITE"
-    work_mode_policy = _resolve_work_mode_policy_with_conn(
-        conn,
-        tenant_id=tenant_id,
-        policy_id=int(_row_get(assignment, "work_mode_policy_id") or 0) or None,
-        work_mode=work_mode,
-    )
-    return {
-        **missing_plan,
-        "source": "assignment",
-        "ready": True,
-        "blockers": [],
-        "assignment_id": int(_row_get(assignment, "id") or 0) or None,
-        "employee_id": int(_row_get(assignment, "employee_id") or 0) or None,
-        "tenant_id": tenant_id,
-        "client_id": int(_row_get(assignment, "client_id") or _row_get(assignment, "site_client_id") or 0) or None,
-        "site_id": site_id,
-        "site_name": _row_get(assignment, "site_name"),
-        "timezone": _row_get(assignment, "site_timezone") or "Asia/Jakarta",
-        "shift": shift,
-        "shift_id": shift["id"],
-        "shift_name": shift["name"],
-        "start_time": shift["start_time"],
-        "end_time": shift["end_time"],
-        "grace_minutes": shift["grace_minutes"],
-        "minimum_work_minutes": shift["minimum_work_minutes"],
-        "is_overnight": shift["is_overnight"],
-        "is_off_day": shift["is_off_day"],
-        "work_mode": work_mode_policy["key"],
-        "work_mode_policy": work_mode_policy,
-    }
+    return missing_plan
 
 
 def _work_plan_contract(work_plan: dict | None) -> dict:
     plan = work_plan if isinstance(work_plan, dict) else {}
     shift = plan.get("shift") if isinstance(plan.get("shift"), dict) else {}
+    attendance_policy = (
+        plan.get("attendance_policy")
+        if isinstance(plan.get("attendance_policy"), dict)
+        else _owner_platform_default_attendance_policy()
+    )
     start_time = plan.get("start_time") or shift.get("start_time")
     end_time = plan.get("end_time") or shift.get("end_time")
     timezone = plan.get("timezone") or "Asia/Jakarta"
     blockers = list(plan.get("blockers") or [])
     if plan.get("source") == "missing":
         blockers = blockers or [{"code": "schedule_unresolved", "message": "Jadwal kerja belum tersedia."}]
-    if not plan.get("is_off_day") and not (start_time and end_time):
+    blocker_codes = {str(item.get("code")) for item in blockers if isinstance(item, dict)}
+    if not plan.get("is_off_day") and not (start_time and end_time) and "shift_unresolved" not in blocker_codes:
         blockers.append({"code": "shift_unresolved", "message": "Shift aktif belum memiliki jam mulai dan selesai."})
+    policy_grace = attendance_policy.get("grace_minutes")
+    grace_minutes = int(
+        policy_grace
+        if policy_grace is not None
+        else (plan.get("grace_minutes") if plan.get("grace_minutes") is not None else shift.get("grace_minutes") or 0)
+    )
+    policy_minimum = attendance_policy.get("work_duration_minutes")
+    minimum_work_minutes = int(
+        policy_minimum
+        if policy_minimum is not None
+        else (
+            plan.get("minimum_work_minutes")
+            if plan.get("minimum_work_minutes") is not None
+            else shift.get("minimum_work_minutes") or 0
+        )
+    )
+    late_threshold_minutes = int(attendance_policy.get("late_threshold_minutes") or 0)
     return {
         "ready": bool(plan.get("ready")) and not blockers,
         "source": plan.get("source") or "missing",
+        "resolution_reason": plan.get("resolution_reason") or "work_plan_missing",
+        "resolution_provenance": dict(plan.get("resolution_provenance") or {}),
         "employee_id": int(plan.get("employee_id") or 0) or None,
         "employee_user_id": int(plan.get("employee_user_id") or 0) or None,
         "assignment_id": int(plan.get("assignment_id") or 0) or None,
@@ -41405,8 +42795,13 @@ def _work_plan_contract(work_plan: dict | None) -> dict:
         "shift_id": int(plan.get("shift_id") or shift.get("id") or 0) or None,
         "scheduled_start": start_time,
         "scheduled_end": end_time,
-        "grace_minutes": int(plan.get("grace_minutes") or shift.get("grace_minutes") or 0),
-        "minimum_work_minutes": int(plan.get("minimum_work_minutes") or shift.get("minimum_work_minutes") or 0),
+        "grace_minutes": grace_minutes,
+        "late_threshold_minutes": late_threshold_minutes,
+        "allowed_late_minutes": max(grace_minutes, late_threshold_minutes),
+        "minimum_work_minutes": minimum_work_minutes,
+        "attendance_policy_id": int(attendance_policy.get("policy_id") or 0) or None,
+        "attendance_policy_source": attendance_policy.get("policy_source") or "owner_platform_default",
+        "attendance_policy_match": attendance_policy.get("policy_match") or "platform_default",
         "is_overnight": bool(plan.get("is_overnight") or shift.get("is_overnight")),
         "is_off_day": bool(plan.get("is_off_day") or shift.get("is_off_day")),
         "work_mode": plan.get("work_mode") or "ONSITE",
@@ -41456,6 +42851,13 @@ def _resolve_employee_work_plan(employee_user_id: int, date_key: str | None = No
         return _resolve_employee_work_plan_with_conn(conn, employee_user_id, date_key)
     finally:
         conn.close()
+
+
+def _canonical_employee_shift_id(employee_user_id: int | None, date_key: str | None = None) -> int | None:
+    if not employee_user_id:
+        return None
+    plan = _resolve_employee_work_plan(int(employee_user_id), date_key or _today_key())
+    return int(plan.get("shift_id") or 0) or None
 
 
 def _work_mode_display_label(value: object) -> str:
@@ -41564,8 +42966,8 @@ def _list_roster_assignment_options(
                 a.site_id,
                 s.name AS site_name,
                 COALESCE(c.name, s.client_name) AS client_name,
-                a.shift_id AS default_shift_id,
-                sh.name AS default_shift_name,
+                NULL AS default_shift_id,
+                NULL AS default_shift_name,
                 a.work_mode_policy_id AS default_work_mode_policy_id,
                 COALESCE(a.default_work_mode, wmp.key, 'ONSITE') AS default_work_mode,
                 a.start_date,
@@ -41574,7 +42976,6 @@ def _list_roster_assignment_options(
             JOIN users u ON u.id = a.employee_user_id
             JOIN sites s ON s.id = a.site_id
             LEFT JOIN clients c ON c.id = s.client_id
-            LEFT JOIN shifts sh ON sh.id = a.shift_id
             LEFT JOIN work_mode_policies wmp ON wmp.id = a.work_mode_policy_id
             WHERE {' AND '.join(clauses)}
             ORDER BY COALESCE(c.name, s.client_name), s.name, u.name, u.email
@@ -41591,6 +42992,7 @@ def _list_employee_rosters(
     *,
     tenant_id: int | None = None,
     site_id: int | None = None,
+    employee_id: int | None = None,
     employee_user_id: int | None = None,
     date_from: str,
     date_to: str,
@@ -41601,11 +43003,14 @@ def _list_employee_rosters(
         clauses = ["r.roster_date BETWEEN ? AND ?"]
         params: list[object] = [date_from, date_to]
         if tenant_id:
-            clauses.append("(r.tenant_id = ? OR s.tenant_id = ?)")
-            params.extend([tenant_id, tenant_id])
+            clauses.append("r.tenant_id = ?")
+            params.append(tenant_id)
         if site_id:
             clauses.append("r.site_id = ?")
             params.append(site_id)
+        if employee_id:
+            clauses.append("r.employee_id = ?")
+            params.append(employee_id)
         if employee_user_id:
             clauses.append("r.employee_user_id = ?")
             params.append(employee_user_id)
@@ -41643,38 +43048,55 @@ def _list_employee_rosters(
 
 def _roster_payload_from_form(form: dict, actor: User | None = None) -> tuple[dict | None, str | None]:
     assignment_raw = (form.get("assignment_id") or "").strip()
+    employee_raw = (form.get("employee_id") or "").strip()
+    employee_user_raw = (form.get("employee_user_id") or "").strip()
+    tenant_raw = (form.get("tenant_id") or "").strip()
+    client_raw = (form.get("client_id") or "").strip()
+    site_raw = (form.get("site_id") or "").strip()
     date_key = _normalize_date_input(form.get("roster_date"))
     shift_raw = (form.get("shift_id") or "").strip()
     policy_raw = (form.get("work_mode_policy_id") or "").strip()
     status = (form.get("status") or "scheduled").strip().lower()
     notes = _clean_company_profile_text(form.get("notes"), 500)
-    if not assignment_raw.isdigit():
-        return None, "Assignment wajib dipilih untuk roster."
     if not date_key:
         return None, "Tanggal roster tidak valid."
     if status not in {"scheduled", "cancelled"}:
         status = "scheduled"
-    assignment = _get_assignment_by_id(int(assignment_raw))
-    if not assignment:
-        return None, "Assignment tidak ditemukan."
-    start_date = _normalize_date_input(assignment.get("start_date")) or assignment.get("start_date")
-    end_date = _normalize_date_input(assignment.get("end_date")) if assignment.get("end_date") else None
-    if start_date and date_key < start_date:
-        return None, "Tanggal roster berada sebelum assignment aktif."
-    if end_date and date_key > end_date:
-        return None, "Tanggal roster berada setelah assignment selesai."
+    assignment = None
+    if assignment_raw:
+        if not assignment_raw.isdigit():
+            return None, "Assignment roster tidak valid."
+        assignment = _get_assignment_by_id(int(assignment_raw))
+        if not assignment:
+            return None, "Assignment tidak ditemukan."
 
-    tenant_id = int(assignment.get("tenant_id") or 0) or _resolve_tenant_id_for_site(assignment.get("site_id")) or _resolve_tenant_id_for_user(actor)
-    site_id = int(assignment.get("site_id") or 0) or None
-    shift_id = None
-    if shift_raw:
-        if not shift_raw.isdigit():
-            return None, "Shift roster tidak valid."
-        shift_id = int(shift_raw)
-        if site_id and not _site_shift_available(site_id, shift_id, tenant_id=tenant_id):
-            return None, "Shift roster belum tersedia di site."
-    else:
-        shift_id = int(assignment.get("shift_id") or 0) or None
+    employee_id = int(employee_raw) if employee_raw.isdigit() else None
+    employee_user_id = int(employee_user_raw) if employee_user_raw.isdigit() else None
+    if assignment:
+        employee_id = employee_id or int(assignment.get("employee_id") or 0) or None
+        employee_user_id = employee_user_id or int(assignment.get("employee_user_id") or 0) or None
+    if not employee_id and not employee_user_id:
+        return None, "Employee canonical wajib dipilih untuk roster."
+
+    tenant_id = (
+        int(tenant_raw)
+        if tenant_raw.isdigit()
+        else _resolve_tenant_id_for_user(actor)
+    )
+    if not tenant_id and assignment:
+        tenant_id = (
+            int(assignment.get("tenant_id") or 0)
+            or _resolve_tenant_id_for_site(assignment.get("site_id"))
+        )
+    site_id = int(site_raw) if site_raw.isdigit() else None
+    client_id = int(client_raw) if client_raw.isdigit() else None
+    if assignment:
+        site_id = site_id or int(assignment.get("site_id") or 0) or None
+        client_id = client_id or int(assignment.get("client_id") or 0) or None
+
+    if not shift_raw.isdigit() or int(shift_raw) <= 0:
+        return None, "Shift roster wajib dipilih secara eksplisit."
+    shift_id = int(shift_raw)
 
     operational_policies = _list_operational_work_mode_policies(tenant_id, include_global=True)
     operational_by_id = {int(row.get("id") or 0): row for row in operational_policies}
@@ -41690,8 +43112,14 @@ def _roster_payload_from_form(form: dict, actor: User | None = None) -> tuple[di
             return None, "Work mode roster hanya mendukung Office, Visit, atau Remote."
         work_mode = _normalize_work_mode_key(policy.get("key"))
     else:
-        work_mode_policy_id = int(assignment.get("work_mode_policy_id") or 0) or None
-        work_mode = _normalize_work_mode_key(assignment.get("default_work_mode"))
+        work_mode_policy_id = (
+            int(assignment.get("work_mode_policy_id") or 0) or None
+            if assignment
+            else None
+        )
+        work_mode = _normalize_work_mode_key(
+            assignment.get("default_work_mode") if assignment else "ONSITE"
+        )
         if work_mode not in operational_by_key:
             work_mode = "ONSITE"
         if work_mode_policy_id not in operational_by_id:
@@ -41700,10 +43128,10 @@ def _roster_payload_from_form(form: dict, actor: User | None = None) -> tuple[di
 
     return {
         "tenant_id": tenant_id,
-        "employee_id": int(assignment.get("employee_id") or 0) or None,
-        "employee_user_id": int(assignment.get("employee_user_id") or 0),
-        "assignment_id": int(assignment.get("id") or 0),
-        "client_id": int(assignment.get("client_id") or 0) or None,
+        "employee_id": employee_id,
+        "employee_user_id": employee_user_id,
+        "assignment_id": int(assignment.get("id") or 0) if assignment else None,
+        "client_id": client_id,
         "site_id": site_id,
         "shift_id": shift_id,
         "work_mode_policy_id": work_mode_policy_id,
@@ -41713,64 +43141,228 @@ def _roster_payload_from_form(form: dict, actor: User | None = None) -> tuple[di
         "source": "manual",
         "notes": notes or None,
         "created_by_user_id": actor.id if actor else None,
+        "updated_by_user_id": actor.id if actor else None,
+        "expected_updated_at": form.get("expected_updated_at"),
     }, None
 
 
 def _validate_employee_roster_payload_with_conn(conn: sqlite3.Connection, payload: dict) -> dict:
     normalized = dict(payload or {})
-    assignment_id = int(normalized.get("assignment_id") or 0)
-    if not assignment_id:
-        raise ValueError("Assignment wajib dipilih untuk roster.")
-    assignment = conn.execute("SELECT * FROM assignments WHERE id = ?", (assignment_id,)).fetchone()
-    if not assignment:
-        raise ValueError("Assignment tidak ditemukan.")
-    assignment_employee_user_id = int(_row_get(assignment, "employee_user_id") or 0)
-    if assignment_employee_user_id and int(normalized.get("employee_user_id") or 0) != assignment_employee_user_id:
-        raise ValueError("Roster employee_user_id tidak cocok dengan assignment.")
-    assignment_employee_id = int(_row_get(assignment, "employee_id") or 0) or _resolve_assignment_employee_id(conn, assignment_employee_user_id)
-    if assignment_employee_id:
-        payload_employee_id = int(normalized.get("employee_id") or 0) or None
-        if payload_employee_id and payload_employee_id != assignment_employee_id:
-            raise ValueError("Roster employee_id tidak cocok dengan assignment.")
-        normalized["employee_id"] = assignment_employee_id
-    normalized["employee_user_id"] = assignment_employee_user_id
-    normalized["site_id"] = int(_row_get(assignment, "site_id") or normalized.get("site_id") or 0) or None
-    normalized["client_id"] = int(_row_get(assignment, "client_id") or normalized.get("client_id") or 0) or None
-    normalized["tenant_id"] = int(_row_get(assignment, "tenant_id") or normalized.get("tenant_id") or 0) or _resolve_tenant_id_for_site(normalized.get("site_id"))
+    tenant_id = int(normalized.get("tenant_id") or 0) or None
+    identity = _resolve_roster_employee_identity_with_conn(
+        conn,
+        tenant_id=tenant_id,
+        employee_id=int(normalized.get("employee_id") or 0) or None,
+        employee_user_id=int(normalized.get("employee_user_id") or 0) or None,
+        require_active_employee=True,
+    )
+    normalized["tenant_id"] = identity["tenant_id"]
+    normalized["employee_id"] = identity["employee_id"]
+    normalized["employee_user_id"] = identity["employee_user_id"]
+
     roster_date = _normalize_date_input(normalized.get("roster_date"))
     if not roster_date:
         raise ValueError("Tanggal roster tidak valid.")
     normalized["roster_date"] = roster_date
-    start_date = _normalize_date_input(_row_get(assignment, "start_date")) or _row_get(assignment, "start_date")
-    end_date = _normalize_date_input(_row_get(assignment, "end_date")) if _row_get(assignment, "end_date") else None
-    if start_date and roster_date < start_date:
-        raise ValueError("Tanggal roster berada sebelum assignment aktif.")
-    if end_date and roster_date > end_date:
-        raise ValueError("Tanggal roster berada setelah assignment selesai.")
+
     shift_id = int(normalized.get("shift_id") or 0) or None
-    if shift_id and normalized.get("site_id") and not _site_shift_available_with_conn(
-        conn,
-        int(normalized["site_id"]),
-        shift_id,
-        tenant_id=normalized.get("tenant_id"),
-    ):
-        raise ValueError("Shift roster belum tersedia di site.")
-    if assignment_employee_id and "employee_id" in _table_columns(conn, "employee_rosters"):
-        row = conn.execute(
+    if not shift_id:
+        raise ValueError("Shift roster wajib dipilih secara eksplisit.")
+    shift = conn.execute(
+        "SELECT id, tenant_id, is_active FROM shifts WHERE id = ?",
+        (shift_id,),
+    ).fetchone()
+    if not shift:
+        raise ValueError("Shift roster tidak ditemukan.")
+    shift_tenant_id = int(_row_get(shift, "tenant_id") or 0) or None
+    if shift_tenant_id and shift_tenant_id != identity["tenant_id"]:
+        raise ValueError("Shift roster berasal dari tenant berbeda.")
+    if int(_row_get(shift, "is_active", 0) or 0) != 1:
+        raise ValueError("Shift inactive tidak dapat digunakan untuk roster baru.")
+    normalized["shift_id"] = shift_id
+
+    status = str(normalized.get("status") or "scheduled").strip().lower()
+    if status not in {"scheduled", "cancelled"}:
+        raise ValueError("Status roster tidak valid.")
+    normalized["status"] = status
+    source = str(normalized.get("source") or "manual").strip().lower().replace(" ", "_")
+    if not source or len(source) > 64 or not re.fullmatch(r"[a-z0-9_-]+", source):
+        raise ValueError("Source roster tidak valid.")
+    normalized["source"] = source
+    normalized["notes"] = _clean_company_profile_text(normalized.get("notes"), 500) or None
+
+    assignment_id = int(normalized.get("assignment_id") or 0) or None
+    site_id = int(normalized.get("site_id") or 0) or None
+    client_id = int(normalized.get("client_id") or 0) or None
+    assignment = None
+    if assignment_id:
+        assignment = conn.execute(
             """
-            SELECT id, employee_user_id
-            FROM employee_rosters
-            WHERE employee_id = ?
-              AND roster_date = ?
-              AND employee_user_id <> ?
-              AND lower(COALESCE(status, 'scheduled')) NOT IN ('cancelled', 'deleted')
-            LIMIT 1
+            SELECT a.*, s.tenant_id AS site_tenant_id, s.client_id AS site_client_id
+            FROM assignments a
+            LEFT JOIN sites s ON s.id = a.site_id
+            WHERE a.id = ?
             """,
-            (assignment_employee_id, roster_date, assignment_employee_user_id),
+            (assignment_id,),
         ).fetchone()
-        if row:
-            raise ValueError("Roster canonical employee sudah ada pada tanggal ini.")
+        if not assignment:
+            raise ValueError("Context Assignment tidak ditemukan.")
+        assignment_employee_id = (
+            int(_row_get(assignment, "employee_id") or 0)
+            or _resolve_assignment_employee_id(
+                conn,
+                int(_row_get(assignment, "employee_user_id") or 0) or None,
+            )
+        )
+        if assignment_employee_id != identity["employee_id"]:
+            raise ValueError("Context Assignment tidak cocok dengan Employee canonical.")
+        assignment_tenant_id = (
+            int(_row_get(assignment, "tenant_id") or 0)
+            or int(_row_get(assignment, "site_tenant_id") or 0)
+            or None
+        )
+        if assignment_tenant_id != identity["tenant_id"]:
+            raise ValueError("Context Assignment berasal dari tenant berbeda.")
+        assignment_site_id = int(_row_get(assignment, "site_id") or 0) or None
+        assignment_client_id = (
+            int(_row_get(assignment, "client_id") or 0)
+            or int(_row_get(assignment, "site_client_id") or 0)
+            or None
+        )
+        if site_id and assignment_site_id and site_id != assignment_site_id:
+            raise ValueError("Context Site tidak cocok dengan Assignment.")
+        if client_id and assignment_client_id and client_id != assignment_client_id:
+            raise ValueError("Context Client tidak cocok dengan Assignment.")
+        site_id = site_id or assignment_site_id
+        client_id = client_id or assignment_client_id
+
+    if site_id:
+        site = conn.execute(
+            "SELECT id, tenant_id, client_id FROM sites WHERE id = ?",
+            (site_id,),
+        ).fetchone()
+        if not site:
+            raise ValueError("Context Site tidak ditemukan.")
+        if int(_row_get(site, "tenant_id") or 0) != identity["tenant_id"]:
+            raise ValueError("Context Site berasal dari tenant berbeda.")
+        site_client_id = int(_row_get(site, "client_id") or 0) or None
+        if client_id and site_client_id and client_id != site_client_id:
+            raise ValueError("Context Site dan Client tidak cocok.")
+        client_id = client_id or site_client_id
+    if client_id:
+        client = conn.execute(
+            "SELECT id, tenant_id FROM clients WHERE id = ?",
+            (client_id,),
+        ).fetchone()
+        if not client:
+            raise ValueError("Context Client tidak ditemukan.")
+        if int(_row_get(client, "tenant_id") or 0) != identity["tenant_id"]:
+            raise ValueError("Context Client berasal dari tenant berbeda.")
+    normalized["assignment_id"] = assignment_id
+    normalized["site_id"] = site_id
+    normalized["client_id"] = client_id
+
+    policy_id = int(normalized.get("work_mode_policy_id") or 0) or None
+    if policy_id and _table_exists(conn, "work_mode_policies"):
+        policy = conn.execute(
+            "SELECT id, tenant_id, is_active FROM work_mode_policies WHERE id = ?",
+            (policy_id,),
+        ).fetchone()
+        if not policy or int(_row_get(policy, "is_active", 0) or 0) != 1:
+            raise ValueError("Work mode policy roster tidak ditemukan atau inactive.")
+        policy_tenant_id = int(_row_get(policy, "tenant_id") or 0) or None
+        if policy_tenant_id and policy_tenant_id != identity["tenant_id"]:
+            raise ValueError("Work mode policy roster berasal dari tenant berbeda.")
+    normalized["work_mode_policy_id"] = policy_id
+    normalized["work_mode"] = _normalize_work_mode_key(normalized.get("work_mode"))
     return normalized
+
+
+def _snapshot_value_contains_roster_id(value: object, roster_id: int) -> bool:
+    if isinstance(value, dict):
+        try:
+            candidate_roster_id = int(value.get("roster_id") or 0)
+        except (TypeError, ValueError):
+            candidate_roster_id = 0
+        if candidate_roster_id == roster_id:
+            return True
+        return any(_snapshot_value_contains_roster_id(item, roster_id) for item in value.values())
+    if isinstance(value, list):
+        return any(_snapshot_value_contains_roster_id(item, roster_id) for item in value)
+    return False
+
+
+def _roster_has_attendance_snapshot_with_conn(
+    conn: sqlite3.Connection,
+    roster: sqlite3.Row | dict,
+) -> bool:
+    roster_id = int(_row_get(roster, "id") or 0)
+    employee_id = int(_row_get(roster, "employee_id") or 0) or None
+    employee_user_id = int(_row_get(roster, "employee_user_id") or 0) or None
+    roster_date = _row_get(roster, "roster_date")
+    if not roster_id or not roster_date:
+        return False
+    snapshots: list[object] = []
+    if _table_exists(conn, "attendance"):
+        clauses = ["date = ?", "work_plan_snapshot IS NOT NULL", "trim(work_plan_snapshot) <> ''"]
+        params: list[object] = [roster_date]
+        identity_clauses = []
+        if employee_id:
+            identity_clauses.append("employee_id = ?")
+            params.append(employee_id)
+        if employee_user_id:
+            user = conn.execute("SELECT email FROM users WHERE id = ?", (employee_user_id,)).fetchone()
+            email = str(_row_get(user, "email") or "").strip().lower()
+            if email:
+                identity_clauses.append("lower(employee_email) = ?")
+                params.append(email)
+        if identity_clauses:
+            clauses.append(f"({' OR '.join(identity_clauses)})")
+            snapshots.extend(
+                row["work_plan_snapshot"]
+                for row in conn.execute(
+                    f"SELECT work_plan_snapshot FROM attendance WHERE {' AND '.join(clauses)}",
+                    tuple(params),
+                ).fetchall()
+            )
+    if _table_exists(conn, "attendance_events"):
+        columns = _table_columns(conn, "attendance_events")
+        snapshot_columns = [
+            column
+            for column in ("context_snapshot_json", "raw_payload_json", "metadata_json")
+            if column in columns
+        ]
+        if snapshot_columns:
+            identity_clauses = []
+            params = [roster_date]
+            if employee_id:
+                identity_clauses.append("employee_id = ?")
+                params.append(employee_id)
+            if employee_user_id:
+                identity_clauses.append("employee_user_id = ?")
+                params.append(employee_user_id)
+            if identity_clauses:
+                rows = conn.execute(
+                    f"""
+                    SELECT {', '.join(snapshot_columns)}
+                    FROM attendance_events
+                    WHERE work_date = ?
+                      AND ({' OR '.join(identity_clauses)})
+                    """,
+                    tuple(params),
+                ).fetchall()
+                for row in rows:
+                    snapshots.extend(_row_get(row, column) for column in snapshot_columns)
+    for raw in snapshots:
+        if not raw:
+            continue
+        try:
+            parsed = json.loads(raw) if isinstance(raw, str) else raw
+        except (TypeError, ValueError):
+            continue
+        if _snapshot_value_contains_roster_id(parsed, roster_id):
+            return True
+    return False
 
 
 def _upsert_employee_roster(payload: dict, actor: User | None = None) -> int:
@@ -41778,7 +43370,34 @@ def _upsert_employee_roster(payload: dict, actor: User | None = None) -> int:
     try:
         _ensure_shift_workmode_payroll_schema(conn)
         payload = _validate_employee_roster_payload_with_conn(conn, payload)
+        if actor and actor.role not in OWNER_ROLES:
+            actor_tenant_id = _resolve_tenant_id_for_user(actor)
+            if not actor_tenant_id or int(actor_tenant_id) != int(payload["tenant_id"]):
+                raise ValueError("Actor tidak memiliki scope tenant untuk Employee roster.")
+            if actor.role in CLIENT_ROLES and actor.client_id:
+                employee = conn.execute(
+                    "SELECT client_id FROM employees WHERE id = ?",
+                    (payload["employee_id"],),
+                ).fetchone()
+                employee_client_id = int(_row_get(employee, "client_id") or 0) or None
+                context_client_id = int(payload.get("client_id") or 0) or None
+                if int(actor.client_id) not in {
+                    int(employee_client_id or 0),
+                    int(context_client_id or 0),
+                }:
+                    raise ValueError("Actor tidak memiliki scope Client untuk Employee roster.")
         existing = conn.execute(
+            """
+            SELECT *
+            FROM employee_rosters
+            WHERE tenant_id = ?
+              AND employee_id = ?
+              AND roster_date = ?
+            LIMIT 1
+            """,
+            (payload["tenant_id"], payload["employee_id"], payload["roster_date"]),
+        ).fetchone()
+        compatibility_existing = conn.execute(
             """
             SELECT *
             FROM employee_rosters
@@ -41787,17 +43406,53 @@ def _upsert_employee_roster(payload: dict, actor: User | None = None) -> int:
             """,
             (payload["employee_user_id"], payload["roster_date"]),
         ).fetchone()
+        if compatibility_existing and existing and int(compatibility_existing["id"]) != int(existing["id"]):
+            raise ValueError("Constraint canonical dan compatibility roster tidak konsisten.")
+        if compatibility_existing and not existing:
+            raise ValueError("employee_user_id sudah terhubung ke roster Employee lain pada tanggal ini.")
+        existing = existing or compatibility_existing
         if existing and _row_get(existing, "locked_at"):
             raise ValueError("Roster sudah locked dan tidak bisa diubah.")
         now = _now_ts()
         if existing:
             roster_id = int(existing["id"])
+            expected_updated_at = str(payload.get("expected_updated_at") or "").strip()
+            if expected_updated_at and expected_updated_at != str(_row_get(existing, "updated_at") or ""):
+                raise ValueError("Roster berubah sejak terakhir dibuka. Muat ulang sebelum mengedit.")
+            changed = any(
+                _row_get(existing, field) != payload.get(field)
+                for field in (
+                    "shift_id",
+                    "work_mode_policy_id",
+                    "work_mode",
+                    "status",
+                    "assignment_id",
+                    "client_id",
+                    "site_id",
+                    "notes",
+                )
+            )
+            if not changed:
+                return roster_id
+            if payload.get("source") in {
+                "bulk",
+                "bulk_generate",
+                "bulk_employee_shift",
+                "copy",
+                "import",
+                "migration",
+                "schedule_sync",
+                "system",
+            }:
+                raise ValueError("Roster existing dipertahankan dan tidak boleh dioverwrite oleh proses non-manual.")
+            if _roster_has_attendance_snapshot_with_conn(conn, existing):
+                raise ValueError("Roster sudah digunakan oleh Attendance snapshot dan tidak dapat dioverwrite.")
             conn.execute(
                 """
                 UPDATE employee_rosters
                 SET tenant_id = ?, employee_id = ?, assignment_id = ?, client_id = ?, site_id = ?,
                     shift_id = ?, work_mode_policy_id = ?, work_mode = ?, status = ?,
-                    source = ?, notes = ?, updated_at = ?
+                    source = ?, notes = ?, updated_by_user_id = ?, updated_at = ?
                 WHERE id = ?
                 """,
                 (
@@ -41812,6 +43467,7 @@ def _upsert_employee_roster(payload: dict, actor: User | None = None) -> int:
                     payload.get("status"),
                     payload.get("source"),
                     payload.get("notes"),
+                    actor.id if actor else payload.get("updated_by_user_id"),
                     now,
                     roster_id,
                 ),
@@ -41819,33 +43475,40 @@ def _upsert_employee_roster(payload: dict, actor: User | None = None) -> int:
             action = "UPDATE"
             before = dict(existing)
         else:
-            cur = conn.execute(
-                """
-                INSERT INTO employee_rosters (
-                    tenant_id, employee_id, employee_user_id, assignment_id, client_id, site_id,
-                    shift_id, work_mode_policy_id, work_mode, roster_date, status,
-                    source, notes, created_by_user_id, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    payload.get("tenant_id"),
-                    payload.get("employee_id"),
-                    payload.get("employee_user_id"),
-                    payload.get("assignment_id"),
-                    payload.get("client_id"),
-                    payload.get("site_id"),
-                    payload.get("shift_id"),
-                    payload.get("work_mode_policy_id"),
-                    payload.get("work_mode"),
-                    payload.get("roster_date"),
-                    payload.get("status"),
-                    payload.get("source"),
-                    payload.get("notes"),
-                    payload.get("created_by_user_id"),
-                    now,
-                    now,
-                ),
-            )
+            try:
+                cur = conn.execute(
+                    """
+                    INSERT INTO employee_rosters (
+                        tenant_id, employee_id, employee_user_id, assignment_id, client_id, site_id,
+                        shift_id, work_mode_policy_id, work_mode, roster_date, status,
+                        source, notes, source_reference, created_by_user_id,
+                        updated_by_user_id, created_at, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        payload.get("tenant_id"),
+                        payload.get("employee_id"),
+                        payload.get("employee_user_id"),
+                        payload.get("assignment_id"),
+                        payload.get("client_id"),
+                        payload.get("site_id"),
+                        payload.get("shift_id"),
+                        payload.get("work_mode_policy_id"),
+                        payload.get("work_mode"),
+                        payload.get("roster_date"),
+                        payload.get("status"),
+                        payload.get("source"),
+                        payload.get("notes"),
+                        payload.get("source_reference"),
+                        actor.id if actor else payload.get("created_by_user_id"),
+                        actor.id if actor else payload.get("updated_by_user_id"),
+                        now,
+                        now,
+                    ),
+                )
+            except sqlite3.IntegrityError as exc:
+                conn.rollback()
+                raise ValueError("Roster canonical Employee sudah ada pada tanggal ini.") from exc
             roster_id = int(cur.lastrowid)
             action = "CREATE"
             before = None
@@ -41856,7 +43519,21 @@ def _upsert_employee_roster(payload: dict, actor: User | None = None) -> int:
             action=action,
             actor=actor,
             summary="Roster harian employee diperbarui.",
-            details={"before": before, "after": payload},
+            details={
+                "tenant_id": payload.get("tenant_id"),
+                "employee_id": payload.get("employee_id"),
+                "employee_user_id": payload.get("employee_user_id"),
+                "assignment_id": payload.get("assignment_id"),
+                "client_id": payload.get("client_id"),
+                "site_id": payload.get("site_id"),
+                "roster_date": payload.get("roster_date"),
+                "source": payload.get("source"),
+                "reason": payload.get("notes"),
+                "old_shift_id": _row_get(before, "shift_id") if before else None,
+                "new_shift_id": payload.get("shift_id"),
+                "before": before,
+                "after": payload,
+            },
         )
         return roster_id
     finally:
@@ -41896,9 +43573,556 @@ def _parse_roster_assignment_ids(form: dict) -> list[int]:
     return ids
 
 
+def _parse_roster_employee_ids(form: dict) -> list[int]:
+    raw_values: list[object] = []
+    if hasattr(form, "getlist"):
+        raw_values.extend(form.getlist("employee_ids"))
+    raw = str(form.get("employee_ids_csv") or form.get("employee_ids") or "").strip()
+    if raw:
+        raw_values.extend(re.split(r"[\s,;]+", raw))
+    employee_ids: list[int] = []
+    for value in raw_values:
+        text = str(value or "").strip()
+        if text.isdigit() and int(text) > 0 and int(text) not in employee_ids:
+            employee_ids.append(int(text))
+    return employee_ids
+
+
+def _list_roster_employee_options(
+    *,
+    tenant_id: int | None,
+    client_id: int | None = None,
+    site_id: int | None = None,
+    query: str | None = None,
+) -> list[dict]:
+    tenant_id = int(tenant_id or 0) or None
+    if not tenant_id:
+        return []
+    conn = _db_connect()
+    try:
+        _ensure_shift_workmode_payroll_schema(conn)
+        rows = conn.execute(
+            """
+            SELECT e.id, e.tenant_id, e.client_id, e.site_id, e.nik,
+                   e.name, e.email, e.is_active
+            FROM employees e
+            WHERE e.tenant_id = ?
+              AND COALESCE(e.is_active, 1) = 1
+            ORDER BY e.name, e.email, e.id
+            """,
+            (tenant_id,),
+        ).fetchall()
+        query_key = str(query or "").strip().lower()
+        options: list[dict] = []
+        for row in rows:
+            employee = dict(row)
+            user_candidates = _roster_user_candidates_for_employee_with_conn(conn, employee)
+            if len(user_candidates) != 1:
+                continue
+            employee_user_id = int(user_candidates[0]["id"])
+            _, reverse_candidates = _roster_employee_candidates_for_user_with_conn(
+                conn, employee_user_id
+            )
+            if (
+                len(reverse_candidates) != 1
+                or int(reverse_candidates[0]["id"]) != int(employee["id"])
+            ):
+                continue
+
+            context_site_id = int(employee.get("site_id") or 0) or None
+            context_client_id = int(employee.get("client_id") or 0) or None
+            assignment_id = None
+            if not context_site_id:
+                assignment = conn.execute(
+                    """
+                    SELECT a.id, a.site_id, COALESCE(a.client_id, s.client_id) AS client_id
+                    FROM assignments a
+                    LEFT JOIN sites s ON s.id = a.site_id
+                    WHERE (a.employee_id = ? OR a.employee_user_id = ?)
+                      AND upper(COALESCE(a.status, 'ACTIVE')) = 'ACTIVE'
+                    ORDER BY date(COALESCE(a.start_date, '1900-01-01')) DESC, a.id DESC
+                    LIMIT 1
+                    """,
+                    (employee["id"], employee_user_id),
+                ).fetchone()
+                if assignment:
+                    assignment_id = int(assignment["id"])
+                    context_site_id = int(assignment["site_id"] or 0) or None
+                    context_client_id = int(assignment["client_id"] or 0) or None
+            site = (
+                conn.execute(
+                    "SELECT id, name, client_id, tenant_id, is_active FROM sites WHERE id = ?",
+                    (context_site_id,),
+                ).fetchone()
+                if context_site_id
+                else None
+            )
+            if site:
+                context_client_id = context_client_id or int(site["client_id"] or 0) or None
+            if client_id and context_client_id != int(client_id):
+                continue
+            if site_id and context_site_id != int(site_id):
+                continue
+            search_text = " ".join(
+                str(value or "")
+                for value in (
+                    employee.get("name"),
+                    employee.get("email"),
+                    employee.get("nik"),
+                    _row_get(site, "name"),
+                )
+            ).lower()
+            if query_key and query_key not in search_text:
+                continue
+            options.append(
+                {
+                    **employee,
+                    "employee_id": int(employee["id"]),
+                    "employee_user_id": employee_user_id,
+                    "assignment_id": assignment_id,
+                    "client_id": context_client_id,
+                    "site_id": context_site_id,
+                    "site_name": _row_get(site, "name"),
+                    "site_active": bool(int(_row_get(site, "is_active", 0) or 0)) if site else False,
+                }
+            )
+        return options
+    finally:
+        conn.commit()
+        conn.close()
+
+
+def _ensure_shift_r1g_bulk_schema(conn: sqlite3.Connection) -> None:
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS shift_r1g_bulk_batches (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            batch_key TEXT NOT NULL UNIQUE,
+            tenant_id INTEGER NOT NULL,
+            actor_user_id INTEGER,
+            status TEXT NOT NULL,
+            request_json TEXT NOT NULL,
+            preview_json TEXT NOT NULL,
+            source_checksum TEXT NOT NULL,
+            result_json TEXT,
+            created_at TEXT NOT NULL,
+            applied_at TEXT,
+            updated_at TEXT NOT NULL
+        )
+        """
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_shift_r1g_bulk_tenant_created "
+        "ON shift_r1g_bulk_batches(tenant_id, created_at)"
+    )
+
+
+def _shift_r1g_request_from_form(form: dict, actor: User | None) -> dict:
+    if _parse_roster_assignment_ids(form):
+        raise ValueError(
+            "Payload assignment_ids sudah deprecated. Pilih Employee canonical melalui employee_ids."
+        )
+    employee_ids = _parse_roster_employee_ids(form)
+    if not employee_ids:
+        raise ValueError("Pilih minimal satu Employee untuk bulk Shift.")
+    if len(employee_ids) > 100:
+        raise ValueError("Maksimal 100 Employee per batch.")
+    date_keys = _date_keys_between(
+        form.get("date_from") or "",
+        form.get("date_to") or "",
+        limit_days=31,
+    )
+    pattern_values: list[object] = []
+    if hasattr(form, "getlist"):
+        pattern_values.extend(form.getlist("shift_pattern_ids"))
+    pattern_raw = str(form.get("shift_pattern_ids") or "").strip()
+    if pattern_raw:
+        pattern_values.extend(re.split(r"[\s,;]+", pattern_raw))
+    pattern_ids = [
+        int(value)
+        for value in pattern_values
+        if str(value or "").strip().isdigit() and int(str(value).strip()) > 0
+    ]
+    if not pattern_ids:
+        shift_raw = str(form.get("shift_id") or "").strip()
+        if not shift_raw.isdigit() or int(shift_raw) <= 0:
+            raise ValueError("Shift atau pattern Shift wajib dipilih.")
+        pattern_ids = [int(shift_raw)]
+    pattern_ids = list(dict.fromkeys(pattern_ids))
+    policy_raw = str(form.get("work_mode_policy_id") or "").strip()
+    site_raw = str(form.get("site_filter_id") or "").strip()
+    status = str(form.get("status") or "scheduled").strip().lower()
+    if status not in {"scheduled", "cancelled"}:
+        raise ValueError("Status bulk roster tidak valid.")
+    tenant_id = _resolve_tenant_id_for_user(actor)
+    if not tenant_id:
+        raise ValueError("Tenant actor bulk roster tidak ditemukan.")
+    return {
+        "tenant_id": int(tenant_id),
+        "employee_ids": employee_ids,
+        "date_from": date_keys[0],
+        "date_to": date_keys[-1],
+        "shift_pattern_ids": pattern_ids,
+        "work_mode_policy_id": int(policy_raw) if policy_raw.isdigit() else None,
+        "site_filter_id": int(site_raw) if site_raw.isdigit() else None,
+        "status": status,
+        "notes": _clean_company_profile_text(form.get("notes"), 500) or None,
+    }
+
+
+def _shift_r1g_preview(request_payload: dict, actor: User | None) -> dict:
+    tenant_id = int(request_payload.get("tenant_id") or 0) or None
+    employee_ids = [int(value) for value in request_payload.get("employee_ids") or []]
+    date_keys = _date_keys_between(
+        request_payload.get("date_from"),
+        request_payload.get("date_to"),
+        limit_days=31,
+    )
+    if len(employee_ids) > 100 or len(employee_ids) * len(date_keys) > 3100:
+        raise ValueError("Batch melebihi batas 3.100 record Employee/tanggal.")
+    client_scope = _client_admin_client_id(actor)
+    employee_options = _list_roster_employee_options(
+        tenant_id=tenant_id,
+        client_id=client_scope,
+        site_id=request_payload.get("site_filter_id"),
+    )
+    employee_map = {
+        int(item["employee_id"]): item
+        for item in employee_options
+        if int(item.get("employee_id") or 0) in set(employee_ids)
+    }
+    operational_policies = _list_operational_work_mode_policies(
+        tenant_id, include_global=True
+    )
+    policy_by_id = {
+        int(item.get("id") or 0): item
+        for item in operational_policies
+        if int(item.get("id") or 0)
+    }
+    policy_id = int(request_payload.get("work_mode_policy_id") or 0) or None
+    selected_policy = policy_by_id.get(policy_id) if policy_id else None
+    work_mode = _normalize_work_mode_key(
+        selected_policy.get("key") if selected_policy else "ONSITE"
+    )
+    conn = _db_connect()
+    try:
+        _ensure_shift_workmode_payroll_schema(conn)
+        rows: list[dict] = []
+        source_state: list[dict] = []
+        summary = {
+            "selected_employee_count": len(employee_ids),
+            "date_count": len(date_keys),
+            "candidate_count": len(employee_ids) * len(date_keys),
+            "would_create": 0,
+            "existing_preserved": 0,
+            "unchanged": 0,
+            "blocked": 0,
+            "error": 0,
+        }
+        pattern_ids = [
+            int(value)
+            for value in request_payload.get("shift_pattern_ids") or []
+        ]
+        shifts = {
+            int(row["id"]): dict(row)
+            for row in conn.execute(
+                """
+                SELECT id, tenant_id, name, code, is_active
+                FROM shifts
+                WHERE id IN ({})
+                """.format(",".join("?" for _ in pattern_ids)),
+                tuple(pattern_ids),
+            ).fetchall()
+        } if pattern_ids else {}
+        for employee_id in employee_ids:
+            employee = employee_map.get(employee_id)
+            if not employee:
+                for roster_date in date_keys:
+                    rows.append(
+                        {
+                            "employee_id": employee_id,
+                            "employee_name": f"Employee #{employee_id}",
+                            "roster_date": roster_date,
+                            "action": "error",
+                            "message": "Employee tidak ditemukan, mapping ambigu, inactive, atau di luar scope.",
+                        }
+                    )
+                    summary["error"] += 1
+                continue
+            for idx, roster_date in enumerate(date_keys):
+                shift_id = pattern_ids[idx % len(pattern_ids)]
+                shift = shifts.get(shift_id)
+                payload = {
+                    "tenant_id": tenant_id,
+                    "employee_id": employee_id,
+                    "employee_user_id": employee.get("employee_user_id"),
+                    "assignment_id": None,
+                    "client_id": employee.get("client_id"),
+                    "site_id": employee.get("site_id"),
+                    "roster_date": roster_date,
+                    "shift_id": shift_id,
+                    "work_mode_policy_id": policy_id,
+                    "work_mode": work_mode,
+                    "status": request_payload.get("status") or "scheduled",
+                    "notes": request_payload.get("notes"),
+                    "source": "bulk_employee_shift",
+                    "created_by_user_id": actor.id if actor else None,
+                    "updated_by_user_id": actor.id if actor else None,
+                }
+                error = (
+                    "Work mode policy bulk tidak ditemukan atau di luar tenant."
+                    if policy_id and not selected_policy
+                    else None
+                )
+                action = "would_create"
+                message = "Record roster individual akan dibuat."
+                normalized = None
+                if error:
+                    action, message = "error", error
+                else:
+                    try:
+                        normalized = _validate_employee_roster_payload_with_conn(
+                            conn, payload or {}
+                        )
+                    except ValueError as err:
+                        action, message = "error", str(err)
+                existing = conn.execute(
+                    """
+                    SELECT *
+                    FROM employee_rosters
+                    WHERE tenant_id = ? AND employee_id = ? AND roster_date = ?
+                    LIMIT 1
+                    """,
+                    (tenant_id, employee_id, roster_date),
+                ).fetchone()
+                if normalized and existing:
+                    comparable_fields = (
+                        "shift_id",
+                        "work_mode_policy_id",
+                        "work_mode",
+                        "status",
+                        "client_id",
+                        "site_id",
+                        "notes",
+                    )
+                    same = all(
+                        _row_get(existing, field) == normalized.get(field)
+                        for field in comparable_fields
+                    )
+                    if same:
+                        action, message = "unchanged", "Roster individual sudah sama."
+                    else:
+                        action = "existing_preserved"
+                        message = (
+                            "Roster existing dipertahankan"
+                            + (" karena locked." if _row_get(existing, "locked_at") else ".")
+                        )
+                summary[action] += 1
+                row_result = {
+                    "employee_id": employee_id,
+                    "employee_user_id": employee.get("employee_user_id"),
+                    "employee_name": employee.get("name") or employee.get("email"),
+                    "employee_email": employee.get("email"),
+                    "site_id": employee.get("site_id"),
+                    "site_name": employee.get("site_name"),
+                    "roster_date": roster_date,
+                    "shift_id": shift_id,
+                    "shift_name": (shift or {}).get("name"),
+                    "action": action,
+                    "message": message,
+                    "payload": normalized if action == "would_create" else None,
+                }
+                rows.append(row_result)
+                source_state.append(
+                    {
+                        "employee_id": employee_id,
+                        "roster_date": roster_date,
+                        "existing_id": int(_row_get(existing, "id") or 0) or None,
+                        "existing_updated_at": _row_get(existing, "updated_at"),
+                        "existing_shift_id": int(_row_get(existing, "shift_id") or 0) or None,
+                        "existing_locked_at": _row_get(existing, "locked_at"),
+                        "candidate_shift_id": shift_id,
+                        "candidate_action": action,
+                    }
+                )
+        checksum_payload = {
+            "request": request_payload,
+            "source_state": source_state,
+            "summary": summary,
+        }
+        source_checksum = hashlib.sha256(
+            json.dumps(checksum_payload, sort_keys=True, ensure_ascii=True).encode("utf-8")
+        ).hexdigest()
+        return {
+            "status": "blocked" if summary["error"] else "dry_run_completed",
+            "dry_run": True,
+            "request": request_payload,
+            "summary": summary,
+            "rows": rows,
+            "source_checksum": source_checksum,
+        }
+    finally:
+        conn.commit()
+        conn.close()
+
+
+def _shift_r1g_create_dry_run(form: dict, actor: User | None) -> dict:
+    request_payload = _shift_r1g_request_from_form(form, actor)
+    preview = _shift_r1g_preview(request_payload, actor)
+    batch_key = f"r1g-{secrets.token_hex(12)}"
+    preview["batch_key"] = batch_key
+    conn = _db_connect()
+    try:
+        _ensure_shift_r1g_bulk_schema(conn)
+        now = _now_ts()
+        conn.execute(
+            """
+            INSERT INTO shift_r1g_bulk_batches (
+                batch_key, tenant_id, actor_user_id, status, request_json,
+                preview_json, source_checksum, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                batch_key,
+                request_payload["tenant_id"],
+                actor.id if actor else None,
+                preview["status"],
+                json.dumps(request_payload, ensure_ascii=True, sort_keys=True),
+                json.dumps(preview, ensure_ascii=True, sort_keys=True),
+                preview["source_checksum"],
+                now,
+                now,
+            ),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    _log_audit_event(
+        entity_type="employee_roster_batch",
+        entity_id=None,
+        action="DRY_RUN",
+        actor=actor,
+        summary="Dry-run bulk Employee Shift dibuat.",
+        details={
+            "batch_key": batch_key,
+            "tenant_id": request_payload["tenant_id"],
+            "source_checksum": preview["source_checksum"],
+            "summary": preview["summary"],
+        },
+    )
+    return preview
+
+
+def _shift_r1g_get_batch(batch_key: str, actor: User | None = None) -> dict | None:
+    batch_key = str(batch_key or "").strip()
+    if not batch_key:
+        return None
+    conn = _db_connect()
+    try:
+        _ensure_shift_r1g_bulk_schema(conn)
+        row = conn.execute(
+            "SELECT * FROM shift_r1g_bulk_batches WHERE batch_key = ?",
+            (batch_key,),
+        ).fetchone()
+        if not row:
+            return None
+        tenant_id = _resolve_tenant_id_for_user(actor) if actor else None
+        if tenant_id and int(row["tenant_id"]) != int(tenant_id):
+            return None
+        result = dict(row)
+        result["request"] = json.loads(row["request_json"])
+        result["preview"] = json.loads(row["preview_json"])
+        result["result"] = json.loads(row["result_json"]) if row["result_json"] else None
+        return result
+    finally:
+        conn.commit()
+        conn.close()
+
+
+def _shift_r1g_apply_batch(
+    batch_key: str,
+    expected_source_checksum: str,
+    actor: User | None,
+) -> dict:
+    batch = _shift_r1g_get_batch(batch_key, actor)
+    if not batch:
+        raise ValueError("Batch dry-run R1G tidak ditemukan.")
+    if batch["status"] == "applied" and batch.get("result"):
+        return {**batch["result"], "idempotent_replay": True}
+    if batch["status"] != "dry_run_completed":
+        raise ValueError("Batch dry-run blocked atau tidak siap di-apply.")
+    if not expected_source_checksum or expected_source_checksum != batch["source_checksum"]:
+        raise ValueError("Checksum dry-run tidak cocok.")
+    current_preview = _shift_r1g_preview(batch["request"], actor)
+    if current_preview["source_checksum"] != batch["source_checksum"]:
+        raise ValueError("Roster atau scope Employee berubah setelah dry-run. Buat preview baru.")
+    processed = 0
+    errors: list[str] = []
+    roster_ids: list[int] = []
+    for row in current_preview["rows"]:
+        if row.get("action") != "would_create":
+            continue
+        payload = dict(row.get("payload") or {})
+        payload["source"] = "bulk_employee_shift"
+        payload["source_reference"] = batch_key
+        try:
+            roster_id = _upsert_employee_roster(payload, actor)
+            roster_ids.append(roster_id)
+            processed += 1
+        except ValueError as err:
+            errors.append(
+                f"Employee {row.get('employee_id')} {row.get('roster_date')}: {err}"
+            )
+    result = {
+        "batch_key": batch_key,
+        "processed": processed,
+        "error_count": len(errors),
+        "errors": errors[:20],
+        "roster_ids": roster_ids,
+        "summary": current_preview["summary"],
+        "source_checksum": current_preview["source_checksum"],
+        "idempotent_replay": False,
+    }
+    conn = _db_connect()
+    try:
+        _ensure_shift_r1g_bulk_schema(conn)
+        now = _now_ts()
+        conn.execute(
+            """
+            UPDATE shift_r1g_bulk_batches
+            SET status = ?, result_json = ?, applied_at = ?, updated_at = ?
+            WHERE batch_key = ?
+            """,
+            (
+                "applied" if not errors else "applied_with_errors",
+                json.dumps(result, ensure_ascii=True, sort_keys=True),
+                now,
+                now,
+                batch_key,
+            ),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    _log_audit_event(
+        entity_type="employee_roster_batch",
+        entity_id=None,
+        action="APPLY",
+        actor=actor,
+        summary="Bulk Employee Shift diterapkan sebagai roster individual.",
+        details=result,
+    )
+    return result
+
+
 def _roster_payload_from_values(
     *,
-    assignment_id: int,
+    employee_id: int | None = None,
+    employee_user_id: int | None = None,
+    tenant_id: int | None = None,
+    assignment_id: int | None = None,
+    client_id: int | None = None,
+    site_id: int | None = None,
     roster_date: str,
     shift_id: int | None = None,
     work_mode_policy_id: int | None = None,
@@ -41909,7 +44133,12 @@ def _roster_payload_from_values(
 ) -> tuple[dict | None, str | None]:
     payload, error = _roster_payload_from_form(
         {
-            "assignment_id": str(assignment_id),
+            "employee_id": str(employee_id or ""),
+            "employee_user_id": str(employee_user_id or ""),
+            "tenant_id": str(tenant_id or ""),
+            "assignment_id": str(assignment_id or ""),
+            "client_id": str(client_id or ""),
+            "site_id": str(site_id or ""),
             "roster_date": roster_date,
             "shift_id": str(shift_id or ""),
             "work_mode_policy_id": str(work_mode_policy_id or ""),
@@ -41924,55 +44153,19 @@ def _roster_payload_from_values(
 
 
 def _roster_bulk_generate_from_form(form: dict, actor: User | None = None) -> dict:
-    assignment_ids = _parse_roster_assignment_ids(form)
-    if not assignment_ids:
-        raise ValueError("Pilih minimal satu assignment untuk bulk roster.")
-    date_keys = _date_keys_between(form.get("date_from") or "", form.get("date_to") or "", limit_days=62)
-    pattern_raw = (form.get("shift_pattern_ids") or "").strip()
-    pattern_ids = [
-        int(value)
-        for value in re.split(r"[\s,;]+", pattern_raw)
-        if value.strip().isdigit() and int(value.strip()) > 0
-    ]
-    if not pattern_ids:
-        shift_raw = (form.get("shift_id") or "").strip()
-        if not shift_raw.isdigit():
-            raise ValueError("Shift atau pattern shift wajib diisi.")
-        pattern_ids = [int(shift_raw)]
-    policy_raw = (form.get("work_mode_policy_id") or "").strip()
-    work_mode_policy_id = int(policy_raw) if policy_raw.isdigit() else None
-    notes = _clean_company_profile_text(form.get("notes"), 500)
-    status = (form.get("status") or "scheduled").strip().lower()
-    created = 0
-    errors: list[str] = []
-    for assignment_id in assignment_ids:
-        for idx, roster_date in enumerate(date_keys):
-            shift_id = pattern_ids[idx % len(pattern_ids)]
-            payload, error = _roster_payload_from_values(
-                assignment_id=assignment_id,
-                roster_date=roster_date,
-                shift_id=shift_id,
-                work_mode_policy_id=work_mode_policy_id,
-                status=status,
-                notes=notes,
-                source="bulk_generate",
-                actor=actor,
-            )
-            if error:
-                errors.append(f"Assignment {assignment_id} {roster_date}: {error}")
-                continue
-            try:
-                _upsert_employee_roster(payload or {}, actor)
-                created += 1
-            except ValueError as err:
-                errors.append(f"Assignment {assignment_id} {roster_date}: {err}")
-    return {"processed": created, "errors": errors[:5], "error_count": len(errors)}
+    return _shift_r1g_create_dry_run(form, actor)
 
 
 def _roster_copy_from_form(form: dict, actor: User | None = None) -> dict:
-    assignment_ids = _parse_roster_assignment_ids(form)
-    if not assignment_ids:
-        raise ValueError("Pilih minimal satu assignment untuk copy roster.")
+    if _parse_roster_assignment_ids(form):
+        raise ValueError(
+            "Payload assignment_ids untuk copy roster sudah deprecated. Gunakan employee_ids."
+        )
+    employee_ids = _parse_roster_employee_ids(form)
+    if not employee_ids:
+        raise ValueError("Pilih minimal satu Employee untuk copy roster.")
+    if len(employee_ids) > 100:
+        raise ValueError("Maksimal 100 Employee per copy roster.")
     source_dates = _date_keys_between(form.get("source_from") or "", form.get("source_to") or "", limit_days=62)
     target_start_key = _normalize_date_input(form.get("target_from"))
     if not target_start_key:
@@ -41986,23 +44179,28 @@ def _roster_copy_from_form(form: dict, actor: User | None = None) -> dict:
         date_from=source_dates[0],
         date_to=source_end,
     )
-    assignment_set = set(assignment_ids)
+    employee_set = set(employee_ids)
     rows_by_key = {
-        (int(row.get("assignment_id") or 0), row.get("roster_date")): row
+        (int(row.get("employee_id") or 0), row.get("roster_date")): row
         for row in source_rows
-        if int(row.get("assignment_id") or 0) in assignment_set
+        if int(row.get("employee_id") or 0) in employee_set
     }
     copied = 0
     errors: list[str] = []
-    for assignment_id in assignment_ids:
+    for employee_id in employee_ids:
         for source_date in source_dates:
-            row = rows_by_key.get((assignment_id, source_date))
+            row = rows_by_key.get((employee_id, source_date))
             if not row:
                 continue
             offset = (datetime.strptime(source_date, "%Y-%m-%d").date() - source_start).days
             target_date = (target_start + timedelta(days=offset)).strftime("%Y-%m-%d")
             payload, error = _roster_payload_from_values(
-                assignment_id=assignment_id,
+                employee_id=employee_id,
+                employee_user_id=int(row.get("employee_user_id") or 0) or None,
+                tenant_id=tenant_id,
+                assignment_id=None,
+                client_id=int(row.get("client_id") or 0) or None,
+                site_id=int(row.get("site_id") or 0) or None,
                 roster_date=target_date,
                 shift_id=int(row.get("shift_id") or 0) or None,
                 work_mode_policy_id=int(row.get("work_mode_policy_id") or 0) or None,
@@ -42012,13 +44210,13 @@ def _roster_copy_from_form(form: dict, actor: User | None = None) -> dict:
                 actor=actor,
             )
             if error:
-                errors.append(f"Assignment {assignment_id} {target_date}: {error}")
+                errors.append(f"Employee {employee_id} {target_date}: {error}")
                 continue
             try:
                 _upsert_employee_roster(payload or {}, actor)
                 copied += 1
             except ValueError as err:
-                errors.append(f"Assignment {assignment_id} {target_date}: {err}")
+                errors.append(f"Employee {employee_id} {target_date}: {err}")
     return {"processed": copied, "errors": errors[:5], "error_count": len(errors)}
 
 
@@ -42028,20 +44226,43 @@ def _roster_import_csv_from_file(file_storage, actor: User | None = None) -> dic
     raw = file_storage.read()
     text = raw.decode("utf-8-sig")
     reader = csv.DictReader(io.StringIO(text))
-    required = {"assignment_id", "roster_date"}
-    if not reader.fieldnames or not required <= {name.strip() for name in reader.fieldnames}:
-        raise ValueError("CSV wajib memiliki kolom assignment_id dan roster_date.")
+    fieldnames = {name.strip() for name in (reader.fieldnames or [])}
+    if "assignment_id" in fieldnames and "employee_id" not in fieldnames:
+        raise ValueError(
+            "Kolom assignment_id CSV sudah deprecated. Gunakan employee_id dan roster_date."
+        )
+    required = {"employee_id", "roster_date"}
+    if not required <= fieldnames:
+        raise ValueError("CSV wajib memiliki kolom employee_id dan roster_date.")
+    tenant_id = _resolve_tenant_id_for_user(actor)
+    employee_options = _list_roster_employee_options(
+        tenant_id=tenant_id,
+        client_id=_client_admin_client_id(actor),
+    )
+    employee_map = {
+        int(item["employee_id"]): item for item in employee_options
+    }
     imported = 0
     errors: list[str] = []
     for idx, row in enumerate(reader, start=2):
-        assignment_raw = (row.get("assignment_id") or "").strip()
-        if not assignment_raw.isdigit():
-            errors.append(f"Baris {idx}: assignment_id tidak valid.")
+        employee_raw = (row.get("employee_id") or "").strip()
+        if not employee_raw.isdigit():
+            errors.append(f"Baris {idx}: employee_id tidak valid.")
+            continue
+        employee_id = int(employee_raw)
+        employee = employee_map.get(employee_id)
+        if not employee:
+            errors.append(f"Baris {idx}: Employee tidak ditemukan, ambigu, inactive, atau di luar scope.")
             continue
         shift_raw = (row.get("shift_id") or "").strip()
         policy_raw = (row.get("work_mode_policy_id") or "").strip()
         payload, error = _roster_payload_from_values(
-            assignment_id=int(assignment_raw),
+            employee_id=employee_id,
+            employee_user_id=employee.get("employee_user_id"),
+            tenant_id=tenant_id,
+            assignment_id=None,
+            client_id=employee.get("client_id"),
+            site_id=employee.get("site_id"),
             roster_date=row.get("roster_date") or "",
             shift_id=int(shift_raw) if shift_raw.isdigit() else None,
             work_mode_policy_id=int(policy_raw) if policy_raw.isdigit() else None,
@@ -42054,7 +44275,7 @@ def _roster_import_csv_from_file(file_storage, actor: User | None = None) -> dic
             errors.append(f"Baris {idx}: {error}")
             continue
         if actor and actor.role == "client_admin" and not _tenant_scope_allows_site(actor, (payload or {}).get("site_id")):
-            errors.append(f"Baris {idx}: Assignment di luar scope client admin.")
+            errors.append(f"Baris {idx}: Employee di luar scope client admin.")
             continue
         try:
             _upsert_employee_roster(payload or {}, actor)
@@ -42088,75 +44309,1517 @@ def _lock_employee_rosters(
         if employee_user_id:
             clauses.append("employee_user_id = ?")
             params.append(employee_user_id)
+        targets = conn.execute(
+            f"""
+            SELECT id, tenant_id, employee_id, employee_user_id, assignment_id,
+                   client_id, site_id, shift_id, roster_date, source, notes
+            FROM employee_rosters
+            WHERE {' AND '.join(clauses)}
+            ORDER BY roster_date, employee_id, id
+            """,
+            tuple(params),
+        ).fetchall()
         now = _now_ts()
         cur = conn.execute(
             f"""
             UPDATE employee_rosters
-            SET locked_at = ?, approved_at = ?, approved_by_user_id = ?, updated_at = ?
+            SET locked_at = ?, approved_at = ?, approved_by_user_id = ?,
+                updated_by_user_id = ?, updated_at = ?
             WHERE {' AND '.join(clauses)}
             """,
-            (now, now, actor.id if actor else None, now, *params),
+            (
+                now,
+                now,
+                actor.id if actor else None,
+                actor.id if actor else None,
+                now,
+                *params,
+            ),
         )
         locked = int(cur.rowcount or 0)
         conn.commit()
-        _log_audit_event(
-            entity_type="employee_roster",
-            entity_id=0,
-            action="LOCK",
-            actor=actor,
-            summary="Roster harian dikunci.",
-            details={
-                "tenant_id": tenant_id,
-                "site_id": site_id,
-                "employee_user_id": employee_user_id,
-                "date_from": date_keys[0],
-                "date_to": date_keys[-1],
-                "locked_count": locked,
-            },
-        )
+        for target in targets:
+            _log_audit_event(
+                entity_type="employee_roster",
+                entity_id=int(target["id"]),
+                action="LOCK",
+                actor=actor,
+                summary="Roster harian Employee dikunci.",
+                details={
+                    **dict(target),
+                    "old_shift_id": target["shift_id"],
+                    "new_shift_id": target["shift_id"],
+                    "reason": target["notes"],
+                    "locked_at": now,
+                },
+            )
         return locked
     finally:
         conn.commit()
         conn.close()
 
 
+def _shift_r1c_checksum(value: object) -> str:
+    payload = json.dumps(value, ensure_ascii=True, sort_keys=True, separators=(",", ":"), default=str)
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+SHIFT_R1H_MIGRATION_KEY = "shift-r1h-schema-contract-cleanup-v1"
+SHIFT_R1H_REMOVED_COLUMNS = {
+    "assignments": "shift_id",
+    "pending_employee_assignments": "shift_id",
+    "employee_employments": "default_shift_id",
+    "sites": "shift_mode",
+}
+
+
+def _shift_r1h_install_legacy_test_contract_with_conn(conn: sqlite3.Connection) -> None:
+    """Recreate pre-R1H columns only for historical migration test fixtures."""
+    for table, column, definition in (
+        ("assignments", "shift_id", "INTEGER"),
+        ("pending_employee_assignments", "shift_id", "INTEGER"),
+        ("employee_employments", "default_shift_id", "INTEGER"),
+        ("sites", "shift_mode", "TEXT"),
+        ("sites", "shift_data", "TEXT"),
+    ):
+        if _table_exists(conn, table) and column not in _table_columns(conn, table):
+            conn.execute(f'ALTER TABLE "{table}" ADD COLUMN "{column}" {definition}')
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS site_shift_availability (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            tenant_id INTEGER,
+            site_id INTEGER NOT NULL,
+            shift_id INTEGER NOT NULL,
+            is_default INTEGER DEFAULT 0,
+            is_active INTEGER DEFAULT 1,
+            created_at TEXT NOT NULL,
+            updated_at TEXT,
+            UNIQUE(site_id, shift_id)
+        )
+        """
+    )
+
+
+def _shift_r1h_schema_snapshot_with_conn(conn: sqlite3.Connection) -> dict:
+    objects = {}
+    for table in (
+        "assignments",
+        "pending_employee_assignments",
+        "employee_employments",
+        "sites",
+        "site_shift_availability",
+    ):
+        row = conn.execute(
+            "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?",
+            (table,),
+        ).fetchone()
+        objects[table] = {
+            "exists": bool(row),
+            "columns": sorted(_table_columns(conn, table)) if row else [],
+            "sql": _row_get(row, "sql") if row else None,
+        }
+    return objects
+
+
+def _shift_r1h_zero_use_gate_with_conn(conn: sqlite3.Connection) -> dict:
+    checks: list[dict] = []
+
+    def add_column_check(table: str, column: str) -> None:
+        count = 0
+        if _table_exists(conn, table) and column in _table_columns(conn, table):
+            count = int(
+                conn.execute(
+                    f'SELECT COUNT(*) AS total FROM "{table}" WHERE "{column}" IS NOT NULL',
+                ).fetchone()["total"]
+                or 0
+            )
+        checks.append({"contract": f"{table}.{column}", "count": count})
+
+    add_column_check("assignments", "shift_id")
+    add_column_check("pending_employee_assignments", "shift_id")
+    add_column_check("employee_employments", "default_shift_id")
+    site_count = 0
+    if _table_exists(conn, "site_shift_availability"):
+        site_count = int(conn.execute("SELECT COUNT(*) AS total FROM site_shift_availability").fetchone()["total"] or 0)
+    checks.append({"contract": "site_shift_availability", "count": site_count})
+    site_metadata: list[dict] = []
+    if _table_exists(conn, "sites"):
+        site_columns = _table_columns(conn, "sites")
+        predicates = []
+        if "shift_mode" in site_columns:
+            predicates.append("NULLIF(trim(COALESCE(shift_mode, '')), '') IS NOT NULL")
+        if "shift_data" in site_columns:
+            predicates.append("NULLIF(trim(COALESCE(shift_data, '')), '') IS NOT NULL")
+        if predicates:
+            site_metadata = [
+                dict(row)
+                for row in conn.execute(
+                    f"SELECT id, shift_mode, shift_data FROM sites WHERE {' OR '.join(predicates)} ORDER BY id"
+                ).fetchall()
+            ]
+    checks.append({
+        "contract": "sites.shift_mode/shift_data",
+        "count": 0,
+        "archived_row_count": len(site_metadata),
+    })
+    blocker_count = sum(int(check["count"]) for check in checks)
+    projection = [{"contract": check["contract"], "count": check["count"]} for check in checks]
+    return {
+        "ready": blocker_count == 0,
+        "blocker_count": blocker_count,
+        "checks": checks,
+        "legacy_site_metadata": site_metadata,
+        "source_checksum": _shift_r1c_checksum(projection),
+    }
+
+
+def _shift_r1h_table_indexes_with_conn(conn: sqlite3.Connection, table: str) -> list[str]:
+    return [
+        str(row["sql"])
+        for row in conn.execute(
+            """
+            SELECT sql
+            FROM sqlite_master
+            WHERE type = 'index' AND tbl_name = ? AND sql IS NOT NULL
+            ORDER BY name
+            """,
+            (table,),
+        ).fetchall()
+    ]
+
+
+def _shift_r1h_rebuild_table_with_conn(
+    conn: sqlite3.Connection,
+    table: str,
+    create_sql: str,
+    copy_columns: list[str],
+) -> None:
+    indexes = _shift_r1h_table_indexes_with_conn(conn, table)
+    temporary = f"{table}__shift_r1h_new"
+    conn.execute(f'DROP TABLE IF EXISTS "{temporary}"')
+    conn.execute(create_sql.replace(f"CREATE TABLE {table}", f"CREATE TABLE {temporary}", 1))
+    columns_sql = ", ".join(f'"{column}"' for column in copy_columns)
+    conn.execute(
+        f'INSERT INTO "{temporary}" ({columns_sql}) SELECT {columns_sql} FROM "{table}"'
+    )
+    conn.execute(f'DROP TABLE "{table}"')
+    conn.execute(f'ALTER TABLE "{temporary}" RENAME TO "{table}"')
+    for sql in indexes:
+        conn.execute(sql)
+
+
+def _shift_r1h_apply_ddl_with_conn(conn: sqlite3.Connection) -> None:
+    assignment_columns = [
+        column for column in (
+            "id", "employee_user_id", "client_id", "site_id", "branch_id", "job_title",
+            "start_date", "end_date", "status", "created_at", "updated_at", "tenant_id",
+            "project_id", "work_mode_policy_id", "default_work_mode", "roster_required",
+            "employee_id", "archived_at", "archived_by_user_id", "archive_reason",
+        )
+        if column in _table_columns(conn, "assignments")
+    ]
+    _shift_r1h_rebuild_table_with_conn(
+        conn,
+        "assignments",
+        """
+        CREATE TABLE assignments (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            employee_user_id INTEGER NOT NULL,
+            client_id INTEGER,
+            site_id INTEGER NOT NULL,
+            branch_id INTEGER,
+            job_title TEXT,
+            start_date TEXT NOT NULL,
+            end_date TEXT,
+            status TEXT NOT NULL DEFAULT 'ACTIVE',
+            created_at TEXT,
+            updated_at TEXT,
+            tenant_id INTEGER,
+            project_id INTEGER,
+            work_mode_policy_id INTEGER,
+            default_work_mode TEXT,
+            roster_required INTEGER DEFAULT 0,
+            employee_id INTEGER,
+            archived_at TEXT,
+            archived_by_user_id INTEGER,
+            archive_reason TEXT,
+            FOREIGN KEY (employee_user_id) REFERENCES users(id) ON DELETE RESTRICT,
+            FOREIGN KEY (site_id) REFERENCES sites(id) ON DELETE RESTRICT
+        )
+        """,
+        assignment_columns,
+    )
+    pending_columns = [
+        column for column in (
+            "id", "employee_email", "site_id", "job_title", "start_date", "end_date",
+            "status", "source", "created_by_user_id", "created_by_email", "created_at",
+            "consumed_at", "assignment_id", "work_mode_policy_id", "default_work_mode",
+        )
+        if column in _table_columns(conn, "pending_employee_assignments")
+    ]
+    _shift_r1h_rebuild_table_with_conn(
+        conn,
+        "pending_employee_assignments",
+        """
+        CREATE TABLE pending_employee_assignments (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            employee_email TEXT NOT NULL,
+            site_id INTEGER NOT NULL,
+            job_title TEXT,
+            start_date TEXT NOT NULL,
+            end_date TEXT,
+            status TEXT NOT NULL DEFAULT 'ACTIVE',
+            source TEXT,
+            created_by_user_id INTEGER,
+            created_by_email TEXT,
+            created_at TEXT NOT NULL,
+            consumed_at TEXT,
+            assignment_id INTEGER,
+            work_mode_policy_id INTEGER,
+            default_work_mode TEXT,
+            FOREIGN KEY (site_id) REFERENCES sites(id) ON DELETE CASCADE,
+            FOREIGN KEY (assignment_id) REFERENCES assignments(id) ON DELETE SET NULL
+        )
+        """,
+        pending_columns,
+    )
+    if "default_shift_id" in _table_columns(conn, "employee_employments"):
+        conn.execute("ALTER TABLE employee_employments DROP COLUMN default_shift_id")
+    if "shift_mode" in _table_columns(conn, "sites"):
+        conn.execute("ALTER TABLE sites DROP COLUMN shift_mode")
+    if "shift_data" in _table_columns(conn, "sites"):
+        conn.execute("ALTER TABLE sites DROP COLUMN shift_data")
+    conn.execute("DROP TABLE IF EXISTS site_shift_availability")
+
+
+def _shift_r1h_cleanup_with_conn(
+    conn: sqlite3.Connection,
+    *,
+    apply_changes: bool = False,
+    expected_source_checksum: str | None = None,
+) -> dict:
+    gate = _shift_r1h_zero_use_gate_with_conn(conn)
+    before = _shift_r1h_schema_snapshot_with_conn(conn)
+    if not gate["ready"]:
+        return {**gate, "applied": False, "rehearsed": False, "schema_before": before}
+    if expected_source_checksum and expected_source_checksum != gate["source_checksum"]:
+        raise ValueError("Checksum zero-use R1H berubah. Jalankan preflight ulang.")
+
+    conn.commit()
+    conn.execute("PRAGMA foreign_keys = OFF")
+    conn.execute("BEGIN")
+    try:
+        _shift_r1h_apply_ddl_with_conn(conn)
+        after = _shift_r1h_schema_snapshot_with_conn(conn)
+        conn.execute("ROLLBACK")
+    except Exception:
+        conn.execute("ROLLBACK")
+        conn.execute("PRAGMA foreign_keys = ON")
+        raise
+    conn.execute("PRAGMA foreign_keys = ON")
+    result = {
+        **gate,
+        "applied": False,
+        "rehearsed": True,
+        "schema_before": before,
+        "schema_after": after,
+    }
+    if not apply_changes:
+        return result
+    if expected_source_checksum != gate["source_checksum"]:
+        raise ValueError("Apply R1H wajib memakai checksum hasil rehearsal.")
+
+    conn.execute("PRAGMA foreign_keys = OFF")
+    conn.execute("BEGIN")
+    try:
+        _shift_r1h_apply_ddl_with_conn(conn)
+        final_schema = _shift_r1h_schema_snapshot_with_conn(conn)
+        conn.execute(
+            """
+            INSERT INTO shift_r1h_schema_migrations (
+                migration_key, status, source_checksum, gate_json,
+                schema_before_json, schema_after_json, applied_at, created_at
+            ) VALUES (?, 'applied', ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(migration_key) DO UPDATE SET
+                status = excluded.status,
+                source_checksum = excluded.source_checksum,
+                gate_json = excluded.gate_json,
+                schema_before_json = excluded.schema_before_json,
+                schema_after_json = excluded.schema_after_json,
+                applied_at = excluded.applied_at,
+                rolled_back_at = NULL
+            """,
+            (
+                SHIFT_R1H_MIGRATION_KEY,
+                gate["source_checksum"],
+                json.dumps(gate, sort_keys=True),
+                json.dumps(before, sort_keys=True),
+                json.dumps(final_schema, sort_keys=True),
+                _now_ts(),
+                _now_ts(),
+            ),
+        )
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.execute("PRAGMA foreign_keys = ON")
+    violations = [dict(row) for row in conn.execute("PRAGMA foreign_key_check").fetchall()]
+    if violations:
+        raise ValueError(f"Foreign-key check R1H gagal: {violations[:5]}")
+    return {**result, "applied": True, "schema_after": final_schema, "foreign_key_violations": []}
+
+
+def _shift_r1h_rollback_with_conn(conn: sqlite3.Connection) -> dict:
+    migration = conn.execute(
+        "SELECT * FROM shift_r1h_schema_migrations WHERE migration_key = ?",
+        (SHIFT_R1H_MIGRATION_KEY,),
+    ).fetchone()
+    if not migration or _row_get(migration, "status") != "applied":
+        raise ValueError("Migration SHIFT-R1H yang aktif tidak ditemukan.")
+    conn.commit()
+    conn.execute("PRAGMA foreign_keys = OFF")
+    conn.execute("BEGIN")
+    try:
+        assignment_columns = list(_table_columns(conn, "assignments"))
+        _shift_r1h_rebuild_table_with_conn(
+            conn,
+            "assignments",
+            """
+            CREATE TABLE assignments (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                employee_user_id INTEGER NOT NULL,
+                client_id INTEGER,
+                site_id INTEGER NOT NULL,
+                branch_id INTEGER,
+                shift_id INTEGER,
+                job_title TEXT,
+                start_date TEXT NOT NULL,
+                end_date TEXT,
+                status TEXT NOT NULL DEFAULT 'ACTIVE',
+                created_at TEXT,
+                updated_at TEXT,
+                tenant_id INTEGER,
+                project_id INTEGER,
+                work_mode_policy_id INTEGER,
+                default_work_mode TEXT,
+                roster_required INTEGER DEFAULT 0,
+                employee_id INTEGER,
+                archived_at TEXT,
+                archived_by_user_id INTEGER,
+                archive_reason TEXT,
+                FOREIGN KEY (employee_user_id) REFERENCES users(id) ON DELETE RESTRICT,
+                FOREIGN KEY (site_id) REFERENCES sites(id) ON DELETE RESTRICT,
+                FOREIGN KEY (shift_id) REFERENCES shifts(id) ON DELETE RESTRICT
+            )
+            """,
+            assignment_columns,
+        )
+        pending_columns = list(_table_columns(conn, "pending_employee_assignments"))
+        _shift_r1h_rebuild_table_with_conn(
+            conn,
+            "pending_employee_assignments",
+            """
+            CREATE TABLE pending_employee_assignments (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                employee_email TEXT NOT NULL,
+                site_id INTEGER NOT NULL,
+                shift_id INTEGER,
+                job_title TEXT,
+                start_date TEXT NOT NULL,
+                end_date TEXT,
+                status TEXT NOT NULL DEFAULT 'ACTIVE',
+                source TEXT,
+                created_by_user_id INTEGER,
+                created_by_email TEXT,
+                created_at TEXT NOT NULL,
+                consumed_at TEXT,
+                assignment_id INTEGER,
+                work_mode_policy_id INTEGER,
+                default_work_mode TEXT,
+                FOREIGN KEY (site_id) REFERENCES sites(id) ON DELETE CASCADE,
+                FOREIGN KEY (shift_id) REFERENCES shifts(id) ON DELETE SET NULL,
+                FOREIGN KEY (assignment_id) REFERENCES assignments(id) ON DELETE SET NULL
+            )
+            """,
+            pending_columns,
+        )
+        if "default_shift_id" not in _table_columns(conn, "employee_employments"):
+            conn.execute("ALTER TABLE employee_employments ADD COLUMN default_shift_id INTEGER")
+        if "shift_mode" not in _table_columns(conn, "sites"):
+            conn.execute("ALTER TABLE sites ADD COLUMN shift_mode TEXT")
+        if "shift_data" not in _table_columns(conn, "sites"):
+            conn.execute("ALTER TABLE sites ADD COLUMN shift_data TEXT")
+        gate_payload = json.loads(_row_get(migration, "gate_json") or "{}")
+        for row in gate_payload.get("legacy_site_metadata") or []:
+            conn.execute(
+                "UPDATE sites SET shift_mode = ?, shift_data = ? WHERE id = ?",
+                (row.get("shift_mode"), row.get("shift_data"), row.get("id")),
+            )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS site_shift_availability (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                tenant_id INTEGER,
+                site_id INTEGER NOT NULL,
+                shift_id INTEGER NOT NULL,
+                is_default INTEGER DEFAULT 0,
+                is_active INTEGER DEFAULT 1,
+                created_at TEXT NOT NULL,
+                updated_at TEXT,
+                UNIQUE(site_id, shift_id),
+                FOREIGN KEY (site_id) REFERENCES sites(id) ON DELETE CASCADE,
+                FOREIGN KEY (shift_id) REFERENCES shifts(id) ON DELETE CASCADE
+            )
+            """
+        )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_site_shift_availability_site ON site_shift_availability(site_id, is_active)"
+        )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_site_shift_availability_shift ON site_shift_availability(shift_id, is_active)"
+        )
+        conn.execute(
+            """
+            UPDATE shift_r1h_schema_migrations
+            SET status = 'rolled_back', rolled_back_at = ?
+            WHERE migration_key = ?
+            """,
+            (_now_ts(), SHIFT_R1H_MIGRATION_KEY),
+        )
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.execute("PRAGMA foreign_keys = ON")
+    violations = [dict(row) for row in conn.execute("PRAGMA foreign_key_check").fetchall()]
+    if violations:
+        raise ValueError(f"Foreign-key check rollback R1H gagal: {violations[:5]}")
+    return {
+        "rolled_back": True,
+        "schema": _shift_r1h_schema_snapshot_with_conn(conn),
+        "foreign_key_violations": [],
+    }
+
+
+def _shift_r1c_site_review_with_conn(
+    conn: sqlite3.Connection,
+    *,
+    tenant_id: int,
+    date_from: str,
+    date_to: str,
+) -> dict:
+    mappings = []
+    if _table_exists(conn, "site_shift_availability"):
+        mappings = [
+            dict(row)
+            for row in conn.execute(
+                """
+                SELECT
+                    ssa.site_id,
+                    s.name AS site_name,
+                    ssa.shift_id,
+                    sh.name AS shift_name,
+                    ssa.is_default,
+                    ssa.is_active,
+                    (
+                        SELECT COUNT(*)
+                        FROM employees e
+                        WHERE e.site_id = ssa.site_id
+                          AND e.tenant_id = ?
+                          AND COALESCE(e.is_active, 1) = 1
+                    ) AS active_employee_count,
+                    (
+                        SELECT COUNT(DISTINCT r.employee_id)
+                        FROM employee_rosters r
+                        WHERE r.site_id = ssa.site_id
+                          AND r.tenant_id = ?
+                          AND r.roster_date BETWEEN ? AND ?
+                    ) AS rostered_employee_count
+                FROM site_shift_availability ssa
+                JOIN sites s ON s.id = ssa.site_id
+                LEFT JOIN shifts sh ON sh.id = ssa.shift_id
+                WHERE s.tenant_id = ?
+                ORDER BY s.name, ssa.is_default DESC, sh.name, ssa.shift_id
+                """,
+                (tenant_id, tenant_id, date_from, date_to, tenant_id),
+            ).fetchall()
+        ]
+    pending = []
+    if _table_exists(conn, "pending_employee_assignments"):
+        pending = [
+            dict(row)
+            for row in conn.execute(
+                """
+                SELECT pa.id AS pending_assignment_id, pa.employee_email,
+                       pa.site_id, s.name AS site_name, pa.shift_id,
+                       sh.name AS shift_name, pa.start_date, pa.end_date
+                FROM pending_employee_assignments pa
+                LEFT JOIN sites s ON s.id = pa.site_id
+                LEFT JOIN shifts sh ON sh.id = pa.shift_id
+                WHERE pa.shift_id IS NOT NULL
+                  AND pa.consumed_at IS NULL
+                  AND s.tenant_id = ?
+                ORDER BY pa.id
+                """,
+                (tenant_id,),
+            ).fetchall()
+        ]
+    return {
+        "policy": "review_only_no_auto_assignment",
+        "site_shift_mapping_count": len(mappings),
+        "mappings": mappings,
+        "pending_assignment_shift_count": len(pending),
+        "pending_assignment_shifts": pending,
+    }
+
+
+def _shift_r1c_preflight_with_conn(
+    conn: sqlite3.Connection,
+    *,
+    tenant_id: int,
+    date_from: str,
+    date_to: str,
+) -> dict:
+    date_keys = _date_keys_between(date_from, date_to, limit_days=730)
+    date_from = date_keys[0]
+    date_to = date_keys[-1]
+    tenant = conn.execute(
+        "SELECT id, status FROM tenants WHERE id = ?",
+        (tenant_id,),
+    ).fetchone()
+    if not tenant or str(_row_get(tenant, "status") or "active").lower() != "active":
+        raise ValueError("Tenant migration tidak ditemukan atau tidak aktif.")
+    if "shift_id" not in _table_columns(conn, "assignments"):
+        empty_checksum = _shift_r1c_checksum([])
+        return {
+            "tenant_id": tenant_id,
+            "date_from": date_from,
+            "date_to": date_to,
+            "source_assignment_count": 0,
+            "source_checksum": empty_checksum,
+            "candidate_count": 0,
+            "result_checksum": empty_checksum,
+            "summary": {
+                "source_assignment_count": 0,
+                "candidate_count": 0,
+                "would_create": 0,
+                "created": 0,
+                "existing_roster_wins": 0,
+                "conflict": 0,
+                "orphan": 0,
+                "warning": 0,
+                "cross_tenant_stop": 0,
+                "failed": 0,
+            },
+            "rows": [],
+            "site_review": _shift_r1c_site_review_with_conn(
+                conn,
+                tenant_id=tenant_id,
+                date_from=date_from,
+                date_to=date_to,
+            ),
+            "blocked": False,
+            "retired_contract": True,
+        }
+
+    assignments = [
+        dict(row)
+        for row in conn.execute(
+            """
+            SELECT
+                a.*,
+                s.id AS site_row_id,
+                s.tenant_id AS site_tenant_id,
+                s.client_id AS site_client_id,
+                c.tenant_id AS client_tenant_id,
+                sh.id AS shift_row_id,
+                sh.tenant_id AS shift_tenant_id,
+                sh.is_active AS shift_is_active
+            FROM assignments a
+            LEFT JOIN sites s ON s.id = a.site_id
+            LEFT JOIN clients c ON c.id = COALESCE(a.client_id, s.client_id)
+            LEFT JOIN shifts sh ON sh.id = a.shift_id
+            WHERE a.shift_id IS NOT NULL
+              AND upper(COALESCE(a.status, 'ACTIVE')) NOT IN ('ARCHIVED', 'DELETED')
+              AND a.start_date <= ?
+              AND (a.end_date IS NULL OR a.end_date = '' OR a.end_date >= ?)
+              AND COALESCE(a.tenant_id, s.tenant_id) = ?
+            ORDER BY a.id
+            """,
+            (date_to, date_from, tenant_id),
+        ).fetchall()
+    ]
+    source_projection = [
+        {
+            key: row.get(key)
+            for key in (
+                "id",
+                "tenant_id",
+                "employee_id",
+                "employee_user_id",
+                "client_id",
+                "site_id",
+                "shift_id",
+                "start_date",
+                "end_date",
+                "status",
+                "updated_at",
+            )
+        }
+        for row in assignments
+    ]
+    source_checksum = _shift_r1c_checksum(source_projection)
+    rows: list[dict] = []
+    candidates: list[dict] = []
+    cross_tenant_stop = False
+    today = _today_key()
+
+    def add_finding(
+        assignment: dict,
+        *,
+        outcome: str,
+        severity: str,
+        message: str,
+        roster_date: str | None = None,
+        identity: dict | None = None,
+    ) -> None:
+        rows.append(
+            {
+                "tenant_id": tenant_id,
+                "assignment_id": int(assignment.get("id") or 0) or None,
+                "employee_id": int((identity or {}).get("employee_id") or assignment.get("employee_id") or 0) or None,
+                "employee_user_id": int((identity or {}).get("employee_user_id") or assignment.get("employee_user_id") or 0) or None,
+                "roster_date": roster_date,
+                "shift_id": int(assignment.get("shift_id") or 0) or None,
+                "outcome": outcome,
+                "severity": severity,
+                "message": message,
+                "roster_id": None,
+                "source_reference": (
+                    f"assignment:{int(assignment.get('id') or 0)}:{roster_date}"
+                    if roster_date
+                    else f"assignment:{int(assignment.get('id') or 0)}"
+                ),
+            }
+        )
+
+    for assignment in assignments:
+        assignment_id = int(assignment.get("id") or 0)
+        assignment_tenant_id = int(assignment.get("tenant_id") or 0) or None
+        site_tenant_id = int(assignment.get("site_tenant_id") or 0) or None
+        shift_tenant_id = int(assignment.get("shift_tenant_id") or 0) or None
+        client_tenant_id = int(assignment.get("client_tenant_id") or 0) or None
+        if (
+            (assignment_tenant_id and assignment_tenant_id != tenant_id)
+            or (site_tenant_id and site_tenant_id != tenant_id)
+            or (shift_tenant_id and shift_tenant_id != tenant_id)
+            or (client_tenant_id and client_tenant_id != tenant_id)
+        ):
+            cross_tenant_stop = True
+            add_finding(
+                assignment,
+                outcome="cross_tenant_stop",
+                severity="blocker",
+                message="Assignment, Employee context, Site/Client, atau Shift berasal dari tenant berbeda.",
+            )
+            continue
+        if not assignment.get("site_row_id"):
+            add_finding(
+                assignment,
+                outcome="orphan_site",
+                severity="blocker",
+                message="Site Assignment tidak ditemukan.",
+            )
+            continue
+        if not assignment.get("shift_row_id"):
+            add_finding(
+                assignment,
+                outcome="orphan_shift",
+                severity="blocker",
+                message="Shift Assignment tidak ditemukan.",
+            )
+            continue
+        try:
+            identity = _resolve_roster_employee_identity_with_conn(
+                conn,
+                tenant_id=tenant_id,
+                employee_id=int(assignment.get("employee_id") or 0) or None,
+                employee_user_id=int(assignment.get("employee_user_id") or 0) or None,
+                require_active_employee=False,
+            )
+        except ValueError as exc:
+            message = str(exc)
+            if "tenant berbeda" in message.lower() or "berasal dari tenant" in message.lower():
+                cross_tenant_stop = True
+                outcome = "cross_tenant_stop"
+            elif "ambigu" in message.lower():
+                outcome = "conflict_identity"
+            else:
+                outcome = "orphan_identity"
+            add_finding(
+                assignment,
+                outcome=outcome,
+                severity="blocker",
+                message=message,
+            )
+            continue
+
+        start_date = _normalize_date_input(assignment.get("start_date"))
+        end_date = _normalize_date_input(assignment.get("end_date")) if assignment.get("end_date") else None
+        if not start_date:
+            add_finding(
+                assignment,
+                outcome="orphan_effective_period",
+                severity="blocker",
+                message="Assignment tidak memiliki start_date yang valid.",
+                identity=identity,
+            )
+            continue
+        effective_from = max(start_date, date_from)
+        effective_to = min(end_date or date_to, date_to)
+        if effective_to < effective_from:
+            continue
+        assignment_dates = _date_keys_between(effective_from, effective_to, limit_days=730)
+        employee_active = int(_row_get(identity.get("employee"), "is_active", 0) or 0) == 1
+        shift_active = int(assignment.get("shift_is_active") or 0) == 1
+        for roster_date in assignment_dates:
+            candidate = {
+                "tenant_id": tenant_id,
+                "assignment_id": assignment_id,
+                "employee_id": int(identity["employee_id"]),
+                "employee_user_id": int(identity["employee_user_id"]),
+                "client_id": int(assignment.get("client_id") or assignment.get("site_client_id") or 0) or None,
+                "site_id": int(assignment.get("site_id") or 0) or None,
+                "shift_id": int(assignment.get("shift_id") or 0),
+                "work_mode_policy_id": int(assignment.get("work_mode_policy_id") or 0) or None,
+                "work_mode": _normalize_work_mode_key(assignment.get("default_work_mode") or "ONSITE"),
+                "roster_date": roster_date,
+                "employee_active": employee_active,
+                "shift_active": shift_active,
+                "source_reference": f"assignment:{assignment_id}:{roster_date}",
+                "assignment": assignment,
+            }
+            candidates.append(candidate)
+
+    overlap_keys: set[tuple[int, str]] = set()
+    candidate_groups: dict[tuple[int, str], list[dict]] = {}
+    for candidate in candidates:
+        key = (candidate["employee_id"], candidate["roster_date"])
+        candidate_groups.setdefault(key, []).append(candidate)
+    for key, grouped in candidate_groups.items():
+        if len({item["assignment_id"] for item in grouped}) > 1:
+            overlap_keys.add(key)
+
+    for candidate in candidates:
+        assignment = candidate["assignment"]
+        roster_date = candidate["roster_date"]
+        identity = {
+            "employee_id": candidate["employee_id"],
+            "employee_user_id": candidate["employee_user_id"],
+        }
+        if (candidate["employee_id"], roster_date) in overlap_keys:
+            add_finding(
+                assignment,
+                outcome="conflict_assignment_overlap",
+                severity="blocker",
+                message="Lebih dari satu Assignment Shift efektif untuk Employee dan tanggal yang sama.",
+                roster_date=roster_date,
+                identity=identity,
+            )
+            continue
+        existing = conn.execute(
+            """
+            SELECT id, shift_id, source, locked_at
+            FROM employee_rosters
+            WHERE (tenant_id = ? AND employee_id = ? AND roster_date = ?)
+               OR (employee_user_id = ? AND roster_date = ?)
+            ORDER BY id
+            LIMIT 1
+            """,
+            (
+                tenant_id,
+                candidate["employee_id"],
+                roster_date,
+                candidate["employee_user_id"],
+                roster_date,
+            ),
+        ).fetchone()
+        if existing:
+            finding = {
+                **candidate,
+                "outcome": "existing_roster_wins",
+                "severity": "info",
+                "message": "Roster existing dipertahankan; Assignment Shift tidak dioverwrite.",
+                "roster_id": int(existing["id"]),
+            }
+            finding.pop("assignment", None)
+            rows.append(finding)
+            continue
+        if not candidate["employee_active"] and roster_date >= today:
+            finding = {
+                **candidate,
+                "outcome": "skipped_inactive_employee_future",
+                "severity": "warning",
+                "message": "Employee inactive tidak menerima roster baru/future.",
+                "roster_id": None,
+            }
+            finding.pop("assignment", None)
+            rows.append(finding)
+            continue
+        if not candidate["shift_active"] and roster_date >= today:
+            finding = {
+                **candidate,
+                "outcome": "skipped_inactive_shift_future",
+                "severity": "warning",
+                "message": "Shift inactive tidak dimigrasikan untuk tanggal baru/future.",
+                "roster_id": None,
+            }
+            finding.pop("assignment", None)
+            rows.append(finding)
+            continue
+        outcome = "candidate_create"
+        severity = "info"
+        message = "Assignment Shift siap dibuat sebagai roster Employee individual."
+        if not candidate["shift_active"]:
+            outcome = "candidate_create_inactive_historical"
+            severity = "warning"
+            message = "Historical Assignment memakai Shift inactive; referensi historis akan dipertahankan."
+        elif not candidate["employee_active"]:
+            outcome = "candidate_create_inactive_employee_historical"
+            severity = "warning"
+            message = "Historical Assignment milik Employee inactive; referensi historis akan dipertahankan."
+        finding = {
+            **candidate,
+            "outcome": outcome,
+            "severity": severity,
+            "message": message,
+            "roster_id": None,
+        }
+        finding.pop("assignment", None)
+        rows.append(finding)
+
+    summary = {
+        "source_assignment_count": len(assignments),
+        "candidate_count": len(candidates),
+        "would_create": sum(1 for row in rows if str(row["outcome"]).startswith("candidate_create")),
+        "created": 0,
+        "existing_roster_wins": sum(1 for row in rows if row["outcome"] == "existing_roster_wins"),
+        "conflict": sum(1 for row in rows if str(row["outcome"]).startswith("conflict_")),
+        "orphan": sum(1 for row in rows if str(row["outcome"]).startswith("orphan_")),
+        "warning": sum(1 for row in rows if row["severity"] == "warning"),
+        "cross_tenant_stop": sum(1 for row in rows if row["outcome"] == "cross_tenant_stop"),
+        "failed": 0,
+    }
+    result_projection = [
+        {
+            key: row.get(key)
+            for key in (
+                "assignment_id",
+                "employee_id",
+                "employee_user_id",
+                "roster_date",
+                "shift_id",
+                "outcome",
+                "source_reference",
+            )
+        }
+        for row in rows
+    ]
+    return {
+        "tenant_id": tenant_id,
+        "date_from": date_from,
+        "date_to": date_to,
+        "source_assignment_count": len(assignments),
+        "source_checksum": source_checksum,
+        "candidate_count": len(candidates),
+        "result_checksum": _shift_r1c_checksum(result_projection),
+        "summary": summary,
+        "rows": rows,
+        "site_review": _shift_r1c_site_review_with_conn(
+            conn,
+            tenant_id=tenant_id,
+            date_from=date_from,
+            date_to=date_to,
+        ),
+        "blocked": cross_tenant_stop,
+    }
+
+
+def _shift_r1c_store_rows_with_conn(
+    conn: sqlite3.Connection,
+    *,
+    batch_id: int,
+    rows: list[dict],
+) -> None:
+    now = _now_ts()
+    for row in rows:
+        conn.execute(
+            """
+            INSERT INTO shift_r1c_migration_rows (
+                batch_id, tenant_id, assignment_id, employee_id, employee_user_id,
+                roster_date, shift_id, outcome, severity, message, roster_id,
+                source_reference, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                batch_id,
+                row.get("tenant_id"),
+                row.get("assignment_id"),
+                row.get("employee_id"),
+                row.get("employee_user_id"),
+                row.get("roster_date"),
+                row.get("shift_id"),
+                row.get("outcome"),
+                row.get("severity"),
+                row.get("message"),
+                row.get("roster_id"),
+                row.get("source_reference"),
+                now,
+            ),
+        )
+
+
+def _shift_r1c_batch_payload_with_conn(conn: sqlite3.Connection, batch: sqlite3.Row | dict) -> dict:
+    batch_id = int(_row_get(batch, "id") or 0)
+    rows = [
+        dict(row)
+        for row in conn.execute(
+            """
+            SELECT *
+            FROM shift_r1c_migration_rows
+            WHERE batch_id = ?
+            ORDER BY COALESCE(roster_date, ''), assignment_id, id
+            """,
+            (batch_id,),
+        ).fetchall()
+    ]
+    return {
+        "batch_id": batch_id,
+        "batch_key": _row_get(batch, "batch_key"),
+        "tenant_id": int(_row_get(batch, "tenant_id") or 0),
+        "date_from": _row_get(batch, "date_from"),
+        "date_to": _row_get(batch, "date_to"),
+        "mode": _row_get(batch, "mode"),
+        "status": _row_get(batch, "status"),
+        "source_assignment_count": int(_row_get(batch, "source_assignment_count") or 0),
+        "source_checksum": _row_get(batch, "source_checksum"),
+        "candidate_count": int(_row_get(batch, "candidate_count") or 0),
+        "result_checksum": _row_get(batch, "result_checksum"),
+        "summary": json.loads(_row_get(batch, "summary_json") or "{}"),
+        "site_review": json.loads(_row_get(batch, "site_review_json") or "{}"),
+        "rollback_status": _row_get(batch, "rollback_status"),
+        "rows": rows,
+    }
+
+
+def _run_shift_r1c_assignment_migration(
+    *,
+    tenant_id: int,
+    date_from: str,
+    date_to: str,
+    batch_key: str,
+    apply_changes: bool = False,
+    expected_source_checksum: str | None = None,
+    actor: User | None = None,
+) -> dict:
+    tenant_id = int(tenant_id or 0)
+    batch_key = str(batch_key or "").strip()
+    if not tenant_id:
+        raise ValueError("Tenant migration wajib diisi.")
+    if not batch_key or len(batch_key) > 120 or not re.fullmatch(r"[A-Za-z0-9._:-]+", batch_key):
+        raise ValueError("Batch key migration tidak valid.")
+    date_keys = _date_keys_between(date_from, date_to, limit_days=730)
+    date_from, date_to = date_keys[0], date_keys[-1]
+    if actor and actor.role not in OWNER_ROLES:
+        actor_tenant_id = _resolve_tenant_id_for_user(actor)
+        if actor_tenant_id and int(actor_tenant_id) != tenant_id:
+            raise ValueError("Actor tidak memiliki scope tenant untuk migration.")
+
+    conn = _db_connect()
+    created_for_audit: list[dict] = []
+    try:
+        _ensure_shift_workmode_payroll_schema(conn)
+        conn.commit()
+        existing_batch = conn.execute(
+            "SELECT * FROM shift_r1c_migration_batches WHERE batch_key = ?",
+            (batch_key,),
+        ).fetchone()
+        if existing_batch:
+            if (
+                int(existing_batch["tenant_id"]) != tenant_id
+                or existing_batch["date_from"] != date_from
+                or existing_batch["date_to"] != date_to
+            ):
+                raise ValueError("Batch key sudah dipakai untuk scope migration berbeda.")
+            if not apply_changes or str(existing_batch["mode"]) == "apply":
+                return _shift_r1c_batch_payload_with_conn(conn, existing_batch)
+        if not apply_changes:
+            preflight = _shift_r1c_preflight_with_conn(
+                conn,
+                tenant_id=tenant_id,
+                date_from=date_from,
+                date_to=date_to,
+            )
+            status = "blocked" if preflight["blocked"] else "dry_run_completed"
+            now = _now_ts()
+            cur = conn.execute(
+                """
+                INSERT INTO shift_r1c_migration_batches (
+                    batch_key, tenant_id, date_from, date_to, mode, status,
+                    source_assignment_count, source_checksum, candidate_count,
+                    result_checksum, summary_json, site_review_json,
+                    created_by_user_id, created_at, completed_at
+                ) VALUES (?, ?, ?, ?, 'dry_run', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    batch_key,
+                    tenant_id,
+                    date_from,
+                    date_to,
+                    status,
+                    preflight["source_assignment_count"],
+                    preflight["source_checksum"],
+                    preflight["candidate_count"],
+                    preflight["result_checksum"],
+                    json.dumps(preflight["summary"], ensure_ascii=True),
+                    json.dumps(preflight["site_review"], ensure_ascii=True),
+                    actor.id if actor else None,
+                    now,
+                    now,
+                ),
+            )
+            batch_id = int(cur.lastrowid)
+            _shift_r1c_store_rows_with_conn(conn, batch_id=batch_id, rows=preflight["rows"])
+            conn.commit()
+            batch = conn.execute(
+                "SELECT * FROM shift_r1c_migration_batches WHERE id = ?",
+                (batch_id,),
+            ).fetchone()
+            return _shift_r1c_batch_payload_with_conn(conn, batch)
+
+        if not existing_batch:
+            raise ValueError("Apply wajib memakai batch key dry-run yang sudah selesai.")
+        if str(existing_batch["status"]) == "blocked":
+            raise ValueError("Batch dry-run blocked dan tidak dapat di-apply.")
+        expected_source_checksum = str(expected_source_checksum or "").strip()
+        if not expected_source_checksum:
+            raise ValueError("Expected source checksum dari dry-run wajib diisi untuk apply.")
+        if expected_source_checksum != str(existing_batch["source_checksum"]):
+            raise ValueError("Expected source checksum tidak cocok dengan dry-run batch.")
+
+        conn.execute("BEGIN IMMEDIATE")
+        preflight = _shift_r1c_preflight_with_conn(
+            conn,
+            tenant_id=tenant_id,
+            date_from=date_from,
+            date_to=date_to,
+        )
+        if preflight["source_checksum"] != str(existing_batch["source_checksum"]):
+            raise ValueError("Source Assignment berubah setelah dry-run; buat batch dry-run baru.")
+        if preflight["result_checksum"] != str(existing_batch["result_checksum"]):
+            raise ValueError("Hasil preflight berubah setelah dry-run; buat batch dry-run baru.")
+        if preflight["blocked"]:
+            raise ValueError("Cross-tenant finding menghentikan seluruh migration batch.")
+
+        batch_id = int(existing_batch["id"])
+        conn.execute("DELETE FROM shift_r1c_migration_rows WHERE batch_id = ?", (batch_id,))
+        now = _now_ts()
+        applied_rows: list[dict] = []
+        created_count = 0
+        failed_count = 0
+        for row in preflight["rows"]:
+            item = dict(row)
+            if not str(item["outcome"]).startswith("candidate_create"):
+                applied_rows.append(item)
+                continue
+            existing = conn.execute(
+                """
+                SELECT id
+                FROM employee_rosters
+                WHERE (tenant_id = ? AND employee_id = ? AND roster_date = ?)
+                   OR (employee_user_id = ? AND roster_date = ?)
+                LIMIT 1
+                """,
+                (
+                    tenant_id,
+                    item["employee_id"],
+                    item["roster_date"],
+                    item["employee_user_id"],
+                    item["roster_date"],
+                ),
+            ).fetchone()
+            if existing:
+                item.update(
+                    outcome="existing_roster_wins",
+                    severity="info",
+                    message="Roster dibuat/diubah setelah dry-run; existing roster dipertahankan.",
+                    roster_id=int(existing["id"]),
+                )
+                applied_rows.append(item)
+                continue
+            try:
+                cur = conn.execute(
+                    """
+                    INSERT INTO employee_rosters (
+                        tenant_id, employee_id, employee_user_id, assignment_id,
+                        client_id, site_id, shift_id, work_mode_policy_id, work_mode,
+                        roster_date, status, source, notes, created_by_user_id,
+                        updated_by_user_id, migration_batch_id, source_reference,
+                        created_at, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'scheduled', 'migration',
+                              ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        tenant_id,
+                        item["employee_id"],
+                        item["employee_user_id"],
+                        item["assignment_id"],
+                        item.get("client_id"),
+                        item.get("site_id"),
+                        item["shift_id"],
+                        item.get("work_mode_policy_id"),
+                        item.get("work_mode") or "ONSITE",
+                        item["roster_date"],
+                        f"SHIFT-R1C batch={batch_key}; source={item['source_reference']}",
+                        actor.id if actor else None,
+                        actor.id if actor else None,
+                        batch_id,
+                        item["source_reference"],
+                        now,
+                        now,
+                    ),
+                )
+                roster_id = int(cur.lastrowid)
+                item["roster_id"] = roster_id
+                item["outcome"] = (
+                    "created_inactive_historical"
+                    if item["outcome"] == "candidate_create_inactive_historical"
+                    else "created_inactive_employee_historical"
+                    if item["outcome"] == "candidate_create_inactive_employee_historical"
+                    else "created"
+                )
+                item["message"] = "Roster Employee individual dibuat dari Assignment Shift."
+                created_count += 1
+                created_for_audit.append(item)
+            except sqlite3.IntegrityError as exc:
+                item.update(
+                    outcome="failed_unique_race",
+                    severity="blocker",
+                    message=f"Database uniqueness menolak insert migration: {exc}",
+                )
+                failed_count += 1
+            applied_rows.append(item)
+
+        summary = dict(preflight["summary"])
+        summary["would_create"] = 0
+        summary["created"] = created_count
+        summary["existing_roster_wins"] = sum(
+            1 for row in applied_rows if row["outcome"] == "existing_roster_wins"
+        )
+        summary["failed"] = failed_count
+        result_checksum = _shift_r1c_checksum(
+            [
+                {
+                    key: row.get(key)
+                    for key in (
+                        "assignment_id",
+                        "employee_id",
+                        "roster_date",
+                        "shift_id",
+                        "outcome",
+                        "roster_id",
+                    )
+                }
+                for row in applied_rows
+            ]
+        )
+        status = (
+            "applied_with_exceptions"
+            if summary["conflict"] or summary["orphan"] or summary["warning"] or failed_count
+            else "applied"
+        )
+        _shift_r1c_store_rows_with_conn(conn, batch_id=batch_id, rows=applied_rows)
+        conn.execute(
+            """
+            UPDATE shift_r1c_migration_batches
+            SET mode = 'apply', status = ?, source_assignment_count = ?,
+                candidate_count = ?, result_checksum = ?, summary_json = ?,
+                site_review_json = ?, completed_at = ?
+            WHERE id = ?
+            """,
+            (
+                status,
+                preflight["source_assignment_count"],
+                preflight["candidate_count"],
+                result_checksum,
+                json.dumps(summary, ensure_ascii=True),
+                json.dumps(preflight["site_review"], ensure_ascii=True),
+                now,
+                batch_id,
+            ),
+        )
+        conn.commit()
+        batch = conn.execute(
+            "SELECT * FROM shift_r1c_migration_batches WHERE id = ?",
+            (batch_id,),
+        ).fetchone()
+        result = _shift_r1c_batch_payload_with_conn(conn, batch)
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+    for item in created_for_audit:
+        _log_audit_event(
+            entity_type="employee_roster",
+            entity_id=item["roster_id"],
+            action="MIGRATE_ASSIGNMENT_SHIFT",
+            actor=actor,
+            summary="Assignment Shift dimigrasikan ke roster Employee canonical.",
+            details={
+                "tenant_id": tenant_id,
+                "batch_key": batch_key,
+                "migration_batch_id": result["batch_id"],
+                "assignment_id": item["assignment_id"],
+                "employee_id": item["employee_id"],
+                "employee_user_id": item["employee_user_id"],
+                "roster_date": item["roster_date"],
+                "old_shift_id": None,
+                "new_shift_id": item["shift_id"],
+                "source": "migration",
+                "reason": item["source_reference"],
+            },
+        )
+    return result
+
+
+def _rollback_shift_r1c_assignment_migration(
+    *,
+    tenant_id: int,
+    batch_key: str,
+    actor: User | None = None,
+) -> dict:
+    tenant_id = int(tenant_id or 0)
+    batch_key = str(batch_key or "").strip()
+    conn = _db_connect()
+    deleted_for_audit: list[dict] = []
+    try:
+        _ensure_shift_workmode_payroll_schema(conn)
+        conn.commit()
+        batch = conn.execute(
+            """
+            SELECT *
+            FROM shift_r1c_migration_batches
+            WHERE batch_key = ? AND tenant_id = ?
+            """,
+            (batch_key, tenant_id),
+        ).fetchone()
+        if not batch:
+            raise ValueError("Migration batch tidak ditemukan.")
+        if str(batch["mode"]) != "apply":
+            raise ValueError("Hanya batch yang sudah di-apply yang dapat di-rollback.")
+        if str(batch["rollback_status"] or "") == "complete":
+            payload = _shift_r1c_batch_payload_with_conn(conn, batch)
+            return {
+                **payload,
+                "deleted_count": 0,
+                "protected_count": 0,
+                "already_rolled_back": True,
+            }
+        conn.execute("BEGIN IMMEDIATE")
+        batch_id = int(batch["id"])
+        migration_rows = conn.execute(
+            """
+            SELECT *
+            FROM shift_r1c_migration_rows
+            WHERE batch_id = ?
+              AND outcome IN ('created', 'created_inactive_historical',
+                              'created_inactive_employee_historical')
+            ORDER BY id
+            """,
+            (batch_id,),
+        ).fetchall()
+        deleted_count = 0
+        protected_count = 0
+        already_missing_count = 0
+        now = _now_ts()
+        for migration_row in migration_rows:
+            roster_id = int(_row_get(migration_row, "roster_id") or 0)
+            roster = conn.execute(
+                "SELECT * FROM employee_rosters WHERE id = ?",
+                (roster_id,),
+            ).fetchone()
+            if not roster:
+                already_missing_count += 1
+                conn.execute(
+                    """
+                    UPDATE shift_r1c_migration_rows
+                    SET rollback_status = 'already_missing', rolled_back_at = ?
+                    WHERE id = ?
+                    """,
+                    (now, int(migration_row["id"])),
+                )
+                continue
+            protected_reason = None
+            if int(_row_get(roster, "migration_batch_id") or 0) != batch_id:
+                protected_reason = "migration_batch_changed"
+            elif str(_row_get(roster, "source") or "") != "migration":
+                protected_reason = "source_changed"
+            elif str(_row_get(roster, "source_reference") or "") != str(migration_row["source_reference"] or ""):
+                protected_reason = "source_reference_changed"
+            elif _row_get(roster, "locked_at"):
+                protected_reason = "locked"
+            elif str(_row_get(roster, "updated_at") or "") != str(_row_get(roster, "created_at") or ""):
+                protected_reason = "modified"
+            elif _roster_has_attendance_snapshot_with_conn(conn, roster):
+                protected_reason = "attendance_snapshot"
+            if protected_reason:
+                protected_count += 1
+                conn.execute(
+                    """
+                    UPDATE shift_r1c_migration_rows
+                    SET rollback_status = ?, rolled_back_at = ?
+                    WHERE id = ?
+                    """,
+                    (f"protected:{protected_reason}", now, int(migration_row["id"])),
+                )
+                continue
+            deleted_for_audit.append(dict(roster))
+            conn.execute("DELETE FROM employee_rosters WHERE id = ?", (roster_id,))
+            conn.execute(
+                """
+                UPDATE shift_r1c_migration_rows
+                SET rollback_status = 'deleted', rolled_back_at = ?
+                WHERE id = ?
+                """,
+                (now, int(migration_row["id"])),
+            )
+            deleted_count += 1
+        rollback_status = "partial" if protected_count else "complete"
+        conn.execute(
+            """
+            UPDATE shift_r1c_migration_batches
+            SET status = ?, rollback_status = ?, rolled_back_by_user_id = ?,
+                rolled_back_at = ?
+            WHERE id = ?
+            """,
+            (
+                "rollback_partial" if protected_count else "rolled_back",
+                rollback_status,
+                actor.id if actor else None,
+                now,
+                batch_id,
+            ),
+        )
+        conn.commit()
+        batch = conn.execute(
+            "SELECT * FROM shift_r1c_migration_batches WHERE id = ?",
+            (batch_id,),
+        ).fetchone()
+        payload = _shift_r1c_batch_payload_with_conn(conn, batch)
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+    for roster in deleted_for_audit:
+        _log_audit_event(
+            entity_type="employee_roster",
+            entity_id=int(roster["id"]),
+            action="ROLLBACK_ASSIGNMENT_SHIFT_MIGRATION",
+            actor=actor,
+            summary="Roster hasil migration SHIFT-R1C di-rollback.",
+            details={
+                "tenant_id": tenant_id,
+                "batch_key": batch_key,
+                "migration_batch_id": payload["batch_id"],
+                "assignment_id": roster.get("assignment_id"),
+                "employee_id": roster.get("employee_id"),
+                "employee_user_id": roster.get("employee_user_id"),
+                "roster_date": roster.get("roster_date"),
+                "old_shift_id": roster.get("shift_id"),
+                "new_shift_id": None,
+                "source": "migration_rollback",
+                "reason": roster.get("source_reference"),
+            },
+        )
+    return {
+        **payload,
+        "deleted_count": deleted_count,
+        "protected_count": protected_count,
+        "already_missing_count": already_missing_count,
+    }
+
+
 def _work_plan_assignment_context(work_plan: dict | None, assignment: dict | None = None) -> dict | None:
     if not work_plan:
-        return assignment
-    context = dict(assignment or {})
-    context.update(
-        {
-            "id": work_plan.get("assignment_id") or context.get("id"),
-            "site_id": work_plan.get("site_id") or context.get("site_id"),
-            "client_id": work_plan.get("client_id") or context.get("client_id"),
-            "shift_id": work_plan.get("shift_id") or context.get("shift_id"),
-            "shift_start_time": work_plan.get("start_time") or context.get("shift_start_time"),
-            "shift_end_time": work_plan.get("end_time") or context.get("shift_end_time"),
-            "shift_grace_minutes": work_plan.get("grace_minutes") if work_plan.get("grace_minutes") is not None else context.get("shift_grace_minutes"),
-            "shift_minimum_work_minutes": work_plan.get("minimum_work_minutes") if work_plan.get("minimum_work_minutes") is not None else context.get("shift_minimum_work_minutes"),
-        }
-    )
-    return context
+        return None
+    return {
+        "id": work_plan.get("assignment_id"),
+        "site_id": work_plan.get("site_id"),
+        "client_id": work_plan.get("client_id"),
+        "shift_id": work_plan.get("shift_id"),
+        "shift_start_time": work_plan.get("start_time"),
+        "shift_end_time": work_plan.get("end_time"),
+        "shift_grace_minutes": work_plan.get("grace_minutes"),
+        "shift_minimum_work_minutes": work_plan.get("minimum_work_minutes"),
+        "schedule_source": work_plan.get("source") or "missing",
+        "resolution_provenance": dict(work_plan.get("resolution_provenance") or {}),
+    }
 
 
-def _late_cutoff_minutes_for_assignment(assignment: dict | None) -> int:
+def _attendance_schedule_context_with_conn(
+    conn: sqlite3.Connection,
+    *,
+    attendance_row: dict | sqlite3.Row | None,
+    employee_email: str,
+    work_date: str,
+    employee_user_id: int | None = None,
+) -> tuple[dict, dict | None]:
+    row = dict(attendance_row) if attendance_row is not None else {}
+    snapshot = _attendance_snapshot_contract_from_event(row)
+    plan = _work_plan_from_attendance_snapshot(snapshot)
+    if not plan:
+        user_id = int(employee_user_id or 0) or None
+        if not user_id and _table_exists(conn, "users"):
+            user = conn.execute(
+                "SELECT id FROM users WHERE lower(email) = ? ORDER BY id LIMIT 1",
+                ((employee_email or "").strip().lower(),),
+            ).fetchone()
+            user_id = int(_row_get(user, "id") or 0) or None
+        plan = (
+            _resolve_employee_work_plan_with_conn(conn, user_id, work_date)
+            if user_id
+            else {
+                "source": "missing",
+                "ready": False,
+                "resolution_reason": "employee_user_missing",
+                "resolution_provenance": {
+                    "strategy": "employee_roster_business_date",
+                    "candidate_count": 0,
+                    "fallback_used": False,
+                },
+            }
+        )
+    return plan, _work_plan_assignment_context(plan)
+
+
+def _late_cutoff_minutes_for_assignment(assignment: dict | None) -> int | None:
     assignment = assignment or {}
+    start_minutes = _parse_hhmm(assignment.get("shift_start_time"))
+    if start_minutes is None:
+        return None
     policy = _resolve_attendance_policy(
         assignment.get("site_id"),
         assignment.get("client_id"),
         assignment.get("shift_id"),
     )
-    start_minutes = _parse_hhmm(policy.get("cutoff_time"))
-    if start_minutes is None:
-        start_minutes = _parse_hhmm(assignment.get("shift_start_time"))
-    if start_minutes is None and assignment.get("shift_id"):
-        shift = _get_shift_by_id(int(assignment["shift_id"]))
-        if shift:
-            start_minutes = _parse_hhmm(shift["start_time"])
-            if assignment.get("shift_grace_minutes") is None and "grace_minutes" in shift.keys():
-                assignment["shift_grace_minutes"] = shift["grace_minutes"]
-    if start_minutes is None:
-        start_minutes = 9 * 60
     grace_value = policy.get("grace_minutes")
     if grace_value is None:
         grace_value = assignment.get("shift_grace_minutes")
@@ -42421,9 +46084,7 @@ def _calculate_attendance_summary_by_work_plan_cycle(
                 else:
                     mobile_work_days += 1
 
-        attendance_dates = set(checkins_by_date.keys())
-        if working_dates:
-            attendance_dates &= working_dates
+        attendance_dates = set(checkins_by_date.keys()) & working_dates
         attendance_days = len(attendance_dates)
         late_days = 0
         under_minimum_work_days = 0
@@ -42431,7 +46092,7 @@ def _calculate_attendance_summary_by_work_plan_cycle(
             row = checkins_by_date[date_key]
             minutes = _extract_minutes(row.get("time"), row.get("created_at"))
             plan = work_plans.get(date_key)
-            context = _work_plan_assignment_context(plan) if plan else _assignment_for_employee_date_with_conn(conn, email_key, date_key)
+            context = _work_plan_assignment_context(plan)
             if _is_late_checkin(minutes, context or {}):
                 late_days += 1
             checkout = checkouts_by_date.get(date_key)
@@ -42646,14 +46307,20 @@ def _resolve_pay_cycle(employee_email: str, period: str) -> dict:
             initial_policy = _resolve_attendance_policy(
                 assignment.get("site_id"),
                 assignment.get("client_id"),
-                assignment.get("shift_id"),
+                _canonical_employee_shift_id(
+                    int(assignment.get("employee_user_id") or 0) or None,
+                    date_key,
+                ),
                 date_key,
             )
             cycle = _payroll_period_info(period_key, initial_policy.get("payroll_schedule"))
             policy = _resolve_attendance_policy(
                 assignment.get("site_id"),
                 assignment.get("client_id"),
-                assignment.get("shift_id"),
+                _canonical_employee_shift_id(
+                    int(assignment.get("employee_user_id") or 0) or None,
+                    cycle["pay_date"],
+                ),
                 cycle["pay_date"],
             )
             cycle.update(
@@ -42664,7 +46331,10 @@ def _resolve_pay_cycle(employee_email: str, period: str) -> dict:
                     "policy_id": policy.get("policy_id"),
                     "site_id": assignment.get("site_id"),
                     "client_id": assignment.get("client_id"),
-                    "shift_id": assignment.get("shift_id"),
+                    "shift_id": _canonical_employee_shift_id(
+                        int(assignment.get("employee_user_id") or 0) or None,
+                        cycle["pay_date"],
+                    ),
                 }
             )
             return cycle
@@ -43695,7 +47365,10 @@ def _bulk_approve_payroll_work_plan_reviews(
 def _late_category_for_checkin(checkin_minutes: int | None, assignment: dict | None) -> str:
     if checkin_minutes is None:
         return "ON_TIME"
-    late_minutes = checkin_minutes - _late_cutoff_minutes_for_assignment(assignment)
+    cutoff_minutes = _late_cutoff_minutes_for_assignment(assignment)
+    if cutoff_minutes is None:
+        return "ON_TIME"
+    late_minutes = checkin_minutes - cutoff_minutes
     if late_minutes <= 0:
         return "ON_TIME"
     if late_minutes <= 15:
@@ -43749,7 +47422,14 @@ def _generate_attendance_report(
                 a.time AS checkin_time,
                 a.method,
                 a.action,
-                a.created_at
+                a.created_at,
+                a.work_plan_snapshot,
+                a.scheduled_shift_id,
+                a.scheduled_shift_name,
+                a.scheduled_start,
+                a.scheduled_end,
+                a.scheduled_is_overnight,
+                a.scheduled_is_off_day
             FROM attendance a
             LEFT JOIN employees e ON lower(a.employee_email) = lower(e.email)
             LEFT JOIN users u ON lower(a.employee_email) = lower(u.email)
@@ -43768,9 +47448,25 @@ def _generate_attendance_report(
             dedupe_key = (email, date_key)
             if dedupe_key in seen:
                 continue
+            plan, schedule_context = _attendance_schedule_context_with_conn(
+                conn,
+                attendance_row=row,
+                employee_email=email,
+                work_date=date_key,
+            )
             assignment = _assignment_for_employee_date_with_conn(conn, email, date_key)
-            row_client_id = int((assignment or {}).get("client_id") or row["attendance_client_id"] or 0)
-            row_site_id = int((assignment or {}).get("site_id") or row["attendance_site_id"] or 0)
+            row_client_id = int(
+                row["attendance_client_id"]
+                or plan.get("client_id")
+                or (assignment or {}).get("client_id")
+                or 0
+            )
+            row_site_id = int(
+                row["attendance_site_id"]
+                or plan.get("site_id")
+                or (assignment or {}).get("site_id")
+                or 0
+            )
             if client_id and row_client_id != int(client_id):
                 continue
             if site_id and row_site_id != int(site_id):
@@ -43780,6 +47476,7 @@ def _generate_attendance_report(
                 continue
             seen.add(dedupe_key)
             minutes = _extract_minutes(row["checkin_time"], row["created_at"])
+            late_category = _late_category_for_checkin(minutes, schedule_context)
             rows.append(
                 _annotate_workforce_scope_metadata({
                     "date": date_key,
@@ -43788,10 +47485,19 @@ def _generate_attendance_report(
                     "client_id": row_client_id or None,
                     "site_id": row_site_id or None,
                     "checkin_time": row["checkin_time"],
-                    "status": "LATE" if _is_late_checkin(minutes, assignment or {}) else "ON_TIME",
+                    "status": "LATE" if late_category != "ON_TIME" else "ON_TIME",
+                    "late_category": late_category,
                     "method": row["method"],
                     "action": ATTENDANCE_ACTION_CHECKIN,
-                    "site_name": (assignment or {}).get("site_name") or "-",
+                    "site_name": plan.get("site_name") or (assignment or {}).get("site_name") or "-",
+                    "shift_id": plan.get("shift_id"),
+                    "shift_name": plan.get("shift_name"),
+                    "schedule_source": (
+                        "immutable_snapshot"
+                        if plan.get("resolution_reason") == "immutable_attendance_snapshot"
+                        else plan.get("source") or "missing"
+                    ),
+                    "resolution_provenance": dict(plan.get("resolution_provenance") or {}),
                 })
             )
         _perf_log("generate_attendance_report", start, f"rows={len(rows)}")
@@ -43809,35 +47515,29 @@ def _generate_late_report(
 ) -> list[dict]:
     """Generate late attendance report."""
     attendance_rows = _generate_attendance_report(start_date, end_date, client_id, site_id, workforce_scope=workforce_scope)
-    conn = _db_connect()
-    try:
-        rows: list[dict] = []
-        for row in attendance_rows:
-            assignment = _assignment_for_employee_date_with_conn(
-                conn,
-                row.get("employee_email") or "",
-                row.get("date") or "",
-            )
-            minutes = _extract_minutes(row.get("checkin_time"), None)
-            category = _late_category_for_checkin(minutes, assignment)
-            if category == "ON_TIME":
-                continue
-            rows.append(
-                _annotate_workforce_scope_metadata({
-                    "date": row.get("date"),
-                    "employee_email": row.get("employee_email"),
-                    "employee_name": row.get("employee_name"),
-                    "checkin_time": row.get("checkin_time"),
-                    "late_category": category,
-                    "method": row.get("method"),
-                    "site_name": (assignment or {}).get("site_name") or row.get("site_name") or "-",
-                    "client_id": row.get("client_id"),
-                    "site_id": row.get("site_id"),
-                })
-            )
-        return rows
-    finally:
-        conn.close()
+    rows: list[dict] = []
+    for row in attendance_rows:
+        category = row.get("late_category") or "ON_TIME"
+        if category == "ON_TIME":
+            continue
+        rows.append(
+            _annotate_workforce_scope_metadata({
+                "date": row.get("date"),
+                "employee_email": row.get("employee_email"),
+                "employee_name": row.get("employee_name"),
+                "checkin_time": row.get("checkin_time"),
+                "late_category": category,
+                "method": row.get("method"),
+                "site_name": row.get("site_name") or "-",
+                "client_id": row.get("client_id"),
+                "site_id": row.get("site_id"),
+                "shift_id": row.get("shift_id"),
+                "shift_name": row.get("shift_name"),
+                "schedule_source": row.get("schedule_source") or "missing",
+                "resolution_provenance": dict(row.get("resolution_provenance") or {}),
+            })
+        )
+    return rows
 
 
 def _generate_absent_report(
@@ -43847,7 +47547,7 @@ def _generate_absent_report(
     site_id: int | None = None,
     workforce_scope: str = "all",
 ) -> list[dict]:
-    """Generate absent report from assignment-active dates."""
+    """Generate absent report from canonical Employee Roster working dates."""
     start = time.perf_counter()
     start_dt = datetime.strptime(start_date, "%Y-%m-%d").date()
     end_dt = datetime.strptime(end_date, "%Y-%m-%d").date()
@@ -43856,12 +47556,13 @@ def _generate_absent_report(
     try:
         cur = conn.execute(
             """
-            SELECT DISTINCT lower(email) AS email, name
-            FROM employees
-            WHERE is_active = 1
-              AND email IS NOT NULL
-              AND trim(email) != ''
-            ORDER BY name
+            SELECT DISTINCT lower(e.email) AS email, e.name, u.id AS user_id
+            FROM employees e
+            LEFT JOIN users u ON lower(u.email) = lower(e.email)
+            WHERE e.is_active = 1
+              AND e.email IS NOT NULL
+              AND trim(e.email) != ''
+            ORDER BY e.name
             """
         )
         employees = [dict(row) for row in cur.fetchall()]
@@ -43882,17 +47583,20 @@ def _generate_absent_report(
         for employee in employees:
             email = (employee.get("email") or "").strip().lower()
             for date_key in date_range:
-                assignment = _assignment_for_employee_date_with_conn(conn, email, date_key)
-                if not assignment:
+                user_id = int(employee.get("user_id") or 0) or None
+                if not user_id:
                     continue
-                if client_id and int(assignment.get("client_id") or 0) != int(client_id):
+                plan = _resolve_employee_work_plan_with_conn(conn, user_id, date_key)
+                if not plan.get("ready") or plan.get("is_off_day"):
                     continue
-                if site_id and int(assignment.get("site_id") or 0) != int(site_id):
+                if client_id and int(plan.get("client_id") or 0) != int(client_id):
+                    continue
+                if site_id and int(plan.get("site_id") or 0) != int(site_id):
                     continue
                 scope_candidate = {
                     "employee_email": email,
-                    "client_id": assignment.get("client_id"),
-                    "site_id": assignment.get("site_id"),
+                    "client_id": plan.get("client_id"),
+                    "site_id": plan.get("site_id"),
                 }
                 if not _record_matches_workforce_scope(scope_candidate, workforce_scope):
                     continue
@@ -43905,9 +47609,13 @@ def _generate_absent_report(
                         "employee_email": email,
                         "employee_name": employee.get("name") or email,
                         "status": "ON_LEAVE" if on_leave else "ABSENT",
-                        "client_id": assignment.get("client_id"),
-                        "site_id": assignment.get("site_id"),
-                        "site_name": assignment.get("site_name") or "-",
+                        "client_id": plan.get("client_id"),
+                        "site_id": plan.get("site_id"),
+                        "site_name": plan.get("site_name") or "-",
+                        "shift_id": plan.get("shift_id"),
+                        "shift_name": plan.get("shift_name"),
+                        "schedule_source": plan.get("source") or "missing",
+                        "resolution_provenance": dict(plan.get("resolution_provenance") or {}),
                     })
                 )
         _perf_log("generate_absent_report", start, f"rows={len(absent_records)}")
@@ -44097,6 +47805,13 @@ def get_attendance_by_range(
             item = dict(row)
             email = item.get("employee_email_norm") or (item.get("employee_email") or "").strip().lower()
             date_key = item.get("date")
+            plan, schedule_context = _attendance_schedule_context_with_conn(
+                conn,
+                attendance_row=item,
+                employee_email=email,
+                work_date=date_key,
+                employee_user_id=int(item.get("user_id") or 0) or None,
+            )
             assignment = _assignment_for_employee_date_with_conn(conn, email, date_key)
             resolved_client_id = int(item.get("resolved_client_id") or (assignment or {}).get("client_id") or 0)
             resolved_site_id = int(item.get("resolved_site_id") or (assignment or {}).get("site_id") or 0)
@@ -44113,7 +47828,11 @@ def get_attendance_by_range(
                 continue
             action = _normalize_attendance_action(item.get("action"))
             minutes = _extract_minutes(item.get("time"), item.get("created_at"))
-            late_minutes = calculate_late(minutes, assignment) if action == ATTENDANCE_ACTION_CHECKIN else 0
+            late_minutes = (
+                calculate_late(minutes, schedule_context)
+                if action == ATTENDANCE_ACTION_CHECKIN
+                else 0
+            )
             item.update(
                 {
                     "employee_email": email,
@@ -44128,6 +47847,14 @@ def get_attendance_by_range(
                     "minutes": minutes,
                     "late_minutes": late_minutes,
                     "late_flag": bool(item.get("late_flag")) or late_minutes > 0,
+                    "shift_id": plan.get("shift_id"),
+                    "shift_name": plan.get("shift_name"),
+                    "schedule_source": (
+                        "immutable_snapshot"
+                        if plan.get("resolution_reason") == "immutable_attendance_snapshot"
+                        else plan.get("source") or "missing"
+                    ),
+                    "resolution_provenance": dict(plan.get("resolution_provenance") or {}),
                     "early_checkout_flag": bool(item.get("early_checkout_flag")),
                     "inside_radius_flag": bool(item.get("inside_radius_flag")),
                     "near_radius_flag": bool(item.get("near_radius_flag")),
@@ -46745,6 +50472,11 @@ def _create_manual_request(
     created_by: User,
 ) -> None:
     action = _normalize_attendance_action(action)
+    date = _normalize_date_input(date)
+    time_minutes = _parse_hhmm(time)
+    if not date or time_minutes is None:
+        raise ValueError("Tanggal atau waktu manual attendance tidak valid.")
+    time = _format_minutes(time_minutes)
     client_id, branch_id = _enterprise_scope_for_employee_email(employee.get("email"))
     conn = _db_connect()
     try:
@@ -46902,18 +50634,69 @@ def _approve_manual_request_atomic(
         branch_id = row["branch_id"] if "branch_id" in row.keys() else None
         if client_id is None and branch_id is None:
             client_id, branch_id = _enterprise_scope_for_employee_email(row["employee_email"])
-        tenant_id = None
-        if branch_id:
-            tenant_id = _resolve_tenant_id_for_site(branch_id)
-        if not tenant_id and client_id:
-            tenant_id = _resolve_tenant_id_for_client(client_id)
-        conn.execute(
-            "INSERT INTO attendance (tenant_id, employee_id, client_id, branch_id, employee_name, employee_email, date, time, action, method, selfie_path, source, manual_request_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        identity = _attendance_context_identity_with_conn(
+            conn,
+            employee_id=int(row["employee_id"] or 0) or None,
+            employee_email=row["employee_email"],
+        )
+        employee_id = int(identity.get("employee_id") or row["employee_id"] or 0) or None
+        employee_user_id = int(identity.get("user_id") or 0) or None
+        plan_context = _resolve_employee_work_plan_context_with_conn(
+            conn,
+            employee_id=employee_id,
+            employee_user_id=employee_user_id,
+            date_key=row["date"],
+        )
+        historical_snapshot = _attendance_snapshot_for_identity_date_with_conn(
+            conn,
+            employee_id=employee_id,
+            employee_user_id=employee_user_id,
+            employee_email=row["employee_email"],
+            work_date=row["date"],
+        )
+        snapshot_plan = _work_plan_from_attendance_snapshot(historical_snapshot)
+        if snapshot_plan:
+            work_plan = snapshot_plan
+            contract = _work_plan_contract(work_plan)
+        else:
+            work_plan = {
+                key: value
+                for key, value in plan_context.items()
+                if key not in {"identity", "contract"}
+            }
+            contract = (
+                dict(plan_context.get("contract"))
+                if isinstance(plan_context.get("contract"), dict)
+                else _work_plan_contract(work_plan)
+            )
+        if not contract.get("ready"):
+            conn.rollback()
+            return False, "Employee Roster atau immutable Attendance snapshot belum siap."
+        tenant_id = int(contract.get("tenant_id") or 0) or None
+        client_id = int(contract.get("client_id") or client_id or 0) or None
+        site_id = int(contract.get("site_id") or branch_id or 0) or None
+        assignment_id = int(contract.get("assignment_id") or 0) or None
+        attendance_policy = (
+            work_plan.get("attendance_policy")
+            if isinstance(work_plan.get("attendance_policy"), dict)
+            else {}
+        )
+        created_at = _now_ts()
+        cur = conn.execute(
+            """
+            INSERT INTO attendance (
+                tenant_id, employee_id, client_id, branch_id, employee_name, employee_email,
+                date, time, action, method, selfie_path, source, manual_request_id, created_at,
+                assignment_id, site_id, policy_snapshot, work_plan_source, work_plan_snapshot,
+                scheduled_shift_id, scheduled_shift_name, scheduled_start, scheduled_end,
+                scheduled_is_overnight, scheduled_is_off_day, work_mode
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
             (
                 tenant_id,
-                row["employee_id"],
+                employee_id,
                 client_id,
-                branch_id,
+                site_id,
                 row["employee_name"],
                 row["employee_email"],
                 row["date"],
@@ -46923,9 +50706,71 @@ def _approve_manual_request_atomic(
                 None,
                 "manual_request",
                 row["id"],
-                _now_ts(),
+                created_at,
+                assignment_id,
+                site_id,
+                json.dumps(attendance_policy, ensure_ascii=True, sort_keys=True),
+                contract.get("source"),
+                json.dumps(contract, ensure_ascii=True, sort_keys=True),
+                contract.get("shift_id"),
+                work_plan.get("shift_name"),
+                contract.get("scheduled_start"),
+                contract.get("scheduled_end"),
+                1 if contract.get("is_overnight") else 0,
+                1 if contract.get("is_off_day") else 0,
+                contract.get("work_mode"),
             ),
         )
+        record_id = int(cur.lastrowid)
+        if _attendance_canonical_writer_enabled():
+            event_context = {
+                "ready": bool(contract.get("ready")),
+                "date": row["date"],
+                "identity": identity,
+                "assignment": {
+                    "assignment_id": assignment_id,
+                    "tenant_id": tenant_id,
+                    "client_id": client_id,
+                    "site_id": site_id,
+                },
+                "site": {
+                    "id": site_id,
+                    "tenant_id": tenant_id,
+                    "client_id": client_id,
+                    "timezone": contract.get("timezone"),
+                },
+                "work_plan": work_plan,
+                "work_plan_contract": contract,
+                "attendance_policy": attendance_policy,
+                "blockers": list(contract.get("blockers") or []),
+                "warnings": [],
+            }
+            event = _attendance_event_contract_from_payload(
+                {
+                    "action": action,
+                    "event_source": "manual",
+                    "event_time": f"{row['date']}T{row['time']}:00",
+                    "work_date": row["date"],
+                    "source_record_id": record_id,
+                    "source_request_id": f"manual_request:{row['id']}",
+                    "employee_id": employee_id,
+                    "employee_user_id": employee_user_id,
+                    "employee_email": row["employee_email"],
+                    "assignment_id": assignment_id,
+                    "tenant_id": tenant_id,
+                    "client_id": client_id,
+                    "site_id": site_id,
+                    "timezone": contract.get("timezone"),
+                    "created_by_user_id": reviewer.id,
+                    "metadata": {
+                        "manual_request_id": int(row["id"]),
+                        "approved_by_user_id": reviewer.id,
+                        "reason": row["reason"],
+                    },
+                },
+                context=event_context,
+            )
+            _insert_attendance_event_contract_with_conn(conn, event)
         conn.commit()
         return True, ""
     except sqlite3.IntegrityError:
@@ -47692,7 +51537,117 @@ ATTENDANCE_CANONICAL_WRITER_FLAG = "ATTENDANCE_CANONICAL_WRITER_ENABLED"
 
 
 def _attendance_canonical_writer_enabled() -> bool:
-    return str(os.environ.get(ATTENDANCE_CANONICAL_WRITER_FLAG, "")).strip().lower() in {"1", "true", "yes", "on"}
+    raw = os.environ.get(ATTENDANCE_CANONICAL_WRITER_FLAG)
+    if raw is None or not str(raw).strip():
+        return True
+    return str(raw).strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _attendance_open_business_date(
+    employee_email: str,
+    *,
+    calendar_date: str | None = None,
+    event_time: str | None = None,
+) -> tuple[str, dict | None]:
+    current_date = _normalize_date_input(calendar_date) or _today_key()
+    current_dt = _date_from_input(current_date) or date.today()
+    previous_date = (current_dt - timedelta(days=1)).isoformat()
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "attendance"):
+            return current_date, None
+        row = conn.execute(
+            """
+            SELECT a.*
+            FROM attendance a
+            WHERE lower(a.employee_email) = lower(?)
+              AND a.date BETWEEN ? AND ?
+              AND lower(a.action) IN ('in', 'checkin', 'check-in', 'clockin', 'clock_in')
+              AND COALESCE(a.scheduled_is_overnight, 0) = 1
+              AND NOT EXISTS (
+                    SELECT 1
+                    FROM attendance out_row
+                    WHERE lower(out_row.employee_email) = lower(a.employee_email)
+                      AND out_row.date = a.date
+                      AND lower(out_row.action) IN (
+                          'out', 'checkout', 'check-out', 'clockout', 'clock_out'
+                      )
+              )
+            ORDER BY a.date DESC, a.created_at DESC, a.id DESC
+            LIMIT 1
+            """,
+            ((employee_email or "").strip().lower(), previous_date, current_date),
+        ).fetchone()
+        if not row:
+            return current_date, None
+        snapshot = _attendance_snapshot_contract_from_event(dict(row))
+        if not snapshot or not snapshot.get("is_overnight"):
+            return current_date, None
+        work_date = str(row["date"])
+        if work_date == current_date:
+            return work_date, snapshot
+        end_minutes = _parse_hhmm(snapshot.get("scheduled_end"))
+        event_minutes = _parse_hhmm(event_time) if event_time else _parse_hhmm(datetime.now().strftime("%H:%M"))
+        # The open instance remains eligible until eight hours after scheduled
+        # overnight end, preventing an old unclosed Shift from capturing a later day.
+        if end_minutes is not None and event_minutes is not None and event_minutes > end_minutes + (8 * 60):
+            return current_date, None
+        return work_date, snapshot
+    finally:
+        conn.close()
+
+
+def _work_plan_from_attendance_snapshot(snapshot: dict | None) -> dict | None:
+    if not isinstance(snapshot, dict) or not snapshot:
+        return None
+    shift = {
+        "id": int(snapshot.get("shift_id") or 0) or None,
+        "name": snapshot.get("shift_name"),
+        "start_time": snapshot.get("scheduled_start"),
+        "end_time": snapshot.get("scheduled_end"),
+        "grace_minutes": int(snapshot.get("grace_minutes") or 0),
+        "minimum_work_minutes": int(snapshot.get("minimum_work_minutes") or 0),
+        "is_overnight": bool(snapshot.get("is_overnight")),
+        "is_off_day": bool(snapshot.get("is_off_day")),
+    }
+    attendance_policy = {
+        "policy_id": snapshot.get("attendance_policy_id"),
+        "policy_source": snapshot.get("attendance_policy_source"),
+        "policy_match": snapshot.get("attendance_policy_match"),
+        "grace_minutes": int(snapshot.get("grace_minutes") or 0),
+        "late_threshold_minutes": int(snapshot.get("late_threshold_minutes") or 0),
+        "work_duration_minutes": int(snapshot.get("minimum_work_minutes") or 0),
+    }
+    return {
+        "ready": bool(snapshot.get("ready")),
+        "source": snapshot.get("source") or "attendance_snapshot",
+        "resolution_reason": "immutable_attendance_snapshot",
+        "resolution_provenance": {
+            **dict(snapshot.get("resolution_provenance") or {}),
+            "strategy": "immutable_attendance_snapshot",
+            "snapshot_event_id": snapshot.get("snapshot_event_id"),
+        },
+        "employee_id": snapshot.get("employee_id"),
+        "employee_user_id": snapshot.get("employee_user_id"),
+        "assignment_id": snapshot.get("assignment_id"),
+        "tenant_id": snapshot.get("tenant_id"),
+        "client_id": snapshot.get("client_id"),
+        "site_id": snapshot.get("site_id"),
+        "timezone": snapshot.get("timezone") or "Asia/Jakarta",
+        "shift_id": shift["id"],
+        "shift_name": shift["name"],
+        "start_time": shift["start_time"],
+        "end_time": shift["end_time"],
+        "grace_minutes": shift["grace_minutes"],
+        "minimum_work_minutes": shift["minimum_work_minutes"],
+        "is_overnight": shift["is_overnight"],
+        "is_off_day": shift["is_off_day"],
+        "shift": shift,
+        "work_mode": snapshot.get("work_mode") or "ONSITE",
+        "work_mode_policy": {},
+        "attendance_policy": attendance_policy,
+        "blockers": list(snapshot.get("blockers") or []),
+    }
 
 
 def _attendance_canonical_writer_context(
@@ -47705,15 +51660,70 @@ def _attendance_canonical_writer_context(
     client_id: int | None = None,
     site_id: int | None = None,
 ) -> dict:
-    return _resolve_attendance_context(
-        employee_id=employee_id,
-        user_id=employee_user_id,
-        employee_email=employee_email,
-        work_date=work_date,
-        tenant_id=tenant_id,
-        client_id=client_id,
-        site_id=site_id,
-    )
+    conn = _db_connect()
+    try:
+        identity = _attendance_context_identity_with_conn(
+            conn,
+            employee_id=employee_id,
+            user_id=employee_user_id,
+            employee_email=employee_email,
+        )
+        user_id = int(identity.get("user_id") or employee_user_id or 0) or None
+        plan_context = _resolve_employee_work_plan_context_with_conn(
+            conn,
+            employee_id=int(identity.get("employee_id") or employee_id or 0) or None,
+            employee_user_id=user_id,
+            date_key=work_date,
+        )
+        contract = (
+            dict(plan_context.get("contract"))
+            if isinstance(plan_context.get("contract"), dict)
+            else _work_plan_contract(plan_context)
+        )
+        blockers = list(identity.get("blockers") or []) + list(contract.get("blockers") or [])
+        expected_scope = {
+            "tenant_id": int(tenant_id or 0) or None,
+            "client_id": int(client_id or 0) or None,
+            "site_id": int(site_id or 0) or None,
+        }
+        for key, expected in expected_scope.items():
+            resolved = int(contract.get(key) or 0) or None
+            if expected and resolved and expected != resolved:
+                blockers.append({
+                    "code": f"{key.removesuffix('_id')}_scope_mismatch",
+                    "message": f"Resolved {key} di luar scope writer.",
+                })
+        work_plan = {
+            key: value
+            for key, value in plan_context.items()
+            if key not in {"identity", "contract"}
+        }
+        return {
+            "ready": bool(contract.get("ready")) and not blockers,
+            "date": _normalize_date_input(work_date) or _today_key(),
+            "identity": identity,
+            "assignment": {
+                "assignment_id": contract.get("assignment_id"),
+                "id": contract.get("assignment_id"),
+                "tenant_id": contract.get("tenant_id"),
+                "client_id": contract.get("client_id"),
+                "site_id": contract.get("site_id"),
+                "shift_id": contract.get("shift_id"),
+            },
+            "site": {
+                "id": contract.get("site_id"),
+                "tenant_id": contract.get("tenant_id"),
+                "client_id": contract.get("client_id"),
+                "timezone": contract.get("timezone"),
+            },
+            "work_plan": work_plan,
+            "work_plan_contract": contract,
+            "attendance_policy": work_plan.get("attendance_policy") or {},
+            "blockers": blockers,
+            "warnings": list(identity.get("warnings") or []),
+        }
+    finally:
+        conn.close()
 
 
 def _attendance_event_source_for_writer(source: str | None, method: str | None) -> str:
@@ -47741,6 +51751,8 @@ def _attendance_canonical_writer_event_payload(
     lng: float | None,
     gps_accuracy_m: float | None,
     canonical_context: dict,
+    source_request_id: str | None = None,
+    created_by_user_id: int | None = None,
 ) -> dict:
     identity = canonical_context.get("identity") if isinstance(canonical_context.get("identity"), dict) else {}
     assignment = canonical_context.get("assignment") if isinstance(canonical_context.get("assignment"), dict) else {}
@@ -47753,7 +51765,7 @@ def _attendance_canonical_writer_event_payload(
         "event_time": created_at,
         "work_date": date_value,
         "source_record_id": record_id,
-        "source_request_id": f"attendance:{record_id}",
+        "source_request_id": source_request_id or f"attendance:{record_id}",
         "employee_id": identity.get("employee_id"),
         "employee_user_id": identity.get("user_id"),
         "employee_email": identity.get("employee_email") or employee_email,
@@ -47767,12 +51779,59 @@ def _attendance_canonical_writer_event_payload(
         "lat": lat,
         "lng": lng,
         "gps_accuracy_m": gps_accuracy_m,
+        "created_by_user_id": created_by_user_id,
         "metadata": {
             "stage": "stage7_canonical_writer_bridge",
             "legacy_attendance_preserved": True,
             "official_report_payroll_cutover": False,
         },
     }
+
+
+def _attendance_idempotent_replay(source_request_id: str | None) -> dict | None:
+    request_key = str(source_request_id or "").strip()
+    if not request_key:
+        return None
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "attendance_events") or not _table_exists(conn, "attendance"):
+            return None
+        row = conn.execute(
+            """
+            SELECT
+                a.*, e.id AS canonical_writer_event_id
+            FROM attendance_events e
+            JOIN attendance a ON a.id = e.source_record_id
+            WHERE e.source_request_id = ?
+            LIMIT 1
+            """,
+            (request_key,),
+        ).fetchone()
+        if not row:
+            return None
+        item = dict(row)
+        return {
+            "id": int(item.get("id") or 0),
+            "employee_email": item.get("employee_email"),
+            "action": _normalize_attendance_action(item.get("action")),
+            "method": item.get("method"),
+            "date": item.get("date"),
+            "time": item.get("time"),
+            "created_at": item.get("created_at"),
+            "assignment_id": item.get("assignment_id"),
+            "site_id": item.get("site_id"),
+            "client_id": item.get("client_id"),
+            "tenant_id": item.get("tenant_id"),
+            "review_status": item.get("review_status") or "open",
+            "high_risk_action": item.get("high_risk_action") or "allow_with_flag",
+            "canonical_writer_enabled": True,
+            "canonical_writer_event_id": item.get("canonical_writer_event_id"),
+            "canonical_context_ready": True,
+            "canonical_context_blockers": [],
+            "idempotent_replay": True,
+        }
+    finally:
+        conn.close()
 
 
 def _attendance_canonical_writer_data_quality_report(sample_limit: int = 25) -> dict:
@@ -47901,16 +51960,34 @@ def _create_attendance_record(
     work_context: str | None = None,
     mobile_task_context: str | None = None,
     client_visit_context: str | None = None,
+    work_date: str | None = None,
+    time_value_override: str | None = None,
+    event_timestamp_override: str | None = None,
+    source_request_id: str | None = None,
+    created_by_user_id: int | None = None,
 ) -> dict:
     # Gunakan tanggal hari ini untuk field 'date', namun gunakan SERVER time sebagai authoritative 'time'.
     # Simpan device_time dan accuracy sebagai raw metadata untuk audit.
     action = _normalize_attendance_action(action)
     method = _normalize_attendance_method(method)
+    replay = _attendance_idempotent_replay(source_request_id)
+    if replay:
+        return replay
+    attendance_timezone = (
+        _row_get(site, "timezone")
+        or _row_get(assignment, "site_timezone")
+        or "Asia/Jakarta"
+    )
+    local_now = _attendance_local_now(attendance_timezone)
     # Server-authoritative time
-    time_value = datetime.now().strftime("%H:%M")
+    time_value = (
+        _format_minutes(_parse_hhmm(time_value_override))
+        if _parse_hhmm(time_value_override) is not None
+        else local_now.strftime("%H:%M")
+    )
     # Keep raw device_time as provided for auditing
     device_time_raw = device_time or ""
-    date_value = _today_key()
+    date_value = _normalize_date_input(work_date) or local_now.strftime("%Y-%m-%d")
     employee_id = employee.get("id") if employee else None
     employee_name = employee.get("name") if employee else None
     assignment_id = int(_row_get(assignment, "id") or 0) if assignment else None
@@ -47931,6 +52008,19 @@ def _create_attendance_record(
             tenant_id = _resolve_tenant_id_for_site(site_id)
         elif client_id:
             tenant_id = _resolve_tenant_id_for_client(client_id)
+    provided_work_plan = isinstance(work_plan, dict) and bool(work_plan)
+    provided_work_plan_contract = (
+        _work_plan_contract(work_plan)
+        if provided_work_plan
+        else {}
+    )
+    provided_work_plan_authoritative = bool(
+        provided_work_plan_contract.get("ready")
+        and (
+            work_plan.get("source") == "roster"
+            or work_plan.get("resolution_reason") == "immutable_attendance_snapshot"
+        )
+    )
     canonical_writer_enabled = _attendance_canonical_writer_enabled()
     canonical_context: dict | None = None
     canonical_writer_event_id = None
@@ -47951,6 +52041,45 @@ def _create_attendance_record(
                 "blockers": [{"code": "canonical_context_error", "message": str(exc)}],
                 "warnings": [],
             }
+        if not canonical_context.get("ready") and provided_work_plan_authoritative:
+            canonical_context = {
+                "ready": True,
+                "date": date_value,
+                "identity": {
+                    "employee_id": provided_work_plan_contract.get("employee_id") or employee_id,
+                    "user_id": provided_work_plan_contract.get("employee_user_id") or employee_user_id,
+                    "employee_email": employee_email,
+                    "employee_name": employee_name,
+                },
+                "assignment": {
+                    "assignment_id": provided_work_plan_contract.get("assignment_id"),
+                    "id": provided_work_plan_contract.get("assignment_id"),
+                    "tenant_id": provided_work_plan_contract.get("tenant_id") or tenant_id,
+                    "client_id": provided_work_plan_contract.get("client_id") or client_id,
+                    "site_id": provided_work_plan_contract.get("site_id") or site_id,
+                    "shift_id": provided_work_plan_contract.get("shift_id"),
+                },
+                "site": {
+                    "id": provided_work_plan_contract.get("site_id") or site_id,
+                    "tenant_id": provided_work_plan_contract.get("tenant_id") or tenant_id,
+                    "client_id": provided_work_plan_contract.get("client_id") or client_id,
+                    "timezone": provided_work_plan_contract.get("timezone") or attendance_timezone,
+                },
+                "work_plan": dict(work_plan),
+                "work_plan_contract": dict(provided_work_plan_contract),
+                "attendance_policy": dict(work_plan.get("attendance_policy") or {}),
+                "blockers": [],
+                "warnings": [{
+                    "code": "immutable_snapshot_override",
+                    "message": "Writer memakai immutable Attendance snapshot.",
+                }],
+            }
+        if not canonical_context.get("ready"):
+            blocker = ((canonical_context.get("blockers") or [{}])[0]).get("message")
+            raise ValueError(
+                blocker
+                or "Employee Roster belum siap untuk tanggal kerja ini."
+            )
         if canonical_context.get("ready"):
             identity_context = canonical_context.get("identity") if isinstance(canonical_context.get("identity"), dict) else {}
             assignment_context = canonical_context.get("assignment") if isinstance(canonical_context.get("assignment"), dict) else {}
@@ -47964,13 +52093,29 @@ def _create_attendance_record(
             client_id = int(assignment_context.get("client_id") or site_context.get("client_id") or 0) or client_id
             tenant_id = int(assignment_context.get("tenant_id") or site_context.get("tenant_id") or 0) or tenant_id
             branch_id = site_id
-            if isinstance(canonical_context.get("work_plan"), dict) and canonical_context["work_plan"].get("ready"):
+            if (
+                not provided_work_plan
+                and isinstance(canonical_context.get("work_plan"), dict)
+                and canonical_context["work_plan"].get("ready")
+            ):
                 work_plan = canonical_context["work_plan"]
-    policy_snapshot = json.dumps(policy or {}, ensure_ascii=True, sort_keys=True)
     work_plan = work_plan if isinstance(work_plan, dict) else None
     if work_plan is None and employee_user_id:
         work_plan = _resolve_employee_work_plan(employee_user_id, date_value)
     work_plan = work_plan or {}
+    attendance_policy = (
+        dict(policy)
+        if isinstance(policy, dict) and policy
+        else (
+            work_plan.get("attendance_policy")
+            if isinstance(work_plan.get("attendance_policy"), dict)
+            else {}
+        )
+    )
+    work_plan = dict(work_plan)
+    work_plan["attendance_policy"] = attendance_policy
+    policy_snapshot = json.dumps(attendance_policy, ensure_ascii=True, sort_keys=True)
+    work_plan_contract = _work_plan_contract(work_plan)
     work_plan_source = work_plan.get("source") or None
     scheduled_shift_id = int(work_plan.get("shift_id") or 0) or None
     scheduled_shift_name = work_plan.get("shift_name")
@@ -47986,18 +52131,7 @@ def _create_attendance_record(
         if bool(work_mode_policy.get("requires_site_geofence", True))
         else "mobile_gps"
     )
-    work_plan_snapshot = json.dumps(
-        {
-            "source": work_plan_source,
-            "assignment_id": work_plan.get("assignment_id"),
-            "shift": work_plan.get("shift"),
-            "work_mode": work_mode,
-            "work_mode_policy": work_mode_policy,
-            "location_validation_status": location_validation_status,
-        },
-        ensure_ascii=True,
-        sort_keys=True,
-    )
+    work_plan_snapshot = json.dumps(work_plan_contract, ensure_ascii=True, sort_keys=True)
     work_context = _clean_meta_value(work_context, 500)
     mobile_task_context = _clean_meta_value(mobile_task_context, 500)
     client_visit_context = _clean_meta_value(client_visit_context, 500)
@@ -48139,14 +52273,39 @@ def _create_attendance_record(
             ),
         )
         record_id = int(cur.lastrowid)
-        if canonical_writer_enabled and canonical_context and canonical_context.get("ready"):
+        if (
+            canonical_writer_enabled
+            and canonical_context
+            and (canonical_context.get("ready") or work_plan_contract.get("ready"))
+        ):
+            canonical_context = {
+                **canonical_context,
+                "ready": bool(work_plan_contract.get("ready")),
+                "assignment": {
+                    "assignment_id": work_plan_contract.get("assignment_id") or assignment_id,
+                    "id": work_plan_contract.get("assignment_id") or assignment_id,
+                    "tenant_id": work_plan_contract.get("tenant_id") or tenant_id,
+                    "client_id": work_plan_contract.get("client_id") or client_id,
+                    "site_id": work_plan_contract.get("site_id") or site_id,
+                    "shift_id": work_plan_contract.get("shift_id"),
+                },
+                "site": {
+                    "id": work_plan_contract.get("site_id") or site_id,
+                    "tenant_id": work_plan_contract.get("tenant_id") or tenant_id,
+                    "client_id": work_plan_contract.get("client_id") or client_id,
+                    "timezone": work_plan_contract.get("timezone") or "Asia/Jakarta",
+                },
+                "work_plan": work_plan,
+                "work_plan_contract": work_plan_contract,
+                "attendance_policy": attendance_policy,
+            }
             event_payload = _attendance_canonical_writer_event_payload(
                 record_id=record_id,
                 employee_email=employee_email,
                 action=action,
                 method=method,
                 source=source,
-                created_at=created_at,
+                created_at=event_timestamp_override or local_now.strftime("%Y-%m-%dT%H:%M:%S%z"),
                 date_value=date_value,
                 device_context=device_context,
                 selfie_sha256=selfie_sha256,
@@ -48154,6 +52313,8 @@ def _create_attendance_record(
                 lng=lng,
                 gps_accuracy_m=gps_accuracy_m,
                 canonical_context=canonical_context,
+                source_request_id=source_request_id,
+                created_by_user_id=created_by_user_id,
             )
             canonical_writer_event = _attendance_event_contract_from_payload(event_payload, context=canonical_context)
             canonical_writer_event_id = _insert_attendance_event_contract_with_conn(conn, canonical_writer_event)
@@ -48200,6 +52361,7 @@ def _create_attendance_record(
         "canonical_writer_event_id": canonical_writer_event_id,
         "canonical_context_ready": bool(canonical_context and canonical_context.get("ready")),
         "canonical_context_blockers": (canonical_context or {}).get("blockers") or [],
+        "idempotent_replay": False,
     }
 
 
@@ -50260,7 +54422,7 @@ def _create_patrol_tour(
                 user.email,
                 _row_get(assignment, "site_id"),
                 _row_get(route, "client_id"),
-                _row_get(assignment, "shift_id"),
+                _canonical_employee_shift_id(user.id),
                 _today_key(),
                 now_ts,
                 None,
@@ -50605,7 +54767,10 @@ def _patrol_status_payload(user: User, preferred_route_id: int | None = None) ->
     employee = _employee_by_email(user.email, only_active=False)
     assignment = _get_active_assignment(user.id)
     site = _get_site_by_id(_row_get(assignment, "site_id")) if assignment else None
-    route_options = _patrol_routes_for_assignment(_row_get(assignment, "site_id"), _row_get(assignment, "shift_id"))
+    route_options = _patrol_routes_for_assignment(
+        _row_get(assignment, "site_id"),
+        _canonical_employee_shift_id(user.id, today),
+    )
     preferred_route = None
     if preferred_route_id:
         preferred_route = next(
@@ -52006,7 +56171,11 @@ def admin_bp() -> Blueprint:
                 lat_val = lon_val = None
             if lat_val is not None and lon_val is not None:
                 coords_value = f"{lat_val:.6f}, {lon_val:.6f}"
-        shifts = _list_shifts()
+        shifts = _list_shifts(
+            _resolve_tenant_id_for_user(user),
+            include_global=True,
+            active_only=True,
+        )
         shift_target = next((s for s in shifts if s.get("is_active")), shifts[0] if shifts else None)
         shift_label = shift_target["name"] if shift_target else "Belum ada shift"
         shift_meta = f"{len(shifts)} shift terdaftar" if shifts else "Belum ada shift terdaftar"
@@ -52562,7 +56731,7 @@ def admin_bp() -> Blueprint:
             tenant_id = _resolve_tenant_id_for_user(user)
             client_list = _list_clients_for_tenant(tenant_id) if tenant_id and user and user.role not in OWNER_ROLES else _clients()
         return render_template(
-            "dashboard/admin_clients.html",
+            "organization/clients/index.html",
             user=user,
             clients=client_list,
             permissions=permissions,
@@ -52576,10 +56745,10 @@ def admin_bp() -> Blueprint:
         client = _get_client_by_id(client_id)
         if not client:
             flash("Client tidak ditemukan.")
-            return redirect(url_for("admin.clients"))
+            return redirect(url_for("organization.clients"))
         if user and user.role not in OWNER_ROLES and not _tenant_scope_allows_client(user, client_id):
             flash("Client tidak berada dalam tenant Anda.")
-            return redirect(url_for("admin.clients"))
+            return redirect(url_for("organization.clients"))
         sites = _list_sites_by_client(client_id)
         assignments = _list_assignments_by_client(client_id)
         policies = _list_policies_by_client(client_id)
@@ -52619,7 +56788,7 @@ def admin_bp() -> Blueprint:
             "site_policy_count": len(site_policy_ids),
         }
         return render_template(
-            "dashboard/admin_client_profile.html",
+            "organization/clients/profile.html",
             user=user,
             client=client,
             sites=sites,
@@ -52641,14 +56810,14 @@ def admin_bp() -> Blueprint:
         _require_hr_superadmin(user)
         if not _get_client_by_id(client_id):
             flash("Client tidak ditemukan.")
-            return redirect(url_for("admin.clients"))
+            return redirect(url_for("organization.clients"))
         if user and user.role not in OWNER_ROLES and not _tenant_scope_allows_client(user, client_id):
             flash("Client tidak berada dalam tenant Anda.")
-            return redirect(url_for("admin.clients"))
+            return redirect(url_for("organization.clients"))
         contract_no = (request.form.get("contract_no") or "").strip()
         if not contract_no:
             flash("Nomor kontrak wajib diisi.")
-            return redirect(url_for("admin.client_profile", client_id=client_id))
+            return redirect(url_for("organization.client_profile", client_id=client_id))
         try:
             notice_period_days = int((request.form.get("notice_period_days") or "30").strip())
         except ValueError:
@@ -52663,7 +56832,7 @@ def admin_bp() -> Blueprint:
             sla_summary=(request.form.get("sla_summary") or "").strip() or None,
         )
         flash("Kontrak client tersimpan.")
-        return redirect(url_for("admin.client_profile", client_id=client_id))
+        return redirect(url_for("organization.client_profile", client_id=client_id))
 
     @bp.route("/clients/<int:client_id>/billing/save", methods=["POST"])
     def client_billing_save(client_id: int):
@@ -52671,10 +56840,10 @@ def admin_bp() -> Blueprint:
         _require_hr_superadmin(user)
         if not _get_client_by_id(client_id):
             flash("Client tidak ditemukan.")
-            return redirect(url_for("admin.clients"))
+            return redirect(url_for("organization.clients"))
         if user and user.role not in OWNER_ROLES and not _tenant_scope_allows_client(user, client_id):
             flash("Client tidak berada dalam tenant Anda.")
-            return redirect(url_for("admin.clients"))
+            return redirect(url_for("organization.clients"))
         try:
             rate = float((request.form.get("rate") or "0").strip())
         except ValueError:
@@ -52690,7 +56859,7 @@ def admin_bp() -> Blueprint:
         invoice_email = (request.form.get("invoice_email") or "").strip().lower()
         if invoice_email and not _looks_like_email(invoice_email):
             flash("Email invoice tidak valid.")
-            return redirect(url_for("admin.client_profile", client_id=client_id))
+            return redirect(url_for("organization.client_profile", client_id=client_id))
         _save_billing_config(
             client_id=client_id,
             billing_type=request.form.get("billing_type") or BILLING_TYPE_PER_HEAD,
@@ -52700,7 +56869,7 @@ def admin_bp() -> Blueprint:
             invoice_email=invoice_email or None,
         )
         flash("Konfigurasi billing tersimpan.")
-        return redirect(url_for("admin.client_profile", client_id=client_id))
+        return redirect(url_for("organization.client_profile", client_id=client_id))
 
     @bp.route("/clients/<int:client_id>/contacts/create", methods=["POST"])
     def client_contacts_create(client_id: int):
@@ -52711,10 +56880,10 @@ def admin_bp() -> Blueprint:
             _require_hr_superadmin(user)
         if not _get_client_by_id(client_id):
             flash("Client tidak ditemukan.")
-            return redirect(url_for("admin.clients"))
+            return redirect(url_for("organization.clients"))
         if user and user.role not in OWNER_ROLES and not _tenant_scope_allows_client(user, client_id):
             flash("Client tidak berada dalam tenant Anda.")
-            return redirect(url_for("admin.clients"))
+            return redirect(url_for("organization.clients"))
         contact_type = (request.form.get("contact_type") or "").strip().upper()
         name = (request.form.get("name") or "").strip()
         title = (request.form.get("title") or "").strip()
@@ -52725,10 +56894,10 @@ def admin_bp() -> Blueprint:
 
         if contact_type not in {"OPERATIONAL", "BILLING", "HR", "OTHER"}:
             flash("Tipe PIC tidak valid.")
-            return redirect(url_for("admin.client_profile", client_id=client_id))
+            return redirect(url_for("organization.client_profile", client_id=client_id))
         if not name:
             flash("Nama PIC wajib diisi.")
-            return redirect(url_for("admin.client_profile", client_id=client_id))
+            return redirect(url_for("organization.client_profile", client_id=client_id))
 
         _create_client_contact(
             client_id=client_id,
@@ -52741,7 +56910,7 @@ def admin_bp() -> Blueprint:
             notes=notes or None,
         )
         flash("Kontak client ditambahkan.")
-        return redirect(url_for("admin.client_profile", client_id=client_id))
+        return redirect(url_for("organization.client_profile", client_id=client_id))
 
     @bp.route("/clients/contacts/<int:contact_id>/primary", methods=["POST"])
     def client_contacts_primary(contact_id: int):
@@ -52751,15 +56920,15 @@ def admin_bp() -> Blueprint:
         contact = _get_client_contact_by_id(contact_id)
         if not contact:
             flash("Kontak tidak ditemukan.")
-            return redirect(url_for("admin.clients"))
+            return redirect(url_for("organization.clients"))
         if user and user.role == "client_admin":
             _require_client_admin_client(user, contact.get("client_id"))
         elif user and user.role not in OWNER_ROLES and not _tenant_scope_allows_client(user, contact.get("client_id")):
             flash("Client tidak berada dalam tenant Anda.")
-            return redirect(url_for("admin.clients"))
+            return redirect(url_for("organization.clients"))
         _set_primary_client_contact(contact_id)
         flash("Primary PIC diperbarui.")
-        return redirect(url_for("admin.client_profile", client_id=contact["client_id"]))
+        return redirect(url_for("organization.client_profile", client_id=contact["client_id"]))
 
     @bp.route("/clients/contacts/<int:contact_id>/delete", methods=["POST"])
     def client_contacts_delete(contact_id: int):
@@ -52769,15 +56938,15 @@ def admin_bp() -> Blueprint:
         contact = _get_client_contact_by_id(contact_id)
         if not contact:
             flash("Kontak tidak ditemukan.")
-            return redirect(url_for("admin.clients"))
+            return redirect(url_for("organization.clients"))
         if user and user.role == "client_admin":
             _require_client_admin_client(user, contact.get("client_id"))
         elif user and user.role not in OWNER_ROLES and not _tenant_scope_allows_client(user, contact.get("client_id")):
             flash("Client tidak berada dalam tenant Anda.")
-            return redirect(url_for("admin.clients"))
+            return redirect(url_for("organization.clients"))
         _delete_client_contact(contact_id)
         flash("Kontak client dihapus.")
-        return redirect(url_for("admin.client_profile", client_id=contact["client_id"]))
+        return redirect(url_for("organization.client_profile", client_id=contact["client_id"]))
 
     @bp.route("/sites", methods=["GET"])
     def sites():
@@ -52825,7 +56994,7 @@ def admin_bp() -> Blueprint:
             site["compliance_label"] = label
             site["compliance_class"] = cls
         return render_template(
-            "dashboard/admin_sites.html",
+            "organization/locations/index.html",
             user=user,
             clients=(
                 _list_clients_for_tenant(site_context["tenant_id"])
@@ -52836,8 +57005,6 @@ def admin_bp() -> Blueprint:
             orphan_sites=orphan_sites,
             site_context=site_context,
             company_profile_readiness=_company_profile_readiness_status(site_context.get("tenant_id")),
-            site_shift_options=_list_shifts(site_context.get("tenant_id"), include_global=True),
-            site_shift_availability=_site_shift_availability_map(site_context.get("tenant_id")),
         )
 
     @bp.route("/assignments", methods=["GET"])
@@ -52853,9 +57020,7 @@ def admin_bp() -> Blueprint:
             employees=_list_employee_users(),
             sites=sites,
             assignments=assignments,
-            assignment_shift_options=_list_shifts(tenant_id, include_global=True) if tenant_id else _list_shifts(),
             assignment_work_mode_options=_list_operational_work_mode_policies(tenant_id, include_global=True) if tenant_id else _list_operational_work_mode_policies(),
-            site_shift_availability=_site_shift_availability_map(tenant_id),
         )
 
     @bp.route("/rosters", methods=["GET"])
@@ -52867,8 +57032,11 @@ def admin_bp() -> Blueprint:
         month_key, date_from, date_to = _roster_month_bounds(request.args.get("month"))
         site_raw = (request.args.get("site_id") or "").strip()
         employee_raw = (request.args.get("employee_user_id") or "").strip()
+        bulk_site_raw = (request.args.get("bulk_site_id") or "").strip()
+        bulk_query = (request.args.get("bulk_query") or "").strip()
         site_id = int(site_raw) if site_raw.isdigit() else None
         employee_user_id = int(employee_raw) if employee_raw.isdigit() else None
+        bulk_site_id = int(bulk_site_raw) if bulk_site_raw.isdigit() else None
         if user and user.role == "client_admin":
             if site_id:
                 _require_client_admin_site(user, site_id)
@@ -52877,6 +57045,8 @@ def admin_bp() -> Blueprint:
         allowed_site_ids = {int(site.get("id") or 0) for site in sites}
         if site_id and allowed_site_ids and site_id not in allowed_site_ids:
             site_id = None
+        if bulk_site_id and allowed_site_ids and bulk_site_id not in allowed_site_ids:
+            bulk_site_id = None
         assignments = _list_roster_assignment_options(
             tenant_id=tenant_id,
             client_id=client_scope,
@@ -52894,6 +57064,13 @@ def admin_bp() -> Blueprint:
             date_from=date_from,
             date_to=date_to,
         )
+        bulk_employees = _list_roster_employee_options(
+            tenant_id=tenant_id,
+            client_id=client_scope,
+            site_id=bulk_site_id,
+            query=bulk_query,
+        )
+        bulk_batch = _shift_r1g_get_batch(request.args.get("batch_key") or "", user)
         return render_template(
             "dashboard/admin_rosters.html",
             user=user,
@@ -52901,10 +57078,17 @@ def admin_bp() -> Blueprint:
             date_from=date_from,
             date_to=date_to,
             filters={"site_id": site_id, "employee_user_id": employee_user_id},
+            bulk_filters={"site_id": bulk_site_id, "query": bulk_query},
+            bulk_employees=bulk_employees,
+            bulk_batch=bulk_batch,
             sites=sites,
             assignments=assignments,
             rosters=rosters,
-            shift_options=_list_shifts(tenant_id, include_global=True) if tenant_id else _list_shifts(),
+            shift_options=(
+                _list_shifts(tenant_id, include_global=True, active_only=True)
+                if tenant_id
+                else _list_shifts(active_only=True)
+            ),
             work_mode_options=_list_operational_work_mode_policies(tenant_id, include_global=True) if tenant_id else _list_operational_work_mode_policies(),
             site_shift_availability=_site_shift_availability_map(tenant_id),
         )
@@ -52919,7 +57103,7 @@ def admin_bp() -> Blueprint:
             flash(error)
             return redirect(url_for("admin.rosters", roster_tab="daily", month=month_key))
         payload = payload or {}
-        if user and user.role == "client_admin":
+        if user and user.role == "client_admin" and payload.get("site_id"):
             _require_client_admin_site(user, payload.get("site_id"))
         try:
             _upsert_employee_roster(payload, user)
@@ -52936,39 +57120,65 @@ def admin_bp() -> Blueprint:
             )
         )
 
-    def _require_roster_assignment_scope(user: User | None, assignment_ids: list[int]) -> None:
-        if not user or user.role != "client_admin":
-            return
-        for assignment_id in assignment_ids:
-            assignment = _get_assignment_by_id(assignment_id)
-            if not assignment:
-                abort(404)
-            _require_client_admin_site(user, assignment.get("site_id"))
-
     @bp.route("/rosters/bulk-generate", methods=["POST"])
     def rosters_bulk_generate():
         user = _current_user()
         _require_hr_or_client_admin(user)
         month_key = (request.form.get("month") or _today_key()[:7]).strip()
-        assignment_ids = _parse_roster_assignment_ids(request.form)
-        _require_roster_assignment_scope(user, assignment_ids)
         try:
             result = _roster_bulk_generate_from_form(request.form, user)
-            message = f"Bulk roster selesai: {result['processed']} jadwal diproses."
-            if result["error_count"]:
-                message += f" {result['error_count']} gagal. " + "; ".join(result["errors"])
-            flash(message)
+            summary = result["summary"]
+            flash(
+                "Dry-run selesai: "
+                f"{summary['would_create']} akan dibuat, "
+                f"{summary['existing_preserved'] + summary['unchanged']} dipertahankan, "
+                f"{summary['error']} error."
+            )
+            return redirect(
+                url_for(
+                    "admin.rosters",
+                    roster_tab="bulk",
+                    month=month_key,
+                    batch_key=result["batch_key"],
+                )
+            )
         except ValueError as err:
             flash(str(err))
         return redirect(url_for("admin.rosters", roster_tab="bulk", month=month_key))
+
+    @bp.route("/rosters/bulk-apply", methods=["POST"])
+    def rosters_bulk_apply():
+        user = _current_user()
+        _require_hr_or_client_admin(user)
+        month_key = (request.form.get("month") or _today_key()[:7]).strip()
+        batch_key = (request.form.get("batch_key") or "").strip()
+        try:
+            result = _shift_r1g_apply_batch(
+                batch_key,
+                (request.form.get("source_checksum") or "").strip(),
+                user,
+            )
+            replay_label = " (idempotent replay)" if result.get("idempotent_replay") else ""
+            flash(
+                f"Bulk Employee Shift diterapkan: {result['processed']} roster individual"
+                f"{replay_label}. {result['error_count']} error."
+            )
+        except ValueError as err:
+            flash(str(err))
+        return redirect(
+            url_for(
+                "admin.rosters",
+                roster_tab="bulk",
+                month=month_key,
+                batch_key=batch_key,
+            )
+        )
 
     @bp.route("/rosters/copy", methods=["POST"])
     def rosters_copy():
         user = _current_user()
         _require_hr_or_client_admin(user)
         month_key = (request.form.get("month") or _today_key()[:7]).strip()
-        assignment_ids = _parse_roster_assignment_ids(request.form)
-        _require_roster_assignment_scope(user, assignment_ids)
         try:
             result = _roster_copy_from_form(request.form, user)
             message = f"Copy roster selesai: {result['processed']} jadwal diproses."
@@ -53059,29 +57269,29 @@ def admin_bp() -> Blueprint:
         tenant_id = _resolve_tenant_id_for_user(user)
         if not name:
             flash("Nama client wajib diisi.")
-            return redirect(url_for("admin.clients", tab="add-client"))
+            return redirect(url_for("organization.clients", tab="add-client"))
         if not address:
             flash("Alamat client wajib diisi.")
-            return redirect(url_for("admin.clients", tab="add-client"))
+            return redirect(url_for("organization.clients", tab="add-client"))
         if not office_email:
             flash("Email kantor wajib diisi.")
-            return redirect(url_for("admin.clients", tab="add-client"))
+            return redirect(url_for("organization.clients", tab="add-client"))
         if not office_phone:
             flash("No telp kantor wajib diisi.")
-            return redirect(url_for("admin.clients", tab="add-client"))
+            return redirect(url_for("organization.clients", tab="add-client"))
         if not pic_name:
             flash("Nama PIC wajib diisi.")
-            return redirect(url_for("admin.clients", tab="add-client"))
+            return redirect(url_for("organization.clients", tab="add-client"))
         if not pic_title:
             flash("Jabatan PIC wajib diisi.")
-            return redirect(url_for("admin.clients", tab="add-client"))
+            return redirect(url_for("organization.clients", tab="add-client"))
         if not pic_phone:
             flash("No HP PIC wajib diisi.")
-            return redirect(url_for("admin.clients", tab="add-client"))
+            return redirect(url_for("organization.clients", tab="add-client"))
         conflict = _find_client_identity_conflict(name, legal_name, tenant_id=tenant_id)
         if conflict:
             flash("Nama client atau nama legal sudah digunakan.")
-            return redirect(url_for("admin.clients", tab="add-client"))
+            return redirect(url_for("organization.clients", tab="add-client"))
         _create_client(
             name=name,
             legal_name=legal_name or None,
@@ -53095,7 +57305,7 @@ def admin_bp() -> Blueprint:
             tenant_id=tenant_id,
         )
         flash("Client berhasil ditambahkan.")
-        return redirect(url_for("admin.clients", tab="clients"))
+        return redirect(url_for("organization.clients", tab="clients"))
 
     @bp.route("/clients/<int:client_id>/update", methods=["POST"])
     def clients_update(client_id: int):
@@ -53106,10 +57316,10 @@ def admin_bp() -> Blueprint:
         client = _get_client_by_id(client_id)
         if not client:
             flash("Client tidak ditemukan.")
-            return redirect(url_for("admin.clients"))
+            return redirect(url_for("organization.clients"))
         if user and user.role not in OWNER_ROLES and not _tenant_scope_allows_client(user, client_id):
             flash("Client tidak berada dalam tenant Anda.")
-            return redirect(url_for("admin.clients"))
+            return redirect(url_for("organization.clients"))
         name = (request.form.get("client_name") or "").strip()
         legal_name = (request.form.get("legal_name") or "").strip()
         address = (request.form.get("address") or "").strip()
@@ -53122,25 +57332,25 @@ def admin_bp() -> Blueprint:
         is_active = int(request.form.get("is_active") or 0)
         if not name:
             flash("Nama client wajib diisi.")
-            return redirect(url_for("admin.clients"))
+            return redirect(url_for("organization.clients"))
         if not address:
             flash("Alamat client wajib diisi.")
-            return redirect(url_for("admin.clients"))
+            return redirect(url_for("organization.clients"))
         if not office_email:
             flash("Email kantor wajib diisi.")
-            return redirect(url_for("admin.clients"))
+            return redirect(url_for("organization.clients"))
         if not office_phone:
             flash("No telp kantor wajib diisi.")
-            return redirect(url_for("admin.clients"))
+            return redirect(url_for("organization.clients"))
         if not pic_name:
             flash("Nama PIC wajib diisi.")
-            return redirect(url_for("admin.clients"))
+            return redirect(url_for("organization.clients"))
         if not pic_title:
             flash("Jabatan PIC wajib diisi.")
-            return redirect(url_for("admin.clients"))
+            return redirect(url_for("organization.clients"))
         if not pic_phone:
             flash("No HP PIC wajib diisi.")
-            return redirect(url_for("admin.clients"))
+            return redirect(url_for("organization.clients"))
         current_name = _normalize_client_identity(client["name"] if "name" in client.keys() else None) or ""
         current_legal = _normalize_client_identity(client["legal_name"] if "legal_name" in client.keys() else None) or ""
         next_name = _normalize_client_identity(name) or ""
@@ -53160,7 +57370,7 @@ def admin_bp() -> Blueprint:
             )
             if conflict:
                 flash("Nama client atau nama legal sudah digunakan.")
-                return redirect(url_for("admin.clients"))
+                return redirect(url_for("organization.clients"))
         _update_client(
             client_id=client_id,
             name=name,
@@ -53175,7 +57385,7 @@ def admin_bp() -> Blueprint:
             notes=notes or None,
         )
         flash("Client berhasil diperbarui.")
-        return redirect(url_for("admin.clients"))
+        return redirect(url_for("organization.clients"))
 
     @bp.route("/clients/<int:client_id>/delete", methods=["POST"])
     def clients_delete(client_id: int):
@@ -53185,19 +57395,19 @@ def admin_bp() -> Blueprint:
             return abort(403)
         if user and user.role not in OWNER_ROLES and not _tenant_scope_allows_client(user, client_id):
             flash("Client tidak berada dalam tenant Anda.")
-            return redirect(url_for("admin.clients"))
+            return redirect(url_for("organization.clients"))
         if _is_internal_ho_client_id(client_id):
             flash("Client Head Office internal tidak dapat dihapus. Nonaktifkan attendance dari Settings jika tidak digunakan.")
-            return redirect(url_for("admin.clients"))
+            return redirect(url_for("organization.clients"))
         if _client_has_sites(client_id):
             flash("Client masih punya site. Pindahkan atau hapus site terlebih dahulu.")
-            return redirect(url_for("admin.clients"))
+            return redirect(url_for("organization.clients"))
         try:
             _delete_client(client_id)
             flash("Client berhasil dihapus.")
         except ValueError as exc:
             flash(str(exc))
-        return redirect(url_for("admin.clients"))
+        return redirect(url_for("organization.clients"))
 
     @bp.route("/assignments/create", methods=["POST"])
     def assignments_create():
@@ -53209,6 +57419,9 @@ def admin_bp() -> Blueprint:
         start_date = (request.form.get("start_date") or "").strip()
         end_date = (request.form.get("end_date") or "").strip()
         status = (request.form.get("status") or "ACTIVE").strip().upper()
+        shift_deprecation_warning = _deprecated_shift_input_warning(
+            request.form, owner="Assignment"
+        )
 
         if not employee_id_raw or not site_id_raw:
             flash("Pegawai dan site wajib dipilih.")
@@ -53259,6 +57472,8 @@ def admin_bp() -> Blueprint:
             work_mode_policy_id=assignment_defaults.get("work_mode_policy_id"),
             default_work_mode=assignment_defaults.get("default_work_mode"),
         )
+        if shift_deprecation_warning:
+            flash(shift_deprecation_warning)
         flash("Assignment berhasil ditambahkan.")
         return redirect(url_for("admin.assignments", tab="list"))
 
@@ -53272,6 +57487,9 @@ def admin_bp() -> Blueprint:
         start_date = (request.form.get("start_date") or "").strip()
         end_date = (request.form.get("end_date") or "").strip()
         status = (request.form.get("status") or "ACTIVE").strip().upper()
+        shift_deprecation_warning = _deprecated_shift_input_warning(
+            request.form, owner="Assignment"
+        )
 
         if not employee_id_raw or not site_id_raw:
             flash("Pegawai dan site wajib dipilih.")
@@ -53358,6 +57576,8 @@ def admin_bp() -> Blueprint:
                     default_work_mode=assignment_defaults.get("default_work_mode"),
                     extra_details={"previous_assignment_id": assignment_id},
                 )
+                if shift_deprecation_warning:
+                    flash(shift_deprecation_warning)
                 flash("Assignment baru dibuat (history tersimpan).")
                 return redirect(url_for("admin.assignments"))
 
@@ -53373,6 +57593,7 @@ def admin_bp() -> Blueprint:
             work_mode_policy_id=assignment_defaults.get("work_mode_policy_id"),
             default_work_mode=assignment_defaults.get("default_work_mode"),
         )
+        preserved_legacy_shift_id = current.get("shift_id")
         _log_audit_event(
             entity_type="assignment",
             entity_id=assignment_id,
@@ -53384,7 +57605,7 @@ def admin_bp() -> Blueprint:
                 "after": {
                     "employee_user_id": employee_id,
                     "site_id": site_id,
-                    "shift_id": assignment_defaults.get("shift_id"),
+                    "shift_id": preserved_legacy_shift_id,
                     "work_mode_policy_id": assignment_defaults.get("work_mode_policy_id"),
                     "default_work_mode": assignment_defaults.get("default_work_mode"),
                     "job_title": job_title or None,
@@ -53394,6 +57615,8 @@ def admin_bp() -> Blueprint:
                 },
             },
         )
+        if shift_deprecation_warning:
+            flash(shift_deprecation_warning)
         flash("Assignment berhasil diperbarui.")
         return redirect(url_for("admin.assignments"))
 
@@ -54492,7 +58715,7 @@ def admin_bp() -> Blueprint:
             positions = PositionService(conn).list_positions(actor)
             chart = OrganizationChartService(conn).chart(actor)
             return render_template(
-                "dashboard/admin_organization_structure.html",
+                "organization/structure/index.html",
                 units=units,
                 levels=levels,
                 grades=grades,
@@ -54503,15 +58726,15 @@ def admin_bp() -> Blueprint:
                 permissions=permissions,
                 menu_visibility=_dashboard_menu_visibility_for_user(user),
                 api={
-                    "units": url_for("admin.organization_structure_units"),
-                    "unit_detail": "/dashboard/admin/organization-structure/units",
-                    "levels": url_for("admin.organization_structure_levels"),
-                    "level_detail": "/dashboard/admin/organization-structure/levels",
-                    "grades": url_for("admin.organization_structure_grades"),
-                    "grade_detail": "/dashboard/admin/organization-structure/grades",
-                    "positions": url_for("admin.organization_structure_positions"),
-                    "position_detail": "/dashboard/admin/organization-structure/positions",
-                    "chart": url_for("admin.organization_structure_chart"),
+                    "units": url_for("organization.structure_units"),
+                    "unit_detail": "/admin/organization/structure/units",
+                    "levels": url_for("organization.structure_levels"),
+                    "level_detail": "/admin/organization/structure/levels",
+                    "grades": url_for("organization.structure_grades"),
+                    "grade_detail": "/admin/organization/structure/grades",
+                    "positions": url_for("organization.structure_positions"),
+                    "position_detail": "/admin/organization/structure/positions",
+                    "chart": url_for("organization.structure_chart"),
                 },
             )
         except Exception as exc:
@@ -55900,6 +60123,8 @@ def admin_bp() -> Blueprint:
     @bp.route("/employees/<int:employee_id>/edit", methods=["GET"])
     def employees_edit(employee_id: int):
         """Endpoint untuk menampilkan form edit employee"""
+        from services.employee import DocumentService
+
         user = _current_user()
         _require_admin(user)
         
@@ -55932,6 +60157,10 @@ def admin_bp() -> Blueprint:
             sites = _list_sites_for_user_scope(user)
             
             permissions = _effective_permissions_for(user)
+            document_detail = DocumentService(conn).get_detail(
+                _employee_core7_actor_payload(user, permissions),
+                employee_id,
+            )
             
             # Render template edit employee dengan data employee
             return render_template(
@@ -55947,6 +60176,7 @@ def admin_bp() -> Blueprint:
                 form_submit_label="Update Employee",
                 internal_ho_enabled=_internal_ho_scope_status(_resolve_tenant_id_for_user(user), create=False),
                 internal_ho_ready=_internal_ho_scope_status(_resolve_tenant_id_for_user(user), create=False).get("ready", False),
+                uploaded_documents=document_detail.get("documents", []),
                 can_add=True  # User bisa mengedit karena sudah lolos validasi hak akses
             )
         except Exception as exc:
@@ -57274,6 +61504,7 @@ def admin_bp() -> Blueprint:
                 is_overnight=payload.get("is_overnight") or 0,
                 is_off_day=payload.get("is_off_day") or 0,
                 is_active=payload.get("is_active") or 0,
+                actor_user_id=user.id,
             )
             _log_audit_event(
                 entity_type="shift",
@@ -57314,6 +61545,7 @@ def admin_bp() -> Blueprint:
                 is_overnight=payload.get("is_overnight") or 0,
                 is_off_day=payload.get("is_off_day") or 0,
                 is_active=payload.get("is_active") or 0,
+                actor_user_id=user.id,
             )
             _log_audit_event(
                 entity_type="shift",
@@ -57324,6 +61556,41 @@ def admin_bp() -> Blueprint:
                 details={"tenant_id": tenant_id, "before": before, "after": payload},
             )
             flash("Master shift berhasil diperbarui.")
+        except ValueError as err:
+            flash(str(err))
+        return redirect(url_for("admin.policies", tab="shift", shift_tab="shift-setup"))
+
+    @bp.route("/settings/shift-workmode/shifts/<int:shift_id>/delete", methods=["POST"])
+    def settings_shift_master_delete(shift_id: int):
+        user = _current_user()
+        _require_hr_superadmin(user)
+        tenant_id = _resolve_tenant_id_for_user(user)
+        if not tenant_id:
+            abort(403)
+        before = next(
+            (
+                row
+                for row in _list_shifts(tenant_id, include_global=False)
+                if int(row.get("id") or 0) == int(shift_id)
+            ),
+            None,
+        )
+        if not before:
+            flash("Shift tidak ditemukan atau tidak berada dalam tenant Anda.")
+            return redirect(url_for("admin.policies", tab="shift", shift_tab="shift-setup"))
+        try:
+            _delete_shift(shift_id, tenant_id=tenant_id)
+            _log_audit_event(
+                entity_type="shift",
+                entity_id=shift_id,
+                action="DELETE",
+                actor=user,
+                summary="Master shift dihapus.",
+                details={"tenant_id": tenant_id, "before": before},
+            )
+            flash("Master shift berhasil dihapus.")
+        except sqlite3.IntegrityError:
+            flash("Shift tidak dapat dihapus karena masih digunakan. Nonaktifkan shift untuk mempertahankan riwayat data.")
         except ValueError as err:
             flash(str(err))
         return redirect(url_for("admin.policies", tab="shift", shift_tab="shift-setup"))
@@ -57402,14 +61669,14 @@ def admin_bp() -> Blueprint:
             "errors": errors or {},
             "tenant": dict(_get_tenant_by_id(tenant_id) or {}),
             "internal_ho_enabled": _tenant_ho_attendance_enabled(tenant_id),
-            "action_url": url_for("admin.company_profile_onboarding_save") if mode == "onboarding" else url_for("admin.company_profile_settings_save"),
+            "action_url": url_for("admin.company_profile_onboarding_save") if mode == "onboarding" else url_for("organization.company_save"),
         }
 
     @bp.route("/onboarding/company-profile", methods=["GET"])
     def company_profile_onboarding():
         user = _current_user()
         context = _company_profile_page_context(user, "onboarding")
-        return render_template("dashboard/admin_company_profile.html", **context)
+        return render_template("organization/company/index.html", **context)
 
     @bp.route("/onboarding/company-profile", methods=["POST"])
     def company_profile_onboarding_save():
@@ -57423,7 +61690,7 @@ def admin_bp() -> Blueprint:
         if errors:
             context = _company_profile_page_context(user, "onboarding", errors=errors, attempted=profile or {})
             flash("Company Profile belum lengkap.")
-            return render_template("dashboard/admin_company_profile.html", **context), 400
+            return render_template("organization/company/index.html", **context), 400
         _log_audit_event(
             entity_type="company_profile",
             entity_id=int(profile.get("id") or 0) if profile else tenant_id,
@@ -57442,7 +61709,7 @@ def admin_bp() -> Blueprint:
     def company_profile_settings():
         user = _current_user()
         context = _company_profile_page_context(user, "settings")
-        return render_template("dashboard/admin_company_profile.html", **context)
+        return render_template("organization/company/index.html", **context)
 
     @bp.route("/settings/company-profile", methods=["POST"])
     def company_profile_settings_save():
@@ -57456,7 +61723,7 @@ def admin_bp() -> Blueprint:
         if errors:
             context = _company_profile_page_context(user, "settings", errors=errors, attempted=profile or {})
             flash("Company Profile belum lengkap.")
-            return render_template("dashboard/admin_company_profile.html", **context), 400
+            return render_template("organization/company/index.html", **context), 400
         _log_audit_event(
             entity_type="company_profile",
             entity_id=int(profile.get("id") or 0) if profile else tenant_id,
@@ -57466,7 +61733,7 @@ def admin_bp() -> Blueprint:
             details={"tenant_id": tenant_id, "before": _company_profile_public_payload(before), "after": _company_profile_public_payload(profile)},
         )
         flash("Company Profile berhasil disimpan.")
-        return redirect(url_for("admin.company_profile_settings"))
+        return redirect(url_for("organization.company"))
 
     @bp.route("/settings/company-profile/sync-ho-site", methods=["POST"])
     def company_profile_sync_ho_site():
@@ -57485,7 +61752,7 @@ def admin_bp() -> Blueprint:
             details={"tenant_id": tenant_id, "ok": bool(result.get("ok")), "created": bool(result.get("created")), "updated": bool(result.get("updated"))},
         )
         flash(result.get("message") or ("Company Profile tersync ke Site HO." if result.get("ok") else "Sync Site HO gagal."))
-        return redirect(url_for("admin.company_profile_settings"))
+        return redirect(url_for("organization.company"))
 
     @bp.route("/settings/company-profile/sync-internal-ho", methods=["POST"])
     def company_profile_sync_internal_ho():
@@ -57504,7 +61771,7 @@ def admin_bp() -> Blueprint:
             details={"tenant_id": tenant_id, "ok": bool(result.get("ok")), "created": bool(result.get("created")), "updated": bool(result.get("updated"))},
         )
         flash(result.get("message") or ("Company Profile tersync ke Internal HO." if result.get("ok") else "Sync Internal HO gagal."))
-        return redirect(url_for("admin.company_profile_settings"))
+        return redirect(url_for("organization.company"))
 
     @bp.route("/communication", methods=["GET"])
     def communication():
@@ -57963,7 +62230,7 @@ def admin_bp() -> Blueprint:
                 "Paket Single branch hanya memiliki satu lokasi kerja. "
                 "Silakan edit lokasi kerja yang ada, atau upgrade ke organisasi multi branch/site untuk menambah lokasi kerja titik point gps absensi lebih dari satu."
             )
-            return redirect(url_for("admin.sites", tab="add-site"))
+            return redirect(url_for("organization.locations", tab="add-site"))
         client_id_raw = (request.form.get("client_id") or "").strip()
         name = (request.form.get("name") or "").strip()
         timezone = (request.form.get("timezone") or "").strip()
@@ -57973,57 +62240,55 @@ def admin_bp() -> Blueprint:
         notes = (request.form.get("notes") or "").strip()
         pic_name = (request.form.get("pic_name") or "").strip()
         pic_email = (request.form.get("pic_email") or "").strip().lower()
-        shift_availability, shift_availability_error = _parse_site_shift_availability_form(request.form, tenant_id)
-        if shift_availability_error:
-            flash(shift_availability_error)
-            return redirect(url_for("admin.sites", tab="add-site"))
-        shift_availability = shift_availability or {"shift_ids": [], "default_shift_id": None}
+        shift_deprecation_warning = _deprecated_shift_input_warning(
+            request.form, owner="Site"
+        )
         default_internal_client_id = None
         if org_type != TENANT_ORG_OUTSOURCING:
             tenant_clients = _list_clients_for_tenant(tenant_id)
             default_internal_client_id = int(tenant_clients[0]["id"]) if tenant_clients else None
         if not client_id_raw and org_type == TENANT_ORG_OUTSOURCING:
             flash("Client wajib dipilih.")
-            return redirect(url_for("admin.sites", tab="add-site"))
+            return redirect(url_for("organization.locations", tab="add-site"))
         if not pic_email:
             flash("Email Koordinator Site wajib diisi.")
-            return redirect(url_for("admin.sites", tab="add-site"))
+            return redirect(url_for("organization.locations", tab="add-site"))
         try:
             client_id = int(client_id_raw) if client_id_raw else default_internal_client_id
         except ValueError:
             flash("Client tidak valid.")
-            return redirect(url_for("admin.sites", tab="add-site"))
+            return redirect(url_for("organization.locations", tab="add-site"))
         if user and user.role == "client_admin":
             _require_client_admin_client(user, client_id)
         if client_id and not _get_client_by_id(client_id):
             flash("Client tidak ditemukan.")
-            return redirect(url_for("admin.sites", tab="add-site"))
+            return redirect(url_for("organization.locations", tab="add-site"))
         existing_pic = _get_user_by_email(pic_email)
         if existing_pic:
             if _row_get(existing_pic, "role") != "client_admin":
                 flash("Email Koordinator Site sudah dipakai role lain.")
-                return redirect(url_for("admin.sites", tab="add-site"))
+                return redirect(url_for("organization.locations", tab="add-site"))
             existing_client = int(_row_get(existing_pic, "client_id") or 0)
             existing_site = int(_row_get(existing_pic, "site_id") or 0)
             if existing_client and existing_client != client_id:
                 flash("Email Koordinator Site sudah terikat organisasi lain.")
-                return redirect(url_for("admin.sites", tab="add-site"))
+                return redirect(url_for("organization.locations", tab="add-site"))
             if existing_site:
                 flash("Email Koordinator Site sudah terikat site lain.")
-                return redirect(url_for("admin.sites", tab="add-site"))
+                return redirect(url_for("organization.locations", tab="add-site"))
         if not name:
             flash("Nama site wajib diisi.")
-            return redirect(url_for("admin.sites", tab="add-site"))
+            return redirect(url_for("organization.locations", tab="add-site"))
         try:
             latitude = float(latitude_raw)
             longitude = float(longitude_raw)
             radius_meters = int(radius_raw)
         except ValueError:
             flash("Latitude, longitude, dan radius wajib angka.")
-            return redirect(url_for("admin.sites", tab="add-site"))
+            return redirect(url_for("organization.locations", tab="add-site"))
         if radius_meters <= 0:
             flash("Radius harus lebih besar dari 0.")
-            return redirect(url_for("admin.sites", tab="add-site"))
+            return redirect(url_for("organization.locations", tab="add-site"))
         site_id = _create_site(
             client_id=client_id,
             name=name,
@@ -58039,23 +62304,19 @@ def admin_bp() -> Blueprint:
             pic_email=pic_email,
             tenant_id=tenant_id,
         )
-        _set_site_shift_availability(
-            site_id,
-            shift_availability["shift_ids"],
-            shift_availability.get("default_shift_id"),
-            tenant_id=tenant_id,
-        )
         ok, message = _ensure_client_superadmin_user(pic_email, client_id, site_id)
         if not ok:
             flash(message)
-            return redirect(url_for("admin.sites", tab="add-site"))
+            return redirect(url_for("organization.locations", tab="add-site"))
         if message:
             if "dibuat" in message.lower():
                 flash(f"{message} Password awal: {DEFAULT_CLIENT_PASSWORD} (segera ganti).")
             else:
                 flash(message)
+        if shift_deprecation_warning:
+            flash(shift_deprecation_warning)
         flash("Site berhasil ditambahkan.")
-        return redirect(url_for("admin.sites", tab="sites"))
+        return redirect(url_for("organization.locations", tab="sites"))
 
     @bp.route("/settings/sites/<int:site_id>/update", methods=["POST"])
     def settings_sites_update(site_id: int):
@@ -58074,61 +62335,59 @@ def admin_bp() -> Blueprint:
         notes = (request.form.get("notes") or "").strip()
         pic_name = (request.form.get("pic_name") or "").strip()
         pic_email = (request.form.get("pic_email") or "").strip().lower()
-        shift_availability, shift_availability_error = _parse_site_shift_availability_form(request.form, tenant_id)
-        if shift_availability_error:
-            flash(shift_availability_error)
-            return redirect(url_for("admin.sites"))
-        shift_availability = shift_availability or {"shift_ids": [], "default_shift_id": None}
+        shift_deprecation_warning = _deprecated_shift_input_warning(
+            request.form, owner="Site"
+        )
         default_internal_client_id = int(_row_get(current_site, "client_id") or 0) or None
         if org_type != TENANT_ORG_OUTSOURCING and not default_internal_client_id:
             tenant_clients = _list_clients_for_tenant(tenant_id)
             default_internal_client_id = int(tenant_clients[0]["id"]) if tenant_clients else None
         if not client_id_raw and org_type == TENANT_ORG_OUTSOURCING:
             flash("Client wajib dipilih.")
-            return redirect(url_for("admin.sites"))
+            return redirect(url_for("organization.locations"))
         if not pic_email:
             flash("Email Koordinator Site wajib diisi.")
-            return redirect(url_for("admin.sites"))
+            return redirect(url_for("organization.locations"))
         try:
             client_id = int(client_id_raw) if client_id_raw else default_internal_client_id
         except ValueError:
             flash("Client tidak valid.")
-            return redirect(url_for("admin.sites"))
+            return redirect(url_for("organization.locations"))
         if user and user.role == "client_admin":
             _require_client_admin_client(user, client_id)
         if client_id and not _get_client_by_id(client_id):
             flash("Client tidak ditemukan.")
-            return redirect(url_for("admin.sites"))
+            return redirect(url_for("organization.locations"))
         existing_pic = _get_user_by_email(pic_email)
         if existing_pic:
             if _row_get(existing_pic, "role") != "client_admin":
                 flash("Email Koordinator Site sudah dipakai role lain.")
-                return redirect(url_for("admin.sites"))
+                return redirect(url_for("organization.locations"))
             existing_client = int(_row_get(existing_pic, "client_id") or 0)
             existing_site = int(_row_get(existing_pic, "site_id") or 0)
             if existing_client and existing_client != client_id:
                 flash("Email Koordinator Site sudah terikat organisasi lain.")
-                return redirect(url_for("admin.sites"))
+                return redirect(url_for("organization.locations"))
             if existing_site and existing_site != site_id:
                 flash("Email Koordinator Site sudah terikat site lain.")
-                return redirect(url_for("admin.sites"))
+                return redirect(url_for("organization.locations"))
         if not name:
             flash("Nama site wajib diisi.")
-            return redirect(url_for("admin.sites"))
+            return redirect(url_for("organization.locations"))
         try:
             latitude = float(latitude_raw)
             longitude = float(longitude_raw)
             radius_meters = int(radius_raw)
         except ValueError:
             flash("Latitude, longitude, dan radius wajib angka.")
-            return redirect(url_for("admin.sites"))
+            return redirect(url_for("organization.locations"))
         if radius_meters <= 0:
             flash("Radius harus lebih besar dari 0.")
-            return redirect(url_for("admin.sites"))
+            return redirect(url_for("organization.locations"))
         ok, message = _ensure_client_superadmin_user(pic_email, client_id, site_id)
         if not ok:
             flash(message)
-            return redirect(url_for("admin.sites"))
+            return redirect(url_for("organization.locations"))
         _update_site(
             site_id=site_id,
             client_id=client_id,
@@ -58144,19 +62403,15 @@ def admin_bp() -> Blueprint:
             pic_name=pic_name or None,
             pic_email=pic_email,
         )
-        _set_site_shift_availability(
-            site_id,
-            shift_availability["shift_ids"],
-            shift_availability.get("default_shift_id"),
-            tenant_id=tenant_id,
-        )
         if message:
             if "dibuat" in message.lower():
                 flash(f"{message} Password awal: {DEFAULT_CLIENT_PASSWORD} (segera ganti).")
             else:
                 flash(message)
+        if shift_deprecation_warning:
+            flash(shift_deprecation_warning)
         flash("Site berhasil diperbarui.")
-        return redirect(url_for("admin.sites"))
+        return redirect(url_for("organization.locations"))
 
     @bp.route("/settings/sites/<int:site_id>/toggle", methods=["POST"])
     def settings_sites_toggle(site_id: int):
@@ -58165,23 +62420,23 @@ def admin_bp() -> Blueprint:
         current = next((s for s in _list_sites() if int(s["id"]) == site_id), None)
         if not current:
             flash("Site tidak ditemukan.")
-            return redirect(url_for("admin.sites"))
+            return redirect(url_for("organization.locations"))
         tenant_id = _resolve_tenant_id_for_user(user)
         tenant = _get_tenant_by_id(tenant_id) if tenant_id else None
         if _normalize_tenant_org_type(_row_get(tenant, "organization_type") if tenant else None) == TENANT_ORG_SINGLE_BRANCH:
             single_sites = _list_sites_for_user_scope(user)
             if len(single_sites) <= 1 and int(current.get("is_active") or 0) == 1:
                 flash("Site single branch wajib aktif karena menjadi titik GPS absensi utama.")
-                return redirect(url_for("admin.sites"))
+                return redirect(url_for("organization.locations"))
         if user and user.role == "client_admin":
             _require_client_admin_site(user, site_id)
         if _is_internal_ho_site_record(current):
             flash("Site Head Office internal wajib tetap aktif. Gunakan toggle Internal HO Attendance di Settings untuk menonaktifkan absensi staff internal.")
-            return redirect(url_for("admin.sites"))
+            return redirect(url_for("organization.locations"))
         is_active = 0 if int(current["is_active"] or 0) == 1 else 1
         _toggle_site(site_id, is_active)
         flash("Status site diperbarui.")
-        return redirect(url_for("admin.sites"))
+        return redirect(url_for("organization.locations"))
 
     @bp.route("/settings/sites/<int:site_id>/delete", methods=["POST"])
     def settings_sites_delete(site_id: int):
@@ -58190,14 +62445,14 @@ def admin_bp() -> Blueprint:
         current = next((s for s in _list_sites() if int(s["id"]) == site_id), None)
         if not current:
             flash("Site tidak ditemukan.")
-            return redirect(url_for("admin.sites"))
+            return redirect(url_for("organization.locations"))
         tenant_id = _resolve_tenant_id_for_user(user)
         tenant = _get_tenant_by_id(tenant_id) if tenant_id else None
         if _normalize_tenant_org_type(_row_get(tenant, "organization_type") if tenant else None) == TENANT_ORG_SINGLE_BRANCH:
             single_sites = _list_sites_for_user_scope(user)
             if len(single_sites) <= 1:
                 flash("Site single branch wajib ada sebagai titik GPS absensi utama dan tidak dapat dihapus.")
-                return redirect(url_for("admin.sites"))
+                return redirect(url_for("organization.locations"))
         if user and user.role == "client_admin":
             _require_client_admin_site(user, site_id)
         try:
@@ -58207,7 +62462,7 @@ def admin_bp() -> Blueprint:
             flash(str(exc))
         except sqlite3.IntegrityError:
             flash("Site tidak dapat dihapus karena masih memiliki data terkait.")
-        return redirect(url_for("admin.sites"))
+        return redirect(url_for("organization.locations"))
 
     return bp
 

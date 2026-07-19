@@ -546,10 +546,11 @@ def test_shift_workmode_phase2_resolver_prefers_roster_over_assignment(workforce
         conn.close()
 
     assignment_plan = presensi._resolve_employee_work_plan(300, "2026-07-07")
-    assert assignment_plan["source"] == "assignment"
-    assert assignment_plan["ready"] is True
-    assert assignment_plan["shift_id"] == 501
-    assert assignment_plan["start_time"] == "08:00"
+    assert assignment_plan["source"] == "missing"
+    assert assignment_plan["ready"] is False
+    assert assignment_plan["shift_id"] is None
+    assert assignment_plan["start_time"] is None
+    assert assignment_plan["resolution_reason"] == "employee_roster_missing"
     assert assignment_plan["work_mode"] == "ONSITE"
     assert assignment_plan["work_mode_policy"]["requires_site_geofence"] is True
 
@@ -816,7 +817,7 @@ def test_shift_workmode_phase4_payroll_dry_run_reads_work_plan_roster(workforce_
     assert payroll_data["working_days"] == 31
     assert dry_run["work_plan"]["off_days"] == 1
     assert dry_run["work_plan"]["roster_source_days"] == 3
-    assert dry_run["work_plan"]["scheduled_work_days"] == 30
+    assert dry_run["work_plan"]["scheduled_work_days"] == 2
     assert dry_run["work_plan"]["under_minimum_work_days"] == 1
     assert dry_run["diff"]["working_days"]["baseline"] == 31
     assert payroll_data["work_plan_dry_run_json"]
@@ -848,11 +849,11 @@ def test_shift_workmode_phase4_payroll_dry_run_reads_work_plan_roster(workforce_
 
     persisted = json.loads(row["work_plan_dry_run_json"])
     assert persisted["enabled"] is True
-    assert row["scheduled_work_days"] == 30
+    assert row["scheduled_work_days"] == 2
     assert row["roster_source_days"] == 3
-    assert row["assignment_fallback_days"] == 28
+    assert row["assignment_fallback_days"] == 0
     assert row["off_days"] == 1
-    assert row["onsite_work_days"] == 30
+    assert row["onsite_work_days"] == 2
     assert row["under_minimum_work_days"] == 1
     assert row["potongan_under_minimum_work"] == 50000
     assert row["official_calculation_source"] == "work_plan"
@@ -861,7 +862,7 @@ def test_shift_workmode_phase4_payroll_dry_run_reads_work_plan_roster(workforce_
     assert payload["work_plan_dry_run"]["enabled"] is True
     assert payload["has_work_plan_diff"] is True
     assert payload["has_critical_work_plan_diff"] is True
-    assert payload["work_plan_dry_run"]["diff"]["working_days"]["delta"] == -1
+    assert payload["work_plan_dry_run"]["diff"]["working_days"]["delta"] == -29
     assert {"under_minimum_work_days", "working_days"} <= set(payload["work_plan_review"]["critical_diff_keys"])
 
 
@@ -984,8 +985,8 @@ def test_shift_workmode_phase4c_payroll_v2_cutover_flag_switches_official_source
     work_plan_payroll = presensi._calculate_payroll("worker@test.local", "2026-07", 3100000)
     assert work_plan_payroll["official_calculation_source"] == "work_plan"
     assert work_plan_payroll["payroll_v2_cutover_enabled"] == 1
-    assert work_plan_payroll["working_days"] == 30
-    assert work_plan_payroll["absent_days"] == 29
+    assert work_plan_payroll["working_days"] == 2
+    assert work_plan_payroll["absent_days"] == 1
     assert work_plan_payroll["off_days"] == 1
     assert work_plan_payroll["work_plan_dry_run"]["cutover_enabled"] is True
 
@@ -1066,7 +1067,7 @@ def test_shift_workmode_phase5_shift_code_autogenerates_from_name():
         MultiDict(
             {
                 "name": "Shift Pagi",
-                "code": "",
+                "code": "KODE_MANUAL_DIABAIKAN",
                 "start_time": "08:00",
                 "end_time": "17:00",
                 "grace_minutes": "10",
@@ -1079,6 +1080,39 @@ def test_shift_workmode_phase5_shift_code_autogenerates_from_name():
 
     assert error is None
     assert payload["code"] == "SHIFT_PAGI"
+
+
+def test_shift_workmode_phase5_shift_code_input_is_disabled():
+    root = Path(presensi.__file__).resolve().parent
+    policies_template = (root / "templates" / "dashboard" / "admin_policies.html").read_text(encoding="utf-8")
+
+    assert 'data-shift-code-target disabled' in policies_template
+    assert 'name="code"' not in policies_template
+
+
+def test_shift_workmode_phase5_minimum_work_defaults_off_and_delete_ui():
+    payload, error = presensi._shift_payload_from_form(
+        MultiDict(
+            {
+                "name": "Shift Tanpa Minimum",
+                "start_time": "08:00",
+                "end_time": "17:00",
+                "minimum_work_minutes": "",
+                "is_active": "1",
+            }
+        ),
+        tenant_id=1,
+    )
+    root = Path(presensi.__file__).resolve().parent
+    policies_template = (root / "templates" / "dashboard" / "admin_policies.html").read_text(encoding="utf-8")
+
+    assert error is None
+    assert payload["minimum_work_minutes"] == 0
+    assert 'placeholder="0 - (default off)"' in policies_template
+    assert "settings_shift_master_delete" in policies_template
+    assert 'class="table shift-table"' in policies_template
+    assert "<th>Action</th>" in policies_template
+    assert ">Hapus</button>" in policies_template
 
 
 def test_shift_workmode_phase5_admin_settings_ui_markers():
@@ -1100,7 +1134,8 @@ def test_shift_workmode_phase5_admin_settings_ui_markers():
     assert "collapse-toggle" not in attendance_policy_block
     assert "data-shift-master-ui" in policies_template
     assert "data-shift-setup-flow" not in policies_template
-    assert "Setup Shift & Jam Kerja" in policies_template
+    assert "Setup Shift & Jam Kerja" not in policies_template
+    assert "Buat master shift tenant, termasuk off-day dan overnight." not in policies_template
     assert "data-work-mode-policy-ui" in policies_template
     assert "settings_shift_master_create" in policies_template
     assert "is_off_day" in policies_template
@@ -1113,7 +1148,7 @@ def test_shift_workmode_phase5_admin_settings_ui_markers():
     assert "tab='shift_workmode'" not in base_template
 
 
-def test_shift_workmode_phase6_site_availability_and_assignment_defaults(workforce_saas_baseline_db):
+def test_shift_r1f_site_availability_is_read_only_and_assignment_shift_is_not_written(workforce_saas_baseline_db):
     presensi._init_db()
 
     conn = sqlite3.connect(workforce_saas_baseline_db)
@@ -1163,39 +1198,37 @@ def test_shift_workmode_phase6_site_availability_and_assignment_defaults(workfor
         default_work_mode="CLIENT_VISIT",
     )
     assignment = presensi._get_assignment_by_id(assignment_id)
-    assert assignment["shift_id"] == shift_id
+    assert assignment["shift_id"] is None
     assert assignment["work_mode_policy_id"] == visit_policy["id"]
     assert assignment["default_work_mode"] == "CLIENT_VISIT"
 
     listed = {row["id"]: row for row in presensi._list_assignments()}
-    assert listed[assignment_id]["shift_id"] == shift_id
-    assert listed[assignment_id]["shift_name"] == "Ops Day"
+    assert listed[assignment_id]["shift_id"] is None
+    assert listed[assignment_id]["shift_name"] is None
     assert listed[assignment_id]["default_work_mode"] == "CLIENT_VISIT"
 
     plan = presensi._resolve_employee_work_plan(300, "2026-07-03")
-    assert plan["source"] == "assignment"
-    assert plan["shift_id"] == shift_id
-    assert plan["work_mode"] == "CLIENT_VISIT"
+    assert plan["source"] == "missing"
+    assert plan["shift_id"] is None
+    assert plan["resolution_reason"] == "employee_roster_missing"
 
 
-def test_shift_workmode_phase6_site_and_assignment_ui_markers():
+def test_shift_r1f_site_and_assignment_shift_ui_is_deprecated():
     root = Path(presensi.__file__).resolve().parent
-    sites_template = (root / "templates" / "dashboard" / "admin_sites.html").read_text(encoding="utf-8")
+    sites_template = (root / "templates" / "organization" / "locations" / "index.html").read_text(encoding="utf-8")
     assignments_template = (root / "templates" / "dashboard" / "admin_assignments.html").read_text(encoding="utf-8")
-    employees_template = (root / "templates" / "dashboard" / "admin_employees.html").read_text(encoding="utf-8")
 
-    assert "data-site-shift-availability-ui" in sites_template
-    assert "available_shift_ids" in sites_template
-    assert "default_shift_id" in sites_template
+    assert "data-site-shift-availability-ui" not in sites_template
+    assert "available_shift_ids" not in sites_template
+    assert "default_shift_id" not in sites_template
     assert "site-work-mode" not in sites_template
     assert "shift_mode" not in sites_template
-    assert "data-assignment-shift-ui" in assignments_template
+    assert "data-assignment-shift-ui" not in assignments_template
     assert "data-assignment-workmode-ui" in assignments_template
-    assert "data-assignment-shift-select" in assignments_template
-    assert "site_shift_availability|tojson" in assignments_template
+    assert "data-assignment-shift-select" not in assignments_template
+    assert "site_shift_availability|tojson" not in assignments_template
     assert "HYBRID" not in assignments_template
     assert "MOBILE" not in assignments_template
-    assert "data-employee-default-work-plan" in employees_template
 
 
 def test_shift_workmode_phase7_roster_upsert_overrides_assignment(workforce_saas_baseline_db):
@@ -1211,6 +1244,18 @@ def test_shift_workmode_phase7_roster_upsert_overrides_assignment(workforce_saas
         tenant_id = tenant["id"]
         conn.execute("UPDATE sites SET tenant_id = ? WHERE id = 10", (tenant_id,))
         conn.execute("UPDATE users SET tenant_id = ? WHERE id IN (200, 300)", (tenant_id,))
+        conn.execute(
+            """
+            INSERT INTO employees (
+                id, tenant_id, client_id, site_id, branch_id, nik, name, email,
+                no_hp, address, gender, status_nikah, is_active, created_at
+            ) VALUES (
+                3000, ?, 1, 10, 10, 'R1G-3000', 'Worker',
+                'worker@test.local', '0800', '-', 'L', 'single', 1, ?
+            )
+            """,
+            (tenant_id, presensi._now_ts()),
+        )
         conn.commit()
     finally:
         conn.close()
@@ -1290,8 +1335,9 @@ def test_shift_workmode_phase7_roster_upsert_overrides_assignment(workforce_saas
     assert roster["notes"] == "Visit client"
 
     assignment_plan = presensi._resolve_employee_work_plan(300, "2026-07-02")
-    assert assignment_plan["source"] == "assignment"
-    assert assignment_plan["shift_id"] == office_shift_id
+    assert assignment_plan["source"] == "missing"
+    assert assignment_plan["shift_id"] is None
+    assert assignment_plan["resolution_reason"] == "employee_roster_missing"
 
     roster_plan = presensi._resolve_employee_work_plan(300, "2026-07-03")
     assert roster_plan["source"] == "roster"
@@ -1328,6 +1374,18 @@ def test_shift_workmode_phase7b_bulk_copy_import_and_lock_helpers(workforce_saas
         tenant_id = tenant["id"]
         conn.execute("UPDATE sites SET tenant_id = ? WHERE id = 10", (tenant_id,))
         conn.execute("UPDATE users SET tenant_id = ? WHERE id IN (200, 300)", (tenant_id,))
+        conn.execute(
+            """
+            INSERT INTO employees (
+                id, tenant_id, client_id, site_id, branch_id, nik, name, email,
+                no_hp, address, gender, status_nikah, is_active, created_at
+            ) VALUES (
+                3000, ?, 1, 10, 10, 'R1G-3000', 'Worker',
+                'worker@test.local', '0800', '-', 'L', 'single', 1, ?
+            )
+            """,
+            (tenant_id, presensi._now_ts()),
+        )
         conn.commit()
     finally:
         conn.close()
@@ -1381,7 +1439,7 @@ def test_shift_workmode_phase7b_bulk_copy_import_and_lock_helpers(workforce_saas
 
     generated = presensi._roster_bulk_generate_from_form(
         {
-            "assignment_ids": str(assignment_id),
+            "employee_ids": "3000",
             "date_from": "2026-07-01",
             "date_to": "2026-07-02",
             "shift_pattern_ids": f"{day_shift_id},{night_shift_id}",
@@ -1389,11 +1447,17 @@ def test_shift_workmode_phase7b_bulk_copy_import_and_lock_helpers(workforce_saas
         },
         actor,
     )
-    assert generated["processed"] == 2
+    assert generated["summary"]["would_create"] == 2
+    applied = presensi._shift_r1g_apply_batch(
+        generated["batch_key"],
+        generated["source_checksum"],
+        actor,
+    )
+    assert applied["processed"] == 2
 
     copied = presensi._roster_copy_from_form(
         {
-            "assignment_ids": str(assignment_id),
+            "employee_ids": "3000",
             "source_from": "2026-07-01",
             "source_to": "2026-07-02",
             "target_from": "2026-07-08",
@@ -1407,8 +1471,8 @@ def test_shift_workmode_phase7b_bulk_copy_import_and_lock_helpers(workforce_saas
 
         def read(self):
             return (
-                "assignment_id,roster_date,shift_id,work_mode_policy_id,status,notes\n"
-                f"{assignment_id},2026-07-10,{day_shift_id},{office_policy['id']},scheduled,CSV import\n"
+                "employee_id,roster_date,shift_id,work_mode_policy_id,status,notes\n"
+                f"3000,2026-07-10,{day_shift_id},{office_policy['id']},scheduled,CSV import\n"
             ).encode("utf-8")
 
     imported = presensi._roster_import_csv_from_file(CsvFile(), actor)
@@ -1423,7 +1487,12 @@ def test_shift_workmode_phase7b_bulk_copy_import_and_lock_helpers(workforce_saas
     )
     assert locked >= 5
     payload, error = presensi._roster_payload_from_values(
-        assignment_id=assignment_id,
+        employee_id=3000,
+        employee_user_id=300,
+        tenant_id=tenant_id,
+        client_id=1,
+        site_id=10,
+        assignment_id=None,
         roster_date="2026-07-10",
         shift_id=night_shift_id,
         work_mode_policy_id=office_policy["id"],
@@ -4510,25 +4579,25 @@ def test_phase3_dashboard_menu_masking_uses_experience_profile(workforce_saas_ba
     multi_html = multi_response.get_data(as_text=True)
     enterprise_html = enterprise_response.get_data(as_text=True)
 
-    assert "/dashboard/admin/clients" not in basic_html
-    assert "/dashboard/admin/sites" not in basic_html
+    assert "/admin/organization/clients" not in basic_html
+    assert "/admin/organization/locations" not in basic_html
     assert "/dashboard/admin/assignments" not in basic_html
     assert "/dashboard/admin/payroll" not in basic_html
     assert "/dashboard/admin/attendance" in basic_html
 
-    assert "/dashboard/admin/clients" not in single_html
-    assert "/dashboard/admin/sites" in single_html
+    assert "/admin/organization/clients" not in single_html
+    assert "/admin/organization/locations" in single_html
     assert "Work Location" in single_html
     assert "/dashboard/admin/assignments" not in single_html
     assert "/dashboard/admin/billing" not in single_html
     assert "/dashboard/admin/contract" not in single_html
-    assert "/dashboard/admin/clients" not in multi_html
-    assert "/dashboard/admin/sites" in multi_html
+    assert "/admin/organization/clients" not in multi_html
+    assert "/admin/organization/locations" in multi_html
     assert "Work Locations" in multi_html
     assert "/dashboard/admin/assignments" not in multi_html
 
-    assert "/dashboard/admin/clients" in enterprise_html
-    assert "/dashboard/admin/sites" in enterprise_html
+    assert "/admin/organization/clients" in enterprise_html
+    assert "/admin/organization/locations" in enterprise_html
     assert "/dashboard/admin/assignments" in enterprise_html
 
     single_visibility = presensi._dashboard_menu_visibility_for_profile(

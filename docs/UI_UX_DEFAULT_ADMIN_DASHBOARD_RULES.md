@@ -19,7 +19,7 @@ Sebelum membuat UI baru, agent wajib melihat default UI/UX yang sudah ada di:
 - `templates/dashboard/base.html`
 - `static/css/dashboard.css`
 - `templates/dashboard/admin_overview.html`
-- `templates/dashboard/admin_clients.html`
+- `templates/organization/clients/index.html`
 - modul admin lain yang sudah stabil
 
 Agent tidak boleh membuat gaya baru jika komponen default sudah tersedia.

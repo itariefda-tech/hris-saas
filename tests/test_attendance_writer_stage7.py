@@ -36,6 +36,7 @@ def _stage7_assignment_site():
 
 def test_stage7_flag_off_preserves_legacy_only(tmp_path, monkeypatch):
     _stage7_setup(tmp_path, monkeypatch, "attendance_writer_stage7_off.db")
+    monkeypatch.setenv(presensi.ATTENDANCE_CANONICAL_WRITER_FLAG, "0")
     assignment, site = _stage7_assignment_site()
 
     record = presensi._create_attendance_record(

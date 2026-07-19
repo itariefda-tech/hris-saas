@@ -4,6 +4,7 @@ import app as presensi
 
 
 def _seed_stage5_base(conn):
+    presensi._shift_r1h_install_legacy_test_contract_with_conn(conn)
     now = presensi._now_ts()
     conn.execute(
         """
@@ -68,6 +69,18 @@ def _seed_stage5_base(conn):
         VALUES (?, ?, ?, ?, ?, ?)
         """,
         (50100, 50300, 50600, 1, 1, now),
+    )
+    roster_dates = {"2026-07-18", presensi._today_key()}
+    conn.executemany(
+        """
+        INSERT INTO employee_rosters (
+            tenant_id, employee_id, employee_user_id, assignment_id,
+            client_id, site_id, shift_id, work_mode, roster_date,
+            status, source, created_at
+        ) VALUES (50100, 50500, 50400, 50700, 50200, 50300,
+                  50600, 'ONSITE', ?, 'scheduled', 'test_fixture', ?)
+        """,
+        [(roster_date, now) for roster_date in sorted(roster_dates)],
     )
 
 

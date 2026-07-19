@@ -4,7 +4,7 @@
 {% set subtitle = "Tambahkan data employee baru." %}
 
 {% block head_extra %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/employee_data_tab6_detail.css') }}" />
+<link rel="stylesheet" href="{{ url_for('static', filename='css/employee_data_tab6_detail.css') }}?v={{ boot_id|default('') }}" />
 {% endblock %}
 
 {% block body %}

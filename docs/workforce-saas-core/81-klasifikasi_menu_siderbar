@@ -1,11 +1,10 @@
 Revisi struktur yang lebih tepat:
 
-group binder tab "Organization Setup" :
+group binder tab "Organization" :
 Company Profile
-Client
-Tambah Client
-Site
-Tambah Site
+Clients
+Site/Branch
+Structure
 
 group binder tab "Employee" :
 lanjut md 82

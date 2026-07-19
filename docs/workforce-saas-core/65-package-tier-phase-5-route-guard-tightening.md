@@ -29,8 +29,8 @@ Guard bekerja setelah role permission dasar dan sebelum route handler dijalankan
 
 | Endpoint Area | Menu Key | Basic | Pro Single Branch | Pro Plus Bundle | Enterprise Workforce |
 | --- | --- | --- | --- | --- | --- |
-| `/dashboard/admin/clients` | `clients` | Deny | Deny | Deny | Allow |
-| `/dashboard/admin/sites` | `sites` | Deny | Deny | Allow | Allow |
+| `/admin/organization/clients` | `clients` | Deny | Deny | Deny | Allow |
+| `/admin/organization/locations` | `sites` | Deny | Deny | Allow | Allow |
 | `/dashboard/admin/assignments` | `assignments` | Deny | Deny | Deny | Allow |
 | `/dashboard/admin/billing` | `billing` | Deny | Deny | Deny | Allow by existing feature guard |
 | `/dashboard/admin/contract` | `contract` | Deny | Deny | Deny | Allow by existing feature guard |

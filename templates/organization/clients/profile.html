@@ -1,5 +1,5 @@
 {% extends "dashboard/base.html" %}
-{% set active = "clients" %}
+{% set active = "organization" %}
 {% set heading = "Client Profile" %}
 {% set subtitle = client.name %}
 
@@ -10,7 +10,7 @@
       <div class="muted">Ringkasan client</div>
       <div style="font-size:20px; font-weight:700;">{{ client.name }}</div>
     </div>
-    <a class="btn secondary" href="{{ url_for('admin.clients') }}">Kembali ke daftar</a>
+    <a class="btn secondary" href="{{ url_for('organization.clients') }}">Kembali ke daftar</a>
   </div>
 </div>
 
@@ -178,7 +178,7 @@
     <div class="form-grid client-profile-billing-panels">
       <div class="card client-profile-contract-card">
         <div style="font-weight:700; margin-bottom:8px;">Kontrak Aktif</div>
-        <form class="stack" method="post" action="{{ url_for('admin.client_contract_save', client_id=client.id) }}">
+        <form class="stack" method="post" action="{{ url_for('organization.client_contract_save', client_id=client.id) }}">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
           <div class="form-row">
             <label class="label" for="contract-no">Nomor Kontrak</label>
@@ -213,7 +213,7 @@
       </div>
       <div class="card client-profile-billing-card">
         <div style="font-weight:700; margin-bottom:8px;">Konfigurasi Billing</div>
-        <form class="stack" method="post" action="{{ url_for('admin.client_billing_save', client_id=client.id) }}">
+        <form class="stack" method="post" action="{{ url_for('organization.client_billing_save', client_id=client.id) }}">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
           <div class="form-row">
             <label class="label" for="billing-type">Billing Type</label>
@@ -321,7 +321,7 @@
     </div>
     <div class="card" style="margin-top:12px;">
       <div style="font-weight:700; margin-bottom:8px;">Tambah PIC</div>
-      <form class="form-grid" style="grid-template-columns: repeat(2, minmax(240px, 1fr));" method="post" action="{{ url_for('admin.client_contacts_create', client_id=client.id) }}">
+      <form class="form-grid" style="grid-template-columns: repeat(2, minmax(240px, 1fr));" method="post" action="{{ url_for('organization.client_contacts_create', client_id=client.id) }}">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
         <div class="form-row">
           <label class="label" for="contact-type">Tipe PIC</label>
@@ -395,12 +395,12 @@
             <td>
               <div class="inline">
                 {% if not c.is_primary %}
-                <form method="post" action="{{ url_for('admin.client_contacts_primary', contact_id=c.id) }}">
+                <form method="post" action="{{ url_for('organization.client_contacts_primary', contact_id=c.id) }}">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
                   <button class="btn secondary" type="submit">Set Primary</button>
                 </form>
                 {% endif %}
-                <form method="post" action="{{ url_for('admin.client_contacts_delete', contact_id=c.id) }}" onsubmit="return confirm('Hapus kontak ini?');">
+                <form method="post" action="{{ url_for('organization.client_contacts_delete', contact_id=c.id) }}" onsubmit="return confirm('Hapus kontak ini?');">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
                   <button class="btn secondary" type="submit">Hapus</button>
                 </form>

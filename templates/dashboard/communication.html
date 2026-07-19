@@ -55,12 +55,27 @@
     opacity:.9;
     overflow-wrap:anywhere;
   }
-  .comm-main { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:16px; align-items:start; }
+  .comm-main { display:block; min-width:0; }
+  .comm-binder.card { padding:0; overflow:hidden; }
+  .comm-binder-panel { min-width:0; }
+  .comm-binder .comm-card {
+    border:0;
+    border-radius:0;
+    background:transparent;
+    box-shadow:none;
+    padding:0;
+  }
+  .comm-binder .comm-card[hidden] { display:none; }
   .comm-card { border:1px solid rgba(255,255,255,.14); border-radius:10px; background:rgba(255,255,255,.035); box-shadow:0 10px 24px rgba(0,0,0,.08); padding:16px; display:grid; gap:14px; min-width:0; }
   html[data-theme="light"] .comm-card{
     border-color:rgba(15,23,42,.12);
     background:var(--card-light);
     box-shadow:0 12px 26px rgba(15,23,42,.08);
+  }
+  html[data-theme="light"] .comm-binder .comm-card{
+    border:0;
+    background:transparent;
+    box-shadow:none;
   }
   .comm-subpanel { border:1px solid rgba(255,255,255,.08); border-radius:8px; background:rgba(255,255,255,.02); padding:14px; display:grid; gap:12px; min-width:0; }
   html[data-theme="light"] .comm-subpanel,
@@ -502,6 +517,8 @@
 </style>
 
 <div class="comm-shell">
+  {% set requested_communication_tab = request.args.get('communication_tab') %}
+  {% set communication_parent_tab = 'chat' if request.args.get('room_id') else ('control' if request.args.get('communication_client_id') or request.args.get('communication_site_id') else (requested_communication_tab if requested_communication_tab in ['announcement', 'chat', 'monitor', 'control'] else 'announcement')) %}
   <section class="comm-kpis">
     <article class="comm-kpi" aria-label="Announcement aktif">
       <div class="comm-kpi__icon" aria-hidden="true">
@@ -552,8 +569,28 @@
     </article>
   </section>
 
+  <div class="card hr-binder comm-binder" data-communication-binder data-active-tab="{{ communication_parent_tab }}">
+    <nav class="tabs hr-binder-tabs" role="tablist" aria-label="Communication Sections">
+      <button class="tab-btn hr-binder-tab{% if communication_parent_tab == 'announcement' %} active{% endif %}" type="button" role="tab" aria-selected="{{ 'true' if communication_parent_tab == 'announcement' else 'false' }}" aria-controls="communication-panel-announcement" data-communication-tab="announcement">
+        <span class="hr-binder-tab__index">01</span>
+        <span class="hr-binder-tab__label">Announcement</span>
+      </button>
+      <button class="tab-btn hr-binder-tab{% if communication_parent_tab == 'chat' %} active{% endif %}" type="button" role="tab" aria-selected="{{ 'true' if communication_parent_tab == 'chat' else 'false' }}" aria-controls="communication-panel-chat" data-communication-tab="chat">
+        <span class="hr-binder-tab__index">02</span>
+        <span class="hr-binder-tab__label">Live Chat</span>
+      </button>
+      <button class="tab-btn hr-binder-tab{% if communication_parent_tab == 'monitor' %} active{% endif %}" type="button" role="tab" aria-selected="{{ 'true' if communication_parent_tab == 'monitor' else 'false' }}" aria-controls="communication-panel-monitor" data-communication-tab="monitor">
+        <span class="hr-binder-tab__index">03</span>
+        <span class="hr-binder-tab__label">Monitor &amp; History</span>
+      </button>
+      <button class="tab-btn hr-binder-tab{% if communication_parent_tab == 'control' %} active{% endif %}" type="button" role="tab" aria-selected="{{ 'true' if communication_parent_tab == 'control' else 'false' }}" aria-controls="communication-panel-control" data-communication-tab="control">
+        <span class="hr-binder-tab__index">04</span>
+        <span class="hr-binder-tab__label">Communication Control</span>
+      </button>
+    </nav>
+    <div class="hr-binder-panel comm-binder-panel">
   <section class="comm-main">
-    <article class="comm-card">
+    <article class="comm-card" id="communication-panel-announcement" role="tabpanel" data-communication-panel="announcement"{% if communication_parent_tab != 'announcement' %} hidden{% endif %}>
       <div class="comm-head">
         <h4>Create Announcement</h4>
         <p>Broadcast pengumuman operasional ke target global, role, atau site tanpa keluar dari sistem.</p>
@@ -612,7 +649,7 @@
       </form>
     </article>
 
-    <article class="comm-card">
+    <article class="comm-card" id="communication-panel-chat" role="tabpanel" data-communication-panel="chat"{% if communication_parent_tab != 'chat' %} hidden{% endif %}>
       <div class="comm-head">
         <h4>Live Chat</h4>
         <p>Visual read-only untuk room aktif dan arus pesan terbaru agar komunikasi lapangan lebih terasa hidup dan mudah dipantau.</p>
@@ -656,7 +693,7 @@
       </div>
     </article>
 
-    <article class="comm-card">
+    <article class="comm-card" id="communication-panel-monitor" role="tabpanel" data-communication-panel="monitor"{% if communication_parent_tab != 'monitor' %} hidden{% endif %}>
       <div class="comm-head">
         <h4>Feed, Monitor & History</h4>
         <p>Ringkasan pengumuman, incident, monitoring chat, dan audit trail dalam satu card agar lebih mudah discan dari atas ke bawah.</p>
@@ -735,7 +772,7 @@
       </div>
     </article>
 
-    <article class="comm-card">
+    <article class="comm-card" id="communication-panel-control" role="tabpanel" data-communication-panel="control"{% if communication_parent_tab != 'control' %} hidden{% endif %}>
       <div class="comm-head">
         <h4>Client Communication Control</h4>
         <p>Setup communication per site. Filter scope dan pengaturan site dipisah agar lebih rapi dan mudah diatur.</p>
@@ -751,6 +788,7 @@
           <label class="label" for="communication-site-filter">Site</label>
         </div>
         <form method="get" action="{{ url_for('admin.communication') }}">
+          <input type="hidden" name="communication_tab" value="control" />
           <div class="comm-filter-fields">
             <div class="form-row" style="margin:0;">
               <select class="input" id="communication-client-filter" name="communication_client_id" onchange="this.form.submit()">
@@ -816,10 +854,41 @@
       {% endif %}
     </article>
   </section>
+    </div>
+  </div>
 </div>
 
 <script>
   (function () {
+    const communicationBinder = document.querySelector("[data-communication-binder]");
+    const communicationTabs = Array.from(communicationBinder?.querySelectorAll("[data-communication-tab]") || []);
+    const communicationPanels = Array.from(communicationBinder?.querySelectorAll("[data-communication-panel]") || []);
+    function activateCommunicationTab(key, focusTab) {
+      communicationTabs.forEach((tab) => {
+        const isActive = tab.dataset.communicationTab === key;
+        tab.classList.toggle("active", isActive);
+        tab.setAttribute("aria-selected", isActive ? "true" : "false");
+        if (isActive && focusTab) tab.focus();
+      });
+      communicationPanels.forEach((panel) => {
+        panel.hidden = panel.dataset.communicationPanel !== key;
+      });
+      if (communicationBinder) communicationBinder.dataset.activeTab = key;
+      const url = new URL(window.location.href);
+      url.searchParams.set("communication_tab", key);
+      window.history.replaceState({}, "", `${url.pathname}${url.search}${url.hash}`);
+    }
+    communicationTabs.forEach((tab, index) => {
+      tab.addEventListener("click", () => activateCommunicationTab(tab.dataset.communicationTab, false));
+      tab.addEventListener("keydown", (event) => {
+        if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+        event.preventDefault();
+        const offset = event.key === "ArrowRight" ? 1 : -1;
+        const next = communicationTabs[(index + offset + communicationTabs.length) % communicationTabs.length];
+        activateCommunicationTab(next.dataset.communicationTab, true);
+      });
+    });
+
     const form = document.getElementById("announcementCreateForm");
     const alertBox = document.getElementById("announcementCreateAlert");
     const submitButton = document.getElementById("announcementCreateSubmit");

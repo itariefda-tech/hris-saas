@@ -315,6 +315,7 @@
                     </button>
                     <div class="employee-action-menu" data-employee-action-menu role="menu" hidden>
                       <a href="{{ url_for('admin.employees_detail', employee_id=employee.id) }}" role="menuitem">Detail</a>
+                      <a href="{{ url_for('admin.employees_edit', employee_id=employee.id) }}" role="menuitem">Edit</a>
                       <a href="{{ url_for('admin.employees_movement_status_page', employee_id=employee.id) }}" role="menuitem">Create Movement</a>
                       <button
                         type="button"

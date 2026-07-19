@@ -249,8 +249,8 @@
           <div class="employee-create-grid">
             <div class="form-row"><label class="label" for="employee-shirt-size">Ukuran Kaos</label><select class="input" id="employee-shirt-size" name="shirt_size" {% if not can_add %}disabled{% endif %}><option value="">Pilih ukuran</option><option value="s" {% if employee and employee.shirt_size == 's' %}selected{% endif %}>S</option><option value="m" {% if employee and employee.shirt_size == 'm' %}selected{% endif %}>M</option><option value="l" {% if employee and employee.shirt_size == 'l' %}selected{% endif %}>L</option><option value="xl" {% if employee and employee.shirt_size == 'xl' %}selected{% endif %}>XL</option><option value="xxl" {% if employee and employee.shirt_size == 'xxl' %}selected{% endif %}>XXL</option></select></div>
             <div class="form-row"><label class="label" for="employee-shoe-size">Ukuran Sepatu</label><input class="input" id="employee-shoe-size" type="number" name="shoe_size" placeholder="Contoh: 40" value="{{ employee.shoe_size if employee and employee.shoe_size else '' }}" {% if not can_add %}disabled{% endif %} min="30" max="50" /></div>
-            <div class="form-row"><label class="label" for="employee-height">Tinggi Badan</label><input class="input" id="employee-height" type="number" name="height" placeholder="dalam cm" value="{{ employee.height if employee and employee.height else '' }}" {% if not can_add %}disabled{% endif %} min="100" max="250" /> cm</div>
-            <div class="form-row"><label class="label" for="employee-weight">Berat Badan</label><input class="input" id="employee-weight" type="number" name="weight" placeholder="dalam kg" value="{{ employee.weight if employee and employee.weight else '' }}" {% if not can_add %}disabled{% endif %} min="30" max="200" /> kg</div>
+            <div class="form-row"><label class="label" for="employee-height">Tinggi Badan (cm)</label><input class="input" id="employee-height" type="number" name="height" placeholder="dalam cm" value="{{ employee.height if employee and employee.height else '' }}" {% if not can_add %}disabled{% endif %} min="100" max="250" /></div>
+            <div class="form-row"><label class="label" for="employee-weight">Berat Badan (kg)</label><input class="input" id="employee-weight" type="number" name="weight" placeholder="dalam kg" value="{{ employee.weight if employee and employee.weight else '' }}" {% if not can_add %}disabled{% endif %} min="30" max="200" /></div>
           </div>
         </div>
 
@@ -301,6 +301,17 @@
             <div class="form-row"><label class="label" for="employee-document-expiry">Tanggal Kadaluarsa</label><input class="input" id="employee-document-expiry" type="date" name="expiry_date" value="{{ employee.expiry_date if employee and employee.expiry_date else '' }}" {% if not can_add %}disabled{% endif %} /></div>
             <div class="form-row single"><label class="label" for="employee-document-notes">Catatan Dokumen</label><input class="input" id="employee-document-notes" type="text" name="document_notes" placeholder="Catatan tambahan tentang dokumen" value="{{ employee.document_notes if employee and employee.document_notes else '' }}" {% if not can_add %}disabled{% endif %} /></div>
           </div>
+          {% set existing_uploaded_documents = uploaded_documents|default([]) %}
+          {% if existing_uploaded_documents %}
+          <div class="employee-document-upload-badges" role="status" aria-label="Dokumen yang sudah diupload">
+            {% for document in existing_uploaded_documents %}
+            <span class="employee-document-upload-badge">
+              <span aria-hidden="true">✓</span>
+              {{ document.document_name or document.original_filename or document.file_name or document.document_type }} sudah diupload
+            </span>
+            {% endfor %}
+          </div>
+          {% endif %}
           <p class="employee-create-note">Catatan: Untuk dokumen yang memerlukan verifikasi, upload akan dilakukan setelah employee disimpan karena membutuhkan employee ID.</p>
         </div>
       </div>

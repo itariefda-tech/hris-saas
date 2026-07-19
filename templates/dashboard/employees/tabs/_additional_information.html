@@ -10,7 +10,6 @@
       {% for key, label, hint in add_on_sections %}
       <button id="add-on-section-tab-{{ key }}" class="employee-child-tab{% if loop.first %} is-active{% endif %}" type="button" role="tab" aria-selected="{{ 'true' if loop.first else 'false' }}" aria-controls="add-on-section-panel-{{ key }}" data-detail-section-tab="{{ key }}" data-detail-section-group="additional-information">
         <span>{{ label }}</span>
-        <small>{{ hint }}</small>
       </button>
       {% endfor %}
     </nav>
