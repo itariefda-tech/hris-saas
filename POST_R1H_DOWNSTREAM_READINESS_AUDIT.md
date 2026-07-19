@@ -9,7 +9,8 @@
 - Scope: read-only architecture, schema, data-quality, security, performance, tests, and documentation audit
 - Database changes: none
 - Application behavior changes: none
-- Exactly one recommended next phase: **DS-1 — Canonical Attendance Calculation**
+- DS-0 recommended next phase: **DS-1 — Canonical Attendance Calculation**
+- Current recommended next phase after DS-2 completion: **DS-3 — Canonical Timesheet**
 
 Shift Core is ready as an upstream authority. The downstream chain is not yet ready
 to be treated as one enterprise-grade, end-to-end payroll authority. The most
@@ -431,7 +432,7 @@ The audited order remains:
 8. DS-8 — Production Readiness and Hardening
 9. DS-9 — Legacy Retirement and Documentation
 
-### Exactly One Recommended Next Phase
+### DS-0 Recommended Next Phase
 
 **Proceed only with DS-1 — Canonical Attendance Calculation.**
 
@@ -465,10 +466,10 @@ DS-2 through DS-9 must remain unstarted until the relevant predecessor is verifi
 
 - Shift Core: Completed and Verified
 - Attendance Snapshot: Completed and Verified
-- Current phase: DS-0 completed; awaiting authorization for DS-1
-- Last completed phase: DS-0 — Post-R1H Downstream Audit
-- Overall progress: 10% (1 of 10 phases completed)
-- Last updated: 2026-07-19
+- Current phase: DS-2 completed; awaiting authorization for DS-3
+- Last completed phase: DS-2 — Break, Leave, Holiday, and Rest-Day Rules
+- Overall progress: 30% (3 of 10 phases completed)
+- Last updated: 2026-07-20
 - Updated by: Codex
 
 ## Phase Summary
@@ -476,8 +477,8 @@ DS-2 through DS-9 must remain unstarted until the relevant predecessor is verifi
 | Phase | Scope | Status | Progress | Test Result | Notes |
 |---|---|---|---:|---|---|
 | DS-0 | Post-R1H Audit | [x] Completed and Verified | 100% | 55 passed, 3 known baseline failures; upstream gate 108 passed | No implementation or DB change. |
-| DS-1 | Canonical Attendance Calculation | [ ] Not Started | 0% | Not Run | Exactly one recommended next phase. |
-| DS-2 | Break, Leave, Holiday, Rest Day | [ ] Not Started | 0% | Not Run | Depends on DS-1. |
+| DS-1 | Canonical Attendance Calculation | [x] Completed and Verified | 100% | 40 passed | Official append-versioned `attendance_calculations` result with draft/final/locked lifecycle and controlled reopen. |
+| DS-2 | Break, Leave, Holiday, Rest Day | [x] Completed and Verified | 100% | 45 passed | Attendance Policy break rules, explicit Holiday authority, approved Leave, inactive employee, and rest/off-day precedence are part of canonical calculation. |
 | DS-3 | Canonical Timesheet | [ ] Not Started | 0% | Not Run | Depends on DS-1 and DS-2. |
 | DS-4 | Overtime Engine | [ ] Not Started | 0% | Not Run | Depends on approved Timesheet contract. |
 | DS-5 | Payroll Source Consolidation | [ ] Not Started | 0% | Not Run | Must not run concurrently with DS-4. |
@@ -564,3 +565,121 @@ All DS-1 through DS-9 implementation.
 See **Risk Register**. The immediate critical risks are duplicate calculation
 authority, overwrite-style recalculation, and the absence of an approved canonical
 Timesheet source for Payroll.
+
+## Phase DS-1 Completion Record
+
+### Completed Items
+
+- [x] Added official `attendance_calculations` schema bootstrap.
+- [x] Promoted Stage 5 daily calculation output into DS-1 canonical result records.
+- [x] Preserved dry-run compatibility in `attendance_calculation_dry_runs`.
+- [x] Added append-versioned recalculation with one active version per calculation key.
+- [x] Added draft/final/locked lifecycle status without replacing the attendance day status.
+- [x] Added locked-result protection and explicit reopen reason handling.
+- [x] Added fail-closed DS-1 readiness when day-level schedule/shift blockers exist.
+- [x] Added CLI entry point: `attendance-calculation-canonical-run`.
+
+### Architecture Decision
+
+DS-1 establishes `attendance_calculations` as the canonical daily Attendance
+Calculation result table. Recalculation no longer overwrites the official result:
+each run appends a new `result_version`, deactivates the prior active version, and
+keeps the full result JSON plus event, snapshot, blocker, and warning evidence.
+
+The dry-run table remains as a compatibility and diagnostic path only. Report,
+export, portal, Payroll, Timesheet, Overtime, Holiday, Leave, and period-lock
+cutovers remain explicitly out of scope until their later downstream phases.
+
+### Files Changed
+
+- `app.py`
+- `tests/test_attendance_calculation_stage5.py`
+- `POST_R1H_DOWNSTREAM_READINESS_AUDIT.md`
+
+### Database Changes
+
+Runtime schema bootstrap now creates `attendance_calculations` when needed. The
+new table stores append-versioned daily calculation results with lifecycle fields:
+`result_version`, `lifecycle_status`, `is_active`, `finalized_at`, `locked_at`,
+`reopened_from_id`, and `reopen_reason`.
+
+### Verification
+
+| Command / suite | Result | Notes |
+|---|---:|---|
+| `python -m py_compile app.py` | Passed | Syntax verification. |
+| `tests/test_attendance_calculation_stage5.py` | 7 passed | DS-1 append, lock/reopen, fail-closed readiness, and CLI coverage. |
+| Stage 2 through Stage 9 plus R1E compatibility | 40 passed | `59.00s`; downstream compatibility retained after DS-1. |
+
+### Deferred Items
+
+At DS-1 completion, DS-2 through DS-9 remained unstarted. DS-1 did not introduce
+Holiday authority, Leave precedence, canonical Timesheet, Overtime approval,
+Payroll source consolidation, report/export/portal cutover, background workers,
+production-volume benchmarking, or legacy retirement.
+
+## Phase DS-2 Completion Record
+
+### Completed Items
+
+- [x] Added Attendance Policy break rule fields for fixed and event-based breaks.
+- [x] Added explicit `holidays` authority table instead of promoting generic calendar events.
+- [x] Added approved Leave evaluation to the daily Attendance Calculation engine.
+- [x] Added Employee active-state evaluation to the daily rule precedence.
+- [x] Added DS-2 precedence inside canonical daily calculation:
+  `Employee active -> Roster -> Holiday -> Approved Leave -> Rest/Off Day -> attendance expectation`.
+- [x] Preserved rest/off-day behavior from Employee Roster and Shift context.
+- [x] Added DS-2 calculation metadata: `rules_version`, `day_type`, `precedence_source`,
+  `employee_active_context`, `holiday_context`, and `leave_context`.
+- [x] Preserved DS-1 canonical persistence so DS-2 outputs append into `attendance_calculations`.
+
+### Architecture Decision
+
+DS-2 keeps Attendance Policy as the owner of break evaluation rules and keeps Shift
+as the owner of the basic time pattern only. Holiday rules use the new explicit
+`holidays` authority table; generic `calendar_events` remains a schedule/calendar
+feature and is not treated as an HR holiday source.
+
+Leave is read only from approved `leave_requests`. Holiday has precedence over
+approved Leave for the same employee/date, and both precede rest/off-day and
+ordinary attendance expectation. Inactive Employee state has the highest
+precedence and prevents a day from being treated as ordinary attendance.
+
+### Files Changed
+
+- `app.py`
+- `tests/test_attendance_calculation_stage5.py`
+- `POST_R1H_DOWNSTREAM_READINESS_AUDIT.md`
+
+### Database Changes
+
+Runtime schema bootstrap now adds these Attendance Policy fields when needed:
+`break_type`, `break_minutes`, `break_paid`, `break_start`, `break_end`,
+`break_min_minutes`, and `break_max_minutes`.
+
+Runtime schema bootstrap also creates `holidays` with tenant/client/site/date
+scope and indexes for date-based calculation lookup.
+
+### Verification
+
+| Command / suite | Result | Notes |
+|---|---:|---|
+| `python -m py_compile app.py tests\test_attendance_calculation_stage5.py` | Passed | Syntax verification. |
+| `tests/test_attendance_calculation_stage5.py` | 12 passed | DS-1 plus DS-2 break, holiday, leave, rest-day, and inactive-employee coverage. |
+| `tests/test_work_plan_stage3.py` | 4 passed | Work Plan contract compatibility retained. |
+| Stage 2 through Stage 9 plus R1E compatibility | 45 passed | `69.82s`; downstream compatibility retained after DS-2. |
+
+### Deferred Items
+
+DS-3 through DS-9 remain unstarted. This phase does not introduce canonical
+Timesheet approval, Overtime approval, Payroll source consolidation, report/export
+or portal cutover, background workers, production-volume benchmarking, period
+locks, or legacy retirement.
+
+### Recommended Next Phase
+
+Proceed with **DS-3 — Canonical Timesheet**. DS-1 and DS-2 now provide the daily
+calculation authority and day-rule precedence needed for Timesheet generation and
+approval. Do not start Payroll consolidation or report cutover before DS-3 is
+verified, because Payroll and reports still need an approved Timesheet boundary
+rather than consuming raw daily calculations directly.

@@ -365,6 +365,49 @@ def create_app() -> Flask:
         click.echo(f"Warnings: {payload.get('warning_count', 0)}")
         raise SystemExit(1 if payload.get("blocker_count") else 0)
 
+    @app.cli.command("attendance-calculation-canonical-run")
+    @click.option("--employee-id", type=int, default=None, help="Canonical employees.id yang akan dihitung.")
+    @click.option("--employee-user-id", type=int, default=None, help="Legacy users.id compatibility yang akan dihitung.")
+    @click.option("--employee-email", default=None, help="Email employee/user yang akan dihitung.")
+    @click.option("--start-date", default=None, help="Tanggal awal YYYY-MM-DD. Default hari ini.")
+    @click.option("--end-date", default=None, help="Tanggal akhir YYYY-MM-DD. Default sama dengan start-date.")
+    @click.option("--final", "mark_final", is_flag=True, help="Tandai versi baru sebagai final.")
+    @click.option("--lock", "mark_locked", is_flag=True, help="Tandai versi baru sebagai locked.")
+    @click.option("--reopen-reason", default=None, help="Alasan eksplisit untuk menghitung ulang hasil yang sudah locked.")
+    @click.option("--json-output", is_flag=True, help="Cetak payload JSON penuh.")
+    def attendance_calculation_canonical_run_command(
+        employee_id: int | None,
+        employee_user_id: int | None,
+        employee_email: str | None,
+        start_date: str | None,
+        end_date: str | None,
+        mark_final: bool,
+        mark_locked: bool,
+        reopen_reason: str | None,
+        json_output: bool,
+    ) -> None:
+        """Run DS-1 canonical Attendance calculation."""
+        payload = _canonical_attendance_calculation_run(
+            employee_id=employee_id,
+            employee_user_id=employee_user_id,
+            employee_email=employee_email,
+            start_date=start_date,
+            end_date=end_date,
+            final=mark_final or mark_locked,
+            lock=mark_locked,
+            reopen_reason=reopen_reason,
+        )
+        if json_output:
+            click.echo(json.dumps(payload, ensure_ascii=True, indent=2))
+            raise SystemExit(1 if payload.get("blocker_count") else 0)
+        click.echo("Canonical attendance calculation")
+        click.echo(f"Status: {'READY' if payload.get('ready_for_ds1') else 'BLOCKED'}")
+        click.echo(f"Rows: {len(payload.get('days') or [])}")
+        click.echo(f"Lifecycle: {payload.get('result_status') or 'blocked'}")
+        click.echo(f"Blockers: {payload.get('blocker_count', 0)}")
+        click.echo(f"Warnings: {payload.get('warning_count', 0)}")
+        raise SystemExit(1 if payload.get("blocker_count") else 0)
+
     @app.cli.command("attendance-correction-data-quality-report")
     @click.option("--sample-limit", type=int, default=25, show_default=True, help="Maksimum sample rows per check.")
     @click.option("--json-output", is_flag=True, help="Cetak payload JSON penuh.")
@@ -9531,9 +9574,18 @@ DEFAULT_ATTENDANCE_POLICY = {
     "selfie_capture_policy": "file_allowed_with_risk",
     "new_device_policy": "allow_with_flag",
     "high_risk_behavior": "allow_with_flag",
+    "break_type": "none",
+    "break_minutes": 0,
+    "break_paid": 0,
+    "break_start": None,
+    "break_end": None,
+    "break_min_minutes": 0,
+    "break_max_minutes": None,
 }
 ATTENDANCE_ACTION_CHECKIN = "checkin"
 ATTENDANCE_ACTION_CHECKOUT = "checkout"
+ATTENDANCE_ACTION_BREAK_START = "break_start"
+ATTENDANCE_ACTION_BREAK_END = "break_end"
 ATTENDANCE_ACTION_ALIASES = {
     "in": ATTENDANCE_ACTION_CHECKIN,
     "checkin": ATTENDANCE_ACTION_CHECKIN,
@@ -9545,6 +9597,14 @@ ATTENDANCE_ACTION_ALIASES = {
     "check-out": ATTENDANCE_ACTION_CHECKOUT,
     "clockout": ATTENDANCE_ACTION_CHECKOUT,
     "clock_out": ATTENDANCE_ACTION_CHECKOUT,
+    "break_start": ATTENDANCE_ACTION_BREAK_START,
+    "break-start": ATTENDANCE_ACTION_BREAK_START,
+    "breakin": ATTENDANCE_ACTION_BREAK_START,
+    "break_in": ATTENDANCE_ACTION_BREAK_START,
+    "break_end": ATTENDANCE_ACTION_BREAK_END,
+    "break-end": ATTENDANCE_ACTION_BREAK_END,
+    "breakout": ATTENDANCE_ACTION_BREAK_END,
+    "break_out": ATTENDANCE_ACTION_BREAK_END,
 }
 CALENDAR_EVENT_TYPES = {"meeting", "training", "briefing", "company_event", "deadline", "other"}
 CALENDAR_EVENT_VISIBILITIES = {"admin", "supervisor", "employee", "all"}
@@ -21651,6 +21711,19 @@ def _policy_with_defaults(row: sqlite3.Row | None) -> dict:
         {"allow_with_flag", "require_review", "reject"},
         "allow_with_flag",
     )
+    policy["break_type"] = _policy_choice(
+        policy.get("break_type"),
+        {"none", "fixed", "event_based"},
+        "none",
+    )
+    policy["break_minutes"] = max(0, int(policy.get("break_minutes") or 0))
+    policy["break_paid"] = 1 if int(policy.get("break_paid") or 0) == 1 else 0
+    policy["break_min_minutes"] = max(0, int(policy.get("break_min_minutes") or 0))
+    policy["break_max_minutes"] = (
+        max(0, int(policy.get("break_max_minutes")))
+        if policy.get("break_max_minutes") not in (None, "")
+        else None
+    )
     policy["strict_proof_required"] = 1 if int(policy.get("strict_proof_required") or 0) == 1 else 0
     policy["guard_tour_enabled"] = 1 if int(policy.get("guard_tour_enabled") or 0) == 1 else 0
     policy["patrol_ops_enabled"] = 1 if int(policy.get("patrol_ops_enabled") or 0) == 1 else 0
@@ -21769,6 +21842,7 @@ def _resolve_attendance_policy_with_conn(
 ) -> dict:
     if not _table_exists(conn, "attendance_policies"):
         return _owner_platform_default_attendance_policy()
+    _ensure_attendance_rule_schema(conn)
 
     target_date = _normalize_date_input(as_of_date) or _today_key()
     site_id = int(site_id or 0) or None
@@ -30411,6 +30485,42 @@ def _attendance_event_data_quality_report(sample_limit: int = 25) -> dict:
 
 
 ATTENDANCE_CALCULATION_VERSION = "stage5.dry_run.v1"
+ATTENDANCE_CANONICAL_CALCULATION_VERSION = "ds1.canonical_attendance.v1"
+ATTENDANCE_RULES_VERSION = "ds2.break_leave_holiday.v1"
+
+
+def _ensure_attendance_rule_schema(conn: sqlite3.Connection) -> None:
+    if _table_exists(conn, "attendance_policies"):
+        for column, definition in (
+            ("break_type", "break_type TEXT NOT NULL DEFAULT 'none'"),
+            ("break_minutes", "break_minutes INTEGER DEFAULT 0"),
+            ("break_paid", "break_paid INTEGER DEFAULT 0"),
+            ("break_start", "break_start TEXT"),
+            ("break_end", "break_end TEXT"),
+            ("break_min_minutes", "break_min_minutes INTEGER DEFAULT 0"),
+            ("break_max_minutes", "break_max_minutes INTEGER"),
+        ):
+            _ensure_column(conn, "attendance_policies", column, definition)
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS holidays (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            tenant_id INTEGER,
+            client_id INTEGER,
+            site_id INTEGER,
+            holiday_date TEXT NOT NULL,
+            name TEXT NOT NULL,
+            holiday_type TEXT NOT NULL DEFAULT 'public',
+            pay_status TEXT NOT NULL DEFAULT 'paid',
+            status TEXT NOT NULL DEFAULT 'active',
+            created_at TEXT NOT NULL,
+            updated_at TEXT
+        )
+        """
+    )
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_holidays_tenant_date ON holidays(tenant_id, holiday_date, status)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_holidays_site_date ON holidays(site_id, holiday_date, status)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_holidays_client_date ON holidays(client_id, holiday_date, status)")
 
 
 def _ensure_attendance_calculation_dry_run_schema(conn: sqlite3.Connection) -> None:
@@ -30462,6 +30572,77 @@ def _ensure_attendance_calculation_dry_run_schema(conn: sqlite3.Connection) -> N
     conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_att_calc_dry_key ON attendance_calculation_dry_runs(calculation_key)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_att_calc_dry_employee_date ON attendance_calculation_dry_runs(employee_id, work_date)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_att_calc_dry_user_date ON attendance_calculation_dry_runs(employee_user_id, work_date)")
+
+
+def _ensure_attendance_calculation_schema(conn: sqlite3.Connection) -> None:
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS attendance_calculations (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            calculation_key TEXT NOT NULL,
+            result_version INTEGER NOT NULL,
+            calculation_version TEXT NOT NULL,
+            tenant_id INTEGER,
+            employee_id INTEGER,
+            employee_user_id INTEGER,
+            employee_email TEXT,
+            assignment_id INTEGER,
+            client_id INTEGER,
+            site_id INTEGER,
+            work_date TEXT NOT NULL,
+            source_system TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'draft',
+            lifecycle_status TEXT NOT NULL DEFAULT 'draft',
+            scheduled_start TEXT,
+            scheduled_end TEXT,
+            actual_checkin TEXT,
+            actual_checkout TEXT,
+            late_minutes INTEGER DEFAULT 0,
+            early_checkout_minutes INTEGER DEFAULT 0,
+            gross_work_minutes INTEGER DEFAULT 0,
+            break_minutes INTEGER DEFAULT 0,
+            net_work_minutes INTEGER DEFAULT 0,
+            is_overnight INTEGER DEFAULT 0,
+            multiple_punch_policy TEXT,
+            event_ids_json TEXT,
+            work_plan_snapshot_json TEXT,
+            blockers_json TEXT,
+            warnings_json TEXT,
+            result_json TEXT NOT NULL,
+            is_active INTEGER NOT NULL DEFAULT 1,
+            finalized_at TEXT,
+            locked_at TEXT,
+            reopened_from_id INTEGER,
+            reopen_reason TEXT,
+            created_at TEXT NOT NULL,
+            UNIQUE(calculation_key, result_version)
+        )
+        """
+    )
+    for column, definition in (
+        ("calculation_key", "calculation_key TEXT"),
+        ("result_version", "result_version INTEGER"),
+        ("calculation_version", "calculation_version TEXT"),
+        ("employee_user_id", "employee_user_id INTEGER"),
+        ("source_system", "source_system TEXT"),
+        ("status", "status TEXT"),
+        ("lifecycle_status", "lifecycle_status TEXT NOT NULL DEFAULT 'draft'"),
+        ("multiple_punch_policy", "multiple_punch_policy TEXT"),
+        ("event_ids_json", "event_ids_json TEXT"),
+        ("work_plan_snapshot_json", "work_plan_snapshot_json TEXT"),
+        ("blockers_json", "blockers_json TEXT"),
+        ("warnings_json", "warnings_json TEXT"),
+        ("result_json", "result_json TEXT"),
+        ("is_active", "is_active INTEGER NOT NULL DEFAULT 1"),
+        ("finalized_at", "finalized_at TEXT"),
+        ("locked_at", "locked_at TEXT"),
+        ("reopened_from_id", "reopened_from_id INTEGER"),
+        ("reopen_reason", "reopen_reason TEXT"),
+    ):
+        _ensure_column(conn, "attendance_calculations", column, definition)
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_att_calc_key_active ON attendance_calculations(calculation_key, is_active)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_att_calc_employee_date ON attendance_calculations(employee_id, work_date)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_att_calc_user_date ON attendance_calculations(employee_user_id, work_date)")
 
 
 def _attendance_calculation_key(identity: dict, work_date: str, version: str = ATTENDANCE_CALCULATION_VERSION) -> str:
@@ -30655,6 +30836,189 @@ def _attendance_snapshot_for_identity_date_with_conn(
     return None
 
 
+def _attendance_break_policy_from_policy(policy: dict | None) -> dict:
+    policy = policy if isinstance(policy, dict) else {}
+    break_type = _policy_choice(policy.get("break_type"), {"none", "fixed", "event_based"}, "none")
+    break_minutes = max(0, int(policy.get("break_minutes") or 0))
+    break_min_minutes = max(0, int(policy.get("break_min_minutes") or 0))
+    break_max_minutes = (
+        max(0, int(policy.get("break_max_minutes")))
+        if policy.get("break_max_minutes") not in (None, "")
+        else None
+    )
+    if break_type == "none" and break_minutes <= 0:
+        return {"source": "attendance_policy", "status": "not_configured", "break_minutes": 0}
+    return {
+        "source": "attendance_policy",
+        "status": "configured",
+        "break_type": break_type,
+        "break_minutes": break_minutes,
+        "paid": bool(int(policy.get("break_paid") or 0) == 1),
+        "break_start": policy.get("break_start"),
+        "break_end": policy.get("break_end"),
+        "min_minutes": break_min_minutes,
+        "max_minutes": break_max_minutes,
+    }
+
+
+def _attendance_break_event_minutes(day_events: list[dict]) -> int:
+    starts: list[int] = []
+    ends: list[int] = []
+    for event in day_events:
+        event_type = _normalize_attendance_action(event.get("event_type"))
+        minute = _attendance_event_minute(event)
+        if minute is None:
+            continue
+        if event_type == ATTENDANCE_ACTION_BREAK_START:
+            starts.append(minute)
+        elif event_type == ATTENDANCE_ACTION_BREAK_END:
+            ends.append(minute)
+    starts.sort()
+    ends.sort()
+    total = 0
+    end_index = 0
+    for start_minute in starts:
+        while end_index < len(ends) and ends[end_index] < start_minute:
+            end_index += 1
+        if end_index >= len(ends):
+            break
+        end_minute = ends[end_index]
+        if end_minute < start_minute:
+            end_minute += 24 * 60
+        total += max(0, end_minute - start_minute)
+        end_index += 1
+    return total
+
+
+def _attendance_calculated_break_minutes(day_events: list[dict], contract: dict) -> tuple[int, dict]:
+    policy = contract.get("break_policy") if isinstance(contract.get("break_policy"), dict) else {}
+    if policy.get("status") != "configured" or policy.get("paid"):
+        return 0, {**policy, "applied_minutes": 0}
+    break_type = policy.get("break_type") or "none"
+    if break_type == "event_based":
+        minutes = _attendance_break_event_minutes(day_events)
+    elif break_type == "fixed":
+        minutes = int(policy.get("break_minutes") or 0)
+    else:
+        minutes = 0
+    min_minutes = int(policy.get("min_minutes") or 0)
+    max_minutes = policy.get("max_minutes")
+    if min_minutes and minutes < min_minutes:
+        minutes = min_minutes
+    if max_minutes is not None:
+        minutes = min(minutes, int(max_minutes or 0))
+    return max(0, minutes), {**policy, "applied_minutes": max(0, minutes)}
+
+
+def _attendance_employee_active_context(conn: sqlite3.Connection, *, employee_id: int | None, employee_email: str | None) -> dict:
+    if not _table_exists(conn, "employees"):
+        return {"source": "employees", "status": "unknown", "is_active": True}
+    row = None
+    if employee_id:
+        row = conn.execute("SELECT id, is_active FROM employees WHERE id = ?", (employee_id,)).fetchone()
+    if row is None and employee_email:
+        row = conn.execute("SELECT id, is_active FROM employees WHERE lower(email) = ?", ((employee_email or "").strip().lower(),)).fetchone()
+    if row is None:
+        return {"source": "employees", "status": "unresolved", "is_active": True}
+    return {
+        "source": "employees",
+        "status": "active" if int(_row_get(row, "is_active", 1) or 0) == 1 else "inactive",
+        "employee_id": int(_row_get(row, "id") or 0) or None,
+        "is_active": int(_row_get(row, "is_active", 1) or 0) == 1,
+    }
+
+
+def _attendance_holiday_context(
+    conn: sqlite3.Connection,
+    *,
+    tenant_id: int | None,
+    client_id: int | None,
+    site_id: int | None,
+    work_date: str,
+) -> dict | None:
+    _ensure_attendance_rule_schema(conn)
+    params: list[object] = [work_date]
+    scope_clauses = ["(tenant_id IS NULL AND client_id IS NULL AND site_id IS NULL)"]
+    if tenant_id:
+        scope_clauses.append("(tenant_id = ? AND client_id IS NULL AND site_id IS NULL)")
+        params.append(tenant_id)
+    if client_id:
+        scope_clauses.append("(client_id = ? AND site_id IS NULL)")
+        params.append(client_id)
+    if site_id:
+        scope_clauses.append("site_id = ?")
+        params.append(site_id)
+    row = conn.execute(
+        f"""
+        SELECT *
+        FROM holidays
+        WHERE holiday_date = ?
+          AND lower(COALESCE(status, 'active')) IN ('active', 'approved')
+          AND ({' OR '.join(scope_clauses)})
+        ORDER BY CASE WHEN site_id = ? THEN 0 WHEN client_id = ? THEN 1 WHEN tenant_id = ? THEN 2 ELSE 3 END,
+                 id DESC
+        LIMIT 1
+        """,
+        tuple(params + [site_id or 0, client_id or 0, tenant_id or 0]),
+    ).fetchone()
+    if not row:
+        return None
+    return {
+        "source": "holidays",
+        "holiday_id": row["id"],
+        "name": row["name"],
+        "holiday_type": row["holiday_type"],
+        "pay_status": row["pay_status"],
+        "scope": "site" if row["site_id"] else "client" if row["client_id"] else "tenant" if row["tenant_id"] else "global",
+    }
+
+
+def _attendance_leave_context(
+    conn: sqlite3.Connection,
+    *,
+    employee_id: int | None,
+    employee_user_id: int | None,
+    employee_email: str | None,
+    work_date: str,
+) -> dict | None:
+    if not _table_exists(conn, "leave_requests"):
+        return None
+    clauses = ["date_from <= ?", "date_to >= ?", "lower(COALESCE(status, '')) = 'approved'"]
+    params: list[object] = [work_date, work_date]
+    identity_clauses: list[str] = []
+    if employee_id:
+        identity_clauses.append("employee_id = ?")
+        params.append(employee_id)
+    if employee_user_id:
+        identity_clauses.append("employee_user_id = ?")
+        params.append(employee_user_id)
+    if employee_email:
+        identity_clauses.append("lower(employee_email) = ?")
+        params.append(employee_email.strip().lower())
+    if not identity_clauses:
+        return None
+    clauses.append("(" + " OR ".join(identity_clauses) + ")")
+    row = conn.execute(
+        f"""
+        SELECT id, leave_type, date_from, date_to, approved_at
+        FROM leave_requests
+        WHERE {' AND '.join(clauses)}
+        ORDER BY approved_at DESC, id DESC
+        LIMIT 1
+        """,
+        tuple(params),
+    ).fetchone()
+    if not row:
+        return None
+    return {
+        "source": "leave_requests",
+        "leave_request_id": row["id"],
+        "leave_type": row["leave_type"],
+        "date_from": row["date_from"],
+        "date_to": row["date_to"],
+    }
+
+
 def _attendance_calculation_day_result(
     conn: sqlite3.Connection,
     *,
@@ -30774,22 +31138,67 @@ def _attendance_calculation_day_result(
     if adjusted_checkout is not None and adjusted_scheduled_end is not None:
         early_checkout_minutes = max(0, adjusted_scheduled_end - adjusted_checkout)
     gross_minutes = calculate_work_duration(actual_checkin_minutes, actual_checkout_minutes) or 0
-    break_minutes = int((contract.get("break_policy") or {}).get("break_minutes") or 0)
+    break_minutes, applied_break_policy = _attendance_calculated_break_minutes(day_events, contract)
     net_minutes = max(0, gross_minutes - break_minutes)
-    if contract.get("is_off_day"):
+    employee_active_context = _attendance_employee_active_context(
+        conn,
+        employee_id=employee_id,
+        employee_email=identity.get("employee_email") or identity.get("user_email"),
+    )
+    holiday_context = _attendance_holiday_context(
+        conn,
+        tenant_id=int(contract.get("tenant_id") or 0) or None,
+        client_id=int(contract.get("client_id") or 0) or None,
+        site_id=int(contract.get("site_id") or 0) or None,
+        work_date=work_date,
+    )
+    leave_context = _attendance_leave_context(
+        conn,
+        employee_id=employee_id,
+        employee_user_id=employee_user_id,
+        employee_email=identity.get("employee_email") or identity.get("user_email"),
+        work_date=work_date,
+    )
+    if not employee_active_context.get("is_active", True):
+        status = "inactive_employee"
+        day_type = "inactive_employee"
+        precedence_source = "employees"
+    elif holiday_context:
+        status = "holiday"
+        day_type = "holiday"
+        precedence_source = "holidays"
+    elif leave_context:
+        status = "on_leave"
+        day_type = "leave"
+        precedence_source = "leave_requests"
+    elif contract.get("is_off_day"):
         status = "off_day"
+        day_type = "rest_day"
+        precedence_source = "employee_rosters"
     elif missing_punches:
         status = "missing_punch"
+        day_type = "work_day"
+        precedence_source = "attendance_expectation"
     elif actual_checkin_minutes is None:
         status = "absent"
+        day_type = "work_day"
+        precedence_source = "attendance_expectation"
     elif actual_checkout_minutes is None:
         status = "missing_checkout"
+        day_type = "work_day"
+        precedence_source = "attendance_expectation"
     elif late_minutes:
         status = "late"
+        day_type = "work_day"
+        precedence_source = "attendance_expectation"
     elif early_checkout_minutes:
         status = "early_checkout"
+        day_type = "work_day"
+        precedence_source = "attendance_expectation"
     else:
         status = "present"
+        day_type = "work_day"
+        precedence_source = "attendance_expectation"
     source_systems = sorted({event.get("source_system") or "unknown" for event in day_events})
     event_ids = [
         {"source": event.get("source_system"), "id": event.get("id"), "type": event.get("event_type")}
@@ -30819,8 +31228,22 @@ def _attendance_calculation_day_result(
         "net_work_minutes": net_minutes,
         "is_overnight": is_overnight,
         "multiple_punch_policy": "earliest_checkin_latest_checkout",
+        "rules_version": ATTENDANCE_RULES_VERSION,
+        "day_type": day_type,
+        "rule_precedence": [
+            "employee_active",
+            "roster",
+            "holiday",
+            "approved_leave",
+            "rest_off_day",
+            "attendance_expectation",
+        ],
+        "precedence_source": precedence_source,
         "event_ids": event_ids,
-        "work_plan_snapshot": contract,
+        "work_plan_snapshot": {**contract, "break_policy": applied_break_policy},
+        "employee_active_context": employee_active_context,
+        "holiday_context": holiday_context,
+        "leave_context": leave_context,
         "blockers": list(contract.get("blockers") or []),
         "warnings": [],
     }
@@ -30926,6 +31349,134 @@ def _persist_attendance_calculation_dry_run(conn: sqlite3.Connection, result: di
     )
 
 
+def _canonical_attendance_result_from_day(result: dict) -> dict:
+    canonical = dict(result)
+    identity = {
+        "employee_id": canonical.get("employee_id"),
+        "employee_user_id": canonical.get("employee_user_id"),
+        "employee_email": canonical.get("employee_email"),
+    }
+    canonical["calculation_key"] = _attendance_calculation_key(
+        identity,
+        canonical.get("work_date"),
+        version=ATTENDANCE_CANONICAL_CALCULATION_VERSION,
+    )
+    canonical["calculation_version"] = ATTENDANCE_CANONICAL_CALCULATION_VERSION
+    canonical["dry_run_only"] = False
+    canonical["official_calculation_source"] = "attendance_calculations"
+    return canonical
+
+
+def _active_attendance_calculation_row(conn: sqlite3.Connection, calculation_key: str) -> sqlite3.Row | None:
+    _ensure_attendance_calculation_schema(conn)
+    return conn.execute(
+        """
+        SELECT *
+        FROM attendance_calculations
+        WHERE calculation_key = ?
+          AND is_active = 1
+        ORDER BY result_version DESC, id DESC
+        LIMIT 1
+        """,
+        (calculation_key,),
+    ).fetchone()
+
+
+def _persist_attendance_calculation(
+    conn: sqlite3.Connection,
+    result: dict,
+    *,
+    final: bool = False,
+    lock: bool = False,
+    reopen_reason: str | None = None,
+) -> dict:
+    _ensure_attendance_calculation_schema(conn)
+    canonical = _canonical_attendance_result_from_day(result)
+    calculation_key = canonical.get("calculation_key")
+    active_row = _active_attendance_calculation_row(conn, calculation_key)
+    if active_row is not None and str(active_row["lifecycle_status"] or "").lower() == "locked" and not reopen_reason:
+        raise ValueError("locked_attendance_calculation")
+
+    next_version = 1
+    reopened_from_id = None
+    if active_row is not None:
+        next_version = int(active_row["result_version"] or 0) + 1
+        if str(active_row["lifecycle_status"] or "").lower() == "locked":
+            reopened_from_id = active_row["id"]
+        conn.execute(
+            "UPDATE attendance_calculations SET is_active = 0 WHERE calculation_key = ? AND is_active = 1",
+            (calculation_key,),
+        )
+
+    lifecycle_status = "locked" if lock else "final" if final else "draft"
+    now = _now_ts()
+    persisted = {
+        **canonical,
+        "result_version": next_version,
+        "lifecycle_status": lifecycle_status,
+        "is_active": True,
+        "finalized_at": now if final or lock else None,
+        "locked_at": now if lock else None,
+        "reopened_from_id": reopened_from_id,
+        "reopen_reason": reopen_reason,
+    }
+    persisted_json = json.dumps(persisted, ensure_ascii=True, sort_keys=True)
+    conn.execute(
+        """
+        INSERT INTO attendance_calculations (
+            calculation_key, result_version, calculation_version, tenant_id, employee_id,
+            employee_user_id, employee_email, assignment_id, client_id, site_id, work_date,
+            source_system, status, lifecycle_status, scheduled_start, scheduled_end, actual_checkin,
+            actual_checkout, late_minutes, early_checkout_minutes, gross_work_minutes,
+            break_minutes, net_work_minutes, is_overnight, multiple_punch_policy,
+            event_ids_json, work_plan_snapshot_json, blockers_json, warnings_json,
+            result_json, is_active, finalized_at, locked_at, reopened_from_id,
+            reopen_reason, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            persisted.get("calculation_key"),
+            persisted.get("result_version"),
+            persisted.get("calculation_version"),
+            persisted.get("tenant_id"),
+            persisted.get("employee_id"),
+            persisted.get("employee_user_id"),
+            persisted.get("employee_email"),
+            persisted.get("assignment_id"),
+            persisted.get("client_id"),
+            persisted.get("site_id"),
+            persisted.get("work_date"),
+            persisted.get("source_system"),
+            persisted.get("status"),
+            persisted.get("lifecycle_status"),
+            persisted.get("scheduled_start"),
+            persisted.get("scheduled_end"),
+            persisted.get("actual_checkin"),
+            persisted.get("actual_checkout"),
+            persisted.get("late_minutes"),
+            persisted.get("early_checkout_minutes"),
+            persisted.get("gross_work_minutes"),
+            persisted.get("break_minutes"),
+            persisted.get("net_work_minutes"),
+            1 if persisted.get("is_overnight") else 0,
+            persisted.get("multiple_punch_policy"),
+            json.dumps(persisted.get("event_ids") or [], ensure_ascii=True, sort_keys=True),
+            json.dumps(persisted.get("work_plan_snapshot") or {}, ensure_ascii=True, sort_keys=True),
+            json.dumps(persisted.get("blockers") or [], ensure_ascii=True, sort_keys=True),
+            json.dumps(persisted.get("warnings") or [], ensure_ascii=True, sort_keys=True),
+            persisted_json,
+            1,
+            persisted.get("finalized_at"),
+            persisted.get("locked_at"),
+            persisted.get("reopened_from_id"),
+            persisted.get("reopen_reason"),
+            now,
+        ),
+    )
+    persisted["id"] = conn.execute("SELECT last_insert_rowid() AS id").fetchone()["id"]
+    return persisted
+
+
 def _attendance_calculation_dry_run(
     *,
     employee_id: int | None = None,
@@ -31006,6 +31557,89 @@ def _attendance_calculation_dry_run(
             "warnings": warnings,
             "days": days,
         }
+    finally:
+        conn.commit()
+        conn.close()
+
+
+def _canonical_attendance_calculation_run(
+    *,
+    employee_id: int | None = None,
+    employee_user_id: int | None = None,
+    employee_email: str | None = None,
+    start_date: str | None = None,
+    end_date: str | None = None,
+    final: bool = False,
+    lock: bool = False,
+    reopen_reason: str | None = None,
+) -> dict:
+    dry_run = _attendance_calculation_dry_run(
+        employee_id=employee_id,
+        employee_user_id=employee_user_id,
+        employee_email=employee_email,
+        start_date=start_date,
+        end_date=end_date,
+        persist=False,
+    )
+    days = dry_run.get("days") if isinstance(dry_run.get("days"), list) else []
+    day_blockers = [
+        blocker
+        for day in days
+        for blocker in (day.get("blockers") if isinstance(day.get("blockers"), list) else [])
+    ]
+    blockers = list(dry_run.get("blockers") or []) + day_blockers
+    if blockers:
+        return {
+            **dry_run,
+            "ready_for_ds1": False,
+            "canonical": False,
+            "dry_run_only": False,
+            "persisted": False,
+            "blocker_count": len(blockers),
+            "blockers": blockers,
+            "days": days,
+        }
+
+    persisted_days: list[dict] = []
+    conn = _db_connect()
+    try:
+        _ensure_attendance_calculation_schema(conn)
+        for day in days:
+            persisted_days.append(
+                _persist_attendance_calculation(
+                    conn,
+                    day,
+                    final=final,
+                    lock=lock,
+                    reopen_reason=reopen_reason,
+                )
+            )
+        return {
+            **dry_run,
+            "ready_for_ds1": True,
+            "canonical": True,
+            "dry_run_only": False,
+            "persisted": True,
+            "calculation_version": ATTENDANCE_CANONICAL_CALCULATION_VERSION,
+            "result_status": "locked" if lock else "final" if final else "draft",
+            "blocker_count": 0,
+            "blockers": [],
+            "days": persisted_days,
+        }
+    except ValueError as exc:
+        if str(exc) == "locked_attendance_calculation":
+            conn.rollback()
+            return {
+                **dry_run,
+                "ready_for_ds1": False,
+                "canonical": False,
+                "dry_run_only": False,
+                "persisted": False,
+                "blocker_count": 1,
+                "blockers": [{"code": "locked_attendance_calculation", "message": "Attendance Calculation aktif sudah locked; reopen wajib memiliki alasan eksplisit."}],
+                "days": days,
+            }
+        raise
     finally:
         conn.commit()
         conn.close()
@@ -35928,6 +36562,7 @@ def _ensure_calendar_tables(conn: sqlite3.Connection) -> None:
     conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_schedules_date ON employee_schedules(schedule_date)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_schedules_employee ON employee_schedules(employee_id, schedule_date)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_calendar_notes_date ON calendar_notes(note_date)")
+    _ensure_attendance_rule_schema(conn)
     _ensure_notifications_table(conn)
 
 
@@ -36523,6 +37158,13 @@ def _init_db() -> None:
                 high_risk_behavior TEXT DEFAULT 'allow_with_flag',
                 payroll_scheme TEXT DEFAULT 'PRORATED_ATTENDANCE',
                 payroll_schedule TEXT DEFAULT 'MONTH_END',
+                break_type TEXT NOT NULL DEFAULT 'none',
+                break_minutes INTEGER DEFAULT 0,
+                break_paid INTEGER DEFAULT 0,
+                break_start TEXT,
+                break_end TEXT,
+                break_min_minutes INTEGER DEFAULT 0,
+                break_max_minutes INTEGER,
                 created_at TEXT,
                 updated_at TEXT,
                 FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE RESTRICT,
@@ -42805,8 +43447,8 @@ def _work_plan_contract(work_plan: dict | None) -> dict:
         "is_overnight": bool(plan.get("is_overnight") or shift.get("is_overnight")),
         "is_off_day": bool(plan.get("is_off_day") or shift.get("is_off_day")),
         "work_mode": plan.get("work_mode") or "ONSITE",
-        "break_policy": {"source": "documented_only", "status": "not_configured", "break_minutes": 0},
-        "calendar_policy": {"source": "documented_only", "status": "not_configured"},
+        "break_policy": _attendance_break_policy_from_policy(attendance_policy),
+        "calendar_policy": {"source": "holidays", "status": "not_configured", "version": ATTENDANCE_RULES_VERSION},
         "blockers": blockers,
     }
 

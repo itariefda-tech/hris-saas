@@ -254,3 +254,429 @@ def test_stage5_dry_run_falls_back_to_legacy_attendance(tmp_path, monkeypatch):
     assert day["source_system"] == "legacy_attendance"
     assert day["status"] == "missing_checkout"
     assert any(warning["code"] == "legacy_source" for warning in day["warnings"])
+
+
+def _seed_stage5_attendance_events(conn):
+    context = presensi._resolve_attendance_context_with_conn(conn, employee_id=50500, work_date="2026-07-18")
+    for payload in (
+        {"action": "checkin", "event_source": "self_service", "event_time": "2026-07-18 08:05:00", "work_date": "2026-07-18"},
+        {"action": "checkout", "event_source": "self_service", "event_time": "2026-07-18 17:00:00", "work_date": "2026-07-18"},
+    ):
+        event = presensi._attendance_event_contract_from_payload(payload, context=context)
+        conn.execute(
+            """
+            INSERT INTO attendance_events (
+                idempotency_key, tenant_id, employee_id, employee_user_id, employee_email,
+                assignment_id, client_id, site_id, event_type, event_source, event_time,
+                work_date, timezone, raw_payload_json, context_snapshot_json, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                event["idempotency_key"],
+                event["tenant_id"],
+                event["employee_id"],
+                event["employee_user_id"],
+                event["employee_email"],
+                event["assignment_id"],
+                event["client_id"],
+                event["site_id"],
+                event["event_type"],
+                event["event_source"],
+                event["event_time"],
+                event["work_date"],
+                event["timezone"],
+                event["raw_payload_json"],
+                event["context_snapshot_json"],
+                event["created_at"],
+            ),
+        )
+
+
+def test_ds1_canonical_attendance_appends_versions(tmp_path, monkeypatch):
+    db_path = tmp_path / "attendance_calc_ds1_append.db"
+    monkeypatch.setenv("FLASK_SECRET", "test-secret")
+    monkeypatch.setattr(presensi, "DB_PATH", str(db_path))
+    presensi._init_db()
+
+    conn = presensi._db_connect()
+    try:
+        _seed_stage5_base(conn)
+        _seed_stage5_attendance_events(conn)
+        conn.commit()
+    finally:
+        conn.close()
+
+    first = presensi._canonical_attendance_calculation_run(
+        employee_id=50500,
+        start_date="2026-07-18",
+        end_date="2026-07-18",
+        final=True,
+    )
+    second = presensi._canonical_attendance_calculation_run(
+        employee_id=50500,
+        start_date="2026-07-18",
+        end_date="2026-07-18",
+        final=True,
+    )
+
+    assert first["ready_for_ds1"] is True
+    assert first["days"][0]["calculation_version"] == presensi.ATTENDANCE_CANONICAL_CALCULATION_VERSION
+    assert first["days"][0]["result_version"] == 1
+    assert first["days"][0]["status"] == "present"
+    assert first["days"][0]["lifecycle_status"] == "final"
+    assert second["days"][0]["result_version"] == 2
+
+    conn = presensi._db_connect()
+    try:
+        rows = conn.execute(
+            """
+            SELECT result_version, status, lifecycle_status, is_active
+            FROM attendance_calculations
+            ORDER BY result_version
+            """
+        ).fetchall()
+    finally:
+        conn.close()
+    assert [(row["result_version"], row["status"], row["lifecycle_status"], row["is_active"]) for row in rows] == [
+        (1, "present", "final", 0),
+        (2, "present", "final", 1),
+    ]
+
+
+def test_ds1_locked_attendance_requires_reopen_reason(tmp_path, monkeypatch):
+    db_path = tmp_path / "attendance_calc_ds1_lock.db"
+    monkeypatch.setenv("FLASK_SECRET", "test-secret")
+    monkeypatch.setattr(presensi, "DB_PATH", str(db_path))
+    presensi._init_db()
+
+    conn = presensi._db_connect()
+    try:
+        _seed_stage5_base(conn)
+        _seed_stage5_attendance_events(conn)
+        conn.commit()
+    finally:
+        conn.close()
+
+    locked = presensi._canonical_attendance_calculation_run(
+        employee_id=50500,
+        start_date="2026-07-18",
+        end_date="2026-07-18",
+        lock=True,
+    )
+    blocked = presensi._canonical_attendance_calculation_run(
+        employee_id=50500,
+        start_date="2026-07-18",
+        end_date="2026-07-18",
+    )
+    reopened = presensi._canonical_attendance_calculation_run(
+        employee_id=50500,
+        start_date="2026-07-18",
+        end_date="2026-07-18",
+        reopen_reason="approved correction recalculation",
+    )
+
+    assert locked["days"][0]["lifecycle_status"] == "locked"
+    assert blocked["ready_for_ds1"] is False
+    assert blocked["blockers"][0]["code"] == "locked_attendance_calculation"
+    assert reopened["ready_for_ds1"] is True
+    assert reopened["days"][0]["result_version"] == 2
+    assert reopened["days"][0]["reopened_from_id"] == locked["days"][0]["id"]
+    assert reopened["days"][0]["reopen_reason"] == "approved correction recalculation"
+
+
+def test_ds1_canonical_attendance_fails_closed_on_day_blocker(tmp_path, monkeypatch):
+    db_path = tmp_path / "attendance_calc_ds1_blocker.db"
+    monkeypatch.setenv("FLASK_SECRET", "test-secret")
+    monkeypatch.setattr(presensi, "DB_PATH", str(db_path))
+    presensi._init_db()
+
+    conn = presensi._db_connect()
+    try:
+        _seed_stage5_base(conn)
+        conn.commit()
+    finally:
+        conn.close()
+
+    payload = presensi._canonical_attendance_calculation_run(
+        employee_id=50500,
+        start_date="2026-08-20",
+        end_date="2026-08-20",
+    )
+
+    assert payload["ready_for_ds1"] is False
+    assert payload["persisted"] is False
+    assert any(blocker["code"] in {"schedule_unresolved", "shift_unresolved"} for blocker in payload["blockers"])
+
+
+def test_ds1_canonical_attendance_cli_outputs_json(tmp_path, monkeypatch):
+    db_path = tmp_path / "attendance_calc_ds1_cli.db"
+    monkeypatch.setenv("FLASK_SECRET", "test-secret")
+    monkeypatch.setattr(presensi, "DB_PATH", str(db_path))
+    presensi._init_db()
+
+    conn = presensi._db_connect()
+    try:
+        _seed_stage5_base(conn)
+        _seed_stage5_attendance_events(conn)
+        conn.commit()
+    finally:
+        conn.close()
+
+    runner = presensi.create_app().test_cli_runner()
+    result = runner.invoke(
+        args=[
+            "attendance-calculation-canonical-run",
+            "--employee-id",
+            "50500",
+            "--start-date",
+            "2026-07-18",
+            "--end-date",
+            "2026-07-18",
+            "--final",
+            "--json-output",
+        ]
+    )
+
+    assert result.exit_code == 0
+    payload = json.loads(result.output)
+    assert payload["ready_for_ds1"] is True
+    assert payload["days"][0]["lifecycle_status"] == "final"
+    assert payload["days"][0]["calculation_version"] == presensi.ATTENDANCE_CANONICAL_CALCULATION_VERSION
+
+
+def test_ds2_attendance_policy_fixed_break_is_deducted(tmp_path, monkeypatch):
+    db_path = tmp_path / "attendance_calc_ds2_fixed_break.db"
+    monkeypatch.setenv("FLASK_SECRET", "test-secret")
+    monkeypatch.setattr(presensi, "DB_PATH", str(db_path))
+    presensi._init_db()
+
+    conn = presensi._db_connect()
+    try:
+        _seed_stage5_base(conn)
+        presensi._ensure_attendance_rule_schema(conn)
+        conn.execute(
+            """
+            INSERT INTO attendance_policies (
+                tenant_id, scope_type, site_id, shift_id, effective_from,
+                break_type, break_minutes, break_paid, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (50100, "SITE", 50300, 50600, "2026-07-01", "fixed", 60, 0, presensi._now_ts()),
+        )
+        _seed_stage5_attendance_events(conn)
+        conn.commit()
+    finally:
+        conn.close()
+
+    payload = presensi._canonical_attendance_calculation_run(
+        employee_id=50500,
+        start_date="2026-07-18",
+        end_date="2026-07-18",
+        final=True,
+    )
+    day = payload["days"][0]
+
+    assert day["ready_for_ds1"] if "ready_for_ds1" in day else payload["ready_for_ds1"]
+    assert day["break_minutes"] == 60
+    assert day["gross_work_minutes"] == 535
+    assert day["net_work_minutes"] == 475
+    assert day["work_plan_snapshot"]["break_policy"]["source"] == "attendance_policy"
+    assert day["work_plan_snapshot"]["break_policy"]["applied_minutes"] == 60
+
+
+def test_ds2_event_based_break_caps_multiple_breaks(tmp_path, monkeypatch):
+    db_path = tmp_path / "attendance_calc_ds2_event_break.db"
+    monkeypatch.setenv("FLASK_SECRET", "test-secret")
+    monkeypatch.setattr(presensi, "DB_PATH", str(db_path))
+    presensi._init_db()
+
+    conn = presensi._db_connect()
+    try:
+        _seed_stage5_base(conn)
+        presensi._ensure_attendance_rule_schema(conn)
+        conn.execute(
+            """
+            INSERT INTO attendance_policies (
+                tenant_id, scope_type, site_id, shift_id, effective_from,
+                break_type, break_min_minutes, break_max_minutes, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (50100, "SITE", 50300, 50600, "2026-07-01", "event_based", 30, 45, presensi._now_ts()),
+        )
+        context = presensi._resolve_attendance_context_with_conn(conn, employee_id=50500, work_date="2026-07-18")
+        for payload in (
+            {"action": "checkin", "event_source": "self_service", "event_time": "2026-07-18 08:00:00", "work_date": "2026-07-18"},
+            {"action": "break_start", "event_source": "self_service", "event_time": "2026-07-18 12:00:00", "work_date": "2026-07-18"},
+            {"action": "break_end", "event_source": "self_service", "event_time": "2026-07-18 12:20:00", "work_date": "2026-07-18"},
+            {"action": "break_start", "event_source": "self_service", "event_time": "2026-07-18 15:00:00", "work_date": "2026-07-18"},
+            {"action": "break_end", "event_source": "self_service", "event_time": "2026-07-18 15:40:00", "work_date": "2026-07-18"},
+            {"action": "checkout", "event_source": "self_service", "event_time": "2026-07-18 17:00:00", "work_date": "2026-07-18"},
+        ):
+            event = presensi._attendance_event_contract_from_payload(payload, context=context)
+            conn.execute(
+                """
+                INSERT INTO attendance_events (
+                    idempotency_key, tenant_id, employee_id, employee_user_id, employee_email,
+                    assignment_id, client_id, site_id, event_type, event_source, event_time,
+                    work_date, timezone, raw_payload_json, context_snapshot_json, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    event["idempotency_key"],
+                    event["tenant_id"],
+                    event["employee_id"],
+                    event["employee_user_id"],
+                    event["employee_email"],
+                    event["assignment_id"],
+                    event["client_id"],
+                    event["site_id"],
+                    event["event_type"],
+                    event["event_source"],
+                    event["event_time"],
+                    event["work_date"],
+                    event["timezone"],
+                    event["raw_payload_json"],
+                    event["context_snapshot_json"],
+                    event["created_at"],
+                ),
+            )
+        conn.commit()
+    finally:
+        conn.close()
+
+    payload = presensi._canonical_attendance_calculation_run(
+        employee_id=50500,
+        start_date="2026-07-18",
+        end_date="2026-07-18",
+    )
+
+    assert payload["ready_for_ds1"] is True
+    day = payload["days"][0]
+    assert day["break_minutes"] == 45
+    assert day["net_work_minutes"] == 495
+    assert day["work_plan_snapshot"]["break_policy"]["break_type"] == "event_based"
+
+
+def test_ds2_holiday_precedes_approved_leave(tmp_path, monkeypatch):
+    db_path = tmp_path / "attendance_calc_ds2_holiday_leave.db"
+    monkeypatch.setenv("FLASK_SECRET", "test-secret")
+    monkeypatch.setattr(presensi, "DB_PATH", str(db_path))
+    presensi._init_db()
+
+    conn = presensi._db_connect()
+    try:
+        _seed_stage5_base(conn)
+        presensi._ensure_attendance_rule_schema(conn)
+        conn.execute(
+            """
+            INSERT INTO holidays (
+                tenant_id, client_id, site_id, holiday_date, name,
+                holiday_type, pay_status, status, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (50100, 50200, 50300, "2026-07-18", "Founders Day", "company", "paid", "active", presensi._now_ts()),
+        )
+        conn.execute(
+            """
+            INSERT INTO leave_requests (
+                employee_id, employee_user_id, assignment_id, employee_email, client_id, site_id,
+                leave_type, date_from, date_to, reason, status, approved_at, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (50500, 50400, 50700, "stage5@test.local", 50200, 50300, "annual", "2026-07-18", "2026-07-18", "test", "approved", presensi._now_ts(), presensi._now_ts()),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    payload = presensi._canonical_attendance_calculation_run(
+        employee_id=50500,
+        start_date="2026-07-18",
+        end_date="2026-07-18",
+    )
+    day = payload["days"][0]
+
+    assert day["status"] == "holiday"
+    assert day["day_type"] == "holiday"
+    assert day["precedence_source"] == "holidays"
+    assert day["holiday_context"]["name"] == "Founders Day"
+    assert day["leave_context"]["leave_type"] == "annual"
+
+
+def test_ds2_approved_leave_precedes_rest_day_and_absence(tmp_path, monkeypatch):
+    db_path = tmp_path / "attendance_calc_ds2_leave_rest.db"
+    monkeypatch.setenv("FLASK_SECRET", "test-secret")
+    monkeypatch.setattr(presensi, "DB_PATH", str(db_path))
+    presensi._init_db()
+
+    conn = presensi._db_connect()
+    try:
+        _seed_stage5_base(conn)
+        conn.execute("UPDATE shifts SET is_off_day = 1 WHERE id = 50600")
+        conn.execute(
+            """
+            INSERT INTO leave_requests (
+                employee_id, employee_user_id, assignment_id, employee_email, client_id, site_id,
+                leave_type, date_from, date_to, reason, status, approved_at, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (50500, 50400, 50700, "stage5@test.local", 50200, 50300, "sick", "2026-07-18", "2026-07-18", "test", "approved", presensi._now_ts(), presensi._now_ts()),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    payload = presensi._canonical_attendance_calculation_run(
+        employee_id=50500,
+        start_date="2026-07-18",
+        end_date="2026-07-18",
+    )
+    day = payload["days"][0]
+
+    assert day["status"] == "on_leave"
+    assert day["day_type"] == "leave"
+    assert day["precedence_source"] == "leave_requests"
+
+
+def test_ds2_inactive_employee_precedes_holiday_and_leave(tmp_path, monkeypatch):
+    db_path = tmp_path / "attendance_calc_ds2_inactive.db"
+    monkeypatch.setenv("FLASK_SECRET", "test-secret")
+    monkeypatch.setattr(presensi, "DB_PATH", str(db_path))
+    presensi._init_db()
+
+    conn = presensi._db_connect()
+    try:
+        _seed_stage5_base(conn)
+        presensi._ensure_attendance_rule_schema(conn)
+        conn.execute("UPDATE employees SET is_active = 0 WHERE id = 50500")
+        conn.execute(
+            """
+            INSERT INTO holidays (
+                tenant_id, holiday_date, name, holiday_type, pay_status, status, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (50100, "2026-07-18", "Tenant Holiday", "public", "paid", "active", presensi._now_ts()),
+        )
+        conn.execute(
+            """
+            INSERT INTO leave_requests (
+                employee_id, employee_user_id, assignment_id, employee_email, client_id, site_id,
+                leave_type, date_from, date_to, reason, status, approved_at, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (50500, 50400, 50700, "stage5@test.local", 50200, 50300, "annual", "2026-07-18", "2026-07-18", "test", "approved", presensi._now_ts(), presensi._now_ts()),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    payload = presensi._canonical_attendance_calculation_run(
+        employee_id=50500,
+        start_date="2026-07-18",
+        end_date="2026-07-18",
+    )
+    day = payload["days"][0]
+
+    assert day["status"] == "inactive_employee"
+    assert day["day_type"] == "inactive_employee"
+    assert day["precedence_source"] == "employees"
