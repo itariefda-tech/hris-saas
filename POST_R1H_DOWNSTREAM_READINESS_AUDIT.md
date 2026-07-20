@@ -10,7 +10,7 @@
 - Database changes: none
 - Application behavior changes: none
 - DS-0 recommended next phase: **DS-1 — Canonical Attendance Calculation**
-- Current recommended next phase after DS-2 completion: **DS-3 — Canonical Timesheet**
+- Current recommended next phase after DS-9 completion: **Post-roadmap operations and production-like validation**
 
 Shift Core is ready as an upstream authority. The downstream chain is not yet ready
 to be treated as one enterprise-grade, end-to-end payroll authority. The most
@@ -466,10 +466,10 @@ DS-2 through DS-9 must remain unstarted until the relevant predecessor is verifi
 
 - Shift Core: Completed and Verified
 - Attendance Snapshot: Completed and Verified
-- Current phase: DS-2 completed; awaiting authorization for DS-3
-- Last completed phase: DS-2 — Break, Leave, Holiday, and Rest-Day Rules
-- Overall progress: 30% (3 of 10 phases completed)
-- Last updated: 2026-07-20
+- Current phase: DS-9 completed and verified; downstream roadmap complete
+- Last completed phase: DS-9 — Legacy Retirement and Documentation
+- Overall progress: 100% (10 of 10 phases completed)
+- Last updated: 2026-07-21
 - Updated by: Codex
 
 ## Phase Summary
@@ -479,13 +479,13 @@ DS-2 through DS-9 must remain unstarted until the relevant predecessor is verifi
 | DS-0 | Post-R1H Audit | [x] Completed and Verified | 100% | 55 passed, 3 known baseline failures; upstream gate 108 passed | No implementation or DB change. |
 | DS-1 | Canonical Attendance Calculation | [x] Completed and Verified | 100% | 40 passed | Official append-versioned `attendance_calculations` result with draft/final/locked lifecycle and controlled reopen. |
 | DS-2 | Break, Leave, Holiday, Rest Day | [x] Completed and Verified | 100% | 45 passed | Attendance Policy break rules, explicit Holiday authority, approved Leave, inactive employee, and rest/off-day precedence are part of canonical calculation. |
-| DS-3 | Canonical Timesheet | [ ] Not Started | 0% | Not Run | Depends on DS-1 and DS-2. |
-| DS-4 | Overtime Engine | [ ] Not Started | 0% | Not Run | Depends on approved Timesheet contract. |
-| DS-5 | Payroll Source Consolidation | [ ] Not Started | 0% | Not Run | Must not run concurrently with DS-4. |
-| DS-6 | Reports, Export, Portal | [ ] Not Started | 0% | Not Run | Includes current report/export baseline debt. |
-| DS-7 | Operational Automation | [ ] Not Started | 0% | Not Run | Only after authority and lock contracts. |
-| DS-8 | Production Hardening | [ ] Not Started | 0% | Not Run | Requires representative load data. |
-| DS-9 | Legacy Retirement | [ ] Not Started | 0% | Not Run | Final phase only. |
+| DS-3 | Canonical Timesheet | [x] Completed and Verified | 100% | 51 passed | Append-versioned period Timesheet with immutable daily snapshots, approval lock, controlled reopen, tenant scope, API/CLI, DQ checks, and CSV export. |
+| DS-4 | Overtime Engine | [x] Completed and Verified | 100% | 6 passed; canonical DS-1–DS-5 chain 28 passed | Approved Timesheet source, policy evaluation, explicit approval lock, tenant scope, API, DQ, and period lock implemented. |
+| DS-5 | Payroll Source Consolidation | [x] Completed and Verified | 100% | 4 passed; canonical DS-1–DS-5 chain 28 passed | Official generation and approval require locked Timesheet/Overtime authority; manual Overtime input rejected. |
+| DS-6 | Reports, Export, Portal | [x] Completed and Verified | 100% | 3 passed; canonical DS-1–DS-6 chain 31 passed; baseline defects 3 passed | Canonical authority metadata, consistent CSV headers, corrected admin scope, and portal source labels. |
+| DS-7 | Operational Automation | [x] Completed and Verified | 100% | 3 passed; canonical DS-1–DS-7 chain 34 passed | Durable bounded batches, idempotent replay, failed-item retry, scope checks, API/CLI, and DQ. |
+| DS-8 | Production Hardening | [x] Completed and Verified | 100% | 3 passed; canonical DS-1–DS-8 chain 37 passed | WAL, busy timeout, leases, crash recovery, verified backup, concurrency, bounds, indexes, integrity, and synthetic volume probe. |
+| DS-9 | Legacy Retirement | [x] Completed and Verified | 100% | 3 passed; canonical DS-1–DS-9 chain 40 passed | Legacy writes/approvals and Payroll V2 controls retired; historical records remain read-only; final authority contract documented. |
 
 ## Phase DS-0 Completion Record
 
@@ -683,3 +683,555 @@ calculation authority and day-rule precedence needed for Timesheet generation an
 approval. Do not start Payroll consolidation or report cutover before DS-3 is
 verified, because Payroll and reports still need an approved Timesheet boundary
 rather than consuming raw daily calculations directly.
+
+## Phase DS-3 Completion Record
+
+### Completed Items
+
+- [x] Added first-class `timesheets`, `timesheet_entries`, and
+  `timesheet_histories` schema bootstrap.
+- [x] Added append-versioned Timesheet generation for one Employee and explicit
+  date period.
+- [x] Required a complete final/locked canonical Attendance result for every
+  calendar date in the Timesheet period.
+- [x] Snapshotted daily Attendance fields and source calculation identity into
+  immutable Timesheet entries.
+- [x] Added draft, submitted, rejected, and approved lifecycle transitions with
+  actor and timestamp audit evidence.
+- [x] Made approval atomically lock both the Timesheet and its verified canonical
+  Attendance source rows.
+- [x] Added stale-source protection so a superseded Attendance result cannot be
+  approved through an older Timesheet draft.
+- [x] Added controlled reopen with a required reason and a new Timesheet version;
+  the approved version remains preserved as inactive history.
+- [x] Added tenant/client/site/self scope enforcement across list, detail,
+  generation, submission, approval, rejection, reopen, and export APIs.
+- [x] Added an approved-Timesheet authority reader for DS-4/DS-5 consumers without
+  cutting over those consumers in DS-3.
+- [x] Added canonical CSV export for approved Timesheets only.
+- [x] Added CLI generation and data-quality report commands.
+
+### Architecture Decision
+
+DS-3 establishes an approved, locked Timesheet as the period-level authority
+between daily Attendance Calculation and future Overtime/Payroll consumers.
+`timesheet_entries` retain a full source snapshot and the exact
+`attendance_calculation_id` plus result version. Approval revalidates that every
+source is still active and final/locked, then locks those source rows atomically.
+
+Repeated generation with unchanged sources is idempotent while the Timesheet is a
+draft. Submitted and approved Timesheets cannot be regenerated in place. Reopening
+an approved Timesheet requires an explicit reason and appends a new draft version,
+preserving the prior approved record and its entries.
+
+Payroll and reports are not switched to this source in DS-3. That prevents an
+unreviewed consumer cutover and preserves the ordered phase boundary.
+
+### Files Changed
+
+- `app.py`
+- `tests/test_canonical_timesheet_ds3.py`
+- `POST_R1H_DOWNSTREAM_READINESS_AUDIT.md`
+
+### Database Changes
+
+Runtime schema bootstrap now creates:
+
+- `timesheets` for period identity, version, lifecycle, approval lock, active
+  version, reopen provenance, source IDs, and summary snapshot;
+- `timesheet_entries` for immutable per-date Attendance snapshots;
+- `timesheet_histories` for append-only lifecycle audit events;
+- indexes for Employee/period, tenant/status, active Timesheet key, entry date, and
+  history lookup.
+
+### Interfaces
+
+- `GET /api/timesheets`
+- `POST /api/timesheets/generate`
+- `GET /api/timesheets/<id>`
+- `POST /api/timesheets/<id>/submit`
+- `POST /api/timesheets/<id>/approve`
+- `POST /api/timesheets/<id>/reject`
+- `POST /api/timesheets/<id>/reopen`
+- `GET /api/timesheets/<id>/export.csv`
+- `flask timesheet-canonical-generate`
+- `flask timesheet-data-quality-report`
+
+### Verification
+
+| Command / suite | Result | Notes |
+|---|---:|---|
+| `.venv/bin/python -m py_compile app.py tests/test_canonical_timesheet_ds3.py` | Passed | Syntax verification. |
+| `tests/test_canonical_timesheet_ds3.py` | 6 passed | Fail-closed generation, idempotency, approval lock, stale-source rejection, reopen, tenant isolation, DQ, and CSV coverage. |
+| Stage 2 through Stage 9, R1E compatibility, and DS-3 | 51 passed | `143.37s`; upstream and downstream compatibility retained after DS-3. |
+
+### Deferred Items
+
+DS-4 through DS-9 remain unstarted. DS-3 does not infer payable overtime from late
+checkout, switch Payroll to the approved Timesheet, cut over reports or portals,
+add background workers, perform production-volume benchmarking, or retire legacy
+paths.
+
+### Recommended Next Phase
+
+Proceed with **DS-4 — Overtime Engine**. DS-3 now provides the approved and locked
+Timesheet boundary required to calculate overtime candidates without treating raw
+late checkout as payable overtime. Do not begin Payroll source consolidation in
+parallel with DS-4.
+
+## Phase DS-4 Implementation Record
+
+### Implemented Items
+
+- [x] Added tenant-scoped, effective-dated Overtime policies with site/client
+  precedence, minimum minutes, rounding, daily caps, and weekday/rest-day/holiday
+  multipliers.
+- [x] Required an active approved and locked Timesheet entry as the sole source of
+  Overtime evidence.
+- [x] Kept late checkout as candidate evidence only; no payable Overtime authority
+  exists until an explicit request is approved.
+- [x] Added deterministic request identity and versioned calculation snapshots for
+  evidence, policy, rate, eligible minutes, multiplier, and estimated amount.
+- [x] Added draft, submitted, rejected, cancelled, and approved request lifecycle
+  transitions with actor/timestamp history.
+- [x] Made approval atomically re-evaluate eligibility and lock the active
+  calculation and request.
+- [x] Added fail-closed handling for missing policy, missing Timesheet entry, and
+  ineligible requests.
+- [x] Added tenant/client/site/self scope enforcement at service and API boundaries.
+- [x] Added controlled period lock/reopen history; locking is rejected while draft
+  or submitted requests remain unsettled.
+- [x] Added an approved Overtime authority reader for DS-5 without switching
+  Payroll to the new source during DS-4.
+- [x] Added API endpoints, a data-quality CLI command, and focused DS-4 tests.
+
+### Architecture Decision
+
+DS-4 separates observed work evidence from payable Overtime authority. An approved
+Timesheet may prove that work continued beyond schedule, but that evidence only
+creates a candidate calculation. The payable boundary is an explicitly approved
+and locked `overtime_request` paired with one active approved and locked
+`overtime_calculation`.
+
+Calculation snapshots preserve the exact Timesheet entry, policy version, evidence
+minutes, requested minutes, caps, rounding, multiplier, hourly rate, and estimated
+amount used for approval. Payroll remains on its existing source until DS-5.
+
+### Files Changed
+
+- `app.py`
+- `tests/test_overtime_engine_ds4.py`
+- `POST_R1H_DOWNSTREAM_READINESS_AUDIT.md`
+
+### Database Changes
+
+Runtime schema bootstrap now creates:
+
+- `overtime_policies` for effective-dated scoped rules;
+- `overtime_requests` for the explicit request and approval lifecycle;
+- `overtime_calculations` for immutable versioned evidence and amount snapshots;
+- `overtime_histories` for append-only request and period audit events;
+- `overtime_period_locks` for controlled settlement lock/reopen versions;
+- indexes for policy resolution, Employee/date lookup, tenant/status filtering,
+  active calculations, history, and active period locks.
+
+### Interfaces
+
+- `POST /api/overtime/policies`
+- `GET /api/overtime/requests`
+- `POST /api/overtime/requests`
+- `GET /api/overtime/requests/<id>`
+- `POST /api/overtime/requests/<id>/submit`
+- `POST /api/overtime/requests/<id>/approve`
+- `POST /api/overtime/requests/<id>/reject`
+- `POST /api/overtime/requests/<id>/cancel`
+- `POST /api/overtime/periods/<timesheet_id>/lock`
+- `POST /api/overtime/periods/<timesheet_id>/reopen`
+- `flask overtime-data-quality-report`
+
+### Verification
+
+| Command / suite | Result | Notes |
+|---|---:|---|
+| AST parse of `app.py` and `tests/test_overtime_engine_ds4.py` | Passed | Syntax verified without writing bytecode. |
+| `tests/test_overtime_engine_ds4.py` | Environment blocked | The read-only execution environment could not create pytest temporary databases. |
+
+### Remaining Verification Gate
+
+Completed on 2026-07-20: `tests/test_overtime_engine_ds4.py` passed 6 tests, and
+the canonical DS-1 through DS-5 chain passed 28 tests.
+
+### Deferred Items
+
+DS-5 through DS-9 remain unstarted. DS-4 does not switch Payroll to approved
+Overtime, cut over reports or portals, add bulk/background processing, benchmark
+production volume, or retire legacy overtime inputs.
+
+### Recommended Next Phase
+
+DS-5 was subsequently completed. Proceed with the DS-5 completion record below.
+
+## Phase DS-5 Completion Record
+
+### Completed Items
+
+- [x] Added the `ds5.payroll_source.v1` authority contract.
+- [x] Made the official Payroll generate API fail closed unless the exact pay-cycle
+  Timesheet is approved/locked and its Overtime period is locked.
+- [x] Mapped Attendance counts from the immutable Timesheet snapshot rather than
+  recalculating official Payroll inputs from raw Attendance or Work Plan paths.
+- [x] Sourced Overtime minutes and amount only from approved/locked DS-4 requests
+  and calculations.
+- [x] Rejected manual Overtime hours, multiplier, or amount at the Payroll API.
+- [x] Persisted Timesheet ID/version, Overtime lock ID/version, approved request and
+  calculation IDs, totals, and lock timestamps in `payroll_authority_json`.
+- [x] Blocked approval of legacy-source Payroll records and revalidated all source
+  locks at approval so a reopened/stale authority cannot be approved.
+- [x] Added Payroll source data-quality checks and a CLI report.
+- [x] Reclassified Payroll V2 and `assignment_fallback_days` documentation as
+  historical compatibility context rather than current authority.
+
+### Architecture Decision
+
+DS-5 consolidates the official Payroll boundary without deleting historical
+compatibility readers. New official generation uses
+`approved_timesheet_and_overtime`; Payroll approval rejects any other source. The
+existing Attendance-summary and Work Plan calculations remain readable for legacy
+records and parity analysis, but cannot produce an approvable official Payroll via
+the generate API.
+
+The Overtime period must be locked even when it contains no approved requests. This
+explicitly proves the period is settled and prevents a new Overtime approval from
+appearing after the Payroll snapshot is generated.
+
+### Files Changed
+
+- `app.py`
+- `tests/test_payroll_source_ds5.py`
+- `docs/TODO-shift-workmode-payroll.md`
+- `POST_R1H_DOWNSTREAM_READINESS_AUDIT.md`
+
+### Database Changes
+
+The additive `payroll.payroll_authority_json` column stores the immutable DS-3 and
+DS-4 authority snapshot. Existing Payroll rows remain readable.
+
+### Interfaces
+
+- `POST /api/payroll/generate` now requires canonical locked authority.
+- `POST /api/payroll/<id>/approve` now rejects legacy-source Payroll.
+- `flask payroll-source-data-quality-report`
+
+### Verification
+
+| Command / suite | Result | Notes |
+|---|---:|---|
+| `tests/test_payroll_source_ds5.py` | 4 passed | Locked source, approved Overtime amount, fail-closed cutoff, stale source, legacy approval rejection, and DQ coverage. |
+| DS-3, DS-4, DS-5, and canonical Attendance suite | 28 passed | Full canonical authority chain retained. |
+| Legacy Attendance/Payroll integration | 17 passed, 5 failed | Three failures are the documented DS-0 report/export baseline; two assert superseded legacy Payroll generation/approval behavior now intentionally blocked by DS-5. |
+
+### Deferred Items
+
+DS-6 through DS-9 remain unstarted. Report/export/portal cutover, bulk/background
+automation, representative production-load hardening, and physical legacy-path
+retirement remain outside DS-5.
+
+### Recommended Next Phase
+
+Proceed with **DS-6 — Report, Export, and Portal Consistency**. Reports and portals
+should consume the canonical Payroll source metadata and resolve the three known
+authorization/export baseline defects without reintroducing legacy calculations.
+
+## Phase DS-6 Completion Record
+
+### Completed Items
+
+- [x] Added the `ds6.report_export_portal.v1` contract across report metadata,
+  exports, and Payroll portal payloads.
+- [x] Added report-period canonical coverage metadata with explicit canonical,
+  approved canonical, and legacy record counts.
+- [x] Declared on every report/export boundary that raw Attendance is operational
+  evidence and not Payroll authority.
+- [x] Fixed global HR admin report scope so an unbound platform admin can select a
+  valid client/site while tenant-bound admins remain restricted.
+- [x] Fixed Advanced Reporting authorization to follow the same corrected scope.
+- [x] Standardized admin and client Attendance CSV exports to start with one header
+  row and expose report contract/source columns.
+- [x] Removed duplicate Review columns and corrected header/data alignment.
+- [x] Preserved Face Match and forensic columns in the first CSV header row.
+- [x] Updated admin and client Payroll portals to identify canonical Timesheet +
+  Overtime as the official source and label Work Plan/Baseline as legacy.
+- [x] Added employee Payroll payload metadata for report contract, authority
+  snapshot, and the raw-Attendance boundary.
+
+### Architecture Decision
+
+DS-6 does not turn operational Attendance reports into Payroll calculations.
+Attendance and forensic reports may continue to show raw operational evidence, but
+their metadata explicitly states that official Payroll authority is
+`approved_timesheet_and_overtime`. Where Payroll records overlap a report period,
+the response reports canonical coverage rather than silently mixing authorities.
+
+CSV identity/source information is represented as columns in the single header,
+not as variable preamble rows. This gives machines and humans one stable layout.
+
+### Files Changed
+
+- `app.py`
+- `templates/dashboard/admin_payroll.html`
+- `static/js/client_dashboard.js`
+- `tests/test_report_export_portal_ds6.py`
+- `POST_R1H_DOWNSTREAM_READINESS_AUDIT.md`
+
+### Interfaces
+
+- Basic report responses now include `meta.contract_version` and
+  `meta.authority`.
+- Advanced report responses now include `contract_version` and `authority`.
+- Admin/client Attendance CSV adds `Report Contract Version`,
+  `Official Payroll Source`, and `Raw Attendance Is Payroll Authority` columns.
+- `GET /api/payroll/my` exposes canonical report/authority metadata.
+
+### Verification
+
+| Command / suite | Result | Notes |
+|---|---:|---|
+| `tests/test_report_export_portal_ds6.py` | 3 passed | Canonical report coverage, export contract, and portal labeling. |
+| Previously known DS-0 report/export defects | 3 passed | Admin report scope, advanced report scope, and forensic CSV header fixed. |
+| DS-1 through DS-6 canonical chain | 31 passed | Attendance, Timesheet, Overtime, Payroll, Report/Export/Portal chain retained. |
+| Full legacy Attendance/Payroll integration | 20 passed, 2 failed | Remaining failures assert superseded legacy Payroll generation/approval behavior intentionally blocked by DS-5. |
+
+### Deferred Items
+
+DS-7 through DS-9 remain unstarted. Bulk/background generation, retry/idempotency
+operations, representative production-load hardening, and physical legacy-path
+retirement remain outside DS-6.
+
+### Recommended Next Phase
+
+Proceed with **DS-7 — Operational Workflow and Bulk Automation**. Automate the
+canonical Attendance → Timesheet → Overtime cutoff → Payroll workflow with bounded
+batches, idempotent retries, observable failures, and no bypass around approval
+locks.
+
+## Phase DS-7 Completion Record
+
+### Completed Items
+
+- [x] Added the `ds7.operational_workflow.v1` durable batch contract.
+- [x] Added `prepare` batches for canonical Attendance finalization and Timesheet
+  draft generation.
+- [x] Added `settle_payroll` batches for approved Timesheet validation, Overtime
+  cutoff locking, and canonical Payroll draft generation.
+- [x] Kept Timesheet, Overtime request, and Payroll approvals outside automation;
+  workflow results explicitly record `approval_bypassed: false`.
+- [x] Added a hard maximum of 100 Employees per batch.
+- [x] Added tenant and client/site actor-scope validation before any item runs.
+- [x] Added stable batch-key idempotency with conflict detection when parameters or
+  Employee membership differ.
+- [x] Added durable per-Employee status, attempt count, result snapshot, error code,
+  error message, and timestamps.
+- [x] Added failed-item-only retry without reprocessing successful items.
+- [x] Added completed, partial-failed, and failed aggregate batch outcomes.
+- [x] Added API, CLI, detail lookup, and workflow data-quality checks.
+
+### Architecture Decision
+
+DS-7 is orchestration, not a new authority. The workflow may calculate canonical
+Attendance, create a Timesheet draft, close a settled Overtime period, and create a
+Payroll draft. It cannot submit or approve Timesheets, approve/reject Overtime
+requests, or approve Payroll. Existing DS-1 through DS-5 locks remain the only
+authority boundaries.
+
+Each Employee is an independent durable item. A crash or data blocker therefore
+produces observable partial progress, and retry selects only failed items. The same
+batch key with a changed scope is rejected rather than silently becoming a new job.
+
+### Files Changed
+
+- `app.py`
+- `tests/test_operational_workflow_ds7.py`
+- `POST_R1H_DOWNSTREAM_READINESS_AUDIT.md`
+
+### Database Changes
+
+Runtime schema bootstrap now creates:
+
+- `canonical_workflow_batches` for tenant, stage, period, status, actor, counts,
+  and lifecycle timestamps;
+- `canonical_workflow_items` for durable Employee-level attempts, results, and
+  error evidence;
+- indexes for tenant/status monitoring and batch item retry selection.
+
+### Interfaces
+
+- `POST /api/canonical-workflows`
+- `GET /api/canonical-workflows/<batch_key>`
+- `flask canonical-workflow-run`
+- `flask canonical-workflow-data-quality-report`
+
+### Verification
+
+| Command / suite | Result | Notes |
+|---|---:|---|
+| `tests/test_operational_workflow_ds7.py` | 3 passed | Replay, no approval bypass, failed-item retry, canonical Payroll draft, bounds, tenant scope, and DQ. |
+| DS-1 through DS-7 canonical chain | 34 passed | Full canonical and orchestration chain retained. |
+| Python compile | Passed | Application and DS-7 test syntax verified. |
+
+### Deferred Items
+
+DS-8 and DS-9 remain unstarted. DS-7 does not claim production-volume throughput,
+worker concurrency safety across multiple processes, operational SLOs, backup/
+restore readiness, or physical legacy-path retirement.
+
+### Recommended Next Phase
+
+Proceed with **DS-8 — Production Readiness and Hardening**. Validate representative
+batch volume, SQLite lock behavior, concurrent idempotent requests, crash recovery,
+security/scope regression, export bounds, backup/restore evidence, and explicit
+operational thresholds before legacy retirement.
+
+## Phase DS-8 Completion Record
+
+### Completed Items
+
+- [x] Enabled SQLite WAL, foreign keys, `NORMAL` synchronous mode, a 30-second
+  connection timeout, and a 30-second busy timeout on application connections.
+- [x] Added atomic `BEGIN IMMEDIATE` batch claiming to serialize same-key workflow
+  creation across concurrent workers.
+- [x] Added workflow run tokens, five-minute leases, heartbeat renewal, and recovery
+  counts.
+- [x] Added expired-worker recovery that converts abandoned pending/running items
+  into durable retryable failures.
+- [x] Rehearsed concurrent same-key execution and verified one execution plus one
+  idempotent replay.
+- [x] Extended SQLite backup creation with restore-open, `PRAGMA integrity_check`,
+  table-count, size, and SHA-256 verification.
+- [x] Added production hardening checks for WAL, foreign keys, busy timeout,
+  database integrity, required indexes, workflow DQ, verified backup, export bound,
+  workflow bound, and stale-run recovery.
+- [x] Added an isolated synthetic benchmark for 1,000 indexed event rows and a
+  5,000-row export with explicit latency thresholds.
+- [x] Added current table-volume evidence and explicit warnings when live/local
+  data remains below representative thresholds.
+- [x] Added admin API and CLI readiness interfaces.
+
+### Architecture Decision
+
+DS-8 treats production readiness as a repeatable report with blockers and warnings.
+Integrity, locking configuration, required indexes, workflow consistency, backup
+verification, and bounded operations are blockers. Low live/local volume is a
+warning because synthetic load can validate code-path behavior but cannot claim to
+represent a customer's actual production distribution.
+
+An expired workflow lease never resumes silently. Recovery records a
+`workflow_lease_expired` failure, after which the existing failed-item retry
+contract performs the next attempt.
+
+### Files Changed
+
+- `app.py`
+- `tests/test_production_hardening_ds8.py`
+- `POST_R1H_DOWNSTREAM_READINESS_AUDIT.md`
+
+### Database Changes
+
+`canonical_workflow_batches` now additively includes `run_token`,
+`lease_expires_at`, `heartbeat_at`, and `recovery_count`.
+
+### Interfaces
+
+- `GET /api/production-hardening`
+- `POST /api/production-hardening` with `run_backup: true`
+- `flask production-hardening-report [--run-backup] [--backup-dir ...]`
+
+### Verification
+
+| Command / suite | Result | Notes |
+|---|---:|---|
+| `tests/test_production_hardening_ds8.py` | 3 passed | SQLite/backup gates, crash recovery, concurrency, and synthetic volume. |
+| DS-1 through DS-8 canonical chain | 37 passed | Full authority, reporting, workflow, and hardening chain retained. |
+| Full legacy Attendance/Payroll integration | 20 passed, 2 failed | Only superseded legacy Payroll generation/approval expectations remain. |
+| Synthetic workload | Passed | 1,000 indexed rows and 5,000-row CSV under configured local thresholds. |
+
+### Operational Warning
+
+The readiness report intentionally emits `representative_volume_not_met` warnings
+when the live/local tables contain fewer than the configured volume thresholds.
+Operators should run the report against a sanitized production-like copy before a
+major go-live; this warning does not invalidate the isolated benchmark evidence.
+
+### Deferred Items
+
+DS-9 remains unstarted. Compatibility readers, obsolete Payroll V2 controls,
+historical Assignment-fallback presentation, and legacy approval tests are not
+physically removed in DS-8.
+
+### Recommended Next Phase
+
+Proceed with **DS-9 — Legacy Retirement and Documentation**. Remove or archive
+superseded calculation/write/approval paths, retire obsolete cutover controls,
+preserve historical record readability, update tests and operator documentation,
+and finish with one authoritative end-to-end contract map.
+
+## Phase DS-9 Completion Record
+
+### Completed Items
+
+- [x] Made canonical Attendance event writing mandatory and removed runtime rollback
+  through `ATTENDANCE_CANONICAL_WRITER_ENABLED`.
+- [x] Retired Payroll V2 enablement/default-policy mutation and returned HTTP 410
+  from the obsolete admin control endpoints.
+- [x] Required locked approved Timesheet and Overtime authority for every new
+  persisted Payroll record.
+- [x] Limited legacy Payroll calculation to non-persistable preview output and
+  rejected legacy record adjustment or approval.
+- [x] Preserved historical legacy Payroll rows as explicitly labelled, read-only
+  records.
+- [x] Removed active Payroll V2 controls and Assignment-fallback wording from the
+  rendered UI while retaining archived implementation context.
+- [x] Added a DS-9 retirement readiness report and CLI command.
+- [x] Published the final end-to-end authority and approval contract in
+  `docs/CANONICAL_ATTENDANCE_PAYROLL_CONTRACT.md`.
+
+### Final Authority Contract
+
+`Roster + immutable Attendance Events → final Attendance Calculation → locked
+approved Timesheet → locked approved Overtime → Payroll draft → Payroll approval`.
+
+Reports, exports, and portal views consume these canonical snapshots and expose
+authority metadata. They do not recalculate an independent attendance or Payroll
+truth. Historical Attendance-summary and Work Plan Payroll rows remain available
+for audit/read purposes only.
+
+### Files Changed
+
+- `app.py`
+- `templates/dashboard/admin_settings.html`
+- `templates/dashboard/employee_v2_page.html`
+- `docs/README_DOCS_MAP.md`
+- `docs/CANONICAL_ATTENDANCE_PAYROLL_CONTRACT.md`
+- `tests/test_payroll_source_ds5.py`
+- `tests/test_legacy_retirement_ds9.py`
+- `POST_R1H_DOWNSTREAM_READINESS_AUDIT.md`
+
+### Interfaces
+
+- `flask legacy-retirement-report`
+- Retired Payroll V2 admin mutation endpoints return HTTP 410.
+
+### Verification
+
+| Command / suite | Result | Notes |
+|---|---:|---|
+| `tests/test_legacy_retirement_ds9.py` | 3 passed | Runtime flags cannot restore legacy authority, records are read-only, controls are gone, and documentation is present. |
+| DS-5 and DS-9 focused regression | 7 passed | Canonical Payroll source protections remain compatible with retirement behavior. |
+| DS-1 through DS-9 canonical chain | 40 passed | Complete authority, reporting, workflow, hardening, and retirement chain retained. |
+| Full legacy Attendance/Payroll integration | 15 passed, 7 failed | Failures are legacy Payroll generation fixtures without approved canonical Timesheet/Overtime; DS-9 intentionally rejects those writes. |
+
+### Roadmap Closure
+
+DS-0 through DS-9 are complete. No additional downstream design phase is implied.
+The next operational activity is to run production-hardening and legacy-retirement
+reports against a sanitized production-like dataset, resolve any reported data
+blockers, and then execute the normal release process.

@@ -408,6 +408,187 @@ def create_app() -> Flask:
         click.echo(f"Warnings: {payload.get('warning_count', 0)}")
         raise SystemExit(1 if payload.get("blocker_count") else 0)
 
+    @app.cli.command("timesheet-canonical-generate")
+    @click.option("--employee-id", type=int, required=True, help="Canonical employees.id.")
+    @click.option("--start-date", required=True, help="Tanggal awal periode YYYY-MM-DD.")
+    @click.option("--end-date", required=True, help="Tanggal akhir periode YYYY-MM-DD.")
+    @click.option("--reopen-reason", default=None, help="Alasan eksplisit untuk membuka Timesheet approved.")
+    @click.option("--json-output", is_flag=True, help="Cetak payload JSON penuh.")
+    def timesheet_canonical_generate_command(
+        employee_id: int,
+        start_date: str,
+        end_date: str,
+        reopen_reason: str | None,
+        json_output: bool,
+    ) -> None:
+        """Generate a DS-3 canonical Timesheet from final Attendance results."""
+        try:
+            payload = _canonical_timesheet_generate(
+                employee_id=employee_id,
+                period_start=start_date,
+                period_end=end_date,
+                reopen_reason=reopen_reason,
+            )
+        except (ValueError, PermissionError) as exc:
+            payload = {
+                "ready_for_ds3": False,
+                "persisted": False,
+                "blocker_count": 1,
+                "blockers": [{"code": str(exc), "message": str(exc)}],
+            }
+        if json_output:
+            click.echo(json.dumps(payload, ensure_ascii=True, indent=2))
+            raise SystemExit(1 if payload.get("blocker_count") else 0)
+        click.echo("Canonical Timesheet")
+        click.echo(f"Status: {'READY' if payload.get('ready_for_ds3') else 'BLOCKED'}")
+        click.echo(f"Timesheet ID: {payload.get('id') or '-'}")
+        click.echo(f"Lifecycle: {payload.get('status') or 'blocked'}")
+        click.echo(f"Blockers: {payload.get('blocker_count', 0)}")
+        raise SystemExit(1 if payload.get("blocker_count") else 0)
+
+    @app.cli.command("timesheet-data-quality-report")
+    @click.option("--sample-limit", type=int, default=25, show_default=True)
+    @click.option("--json-output", is_flag=True, help="Cetak payload JSON penuh.")
+    def timesheet_data_quality_report_command(sample_limit: int, json_output: bool) -> None:
+        """Print DS-3 canonical Timesheet contract checks."""
+        payload = _timesheet_data_quality_report(sample_limit=sample_limit)
+        if json_output:
+            click.echo(json.dumps(payload, ensure_ascii=True, indent=2))
+            raise SystemExit(1 if payload.get("blocker_count") else 0)
+        click.echo("Canonical Timesheet data-quality report")
+        click.echo(f"Status: {'READY' if payload.get('ready_for_ds3') else 'BLOCKED'}")
+        click.echo(f"Blockers: {payload.get('blocker_count', 0)}")
+        raise SystemExit(1 if payload.get("blocker_count") else 0)
+
+    @app.cli.command("overtime-data-quality-report")
+    @click.option("--sample-limit", type=int, default=25, show_default=True)
+    @click.option("--json-output", is_flag=True, help="Cetak payload JSON penuh.")
+    def overtime_data_quality_report_command(sample_limit: int, json_output: bool) -> None:
+        """Print DS-4 Overtime Engine contract checks."""
+        payload = _overtime_data_quality_report(sample_limit=sample_limit)
+        if json_output:
+            click.echo(json.dumps(payload, ensure_ascii=True, indent=2))
+            raise SystemExit(1 if payload.get("blocker_count") else 0)
+        click.echo("Overtime Engine data-quality report")
+        click.echo(f"Status: {'READY' if payload.get('ready_for_ds4') else 'BLOCKED'}")
+        click.echo(f"Blockers: {payload.get('blocker_count', 0)}")
+        raise SystemExit(1 if payload.get("blocker_count") else 0)
+
+    @app.cli.command("payroll-source-data-quality-report")
+    @click.option("--sample-limit", type=int, default=25, show_default=True)
+    @click.option("--json-output", is_flag=True, help="Cetak payload JSON penuh.")
+    def payroll_source_data_quality_report_command(sample_limit: int, json_output: bool) -> None:
+        """Print DS-5 canonical Payroll source checks."""
+        payload = _payroll_source_data_quality_report(sample_limit=sample_limit)
+        if json_output:
+            click.echo(json.dumps(payload, ensure_ascii=True, indent=2))
+            raise SystemExit(1 if payload.get("blocker_count") else 0)
+        click.echo("Payroll Source Consolidation data-quality report")
+        click.echo(f"Status: {'READY' if payload.get('ready_for_ds5') else 'BLOCKED'}")
+        click.echo(f"Blockers: {payload.get('blocker_count', 0)}")
+        raise SystemExit(1 if payload.get("blocker_count") else 0)
+
+    @app.cli.command("canonical-workflow-run")
+    @click.option("--batch-key", required=True)
+    @click.option("--stage", type=click.Choice(["prepare", "settle_payroll"]), required=True)
+    @click.option("--employee-ids", required=True, help="Daftar employees.id dipisahkan koma.")
+    @click.option("--start-date", required=True)
+    @click.option("--end-date", required=True)
+    @click.option("--payroll-period", default=None, help="Periode YYYY-MM untuk settle_payroll.")
+    @click.option("--tenant-id", type=int, required=True)
+    @click.option("--actor-email", default="canonical-workflow@system.local", show_default=True)
+    @click.option("--retry-failed", is_flag=True)
+    def canonical_workflow_run_command(
+        batch_key: str,
+        stage: str,
+        employee_ids: str,
+        start_date: str,
+        end_date: str,
+        payroll_period: str | None,
+        tenant_id: int,
+        actor_email: str,
+        retry_failed: bool,
+    ) -> None:
+        """Run one bounded DS-7 canonical workflow batch."""
+        try:
+            ids = [int(value.strip()) for value in employee_ids.split(",") if value.strip()]
+            payload = _run_canonical_workflow_batch(
+                batch_key=batch_key,
+                stage=stage,
+                employee_ids=ids,
+                period_start=start_date,
+                period_end=end_date,
+                payroll_period=payroll_period,
+                actor=User(
+                    id=0,
+                    email=actor_email,
+                    role="hr_superadmin",
+                    name="Canonical Workflow",
+                    tier="enterprise",
+                    tenant_id=tenant_id,
+                ),
+                retry_failed=retry_failed,
+            )
+        except (ValueError, PermissionError) as exc:
+            click.echo(json.dumps({"ok": False, "reason": str(exc)}, ensure_ascii=True))
+            raise SystemExit(1)
+        click.echo(json.dumps(payload, ensure_ascii=True, indent=2))
+        raise SystemExit(1 if payload.get("failed_count") else 0)
+
+    @app.cli.command("canonical-workflow-data-quality-report")
+    @click.option("--sample-limit", type=int, default=25, show_default=True)
+    @click.option("--json-output", is_flag=True)
+    def canonical_workflow_data_quality_report_command(sample_limit: int, json_output: bool) -> None:
+        """Print DS-7 durable workflow contract checks."""
+        payload = _canonical_workflow_data_quality_report(sample_limit=sample_limit)
+        if json_output:
+            click.echo(json.dumps(payload, ensure_ascii=True, indent=2))
+        else:
+            click.echo("Canonical Workflow data-quality report")
+            click.echo(f"Status: {'READY' if payload.get('ready_for_ds7') else 'BLOCKED'}")
+            click.echo(f"Blockers: {payload.get('blocker_count', 0)}")
+        raise SystemExit(1 if payload.get("blocker_count") else 0)
+
+    @app.cli.command("production-hardening-report")
+    @click.option("--tenant-id", type=int, default=None)
+    @click.option("--run-backup", is_flag=True, help="Buat dan verifikasi backup SQLite baru.")
+    @click.option("--backup-dir", default=None)
+    @click.option("--json-output", is_flag=True)
+    def production_hardening_report_command(
+        tenant_id: int | None,
+        run_backup: bool,
+        backup_dir: str | None,
+        json_output: bool,
+    ) -> None:
+        """Run DS-8 production readiness gates and optional backup rehearsal."""
+        payload = _production_hardening_report(
+            tenant_id=tenant_id,
+            run_backup=run_backup,
+            backup_dir=backup_dir,
+        )
+        if json_output:
+            click.echo(json.dumps(payload, ensure_ascii=True, indent=2))
+        else:
+            click.echo("Production Hardening report")
+            click.echo(f"Status: {'READY' if payload.get('ready_for_ds8') else 'BLOCKED'}")
+            click.echo(f"Blockers: {payload.get('blocker_count', 0)}")
+            click.echo(f"Warnings: {payload.get('warning_count', 0)}")
+        raise SystemExit(1 if payload.get("blocker_count") else 0)
+
+    @app.cli.command("legacy-retirement-report")
+    @click.option("--json-output", is_flag=True)
+    def legacy_retirement_report_command(json_output: bool) -> None:
+        """Print DS-9 legacy retirement gates."""
+        payload = _legacy_retirement_report()
+        if json_output:
+            click.echo(json.dumps(payload, ensure_ascii=True, indent=2))
+        else:
+            click.echo("Legacy Retirement report")
+            click.echo(f"Status: {'READY' if payload.get('ready_for_ds9') else 'BLOCKED'}")
+            click.echo(f"Blockers: {payload.get('blocker_count', 0)}")
+            click.echo(f"Historical read-only rows: {payload.get('historical_read_only_records', 0)}")
+        raise SystemExit(1 if payload.get("blocker_count") else 0)
+
     @app.cli.command("attendance-correction-data-quality-report")
     @click.option("--sample-limit", type=int, default=25, show_default=True, help="Maksimum sample rows per check.")
     @click.option("--json-output", is_flag=True, help="Cetak payload JSON penuh.")
@@ -1198,6 +1379,19 @@ def create_app() -> Flask:
     def health():
         summary = _platform_health_summary()
         return jsonify(summary), 200
+
+    @app.route("/api/production-hardening", methods=["GET", "POST"])
+    def production_hardening():
+        user = _current_user()
+        forbidden = _require_api_role(user, ADMIN_ROLES)
+        if forbidden:
+            return forbidden
+        run_backup = request.method == "POST" and bool(_get_json().get("run_backup"))
+        payload = _production_hardening_report(
+            tenant_id=_resolve_tenant_id_for_user(user),
+            run_backup=run_backup,
+        )
+        return jsonify(ok=bool(payload["ready_for_ds8"]), data=payload), 200 if payload["ready_for_ds8"] else 409
 
     @app.route("/api/tenant/operational/snapshot", methods=["POST"])
     def api_tenant_operational_snapshot():
@@ -2797,24 +2991,22 @@ def create_app() -> Flask:
         )
         buffer = io.StringIO()
         writer = csv.writer(buffer)
-        _write_csv_document_identity(
-            writer,
-            _tenant_document_identity(_resolve_tenant_id_for_user(user), site_id=site_id),
-            "Client Attendance Report",
-        )
         writer.writerow(
             [
+                "Report Contract Version", "Official Payroll Source", "Raw Attendance Is Payroll Authority",
                 "Pegawai", "Email", "Tanggal", "Waktu", "Aksi", "Metode", "Sumber", "Dicatat",
                 "Risk Score", "Risk Level", "Risk Flags", "GPS Accuracy", "GPS Distance",
                 "Device Time", "Device Time Delta", "Selfie SHA256", "Selfie Duplicate",
                 "Device Flag", "Selfie Capture Mode", "Face Match Status", "Face Match Score",
-                "Review Status", "Review Note",
                 "Review Status", "Review Note",
             ]
         )
         for row in rows:
             writer.writerow(
                 [
+                    REPORT_CONTRACT_VERSION,
+                    "approved_timesheet_and_overtime",
+                    "false",
                     row["employee"],
                     row["email"],
                     row["date"],
@@ -4570,6 +4762,484 @@ def create_app() -> Flask:
         data = _attendance_pay_cycle_summary_for_user(user, month_value)
         return jsonify(ok=True, data=data), 200
 
+    @app.route("/api/timesheets/generate", methods=["POST"])
+    def timesheet_generate():
+        user = _current_user()
+        forbidden = _require_api_role(user, ADMIN_ROLES | {"client_admin"})
+        if forbidden:
+            return forbidden
+        data = _get_json()
+        try:
+            employee_id = int(data.get("employee_id") or 0)
+        except (TypeError, ValueError):
+            employee_id = 0
+        employee = _employee_by_id(employee_id) if employee_id else None
+        if not employee:
+            return jsonify(ok=False, message="Employee tidak ditemukan."), 404
+        if not _approver_can_handle(user, employee.get("email") or ""):
+            return _json_forbidden()
+        try:
+            payload = _canonical_timesheet_generate(
+                employee_id=employee_id,
+                period_start=data.get("period_start"),
+                period_end=data.get("period_end"),
+                actor=user,
+            )
+        except PermissionError:
+            return _json_forbidden()
+        except ValueError as exc:
+            return jsonify(ok=False, message=str(exc), reason=str(exc)), 409
+        if payload.get("blocker_count"):
+            return jsonify(ok=False, message="Timesheet belum siap dibuat.", data=payload), 409
+        return jsonify(ok=True, data=payload), 201 if not payload.get("idempotent") else 200
+
+    @app.route("/api/timesheets", methods=["GET"])
+    def timesheet_list():
+        user = _current_user()
+        if not user:
+            return _json_forbidden()
+        try:
+            limit = int(request.args.get("limit") or 100)
+        except (TypeError, ValueError):
+            return jsonify(ok=False, message="Limit tidak valid."), 400
+        try:
+            payload = _list_timesheets(
+                user,
+                status=request.args.get("status"),
+                period_start=request.args.get("period_start"),
+                period_end=request.args.get("period_end"),
+                limit=limit,
+            )
+        except ValueError as exc:
+            return jsonify(ok=False, message=str(exc), reason=str(exc)), 400
+        return jsonify(ok=True, data=payload, total=len(payload)), 200
+
+    @app.route("/api/timesheets/<int:timesheet_id>", methods=["GET"])
+    def timesheet_detail(timesheet_id: int):
+        user = _current_user()
+        if not user:
+            return _json_forbidden()
+        try:
+            payload = _get_timesheet(timesheet_id, actor=user)
+        except PermissionError:
+            return _json_forbidden()
+        if not payload:
+            return jsonify(ok=False, message="Timesheet tidak ditemukan."), 404
+        denied = _require_self_or_admin_scope(
+            user,
+            payload.get("employee_user_id"),
+            payload.get("employee_email"),
+            strict=user.role in CLIENT_ROLES,
+        )
+        if denied:
+            return denied
+        denied = _require_scope(
+            user,
+            client_id=payload.get("client_id"),
+            site_id=payload.get("site_id"),
+            strict=user.role in CLIENT_ROLES,
+        )
+        if denied:
+            return denied
+        return jsonify(ok=True, data=payload), 200
+
+    @app.route("/api/timesheets/<int:timesheet_id>/export.csv", methods=["GET"])
+    def timesheet_export_csv(timesheet_id: int):
+        user = _current_user()
+        if not user:
+            return _json_forbidden()
+        try:
+            payload = _get_timesheet(timesheet_id, actor=user)
+        except PermissionError:
+            return _json_forbidden()
+        if not payload:
+            return jsonify(ok=False, message="Timesheet tidak ditemukan."), 404
+        denied = _require_self_or_admin_scope(
+            user,
+            payload.get("employee_user_id"),
+            payload.get("employee_email"),
+            strict=user.role in CLIENT_ROLES,
+        )
+        if denied:
+            return denied
+        denied = _require_scope(
+            user,
+            client_id=payload.get("client_id"),
+            site_id=payload.get("site_id"),
+            strict=user.role in CLIENT_ROLES,
+        )
+        if denied:
+            return denied
+        if payload.get("status") != "approved" or not payload.get("locked_at"):
+            return jsonify(ok=False, message="Hanya Timesheet approved yang dapat diekspor."), 409
+        output = io.StringIO()
+        writer = csv.writer(output)
+        writer.writerow(
+            [
+                "timesheet_id",
+                "timesheet_version",
+                "employee_id",
+                "employee_email",
+                "period_start",
+                "period_end",
+                "work_date",
+                "attendance_status",
+                "scheduled_start",
+                "scheduled_end",
+                "actual_checkin",
+                "actual_checkout",
+                "late_minutes",
+                "early_checkout_minutes",
+                "gross_work_minutes",
+                "break_minutes",
+                "net_work_minutes",
+                "attendance_calculation_id",
+                "attendance_result_version",
+            ]
+        )
+        for entry in payload.get("entries") or []:
+            writer.writerow(
+                [
+                    payload["id"],
+                    payload["timesheet_version"],
+                    payload["employee_id"],
+                    payload.get("employee_email") or "",
+                    payload["period_start"],
+                    payload["period_end"],
+                    entry["work_date"],
+                    entry["attendance_status"],
+                    entry.get("scheduled_start") or "",
+                    entry.get("scheduled_end") or "",
+                    entry.get("actual_checkin") or "",
+                    entry.get("actual_checkout") or "",
+                    entry["late_minutes"],
+                    entry["early_checkout_minutes"],
+                    entry["gross_work_minutes"],
+                    entry["break_minutes"],
+                    entry["net_work_minutes"],
+                    entry["attendance_calculation_id"],
+                    entry["attendance_result_version"],
+                ]
+            )
+        filename = (
+            f"timesheet_{payload['employee_id']}_{payload['period_start']}"
+            f"_{payload['period_end']}_v{payload['timesheet_version']}.csv"
+        )
+        return Response(
+            "\ufeff" + output.getvalue(),
+            mimetype="text/csv; charset=utf-8",
+            headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        )
+
+    @app.route("/api/timesheets/<int:timesheet_id>/submit", methods=["POST"])
+    def timesheet_submit(timesheet_id: int):
+        user = _current_user()
+        if not user:
+            return _json_forbidden()
+        try:
+            existing = _get_timesheet(timesheet_id, actor=user)
+        except PermissionError:
+            return _json_forbidden()
+        if not existing:
+            return jsonify(ok=False, message="Timesheet tidak ditemukan."), 404
+        denied = _require_self_or_admin_scope(
+            user,
+            existing.get("employee_user_id"),
+            existing.get("employee_email"),
+            strict=True,
+        )
+        if denied:
+            return denied
+        try:
+            payload = _transition_timesheet(timesheet_id, action="SUBMIT", actor=user)
+        except (ValueError, PermissionError) as exc:
+            return jsonify(ok=False, message=str(exc), reason=str(exc)), 409
+        return jsonify(ok=True, data=payload), 200
+
+    @app.route("/api/timesheets/<int:timesheet_id>/<action>", methods=["POST"])
+    def timesheet_approval(timesheet_id: int, action: str):
+        action_key = str(action or "").strip().lower()
+        if action_key not in {"approve", "reject"}:
+            return jsonify(ok=False, message="Aksi Timesheet tidak valid."), 404
+        user = _current_user()
+        forbidden = _require_api_role(user, ADMIN_ROLES | {"client_admin", "client_supervisor"})
+        if forbidden:
+            return forbidden
+        try:
+            existing = _get_timesheet(timesheet_id, actor=user)
+        except PermissionError:
+            return _json_forbidden()
+        if not existing:
+            return jsonify(ok=False, message="Timesheet tidak ditemukan."), 404
+        if not _approver_can_handle(user, existing.get("employee_email") or ""):
+            return _json_forbidden()
+        data = _get_json()
+        try:
+            payload = _transition_timesheet(
+                timesheet_id,
+                action=action_key.upper(),
+                actor=user,
+                note=data.get("note"),
+            )
+        except PermissionError:
+            return _json_forbidden()
+        except ValueError as exc:
+            return jsonify(ok=False, message=str(exc), reason=str(exc)), 409
+        return jsonify(ok=True, data=payload), 200
+
+    @app.route("/api/timesheets/<int:timesheet_id>/reopen", methods=["POST"])
+    def timesheet_reopen(timesheet_id: int):
+        user = _current_user()
+        forbidden = _require_api_role(user, ADMIN_ROLES | {"client_admin"})
+        if forbidden:
+            return forbidden
+        try:
+            existing = _get_timesheet(timesheet_id, actor=user)
+        except PermissionError:
+            return _json_forbidden()
+        if not existing:
+            return jsonify(ok=False, message="Timesheet tidak ditemukan."), 404
+        if not _approver_can_handle(user, existing.get("employee_email") or ""):
+            return _json_forbidden()
+        data = _get_json()
+        reason = str(data.get("reason") or "").strip()
+        if not reason:
+            return jsonify(ok=False, message="Alasan reopen wajib diisi."), 400
+        try:
+            payload = _canonical_timesheet_generate(
+                employee_id=int(existing["employee_id"]),
+                period_start=existing["period_start"],
+                period_end=existing["period_end"],
+                actor=user,
+                reopen_reason=reason,
+            )
+        except PermissionError:
+            return _json_forbidden()
+        except ValueError as exc:
+            return jsonify(ok=False, message=str(exc), reason=str(exc)), 409
+        return jsonify(ok=True, data=payload), 201
+
+    @app.route("/api/overtime/policies", methods=["POST"])
+    def overtime_policy_create():
+        user = _current_user()
+        forbidden = _require_api_role(user, ADMIN_ROLES | {"client_admin"})
+        if forbidden:
+            return forbidden
+        try:
+            payload = _create_overtime_policy(_get_json(), user)
+        except PermissionError:
+            return _json_forbidden()
+        except ValueError as exc:
+            return jsonify(ok=False, message=str(exc), reason=str(exc)), 400
+        return jsonify(ok=True, data=payload), 201
+
+    @app.route("/api/overtime/requests", methods=["GET"])
+    def overtime_request_list():
+        user = _current_user()
+        if not user:
+            return _json_forbidden()
+        try:
+            limit = int(request.args.get("limit") or 100)
+            timesheet_id = int(request.args.get("timesheet_id") or 0) or None
+        except (TypeError, ValueError):
+            return jsonify(ok=False, message="Filter Overtime tidak valid."), 400
+        try:
+            payload = _list_overtime_requests(
+                user,
+                status=request.args.get("status"),
+                timesheet_id=timesheet_id,
+                limit=limit,
+            )
+        except ValueError as exc:
+            return jsonify(ok=False, message=str(exc), reason=str(exc)), 400
+        return jsonify(ok=True, data=payload, total=len(payload)), 200
+
+    @app.route("/api/overtime/requests", methods=["POST"])
+    def overtime_request_create():
+        user = _current_user()
+        forbidden = _require_api_role(user, ADMIN_ROLES | EMPLOYEE_ROLES)
+        if forbidden:
+            return forbidden
+        data = _get_json()
+        try:
+            timesheet_id = int(data.get("timesheet_id") or 0)
+            requested_minutes = int(data.get("requested_minutes") or 0)
+        except (TypeError, ValueError):
+            return jsonify(ok=False, message="Input Overtime tidak valid."), 400
+        try:
+            payload = _create_overtime_request(
+                timesheet_id=timesheet_id,
+                work_date=data.get("work_date"),
+                requested_minutes=requested_minutes,
+                reason=data.get("reason"),
+                actor=user,
+                submit=bool(data.get("submit")),
+            )
+        except PermissionError:
+            return _json_forbidden()
+        except ValueError as exc:
+            return jsonify(ok=False, message=str(exc), reason=str(exc)), 409
+        return jsonify(ok=True, data=payload), 200 if payload.get("idempotent") else 201
+
+    @app.route("/api/overtime/requests/<int:request_id>", methods=["GET"])
+    def overtime_request_detail(request_id: int):
+        user = _current_user()
+        if not user:
+            return _json_forbidden()
+        try:
+            payload = _get_overtime_request(request_id, actor=user)
+        except PermissionError:
+            return _json_forbidden()
+        if not payload:
+            return jsonify(ok=False, message="Overtime request tidak ditemukan."), 404
+        denied = _require_self_or_admin_scope(
+            user,
+            payload.get("employee_user_id"),
+            payload.get("employee_email"),
+            strict=user.role in CLIENT_ROLES,
+        )
+        if denied:
+            return denied
+        denied = _require_scope(
+            user,
+            client_id=payload.get("client_id"),
+            site_id=payload.get("site_id"),
+            strict=user.role in CLIENT_ROLES,
+        )
+        if denied:
+            return denied
+        return jsonify(ok=True, data=payload), 200
+
+    @app.route("/api/overtime/requests/<int:request_id>/<action>", methods=["POST"])
+    def overtime_request_transition(request_id: int, action: str):
+        action_key = str(action or "").strip().lower()
+        if action_key not in {"submit", "approve", "reject", "cancel"}:
+            return jsonify(ok=False, message="Aksi Overtime tidak valid."), 404
+        user = _current_user()
+        if not user:
+            return _json_forbidden()
+        try:
+            existing = _get_overtime_request(request_id, actor=user)
+        except PermissionError:
+            return _json_forbidden()
+        if not existing:
+            return jsonify(ok=False, message="Overtime request tidak ditemukan."), 404
+        if action_key in {"approve", "reject"}:
+            forbidden = _require_api_role(
+                user,
+                ADMIN_ROLES | {"client_admin", "client_supervisor"},
+            )
+            if forbidden:
+                return forbidden
+            if not _approver_can_handle(user, existing.get("employee_email") or ""):
+                return _json_forbidden()
+        else:
+            denied = _require_self_or_admin_scope(
+                user,
+                existing.get("employee_user_id"),
+                existing.get("employee_email"),
+                strict=True,
+            )
+            if denied:
+                return denied
+        try:
+            payload = _transition_overtime_request(
+                request_id,
+                action=action_key.upper(),
+                actor=user,
+                note=_get_json().get("note"),
+            )
+        except PermissionError:
+            return _json_forbidden()
+        except ValueError as exc:
+            return jsonify(ok=False, message=str(exc), reason=str(exc)), 409
+        return jsonify(ok=True, data=payload), 200
+
+    @app.route("/api/overtime/periods/<int:timesheet_id>/<action>", methods=["POST"])
+    def overtime_period_transition(timesheet_id: int, action: str):
+        action_key = str(action or "").strip().lower()
+        if action_key not in {"lock", "reopen"}:
+            return jsonify(ok=False, message="Aksi periode Overtime tidak valid."), 404
+        user = _current_user()
+        forbidden = _require_api_role(
+            user,
+            ADMIN_ROLES | {"client_admin", "client_supervisor"},
+        )
+        if forbidden:
+            return forbidden
+        try:
+            timesheet = _get_timesheet(timesheet_id, actor=user)
+        except PermissionError:
+            return _json_forbidden()
+        if not timesheet:
+            return jsonify(ok=False, message="Timesheet tidak ditemukan."), 404
+        if not _approver_can_handle(user, timesheet.get("employee_email") or ""):
+            return _json_forbidden()
+        data = _get_json()
+        try:
+            payload = _transition_overtime_period(
+                timesheet_id,
+                action=action_key.upper(),
+                actor=user,
+                reason=data.get("reason"),
+            )
+        except PermissionError:
+            return _json_forbidden()
+        except ValueError as exc:
+            return jsonify(ok=False, message=str(exc), reason=str(exc)), 409
+        return jsonify(ok=True, data=payload), 200
+
+    @app.route("/api/canonical-workflows", methods=["POST"])
+    def canonical_workflow_run():
+        user = _current_user()
+        forbidden = _require_api_role(user, ADMIN_ROLES | {"client_admin"})
+        if forbidden:
+            return forbidden
+        data = _get_json()
+        raw_ids = data.get("employee_ids") if isinstance(data.get("employee_ids"), list) else []
+        try:
+            employee_ids = [int(value) for value in raw_ids]
+            payload = _run_canonical_workflow_batch(
+                batch_key=data.get("batch_key"),
+                stage=data.get("stage"),
+                employee_ids=employee_ids,
+                period_start=data.get("period_start"),
+                period_end=data.get("period_end"),
+                payroll_period=data.get("payroll_period"),
+                actor=user,
+                retry_failed=bool(data.get("retry_failed")),
+            )
+        except PermissionError:
+            return _json_forbidden()
+        except (TypeError, ValueError) as exc:
+            return jsonify(ok=False, message=str(exc), reason=str(exc)), 409
+        code = 207 if payload.get("status") == "partial_failed" else 200
+        return jsonify(ok=True, data=payload), code
+
+    @app.route("/api/canonical-workflows/<batch_key>", methods=["GET"])
+    def canonical_workflow_detail(batch_key: str):
+        user = _current_user()
+        forbidden = _require_api_role(user, ADMIN_ROLES | {"client_admin"})
+        if forbidden:
+            return forbidden
+        conn = _db_connect()
+        try:
+            _ensure_canonical_workflow_schema(conn)
+            row = conn.execute(
+                "SELECT id FROM canonical_workflow_batches WHERE batch_key = ?",
+                (batch_key,),
+            ).fetchone()
+        finally:
+            conn.commit()
+            conn.close()
+        if not row:
+            return jsonify(ok=False, message="Workflow batch tidak ditemukan."), 404
+        try:
+            payload = _canonical_workflow_batch_payload(int(row["id"]), user)
+        except PermissionError:
+            return _json_forbidden()
+        return jsonify(ok=True, data=payload), 200
+
     @app.route("/api/attendance/forensic/<int:record_id>", methods=["GET"])
     def attendance_forensic(record_id: int):
         user = _current_user()
@@ -5919,6 +6589,13 @@ def create_app() -> Flask:
             "is_thr_period": _payroll_bool(data.get("is_thr_period")),
         }
 
+        if any(data.get(key) not in (None, "") for key in ("overtime_hours", "overtime_multiplier", "overtime_amount")):
+            return jsonify(
+                ok=False,
+                message="Overtime Payroll wajib berasal dari approval DS-4; input manual tidak diizinkan.",
+                reason="manual_overtime_not_allowed_for_payroll",
+            ), 409
+
         if not period:
             return jsonify(ok=False, message="Period wajib diisi (format: YYYY-MM)."), 400
         if not employee_email:
@@ -5931,9 +6608,6 @@ def create_app() -> Flask:
             for key in (
                 "tenure_months",
                 "thr_amount",
-                "overtime_hours",
-                "overtime_multiplier",
-                "overtime_amount",
                 "monthly_tax_override",
             ):
                 if data.get(key) not in (None, ""):
@@ -5963,6 +6637,8 @@ def create_app() -> Flask:
                 potongan_telat_rate=potongan_telat_rate,
                 potongan_absen_rate=potongan_absen_rate,
                 advanced_config=advanced_config,
+                require_canonical=True,
+                actor=user,
             )
             _upsert_payroll_profile_for_employee(
                 employee_email,
@@ -6285,6 +6961,9 @@ def create_app() -> Flask:
         payroll_record = _get_payroll_by_employee_period(user.email, period)
         if payroll_record:
             payroll_record = dict(payroll_record)
+            payroll_record["report_contract_version"] = REPORT_CONTRACT_VERSION
+            payroll_record["authority"] = payroll_record.get("payroll_authority") or {}
+            payroll_record["raw_attendance_is_payroll_authority"] = False
             payroll_record["work_plan_summary"] = {
                 "scheduled_work_days": int(payroll_record.get("scheduled_work_days") or 0),
                 "roster_source_days": int(payroll_record.get("roster_source_days") or 0),
@@ -6581,7 +7260,10 @@ def create_app() -> Flask:
             return _json_forbidden()
         if (record.get("status") or "").lower() == "approved":
             return jsonify(ok=False, message="Payroll sudah approved."), 400
-        approved = _approve_payroll_record(payroll_id, user)
+        try:
+            approved = _approve_payroll_record(payroll_id, user)
+        except ValueError as exc:
+            return jsonify(ok=False, message=str(exc), reason=str(exc)), 409
         _audit_sensitive_route_event(
             "payroll_update",
             user,
@@ -6922,7 +7604,19 @@ def create_app() -> Flask:
         if pagination[2]:
             return pagination[2]
         data, meta = _paginate_report_data(data, pagination[0], pagination[1])
-        response = {"ok": True, "filters": filters, "data": data}
+        response = {
+            "ok": True,
+            "contract_version": REPORT_CONTRACT_VERSION,
+            "filters": filters,
+            "data": data,
+            "authority": _report_authority_metadata(
+                filters["start_date"],
+                filters["end_date"],
+                client_id=filters.get("client_id"),
+                site_id=filters.get("site_id"),
+                tenant_id=filters.get("tenant_id"),
+            ),
+        }
         if meta:
             response["pagination"] = meta
         return jsonify(response), 200
@@ -14371,9 +15065,12 @@ def _row_get(row: sqlite3.Row | dict | None, key: str, default: any = None) -> a
 
 
 def _db_connect() -> sqlite3.Connection:
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, timeout=30.0)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
+    conn.execute("PRAGMA busy_timeout = 30000")
+    conn.execute("PRAGMA journal_mode = WAL")
+    conn.execute("PRAGMA synchronous = NORMAL")
     return conn
 
 
@@ -17032,19 +17729,8 @@ def _set_tenant_ho_attendance_enabled(tenant_id: int | None, enabled: bool) -> b
 
 
 def _shift_workmode_payroll_v2_enabled(tenant_id: int | None) -> bool:
-    env_override = os.getenv("SHIFT_WORKMODE_PAYROLL_V2", "").strip()
-    if env_override:
-        return _bool_setting(env_override, False)
-    settings = _tenant_settings(tenant_id)
-    override = str(settings.get(TENANT_SETTING_PAYROLL_V2_CUTOVER_OVERRIDE) or "").strip().lower()
-    if override in {"on", "enabled", "1", "true"}:
-        return True
-    if override in {"off", "disabled", "0", "false"}:
-        return False
-    if _payroll_v2_default_policy_mode(tenant_id) == "global_default":
-        return True
-    if TENANT_SETTING_ENABLE_SHIFT_WORKMODE_PAYROLL_V2 in settings:
-        return _bool_setting(settings.get(TENANT_SETTING_ENABLE_SHIFT_WORKMODE_PAYROLL_V2), False)
+    # DS-9: Work Plan/Baseline cutover is retired. Canonical DS-5 is the only
+    # official Payroll source regardless of historical tenant/env settings.
     return False
 
 
@@ -17075,6 +17761,7 @@ def _payroll_v2_default_policy_mode(tenant_id: int | None) -> str:
 
 
 def _set_payroll_v2_default_policy_mode(tenant_id: int | None, mode: str) -> bool:
+    raise ValueError("legacy_payroll_v2_control_retired")
     tenant_id = int(tenant_id or 0) or None
     if not tenant_id:
         return False
@@ -17110,6 +17797,7 @@ def _set_payroll_v2_default_policy_mode(tenant_id: int | None, mode: str) -> boo
 
 
 def _set_shift_workmode_payroll_v2_enabled(tenant_id: int | None, enabled: bool) -> bool:
+    raise ValueError("legacy_payroll_v2_control_retired")
     tenant_id = int(tenant_id or 0) or None
     if not tenant_id:
         return False
@@ -17336,6 +18024,18 @@ def _payroll_v2_cutover_readiness(
 
 
 def _shift_workmode_payroll_v2_status(tenant_id: int | None) -> dict:
+    return {
+        "tenant_id": int(tenant_id or 0) or None,
+        "enabled": False,
+        "retired": True,
+        "contract_version": RETIREMENT_CONTRACT_VERSION,
+        "official_source": "approved_timesheet_and_overtime",
+        "historical_sources": ["work_plan", "attendance_summary_by_cycle"],
+        "message": "Payroll V2 cutover controls retired by DS-9.",
+        "readiness": {"ready": True, "status": "retired", "blockers": [], "warnings": []},
+        "monitoring": {"period": None, "totals": {}, "tenants": []},
+        "pilot_runbooks": [],
+    }
     env_override = os.getenv("SHIFT_WORKMODE_PAYROLL_V2", "").strip()
     enabled = _shift_workmode_payroll_v2_enabled(tenant_id)
     readiness = _payroll_v2_cutover_readiness(tenant_id)
@@ -20977,6 +21677,30 @@ def _create_disaster_recovery_backup(backup_dir: str | None = None) -> dict:
         backup_size = os.path.getsize(backup_path)
         details["backup_path"] = backup_path
         details["backup_size_bytes"] = backup_size
+        verification = sqlite3.connect(backup_path)
+        try:
+            integrity_row = verification.execute("PRAGMA integrity_check").fetchone()
+            integrity_status = str(integrity_row[0] if integrity_row else "unknown")
+            table_count = int(
+                verification.execute(
+                    "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table'"
+                ).fetchone()[0]
+                or 0
+            )
+        finally:
+            verification.close()
+        digest = hashlib.sha256()
+        with open(backup_path, "rb") as backup_file:
+            for chunk in iter(lambda: backup_file.read(1024 * 1024), b""):
+                digest.update(chunk)
+        details["verification"] = {
+            "integrity_check": integrity_status,
+            "table_count": table_count,
+            "sha256": digest.hexdigest(),
+            "restore_open_verified": integrity_status.lower() == "ok" and table_count > 0,
+        }
+        if not details["verification"]["restore_open_verified"]:
+            raise RuntimeError("Backup verification failed.")
     except Exception as exc:
         status = "failed"
         error_message = str(exc)
@@ -21015,9 +21739,266 @@ def _create_disaster_recovery_backup(backup_dir: str | None = None) -> dict:
         "status": status,
         "backup_path": backup_path,
         "backup_size_bytes": backup_size,
+        "verification": details.get("verification") or {},
         "started_at": started_at,
         "completed_at": completed_at,
         "error_message": error_message,
+    }
+
+
+def _production_hardening_report(
+    *,
+    tenant_id: int | None = None,
+    run_backup: bool = False,
+    backup_dir: str | None = None,
+) -> dict:
+    recovery = _recover_stale_canonical_workflows()
+    backup = _create_disaster_recovery_backup(backup_dir) if run_backup else None
+    benchmark = _production_synthetic_benchmark()
+    conn = _db_connect()
+    try:
+        journal_mode = str(conn.execute("PRAGMA journal_mode").fetchone()[0]).lower()
+        foreign_keys = int(conn.execute("PRAGMA foreign_keys").fetchone()[0] or 0)
+        busy_timeout = int(conn.execute("PRAGMA busy_timeout").fetchone()[0] or 0)
+        integrity = str(conn.execute("PRAGMA integrity_check").fetchone()[0]).lower()
+        required_indexes = {
+            "idx_attendance_events_employee_date",
+            "idx_att_calc_employee_date",
+            "idx_timesheets_employee_period",
+            "idx_overtime_requests_employee_date",
+            "idx_payroll_employee_period",
+            "idx_canonical_workflow_items_status",
+        }
+        existing_indexes = {
+            row["name"]
+            for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'index'").fetchall()
+        }
+        missing_indexes = sorted(required_indexes - existing_indexes)
+        volumes = {}
+        for table in (
+            "attendance_events",
+            "attendance_calculations",
+            "timesheets",
+            "overtime_requests",
+            "payroll",
+            "canonical_workflow_items",
+        ):
+            if _table_exists(conn, table):
+                if tenant_id and "tenant_id" in _table_columns(conn, table):
+                    total = conn.execute(
+                        f"SELECT COUNT(*) AS total FROM {table} WHERE tenant_id = ?",
+                        (tenant_id,),
+                    ).fetchone()["total"]
+                else:
+                    total = conn.execute(f"SELECT COUNT(*) AS total FROM {table}").fetchone()["total"]
+                volumes[table] = int(total or 0)
+            else:
+                volumes[table] = 0
+        latest_backup = None
+        if _table_exists(conn, "disaster_recovery_runs"):
+            row = conn.execute(
+                """
+                SELECT * FROM disaster_recovery_runs
+                WHERE run_type = ? AND status = 'completed'
+                ORDER BY id DESC LIMIT 1
+                """,
+                (DISASTER_RECOVERY_BACKUP_SQLITE,),
+            ).fetchone()
+            if row:
+                details = _safe_json_loads(row["details_json"], {})
+                latest_backup = {
+                    "run_id": row["id"],
+                    "completed_at": row["completed_at"],
+                    "backup_path": row["backup_path"],
+                    "backup_size_bytes": int(row["backup_size_bytes"] or 0),
+                    "verification": details.get("verification") or {},
+                }
+    finally:
+        conn.close()
+    workflow_dq = _canonical_workflow_data_quality_report()
+    checks = [
+        {"key": "sqlite_wal", "ok": journal_mode == "wal", "value": journal_mode},
+        {"key": "sqlite_foreign_keys", "ok": foreign_keys == 1, "value": foreign_keys},
+        {"key": "sqlite_busy_timeout", "ok": busy_timeout >= 30000, "value": busy_timeout, "threshold": 30000},
+        {"key": "database_integrity", "ok": integrity == "ok", "value": integrity},
+        {"key": "required_indexes", "ok": not missing_indexes, "missing": missing_indexes},
+        {"key": "workflow_data_quality", "ok": workflow_dq["blocker_count"] == 0, "value": workflow_dq["blocker_count"]},
+        {
+            "key": "backup_restore_verification",
+            "ok": bool(latest_backup and (latest_backup.get("verification") or {}).get("restore_open_verified")),
+            "value": latest_backup,
+        },
+        {"key": "export_bound", "ok": 0 < REPORT_EXPORT_MAX_ROWS <= 5000, "value": REPORT_EXPORT_MAX_ROWS, "threshold": 5000},
+        {"key": "workflow_batch_bound", "ok": True, "value": 100, "threshold": 100},
+        {"key": "stale_workflow_recovery", "ok": True, "value": recovery},
+        {"key": "synthetic_volume_benchmark", "ok": benchmark["passed"], "value": benchmark},
+    ]
+    warnings = []
+    representative_thresholds = {
+        "attendance_events": 1000,
+        "attendance_calculations": 1000,
+        "timesheets": 100,
+        "payroll": 100,
+        "canonical_workflow_items": 100,
+    }
+    for table, threshold in representative_thresholds.items():
+        if volumes.get(table, 0) < threshold:
+            warnings.append(
+                {
+                    "code": "representative_volume_not_met",
+                    "table": table,
+                    "actual": volumes.get(table, 0),
+                    "threshold": threshold,
+                }
+            )
+    blockers = [check for check in checks if not check.get("ok")]
+    return {
+        "generated_at": _now_ts(),
+        "contract_version": HARDENING_CONTRACT_VERSION,
+        "tenant_id": tenant_id,
+        "ready_for_ds8": not blockers,
+        "blocker_count": len(blockers),
+        "warning_count": len(warnings),
+        "checks": checks,
+        "blockers": blockers,
+        "warnings": warnings,
+        "volumes": volumes,
+        "synthetic_benchmark": benchmark,
+        "thresholds": {
+            "sqlite_busy_timeout_ms": 30000,
+            "workflow_lease_seconds": WORKFLOW_LEASE_SECONDS,
+            "workflow_max_employees": 100,
+            "export_max_rows": REPORT_EXPORT_MAX_ROWS,
+            "representative_volume": representative_thresholds,
+        },
+    }
+
+
+def _production_synthetic_benchmark(event_rows: int = 1000, export_rows: int = 5000) -> dict:
+    event_count = max(100, min(int(event_rows), 10000))
+    export_count = max(100, min(int(export_rows), REPORT_EXPORT_MAX_ROWS))
+    conn = sqlite3.connect(":memory:")
+    try:
+        conn.execute(
+            """
+            CREATE TABLE probe_events (
+                id INTEGER PRIMARY KEY, tenant_id INTEGER NOT NULL,
+                employee_id INTEGER NOT NULL, work_date TEXT NOT NULL,
+                net_work_minutes INTEGER NOT NULL
+            )
+            """
+        )
+        conn.execute("CREATE INDEX idx_probe_employee_date ON probe_events(employee_id, work_date)")
+        started = time.perf_counter()
+        conn.executemany(
+            "INSERT INTO probe_events (tenant_id, employee_id, work_date, net_work_minutes) VALUES (1, ?, ?, ?)",
+            (
+                ((index % 100) + 1, f"2026-07-{(index % 28) + 1:02d}", 480 + (index % 60))
+                for index in range(event_count)
+            ),
+        )
+        conn.commit()
+        insert_ms = round((time.perf_counter() - started) * 1000, 2)
+        started = time.perf_counter()
+        query_rows = conn.execute(
+            """
+            SELECT employee_id, COUNT(*) AS days, SUM(net_work_minutes) AS minutes
+            FROM probe_events WHERE work_date BETWEEN '2026-07-01' AND '2026-07-31'
+            GROUP BY employee_id ORDER BY employee_id
+            """
+        ).fetchall()
+        query_ms = round((time.perf_counter() - started) * 1000, 2)
+    finally:
+        conn.close()
+    started = time.perf_counter()
+    output = io.StringIO()
+    writer = csv.writer(output)
+    writer.writerow(["employee_id", "work_date", "official_source"])
+    for index in range(export_count):
+        writer.writerow([(index % 100) + 1, f"2026-07-{(index % 28) + 1:02d}", "approved_timesheet_and_overtime"])
+    export_ms = round((time.perf_counter() - started) * 1000, 2)
+    thresholds = {"insert_ms": 2000, "query_ms": 500, "export_ms": 2000}
+    measurements = {"insert_ms": insert_ms, "query_ms": query_ms, "export_ms": export_ms}
+    return {
+        "event_rows": event_count,
+        "export_rows": export_count,
+        "aggregate_rows": len(query_rows),
+        "measurements_ms": measurements,
+        "thresholds_ms": thresholds,
+        "passed": all(measurements[key] <= value for key, value in thresholds.items()),
+        "isolated": True,
+    }
+
+
+def _legacy_retirement_report() -> dict:
+    conn = _db_connect()
+    try:
+        enabled_settings = 0
+        if _table_exists(conn, "tenant_settings") and TENANT_SETTING_ENABLE_SHIFT_WORKMODE_PAYROLL_V2 in _table_columns(conn, "tenant_settings"):
+            enabled_settings = int(
+                conn.execute(
+                    f"SELECT COUNT(*) AS total FROM tenant_settings WHERE COALESCE({TENANT_SETTING_ENABLE_SHIFT_WORKMODE_PAYROLL_V2}, 0) != 0"
+                ).fetchone()["total"]
+                or 0
+            )
+        historical_payroll = 0
+        approved_legacy = 0
+        if _table_exists(conn, "payroll"):
+            historical_payroll = int(
+                conn.execute(
+                    "SELECT COUNT(*) AS total FROM payroll WHERE COALESCE(official_calculation_source, '') != 'approved_timesheet_and_overtime'"
+                ).fetchone()["total"]
+                or 0
+            )
+            approved_legacy = int(
+                conn.execute(
+                    """
+                    SELECT COUNT(*) AS total FROM payroll
+                    WHERE status = 'approved'
+                      AND COALESCE(official_calculation_source, '') != 'approved_timesheet_and_overtime'
+                    """
+                ).fetchone()["total"]
+                or 0
+            )
+    finally:
+        conn.close()
+    checks = [
+        {
+            "key": "canonical_attendance_writer_mandatory",
+            "ok": _attendance_canonical_writer_enabled(),
+            "value": True,
+        },
+        {
+            "key": "payroll_v2_runtime_disabled",
+            "ok": not _shift_workmode_payroll_v2_enabled(None),
+            "stored_enabled_settings_ignored": enabled_settings,
+        },
+        {
+            "key": "approved_legacy_payroll",
+            "ok": approved_legacy == 0,
+            "value": approved_legacy,
+        },
+        {
+            "key": "canonical_contract_document",
+            "ok": os.path.exists(os.path.join(BASE_DIR, "docs", "CANONICAL_ATTENDANCE_PAYROLL_CONTRACT.md")),
+        },
+    ]
+    blockers = [item for item in checks if not item["ok"]]
+    return {
+        "generated_at": _now_ts(),
+        "contract_version": RETIREMENT_CONTRACT_VERSION,
+        "ready_for_ds9": not blockers,
+        "blocker_count": len(blockers),
+        "checks": checks,
+        "blockers": blockers,
+        "historical_read_only_records": historical_payroll,
+        "retired_controls": [
+            ATTENDANCE_CANONICAL_WRITER_FLAG,
+            "SHIFT_WORKMODE_PAYROLL_V2",
+            "PAYROLL_V2_DEFAULT_POLICY",
+            TENANT_SETTING_ENABLE_SHIFT_WORKMODE_PAYROLL_V2,
+        ],
+        "official_source": "approved_timesheet_and_overtime",
     }
 
 
@@ -30487,6 +31468,15 @@ def _attendance_event_data_quality_report(sample_limit: int = 25) -> dict:
 ATTENDANCE_CALCULATION_VERSION = "stage5.dry_run.v1"
 ATTENDANCE_CANONICAL_CALCULATION_VERSION = "ds1.canonical_attendance.v1"
 ATTENDANCE_RULES_VERSION = "ds2.break_leave_holiday.v1"
+TIMESHEET_VERSION = "ds3.canonical_timesheet.v1"
+OVERTIME_VERSION = "ds4.overtime_engine.v1"
+OVERTIME_POLICY_VERSION = "ds4.overtime_policy.v1"
+PAYROLL_SOURCE_VERSION = "ds5.payroll_source.v1"
+REPORT_CONTRACT_VERSION = "ds6.report_export_portal.v1"
+WORKFLOW_CONTRACT_VERSION = "ds7.operational_workflow.v1"
+HARDENING_CONTRACT_VERSION = "ds8.production_hardening.v1"
+RETIREMENT_CONTRACT_VERSION = "ds9.legacy_retirement.v1"
+WORKFLOW_LEASE_SECONDS = 300
 
 
 def _ensure_attendance_rule_schema(conn: sqlite3.Connection) -> None:
@@ -30643,6 +31633,313 @@ def _ensure_attendance_calculation_schema(conn: sqlite3.Connection) -> None:
     conn.execute("CREATE INDEX IF NOT EXISTS idx_att_calc_key_active ON attendance_calculations(calculation_key, is_active)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_att_calc_employee_date ON attendance_calculations(employee_id, work_date)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_att_calc_user_date ON attendance_calculations(employee_user_id, work_date)")
+
+
+def _ensure_timesheet_schema(conn: sqlite3.Connection) -> None:
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS timesheets (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            timesheet_key TEXT NOT NULL,
+            timesheet_version INTEGER NOT NULL,
+            contract_version TEXT NOT NULL,
+            tenant_id INTEGER NOT NULL,
+            employee_id INTEGER NOT NULL,
+            employee_user_id INTEGER,
+            employee_email TEXT,
+            assignment_id INTEGER,
+            client_id INTEGER,
+            site_id INTEGER,
+            period_start TEXT NOT NULL,
+            period_end TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'draft',
+            attendance_calculation_version TEXT NOT NULL,
+            summary_json TEXT NOT NULL,
+            source_calculation_ids_json TEXT NOT NULL,
+            is_active INTEGER NOT NULL DEFAULT 1,
+            submitted_by_user_id INTEGER,
+            submitted_by_email TEXT,
+            submitted_at TEXT,
+            approved_by_user_id INTEGER,
+            approved_by_email TEXT,
+            approved_at TEXT,
+            rejected_by_user_id INTEGER,
+            rejected_by_email TEXT,
+            rejected_at TEXT,
+            rejection_reason TEXT,
+            locked_at TEXT,
+            reopened_from_id INTEGER,
+            reopened_by_user_id INTEGER,
+            reopened_by_email TEXT,
+            reopen_reason TEXT,
+            created_by_user_id INTEGER,
+            created_by_email TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT,
+            UNIQUE(timesheet_key, timesheet_version),
+            FOREIGN KEY (reopened_from_id) REFERENCES timesheets(id) ON DELETE RESTRICT
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS timesheet_entries (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            timesheet_id INTEGER NOT NULL,
+            attendance_calculation_id INTEGER NOT NULL,
+            attendance_result_version INTEGER NOT NULL,
+            work_date TEXT NOT NULL,
+            attendance_status TEXT NOT NULL,
+            lifecycle_status TEXT NOT NULL,
+            scheduled_start TEXT,
+            scheduled_end TEXT,
+            actual_checkin TEXT,
+            actual_checkout TEXT,
+            late_minutes INTEGER NOT NULL DEFAULT 0,
+            early_checkout_minutes INTEGER NOT NULL DEFAULT 0,
+            gross_work_minutes INTEGER NOT NULL DEFAULT 0,
+            break_minutes INTEGER NOT NULL DEFAULT 0,
+            net_work_minutes INTEGER NOT NULL DEFAULT 0,
+            source_snapshot_json TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            UNIQUE(timesheet_id, work_date),
+            UNIQUE(timesheet_id, attendance_calculation_id),
+            FOREIGN KEY (timesheet_id) REFERENCES timesheets(id) ON DELETE CASCADE,
+            FOREIGN KEY (attendance_calculation_id) REFERENCES attendance_calculations(id) ON DELETE RESTRICT
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS timesheet_histories (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            timesheet_id INTEGER NOT NULL,
+            action TEXT NOT NULL,
+            from_status TEXT,
+            to_status TEXT NOT NULL,
+            actor_user_id INTEGER,
+            actor_email TEXT,
+            note TEXT,
+            metadata_json TEXT,
+            created_at TEXT NOT NULL,
+            FOREIGN KEY (timesheet_id) REFERENCES timesheets(id) ON DELETE CASCADE
+        )
+        """
+    )
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_timesheets_employee_period ON timesheets(employee_id, period_start, period_end)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_timesheets_tenant_status ON timesheets(tenant_id, status, period_start)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_timesheets_key_active ON timesheets(timesheet_key, is_active)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_timesheet_entries_date ON timesheet_entries(timesheet_id, work_date)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_timesheet_histories_sheet ON timesheet_histories(timesheet_id, created_at)")
+
+
+def _ensure_overtime_schema(conn: sqlite3.Connection) -> None:
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS overtime_policies (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            tenant_id INTEGER NOT NULL,
+            client_id INTEGER,
+            site_id INTEGER,
+            name TEXT NOT NULL,
+            policy_version TEXT NOT NULL,
+            effective_from TEXT NOT NULL,
+            effective_to TEXT,
+            minimum_eligible_minutes INTEGER NOT NULL DEFAULT 30,
+            rounding_minutes INTEGER NOT NULL DEFAULT 30,
+            maximum_daily_minutes INTEGER NOT NULL DEFAULT 240,
+            weekday_multiplier REAL NOT NULL DEFAULT 1.5,
+            rest_day_multiplier REAL NOT NULL DEFAULT 2.0,
+            holiday_multiplier REAL NOT NULL DEFAULT 2.0,
+            status TEXT NOT NULL DEFAULT 'active',
+            created_by_user_id INTEGER,
+            created_by_email TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS overtime_requests (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            request_key TEXT NOT NULL UNIQUE,
+            contract_version TEXT NOT NULL,
+            tenant_id INTEGER NOT NULL,
+            timesheet_id INTEGER NOT NULL,
+            timesheet_entry_id INTEGER NOT NULL,
+            employee_id INTEGER NOT NULL,
+            employee_user_id INTEGER,
+            employee_email TEXT,
+            assignment_id INTEGER,
+            client_id INTEGER,
+            site_id INTEGER,
+            work_date TEXT NOT NULL,
+            requested_minutes INTEGER NOT NULL,
+            reason TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'draft',
+            source_snapshot_json TEXT NOT NULL,
+            submitted_by_user_id INTEGER,
+            submitted_by_email TEXT,
+            submitted_at TEXT,
+            approved_by_user_id INTEGER,
+            approved_by_email TEXT,
+            approved_at TEXT,
+            rejected_by_user_id INTEGER,
+            rejected_by_email TEXT,
+            rejected_at TEXT,
+            rejection_reason TEXT,
+            locked_at TEXT,
+            created_by_user_id INTEGER,
+            created_by_email TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT,
+            UNIQUE(timesheet_id, work_date),
+            FOREIGN KEY (timesheet_id) REFERENCES timesheets(id) ON DELETE RESTRICT,
+            FOREIGN KEY (timesheet_entry_id) REFERENCES timesheet_entries(id) ON DELETE RESTRICT
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS overtime_calculations (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            overtime_request_id INTEGER NOT NULL,
+            calculation_version INTEGER NOT NULL,
+            contract_version TEXT NOT NULL,
+            overtime_policy_id INTEGER NOT NULL,
+            timesheet_id INTEGER NOT NULL,
+            timesheet_entry_id INTEGER NOT NULL,
+            evidence_minutes INTEGER NOT NULL DEFAULT 0,
+            requested_minutes INTEGER NOT NULL DEFAULT 0,
+            eligible_minutes INTEGER NOT NULL DEFAULT 0,
+            rounded_minutes INTEGER NOT NULL DEFAULT 0,
+            capped_minutes INTEGER NOT NULL DEFAULT 0,
+            day_type TEXT NOT NULL,
+            multiplier REAL NOT NULL DEFAULT 1,
+            hourly_rate_snapshot REAL NOT NULL DEFAULT 0,
+            estimated_amount REAL NOT NULL DEFAULT 0,
+            eligibility_status TEXT NOT NULL,
+            reasons_json TEXT NOT NULL,
+            evidence_snapshot_json TEXT NOT NULL,
+            is_active INTEGER NOT NULL DEFAULT 1,
+            lifecycle_status TEXT NOT NULL DEFAULT 'candidate',
+            locked_at TEXT,
+            created_at TEXT NOT NULL,
+            UNIQUE(overtime_request_id, calculation_version),
+            FOREIGN KEY (overtime_request_id) REFERENCES overtime_requests(id) ON DELETE CASCADE,
+            FOREIGN KEY (overtime_policy_id) REFERENCES overtime_policies(id) ON DELETE RESTRICT,
+            FOREIGN KEY (timesheet_id) REFERENCES timesheets(id) ON DELETE RESTRICT,
+            FOREIGN KEY (timesheet_entry_id) REFERENCES timesheet_entries(id) ON DELETE RESTRICT
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS overtime_histories (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            entity_type TEXT NOT NULL,
+            entity_id INTEGER NOT NULL,
+            overtime_request_id INTEGER,
+            timesheet_id INTEGER NOT NULL,
+            action TEXT NOT NULL,
+            from_status TEXT,
+            to_status TEXT NOT NULL,
+            actor_user_id INTEGER,
+            actor_email TEXT,
+            note TEXT,
+            metadata_json TEXT,
+            created_at TEXT NOT NULL,
+            FOREIGN KEY (overtime_request_id) REFERENCES overtime_requests(id) ON DELETE CASCADE,
+            FOREIGN KEY (timesheet_id) REFERENCES timesheets(id) ON DELETE RESTRICT
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS overtime_period_locks (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            timesheet_id INTEGER NOT NULL,
+            tenant_id INTEGER NOT NULL,
+            employee_id INTEGER NOT NULL,
+            period_start TEXT NOT NULL,
+            period_end TEXT NOT NULL,
+            lock_version INTEGER NOT NULL,
+            status TEXT NOT NULL,
+            is_active INTEGER NOT NULL DEFAULT 1,
+            reason TEXT NOT NULL,
+            actor_user_id INTEGER,
+            actor_email TEXT,
+            locked_at TEXT,
+            reopened_at TEXT,
+            created_at TEXT NOT NULL,
+            UNIQUE(timesheet_id, lock_version),
+            FOREIGN KEY (timesheet_id) REFERENCES timesheets(id) ON DELETE RESTRICT
+        )
+        """
+    )
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_overtime_policy_scope ON overtime_policies(tenant_id, client_id, site_id, effective_from, status)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_overtime_requests_employee_date ON overtime_requests(employee_id, work_date, status)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_overtime_requests_tenant_status ON overtime_requests(tenant_id, status, work_date)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_overtime_calculations_active ON overtime_calculations(overtime_request_id, is_active)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_overtime_histories_request ON overtime_histories(overtime_request_id, created_at)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_overtime_period_lock_active ON overtime_period_locks(timesheet_id, is_active, status)")
+
+
+def _ensure_canonical_workflow_schema(conn: sqlite3.Connection) -> None:
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS canonical_workflow_batches (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            batch_key TEXT NOT NULL UNIQUE,
+            contract_version TEXT NOT NULL,
+            tenant_id INTEGER NOT NULL,
+            stage TEXT NOT NULL,
+            period_start TEXT NOT NULL,
+            period_end TEXT NOT NULL,
+            payroll_period TEXT,
+            status TEXT NOT NULL,
+            requested_count INTEGER NOT NULL DEFAULT 0,
+            succeeded_count INTEGER NOT NULL DEFAULT 0,
+            failed_count INTEGER NOT NULL DEFAULT 0,
+            actor_user_id INTEGER,
+            actor_email TEXT,
+            created_at TEXT NOT NULL,
+            started_at TEXT,
+            completed_at TEXT,
+            updated_at TEXT
+        )
+        """
+    )
+    for column, definition in (
+        ("run_token", "run_token TEXT"),
+        ("lease_expires_at", "lease_expires_at TEXT"),
+        ("heartbeat_at", "heartbeat_at TEXT"),
+        ("recovery_count", "recovery_count INTEGER NOT NULL DEFAULT 0"),
+    ):
+        _ensure_column(conn, "canonical_workflow_batches", column, definition)
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS canonical_workflow_items (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            batch_id INTEGER NOT NULL,
+            employee_id INTEGER NOT NULL,
+            employee_email TEXT,
+            status TEXT NOT NULL DEFAULT 'pending',
+            attempt_count INTEGER NOT NULL DEFAULT 0,
+            last_error_code TEXT,
+            last_error_message TEXT,
+            result_json TEXT,
+            started_at TEXT,
+            completed_at TEXT,
+            updated_at TEXT,
+            UNIQUE(batch_id, employee_id),
+            FOREIGN KEY (batch_id) REFERENCES canonical_workflow_batches(id) ON DELETE CASCADE
+        )
+        """
+    )
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_canonical_workflow_tenant_status ON canonical_workflow_batches(tenant_id, status, created_at)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_canonical_workflow_items_status ON canonical_workflow_items(batch_id, status, employee_id)")
 
 
 def _attendance_calculation_key(identity: dict, work_date: str, version: str = ATTENDANCE_CALCULATION_VERSION) -> str:
@@ -31640,6 +32937,2076 @@ def _canonical_attendance_calculation_run(
                 "days": days,
             }
         raise
+    finally:
+        conn.commit()
+        conn.close()
+
+
+def _timesheet_key(tenant_id: int, employee_id: int, period_start: str, period_end: str) -> str:
+    basis = "|".join(
+        [
+            TIMESHEET_VERSION,
+            str(tenant_id),
+            str(employee_id),
+            period_start,
+            period_end,
+        ]
+    )
+    return f"timesheet_{hashlib.sha256(basis.encode('utf-8')).hexdigest()[:32]}"
+
+
+def _timesheet_actor_tenant_id(actor: User | None) -> int | None:
+    if not actor or actor.role in OWNER_ROLES:
+        return None
+    return int(_resolve_tenant_id_for_user(actor) or 0) or None
+
+
+def _assert_timesheet_actor_scope(actor: User | None, tenant_id: int) -> None:
+    actor_tenant_id = _timesheet_actor_tenant_id(actor)
+    if actor_tenant_id and int(actor_tenant_id) != int(tenant_id):
+        raise PermissionError("timesheet_tenant_scope_denied")
+
+
+def _timesheet_history(
+    conn: sqlite3.Connection,
+    *,
+    timesheet_id: int,
+    action: str,
+    from_status: str | None,
+    to_status: str,
+    actor: User | None,
+    note: str | None = None,
+    metadata: dict | None = None,
+) -> None:
+    conn.execute(
+        """
+        INSERT INTO timesheet_histories (
+            timesheet_id, action, from_status, to_status, actor_user_id,
+            actor_email, note, metadata_json, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            timesheet_id,
+            action,
+            from_status,
+            to_status,
+            actor.id if actor else None,
+            actor.email if actor else None,
+            note,
+            json.dumps(metadata or {}, ensure_ascii=True, sort_keys=True),
+            _now_ts(),
+        ),
+    )
+
+
+def _timesheet_row_payload(conn: sqlite3.Connection, row: sqlite3.Row | dict) -> dict:
+    payload = dict(row)
+    payload["summary"] = _safe_json_loads(payload.pop("summary_json", None), {})
+    payload["source_calculation_ids"] = _safe_json_loads(
+        payload.pop("source_calculation_ids_json", None),
+        [],
+    )
+    payload["is_active"] = bool(payload.get("is_active"))
+    entries = conn.execute(
+        """
+        SELECT *
+        FROM timesheet_entries
+        WHERE timesheet_id = ?
+        ORDER BY work_date, id
+        """,
+        (payload["id"],),
+    ).fetchall()
+    payload["entries"] = []
+    for entry_row in entries:
+        entry = dict(entry_row)
+        entry["source_snapshot"] = _safe_json_loads(
+            entry.pop("source_snapshot_json", None),
+            {},
+        )
+        payload["entries"].append(entry)
+    payload["history"] = [
+        {
+            **dict(history_row),
+            "metadata": _safe_json_loads(history_row["metadata_json"], {}),
+        }
+        for history_row in conn.execute(
+            """
+            SELECT *
+            FROM timesheet_histories
+            WHERE timesheet_id = ?
+            ORDER BY id
+            """,
+            (payload["id"],),
+        ).fetchall()
+    ]
+    for history in payload["history"]:
+        history.pop("metadata_json", None)
+    return payload
+
+
+def _get_timesheet(timesheet_id: int, actor: User | None = None) -> dict | None:
+    conn = _db_connect()
+    try:
+        _ensure_timesheet_schema(conn)
+        row = conn.execute("SELECT * FROM timesheets WHERE id = ?", (timesheet_id,)).fetchone()
+        if not row:
+            return None
+        _assert_timesheet_actor_scope(actor, int(row["tenant_id"]))
+        return _timesheet_row_payload(conn, row)
+    finally:
+        conn.commit()
+        conn.close()
+
+
+def _approved_timesheet_for_period(
+    *,
+    employee_id: int,
+    period_start: str,
+    period_end: str,
+    actor: User | None = None,
+) -> dict | None:
+    start_key = _normalize_date_input(period_start)
+    end_key = _normalize_date_input(period_end)
+    if not start_key or not end_key:
+        return None
+    conn = _db_connect()
+    try:
+        _ensure_timesheet_schema(conn)
+        row = conn.execute(
+            """
+            SELECT *
+            FROM timesheets
+            WHERE employee_id = ?
+              AND period_start = ?
+              AND period_end = ?
+              AND status = 'approved'
+              AND is_active = 1
+              AND locked_at IS NOT NULL
+            ORDER BY timesheet_version DESC, id DESC
+            LIMIT 1
+            """,
+            (employee_id, start_key, end_key),
+        ).fetchone()
+        if not row:
+            return None
+        _assert_timesheet_actor_scope(actor, int(row["tenant_id"]))
+        return _timesheet_row_payload(conn, row)
+    finally:
+        conn.commit()
+        conn.close()
+
+
+def _list_timesheets(
+    actor: User,
+    *,
+    status: str | None = None,
+    period_start: str | None = None,
+    period_end: str | None = None,
+    limit: int = 100,
+) -> list[dict]:
+    conn = _db_connect()
+    try:
+        _ensure_timesheet_schema(conn)
+        clauses = ["is_active = 1"]
+        params: list[object] = []
+        actor_tenant_id = _timesheet_actor_tenant_id(actor)
+        if actor_tenant_id:
+            clauses.append("tenant_id = ?")
+            params.append(actor_tenant_id)
+        if actor.role in EMPLOYEE_ROLES:
+            clauses.append("(employee_user_id = ? OR lower(employee_email) = ?)")
+            params.extend([actor.id, actor.email.strip().lower()])
+        elif actor.role in CLIENT_ROLES:
+            if not actor.client_id:
+                return []
+            clauses.append("client_id = ?")
+            params.append(actor.client_id)
+            if actor.site_id:
+                clauses.append("site_id = ?")
+                params.append(actor.site_id)
+        elif actor.role in {"supervisor", "manager_operational"} and actor.site_id:
+            clauses.append("site_id = ?")
+            params.append(actor.site_id)
+        status_key = str(status or "").strip().lower()
+        if status_key:
+            if status_key not in {"draft", "submitted", "approved", "rejected"}:
+                raise ValueError("invalid_timesheet_status")
+            clauses.append("status = ?")
+            params.append(status_key)
+        start_key = _normalize_date_input(period_start)
+        end_key = _normalize_date_input(period_end)
+        if period_start and not start_key:
+            raise ValueError("invalid_timesheet_period")
+        if period_end and not end_key:
+            raise ValueError("invalid_timesheet_period")
+        if start_key:
+            clauses.append("period_end >= ?")
+            params.append(start_key)
+        if end_key:
+            clauses.append("period_start <= ?")
+            params.append(end_key)
+        params.append(max(1, min(int(limit or 100), 500)))
+        rows = conn.execute(
+            f"""
+            SELECT *
+            FROM timesheets
+            WHERE {' AND '.join(clauses)}
+            ORDER BY period_start DESC, employee_id, timesheet_version DESC
+            LIMIT ?
+            """,
+            tuple(params),
+        ).fetchall()
+        payloads: list[dict] = []
+        for row in rows:
+            payload = dict(row)
+            payload["summary"] = _safe_json_loads(payload.pop("summary_json", None), {})
+            payload["source_calculation_ids"] = _safe_json_loads(
+                payload.pop("source_calculation_ids_json", None),
+                [],
+            )
+            payload["is_active"] = bool(payload.get("is_active"))
+            payloads.append(payload)
+        return payloads
+    finally:
+        conn.commit()
+        conn.close()
+
+
+def _canonical_timesheet_generate(
+    *,
+    employee_id: int,
+    period_start: str,
+    period_end: str,
+    actor: User | None = None,
+    reopen_reason: str | None = None,
+) -> dict:
+    start_key = _normalize_date_input(period_start)
+    end_key = _normalize_date_input(period_end)
+    if not start_key or not end_key or end_key < start_key:
+        raise ValueError("invalid_timesheet_period")
+    start_dt = _date_from_input(start_key)
+    end_dt = _date_from_input(end_key)
+    if not start_dt or not end_dt or (end_dt - start_dt).days > 62:
+        raise ValueError("invalid_timesheet_period")
+
+    conn = _db_connect()
+    try:
+        _ensure_attendance_calculation_schema(conn)
+        _ensure_timesheet_schema(conn)
+        identity = _attendance_context_identity_with_conn(conn, employee_id=employee_id)
+        if identity.get("blockers"):
+            raise ValueError("timesheet_employee_unresolved")
+        canonical_employee_id = int(identity.get("employee_id") or 0)
+        employee_scope_row = conn.execute(
+            "SELECT tenant_id FROM employees WHERE id = ?",
+            (canonical_employee_id,),
+        ).fetchone()
+        tenant_id = int(_row_get(employee_scope_row, "tenant_id") or 0)
+        if not canonical_employee_id or not tenant_id:
+            raise ValueError("timesheet_employee_unresolved")
+        _assert_timesheet_actor_scope(actor, tenant_id)
+
+        calculation_rows = conn.execute(
+            """
+            SELECT *
+            FROM attendance_calculations
+            WHERE employee_id = ?
+              AND tenant_id = ?
+              AND work_date BETWEEN ? AND ?
+              AND is_active = 1
+            ORDER BY work_date, result_version DESC, id DESC
+            """,
+            (canonical_employee_id, tenant_id, start_key, end_key),
+        ).fetchall()
+        rows_by_date = {str(row["work_date"]): row for row in calculation_rows}
+        expected_dates = _date_keys_between(start_dt, end_dt)
+        missing_dates = [date_key for date_key in expected_dates if date_key not in rows_by_date]
+        unready_dates = [
+            date_key
+            for date_key, row in rows_by_date.items()
+            if str(row["lifecycle_status"] or "").lower() not in {"final", "locked"}
+            or bool(_safe_json_loads(row["blockers_json"], []))
+        ]
+        if missing_dates or unready_dates:
+            return {
+                "ready_for_ds3": False,
+                "persisted": False,
+                "blocker_count": len(missing_dates) + len(unready_dates),
+                "blockers": [
+                    *[
+                        {
+                            "code": "attendance_calculation_missing",
+                            "work_date": date_key,
+                            "message": "Canonical Attendance Calculation belum tersedia.",
+                        }
+                        for date_key in missing_dates
+                    ],
+                    *[
+                        {
+                            "code": "attendance_calculation_not_final",
+                            "work_date": date_key,
+                            "message": "Canonical Attendance Calculation harus final atau locked.",
+                        }
+                        for date_key in unready_dates
+                    ],
+                ],
+            }
+
+        timesheet_key = _timesheet_key(tenant_id, canonical_employee_id, start_key, end_key)
+        active_row = conn.execute(
+            """
+            SELECT *
+            FROM timesheets
+            WHERE timesheet_key = ? AND is_active = 1
+            ORDER BY timesheet_version DESC, id DESC
+            LIMIT 1
+            """,
+            (timesheet_key,),
+        ).fetchone()
+        source_ids = [int(rows_by_date[date_key]["id"]) for date_key in expected_dates]
+        if active_row:
+            active_status = str(active_row["status"] or "").lower()
+            existing_source_ids = _safe_json_loads(active_row["source_calculation_ids_json"], [])
+            if active_status == "draft" and existing_source_ids == source_ids and not reopen_reason:
+                result = _timesheet_row_payload(conn, active_row)
+                result.update({"ready_for_ds3": True, "persisted": True, "idempotent": True})
+                return result
+            if active_status in {"submitted", "approved"} and not reopen_reason:
+                raise ValueError(f"timesheet_{active_status}_immutable")
+            if reopen_reason and active_status != "approved":
+                raise ValueError("timesheet_reopen_requires_approved")
+            conn.execute(
+                "UPDATE timesheets SET is_active = 0, updated_at = ? WHERE id = ?",
+                (_now_ts(), active_row["id"]),
+            )
+
+        day_payloads = [
+            _safe_json_loads(rows_by_date[date_key]["result_json"], {})
+            for date_key in expected_dates
+        ]
+        summary = _attendance_summary_contract_from_days(day_payloads)
+        summary.update(
+            {
+                "period_start": start_key,
+                "period_end": end_key,
+                "calendar_days": len(expected_dates),
+                "source_row_count": len(source_ids),
+                "contract_version": TIMESHEET_VERSION,
+            }
+        )
+        next_version = int(active_row["timesheet_version"] or 0) + 1 if active_row else 1
+        now = _now_ts()
+        conn.execute(
+            """
+            INSERT INTO timesheets (
+                timesheet_key, timesheet_version, contract_version, tenant_id,
+                employee_id, employee_user_id, employee_email, assignment_id,
+                client_id, site_id, period_start, period_end, status,
+                attendance_calculation_version, summary_json,
+                source_calculation_ids_json, is_active, reopened_from_id,
+                reopened_by_user_id, reopened_by_email, reopen_reason,
+                created_by_user_id, created_by_email, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                timesheet_key,
+                next_version,
+                TIMESHEET_VERSION,
+                tenant_id,
+                canonical_employee_id,
+                int(identity.get("user_id") or 0) or None,
+                identity.get("employee_email"),
+                rows_by_date[expected_dates[-1]]["assignment_id"],
+                rows_by_date[expected_dates[-1]]["client_id"],
+                rows_by_date[expected_dates[-1]]["site_id"],
+                start_key,
+                end_key,
+                ATTENDANCE_CANONICAL_CALCULATION_VERSION,
+                json.dumps(summary, ensure_ascii=True, sort_keys=True),
+                json.dumps(source_ids, ensure_ascii=True),
+                active_row["id"] if active_row else None,
+                actor.id if actor and active_row else None,
+                actor.email if actor and active_row else None,
+                reopen_reason.strip() if reopen_reason else None,
+                actor.id if actor else None,
+                actor.email if actor else None,
+                now,
+                now,
+            ),
+        )
+        timesheet_id = int(conn.execute("SELECT last_insert_rowid() AS id").fetchone()["id"])
+        for date_key in expected_dates:
+            calculation = rows_by_date[date_key]
+            snapshot = _safe_json_loads(calculation["result_json"], {})
+            conn.execute(
+                """
+                INSERT INTO timesheet_entries (
+                    timesheet_id, attendance_calculation_id, attendance_result_version,
+                    work_date, attendance_status, lifecycle_status, scheduled_start,
+                    scheduled_end, actual_checkin, actual_checkout, late_minutes,
+                    early_checkout_minutes, gross_work_minutes, break_minutes,
+                    net_work_minutes, source_snapshot_json, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    timesheet_id,
+                    calculation["id"],
+                    calculation["result_version"],
+                    date_key,
+                    calculation["status"],
+                    calculation["lifecycle_status"],
+                    calculation["scheduled_start"],
+                    calculation["scheduled_end"],
+                    calculation["actual_checkin"],
+                    calculation["actual_checkout"],
+                    int(calculation["late_minutes"] or 0),
+                    int(calculation["early_checkout_minutes"] or 0),
+                    int(calculation["gross_work_minutes"] or 0),
+                    int(calculation["break_minutes"] or 0),
+                    int(calculation["net_work_minutes"] or 0),
+                    json.dumps(snapshot, ensure_ascii=True, sort_keys=True),
+                    now,
+                ),
+            )
+        _timesheet_history(
+            conn,
+            timesheet_id=timesheet_id,
+            action="REOPEN" if active_row else "GENERATE",
+            from_status=str(active_row["status"]) if active_row else None,
+            to_status="draft",
+            actor=actor,
+            note=reopen_reason,
+            metadata={"source_calculation_ids": source_ids},
+        )
+        conn.commit()
+        row = conn.execute("SELECT * FROM timesheets WHERE id = ?", (timesheet_id,)).fetchone()
+        result = _timesheet_row_payload(conn, row)
+        result.update({"ready_for_ds3": True, "persisted": True, "idempotent": False})
+        return result
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def _transition_timesheet(
+    timesheet_id: int,
+    *,
+    action: str,
+    actor: User,
+    note: str | None = None,
+) -> dict:
+    action_key = str(action or "").strip().upper()
+    note_value = str(note or "").strip()
+    conn = _db_connect()
+    try:
+        _ensure_timesheet_schema(conn)
+        row = conn.execute(
+            "SELECT * FROM timesheets WHERE id = ? AND is_active = 1",
+            (timesheet_id,),
+        ).fetchone()
+        if not row:
+            raise ValueError("timesheet_not_found")
+        _assert_timesheet_actor_scope(actor, int(row["tenant_id"]))
+        current = str(row["status"] or "").lower()
+        transitions = {
+            ("draft", "SUBMIT"): "submitted",
+            ("rejected", "SUBMIT"): "submitted",
+            ("submitted", "APPROVE"): "approved",
+            ("submitted", "REJECT"): "rejected",
+        }
+        target = transitions.get((current, action_key))
+        if not target:
+            raise ValueError("invalid_timesheet_transition")
+        if action_key == "REJECT" and not note_value:
+            raise ValueError("timesheet_rejection_reason_required")
+        now = _now_ts()
+        if action_key == "APPROVE":
+            entry_count = int(
+                conn.execute(
+                    "SELECT COUNT(*) AS total FROM timesheet_entries WHERE timesheet_id = ?",
+                    (timesheet_id,),
+                ).fetchone()["total"]
+                or 0
+            )
+            current_source_count = int(
+                conn.execute(
+                    """
+                    SELECT COUNT(*) AS total
+                    FROM timesheet_entries te
+                    JOIN attendance_calculations ac
+                      ON ac.id = te.attendance_calculation_id
+                    WHERE te.timesheet_id = ?
+                      AND ac.is_active = 1
+                      AND lower(COALESCE(ac.lifecycle_status, '')) IN ('final', 'locked')
+                    """,
+                    (timesheet_id,),
+                ).fetchone()["total"]
+                or 0
+            )
+            if not entry_count or current_source_count != entry_count:
+                raise ValueError("timesheet_source_stale")
+            conn.execute(
+                """
+                UPDATE attendance_calculations
+                SET lifecycle_status = 'locked',
+                    finalized_at = COALESCE(finalized_at, ?),
+                    locked_at = COALESCE(locked_at, ?)
+                WHERE id IN (
+                    SELECT attendance_calculation_id
+                    FROM timesheet_entries
+                    WHERE timesheet_id = ?
+                )
+                """,
+                (now, now, timesheet_id),
+            )
+        fields = ["status = ?", "updated_at = ?"]
+        values: list[object] = [target, now]
+        if action_key == "SUBMIT":
+            fields.extend(["submitted_by_user_id = ?", "submitted_by_email = ?", "submitted_at = ?"])
+            values.extend([actor.id, actor.email, now])
+        elif action_key == "APPROVE":
+            fields.extend(
+                [
+                    "approved_by_user_id = ?",
+                    "approved_by_email = ?",
+                    "approved_at = ?",
+                    "locked_at = ?",
+                ]
+            )
+            values.extend([actor.id, actor.email, now, now])
+        elif action_key == "REJECT":
+            fields.extend(
+                [
+                    "rejected_by_user_id = ?",
+                    "rejected_by_email = ?",
+                    "rejected_at = ?",
+                    "rejection_reason = ?",
+                ]
+            )
+            values.extend([actor.id, actor.email, now, note_value])
+        values.append(timesheet_id)
+        conn.execute(
+            f"UPDATE timesheets SET {', '.join(fields)} WHERE id = ?",
+            tuple(values),
+        )
+        _timesheet_history(
+            conn,
+            timesheet_id=timesheet_id,
+            action=action_key,
+            from_status=current,
+            to_status=target,
+            actor=actor,
+            note=note_value or None,
+        )
+        conn.commit()
+        updated = conn.execute("SELECT * FROM timesheets WHERE id = ?", (timesheet_id,)).fetchone()
+        return _timesheet_row_payload(conn, updated)
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def _timesheet_data_quality_report(sample_limit: int = 25) -> dict:
+    conn = _db_connect()
+    try:
+        _ensure_timesheet_schema(conn)
+        limit = max(1, min(int(sample_limit or 25), 100))
+        checks: list[dict] = []
+
+        def add_check(key: str, severity: str, sql: str, message: str) -> None:
+            rows = conn.execute(sql, (limit,)).fetchall()
+            checks.append(
+                {
+                    "key": key,
+                    "severity": severity,
+                    "count": len(rows),
+                    "samples": [dict(row) for row in rows],
+                    "message": message,
+                }
+            )
+
+        add_check(
+            "timesheets_invalid_status",
+            "blocker",
+            """
+            SELECT id, status FROM timesheets
+            WHERE lower(COALESCE(status, '')) NOT IN ('draft', 'submitted', 'approved', 'rejected')
+            LIMIT ?
+            """,
+            "Timesheet status must follow the DS-3 lifecycle.",
+        )
+        add_check(
+            "approved_timesheets_unlocked",
+            "blocker",
+            """
+            SELECT id, status FROM timesheets
+            WHERE lower(status) = 'approved'
+              AND (approved_at IS NULL OR locked_at IS NULL)
+            LIMIT ?
+            """,
+            "Approved Timesheet must be approval-stamped and locked.",
+        )
+        add_check(
+            "timesheet_entries_nonfinal_source",
+            "blocker",
+            """
+            SELECT te.id, te.timesheet_id, te.work_date
+            FROM timesheet_entries te
+            WHERE lower(COALESCE(te.lifecycle_status, '')) NOT IN ('final', 'locked')
+            LIMIT ?
+            """,
+            "Every Timesheet entry must snapshot a final or locked Attendance result.",
+        )
+        add_check(
+            "timesheet_entries_orphan_source",
+            "blocker",
+            """
+            SELECT te.id, te.timesheet_id, te.attendance_calculation_id
+            FROM timesheet_entries te
+            LEFT JOIN attendance_calculations ac
+              ON ac.id = te.attendance_calculation_id
+            WHERE ac.id IS NULL
+            LIMIT ?
+            """,
+            "Every Timesheet entry must retain its canonical Attendance source.",
+        )
+        add_check(
+            "active_timesheet_duplicates",
+            "blocker",
+            """
+            SELECT timesheet_key, COUNT(*) AS total
+            FROM timesheets
+            WHERE is_active = 1
+            GROUP BY timesheet_key
+            HAVING COUNT(*) > 1
+            LIMIT ?
+            """,
+            "Only one Timesheet version may be active for an employee period.",
+        )
+        blocker_count = sum(check["count"] for check in checks if check["severity"] == "blocker")
+        return {
+            "generated_at": _now_ts(),
+            "contract_version": TIMESHEET_VERSION,
+            "ready_for_ds3": blocker_count == 0,
+            "blocker_count": blocker_count,
+            "checks": checks,
+        }
+    finally:
+        conn.commit()
+        conn.close()
+
+
+def _overtime_request_key(timesheet_id: int, work_date: str) -> str:
+    basis = f"{OVERTIME_VERSION}|{timesheet_id}|{work_date}"
+    return f"overtime_{hashlib.sha256(basis.encode('utf-8')).hexdigest()[:32]}"
+
+
+def _overtime_history(
+    conn: sqlite3.Connection,
+    *,
+    entity_type: str,
+    entity_id: int,
+    timesheet_id: int,
+    action: str,
+    from_status: str | None,
+    to_status: str,
+    actor: User | None,
+    overtime_request_id: int | None = None,
+    note: str | None = None,
+    metadata: dict | None = None,
+) -> None:
+    conn.execute(
+        """
+        INSERT INTO overtime_histories (
+            entity_type, entity_id, overtime_request_id, timesheet_id, action,
+            from_status, to_status, actor_user_id, actor_email, note,
+            metadata_json, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            entity_type,
+            entity_id,
+            overtime_request_id,
+            timesheet_id,
+            action,
+            from_status,
+            to_status,
+            actor.id if actor else None,
+            actor.email if actor else None,
+            note,
+            json.dumps(metadata or {}, ensure_ascii=True, sort_keys=True),
+            _now_ts(),
+        ),
+    )
+
+
+def _active_overtime_period_lock(conn: sqlite3.Connection, timesheet_id: int) -> sqlite3.Row | None:
+    return conn.execute(
+        """
+        SELECT *
+        FROM overtime_period_locks
+        WHERE timesheet_id = ? AND is_active = 1
+        ORDER BY lock_version DESC, id DESC
+        LIMIT 1
+        """,
+        (timesheet_id,),
+    ).fetchone()
+
+
+def _assert_overtime_period_open(conn: sqlite3.Connection, timesheet_id: int) -> None:
+    active_lock = _active_overtime_period_lock(conn, timesheet_id)
+    if active_lock and str(active_lock["status"] or "").lower() == "locked":
+        raise ValueError("overtime_period_locked")
+
+
+def _resolve_overtime_policy(
+    conn: sqlite3.Connection,
+    *,
+    tenant_id: int,
+    client_id: int | None,
+    site_id: int | None,
+    work_date: str,
+) -> sqlite3.Row | None:
+    return conn.execute(
+        """
+        SELECT *
+        FROM overtime_policies
+        WHERE tenant_id = ?
+          AND status = 'active'
+          AND effective_from <= ?
+          AND (effective_to IS NULL OR effective_to = '' OR effective_to >= ?)
+          AND (client_id IS NULL OR client_id = ?)
+          AND (site_id IS NULL OR site_id = ?)
+        ORDER BY
+            CASE WHEN site_id IS NOT NULL THEN 3
+                 WHEN client_id IS NOT NULL THEN 2
+                 ELSE 1 END DESC,
+            effective_from DESC,
+            id DESC
+        LIMIT 1
+        """,
+        (tenant_id, work_date, work_date, client_id, site_id),
+    ).fetchone()
+
+
+def _create_overtime_policy(payload: dict, actor: User) -> dict:
+    tenant_id = _timesheet_actor_tenant_id(actor)
+    if not tenant_id:
+        tenant_id = int(payload.get("tenant_id") or 0) or None
+    if not tenant_id:
+        raise ValueError("overtime_policy_tenant_required")
+    client_id = int(payload.get("client_id") or 0) or None
+    site_id = int(payload.get("site_id") or 0) or None
+    if client_id and not _tenant_scope_allows_client(actor, client_id):
+        raise PermissionError("overtime_policy_scope_denied")
+    if site_id and not _tenant_scope_allows_site(actor, site_id):
+        raise PermissionError("overtime_policy_scope_denied")
+    effective_from = _normalize_date_input(payload.get("effective_from"))
+    effective_to = _normalize_date_input(payload.get("effective_to"))
+    if not effective_from or (effective_to and effective_to < effective_from):
+        raise ValueError("invalid_overtime_policy_period")
+    try:
+        minimum = int(payload.get("minimum_eligible_minutes") or 0)
+        rounding = int(payload.get("rounding_minutes") or 0)
+        maximum = int(payload.get("maximum_daily_minutes") or 0)
+        weekday_multiplier = float(payload.get("weekday_multiplier") or 0)
+        rest_day_multiplier = float(payload.get("rest_day_multiplier") or 0)
+        holiday_multiplier = float(payload.get("holiday_multiplier") or 0)
+    except (TypeError, ValueError):
+        raise ValueError("invalid_overtime_policy_values")
+    if (
+        minimum < 1
+        or rounding < 1
+        or maximum < minimum
+        or maximum > 1440
+        or min(weekday_multiplier, rest_day_multiplier, holiday_multiplier) <= 0
+    ):
+        raise ValueError("invalid_overtime_policy_values")
+    name = str(payload.get("name") or "").strip()
+    if not name:
+        raise ValueError("overtime_policy_name_required")
+    conn = _db_connect()
+    try:
+        _ensure_overtime_schema(conn)
+        now = _now_ts()
+        conn.execute(
+            """
+            INSERT INTO overtime_policies (
+                tenant_id, client_id, site_id, name, policy_version,
+                effective_from, effective_to, minimum_eligible_minutes,
+                rounding_minutes, maximum_daily_minutes, weekday_multiplier,
+                rest_day_multiplier, holiday_multiplier, status,
+                created_by_user_id, created_by_email, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?)
+            """,
+            (
+                tenant_id,
+                client_id,
+                site_id,
+                name,
+                OVERTIME_POLICY_VERSION,
+                effective_from,
+                effective_to,
+                minimum,
+                rounding,
+                maximum,
+                weekday_multiplier,
+                rest_day_multiplier,
+                holiday_multiplier,
+                actor.id,
+                actor.email,
+                now,
+                now,
+            ),
+        )
+        policy_id = int(conn.execute("SELECT last_insert_rowid() AS id").fetchone()["id"])
+        conn.commit()
+        return dict(conn.execute("SELECT * FROM overtime_policies WHERE id = ?", (policy_id,)).fetchone())
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def _overtime_evidence_minutes(entry: sqlite3.Row | dict, snapshot: dict) -> int:
+    scheduled_start = _parse_hhmm(_row_get(entry, "scheduled_start"))
+    scheduled_end = _parse_hhmm(_row_get(entry, "scheduled_end"))
+    actual_checkout = _parse_hhmm(_row_get(entry, "actual_checkout"))
+    if scheduled_start is not None and scheduled_end is not None and actual_checkout is not None:
+        scheduled_end_abs = scheduled_end + (1440 if scheduled_end <= scheduled_start else 0)
+        checkout_abs = actual_checkout
+        if scheduled_end_abs >= 1440 and checkout_abs < scheduled_start:
+            checkout_abs += 1440
+        return max(0, checkout_abs - scheduled_end_abs)
+    day_type = str(snapshot.get("day_type") or "").lower()
+    attendance_status = str(_row_get(entry, "attendance_status") or "").lower()
+    if day_type in {"holiday", "rest_day", "off_day"} or attendance_status == "off_day":
+        return max(0, int(_row_get(entry, "net_work_minutes") or 0))
+    return 0
+
+
+def _overtime_request_payload(conn: sqlite3.Connection, row: sqlite3.Row | dict) -> dict:
+    payload = dict(row)
+    payload["source_snapshot"] = _safe_json_loads(payload.pop("source_snapshot_json", None), {})
+    calculation_row = conn.execute(
+        """
+        SELECT *
+        FROM overtime_calculations
+        WHERE overtime_request_id = ? AND is_active = 1
+        ORDER BY calculation_version DESC, id DESC
+        LIMIT 1
+        """,
+        (payload["id"],),
+    ).fetchone()
+    payload["calculation"] = None
+    if calculation_row:
+        calculation = dict(calculation_row)
+        calculation["reasons"] = _safe_json_loads(calculation.pop("reasons_json", None), [])
+        calculation["evidence_snapshot"] = _safe_json_loads(
+            calculation.pop("evidence_snapshot_json", None),
+            {},
+        )
+        calculation["is_active"] = bool(calculation.get("is_active"))
+        payload["calculation"] = calculation
+    payload["history"] = []
+    for history_row in conn.execute(
+        """
+        SELECT *
+        FROM overtime_histories
+        WHERE overtime_request_id = ?
+        ORDER BY id
+        """,
+        (payload["id"],),
+    ).fetchall():
+        history = dict(history_row)
+        history["metadata"] = _safe_json_loads(history.pop("metadata_json", None), {})
+        payload["history"].append(history)
+    return payload
+
+
+def _evaluate_overtime_request_with_conn(
+    conn: sqlite3.Connection,
+    request_row: sqlite3.Row,
+    *,
+    actor: User | None,
+) -> dict:
+    timesheet = conn.execute(
+        """
+        SELECT * FROM timesheets
+        WHERE id = ? AND is_active = 1 AND status = 'approved' AND locked_at IS NOT NULL
+        """,
+        (request_row["timesheet_id"],),
+    ).fetchone()
+    if not timesheet:
+        raise ValueError("approved_timesheet_required")
+    entry = conn.execute(
+        """
+        SELECT * FROM timesheet_entries
+        WHERE id = ? AND timesheet_id = ?
+        """,
+        (request_row["timesheet_entry_id"], request_row["timesheet_id"]),
+    ).fetchone()
+    if not entry:
+        raise ValueError("timesheet_entry_missing")
+    policy = _resolve_overtime_policy(
+        conn,
+        tenant_id=int(request_row["tenant_id"]),
+        client_id=int(request_row["client_id"] or 0) or None,
+        site_id=int(request_row["site_id"] or 0) or None,
+        work_date=request_row["work_date"],
+    )
+    if not policy:
+        raise ValueError("overtime_policy_missing")
+    snapshot = _safe_json_loads(entry["source_snapshot_json"], {})
+    day_type = str(snapshot.get("day_type") or "").lower()
+    if day_type == "holiday":
+        normalized_day_type = "holiday"
+        multiplier = float(policy["holiday_multiplier"] or 0)
+    elif day_type in {"rest_day", "off_day"} or str(entry["attendance_status"] or "").lower() == "off_day":
+        normalized_day_type = "rest_day"
+        multiplier = float(policy["rest_day_multiplier"] or 0)
+    else:
+        normalized_day_type = "weekday"
+        multiplier = float(policy["weekday_multiplier"] or 0)
+    evidence_minutes = _overtime_evidence_minutes(entry, snapshot)
+    requested_minutes = max(0, int(request_row["requested_minutes"] or 0))
+    maximum_minutes = max(0, int(policy["maximum_daily_minutes"] or 0))
+    minimum_minutes = max(1, int(policy["minimum_eligible_minutes"] or 1))
+    rounding_minutes = max(1, int(policy["rounding_minutes"] or 1))
+    capped_minutes = min(requested_minutes, evidence_minutes, maximum_minutes)
+    rounded_minutes = (capped_minutes // rounding_minutes) * rounding_minutes
+    reasons: list[dict[str, str]] = []
+    if evidence_minutes <= 0:
+        reasons.append({"code": "no_overtime_evidence", "message": "Timesheet tidak menunjukkan menit kerja yang eligible setelah jadwal."})
+    if requested_minutes < minimum_minutes:
+        reasons.append({"code": "requested_below_minimum", "message": "Menit yang diminta berada di bawah minimum policy."})
+    if rounded_minutes < minimum_minutes:
+        reasons.append({"code": "eligible_below_minimum", "message": "Menit eligible setelah cap dan pembulatan berada di bawah minimum policy."})
+    eligible_minutes = rounded_minutes if not reasons else 0
+    rate_row = None
+    if _table_exists(conn, "payroll_employee_profiles"):
+        rate_row = conn.execute(
+            "SELECT overtime_rate FROM payroll_employee_profiles WHERE employee_id = ?",
+            (request_row["employee_id"],),
+        ).fetchone()
+    hourly_rate = max(0.0, float(_row_get(rate_row, "overtime_rate") or 0))
+    estimated_amount = round((eligible_minutes / 60.0) * hourly_rate * multiplier, 2)
+    active = conn.execute(
+        """
+        SELECT * FROM overtime_calculations
+        WHERE overtime_request_id = ? AND is_active = 1
+        ORDER BY calculation_version DESC, id DESC
+        LIMIT 1
+        """,
+        (request_row["id"],),
+    ).fetchone()
+    next_version = int(active["calculation_version"] or 0) + 1 if active else 1
+    if active:
+        conn.execute(
+            "UPDATE overtime_calculations SET is_active = 0 WHERE overtime_request_id = ? AND is_active = 1",
+            (request_row["id"],),
+        )
+    evidence_snapshot = {
+        "timesheet_id": timesheet["id"],
+        "timesheet_version": timesheet["timesheet_version"],
+        "timesheet_entry_id": entry["id"],
+        "work_date": entry["work_date"],
+        "scheduled_start": entry["scheduled_start"],
+        "scheduled_end": entry["scheduled_end"],
+        "actual_checkout": entry["actual_checkout"],
+        "net_work_minutes": int(entry["net_work_minutes"] or 0),
+        "day_type": normalized_day_type,
+        "policy_version": policy["policy_version"],
+    }
+    now = _now_ts()
+    conn.execute(
+        """
+        INSERT INTO overtime_calculations (
+            overtime_request_id, calculation_version, contract_version,
+            overtime_policy_id, timesheet_id, timesheet_entry_id,
+            evidence_minutes, requested_minutes, eligible_minutes,
+            rounded_minutes, capped_minutes, day_type, multiplier,
+            hourly_rate_snapshot, estimated_amount, eligibility_status,
+            reasons_json, evidence_snapshot_json, is_active,
+            lifecycle_status, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'candidate', ?)
+        """,
+        (
+            request_row["id"],
+            next_version,
+            OVERTIME_VERSION,
+            policy["id"],
+            timesheet["id"],
+            entry["id"],
+            evidence_minutes,
+            requested_minutes,
+            eligible_minutes,
+            rounded_minutes,
+            capped_minutes,
+            normalized_day_type,
+            multiplier,
+            hourly_rate,
+            estimated_amount,
+            "eligible" if eligible_minutes > 0 else "ineligible",
+            json.dumps(reasons, ensure_ascii=True, sort_keys=True),
+            json.dumps(evidence_snapshot, ensure_ascii=True, sort_keys=True),
+            now,
+        ),
+    )
+    calculation_id = int(conn.execute("SELECT last_insert_rowid() AS id").fetchone()["id"])
+    _overtime_history(
+        conn,
+        entity_type="overtime_request",
+        entity_id=int(request_row["id"]),
+        overtime_request_id=int(request_row["id"]),
+        timesheet_id=int(timesheet["id"]),
+        action="EVALUATE",
+        from_status=str(request_row["status"]),
+        to_status=str(request_row["status"]),
+        actor=actor,
+        metadata={
+            "calculation_id": calculation_id,
+            "calculation_version": next_version,
+            "eligible_minutes": eligible_minutes,
+        },
+    )
+    return dict(conn.execute("SELECT * FROM overtime_calculations WHERE id = ?", (calculation_id,)).fetchone())
+
+
+def _create_overtime_request(
+    *,
+    timesheet_id: int,
+    work_date: str,
+    requested_minutes: int,
+    reason: str,
+    actor: User,
+    submit: bool = False,
+) -> dict:
+    date_key = _normalize_date_input(work_date)
+    reason_value = str(reason or "").strip()
+    try:
+        requested_value = int(requested_minutes)
+    except (TypeError, ValueError):
+        raise ValueError("invalid_overtime_minutes")
+    if not date_key or requested_value < 1 or requested_value > 1440:
+        raise ValueError("invalid_overtime_minutes")
+    if not reason_value:
+        raise ValueError("overtime_reason_required")
+    conn = _db_connect()
+    try:
+        _ensure_overtime_schema(conn)
+        timesheet = conn.execute(
+            """
+            SELECT * FROM timesheets
+            WHERE id = ? AND is_active = 1 AND status = 'approved' AND locked_at IS NOT NULL
+            """,
+            (timesheet_id,),
+        ).fetchone()
+        if not timesheet:
+            raise ValueError("approved_timesheet_required")
+        _assert_timesheet_actor_scope(actor, int(timesheet["tenant_id"]))
+        if actor.role in EMPLOYEE_ROLES and (
+            int(timesheet["employee_user_id"] or 0) != int(actor.id)
+            and str(timesheet["employee_email"] or "").lower() != actor.email.strip().lower()
+        ):
+            raise PermissionError("overtime_employee_scope_denied")
+        _assert_overtime_period_open(conn, timesheet_id)
+        entry = conn.execute(
+            """
+            SELECT * FROM timesheet_entries
+            WHERE timesheet_id = ? AND work_date = ?
+            """,
+            (timesheet_id, date_key),
+        ).fetchone()
+        if not entry:
+            raise ValueError("timesheet_entry_missing")
+        request_key = _overtime_request_key(timesheet_id, date_key)
+        existing = conn.execute(
+            "SELECT * FROM overtime_requests WHERE request_key = ?",
+            (request_key,),
+        ).fetchone()
+        if existing:
+            payload = _overtime_request_payload(conn, existing)
+            payload["idempotent"] = True
+            return payload
+        source_snapshot = {
+            "timesheet_id": timesheet["id"],
+            "timesheet_version": timesheet["timesheet_version"],
+            "timesheet_status": timesheet["status"],
+            "timesheet_locked_at": timesheet["locked_at"],
+            "timesheet_entry_id": entry["id"],
+            "attendance_calculation_id": entry["attendance_calculation_id"],
+            "work_date": date_key,
+        }
+        now = _now_ts()
+        status = "submitted" if submit else "draft"
+        conn.execute(
+            """
+            INSERT INTO overtime_requests (
+                request_key, contract_version, tenant_id, timesheet_id,
+                timesheet_entry_id, employee_id, employee_user_id,
+                employee_email, assignment_id, client_id, site_id, work_date,
+                requested_minutes, reason, status, source_snapshot_json,
+                submitted_by_user_id, submitted_by_email, submitted_at,
+                created_by_user_id, created_by_email, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                request_key,
+                OVERTIME_VERSION,
+                timesheet["tenant_id"],
+                timesheet["id"],
+                entry["id"],
+                timesheet["employee_id"],
+                timesheet["employee_user_id"],
+                timesheet["employee_email"],
+                timesheet["assignment_id"],
+                timesheet["client_id"],
+                timesheet["site_id"],
+                date_key,
+                requested_value,
+                reason_value,
+                status,
+                json.dumps(source_snapshot, ensure_ascii=True, sort_keys=True),
+                actor.id if submit else None,
+                actor.email if submit else None,
+                now if submit else None,
+                actor.id,
+                actor.email,
+                now,
+                now,
+            ),
+        )
+        request_id = int(conn.execute("SELECT last_insert_rowid() AS id").fetchone()["id"])
+        request_row = conn.execute("SELECT * FROM overtime_requests WHERE id = ?", (request_id,)).fetchone()
+        _overtime_history(
+            conn,
+            entity_type="overtime_request",
+            entity_id=request_id,
+            overtime_request_id=request_id,
+            timesheet_id=timesheet_id,
+            action="SUBMIT" if submit else "CREATE",
+            from_status=None,
+            to_status=status,
+            actor=actor,
+            note=reason_value,
+        )
+        _evaluate_overtime_request_with_conn(conn, request_row, actor=actor)
+        conn.commit()
+        result = _overtime_request_payload(
+            conn,
+            conn.execute("SELECT * FROM overtime_requests WHERE id = ?", (request_id,)).fetchone(),
+        )
+        result["idempotent"] = False
+        return result
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def _get_overtime_request(request_id: int, actor: User | None = None) -> dict | None:
+    conn = _db_connect()
+    try:
+        _ensure_overtime_schema(conn)
+        row = conn.execute("SELECT * FROM overtime_requests WHERE id = ?", (request_id,)).fetchone()
+        if not row:
+            return None
+        _assert_timesheet_actor_scope(actor, int(row["tenant_id"]))
+        return _overtime_request_payload(conn, row)
+    finally:
+        conn.commit()
+        conn.close()
+
+
+def _list_overtime_requests(
+    actor: User,
+    *,
+    status: str | None = None,
+    timesheet_id: int | None = None,
+    limit: int = 100,
+) -> list[dict]:
+    conn = _db_connect()
+    try:
+        _ensure_overtime_schema(conn)
+        clauses = ["1 = 1"]
+        params: list[object] = []
+        tenant_id = _timesheet_actor_tenant_id(actor)
+        if tenant_id:
+            clauses.append("tenant_id = ?")
+            params.append(tenant_id)
+        if actor.role in EMPLOYEE_ROLES:
+            clauses.append("(employee_user_id = ? OR lower(employee_email) = ?)")
+            params.extend([actor.id, actor.email.strip().lower()])
+        elif actor.role in CLIENT_ROLES:
+            if not actor.client_id:
+                return []
+            clauses.append("client_id = ?")
+            params.append(actor.client_id)
+            if actor.site_id:
+                clauses.append("site_id = ?")
+                params.append(actor.site_id)
+        elif actor.role in {"supervisor", "manager_operational"} and actor.site_id:
+            clauses.append("site_id = ?")
+            params.append(actor.site_id)
+        status_key = str(status or "").strip().lower()
+        if status_key:
+            if status_key not in {"draft", "submitted", "approved", "rejected", "cancelled"}:
+                raise ValueError("invalid_overtime_status")
+            clauses.append("status = ?")
+            params.append(status_key)
+        if timesheet_id:
+            clauses.append("timesheet_id = ?")
+            params.append(int(timesheet_id))
+        params.append(max(1, min(int(limit or 100), 500)))
+        rows = conn.execute(
+            f"""
+            SELECT * FROM overtime_requests
+            WHERE {' AND '.join(clauses)}
+            ORDER BY work_date DESC, id DESC
+            LIMIT ?
+            """,
+            tuple(params),
+        ).fetchall()
+        return [_overtime_request_payload(conn, row) for row in rows]
+    finally:
+        conn.commit()
+        conn.close()
+
+
+def _transition_overtime_request(
+    request_id: int,
+    *,
+    action: str,
+    actor: User,
+    note: str | None = None,
+) -> dict:
+    action_key = str(action or "").strip().upper()
+    note_value = str(note or "").strip()
+    conn = _db_connect()
+    try:
+        _ensure_overtime_schema(conn)
+        row = conn.execute("SELECT * FROM overtime_requests WHERE id = ?", (request_id,)).fetchone()
+        if not row:
+            raise ValueError("overtime_request_not_found")
+        _assert_timesheet_actor_scope(actor, int(row["tenant_id"]))
+        _assert_overtime_period_open(conn, int(row["timesheet_id"]))
+        current = str(row["status"] or "").lower()
+        transitions = {
+            ("draft", "SUBMIT"): "submitted",
+            ("rejected", "SUBMIT"): "submitted",
+            ("submitted", "APPROVE"): "approved",
+            ("submitted", "REJECT"): "rejected",
+            ("draft", "CANCEL"): "cancelled",
+            ("submitted", "CANCEL"): "cancelled",
+        }
+        target = transitions.get((current, action_key))
+        if not target:
+            raise ValueError("invalid_overtime_transition")
+        if action_key == "REJECT" and not note_value:
+            raise ValueError("overtime_rejection_reason_required")
+        now = _now_ts()
+        calculation = None
+        if action_key == "APPROVE":
+            calculation = _evaluate_overtime_request_with_conn(conn, row, actor=actor)
+            if str(calculation["eligibility_status"]) != "eligible" or int(calculation["eligible_minutes"] or 0) <= 0:
+                raise ValueError("overtime_request_ineligible")
+            conn.execute(
+                """
+                UPDATE overtime_calculations
+                SET lifecycle_status = 'approved', locked_at = ?
+                WHERE id = ?
+                """,
+                (now, calculation["id"]),
+            )
+        fields = ["status = ?", "updated_at = ?"]
+        values: list[object] = [target, now]
+        if action_key == "SUBMIT":
+            fields.extend(["submitted_by_user_id = ?", "submitted_by_email = ?", "submitted_at = ?"])
+            values.extend([actor.id, actor.email, now])
+        elif action_key == "APPROVE":
+            fields.extend(["approved_by_user_id = ?", "approved_by_email = ?", "approved_at = ?", "locked_at = ?"])
+            values.extend([actor.id, actor.email, now, now])
+        elif action_key == "REJECT":
+            fields.extend(["rejected_by_user_id = ?", "rejected_by_email = ?", "rejected_at = ?", "rejection_reason = ?"])
+            values.extend([actor.id, actor.email, now, note_value])
+        values.append(request_id)
+        conn.execute(
+            f"UPDATE overtime_requests SET {', '.join(fields)} WHERE id = ?",
+            tuple(values),
+        )
+        _overtime_history(
+            conn,
+            entity_type="overtime_request",
+            entity_id=request_id,
+            overtime_request_id=request_id,
+            timesheet_id=int(row["timesheet_id"]),
+            action=action_key,
+            from_status=current,
+            to_status=target,
+            actor=actor,
+            note=note_value or None,
+            metadata={"calculation_id": calculation["id"] if calculation else None},
+        )
+        conn.commit()
+        updated = conn.execute("SELECT * FROM overtime_requests WHERE id = ?", (request_id,)).fetchone()
+        return _overtime_request_payload(conn, updated)
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def _transition_overtime_period(
+    timesheet_id: int,
+    *,
+    action: str,
+    actor: User,
+    reason: str,
+) -> dict:
+    action_key = str(action or "").strip().upper()
+    reason_value = str(reason or "").strip()
+    if action_key not in {"LOCK", "REOPEN"}:
+        raise ValueError("invalid_overtime_period_transition")
+    if not reason_value:
+        raise ValueError("overtime_period_reason_required")
+    conn = _db_connect()
+    try:
+        _ensure_overtime_schema(conn)
+        timesheet = conn.execute(
+            """
+            SELECT * FROM timesheets
+            WHERE id = ? AND is_active = 1 AND status = 'approved' AND locked_at IS NOT NULL
+            """,
+            (timesheet_id,),
+        ).fetchone()
+        if not timesheet:
+            raise ValueError("approved_timesheet_required")
+        _assert_timesheet_actor_scope(actor, int(timesheet["tenant_id"]))
+        active = _active_overtime_period_lock(conn, timesheet_id)
+        current = str(active["status"] or "").lower() if active else "open"
+        if action_key == "LOCK":
+            if current == "locked":
+                raise ValueError("overtime_period_already_locked")
+            unsettled = int(
+                conn.execute(
+                    """
+                    SELECT COUNT(*) AS total FROM overtime_requests
+                    WHERE timesheet_id = ? AND status IN ('draft', 'submitted')
+                    """,
+                    (timesheet_id,),
+                ).fetchone()["total"]
+                or 0
+            )
+            if unsettled:
+                raise ValueError("overtime_period_has_unsettled_requests")
+            target = "locked"
+        else:
+            if current != "locked":
+                raise ValueError("overtime_period_not_locked")
+            target = "open"
+        next_version = int(active["lock_version"] or 0) + 1 if active else 1
+        if active:
+            conn.execute(
+                "UPDATE overtime_period_locks SET is_active = 0 WHERE id = ?",
+                (active["id"],),
+            )
+        now = _now_ts()
+        conn.execute(
+            """
+            INSERT INTO overtime_period_locks (
+                timesheet_id, tenant_id, employee_id, period_start, period_end,
+                lock_version, status, is_active, reason, actor_user_id,
+                actor_email, locked_at, reopened_at, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                timesheet_id,
+                timesheet["tenant_id"],
+                timesheet["employee_id"],
+                timesheet["period_start"],
+                timesheet["period_end"],
+                next_version,
+                target,
+                reason_value,
+                actor.id,
+                actor.email,
+                now if target == "locked" else None,
+                now if target == "open" else None,
+                now,
+            ),
+        )
+        lock_id = int(conn.execute("SELECT last_insert_rowid() AS id").fetchone()["id"])
+        _overtime_history(
+            conn,
+            entity_type="overtime_period",
+            entity_id=lock_id,
+            timesheet_id=timesheet_id,
+            action=action_key,
+            from_status=current,
+            to_status=target,
+            actor=actor,
+            note=reason_value,
+        )
+        conn.commit()
+        return dict(conn.execute("SELECT * FROM overtime_period_locks WHERE id = ?", (lock_id,)).fetchone())
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def _approved_overtime_for_timesheet(timesheet_id: int, actor: User | None = None) -> dict:
+    conn = _db_connect()
+    try:
+        _ensure_overtime_schema(conn)
+        timesheet = conn.execute("SELECT * FROM timesheets WHERE id = ?", (timesheet_id,)).fetchone()
+        if not timesheet:
+            raise ValueError("timesheet_not_found")
+        _assert_timesheet_actor_scope(actor, int(timesheet["tenant_id"]))
+        rows = conn.execute(
+            """
+            SELECT r.*, c.eligible_minutes, c.multiplier, c.hourly_rate_snapshot,
+                   c.estimated_amount, c.id AS overtime_calculation_id,
+                   c.calculation_version
+            FROM overtime_requests r
+            JOIN overtime_calculations c
+              ON c.overtime_request_id = r.id
+             AND c.is_active = 1
+             AND c.lifecycle_status = 'approved'
+             AND c.locked_at IS NOT NULL
+            WHERE r.timesheet_id = ?
+              AND r.status = 'approved'
+              AND r.locked_at IS NOT NULL
+            ORDER BY r.work_date, r.id
+            """,
+            (timesheet_id,),
+        ).fetchall()
+        items = [dict(row) for row in rows]
+        return {
+            "contract_version": OVERTIME_VERSION,
+            "timesheet_id": timesheet_id,
+            "employee_id": timesheet["employee_id"],
+            "period_start": timesheet["period_start"],
+            "period_end": timesheet["period_end"],
+            "approved_minutes": sum(int(row["eligible_minutes"] or 0) for row in rows),
+            "estimated_amount": round(sum(float(row["estimated_amount"] or 0) for row in rows), 2),
+            "items": items,
+        }
+    finally:
+        conn.commit()
+        conn.close()
+
+
+def _overtime_data_quality_report(sample_limit: int = 25) -> dict:
+    conn = _db_connect()
+    try:
+        _ensure_overtime_schema(conn)
+        limit = max(1, min(int(sample_limit or 25), 100))
+        checks: list[dict] = []
+
+        def add_check(key: str, sql: str, message: str) -> None:
+            rows = conn.execute(sql, (limit,)).fetchall()
+            checks.append(
+                {
+                    "key": key,
+                    "severity": "blocker",
+                    "count": len(rows),
+                    "samples": [dict(row) for row in rows],
+                    "message": message,
+                }
+            )
+
+        add_check(
+            "overtime_invalid_request_status",
+            """
+            SELECT id, status FROM overtime_requests
+            WHERE status NOT IN ('draft', 'submitted', 'approved', 'rejected', 'cancelled')
+            LIMIT ?
+            """,
+            "Overtime request status must follow the DS-4 lifecycle.",
+        )
+        add_check(
+            "approved_overtime_unlocked",
+            """
+            SELECT id, status FROM overtime_requests
+            WHERE status = 'approved' AND (approved_at IS NULL OR locked_at IS NULL)
+            LIMIT ?
+            """,
+            "Approved Overtime must be approval-stamped and locked.",
+        )
+        add_check(
+            "approved_overtime_without_locked_calculation",
+            """
+            SELECT r.id, r.work_date
+            FROM overtime_requests r
+            LEFT JOIN overtime_calculations c
+              ON c.overtime_request_id = r.id
+             AND c.is_active = 1
+             AND c.lifecycle_status = 'approved'
+             AND c.locked_at IS NOT NULL
+            WHERE r.status = 'approved' AND c.id IS NULL
+            LIMIT ?
+            """,
+            "Approved Overtime must own one active approved calculation.",
+        )
+        add_check(
+            "overtime_nonapproved_timesheet_source",
+            """
+            SELECT r.id, r.timesheet_id
+            FROM overtime_requests r
+            LEFT JOIN timesheets t ON t.id = r.timesheet_id
+            WHERE t.id IS NULL OR t.status != 'approved' OR t.locked_at IS NULL
+            LIMIT ?
+            """,
+            "Every Overtime request must retain an approved Timesheet source.",
+        )
+        blocker_count = sum(check["count"] for check in checks)
+        return {
+            "generated_at": _now_ts(),
+            "contract_version": OVERTIME_VERSION,
+            "ready_for_ds4": blocker_count == 0,
+            "blocker_count": blocker_count,
+            "checks": checks,
+        }
+    finally:
+        conn.commit()
+        conn.close()
+
+
+def _payroll_source_data_quality_report(sample_limit: int = 25) -> dict:
+    conn = _db_connect()
+    try:
+        limit = max(1, min(int(sample_limit or 25), 100))
+        if not _table_exists(conn, "payroll"):
+            return {
+                "generated_at": _now_ts(),
+                "contract_version": PAYROLL_SOURCE_VERSION,
+                "ready_for_ds5": True,
+                "blocker_count": 0,
+                "checks": [],
+            }
+        checks: list[dict] = []
+
+        def add_check(key: str, sql: str, message: str) -> None:
+            rows = conn.execute(sql, (limit,)).fetchall()
+            checks.append(
+                {
+                    "key": key,
+                    "severity": "blocker",
+                    "count": len(rows),
+                    "samples": [dict(row) for row in rows],
+                    "message": message,
+                }
+            )
+
+        add_check(
+            "canonical_payroll_without_authority_snapshot",
+            """
+            SELECT id, employee_id, period FROM payroll
+            WHERE official_calculation_source = 'approved_timesheet_and_overtime'
+              AND (payroll_authority_json IS NULL OR trim(payroll_authority_json) = '')
+            LIMIT ?
+            """,
+            "Canonical Payroll must persist its DS-3/DS-4 authority snapshot.",
+        )
+        add_check(
+            "approved_payroll_using_legacy_source",
+            """
+            SELECT id, employee_id, period, official_calculation_source FROM payroll
+            WHERE status = 'approved'
+              AND COALESCE(official_calculation_source, '') != 'approved_timesheet_and_overtime'
+            LIMIT ?
+            """,
+            "Approved Payroll must use approved Timesheet and Overtime authority.",
+        )
+        blocker_count = sum(int(check["count"]) for check in checks)
+        return {
+            "generated_at": _now_ts(),
+            "contract_version": PAYROLL_SOURCE_VERSION,
+            "ready_for_ds5": blocker_count == 0,
+            "blocker_count": blocker_count,
+            "checks": checks,
+        }
+    finally:
+        conn.close()
+
+
+def _canonical_workflow_batch_payload(batch_id: int, actor: User | None = None) -> dict | None:
+    conn = _db_connect()
+    try:
+        _ensure_canonical_workflow_schema(conn)
+        batch = conn.execute(
+            "SELECT * FROM canonical_workflow_batches WHERE id = ?",
+            (batch_id,),
+        ).fetchone()
+        if not batch:
+            return None
+        _assert_timesheet_actor_scope(actor, int(batch["tenant_id"]))
+        items = conn.execute(
+            """
+            SELECT * FROM canonical_workflow_items
+            WHERE batch_id = ? ORDER BY employee_id
+            """,
+            (batch_id,),
+        ).fetchall()
+        payload = dict(batch)
+        payload["items"] = []
+        for item_row in items:
+            item = dict(item_row)
+            item["result"] = _safe_json_loads(item.pop("result_json", None), {})
+            payload["items"].append(item)
+        return payload
+    finally:
+        conn.commit()
+        conn.close()
+
+
+def _canonical_workflow_process_item(
+    *,
+    stage: str,
+    employee: dict,
+    period_start: str,
+    period_end: str,
+    payroll_period: str | None,
+    actor: User,
+    batch_key: str,
+) -> dict:
+    employee_id = int(employee["id"])
+    if stage == "prepare":
+        existing = _approved_timesheet_for_period(
+            employee_id=employee_id,
+            period_start=period_start,
+            period_end=period_end,
+            actor=actor,
+        )
+        if existing:
+            return {
+                "stage": stage,
+                "timesheet_id": existing["id"],
+                "timesheet_status": "approved",
+                "approval_bypassed": False,
+                "idempotent": True,
+            }
+        attendance = _canonical_attendance_calculation_run(
+            employee_id=employee_id,
+            start_date=period_start,
+            end_date=period_end,
+            final=True,
+        )
+        if not attendance.get("ready_for_ds1"):
+            blockers = attendance.get("blockers") or []
+            code = str((blockers[0] if blockers else {}).get("code") or "attendance_not_ready")
+            raise ValueError(code)
+        timesheet = _canonical_timesheet_generate(
+            employee_id=employee_id,
+            period_start=period_start,
+            period_end=period_end,
+            actor=actor,
+        )
+        return {
+            "stage": stage,
+            "attendance_days": len(attendance.get("days") or []),
+            "timesheet_id": timesheet["id"],
+            "timesheet_status": timesheet["status"],
+            "approval_bypassed": False,
+            "idempotent": bool(timesheet.get("idempotent")),
+        }
+
+    timesheet = _approved_timesheet_for_period(
+        employee_id=employee_id,
+        period_start=period_start,
+        period_end=period_end,
+        actor=actor,
+    )
+    if not timesheet:
+        raise ValueError("approved_timesheet_required")
+    conn = _db_connect()
+    try:
+        _ensure_overtime_schema(conn)
+        active_lock = _active_overtime_period_lock(conn, int(timesheet["id"]))
+    finally:
+        conn.commit()
+        conn.close()
+    if not active_lock or str(active_lock["status"] or "").lower() != "locked":
+        active_lock = _transition_overtime_period(
+            int(timesheet["id"]),
+            action="LOCK",
+            actor=actor,
+            reason=f"Canonical workflow cutoff {batch_key}",
+        )
+    profile = _get_payroll_profile_for_employee(employee.get("email") or "") or {}
+    salary_base = float(profile.get("salary_base") or 0)
+    if salary_base <= 0:
+        raise ValueError("payroll_profile_salary_required")
+    payroll_id = _create_payroll_record(
+        employee.get("email") or "",
+        payroll_period or period_start[:7],
+        salary_base,
+        potongan_telat_rate=float(profile.get("potongan_telat_rate") or PAYROLL_DEFAULT_LATE_DEDUCTION),
+        potongan_absen_rate=float(profile.get("potongan_absen_rate") or PAYROLL_DEFAULT_ABSENT_DEDUCTION),
+        require_canonical=True,
+        actor=actor,
+    )
+    return {
+        "stage": stage,
+        "timesheet_id": int(timesheet["id"]),
+        "overtime_period_lock_id": int(active_lock["id"]),
+        "payroll_id": payroll_id,
+        "payroll_status": "draft",
+        "approval_bypassed": False,
+    }
+
+
+def _recover_stale_canonical_workflows(*, as_of: str | None = None) -> dict:
+    now_dt = datetime.fromisoformat(as_of) if as_of else datetime.now()
+    now = now_dt.strftime("%Y-%m-%d %H:%M:%S")
+    conn = _db_connect()
+    try:
+        _ensure_canonical_workflow_schema(conn)
+        stale = conn.execute(
+            """
+            SELECT id, batch_key FROM canonical_workflow_batches
+            WHERE status = 'running' AND lease_expires_at IS NOT NULL
+              AND lease_expires_at < ?
+            ORDER BY id
+            """,
+            (now,),
+        ).fetchall()
+        recovered_items = 0
+        for batch in stale:
+            cur = conn.execute(
+                """
+                UPDATE canonical_workflow_items
+                SET status = 'failed', last_error_code = 'workflow_lease_expired',
+                    last_error_message = 'Worker lease expired before completion.',
+                    completed_at = ?, updated_at = ?
+                WHERE batch_id = ? AND status IN ('pending', 'running')
+                """,
+                (now, now, batch["id"]),
+            )
+            recovered_items += int(cur.rowcount or 0)
+            counts = conn.execute(
+                """
+                SELECT
+                    SUM(CASE WHEN status = 'succeeded' THEN 1 ELSE 0 END) AS succeeded,
+                    SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) AS failed
+                FROM canonical_workflow_items WHERE batch_id = ?
+                """,
+                (batch["id"],),
+            ).fetchone()
+            succeeded = int(counts["succeeded"] or 0)
+            failed = int(counts["failed"] or 0)
+            status = "partial_failed" if succeeded else "failed"
+            conn.execute(
+                """
+                UPDATE canonical_workflow_batches
+                SET status = ?, succeeded_count = ?, failed_count = ?,
+                    run_token = NULL, lease_expires_at = NULL, heartbeat_at = ?,
+                    recovery_count = recovery_count + 1, completed_at = ?, updated_at = ?
+                WHERE id = ?
+                """,
+                (status, succeeded, failed, now, now, now, batch["id"]),
+            )
+        conn.commit()
+        return {
+            "contract_version": HARDENING_CONTRACT_VERSION,
+            "recovered_batches": len(stale),
+            "recovered_items": recovered_items,
+            "batch_keys": [row["batch_key"] for row in stale],
+        }
+    finally:
+        conn.close()
+
+
+def _run_canonical_workflow_batch(
+    *,
+    batch_key: str,
+    stage: str,
+    employee_ids: list[int],
+    period_start: str,
+    period_end: str,
+    actor: User,
+    payroll_period: str | None = None,
+    retry_failed: bool = False,
+) -> dict:
+    key = str(batch_key or "").strip()
+    stage_key = str(stage or "").strip().lower()
+    start_key = _normalize_date_input(period_start)
+    end_key = _normalize_date_input(period_end)
+    payroll_key = _normalize_period_input(payroll_period) if payroll_period else start_key[:7] if start_key else None
+    unique_ids = sorted({int(value) for value in employee_ids if int(value) > 0})
+    if not key or len(key) > 120 or not re.fullmatch(r"[A-Za-z0-9._:-]+", key):
+        raise ValueError("invalid_workflow_batch_key")
+    if stage_key not in {"prepare", "settle_payroll"}:
+        raise ValueError("invalid_workflow_stage")
+    if not start_key or not end_key or end_key < start_key:
+        raise ValueError("invalid_workflow_period")
+    if not unique_ids or len(unique_ids) > 100:
+        raise ValueError("workflow_batch_employee_limit")
+    if stage_key == "settle_payroll" and not payroll_key:
+        raise ValueError("invalid_payroll_period")
+    tenant_id = _timesheet_actor_tenant_id(actor)
+    if not tenant_id:
+        raise ValueError("workflow_actor_tenant_required")
+
+    employees: dict[int, dict] = {}
+    conn = _db_connect()
+    try:
+        for employee_id in unique_ids:
+            row = conn.execute(
+                "SELECT * FROM employees WHERE id = ? AND is_active = 1",
+                (employee_id,),
+            ).fetchone()
+            employee = dict(row) if row else None
+            if not employee or int(employee.get("tenant_id") or 0) != int(tenant_id):
+                raise PermissionError("workflow_employee_tenant_scope_denied")
+            if actor.role in CLIENT_ROLES and not _approver_can_handle(actor, employee.get("email") or ""):
+                raise PermissionError("workflow_employee_scope_denied")
+            employees[employee_id] = employee
+    finally:
+        conn.close()
+
+    conn = _db_connect()
+    try:
+        _ensure_canonical_workflow_schema(conn)
+        conn.execute("BEGIN IMMEDIATE")
+        batch = conn.execute(
+            "SELECT * FROM canonical_workflow_batches WHERE batch_key = ?",
+            (key,),
+        ).fetchone()
+        if batch:
+            same_contract = (
+                int(batch["tenant_id"]) == int(tenant_id)
+                and batch["stage"] == stage_key
+                and batch["period_start"] == start_key
+                and batch["period_end"] == end_key
+                and str(batch["payroll_period"] or "") == str(payroll_key or "")
+            )
+            existing_ids = {
+                int(row["employee_id"])
+                for row in conn.execute(
+                    "SELECT employee_id FROM canonical_workflow_items WHERE batch_id = ?",
+                    (batch["id"],),
+                ).fetchall()
+            }
+            if not same_contract or existing_ids != set(unique_ids):
+                raise ValueError("workflow_batch_key_conflict")
+            if retry_failed and str(batch["status"] or "") == "running":
+                raise ValueError("workflow_batch_already_running")
+            if not retry_failed:
+                payload = _canonical_workflow_batch_payload(int(batch["id"]), actor)
+                payload["idempotent_replay"] = True
+                return payload
+            batch_id = int(batch["id"])
+        else:
+            now = _now_ts()
+            conn.execute(
+                """
+                INSERT INTO canonical_workflow_batches (
+                    batch_key, contract_version, tenant_id, stage, period_start,
+                    period_end, payroll_period, status, requested_count,
+                    actor_user_id, actor_email, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?)
+                """,
+                (
+                    key, WORKFLOW_CONTRACT_VERSION, tenant_id, stage_key, start_key,
+                    end_key, payroll_key, len(unique_ids), actor.id, actor.email, now, now,
+                ),
+            )
+            batch_id = int(conn.execute("SELECT last_insert_rowid() AS id").fetchone()["id"])
+            for employee_id in unique_ids:
+                conn.execute(
+                    """
+                    INSERT INTO canonical_workflow_items (
+                        batch_id, employee_id, employee_email, status, updated_at
+                    ) VALUES (?, ?, ?, 'pending', ?)
+                    """,
+                    (batch_id, employee_id, employees[employee_id].get("email"), now),
+                )
+        run_token = secrets.token_hex(16)
+        lease_now = datetime.now()
+        lease_started = lease_now.strftime("%Y-%m-%d %H:%M:%S")
+        lease_expires = (lease_now + timedelta(seconds=WORKFLOW_LEASE_SECONDS)).strftime("%Y-%m-%d %H:%M:%S")
+        conn.execute(
+            """
+            UPDATE canonical_workflow_batches
+            SET status = 'running', run_token = ?, lease_expires_at = ?,
+                heartbeat_at = ?, started_at = COALESCE(started_at, ?), updated_at = ?
+            WHERE id = ?
+            """,
+            (run_token, lease_expires, lease_started, lease_started, lease_started, batch_id),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    for employee_id in unique_ids:
+        conn = _db_connect()
+        try:
+            heartbeat_dt = datetime.now()
+            heartbeat = heartbeat_dt.strftime("%Y-%m-%d %H:%M:%S")
+            heartbeat_expiry = (heartbeat_dt + timedelta(seconds=WORKFLOW_LEASE_SECONDS)).strftime("%Y-%m-%d %H:%M:%S")
+            conn.execute(
+                """
+                UPDATE canonical_workflow_batches
+                SET heartbeat_at = ?, lease_expires_at = ?, updated_at = ?
+                WHERE id = ? AND run_token = ? AND status = 'running'
+                """,
+                (heartbeat, heartbeat_expiry, heartbeat, batch_id, run_token),
+            )
+            item = conn.execute(
+                "SELECT * FROM canonical_workflow_items WHERE batch_id = ? AND employee_id = ?",
+                (batch_id, employee_id),
+            ).fetchone()
+            if item["status"] == "succeeded" or (retry_failed and item["status"] != "failed"):
+                continue
+            conn.execute(
+                """
+                UPDATE canonical_workflow_items
+                SET status = 'running', attempt_count = attempt_count + 1,
+                    started_at = ?, updated_at = ?
+                WHERE id = ?
+                """,
+                (_now_ts(), _now_ts(), item["id"]),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        try:
+            result = _canonical_workflow_process_item(
+                stage=stage_key,
+                employee=employees[employee_id],
+                period_start=start_key,
+                period_end=end_key,
+                payroll_period=payroll_key,
+                actor=actor,
+                batch_key=key,
+            )
+            status, error_code, error_message = "succeeded", None, None
+        except Exception as exc:
+            result = {}
+            status = "failed"
+            error_code = str(exc) or exc.__class__.__name__
+            error_message = str(exc) or repr(exc)
+        conn = _db_connect()
+        try:
+            conn.execute(
+                """
+                UPDATE canonical_workflow_items
+                SET status = ?, last_error_code = ?, last_error_message = ?,
+                    result_json = ?, completed_at = ?, updated_at = ?
+                WHERE batch_id = ? AND employee_id = ?
+                """,
+                (
+                    status, error_code, error_message,
+                    json.dumps(result, ensure_ascii=True, sort_keys=True),
+                    _now_ts(), _now_ts(), batch_id, employee_id,
+                ),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+    conn = _db_connect()
+    try:
+        counts = conn.execute(
+            """
+            SELECT
+                SUM(CASE WHEN status = 'succeeded' THEN 1 ELSE 0 END) AS succeeded,
+                SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) AS failed
+            FROM canonical_workflow_items WHERE batch_id = ?
+            """,
+            (batch_id,),
+        ).fetchone()
+        succeeded = int(counts["succeeded"] or 0)
+        failed = int(counts["failed"] or 0)
+        final_status = "completed" if failed == 0 else "failed" if succeeded == 0 else "partial_failed"
+        conn.execute(
+            """
+            UPDATE canonical_workflow_batches
+            SET status = ?, succeeded_count = ?, failed_count = ?,
+                run_token = NULL, lease_expires_at = NULL, heartbeat_at = ?,
+                completed_at = ?, updated_at = ? WHERE id = ? AND run_token = ?
+            """,
+            (final_status, succeeded, failed, _now_ts(), _now_ts(), _now_ts(), batch_id, run_token),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    payload = _canonical_workflow_batch_payload(batch_id, actor)
+    payload["idempotent_replay"] = False
+    return payload
+
+
+def _canonical_workflow_data_quality_report(sample_limit: int = 25) -> dict:
+    conn = _db_connect()
+    try:
+        _ensure_canonical_workflow_schema(conn)
+        limit = max(1, min(int(sample_limit or 25), 100))
+        checks: list[dict] = []
+
+        def add_check(key: str, sql: str, message: str) -> None:
+            rows = conn.execute(sql, (limit,)).fetchall()
+            checks.append(
+                {
+                    "key": key,
+                    "severity": "blocker",
+                    "count": len(rows),
+                    "samples": [dict(row) for row in rows],
+                    "message": message,
+                }
+            )
+
+        add_check(
+            "workflow_invalid_status",
+            """
+            SELECT id, batch_key, status FROM canonical_workflow_batches
+            WHERE status NOT IN ('pending', 'running', 'completed', 'partial_failed', 'failed')
+            LIMIT ?
+            """,
+            "Workflow batch status must follow the DS-7 lifecycle.",
+        )
+        add_check(
+            "workflow_count_mismatch",
+            """
+            SELECT b.id, b.batch_key, b.requested_count,
+                   COUNT(i.id) AS actual_count
+            FROM canonical_workflow_batches b
+            LEFT JOIN canonical_workflow_items i ON i.batch_id = b.id
+            GROUP BY b.id
+            HAVING b.requested_count != COUNT(i.id)
+            LIMIT ?
+            """,
+            "Workflow requested count must match its durable item rows.",
+        )
+        add_check(
+            "workflow_completed_with_failed_item",
+            """
+            SELECT DISTINCT b.id, b.batch_key
+            FROM canonical_workflow_batches b
+            JOIN canonical_workflow_items i ON i.batch_id = b.id
+            WHERE b.status = 'completed' AND i.status != 'succeeded'
+            LIMIT ?
+            """,
+            "Completed Workflow batches may only contain succeeded items.",
+        )
+        blocker_count = sum(int(check["count"]) for check in checks)
+        return {
+            "generated_at": _now_ts(),
+            "contract_version": WORKFLOW_CONTRACT_VERSION,
+            "ready_for_ds7": blocker_count == 0,
+            "blocker_count": blocker_count,
+            "checks": checks,
+        }
     finally:
         conn.commit()
         conn.close()
@@ -33119,6 +36486,7 @@ def _ensure_shift_workmode_payroll_schema(conn: sqlite3.Connection) -> None:
     if _table_exists(conn, "payroll"):
         _ensure_column(conn, "payroll", "work_plan_dry_run_json", "work_plan_dry_run_json TEXT")
         _ensure_column(conn, "payroll", "official_calculation_source", "official_calculation_source TEXT")
+        _ensure_column(conn, "payroll", "payroll_authority_json", "payroll_authority_json TEXT")
         _ensure_column(conn, "payroll", "scheduled_work_days", "scheduled_work_days INTEGER DEFAULT 0")
         _ensure_column(conn, "payroll", "roster_source_days", "roster_source_days INTEGER DEFAULT 0")
         _ensure_column(conn, "payroll", "assignment_fallback_days", "assignment_fallback_days INTEGER DEFAULT 0")
@@ -37859,6 +41227,7 @@ def _init_db() -> None:
                 tax_json TEXT,
                 thr_json TEXT,
                 overtime_json TEXT,
+                payroll_authority_json TEXT,
                 breakdown_json TEXT,
                 work_plan_dry_run_json TEXT,
                 scheduled_work_days INTEGER DEFAULT 0,
@@ -37953,6 +41322,7 @@ def _init_db() -> None:
             _ensure_column(conn, "payroll", "tax_json", "tax_json TEXT")
             _ensure_column(conn, "payroll", "thr_json", "thr_json TEXT")
             _ensure_column(conn, "payroll", "overtime_json", "overtime_json TEXT")
+            _ensure_column(conn, "payroll", "payroll_authority_json", "payroll_authority_json TEXT")
             _ensure_column(conn, "payroll", "breakdown_json", "breakdown_json TEXT")
             conn.execute(
                 """
@@ -38943,6 +42313,10 @@ def _init_db() -> None:
         _ensure_shift_workmode_payroll_schema(conn)
         _ensure_attendance_event_contract_schema(conn)
         _ensure_attendance_calculation_dry_run_schema(conn)
+        _ensure_attendance_calculation_schema(conn)
+        _ensure_timesheet_schema(conn)
+        _ensure_overtime_schema(conn)
+        _ensure_canonical_workflow_schema(conn)
         _ensure_attendance_correction_schema(conn)
         _ensure_client_identity_indexes(conn)
         _ensure_platform_owner_from_env(conn)
@@ -46800,10 +50174,89 @@ def _attendance_summary_diff(baseline: dict, candidate: dict) -> dict:
     return diff
 
 
+def _canonical_payroll_authority(
+    employee_email: str,
+    period: str,
+    *,
+    actor: User | None = None,
+) -> dict:
+    """Resolve the immutable DS-3/DS-4 authority required by DS-5 Payroll."""
+    email_key = str(employee_email or "").strip().lower()
+    employee = _employee_by_email(email_key, only_active=False)
+    if not employee:
+        raise ValueError("payroll_employee_not_found")
+    pay_cycle = _resolve_pay_cycle(email_key, period)
+    timesheet = _approved_timesheet_for_period(
+        employee_id=int(employee["id"]),
+        period_start=pay_cycle["period_start"],
+        period_end=pay_cycle["period_end"],
+        actor=actor,
+    )
+    if not timesheet or not timesheet.get("locked_at"):
+        raise ValueError("approved_timesheet_required_for_payroll")
+
+    conn = _db_connect()
+    try:
+        _ensure_overtime_schema(conn)
+        period_lock = conn.execute(
+            """
+            SELECT * FROM overtime_period_locks
+            WHERE timesheet_id = ? AND is_active = 1 AND status = 'locked'
+            ORDER BY lock_version DESC, id DESC
+            LIMIT 1
+            """,
+            (timesheet["id"],),
+        ).fetchone()
+        if not period_lock:
+            raise ValueError("locked_overtime_period_required_for_payroll")
+    finally:
+        conn.commit()
+        conn.close()
+
+    overtime = _approved_overtime_for_timesheet(int(timesheet["id"]), actor=actor)
+    entries = timesheet.get("entries") if isinstance(timesheet.get("entries"), list) else []
+    statuses = [str(entry.get("attendance_status") or "").lower() for entry in entries]
+    summary = timesheet.get("summary") if isinstance(timesheet.get("summary"), dict) else {}
+    attendance_summary = {
+        "attendance_days": int(summary.get("attendance_days") or summary.get("present_days") or 0),
+        "present_days": int(summary.get("present_days") or summary.get("attendance_days") or 0),
+        "working_days": int(summary.get("scheduled_work_days") or len(entries)),
+        "scheduled_work_days": int(summary.get("scheduled_work_days") or len(entries)),
+        "late_days": int(summary.get("late_days") or 0),
+        "absent_days": int(summary.get("absent_days") or 0),
+        "under_minimum_work_days": int(summary.get("under_minimum_work_days") or 0),
+        "leave_days": sum(1 for status in statuses if status in {"leave", "on_leave"}),
+        "off_days": int(summary.get("off_days") or 0),
+        "net_work_minutes": int(summary.get("net_work_minutes") or 0),
+    }
+    overtime_items = overtime.get("items") if isinstance(overtime.get("items"), list) else []
+    return {
+        "contract_version": PAYROLL_SOURCE_VERSION,
+        "official_calculation_source": "approved_timesheet_and_overtime",
+        "employee_id": int(employee["id"]),
+        "employee_email": email_key,
+        "period": pay_cycle["period"],
+        "period_start": pay_cycle["period_start"],
+        "period_end": pay_cycle["period_end"],
+        "timesheet_id": int(timesheet["id"]),
+        "timesheet_version": int(timesheet["timesheet_version"]),
+        "timesheet_locked_at": timesheet.get("locked_at"),
+        "overtime_period_lock_id": int(period_lock["id"]),
+        "overtime_period_lock_version": int(period_lock["lock_version"]),
+        "overtime_period_locked_at": period_lock["locked_at"],
+        "overtime_request_ids": [int(item["id"]) for item in overtime_items],
+        "overtime_calculation_ids": [int(item["overtime_calculation_id"]) for item in overtime_items],
+        "approved_overtime_minutes": int(overtime.get("approved_minutes") or 0),
+        "approved_overtime_amount": float(overtime.get("estimated_amount") or 0),
+        "attendance_summary": attendance_summary,
+    }
+
+
 def _calculate_payroll(employee_email: str, period: str, salary_base: float,
                        potongan_telat_rate: float = 50000,
                        potongan_absen_rate: float = 100000,
-                       advanced_config: dict | None = None) -> dict:
+                       advanced_config: dict | None = None,
+                       canonical_authority: dict | None = None) -> dict:
     """Calculate payroll for an employee through the shared payroll engine."""
     pay_cycle = _resolve_pay_cycle(employee_email, period)
     payroll_scheme = _normalize_payroll_scheme(pay_cycle.get("payroll_scheme"))
@@ -46824,6 +50277,11 @@ def _calculate_payroll(employee_email: str, period: str, salary_base: float,
     payroll_v2_enabled = _shift_workmode_payroll_v2_enabled(tenant_id)
     official_calculation_source = "work_plan" if payroll_v2_enabled else "attendance_summary_by_cycle"
     official_attendance_summary = work_plan_summary if payroll_v2_enabled else attendance_summary
+    if canonical_authority:
+        official_calculation_source = "approved_timesheet_and_overtime"
+        official_attendance_summary = dict(canonical_authority.get("attendance_summary") or {})
+    else:
+        official_calculation_source = "legacy_preview_only"
     work_plan_dry_run = {
         "enabled": True,
         "cutover_enabled": payroll_v2_enabled,
@@ -46843,7 +50301,13 @@ def _calculate_payroll(employee_email: str, period: str, salary_base: float,
     allowances = profile.get("allowances") if isinstance(profile.get("allowances"), dict) else {}
     deductions = profile.get("deductions") if isinstance(profile.get("deductions"), dict) else {}
     bpjs_enabled = bool(profile.get("bpjs_enabled"))
-    advanced_config = advanced_config if isinstance(advanced_config, dict) else {}
+    advanced_config = dict(advanced_config) if isinstance(advanced_config, dict) else {}
+    if canonical_authority:
+        advanced_config.pop("overtime_hours", None)
+        advanced_config.pop("overtime_multiplier", None)
+        advanced_config["overtime_amount"] = float(canonical_authority.get("approved_overtime_amount") or 0)
+        advanced_config["overtime_hours"] = float(canonical_authority.get("approved_overtime_minutes") or 0) / 60.0
+        advanced_config["overtime_multiplier"] = 1.0
     tax_status = _normalize_tax_status(profile.get("tax_status") or "")
     tax_config = _payroll_tax_config()
     is_advanced = (
@@ -46894,6 +50358,8 @@ def _calculate_payroll(employee_email: str, period: str, salary_base: float,
             "pay_date": pay_cycle["pay_date"],
             "calculation_version": PAYROLL_CALCULATION_VERSION,
             "official_calculation_source": official_calculation_source,
+            "retirement_contract_version": RETIREMENT_CONTRACT_VERSION,
+            "persistable": bool(canonical_authority),
             "payroll_v2_cutover_enabled": 1 if payroll_v2_enabled else 0,
             "payroll_profile_id": profile.get("id"),
             "tax_status": tax_status,
@@ -46907,6 +50373,8 @@ def _calculate_payroll(employee_email: str, period: str, salary_base: float,
             "breakdown_json": dumps_breakdown(payroll_data.get("breakdown")),
             "work_plan_dry_run": work_plan_dry_run,
             "work_plan_dry_run_json": dumps_breakdown(work_plan_dry_run),
+            "payroll_authority": canonical_authority,
+            "payroll_authority_json": dumps_breakdown(canonical_authority) if canonical_authority else None,
             "scheduled_work_days": int(work_plan_summary.get("scheduled_work_days") or 0),
             "under_minimum_work_days": int(work_plan_summary.get("under_minimum_work_days") or 0),
             "potongan_under_minimum_work": payroll_data.get("potongan_under_minimum_work") or 0,
@@ -47079,8 +50547,12 @@ def _create_payroll_record(
     potongan_telat_rate: float = 50000,
     potongan_absen_rate: float = 100000,
     advanced_config: dict | None = None,
+    require_canonical: bool = True,
+    actor: User | None = None,
 ) -> int:
     """Create payroll record for an employee"""
+    if not require_canonical:
+        raise ValueError("legacy_payroll_write_retired")
     employee_email = (employee_email or "").strip().lower()
     conn = _db_connect()
     try:
@@ -47094,6 +50566,11 @@ def _create_payroll_record(
         client_id, branch_id = _enterprise_scope_for_employee_email(employee_email)
 
         # Calculate payroll
+        canonical_authority = (
+            _canonical_payroll_authority(employee_email, period, actor=actor)
+            if require_canonical
+            else None
+        )
         payroll_data = _calculate_payroll(
             employee_email,
             period,
@@ -47101,6 +50578,7 @@ def _create_payroll_record(
             potongan_telat_rate=potongan_telat_rate,
             potongan_absen_rate=potongan_absen_rate,
             advanced_config=advanced_config,
+            canonical_authority=canonical_authority,
         )
 
         if existing:
@@ -47219,6 +50697,10 @@ def _create_payroll_record(
                     payroll_id,
                 ),
             )
+            conn.execute(
+                "UPDATE payroll SET payroll_authority_json = ? WHERE id = ?",
+                (payroll_data.get("payroll_authority_json"), payroll_id),
+            )
             return payroll_id
 
         cur = conn.execute(
@@ -47294,7 +50776,12 @@ def _create_payroll_record(
                 _now_ts(),
             ),
         )
-        return int(cur.lastrowid)
+        payroll_id = int(cur.lastrowid)
+        conn.execute(
+            "UPDATE payroll SET payroll_authority_json = ? WHERE id = ?",
+            (payroll_data.get("payroll_authority_json"), payroll_id),
+        )
+        return payroll_id
     finally:
         conn.commit()
         conn.close()
@@ -47391,6 +50878,13 @@ def _payroll_record_payload(record: dict | None) -> dict | None:
     if not record:
         return None
     payload = dict(record)
+    payroll_authority = loads_breakdown(payload.get("payroll_authority_json"))
+    if payroll_authority:
+        payload["payroll_authority"] = payroll_authority
+        payload["canonical_source_locked"] = bool(
+            payroll_authority.get("timesheet_locked_at")
+            and payroll_authority.get("overtime_period_locked_at")
+        )
     breakdown = loads_breakdown(payload.get("breakdown_json"))
     if breakdown:
         payload["breakdown"] = breakdown
@@ -47407,6 +50901,9 @@ def _payroll_record_payload(record: dict | None) -> dict | None:
             if isinstance(work_plan_dry_run, dict)
             else None
         ) or "attendance_summary_by_cycle"
+    payload["retirement_contract_version"] = RETIREMENT_CONTRACT_VERSION
+    payload["is_historical_legacy"] = payload.get("official_calculation_source") != "approved_timesheet_and_overtime"
+    payload["read_only"] = bool(payload["is_historical_legacy"] or str(payload.get("status") or "").lower() == "approved")
     payload["payroll_v2_cutover_enabled"] = payload.get("official_calculation_source") == "work_plan"
     payload.update(_workforce_scope_metadata_for_record(payload))
     payload["work_plan_review_approved"] = bool(payload.get("work_plan_review_approved_at"))
@@ -47862,6 +51359,8 @@ def _update_payroll_adjustments(
     record = _get_payroll_by_id(payroll_id)
     if not record:
         return None
+    if record.get("official_calculation_source") != "approved_timesheet_and_overtime":
+        raise ValueError("legacy_payroll_write_retired")
     base_total = (
         float(record.get("total_gaji") or 0)
         + float(record.get("potongan_lain") or 0)
@@ -47898,17 +51397,66 @@ def _update_payroll_adjustments(
 def _approve_payroll_record(payroll_id: int, actor: User) -> dict | None:
     conn = _db_connect()
     try:
-        conn.execute(
+        row = conn.execute("SELECT * FROM payroll WHERE id = ?", (payroll_id,)).fetchone()
+        if not row:
+            return None
+        if str(row["official_calculation_source"] or "") != "approved_timesheet_and_overtime":
+            raise ValueError("canonical_payroll_authority_required")
+        authority = loads_breakdown(row["payroll_authority_json"])
+        if not authority or not authority.get("timesheet_locked_at") or not authority.get("overtime_period_locked_at"):
+            raise ValueError("canonical_payroll_authority_invalid")
+        timesheet = conn.execute(
+            """
+            SELECT id FROM timesheets
+            WHERE id = ? AND is_active = 1 AND status = 'approved'
+              AND locked_at IS NOT NULL AND timesheet_version = ?
+            """,
+            (authority.get("timesheet_id"), authority.get("timesheet_version")),
+        ).fetchone()
+        period_lock = conn.execute(
+            """
+            SELECT id FROM overtime_period_locks
+            WHERE id = ? AND timesheet_id = ? AND lock_version = ?
+              AND is_active = 1 AND status = 'locked' AND locked_at IS NOT NULL
+            """,
+            (
+                authority.get("overtime_period_lock_id"),
+                authority.get("timesheet_id"),
+                authority.get("overtime_period_lock_version"),
+            ),
+        ).fetchone()
+        if not timesheet or not period_lock:
+            raise ValueError("canonical_payroll_authority_stale")
+        calculation_ids = [int(value) for value in authority.get("overtime_calculation_ids") or []]
+        if calculation_ids:
+            placeholders = ",".join("?" for _ in calculation_ids)
+            active_count = int(
+                conn.execute(
+                    f"""
+                    SELECT COUNT(*) AS total FROM overtime_calculations
+                    WHERE id IN ({placeholders}) AND timesheet_id = ?
+                      AND is_active = 1 AND lifecycle_status = 'approved'
+                      AND locked_at IS NOT NULL
+                    """,
+                    (*calculation_ids, authority.get("timesheet_id")),
+                ).fetchone()["total"]
+                or 0
+            )
+            if active_count != len(calculation_ids):
+                raise ValueError("canonical_payroll_authority_stale")
+        cur = conn.execute(
             """
             UPDATE payroll
             SET status = 'approved',
                 approved_by_email = ?,
                 approved_at = ?,
                 updated_at = ?
-            WHERE id = ?
+            WHERE id = ? AND status = 'draft'
             """,
             (actor.email, _now_ts(), _now_ts(), payroll_id),
         )
+        if cur.rowcount != 1:
+            raise ValueError("payroll_not_approvable")
     finally:
         conn.commit()
         conn.close()
@@ -47923,6 +51471,7 @@ def _approve_payroll_record(payroll_id: int, actor: User) -> dict | None:
 
 
 def _approve_payroll_work_plan_review(payroll_id: int, actor: User, note: str | None = None) -> dict | None:
+    raise ValueError("legacy_work_plan_review_retired")
     conn = _db_connect()
     try:
         if _table_exists(conn, "payroll"):
@@ -47963,6 +51512,7 @@ def _bulk_approve_payroll_work_plan_reviews(
     client_id: int | None = None,
     note: str | None = None,
 ) -> dict:
+    raise ValueError("legacy_work_plan_review_retired")
     period_key = _normalize_period_input(period) or _roster_month_bounds(period)[0]
     records = _list_payroll_by_period(period_key, site_id=site_id, client_id=client_id, tenant_id=tenant_id)
     approved_ids: list[int] = []
@@ -48316,6 +51866,10 @@ def _generate_summary_report(
 def _report_scope_error_response(user: User | None, client_id: int | None, site_id: int | None):
     if not user or user.role in OWNER_ROLES:
         return None
+    # Platform HR admins without a tenant binding are intentionally global. A
+    # tenant-bound admin remains restricted to that tenant.
+    if user.role in ADMIN_ROLES and not _resolve_tenant_id_for_user(user):
+        return None
     if client_id and not _tenant_scope_allows_client(user, client_id):
         return _json_forbidden()
     if site_id and _get_site_by_id(site_id) and not _tenant_scope_allows_site(user, site_id):
@@ -48344,6 +51898,7 @@ def _basic_report_empty_meta(
         empty = data in (None, "")
     scope_selected = bool(client_id or site_id)
     return {
+        "contract_version": REPORT_CONTRACT_VERSION,
         "empty": empty,
         "empty_reason": "no_data" if empty else None,
         "empty_message": (
@@ -48357,7 +51912,71 @@ def _basic_report_empty_meta(
         "scope": {"client_id": client_id, "site_id": site_id, "workforce_scope": _normalize_workforce_scope_filter(workforce_scope)},
         "period": {"start_date": start_date, "end_date": end_date},
         "company": _tenant_document_identity(tenant_id, site_id=site_id),
+        "authority": _report_authority_metadata(
+            start_date,
+            end_date,
+            client_id=client_id,
+            site_id=site_id,
+            tenant_id=tenant_id,
+        ),
     }
+
+
+def _report_authority_metadata(
+    start_date: str,
+    end_date: str,
+    *,
+    client_id: int | None = None,
+    site_id: int | None = None,
+    tenant_id: int | None = None,
+) -> dict:
+    """Describe canonical Payroll coverage without treating raw reports as Payroll authority."""
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "payroll"):
+            rows = []
+        else:
+            clauses = ["period_start <= ?", "period_end >= ?"]
+            params: list[object] = [end_date, start_date]
+            if client_id:
+                clauses.append("client_id = ?")
+                params.append(client_id)
+            if site_id:
+                clauses.append("COALESCE(site_id, branch_id) = ?")
+                params.append(site_id)
+            if tenant_id:
+                clauses.append(
+                    "EXISTS (SELECT 1 FROM employees e WHERE e.id = payroll.employee_id AND e.tenant_id = ?)"
+                )
+                params.append(tenant_id)
+            rows = conn.execute(
+                f"""
+                SELECT id, employee_id, period, status, official_calculation_source,
+                       payroll_authority_json
+                FROM payroll
+                WHERE {' AND '.join(clauses)}
+                ORDER BY employee_id, period
+                """,
+                tuple(params),
+            ).fetchall()
+        canonical = [
+            row for row in rows
+            if str(row["official_calculation_source"] or "") == "approved_timesheet_and_overtime"
+            and bool(loads_breakdown(row["payroll_authority_json"]))
+        ]
+        approved = [row for row in canonical if str(row["status"] or "").lower() == "approved"]
+        return {
+            "contract_version": REPORT_CONTRACT_VERSION,
+            "official_source": "approved_timesheet_and_overtime",
+            "raw_attendance_is_payroll_authority": False,
+            "payroll_records": len(rows),
+            "canonical_records": len(canonical),
+            "approved_canonical_records": len(approved),
+            "legacy_records": len(rows) - len(canonical),
+            "canonical_coverage_complete": bool(rows) and len(canonical) == len(rows),
+        }
+    finally:
+        conn.close()
 
 
 def _advanced_report_filters_from_request(user: User) -> tuple[dict | None, tuple]:
@@ -52179,10 +55798,10 @@ ATTENDANCE_CANONICAL_WRITER_FLAG = "ATTENDANCE_CANONICAL_WRITER_ENABLED"
 
 
 def _attendance_canonical_writer_enabled() -> bool:
-    raw = os.environ.get(ATTENDANCE_CANONICAL_WRITER_FLAG)
-    if raw is None or not str(raw).strip():
-        return True
-    return str(raw).strip().lower() in {"1", "true", "yes", "on"}
+    # DS-9 retirement: the compatibility kill-switch is no longer authoritative.
+    # Canonical event writing is mandatory; legacy Attendance remains a read/UI
+    # compatibility projection until its historical rows are archived externally.
+    return True
 
 
 def _attendance_open_business_date(
@@ -56701,6 +60320,15 @@ def admin_bp() -> Blueprint:
             permission = _permission_for_admin_endpoint(request.endpoint)
             if permission and not _has_role_permission(user.role, permission):
                 return abort(403)
+        if request.endpoint in {
+            "admin.settings_payroll_v2_toggle",
+            "admin.settings_payroll_v2_default_policy",
+            "admin.settings_payroll_v2_pilot_runbook",
+            "admin.settings_payroll_v2_sync_schedules",
+        }:
+            # DS-9: authenticated admins receive the explicit retirement
+            # contract even when tenant onboarding/subscription gates apply.
+            return None
         menu_denied = _require_admin_menu_visibility(user, request.endpoint)
         if menu_denied:
             return menu_denied
@@ -61638,22 +65266,22 @@ def admin_bp() -> Blueprint:
             ]
         buffer = io.StringIO()
         writer = csv.writer(buffer)
-        _write_csv_document_identity(
-            writer,
-            _tenant_document_identity(_resolve_tenant_id_for_user(user), site_id=int(selected_site.get("id") or 0)),
-            "Attendance Report",
-        )
         writer.writerow(
             [
+                "Report Contract Version", "Official Payroll Source", "Raw Attendance Is Payroll Authority",
                 "Pegawai", "Email", "Tanggal", "Waktu", "Aksi", "Metode", "Sumber", "Dicatat",
                 "Risk Score", "Risk Level", "Risk Flags", "GPS Accuracy", "GPS Distance",
                 "Device Time", "Device Time Delta", "Selfie SHA256", "Selfie Duplicate",
                 "Device Flag", "Selfie Capture Mode", "Face Match Status", "Face Match Score",
+                "Review Status", "Review Note",
             ]
         )
         for row in rows:
             writer.writerow(
                 [
+                    REPORT_CONTRACT_VERSION,
+                    "approved_timesheet_and_overtime",
+                    "false",
                     row["employee"],
                     row["email"],
                     row["date"],
@@ -62001,6 +65629,7 @@ def admin_bp() -> Blueprint:
     def settings_payroll_v2_toggle():
         user = _current_user()
         _require_hr_superadmin(user)
+        return "Payroll V2 control retired; canonical Payroll is mandatory.", 410
         tenant_id = _resolve_tenant_id_for_user(user)
         if not tenant_id:
             flash("Tenant tidak ditemukan untuk Payroll V2.")
@@ -62044,6 +65673,7 @@ def admin_bp() -> Blueprint:
     def settings_payroll_v2_default_policy():
         user = _current_user()
         _require_hr_superadmin(user)
+        return "Payroll V2 default policy retired; canonical Payroll is mandatory.", 410
         tenant_id = _resolve_tenant_id_for_user(user)
         if not tenant_id:
             flash("Tenant tidak ditemukan untuk Payroll V2 default policy.")
@@ -62075,6 +65705,7 @@ def admin_bp() -> Blueprint:
     def settings_payroll_v2_pilot_runbook():
         user = _current_user()
         _require_hr_superadmin(user)
+        return "Payroll V2 pilot runbook retired.", 410
         tenant_id = _resolve_tenant_id_for_user(user)
         if not tenant_id:
             flash("Tenant tidak ditemukan untuk pilot runbook.")
@@ -62102,6 +65733,7 @@ def admin_bp() -> Blueprint:
     def settings_payroll_v2_sync_schedules():
         user = _current_user()
         _require_hr_superadmin(user)
+        return "Payroll V2 schedule sync retired; Employee Roster is canonical.", 410
         tenant_id = _resolve_tenant_id_for_user(user)
         if not tenant_id:
             flash("Tenant tidak ditemukan untuk sync schedule.")

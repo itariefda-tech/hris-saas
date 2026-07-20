@@ -770,6 +770,11 @@
         </article>
       </div>
     </section>
+    <section class="card" style="margin-top:12px;" data-canonical-payroll-authority>
+      <div style="font-weight:700;margin-bottom:6px;">Canonical Payroll Authority</div>
+      <div class="muted">Payroll V2 cutover dan Assignment fallback telah dipensiunkan. Sumber resmi tunggal: approved Timesheet + approved locked Overtime.</div>
+    </section>
+    {% if false %}{# DS-9 archived Payroll V2 controls retained only for historical template traceability. #}
     {% set payroll_v2 = payroll_v2_cutover or {} %}
     {% set payroll_readiness = payroll_v2.readiness or {} %}
     {% set payroll_monitoring = payroll_v2.monitoring or {} %}
@@ -1002,6 +1007,7 @@
         </div>
       </div>
     </section>
+    {% endif %}
     <div class="kpi-grid" style="margin-top:12px;grid-template-columns:repeat(4,minmax(0,1fr));">
       {% for item in operational_readiness['items'] %}
       <article class="kpi-card" data-theme="{{ 'teal' if item.ok else ('amber' if item.warning_only else 'rose') }}">

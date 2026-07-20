@@ -1516,7 +1516,7 @@ html[data-theme="light"] .payroll-kpi__meta {
               <span>${record.has_critical_work_plan_diff ? 'Dry-run review needed' : 'Status'}</span>
             </div>
             <div class="payroll-cell-sub">
-              <strong>${record.official_calculation_source === 'work_plan' ? 'Work Plan' : 'Baseline'}</strong>
+              <strong>${record.official_calculation_source === 'approved_timesheet_and_overtime' ? 'Canonical Timesheet + Overtime' : record.official_calculation_source === 'work_plan' ? 'Work Plan' : 'Legacy Baseline'}</strong>
               <span>Official source</span>
             </div>
             ${record.has_critical_work_plan_diff ? '<div class="payroll-cell-sub"><strong><span class="payroll-dry-run-badge warning">Work Plan Diff</span></strong><span>Roster candidate</span></div>' : ''}
@@ -1676,7 +1676,7 @@ html[data-theme="light"] .payroll-kpi__meta {
     badge.classList.toggle('warning', hasCriticalDiff);
     badge.textContent = hasCriticalDiff ? 'Review Needed' : (diffKeys.length ? 'Info Diff' : 'No Diff');
     if (note) {
-      const officialSource = record.official_calculation_source === 'work_plan' ? 'Work Plan' : 'Baseline';
+      const officialSource = record.official_calculation_source === 'approved_timesheet_and_overtime' ? 'Canonical Timesheet + Overtime' : record.official_calculation_source === 'work_plan' ? 'Work Plan' : 'Legacy Baseline';
       note.textContent = hasCriticalDiff
         ? `Ada beda pada hari kerja, telat, absent, atau off. Official source saat slip ini dibuat: ${officialSource}.`
         : `Official source saat slip ini dibuat: ${officialSource}. Work plan tetap tersedia untuk audit.`;
@@ -1748,7 +1748,7 @@ html[data-theme="light"] .payroll-kpi__meta {
     document.getElementById('detailPayDate').textContent = record.pay_date || '-';
     document.getElementById('detailPayrollSchedule').textContent = record.payroll_schedule === 'MID_MONTH' ? 'Tengah Bulan' : 'Akhir Bulan';
     document.getElementById('detailPayrollScheme').textContent = record.payroll_scheme === 'FULL_MONTHLY_DEDUCTION' ? 'Full Monthly' : 'Prorated';
-    document.getElementById('detailOfficialSource').textContent = record.official_calculation_source === 'work_plan' ? 'Work Plan / Roster' : 'Baseline Attendance';
+    document.getElementById('detailOfficialSource').textContent = record.official_calculation_source === 'approved_timesheet_and_overtime' ? 'Canonical Timesheet + Overtime' : record.official_calculation_source === 'work_plan' ? 'Work Plan / Roster (Legacy)' : 'Baseline Attendance (Legacy)';
     
     document.getElementById('detailAttendanceDays').textContent = record.attendance_days;
     document.getElementById('detailLateDays').textContent = record.late_days;

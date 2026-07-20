@@ -2193,7 +2193,7 @@
           <strong>Work Plan Dry-Run</strong>
           <span>${hasCritical ? "Review Needed" : "No Critical Diff"}</span>
         </div>
-        <div class="muted">Official source: ${record.official_calculation_source === "work_plan" ? "Work Plan" : "Baseline"}. Work plan: scheduled ${Number(workPlan.scheduled_work_days || 0)}, roster ${Number(workPlan.roster_source_days || 0)}, fallback ${Number(workPlan.assignment_fallback_days || 0)}, off ${Number(workPlan.off_days || 0)}.</div>
+        <div class="muted">Official source: ${record.official_calculation_source === "approved_timesheet_and_overtime" ? "Canonical Timesheet + Overtime" : record.official_calculation_source === "work_plan" ? "Work Plan (legacy)" : "Baseline (legacy)"}. Work plan history: scheduled ${Number(workPlan.scheduled_work_days || 0)}, roster ${Number(workPlan.roster_source_days || 0)}, fallback ${Number(workPlan.assignment_fallback_days || 0)}, off ${Number(workPlan.off_days || 0)}.</div>
         <div class="payroll-dry-run-diff">${diffItems}</div>
       </div>
     `;
@@ -2220,7 +2220,7 @@
     if (detailRoot) {
       detailRoot.innerHTML = `
         <div class="note-title">Slip Detail - ${escapeHtml(record.employee_name || record.employee_email || "-")}</div>
-        <div class="muted">${escapeHtml(record.period || "-")} | ${escapeHtml(record.period_start || "-")} - ${escapeHtml(record.period_end || "-")} | Official ${record.official_calculation_source === "work_plan" ? "Work Plan" : "Baseline"}</div>
+        <div class="muted">${escapeHtml(record.period || "-")} | ${escapeHtml(record.period_start || "-")} - ${escapeHtml(record.period_end || "-")} | Official ${record.official_calculation_source === "approved_timesheet_and_overtime" ? "Canonical Timesheet + Overtime" : record.official_calculation_source === "work_plan" ? "Work Plan (legacy)" : "Baseline (legacy)"}</div>
         <div class="payroll-slip-grid">
           ${rows.map(([label, value]) => `
             <div class="payroll-slip-item">

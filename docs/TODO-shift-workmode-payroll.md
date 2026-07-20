@@ -5,6 +5,13 @@ Current phase: SHIFT-R1H - Schema Contract Cleanup, complete
 Current branch: main
 Last commit: not recorded
 
+> DS-5 supersession (2026-07-20): Payroll V2, Work Plan, Attendance summary, and
+> `assignment_fallback_days` references below describe the historical compatibility
+> path only. Official Payroll generation now requires an approved/locked canonical
+> Timesheet plus a locked Overtime period and persists that authority snapshot as
+> `approved_timesheet_and_overtime`. Assignment fallback must not be interpreted as
+> a current schedule or Payroll authority.
+
 ## Current Goal
 
 Menyiapkan penerapan shift/jam kerja dan work mode yang tersambung ke attendance dan payroll sesuai roadmap 79.

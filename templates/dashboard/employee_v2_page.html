@@ -1506,7 +1506,7 @@
           <h2>{{ employee_personal_payload.payroll.work_plan.scheduled_work_days }} Scheduled</h2>
           <div class="readiness-list smart-ops-kpi-grid">
             <span>Roster <strong>{{ employee_personal_payload.payroll.work_plan.roster_source_days }}</strong></span>
-            <span>Assignment <strong>{{ employee_personal_payload.payroll.work_plan.assignment_fallback_days }}</strong></span>
+            <span>Source <strong>{{ employee_personal_payload.payroll.work_plan.official_source|replace('_', ' ')|title }}</strong></span>
             <span>Off Day <strong>{{ employee_personal_payload.payroll.work_plan.off_days }}</strong></span>
             <span>Official <strong>{{ employee_personal_payload.payroll.work_plan.official_source|replace("_", " ")|title }}</strong></span>
           </div>
