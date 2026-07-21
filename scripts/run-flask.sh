@@ -43,4 +43,7 @@ if [ -z "${FLASK_SECRET:-}" ]; then
   echo "Generated FLASK_SECRET for this dev session."
 fi
 
-exec "$FLASK_PY" -m flask --app app:create_app --debug run --host 127.0.0.1 --port 5000
+FLASK_BIND_HOST="${FLASK_DEV_HOST:-0.0.0.0}"
+FLASK_BIND_PORT="${FLASK_DEV_PORT:-5000}"
+echo "Starting Flask on ${FLASK_BIND_HOST}:${FLASK_BIND_PORT} (LAN access enabled)."
+exec "$FLASK_PY" -m flask --app app:create_app --debug run --host "$FLASK_BIND_HOST" --port "$FLASK_BIND_PORT"

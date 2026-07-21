@@ -471,6 +471,100 @@ def test_employee_v2_policy_can_enable_security_facilities_without_security_addo
         assert client.get("/dashboard/pegawai-enterprise/emergency").status_code == 200
 
 
+def test_employee_v2_policy_no_hides_security_icons_and_rejects_stale_partial(employee_v2_db):
+    _seed_employee_v2_data(employee_v2_db)
+    _enable_employee_dashboard_v2_security_addons()
+    conn = sqlite3.connect(employee_v2_db)
+    try:
+        conn.execute(
+            """
+            INSERT INTO attendance_policies (
+                scope_type, client_id, site_id, effective_from,
+                guard_tour_enabled, patrol_ops_enabled, created_at, updated_at
+            ) VALUES (
+                'SITE', NULL, 1, '2026-01-01', 0, 0,
+                '2026-01-01 00:00:00', '2026-01-01 00:00:00'
+            )
+            """
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        assert _login_employee(client).status_code == 200
+        home = client.get("/dashboard/pegawai-enterprise")
+        assert home.status_code == 200
+        html = home.get_data(as_text=True)
+        assert 'data-facility-key="emergency_command"' not in html
+        assert 'data-facility-key="guard_mission"' not in html
+        assert 'data-nav-key="patrol"' not in html
+        assert 'data-nav-key="guardtur"' not in html
+        assert client.get("/api/employee/dashboard-v2/partial/patrol").status_code == 404
+        assert client.get("/api/employee/dashboard-v2/partial/guardtur").status_code == 404
+
+    js = (Path(presensi.__file__).resolve().parent / "static/js/employee_v2.js").read_text(encoding="utf-8")
+    assert "reconcileVerticalAccess(data)" in js
+    assert "tile.remove()" in js
+
+
+def test_employee_policy_overrides_site_policy_for_security_access(employee_v2_db):
+    _seed_employee_v2_data(employee_v2_db)
+    _enable_employee_dashboard_v2_security_addons()
+    conn = sqlite3.connect(employee_v2_db)
+    try:
+        conn.execute(
+            """
+            INSERT INTO attendance_policies (
+                scope_type, client_id, site_id, employee_id, effective_from,
+                guard_tour_enabled, patrol_ops_enabled, created_at, updated_at
+            ) VALUES
+                ('SITE', NULL, 1, NULL, '2026-01-01', 1, 1,
+                 '2026-01-01 00:00:00', '2026-01-01 00:00:00'),
+                ('EMPLOYEE', 1, 1, 10, '2026-01-01', 0, 0,
+                 '2026-01-01 00:00:01', '2026-01-01 00:00:01')
+            """
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    resolved = presensi._resolve_attendance_policy(
+        site_id=1,
+        client_id=1,
+        shift_id=None,
+        as_of_date="2026-07-21",
+        employee_id=10,
+    )
+    assert resolved["policy_source"] == "tenant_employee_policy"
+    assert resolved["guard_tour_enabled"] == 0
+    assert resolved["patrol_ops_enabled"] == 0
+
+    site_fallback = presensi._resolve_attendance_policy(
+        site_id=1,
+        client_id=1,
+        shift_id=None,
+        as_of_date="2026-07-21",
+    )
+    assert site_fallback["policy_source"] == "tenant_site_policy"
+    assert site_fallback["guard_tour_enabled"] == 1
+    assert site_fallback["patrol_ops_enabled"] == 1
+
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        assert _login_employee(client).status_code == 200
+        home = client.get("/dashboard/pegawai-enterprise")
+        assert home.status_code == 200
+        html = home.get_data(as_text=True)
+        assert 'data-nav-key="patrol"' not in html
+        assert 'data-nav-key="guardtur"' not in html
+        assert client.get("/api/employee/dashboard-v2/partial/patrol").status_code == 404
+        assert client.get("/api/employee/dashboard-v2/partial/guardtur").status_code == 404
+
+
 def test_employee_v2_owner_can_switch_bottom_nav_to_lite_fab(employee_v2_db):
     _seed_employee_v2_data(employee_v2_db)
     _enable_employee_dashboard_v2_security_addons()
@@ -1669,6 +1763,26 @@ def test_employee_v2_home_shell_matches_group_page_horizontal_padding():
     assert "padding-right: var(--employee-v2-group-x) !important" in css
     assert "body.employee-v2-home > .employee-v2-bottom-nav[data-floating-bottom-nav]" in css
     assert "left: 50% !important" in css
+
+
+def test_employee_v2_attendance_readiness_is_last_and_collapsed_by_default():
+    root = Path(presensi.__file__).resolve().parent
+    template = (root / "templates/dashboard/employee_v2_page.html").read_text(encoding="utf-8")
+    css = (root / "static/css/employee_v2.attendance.css").read_text(encoding="utf-8")
+    js = (root / "static/js/employee_v2_pages.js").read_text(encoding="utf-8")
+
+    attendance_block = template[template.index('{% if v2_page.key == "attendance_check" %}'):]
+    readiness_index = attendance_block.index('data-v2-attendance-readiness-panel')
+    assert readiness_index > attendance_block.index('class="timeline-panel"')
+    assert 'class="attendance-readiness-panel is-collapsed"' in attendance_block
+    assert 'data-v2-attendance-readiness-toggle aria-expanded="false"' in attendance_block
+    assert 'data-v2-attendance-readiness-content hidden' in attendance_block
+    assert '.attendance-readiness-toggle[aria-expanded="true"]' in css
+    assert "bindAttendanceReadinessCollapse()" in js
+    assert 'class="readiness-grid attendance-device-readiness"' in attendance_block
+    assert "data-v2-readiness-battery" not in attendance_block
+    assert ".readiness-grid.attendance-device-readiness" in css
+    assert "grid-template-columns: repeat(3, minmax(0, 1fr));" in css
 
 
 def test_employee_v2_partial_endpoint_returns_main_fragment(employee_v2_db):

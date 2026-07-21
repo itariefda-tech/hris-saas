@@ -38,4 +38,6 @@ if not defined FLASK_SECRET (
   )
 )
 
-"%FLASK_PY%" -m flask --app app:create_app --debug run --host 127.0.0.1 --port 5000
+if not defined FLASK_DEV_HOST set "FLASK_DEV_HOST=0.0.0.0"
+if not defined FLASK_DEV_PORT set "FLASK_DEV_PORT=5000"
+"%FLASK_PY%" -m flask --app app:create_app --debug run --host %FLASK_DEV_HOST% --port %FLASK_DEV_PORT%

@@ -34,6 +34,48 @@
 {% endif %}
 #}
 
+<div class="card payroll-cycle-cutoff-card" style="margin-bottom:16px;">
+  <div class="card-header-actions" style="justify-content:space-between;align-items:flex-start;">
+    <div>
+      <h3 style="margin:0;">Skema Gaji &amp; Cutoff</h3>
+      <p class="muted" style="margin:4px 0 0;">Skema menentukan periode attendance; cutoff memindahkan periode ke tahap review sebelum dikunci HR.</p>
+    </div>
+    <span class="badge pending">Review manual</span>
+  </div>
+  <form method="post" action="{{ url_for('admin.payroll_pay_cycle_cutoff_save') }}" class="form-grid" style="margin-top:14px;grid-template-columns:repeat(2,minmax(260px,1fr));" data-payroll-cycle-cutoff-form>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+    <div class="field-group">
+      <label for="payrollCycleSchedule">Skema Gaji</label>
+      <select class="input" id="payrollCycleSchedule" name="payroll_schedule" required>
+        <option value="MONTH_END" {% if payroll_cycle_cutoff.payroll_schedule == 'MONTH_END' %}selected{% endif %}>Akhir Bulan · periode tanggal 1–akhir bulan</option>
+        <option value="MID_MONTH" {% if payroll_cycle_cutoff.payroll_schedule == 'MID_MONTH' %}selected{% endif %}>Tengah Bulan · periode tanggal 16–15</option>
+      </select>
+    </div>
+    <div class="field-group">
+      <label for="payrollCutoffDay">Tanggal Cutoff Attendance</label>
+      <input class="input" id="payrollCutoffDay" name="cutoff_day" type="number" min="0" max="31" value="{{ payroll_cycle_cutoff.cutoff_day }}" required />
+      <small class="muted">Gunakan 0 untuk hari terakhir bulan.</small>
+    </div>
+    <div class="field-group">
+      <label for="payrollCutoffTime">Jam Cutoff</label>
+      <input class="input" id="payrollCutoffTime" name="cutoff_time" type="time" value="{{ payroll_cycle_cutoff.cutoff_time }}" required />
+    </div>
+    <div class="field-group">
+      <label for="payrollReviewDays">Masa Review / Koreksi (hari)</label>
+      <input class="input" id="payrollReviewDays" name="review_days" type="number" min="0" max="31" value="{{ payroll_cycle_cutoff.review_days }}" required />
+    </div>
+    <div class="field-group">
+      <label for="payrollCycleEffectiveFrom">Berlaku Mulai</label>
+      <input class="input" id="payrollCycleEffectiveFrom" name="effective_from" type="date" value="{{ payroll_cycle_cutoff.effective_from or '' }}" required />
+    </div>
+    <div class="field-group">
+      <label for="payrollCloseBehavior">Saat Cutoff Tercapai</label>
+      <select class="input" id="payrollCloseBehavior" name="close_behavior" disabled><option>Masuk REVIEW · penutupan final oleh HR</option></select>
+    </div>
+    <div class="btn-row" style="grid-column:1/-1;"><button class="btn primary" type="submit">Simpan Skema &amp; Cutoff</button></div>
+  </form>
+</div>
+
 <!-- Generate Payroll Form -->
 <div class="card payroll-setup-card is-collapsed" id="payrollSetupCard">
   <div class="card-header payroll-setup-header">
@@ -58,6 +100,15 @@
         <div class="field-group">
           <label for="salaryBase">Base Salary</label>
           <input type="number" id="salaryBase" class="input" placeholder="5000000" min="0" required>
+        </div>
+        <div class="field-group">
+          <label for="payrollProfileScheme">Metode Perhitungan Gaji</label>
+          <select id="payrollProfileScheme" class="input">
+            <option value="">Ikuti konfigurasi sebelumnya</option>
+            <option value="PRORATED_ATTENDANCE">Prorated berdasarkan kehadiran</option>
+            <option value="FULL_MONTHLY_DEDUCTION">Gaji bulanan penuh dikurangi potongan</option>
+          </select>
+          <small class="muted">Disimpan khusus untuk Employee yang dipilih dan menjadi prioritas saat payroll dihitung.</small>
         </div>
         <div class="field-group">
           <label for="potonganTelat">Late Deduction Rate</label>
@@ -1208,6 +1259,7 @@ html[data-theme="light"] .payroll-kpi__meta {
       employee_email: document.getElementById('employeeEmail').value,
       workforce_scope: document.getElementById('workforceScopeSelect')?.value || 'all',
       salary_base: parseFloat(document.getElementById('salaryBase').value || '0'),
+      payroll_scheme: document.getElementById('payrollProfileScheme')?.value || '',
       potongan_telat_rate: parseFloat(document.getElementById('potonganTelat').value || '50000'),
       potongan_absen_rate: parseFloat(document.getElementById('potonganAbsen').value || '100000'),
       tax_status: document.getElementById('payrollTaxStatus')?.value || '',
@@ -1224,6 +1276,7 @@ html[data-theme="light"] .payroll-kpi__meta {
   function applyPayrollProfile(profile) {
     if (!profile || !Object.keys(profile).length) return;
     if (profile.salary_base) document.getElementById('salaryBase').value = Number(profile.salary_base || 0);
+    document.getElementById('payrollProfileScheme').value = profile.payroll_scheme || '';
     if (profile.potongan_telat_rate) document.getElementById('potonganTelat').value = Number(profile.potongan_telat_rate || 50000);
     if (profile.potongan_absen_rate) document.getElementById('potonganAbsen').value = Number(profile.potongan_absen_rate || 100000);
     document.getElementById('payrollTaxStatus').value = profile.tax_status || '';

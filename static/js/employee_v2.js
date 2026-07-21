@@ -253,6 +253,10 @@
 
   function renderFacilities(items){
     if (!Array.isArray(items)) return;
+    const allowedKeys = new Set(items.filter((item) => item?.enabled !== false).map((item) => String(item.key || "")));
+    document.querySelectorAll("[data-v2-facilities] [data-facility-key]").forEach((tile) => {
+      if (!allowedKeys.has(String(tile.dataset.facilityKey || ""))) tile.remove();
+    });
     items.forEach((item) => {
       const tile = document.querySelector(`[data-v2-facilities] [data-facility-key="${item.key}"]`);
       if (!tile) return;
@@ -260,6 +264,29 @@
       tile.setAttribute("aria-disabled", item.enabled ? "false" : "true");
     });
     syncFacilityRoll();
+  }
+
+  function reconcileVerticalAccess(data){
+    const capabilities = data?.capabilities || {};
+    const nav = data?.nav || {};
+    const patrolEnabled = nav.patrol === true && capabilities.patrol_ops === true;
+    const guardturEnabled = nav.guardtur === true && capabilities.guard_tour === true;
+    const removeNavGroup = (key, enabled) => {
+      if (enabled) return;
+      document.querySelectorAll(`[data-floating-bottom-nav] [data-nav-key="${key}"]`).forEach((item) => item.remove());
+    };
+    removeNavGroup("patrol", patrolEnabled);
+    removeNavGroup("guardtur", guardturEnabled);
+    document.querySelectorAll('[data-v2-policy-group="patrol"]').forEach((item) => item.toggleAttribute("hidden", !patrolEnabled));
+    document.querySelectorAll('[data-v2-policy-group="guardtur"]').forEach((item) => item.toggleAttribute("hidden", !guardturEnabled));
+    document.querySelectorAll("[data-floating-bottom-nav]").forEach((dock) => {
+      const items = Array.from(dock.querySelectorAll("[data-nav-item]"));
+      dock.dataset.navItemCount = String(items.length);
+      dock.style.setProperty("--nav-item-count", String(items.length));
+      items.forEach((item, index) => {
+        item.dataset.navIndex = String(index);
+      });
+    });
   }
 
   function syncFacilityRoll(){
@@ -308,6 +335,7 @@
   function render(data){
     if (!data || typeof data !== "object") return;
     dashboardData = data;
+    reconcileVerticalAccess(data);
     setText("[data-v2-profile-name]", data.profile?.name);
     setText("[data-v2-job-title]", data.profile?.job_title);
     setText("[data-v2-site]", data.profile?.site);

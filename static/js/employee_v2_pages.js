@@ -209,7 +209,6 @@ function init(){
   function updateReadiness(){
     setText("[data-v2-readiness-net]", navigator.onLine ? "Online" : "Offline");
     setText("[data-v2-readiness-time]", "Sync");
-    setText("[data-v2-readiness-battery]", "Normal");
     setText("[data-v2-readiness-gps]", lastPosition ? "Ready" : "Menunggu");
     updateNetworkBanner();
   }
@@ -251,15 +250,11 @@ function init(){
     card.dataset.workMode = String(summary.work_mode || "ONSITE").toUpperCase();
     const shift = card.querySelector("[data-v2-work-plan-shift]");
     const time = card.querySelector("[data-v2-work-plan-time]");
-    const mode = card.querySelector("[data-v2-work-plan-mode]");
-    const source = card.querySelector("[data-v2-work-plan-source]");
-    const geofence = card.querySelector("[data-v2-work-plan-geofence]");
+    const radius = card.querySelector("[data-v2-work-plan-radius]");
     const status = card.querySelector("[data-v2-work-plan-status]");
     if (shift) shift.textContent = summary.shift_name || "Belum ada shift";
     if (time) time.textContent = summary.time_label || "-";
-    if (mode) mode.textContent = summary.work_mode_label || workModeLabel(summary.work_mode);
-    if (source) source.textContent = summary.source_label || "Assignment";
-    if (geofence) geofence.textContent = summary.geofence_label || "Wajib dalam radius site";
+    if (radius) radius.textContent = summary.radius_label || (summary.radius_meters ? `${summary.radius_meters} m` : "-");
     if (status) {
       status.textContent = summary.is_off_day ? "Off Day" : summary.ready ? "Ready" : "Review";
     }
@@ -294,6 +289,22 @@ function init(){
     list.innerHTML = chips.map((chip) => `<span class="${chip.cls}">${escapeHtml(chip.text)}</span>`).join("");
     renderWorkPlanSummary(readiness);
     renderWorkContext(readiness);
+  }
+
+  function bindAttendanceReadinessCollapse(){
+    const panel = qs("[data-v2-attendance-readiness-panel]");
+    const toggle = qs("[data-v2-attendance-readiness-toggle]");
+    const content = qs("[data-v2-attendance-readiness-content]");
+    if (!panel || !toggle || !content || toggle.dataset.v2CollapseBound === "1") return;
+    toggle.dataset.v2CollapseBound = "1";
+    const apply = (expanded) => {
+      toggle.setAttribute("aria-expanded", expanded ? "true" : "false");
+      toggle.setAttribute("aria-label", expanded ? "Tutup detail Setup Readiness" : "Buka detail Setup Readiness");
+      content.hidden = !expanded;
+      panel.classList.toggle("is-collapsed", !expanded);
+    };
+    apply(false);
+    toggle.addEventListener("click", () => apply(toggle.getAttribute("aria-expanded") !== "true"));
   }
 
   function renderWorkContext(readiness){
@@ -1603,6 +1614,7 @@ function init(){
     button.addEventListener("click", () => submitAttendance(button.dataset.v2AttendanceAction));
   });
   if (A) qs("[data-v2-load-attendance]")?.addEventListener("click", loadAttendanceToday);
+  if (A) bindAttendanceReadinessCollapse();
   if (O || G) qsa("[data-v2-ops-form]").forEach((form) => {
     form.addEventListener("submit", (event) => {
       event.preventDefault();

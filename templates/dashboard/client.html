@@ -350,34 +350,12 @@
                       <input class="input" name="effective_to" type="text" value="{{ current_policy.effective_to|ddmmyyyy or '' }}" placeholder="DD-MM-YYYY" />
                     </div>
                     <div class="form-row">
-                      <label class="label">Durasi kerja (menit)</label>
-                      <input class="input" name="work_duration_minutes" type="number" value="{{ current_policy.work_duration_minutes or '' }}" />
-                    </div>
-                    <div class="form-row">
                       <label class="label">Toleransi telat (menit)</label>
                       <input class="input" name="grace_minutes" type="number" value="{{ current_policy.grace_minutes or '' }}" />
                     </div>
                     <div class="form-row">
                       <label class="label">Ambang terlambat (menit)</label>
                       <input class="input" name="late_threshold_minutes" type="number" value="{{ current_policy.late_threshold_minutes or '' }}" />
-                    </div>
-                    <div class="form-row">
-                      <label class="label">Waktu cutoff</label>
-                      <input class="input" name="cutoff_time" type="text" value="{{ current_policy.cutoff_time or '' }}" />
-                    </div>
-                    <div class="form-row full">
-                      <label class="label">Payroll Scheme</label>
-                      <select class="input" name="payroll_scheme">
-                        <option value="PRORATED_ATTENDANCE" {% if (current_policy.payroll_scheme or "PRORATED_ATTENDANCE") == "PRORATED_ATTENDANCE" %}selected{% endif %}>Prorated by Attendance</option>
-                        <option value="FULL_MONTHLY_DEDUCTION" {% if current_policy.payroll_scheme == "FULL_MONTHLY_DEDUCTION" %}selected{% endif %}>Full Monthly Minus Deductions</option>
-                      </select>
-                    </div>
-                    <div class="form-row full">
-                      <label class="label">Payroll Schedule</label>
-                      <select class="input" name="payroll_schedule">
-                        <option value="MONTH_END" {% if (current_policy.payroll_schedule or "MONTH_END") == "MONTH_END" %}selected{% endif %}>Akhir Bulan / Tanggal 30</option>
-                        <option value="MID_MONTH" {% if current_policy.payroll_schedule == "MID_MONTH" %}selected{% endif %}>Tengah Bulan / Tanggal 16</option>
-                      </select>
                     </div>
                     <div class="form-row">
                       <label class="toggle-line">
@@ -469,34 +447,12 @@
                       <input class="input" id="policy-end" name="effective_to" type="text" placeholder="DD-MM-YYYY" />
                     </div>
                     <div class="form-row">
-                      <label class="label" for="policy-work">Durasi kerja (menit)</label>
-                      <input class="input" id="policy-work" name="work_duration_minutes" type="number" />
-                    </div>
-                    <div class="form-row">
                       <label class="label" for="policy-grace">Toleransi telat (menit)</label>
                       <input class="input" id="policy-grace" name="grace_minutes" type="number" />
                     </div>
                     <div class="form-row">
                       <label class="label" for="policy-late">Ambang terlambat (menit)</label>
                       <input class="input" id="policy-late" name="late_threshold_minutes" type="number" />
-                    </div>
-                    <div class="form-row">
-                      <label class="label" for="policy-cutoff">Waktu cutoff</label>
-                      <input class="input" id="policy-cutoff" name="cutoff_time" type="text" placeholder="HH:MM" />
-                    </div>
-                    <div class="form-row full">
-                      <label class="label" for="policy-payroll-scheme">Payroll Scheme</label>
-                      <select class="input" id="policy-payroll-scheme" name="payroll_scheme">
-                        <option value="PRORATED_ATTENDANCE" selected>Prorated by Attendance</option>
-                        <option value="FULL_MONTHLY_DEDUCTION">Full Monthly Minus Deductions</option>
-                      </select>
-                    </div>
-                    <div class="form-row full">
-                      <label class="label" for="policy-payroll-schedule">Payroll Schedule</label>
-                      <select class="input" id="policy-payroll-schedule" name="payroll_schedule">
-                        <option value="MONTH_END" selected>Akhir Bulan / Tanggal 30</option>
-                        <option value="MID_MONTH">Tengah Bulan / Tanggal 16</option>
-                      </select>
                     </div>
                     <div class="form-row">
                       <label class="toggle-line">

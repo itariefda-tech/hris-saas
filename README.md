@@ -33,8 +33,8 @@ Platform ini dirancang untuk:
 
 Untuk uji coba lokal:
 
-- `python app.py` menjalankan Flask di `http://127.0.0.1:5000` dan membuat `FLASK_SECRET` dev-only untuk sesi lokal jika belum di-set.
-- `npm run dev` menjalankan BrowserSync jika dependency npm lokal sudah terpasang. Jika belum, script otomatis fallback ke Flask-only di `http://127.0.0.1:5000`.
+- `python app.py` menjalankan Flask pada `0.0.0.0:5000` dan membuat `FLASK_SECRET` dev-only untuk sesi lokal jika belum di-set. Dari perangkat satu LAN, buka `http://<IP-komputer>:5000`.
+- `npm run dev` menjalankan Flask pada `0.0.0.0:5000` agar dapat diakses dari LAN, plus BrowserSync jika dependency npm lokal tersedia. Host/port dapat dioverride dengan `FLASK_DEV_HOST` dan `FLASK_DEV_PORT`.
 - `OWNER_ADDON_PASSWORD` tidak lagi dibuat otomatis. Credential lama `owner123` untuk toggle modal brand/hero sudah tidak digunakan.
 
 ---

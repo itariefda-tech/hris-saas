@@ -3910,16 +3910,12 @@ def create_app() -> Flask:
         _client_id, site_id, _site, _client = _client_site_context(user)
         effective_from_raw = (request.form.get("effective_from") or "").strip()
         effective_to_raw = (request.form.get("effective_to") or "").strip()
-        work_duration_raw = (request.form.get("work_duration_minutes") or "").strip()
         grace_raw = (request.form.get("grace_minutes") or "").strip()
         late_raw = (request.form.get("late_threshold_minutes") or "").strip()
         allow_gps = 1 if request.form.get("allow_gps") == "1" else 0
         require_selfie = 1 if request.form.get("require_selfie") == "1" else 0
         allow_qr = 1 if request.form.get("allow_qr") == "1" else 0
         auto_checkout = 1 if request.form.get("auto_checkout") == "1" else 0
-        cutoff_time = (request.form.get("cutoff_time") or "").strip()
-        payroll_scheme = _normalize_payroll_scheme(request.form.get("payroll_scheme"))
-        payroll_schedule = _normalize_payroll_schedule(request.form.get("payroll_schedule"))
         policy_controls = _policy_controls_from_form()
         effective_from = _normalize_date_input(effective_from_raw)
         if not effective_from:
@@ -3929,7 +3925,6 @@ def create_app() -> Flask:
         if effective_to_raw and not effective_to:
             flash("Tanggal selesai wajib format DD-MM-YYYY (contoh 01-02-2026) atau 1 Feb 2026.")
             return redirect(url_for("dashboard_client", _anchor="policies"))
-        work_duration = int(work_duration_raw) if work_duration_raw.isdigit() else None
         grace_minutes = int(grace_raw) if grace_raw.isdigit() else None
         late_minutes = int(late_raw) if late_raw.isdigit() else None
         policy_id = _create_policy(
@@ -3939,16 +3934,14 @@ def create_app() -> Flask:
             shift_id=None,
             effective_from=effective_from,
             effective_to=effective_to or None,
-            work_duration_minutes=work_duration,
+            work_duration_minutes=None,
             grace_minutes=grace_minutes,
             late_threshold_minutes=late_minutes,
             allow_gps=allow_gps,
             require_selfie=require_selfie,
             allow_qr=allow_qr,
             auto_checkout=auto_checkout,
-            cutoff_time=cutoff_time or None,
-            payroll_scheme=payroll_scheme,
-            payroll_schedule=payroll_schedule,
+            cutoff_time=None,
             tenant_id=_resolve_tenant_id_for_user(user),
             **policy_controls,
         )
@@ -3962,8 +3955,6 @@ def create_app() -> Flask:
                 "site_id": site_id,
                 "effective_from": effective_from,
                 "effective_to": effective_to,
-                "payroll_scheme": payroll_scheme,
-                "payroll_schedule": payroll_schedule,
             },
         )
         flash("Policy berhasil ditambahkan.")
@@ -3980,16 +3971,15 @@ def create_app() -> Flask:
             return redirect(url_for("dashboard_client", _anchor="policies"))
         effective_from_raw = (request.form.get("effective_from") or "").strip()
         effective_to_raw = (request.form.get("effective_to") or "").strip()
-        work_duration_raw = (request.form.get("work_duration_minutes") or "").strip()
         grace_raw = (request.form.get("grace_minutes") or "").strip()
         late_raw = (request.form.get("late_threshold_minutes") or "").strip()
         allow_gps = 1 if request.form.get("allow_gps") == "1" else 0
         require_selfie = 1 if request.form.get("require_selfie") == "1" else 0
         allow_qr = 1 if request.form.get("allow_qr") == "1" else 0
         auto_checkout = 1 if request.form.get("auto_checkout") == "1" else 0
-        cutoff_time = (request.form.get("cutoff_time") or "").strip()
-        payroll_scheme = _normalize_payroll_scheme(request.form.get("payroll_scheme"))
-        payroll_schedule = _normalize_payroll_schedule(request.form.get("payroll_schedule"))
+        legacy_payroll_scheme = _normalize_payroll_scheme(_row_get(before, "payroll_scheme"))
+        legacy_payroll_schedule = _normalize_payroll_schedule(_row_get(before, "payroll_schedule"))
+        legacy_cutoff_time = str(_row_get(before, "cutoff_time") or "").strip() or None
         policy_controls = _policy_controls_from_form(before)
         effective_from = _normalize_date_input(effective_from_raw)
         if not effective_from:
@@ -3999,7 +3989,6 @@ def create_app() -> Flask:
         if effective_to_raw and not effective_to:
             flash("Tanggal selesai wajib format DD-MM-YYYY (contoh 01-02-2026) atau 1 Feb 2026.")
             return redirect(url_for("dashboard_client", _anchor="policies"))
-        work_duration = int(work_duration_raw) if work_duration_raw.isdigit() else None
         grace_minutes = int(grace_raw) if grace_raw.isdigit() else None
         late_minutes = int(late_raw) if late_raw.isdigit() else None
         _update_policy(
@@ -4010,16 +3999,16 @@ def create_app() -> Flask:
             shift_id=before.get("shift_id"),
             effective_from=effective_from,
             effective_to=effective_to or None,
-            work_duration_minutes=work_duration,
+            work_duration_minutes=_row_get(before, "work_duration_minutes"),
             grace_minutes=grace_minutes,
             late_threshold_minutes=late_minutes,
             allow_gps=allow_gps,
             require_selfie=require_selfie,
             allow_qr=allow_qr,
             auto_checkout=auto_checkout,
-            cutoff_time=cutoff_time or None,
-            payroll_scheme=payroll_scheme,
-            payroll_schedule=payroll_schedule,
+            cutoff_time=legacy_cutoff_time,
+            payroll_scheme=legacy_payroll_scheme,
+            payroll_schedule=legacy_payroll_schedule,
             tenant_id=_resolve_tenant_id_for_user(user),
             **policy_controls,
         )
@@ -4031,8 +4020,6 @@ def create_app() -> Flask:
             summary="Policy site diperbarui dari dashboard client.",
             details={
                 "site_id": site_id,
-                "payroll_scheme": payroll_scheme,
-                "payroll_schedule": payroll_schedule,
             },
         )
         flash("Policy berhasil diperbarui.")
@@ -4339,6 +4326,7 @@ def create_app() -> Flask:
                 work_plan.get("client_id"),
                 work_plan.get("shift_id"),
                 today,
+                employee_id=int(_row_get(_employee_by_email(user.email, only_active=False), "id") or 0) or None,
             )
         )
         work_mode_policy = work_plan.get("work_mode_policy") or {}
@@ -4580,6 +4568,7 @@ def create_app() -> Flask:
                 work_plan.get("client_id"),
                 work_plan.get("shift_id"),
                 business_date,
+                employee_id=int(_row_get(_employee_by_email(user.email, only_active=False), "id") or 0) or None,
             )
         )
         work_mode_policy = work_plan.get("work_mode_policy") or {}
@@ -4761,6 +4750,163 @@ def create_app() -> Flask:
         month_value = month_param if month_param else None
         data = _attendance_pay_cycle_summary_for_user(user, month_value)
         return jsonify(ok=True, data=data), 200
+
+    def _pkwt_api_user(permission_key: str):
+        user = _current_user()
+        forbidden = _require_api_role(user, ADMIN_ROLES | {"client_admin"})
+        if forbidden:
+            return user, forbidden
+        if not _effective_permissions_for(user).get(permission_key):
+            return user, _json_forbidden()
+        return user, None
+
+    def _pkwt_error_response(exc):
+        from services.pkwt import PKWTError
+        if isinstance(exc, PKWTError):
+            status = 404 if exc.code in {"EMPLOYEE_NOT_FOUND", "ASSIGNMENT_NOT_FOUND", "CONTRACT_NOT_FOUND"} else 409 if "ALREADY" in exc.code else 400
+            return jsonify(ok=False, code=exc.code, message=exc.code, missing=exc.missing), status
+        return jsonify(ok=False, code="PKWT_INTERNAL_ERROR", message=str(exc)), 500
+
+    @app.route("/api/employment-contracts", methods=["GET", "POST"])
+    def employment_contracts_collection():
+        from services import pkwt
+        permission = "pkwt_view" if request.method == "GET" else "pkwt_create"
+        user, denied = _pkwt_api_user(permission)
+        if denied: return denied
+        conn = _db_connect()
+        try:
+            _ensure_employee_core7_phase5_schema(conn); pkwt.ensure_schema(conn)
+            if request.method == "GET":
+                data = pkwt.list_contracts(conn, status=request.args.get("status"), search=request.args.get("search"))
+                conn.commit(); return jsonify(ok=True, data=data), 200
+            data = pkwt.create_contract(conn, _get_json(), user, source="API")
+            conn.commit(); return jsonify(ok=True, data=data), 201
+        except Exception as exc:
+            conn.rollback(); return _pkwt_error_response(exc)
+        finally: conn.close()
+
+    @app.route("/api/employment-contracts/expiring", methods=["GET"])
+    def employment_contracts_expiring():
+        from services import pkwt
+        user, denied = _pkwt_api_user("pkwt_view")
+        if denied: return denied
+        conn = _db_connect()
+        try:
+            _ensure_employee_core7_phase5_schema(conn)
+            data = pkwt.list_contracts(conn, expiring=True); conn.commit()
+            return jsonify(ok=True, data=data), 200
+        except Exception as exc: conn.rollback(); return _pkwt_error_response(exc)
+        finally: conn.close()
+
+    @app.route("/api/employees/<int:employee_id>/employment-contracts", methods=["GET"])
+    def employee_employment_contracts(employee_id: int):
+        from services import pkwt
+        user, denied = _pkwt_api_user("pkwt_view")
+        if denied: return denied
+        conn = _db_connect()
+        try:
+            _ensure_employee_core7_phase5_schema(conn); data=pkwt.list_contracts(conn, employee_id=employee_id); conn.commit()
+            return jsonify(ok=True,data=data),200
+        except Exception as exc: conn.rollback(); return _pkwt_error_response(exc)
+        finally: conn.close()
+
+    @app.route("/api/employees/<int:employee_id>/employment-contracts/next-sequence", methods=["GET"])
+    def employee_employment_contract_next_sequence(employee_id: int):
+        from services import pkwt
+        user, denied = _pkwt_api_user("pkwt_view")
+        if denied: return denied
+        conn=_db_connect()
+        try:
+            _ensure_employee_core7_phase5_schema(conn); pkwt.ensure_schema(conn)
+            value=int(conn.execute("SELECT COALESCE(MAX(contract_sequence),0)+1 FROM employee_contracts WHERE employee_id=? AND upper(contract_type)='PKWT' AND deleted_at IS NULL",(employee_id,)).fetchone()[0])
+            return jsonify(ok=True,data={"employee_id":employee_id,"next_sequence":value}),200
+        finally: conn.close()
+
+    @app.route("/api/employment-contracts/<int:contract_id>", methods=["GET", "PATCH"])
+    def employment_contract_detail(contract_id: int):
+        from services import pkwt
+        user, denied = _pkwt_api_user("pkwt_view" if request.method=="GET" else "pkwt_edit_draft")
+        if denied: return denied
+        conn=_db_connect()
+        try:
+            _ensure_employee_core7_phase5_schema(conn)
+            data=pkwt.get_contract(conn,contract_id) if request.method=="GET" else pkwt.update_draft(conn,contract_id,_get_json(),user)
+            conn.commit(); return jsonify(ok=True,data=data),200
+        except Exception as exc: conn.rollback(); return _pkwt_error_response(exc)
+        finally: conn.close()
+
+    @app.route("/api/employment-contracts/<int:contract_id>/<action>", methods=["POST"])
+    def employment_contract_transition(contract_id: int, action: str):
+        from services import pkwt
+        permission={"activate":"pkwt_activate","renew":"pkwt_renew","stop":"pkwt_stop","terminate":"pkwt_terminate"}.get(action)
+        if not permission: return jsonify(ok=False,code="PKWT_ACTION_INVALID"),404
+        user, denied=_pkwt_api_user(permission)
+        if denied: return denied
+        body=_get_json(); conn=_db_connect()
+        try:
+            _ensure_employee_core7_phase5_schema(conn)
+            if action=="activate": data=pkwt.activate(conn,contract_id,user)
+            elif action in {"renew","stop"}: data=pkwt.decide(conn,contract_id,action,user,body.get("note") or "")
+            else: data=pkwt.terminate(conn,contract_id,user,body.get("reason") or "")
+            conn.commit(); return jsonify(ok=True,data=data),200
+        except Exception as exc: conn.rollback(); return _pkwt_error_response(exc)
+        finally: conn.close()
+
+    @app.route("/api/employment-contracts/<int:contract_id>/generate-document", methods=["POST"])
+    def employment_contract_generate_document(contract_id: int):
+        from services import pkwt
+        user, denied=_pkwt_api_user("pkwt_generate_document")
+        if denied: return denied
+        conn=_db_connect()
+        try:
+            _ensure_employee_core7_phase5_schema(conn); context=pkwt.document_context(conn,contract_id)
+            html=render_template("documents/pkwt_contract.html", **context)
+            folder=os.path.join(current_app.root_path,"generated_documents","pkwt"); os.makedirs(folder,exist_ok=True)
+            relative=f"generated_documents/pkwt/pkwt-{contract_id}.html"; absolute=os.path.join(current_app.root_path,relative)
+            with open(absolute,"w",encoding="utf-8") as handle: handle.write(html)
+            data=pkwt.mark_document_generated(conn,contract_id,user,relative,context); conn.commit()
+            return jsonify(ok=True,data=data,document_url=url_for("employment_contract_document",contract_id=contract_id)),201
+        except Exception as exc: conn.rollback(); return _pkwt_error_response(exc)
+        finally: conn.close()
+
+    @app.route("/api/employment-contracts/<int:contract_id>/document", methods=["GET"])
+    def employment_contract_document(contract_id: int):
+        from services import pkwt
+        user, denied=_pkwt_api_user("pkwt_view")
+        if denied: return denied
+        conn=_db_connect()
+        try:
+            context=pkwt.document_context(conn,contract_id)
+            return render_template("documents/pkwt_contract.html", **context)
+        except Exception as exc: return _pkwt_error_response(exc)
+        finally: conn.close()
+
+    @app.route("/api/employment-contracts/import/preview", methods=["POST"])
+    def employment_contract_import_preview():
+        from services import pkwt
+        user, denied=_pkwt_api_user("pkwt_import")
+        if denied: return denied
+        upload=request.files.get("file")
+        if not upload: return jsonify(ok=False,code="PKWT_IMPORT_FILE_REQUIRED"),400
+        temp_path=os.path.join(current_app.instance_path,f"pkwt-preview-{secrets.token_hex(8)}.xlsx"); os.makedirs(current_app.instance_path,exist_ok=True); upload.save(temp_path)
+        conn=_db_connect()
+        try:
+            _ensure_employee_core7_phase5_schema(conn); pkwt.ensure_schema(conn); results=[]
+            for index,row in enumerate(pkwt.parse_xlsx_rows(temp_path),start=2):
+                errors=[]; employee=conn.execute("SELECT * FROM employees WHERE nik=? AND deleted_at IS NULL",(row["nik"],)).fetchone()
+                assignment=None
+                if not employee: errors.append("EMPLOYEE_NOT_FOUND")
+                else:
+                    assignment=conn.execute("""SELECT a.* FROM assignments a LEFT JOIN clients c ON c.id=a.client_id LEFT JOIN sites s ON s.id=a.site_id WHERE a.employee_id=? AND upper(a.status)='ACTIVE' AND (?='' OR lower(c.name)=lower(?)) AND (?='' OR lower(s.name)=lower(?)) ORDER BY a.id DESC LIMIT 1""",(employee["id"],row["project"],row["project"],row["placement"],row["placement"])).fetchone()
+                    if not assignment: errors.append("ASSIGNMENT_NOT_FOUND")
+                if row["contract_number"] and conn.execute("SELECT 1 FROM employee_contracts WHERE contract_number=? AND upper(contract_type)='PKWT' AND deleted_at IS NULL",(row["contract_number"],)).fetchone(): errors.append("CONTRACT_NUMBER_ALREADY_EXISTS")
+                results.append({"row":index,"status":"ERROR" if errors else "READY","errors":errors,"data":row,"employee_id":employee["id"] if employee else None,"assignment_id":assignment["id"] if assignment else None})
+            return jsonify(ok=True,data={"rows":results,"summary":{"total":len(results),"ready":sum(r["status"]=="READY" for r in results),"error":sum(r["status"]=="ERROR" for r in results)}}),200
+        except Exception as exc: return _pkwt_error_response(exc)
+        finally:
+            conn.close()
+            try: os.remove(temp_path)
+            except OSError: pass
 
     @app.route("/api/timesheets/generate", methods=["POST"])
     def timesheet_generate():
@@ -6831,6 +6977,9 @@ def create_app() -> Flask:
             thr_base_multiplier = float(source.get("thr_base_multiplier", 1) or 1)
         except (TypeError, ValueError):
             return jsonify(ok=False, message="Nominal profile payroll tidak valid."), 400
+        payroll_scheme_raw = str(source.get("payroll_scheme") or "").strip().upper()
+        if payroll_scheme_raw and payroll_scheme_raw not in PAYROLL_SCHEME_OPTIONS:
+            return jsonify(ok=False, message="Metode perhitungan gaji tidak valid."), 400
         allowances = _payroll_component_payload(
             source.get("allowances"),
             {"jabatan", "transport", "makan", "tetap", "custom"},
@@ -6856,6 +7005,7 @@ def create_app() -> Flask:
         profile = _upsert_payroll_profile_for_employee(
             employee_email,
             salary_base=salary_base,
+            payroll_scheme=payroll_scheme_raw or None,
             potongan_telat_rate=late_rate,
             potongan_absen_rate=absent_rate,
             potongan_lain=potongan_lain,
@@ -9794,6 +9944,16 @@ ROLE_PERMISSION_KEYS = [
     "manage_schedule",
     "manage_settings_codes",
     "manage_settings_password",
+    "pkwt_view",
+    "pkwt_create",
+    "pkwt_edit_draft",
+    "pkwt_activate",
+    "pkwt_renew",
+    "pkwt_stop",
+    "pkwt_terminate",
+    "pkwt_generate_document",
+    "pkwt_import",
+    "pkwt_export",
 ]
 ROLE_PERMISSION_LABELS = {
     "view_overview": "Overview",
@@ -9834,6 +9994,16 @@ ROLE_PERMISSION_LABELS = {
     "manage_schedule": "Schedule: Aksi",
     "manage_settings_codes": "Setting: Kode Reg",
     "manage_settings_password": "Setting: Password",
+    "pkwt_view": "PKWT: Lihat",
+    "pkwt_create": "PKWT: Buat",
+    "pkwt_edit_draft": "PKWT: Edit Draft",
+    "pkwt_activate": "PKWT: Aktivasi",
+    "pkwt_renew": "PKWT: Perpanjang",
+    "pkwt_stop": "PKWT: Stop",
+    "pkwt_terminate": "PKWT: Terminasi",
+    "pkwt_generate_document": "PKWT: Generate Surat",
+    "pkwt_import": "PKWT: Import",
+    "pkwt_export": "PKWT: Export",
 }
 DEMO_GPS_CENTER = (-6.5706, 107.7603)
 DEMO_GPS_RADIUS_METERS = 100
@@ -11262,6 +11432,10 @@ def _permission_for_admin_endpoint(endpoint: str | None) -> str | None:
         "admin.rosters_import": "manage_project",
         "admin.rosters_lock": "manage_project",
         "admin.policies": "manage_policies",
+        "admin.timesheets": "manage_policies",
+        "admin.overtime": "manage_policies",
+        "admin.timesheet_overtime_legacy": "manage_policies",
+        "admin.pkwt": "pkwt_view",
         "admin.policies_create": "manage_security",
         "admin.policies_update": "manage_security",
         "admin.policies_end": "manage_security",
@@ -13167,6 +13341,10 @@ def _admin_endpoint_menu_key(endpoint: str | None) -> str | None:
         "admin.rosters_lock": "rosters",
         "admin.calendar_page": "calendar",
         "admin.policies": "policies",
+        "admin.timesheets": "policies",
+        "admin.overtime": "policies",
+        "admin.timesheet_overtime_legacy": "policies",
+        "admin.pkwt": "policies",
         "admin.policies_create": "policies",
         "admin.policies_update": "policies",
         "admin.policies_end": "policies",
@@ -22351,6 +22529,7 @@ def _active_assignment_context(user: User | None, date_key: str | None = None) -
         _row_get(site, "client_id"),
         _canonical_employee_shift_id(user.id, date_key),
         as_of_date=date_key,
+        employee_id=int(_row_get(employee, "id") or 0) or None,
     )
     policy = _attendance_policy_with_owner_method_override(policy)
     return assignment, site, client, employee, policy
@@ -22798,6 +22977,7 @@ def _resolve_attendance_policy(
     client_id: int | None,
     shift_id: int | None,
     as_of_date: str | None = None,
+    employee_id: int | None = None,
 ) -> dict:
     conn = _db_connect()
     try:
@@ -22807,6 +22987,7 @@ def _resolve_attendance_policy(
             client_id=client_id,
             shift_id=shift_id,
             as_of_date=as_of_date,
+            employee_id=employee_id,
         )
     finally:
         conn.close()
@@ -22820,6 +23001,7 @@ def _resolve_attendance_policy_with_conn(
     shift_id: int | None,
     as_of_date: str | None = None,
     tenant_id: int | None = None,
+    employee_id: int | None = None,
 ) -> dict:
     if not _table_exists(conn, "attendance_policies"):
         return _owner_platform_default_attendance_policy()
@@ -22830,6 +23012,7 @@ def _resolve_attendance_policy_with_conn(
     client_id = int(client_id or 0) or None
     shift_id = int(shift_id or 0) or None
     tenant_id = int(tenant_id or 0) or None
+    employee_id = int(employee_id or 0) or None
     if not tenant_id and site_id and _table_exists(conn, "sites"):
         row = conn.execute(
             "SELECT tenant_id, client_id FROM sites WHERE id = ?",
@@ -22891,24 +23074,19 @@ def _resolve_attendance_policy_with_conn(
         policy["policy_match"] = "shift_specific" if _row_get(row, "shift_id") else "scope_default"
         return policy
 
+    if employee_id and "employee_id" in policy_columns:
+        policy = _select("employee_id", employee_id, "tenant_employee_policy")
+        if policy:
+            return policy
+
     if site_id:
         policy = _select("site_id", site_id, "tenant_site_policy")
         if policy:
             return policy
-    if client_id and _table_exists(conn, "sites"):
-        site_count = conn.execute(
-            """
-            SELECT COUNT(*) AS total
-            FROM sites
-            WHERE client_id = ?
-              AND COALESCE(is_active, 1) = 1
-            """,
-            (client_id,),
-        ).fetchone()
-        if int(_row_get(site_count, "total", 0) or 0) <= 1:
-            policy = _select("client_id", client_id, "tenant_client_policy")
-            if policy:
-                return policy
+    if client_id:
+        policy = _select("client_id", client_id, "tenant_client_policy")
+        if policy:
+            return policy
     return _owner_platform_default_attendance_policy()
 
 
@@ -25894,10 +26072,12 @@ def _list_policies_by_client(client_id: int) -> list[dict]:
             """
             SELECT
                 p.*,
+                e.name AS employee_name,
                 c.name AS direct_client_name,
                 s.name AS site_name,
                 COALESCE(c.name, cs.name, s.client_name) AS client_name
             FROM attendance_policies p
+            LEFT JOIN employees e ON e.id = p.employee_id
             LEFT JOIN clients c ON c.id = p.client_id
             LEFT JOIN sites s ON s.id = p.site_id
             LEFT JOIN clients cs ON cs.id = s.client_id
@@ -25920,10 +26100,12 @@ def _list_policies() -> list[dict]:
             """
             SELECT
                 p.*,
+                e.name AS employee_name,
                 c.name AS direct_client_name,
                 s.name AS site_name,
                 COALESCE(c.name, cs.name, s.client_name) AS client_name
             FROM attendance_policies p
+            LEFT JOIN employees e ON e.id = p.employee_id
             LEFT JOIN clients c ON c.id = p.client_id
             LEFT JOIN sites s ON s.id = p.site_id
             LEFT JOIN clients cs ON cs.id = s.client_id
@@ -27116,14 +27298,16 @@ def _admin_site_context_for_user(user: User | None, sites: list[dict], client_sc
 def _admin_policy_scope_options(organization_type: object) -> list[dict]:
     org_type = _normalize_tenant_org_type(organization_type)
     if org_type == TENANT_ORG_SINGLE_BRANCH:
-        return [{"value": "SITE", "label": "Site"}]
+        return [{"value": "SITE", "label": "Site"}, {"value": "EMPLOYEE", "label": "Employee"}]
     if org_type == TENANT_ORG_MULTI_BRANCH:
         return [
             {"value": "SITE", "label": "Cabang / Site"},
+            {"value": "EMPLOYEE", "label": "Employee"},
         ]
     return [
         {"value": "CLIENT", "label": "Client"},
         {"value": "SITE", "label": "Site"},
+        {"value": "EMPLOYEE", "label": "Employee"},
     ]
 
 
@@ -27140,8 +27324,8 @@ def _admin_policy_context_for_user(user: User | None) -> dict:
         "organization_type": org_type,
         "scope_options": options,
         "default_scope": "CLIENT" if "CLIENT" in option_values else "SITE",
-        "show_client_selector": "CLIENT" in option_values,
-        "show_site_selector": "SITE" in option_values,
+        "show_client_selector": "CLIENT" in option_values or "EMPLOYEE" in option_values,
+        "show_site_selector": "SITE" in option_values or "EMPLOYEE" in option_values,
         "show_client_column": org_type == TENANT_ORG_OUTSOURCING,
         "show_site_column": org_type in {TENANT_ORG_MULTI_BRANCH, TENANT_ORG_OUTSOURCING},
         "client_label": "Client",
@@ -27215,7 +27399,11 @@ def _normalize_admin_policy_scope_for_user(
                 site = _tenant_default_site_for_repair(conn, tenant_id)
             finally:
                 conn.close()
-        return "SITE", None, int(site["id"]) if site else site_id
+        resolved_site_id = int(site["id"]) if site else site_id
+        if scope == "EMPLOYEE":
+            resolved_client_id = int(_row_get(site, "client_id") or 0) or client_id
+            return "EMPLOYEE", resolved_client_id, resolved_site_id
+        return "SITE", None, resolved_site_id
     if org_type == TENANT_ORG_MULTI_BRANCH and scope == "CLIENT":
         scope = "SITE"
         client_id = None
@@ -27224,6 +27412,38 @@ def _normalize_admin_policy_scope_for_user(
     if scope == "SITE":
         return scope, None, site_id
     return scope, client_id, site_id
+
+
+def _employee_matches_policy_site(employee_id: int | None, site_id: int | None) -> bool:
+    if not employee_id or not site_id:
+        return False
+    conn = _db_connect()
+    try:
+        employee_columns = _table_columns(conn, "employees")
+        assignment_columns = _table_columns(conn, "assignments")
+        employee_active = "AND e.deleted_at IS NULL" if "deleted_at" in employee_columns else ""
+        assignment_active = "AND a.archived_at IS NULL" if "archived_at" in assignment_columns else ""
+        row = conn.execute(
+            f"""SELECT 1 FROM employees e
+                WHERE e.id=? {employee_active} AND (
+                  e.site_id=? OR EXISTS (
+                    SELECT 1 FROM assignments a
+                    WHERE a.employee_id=e.id AND a.site_id=?
+                      AND upper(COALESCE(a.status,'ACTIVE'))='ACTIVE' {assignment_active}
+                  )
+                ) LIMIT 1""",
+            (employee_id, site_id, site_id),
+        ).fetchone()
+        return bool(row)
+    finally:
+        conn.close()
+
+
+def _site_matches_policy_client(site_id: int | None, client_id: int | None) -> bool:
+    if not site_id or not client_id:
+        return False
+    site = _get_site_by_id(site_id)
+    return int(_row_get(site, "client_id") or 0) == int(client_id)
 
 
 def _create_policy(
@@ -27252,14 +27472,20 @@ def _create_policy(
     guard_tour_enabled: int = 0,
     patrol_ops_enabled: int = 0,
     tenant_id: int | None = None,
+    employee_id: int | None = None,
 ) -> int:
     scope = scope_type.upper()
     if scope == "GLOBAL":
         scope = "SITE"
     if scope == "CLIENT":
         site_id = None
+        employee_id = None
     elif scope == "SITE":
         client_id = None
+        employee_id = None
+    elif scope == "EMPLOYEE":
+        if not client_id or not site_id or not employee_id:
+            raise ValueError("Client, site, dan employee wajib dipilih untuk policy EMPLOYEE.")
     if not tenant_id:
         if site_id:
             tenant_id = _resolve_tenant_id_for_site(site_id)
@@ -27274,8 +27500,6 @@ def _create_policy(
             conn.close()
     if scope == "SITE" and not site_id:
         raise ValueError("Site wajib dipilih untuk policy.")
-    if scope == "CLIENT" and _client_active_site_count(client_id) > 1:
-        raise ValueError("Policy CLIENT hanya boleh untuk client dengan satu site aktif. Pilih SITE spesifik.")
     payroll_scheme = _normalize_payroll_scheme(payroll_scheme)
     payroll_schedule = _normalize_payroll_schedule(payroll_schedule)
     gps_accuracy_warning_m = _policy_float(gps_accuracy_warning_m, ATTENDANCE_GPS_ACCURACY_WARNING_M)
@@ -27289,26 +27513,30 @@ def _create_policy(
     conn = _db_connect()
     try:
         policy_columns = _table_columns(conn, "attendance_policies")
+        if "employee_id" not in policy_columns:
+            conn.execute("ALTER TABLE attendance_policies ADD COLUMN employee_id INTEGER")
+            policy_columns.add("employee_id")
         tenant_columns = "tenant_id, " if "tenant_id" in policy_columns else ""
         tenant_placeholders = "?, " if "tenant_id" in policy_columns else ""
         tenant_values = (tenant_id,) if "tenant_id" in policy_columns else ()
         cur = conn.execute(
             f"""
             INSERT INTO attendance_policies (
-                {tenant_columns}scope_type, client_id, site_id, shift_id, effective_from, effective_to,
+                {tenant_columns}scope_type, client_id, site_id, employee_id, shift_id, effective_from, effective_to,
                 work_duration_minutes, grace_minutes, late_threshold_minutes,
                 allow_gps, require_selfie, allow_qr, auto_checkout, cutoff_time, payroll_scheme, payroll_schedule,
                 guard_tour_enabled, patrol_ops_enabled,
                 gps_accuracy_warning_m, gps_accuracy_high_risk_m, strict_proof_required,
                 selfie_capture_policy, new_device_policy, high_risk_behavior,
                 created_at, updated_at
-            ) VALUES ({tenant_placeholders}?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES ({tenant_placeholders}?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             tenant_values
             + (
                 scope,
                 client_id,
                 site_id,
+                employee_id,
                 shift_id,
                 effective_from,
                 effective_to or None,
@@ -27368,14 +27596,20 @@ def _update_policy(
     guard_tour_enabled: int = 0,
     patrol_ops_enabled: int = 0,
     tenant_id: int | None = None,
+    employee_id: int | None = None,
 ) -> None:
     scope = scope_type.upper()
     if scope == "GLOBAL":
         scope = "SITE"
     if scope == "CLIENT":
         site_id = None
+        employee_id = None
     elif scope == "SITE":
         client_id = None
+        employee_id = None
+    elif scope == "EMPLOYEE":
+        if not client_id or not site_id or not employee_id:
+            raise ValueError("Client, site, dan employee wajib dipilih untuk policy EMPLOYEE.")
     if not tenant_id:
         if site_id:
             tenant_id = _resolve_tenant_id_for_site(site_id)
@@ -27390,8 +27624,6 @@ def _update_policy(
             conn.close()
     if scope == "SITE" and not site_id:
         raise ValueError("Site wajib dipilih untuk policy.")
-    if scope == "CLIENT" and _client_active_site_count(client_id) > 1:
-        raise ValueError("Policy CLIENT hanya boleh untuk client dengan satu site aktif. Pilih SITE spesifik.")
     payroll_scheme = _normalize_payroll_scheme(payroll_scheme)
     payroll_schedule = _normalize_payroll_schedule(payroll_schedule)
     gps_accuracy_warning_m = _policy_float(gps_accuracy_warning_m, ATTENDANCE_GPS_ACCURACY_WARNING_M)
@@ -27405,12 +27637,15 @@ def _update_policy(
     conn = _db_connect()
     try:
         policy_columns = _table_columns(conn, "attendance_policies")
+        if "employee_id" not in policy_columns:
+            conn.execute("ALTER TABLE attendance_policies ADD COLUMN employee_id INTEGER")
+            policy_columns.add("employee_id")
         tenant_assignment = "tenant_id = ?, " if "tenant_id" in policy_columns else ""
         tenant_values = (tenant_id,) if "tenant_id" in policy_columns else ()
         conn.execute(
             f"""
             UPDATE attendance_policies
-            SET {tenant_assignment}scope_type = ?, client_id = ?, site_id = ?, shift_id = ?, effective_from = ?, effective_to = ?,
+            SET {tenant_assignment}scope_type = ?, client_id = ?, site_id = ?, employee_id = ?, shift_id = ?, effective_from = ?, effective_to = ?,
                 work_duration_minutes = ?, grace_minutes = ?, late_threshold_minutes = ?,
                 allow_gps = ?, require_selfie = ?, allow_qr = ?, auto_checkout = ?, cutoff_time = ?,
                 payroll_scheme = ?, payroll_schedule = ?,
@@ -27425,6 +27660,7 @@ def _update_policy(
                 scope,
                 client_id,
                 site_id,
+                employee_id,
                 shift_id,
                 effective_from,
                 effective_to or None,
@@ -40505,6 +40741,7 @@ def _init_db() -> None:
                 scope_type TEXT NOT NULL,
                 client_id INTEGER,
                 site_id INTEGER,
+                employee_id INTEGER,
                 shift_id INTEGER,
                 effective_from TEXT NOT NULL,
                 effective_to TEXT,
@@ -41263,6 +41500,7 @@ def _init_db() -> None:
                 client_id INTEGER,
                 site_id INTEGER,
                 salary_base REAL DEFAULT 0,
+                payroll_scheme TEXT,
                 late_deduction_rate REAL DEFAULT 0,
                 absent_deduction_rate REAL DEFAULT 0,
                 potongan_lain REAL DEFAULT 0,
@@ -41286,6 +41524,7 @@ def _init_db() -> None:
             "CREATE INDEX IF NOT EXISTS idx_payroll_profiles_client_site ON payroll_employee_profiles(client_id, site_id)"
         )
         if _table_exists(conn, "payroll_employee_profiles"):
+            _ensure_column(conn, "payroll_employee_profiles", "payroll_scheme", "payroll_scheme TEXT")
             _ensure_column(conn, "payroll_employee_profiles", "bpjs_kesehatan_enabled", "bpjs_kesehatan_enabled INTEGER DEFAULT 1")
             _ensure_column(conn, "payroll_employee_profiles", "bpjs_tk_enabled", "bpjs_tk_enabled INTEGER DEFAULT 1")
             _ensure_column(conn, "payroll_employee_profiles", "overtime_rate", "overtime_rate REAL DEFAULT 0")
@@ -41978,6 +42217,7 @@ def _init_db() -> None:
             _ensure_column(conn, "pending_employee_assignments", "assignment_id", "assignment_id INTEGER")
         if _table_exists(conn, "attendance_policies"):
             _ensure_column(conn, "attendance_policies", "tenant_id", "tenant_id INTEGER")
+            _ensure_column(conn, "attendance_policies", "employee_id", "employee_id INTEGER")
             _ensure_column(conn, "attendance_policies", "shift_id", "shift_id INTEGER")
             _ensure_column(
                 conn,
@@ -44478,8 +44718,9 @@ def _employee_v2_vertical_access(
             "source": "none",
             "policy": {},
         }
+    employee = _employee_by_email(user.email, only_active=False) if user.role in EMPLOYEE_ROLES else None
+    employee_id = int(_row_get(employee, "id") or 0) or None
     if site_id is None or client_id is None or shift_id is None:
-        employee = _employee_by_email(user.email, only_active=False) if user.role in EMPLOYEE_ROLES else None
         assignment = _get_active_assignment(user.id) if user.role in EMPLOYEE_ROLES else None
         site, client = _employee_site_client_context(user, employee, assignment)
         if client_id is None:
@@ -44492,6 +44733,7 @@ def _employee_v2_vertical_access(
         site_id=site_id,
         client_id=client_id,
         shift_id=shift_id,
+        employee_id=employee_id,
     )
     has_tenant_policy = bool(policy.get("policy_id") or policy.get("policy_locked"))
     addon_guard_tour = _employee_vertical_addon_enabled(user, ADDON_PATROL, client_id)
@@ -45009,9 +45251,11 @@ def _employee_dashboard_v2_payload(user: User, page_key: str = "home", preferred
         site_id=site_id,
         client_id=client_id,
         shift_id=work_plan.get("shift_id"),
+        employee_id=int(_row_get(employee, "id") or 0) or None,
     )
-    if isinstance(work_plan.get("attendance_policy"), dict):
-        attendance_policy = dict(work_plan["attendance_policy"])
+    # Feature visibility is an authorization decision and must follow the
+    # currently effective policy. The Work Plan policy snapshot is historical
+    # calculation evidence and can legitimately contain an older ON/OFF value.
     vertical_access = _employee_v2_vertical_access(
         user,
         client_id=client_id,
@@ -46720,6 +46964,7 @@ def _resolve_employee_work_plan_with_conn(
             shift_id=shift["id"],
             as_of_date=target_date,
             tenant_id=tenant_id,
+            employee_id=int(_row_get(roster, "employee_id") or 0) or None,
         )
         return {
             **missing_plan,
@@ -46898,6 +47143,7 @@ def _employee_work_plan_summary(
     requires_site_geofence = bool(policy.get("requires_site_geofence", True))
     site_geofence_configured = _site_has_gps_geofence(site) if site is not None else False
     shift_label = work_plan.get("shift_name") or "Belum ada shift"
+    radius_meters = int(_row_get(site, "radius_meters") or 0) if site is not None else 0
     time_label = "-"
     if work_plan.get("is_off_day"):
         time_label = "Off Day"
@@ -46911,6 +47157,8 @@ def _employee_work_plan_summary(
         "source_label": "Roster" if source == "roster" else "Assignment" if source == "assignment" else "Missing",
         "shift_id": work_plan.get("shift_id"),
         "shift_name": shift_label,
+        "radius_meters": radius_meters or None,
+        "radius_label": f"{radius_meters} m" if radius_meters else "-",
         "time_label": time_label,
         "start_time": work_plan.get("start_time"),
         "end_time": work_plan.get("end_time"),
@@ -46924,7 +47172,7 @@ def _employee_work_plan_summary(
         "requires_task_context": bool(policy.get("requires_task_context", False)) or mode_key in {"CLIENT_VISIT", "REMOTE"},
         "requires_client_context": bool(policy.get("requires_client_context", False)) or mode_key == "CLIENT_VISIT",
         "geofence_status": "site_required" if requires_site_geofence else "gps_record_only",
-        "geofence_label": "Wajib dalam radius site" if requires_site_geofence else "GPS dicatat tanpa radius site",
+        "geofence_label": "Area radius" if requires_site_geofence else "GPS dicatat tanpa radius site",
         "site_geofence_configured": site_geofence_configured,
         "blockers": work_plan.get("blockers") or [],
     }
@@ -50186,6 +50434,8 @@ def _canonical_payroll_authority(
     if not employee:
         raise ValueError("payroll_employee_not_found")
     pay_cycle = _resolve_pay_cycle(email_key, period)
+    if pay_cycle.get("cutoff_status") == "OPEN":
+        raise ValueError("payroll_attendance_cutoff_not_reached")
     timesheet = _approved_timesheet_for_period(
         employee_id=int(employee["id"]),
         period_start=pay_cycle["period_start"],
@@ -50298,6 +50548,12 @@ def _calculate_payroll(employee_email: str, period: str, salary_base: float,
     }
     employee = _employee_by_email(employee_email, only_active=False) or {"email": employee_email}
     profile = _get_payroll_profile_for_employee(employee_email) or {}
+    profile_payroll_scheme = profile.get("payroll_scheme")
+    if profile_payroll_scheme in PAYROLL_SCHEME_OPTIONS:
+        payroll_scheme = profile_payroll_scheme
+        payroll_scheme_source = "employee_payroll_profile"
+    else:
+        payroll_scheme_source = "legacy_policy_fallback"
     allowances = profile.get("allowances") if isinstance(profile.get("allowances"), dict) else {}
     deductions = profile.get("deductions") if isinstance(profile.get("deductions"), dict) else {}
     bpjs_enabled = bool(profile.get("bpjs_enabled"))
@@ -50327,6 +50583,7 @@ def _calculate_payroll(employee_email: str, period: str, salary_base: float,
             "potongan_telat_rate": potongan_telat_rate,
             "potongan_absen_rate": potongan_absen_rate,
             "payroll_scheme": payroll_scheme,
+            "payroll_scheme_source": payroll_scheme_source,
             "payroll_mode": payroll_mode,
             "allowances": allowances,
             "deductions": deductions,
@@ -50351,6 +50608,7 @@ def _calculate_payroll(employee_email: str, period: str, salary_base: float,
     payroll_data.update(
         {
             "payroll_scheme": payroll_scheme,
+            "payroll_scheme_source": payroll_scheme_source,
             "payroll_schedule": pay_cycle["payroll_schedule"],
             "policy_id": pay_cycle.get("policy_id"),
             "period_start": pay_cycle["period_start"],
@@ -50393,6 +50651,101 @@ def _resolve_payroll_policy_for_employee(employee_email: str, period: str) -> di
     return _resolve_pay_cycle(employee_email, period).get("policy") or DEFAULT_ATTENDANCE_POLICY.copy()
 
 
+def _payroll_cycle_cutoff_config(tenant_id: int | None) -> dict:
+    defaults = {
+        "payroll_schedule": PAYROLL_SCHEDULE_MONTH_END,
+        "cutoff_day": 0,
+        "cutoff_time": "23:59",
+        "review_days": 2,
+        "close_behavior": "REVIEW",
+        "effective_from": None,
+    }
+    if not tenant_id:
+        return defaults
+    settings = _tenant_settings(tenant_id)
+    try:
+        policy = json.loads(_row_get(settings, "payroll_policy_json") or "{}")
+    except (TypeError, json.JSONDecodeError):
+        policy = {}
+    cycle = policy.get("pay_cycle_cutoff") if isinstance(policy, dict) else {}
+    if not isinstance(cycle, dict):
+        cycle = {}
+    result = {**defaults, **cycle}
+    result["payroll_schedule"] = _normalize_payroll_schedule(result.get("payroll_schedule"))
+    result["cutoff_day"] = max(0, min(int(result.get("cutoff_day") or 0), 31))
+    result["review_days"] = max(0, min(int(result.get("review_days") or 0), 31))
+    result["close_behavior"] = "REVIEW"
+    return result
+
+
+def _save_payroll_cycle_cutoff_config(tenant_id: int, payload: dict) -> dict:
+    schedule = _normalize_payroll_schedule(payload.get("payroll_schedule"))
+    cutoff_day = int(payload.get("cutoff_day") or (15 if schedule == PAYROLL_SCHEDULE_MID_MONTH else 0))
+    if cutoff_day < 0 or cutoff_day > 31:
+        raise ValueError("payroll_cutoff_day_invalid")
+    cutoff_time = str(payload.get("cutoff_time") or "23:59").strip()
+    if not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", cutoff_time):
+        raise ValueError("payroll_cutoff_time_invalid")
+    review_days = int(payload.get("review_days") or 0)
+    if review_days < 0 or review_days > 31:
+        raise ValueError("payroll_review_days_invalid")
+    effective_from = _normalize_date_input(payload.get("effective_from"))
+    if not effective_from:
+        raise ValueError("payroll_cycle_effective_from_required")
+    cycle = {
+        "payroll_schedule": schedule,
+        "cutoff_day": cutoff_day,
+        "cutoff_time": cutoff_time,
+        "review_days": review_days,
+        "close_behavior": "REVIEW",
+        "effective_from": effective_from,
+    }
+    conn = _db_connect()
+    try:
+        _ensure_workforce_saas_core(conn)
+        row = conn.execute("SELECT payroll_policy_json FROM tenant_settings WHERE tenant_id = ?", (tenant_id,)).fetchone()
+        try:
+            policy = json.loads(_row_get(row, "payroll_policy_json") or "{}")
+        except (TypeError, json.JSONDecodeError):
+            policy = {}
+        if not isinstance(policy, dict):
+            policy = {}
+        policy["pay_cycle_cutoff"] = cycle
+        now = _now_ts()
+        conn.execute(
+            """INSERT INTO tenant_settings (tenant_id, payroll_policy_json, created_at, updated_at)
+               VALUES (?, ?, ?, ?)
+               ON CONFLICT(tenant_id) DO UPDATE SET payroll_policy_json=excluded.payroll_policy_json, updated_at=excluded.updated_at""",
+            (tenant_id, json.dumps(policy, ensure_ascii=True, sort_keys=True), now, now),
+        )
+        conn.commit()
+        return cycle
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def _payroll_cycle_with_cutoff(cycle: dict, config: dict, *, now: datetime | None = None) -> dict:
+    period_end = date.fromisoformat(cycle["period_end"])
+    requested_day = int(config.get("cutoff_day") or 0)
+    last_day = calendar.monthrange(period_end.year, period_end.month)[1]
+    cutoff_day = min(requested_day, last_day) if requested_day else period_end.day
+    cutoff_date = date(period_end.year, period_end.month, cutoff_day)
+    cutoff_time = str(config.get("cutoff_time") or "23:59")
+    cutoff_at = datetime.combine(cutoff_date, datetime.strptime(cutoff_time, "%H:%M").time())
+    current = now or datetime.now()
+    return {
+        **cycle,
+        "cutoff_date": cutoff_date.isoformat(),
+        "cutoff_time": cutoff_time,
+        "cutoff_at": cutoff_at.strftime("%Y-%m-%d %H:%M:%S"),
+        "cutoff_status": "REVIEW" if current >= cutoff_at else "OPEN",
+        "review_days": int(config.get("review_days") or 0),
+    }
+
+
 def _resolve_pay_cycle(employee_email: str, period: str) -> dict:
     """Resolve the policy-backed payroll cycle for an employee and period."""
     period_key = _normalize_period_input(period)
@@ -50400,6 +50753,9 @@ def _resolve_pay_cycle(employee_email: str, period: str) -> dict:
         now = datetime.now()
         period_key = f"{now.year:04d}-{now.month:02d}"
     email_key = (employee_email or "").strip().lower()
+    employee_row = _employee_by_email(email_key, only_active=False)
+    cycle_config = _payroll_cycle_cutoff_config(int(_row_get(employee_row, "tenant_id") or 0) or None)
+    configured_schedule = cycle_config["payroll_schedule"]
     month_start, month_end = _month_bounds(period_key)
     mid_info = _payroll_period_info(period_key, PAYROLL_SCHEDULE_MID_MONTH)
     mid_start = datetime.fromisoformat(mid_info["period_start"]).date()
@@ -50423,7 +50779,7 @@ def _resolve_pay_cycle(employee_email: str, period: str) -> dict:
                 ),
                 date_key,
             )
-            cycle = _payroll_period_info(period_key, initial_policy.get("payroll_schedule"))
+            cycle = _payroll_cycle_with_cutoff(_payroll_period_info(period_key, configured_schedule), cycle_config)
             policy = _resolve_attendance_policy(
                 assignment.get("site_id"),
                 assignment.get("client_id"),
@@ -50445,12 +50801,13 @@ def _resolve_pay_cycle(employee_email: str, period: str) -> dict:
                         int(assignment.get("employee_user_id") or 0) or None,
                         cycle["pay_date"],
                     ),
+                    "cutoff_config": cycle_config,
                 }
             )
             return cycle
     client_id, site_id = _enterprise_scope_for_employee_email(email_key)
     initial_policy = _resolve_attendance_policy(site_id, client_id, None, month_end.strftime("%Y-%m-%d"))
-    cycle = _payroll_period_info(period_key, initial_policy.get("payroll_schedule"))
+    cycle = _payroll_cycle_with_cutoff(_payroll_period_info(period_key, configured_schedule), cycle_config)
     policy = _resolve_attendance_policy(site_id, client_id, None, cycle["pay_date"])
     cycle.update(
         {
@@ -50461,6 +50818,7 @@ def _resolve_pay_cycle(employee_email: str, period: str) -> dict:
             "site_id": site_id,
             "client_id": client_id,
             "shift_id": None,
+            "cutoff_config": cycle_config,
         }
     )
     return cycle
@@ -51139,6 +51497,11 @@ def _payroll_profile_payload(row: dict | None) -> dict | None:
         "client_id": row.get("client_id"),
         "site_id": row.get("site_id"),
         "salary_base": row.get("salary_base") or 0,
+        "payroll_scheme": (
+            row.get("payroll_scheme")
+            if row.get("payroll_scheme") in {PAYROLL_SCHEME_PRORATED, PAYROLL_SCHEME_FULL_MONTHLY}
+            else None
+        ),
         "potongan_telat_rate": row.get("late_deduction_rate") or PAYROLL_DEFAULT_LATE_DEDUCTION,
         "potongan_absen_rate": row.get("absent_deduction_rate") or PAYROLL_DEFAULT_ABSENT_DEDUCTION,
         "potongan_lain": row.get("potongan_lain") or 0,
@@ -51235,6 +51598,7 @@ def _upsert_payroll_profile_for_employee(
     employee_email: str,
     *,
     salary_base: float | None = None,
+    payroll_scheme: str | None = None,
     potongan_telat_rate: float | None = None,
     potongan_absen_rate: float | None = None,
     potongan_lain: float | None = None,
@@ -51262,6 +51626,11 @@ def _upsert_payroll_profile_for_employee(
     deduction_payload = deductions if deductions is not None else current_deductions
     payload = {
         "salary_base": float(salary_base if salary_base is not None else current.get("salary_base") or 0),
+        "payroll_scheme": (
+            _normalize_payroll_scheme(payroll_scheme)
+            if payroll_scheme in {PAYROLL_SCHEME_PRORATED, PAYROLL_SCHEME_FULL_MONTHLY}
+            else current.get("payroll_scheme")
+        ),
         "late_deduction_rate": float(potongan_telat_rate if potongan_telat_rate is not None else current.get("potongan_telat_rate") or PAYROLL_DEFAULT_LATE_DEDUCTION),
         "absent_deduction_rate": float(potongan_absen_rate if potongan_absen_rate is not None else current.get("potongan_absen_rate") or PAYROLL_DEFAULT_ABSENT_DEDUCTION),
         "potongan_lain": float(potongan_lain if potongan_lain is not None else (_payroll_component_total(deduction_payload) if deductions is not None else current.get("potongan_lain") or 0)),
@@ -51285,7 +51654,7 @@ def _upsert_payroll_profile_for_employee(
             conn.execute(
                 """
                 UPDATE payroll_employee_profiles
-                SET client_id = ?, site_id = ?, salary_base = ?, late_deduction_rate = ?,
+                SET client_id = ?, site_id = ?, salary_base = ?, payroll_scheme = ?, late_deduction_rate = ?,
                     absent_deduction_rate = ?, potongan_lain = ?, tunjangan = ?,
                     tax_status = ?, bpjs_enabled = ?, bpjs_kesehatan_enabled = ?,
                     bpjs_tk_enabled = ?, default_allowance_json = ?,
@@ -51297,6 +51666,7 @@ def _upsert_payroll_profile_for_employee(
                     client_id,
                     site_id,
                     payload["salary_base"],
+                    payload["payroll_scheme"],
                     payload["late_deduction_rate"],
                     payload["absent_deduction_rate"],
                     payload["potongan_lain"],
@@ -51317,18 +51687,19 @@ def _upsert_payroll_profile_for_employee(
             conn.execute(
                 """
                 INSERT INTO payroll_employee_profiles (
-                    employee_id, client_id, site_id, salary_base, late_deduction_rate,
+                    employee_id, client_id, site_id, salary_base, payroll_scheme, late_deduction_rate,
                     absent_deduction_rate, potongan_lain, tunjangan, tax_status,
                     bpjs_enabled, bpjs_kesehatan_enabled, bpjs_tk_enabled,
                     default_allowance_json, default_deduction_json,
                     overtime_rate, thr_base_multiplier, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     employee.get("id"),
                     client_id,
                     site_id,
                     payload["salary_base"],
+                    payload["payroll_scheme"],
                     payload["late_deduction_rate"],
                     payload["absent_deduction_rate"],
                     payload["potongan_lain"],
@@ -61510,6 +61881,10 @@ def admin_bp() -> Blueprint:
         client_row = _get_client_by_id(client_scope) if client_scope else None
         policy_context = _admin_policy_context_for_user(user)
         tenant_id = _resolve_tenant_id_for_user(user)
+        policy_employees = _list_roster_employee_options(
+            tenant_id=tenant_id,
+            client_id=client_scope,
+        )
         return render_template(
             "dashboard/admin_policies.html",
             user=user,
@@ -61517,9 +61892,56 @@ def admin_bp() -> Blueprint:
             sites=policy_context["sites"] if not client_scope else _list_sites_by_client(client_scope),
             policies=policy_context["policies"] if not client_scope else _annotate_policy_statuses(_list_policies_by_client(client_scope)),
             policy_context=policy_context,
+            policy_employees=policy_employees,
             shift_master=_list_shifts(tenant_id, include_global=True) if tenant_id and user and user.role == "hr_superadmin" else [],
             work_mode_master=_list_operational_work_mode_policies(tenant_id, include_global=True) if tenant_id and user and user.role == "hr_superadmin" else [],
         )
+
+    def _render_timesheet_overtime_workspace(workspace_mode: str):
+        user = _current_user()
+        _require_hr_or_client_admin(user)
+        tenant_id = _resolve_tenant_id_for_user(user)
+        client_scope = _client_admin_client_id(user)
+        employees = _list_employees(tenant_id=tenant_id) if tenant_id else _list_employees()
+        if client_scope:
+            employees = [
+                employee
+                for employee in employees
+                if int(employee.get("client_id") or 0) == int(client_scope)
+                or _approver_can_handle(user, employee.get("email") or "")
+            ]
+        employees = [employee for employee in employees if int(employee.get("is_active") or 0) == 1]
+        return render_template(
+            "dashboard/admin_timesheet_overtime.html",
+            user=user,
+            employees=employees,
+            workspace_mode=workspace_mode,
+        )
+
+    @bp.route("/timesheets", methods=["GET"])
+    def timesheets():
+        return _render_timesheet_overtime_workspace("timesheet")
+
+    @bp.route("/pkwt", methods=["GET"])
+    def pkwt():
+        user = _current_user()
+        _require_hr_or_client_admin(user)
+        if not _effective_permissions_for(user).get("pkwt_view"):
+            abort(403)
+        tenant_id = _resolve_tenant_id_for_user(user)
+        employees = _list_employees(tenant_id=tenant_id) if tenant_id else _list_employees()
+        assignments = _list_assignments()
+        if tenant_id:
+            assignments = [row for row in assignments if int(row.get("tenant_id") or tenant_id) == int(tenant_id)]
+        return render_template("dashboard/admin_pkwt.html", user=user, employees=employees, assignments=assignments)
+
+    @bp.route("/overtime", methods=["GET"])
+    def overtime():
+        return _render_timesheet_overtime_workspace("overtime")
+
+    @bp.route("/timesheet-overtime", methods=["GET"])
+    def timesheet_overtime_legacy():
+        return redirect(url_for("admin.timesheets"))
 
     @bp.route("/clients/create", methods=["POST"])
     def clients_create():
@@ -61941,20 +62363,17 @@ def admin_bp() -> Blueprint:
         scope_type = (request.form.get("scope_type") or "CLIENT").strip().upper()
         client_id_raw = (request.form.get("client_id") or "").strip()
         site_id_raw = (request.form.get("site_id") or "").strip()
+        employee_id_raw = (request.form.get("employee_id") or "").strip()
         effective_from = (request.form.get("effective_from") or "").strip()
         effective_to = (request.form.get("effective_to") or "").strip()
-        work_duration_raw = (request.form.get("work_duration_minutes") or "").strip()
         grace_raw = (request.form.get("grace_minutes") or "").strip()
         allow_gps = 1 if request.form.get("allow_gps") == "1" else 0
         require_selfie = 1 if request.form.get("require_selfie") == "1" else 0
         allow_qr = 1 if request.form.get("allow_qr") == "1" else 0
         auto_checkout = 1 if request.form.get("auto_checkout") == "1" else 0
-        cutoff_time = (request.form.get("cutoff_time") or "").strip()
-        payroll_scheme = _normalize_payroll_scheme(request.form.get("payroll_scheme"))
-        payroll_schedule = _normalize_payroll_schedule(request.form.get("payroll_schedule"))
         policy_controls = _policy_controls_from_form()
 
-        if scope_type not in {"CLIENT", "SITE"}:
+        if scope_type not in {"CLIENT", "SITE", "EMPLOYEE"}:
             scope_type = "CLIENT"
         if not effective_from:
             flash("Tanggal mulai wajib diisi.")
@@ -61973,6 +62392,7 @@ def admin_bp() -> Blueprint:
 
         client_id = int(client_id_raw) if client_id_raw.isdigit() else None
         site_id = int(site_id_raw) if site_id_raw.isdigit() else None
+        employee_id = int(employee_id_raw) if employee_id_raw.isdigit() else None
         scope_type, client_id, site_id = _normalize_admin_policy_scope_for_user(
             user,
             scope_type,
@@ -61985,13 +62405,21 @@ def admin_bp() -> Blueprint:
         if scope_type == "SITE" and not site_id:
             flash("Site wajib dipilih untuk scope SITE.")
             return redirect(url_for("admin.policies", tab="policies", policy_child_tab="create"))
+        if scope_type == "EMPLOYEE" and (not client_id or not site_id or not employee_id):
+            flash("Client, site, dan employee wajib dipilih untuk scope EMPLOYEE.")
+            return redirect(url_for("admin.policies", tab="policies", policy_child_tab="create"))
+        if scope_type == "EMPLOYEE" and not _site_matches_policy_client(site_id, client_id):
+            flash("Site tidak terkait dengan client yang dipilih.")
+            return redirect(url_for("admin.policies", tab="policies", policy_child_tab="create"))
+        if scope_type == "EMPLOYEE" and not _employee_matches_policy_site(employee_id, site_id):
+            flash("Employee tidak aktif pada site yang dipilih.")
+            return redirect(url_for("admin.policies", tab="policies", policy_child_tab="create"))
         if user and user.role == "client_admin":
             if scope_type == "CLIENT":
                 _require_client_admin_client(user, client_id)
             else:
                 _require_client_admin_site(user, site_id)
 
-        work_duration = int(work_duration_raw) if work_duration_raw.isdigit() else None
         grace_minutes = int(grace_raw) if grace_raw.isdigit() else None
         late_minutes = None
 
@@ -62003,17 +62431,16 @@ def admin_bp() -> Blueprint:
                 shift_id=None,
                 effective_from=normalized_effective_from,
                 effective_to=normalized_effective_to,
-                work_duration_minutes=work_duration,
+                work_duration_minutes=None,
                 grace_minutes=grace_minutes,
                 late_threshold_minutes=late_minutes,
                 allow_gps=allow_gps,
                 require_selfie=require_selfie,
                 allow_qr=allow_qr,
                 auto_checkout=auto_checkout,
-                cutoff_time=cutoff_time or None,
-                payroll_scheme=payroll_scheme,
-                payroll_schedule=payroll_schedule,
+                cutoff_time=None,
                 tenant_id=_resolve_tenant_id_for_user(user),
+                employee_id=employee_id if scope_type == "EMPLOYEE" else None,
                 **policy_controls,
             )
         except ValueError as exc:
@@ -62029,19 +62456,16 @@ def admin_bp() -> Blueprint:
                 "scope_type": scope_type,
                 "client_id": client_id,
                 "site_id": site_id,
+                "employee_id": employee_id if scope_type == "EMPLOYEE" else None,
                 "shift_id": None,
                 "effective_from": normalized_effective_from,
                 "effective_to": normalized_effective_to,
-                "work_duration_minutes": work_duration,
                 "grace_minutes": grace_minutes,
                 "late_threshold_minutes": late_minutes,
                 "allow_gps": allow_gps,
                 "require_selfie": require_selfie,
                 "allow_qr": allow_qr,
                 "auto_checkout": auto_checkout,
-                "cutoff_time": cutoff_time or None,
-                "payroll_scheme": payroll_scheme,
-                "payroll_schedule": payroll_schedule,
                 **policy_controls,
             },
         )
@@ -62056,20 +62480,20 @@ def admin_bp() -> Blueprint:
         scope_type = (request.form.get("scope_type") or "CLIENT").strip().upper()
         client_id_raw = (request.form.get("client_id") or "").strip()
         site_id_raw = (request.form.get("site_id") or "").strip()
+        employee_id_raw = (request.form.get("employee_id") or "").strip()
         effective_from = (request.form.get("effective_from") or "").strip()
         effective_to = (request.form.get("effective_to") or "").strip()
-        work_duration_raw = (request.form.get("work_duration_minutes") or "").strip()
         grace_raw = (request.form.get("grace_minutes") or "").strip()
         allow_gps = 1 if request.form.get("allow_gps") == "1" else 0
         require_selfie = 1 if request.form.get("require_selfie") == "1" else 0
         allow_qr = 1 if request.form.get("allow_qr") == "1" else 0
         auto_checkout = 1 if request.form.get("auto_checkout") == "1" else 0
-        cutoff_time = (request.form.get("cutoff_time") or "").strip()
-        payroll_scheme = _normalize_payroll_scheme(request.form.get("payroll_scheme"))
-        payroll_schedule = _normalize_payroll_schedule(request.form.get("payroll_schedule"))
+        legacy_cutoff_time = str(_row_get(before, "cutoff_time") or "").strip() or None
+        legacy_payroll_scheme = _normalize_payroll_scheme(_row_get(before, "payroll_scheme"))
+        legacy_payroll_schedule = _normalize_payroll_schedule(_row_get(before, "payroll_schedule"))
         policy_controls = _policy_controls_from_form(before)
 
-        if scope_type not in {"CLIENT", "SITE"}:
+        if scope_type not in {"CLIENT", "SITE", "EMPLOYEE"}:
             scope_type = "CLIENT"
         if not effective_from:
             flash("Tanggal mulai wajib diisi.")
@@ -62088,6 +62512,7 @@ def admin_bp() -> Blueprint:
 
         client_id = int(client_id_raw) if client_id_raw.isdigit() else None
         site_id = int(site_id_raw) if site_id_raw.isdigit() else None
+        employee_id = int(employee_id_raw) if employee_id_raw.isdigit() else None
         scope_type, client_id, site_id = _normalize_admin_policy_scope_for_user(
             user,
             scope_type,
@@ -62104,6 +62529,15 @@ def admin_bp() -> Blueprint:
         if scope_type == "SITE" and not site_id:
             flash("Site wajib dipilih untuk scope SITE.")
             return redirect(url_for("admin.policies", tab="policies", policy_child_tab="list"))
+        if scope_type == "EMPLOYEE" and (not client_id or not site_id or not employee_id):
+            flash("Client, site, dan employee wajib dipilih untuk scope EMPLOYEE.")
+            return redirect(url_for("admin.policies", tab="policies", policy_child_tab="list"))
+        if scope_type == "EMPLOYEE" and not _site_matches_policy_client(site_id, client_id):
+            flash("Site tidak terkait dengan client yang dipilih.")
+            return redirect(url_for("admin.policies", tab="policies", policy_child_tab="list"))
+        if scope_type == "EMPLOYEE" and not _employee_matches_policy_site(employee_id, site_id):
+            flash("Employee tidak aktif pada site yang dipilih.")
+            return redirect(url_for("admin.policies", tab="policies", policy_child_tab="list"))
         if user and user.role == "client_admin":
             if before:
                 before_scope = before.get("scope_type")
@@ -62116,7 +62550,6 @@ def admin_bp() -> Blueprint:
             else:
                 _require_client_admin_site(user, site_id)
 
-        work_duration = int(work_duration_raw) if work_duration_raw.isdigit() else None
         grace_minutes = int(grace_raw) if grace_raw.isdigit() else None
         late_minutes = None if not before else before.get("late_threshold_minutes")
 
@@ -62129,17 +62562,18 @@ def admin_bp() -> Blueprint:
                 shift_id=None,
                 effective_from=normalized_effective_from,
                 effective_to=normalized_effective_to,
-                work_duration_minutes=work_duration,
+                work_duration_minutes=_row_get(before, "work_duration_minutes"),
                 grace_minutes=grace_minutes,
                 late_threshold_minutes=late_minutes,
                 allow_gps=allow_gps,
                 require_selfie=require_selfie,
                 allow_qr=allow_qr,
                 auto_checkout=auto_checkout,
-                cutoff_time=cutoff_time or None,
-                payroll_scheme=payroll_scheme,
-                payroll_schedule=payroll_schedule,
+                cutoff_time=legacy_cutoff_time,
+                payroll_scheme=legacy_payroll_scheme,
+                payroll_schedule=legacy_payroll_schedule,
                 tenant_id=_resolve_tenant_id_for_user(user),
+                employee_id=employee_id if scope_type == "EMPLOYEE" else None,
                 **policy_controls,
             )
         except ValueError as exc:
@@ -62157,19 +62591,16 @@ def admin_bp() -> Blueprint:
                     "scope_type": scope_type,
                     "client_id": client_id,
                     "site_id": site_id,
+                    "employee_id": employee_id if scope_type == "EMPLOYEE" else None,
                     "shift_id": None,
                     "effective_from": normalized_effective_from,
                     "effective_to": normalized_effective_to,
-                    "work_duration_minutes": work_duration,
                     "grace_minutes": grace_minutes,
                     "late_threshold_minutes": late_minutes,
                     "allow_gps": allow_gps,
                     "require_selfie": require_selfie,
                     "allow_qr": allow_qr,
                     "auto_checkout": auto_checkout,
-                    "cutoff_time": cutoff_time or None,
-                    "payroll_scheme": payroll_scheme,
-                    "payroll_schedule": payroll_schedule,
                     **policy_controls,
                 },
             },
@@ -65118,12 +65549,39 @@ def admin_bp() -> Blueprint:
                 feature="Payroll",
                 message="Aktifkan add-on Payroll dari owner credential untuk membuka modul payroll.",
             )
+        tenant_id = _resolve_tenant_id_for_user(user)
         return render_template(
             "dashboard/admin_payroll.html",
             user=user,
             payroll_enabled=_payroll_enabled(user),
             workflow_readiness=_admin_workflow_page_readiness(user),
+            payroll_cycle_cutoff=_payroll_cycle_cutoff_config(tenant_id),
         )
+
+    @bp.route("/payroll/settings/pay-cycle-cutoff", methods=["POST"])
+    def payroll_pay_cycle_cutoff_save():
+        user = _current_user()
+        _require_hr_or_client_admin(user)
+        if not _effective_permissions_for(user).get("manage_payroll"):
+            abort(403)
+        tenant_id = _resolve_tenant_id_for_user(user)
+        if not tenant_id:
+            abort(400)
+        try:
+            before = _payroll_cycle_cutoff_config(tenant_id)
+            after = _save_payroll_cycle_cutoff_config(tenant_id, request.form)
+            _log_audit_event(
+                entity_type="payroll_cycle_cutoff",
+                entity_id=tenant_id,
+                action="UPDATE",
+                actor=user,
+                summary="Skema gaji dan cutoff payroll diperbarui.",
+                details={"tenant_id": tenant_id, "before_json": before, "after_json": after},
+            )
+            flash("Skema Gaji & Cutoff berhasil disimpan.")
+        except ValueError as exc:
+            flash(str(exc))
+        return redirect(url_for("admin.payroll"))
 
     @bp.route("/billing", methods=["GET"])
     def billing():

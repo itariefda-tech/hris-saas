@@ -43,13 +43,16 @@ if [ -z "${FLASK_SECRET:-}" ]; then
   echo "Generated FLASK_SECRET for this dev session."
 fi
 
+FLASK_BIND_HOST="${FLASK_DEV_HOST:-0.0.0.0}"
+FLASK_BIND_PORT="${FLASK_DEV_PORT:-5000}"
+
 if [ -x "node_modules/.bin/concurrently" ] && [ -x "node_modules/.bin/wait-on" ] && [ -x "node_modules/.bin/browser-sync" ]; then
   exec node_modules/.bin/concurrently \
     -n flask,sync \
     -c blue,green \
-    "$FLASK_PY -m flask --app app:create_app --debug run --host 127.0.0.1 --port 5000" \
-    "node_modules/.bin/wait-on tcp:127.0.0.1:5000 && node_modules/.bin/browser-sync start --config bs-config.js"
+    "$FLASK_PY -m flask --app app:create_app --debug run --host $FLASK_BIND_HOST --port $FLASK_BIND_PORT" \
+    "node_modules/.bin/wait-on tcp:127.0.0.1:$FLASK_BIND_PORT && node_modules/.bin/browser-sync start --config bs-config.js"
 fi
 
-echo "Optional BrowserSync dependencies are not installed. Starting Flask only on http://127.0.0.1:5000"
-exec "$FLASK_PY" -m flask --app app:create_app --debug run --host 127.0.0.1 --port 5000
+echo "Optional BrowserSync dependencies are not installed. Starting Flask on ${FLASK_BIND_HOST}:${FLASK_BIND_PORT}"
+exec "$FLASK_PY" -m flask --app app:create_app --debug run --host "$FLASK_BIND_HOST" --port "$FLASK_BIND_PORT"

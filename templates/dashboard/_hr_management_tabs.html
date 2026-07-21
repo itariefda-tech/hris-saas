@@ -27,4 +27,23 @@
     <span class="hr-binder-tab__label">Work Schedule</span>
   </a>
   {% endif %}
+  {% if permissions.get("manage_policies") or permissions.get("manage_assignments") %}
+  {% set hr_tab.index = hr_tab.index + 1 %}
+  <a class="tab-btn hr-binder-tab {% if hr_management_active == 'timesheet' %}active{% endif %}" href="{{ url_for('admin.timesheets') }}" {% if hr_management_active == 'timesheet' %}aria-current="page"{% endif %}>
+    <span class="hr-binder-tab__index">{{ "%02d"|format(hr_tab.index) }}</span>
+    <span class="hr-binder-tab__label">Timesheet</span>
+  </a>
+  {% set hr_tab.index = hr_tab.index + 1 %}
+  <a class="tab-btn hr-binder-tab {% if hr_management_active == 'overtime' %}active{% endif %}" href="{{ url_for('admin.overtime') }}" {% if hr_management_active == 'overtime' %}aria-current="page"{% endif %}>
+    <span class="hr-binder-tab__index">{{ "%02d"|format(hr_tab.index) }}</span>
+    <span class="hr-binder-tab__label">Overtime</span>
+  </a>
+  {% endif %}
+  {% if permissions.get("pkwt_view") %}
+  {% set hr_tab.index = hr_tab.index + 1 %}
+  <a class="tab-btn hr-binder-tab {% if hr_management_active == 'pkwt' %}active{% endif %}" href="{{ url_for('admin.pkwt') }}" {% if hr_management_active == 'pkwt' %}aria-current="page"{% endif %}>
+    <span class="hr-binder-tab__index">{{ "%02d"|format(hr_tab.index) }}</span>
+    <span class="hr-binder-tab__label">PKWT</span>
+  </a>
+  {% endif %}
 </nav>

@@ -1607,6 +1607,7 @@ def test_shift_workmode_phase8_employee_v2_readiness_work_plan_summary(workforce
     assert readiness["work_plan"]["source"] == "roster"
     assert summary["source_label"] == "Roster"
     assert summary["shift_name"] == "Remote Friday"
+    assert summary["radius_label"] == "150 m"
     assert summary["work_mode"] == "REMOTE"
     assert summary["work_mode_label"] == "Remote"
     assert summary["requires_task_context"] is True
@@ -1626,10 +1627,13 @@ def test_shift_workmode_phase8_employee_v2_ui_markers():
     pages_js = (root / "static" / "js" / "employee_v2_pages.js").read_text(encoding="utf-8")
 
     assert "data-v2-work-plan-card" in page_template
-    assert "data-v2-work-plan-mode" in page_template
+    assert "attendance-work-plan-row" in page_template
+    assert "data-v2-work-plan-status" in page_template
+    assert "data-v2-work-plan-radius" in page_template
     assert "data-v2-payroll-work-plan-summary" in page_template
     assert "work_plan_summary" in pages_js
-    assert "data-v2-work-plan-geofence" in page_template
+    assert "data-v2-work-plan-source" not in page_template
+    assert "data-v2-work-plan-geofence" not in page_template
     assert "Remote" in pages_js
 
 

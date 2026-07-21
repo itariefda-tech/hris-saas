@@ -1,0 +1,44 @@
+import sys
+from pathlib import Path
+
+from jinja2 import Environment, FileSystemLoader
+
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+
+def test_pkwt_template_uses_dashboard_body_block():
+    source = (ROOT / "templates/dashboard/admin_pkwt.html").read_text(encoding="utf-8")
+    assert "{% block body %}" in source
+    assert "{% block content %}" not in source
+
+
+def test_pkwt_template_renders_workspace_and_api_loader():
+    environment = Environment(loader=FileSystemLoader(str(ROOT / "templates")))
+    environment.globals["url_for"] = lambda endpoint, **values: f"/{endpoint}"
+    environment.globals["get_flashed_messages"] = lambda: []
+    template = environment.get_template("dashboard/admin_pkwt.html")
+    html = template.render(
+        user=type("User", (), {"email": "hr@example.test", "role": "hr_superadmin", "selfie_path": None, "must_change_password": False})(),
+        employees=[], assignments=[], permissions={"pkwt_view": True}, menu_visibility={},
+        csrf_token="test", enabled_theme_options=[], current_theme="light",
+    )
+    assert "data-pkwt-root" in html
+    assert "Buat draft PKWT" in html
+    assert 'data-pkwt-tab="list"' in html
+    assert 'data-pkwt-tab="create"' in html
+    assert 'class="hr-settings-shell"' in html
+    assert 'class="card hr-binder"' in html
+    assert 'class="hr-binder-panel pkwt-shell"' in html
+    assert 'class="tabs hr-management-child-tabs hr-management-child-tabs--compact"' in html
+    assert 'class="tab-btn hr-management-child-tab active"' in html
+    assert 'data-pkwt-panel="list"' in html and 'data-pkwt-panel="list" hidden' not in html
+    assert 'class="pkwt-filter-row"' in html
+    assert "min-width:300px" in html
+    assert "overflow-x:auto" in html
+    assert "font-size:14px" in html
+    assert "background:var(--card-light)" in html
+    assert "Preview import XLSX" not in html
+    assert "data-pkwt-import" not in html
+    assert "/api/employment-contracts" in html

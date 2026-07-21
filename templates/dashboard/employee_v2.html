@@ -67,7 +67,7 @@
         </div>
         <div class="profile-command__action">
           {% if dashboard_v2_payload.capabilities.patrol_ops %}
-          <a class="front-panic-button" href="{{ url_for('dashboard_employee_enterprise_emergency') }}" aria-label="Buka halaman Emergency Command Center">
+          <a class="front-panic-button" href="{{ url_for('dashboard_employee_enterprise_emergency') }}" aria-label="Buka halaman Emergency Command Center" data-v2-policy-group="patrol">
             <span>SOS</span>
             <strong>Emergency</strong>
           </a>
@@ -121,7 +121,7 @@
 
       <section class="operations-strip" aria-label="Status operasional">
         {% if dashboard_v2_payload.capabilities.guard_tour %}
-        <article id="patrol">
+        <article id="patrol" data-v2-policy-group="guardtur">
           <span>Patrol</span>
           <strong data-v2-patrol-status>{{ dashboard_v2_payload.patrol.status|title }}</strong>
           <small data-v2-patrol-route>{{ dashboard_v2_payload.patrol.route.name if dashboard_v2_payload.patrol.route else "Rute belum aktif" }}</small>
@@ -133,7 +133,7 @@
           <small>IN {{ dashboard_v2_payload.attendance.checkin_time }} / OUT {{ dashboard_v2_payload.attendance.checkout_time }}</small>
         </article>
         {% if dashboard_v2_payload.capabilities.patrol_ops %}
-        <article id="incident">
+        <article id="incident" data-v2-policy-group="patrol">
           <span>Incident</span>
           <strong data-v2-incident-open>{{ dashboard_v2_payload.operations.today.open }} open</strong>
           <small>{{ dashboard_v2_payload.operations.today.critical_open }} critical aktif</small>
@@ -152,7 +152,7 @@
   {% set bottom_nav_active = "home" %}
   {% include "dashboard/_employee_v2_bottom_nav.html" %}
 
-  <script defer src="{{ url_for('static', filename='js/employee_v2.js', v='phase58-5item-nav-20260701') }}"></script>
+  <script defer src="{{ url_for('static', filename='js/employee_v2.js', v='policy-visibility-20260721') }}"></script>
   <script defer src="{{ url_for('static', filename='js/employee_v2_lifecycle.js', v='phase29-final-hardening-20260519') }}"></script>
   <script defer src="{{ url_for('static', filename='js/employee_v2_api.js', v='phase29-final-hardening-20260519') }}"></script>
   <script defer src="{{ url_for('static', filename='js/employee_v2_page_modules.js', v='phase37-hrd-archive-center-20260521') }}"></script>
