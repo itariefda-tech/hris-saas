@@ -49,6 +49,19 @@ def test_r1f_assignment_form_parser_ignores_deprecated_shift_input():
     assert payload["default_work_mode"] == "REMOTE"
 
 
+def test_assignment_without_work_mode_does_not_create_implicit_default():
+    payload, error = presensi._assignment_shift_workmode_payload(
+        MultiDict(),
+        site_id=999999,
+        tenant_id=None,
+    )
+
+    assert error is None
+    assert payload
+    assert payload["work_mode_policy_id"] is None
+    assert payload["default_work_mode"] is None
+
+
 def test_r1f_templates_remove_site_and_assignment_shift_ownership():
     root = Path(presensi.__file__).resolve().parent
     site_template = (
@@ -56,6 +69,9 @@ def test_r1f_templates_remove_site_and_assignment_shift_ownership():
     ).read_text(encoding="utf-8")
     assignment_template = (
         root / "templates" / "dashboard" / "admin_assignments.html"
+    ).read_text(encoding="utf-8")
+    roster_template = (
+        root / "templates" / "dashboard" / "admin_rosters.html"
     ).read_text(encoding="utf-8")
 
     for marker in (
@@ -70,12 +86,17 @@ def test_r1f_templates_remove_site_and_assignment_shift_ownership():
     for marker in (
         "data-assignment-shift-ui",
         "data-assignment-shift-select",
+        "data-assignment-workmode-ui",
+        'name="work_mode_policy_id"',
         'name="shift_id"',
         "site_shift_availability|tojson",
         "Default Shift",
         "No shift",
     ):
         assert marker not in assignment_template
+
+    assert 'name="work_mode_policy_id"' in roster_template
+    assert "Work Mode" in roster_template
 
 
 def test_r1f_active_site_routes_do_not_replace_legacy_availability():

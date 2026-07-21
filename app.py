@@ -6911,6 +6911,60 @@ def create_app() -> Flask:
             },
         ), 200
 
+    @app.route("/api/employees/nip/generate", methods=["POST"])
+    def employee_nip_generate():
+        user = _current_user()
+        if not user:
+            return _json_forbidden()
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_EMPLOYEE,
+            permission_keys=["manage_employees", "manage_employees_add"],
+        )
+        if denied:
+            return denied
+        payload = _get_json()
+        employee_id_raw = str(payload.get("employee_id") or "").strip()
+        employee_id = int(employee_id_raw) if employee_id_raw.isdigit() else None
+        employee = _employee_by_id(employee_id) if employee_id else None
+        old_nip = str(_row_get(employee, "employee_number") or _row_get(employee, "nik") or "").strip()
+        if employee:
+            tenant_id = _resolve_tenant_id_for_user(user)
+            if tenant_id and int(_row_get(employee, "tenant_id") or 0) not in {0, int(tenant_id)}:
+                return _json_forbidden()
+            if old_nip and not _effective_permissions_for(user).get("manage_employees_actions"):
+                return jsonify(ok=False, code="NIP_REGENERATE_FORBIDDEN", message="Anda tidak memiliki izin mengganti NIP."), 403
+        try:
+            generated = _reserve_employee_nip(
+                payload.get("first_join_date"),
+                payload.get("employee_group_code"),
+                actor_user_id=user.id,
+                source="EMPLOYEE_EDIT_FORM" if employee else "EMPLOYEE_CREATE_FORM",
+            )
+        except ValueError as exc:
+            code = str(exc)
+            messages = {
+                "FIRST_JOIN_DATE_REQUIRED": "Tanggal Pertama Masuk wajib diisi.",
+                "FIRST_JOIN_DATE_INVALID": "Format Tanggal Pertama Masuk tidak valid.",
+                "EMPLOYEE_GROUP_REQUIRED": "Kelompok Pegawai wajib dipilih.",
+                "EMPLOYEE_GROUP_INVALID": "Kelompok Pegawai tidak valid.",
+                "EMPLOYEE_GROUP_INACTIVE": "Kelompok Pegawai tidak aktif.",
+                "NIP_SEQUENCE_UNAVAILABLE": "Sequence NIP sudah tidak tersedia.",
+                "NIP_ALREADY_EXISTS": "NIP yang dihasilkan sudah terdaftar.",
+                "NIP_GENERATION_FAILED": "NIP gagal dibuat.",
+            }
+            return jsonify(ok=False, code=code, message=messages.get(code, "NIP gagal dibuat.")), 400
+        _log_audit_event(
+            entity_type="employee_nip",
+            entity_id=employee_id,
+            action="EMPLOYEE_NIP_REGENERATED" if old_nip else "EMPLOYEE_NIP_GENERATED",
+            actor=user,
+            summary="NIP pegawai dihasilkan oleh sequence global.",
+            details={**generated, "employee_id": employee_id, "old_nip": old_nip or None},
+        )
+        return jsonify(ok=True, data=generated), 200
+
     @app.route("/api/payroll/profile", methods=["GET", "POST"])
     def payroll_profile():
         user = _current_user()
@@ -10034,6 +10088,12 @@ PAYROLL_DEFAULT_ABSENT_DEDUCTION = 100000.0
 PAYROLL_SCHEME_PRORATED = "PRORATED_ATTENDANCE"
 PAYROLL_SCHEME_FULL_MONTHLY = "FULL_MONTHLY_DEDUCTION"
 PAYROLL_SCHEME_OPTIONS = {PAYROLL_SCHEME_PRORATED, PAYROLL_SCHEME_FULL_MONTHLY}
+
+EMPLOYEE_NIP_GROUP_CODES = {
+    "02": {"code": "02", "key": "HEAD_OFFICE", "name": "Head Office", "is_active": True},
+    "03": {"code": "03", "key": "SITE_BRANCH", "name": "Site / Branch", "is_active": True},
+}
+EMPLOYEE_NIP_SEQUENCE_NAME = "EMPLOYEE_NIP"
 PAYROLL_SCHEDULE_MONTH_END = "MONTH_END"
 PAYROLL_SCHEDULE_MID_MONTH = "MID_MONTH"
 PAYROLL_SCHEDULE_OPTIONS = {PAYROLL_SCHEDULE_MONTH_END, PAYROLL_SCHEDULE_MID_MONTH}
@@ -12010,6 +12070,155 @@ def _normalize_payroll_schedule(value: object) -> str:
     if schedule in PAYROLL_SCHEDULE_OPTIONS:
         return schedule
     return PAYROLL_SCHEDULE_MONTH_END
+
+
+def _employee_nip_group(code: object) -> dict | None:
+    return EMPLOYEE_NIP_GROUP_CODES.get(str(code or "").strip())
+
+
+def _employee_nip_group_options() -> list[dict]:
+    return [dict(group) for group in EMPLOYEE_NIP_GROUP_CODES.values() if group.get("is_active")]
+
+
+def _reserve_employee_nip(
+    first_join_date: object,
+    employee_group_code: object,
+    *,
+    actor_user_id: int | None = None,
+    source: str = "API",
+) -> dict:
+    date_text = str(first_join_date or "").strip()
+    if not date_text:
+        raise ValueError("FIRST_JOIN_DATE_REQUIRED")
+    try:
+        join_date = datetime.strptime(date_text, "%Y-%m-%d").date()
+    except ValueError as exc:
+        raise ValueError("FIRST_JOIN_DATE_INVALID") from exc
+    code = str(employee_group_code or "").strip()
+    if not code:
+        raise ValueError("EMPLOYEE_GROUP_REQUIRED")
+    group = _employee_nip_group(code)
+    if not group:
+        raise ValueError("EMPLOYEE_GROUP_INVALID")
+    if not group.get("is_active"):
+        raise ValueError("EMPLOYEE_GROUP_INACTIVE")
+    source_key = str(source or "API").strip().upper()
+    if source_key not in {"EMPLOYEE_CREATE_FORM", "EMPLOYEE_EDIT_FORM", "API", "IMPORT"}:
+        source_key = "API"
+
+    conn = _db_connect()
+    try:
+        _ensure_employee_core7_phase2_schema(conn)
+        conn.commit()
+        conn.execute("BEGIN IMMEDIATE")
+        sequence_row = conn.execute(
+            "SELECT current_value FROM employee_nip_sequences WHERE sequence_name = ?",
+            (EMPLOYEE_NIP_SEQUENCE_NAME,),
+        ).fetchone()
+        current_value = int(_row_get(sequence_row, "current_value", 0) or 0)
+        for _attempt in range(100):
+            sequence_value = current_value + 1
+            if sequence_value > 99999:
+                raise ValueError("NIP_SEQUENCE_UNAVAILABLE")
+            sequence_component = str(sequence_value).zfill(5)
+            date_component = join_date.strftime("%y%m%d")
+            nip = f"{date_component}{code}{sequence_component}"
+            collision = conn.execute(
+                """
+                SELECT 1 FROM employees
+                WHERE employee_number = ? OR nik = ?
+                UNION ALL
+                SELECT 1 FROM employee_nip_reservations WHERE nip = ?
+                LIMIT 1
+                """,
+                (nip, nip, nip),
+            ).fetchone()
+            current_value = sequence_value
+            if collision:
+                continue
+            conn.execute(
+                "UPDATE employee_nip_sequences SET current_value = ?, updated_at = ? WHERE sequence_name = ?",
+                (sequence_value, _now_ts(), EMPLOYEE_NIP_SEQUENCE_NAME),
+            )
+            conn.execute(
+                """
+                INSERT INTO employee_nip_reservations (
+                    nip, sequence_value, first_join_date, employee_group_code,
+                    employee_group_name, actor_user_id, source, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    nip,
+                    sequence_value,
+                    join_date.isoformat(),
+                    code,
+                    group["name"],
+                    actor_user_id,
+                    source_key,
+                    _now_ts(),
+                ),
+            )
+            conn.commit()
+            return {
+                "first_join_date": join_date.isoformat(),
+                "date_component": date_component,
+                "employee_group_code": code,
+                "employee_group_name": group["name"],
+                "sequence": sequence_value,
+                "sequence_component": sequence_component,
+                "nip": nip,
+                "source": source_key,
+            }
+        raise ValueError("NIP_GENERATION_FAILED")
+    except sqlite3.IntegrityError as exc:
+        conn.rollback()
+        raise ValueError("NIP_ALREADY_EXISTS") from exc
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def _assign_employee_nip_reservation(employee_id: int, nip: object) -> dict | None:
+    nip_text = str(nip or "").strip()
+    if not employee_id or not nip_text:
+        return None
+    conn = _db_connect()
+    try:
+        _ensure_employee_core7_phase2_schema(conn)
+        reservation = conn.execute(
+            "SELECT * FROM employee_nip_reservations WHERE nip = ?",
+            (nip_text,),
+        ).fetchone()
+        if not reservation:
+            return None
+        conn.execute(
+            """
+            UPDATE employees
+            SET first_join_date = ?, employee_group_code = ?, employee_sequence = ?
+            WHERE id = ? AND employee_number = ?
+            """,
+            (
+                reservation["first_join_date"],
+                reservation["employee_group_code"],
+                reservation["sequence_value"],
+                employee_id,
+                nip_text,
+            ),
+        )
+        conn.execute(
+            """
+            UPDATE employee_nip_reservations
+            SET employee_id = ?, assigned_at = COALESCE(assigned_at, ?)
+            WHERE nip = ?
+            """,
+            (employee_id, _now_ts(), nip_text),
+        )
+        return dict(reservation)
+    finally:
+        conn.commit()
+        conn.close()
 
 
 def _date_keys_between(start_date: date, end_date: date) -> list[str]:
@@ -24499,7 +24708,12 @@ def _assignment_shift_workmode_payload(
     site_id: int,
     tenant_id: int | None = None,
 ) -> tuple[dict | None, str | None]:
-    work_mode_raw = _normalize_work_mode_key(form.get("default_work_mode") or "")
+    submitted_work_mode = str(form.get("default_work_mode") or "").strip()
+    work_mode_raw = (
+        _normalize_work_mode_key(submitted_work_mode)
+        if submitted_work_mode
+        else None
+    )
     policy_id_raw = (form.get("work_mode_policy_id") or "").strip()
     work_mode_policy_id = None
     if policy_id_raw:
@@ -24521,7 +24735,9 @@ def _assignment_shift_workmode_payload(
         # crash; Assignment Shift input is deprecated and is never persisted.
         "shift_id": None,
         "work_mode_policy_id": work_mode_policy_id,
-        "default_work_mode": work_mode_raw or "ONSITE",
+        # Work Mode is now owned by Employee Roster. A missing legacy field
+        # must not silently create an Assignment-level ONSITE default.
+        "default_work_mode": work_mode_raw or None,
     }, None
 
 
@@ -36898,6 +37114,9 @@ def _ensure_employee_core7_phase2_schema(conn: sqlite3.Connection) -> None:
     _ensure_soft_delete_columns(conn, "employees")
     _ensure_audit_actor_columns(conn, "employees")
     _ensure_column(conn, "employees", "employee_number", "employee_number TEXT")
+    _ensure_column(conn, "employees", "first_join_date", "first_join_date TEXT")
+    _ensure_column(conn, "employees", "employee_group_code", "employee_group_code TEXT")
+    _ensure_column(conn, "employees", "employee_sequence", "employee_sequence INTEGER")
     _ensure_column(conn, "employees", "full_name", "full_name TEXT")
     _ensure_column(conn, "employees", "core7_migrated_at", "core7_migrated_at TEXT")
     for column, definition in (
@@ -36946,6 +37165,61 @@ def _ensure_employee_core7_phase2_schema(conn: sqlite3.Connection) -> None:
         )
     except sqlite3.IntegrityError:
         pass
+
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS employee_nip_sequences (
+            sequence_name TEXT PRIMARY KEY,
+            current_value INTEGER NOT NULL DEFAULT 0,
+            updated_at TEXT NOT NULL
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS employee_nip_reservations (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            nip TEXT NOT NULL UNIQUE,
+            sequence_value INTEGER NOT NULL UNIQUE,
+            first_join_date TEXT NOT NULL,
+            employee_group_code TEXT NOT NULL,
+            employee_group_name TEXT NOT NULL,
+            actor_user_id INTEGER,
+            source TEXT NOT NULL DEFAULT 'API',
+            employee_id INTEGER,
+            created_at TEXT NOT NULL,
+            assigned_at TEXT
+        )
+        """
+    )
+    detected_max = conn.execute(
+        """
+        SELECT MAX(CAST(substr(employee_number, 9, 5) AS INTEGER)) AS maximum
+        FROM employees
+        WHERE length(employee_number) = 13
+          AND employee_number NOT GLOB '*[^0-9]*'
+        """
+    ).fetchone()
+    reserved_max = conn.execute(
+        "SELECT MAX(sequence_value) AS maximum FROM employee_nip_reservations"
+    ).fetchone()
+    initial_value = max(
+        int(_row_get(detected_max, "maximum", 0) or 0),
+        int(_row_get(reserved_max, "maximum", 0) or 0),
+    )
+    conn.execute(
+        """
+        INSERT INTO employee_nip_sequences (sequence_name, current_value, updated_at)
+        VALUES (?, ?, ?)
+        ON CONFLICT(sequence_name) DO UPDATE SET
+            current_value = MAX(employee_nip_sequences.current_value, excluded.current_value),
+            updated_at = CASE
+                WHEN excluded.current_value > employee_nip_sequences.current_value THEN excluded.updated_at
+                ELSE employee_nip_sequences.updated_at
+            END
+        """,
+        (EMPLOYEE_NIP_SEQUENCE_NAME, initial_value, now),
+    )
 
     conn.execute(
         """
@@ -55468,7 +55742,7 @@ def _employee_conflict(
                 nip_params,
             ).fetchall()
             for row in rows:
-                if _row_matches_scope(row):
+                if (len(employee_number) == 13 and employee_number.isdigit()) or _row_matches_scope(row):
                     return "NIP pegawai sudah terdaftar."
         normalized = _normalize_phone(no_hp)
         if normalized:
@@ -62282,8 +62556,10 @@ def admin_bp() -> Blueprint:
             start_date=normalized_start,
             end_date=normalized_end,
             status=status,
-            work_mode_policy_id=assignment_defaults.get("work_mode_policy_id"),
-            default_work_mode=assignment_defaults.get("default_work_mode"),
+            # Work Mode is edited from Roster. Preserve legacy Assignment data
+            # when this form (which no longer exposes the field) is submitted.
+            work_mode_policy_id=current.get("work_mode_policy_id"),
+            default_work_mode=current.get("default_work_mode"),
         )
         preserved_legacy_shift_id = current.get("shift_id")
         _log_audit_event(
@@ -62298,8 +62574,8 @@ def admin_bp() -> Blueprint:
                     "employee_user_id": employee_id,
                     "site_id": site_id,
                     "shift_id": preserved_legacy_shift_id,
-                    "work_mode_policy_id": assignment_defaults.get("work_mode_policy_id"),
-                    "default_work_mode": assignment_defaults.get("default_work_mode"),
+                    "work_mode_policy_id": current.get("work_mode_policy_id"),
+                    "default_work_mode": current.get("default_work_mode"),
                     "job_title": job_title or None,
                     "start_date": normalized_start,
                     "end_date": normalized_end,
@@ -63053,6 +63329,16 @@ def admin_bp() -> Blueprint:
         created = _employee_by_email(payload["email"], only_active=False)
         tab6_sync = {"ok": False, "synced": [], "errors": ["Employee root row was not found after create."]}
         if created:
+            nip_reservation = _assign_employee_nip_reservation(int(created["id"]), payload["employee_number"])
+            if nip_reservation:
+                _log_audit_event(
+                    entity_type="employee_nip",
+                    entity_id=int(created["id"]),
+                    action="EMPLOYEE_NIP_ASSIGNED",
+                    actor=user,
+                    summary="NIP hasil generator ditetapkan ke employee baru.",
+                    details={"nip": payload["employee_number"], "source": "EMPLOYEE_CREATE_FORM"},
+                )
             tab6_sync = _sync_employee_data_tab6_post_create(int(created["id"]), payload, user, request.files)
         readiness = _ensure_admin_employee_operational_ready(user, payload, target_tenant_id)
         _audit_sensitive_route_event(
@@ -63156,6 +63442,20 @@ def admin_bp() -> Blueprint:
             emergency_contact_phone=payload.get("emergency_contact_phone"),
             emergency_contact_relation=payload.get("emergency_contact_relation"),
         )
+        nip_reservation = _assign_employee_nip_reservation(employee_id, payload["employee_number"])
+        if nip_reservation and str(_row_get(before, "employee_number") or _row_get(before, "nik") or "") != payload["employee_number"]:
+            _log_audit_event(
+                entity_type="employee_nip",
+                entity_id=employee_id,
+                action="EMPLOYEE_NIP_ASSIGNED",
+                actor=user,
+                summary="NIP hasil generator menggantikan NIP employee pada form edit.",
+                details={
+                    "nip": payload["employee_number"],
+                    "old_nip": _row_get(before, "employee_number") or _row_get(before, "nik"),
+                    "source": "EMPLOYEE_EDIT_FORM",
+                },
+            )
         tab6_sync = _sync_employee_data_tab6_post_create(employee_id, payload, user, request.files)
         scope_readiness = None
         if update_scope and is_active:
@@ -64814,6 +65114,7 @@ def admin_bp() -> Blueprint:
                 internal_ho_enabled=_internal_ho_scope_status(_resolve_tenant_id_for_user(user), create=False),
                 internal_ho_ready=_internal_ho_scope_status(_resolve_tenant_id_for_user(user), create=False).get("ready", False),
                 employee=None,
+                employee_nip_groups=_employee_nip_group_options(),
                 can_add=True
             )
         except Exception as exc:
@@ -64878,6 +65179,7 @@ def admin_bp() -> Blueprint:
                 internal_ho_enabled=_internal_ho_scope_status(_resolve_tenant_id_for_user(user), create=False),
                 internal_ho_ready=_internal_ho_scope_status(_resolve_tenant_id_for_user(user), create=False).get("ready", False),
                 uploaded_documents=document_detail.get("documents", []),
+                employee_nip_groups=_employee_nip_group_options(),
                 can_add=True  # User bisa mengedit karena sudah lolos validasi hak akses
             )
         except Exception as exc:

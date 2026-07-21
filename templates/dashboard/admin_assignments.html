@@ -36,15 +36,6 @@
         {% endfor %}
       </select>
     </div>
-    <div class="form-row" data-assignment-workmode-ui>
-      <label class="label" for="assignment-work-mode">Default Work Mode :</label>
-      <select class="input" id="assignment-work-mode" name="work_mode_policy_id">
-        <option value="">Office</option>
-        {% for wm in assignment_work_mode_options %}
-        <option value="{{ wm.id }}">{% if wm.key == "ONSITE" %}Office{% elif wm.key == "CLIENT_VISIT" %}Visit{% elif wm.key == "REMOTE" %}Remote{% else %}{{ wm.name }}{% endif %}</option>
-        {% endfor %}
-      </select>
-    </div>
     <div class="form-row">
       <label class="label" for="assignment-job-title">Jabatan :</label>
       <input class="input" id="assignment-job-title" type="text" name="job_title" placeholder="Opsional" />
@@ -115,7 +106,6 @@
             </div>
             <div class="attendance-cell-sub">
               <strong>{{ a.job_title or '-' }}</strong>
-              <span>{% if (a.default_work_mode or 'ONSITE') == "CLIENT_VISIT" %}Visit{% elif (a.default_work_mode or 'ONSITE') == "REMOTE" %}Remote{% else %}Office{% endif %}</span>
             </div>
           </div>
         </td>
@@ -170,15 +160,6 @@
           <select class="input" id="assignment-site-{{ a.id }}" name="site_id" required data-assignment-site-select>
             {% for s in sites %}
             <option value="{{ s.id }}" {% if a.site_id == s.id %}selected{% endif %}>{{ s.client_name or '-' }} - {{ s.name }}</option>
-            {% endfor %}
-          </select>
-        </div>
-        <div class="form-row" data-assignment-workmode-ui>
-          <label class="label" for="assignment-work-mode-{{ a.id }}">Default Work Mode</label>
-          <select class="input" id="assignment-work-mode-{{ a.id }}" name="work_mode_policy_id">
-            <option value="">Office</option>
-            {% for wm in assignment_work_mode_options %}
-            <option value="{{ wm.id }}" {% if a.work_mode_policy_id == wm.id %}selected{% endif %}>{% if wm.key == "ONSITE" %}Office{% elif wm.key == "CLIENT_VISIT" %}Visit{% elif wm.key == "REMOTE" %}Remote{% else %}{{ wm.name }}{% endif %}</option>
             {% endfor %}
           </select>
         </div>

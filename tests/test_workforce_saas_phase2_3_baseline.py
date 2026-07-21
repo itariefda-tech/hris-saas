@@ -1224,7 +1224,8 @@ def test_shift_r1f_site_and_assignment_shift_ui_is_deprecated():
     assert "site-work-mode" not in sites_template
     assert "shift_mode" not in sites_template
     assert "data-assignment-shift-ui" not in assignments_template
-    assert "data-assignment-workmode-ui" in assignments_template
+    assert "data-assignment-workmode-ui" not in assignments_template
+    assert 'name="work_mode_policy_id"' not in assignments_template
     assert "data-assignment-shift-select" not in assignments_template
     assert "site_shift_availability|tojson" not in assignments_template
     assert "HYBRID" not in assignments_template

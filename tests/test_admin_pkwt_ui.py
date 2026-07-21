@@ -42,3 +42,18 @@ def test_pkwt_template_renders_workspace_and_api_loader():
     assert "Preview import XLSX" not in html
     assert "data-pkwt-import" not in html
     assert "/api/employment-contracts" in html
+
+
+def test_pkwt_list_uses_standard_two_label_columns():
+    source = (ROOT / "templates/dashboard/admin_pkwt.html").read_text(encoding="utf-8")
+
+    assert 'class="table pkwt-table"' in source
+    assert source.count('class="pkwt-head-sub"') == 7
+    assert "NIK<span" in source and ">Nama</span>" in source
+    assert "Project<span" in source and ">Jabatan</span>" in source
+    assert "Awal<span" in source and ">Akhir</span>" in source
+    assert "PKWT Ke-<span" in source and ">Nomor</span>" in source
+    assert "Status<span" in source and ">Sisa</span>" in source
+    assert "Keputusan<span" in source and ">Penempatan</span>" in source
+    assert "Dokumen<span" in source and ">Aksi</span>" in source
+    assert 'colspan="7"' in source

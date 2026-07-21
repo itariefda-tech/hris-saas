@@ -22,7 +22,7 @@
       <div class="employee-create-child-panel is-active" id="employee-create-child-personal-basic" role="tabpanel" data-employee-create-child-panel="basic" data-employee-create-child-group="personal">
       <h4>Basic Information</h4>
       <div class="employee-create-grid">
-        <div class="form-row"><label class="label" for="employee-nip">NIP</label><input class="input" id="employee-nip" type="text" name="employee_number" placeholder="Nomor Induk Pegawai" value="{{ employee.employee_number if employee and employee.employee_number else (employee.nik if employee and employee.nik else '') }}" {% if not can_add %}disabled{% endif %} /></div>
+        <div class="form-row"><label class="label" for="employee-nip">NIP</label><div class="employee-nip-field"><input class="input" id="employee-nip" type="text" name="employee_number" placeholder="Nomor Induk Pegawai" value="{{ employee.employee_number if employee and employee.employee_number else (employee.nik if employee and employee.nik else '') }}" {% if not can_add %}disabled{% endif %} /><button class="btn secondary employee-nip-generate-button" type="button" data-employee-nip-open title="Generate NIP" {% if not can_add %}disabled{% endif %}>Generate</button></div><input type="hidden" name="employee_group_code" data-employee-group-code value="{{ employee.employee_group_code if employee and employee.employee_group_code else '' }}" /></div>
         <div class="form-row"><label class="label" for="employee-name">Nama Lengkap</label><input class="input" id="employee-name" type="text" name="name" placeholder="Nama lengkap karyawan" value="{{ employee.name if employee and employee.name else '' }}" required {% if not can_add %}disabled{% endif %} /></div>
         <div class="form-row"><label class="label" for="employee-email">Email</label><input class="input" id="employee-email" type="email" name="email" placeholder="Alamat email aktif" value="{{ employee.email if employee and employee.email else '' }}" required {% if not can_add %}disabled{% endif %} /></div>
         <div class="form-row"><label class="label" for="employee-phone">Telepon</label><input class="input" id="employee-phone" type="tel" name="phone" placeholder="Nomor telepon aktif" value="{{ employee.phone if employee and employee.phone else '' }}" {% if not can_add %}disabled{% endif %} /></div>
@@ -79,7 +79,7 @@
         <div class="employee-create-child-panel is-active" id="employee-create-child-employment-detail" role="tabpanel" data-employee-create-child-panel="detail" data-employee-create-child-group="employment">
           <h4>Employment Detail</h4>
           <div class="employee-create-grid">
-            <div class="form-row"><label class="label" for="employee-hire-date">Tanggal Bergabung</label><input class="input" id="employee-hire-date" type="date" name="hire_date" value="{{ employee.hire_date if employee and employee.hire_date else '' }}" required {% if not can_add %}disabled{% endif %} /></div>
+            <div class="form-row"><label class="label" for="employee-hire-date">Tanggal Bergabung</label><input class="input" id="employee-hire-date" type="date" name="hire_date" value="{{ employee.first_join_date if employee and employee.first_join_date else (employee.hire_date if employee and employee.hire_date else (employee.join_date if employee and employee.join_date else '')) }}" required {% if not can_add %}disabled{% endif %} /></div>
             <div class="form-row"><label class="label" for="employee-employment-status">Status Bekerja</label><select class="input" id="employee-employment-status" name="employment_status" {% if not can_add %}disabled{% endif %}><option value="draft" {% if employee and employee.employment_status == 'draft' %}selected{% endif %}>Draft</option><option value="active" {% if employee and employee.employment_status == 'active' %}selected{% endif %}>Active</option><option value="probation" {% if employee and employee.employment_status == 'probation' %}selected{% endif %}>Probation</option><option value="contract" {% if employee and employee.employment_status == 'contract' %}selected{% endif %}>Contract</option><option value="permanent" {% if employee and employee.employment_status == 'permanent' %}selected{% endif %}>Permanent</option><option value="suspended" {% if employee and employee.employment_status == 'suspended' %}selected{% endif %}>Suspended</option><option value="resigned" {% if employee and employee.employment_status == 'resigned' %}selected{% endif %}>Resigned</option><option value="terminated" {% if employee and employee.employment_status == 'terminated' %}selected{% endif %}>Terminated</option><option value="inactive" {% if employee and employee.employment_status == 'inactive' %}selected{% endif %}>Inactive</option></select></div>
             <div class="form-row"><label class="label" for="employee-employment-type">Status Karyawan</label><select class="input" id="employee-employment-type" name="employment_type" {% if not can_add %}disabled{% endif %}><option value="">Pilih status</option><option value="permanent" {% if employee and employee.employment_type == 'permanent' %}selected{% endif %}>Permanent</option><option value="contract" {% if employee and employee.employment_type == 'contract' %}selected{% endif %}>Contract</option><option value="probation" {% if employee and employee.employment_type == 'probation' %}selected{% endif %}>Probation</option><option value="daily" {% if employee and employee.employment_type == 'daily' %}selected{% endif %}>Daily</option><option value="outsourced" {% if employee and employee.employment_type == 'outsourced' %}selected{% endif %}>Outsourced</option></select></div>
             <div class="form-row"><label class="label" for="employee-last-working-date">Tanggal NonAktif</label><input class="input" id="employee-last-working-date" type="date" name="last_working_date" value="{{ employee.last_working_date if employee and employee.last_working_date else '' }}" {% if not can_add %}disabled{% endif %} /></div>
@@ -323,10 +323,114 @@
     <a href="{{ url_for('admin.employees') }}" class="btn secondary">Cancel</a>
   </div>
 </form>
+<dialog class="employee-nip-dialog" data-employee-nip-dialog aria-labelledby="employee-nip-dialog-title" data-employee-id="{{ employee.id if employee and employee.id else '' }}">
+  <form method="dialog" class="employee-nip-dialog-card" data-employee-nip-generator-form>
+    <div class="employee-nip-dialog-header">
+      <h3 id="employee-nip-dialog-title">Generate Nomor Induk Pegawai</h3>
+      <button class="btn secondary" type="button" data-employee-nip-close aria-label="Tutup modal">×</button>
+    </div>
+    <div class="form-row">
+      <label class="label" for="employee-nip-first-join-date">Tanggal Pertama Masuk</label>
+      <input class="input" id="employee-nip-first-join-date" type="date" required data-employee-nip-first-join-date />
+    </div>
+    <div class="form-row">
+      <label class="label" for="employee-nip-group">Kelompok Pegawai</label>
+      <select class="input" id="employee-nip-group" required data-employee-nip-group>
+        <option value="">Pilih kelompok pegawai</option>
+        {% for group in employee_nip_groups|default([]) %}
+        <option value="{{ group.code }}">{{ group.name }} — {{ group.code }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="form-row">
+      <label class="label" for="employee-nip-preview">Format NIP</label>
+      <input class="input" id="employee-nip-preview" type="text" value="YYMMDDKKXXXXX" readonly data-employee-nip-preview />
+    </div>
+    <p class="employee-create-note">NIP dibentuk dari tanggal pertama masuk, kode kelompok pegawai, dan nomor urut sistem.</p>
+    <div class="alert error" data-employee-nip-error hidden></div>
+    <div class="employee-nip-dialog-actions">
+      <button class="btn secondary" type="button" data-employee-nip-close>Batal</button>
+      <button class="btn" type="submit" data-employee-nip-generate>Generate NIP</button>
+    </div>
+  </form>
+</dialog>
+<div class="alert success employee-nip-success" data-employee-nip-success hidden role="status">NIP berhasil dibuat.</div>
+<style>
+  .employee-nip-field{display:flex;align-items:center;gap:8px;min-width:0}.employee-nip-field .input{min-width:0;flex:1}.employee-nip-generate-button{flex:0 0 auto;padding-inline:12px}.employee-nip-dialog{width:min(520px,calc(100vw - 32px));padding:0;border:1px solid var(--border);border-radius:14px;background:var(--panel);color:var(--text);box-shadow:0 24px 70px rgba(15,23,42,.28)}.employee-nip-dialog::backdrop{background:rgba(15,23,42,.58)}.employee-nip-dialog-card{display:grid;gap:14px;padding:18px}.employee-nip-dialog-header,.employee-nip-dialog-actions{display:flex;align-items:center;justify-content:space-between;gap:10px}.employee-nip-dialog-header h3{margin:0}.employee-nip-dialog-actions{justify-content:flex-end}.employee-nip-success{position:fixed;right:20px;bottom:20px;z-index:1000}@media(max-width:560px){.employee-nip-field{align-items:stretch;flex-direction:column}.employee-nip-generate-button{align-self:flex-start}.employee-nip-dialog-actions{align-items:stretch;flex-direction:column-reverse}.employee-nip-dialog-actions .btn{width:100%}}
+</style>
 <script>
   (() => {
     const form = document.getElementById('employee-create-form');
     if (!form) return;
+
+    const nipInput = form.querySelector('#employee-nip');
+    const hireDateInput = form.querySelector('#employee-hire-date');
+    const groupCodeInput = form.querySelector('[data-employee-group-code]');
+    const nipDialog = document.querySelector('[data-employee-nip-dialog]');
+    const nipGeneratorForm = nipDialog?.querySelector('[data-employee-nip-generator-form]');
+    const nipDateInput = nipDialog?.querySelector('[data-employee-nip-first-join-date]');
+    const nipGroupInput = nipDialog?.querySelector('[data-employee-nip-group]');
+    const nipPreview = nipDialog?.querySelector('[data-employee-nip-preview]');
+    const nipError = nipDialog?.querySelector('[data-employee-nip-error]');
+    const nipGenerateButton = nipDialog?.querySelector('[data-employee-nip-generate]');
+    const nipSuccess = document.querySelector('[data-employee-nip-success]');
+    let generatedNip = '';
+    const previewNip = () => {
+      const date = String(nipDateInput?.value || '').replaceAll('-', '').slice(2);
+      nipPreview.value = date.length === 6 && nipGroupInput?.value ? `${date}${nipGroupInput.value}XXXXX` : 'YYMMDDKKXXXXX';
+    };
+    form.querySelector('[data-employee-nip-open]')?.addEventListener('click', () => {
+      if (nipInput?.value && !window.confirm('Pegawai ini sudah memiliki NIP. Membuat NIP baru akan mengganti nomor sebelumnya pada form. Lanjutkan?')) return;
+      nipDateInput.value = hireDateInput?.value || '';
+      nipGroupInput.value = groupCodeInput?.value || '';
+      nipError.hidden = true;
+      previewNip();
+      nipDialog.showModal();
+      nipDateInput.focus();
+    });
+    nipDialog?.querySelectorAll('[data-employee-nip-close]').forEach(button => button.addEventListener('click', () => nipDialog.close()));
+    nipDateInput?.addEventListener('input', previewNip);
+    nipGroupInput?.addEventListener('change', previewNip);
+    nipGeneratorForm?.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      nipError.hidden = true;
+      nipGenerateButton.disabled = true;
+      nipGenerateButton.textContent = 'Generating…';
+      try {
+        const csrfToken = form.querySelector('[name="csrf_token"]')?.value || '';
+        const response = await fetch('/api/employees/nip/generate', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json', ...(csrfToken ? {'X-CSRF-Token': csrfToken} : {})},
+          body: JSON.stringify({
+            first_join_date: nipDateInput.value,
+            employee_group_code: nipGroupInput.value,
+            employee_id: nipDialog.dataset.employeeId || null,
+          }),
+        });
+        const payload = await response.json();
+        if (!response.ok || !payload.ok) throw new Error(payload.message || payload.code || 'NIP gagal dibuat.');
+        nipInput.value = payload.data.nip;
+        generatedNip = payload.data.nip;
+        nipInput.dataset.generatedNip = generatedNip;
+        if (hireDateInput) hireDateInput.value = payload.data.first_join_date;
+        if (groupCodeInput) groupCodeInput.value = payload.data.employee_group_code;
+        nipPreview.value = payload.data.nip;
+        nipDialog.close();
+        nipSuccess.hidden = false;
+        window.setTimeout(() => { nipSuccess.hidden = true; }, 3000);
+      } catch (error) {
+        nipError.textContent = error.message || 'NIP gagal dibuat.';
+        nipError.hidden = false;
+      } finally {
+        nipGenerateButton.disabled = false;
+        nipGenerateButton.textContent = 'Generate NIP';
+      }
+    });
+    nipInput?.addEventListener('input', () => {
+      const wasGenerated = generatedNip || nipInput.dataset.generatedNip;
+      const isManualOverride = Boolean(wasGenerated && nipInput.value !== wasGenerated);
+      nipInput.dataset.nipSource = isManualOverride ? 'MANUAL' : (wasGenerated ? 'GENERATOR' : 'MANUAL');
+    });
 
     const activate = (selector, activeAttr, key) => {
       form.querySelectorAll(selector).forEach((item) => {
