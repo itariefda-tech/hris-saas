@@ -8,9 +8,9 @@ Sebelum coding atau mengubah modul, baca:
 2. `docs/README_DOCS_MAP.md`
 3. Dokumen modul yang relevan di `docs/workforce-saas-core/`
 
-Untuk UI Admin Dashboard, wajib baca `docs/UI_UX_DEFAULT_ADMIN_DASHBOARD_RULES.md`.
+Untuk UI Admin Dashboard, wajib baca `docs/ui-ux/UI_UX_DEFAULT_ADMIN_DASHBOARD_RULES.md`.
 
-Employee Core 7 telah mencapai Phase 14. Status, migration/rollback, API/security contract, dan known limitations tersedia di `docs/employee/TODO-employee-core7-live.md` serta `docs/employee/EMPLOYEE_PHASE14_DOCUMENTATION_HANDOVER.md`.
+Employee Core 7 telah mencapai Phase 14. Status, migration/rollback, API/security contract, dan known limitations tersedia di `docs/employee/TODO-employee-data-tab6-live.md` serta `docs/employee/EMPLOYEE_PHASE14_DOCUMENTATION_HANDOVER.md`.
 
 Employee Movement, Employment Status, dan Rehire telah memiliki roadmap serta handover di `docs/employee/EMPLOYEE_MOVEMENT_STATUS_REHIRE_ROADMAP.md` dan `docs/employee/EMPLOYEE_MOVEMENT_STATUS_REHIRE_HANDOVER.md`.
 

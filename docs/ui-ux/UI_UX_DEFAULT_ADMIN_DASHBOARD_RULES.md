@@ -278,7 +278,7 @@ Agent harus menulis ringkasan singkat di akhir pekerjaannya:
 
 Dokumen dianggap selesai jika:
 
-- File `docs/UI_UX_DEFAULT_ADMIN_DASHBOARD_RULES.md` berhasil dibuat.
+- File `docs/ui-ux/UI_UX_DEFAULT_ADMIN_DASHBOARD_RULES.md` berhasil dibuat.
 - Isinya jelas, tegas, dan bisa dipakai agent sebagai guardrail.
 - Menyebut file source of truth.
 - Mengunci font, spacing, card, table, button, form, tab, badge, theme, responsive.

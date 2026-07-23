@@ -17,4 +17,3 @@ Payload:
 Response sukses memuat `date_component`, kode dan nama kelompok, sequence numerik, `sequence_component`, dan NIP 13 digit. Error validasi menggunakan kode `FIRST_JOIN_DATE_*`, `EMPLOYEE_GROUP_*`, `NIP_SEQUENCE_UNAVAILABLE`, `NIP_ALREADY_EXISTS`, atau `NIP_GENERATION_FAILED`.
 
 Endpoint hanya mereservasi NIP. Penyimpanan employee tetap melalui create/update employee existing.
-

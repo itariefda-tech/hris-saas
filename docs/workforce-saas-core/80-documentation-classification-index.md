@@ -79,39 +79,26 @@ Sebelum coding, agent harus membaca:
 
 Jika task menyentuh UI Admin Dashboard, agent wajib membaca:
 
-- `docs/UI_UX_DEFAULT_ADMIN_DASHBOARD_RULES.md`
+- `docs/ui-ux/UI_UX_DEFAULT_ADMIN_DASHBOARD_RULES.md`
 - `templates/dashboard/base.html`
 - `static/css/dashboard.css`
 - template admin existing yang paling mirip
 
-## Why No Mass Move Yet
+## Physical Classification Follow-up
 
-Mass move belum dilakukan karena:
+Pemindahan dokumen non-core dari root telah dilakukan secara bertahap setelah:
 
-- Banyak dokumen saling mereferensikan path lama.
-- Roadmap fase sudah memakai urutan angka sebagai konteks historis.
-- Moving tanpa link audit bisa membuat agent/test/catatan lama kehilangan rujukan.
-- Index dan classification lebih aman sebagai langkah pertama.
+- mapping domain ditentukan;
+- referensi path aktif diperiksa dan diperbarui;
+- root dibatasi pada entry point utama;
+- dokumen bernomor workforce core dipertahankan agar urutan historis tidak berubah.
 
-Folderisasi fisik boleh dilakukan setelah ada audit link dan redirect/index yang memadai.
-
-## Next Recommendation
-
-Tahap berikutnya, jika ingin lanjut merapikan fisik:
-
-1. Scan semua link Markdown antar dokumen.
-2. Tentukan mapping file lama ke folder baru.
-3. Move per kategori kecil, bukan semua sekaligus.
-4. Update link.
-5. Jalankan grep/link audit.
-6. Simpan redirect/index di lokasi lama bila perlu.
+Folder aktif yang ditambahkan mencakup `docs/attendance-payroll/`, `docs/audits/`,
+`docs/employee/nip/`, `docs/hr/pkwt/`, `docs/shift/`, dan `docs/ui-ux/`.
 
 ## Status
 
-Status: completed as documentation classification foundation.
+Status: completed, termasuk klasifikasi fisik dokumen non-core dan pembaruan path aktif.
 
-Belum dilakukan:
-
-- Move file fisik.
-- Rename dokumen lama.
-- Refactor isi roadmap lama.
+Dokumen workforce core bernomor tidak dipindahkan atau di-rename karena urutannya
+merupakan bagian dari histori keputusan.

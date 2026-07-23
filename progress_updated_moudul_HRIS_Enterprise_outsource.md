@@ -49,7 +49,7 @@ Kesimpulan audit: **calon pengguna bisa mulai uji modul bertahap, tetapi clean t
 
 | Urutan | Modul | Kesiapan | Status audit | Catatan |
 | --- | --- | --- | --- | --- |
-| 11 | Shift, Work Mode, Roster, Payroll V2 | 80% | Siap pilot, bukan default mass rollout | `docs/TODO-shift-workmode-payroll.md` mencatat Phase 12 complete. Banyak verifikasi masih manual smoke; pytest target beberapa fase tidak jalan saat itu karena environment lama tidak punya pytest. Saat ini pytest tersedia, perlu regression baru khusus Phase 12. |
+| 11 | Shift, Work Mode, Roster, Payroll V2 | 80% | Siap pilot, bukan default mass rollout | `docs/shift/TODO-shift-workmode-payroll.md` mencatat Phase 12 complete. Banyak verifikasi masih manual smoke; pytest target beberapa fase tidak jalan saat itu karena environment lama tidak punya pytest. Saat ini pytest tersedia, perlu regression baru khusus Phase 12. |
 | 12 | Work Plan Review dan Payroll V2 Cutover | 78% | Siap pilot terbatas | Sudah ada approval review, bulk approve, monitoring, readiness, rollback override, dan default policy. Tetap perlu pilot runbook nyata per tenant/periode payroll. |
 | 13 | Company Identity untuk Report/Payroll/Billing | 75% | Hampir siap | Report/payroll identity sudah memakai Company Profile fallback, tetapi audit aktual menemukan billing summary masih menghasilkan `display_name = "-"` pada satu scenario. |
 | 14 | Audit Logging Enterprise | 85% | Siap uji | Audit untuk onboarding, assignment, attendance proof/checkin, payroll approval, export, dan payroll review sudah ditambahkan di beberapa fase. |

@@ -94,7 +94,7 @@
         source: "employment",
         submit: "Simpan Employment",
         fields: [
-          ["employment_status", "select", [["draft", "Draft"], ["active", "Active"], ["probation", "Probation"], ["contract", "Contract"], ["permanent", "Permanent"], ["suspended", "Suspended"], ["resigned", "Resigned"], ["terminated", "Terminated"], ["retired", "Retired"], ["inactive", "Inactive"]]],
+          ["employment_status", "select", [["draft", "Draft"], ["active", "Active"], ["probation", "Probation"], ["contract", "Contract"], ["permanent", "Permanent"], ["suspended", "Suspended"]]],
           ["employment_type", "select", [["", "-"], ["permanent", "Permanent"], ["contract", "Contract"], ["probation", "Probation"], ["intern", "Intern"], ["daily", "Daily"], ["freelance", "Freelance"], ["outsourced", "Outsourced"]]],
           ["join_date", "date"], ["probation_start_date", "date"], ["probation_end_date", "date"], ["permanent_date", "date"], ["last_working_date", "date"], ["exit_reason"],
           ["department_name"], ["position_name"], ["job_level_name"], ["project_or_division_name"],
@@ -166,6 +166,10 @@
     const id = `employee-detail-${name}-${Math.random().toString(36).slice(2)}`;
     const raw = values[name];
     if (type === "select") {
+      const protectedEmploymentStatus = name === "employment_status" && ["inactive", "resigned", "terminated", "retired", "blacklisted"].includes(String(raw || "").toLowerCase());
+      if (protectedEmploymentStatus) {
+        return `<label class="form-row" for="${id}"><span class="label">${label(name)}</span><select class="input" id="${id}" disabled><option selected>${escapeHtml(label(String(raw)))}</option></select><input type="hidden" name="${name}" value="${escapeHtml(raw)}"><small class="muted">Gunakan Movement &amp; Status atau Rehire untuk mengubah status ini.</small></label>`;
+      }
       const opts = options.map(([value, text]) => `<option value="${escapeHtml(value)}"${String(raw ?? "") === String(value) ? " selected" : ""}>${escapeHtml(text)}</option>`).join("");
       return `<label class="form-row" for="${id}"><span class="label">${label(name)}</span><select class="input" id="${id}" name="${name}">${opts}</select></label>`;
     }

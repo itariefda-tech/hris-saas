@@ -774,6 +774,80 @@ def create_app() -> Flask:
                 )
         raise SystemExit(1 if payload.get("failed") else 0)
 
+    @app.cli.command("employee-approval-sla-process")
+    @click.option("--as-of", "as_of_value", default=None, help="Timestamp ISO untuk evaluasi SLA. Default waktu sekarang.")
+    @click.option("--reminder-hours", default=4, type=int, show_default=True)
+    def employee_approval_sla_process_command(as_of_value: str | None, reminder_hours: int) -> None:
+        """Send idempotent Movement/Rehire approval reminders and escalations."""
+        conn = _db_connect()
+        try:
+            result = _run_employee_workflow_sla_job(
+                conn,
+                as_of=as_of_value,
+                reminder_window_hours=reminder_hours,
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        click.echo(json.dumps(result, ensure_ascii=True))
+
+    @app.cli.command("employee-workflow-retention")
+    @click.option("--idempotency-days", default=30, type=int, show_default=True)
+    @click.option("--notification-days", default=180, type=int, show_default=True)
+    @click.option("--job-run-days", default=365, type=int, show_default=True)
+    def employee_workflow_retention_command(idempotency_days: int, notification_days: int, job_run_days: int) -> None:
+        """Delete expired technical workflow data; business requests are never deleted."""
+        conn = _db_connect()
+        try:
+            result = _employee_workflow_retention_cleanup(
+                conn,
+                idempotency_days=idempotency_days,
+                read_notification_days=notification_days,
+                job_run_days=job_run_days,
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        click.echo(json.dumps(result, ensure_ascii=True))
+
+    @app.cli.command("employee-workflow-migrate")
+    @click.option("--apply", "apply_changes", is_flag=True, help="Terapkan schema additive. Tanpa flag ini hanya melakukan readiness check.")
+    def employee_workflow_migrate_command(apply_changes: bool) -> None:
+        """Inspect or apply additive Employee Workflow schema changes."""
+        conn = _db_connect()
+        try:
+            before = _employee_workflow_readiness_check(conn)
+            if apply_changes:
+                _ensure_employee_movement_status_rehire_schema(conn)
+                conn.commit()
+            after = _employee_workflow_readiness_check(conn)
+        finally:
+            conn.close()
+        click.echo(json.dumps({"applied": bool(apply_changes), "before": before, "after": after}, ensure_ascii=True))
+
+    @app.cli.command("employee-workflow-readiness-check")
+    @click.option("--json-output", is_flag=True, help="Cetak JSON terformat.")
+    def employee_workflow_readiness_check_command(json_output: bool) -> None:
+        """Read-only deployment readiness check for Movement/Rehire workflow."""
+        conn = _db_connect()
+        try:
+            result = _employee_workflow_readiness_check(conn)
+        finally:
+            conn.close()
+        if json_output:
+            click.echo(json.dumps(result, ensure_ascii=True, indent=2))
+        else:
+            click.echo(
+                f"Employee Workflow readiness={'READY' if result['ready'] else 'BLOCKED'} "
+                f"blockers={result['blocker_count']} warnings={result['warning_count']}"
+            )
+            for item in result["blockers"]:
+                click.echo(f"[BLOCKER] {item['code']}: {item.get('items') or '-'}")
+            for item in result["warnings"]:
+                click.echo(f"[WARNING] {item['code']}: {item.get('message') or item.get('count') or '-'}")
+        if not result["ready"]:
+            raise click.ClickException("Employee Workflow belum siap deploy.")
+
     @app.before_request
     def _enforce_active_user():
         if not session.get("user"):
@@ -2702,7 +2776,7 @@ def create_app() -> Flask:
         if int(_row_get(_site, "is_active") or 0) != 1:
             flash("Site penempatan sedang nonaktif.")
             return redirect(url_for("dashboard_client", _anchor="employees"))
-        _create_employee(
+        created_id = _create_employee(
             employee_number=payload["employee_number"],
             name=payload["name"],
             email=payload["email"],
@@ -2779,7 +2853,9 @@ def create_app() -> Flask:
                 message = "Pegawai berhasil ditambahkan. Assignment akan aktif setelah akun pegawai tersedia."
             except sqlite3.Error as exc:
                 message = f"Pegawai berhasil ditambahkan. Pending assignment gagal: {str(exc)}"
-        created = _employee_by_email(payload["email"], only_active=False)
+        # Continue with the exact inserted row. Looking it up again by email can
+        # select the wrong tenant row and makes a successful insert appear lost.
+        created = _employee_by_id(created_id)
         _audit_sensitive_route_event(
             "employee_create",
             user,
@@ -9970,6 +10046,11 @@ ROLE_PERMISSION_KEYS = [
     "manage_employees_view",
     "manage_employees_add",
     "manage_employees_actions",
+    "employee_movement.create",
+    "employee_movement.approve",
+    "employee_movement.apply",
+    "employee_movement.cancel",
+    "employee_workflow.export",
     "manage_assignments",
     "manage_policies",
     "view_attendance",
@@ -10020,6 +10101,11 @@ ROLE_PERMISSION_LABELS = {
     "manage_employees_view": "Employees: Lihat",
     "manage_employees_add": "Employees: Tambah",
     "manage_employees_actions": "Employees: Aksi (Edit/Hapus)",
+    "employee_movement.create": "Movement/Rehire: Requester",
+    "employee_movement.approve": "Movement/Rehire: Approver",
+    "employee_movement.apply": "Movement/Rehire: Applier",
+    "employee_movement.cancel": "Movement/Rehire: Cancel Semua Request",
+    "employee_workflow.export": "Movement/Rehire: Export Audit",
     "manage_assignments": "Assignments",
     "manage_policies": "Policies",
     "view_attendance": "Attendance",
@@ -11461,24 +11547,24 @@ def _permission_for_admin_endpoint(endpoint: str | None) -> str | None:
         "admin.employees_delete": "manage_employees_actions",
         "admin.employees_movement_status_page": "manage_employees_view",
         "admin.employees_movement_list": "manage_employees_view",
-        "admin.employees_movement_create": "manage_employees_actions",
+        "admin.employees_movement_create": "employee_movement.create",
         "admin.employees_movement_detail": "manage_employees_view",
-        "admin.employees_movement_update": "manage_employees_actions",
-        "admin.employees_movement_submit": "manage_employees_actions",
-        "admin.employees_movement_approve": "manage_employees_actions",
-        "admin.employees_movement_reject": "manage_employees_actions",
-        "admin.employees_movement_cancel": "manage_employees_actions",
-        "admin.employees_movement_apply": "manage_employees_actions",
+        "admin.employees_movement_update": "employee_movement.create",
+        "admin.employees_movement_submit": "employee_movement.create",
+        "admin.employees_movement_approve": "employee_movement.approve",
+        "admin.employees_movement_reject": "employee_movement.approve",
+        "admin.employees_movement_cancel": "employee_movement.create",
+        "admin.employees_movement_apply": "employee_movement.apply",
         "admin.employees_movement_history": "manage_employees_view",
         "admin.employees_rehire_list": "manage_employees_view",
         "admin.employees_rehire_former_lookup": "manage_employees_view",
-        "admin.employees_rehire_create": "manage_employees_actions",
+        "admin.employees_rehire_create": "employee_movement.create",
         "admin.employees_rehire_detail": "manage_employees_view",
-        "admin.employees_rehire_submit": "manage_employees_actions",
-        "admin.employees_rehire_approve": "manage_employees_actions",
-        "admin.employees_rehire_reject": "manage_employees_actions",
-        "admin.employees_rehire_cancel": "manage_employees_actions",
-        "admin.employees_rehire_apply": "manage_employees_actions",
+        "admin.employees_rehire_submit": "employee_movement.create",
+        "admin.employees_rehire_approve": "employee_movement.approve",
+        "admin.employees_rehire_reject": "employee_movement.approve",
+        "admin.employees_rehire_cancel": "employee_movement.create",
+        "admin.employees_rehire_apply": "employee_movement.apply",
         "admin.employees_rehire_history": "manage_employees_view",
         "admin.assignments": "manage_assignments",
         "admin.assignments_create": "manage_project",
@@ -11840,6 +11926,431 @@ def _send_notification(user_id: int, title: str, message: str, notification_type
         conn.commit()
     finally:
         conn.close()
+
+
+def _process_employee_workflow_approval_sla(
+    conn: sqlite3.Connection,
+    *,
+    as_of: str | None = None,
+    reminder_window_hours: int = 4,
+) -> dict:
+    """Create idempotent reminders/escalations; never changes approval status."""
+    _ensure_employee_movement_status_rehire_schema(conn)
+    _ensure_notifications_table(conn)
+    now_value = as_of or _now_ts()
+    rows = [
+        dict(row)
+        for row in conn.execute(
+            """
+            SELECT * FROM employee_movement_requests
+            WHERE request_status = 'PENDING_APPROVAL'
+              AND approval_due_at IS NOT NULL
+              AND deleted_at IS NULL
+            ORDER BY approval_due_at, id
+            """
+        ).fetchall()
+    ]
+    role_permissions: dict[str, bool] = {}
+    if _table_exists(conn, "role_permissions"):
+        for permission_row in conn.execute("SELECT role, permissions_json FROM role_permissions").fetchall():
+            try:
+                permission_payload = json.loads(permission_row["permissions_json"] or "{}")
+            except (TypeError, ValueError):
+                permission_payload = {}
+            role = str(permission_row["role"] or "")
+            default_allowed = role not in {"employee", "client_admin", "client_pic"}
+            role_permissions[role] = bool(permission_payload.get("employee_movement.approve", default_allowed))
+
+    reminders = 0
+    escalations = 0
+    notifications_created = 0
+    for item in rows:
+        due = datetime.fromisoformat(str(item["approval_due_at"]).replace("Z", "+00:00"))
+        now_dt = datetime.fromisoformat(str(now_value).replace("Z", "+00:00"))
+        if due.tzinfo is None and now_dt.tzinfo is not None:
+            due = due.replace(tzinfo=now_dt.tzinfo)
+        if now_dt.tzinfo is None and due.tzinfo is not None:
+            now_dt = now_dt.replace(tzinfo=due.tzinfo)
+        is_overdue = due <= now_dt
+        is_due_soon = not is_overdue and due <= now_dt + timedelta(hours=max(1, int(reminder_window_hours)))
+        event = None
+        if is_overdue and not item.get("approval_escalated_at"):
+            event = "escalation"
+            conn.execute(
+                """
+                UPDATE employee_movement_requests
+                SET approval_escalated_at = ?, approval_escalation_level = MAX(COALESCE(approval_escalation_level, 0), 1), updated_at = ?
+                WHERE id = ? AND request_status = 'PENDING_APPROVAL'
+                """,
+                (now_value, now_value, item["id"]),
+            )
+            escalations += 1
+        elif is_due_soon and not item.get("approval_reminder_sent_at"):
+            event = "reminder"
+            conn.execute(
+                "UPDATE employee_movement_requests SET approval_reminder_sent_at = ?, updated_at = ? WHERE id = ? AND request_status = 'PENDING_APPROVAL'",
+                (now_value, now_value, item["id"]),
+            )
+            reminders += 1
+        if not event:
+            continue
+        user_rows = conn.execute(
+            "SELECT id, role FROM users WHERE is_active = 1 AND tenant_id = ? ORDER BY id",
+            (item.get("tenant_id"),),
+        ).fetchall()
+        recipient_ids = [
+            int(user_row["id"])
+            for user_row in user_rows
+            if str(user_row["role"] or "") in {"owner", "hr_superadmin"}
+            or role_permissions.get(
+                str(user_row["role"] or ""),
+                str(user_row["role"] or "") not in {"employee", "client_admin", "client_pic"},
+            )
+        ]
+        if event == "escalation" and item.get("requested_by_user_id"):
+            recipient_ids.append(int(item["requested_by_user_id"]))
+        for user_id in sorted(set(recipient_ids)):
+            conn.execute(
+                """
+                INSERT INTO notifications (user_id, title, message, notification_type, type, is_read, created_at)
+                VALUES (?, ?, ?, ?, ?, 0, ?)
+                """,
+                (
+                    user_id,
+                    "SLA approval terlewati" if event == "escalation" else "Reminder approval mendekati SLA",
+                    f"Request {item.get('movement_number')} tetap menunggu approval. Tidak ada auto-approve.",
+                    "warning" if event == "reminder" else "error",
+                    "warning" if event == "reminder" else "error",
+                    now_value,
+                ),
+            )
+            notifications_created += 1
+    return {
+        "checked": len(rows),
+        "reminders": reminders,
+        "escalations": escalations,
+        "notifications_created": notifications_created,
+        "auto_approved": 0,
+    }
+
+
+def _employee_workflow_analytics(
+    conn: sqlite3.Connection,
+    *,
+    tenant_id: int | None,
+    date_from: str,
+    date_to: str,
+) -> dict:
+    """Read-only Movement/Rehire workflow metrics for one tenant scope."""
+    _ensure_employee_movement_status_rehire_schema(conn)
+    tenant_clause = "AND r.tenant_id = ?" if tenant_id is not None else ""
+    params: list[object] = [date_from, date_to]
+    if tenant_id is not None:
+        params.append(int(tenant_id))
+    base_where = f"date(COALESCE(r.requested_at, r.created_at)) BETWEEN date(?) AND date(?) AND r.deleted_at IS NULL {tenant_clause}"
+    rows = [
+        dict(row)
+        for row in conn.execute(
+            f"""
+            SELECT r.*, e.name AS employee_name, COALESCE(e.employee_number, e.nik) AS employee_number,
+                   COALESCE(r.approved_at, r.rejected_at) AS decision_at,
+                   CASE
+                     WHEN r.approval_due_at IS NULL THEN 0
+                     WHEN COALESCE(r.approved_at, r.rejected_at) IS NOT NULL
+                       THEN CASE WHEN datetime(COALESCE(r.approved_at, r.rejected_at)) > datetime(r.approval_due_at) THEN 1 ELSE 0 END
+                     WHEN r.request_status = 'PENDING_APPROVAL' AND datetime(r.approval_due_at) < CURRENT_TIMESTAMP THEN 1
+                     ELSE 0
+                   END AS sla_breached,
+                   ROUND((julianday(COALESCE(r.approved_at, r.rejected_at)) - julianday(r.requested_at)) * 24, 2) AS approval_hours,
+                   ROUND((julianday(r.applied_at) - julianday(r.approved_at)) * 24, 2) AS apply_hours
+            FROM employee_movement_requests r
+            JOIN employees e ON e.id = r.employee_id
+            WHERE {base_where}
+            ORDER BY COALESCE(r.requested_at, r.created_at) DESC, r.id DESC
+            """,
+            tuple(params),
+        ).fetchall()
+    ]
+    approval_hours = [float(row["approval_hours"]) for row in rows if row.get("approval_hours") is not None and float(row["approval_hours"]) >= 0]
+    apply_hours = [float(row["apply_hours"]) for row in rows if row.get("apply_hours") is not None and float(row["apply_hours"]) >= 0]
+    sla_rows = [row for row in rows if row.get("approval_due_at")]
+    breached = sum(int(row.get("sla_breached") or 0) for row in sla_rows)
+    status_counts: dict[str, int] = {}
+    type_counts: dict[str, int] = {}
+    trend: dict[str, dict[str, int]] = {}
+    approvers: dict[int, dict] = {}
+    for row in rows:
+        status = str(row.get("request_status") or "UNKNOWN")
+        movement_type = str(row.get("movement_type") or "UNKNOWN")
+        status_counts[status] = status_counts.get(status, 0) + 1
+        type_counts[movement_type] = type_counts.get(movement_type, 0) + 1
+        day = str(row.get("requested_at") or row.get("created_at") or "")[:10] or "unknown"
+        day_bucket = trend.setdefault(day, {"requested": 0, "decided": 0, "applied": 0, "breached": 0})
+        day_bucket["requested"] += 1
+        if row.get("decision_at"):
+            day_bucket["decided"] += 1
+        if row.get("applied_at"):
+            day_bucket["applied"] += 1
+        day_bucket["breached"] += int(row.get("sla_breached") or 0)
+        approver_id = row.get("approved_by_user_id") or row.get("rejected_by_user_id")
+        if approver_id is not None and row.get("decision_at"):
+            bucket = approvers.setdefault(int(approver_id), {"user_id": int(approver_id), "decisions": 0, "approved": 0, "rejected": 0, "breached": 0, "approval_hours": []})
+            bucket["decisions"] += 1
+            bucket["approved"] += 1 if row.get("approved_at") else 0
+            bucket["rejected"] += 1 if row.get("rejected_at") else 0
+            bucket["breached"] += int(row.get("sla_breached") or 0)
+            if row.get("approval_hours") is not None and float(row["approval_hours"]) >= 0:
+                bucket["approval_hours"].append(float(row["approval_hours"]))
+    approver_rows = []
+    for bucket in approvers.values():
+        durations = bucket.pop("approval_hours")
+        bucket["avg_approval_hours"] = round(sum(durations) / len(durations), 2) if durations else None
+        bucket["breach_rate_percent"] = round((bucket["breached"] / bucket["decisions"]) * 100, 2) if bucket["decisions"] else 0
+        approver_rows.append(bucket)
+    approver_rows.sort(key=lambda item: (-item["decisions"], item["user_id"]))
+    return {
+        "period": {"date_from": date_from, "date_to": date_to},
+        "summary": {
+            "total": len(rows),
+            "pending_approval": status_counts.get("PENDING_APPROVAL", 0),
+            "applied": status_counts.get("APPLIED", 0),
+            "failed": status_counts.get("FAILED", 0),
+            "sla_eligible": len(sla_rows),
+            "sla_breached": breached,
+            "sla_breach_rate_percent": round((breached / len(sla_rows)) * 100, 2) if sla_rows else 0,
+            "avg_approval_hours": round(sum(approval_hours) / len(approval_hours), 2) if approval_hours else None,
+            "avg_apply_hours": round(sum(apply_hours) / len(apply_hours), 2) if apply_hours else None,
+        },
+        "status_counts": status_counts,
+        "type_counts": type_counts,
+        "trend": [{"date": day, **values} for day, values in sorted(trend.items())],
+        "approvers": approver_rows,
+        "rows": rows,
+    }
+
+
+def _employee_workflow_audit_page(
+    conn: sqlite3.Connection,
+    *,
+    tenant_id: int | None,
+    date_from: str,
+    date_to: str,
+    page: int = 1,
+    limit: int = 50,
+) -> dict:
+    _ensure_employee_movement_status_rehire_schema(conn)
+    safe_page = max(1, int(page or 1))
+    safe_limit = max(1, min(int(limit or 50), 200))
+    tenant_clause = "AND r.tenant_id = ?" if tenant_id is not None else ""
+    base_params: list[object] = [date_from, date_to]
+    if tenant_id is not None:
+        base_params.append(int(tenant_id))
+    where_sql = f"date(COALESCE(r.requested_at, r.created_at)) BETWEEN date(?) AND date(?) AND r.deleted_at IS NULL {tenant_clause}"
+    total = int(conn.execute(f"SELECT COUNT(*) FROM employee_movement_requests r WHERE {where_sql}", tuple(base_params)).fetchone()[0])
+    rows = [
+        dict(row)
+        for row in conn.execute(
+            f"""
+            SELECT r.id, r.movement_number, r.movement_type, r.request_status,
+                   r.employee_id, e.name AS employee_name, COALESCE(e.employee_number, e.nik) AS employee_number,
+                   r.created_at, r.requested_at, r.requested_by_user_id,
+                   r.approval_due_at, r.approved_at, r.approved_by_user_id,
+                   r.rejected_at, r.rejected_by_user_id, r.rejection_reason,
+                   r.applied_at, r.applied_by_user_id, r.apply_error,
+                   r.cancelled_at, r.cancelled_by_user_id, r.cancellation_reason,
+                   CASE
+                     WHEN r.approval_due_at IS NULL THEN 0
+                     WHEN COALESCE(r.approved_at, r.rejected_at) IS NOT NULL
+                       THEN CASE WHEN datetime(COALESCE(r.approved_at, r.rejected_at)) > datetime(r.approval_due_at) THEN 1 ELSE 0 END
+                     WHEN r.request_status = 'PENDING_APPROVAL' AND datetime(r.approval_due_at) < CURRENT_TIMESTAMP THEN 1
+                     ELSE 0
+                   END AS sla_breached,
+                   ROUND((julianday(COALESCE(r.approved_at, r.rejected_at)) - julianday(r.requested_at)) * 24, 2) AS approval_hours,
+                   ROUND((julianday(r.applied_at) - julianday(r.approved_at)) * 24, 2) AS apply_hours
+            FROM employee_movement_requests r
+            JOIN employees e ON e.id = r.employee_id
+            WHERE {where_sql}
+            ORDER BY COALESCE(r.requested_at, r.created_at) DESC, r.id DESC
+            LIMIT ? OFFSET ?
+            """,
+            (*base_params, safe_limit, (safe_page - 1) * safe_limit),
+        ).fetchall()
+    ]
+    return {"items": rows, "pagination": {"page": safe_page, "limit": safe_limit, "total": total, "pages": math.ceil(total / safe_limit) if total else 0}}
+
+
+def _run_employee_workflow_sla_job(conn: sqlite3.Connection, *, as_of: str | None = None, reminder_window_hours: int = 4) -> dict:
+    _ensure_employee_movement_status_rehire_schema(conn)
+    started_at = _now_ts()
+    cur = conn.execute(
+        "INSERT INTO employee_workflow_job_runs (job_name, status, started_at, metadata_json) VALUES ('approval_sla', 'RUNNING', ?, ?)",
+        (started_at, json.dumps({"as_of": as_of, "reminder_window_hours": reminder_window_hours})),
+    )
+    run_id = int(cur.lastrowid)
+    try:
+        result = _process_employee_workflow_approval_sla(conn, as_of=as_of, reminder_window_hours=reminder_window_hours)
+        conn.execute(
+            """
+            UPDATE employee_workflow_job_runs
+            SET status = 'SUCCESS', completed_at = ?, checked_count = ?, reminder_count = ?,
+                escalation_count = ?, notifications_created = ? WHERE id = ?
+            """,
+            (_now_ts(), result["checked"], result["reminders"], result["escalations"], result["notifications_created"], run_id),
+        )
+        return {**result, "job_run_id": run_id, "status": "SUCCESS"}
+    except Exception as exc:
+        conn.execute(
+            "UPDATE employee_workflow_job_runs SET status = 'FAILED', completed_at = ?, error_message = ? WHERE id = ?",
+            (_now_ts(), str(exc)[:500], run_id),
+        )
+        raise
+
+
+def _employee_workflow_retention_cleanup(
+    conn: sqlite3.Connection,
+    *,
+    idempotency_days: int = 30,
+    read_notification_days: int = 180,
+    job_run_days: int = 365,
+) -> dict:
+    _ensure_employee_movement_status_rehire_schema(conn)
+    _ensure_notifications_table(conn)
+    idempotency = conn.execute(
+        "DELETE FROM employee_workflow_idempotency WHERE datetime(created_at) < datetime('now', ?)",
+        (f"-{max(1, int(idempotency_days))} days",),
+    ).rowcount
+    notifications = conn.execute(
+        """
+        DELETE FROM notifications
+        WHERE is_read = 1 AND datetime(COALESCE(read_at, created_at)) < datetime('now', ?)
+          AND (title LIKE 'Approval %' OR title LIKE 'Movement %' OR title LIKE 'Rehire %' OR title LIKE 'SLA approval %' OR title LIKE 'Reminder approval %' OR title LIKE 'Apply %')
+        """,
+        (f"-{max(1, int(read_notification_days))} days",),
+    ).rowcount
+    job_runs = conn.execute(
+        "DELETE FROM employee_workflow_job_runs WHERE datetime(started_at) < datetime('now', ?)",
+        (f"-{max(1, int(job_run_days))} days",),
+    ).rowcount
+    return {"idempotency_deleted": idempotency, "read_notifications_deleted": notifications, "job_runs_deleted": job_runs}
+
+
+def _employee_workflow_job_health(conn: sqlite3.Connection, *, tenant_id: int | None = None) -> dict:
+    _ensure_employee_movement_status_rehire_schema(conn)
+    latest = conn.execute(
+        "SELECT * FROM employee_workflow_job_runs WHERE job_name = 'approval_sla' ORDER BY started_at DESC, id DESC LIMIT 1"
+    ).fetchone()
+    tenant_clause = "AND tenant_id = ?" if tenant_id is not None else ""
+    overdue_params = (int(tenant_id),) if tenant_id is not None else ()
+    overdue_unescalated = int(conn.execute(
+        f"""
+        SELECT COUNT(*) FROM employee_movement_requests
+        WHERE request_status = 'PENDING_APPROVAL' AND approval_due_at IS NOT NULL
+          AND datetime(approval_due_at) < CURRENT_TIMESTAMP AND approval_escalated_at IS NULL AND deleted_at IS NULL
+          {tenant_clause}
+        """,
+        overdue_params,
+    ).fetchone()[0])
+    latest_payload = dict(latest) if latest else None
+    stale = not latest_payload or conn.execute(
+        "SELECT CASE WHEN datetime(?) < datetime('now', '-30 minutes') THEN 1 ELSE 0 END",
+        (latest_payload.get("started_at") if latest_payload else None,),
+    ).fetchone()[0] == 1
+    return {
+        "status": "DEGRADED" if stale or overdue_unescalated else "HEALTHY",
+        "stale": bool(stale),
+        "overdue_unescalated": overdue_unescalated,
+        "latest_run": latest_payload,
+    }
+
+
+def _employee_workflow_readiness_check(conn: sqlite3.Connection) -> dict:
+    """Read-only production readiness inspection; never mutates workflow data."""
+    required_tables = {
+        "employee_movement_requests",
+        "employee_movement_request_items",
+        "employee_workflow_idempotency",
+        "employee_workflow_job_runs",
+        "notifications",
+        "audit_logs",
+    }
+    existing_tables = {
+        str(row[0])
+        for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'").fetchall()
+    }
+    missing_tables = sorted(required_tables - existing_tables)
+    required_columns = {
+        "approval_due_at",
+        "approval_reminder_sent_at",
+        "approval_escalated_at",
+        "approval_escalation_level",
+    }
+    existing_columns = {
+        str(row[1])
+        for row in conn.execute("PRAGMA table_info(employee_movement_requests)").fetchall()
+    } if "employee_movement_requests" in existing_tables else set()
+    missing_columns = sorted(required_columns - existing_columns)
+    required_indexes = {
+        "idx_employee_workflow_reporting_tenant_requested",
+        "idx_employee_workflow_sla_pending",
+        "idx_employee_workflow_approver_decision",
+        "idx_employee_workflow_idempotency_created",
+        "idx_employee_workflow_job_runs_name_started",
+    }
+    existing_indexes = {
+        str(row[0])
+        for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'index'").fetchall()
+    }
+    missing_indexes = sorted(required_indexes - existing_indexes)
+    blockers = []
+    warnings = []
+    if missing_tables:
+        blockers.append({"code": "missing_tables", "items": missing_tables})
+    if missing_columns:
+        blockers.append({"code": "missing_columns", "items": missing_columns})
+    if missing_indexes:
+        blockers.append({"code": "missing_indexes", "items": missing_indexes})
+    if "employee_workflow.export" not in ROLE_PERMISSION_KEYS:
+        blockers.append({"code": "missing_export_permission"})
+    failed_requests = 0
+    pending_overdue = 0
+    latest_job = None
+    if "employee_movement_requests" in existing_tables:
+        failed_requests = int(conn.execute(
+            "SELECT COUNT(*) FROM employee_movement_requests WHERE request_status = 'FAILED' AND deleted_at IS NULL"
+        ).fetchone()[0])
+        pending_overdue = int(conn.execute(
+            """
+            SELECT COUNT(*) FROM employee_movement_requests
+            WHERE request_status = 'PENDING_APPROVAL' AND approval_due_at IS NOT NULL
+              AND datetime(approval_due_at) < CURRENT_TIMESTAMP AND deleted_at IS NULL
+            """
+        ).fetchone()[0])
+    if "employee_workflow_job_runs" in existing_tables:
+        row = conn.execute(
+            "SELECT * FROM employee_workflow_job_runs WHERE job_name = 'approval_sla' ORDER BY started_at DESC, id DESC LIMIT 1"
+        ).fetchone()
+        latest_job = dict(row) if row else None
+    if not latest_job:
+        warnings.append({"code": "sla_job_never_run", "message": "Jalankan SLA processor setelah deploy dan pasang scheduler."})
+    elif str(latest_job.get("status")) != "SUCCESS":
+        warnings.append({"code": "sla_job_last_run_failed", "message": latest_job.get("error_message") or "Latest SLA job gagal."})
+    if failed_requests:
+        warnings.append({"code": "failed_requests_need_review", "count": failed_requests})
+    if pending_overdue:
+        warnings.append({"code": "overdue_approval", "count": pending_overdue})
+    return {
+        "ready": not blockers,
+        "blocker_count": len(blockers),
+        "warning_count": len(warnings),
+        "blockers": blockers,
+        "warnings": warnings,
+        "operational": {
+            "failed_requests": failed_requests,
+            "pending_overdue": pending_overdue,
+            "latest_sla_job": latest_job,
+        },
+        "manual_test_allowed": not blockers,
+    }
 
 
 def _schedule_reminders() -> None:
@@ -14632,6 +15143,7 @@ def _provision_tenant_foundation(
             finally:
                 conn.commit()
                 conn.close()
+
         hierarchy = _provision_default_branch_site(tenant_id, recommendation["organization_type"])
         roles = _provision_default_roles(tenant_id, actor=actor)
         company_profile = _ensure_foundation_company_profile(
@@ -23849,7 +24361,7 @@ def _create_employee(
     emergency_contact_relation: str | None = None,
     nik: str | None = None,
     **_unused_fields: object,
-) -> None:
+) -> int:
     employee_number = (employee_number or nik or "").strip()
     conn = _db_connect()
     try:
@@ -23939,10 +24451,11 @@ def _create_employee(
                 values.append(val)
 
         placeholders = ", ".join("?" for _ in columns)
-        conn.execute(
+        cursor = conn.execute(
             f"INSERT INTO employees ({', '.join(columns)}) VALUES ({placeholders})",
             tuple(values),
         )
+        return int(cursor.lastrowid)
     finally:
         conn.commit()
         conn.close()
@@ -24647,6 +25160,14 @@ def _resolve_employee_workforce_scope_payload(
     tenant = _get_tenant_by_id(tenant_id) if tenant_id else None
     org_type = _normalize_tenant_org_type(_row_get(tenant, "organization_type") if tenant else None)
     if workforce_scope == WORKFORCE_SCOPE_CUSTOMER and org_type == TENANT_ORG_OUTSOURCING:
+        # Employee master data may be created before deployment/assignment is
+        # known. Keep it in the tenant directory as a draft and let operational
+        # readiness guide the admin to select a Site afterwards.
+        if not resolved.get("site_id"):
+            resolved["site_id"] = None
+            resolved["client_id"] = None
+            resolved["tenant_id"] = tenant_id
+            return resolved, None
         site = _get_site_by_id(resolved.get("site_id"))
         if not site:
             return None, "Pegawai Penempatan Client wajib memilih site customer. Buat client dan site customer terlebih dahulu jika belum ada."
@@ -25276,6 +25797,18 @@ def _create_employee_resignation(employee_id: int, form: dict, actor: User | Non
             conn.execute(
                 f"UPDATE users SET {', '.join(user_updates)} WHERE lower(email) = ? AND role = 'employee'",
                 tuple(user_params),
+            )
+        if actor:
+            from services.employee import EmploymentService
+
+            lifecycle_actor = _employee_core7_actor_payload(actor, _effective_permissions_for(actor))
+            EmploymentService(conn).apply_status_lifecycle(
+                lifecycle_actor,
+                employee_id,
+                before_status=employee.get("employment_status"),
+                after_status="resigned",
+                effective_date=resign_date,
+                reason=reason,
             )
         conn.commit()
         return {
@@ -38271,6 +38804,7 @@ def _ensure_employee_core7_phase10_schema(conn: sqlite3.Connection) -> None:
 def _ensure_employee_movement_status_rehire_schema(conn: sqlite3.Connection) -> None:
     """Additive foundation for Employee Movement, Status workflows, and Rehire periods."""
     _ensure_employee_core7_phase10_schema(conn)
+    _ensure_organization_structure_schema(conn)
     if not _table_exists(conn, "employees"):
         return
 
@@ -38423,6 +38957,91 @@ def _ensure_employee_movement_status_rehire_schema(conn: sqlite3.Connection) -> 
     conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_movement_requests_tenant_status ON employee_movement_requests(COALESCE(tenant_id, 0), request_status, movement_type, effective_date, deleted_at)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_movement_requests_effective ON employee_movement_requests(effective_date, request_status, deleted_at)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_movement_items_request_field ON employee_movement_request_items(movement_request_id, field_name, deleted_at)")
+    _ensure_column(conn, "employee_movement_requests", "approval_due_at", "approval_due_at TEXT")
+    _ensure_column(conn, "employee_movement_requests", "approval_reminder_sent_at", "approval_reminder_sent_at TEXT")
+    _ensure_column(conn, "employee_movement_requests", "approval_escalated_at", "approval_escalated_at TEXT")
+    _ensure_column(conn, "employee_movement_requests", "approval_escalation_level", "approval_escalation_level INTEGER NOT NULL DEFAULT 0")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_workflow_reporting_tenant_requested ON employee_movement_requests(tenant_id, requested_at, request_status, deleted_at)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_workflow_sla_pending ON employee_movement_requests(request_status, approval_due_at, approval_escalated_at, deleted_at)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_workflow_approver_decision ON employee_movement_requests(tenant_id, approved_by_user_id, approved_at, rejected_by_user_id, rejected_at)")
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS employee_workflow_idempotency (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            tenant_id INTEGER,
+            user_id INTEGER NOT NULL,
+            action_scope TEXT NOT NULL,
+            idempotency_key TEXT NOT NULL,
+            response_json TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            UNIQUE(user_id, action_scope, idempotency_key)
+        )
+        """
+    )
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_workflow_idempotency_created ON employee_workflow_idempotency(created_at)")
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS employee_workflow_job_runs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            job_name TEXT NOT NULL,
+            status TEXT NOT NULL,
+            started_at TEXT NOT NULL,
+            completed_at TEXT,
+            checked_count INTEGER NOT NULL DEFAULT 0,
+            reminder_count INTEGER NOT NULL DEFAULT 0,
+            escalation_count INTEGER NOT NULL DEFAULT 0,
+            notifications_created INTEGER NOT NULL DEFAULT 0,
+            error_message TEXT,
+            metadata_json TEXT
+        )
+        """
+    )
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_workflow_job_runs_name_started ON employee_workflow_job_runs(job_name, started_at DESC)")
+
+
+def _employee_workflow_idempotency_replay(
+    conn: sqlite3.Connection,
+    *,
+    user_id: int,
+    action_scope: str,
+    idempotency_key: str,
+) -> dict | None:
+    row = conn.execute(
+        """
+        SELECT response_json FROM employee_workflow_idempotency
+        WHERE user_id = ? AND action_scope = ? AND idempotency_key = ?
+        LIMIT 1
+        """,
+        (user_id, action_scope, idempotency_key),
+    ).fetchone()
+    if not row:
+        return None
+    try:
+        payload = json.loads(row["response_json"] or "{}")
+    except (TypeError, ValueError):
+        return None
+    if isinstance(payload, dict):
+        payload["idempotent_replay"] = True
+    return payload
+
+
+def _employee_workflow_idempotency_store(
+    conn: sqlite3.Connection,
+    *,
+    tenant_id: int | None,
+    user_id: int,
+    action_scope: str,
+    idempotency_key: str,
+    response: dict,
+) -> None:
+    conn.execute(
+        """
+        INSERT OR IGNORE INTO employee_workflow_idempotency (
+            tenant_id, user_id, action_scope, idempotency_key, response_json, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?)
+        """,
+        (tenant_id, user_id, action_scope, idempotency_key, json.dumps(response, ensure_ascii=True, default=str), _now_ts()),
+    )
     conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_employment_periods_employee_status ON employee_employment_periods(employee_id, status, start_date, deleted_at)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_employment_periods_tenant_status ON employee_employment_periods(COALESCE(tenant_id, 0), status, start_date, deleted_at)")
     try:
@@ -63028,7 +63647,7 @@ def admin_bp() -> Blueprint:
             parsed = employee_date(value)
             return bool(parsed and period_start <= parsed <= period_end)
 
-        inactive_statuses = {"inactive", "resigned", "terminated", "retired"}
+        inactive_statuses = {"inactive", "resigned", "terminated", "retired", "blacklisted"}
         leaving_statuses = {"resigned", "terminated", "retired"}
 
         def employee_status(item):
@@ -63271,13 +63890,13 @@ def admin_bp() -> Blueprint:
             return denied
         payload, error = _parse_employee_form(request.form or {})
         if error:
-            flash(error)
-            return redirect(url_for("admin.employees", _anchor="add-employee"))
+            flash(f"Gagal menambahkan pegawai: {error}")
+            return redirect(url_for("admin.employees_create_form"))
         target_tenant_id = _resolve_tenant_id_for_user(user)
         payload, scope_error = _resolve_employee_workforce_scope_payload(target_tenant_id, payload)
         if scope_error:
-            flash(scope_error)
-            return redirect(url_for("admin.employees", _anchor="add-employee"))
+            flash(f"Gagal menambahkan pegawai: {scope_error}")
+            return redirect(url_for("admin.employees_create_form"))
         conflict = _employee_conflict(
             payload["email"],
             payload["employee_number"],
@@ -63285,48 +63904,55 @@ def admin_bp() -> Blueprint:
             tenant_id=target_tenant_id,
         )
         if conflict:
-            flash(conflict)
-            return redirect(url_for("admin.employees", _anchor="add-employee"))
-        _create_employee(
-            employee_number=payload["employee_number"],
-            name=payload["name"],
-            email=payload["email"],
-            no_hp=payload["no_hp"],
-            address=payload["address"],
-            gender=payload["gender"],
-            status_nikah=payload["status_nikah"],
-            notes=payload["notes"],
-            is_active=0,
-            site_id=payload.get("site_id"),
-            client_id=payload.get("client_id"),
-            tenant_id=payload.get("tenant_id") or target_tenant_id,
-            # Extended biodata
-            place_of_birth=payload.get("place_of_birth"),
-            date_of_birth=payload.get("date_of_birth"),
-            religion=payload.get("religion"),
-            blood_type=payload.get("blood_type"),
-            nationality=payload.get("nationality"),
-            province=payload.get("province"),
-            city=payload.get("city"),
-            district=payload.get("district"),
-            village=payload.get("village"),
-            postal_code=payload.get("postal_code"),
-            bank_name=payload.get("bank_name"),
-            bank_account_number=payload.get("bank_account_number"),
-            bank_account_name=payload.get("bank_account_name"),
-            ktp_number=payload.get("ktp_number"),
-            npwp_number=payload.get("npwp_number"),
-            bpjs_kesehatan_number=payload.get("bpjs_kesehatan_number"),
-            bpjs_tk_number=payload.get("bpjs_tk_number"),
-            number_of_dependents=payload.get("number_of_dependents", 0),
-            family_contact_name=payload.get("family_contact_name"),
-            family_contact_phone=payload.get("family_contact_phone"),
-            family_contact_relation=payload.get("family_contact_relation"),
-            emergency_contact_name=payload.get("emergency_contact_name"),
-            emergency_contact_phone=payload.get("emergency_contact_phone"),
-            emergency_contact_relation=payload.get("emergency_contact_relation"),
-        )
-        created = _employee_by_email(payload["email"], only_active=False)
+            flash(f"Gagal menambahkan pegawai: {conflict}")
+            return redirect(url_for("admin.employees_create_form"))
+        try:
+            created_id = _create_employee(
+                employee_number=payload["employee_number"],
+                name=payload["name"],
+                email=payload["email"],
+                no_hp=payload["no_hp"],
+                address=payload["address"],
+                gender=payload["gender"],
+                status_nikah=payload["status_nikah"],
+                notes=payload["notes"],
+                is_active=0,
+                site_id=payload.get("site_id"),
+                client_id=payload.get("client_id"),
+                tenant_id=payload.get("tenant_id") or target_tenant_id,
+                # Extended biodata
+                place_of_birth=payload.get("place_of_birth"),
+                date_of_birth=payload.get("date_of_birth"),
+                religion=payload.get("religion"),
+                blood_type=payload.get("blood_type"),
+                nationality=payload.get("nationality"),
+                province=payload.get("province"),
+                city=payload.get("city"),
+                district=payload.get("district"),
+                village=payload.get("village"),
+                postal_code=payload.get("postal_code"),
+                bank_name=payload.get("bank_name"),
+                bank_account_number=payload.get("bank_account_number"),
+                bank_account_name=payload.get("bank_account_name"),
+                ktp_number=payload.get("ktp_number"),
+                npwp_number=payload.get("npwp_number"),
+                bpjs_kesehatan_number=payload.get("bpjs_kesehatan_number"),
+                bpjs_tk_number=payload.get("bpjs_tk_number"),
+                number_of_dependents=payload.get("number_of_dependents", 0),
+                family_contact_name=payload.get("family_contact_name"),
+                family_contact_phone=payload.get("family_contact_phone"),
+                family_contact_relation=payload.get("family_contact_relation"),
+                emergency_contact_name=payload.get("emergency_contact_name"),
+                emergency_contact_phone=payload.get("emergency_contact_phone"),
+                emergency_contact_relation=payload.get("emergency_contact_relation"),
+            )
+        except sqlite3.Error:
+            current_app.logger.exception("Employee create insert failed")
+            flash("Gagal menambahkan pegawai karena penyimpanan database gagal. Silakan periksa data lalu coba kembali.")
+            return redirect(url_for("admin.employees_create_form"))
+        # Continue with the exact inserted row. Looking it up again by email can
+        # select the wrong tenant row and makes a successful insert appear lost.
+        created = _employee_by_id(created_id)
         tab6_sync = {"ok": False, "synced": [], "errors": ["Employee root row was not found after create."]}
         if created:
             nip_reservation = _assign_employee_nip_reservation(int(created["id"]), payload["employee_number"])
@@ -63360,7 +63986,11 @@ def admin_bp() -> Blueprint:
             else:
                 flash("Pegawai berhasil ditambahkan dan assignment aktif tersambung.")
         else:
-            flash(readiness.get("message") or "Pegawai berhasil ditambahkan. Lanjutkan setup assignment.")
+            readiness_message = str(readiness.get("message") or "Lanjutkan setup assignment.").strip()
+            if readiness_message.lower().startswith("pegawai berhasil"):
+                flash(readiness_message)
+            else:
+                flash(f"Pegawai berhasil ditambahkan. {readiness_message}")
         if not tab6_sync.get("ok"):
             flash("Employee Data Tab 6 sync belum lengkap: " + "; ".join(tab6_sync.get("errors") or []))
         if created:
@@ -63532,6 +64162,13 @@ def admin_bp() -> Blueprint:
         if denied:
             return denied
         permissions = _effective_permissions_for(user)
+        workflow_override = _normalize_role(getattr(user, "role", "")) in {"owner", "hr_superadmin"}
+        movement_capabilities = {
+            "request": workflow_override or bool(permissions.get("employee_movement.create")),
+            "approve": workflow_override or bool(permissions.get("employee_movement.approve")),
+            "apply": workflow_override or bool(permissions.get("employee_movement.apply")),
+            "cancel": workflow_override or bool(permissions.get("employee_movement.cancel")) or bool(permissions.get("employee_movement.create")),
+        }
         tenant_id = _resolve_tenant_id_for_user(user)
         filters = {
             "employee_id": request.args.get("employee_id"),
@@ -63568,8 +64205,38 @@ def admin_bp() -> Blueprint:
                 per_page=200,
                 export_all=True,
             )
-            departments = conn.execute("SELECT id, name FROM departments WHERE deleted_at IS NULL ORDER BY name").fetchall()
-            sites = _list_sites_for_user_scope(user)
+            master_scope_params = (tenant_id, tenant_id) if tenant_id is not None else ()
+            master_scope_sql = "AND COALESCE(tenant_id, ?) = ?" if tenant_id is not None else ""
+            departments = conn.execute(
+                f"SELECT id, unit_code AS code, name FROM departments WHERE deleted_at IS NULL AND status = 'ACTIVE' {master_scope_sql} ORDER BY sort_order, name",
+                master_scope_params,
+            ).fetchall()
+            positions = conn.execute(
+                f"SELECT id, position_code AS code, name, organization_unit_id, job_level_id FROM positions WHERE deleted_at IS NULL AND status = 'ACTIVE' {master_scope_sql} ORDER BY sort_order, name",
+                master_scope_params,
+            ).fetchall()
+            job_levels = conn.execute(
+                f"SELECT id, level_code AS code, name FROM job_levels WHERE deleted_at IS NULL AND status = 'ACTIVE' {master_scope_sql} ORDER BY sort_order, hierarchy_rank, name",
+                master_scope_params,
+            ).fetchall()
+            clients = conn.execute(
+                f"SELECT id, name FROM clients WHERE COALESCE(is_active, 1) = 1 {master_scope_sql} ORDER BY name",
+                master_scope_params,
+            ).fetchall()
+            site_scope_sql = "AND COALESCE(s.tenant_id, c.tenant_id, ?) = ?" if tenant_id is not None else ""
+            sites = [
+                dict(row)
+                for row in conn.execute(
+                    f"""
+                    SELECT s.id, s.client_id, s.name, COALESCE(s.tenant_id, c.tenant_id) AS tenant_id
+                    FROM sites s
+                    LEFT JOIN clients c ON c.id = s.client_id
+                    WHERE COALESCE(s.is_active, 1) = 1 {site_scope_sql}
+                    ORDER BY c.name, s.name
+                    """,
+                    master_scope_params,
+                ).fetchall()
+            ]
             selected_employee = None
             employee_id = request.args.get("employee_id", type=int)
             if employee_id:
@@ -63592,15 +64259,26 @@ def admin_bp() -> Blueprint:
                 rehire_history_base="/dashboard/admin/employees",
                 employees=employees_result.get("items", []),
                 selected_employee=selected_employee,
-                departments=[{"id": row["id"], "name": row["name"]} for row in departments],
+                departments=[dict(row) for row in departments],
+                positions=[dict(row) for row in positions],
+                job_levels=[dict(row) for row in job_levels],
+                clients=[dict(row) for row in clients],
                 sites=sites,
+                movement_capabilities=movement_capabilities,
             )
         except Exception as exc:
             return _employee_core7_error_response(exc)
         finally:
             conn.close()
 
-    def _employee_rehire_response(service_call, *, permission_keys: list[str], status_code: int = 200):
+    def _employee_rehire_response(
+        service_call,
+        *,
+        permission_keys: list[str],
+        status_code: int = 200,
+        preserve_apply_failure: bool = False,
+        idempotency_scope: str | None = None,
+    ):
         from services.employee import RehireService
 
         user = _current_user()
@@ -63618,20 +64296,53 @@ def admin_bp() -> Blueprint:
         audit_events: list[dict] = []
         try:
             _ensure_employee_movement_status_rehire_schema(conn)
+            idempotency_key = str(request.headers.get("Idempotency-Key") or "").strip()[:200]
+            if idempotency_scope and idempotency_key:
+                replay = _employee_workflow_idempotency_replay(
+                    conn,
+                    user_id=int(user.id),
+                    action_scope=idempotency_scope,
+                    idempotency_key=idempotency_key,
+                )
+                if replay is not None:
+                    return jsonify(ok=True, data=replay), 200
             service = RehireService(conn, audit_hook=audit_events.append)
             data = service_call(service, _employee_core7_actor_payload(user, permissions))
+            if idempotency_scope and idempotency_key:
+                _employee_workflow_idempotency_store(
+                    conn,
+                    tenant_id=_resolve_tenant_id_for_user(user),
+                    user_id=int(user.id),
+                    action_scope=idempotency_scope,
+                    idempotency_key=idempotency_key,
+                    response=data,
+                )
             conn.commit()
             audit_hook = _employee_core7_audit_hook(user)
             for event in audit_events:
                 audit_hook(event)
             return jsonify(ok=True, data=data), status_code
         except Exception as exc:
-            conn.rollback()
+            # RehireService rolls business mutations back to its apply savepoint,
+            # then records FAILED/apply_error outside that savepoint. Preserve that
+            # workflow state for Apply endpoints so the request remains diagnosable
+            # and retryable. Other endpoints keep the normal full rollback.
+            if preserve_apply_failure:
+                conn.commit()
+            else:
+                conn.rollback()
             return _employee_core7_error_response(exc)
         finally:
             conn.close()
 
-    def _employee_movement_response(service_call, *, permission_keys: list[str], status_code: int = 200):
+    def _employee_movement_response(
+        service_call,
+        *,
+        permission_keys: list[str],
+        status_code: int = 200,
+        preserve_apply_failure: bool = False,
+        idempotency_scope: str | None = None,
+    ):
         from services.employee import MovementService
 
         user = _current_user()
@@ -63649,15 +64360,41 @@ def admin_bp() -> Blueprint:
         audit_events: list[dict] = []
         try:
             _ensure_employee_movement_status_rehire_schema(conn)
+            idempotency_key = str(request.headers.get("Idempotency-Key") or "").strip()[:200]
+            if idempotency_scope and idempotency_key:
+                replay = _employee_workflow_idempotency_replay(
+                    conn,
+                    user_id=int(user.id),
+                    action_scope=idempotency_scope,
+                    idempotency_key=idempotency_key,
+                )
+                if replay is not None:
+                    return jsonify(ok=True, data=replay), 200
             service = MovementService(conn, audit_hook=audit_events.append)
             data = service_call(service, _employee_core7_actor_payload(user, permissions))
+            if idempotency_scope and idempotency_key:
+                _employee_workflow_idempotency_store(
+                    conn,
+                    tenant_id=_resolve_tenant_id_for_user(user),
+                    user_id=int(user.id),
+                    action_scope=idempotency_scope,
+                    idempotency_key=idempotency_key,
+                    response=data,
+                )
             conn.commit()
             audit_hook = _employee_core7_audit_hook(user)
             for event in audit_events:
                 audit_hook(event)
             return jsonify(ok=True, data=data), status_code
         except Exception as exc:
-            conn.rollback()
+            # MovementService rolls business mutations back to its apply savepoint,
+            # then records FAILED/apply_error outside that savepoint. Preserve that
+            # workflow state for Apply endpoints so the request remains diagnosable
+            # and retryable. Other endpoints keep the normal full rollback.
+            if preserve_apply_failure:
+                conn.commit()
+            else:
+                conn.rollback()
             return _employee_core7_error_response(exc)
         finally:
             conn.close()
@@ -63983,7 +64720,7 @@ def admin_bp() -> Blueprint:
         payload = request.get_json(silent=True) or {}
         return _employee_movement_response(
             lambda service, actor: service.create_request(actor, payload),
-            permission_keys=["manage_employees", "manage_employees_actions"],
+            permission_keys=["employee_movement.create"],
             status_code=201,
         )
 
@@ -63999,21 +64736,23 @@ def admin_bp() -> Blueprint:
         payload = request.get_json(silent=True) or {}
         return _employee_movement_response(
             lambda service, actor: service.update_draft(actor, movement_id, payload),
-            permission_keys=["manage_employees", "manage_employees_actions"],
+            permission_keys=["employee_movement.create"],
         )
 
     @bp.route("/employees/movements/<int:movement_id>/submit", methods=["POST"])
     def employees_movement_submit(movement_id: int):
         return _employee_movement_response(
             lambda service, actor: service.submit_request(actor, movement_id),
-            permission_keys=["manage_employees", "manage_employees_actions"],
+            permission_keys=["employee_movement.create"],
+            idempotency_scope=f"movement:{movement_id}:submit",
         )
 
     @bp.route("/employees/movements/<int:movement_id>/approve", methods=["POST"])
     def employees_movement_approve(movement_id: int):
         return _employee_movement_response(
             lambda service, actor: service.approve_request(actor, movement_id),
-            permission_keys=["manage_employees", "manage_employees_actions"],
+            permission_keys=["employee_movement.approve"],
+            idempotency_scope=f"movement:{movement_id}:approve",
         )
 
     @bp.route("/employees/movements/<int:movement_id>/reject", methods=["POST"])
@@ -64022,7 +64761,8 @@ def admin_bp() -> Blueprint:
         reason = payload.get("reason") or payload.get("rejection_reason") or ""
         return _employee_movement_response(
             lambda service, actor: service.reject_request(actor, movement_id, reason),
-            permission_keys=["manage_employees", "manage_employees_actions"],
+            permission_keys=["employee_movement.approve"],
+            idempotency_scope=f"movement:{movement_id}:reject",
         )
 
     @bp.route("/employees/movements/<int:movement_id>/cancel", methods=["POST"])
@@ -64031,14 +64771,17 @@ def admin_bp() -> Blueprint:
         reason = payload.get("reason") or payload.get("cancellation_reason") or ""
         return _employee_movement_response(
             lambda service, actor: service.cancel_request(actor, movement_id, reason),
-            permission_keys=["manage_employees", "manage_employees_actions"],
+            permission_keys=["employee_movement.cancel", "employee_movement.create"],
+            idempotency_scope=f"movement:{movement_id}:cancel",
         )
 
     @bp.route("/employees/movements/<int:movement_id>/apply", methods=["POST"])
     def employees_movement_apply(movement_id: int):
         return _employee_movement_response(
             lambda service, actor: service.apply_approved_request(actor, movement_id),
-            permission_keys=["manage_employees", "manage_employees_actions"],
+            permission_keys=["employee_movement.apply"],
+            preserve_apply_failure=True,
+            idempotency_scope=f"movement:{movement_id}:apply",
         )
 
     @bp.route("/employees/<int:employee_id>/movements", methods=["GET"])
@@ -64078,7 +64821,7 @@ def admin_bp() -> Blueprint:
         payload = request.get_json(silent=True) or {}
         return _employee_rehire_response(
             lambda service, actor: service.create_draft(actor, payload),
-            permission_keys=["manage_employees", "manage_employees_actions"],
+            permission_keys=["employee_movement.create"],
             status_code=201,
         )
 
@@ -64093,14 +64836,16 @@ def admin_bp() -> Blueprint:
     def employees_rehire_submit(rehire_id: int):
         return _employee_rehire_response(
             lambda service, actor: service.submit_request(actor, rehire_id),
-            permission_keys=["manage_employees", "manage_employees_actions"],
+            permission_keys=["employee_movement.create"],
+            idempotency_scope=f"rehire:{rehire_id}:submit",
         )
 
     @bp.route("/employees/rehire-requests/<int:rehire_id>/approve", methods=["POST"])
     def employees_rehire_approve(rehire_id: int):
         return _employee_rehire_response(
             lambda service, actor: service.approve_request(actor, rehire_id),
-            permission_keys=["manage_employees", "manage_employees_actions"],
+            permission_keys=["employee_movement.approve"],
+            idempotency_scope=f"rehire:{rehire_id}:approve",
         )
 
     @bp.route("/employees/rehire-requests/<int:rehire_id>/reject", methods=["POST"])
@@ -64109,7 +64854,8 @@ def admin_bp() -> Blueprint:
         reason = payload.get("reason") or payload.get("rejection_reason") or ""
         return _employee_rehire_response(
             lambda service, actor: service.reject_request(actor, rehire_id, reason),
-            permission_keys=["manage_employees", "manage_employees_actions"],
+            permission_keys=["employee_movement.approve"],
+            idempotency_scope=f"rehire:{rehire_id}:reject",
         )
 
     @bp.route("/employees/rehire-requests/<int:rehire_id>/cancel", methods=["POST"])
@@ -64118,14 +64864,17 @@ def admin_bp() -> Blueprint:
         reason = payload.get("reason") or payload.get("cancellation_reason") or ""
         return _employee_rehire_response(
             lambda service, actor: service.cancel_request(actor, rehire_id, reason),
-            permission_keys=["manage_employees", "manage_employees_actions"],
+            permission_keys=["employee_movement.cancel", "employee_movement.create"],
+            idempotency_scope=f"rehire:{rehire_id}:cancel",
         )
 
     @bp.route("/employees/rehire-requests/<int:rehire_id>/apply", methods=["POST"])
     def employees_rehire_apply(rehire_id: int):
         return _employee_rehire_response(
             lambda service, actor: service.apply_request(actor, rehire_id),
-            permission_keys=["manage_employees", "manage_employees_actions"],
+            permission_keys=["employee_movement.apply"],
+            preserve_apply_failure=True,
+            idempotency_scope=f"rehire:{rehire_id}:apply",
         )
 
     @bp.route("/employees/<int:employee_id>/rehires", methods=["GET"])
@@ -65189,13 +65938,9 @@ def admin_bp() -> Blueprint:
 
     @bp.route("/employees/<int:employee_id>/toggle-status", methods=["POST"])
     def employees_toggle_status(employee_id: int):
-        """Endpoint untuk toggle status employee (active/inactive)"""
-        from services.employee import EmployeeService
-        
+        """Retired: status lifecycle must use Movement or Rehire."""
         user = _current_user()
         _require_admin(user)
-        
-        # Cek izin akses
         denied = _require_enterprise_route_guard(
             user,
             allowed_roles=ADMIN_ROLES,
@@ -65204,48 +65949,12 @@ def admin_bp() -> Blueprint:
         )
         if denied:
             return denied
-            
-        conn = _db_connect()
-        audit_events: list[dict] = []
-        try:
-            _ensure_employee_core7_phase10_schema(conn)
-            
-            # Dapatkan data employee sebelum perubahan
-            employee_service = EmployeeService(conn, audit_hook=audit_events.append)
-            current_employee = employee_service.get_complete_employee_data(employee_id)
-            
-            if not current_employee:
-                return jsonify({"error": "Employee not found"}), 404
-            
-            # Tentukan status baru (toggle antara active dan inactive)
-            current_status = current_employee.get("employment", {}).get("employment_status", "inactive")
-            new_status = "inactive" if current_status in ["active", "probation", "contract", "permanent"] else "active"
-            
-            # Update status employment
-            actor = _employee_core7_actor_payload(user, _effective_permissions_for(user))
-            updated_row = employee_service.update_employee_employment(actor, employee_id, {
-                "employment_status": new_status,
-                "last_working_date": None if new_status == "active" else _today_key()  # Reset last_working_date jika diaktifkan kembali
-            })
-            
-            conn.commit()
-            
-            # Log audit
-            audit_hook = _employee_core7_audit_hook(user)
-            for event in audit_events:
-                audit_hook(event)
-                
-            return jsonify({
-                "success": True,
-                "message": f"Employee status updated to {new_status}",
-                "new_status": new_status,
-                "employee_id": employee_id
-            }), 200
-        except Exception as exc:
-            conn.rollback()
-            return _employee_core7_error_response(exc)
-        finally:
-            conn.close()
+        return jsonify(
+            ok=False,
+            code="employee_status_toggle_retired",
+            message="Toggle status dinonaktifkan. Gunakan Movement & Status untuk status keluar dan Rehire untuk aktivasi kembali.",
+            details={"employee_id": employee_id, "required_flow": "movement_or_rehire"},
+        ), 410
 
     @bp.route("/employees/<int:employee_id>/summary", methods=["GET"])
     def employees_summary_detail(employee_id: int):
@@ -66168,13 +66877,212 @@ def admin_bp() -> Blueprint:
     def approvals():
         user = _current_user()
         manual_items = _fetch_manual_requests("pending", user)
+        movement_approval_items: list[dict] = []
+        workflow_date_to = request.args.get("workflow_date_to") or date.today().isoformat()
+        workflow_date_from = request.args.get("workflow_date_from") or (date.today() - timedelta(days=29)).isoformat()
+        try:
+            workflow_start = date.fromisoformat(workflow_date_from)
+            workflow_end = date.fromisoformat(workflow_date_to)
+            if workflow_end < workflow_start or (workflow_end - workflow_start).days > 366:
+                raise ValueError("invalid workflow period")
+        except ValueError:
+            workflow_date_to = date.today().isoformat()
+            workflow_date_from = (date.today() - timedelta(days=29)).isoformat()
+        workflow_analytics = {"summary": {}, "trend": [], "approvers": [], "rows": [], "period": {"date_from": workflow_date_from, "date_to": workflow_date_to}}
+        permissions = _effective_permissions_for(user)
+        can_approve_movement = bool(user and (user.role in {"owner", "hr_superadmin"} or permissions.get("employee_movement.approve")))
+        can_export_workflow = bool(user and (user.role in OWNER_ROLES or permissions.get("employee_workflow.export")))
+        if can_approve_movement:
+            conn = _db_connect()
+            try:
+                _ensure_employee_movement_status_rehire_schema(conn)
+                tenant_id = _resolve_tenant_id_for_user(user)
+                tenant_clause = "AND r.tenant_id = ?" if tenant_id is not None and user.role not in OWNER_ROLES else ""
+                params = (tenant_id,) if tenant_clause else ()
+                movement_approval_items = [
+                    dict(row)
+                    for row in conn.execute(
+                        f"""
+                        SELECT r.id, r.employee_id, r.movement_number, r.movement_type, r.request_status,
+                               r.effective_date, r.reason, r.requested_at, r.requested_by_user_id,
+                               r.approval_due_at, r.approval_escalation_level,
+                               e.name AS employee_name, COALESCE(e.employee_number, e.nik) AS employee_number,
+                               CASE
+                                   WHEN r.approval_due_at IS NULL THEN 'unknown'
+                                   WHEN datetime(r.approval_due_at) < CURRENT_TIMESTAMP THEN 'overdue'
+                                   WHEN datetime(r.approval_due_at) <= datetime('now', '+4 hours') THEN 'due_soon'
+                                   ELSE 'on_track'
+                               END AS sla_status,
+                               ROUND((julianday(r.approval_due_at) - julianday(CURRENT_TIMESTAMP)) * 24, 1) AS sla_hours_remaining
+                        FROM employee_movement_requests r
+                        JOIN employees e ON e.id = r.employee_id
+                        WHERE r.request_status = 'PENDING_APPROVAL'
+                          AND r.deleted_at IS NULL {tenant_clause}
+                        ORDER BY CASE WHEN r.approval_due_at IS NULL THEN 1 ELSE 0 END,
+                                 r.approval_due_at ASC, r.requested_at ASC
+                        LIMIT 200
+                        """,
+                        params,
+                    ).fetchall()
+                ]
+                workflow_analytics = _employee_workflow_analytics(
+                    conn,
+                    tenant_id=tenant_id if user.role not in OWNER_ROLES else None,
+                    date_from=workflow_date_from,
+                    date_to=workflow_date_to,
+                )
+            finally:
+                conn.close()
         return render_template(
             "dashboard/admin_approvals.html",
             user=user,
             manual_items=manual_items,
             can_approve_manual=_can_approve_manual(user),
             can_approve_leave=_can_approve_leave(user),
+            can_approve_movement=can_approve_movement,
+            movement_approval_items=movement_approval_items,
+            workflow_analytics=workflow_analytics,
+            can_export_workflow=can_export_workflow,
         )
+
+    def _workflow_analytics_request(permission_keys: list[str] | None = None):
+        user = _current_user()
+        _require_admin(user)
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_EMPLOYEE,
+            permission_keys=permission_keys or ["employee_movement.approve", "view_reports"],
+        )
+        if denied:
+            return None, denied
+        date_to_value = request.args.get("date_to") or date.today().isoformat()
+        date_from_value = request.args.get("date_from") or (date.today() - timedelta(days=29)).isoformat()
+        try:
+            report_start = date.fromisoformat(date_from_value)
+            report_end = date.fromisoformat(date_to_value)
+            if report_end < report_start or (report_end - report_start).days > 366:
+                raise ValueError("invalid workflow report period")
+        except ValueError:
+            return None, (jsonify(ok=False, message="Periode report wajib valid dan maksimum 366 hari."), 422)
+        tenant_id = _resolve_tenant_id_for_user(user)
+        conn = _db_connect()
+        try:
+            analytics = _employee_workflow_analytics(
+                conn,
+                tenant_id=tenant_id if user.role not in OWNER_ROLES else None,
+                date_from=date_from_value,
+                date_to=date_to_value,
+            )
+        finally:
+            conn.close()
+        return analytics, None
+
+    @bp.route("/employees/workflow-analytics", methods=["GET"])
+    def employees_workflow_analytics():
+        analytics, denied = _workflow_analytics_request()
+        if denied:
+            return denied
+        public = {key: value for key, value in analytics.items() if key != "rows"}
+        return jsonify(ok=True, data=public), 200
+
+    @bp.route("/employees/workflow-analytics/export.csv", methods=["GET"])
+    def employees_workflow_analytics_export():
+        analytics, denied = _workflow_analytics_request(["employee_workflow.export"])
+        if denied:
+            return denied
+        if len(analytics["rows"]) > 50000:
+            return jsonify(ok=False, message="Export dibatasi 50.000 row. Persempit periode report."), 413
+        output = io.StringIO()
+        writer = csv.writer(output)
+        writer.writerow([
+            "request_id", "movement_number", "movement_type", "employee_number", "employee_name",
+            "status", "created_at", "requested_at", "requester_user_id", "approval_due_at",
+            "decision_at", "approver_user_id", "approval_hours", "sla_breached",
+            "approved_at", "rejected_at", "rejection_reason", "applied_at", "applier_user_id",
+            "apply_hours", "apply_error", "cancelled_at", "cancellation_reason",
+        ])
+        for item in analytics["rows"]:
+            writer.writerow([
+                item.get("id"), item.get("movement_number"), item.get("movement_type"), item.get("employee_number"), item.get("employee_name"),
+                item.get("request_status"), item.get("created_at"), item.get("requested_at"), item.get("requested_by_user_id"), item.get("approval_due_at"),
+                item.get("decision_at"), item.get("approved_by_user_id") or item.get("rejected_by_user_id"), item.get("approval_hours"), item.get("sla_breached"),
+                item.get("approved_at"), item.get("rejected_at"), item.get("rejection_reason"), item.get("applied_at"), item.get("applied_by_user_id"),
+                item.get("apply_hours"), item.get("apply_error"), item.get("cancelled_at"), item.get("cancellation_reason"),
+            ])
+        filename = f"employee-workflow-audit-{analytics['period']['date_from']}-{analytics['period']['date_to']}.csv"
+        user = _current_user()
+        _log_audit_event(
+            entity_type="employee_workflow_report",
+            entity_id=None,
+            action="employee_workflow_audit_export",
+            actor=user,
+            summary=f"Export audit workflow {analytics['period']['date_from']} s.d. {analytics['period']['date_to']}",
+            details={"period": analytics["period"], "row_count": len(analytics["rows"]), "format": "csv"},
+        )
+        return Response(
+            output.getvalue(),
+            mimetype="text/csv; charset=utf-8",
+            headers={"Content-Disposition": f"attachment; filename={filename}"},
+        )
+
+    @bp.route("/employees/workflow-analytics/audit", methods=["GET"])
+    def employees_workflow_analytics_audit():
+        user = _current_user()
+        _require_admin(user)
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_EMPLOYEE,
+            permission_keys=["employee_movement.approve", "view_reports"],
+        )
+        if denied:
+            return denied
+        date_to_value = request.args.get("date_to") or date.today().isoformat()
+        date_from_value = request.args.get("date_from") or (date.today() - timedelta(days=29)).isoformat()
+        try:
+            audit_start = date.fromisoformat(date_from_value)
+            audit_end = date.fromisoformat(date_to_value)
+            if audit_end < audit_start or (audit_end - audit_start).days > 366:
+                raise ValueError("invalid audit period")
+            page_value = max(1, int(request.args.get("page") or 1))
+            limit_value = max(1, min(int(request.args.get("limit") or 50), 200))
+        except (ValueError, TypeError):
+            return jsonify(ok=False, message="Parameter audit report tidak valid."), 422
+        tenant_id = _resolve_tenant_id_for_user(user)
+        conn = _db_connect()
+        try:
+            result = _employee_workflow_audit_page(
+                conn,
+                tenant_id=tenant_id if user.role not in OWNER_ROLES else None,
+                date_from=date_from_value,
+                date_to=date_to_value,
+                page=page_value,
+                limit=limit_value,
+            )
+        finally:
+            conn.close()
+        return jsonify(ok=True, data=result), 200
+
+    @bp.route("/employees/workflow-jobs/health", methods=["GET"])
+    def employees_workflow_jobs_health():
+        user = _current_user()
+        _require_admin(user)
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_EMPLOYEE,
+            permission_keys=["employee_movement.approve", "manage_security"],
+        )
+        if denied:
+            return denied
+        conn = _db_connect()
+        try:
+            tenant_id = _resolve_tenant_id_for_user(user)
+            health = _employee_workflow_job_health(conn, tenant_id=tenant_id if user.role not in OWNER_ROLES else None)
+        finally:
+            conn.close()
+        return jsonify(ok=True, data=health), 200 if health["status"] == "HEALTHY" else 503
 
     @bp.route("/settings", methods=["GET"])
     def settings():

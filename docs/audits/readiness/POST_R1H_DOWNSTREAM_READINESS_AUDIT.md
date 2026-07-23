@@ -217,7 +217,7 @@ overtime.
 | `assignment_fallback_days` terminology | Schema, UI/review logic, tests, and docs still expose it although Shift fallback was removed. | Reclassify/preserve history in DS-5; do not revive Assignment Shift. |
 | `employee_schedules` consumers | Employee Portal/calendar read a parallel supporting schedule source. | Roster-based consumer cutover in DS-6. |
 | Legacy live resolver for snapshotless records | Historical compatibility only. | Backfill/provenance evidence; never silently guess. |
-| Stale documentation | `docs/TODO-shift-workmode-payroll.md` still says Assignment fallback remains. | Correct during the owning DS-5 documentation update. |
+| Stale documentation | `docs/shift/TODO-shift-workmode-payroll.md` still says Assignment fallback remains. | Correct during the owning DS-5 documentation update. |
 | Test fixture assumptions | Some integration routes assume superadmin access that current permission enforcement rejects. | Decide expected permission contract before changing code or tests. |
 | CSV first-line assumption | Forensic test expects field headers on line 1, while export emits company metadata first. | Establish export contract in DS-6. |
 
@@ -330,11 +330,11 @@ compatibility chain. The remaining fixture debt is:
 
 Documentation reviewed:
 
-- `SHIFT_MANAGEMENT_CURRENT_STATE_AUDIT.md`;
+- `docs/shift/SHIFT_MANAGEMENT_CURRENT_STATE_AUDIT.md`;
 - `docs/integration/ATTENDANCE_TIME_SCHEDULING_CURRENT_STATE_AUDIT.md`;
 - `docs/integration/ATTENDANCE_TIME_SCHEDULING_INTEGRATION_ROADMAP.md`;
 - Stage 5 through Stage 9 Attendance reports under `docs/integration/`;
-- `docs/TODO-shift-workmode-payroll.md`;
+- `docs/shift/TODO-shift-workmode-payroll.md`;
 - `docs/workforce-saas-core/79-shift-workmode-payroll-roadmap.md`.
 
 The Stage reports remain useful historical implementation evidence. The older
@@ -525,7 +525,7 @@ Attendance Calculation.
 
 ### Files Changed
 
-- `POST_R1H_DOWNSTREAM_READINESS_AUDIT.md`
+- `docs/audits/readiness/POST_R1H_DOWNSTREAM_READINESS_AUDIT.md`
 
 ### Database Changes
 
@@ -594,7 +594,7 @@ cutovers remain explicitly out of scope until their later downstream phases.
 
 - `app.py`
 - `tests/test_attendance_calculation_stage5.py`
-- `POST_R1H_DOWNSTREAM_READINESS_AUDIT.md`
+- `docs/audits/readiness/POST_R1H_DOWNSTREAM_READINESS_AUDIT.md`
 
 ### Database Changes
 
@@ -649,7 +649,7 @@ precedence and prevents a day from being treated as ordinary attendance.
 
 - `app.py`
 - `tests/test_attendance_calculation_stage5.py`
-- `POST_R1H_DOWNSTREAM_READINESS_AUDIT.md`
+- `docs/audits/readiness/POST_R1H_DOWNSTREAM_READINESS_AUDIT.md`
 
 ### Database Changes
 
@@ -731,7 +731,7 @@ unreviewed consumer cutover and preserves the ordered phase boundary.
 
 - `app.py`
 - `tests/test_canonical_timesheet_ds3.py`
-- `POST_R1H_DOWNSTREAM_READINESS_AUDIT.md`
+- `docs/audits/readiness/POST_R1H_DOWNSTREAM_READINESS_AUDIT.md`
 
 ### Database Changes
 
@@ -821,7 +821,7 @@ amount used for approval. Payroll remains on its existing source until DS-5.
 
 - `app.py`
 - `tests/test_overtime_engine_ds4.py`
-- `POST_R1H_DOWNSTREAM_READINESS_AUDIT.md`
+- `docs/audits/readiness/POST_R1H_DOWNSTREAM_READINESS_AUDIT.md`
 
 ### Database Changes
 
@@ -908,8 +908,8 @@ appearing after the Payroll snapshot is generated.
 
 - `app.py`
 - `tests/test_payroll_source_ds5.py`
-- `docs/TODO-shift-workmode-payroll.md`
-- `POST_R1H_DOWNSTREAM_READINESS_AUDIT.md`
+- `docs/shift/TODO-shift-workmode-payroll.md`
+- `docs/audits/readiness/POST_R1H_DOWNSTREAM_READINESS_AUDIT.md`
 
 ### Database Changes
 
@@ -981,7 +981,7 @@ not as variable preamble rows. This gives machines and humans one stable layout.
 - `templates/dashboard/admin_payroll.html`
 - `static/js/client_dashboard.js`
 - `tests/test_report_export_portal_ds6.py`
-- `POST_R1H_DOWNSTREAM_READINESS_AUDIT.md`
+- `docs/audits/readiness/POST_R1H_DOWNSTREAM_READINESS_AUDIT.md`
 
 ### Interfaces
 
@@ -1051,7 +1051,7 @@ batch key with a changed scope is rejected rather than silently becoming a new j
 
 - `app.py`
 - `tests/test_operational_workflow_ds7.py`
-- `POST_R1H_DOWNSTREAM_READINESS_AUDIT.md`
+- `docs/audits/readiness/POST_R1H_DOWNSTREAM_READINESS_AUDIT.md`
 
 ### Database Changes
 
@@ -1132,7 +1132,7 @@ contract performs the next attempt.
 
 - `app.py`
 - `tests/test_production_hardening_ds8.py`
-- `POST_R1H_DOWNSTREAM_READINESS_AUDIT.md`
+- `docs/audits/readiness/POST_R1H_DOWNSTREAM_READINESS_AUDIT.md`
 
 ### Database Changes
 
@@ -1192,7 +1192,7 @@ and finish with one authoritative end-to-end contract map.
   rendered UI while retaining archived implementation context.
 - [x] Added a DS-9 retirement readiness report and CLI command.
 - [x] Published the final end-to-end authority and approval contract in
-  `docs/CANONICAL_ATTENDANCE_PAYROLL_CONTRACT.md`.
+  `docs/attendance-payroll/CANONICAL_ATTENDANCE_PAYROLL_CONTRACT.md`.
 
 ### Final Authority Contract
 
@@ -1210,10 +1210,10 @@ for audit/read purposes only.
 - `templates/dashboard/admin_settings.html`
 - `templates/dashboard/employee_v2_page.html`
 - `docs/README_DOCS_MAP.md`
-- `docs/CANONICAL_ATTENDANCE_PAYROLL_CONTRACT.md`
+- `docs/attendance-payroll/CANONICAL_ATTENDANCE_PAYROLL_CONTRACT.md`
 - `tests/test_payroll_source_ds5.py`
 - `tests/test_legacy_retirement_ds9.py`
-- `POST_R1H_DOWNSTREAM_READINESS_AUDIT.md`
+- `docs/audits/readiness/POST_R1H_DOWNSTREAM_READINESS_AUDIT.md`
 
 ### Interfaces
 

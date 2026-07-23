@@ -19,6 +19,7 @@ Dokumen ini mengklasifikasi file Markdown repo agar manusia dan agent tahu harus
 | `architecture.md` | Architecture snapshot | Reference | Snapshot arsitektur high-level. Perlu dibandingkan dengan workforce core jika menyentuh keputusan terbaru. |
 | `SAAS_TRANSFORMATION_ROADMAP.md` | Historical master roadmap | Reference | Timeline transformasi besar dari HRIS lama ke SaaS. Banyak status sudah diteruskan ke `docs/workforce-saas-core/`. |
 | `progress_updated_moudul_HRIS_Enterprise_outsource.md` | Current audit/progress | Active | Audit kesiapan modul HRIS Enterprise Outsource dan roadmap uji HO -> employee outsource. |
+| `tutorial_prompt_audit.md` | Audit tutorial | Active | Prompt audit full-stack, browser E2E, traceability, orphan/mock, route, endpoint, domain owner, dan persistence. |
 
 Aturan root:
 
@@ -30,8 +31,8 @@ Aturan root:
 | File | Kategori | Fungsi |
 | --- | --- | --- |
 | `docs/README_DOCS_MAP.md` | Documentation map | Peta klasifikasi dokumentasi aktif. |
-| `docs/UI_UX_DEFAULT_ADMIN_DASHBOARD_RULES.md` | UI/UX guardrail | Source of truth UI/UX Admin Dashboard `Calm Enterprise Dashboard`. |
-| `docs/TODO-shift-workmode-payroll.md` | Historical implementation record | Payroll V2/cutover content superseded by DS-5 through DS-9 canonical authority. |
+| `docs/ui-ux/UI_UX_DEFAULT_ADMIN_DASHBOARD_RULES.md` | UI/UX guardrail | Source of truth UI/UX Admin Dashboard `Calm Enterprise Dashboard`. |
+| `docs/shift/TODO-shift-workmode-payroll.md` | Historical implementation record | Payroll V2/cutover content superseded by DS-5 through DS-9 canonical authority. |
 | `docs/employee/TODO-employee-data-tab6-live.md` | Employee Data Tab 6 execution record | Resume Phase 0-14, cutover enam tab binder, dan rekomendasi Assignment & Deployment. |
 | `docs/employee/EMPLOYEE_PHASE14_DOCUMENTATION_HANDOVER.md` | Employee Data Tab 6 handover | Architecture, API, security, migration, rollback, changelog, dan limitations. |
 | `docs/employee/EMPLOYEE_MOVEMENT_STATUS_REHIRE_ROADMAP.md` | Employee Movement/Status/Rehire roadmap | Phase-by-phase execution record untuk movement, employment status, rehire, scheduler, hardening, dan handover. |
@@ -39,6 +40,22 @@ Aturan root:
 | `docs/assignment/TODO-assignment-deployment-live.md` | Assignment & Deployment execution record | Resume audit dan kelanjutan implementasi penempatan historis. |
 | `docs/assignment/ASSIGNMENT_DEPLOYMENT_ROADMAP.md` | Assignment & Deployment roadmap | Fase data contract sampai consumer migration dan handover. |
 | `docs/workforce-saas-core/76-employee-v2-performance-ux-audit-plan.md` | Employee V2 performance, UX, decoration, and frontend boundary | Source of truth Employee V2 untuk performance audit, smoothness, decoration rules, runtime contract, dan anti-vibe-coding boundary. |
+
+## Domain Folder Map
+
+| Folder | Isi |
+| --- | --- |
+| `docs/employee/` | Employee core, lifecycle, Movement/Rehire, data mapping, validation, dan handover. |
+| `docs/employee/nip/` | Audit, API, implementasi, dan completion record generator NIP. |
+| `docs/hr/pkwt/` | Audit, roadmap, API, mapping, import, notification, dan kontrak dokumen PKWT. |
+| `docs/attendance-payroll/` | Kontrak canonical attendance-to-payroll dan flow payroll cutoff. |
+| `docs/shift/` | Audit serta implementation record Shift, Work Mode, Roster, dan Payroll. |
+| `docs/audits/` | Audit lintas domain dan catatan improvement. |
+| `docs/audits/readiness/` | Audit downstream dan production readiness. |
+| `docs/ui-ux/` | Guardrail UI/UX dashboard. |
+| `docs/assignment/` | Assignment dan deployment. |
+| `docs/integration/` | Kontrak serta laporan integrasi lintas domain. |
+| `docs/organization/` | Organization domain dan roadmap structure management. |
 
 ## Workforce SaaS Core
 
@@ -118,21 +135,6 @@ Sebelum coding, agent wajib:
 5. Pastikan task tidak melanggar keputusan docs terbaru.
 6. Setelah selesai, tulis ringkasan dokumen yang dipakai dan apakah dokumen perlu update.
 
-## Rekomendasi Folderisasi Fisik Berikutnya
+## Status Folderisasi
 
-Jika ingin benar-benar memindahkan file Markdown ke folder klasifikasi, lakukan sebagai task terpisah dengan audit link.
-
-Usulan folder masa depan:
-
-```text
-docs/
-  00-start-here/
-  01-product-and-saas/
-  02-ui-ux-guardrails/
-  03-operational-readiness/
-  04-module-roadmaps/
-  05-test-and-cutover/
-  archive/
-```
-
-Saat ini belum dilakukan mass move agar referensi antar dokumen tidak putus.
+Folderisasi fisik dokumen non-core telah dilakukan berdasarkan domain. Dokumen bernomor pada `docs/workforce-saas-core/` tetap di lokasi semula untuk mempertahankan urutan keputusan dan execution record.

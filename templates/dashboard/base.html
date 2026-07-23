@@ -372,5 +372,72 @@
       });
     })();
   </script>
+  <script>
+    (function(){
+      const viewportGap = 8;
+
+      const resetFloatingMenu = (details) => {
+        const menu = details?.querySelector(':scope > .dropdown-menu');
+        if (!menu) return;
+        menu.classList.remove('dropdown-menu--floating');
+        menu.style.removeProperty('left');
+        menu.style.removeProperty('top');
+        menu.style.removeProperty('max-height');
+        menu.style.removeProperty('visibility');
+        menu.removeAttribute('data-dropdown-placement');
+      };
+
+      const positionFloatingMenu = (details) => {
+        if (!details?.open) {
+          resetFloatingMenu(details);
+          return;
+        }
+        const trigger = details.querySelector(':scope > summary');
+        const menu = details.querySelector(':scope > .dropdown-menu');
+        if (!trigger || !menu) return;
+
+        menu.classList.add('dropdown-menu--floating');
+        menu.style.visibility = 'hidden';
+        menu.style.maxHeight = `${Math.max(120, window.innerHeight - (viewportGap * 2))}px`;
+
+        const triggerRect = trigger.getBoundingClientRect();
+        const menuWidth = menu.offsetWidth;
+        const menuHeight = menu.offsetHeight;
+        const spaceBelow = window.innerHeight - triggerRect.bottom - viewportGap;
+        const spaceAbove = triggerRect.top - viewportGap;
+        const openAbove = menuHeight > spaceBelow && spaceAbove > spaceBelow;
+        const availableHeight = Math.max(80, openAbove ? spaceAbove - 6 : spaceBelow - 6);
+        const left = Math.min(
+          Math.max(viewportGap, triggerRect.right - menuWidth),
+          Math.max(viewportGap, window.innerWidth - menuWidth - viewportGap)
+        );
+        const top = openAbove
+          ? Math.max(viewportGap, triggerRect.top - Math.min(menuHeight, availableHeight) - 6)
+          : Math.min(window.innerHeight - viewportGap, triggerRect.bottom + 6);
+
+        menu.style.left = `${Math.round(left)}px`;
+        menu.style.top = `${Math.round(top)}px`;
+        menu.style.maxHeight = `${Math.round(availableHeight)}px`;
+        menu.dataset.dropdownPlacement = openAbove ? 'top' : 'bottom';
+        menu.style.visibility = 'visible';
+      };
+
+      const refreshOpenDropdowns = () => {
+        document.querySelectorAll('details.dropdown[open]').forEach(positionFloatingMenu);
+      };
+
+      document.addEventListener('toggle', (event) => {
+        const details = event.target;
+        if (!(details instanceof HTMLDetailsElement) || !details.classList.contains('dropdown')) return;
+        if (!details.open) {
+          resetFloatingMenu(details);
+          return;
+        }
+        window.requestAnimationFrame(() => positionFloatingMenu(details));
+      }, true);
+      window.addEventListener('resize', refreshOpenDropdowns, {passive: true});
+      document.addEventListener('scroll', refreshOpenDropdowns, {capture: true, passive: true});
+    })();
+  </script>
 </body>
 </html>

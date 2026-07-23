@@ -13,7 +13,70 @@
   <div class="tabs live-report-child-tabs live-report-child-tabs--compact" role="tablist" aria-label="Manual Approval Sections">
     <button class="tab-btn live-report-child-tab active" data-tab="attendance" type="button" role="tab" aria-selected="true"><span>Attendance</span></button>
     <button class="tab-btn live-report-child-tab" data-tab="leave" type="button" role="tab" aria-selected="false"><span>Leave</span></button>
+    {% if can_approve_movement %}<button class="tab-btn live-report-child-tab" data-tab="movement" type="button" role="tab" aria-selected="false"><span>Movement & Rehire</span><span class="badge pending">{{ movement_approval_items|length }}</span></button>{% endif %}
+    {% if can_approve_movement %}<button class="tab-btn live-report-child-tab" data-tab="workflow-analytics" type="button" role="tab" aria-selected="false"><span>Workflow Analytics</span></button>{% endif %}
   </div>
+
+  {% if can_approve_movement %}
+  <div class="tab-panel" id="tab-movement">
+    <div class="alert info">Inbox ini hanya menampilkan request menunggu approval. Reminder dan escalation tidak pernah melakukan auto-approve.</div>
+    <div class="table-wrap">
+      <table class="table approval-table" aria-label="Movement and Rehire approval inbox">
+        <thead><tr><th>Request</th><th>Employee</th><th>Effective</th><th>SLA</th><th>Requester</th><th>Aksi</th></tr></thead>
+        <tbody>
+          {% for item in movement_approval_items %}
+          <tr>
+            <td><strong>{{ item.movement_number }}</strong><div class="muted">{{ "Rehire" if item.movement_type == "REHIRE" else item.movement_type|replace("_", " ")|title }}</div></td>
+            <td><strong>{{ item.employee_name or "-" }}</strong><div class="muted">{{ item.employee_number or "-" }}</div></td>
+            <td>{{ item.effective_date or "-" }}</td>
+            <td><span class="badge {{ 'danger' if item.sla_status == 'overdue' else 'pending' if item.sla_status == 'due_soon' else 'success' }}">{{ item.sla_status|replace("_", " ")|title }}</span><div class="muted">{{ item.sla_hours_remaining if item.sla_hours_remaining is not none else "-" }} jam · Eskalasi {{ item.approval_escalation_level or 0 }}</div></td>
+            <td>User #{{ item.requested_by_user_id or "-" }}<div class="muted">{{ item.requested_at or "-" }}</div></td>
+            <td><a class="btn small primary" href="{{ url_for('admin.employees_movement_status_page', rehire_status='PENDING_APPROVAL' if item.movement_type == 'REHIRE' else none, status='PENDING_APPROVAL' if item.movement_type != 'REHIRE' else none, employee_id=item.employee_id) }}">Review</a></td>
+          </tr>
+          {% else %}
+          <tr><td colspan="6" class="muted">Tidak ada Movement/Rehire menunggu approval.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% endif %}
+
+  {% if can_approve_movement %}
+  {% set workflow_summary = workflow_analytics.summary or {} %}
+  <div class="tab-panel" id="tab-workflow-analytics">
+    <form class="movement-filter-form" method="get" action="{{ url_for('admin.approvals') }}">
+      <label class="form-row"><span>Dari</span><input class="input" type="date" name="workflow_date_from" value="{{ workflow_analytics.period.date_from }}" /></label>
+      <label class="form-row"><span>Sampai</span><input class="input" type="date" name="workflow_date_to" value="{{ workflow_analytics.period.date_to }}" /></label>
+      <div class="movement-filter-actions">
+        <button class="btn secondary" type="submit">Terapkan Periode</button>
+        {% if can_export_workflow %}<a class="btn" href="{{ url_for('admin.employees_workflow_analytics_export', date_from=workflow_analytics.period.date_from, date_to=workflow_analytics.period.date_to) }}">Export Audit CSV</a>{% endif %}
+      </div>
+    </form>
+    <div class="workflow-analytics-kpis">
+      <article><span>Total Request</span><strong>{{ workflow_summary.total or 0 }}</strong></article>
+      <article><span>Pending Approval</span><strong>{{ workflow_summary.pending_approval or 0 }}</strong></article>
+      <article><span>SLA Breach</span><strong>{{ workflow_summary.sla_breached or 0 }}</strong><small>{{ workflow_summary.sla_breach_rate_percent or 0 }}%</small></article>
+      <article><span>Rata-rata Approval</span><strong>{{ workflow_summary.avg_approval_hours if workflow_summary.avg_approval_hours is not none else '-' }}</strong><small>jam</small></article>
+      <article><span>Rata-rata Apply</span><strong>{{ workflow_summary.avg_apply_hours if workflow_summary.avg_apply_hours is not none else '-' }}</strong><small>jam</small></article>
+      <article><span>Failed</span><strong>{{ workflow_summary.failed or 0 }}</strong></article>
+    </div>
+    <div class="workflow-analytics-grid">
+      <section class="card">
+        <h3>Tren Workflow</h3>
+        <div class="table-wrap"><table class="table"><thead><tr><th>Tanggal</th><th>Diajukan</th><th>Diputuskan</th><th>Applied</th><th>Breach</th></tr></thead><tbody>
+          {% for item in workflow_analytics.trend %}<tr><td>{{ item.date }}</td><td>{{ item.requested }}</td><td>{{ item.decided }}</td><td>{{ item.applied }}</td><td>{{ item.breached }}</td></tr>{% else %}<tr><td colspan="5" class="muted">Belum ada data pada periode ini.</td></tr>{% endfor %}
+        </tbody></table></div>
+      </section>
+      <section class="card">
+        <h3>Performa Approver</h3>
+        <div class="table-wrap"><table class="table"><thead><tr><th>Approver</th><th>Keputusan</th><th>Approve/Reject</th><th>Avg Jam</th><th>Breach</th></tr></thead><tbody>
+          {% for item in workflow_analytics.approvers %}<tr><td>User #{{ item.user_id }}</td><td>{{ item.decisions }}</td><td>{{ item.approved }}/{{ item.rejected }}</td><td>{{ item.avg_approval_hours if item.avg_approval_hours is not none else '-' }}</td><td>{{ item.breached }} ({{ item.breach_rate_percent }}%)</td></tr>{% else %}<tr><td colspan="5" class="muted">Belum ada keputusan Approver.</td></tr>{% endfor %}
+        </tbody></table></div>
+      </section>
+    </div>
+  </div>
+  {% endif %}
 
   <!-- Attendance Tab -->
   <div class="tab-panel active" id="tab-attendance">
@@ -385,9 +448,9 @@
         const activeTab = document.querySelector('.live-report-child-tab.active').dataset.tab;
         if (activeTab === 'attendance') {
           loadAttendanceData();
-        } else {
-          loadLeaveData();
-        }
+      } else if (targetTab === 'leave') {
+        loadLeaveData();
+      }
       } else {
         alert(response.message || 'Gagal memproses approval');
       }

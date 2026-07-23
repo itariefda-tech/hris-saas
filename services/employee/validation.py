@@ -20,6 +20,7 @@ EMPLOYMENT_STATUS_VALUES = {
     "terminated",
     "retired",
     "inactive",
+    "blacklisted",
 }
 EMPLOYMENT_TYPE_VALUES = {"permanent", "contract", "probation", "intern", "daily", "freelance", "outsourced"}
 CONTRACT_STATUS_VALUES = {"draft", "active", "expired", "terminated", "archived"}

@@ -4,7 +4,7 @@
 {% set subtitle = "Kelola request movement, approval, apply, dan history employee." %}
 
 {% block head_extra %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/employee_movement_status.css') }}" />
+<link rel="stylesheet" href="{{ url_for('static', filename='css/employee_movement_status.css') }}?v={{ boot_id|default('') }}" />
 {% endblock %}
 
 {% block body %}
@@ -20,6 +20,9 @@
      data-prefill-employee-id="{{ selected_employee_id or '' }}">
   <div class="card">
       <div class="movement-toolbar">
+        <div class="movement-primary-actions">
+          {% if movement_capabilities.request %}<button class="btn" type="button" data-movement-open-create aria-controls="movement-create-modal" aria-haspopup="dialog">Create Movement</button>{% endif %}
+        </div>
         <form class="movement-filter-form" method="get" action="{{ url_for('admin.employees_movement_status_page') }}" data-movement-filter-form>
           <label class="form-row">
             <span>Employee</span>
@@ -81,12 +84,8 @@
           <div class="movement-filter-actions">
             <a class="btn secondary" href="{{ url_for('admin.employees_movement_status_page') }}">Reset</a>
             <button class="btn secondary" type="submit">Filter</button>
-            <button class="btn" type="button" data-movement-open-create>Create Movement</button>
           </div>
         </form>
-        <div class="movement-primary-actions">
-          <a class="btn secondary" href="{{ url_for('admin.employees') }}">Back to Employee List</a>
-        </div>
       </div>
 
       <div class="movement-status-tabs" aria-label="Movement status quick filters">
@@ -115,7 +114,7 @@
                   <th>Action</th>
                 </tr>
               </thead>
-              <tbody data-movement-list-body>
+              <tbody data-movement-list-body data-total="{{ movement_pagination.total or 0 }}">
                 {% for movement in movement_requests %}
                 <tr data-movement-row="{{ movement.id }}">
                   <td>
@@ -138,7 +137,7 @@
                   </td>
                 </tr>
                 {% else %}
-                <tr>
+                <tr data-movement-empty>
                   <td colspan="7" class="muted">Belum ada movement request sesuai filter.</td>
                 </tr>
                 {% endfor %}
@@ -146,7 +145,7 @@
             </table>
           </div>
           <div class="movement-table-footer">
-            <span class="muted">{{ movement_pagination.total or 0 }} request ditemukan</span>
+            <span class="muted" data-movement-total>{{ movement_pagination.total or 0 }} request ditemukan</span>
             <span class="muted">Page {{ movement_pagination.page or 1 }} / {{ ((movement_pagination.total or 0) // (movement_pagination.limit or 25)) + (1 if (movement_pagination.total or 0) % (movement_pagination.limit or 25) else 0) }}</span>
           </div>
         </section>
@@ -163,9 +162,9 @@
         <div class="movement-section-head">
           <div>
             <h3>Rehire Requests</h3>
-            <p class="muted">Lookup former employee, ajukan rehire, dan pantau follow-up assignment/account/payroll.</p>
+            <p class="muted">Lookup former employee, ajukan Rehire, dan pantau hasil Assignment serta kebijakan Account.</p>
           </div>
-          <button class="btn" type="button" data-rehire-open-create>Create Rehire</button>
+          {% if movement_capabilities.request %}<button class="btn" type="button" data-rehire-open-create>Create Rehire</button>{% endif %}
         </div>
         <form class="movement-filter-form" method="get" action="{{ url_for('admin.employees_movement_status_page') }}">
           <label class="form-row">
@@ -200,7 +199,7 @@
                     <th>Action</th>
                   </tr>
                 </thead>
-                <tbody data-rehire-list-body>
+                <tbody data-rehire-list-body data-total="{{ rehire_pagination.total or 0 }}">
                   {% for rehire in rehire_requests %}
                   {% set pending = rehire.integration_status if rehire.integration_status else {} %}
                   <tr data-rehire-row="{{ rehire.id }}">
@@ -230,7 +229,7 @@
                     </td>
                   </tr>
                   {% else %}
-                  <tr>
+                  <tr data-rehire-empty>
                     <td colspan="7" class="muted">Belum ada rehire request sesuai filter.</td>
                   </tr>
                   {% endfor %}
@@ -238,7 +237,7 @@
               </table>
             </div>
             <div class="movement-table-footer">
-              <span class="muted">{{ rehire_pagination.total or 0 }} rehire request ditemukan</span>
+              <span class="muted" data-rehire-total>{{ rehire_pagination.total or 0 }} rehire request ditemukan</span>
               <span class="muted">Page {{ rehire_pagination.page or 1 }}</span>
             </div>
           </section>
@@ -254,13 +253,14 @@
     </div>
   </div>
 
-  <div class="movement-modal" data-movement-modal hidden aria-hidden="true">
+  <div class="movement-modal" id="movement-create-modal" data-movement-modal hidden aria-hidden="true">
     <section class="movement-modal-panel" role="dialog" aria-modal="true" aria-labelledby="movement-form-title">
       <form data-movement-form>
         <div class="movement-modal-header">
           <h3 id="movement-form-title">Create Movement</h3>
           <button class="movement-icon-btn" type="button" data-movement-close aria-label="Close movement form">&times;</button>
         </div>
+        <div class="movement-message movement-modal-message is-error" data-movement-modal-message role="alert" tabindex="-1" hidden></div>
         <div class="movement-modal-body">
           <input type="hidden" name="movement_id" />
           <label class="form-row">
@@ -288,25 +288,50 @@
             <span>Effective Date</span>
             <input class="input" type="date" name="effective_date" required />
           </label>
-          <label class="form-row">
+          <label class="form-row" data-movement-single-item>
             <span>Field</span>
             <select class="input" name="field_name" required>
-              <option value="position_name">Position</option>
-              <option value="department_name">Department</option>
-              <option value="job_level_name">Job Level</option>
-              <option value="employment_status">Employment Status</option>
-              <option value="employment_type">Employment Type</option>
-              <option value="project_or_division_name">Project/Division</option>
-              <option value="work_location_id">Work Location ID</option>
-              <option value="contract_number">Contract Number</option>
-              <option value="contract_start_date">Contract Start Date</option>
-              <option value="contract_end_date">Contract End Date</option>
+              <option value="position_id">Position</option>
+              <option value="job_level_id">Job Level</option>
             </select>
           </label>
-          <label class="form-row">
+          <label class="form-row" data-movement-single-item>
             <span>After Value</span>
-            <input class="input" name="after_value" required />
+            <input class="input" name="after_value" list="movement-employment-status-values" required />
+            <select class="input" name="after_master_value" hidden disabled></select>
+            <datalist id="movement-employment-status-values">
+              <option value="active">Active</option>
+              <option value="probation">Probation</option>
+              <option value="contract">Contract</option>
+              <option value="permanent">Permanent</option>
+              <option value="suspended">Suspended</option>
+              <option value="inactive">Inactive</option>
+              <option value="resigned">Resigned</option>
+              <option value="terminated">Terminated</option>
+              <option value="retired">Retired</option>
+              <option value="blacklisted">Blacklisted / Terblokir</option>
+            </datalist>
           </label>
+          <div class="form-row form-row--wide" data-movement-contract-fields hidden>
+            <span>Contract Extension Detail</span>
+            <div class="movement-contract-grid">
+              <label class="form-row"><span>Contract Number</span><input class="input" name="contract_number" /></label>
+              <label class="form-row"><span>Contract Type</span><input class="input" name="contract_type" placeholder="contract" /></label>
+              <label class="form-row"><span>Contract Status</span><select class="input" name="contract_status"><option value="active">Active</option><option value="draft">Draft</option><option value="expired">Expired</option><option value="terminated">Terminated</option><option value="archived">Archived</option></select></label>
+              <label class="form-row"><span>Contract Start Date</span><input class="input" type="date" name="contract_start_date" /></label>
+              <label class="form-row"><span>Contract End Date</span><input class="input" type="date" name="contract_end_date" /></label>
+              <label class="form-row"><span>Contract Notes</span><input class="input" name="contract_notes" /></label>
+            </div>
+            <small class="muted">Contract End Date wajib. Field lain dapat diisi bersama dalam satu request.</small>
+          </div>
+          <div class="form-row form-row--wide" data-movement-placement-fields hidden>
+            <span>Operational Placement</span>
+            <div class="movement-contract-grid">
+              <label class="form-row"><span>Client</span><select class="input" name="placement_client_id"><option value="">Select client</option>{% for client in clients %}<option value="{{ client.id }}">{{ client.name }}</option>{% endfor %}</select></label>
+              <label class="form-row"><span>Site</span><select class="input" name="placement_site_id" disabled><option value="">Select site</option></select></label>
+            </div>
+            <small class="muted">Mutation/Rotation memperbarui Assignment melalui Site. Shift dan work mode tetap dikelola melalui Employee Roster.</small>
+          </div>
           <label class="form-row">
             <span>Supporting Document ID</span>
             <input class="input" name="supporting_document_id" inputmode="numeric" placeholder="Optional document id" />
@@ -322,7 +347,7 @@
         </div>
         <div class="movement-modal-footer">
           <button class="btn secondary" type="button" data-movement-close>Cancel</button>
-          <button class="btn" type="submit">Save Draft</button>
+          <button class="btn" type="submit" data-movement-submit>Save Draft</button>
         </div>
       </form>
     </section>
@@ -335,6 +360,7 @@
           <h3 id="rehire-form-title">Create Rehire</h3>
           <button class="movement-icon-btn" type="button" data-rehire-close aria-label="Close rehire form">&times;</button>
         </div>
+        <div class="movement-message movement-modal-message is-error" data-rehire-modal-message role="alert" tabindex="-1" hidden></div>
         <div class="movement-modal-body">
           <input type="hidden" name="employee_id" />
           <label class="form-row form-row--wide">
@@ -364,15 +390,15 @@
           </label>
           <label class="form-row">
             <span>Department</span>
-            <input class="input" name="department_name" />
+            <select class="input" name="department_id"><option value="">Keep previous department</option>{% for department in departments %}<option value="{{ department.id }}">{{ department.code }} - {{ department.name }}</option>{% endfor %}</select>
           </label>
           <label class="form-row">
             <span>Position</span>
-            <input class="input" name="position_name" />
+            <select class="input" name="position_id"><option value="">Keep previous position</option>{% for position in positions %}<option value="{{ position.id }}">{{ position.code }} - {{ position.name }}</option>{% endfor %}</select>
           </label>
           <label class="form-row">
             <span>Job Level</span>
-            <input class="input" name="job_level_name" />
+            <select class="input" name="job_level_id"><option value="">Keep previous job level</option>{% for level in job_levels %}<option value="{{ level.id }}">{{ level.code }} - {{ level.name }}</option>{% endfor %}</select>
           </label>
           <label class="form-row">
             <span>Contract Number</span>
@@ -386,20 +412,15 @@
             <span>Supporting Document ID</span>
             <input class="input" name="supporting_document_id" inputmode="numeric" placeholder="Optional document id" />
           </label>
+          <label class="form-row"><span>Placement Client</span><select class="input" name="rehire_client_id" required><option value="">Select client</option>{% for client in clients %}<option value="{{ client.id }}">{{ client.name }}</option>{% endfor %}</select></label>
+          <label class="form-row"><span>Placement Site</span><select class="input" name="rehire_site_id" required disabled><option value="">Select site</option></select></label>
           <label class="form-row">
-            <span>Assignment Hook</span>
-            <input class="input" name="assignment_payload" placeholder="site_id=1, shift_id=2, work_mode=onsite" />
-          </label>
-          <label class="form-row">
-            <span>Payroll Hooks</span>
-            <input class="input" name="payroll_hooks" placeholder="payroll,benefit,leave,bpjs,tax" />
-          </label>
-          <label class="form-row">
-            <span>Account</span>
-            <select class="input" name="reactivate_account">
-              <option value="">No account action</option>
-              <option value="1">Request reactivation policy review</option>
+            <span>Account Policy</span>
+            <select class="input" name="account_policy">
+              <option value="KEEP_DISABLED">Keep account disabled</option>
+              <option value="REACTIVATE_ON_APPLY">Reactivate account when Rehire is applied</option>
             </select>
+            <small class="muted">Reactivation only runs after the approved Rehire is applied.</small>
           </label>
           <label class="form-row form-row--wide">
             <span>Reason</span>
@@ -417,9 +438,34 @@
       </form>
     </section>
   </div>
+
+  <div class="movement-modal" data-workflow-action-modal hidden aria-hidden="true">
+    <section class="movement-modal-panel movement-action-dialog" role="dialog" aria-modal="true" aria-labelledby="workflow-action-title">
+      <form data-workflow-action-form>
+        <div class="movement-modal-header">
+          <h3 id="workflow-action-title" data-workflow-action-title>Konfirmasi Workflow</h3>
+          <button class="movement-icon-btn" type="button" data-workflow-action-close aria-label="Tutup konfirmasi">&times;</button>
+        </div>
+        <div class="movement-modal-body">
+          <p class="movement-action-description" data-workflow-action-description></p>
+          <label class="form-row form-row--wide" data-workflow-action-reason hidden>
+            <span>Alasan</span>
+            <textarea class="input" name="reason" rows="3" placeholder="Tuliskan alasan agar tercatat pada workflow"></textarea>
+          </label>
+          <div class="movement-message movement-modal-message is-error" data-workflow-action-error role="alert" hidden></div>
+        </div>
+        <div class="movement-modal-footer">
+          <button class="btn secondary" type="button" data-workflow-action-close>Batal</button>
+          <button class="btn" type="submit" data-workflow-action-submit>Proses</button>
+        </div>
+      </form>
+    </section>
+  </div>
 </div>
 
 <script type="application/json" id="movement-initial-data">{{ movement_requests|tojson }}</script>
 <script type="application/json" id="rehire-initial-data">{{ rehire_requests|tojson }}</script>
-<script src="{{ url_for('static', filename='js/employee_movement_status.js') }}" defer></script>
+<script type="application/json" id="movement-capabilities">{{ movement_capabilities|tojson }}</script>
+<script type="application/json" id="movement-master-data">{{ {'departments': departments, 'positions': positions, 'job_levels': job_levels, 'clients': clients, 'sites': sites}|tojson }}</script>
+<script src="{{ url_for('static', filename='js/employee_movement_status.js') }}?v={{ boot_id|default('') }}" defer></script>
 {% endblock %}

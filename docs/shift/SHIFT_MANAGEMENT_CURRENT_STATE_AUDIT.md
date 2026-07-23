@@ -1161,7 +1161,7 @@ SHIFT-1 dan SHIFT-2 **tidak digabung** pada rekomendasi pertama karena Shift mas
 
 ### Files Changed
 
-- `SHIFT_MANAGEMENT_CURRENT_STATE_AUDIT.md`
+- `docs/shift/SHIFT_MANAGEMENT_CURRENT_STATE_AUDIT.md`
 
 ### Database Changes
 
@@ -1247,7 +1247,7 @@ SHIFT-1 dan SHIFT-2 **tidak digabung** pada rekomendasi pertama karena Shift mas
 
 - `app.py`
 - `tests/test_shift_master_hardening_shift1.py`
-- `SHIFT_MANAGEMENT_CURRENT_STATE_AUDIT.md`
+- `docs/shift/SHIFT_MANAGEMENT_CURRENT_STATE_AUDIT.md`
 
 ### Database Changes
 
@@ -1344,7 +1344,7 @@ Catatan deployment: migration unique index akan menolak startup bila database ta
 - `templates/dashboard/admin_assignments.html`
 - `tests/test_shift_assignment_site_hardening_shift2.py`
 - `tests/test_assignment_data_quality_report.py`
-- `SHIFT_MANAGEMENT_CURRENT_STATE_AUDIT.md`
+- `docs/shift/SHIFT_MANAGEMENT_CURRENT_STATE_AUDIT.md`
 
 ### Database Changes
 
@@ -1449,7 +1449,7 @@ Total test pada completion run: 60 passed.
 
 - `app.py`
 - `tests/test_shift_policy_resolution_shift3.py`
-- `SHIFT_MANAGEMENT_CURRENT_STATE_AUDIT.md`
+- `docs/shift/SHIFT_MANAGEMENT_CURRENT_STATE_AUDIT.md`
 
 ### Database Changes
 
@@ -1567,7 +1567,7 @@ Ketiga temuan tidak diedit dalam SHIFT-3 karena berada di luar Policy/Shift reso
 - `app.py`
 - `tests/test_attendance_writer_stage7.py`
 - `tests/test_shift_attendance_snapshot_shift4.py`
-- `SHIFT_MANAGEMENT_CURRENT_STATE_AUDIT.md`
+- `docs/shift/SHIFT_MANAGEMENT_CURRENT_STATE_AUDIT.md`
 
 ### Database Changes
 
@@ -2185,7 +2185,7 @@ Rollback:
 
 - `app.py`
 - `tests/test_shift_employee_canonical_r1b.py`
-- `SHIFT_MANAGEMENT_CURRENT_STATE_AUDIT.md`
+- `docs/shift/SHIFT_MANAGEMENT_CURRENT_STATE_AUDIT.md`
 - `presensi.db` received the additive idempotent schema changes described above.
 
 ### Data-Quality Findings
@@ -2503,7 +2503,7 @@ JSON output is supported for machine-readable migration evidence.
 
 - `app.py`
 - `tests/test_shift_assignment_migration_r1c.py`
-- `SHIFT_MANAGEMENT_CURRENT_STATE_AUDIT.md`
+- `docs/shift/SHIFT_MANAGEMENT_CURRENT_STATE_AUDIT.md`
 - `presensi.db` received additive migration metadata schema and the zero-row local
   dry-run/apply batch.
 
@@ -2698,7 +2698,7 @@ an explicit Employee Roster before use.
 - `tests/test_shift_policy_resolution_shift3.py`
 - `tests/test_attendance_calculation_stage5.py`
 - `tests/test_workforce_saas_phase2_3_baseline.py`
-- `SHIFT_MANAGEMENT_CURRENT_STATE_AUDIT.md`
+- `docs/shift/SHIFT_MANAGEMENT_CURRENT_STATE_AUDIT.md`
 
 ### Tests Executed
 
@@ -2871,7 +2871,7 @@ readiness from the canonical resolver.
 - `app.py`
 - `tests/test_shift_attendance_compatibility_r1e.py`
 - `tests/test_attendance_payroll_integration.py`
-- `SHIFT_MANAGEMENT_CURRENT_STATE_AUDIT.md`
+- `docs/shift/SHIFT_MANAGEMENT_CURRENT_STATE_AUDIT.md`
 
 ### Tests Executed
 
@@ -3003,8 +3003,8 @@ Employee schedules.
 - `tests/test_shift_site_assignment_deprecation_r1f.py`
 - `tests/test_shift_assignment_site_hardening_shift2.py`
 - `tests/test_workforce_saas_phase2_3_baseline.py`
-- `docs/TODO-shift-workmode-payroll.md`
-- `SHIFT_MANAGEMENT_CURRENT_STATE_AUDIT.md`
+- `docs/shift/TODO-shift-workmode-payroll.md`
+- `docs/shift/SHIFT_MANAGEMENT_CURRENT_STATE_AUDIT.md`
 
 ### Verification
 
@@ -3137,8 +3137,8 @@ remain the individual rows in `employee_rosters`.
 - `tests/test_shift_bulk_employee_management_r1g.py`
 - `tests/test_shift_employee_canonical_r1b.py`
 - `tests/test_workforce_saas_phase2_3_baseline.py`
-- `docs/TODO-shift-workmode-payroll.md`
-- `SHIFT_MANAGEMENT_CURRENT_STATE_AUDIT.md`
+- `docs/shift/TODO-shift-workmode-payroll.md`
+- `docs/shift/SHIFT_MANAGEMENT_CURRENT_STATE_AUDIT.md`
 
 ### Verification
 

@@ -263,7 +263,7 @@ docs/workforce-saas-core/79-shift-workmode-payroll-roadmap.md
 
 ```text
 docs/workforce-saas-core/79-shift-workmode-payroll-roadmap.md
-docs/TODO-shift-workmode-payroll.md
+docs/shift/TODO-shift-workmode-payroll.md
 app.py
 templates/dashboard/admin_assignments.html
 templates/dashboard/admin_employees.html
@@ -615,4 +615,4 @@ Rekomendasi lanjut Phase 13 - Production Rollout Automation:
 
 ## Resume Prompt
 
-Lanjutkan roadmap setelah Phase 12. Baca `docs/TODO-shift-workmode-payroll.md` dan `docs/workforce-saas-core/79-shift-workmode-payroll-roadmap.md` dulu, lalu buat Phase 13 untuk production rollout automation: preview bulk actions, job queue tenant besar, alert delivery, runbook export, dan penerapan default untuk tenant baru.
+Lanjutkan roadmap setelah Phase 12. Baca `docs/shift/TODO-shift-workmode-payroll.md` dan `docs/workforce-saas-core/79-shift-workmode-payroll-roadmap.md` dulu, lalu buat Phase 13 untuk production rollout automation: preview bulk actions, job queue tenant besar, alert delivery, runbook export, dan penerapan default untuk tenant baru.

@@ -159,7 +159,7 @@ Tujuan: memastikan titik awal sebelum coding.
 Output yang direkam:
 
 ```text
-docs/TODO-shift-workmode-payroll.md
+docs/shift/TODO-shift-workmode-payroll.md
 - Current DB fields:
 - Current routes:
 - Current payroll dependency:
@@ -196,7 +196,7 @@ Tujuan: membuat fondasi data tanpa mengubah behavior lama.
 Output yang direkam:
 
 ```text
-docs/TODO-shift-workmode-payroll.md
+docs/shift/TODO-shift-workmode-payroll.md
 - Phase 1 schema changes:
 - Backfill strategy:
 - Compatibility notes:
@@ -261,7 +261,7 @@ Checklist:
 Output yang direkam:
 
 ```text
-docs/TODO-shift-workmode-payroll.md
+docs/shift/TODO-shift-workmode-payroll.md
 - Phase 2 resolver behavior:
 - Edge cases:
 - Tests added:
@@ -302,7 +302,7 @@ Checklist:
 Output yang direkam:
 
 ```text
-docs/TODO-shift-workmode-payroll.md
+docs/shift/TODO-shift-workmode-payroll.md
 - Phase 3 attendance behavior:
 - Snapshot fields:
 - Manual smoke:
@@ -364,7 +364,7 @@ Checklist:
 Output yang direkam:
 
 ```text
-docs/TODO-shift-workmode-payroll.md
+docs/shift/TODO-shift-workmode-payroll.md
 - Phase 4A payroll formula:
 - Baseline official tetap `attendance_summary_by_cycle`.
 - Candidate dry-run memakai `work_plan`.
@@ -416,7 +416,7 @@ Checklist:
 Output yang direkam:
 
 ```text
-docs/TODO-shift-workmode-payroll.md
+docs/shift/TODO-shift-workmode-payroll.md
 - Phase 5 UI routes:
   - `admin.settings_shift_master_create`
   - `admin.settings_shift_master_update`
@@ -461,7 +461,7 @@ Checklist:
 Output yang direkam:
 
 ```text
-docs/TODO-shift-workmode-payroll.md
+docs/shift/TODO-shift-workmode-payroll.md
 - Phase 6 assignment behavior:
   - assignment create/update menyimpan `shift_id`, `work_mode_policy_id`, dan `default_work_mode`.
   - `_resolve_employee_work_plan` memakai default assignment saat roster harian belum ada.
@@ -506,7 +506,7 @@ Checklist:
 Output yang direkam:
 
 ```text
-docs/TODO-shift-workmode-payroll.md
+docs/shift/TODO-shift-workmode-payroll.md
 - Phase 7 roster flows:
 - Bulk tools:
 - Approval/lock decision:
@@ -546,7 +546,7 @@ Checklist:
 Output yang direkam:
 
 ```text
-docs/TODO-shift-workmode-payroll.md
+docs/shift/TODO-shift-workmode-payroll.md
 - Phase 8 employee UX:
 - Mobile smoke devices:
 - Result:
@@ -578,7 +578,7 @@ Checklist:
 Output yang direkam:
 
 ```text
-docs/TODO-shift-workmode-payroll.md
+docs/shift/TODO-shift-workmode-payroll.md
 - Phase 9 reports:
 - Export fields:
 - Audit checks:
@@ -614,7 +614,7 @@ Checklist:
 Output yang direkam:
 
 ```text
-docs/TODO-shift-workmode-payroll.md
+docs/shift/TODO-shift-workmode-payroll.md
 - Phase 10 cutover tenants:
 - Dry-run diff: payroll review summary dan critical diff blocker tersedia.
 - Rollback command: tenant setting OFF atau unset `SHIFT_WORKMODE_PAYROLL_V2`.
@@ -643,7 +643,7 @@ Checklist:
 Output yang direkam:
 
 ```text
-docs/TODO-shift-workmode-payroll.md
+docs/shift/TODO-shift-workmode-payroll.md
 - Phase 11 migration hardening:
 - Backfill plan:
 - Work Plan Review approval:
@@ -675,7 +675,7 @@ Checklist:
 Output yang direkam:
 
 ```text
-docs/TODO-shift-workmode-payroll.md
+docs/shift/TODO-shift-workmode-payroll.md
 - Phase 12 pilot rollout:
 - Bulk approve:
 - Pilot runbook:
@@ -693,7 +693,7 @@ What next:
 Selama pengerjaan, setiap sesi wajib update file:
 
 ```text
-docs/TODO-shift-workmode-payroll.md
+docs/shift/TODO-shift-workmode-payroll.md
 ```
 
 Template isi:
@@ -721,7 +721,7 @@ Last commit:
 ## Next Step
 
 ## Resume Prompt
-Lanjutkan roadmap 79 phase <x>. Baca docs/TODO-shift-workmode-payroll.md dulu, lalu lanjut dari Next Step.
+Lanjutkan roadmap 79 phase <x>. Baca docs/shift/TODO-shift-workmode-payroll.md dulu, lalu lanjut dari Next Step.
 ```
 
 Aturan:

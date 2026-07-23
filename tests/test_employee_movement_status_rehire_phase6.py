@@ -61,6 +61,9 @@ def rehire_phase6_db(tmp_path, monkeypatch):
                 (employee_id, nik, name, email, phone, active, number),
             )
         presensi._ensure_employee_movement_status_rehire_schema(conn)
+        conn.execute("INSERT INTO departments (id, tenant_id, unit_code, name, status, is_active, created_at) VALUES (61, 1, 'DEPT-CC', 'Command Center', 'ACTIVE', 1, CURRENT_TIMESTAMP)")
+        conn.execute("INSERT INTO job_levels (id, tenant_id, level_code, name, hierarchy_rank, status, is_active, created_at) VALUES (62, 1, 'LVL-SR', 'Senior Staff', 10, 'ACTIVE', 1, CURRENT_TIMESTAMP)")
+        conn.execute("INSERT INTO positions (id, tenant_id, position_code, name, organization_unit_id, job_level_id, status, is_active, created_at) VALUES (63, 1, 'POS-SG', 'Senior Guard', 61, 62, 'ACTIVE', 1, CURRENT_TIMESTAMP)")
         conn.execute(
             """
             INSERT OR IGNORE INTO clients (
@@ -147,23 +150,15 @@ def _rehire_payload(**overrides):
         "reason": "Rehire experienced guard",
         "notes": "Phase 6 backend test",
         "employment_type": "contract",
-        "department_name": "Command Center",
-        "position_name": "Senior Guard",
-        "job_level_name": "Senior Staff",
+        "department_id": 61,
+        "position_id": 63,
+        "job_level_id": 62,
         "contract_number": "REH-PKWT-P6",
         "contract_end_date": "2026-12-31",
         "assignment_payload": {
-            "client_id": 17,
             "site_id": 31,
-            "shift_id": 7,
-            "work_mode": "onsite",
         },
-        "reactivate_account": True,
-        "payroll_payload": {"payroll_group": "monthly_guard"},
-        "benefit_payload": {"plan_code": "standard"},
-        "leave_payload": {"policy_code": "annual_standard"},
-        "bpjs_payload": {"class": "standard"},
-        "tax_payload": {"ptkp_status": "TK0"},
+        "account_policy": "REACTIVATE_ON_APPLY",
     }
     payload.update(overrides)
     return payload
@@ -192,22 +187,21 @@ def test_rehire_lookup_draft_submit_approve_apply_and_history(rehire_phase6_db):
         assert applied["request_status"] == "APPLIED"
         assert applied["integration_status"]["assignment"]["status"] == "applied"
         assert applied["integration_status"]["assignment"]["assignment"]["site_id"] == 31
-        assert applied["integration_status"]["account"]["status"] == "pending_policy_review"
+        assert applied["integration_status"]["account"]["status"] == "applied"
         assert applied["integration_status"]["account"]["user"]["id"] == 963
-        assert applied["integration_status"]["payroll"]["status"] == "pending_manual_setup"
-        for component in ("payroll", "benefit", "leave", "bpjs", "tax"):
-            assert applied["integration_status"]["payroll"]["components"][component]["status"] == "pending_manual_setup"
 
         employee = conn.execute("SELECT is_active FROM employees WHERE id=9601").fetchone()
         employment = conn.execute("SELECT employment_status, position_name, join_date FROM employee_employments WHERE employee_id=9601").fetchone()
         contract = conn.execute("SELECT contract_number, contract_status, is_active FROM employee_contracts WHERE employee_id=9601 ORDER BY id DESC LIMIT 1").fetchone()
-        assignment = conn.execute("SELECT employee_id, employee_user_id, site_id, shift_id, status FROM assignments WHERE employee_id=9601 ORDER BY id DESC LIMIT 1").fetchone()
+        assignment = conn.execute("SELECT employee_id, employee_user_id, site_id, status FROM assignments WHERE employee_id=9601 ORDER BY id DESC LIMIT 1").fetchone()
+        account = conn.execute("SELECT is_active FROM users WHERE id=963").fetchone()
         periods = conn.execute("SELECT id, period_number, entry_type, previous_period_id, status FROM employee_employment_periods WHERE employee_id=9601 ORDER BY period_number").fetchall()
         snapshot = conn.execute("SELECT after_snapshot_json FROM employee_movement_requests WHERE id=?", (draft["id"],)).fetchone()
         assert employee["is_active"] == 1
         assert dict(employment) == {"employment_status": "active", "position_name": "Senior Guard", "join_date": date.today().isoformat()}
         assert dict(contract) == {"contract_number": "REH-PKWT-P6", "contract_status": "active", "is_active": 1}
-        assert dict(assignment) == {"employee_id": 9601, "employee_user_id": 963, "site_id": 31, "shift_id": 7, "status": "ACTIVE"}
+        assert dict(assignment) == {"employee_id": 9601, "employee_user_id": 963, "site_id": 31, "status": "ACTIVE"}
+        assert account["is_active"] == 1
         assert [period["period_number"] for period in periods] == [1, 2]
         assert periods[1]["entry_type"] == "REHIRE"
         assert periods[1]["previous_period_id"] == periods[0]["id"]

@@ -62,10 +62,66 @@ def test_nip_sequence_is_concurrency_safe(nip_db):
     finally:
         conn.close()
 
+
+def test_employee_customer_scope_can_be_created_before_site_is_selected(monkeypatch):
+    monkeypatch.setattr(
+        presensi,
+        "_get_tenant_by_id",
+        lambda tenant_id: {"id": tenant_id, "organization_type": "OUTSOURCING"},
+    )
+
+    resolved, error = presensi._resolve_employee_workforce_scope_payload(
+        1,
+        {"workforce_scope": "customer", "site_id": None},
+    )
+
+    assert error is None
+    assert resolved["tenant_id"] == 1
+    assert resolved["site_id"] is None
+    assert resolved["client_id"] is None
+
+
+def test_created_employee_is_immediately_returned_in_tenant_list(nip_db):
+    employee_id = presensi._create_employee(
+        employee_number="MANUAL-LIST-001",
+        name="Pegawai Daftar",
+        email="pegawai-daftar@example.test",
+        no_hp="081200000001",
+        address="Jakarta",
+        gender="male",
+        status_nikah="single",
+        is_active=0,
+        tenant_id=1,
+    )
+
+    assert employee_id > 0
+    listed = presensi._list_employees(tenant_id=1)
+    assert any(row["id"] == employee_id for row in listed)
+
 def test_employee_form_has_generator_without_touching_ktp_field():
     source = (ROOT / "templates/dashboard/partials/employee_create_form.html").read_text(encoding="utf-8")
 
     assert 'data-employee-nip-open' in source
+    assert 'id="employee-nip" type="text" name="employee_number"' in source
+    assert "form.addEventListener('invalid'" in source
+    assert "control.closest('[data-employee-create-parent-panel]')" in source
+    assert source.count('class="employee-required-mark"') == 7
+    assert "data-employee-submit-alert" in source
+    assert "Gagal submit. Lengkapi atau perbaiki:" in source
+    assert "form.querySelectorAll(':invalid')" in source
+    for field_id in (
+        "employee-nip",
+        "employee-name",
+        "employee-email",
+        "employee-phone",
+        "employee-gender",
+        "employee-marital-status",
+        "employee-address",
+    ):
+        field = source.split(f'id="{field_id}"', 1)[1].split(">", 1)[0]
+        assert " required" in field
+    hire_date_field = source.split('id="employee-hire-date"', 1)[1].split("/>", 1)[0]
+    assert " required" not in hire_date_field
     assert "Generate Nomor Induk Pegawai" in source
     assert 'data-employee-nip-first-join-date' in source
     groups = presensi._employee_nip_group_options()

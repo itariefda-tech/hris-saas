@@ -40,6 +40,7 @@ def test_phase9_blocks_duplicate_open_field_effective_date_conflict(movement_pha
             _actor(),
             _payload(
                 movement_number="MOV-P9-CONFLICT-A",
+                movement_type="MUTATION",
                 items=[{"field_name": "department_name", "after_value": "Command Center"}],
             ),
         )
@@ -48,6 +49,7 @@ def test_phase9_blocks_duplicate_open_field_effective_date_conflict(movement_pha
                 _actor(),
                 _payload(
                     movement_number="MOV-P9-CONFLICT-B",
+                    movement_type="MUTATION",
                     items=[{"field_name": "department_name", "after_value": "Field Ops"}],
                 ),
             )
@@ -156,6 +158,7 @@ def test_phase9_scheduler_respects_tenant_scope_and_keeps_partial_failures_isola
             _actor(),
             _payload(
                 movement_number="MOV-P9-SCOPED-DUE",
+                movement_type="MUTATION",
                 items=[{"field_name": "department_name", "after_value": "Command Center"}],
             ),
         )

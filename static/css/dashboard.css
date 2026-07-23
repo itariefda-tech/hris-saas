@@ -3471,6 +3471,16 @@ html[data-theme="light"] .check-grid label{
   opacity: 0;
   transition: transform .2s ease, opacity .2s ease;
 }
+.dropdown-menu.dropdown-menu--floating{
+  position: fixed;
+  right: auto;
+  top: auto;
+  z-index: 10000;
+  max-width: calc(100vw - 16px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  transform: none;
+}
 .dropdown[open] .dropdown-menu{
   transform: translateY(0);
   opacity: 1;
@@ -4012,5 +4022,56 @@ html[data-theme="light"] .hr-settings-shell .tab-btn.live-report-child-tab.activ
   .hr-settings-shell .hr-management-child-tabs,
   .hr-settings-shell .live-report-child-tabs{
     grid-template-columns:1fr;
+  }
+}
+.workflow-analytics-kpis {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(120px, 1fr));
+  gap: 10px;
+  margin: 14px 0;
+}
+
+.workflow-analytics-kpis article {
+  display: grid;
+  gap: 4px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+}
+
+.workflow-analytics-kpis span,
+.workflow-analytics-kpis small {
+  color: var(--muted);
+}
+
+.workflow-analytics-kpis strong {
+  color: var(--text);
+  font-size: 22px;
+}
+
+.workflow-analytics-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.workflow-analytics-grid h3 {
+  margin-top: 0;
+}
+
+@media (max-width: 900px) {
+  .workflow-analytics-kpis {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .workflow-analytics-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 560px) {
+  .workflow-analytics-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

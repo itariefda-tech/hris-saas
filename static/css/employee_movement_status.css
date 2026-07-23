@@ -11,8 +11,10 @@
 .movement-primary-actions {
   display: flex;
   gap: 10px;
-  justify-content: flex-end;
+  justify-content: flex-start;
   align-items: center;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
 }
 
 .movement-primary-actions .btn {
@@ -113,6 +115,82 @@
 
 .movement-message.is-success {
   color: #16a34a;
+}
+
+.movement-modal-message {
+  min-height: 0;
+  margin: 12px 18px 0;
+  padding: 10px 12px;
+  border: 1px solid rgba(239, 68, 68, .4);
+  border-radius: 10px;
+  background: rgba(239, 68, 68, .1);
+}
+
+.movement-modal-message[hidden] {
+  display: none;
+}
+
+.movement-modal [aria-invalid="true"] {
+  border-color: #dc2626;
+  box-shadow: 0 0 0 2px rgb(220 38 38 / 18%);
+}
+
+.movement-action-dialog {
+  width: min(520px, calc(100vw - 24px));
+}
+
+.movement-action-description {
+  margin: 0;
+  color: var(--text);
+  line-height: 1.55;
+}
+
+.movement-workflow-timeline {
+  display: grid;
+  gap: 0;
+}
+
+.movement-timeline-event {
+  position: relative;
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  gap: 9px;
+  padding: 7px 0;
+}
+
+.movement-timeline-event:not(:last-child)::before {
+  position: absolute;
+  top: 20px;
+  bottom: -6px;
+  left: 5px;
+  width: 2px;
+  background: var(--border);
+  content: "";
+}
+
+.movement-timeline-dot {
+  z-index: 1;
+  width: 12px;
+  height: 12px;
+  margin-top: 4px;
+  border: 2px solid var(--card);
+  border-radius: 999px;
+  background: #3b82f6;
+}
+
+.movement-operational-alert {
+  display: grid;
+  gap: 4px;
+  padding: 11px 12px;
+  border: 1px solid rgba(239, 68, 68, .42);
+  border-radius: 8px;
+  background: rgba(239, 68, 68, .1);
+  color: #dc2626;
+}
+
+[aria-busy="true"] {
+  cursor: wait;
+  opacity: .7;
 }
 
 .movement-layout {
@@ -269,6 +347,10 @@
   display: none;
 }
 
+.movement-modal:target {
+  display: flex;
+}
+
 .movement-modal-panel {
   width: min(100%, 760px);
   max-height: min(92vh, 860px);
@@ -389,5 +471,17 @@ html[data-theme="light"] .movement-modal-header h3 {
   .movement-primary-actions .btn {
     flex: 0 0 auto;
     width: max-content;
+  }
+}
+.movement-contract-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 8px;
+}
+
+@media (max-width: 720px) {
+  .movement-contract-grid {
+    grid-template-columns: 1fr;
   }
 }

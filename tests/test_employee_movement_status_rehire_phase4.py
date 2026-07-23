@@ -235,6 +235,63 @@ def test_movement_phase4_routes_create_submit_approve_apply_list_and_history(mov
         conn.close()
 
 
+def test_movement_apply_http_persists_failed_status_and_rolls_back_business_changes(movement_phase4_db):
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    headers = {"X-CSRF-Token": "csrf-phase4-movement"}
+
+    with flask_app.test_client() as client:
+        _session_user(client)
+        created = client.post(
+            "/dashboard/admin/employees/movements",
+            json=_payload(
+                movement_number="MOV-HTTP-FAILED-P4",
+                items=[{"field_name": "position_name", "after_value": "Supervisor Guard"}],
+            ),
+            headers=headers,
+        )
+        movement_id = created.get_json()["data"]["id"]
+        client.post(f"/dashboard/admin/employees/movements/{movement_id}/submit", json={}, headers=headers)
+        client.post(f"/dashboard/admin/employees/movements/{movement_id}/approve", json={}, headers=headers)
+
+        # Simulate an external/current-state change after approval. Apply must
+        # reject the stale baseline while keeping the workflow failure record.
+        conn = sqlite3.connect(movement_phase4_db)
+        try:
+            conn.execute(
+                "UPDATE employee_employments SET position_name = 'Changed Outside Movement' WHERE employee_id = 9401"
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+        failed_response = client.post(
+            f"/dashboard/admin/employees/movements/{movement_id}/apply",
+            json={},
+            headers=headers,
+        )
+
+    assert failed_response.status_code == 422
+    assert "Movement conflict" in failed_response.get_json()["message"]
+
+    conn = sqlite3.connect(movement_phase4_db)
+    conn.row_factory = sqlite3.Row
+    try:
+        movement = conn.execute(
+            "SELECT request_status, apply_error, applied_at FROM employee_movement_requests WHERE id = ?",
+            (movement_id,),
+        ).fetchone()
+        employment = conn.execute(
+            "SELECT position_name FROM employee_employments WHERE employee_id = 9401"
+        ).fetchone()
+        assert movement["request_status"] == "FAILED"
+        assert "Movement conflict" in movement["apply_error"]
+        assert movement["applied_at"] is None
+        assert employment["position_name"] == "Changed Outside Movement"
+    finally:
+        conn.close()
+
+
 def test_movement_phase4_routes_reject_cancel_validation_and_permission(movement_phase4_db):
     flask_app = presensi.create_app()
     flask_app.config.update(TESTING=True)

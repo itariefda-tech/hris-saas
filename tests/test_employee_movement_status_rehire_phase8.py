@@ -99,6 +99,7 @@ def test_phase8_effective_date_processor_due_skip_failure_and_retry(movement_pha
             _actor(),
             _payload(
                 movement_number="MOV-P8-DUE",
+                movement_type="MUTATION",
                 items=[{"field_name": "department_name", "after_value": "Command Center"}],
             ),
         )
@@ -135,8 +136,6 @@ def test_phase8_effective_date_processor_due_skip_failure_and_retry(movement_pha
                 "rehire_date": date.today().isoformat(),
                 "reason": "Scheduled rehire phase 8",
                 "employment_type": "contract",
-                "department_name": "Command Center",
-                "position_name": "Rehire Guard",
                 "assignment_payload": {"site_id": 8},
                 "reactivate_account": True,
             },

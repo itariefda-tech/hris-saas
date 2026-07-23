@@ -93,18 +93,13 @@ def _rehire_payload(**overrides):
         "reason": "Phase 7 rehire route test",
         "notes": "Route and UI smoke test",
         "employment_type": "contract",
-        "department_name": "Command Center",
-        "position_name": "Route Guard",
-        "job_level_name": "Senior Staff",
+        "department_id": 61,
+        "position_id": 63,
+        "job_level_id": 62,
         "contract_number": "REH-P7-PKWT",
         "contract_end_date": "2026-12-31",
-        "assignment_payload": {"site_id": 31, "shift_id": 7, "work_mode": "onsite"},
-        "reactivate_account": True,
-        "payroll_payload": {"payroll_group": "monthly_guard"},
-        "benefit_payload": {"plan_code": "standard"},
-        "leave_payload": {"policy_code": "annual_standard"},
-        "bpjs_payload": {"class": "standard"},
-        "tax_payload": {"ptkp_status": "TK0"},
+        "assignment_payload": {"site_id": 31},
+        "account_policy": "REACTIVATE_ON_APPLY",
     }
     payload.update(overrides)
     return payload
@@ -142,12 +137,11 @@ def test_rehire_phase7_routes_apply_integration_status_and_page(rehire_phase6_db
     assert applied_data["request_status"] == "APPLIED"
     assert applied_data["integration_status"]["assignment"]["status"] == "applied"
     assert applied_data["integration_status"]["assignment"]["assignment"]["site_id"] == 31
-    assert applied_data["integration_status"]["account"]["status"] == "pending_policy_review"
-    assert applied_data["integration_status"]["payroll"]["components"]["bpjs"]["status"] == "pending_manual_setup"
+    assert applied_data["integration_status"]["account"]["status"] == "applied"
     assert listing.status_code == 200
     assert listing.get_json()["data"]["pagination"]["total"] == 1
     assert history.status_code == 200
-    assert history.get_json()["data"][0]["integration_status"]["account"]["status"] == "pending_policy_review"
+    assert history.get_json()["data"][0]["integration_status"]["account"]["status"] == "applied"
     assert page.status_code == 200
     assert "Rehire Requests" in page_html
     assert 'data-rehire-api-base="/dashboard/admin/employees/rehire-requests"' in page_html
