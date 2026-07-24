@@ -3,6 +3,29 @@
   gap: 14px;
 }
 
+.movement-parent-binder {
+  min-width: 0;
+}
+
+.movement-parent-panel[hidden] {
+  display: none;
+}
+
+.movement-form-card {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel);
+}
+
+.movement-form-card .movement-modal-header {
+  border-bottom: 1px solid var(--border);
+}
+
+.movement-form-card .movement-modal-footer {
+  border-top: 1px solid var(--border);
+}
+
 .movement-toolbar {
   display: grid;
   gap: 12px;
@@ -27,9 +50,8 @@
 .rehire-section {
   display: grid;
   gap: 12px;
-  margin-top: 18px;
-  padding-top: 16px;
-  border-top: 1px solid var(--border);
+  margin-top: 0;
+  border-top: 0;
 }
 
 .movement-section-head {
@@ -422,6 +444,10 @@
 html[data-theme="light"] .movement-list-panel,
 html[data-theme="light"] .movement-detail-panel {
   background: rgba(255, 255, 255, .58);
+}
+
+html[data-theme="light"] .movement-form-card {
+  background: var(--card-light);
 }
 
 html[data-theme="light"] .movement-modal-panel {

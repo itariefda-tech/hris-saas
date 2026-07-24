@@ -71,16 +71,61 @@ def _seed_stage5_base(conn):
         (50100, 50300, 50600, 1, 1, now),
     )
     roster_dates = {"2026-07-18", presensi._today_key()}
+    work_mode_policy = conn.execute(
+        """
+        SELECT p.id, v.id AS version_id, v.*
+        FROM work_mode_policies p
+        JOIN work_mode_policy_versions v ON v.id = p.current_version_id
+        WHERE p.tenant_id IS NULL AND p.key = 'ONSITE'
+        """
+    ).fetchone()
+    versioned_policy = presensi._work_mode_policy_version_by_id_with_conn(
+        conn,
+        int(work_mode_policy["version_id"]),
+    )
+    work_mode_snapshot = json.dumps(
+        presensi._work_mode_policy_snapshot(versioned_policy),
+        ensure_ascii=True,
+        sort_keys=True,
+    )
+    work_mode_provenance = json.dumps(
+        {
+            "strategy": "explicit_roster_policy_version",
+            "authoritative_source": "work_mode_policy_versions",
+            "policy_id": int(work_mode_policy["id"]),
+            "policy_version_id": int(work_mode_policy["version_id"]),
+            "source": "test_fixture",
+            "fallback_used": False,
+            "legacy_sources_consulted": [],
+            "resolved_at": now,
+        },
+        ensure_ascii=True,
+        sort_keys=True,
+    )
     conn.executemany(
         """
         INSERT INTO employee_rosters (
             tenant_id, employee_id, employee_user_id, assignment_id,
-            client_id, site_id, shift_id, work_mode, roster_date,
+            client_id, site_id, shift_id, work_mode_policy_id,
+            work_mode_policy_version_id, work_mode, work_mode_policy_snapshot,
+            work_mode_resolution_provenance, published_at, roster_date,
             status, source, created_at
         ) VALUES (50100, 50500, 50400, 50700, 50200, 50300,
-                  50600, 'ONSITE', ?, 'scheduled', 'test_fixture', ?)
+                  50600, ?, ?, 'ONSITE', ?, ?, ?, ?,
+                  'scheduled', 'test_fixture', ?)
         """,
-        [(roster_date, now) for roster_date in sorted(roster_dates)],
+        [
+            (
+                int(work_mode_policy["id"]),
+                int(work_mode_policy["version_id"]),
+                work_mode_snapshot,
+                work_mode_provenance,
+                now,
+                roster_date,
+                now,
+            )
+            for roster_date in sorted(roster_dates)
+        ],
     )
 
 

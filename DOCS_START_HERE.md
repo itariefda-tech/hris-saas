@@ -4,15 +4,17 @@ Dokumen ini adalah pintu masuk cepat untuk manusia dan agent sebelum mulai codin
 
 ## Urutan Baca Wajib
 
-1. `README.md`
+1. `AGENTS.md`
+   - Aturan kerja agent: proaktif, pattern-aware, batas scope, traceability, dan definition of done.
+2. `README.md`
    - Ringkasan produk, model SaaS, package, dan local dev server.
-2. `docs/README_DOCS_MAP.md`
+3. `docs/README_DOCS_MAP.md`
    - Peta klasifikasi semua dokumentasi aktif, arsip, roadmap, dan guardrail.
-3. `docs/ui-ux/UI_UX_DEFAULT_ADMIN_DASHBOARD_RULES.md`
+4. `docs/ui-ux/UI_UX_DEFAULT_ADMIN_DASHBOARD_RULES.md`
    - Wajib dibaca sebelum membuat atau mengubah UI Admin Dashboard.
-4. `docs/workforce-saas-core/README_WORKFORCE.md`
+5. `docs/workforce-saas-core/README_WORKFORCE.md`
    - Peta core SaaS, tenant, role, package, module access, provisioning, dan execution records.
-5. Dokumen fase/modul yang relevan dengan task.
+6. Dokumen fase/modul yang relevan dengan task.
    - Contoh: outsource enterprise baca `73`, `77`, `78`, `79`, dan `progress_updated_moudul_HRIS_Enterprise_outsource.md`.
 
 ## Klasifikasi Cepat

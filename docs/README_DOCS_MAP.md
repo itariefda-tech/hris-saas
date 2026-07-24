@@ -14,6 +14,7 @@ Dokumen ini mengklasifikasi file Markdown repo agar manusia dan agent tahu harus
 
 | File | Kategori | Status | Fungsi |
 | --- | --- | --- | --- |
+| `AGENTS.md` | Repository agent guidance | Active | Aturan proaktif, pattern-aware, batas otonomi, traceability, rekomendasi lanjutan, dan definition of done. |
 | `DOCS_START_HERE.md` | Start here | Active | Pintu masuk utama untuk manusia dan agent sebelum coding. |
 | `README.md` | Product overview | Active | Ringkasan produk, local dev, package, organization model, dan konsep SaaS. |
 | `architecture.md` | Architecture snapshot | Reference | Snapshot arsitektur high-level. Perlu dibandingkan dengan workforce core jika menyentuh keputusan terbaru. |

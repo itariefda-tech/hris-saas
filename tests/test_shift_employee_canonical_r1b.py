@@ -174,6 +174,8 @@ def _payload(employee_id=91300, date="2026-08-01", shift_id=91500, **extra):
         "employee_id": employee_id,
         "roster_date": date,
         "shift_id": shift_id,
+        "work_mode_policy_id": 1,
+        "work_mode": "ONSITE",
         "status": "scheduled",
         "source": "manual",
         "notes": "R1B explicit schedule",
@@ -488,8 +490,8 @@ def test_r1b_import_adapter_uses_canonical_validation_and_preserves_existing(r1b
         filename = "r1b.csv"
 
     csv_file = CsvFile(
-        b"employee_id,roster_date,shift_id,status,notes\n"
-        b"91300,2026-08-14,91501,scheduled,Must not overwrite\n"
+        b"employee_id,roster_date,shift_id,work_mode_policy_id,status,notes\n"
+        b"91300,2026-08-14,91501,1,scheduled,Must not overwrite\n"
     )
     result = presensi._roster_import_csv_from_file(csv_file, _actor())
     assert result["processed"] == 0

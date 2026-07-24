@@ -198,7 +198,7 @@
               {% if wm.allows_mobile_gps %}<span class="work-rules-badge ok">Mobile GPS</span>{% endif %}
             </div>
           </div>
-          <div class="muted">Selfie {{ 'yes' if wm.requires_selfie else 'no' }} · Task {{ 'yes' if wm.requires_task_context else 'no' }} · Client {{ 'yes' if wm.requires_client_context else 'no' }} · Approval {{ 'yes' if wm.requires_approval else 'no' }}</div>
+          <div class="muted">Selfie {{ 'yes' if wm.requires_selfie else 'no' }} · Task {{ 'yes' if wm.requires_task_context else 'no' }} · Client {{ 'yes' if wm.requires_client_context else 'no' }}</div>
           {% if not is_global %}
           <details>
             <summary>Edit work mode</summary>
@@ -213,7 +213,6 @@
                 <label class="check"><input type="checkbox" name="requires_selfie" value="1" {% if wm.requires_selfie %}checked{% endif %} /><span>Requires selfie</span></label>
                 <label class="check"><input type="checkbox" name="requires_task_context" value="1" {% if wm.requires_task_context %}checked{% endif %} /><span>Requires task context</span></label>
                 <label class="check"><input type="checkbox" name="requires_client_context" value="1" {% if wm.requires_client_context %}checked{% endif %} /><span>Requires client context</span></label>
-                <label class="check"><input type="checkbox" name="requires_approval" value="1" {% if wm.requires_approval %}checked{% endif %} /><span>Requires approval</span></label>
                 <label class="check"><input type="checkbox" name="is_active" value="1" {% if wm.is_active %}checked{% endif %} /><span>Active</span></label>
               </div>
               <div class="btn-row full"><button class="btn secondary" type="submit">Simpan Work Mode</button></div>

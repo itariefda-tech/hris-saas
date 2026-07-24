@@ -28,7 +28,7 @@ def test_blacklisted_is_a_valid_persisted_employment_status():
     assert payload.employment_status == "blacklisted"
 
 
-def test_create_movement_modal_has_visible_validation_and_api_error_alert():
+def test_create_movement_tab_form_has_visible_validation_and_api_error_alert():
     root = Path(presensi.__file__).resolve().parent
     template = (root / "templates/dashboard/employees/movement_status.html").read_text(encoding="utf-8")
     script = (root / "static/js/employee_movement_status.js").read_text(encoding="utf-8")
@@ -38,13 +38,10 @@ def test_create_movement_modal_has_visible_validation_and_api_error_alert():
     assert "Create Movement gagal. Lengkapi atau perbaiki:" in script
     assert "Create Movement gagal: ${error.message" in script
     assert 'movementSubmitButton.textContent = "Menyimpan..."' in script
-    assert 'event.target.closest("[data-movement-open-create]")' in script
-    assert 'root.querySelectorAll("[data-movement-open-create]")' not in script
+    assert 'data-movement-parent-panel="create"' in template
+    assert "const openMovementForm = (movement = null)" in script
     assert "filename='js/employee_movement_status.js') }}?v=" in template
-    assert "Minimal opener fallback" not in template
-    assert 'href="#create-movement-modal"' not in template
-    assert 'id="create-movement-modal"' not in template
-    assert ".movement-modal:target" not in template
+    assert 'data-movement-modal hidden' not in template
 
 
 def test_direct_employment_edit_cannot_set_or_release_exit_status(movement_phase4_db):

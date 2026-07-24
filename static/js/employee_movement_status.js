@@ -16,13 +16,13 @@
   const movementListBody = root.querySelector("[data-movement-list-body]");
   const movementTotalLabel = root.querySelector("[data-movement-total]");
   const detailPanel = root.querySelector("[data-movement-detail-panel]");
-  // The Movement dialog is portaled to document.body. Query it document-wide
-  // so a development hot reload can still resolve the existing dialog.
-  const modal = document.querySelector("[data-movement-modal]");
-  const form = modal?.querySelector("[data-movement-form]") || null;
-  const modalMessage = modal?.querySelector("[data-movement-modal-message]") || null;
-  const movementSubmitButton = modal?.querySelector("[data-movement-submit]") || null;
-  const movementOpenButtons = Array.from(root.querySelectorAll("[data-movement-open-create]"));
+  const movementParentBinder = root.querySelector("[data-movement-parent-binder]");
+  const movementParentTabs = Array.from(root.querySelectorAll("[data-movement-parent-tab]"));
+  const movementParentPanels = Array.from(root.querySelectorAll("[data-movement-parent-panel]"));
+  const movementFormPanel = root.querySelector("[data-movement-form-panel]");
+  const form = movementFormPanel?.querySelector("[data-movement-form]") || null;
+  const modalMessage = movementFormPanel?.querySelector("[data-movement-modal-message]") || null;
+  const movementSubmitButton = movementFormPanel?.querySelector("[data-movement-submit]") || null;
   const rehireDetailPanel = root.querySelector("[data-rehire-detail-panel]");
   const rehireModal = root.querySelector("[data-rehire-modal]");
   const rehireForm = root.querySelector("[data-rehire-form]");
@@ -69,6 +69,26 @@
   })();
   const cache = new Map(initialData.map((item) => [String(item.id), item]));
   const rehireCache = new Map(rehireInitialData.map((item) => [String(item.id), item]));
+
+  const activateMovementParentTab = (key, { focus = false, updateUrl = true } = {}) => {
+    if (!["create", "list", "rehire"].includes(key)) return;
+    movementParentTabs.forEach((tab) => {
+      const active = tab.dataset.movementParentTab === key;
+      tab.classList.toggle("active", active);
+      tab.setAttribute("aria-selected", active ? "true" : "false");
+      tab.tabIndex = active ? 0 : -1;
+      if (active && focus) tab.focus();
+    });
+    movementParentPanels.forEach((panel) => {
+      panel.hidden = panel.dataset.movementParentPanel !== key;
+    });
+    if (movementParentBinder) movementParentBinder.dataset.activeTab = key;
+    if (updateUrl) {
+      const url = new URL(window.location.href);
+      url.searchParams.set("movement_section", key);
+      window.history.replaceState({}, "", `${url.pathname}${url.search}${url.hash}`);
+    }
+  };
 
   const setMessage = (text, type = "") => {
     if (!message) return;
@@ -536,12 +556,13 @@
     syncMovementValueEditor();
   };
 
-  const openModal = (movement = null) => {
-    if (!modal || !form) {
-      setMessage("Form Create Movement tidak tersedia. Muat ulang halaman.", "error");
+  const openMovementForm = (movement = null) => {
+    if (!movementFormPanel || !form) {
+      setMessage("Form Create Movement tidak tersedia.", "error");
       return;
     }
     try {
+      activateMovementParentTab("create");
       form.reset();
       setModalMessage("");
       form.elements.movement_id.value = movement?.id || "";
@@ -565,22 +586,21 @@
       const selectedSite = (movementMasterData.sites || []).find((site) => String(site.id) === String(assignmentPayload.site_id || ""));
       form.elements.placement_client_id.value = selectedSite?.client_id || "";
       syncPlacementSites(assignmentPayload.site_id || "");
-      modal.hidden = false;
-      modal.setAttribute("aria-hidden", "false");
       form.querySelector("h3, #movement-form-title").textContent = movement ? "Edit Draft Movement" : "Create Movement";
       window.requestAnimationFrame(() => form.elements.employee_id.focus({ preventScroll: true }));
     } catch (error) {
-      modal.hidden = true;
-      modal.setAttribute("aria-hidden", "true");
       setMessage(`Form Create Movement gagal dibuka: ${error.message || "inisialisasi form gagal."}`, "error");
     }
   };
 
-  const closeModal = () => {
-    if (!modal) return;
+  const resetMovementForm = ({ showList = true } = {}) => {
+    if (!form) return;
     setModalMessage("");
-    modal.hidden = true;
-    modal.setAttribute("aria-hidden", "true");
+    form.reset();
+    form.elements.movement_id.value = "";
+    form.querySelector("h3, #movement-form-title").textContent = "Create Movement";
+    syncMovementSemanticFields("position_id");
+    if (showList) activateMovementParentTab("list");
   };
 
   const openRehireModal = () => {
@@ -683,7 +703,7 @@
       });
       cache.set(String(data.id), data);
       syncMovementRow(data);
-      closeModal();
+      resetMovementForm();
       renderDetail(data);
       setMessage("Movement draft tersimpan dan daftar telah diperbarui.", "success");
     } catch (error) {
@@ -875,7 +895,7 @@
     const editButton = event.target.closest("[data-movement-edit]");
     if (editButton) {
       const movement = cache.get(String(editButton.dataset.movementEdit));
-      openModal(movement);
+      openMovementForm(movement);
       return;
     }
     const actionButton = event.target.closest("[data-movement-action]");
@@ -907,18 +927,23 @@
   rehireForm?.addEventListener("submit", submitRehireForm);
   actionForm?.addEventListener("submit", processWorkflowAction);
   rehireForm?.elements.rehire_client_id?.addEventListener("change", syncRehireSites);
-  movementOpenButtons.forEach((button) => {
-    button.addEventListener("click", (event) => {
+  movementParentTabs.forEach((tab, index) => {
+    tab.addEventListener("click", () => {
+      const key = tab.dataset.movementParentTab;
+      activateMovementParentTab(key);
+      if (key === "create" && !form?.elements.movement_id.value) openMovementForm();
+    });
+    tab.addEventListener("keydown", (event) => {
+      if (!["ArrowLeft", "ArrowRight"].includes(event.key)) return;
       event.preventDefault();
-      openModal();
+      const offset = event.key === "ArrowRight" ? 1 : -1;
+      const next = movementParentTabs[(index + offset + movementParentTabs.length) % movementParentTabs.length];
+      activateMovementParentTab(next.dataset.movementParentTab, { focus: true });
     });
   });
-  modal?.querySelectorAll("[data-movement-close]").forEach((button) => button.addEventListener("click", closeModal));
+  movementFormPanel?.querySelector("[data-movement-cancel]")?.addEventListener("click", () => resetMovementForm());
   root.querySelectorAll("[data-rehire-close]").forEach((button) => button.addEventListener("click", closeRehireModal));
   root.querySelectorAll("[data-workflow-action-close]").forEach((button) => button.addEventListener("click", closeWorkflowAction));
-  modal?.addEventListener("click", (event) => {
-    if (event.target === modal) closeModal();
-  });
   rehireModal?.addEventListener("click", (event) => {
     if (event.target === rehireModal) closeRehireModal();
   });
@@ -927,15 +952,13 @@
   });
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape") {
-      closeModal();
       closeRehireModal();
       closeWorkflowAction();
     }
   });
 
-  // Keep the dialog independent from cards/filter layout. This also prevents a
-  // future overflow/stacking-context change in the page from clipping the modal.
-  if (modal && modal.parentElement !== document.body) document.body.appendChild(modal);
   root.dataset.movementUiReady = "true";
-  if (root.dataset.prefillEmployeeId) openModal();
+  const initialParentTab = movementParentBinder?.dataset.activeTab || "create";
+  activateMovementParentTab(initialParentTab, { updateUrl: false });
+  if (initialParentTab === "create") openMovementForm();
 })();

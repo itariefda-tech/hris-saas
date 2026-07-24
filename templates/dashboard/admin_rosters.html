@@ -111,8 +111,8 @@
       </div>
       <div class="form-row" data-roster-workmode-ui>
         <label class="label" for="roster-work-mode">Work Mode</label>
-        <select class="input" id="roster-work-mode" name="work_mode_policy_id">
-          <option value="">Office</option>
+        <select class="input" id="roster-work-mode" name="work_mode_policy_id" required>
+          <option value="">Pilih Work Mode</option>
           {% for wm in work_mode_options %}
           <option value="{{ wm.id }}">{% if wm.key == "ONSITE" %}Office{% elif wm.key == "CLIENT_VISIT" %}Visit{% elif wm.key == "REMOTE" %}Remote{% else %}{{ wm.name }}{% endif %}</option>
           {% endfor %}
@@ -198,8 +198,8 @@
         </div>
         <div class="form-row">
           <label class="label" for="bulk-work-mode">Work Mode</label>
-          <select class="input" id="bulk-work-mode" name="work_mode_policy_id">
-            <option value="">Office</option>
+          <select class="input" id="bulk-work-mode" name="work_mode_policy_id" required>
+            <option value="">Pilih Work Mode</option>
             {% for wm in work_mode_options %}
             <option value="{{ wm.id }}">{% if wm.key == "ONSITE" %}Office{% elif wm.key == "CLIENT_VISIT" %}Visit{% elif wm.key == "REMOTE" %}Remote{% else %}{{ wm.name }}{% endif %}</option>
             {% endfor %}

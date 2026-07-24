@@ -18,12 +18,26 @@
      data-rehire-history-base="{{ rehire_history_base }}"
      data-csrf-token="{{ csrf_token }}"
      data-prefill-employee-id="{{ selected_employee_id or '' }}">
-  <div class="card">
-      <div class="movement-toolbar">
-        <div class="movement-primary-actions">
-          {% if movement_capabilities.request %}<button class="btn" type="button" data-movement-open-create aria-controls="movement-create-modal" aria-haspopup="dialog">Create Movement</button>{% endif %}
-        </div>
-        <form class="movement-filter-form" method="get" action="{{ url_for('admin.employees_movement_status_page') }}" data-movement-filter-form>
+	  <div class="card hr-binder movement-parent-binder" data-movement-parent-binder data-active-tab="{{ movement_parent_tab }}">
+      <nav class="tabs hr-binder-tabs" role="tablist" aria-label="Movement and Status Sections">
+        <button class="tab-btn hr-binder-tab{% if movement_parent_tab == 'create' %} active{% endif %}" type="button" role="tab" aria-selected="{{ 'true' if movement_parent_tab == 'create' else 'false' }}" aria-controls="movement-parent-panel-create" data-movement-parent-tab="create">
+          <span class="hr-binder-tab__index">01</span>
+          <span class="hr-binder-tab__label">Create Movement</span>
+        </button>
+        <button class="tab-btn hr-binder-tab{% if movement_parent_tab == 'list' %} active{% endif %}" type="button" role="tab" aria-selected="{{ 'true' if movement_parent_tab == 'list' else 'false' }}" aria-controls="movement-parent-panel-list" data-movement-parent-tab="list">
+          <span class="hr-binder-tab__index">02</span>
+          <span class="hr-binder-tab__label">List Movement</span>
+        </button>
+        <button class="tab-btn hr-binder-tab{% if movement_parent_tab == 'rehire' %} active{% endif %}" type="button" role="tab" aria-selected="{{ 'true' if movement_parent_tab == 'rehire' else 'false' }}" aria-controls="movement-parent-panel-rehire" data-movement-parent-tab="rehire">
+          <span class="hr-binder-tab__index">03</span>
+          <span class="hr-binder-tab__label">Rehire</span>
+        </button>
+      </nav>
+
+      <section class="hr-binder-panel movement-parent-panel" id="movement-parent-panel-list" role="tabpanel" data-movement-parent-panel="list" {% if movement_parent_tab != 'list' %}hidden{% endif %}>
+	      <div class="movement-toolbar">
+	        <form class="movement-filter-form" method="get" action="{{ url_for('admin.employees_movement_status_page') }}" data-movement-filter-form>
+            <input type="hidden" name="movement_section" value="list" />
           <label class="form-row">
             <span>Employee</span>
             <select class="input" name="employee_id">
@@ -82,7 +96,7 @@
             </select>
           </label>
           <div class="movement-filter-actions">
-            <a class="btn secondary" href="{{ url_for('admin.employees_movement_status_page') }}">Reset</a>
+	            <a class="btn secondary" href="{{ url_for('admin.employees_movement_status_page', movement_section='list') }}">Reset</a>
             <button class="btn secondary" type="submit">Filter</button>
           </div>
         </form>
@@ -92,14 +106,14 @@
         {% set status_links = [("", "All Requests"), ("DRAFT", "Draft"), ("PENDING_APPROVAL", "Pending Approval"), ("SCHEDULED", "Scheduled"), ("APPLIED", "Applied"), ("REJECTED", "Rejected"), ("CANCELLED", "Cancelled")] %}
         {% for status, label in status_links %}
         <a class="tab-btn{% if movement_filters.get('status', '') == status %} active{% endif %}"
-           href="{{ url_for('admin.employees_movement_status_page', status=status, movement_type=movement_filters.get('movement_type'), employee_id=movement_filters.get('employee_id')) }}"
+	           href="{{ url_for('admin.employees_movement_status_page', movement_section='list', status=status, movement_type=movement_filters.get('movement_type'), employee_id=movement_filters.get('employee_id')) }}"
            {% if movement_filters.get('status', '') == status %}aria-current="page"{% endif %}>{{ label }}</a>
         {% endfor %}
       </div>
 
       <div class="movement-message" role="status" aria-live="polite" data-movement-message></div>
 
-      <div class="movement-layout">
+	      <div class="movement-layout">
         <section class="movement-list-panel" aria-label="Movement request list">
           <div class="movement-table-wrap">
             <table class="table">
@@ -156,9 +170,10 @@
             <span class="muted">Detail, before/after, dan action approval tampil di sini.</span>
           </div>
         </aside>
-      </div>
+	      </div>
+      </section>
 
-      <section class="rehire-section" aria-label="Rehire requests">
+	      <section class="hr-binder-panel movement-parent-panel rehire-section" id="movement-parent-panel-rehire" role="tabpanel" data-movement-parent-panel="rehire" aria-label="Rehire requests" {% if movement_parent_tab != 'rehire' %}hidden{% endif %}>
         <div class="movement-section-head">
           <div>
             <h3>Rehire Requests</h3>
@@ -166,7 +181,8 @@
           </div>
           {% if movement_capabilities.request %}<button class="btn" type="button" data-rehire-open-create>Create Rehire</button>{% endif %}
         </div>
-        <form class="movement-filter-form" method="get" action="{{ url_for('admin.employees_movement_status_page') }}">
+	        <form class="movement-filter-form" method="get" action="{{ url_for('admin.employees_movement_status_page') }}">
+            <input type="hidden" name="movement_section" value="rehire" />
           <label class="form-row">
             <span>Search Rehire</span>
             <input class="input" type="search" name="rehire_query" value="{{ rehire_filters.get('query', '') if rehire_filters else '' }}" placeholder="Name, NIK, NIP, email, request no" />
@@ -249,17 +265,14 @@
             </div>
           </aside>
         </div>
-      </section>
-    </div>
-  </div>
+	      </section>
 
-  <div class="movement-modal" id="movement-create-modal" data-movement-modal hidden aria-hidden="true">
-    <section class="movement-modal-panel" role="dialog" aria-modal="true" aria-labelledby="movement-form-title">
-      <form data-movement-form>
-        <div class="movement-modal-header">
-          <h3 id="movement-form-title">Create Movement</h3>
-          <button class="movement-icon-btn" type="button" data-movement-close aria-label="Close movement form">&times;</button>
-        </div>
+	  <section class="hr-binder-panel movement-parent-panel" id="movement-parent-panel-create" role="tabpanel" data-movement-parent-panel="create" {% if movement_parent_tab != 'create' %}hidden{% endif %}>
+	    <div class="movement-form-card" data-movement-form-panel aria-labelledby="movement-form-title">
+	      <form data-movement-form>
+	        <div class="movement-modal-header">
+	          <h3 id="movement-form-title">Create Movement</h3>
+	        </div>
         <div class="movement-message movement-modal-message is-error" data-movement-modal-message role="alert" tabindex="-1" hidden></div>
         <div class="movement-modal-body">
           <input type="hidden" name="movement_id" />
@@ -345,13 +358,14 @@
             <textarea class="input" name="notes" rows="2"></textarea>
           </label>
         </div>
-        <div class="movement-modal-footer">
-          <button class="btn secondary" type="button" data-movement-close>Cancel</button>
-          <button class="btn" type="submit" data-movement-submit>Save Draft</button>
-        </div>
-      </form>
-    </section>
-  </div>
+	        <div class="movement-modal-footer">
+	          <button class="btn secondary" type="button" data-movement-cancel>Cancel</button>
+	          <button class="btn" type="submit" data-movement-submit>Save Draft</button>
+	        </div>
+	      </form>
+	    </div>
+	  </section>
+    </div>
 
   <div class="movement-modal" data-rehire-modal hidden aria-hidden="true">
     <section class="movement-modal-panel" role="dialog" aria-modal="true" aria-labelledby="rehire-form-title">

@@ -12,6 +12,10 @@ ASSIGNMENT_SHIFT_DEPRECATION_WARNING = (
     "Field shift_id pada Assignment sudah deprecated dan diabaikan. "
     "Kelola jadwal Shift per Employee melalui Employee Roster."
 )
+ASSIGNMENT_WORK_MODE_DEPRECATION_WARNING = (
+    "Field Work Mode pada Assignment sudah retired dan diabaikan. "
+    "Kelola Work Mode per Employee/date melalui Employee Roster."
+)
 
 
 def _now_ts() -> str:
@@ -240,7 +244,7 @@ class AssignmentRepository:
             _now_ts(),
             _now_ts(),
         ]
-        for optional in ("tenant_id", "employee_id", "work_mode_policy_id", "default_work_mode"):
+        for optional in ("tenant_id", "employee_id"):
             if optional in columns:
                 insert_columns.insert(0, optional)
                 values.insert(0, payload.get(optional))
@@ -278,7 +282,7 @@ class AssignmentRepository:
             payload["status"],
             _now_ts(),
         ]
-        for optional in ("tenant_id", "employee_id", "work_mode_policy_id", "default_work_mode"):
+        for optional in ("tenant_id", "employee_id"):
             if optional in columns:
                 assignments.insert(0, f"{optional} = ?")
                 values.insert(0, payload.get(optional))
@@ -451,6 +455,10 @@ class AssignmentService:
         # still submit the removed field during the compatibility window.
         if "shift_id" in payload:
             self.compatibility_warnings.append(ASSIGNMENT_SHIFT_DEPRECATION_WARNING)
+        if payload.get("work_mode_policy_id") not in (None, "") or str(
+            payload.get("default_work_mode") or ""
+        ).strip():
+            self.compatibility_warnings.append(ASSIGNMENT_WORK_MODE_DEPRECATION_WARNING)
 
         return {
             "tenant_id": site_tenant_id,
@@ -463,8 +471,6 @@ class AssignmentService:
             "start_date": start_date,
             "end_date": end_date,
             "status": status,
-            "work_mode_policy_id": self._optional_int(payload.get("work_mode_policy_id"), "work_mode_policy_id"),
-            "default_work_mode": (str(payload.get("default_work_mode") or "").strip() or None),
         }
 
     def _prepare_active_period(self, payload: dict, *, assignment_id: int | None) -> dict:

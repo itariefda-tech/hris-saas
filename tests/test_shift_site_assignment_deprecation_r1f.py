@@ -46,7 +46,8 @@ def test_r1f_assignment_form_parser_ignores_deprecated_shift_input():
     assert error is None
     assert payload
     assert payload["shift_id"] is None
-    assert payload["default_work_mode"] == "REMOTE"
+    assert payload["default_work_mode"] is None
+    assert payload["work_mode_policy_id"] is None
 
 
 def test_assignment_without_work_mode_does_not_create_implicit_default():

@@ -71,18 +71,15 @@ def test_stage6_permission_catalog_exposes_separate_workflow_roles():
     assert presensi.ROLE_PERMISSION_LABELS["employee_movement.apply"] == "Movement/Rehire: Applier"
 
 
-def test_stage6_modal_has_one_controller_and_lists_sync_without_refresh():
+def test_stage6_inline_form_has_one_controller_and_lists_sync_without_refresh():
     root = Path(presensi.__file__).resolve().parent
     template = (root / "templates/dashboard/employees/movement_status.html").read_text(encoding="utf-8")
     script = (root / "static/js/employee_movement_status.js").read_text(encoding="utf-8")
 
-    assert ".movement-modal:target" not in template
-    assert "Minimal opener fallback" not in template
-    assert 'href="#create-movement-modal"' not in template
-    assert 'id="create-movement-modal"' not in template
-    assert script.count('querySelectorAll("[data-movement-open-create]")') == 1
-    assert 'event.target.closest("[data-movement-open-create]")' not in script
-    assert "movementOpenButtons.forEach" in script
+    assert 'data-movement-form-panel' in template
+    assert 'data-movement-modal hidden' not in template
+    assert "const openMovementForm = (movement = null)" in script
+    assert 'activateMovementParentTab("create")' in script
     assert "const syncMovementRow = (movement)" in script
     assert "const syncRehireRow = (rehire)" in script
     assert "syncMovementRow(data);" in script

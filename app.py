@@ -232,6 +232,204 @@ def create_app() -> Flask:
             click.echo(f"[{severity}] {check.get('key')}: {check.get('count', 0)}")
         raise SystemExit(1 if payload.get("blocker_count") else 0)
 
+    @app.cli.command("work-mode-readiness-report")
+    @click.option("--tenant-id", type=int, default=None, help="Batasi observability ke satu tenant.")
+    @click.option("--sample-limit", type=int, default=25, show_default=True, help="Maksimum sample rows per check.")
+    @click.option("--json-output", is_flag=True, help="Cetak payload JSON penuh.")
+    def work_mode_readiness_report_command(
+        tenant_id: int | None,
+        sample_limit: int,
+        json_output: bool,
+    ) -> None:
+        """Print the read-only WORKMODE-R0 current-state readiness report."""
+        payload = _work_mode_r0_readiness_report(
+            tenant_id=tenant_id,
+            sample_limit=sample_limit,
+        )
+        if json_output:
+            click.echo(json.dumps(payload, ensure_ascii=True, indent=2))
+            raise SystemExit(1 if payload.get("blocker_count") else 0)
+
+        click.echo("Work Mode WORKMODE-R0 readiness report")
+        click.echo(f"Tenant: {payload.get('tenant_id') or 'ALL'}")
+        click.echo(f"Status: {'READY FOR R1' if payload.get('ready_for_r1') else 'BLOCKED'}")
+        click.echo(f"Blockers: {payload.get('blocker_count', 0)}")
+        click.echo(f"Warnings: {payload.get('warning_count', 0)}")
+        for check in payload.get("checks") or []:
+            severity = str(check.get("severity") or "info").upper()
+            click.echo(f"[{severity}] {check.get('key')}: {check.get('count', 0)}")
+        raise SystemExit(1 if payload.get("blocker_count") else 0)
+
+    @app.cli.command("work-mode-strict-readiness-report")
+    @click.option("--tenant-id", type=int, default=None, help="Batasi probe strict resolver ke satu tenant.")
+    @click.option("--sample-limit", type=int, default=25, show_default=True, help="Maksimum sample mismatch.")
+    @click.option("--json-output", is_flag=True, help="Cetak payload JSON penuh.")
+    def work_mode_strict_readiness_report_command(
+        tenant_id: int | None,
+        sample_limit: int,
+        json_output: bool,
+    ) -> None:
+        """Print the read-only WORKMODE-R1 strict resolver cutover report."""
+        payload = _work_mode_r1_readiness_report(
+            tenant_id=tenant_id,
+            sample_limit=sample_limit,
+        )
+        if json_output:
+            click.echo(json.dumps(payload, ensure_ascii=True, indent=2))
+            raise SystemExit(1 if payload.get("blocker_count") else 0)
+        click.echo("Work Mode WORKMODE-R1 strict readiness report")
+        click.echo(f"Status: {'READY FOR CUTOVER' if payload.get('ready_for_cutover') else 'BLOCKED'}")
+        click.echo(f"Strict flag: {'ON' if payload.get('strict_resolution_enabled') else 'OFF'}")
+        click.echo(f"Blockers: {payload.get('blocker_count', 0)}")
+        click.echo(f"Shadow matches: {payload.get('shadow', {}).get('matches', 0)}")
+        click.echo(f"Shadow mismatches: {payload.get('shadow', {}).get('mismatches', 0)}")
+        raise SystemExit(1 if payload.get("blocker_count") else 0)
+
+    @app.cli.command("work-mode-version-readiness-report")
+    @click.option("--tenant-id", type=int, default=None, help="Batasi pemeriksaan versi ke satu tenant.")
+    @click.option("--json-output", is_flag=True, help="Cetak payload JSON penuh.")
+    def work_mode_version_readiness_report_command(
+        tenant_id: int | None,
+        json_output: bool,
+    ) -> None:
+        """Print the WORKMODE-R2 policy version integrity report."""
+        payload = _work_mode_r2_readiness_report(tenant_id=tenant_id)
+        if json_output:
+            click.echo(json.dumps(payload, ensure_ascii=True, indent=2))
+            raise SystemExit(1 if payload.get("blocker_count") else 0)
+        click.echo("Work Mode WORKMODE-R2 version readiness report")
+        click.echo(f"Status: {'READY FOR R3' if payload.get('ready_for_r3') else 'BLOCKED'}")
+        click.echo(f"Policies: {payload.get('policy_count', 0)}")
+        click.echo(f"Versions: {payload.get('version_count', 0)}")
+        click.echo(f"Blockers: {payload.get('blocker_count', 0)}")
+        raise SystemExit(1 if payload.get("blocker_count") else 0)
+
+    @app.cli.command("work-mode-roster-readiness-report")
+    @click.option("--tenant-id", type=int, default=None, help="Batasi pemeriksaan Roster ke satu tenant.")
+    @click.option("--json-output", is_flag=True, help="Cetak payload JSON penuh.")
+    def work_mode_roster_readiness_report_command(
+        tenant_id: int | None,
+        json_output: bool,
+    ) -> None:
+        """Print the WORKMODE-R3 immutable Roster snapshot readiness report."""
+        payload = _work_mode_r3_readiness_report(tenant_id=tenant_id)
+        if json_output:
+            click.echo(json.dumps(payload, ensure_ascii=True, indent=2))
+            raise SystemExit(1 if payload.get("blocker_count") else 0)
+        click.echo("Work Mode WORKMODE-R3 Roster readiness report")
+        click.echo(f"Status: {'READY FOR R4' if payload.get('ready_for_r4') else 'BLOCKED'}")
+        click.echo(f"Rosters: {payload.get('roster_count', 0)}")
+        click.echo(f"Blockers: {payload.get('blocker_count', 0)}")
+        raise SystemExit(1 if payload.get("blocker_count") else 0)
+
+    @app.cli.command("work-mode-attendance-readiness-report")
+    @click.option("--tenant-id", type=int, default=None, help="Batasi pemeriksaan Attendance ke satu tenant.")
+    @click.option("--json-output", is_flag=True, help="Cetak payload JSON penuh.")
+    def work_mode_attendance_readiness_report_command(
+        tenant_id: int | None,
+        json_output: bool,
+    ) -> None:
+        """Print the WORKMODE-R4 immutable Attendance work-instance readiness report."""
+        payload = _work_mode_r4_readiness_report(tenant_id=tenant_id)
+        if json_output:
+            click.echo(json.dumps(payload, ensure_ascii=True, indent=2))
+            raise SystemExit(1 if payload.get("blocker_count") else 0)
+        click.echo("Work Mode WORKMODE-R4 Attendance readiness report")
+        click.echo(f"Status: {'READY FOR R5' if payload.get('ready_for_r5') else 'BLOCKED'}")
+        click.echo(f"Attendance work instances: {payload.get('attendance_count', 0)}")
+        click.echo(f"Blockers: {payload.get('blocker_count', 0)}")
+        raise SystemExit(1 if payload.get("blocker_count") else 0)
+
+    @app.cli.command("work-mode-enforcement-readiness-report")
+    @click.option("--tenant-id", type=int, default=None, help="Batasi pemeriksaan enforcement ke satu tenant.")
+    @click.option("--json-output", is_flag=True, help="Cetak payload JSON penuh.")
+    def work_mode_enforcement_readiness_report_command(
+        tenant_id: int | None,
+        json_output: bool,
+    ) -> None:
+        """Print the WORKMODE-R5 enforcement decision-table readiness report."""
+        payload = _work_mode_r5_readiness_report(tenant_id=tenant_id)
+        if json_output:
+            click.echo(json.dumps(payload, ensure_ascii=True, indent=2))
+            raise SystemExit(1 if payload.get("blocker_count") else 0)
+        click.echo("Work Mode WORKMODE-R5 enforcement readiness report")
+        click.echo(f"Status: {'READY FOR R6' if payload.get('ready_for_r6') else 'BLOCKED'}")
+        click.echo(f"Policies: {payload.get('policy_count', 0)}")
+        click.echo(f"Blockers: {payload.get('blocker_count', 0)}")
+        raise SystemExit(1 if payload.get("blocker_count") else 0)
+
+    @app.cli.command("work-mode-approval-readiness-report")
+    @click.option("--tenant-id", type=int, default=None, help="Batasi pemeriksaan approval ke satu tenant.")
+    @click.option(
+        "--apply-retirement",
+        is_flag=True,
+        help="Buat versi policy baru dengan requires_approval=0 untuk policy aktif lama.",
+    )
+    @click.option("--json-output", is_flag=True, help="Cetak payload JSON penuh.")
+    def work_mode_approval_readiness_report_command(
+        tenant_id: int | None,
+        apply_retirement: bool,
+        json_output: bool,
+    ) -> None:
+        """Print/apply the WORKMODE-R6 approval-capability retirement report."""
+        payload = _work_mode_r6_readiness_report(
+            tenant_id=tenant_id,
+            apply_retirement=apply_retirement,
+        )
+        if json_output:
+            click.echo(json.dumps(payload, ensure_ascii=True, indent=2))
+            raise SystemExit(1 if payload.get("blocker_count") else 0)
+        click.echo("Work Mode WORKMODE-R6 approval readiness report")
+        click.echo(f"Status: {'READY FOR R7' if payload.get('ready_for_r7') else 'BLOCKED'}")
+        click.echo(f"Policies retired: {payload.get('retired_policy_count', 0)}")
+        click.echo(f"Blockers: {payload.get('blocker_count', 0)}")
+        raise SystemExit(1 if payload.get("blocker_count") else 0)
+
+    @app.cli.command("work-mode-legacy-readiness-report")
+    @click.option("--tenant-id", type=int, default=None, help="Batasi pemeriksaan legacy ke satu tenant.")
+    @click.option(
+        "--apply-retirement",
+        is_flag=True,
+        help="Arsipkan lalu kosongkan Work Mode legacy Assignment/Pending/Site.",
+    )
+    @click.option("--json-output", is_flag=True, help="Cetak payload JSON penuh.")
+    def work_mode_legacy_readiness_report_command(
+        tenant_id: int | None,
+        apply_retirement: bool,
+        json_output: bool,
+    ) -> None:
+        """Print/apply the WORKMODE-R7 legacy authority retirement report."""
+        payload = _work_mode_r7_readiness_report(
+            tenant_id=tenant_id,
+            apply_retirement=apply_retirement,
+        )
+        if json_output:
+            click.echo(json.dumps(payload, ensure_ascii=True, indent=2))
+            raise SystemExit(1 if payload.get("blocker_count") else 0)
+        click.echo("Work Mode WORKMODE-R7 legacy readiness report")
+        click.echo(f"Status: {'READY FOR R8' if payload.get('ready_for_r8') else 'BLOCKED'}")
+        click.echo(f"Archived: {payload.get('archived_count', 0)}")
+        click.echo(f"Legacy rows remaining: {payload.get('legacy_row_count', 0)}")
+        raise SystemExit(1 if payload.get("blocker_count") else 0)
+
+    @app.cli.command("work-mode-downstream-readiness-report")
+    @click.option("--tenant-id", type=int, default=None, help="Batasi pemeriksaan downstream ke satu tenant.")
+    @click.option("--json-output", is_flag=True, help="Cetak payload JSON penuh.")
+    def work_mode_downstream_readiness_report_command(
+        tenant_id: int | None,
+        json_output: bool,
+    ) -> None:
+        """Print the WORKMODE-R8 downstream semantic readiness report."""
+        payload = _work_mode_r8_readiness_report(tenant_id=tenant_id)
+        if json_output:
+            click.echo(json.dumps(payload, ensure_ascii=True, indent=2))
+            raise SystemExit(1 if payload.get("blocker_count") else 0)
+        click.echo("Work Mode WORKMODE-R8 downstream readiness report")
+        click.echo(f"Status: {'READY FOR R9' if payload.get('ready_for_r9') else 'BLOCKED'}")
+        click.echo(f"Blockers: {payload.get('blocker_count', 0)}")
+        click.echo(f"Warnings: {payload.get('warning_count', 0)}")
+        raise SystemExit(1 if payload.get("blocker_count") else 0)
+
     @app.cli.command("shift-r1c-migrate")
     @click.option("--tenant-id", type=int, required=True, help="Tenant yang dimigrasikan.")
     @click.option("--date-from", required=True, help="Batas awal YYYY-MM-DD.")
@@ -4458,6 +4656,26 @@ def create_app() -> Flask:
         lat_f = None
         lng_f = None
 
+        work_mode_decision = _work_mode_attendance_decision(
+            work_mode_policy=work_mode_policy,
+            attendance_policy=policy,
+            method=method,
+            site=site,
+            lat=lat,
+            lng=lng,
+            selfie_present=bool(selfie_file and selfie_file.filename),
+            task_context=mobile_task_context or work_context,
+            client_context=client_visit_context,
+        )
+        if not work_mode_decision["ready"]:
+            return _attendance_work_mode_rejection_response(
+                user=user,
+                action=ATTENDANCE_ACTION_CHECKIN,
+                decision=work_mode_decision,
+                work_plan=work_plan,
+                method=method,
+            )
+
         if method not in {"gps_selfie", "gps", "qr"}:
             return jsonify(ok=False, message="Metode presensi tidak dikenal."), 400
         if method == "qr" and not _is_pro(user):
@@ -4679,6 +4897,26 @@ def create_app() -> Flask:
         selfie_file = request.files.get("selfie")
         lat_f = None
         lng_f = None
+
+        work_mode_decision = _work_mode_attendance_decision(
+            work_mode_policy=work_mode_policy,
+            attendance_policy=policy,
+            method=method,
+            site=site,
+            lat=lat,
+            lng=lng,
+            selfie_present=bool(selfie_file and selfie_file.filename),
+            task_context=mobile_task_context or work_context,
+            client_context=client_visit_context,
+        )
+        if not work_mode_decision["ready"]:
+            return _attendance_work_mode_rejection_response(
+                user=user,
+                action=ATTENDANCE_ACTION_CHECKOUT,
+                decision=work_mode_decision,
+                work_plan=work_plan,
+                method=method,
+            )
 
         if method not in {"gps_selfie", "gps", "qr"}:
             return jsonify(ok=False, message="Metode presensi tidak dikenal."), 400
@@ -5117,6 +5355,11 @@ def create_app() -> Flask:
                 "net_work_minutes",
                 "attendance_calculation_id",
                 "attendance_result_version",
+                "work_mode_key",
+                "work_mode_label",
+                "work_mode_category",
+                "work_mode_policy_id",
+                "work_mode_policy_version_id",
             ]
         )
         for entry in payload.get("entries") or []:
@@ -5141,6 +5384,11 @@ def create_app() -> Flask:
                     entry["net_work_minutes"],
                     entry["attendance_calculation_id"],
                     entry["attendance_result_version"],
+                    entry.get("work_mode_key") or "",
+                    entry.get("work_mode_label") or "",
+                    entry.get("work_mode_category") or "",
+                    entry.get("work_mode_policy_id") or "",
+                    entry.get("work_mode_policy_version_id") or "",
                 ]
             )
         filename = (
@@ -18776,8 +19024,12 @@ def _payroll_v2_cutover_readiness(
         if not int(row.get("shift_id") or 0)
     ]
     missing_work_mode = [
-        row for row in assignments
-        if not (row.get("default_work_mode_policy_id") or row.get("default_work_mode"))
+        row for row in scheduled_rosters
+        if not (
+            row.get("work_mode_policy_id")
+            and row.get("work_mode_policy_version_id")
+            and row.get("work_mode_policy_snapshot")
+        )
     ]
     locked_rosters = [row for row in scheduled_rosters if row.get("locked_at")]
     dates = []
@@ -18805,7 +19057,7 @@ def _payroll_v2_cutover_readiness(
     if missing_shift:
         blockers.append(f"{len(missing_shift)} roster Employee belum punya Shift.")
     if missing_work_mode:
-        blockers.append(f"{len(missing_work_mode)} assignment belum punya default work mode.")
+        blockers.append(f"{len(missing_work_mode)} roster Employee belum punya snapshot Work Mode.")
     if review_summary.get("total_records") and review_summary.get("critical_diff_records"):
         blockers.append(f"{review_summary['critical_diff_records']} payroll record masih punya critical diff.")
     if review_summary.get("total_records") and review_summary.get("pending_approval_records"):
@@ -18822,7 +19074,7 @@ def _payroll_v2_cutover_readiness(
     if missing_shift:
         backfill_actions.append("Lengkapi Shift pada roster Employee/date.")
     if missing_work_mode:
-        backfill_actions.append("Lengkapi default work mode Office/Visit/Remote pada assignment aktif.")
+        backfill_actions.append("Lengkapi Work Mode pada roster Employee/date.")
     if fallback_expected_days:
         backfill_actions.append("Generate roster Employee untuk seluruh periode cutover.")
     if roster_days and locked_days < roster_days:
@@ -18841,10 +19093,10 @@ def _payroll_v2_cutover_readiness(
             "detail": "Toggle tenant tersedia; env override tetap bisa dipakai untuk rollback global.",
         },
         {
-            "key": "assignment_fallback",
-            "label": "Assignment fallback",
+            "key": "roster_authority",
+            "label": "Roster authority",
             "ok": bool(assignments) and not missing_shift and not missing_work_mode,
-            "detail": f"{len(assignments)} assignment aktif; {len(missing_shift)} tanpa shift; {len(missing_work_mode)} tanpa work mode.",
+            "detail": f"{len(assignments)} assignment aktif; {len(missing_shift)} roster tanpa shift; {len(missing_work_mode)} roster tanpa snapshot Work Mode.",
         },
         {
             "key": "roster_completeness",
@@ -19490,7 +19742,6 @@ def _get_or_create_internal_ho_site(
             "name": "Head Office - Main Office",
             "address": "Head Office",
             "timezone": "Asia/Jakarta",
-            "work_mode": "office",
             "latitude": -6.200000,
             "longitude": 106.816666,
             "radius_meters": 100,
@@ -23387,7 +23638,7 @@ def _attendance_readiness_for_user(
         ),
     }
     if requires_site_geofence and not site_geofence_configured:
-        warn("site_coordinate_fallback", payload["location_validation"]["message"])
+        block("site_geofence_missing", "Koordinat dan radius Site wajib dilengkapi untuk Work Mode ini.")
     if work_plan.get("is_off_day"):
         block("off_day", "Hari ini ditandai Off Day di roster kerja.")
 
@@ -23408,22 +23659,18 @@ def _attendance_readiness_for_user(
     }
     if not payload["policy"]["locked"]:
         warn("tenant_policy_missing", "Belum ada policy tenant/site aktif; sistem memakai default platform sementara.")
-    allowed_methods: list[str] = []
-    if int(policy.get("allow_gps") or 0) == 1:
-        allowed_methods.extend(["gps", "gps_selfie"])
-    if int(policy.get("allow_qr") or 0) == 1:
-        allowed_methods.append("qr")
-    payload["allowed_methods"] = allowed_methods
-    payload["requires"] = {
-        "location": method_norm in {"gps", "gps_selfie"},
-        "selfie": method_norm == "gps_selfie" and int(policy.get("require_selfie") or 0) == 1,
-        "qr": method_norm == "qr",
-        "proof": method_norm in {"gps", "gps_selfie"} and int(policy.get("strict_proof_required") or 0) == 1,
-    }
-    if method_norm in {"gps", "gps_selfie"} and int(policy.get("allow_gps") or 0) != 1:
-        block("gps_not_allowed", "Metode GPS tidak diizinkan.")
-    if method_norm == "qr" and int(policy.get("allow_qr") or 0) != 1:
-        block("qr_not_allowed", "Metode QR tidak diizinkan.")
+    decision = _work_mode_attendance_decision(
+        work_mode_policy=work_mode_policy,
+        attendance_policy=policy,
+        method=method_norm,
+        site=site,
+        validate_payload=False,
+    )
+    payload["allowed_methods"] = decision["allowed_methods"]
+    payload["requires"] = decision["requires"]
+    payload["work_mode_decision"] = decision
+    for item in decision["blockers"]:
+        block(item["code"], item["message"])
     if method_norm == "qr" and not _is_pro(user):
         block("qr_requires_pro", "QR attendance hanya tersedia untuk HRIS PRO dan Enterprise.")
 
@@ -23447,6 +23694,142 @@ def _attendance_readiness_for_user(
 
     payload["ready"] = not blockers
     return payload
+
+
+def _work_mode_attendance_decision(
+    *,
+    work_mode_policy: dict | None,
+    attendance_policy: dict | None,
+    method: str,
+    site: dict | sqlite3.Row | None = None,
+    lat: object = None,
+    lng: object = None,
+    selfie_present: bool = False,
+    task_context: object = None,
+    client_context: object = None,
+    validate_payload: bool = True,
+) -> dict:
+    """Canonical WORKMODE-R5 decision table shared by readiness and writers."""
+    wm = dict(work_mode_policy or {})
+    attendance = dict(attendance_policy or {})
+    method_key = _normalize_attendance_method(method)
+    requires_geofence = bool(wm.get("requires_site_geofence", False))
+    allows_mobile_gps = bool(wm.get("allows_mobile_gps", False))
+    requires_selfie = bool(wm.get("requires_selfie", False)) or bool(
+        int(attendance.get("require_selfie") or 0)
+    )
+    requires_task = bool(wm.get("requires_task_context", False))
+    requires_client = bool(wm.get("requires_client_context", False))
+    allow_gps = bool(int(attendance.get("allow_gps", 0) or 0))
+    allow_qr = bool(int(attendance.get("allow_qr", 0) or 0))
+    blockers: list[dict[str, str]] = []
+
+    def block(code: str, message: str) -> None:
+        if code not in {item["code"] for item in blockers}:
+            blockers.append({"code": code, "message": message})
+
+    allowed_methods: list[str] = []
+    if allow_gps and (requires_geofence or allows_mobile_gps):
+        if not requires_selfie:
+            allowed_methods.append("gps")
+        allowed_methods.append("gps_selfie")
+    # QR is site-scoped. A valid QR scan is the explicit geofence substitute.
+    if allow_qr and not requires_selfie:
+        allowed_methods.append("qr")
+
+    if method_key not in {"gps", "gps_selfie", "qr"}:
+        block("invalid_method", "Metode presensi tidak dikenal.")
+    elif method_key not in allowed_methods:
+        if method_key in {"gps", "gps_selfie"} and not allow_gps:
+            block("gps_not_allowed", "Metode GPS tidak diizinkan Attendance Policy.")
+        elif method_key in {"gps", "gps_selfie"} and not requires_geofence and not allows_mobile_gps:
+            block("mobile_gps_not_allowed", "Work Mode tidak mengizinkan mobile GPS.")
+        elif method_key == "qr" and not allow_qr:
+            block("qr_not_allowed", "Metode QR tidak diizinkan Attendance Policy.")
+        elif method_key == "qr" and requires_selfie:
+            block("qr_selfie_unsupported", "QR tidak dapat dipakai karena Work Mode mewajibkan selfie.")
+        elif method_key == "gps" and requires_selfie:
+            block("selfie_method_required", "Gunakan metode GPS + Selfie untuk Work Mode ini.")
+
+    if requires_geofence and not _site_has_gps_geofence(site):
+        block("site_geofence_missing", "Koordinat dan radius Site wajib dilengkapi untuk Work Mode ini.")
+
+    if validate_payload:
+        if method_key in {"gps", "gps_selfie"}:
+            try:
+                lat_value = float(lat)
+                lng_value = float(lng)
+            except (TypeError, ValueError):
+                lat_value = lng_value = None
+            if lat_value is None or lng_value is None:
+                block("gps_required", "Lokasi GPS wajib diisi.")
+            elif not (-90 <= lat_value <= 90 and -180 <= lng_value <= 180):
+                block("gps_invalid", "Lokasi GPS tidak valid.")
+            elif requires_geofence and not _within_site_radius(lat_value, lng_value, site):
+                block("outside_site_geofence", "Lokasi di luar radius Site.")
+        if requires_selfie and not selfie_present:
+            block("selfie_required", "Selfie wajib untuk Work Mode ini.")
+        if requires_task and not str(task_context or "").strip():
+            block("task_context_required", "Konteks tugas wajib diisi untuk Work Mode ini.")
+        if requires_client and not str(client_context or "").strip():
+            block("client_context_required", "Konteks client wajib diisi untuk Work Mode ini.")
+
+    return {
+        "ready": not blockers,
+        "method": method_key,
+        "allowed_methods": allowed_methods,
+        "requires": {
+            "location": method_key in {"gps", "gps_selfie"},
+            "site_geofence": requires_geofence,
+            "selfie": requires_selfie,
+            "task_context": requires_task,
+            "client_context": requires_client,
+            "qr": method_key == "qr",
+            "proof": method_key in {"gps", "gps_selfie"}
+            and bool(int(attendance.get("strict_proof_required") or 0)),
+        },
+        "qr_geofence_rule": "site_scoped_qr_substitutes_gps"
+        if requires_geofence
+        else "site_scoped_qr",
+        "blockers": blockers,
+    }
+
+
+def _attendance_work_mode_rejection_response(
+    *,
+    user: User | None,
+    action: str,
+    decision: dict,
+    work_plan: dict,
+    method: str,
+):
+    blocker = (decision.get("blockers") or [{}])[0]
+    code = blocker.get("code") or "work_mode_requirement_failed"
+    message = blocker.get("message") or "Persyaratan Work Mode belum terpenuhi."
+    _log_audit_event(
+        entity_type="attendance",
+        entity_id=None,
+        action="WORK_MODE_REJECTED",
+        actor=user,
+        summary=f"Attendance {action} ditolak oleh Work Mode.",
+        details={
+            "reason_code": code,
+            "reason": message,
+            "attendance_action": action,
+            "method": method,
+            "work_mode": work_plan.get("work_mode"),
+            "work_mode_policy_id": work_plan.get("work_mode_policy_id")
+            or _row_get(work_plan.get("work_mode_policy"), "id"),
+            "work_mode_policy_version_id": work_plan.get("work_mode_policy_version_id")
+            or _row_get(work_plan.get("work_mode_policy"), "version_id"),
+            "decision": decision,
+        },
+    )
+    return jsonify(
+        ok=False,
+        message=message,
+        data={"code": code, "work_mode_decision": decision},
+    ), 400
 
 
 def _assignment_working_period_contains(assignment: dict | None, timestamp_value: str | None) -> bool:
@@ -25229,36 +25612,12 @@ def _assignment_shift_workmode_payload(
     site_id: int,
     tenant_id: int | None = None,
 ) -> tuple[dict | None, str | None]:
-    submitted_work_mode = str(form.get("default_work_mode") or "").strip()
-    work_mode_raw = (
-        _normalize_work_mode_key(submitted_work_mode)
-        if submitted_work_mode
-        else None
-    )
-    policy_id_raw = (form.get("work_mode_policy_id") or "").strip()
-    work_mode_policy_id = None
-    if policy_id_raw:
-        if not policy_id_raw.isdigit():
-            return None, "Work mode policy assignment tidak valid."
-        work_mode_policy_id = int(policy_id_raw)
-        policies = _list_operational_work_mode_policies(tenant_id, include_global=True)
-        policy = next((row for row in policies if int(row.get("id") or 0) == work_mode_policy_id), None)
-        if not policy:
-            return None, "Work mode assignment hanya mendukung Office, Visit, atau Remote."
-        work_mode_raw = _normalize_work_mode_key(policy.get("key"))
-    elif work_mode_raw:
-        policies = _list_operational_work_mode_policies(tenant_id, include_global=True)
-        policy = next((row for row in policies if _normalize_work_mode_key(row.get("key")) == work_mode_raw), None)
-        work_mode_policy_id = int(policy.get("id") or 0) if policy else None
-
     return {
-        # SHIFT-R1F: retained in the helper result only so older callers do not
-        # crash; Assignment Shift input is deprecated and is never persisted.
         "shift_id": None,
-        "work_mode_policy_id": work_mode_policy_id,
-        # Work Mode is now owned by Employee Roster. A missing legacy field
-        # must not silently create an Assignment-level ONSITE default.
-        "default_work_mode": work_mode_raw or None,
+        # WORKMODE-R7 compatibility: accept old clients without persisting a
+        # second Work Mode authority.
+        "work_mode_policy_id": None,
+        "default_work_mode": None,
     }, None
 
 
@@ -26465,7 +26824,7 @@ def _list_sites() -> list[dict]:
                 COALESCE(c.name, s.client_name) AS client_name,
                 s.name,
                 s.timezone,
-                s.work_mode,
+                NULL AS work_mode,
                 s.latitude,
                 s.longitude,
                 s.radius_meters,
@@ -26506,7 +26865,7 @@ def _list_sites_by_client(client_id: int) -> list[dict]:
                 COALESCE(c.name, s.client_name) AS client_name,
                 s.name,
                 s.timezone,
-                s.work_mode,
+                NULL AS work_mode,
                 s.latitude,
                 s.longitude,
                 s.radius_meters,
@@ -26722,9 +27081,9 @@ def _list_assignments_by_client(client_id: int) -> list[dict]:
                 NULL AS shift_id,
                 NULL AS shift_name,
                 NULL AS shift_code,
-                a.work_mode_policy_id,
-                wmp.key AS work_mode_key,
-                COALESCE(a.default_work_mode, wmp.key, s.work_mode) AS default_work_mode,
+                NULL AS work_mode_policy_id,
+                NULL AS work_mode_key,
+                NULL AS default_work_mode,
                 a.job_title,
                 a.start_date,
                 a.end_date,
@@ -26735,7 +27094,6 @@ def _list_assignments_by_client(client_id: int) -> list[dict]:
             JOIN users u ON u.id = a.employee_user_id
             JOIN sites s ON s.id = a.site_id
             LEFT JOIN clients c ON c.id = s.client_id
-            LEFT JOIN work_mode_policies wmp ON wmp.id = a.work_mode_policy_id
             WHERE s.client_id = ?
             ORDER BY a.created_at DESC
             """,
@@ -26772,9 +27130,9 @@ def _list_assignments(
                 NULL AS shift_id,
                 NULL AS shift_name,
                 NULL AS shift_code,
-                a.work_mode_policy_id,
-                wmp.key AS work_mode_key,
-                COALESCE(a.default_work_mode, wmp.key, s.work_mode) AS default_work_mode,
+                NULL AS work_mode_policy_id,
+                NULL AS work_mode_key,
+                NULL AS default_work_mode,
                 a.job_title,
                 a.start_date,
                 a.end_date,
@@ -26785,7 +27143,6 @@ def _list_assignments(
             JOIN users u ON u.id = a.employee_user_id
             JOIN sites s ON s.id = a.site_id
             LEFT JOIN clients c ON c.id = s.client_id
-            LEFT JOIN work_mode_policies wmp ON wmp.id = a.work_mode_policy_id
         """
         clauses = []
         params: list = []
@@ -27333,6 +27690,7 @@ def _tenant_first_policy_site_for_repair(conn: sqlite3.Connection, tenant_id: in
 
 def _scan_operational_orphans(tenant_id: int | None) -> dict:
     tenant_id = int(tenant_id or 0) or None
+    work_mode_contract = _work_mode_downstream_contract(contract)
     result = {
         "tenant_id": tenant_id,
         "employees_without_user": [],
@@ -28497,8 +28855,8 @@ def _create_assignment_with_conn(
             "start_date": start_date,
             "end_date": end_date,
             "status": status,
-            "work_mode_policy_id": work_mode_policy_id,
-            "default_work_mode": _normalize_work_mode_key(default_work_mode or "") or None,
+            "work_mode_policy_id": None,
+            "default_work_mode": None,
         }
     )
     return int(row["id"])
@@ -28540,8 +28898,8 @@ def _create_assignment_with_log(
         "end_date": end_date,
         "status": status,
         "portal": portal,
-        "work_mode_policy_id": work_mode_policy_id,
-        "default_work_mode": _normalize_work_mode_key(default_work_mode or "") or None,
+        "work_mode_policy_id": None,
+        "default_work_mode": None,
     }
     if shift_id is not None:
         details["deprecated_shift_id_ignored"] = shift_id
@@ -28876,8 +29234,8 @@ def _update_assignment(
                 "start_date": start_date,
                 "end_date": end_date,
                 "status": status,
-                "work_mode_policy_id": work_mode_policy_id,
-                "default_work_mode": _normalize_work_mode_key(default_work_mode or "") or None,
+                "work_mode_policy_id": None,
+                "default_work_mode": None,
             },
         )
     finally:
@@ -29582,7 +29940,7 @@ def _create_site(
                 client_name,
                 name,
                 timezone or "Asia/Jakarta",
-                work_mode or None,
+                None,
                 latitude,
                 longitude,
                 radius_meters,
@@ -29620,7 +29978,7 @@ def _update_site(
         conn.execute(
             """
             UPDATE sites
-            SET client_id = ?, client_name = ?, name = ?, timezone = ?, work_mode = ?,
+            SET client_id = ?, client_name = ?, name = ?, timezone = ?,
                 latitude = ?, longitude = ?, radius_meters = ?, notes = ?, pic_name = ?, pic_email = ?,
                 updated_at = ?
             WHERE id = ?
@@ -29630,7 +29988,6 @@ def _update_site(
                 client_name,
                 name,
                 timezone or None,
-                work_mode or None,
                 latitude,
                 longitude,
                 radius_meters,
@@ -30046,6 +30403,8 @@ def _work_mode_policy_payload_from_form(form, tenant_id: int | None = None) -> t
         return None, "Key work mode wajib huruf kapital/angka/underscore, minimal 2 karakter."
     if not name:
         return None, "Nama work mode wajib diisi."
+    if "1" in form.getlist("requires_approval"):
+        return None, "Approval Work Mode belum didukung dan tidak dapat diaktifkan."
     return {
         "tenant_id": int(tenant_id or 0) or None,
         "key": key,
@@ -30056,7 +30415,7 @@ def _work_mode_policy_payload_from_form(form, tenant_id: int | None = None) -> t
         "requires_selfie": 1 if "1" in form.getlist("requires_selfie") else 0,
         "requires_task_context": 1 if "1" in form.getlist("requires_task_context") else 0,
         "requires_client_context": 1 if "1" in form.getlist("requires_client_context") else 0,
-        "requires_approval": 1 if "1" in form.getlist("requires_approval") else 0,
+        "requires_approval": 0,
         "is_active": 1 if "1" in form.getlist("is_active") else 0,
     }, None
 
@@ -30099,7 +30458,261 @@ def _list_operational_work_mode_policies(tenant_id: int | None = None, include_g
     return [selected[key] for key in WORK_MODE_OPERATIONAL_KEYS if key in selected]
 
 
+def _append_work_mode_policy_version_with_conn(
+    conn: sqlite3.Connection,
+    *,
+    policy_id: int,
+    payload: dict,
+    created_by_user_id: int | None = None,
+) -> int:
+    if bool(int(payload.get("requires_approval") or 0)):
+        raise ValueError("Approval Work Mode belum didukung dan tidak dapat diaktifkan.")
+    payload = {**payload, "requires_approval": 0}
+    policy = conn.execute(
+        "SELECT * FROM work_mode_policies WHERE id = ?",
+        (int(policy_id),),
+    ).fetchone()
+    if not policy:
+        raise ValueError("Work mode policy tidak ditemukan.")
+    latest = conn.execute(
+        """
+        SELECT version
+        FROM work_mode_policy_versions
+        WHERE policy_id = ?
+        ORDER BY version DESC, id DESC
+        LIMIT 1
+        """,
+        (int(policy_id),),
+    ).fetchone()
+    next_version = int(_row_get(latest, "version") or 0) + 1
+    now = _now_ts()
+    conn.execute(
+        """
+        UPDATE work_mode_policy_versions
+        SET status = 'retired', effective_to = COALESCE(effective_to, ?)
+        WHERE policy_id = ? AND status = 'active'
+        """,
+        (now, int(policy_id)),
+    )
+    version_id = int(conn.execute(
+        """
+        INSERT INTO work_mode_policy_versions (
+            policy_id, tenant_id, key, version, name, description,
+            requires_site_geofence, allows_mobile_gps, requires_selfie,
+            requires_task_context, requires_client_context, requires_approval,
+            is_active, status, effective_from, effective_to,
+            created_by_user_id, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, NULL, ?, ?)
+        """,
+        (
+            int(policy_id),
+            payload.get("tenant_id", policy["tenant_id"]),
+            payload.get("key", policy["key"]),
+            next_version,
+            payload.get("name", policy["name"]),
+            payload.get("description", policy["description"]),
+            int(payload.get("requires_site_geofence", policy["requires_site_geofence"]) or 0),
+            int(payload.get("allows_mobile_gps", policy["allows_mobile_gps"]) or 0),
+            int(payload.get("requires_selfie", policy["requires_selfie"]) or 0),
+            int(payload.get("requires_task_context", policy["requires_task_context"]) or 0),
+            int(payload.get("requires_client_context", policy["requires_client_context"]) or 0),
+            int(payload.get("requires_approval", policy["requires_approval"]) or 0),
+            int(payload.get("is_active", policy["is_active"]) or 0),
+            now,
+            int(created_by_user_id or 0) or None,
+            now,
+        ),
+    ).lastrowid)
+    conn.execute(
+        "UPDATE work_mode_policies SET current_version_id = ? WHERE id = ?",
+        (version_id, int(policy_id)),
+    )
+    return version_id
+
+
+def _list_work_mode_policy_versions(policy_id: int) -> list[dict]:
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "work_mode_policy_versions"):
+            return []
+        return [
+            dict(row)
+            for row in conn.execute(
+                """
+                SELECT *
+                FROM work_mode_policy_versions
+                WHERE policy_id = ?
+                ORDER BY version DESC, id DESC
+                """,
+                (int(policy_id),),
+            ).fetchall()
+        ]
+    finally:
+        conn.close()
+
+
+def _work_mode_policy_snapshot(policy: dict) -> dict:
+    return {
+        "policy_id": int(policy.get("id") or 0) or None,
+        "policy_version_id": int(policy.get("version_id") or 0) or None,
+        "version": int(policy.get("version") or 0) or None,
+        "tenant_id": int(policy.get("tenant_id") or 0) or None,
+        "key": policy.get("key"),
+        "name": policy.get("name"),
+        "description": policy.get("description"),
+        "requires_site_geofence": bool(policy.get("requires_site_geofence")),
+        "allows_mobile_gps": bool(policy.get("allows_mobile_gps")),
+        "requires_selfie": bool(policy.get("requires_selfie")),
+        "requires_task_context": bool(policy.get("requires_task_context")),
+        "requires_client_context": bool(policy.get("requires_client_context")),
+        "requires_approval": bool(policy.get("requires_approval")),
+        "is_active": bool(policy.get("is_active")),
+        "effective_from": policy.get("effective_from"),
+        "effective_to": policy.get("effective_to"),
+    }
+
+
+def _work_mode_policy_version_by_id_with_conn(
+    conn: sqlite3.Connection,
+    version_id: int,
+) -> dict | None:
+    if not _table_exists(conn, "work_mode_policy_versions"):
+        return None
+    row = conn.execute(
+        "SELECT * FROM work_mode_policy_versions WHERE id = ?",
+        (int(version_id),),
+    ).fetchone()
+    if not row:
+        return None
+    policy = _work_mode_policy_from_row(row) or {}
+    policy.update({
+        "id": int(row["policy_id"]),
+        "version_id": int(row["id"]),
+        "version": int(row["version"]),
+        "status": row["status"],
+        "effective_from": row["effective_from"],
+        "effective_to": row["effective_to"],
+    })
+    return policy
+
+
+def _backfill_roster_work_mode_snapshot_with_conn(
+    conn: sqlite3.Connection,
+    *,
+    now: str | None = None,
+) -> int:
+    if not (
+        _table_exists(conn, "employee_rosters")
+        and _table_exists(conn, "work_mode_policy_versions")
+    ):
+        return 0
+    timestamp = now or _now_ts()
+    rows = conn.execute(
+        """
+        SELECT id, tenant_id, work_mode_policy_id, work_mode, source, created_at
+        FROM employee_rosters
+        WHERE work_mode_policy_version_id IS NULL
+           OR TRIM(COALESCE(work_mode_policy_snapshot, '')) = ''
+           OR TRIM(COALESCE(work_mode_resolution_provenance, '')) = ''
+        ORDER BY id
+        """
+    ).fetchall()
+    updated = 0
+    for row in rows:
+        policy_id = int(_row_get(row, "work_mode_policy_id") or 0) or None
+        if not policy_id:
+            continue
+        policy = _resolve_work_mode_policy_version_with_conn(
+            conn,
+            policy_id=policy_id,
+        )
+        if not policy:
+            continue
+        if _strict_work_mode_key(_row_get(row, "work_mode")) != policy.get("key"):
+            continue
+        snapshot = _work_mode_policy_snapshot(policy)
+        provenance = {
+            "strategy": "workmode_r3_existing_roster_backfill",
+            "authoritative_source": "work_mode_policy_versions",
+            "policy_id": policy_id,
+            "policy_version_id": policy.get("version_id"),
+            "fallback_used": False,
+            "legacy_sources_consulted": [],
+            "backfilled_at": timestamp,
+        }
+        conn.execute(
+            """
+            UPDATE employee_rosters
+            SET work_mode_policy_version_id = ?,
+                work_mode_policy_snapshot = ?,
+                work_mode_resolution_provenance = ?,
+                published_at = COALESCE(published_at, created_at, ?)
+            WHERE id = ?
+            """,
+            (
+                policy.get("version_id"),
+                json.dumps(snapshot, ensure_ascii=True, sort_keys=True),
+                json.dumps(provenance, ensure_ascii=True, sort_keys=True),
+                timestamp,
+                int(row["id"]),
+            ),
+        )
+        updated += 1
+    return updated
+
+
+def _work_mode_policy_from_roster_snapshot(
+    roster: sqlite3.Row | dict,
+) -> tuple[dict | None, str | None]:
+    raw_snapshot = _row_get(roster, "work_mode_policy_snapshot")
+    try:
+        snapshot = (
+            json.loads(raw_snapshot)
+            if isinstance(raw_snapshot, str) and raw_snapshot.strip()
+            else raw_snapshot
+        )
+    except (TypeError, ValueError):
+        return None, "Snapshot Work Mode Policy roster bukan JSON valid."
+    if not isinstance(snapshot, dict):
+        return None, "Snapshot Work Mode Policy roster belum tersedia."
+    policy_id = int(snapshot.get("policy_id") or 0) or None
+    version_id = int(snapshot.get("policy_version_id") or 0) or None
+    roster_policy_id = int(_row_get(roster, "work_mode_policy_id") or 0) or None
+    roster_version_id = int(_row_get(roster, "work_mode_policy_version_id") or 0) or None
+    roster_key = _strict_work_mode_key(_row_get(roster, "work_mode"))
+    snapshot_key = _strict_work_mode_key(snapshot.get("key"))
+    if not policy_id or policy_id != roster_policy_id:
+        return None, "Snapshot Work Mode Policy tidak cocok dengan policy roster."
+    if not version_id or version_id != roster_version_id:
+        return None, "Snapshot Work Mode Policy tidak cocok dengan versi roster."
+    if not snapshot_key or snapshot_key != roster_key:
+        return None, "Snapshot Work Mode Policy tidak cocok dengan key roster."
+    return {
+        "id": policy_id,
+        "version_id": version_id,
+        "version": int(snapshot.get("version") or 0) or None,
+        "tenant_id": int(snapshot.get("tenant_id") or 0) or None,
+        "key": snapshot_key,
+        "name": snapshot.get("name"),
+        "description": snapshot.get("description"),
+        "requires_site_geofence": bool(snapshot.get("requires_site_geofence")),
+        "allows_mobile_gps": bool(snapshot.get("allows_mobile_gps")),
+        "requires_selfie": bool(snapshot.get("requires_selfie")),
+        "requires_task_context": bool(snapshot.get("requires_task_context")),
+        "requires_client_context": bool(snapshot.get("requires_client_context")),
+        "requires_approval": bool(snapshot.get("requires_approval")),
+        "is_active": bool(snapshot.get("is_active")),
+        "effective_from": snapshot.get("effective_from"),
+        "effective_to": snapshot.get("effective_to"),
+        "resolution": "immutable_roster_snapshot",
+        "valid": True,
+    }, None
+
+
 def _create_work_mode_policy(payload: dict) -> int:
+    if bool(int(payload.get("requires_approval") or 0)):
+        raise ValueError("Approval Work Mode belum didukung dan tidak dapat diaktifkan.")
+    payload = {**payload, "requires_approval": 0}
     conn = _db_connect()
     try:
         _ensure_shift_workmode_payroll_schema(conn)
@@ -30139,17 +30752,30 @@ def _create_work_mode_policy(payload: dict) -> int:
                 now,
             ),
         )
-        return int(cur.lastrowid)
-    finally:
+        policy_id = int(cur.lastrowid)
+        _append_work_mode_policy_version_with_conn(
+            conn,
+            policy_id=policy_id,
+            payload=payload,
+            created_by_user_id=int(payload.get("created_by_user_id") or 0) or None,
+        )
         conn.commit()
+        return policy_id
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
         conn.close()
 
 
 def _update_work_mode_policy(policy_id: int, payload: dict, tenant_id: int | None = None) -> None:
+    if bool(int(payload.get("requires_approval") or 0)):
+        raise ValueError("Approval Work Mode belum didukung dan tidak dapat diaktifkan.")
+    payload = {**payload, "requires_approval": 0}
     conn = _db_connect()
     try:
         _ensure_shift_workmode_payroll_schema(conn)
-        row = conn.execute("SELECT tenant_id FROM work_mode_policies WHERE id = ?", (policy_id,)).fetchone()
+        row = conn.execute("SELECT * FROM work_mode_policies WHERE id = ?", (policy_id,)).fetchone()
         if not row:
             raise ValueError("Work mode policy tidak ditemukan.")
         if row["tenant_id"] is None and tenant_id:
@@ -30191,8 +30817,17 @@ def _update_work_mode_policy(policy_id: int, payload: dict, tenant_id: int | Non
                 policy_id,
             ),
         )
-    finally:
+        _append_work_mode_policy_version_with_conn(
+            conn,
+            policy_id=policy_id,
+            payload=payload,
+            created_by_user_id=int(payload.get("updated_by_user_id") or 0) or None,
+        )
         conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
         conn.close()
 
 
@@ -31215,8 +31850,6 @@ def _attendance_assignment_context_with_conn(
         return None
     assignment_columns = _table_columns(conn, "assignments")
     select_employee_id = "a.employee_id" if "employee_id" in assignment_columns else "NULL AS employee_id"
-    select_work_mode_policy = "a.work_mode_policy_id" if "work_mode_policy_id" in assignment_columns else "NULL AS work_mode_policy_id"
-    select_default_work_mode = "a.default_work_mode" if "default_work_mode" in assignment_columns else "NULL AS default_work_mode"
     select_archived_at = "a.archived_at" if "archived_at" in assignment_columns else "NULL AS archived_at"
     select_legacy_shift = "a.shift_id" if "shift_id" in assignment_columns else "NULL AS shift_id"
     base_select = f"""
@@ -31232,8 +31865,8 @@ def _attendance_assignment_context_with_conn(
             a.end_date,
             a.status,
             a.tenant_id,
-            {select_work_mode_policy},
-            {select_default_work_mode},
+            NULL AS work_mode_policy_id,
+            NULL AS default_work_mode,
             {select_archived_at},
             s.id AS resolved_site_id,
             s.name AS site_name,
@@ -31335,8 +31968,8 @@ def _attendance_context_from_assignment(
         "site_timezone": _row_get(assignment, "site_timezone"),
         "branch_id": branch_id,
         "shift_id": int(_row_get(assignment, "shift_id") or 0) or None,
-        "work_mode_policy_id": int(_row_get(assignment, "work_mode_policy_id") or 0) or None,
-        "default_work_mode": _row_get(assignment, "default_work_mode"),
+        "work_mode_policy_id": None,
+        "default_work_mode": None,
         "start_date": _row_get(assignment, "start_date"),
         "end_date": _row_get(assignment, "end_date"),
         "status": _row_get(assignment, "status") or "ACTIVE",
@@ -32685,6 +33318,11 @@ def _ensure_timesheet_schema(conn: sqlite3.Connection) -> None:
             gross_work_minutes INTEGER NOT NULL DEFAULT 0,
             break_minutes INTEGER NOT NULL DEFAULT 0,
             net_work_minutes INTEGER NOT NULL DEFAULT 0,
+            work_mode_key TEXT,
+            work_mode_label TEXT,
+            work_mode_category TEXT,
+            work_mode_policy_id INTEGER,
+            work_mode_policy_version_id INTEGER,
             source_snapshot_json TEXT NOT NULL,
             created_at TEXT NOT NULL,
             UNIQUE(timesheet_id, work_date),
@@ -32694,6 +33332,11 @@ def _ensure_timesheet_schema(conn: sqlite3.Connection) -> None:
         )
         """
     )
+    _ensure_column(conn, "timesheet_entries", "work_mode_key", "work_mode_key TEXT")
+    _ensure_column(conn, "timesheet_entries", "work_mode_label", "work_mode_label TEXT")
+    _ensure_column(conn, "timesheet_entries", "work_mode_category", "work_mode_category TEXT")
+    _ensure_column(conn, "timesheet_entries", "work_mode_policy_id", "work_mode_policy_id INTEGER")
+    _ensure_column(conn, "timesheet_entries", "work_mode_policy_version_id", "work_mode_policy_version_id INTEGER")
     conn.execute(
         """
         CREATE TABLE IF NOT EXISTS timesheet_histories (
@@ -33522,7 +34165,17 @@ def _attendance_calculation_day_result(
         ],
         "precedence_source": precedence_source,
         "event_ids": event_ids,
-        "work_plan_snapshot": {**contract, "break_policy": applied_break_policy},
+        "work_mode_key": work_mode_contract["key"],
+        "work_mode_label": work_mode_contract["label"],
+        "work_mode_category": work_mode_contract["category"],
+        "work_mode_policy_id": work_mode_contract["policy_id"],
+        "work_mode_policy_version_id": work_mode_contract["policy_version_id"],
+        "work_mode_contract": work_mode_contract,
+        "work_plan_snapshot": {
+            **contract,
+            "break_policy": applied_break_policy,
+            "work_mode_contract": work_mode_contract,
+        },
         "employee_active_context": employee_active_context,
         "holiday_context": holiday_context,
         "leave_context": leave_context,
@@ -33542,6 +34195,10 @@ def _attendance_calculation_day_result(
                 "scheduled_start": item.get("scheduled_start"),
                 "scheduled_end": item.get("scheduled_end"),
                 "attendance_policy_id": item.get("attendance_policy_id"),
+                "work_mode": item.get("work_mode"),
+                "work_mode_policy_id": item.get("work_mode_policy_id"),
+                "work_mode_policy_version_id": item.get("work_mode_policy_version_id"),
+                "work_mode_policy_snapshot": item.get("work_mode_policy_snapshot"),
             },
             sort_keys=True,
         )
@@ -34270,6 +34927,10 @@ def _canonical_timesheet_generate(
             for date_key in expected_dates
         ]
         summary = _attendance_summary_contract_from_days(day_payloads)
+        work_mode_counts: dict[str, int] = {}
+        for day_payload in day_payloads:
+            category = str(_work_mode_downstream_contract(day_payload).get("category") or "unknown")
+            work_mode_counts[category] = work_mode_counts.get(category, 0) + 1
         summary.update(
             {
                 "period_start": start_key,
@@ -34277,6 +34938,8 @@ def _canonical_timesheet_generate(
                 "calendar_days": len(expected_dates),
                 "source_row_count": len(source_ids),
                 "contract_version": TIMESHEET_VERSION,
+                "work_mode_contract_version": "work_mode_downstream.v1",
+                "work_mode_counts": work_mode_counts,
             }
         )
         next_version = int(active_row["timesheet_version"] or 0) + 1 if active_row else 1
@@ -34323,6 +34986,8 @@ def _canonical_timesheet_generate(
         for date_key in expected_dates:
             calculation = rows_by_date[date_key]
             snapshot = _safe_json_loads(calculation["result_json"], {})
+            work_mode_contract = _work_mode_downstream_contract(snapshot)
+            snapshot["work_mode_contract"] = work_mode_contract
             conn.execute(
                 """
                 INSERT INTO timesheet_entries (
@@ -34330,8 +34995,10 @@ def _canonical_timesheet_generate(
                     work_date, attendance_status, lifecycle_status, scheduled_start,
                     scheduled_end, actual_checkin, actual_checkout, late_minutes,
                     early_checkout_minutes, gross_work_minutes, break_minutes,
-                    net_work_minutes, source_snapshot_json, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    net_work_minutes, work_mode_key, work_mode_label,
+                    work_mode_category, work_mode_policy_id,
+                    work_mode_policy_version_id, source_snapshot_json, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     timesheet_id,
@@ -34349,6 +35016,11 @@ def _canonical_timesheet_generate(
                     int(calculation["gross_work_minutes"] or 0),
                     int(calculation["break_minutes"] or 0),
                     int(calculation["net_work_minutes"] or 0),
+                    work_mode_contract["key"],
+                    work_mode_contract["label"],
+                    work_mode_contract["category"],
+                    work_mode_contract["policy_id"],
+                    work_mode_contract["policy_version_id"],
                     json.dumps(snapshot, ensure_ascii=True, sort_keys=True),
                     now,
                 ),
@@ -37267,6 +37939,7 @@ def _ensure_shift_workmode_payroll_schema(conn: sqlite3.Connection) -> None:
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_work_mode_policies_active ON work_mode_policies(COALESCE(tenant_id, 0), is_active)"
     )
+    _ensure_column(conn, "work_mode_policies", "current_version_id", "current_version_id INTEGER")
 
     default_work_modes = [
         ("ONSITE", "Onsite", "Absensi wajib berada dalam radius site.", 1, 0, 0, 0, 0, 0),
@@ -37297,6 +37970,107 @@ def _ensure_shift_workmode_payroll_schema(conn: sqlite3.Connection) -> None:
             """,
             (key, name, description, geofence, mobile, selfie, task, client, approval, now, now),
         )
+
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS work_mode_policy_versions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            policy_id INTEGER NOT NULL,
+            tenant_id INTEGER,
+            key TEXT NOT NULL,
+            version INTEGER NOT NULL,
+            name TEXT NOT NULL,
+            description TEXT,
+            requires_site_geofence INTEGER NOT NULL DEFAULT 0,
+            allows_mobile_gps INTEGER NOT NULL DEFAULT 1,
+            requires_selfie INTEGER NOT NULL DEFAULT 0,
+            requires_task_context INTEGER NOT NULL DEFAULT 0,
+            requires_client_context INTEGER NOT NULL DEFAULT 0,
+            requires_approval INTEGER NOT NULL DEFAULT 0,
+            is_active INTEGER NOT NULL DEFAULT 1,
+            status TEXT NOT NULL DEFAULT 'active',
+            effective_from TEXT NOT NULL,
+            effective_to TEXT,
+            created_by_user_id INTEGER,
+            created_at TEXT NOT NULL,
+            FOREIGN KEY (policy_id) REFERENCES work_mode_policies(id) ON DELETE RESTRICT
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_work_mode_policy_versions_policy_version
+        ON work_mode_policy_versions(policy_id, version)
+        """
+    )
+    conn.execute(
+        """
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_work_mode_policy_versions_scope_key_version
+        ON work_mode_policy_versions(COALESCE(tenant_id, 0), key, version)
+        """
+    )
+    conn.execute(
+        """
+        CREATE INDEX IF NOT EXISTS idx_work_mode_policy_versions_effective
+        ON work_mode_policy_versions(
+            COALESCE(tenant_id, 0), key, status, effective_from, effective_to
+        )
+        """
+    )
+    versionless_policies = conn.execute(
+        """
+        SELECT p.*
+        FROM work_mode_policies p
+        LEFT JOIN work_mode_policy_versions v ON v.policy_id = p.id
+        WHERE v.id IS NULL
+        ORDER BY p.id
+        """
+    ).fetchall()
+    for policy in versionless_policies:
+        version_id = int(conn.execute(
+            """
+            INSERT INTO work_mode_policy_versions (
+                policy_id, tenant_id, key, version, name, description,
+                requires_site_geofence, allows_mobile_gps, requires_selfie,
+                requires_task_context, requires_client_context, requires_approval,
+                is_active, status, effective_from, effective_to,
+                created_by_user_id, created_at
+            ) VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, NULL, NULL, ?)
+            """,
+            (
+                int(policy["id"]),
+                policy["tenant_id"],
+                policy["key"],
+                policy["name"],
+                policy["description"],
+                int(policy["requires_site_geofence"] or 0),
+                int(policy["allows_mobile_gps"] or 0),
+                int(policy["requires_selfie"] or 0),
+                int(policy["requires_task_context"] or 0),
+                int(policy["requires_client_context"] or 0),
+                int(policy["requires_approval"] or 0),
+                int(policy["is_active"] or 0),
+                policy["created_at"] or now,
+                policy["created_at"] or now,
+            ),
+        ).lastrowid)
+        conn.execute(
+            "UPDATE work_mode_policies SET current_version_id = ? WHERE id = ?",
+            (version_id, int(policy["id"])),
+        )
+    conn.execute(
+        """
+        UPDATE work_mode_policies
+        SET current_version_id = (
+            SELECT v.id
+            FROM work_mode_policy_versions v
+            WHERE v.policy_id = work_mode_policies.id
+            ORDER BY v.version DESC, v.id DESC
+            LIMIT 1
+        )
+        WHERE current_version_id IS NULL
+        """
+    )
 
     conn.execute(
         """
@@ -37360,6 +38134,25 @@ def _ensure_shift_workmode_payroll_schema(conn: sqlite3.Connection) -> None:
         _ensure_column(conn, "employee_rosters", "updated_by_user_id", "updated_by_user_id INTEGER")
         _ensure_column(conn, "employee_rosters", "migration_batch_id", "migration_batch_id INTEGER")
         _ensure_column(conn, "employee_rosters", "source_reference", "source_reference TEXT")
+        _ensure_column(
+            conn,
+            "employee_rosters",
+            "work_mode_policy_version_id",
+            "work_mode_policy_version_id INTEGER",
+        )
+        _ensure_column(
+            conn,
+            "employee_rosters",
+            "work_mode_policy_snapshot",
+            "work_mode_policy_snapshot TEXT",
+        )
+        _ensure_column(
+            conn,
+            "employee_rosters",
+            "work_mode_resolution_provenance",
+            "work_mode_resolution_provenance TEXT",
+        )
+        _ensure_column(conn, "employee_rosters", "published_at", "published_at TEXT")
         conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_employee_rosters_employee_id_date ON employee_rosters(employee_id, roster_date)"
         )
@@ -37368,6 +38161,7 @@ def _ensure_shift_workmode_payroll_schema(conn: sqlite3.Connection) -> None:
             "ON employee_rosters(tenant_id, employee_id, roster_date)"
         )
         _backfill_roster_employee_identity_with_conn(conn)
+        _backfill_roster_work_mode_snapshot_with_conn(conn, now=now)
         duplicate = conn.execute(
             """
             SELECT 1
@@ -37454,19 +38248,31 @@ def _ensure_shift_workmode_payroll_schema(conn: sqlite3.Connection) -> None:
         _ensure_column(conn, "assignments", "work_mode_policy_id", "work_mode_policy_id INTEGER")
         _ensure_column(conn, "assignments", "default_work_mode", "default_work_mode TEXT")
         _ensure_column(conn, "assignments", "roster_required", "roster_required INTEGER DEFAULT 0")
-        conn.execute(
-            """
-            UPDATE assignments
-            SET default_work_mode = COALESCE(default_work_mode, (
-                    SELECT s.work_mode FROM sites s WHERE s.id = assignments.site_id
-                ), 'ONSITE')
-            WHERE default_work_mode IS NULL OR trim(default_work_mode) = ''
-            """
-        )
 
     if _table_exists(conn, "pending_employee_assignments"):
         _ensure_column(conn, "pending_employee_assignments", "work_mode_policy_id", "work_mode_policy_id INTEGER")
         _ensure_column(conn, "pending_employee_assignments", "default_work_mode", "default_work_mode TEXT")
+
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS work_mode_legacy_archives (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            source_table TEXT NOT NULL,
+            source_id INTEGER NOT NULL,
+            tenant_id INTEGER,
+            work_mode_policy_id INTEGER,
+            work_mode TEXT,
+            source_payload_json TEXT NOT NULL,
+            provenance TEXT NOT NULL,
+            archived_at TEXT NOT NULL,
+            UNIQUE(source_table, source_id)
+        )
+        """
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_work_mode_legacy_archive_source "
+        "ON work_mode_legacy_archives(source_table, source_id)"
+    )
 
     if _table_exists(conn, "payroll"):
         _ensure_column(conn, "payroll", "work_plan_dry_run_json", "work_plan_dry_run_json TEXT")
@@ -37493,6 +38299,18 @@ def _ensure_shift_workmode_payroll_schema(conn: sqlite3.Connection) -> None:
         _ensure_column(conn, "attendance", "scheduled_is_off_day", "scheduled_is_off_day INTEGER DEFAULT 0")
         _ensure_column(conn, "attendance", "work_mode", "work_mode TEXT")
         _ensure_column(conn, "attendance", "work_mode_policy_id", "work_mode_policy_id INTEGER")
+        _ensure_column(
+            conn,
+            "attendance",
+            "work_mode_policy_version_id",
+            "work_mode_policy_version_id INTEGER",
+        )
+        _ensure_column(
+            conn,
+            "attendance",
+            "work_mode_policy_snapshot",
+            "work_mode_policy_snapshot TEXT",
+        )
         _ensure_column(conn, "attendance", "location_validation_status", "location_validation_status TEXT")
         _ensure_column(conn, "attendance", "work_context", "work_context TEXT")
         _ensure_column(conn, "attendance", "mobile_task_context", "mobile_task_context TEXT")
@@ -47570,6 +48388,1316 @@ def _assignment_for_employee_date(employee_email: str, date_key: str) -> dict | 
 
 
 WORK_MODE_OPERATIONAL_KEYS = ("ONSITE", "CLIENT_VISIT", "REMOTE")
+WORK_MODE_LEGACY_READ_ONLY_KEYS = ("MOBILE", "HYBRID")
+WORK_MODE_R0_AUTHORITY = "employee_roster"
+WORK_MODE_R0_REASON_CODES = (
+    "work_mode_missing",
+    "work_mode_policy_not_found",
+    "work_mode_policy_inactive",
+    "work_mode_policy_tenant_mismatch",
+    "work_mode_policy_not_effective",
+    "work_mode_context_required",
+    "work_mode_approval_required",
+    "work_mode_snapshot_invalid",
+)
+WORK_MODE_R0_REQUIRED_SNAPSHOT_FIELDS = (
+    "work_mode",
+    "work_mode_policy_version_id",
+    "work_mode_policy_snapshot",
+    "resolution_provenance",
+)
+WORK_MODE_STRICT_RESOLUTION_FLAG = "WORK_MODE_STRICT_RESOLUTION_ENABLED"
+WORK_MODE_STRICT_TENANT_IDS_FLAG = "WORK_MODE_STRICT_RESOLUTION_TENANT_IDS"
+WORK_MODE_APPROVAL_CAPABILITY_ENABLED = False
+WORK_MODE_LOGGER = logging.getLogger("work_mode")
+_WORK_MODE_SHADOW_COUNTERS = {
+    "comparisons": 0,
+    "matches": 0,
+    "mismatches": 0,
+}
+
+
+def _work_mode_strict_resolution_enabled(tenant_id: int | None = None) -> bool:
+    globally_enabled = (os.environ.get(WORK_MODE_STRICT_RESOLUTION_FLAG) or "").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+        "on",
+    }
+    if globally_enabled:
+        return True
+    normalized_tenant_id = int(tenant_id or 0) or None
+    if not normalized_tenant_id:
+        return False
+    tenant_tokens = {
+        token.strip()
+        for token in (os.environ.get(WORK_MODE_STRICT_TENANT_IDS_FLAG) or "").split(",")
+        if token.strip()
+    }
+    return str(normalized_tenant_id) in tenant_tokens
+
+
+def _work_mode_shadow_observability(tenant_id: int | None = None) -> dict:
+    return {
+        **_WORK_MODE_SHADOW_COUNTERS,
+        "strict_resolution_enabled": _work_mode_strict_resolution_enabled(tenant_id),
+    }
+
+
+def _reset_work_mode_shadow_observability() -> None:
+    for key in _WORK_MODE_SHADOW_COUNTERS:
+        _WORK_MODE_SHADOW_COUNTERS[key] = 0
+
+
+def _work_mode_r0_readiness_report(
+    *,
+    tenant_id: int | None = None,
+    sample_limit: int = 25,
+) -> dict:
+    """Return a read-only inventory of current Work Mode authority and fallback exposure."""
+    limit = max(1, min(int(sample_limit or 25), 200))
+    conn = _db_connect()
+    try:
+        required_tables = {
+            "work_mode_policies",
+            "employee_rosters",
+            "assignments",
+            "sites",
+            "attendance",
+        }
+        available_tables = {
+            str(row["name"])
+            for row in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table'"
+            ).fetchall()
+        }
+        missing_tables = sorted(required_tables - available_tables)
+        if missing_tables:
+            return {
+                "generated_at": _now_ts(),
+                "phase": "WORKMODE-R0",
+                "tenant_id": tenant_id,
+                "ready_for_r1": False,
+                "blocker_count": 1,
+                "warning_count": 0,
+                "contract": {
+                    "daily_authority": WORK_MODE_R0_AUTHORITY,
+                    "operational_keys": list(WORK_MODE_OPERATIONAL_KEYS),
+                    "legacy_read_only_keys": list(WORK_MODE_LEGACY_READ_ONLY_KEYS),
+                    "reason_codes": list(WORK_MODE_R0_REASON_CODES),
+                    "required_snapshot_fields": list(WORK_MODE_R0_REQUIRED_SNAPSHOT_FIELDS),
+                },
+                "checks": [{
+                    "key": "missing_tables",
+                    "label": "Required Work Mode tables are missing",
+                    "severity": "blocker",
+                    "count": len(missing_tables),
+                    "samples": [{"table": name} for name in missing_tables[:limit]],
+                }],
+            }
+
+        checks: list[dict] = []
+
+        def add_check(
+            key: str,
+            label: str,
+            severity: str,
+            rows: list[sqlite3.Row] | list[dict],
+            recommendation: str,
+        ) -> None:
+            samples = [dict(row) for row in rows[:limit]]
+            checks.append({
+                "key": key,
+                "label": label,
+                "severity": severity,
+                "count": len(rows),
+                "samples": samples,
+                "recommendation": recommendation,
+            })
+
+        policy_scope = "AND (tenant_id = ? OR tenant_id IS NULL)" if tenant_id else ""
+        policy_params: tuple[object, ...] = (int(tenant_id),) if tenant_id else ()
+        duplicate_policies = conn.execute(
+            f"""
+            SELECT COALESCE(tenant_id, 0) AS tenant_scope, key, COUNT(*) AS total
+            FROM work_mode_policies
+            WHERE 1 = 1 {policy_scope}
+            GROUP BY COALESCE(tenant_id, 0), key
+            HAVING COUNT(*) > 1
+            ORDER BY total DESC, tenant_scope, key
+            """,
+            policy_params,
+        ).fetchall()
+        add_check(
+            "duplicate_policy_scope_key",
+            "Duplicate Work Mode policy keys within one scope",
+            "blocker",
+            duplicate_policies,
+            "Deduplicate before adding the database uniqueness constraint in WORKMODE-R2.",
+        )
+
+        known_keys = (*WORK_MODE_OPERATIONAL_KEYS, *WORK_MODE_LEGACY_READ_ONLY_KEYS)
+        placeholders = ", ".join("?" for _ in known_keys)
+        invalid_policy_params: tuple[object, ...] = tuple(known_keys) + policy_params
+        invalid_policies = conn.execute(
+            f"""
+            SELECT id, tenant_id, key, is_active
+            FROM work_mode_policies
+            WHERE UPPER(TRIM(COALESCE(key, ''))) NOT IN ({placeholders})
+              {policy_scope}
+            ORDER BY id
+            """,
+            invalid_policy_params,
+        ).fetchall()
+        add_check(
+            "unknown_policy_key",
+            "Policy keys outside the frozen R0 vocabulary",
+            "blocker",
+            invalid_policies,
+            "Classify and migrate unknown keys; operational resolution must not silently map them to ONSITE.",
+        )
+
+        roster_scope = "AND r.tenant_id = ?" if tenant_id else ""
+        roster_params: tuple[object, ...] = (int(tenant_id),) if tenant_id else ()
+        missing_roster_modes = conn.execute(
+            f"""
+            SELECT r.id, r.tenant_id, r.employee_id, r.roster_date,
+                   r.work_mode_policy_id, r.work_mode
+            FROM employee_rosters r
+            WHERE r.status = 'scheduled'
+              AND (
+                r.work_mode_policy_id IS NULL
+                OR TRIM(COALESCE(r.work_mode, '')) = ''
+              )
+              {roster_scope}
+            ORDER BY r.roster_date, r.id
+            """,
+            roster_params,
+        ).fetchall()
+        add_check(
+            "scheduled_roster_missing_work_mode",
+            "Scheduled rosters exposed to implicit Work Mode fallback",
+            "warning",
+            missing_roster_modes,
+            "Backfill with explicit provenance before strict Roster writes are enabled.",
+        )
+
+        invalid_roster_policies = conn.execute(
+            f"""
+            SELECT r.id, r.tenant_id, r.employee_id, r.roster_date,
+                   r.work_mode_policy_id, r.work_mode,
+                   p.tenant_id AS policy_tenant_id, p.key AS policy_key,
+                   p.is_active AS policy_is_active
+            FROM employee_rosters r
+            LEFT JOIN work_mode_policies p ON p.id = r.work_mode_policy_id
+            WHERE r.work_mode_policy_id IS NOT NULL
+              AND (
+                p.id IS NULL
+                OR COALESCE(p.is_active, 0) != 1
+                OR (p.tenant_id IS NOT NULL AND p.tenant_id != r.tenant_id)
+                OR UPPER(TRIM(COALESCE(r.work_mode, ''))) != UPPER(TRIM(COALESCE(p.key, '')))
+              )
+              {roster_scope}
+            ORDER BY r.roster_date, r.id
+            """,
+            roster_params,
+        ).fetchall()
+        add_check(
+            "invalid_roster_policy_reference",
+            "Roster policy references are missing, inactive, cross-tenant, or key-mismatched",
+            "blocker",
+            invalid_roster_policies,
+            "Repair canonical references before tenant-safe strict resolution is enabled.",
+        )
+
+        assignment_scope = "AND tenant_id = ?" if tenant_id else ""
+        assignment_params: tuple[object, ...] = (int(tenant_id),) if tenant_id else ()
+        legacy_assignments = conn.execute(
+            f"""
+            SELECT id, tenant_id, employee_id, site_id,
+                   work_mode_policy_id, default_work_mode
+            FROM assignments
+            WHERE (
+                work_mode_policy_id IS NOT NULL
+                OR TRIM(COALESCE(default_work_mode, '')) != ''
+            )
+              {assignment_scope}
+            ORDER BY id
+            """,
+            assignment_params,
+        ).fetchall()
+        add_check(
+            "legacy_assignment_work_mode",
+            "Assignments still carrying legacy Work Mode values",
+            "info",
+            legacy_assignments,
+            "Measure until zero writes, then retire the domain in WORKMODE-R7.",
+        )
+
+        site_scope = "AND tenant_id = ?" if tenant_id else ""
+        site_params: tuple[object, ...] = (int(tenant_id),) if tenant_id else ()
+        legacy_sites = conn.execute(
+            f"""
+            SELECT id, tenant_id, client_id, name, work_mode
+            FROM sites
+            WHERE TRIM(COALESCE(work_mode, '')) != ''
+              {site_scope}
+            ORDER BY id
+            """,
+            site_params,
+        ).fetchall()
+        add_check(
+            "legacy_site_work_mode",
+            "Sites still carrying legacy Work Mode values",
+            "info",
+            legacy_sites,
+            "Keep as observed legacy data only; do not use it as daily Work Mode authority.",
+        )
+
+        attendance_scope = "AND tenant_id = ?" if tenant_id else ""
+        attendance_params: tuple[object, ...] = (int(tenant_id),) if tenant_id else ()
+        incomplete_snapshots = conn.execute(
+            f"""
+            SELECT id, tenant_id, employee_id, date, action,
+                   work_mode, work_mode_policy_id
+            FROM attendance
+            WHERE work_plan_snapshot IS NOT NULL
+              AND TRIM(work_plan_snapshot) != ''
+              AND (
+                TRIM(COALESCE(work_mode, '')) = ''
+                OR work_mode_policy_id IS NULL
+                OR work_plan_snapshot NOT LIKE '%"work_mode_policy_snapshot"%'
+              )
+              {attendance_scope}
+            ORDER BY date DESC, id DESC
+            """,
+            attendance_params,
+        ).fetchall()
+        add_check(
+            "attendance_snapshot_without_policy_contract",
+            "Attendance snapshots do not freeze the Work Mode policy contract",
+            "warning",
+            incomplete_snapshots,
+            "Do not rewrite history in R0; introduce the immutable snapshot contract in WORKMODE-R4.",
+        )
+
+        checks.append({
+            "key": "runtime_snapshot_contract_gap",
+            "label": "Current runtime snapshot contract omits Work Mode policy version and flags",
+            "severity": "warning",
+            "count": 1,
+            "samples": [{
+                "missing_fields": list(WORK_MODE_R0_REQUIRED_SNAPSHOT_FIELDS[1:]),
+            }],
+            "recommendation": "Use the frozen field list as the additive contract for WORKMODE-R2 through R4.",
+        })
+
+        blocker_count = sum(
+            int(check["count"])
+            for check in checks
+            if check["severity"] == "blocker"
+        )
+        warning_count = sum(
+            int(check["count"])
+            for check in checks
+            if check["severity"] == "warning"
+        )
+        return {
+            "generated_at": _now_ts(),
+            "phase": "WORKMODE-R0",
+            "tenant_id": tenant_id,
+            "ready_for_r1": blocker_count == 0,
+            "blocker_count": blocker_count,
+            "warning_count": warning_count,
+            "contract": {
+                "daily_authority": WORK_MODE_R0_AUTHORITY,
+                "operational_keys": list(WORK_MODE_OPERATIONAL_KEYS),
+                "legacy_read_only_keys": list(WORK_MODE_LEGACY_READ_ONLY_KEYS),
+                "reason_codes": list(WORK_MODE_R0_REASON_CODES),
+                "required_snapshot_fields": list(WORK_MODE_R0_REQUIRED_SNAPSHOT_FIELDS),
+                "silent_runtime_fallback_allowed": False,
+                "r0_changes_runtime_decision": False,
+            },
+            "counters": {
+                check["key"]: int(check["count"])
+                for check in checks
+            },
+            "checks": checks,
+        }
+    finally:
+        conn.close()
+
+
+def _work_mode_r1_readiness_report(
+    *,
+    tenant_id: int | None = None,
+    sample_limit: int = 25,
+) -> dict:
+    """Probe strict resolution against current Roster rows without changing runtime decisions."""
+    limit = max(1, min(int(sample_limit or 25), 200))
+    r0 = _work_mode_r0_readiness_report(
+        tenant_id=tenant_id,
+        sample_limit=limit,
+    )
+    if r0.get("blocker_count"):
+        return {
+            "generated_at": _now_ts(),
+            "phase": "WORKMODE-R1",
+            "tenant_id": tenant_id,
+            "ready_for_cutover": False,
+            "strict_resolution_enabled": _work_mode_strict_resolution_enabled(tenant_id),
+            "blocker_count": int(r0.get("blocker_count") or 0),
+            "warning_count": int(r0.get("warning_count") or 0),
+            "shadow": {"comparisons": 0, "matches": 0, "mismatches": 0, "samples": []},
+            "r0": r0,
+        }
+
+    conn = _db_connect()
+    try:
+        scope = "AND r.tenant_id = ?" if tenant_id else ""
+        params: tuple[object, ...] = (int(tenant_id),) if tenant_id else ()
+        rosters = conn.execute(
+            f"""
+            SELECT r.id, r.tenant_id, r.roster_date,
+                   r.work_mode_policy_id, r.work_mode
+            FROM employee_rosters r
+            WHERE r.status = 'scheduled' {scope}
+            ORDER BY r.roster_date, r.id
+            """,
+            params,
+        ).fetchall()
+        comparisons = 0
+        matches = 0
+        mismatches: list[dict] = []
+        for roster in rosters:
+            comparisons += 1
+            roster_tenant_id = int(_row_get(roster, "tenant_id") or 0) or None
+            roster_policy_id = int(_row_get(roster, "work_mode_policy_id") or 0) or None
+            roster_work_mode = _row_get(roster, "work_mode")
+            legacy = _resolve_work_mode_policy_legacy_with_conn(
+                conn,
+                tenant_id=roster_tenant_id,
+                policy_id=roster_policy_id,
+                work_mode=roster_work_mode,
+            )
+            strict = _resolve_work_mode_policy_strict_with_conn(
+                conn,
+                tenant_id=roster_tenant_id,
+                policy_id=roster_policy_id,
+                work_mode=roster_work_mode,
+            )
+            strict_policy = strict.get("policy") if strict.get("ok") else None
+            is_match = bool(
+                strict_policy
+                and int(strict_policy.get("id") or 0) == int(legacy.get("id") or 0)
+                and strict_policy.get("key") == legacy.get("key")
+            )
+            if is_match:
+                matches += 1
+                continue
+            mismatches.append({
+                "roster_id": int(_row_get(roster, "id") or 0),
+                "tenant_id": roster_tenant_id,
+                "roster_date": _row_get(roster, "roster_date"),
+                "policy_id": roster_policy_id,
+                "work_mode": roster_work_mode,
+                "legacy_policy_id": legacy.get("id"),
+                "legacy_key": legacy.get("key"),
+                "strict_reason_code": strict.get("reason_code"),
+                "strict_message": strict.get("message"),
+            })
+
+        blocker_count = len(mismatches)
+        return {
+            "generated_at": _now_ts(),
+            "phase": "WORKMODE-R1",
+            "tenant_id": tenant_id,
+            "ready_for_cutover": blocker_count == 0,
+            "strict_resolution_enabled": _work_mode_strict_resolution_enabled(tenant_id),
+            "feature_flag": WORK_MODE_STRICT_RESOLUTION_FLAG,
+            "tenant_allowlist_flag": WORK_MODE_STRICT_TENANT_IDS_FLAG,
+            "blocker_count": blocker_count,
+            "warning_count": int(r0.get("warning_count") or 0),
+            "shadow": {
+                "comparisons": comparisons,
+                "matches": matches,
+                "mismatches": blocker_count,
+                "samples": mismatches[:limit],
+            },
+            "reason_codes": list(WORK_MODE_R0_REASON_CODES),
+            "r0": {
+                "ready_for_r1": r0.get("ready_for_r1"),
+                "blocker_count": r0.get("blocker_count"),
+                "warning_count": r0.get("warning_count"),
+            },
+        }
+    finally:
+        conn.close()
+
+
+def _work_mode_r2_readiness_report(*, tenant_id: int | None = None) -> dict:
+    """Return read-only integrity gates for the additive versioned policy contract."""
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "work_mode_policy_versions"):
+            return {
+                "generated_at": _now_ts(),
+                "phase": "WORKMODE-R2",
+                "tenant_id": tenant_id,
+                "ready_for_r3": False,
+                "policy_count": 0,
+                "version_count": 0,
+                "blocker_count": 1,
+                "blockers": [{
+                    "code": "work_mode_policy_versions_missing",
+                    "message": "Tabel versi Work Mode Policy belum tersedia.",
+                }],
+            }
+        scope = "WHERE p.tenant_id = ?" if tenant_id else ""
+        params: tuple[object, ...] = (int(tenant_id),) if tenant_id else ()
+        policies = conn.execute(
+            f"""
+            SELECT p.id, p.tenant_id, p.key, p.current_version_id,
+                   COUNT(v.id) AS version_count,
+                   SUM(CASE WHEN v.status = 'active' THEN 1 ELSE 0 END) AS active_versions,
+                   MAX(v.version) AS latest_version,
+                   MAX(CASE WHEN v.status = 'active' THEN v.id END) AS active_version_id
+            FROM work_mode_policies p
+            LEFT JOIN work_mode_policy_versions v ON v.policy_id = p.id
+            {scope}
+            GROUP BY p.id
+            ORDER BY p.id
+            """,
+            params,
+        ).fetchall()
+        blockers: list[dict] = []
+        for row in policies:
+            if int(row["version_count"] or 0) == 0:
+                blockers.append({
+                    "code": "work_mode_policy_version_missing",
+                    "policy_id": int(row["id"]),
+                    "key": row["key"],
+                })
+                continue
+            if int(row["active_versions"] or 0) != 1:
+                blockers.append({
+                    "code": "work_mode_policy_active_version_invalid",
+                    "policy_id": int(row["id"]),
+                    "key": row["key"],
+                    "active_versions": int(row["active_versions"] or 0),
+                })
+            if int(row["current_version_id"] or 0) != int(row["active_version_id"] or 0):
+                blockers.append({
+                    "code": "work_mode_policy_current_pointer_mismatch",
+                    "policy_id": int(row["id"]),
+                    "key": row["key"],
+                    "current_version_id": int(row["current_version_id"] or 0) or None,
+                    "active_version_id": int(row["active_version_id"] or 0) or None,
+                })
+        version_scope = "WHERE tenant_id = ?" if tenant_id else ""
+        version_count = int(conn.execute(
+            f"SELECT COUNT(*) FROM work_mode_policy_versions {version_scope}",
+            params,
+        ).fetchone()[0])
+        duplicate_versions = conn.execute(
+            f"""
+            SELECT COALESCE(tenant_id, 0) AS tenant_scope, key, version, COUNT(*) AS total
+            FROM work_mode_policy_versions
+            {version_scope}
+            GROUP BY COALESCE(tenant_id, 0), key, version
+            HAVING COUNT(*) > 1
+            """,
+            params,
+        ).fetchall()
+        blockers.extend({
+            "code": "work_mode_policy_version_duplicate",
+            **dict(row),
+        } for row in duplicate_versions)
+        return {
+            "generated_at": _now_ts(),
+            "phase": "WORKMODE-R2",
+            "tenant_id": tenant_id,
+            "ready_for_r3": not blockers,
+            "policy_count": len(policies),
+            "version_count": version_count,
+            "blocker_count": len(blockers),
+            "blockers": blockers,
+            "contract": {
+                "versioned": True,
+                "one_active_version_per_policy": True,
+                "unique_scope_key_version": True,
+                "effective_dated": True,
+                "base_table_role": "current_projection",
+            },
+        }
+    finally:
+        conn.close()
+
+
+def _work_mode_r3_readiness_report(*, tenant_id: int | None = None) -> dict:
+    """Return immutable Work Mode snapshot integrity checks for Employee Roster."""
+    conn = _db_connect()
+    try:
+        required_columns = {
+            "work_mode_policy_version_id",
+            "work_mode_policy_snapshot",
+            "work_mode_resolution_provenance",
+            "published_at",
+        }
+        if not _table_exists(conn, "employee_rosters"):
+            missing_columns = sorted(required_columns)
+        else:
+            missing_columns = sorted(
+                required_columns - _table_columns(conn, "employee_rosters")
+            )
+        if missing_columns:
+            return {
+                "generated_at": _now_ts(),
+                "phase": "WORKMODE-R3",
+                "tenant_id": tenant_id,
+                "ready_for_r4": False,
+                "roster_count": 0,
+                "blocker_count": len(missing_columns),
+                "blockers": [
+                    {"code": "roster_snapshot_column_missing", "column": column}
+                    for column in missing_columns
+                ],
+            }
+        scope = "WHERE tenant_id = ?" if tenant_id else ""
+        params: tuple[object, ...] = (int(tenant_id),) if tenant_id else ()
+        rows = conn.execute(
+            f"SELECT * FROM employee_rosters {scope} ORDER BY roster_date, id",
+            params,
+        ).fetchall()
+        blockers: list[dict] = []
+        for row in rows:
+            policy, snapshot_error = _work_mode_policy_from_roster_snapshot(row)
+            if not policy:
+                blockers.append({
+                    "code": "work_mode_snapshot_invalid",
+                    "roster_id": int(row["id"]),
+                    "message": snapshot_error,
+                })
+                continue
+            version = _work_mode_policy_version_by_id_with_conn(
+                conn,
+                int(policy["version_id"]),
+            )
+            if not version:
+                blockers.append({
+                    "code": "work_mode_policy_version_not_found",
+                    "roster_id": int(row["id"]),
+                    "policy_version_id": policy["version_id"],
+                })
+                continue
+            expected_snapshot = _work_mode_policy_snapshot(version)
+            actual_snapshot = json.loads(row["work_mode_policy_snapshot"])
+            if actual_snapshot != expected_snapshot:
+                blockers.append({
+                    "code": "work_mode_snapshot_version_mismatch",
+                    "roster_id": int(row["id"]),
+                    "policy_version_id": policy["version_id"],
+                })
+            try:
+                provenance = json.loads(row["work_mode_resolution_provenance"])
+            except (TypeError, ValueError):
+                provenance = None
+            if not isinstance(provenance, dict) or provenance.get("fallback_used") is not False:
+                blockers.append({
+                    "code": "work_mode_resolution_provenance_invalid",
+                    "roster_id": int(row["id"]),
+                })
+            if not row["published_at"]:
+                blockers.append({
+                    "code": "work_mode_roster_not_published",
+                    "roster_id": int(row["id"]),
+                })
+        return {
+            "generated_at": _now_ts(),
+            "phase": "WORKMODE-R3",
+            "tenant_id": tenant_id,
+            "ready_for_r4": not blockers,
+            "roster_count": len(rows),
+            "locked_roster_count": sum(1 for row in rows if row["locked_at"]),
+            "blocker_count": len(blockers),
+            "blockers": blockers,
+            "contract": {
+                "daily_authority": "employee_rosters",
+                "work_mode_explicit_required": True,
+                "assignment_fallback_allowed": False,
+                "site_fallback_allowed": False,
+                "onsite_fallback_allowed": False,
+                "immutable_policy_version_snapshot": True,
+            },
+        }
+    finally:
+        conn.close()
+
+
+def _work_mode_r4_readiness_report(*, tenant_id: int | None = None) -> dict:
+    """Return immutable Work Mode snapshot integrity checks for Attendance instances."""
+    conn = _db_connect()
+    try:
+        required_columns = {
+            "work_plan_snapshot",
+            "work_mode",
+            "work_mode_policy_id",
+            "work_mode_policy_version_id",
+            "work_mode_policy_snapshot",
+        }
+        missing_columns = (
+            sorted(required_columns)
+            if not _table_exists(conn, "attendance")
+            else sorted(required_columns - _table_columns(conn, "attendance"))
+        )
+        blockers: list[dict] = [
+            {"code": "attendance_snapshot_column_missing", "column": column}
+            for column in missing_columns
+        ]
+        if missing_columns:
+            rows: list[sqlite3.Row] = []
+        else:
+            scope = "WHERE tenant_id = ?" if tenant_id else ""
+            params: tuple[object, ...] = (int(tenant_id),) if tenant_id else ()
+            rows = conn.execute(
+                f"SELECT * FROM attendance {scope} ORDER BY employee_email, date, id",
+                params,
+            ).fetchall()
+        work_instances: dict[tuple[str, str], tuple[int, str]] = {}
+        legacy_count = 0
+        for row in rows:
+            raw_contract = row["work_plan_snapshot"]
+            if not raw_contract:
+                legacy_count += 1
+                continue
+            try:
+                contract = json.loads(raw_contract)
+                column_snapshot = json.loads(row["work_mode_policy_snapshot"] or "{}")
+            except (TypeError, ValueError):
+                contract = None
+                column_snapshot = None
+            contract_snapshot = (
+                contract.get("work_mode_policy_snapshot")
+                if isinstance(contract, dict)
+                and isinstance(contract.get("work_mode_policy_snapshot"), dict)
+                else None
+            )
+            policy_id = int(row["work_mode_policy_id"] or 0) or None
+            version_id = int(row["work_mode_policy_version_id"] or 0) or None
+            valid = bool(
+                isinstance(contract, dict)
+                and isinstance(column_snapshot, dict)
+                and contract_snapshot == column_snapshot
+                and policy_id
+                and version_id
+                and int(contract.get("work_mode_policy_id") or 0) == policy_id
+                and int(contract.get("work_mode_policy_version_id") or 0) == version_id
+                and int(column_snapshot.get("policy_id") or 0) == policy_id
+                and int(column_snapshot.get("policy_version_id") or 0) == version_id
+                and str(column_snapshot.get("key") or "").upper()
+                == str(row["work_mode"] or "").upper()
+            )
+            if not valid:
+                blockers.append({
+                    "code": "attendance_work_mode_snapshot_invalid",
+                    "attendance_id": int(row["id"]),
+                })
+                continue
+            identity = str(row["employee_id"] or row["employee_email"] or "").strip().lower()
+            instance_key = (identity, str(row["date"] or ""))
+            fingerprint = json.dumps(column_snapshot, ensure_ascii=True, sort_keys=True)
+            previous = work_instances.get(instance_key)
+            if previous and previous != (version_id, fingerprint):
+                blockers.append({
+                    "code": "attendance_work_instance_snapshot_mismatch",
+                    "attendance_id": int(row["id"]),
+                    "employee": identity,
+                    "work_date": row["date"],
+                })
+            else:
+                work_instances[instance_key] = (version_id, fingerprint)
+        return {
+            "generated_at": _now_ts(),
+            "phase": "WORKMODE-R4",
+            "tenant_id": tenant_id,
+            "ready_for_r5": not blockers,
+            "attendance_count": len(rows),
+            "canonical_snapshot_count": len(rows) - legacy_count,
+            "legacy_attendance_count": legacy_count,
+            "blocker_count": len(blockers),
+            "warning_count": 1 if legacy_count else 0,
+            "blockers": blockers,
+            "warnings": ([{
+                "code": "legacy_attendance_without_work_plan_snapshot",
+                "count": legacy_count,
+                "message": "Data historis tetap read-only dan tidak disintesis dari master terbaru.",
+            }] if legacy_count else []),
+            "contract": {
+                "attendance_policy_version_snapshot_required": True,
+                "checkin_checkout_same_snapshot_required": True,
+                "overnight_uses_open_business_date_snapshot": True,
+                "legacy_snapshot_synthesis_allowed": False,
+            },
+        }
+    finally:
+        conn.close()
+
+
+def _work_mode_r5_readiness_report(*, tenant_id: int | None = None) -> dict:
+    """Validate active Work Mode versions against the canonical R5 decision table."""
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "work_mode_policy_versions"):
+            return {
+                "generated_at": _now_ts(),
+                "phase": "WORKMODE-R5",
+                "tenant_id": tenant_id,
+                "ready_for_r6": False,
+                "policy_count": 0,
+                "blocker_count": 1,
+                "warning_count": 0,
+                "blockers": [{"code": "work_mode_policy_versions_missing"}],
+                "warnings": [],
+            }
+        clauses = ["status = 'active'"]
+        params: list[object] = []
+        if tenant_id is not None:
+            clauses.append("(tenant_id = ? OR tenant_id IS NULL)")
+            params.append(int(tenant_id))
+        rows = conn.execute(
+            f"""
+            SELECT *
+            FROM work_mode_policy_versions
+            WHERE {' AND '.join(clauses)}
+            ORDER BY tenant_id, key, version
+            """,
+            tuple(params),
+        ).fetchall()
+        blockers: list[dict] = []
+        warnings: list[dict] = []
+        attendance_policy = {
+            "allow_gps": 1,
+            "allow_qr": 1,
+            "require_selfie": 0,
+            "strict_proof_required": 1,
+        }
+        configured_site = {
+            "latitude": -6.2,
+            "longitude": 106.8,
+            "radius_meters": 100,
+        }
+        for row in rows:
+            policy = _work_mode_policy_from_row(row) or {}
+            policy["id"] = int(row["policy_id"])
+            policy["policy_id"] = int(row["policy_id"])
+            policy["version_id"] = int(row["id"])
+            policy["policy_version_id"] = int(row["id"])
+            preferred_method = "gps_selfie" if policy.get("requires_selfie") else "gps"
+            decision = _work_mode_attendance_decision(
+                work_mode_policy=policy,
+                attendance_policy=attendance_policy,
+                method=preferred_method,
+                site=configured_site,
+                validate_payload=False,
+            )
+            if preferred_method not in decision["allowed_methods"]:
+                blockers.append({
+                    "code": "work_mode_no_viable_gps_method",
+                    "policy_version_id": int(row["id"]),
+                    "work_mode": row["key"],
+                    "decision": decision,
+                })
+            if policy.get("requires_client_context") and not policy.get("requires_task_context"):
+                warnings.append({
+                    "code": "client_context_without_task_context",
+                    "policy_version_id": int(row["id"]),
+                    "work_mode": row["key"],
+                })
+            if policy.get("requires_approval"):
+                warnings.append({
+                    "code": "approval_capability_deferred_to_r6",
+                    "policy_version_id": int(row["id"]),
+                    "work_mode": row["key"],
+                })
+        return {
+            "generated_at": _now_ts(),
+            "phase": "WORKMODE-R5",
+            "tenant_id": tenant_id,
+            "ready_for_r6": not blockers,
+            "policy_count": len(rows),
+            "blocker_count": len(blockers),
+            "warning_count": len(warnings),
+            "blockers": blockers,
+            "warnings": warnings,
+            "contract": {
+                "single_backend_decision_table": True,
+                "readiness_uses_same_decision_table": True,
+                "qr_geofence_rule": "site_scoped_qr_substitutes_gps",
+                "selfie_rule": "work_mode_or_attendance_policy",
+                "rejection_reason_code_required": True,
+                "rejection_audit_event": "WORK_MODE_REJECTED",
+                "approval_enforcement": "WORKMODE-R6",
+            },
+        }
+    finally:
+        conn.close()
+
+
+def _work_mode_r6_readiness_report(
+    *,
+    tenant_id: int | None = None,
+    apply_retirement: bool = False,
+) -> dict:
+    """Retire and verify the unsupported Work Mode approval capability."""
+    conn = _db_connect()
+    retired_policy_ids: list[int] = []
+    try:
+        _ensure_shift_workmode_payroll_schema(conn)
+        scope = "AND p.tenant_id = ?" if tenant_id is not None else ""
+        params: tuple[object, ...] = (int(tenant_id),) if tenant_id is not None else ()
+        if apply_retirement:
+            policies = conn.execute(
+                f"""
+                SELECT DISTINCT p.*
+                FROM work_mode_policies p
+                LEFT JOIN work_mode_policy_versions v
+                  ON v.policy_id = p.id AND v.status = 'active'
+                WHERE (COALESCE(p.requires_approval, 0) = 1
+                       OR COALESCE(v.requires_approval, 0) = 1)
+                  {scope}
+                ORDER BY p.id
+                """,
+                params,
+            ).fetchall()
+            for row in policies:
+                payload = dict(row)
+                payload["requires_approval"] = 0
+                _append_work_mode_policy_version_with_conn(
+                    conn,
+                    policy_id=int(row["id"]),
+                    payload=payload,
+                )
+                conn.execute(
+                    """
+                    UPDATE work_mode_policies
+                    SET requires_approval = 0, updated_at = ?
+                    WHERE id = ?
+                    """,
+                    (_now_ts(), int(row["id"])),
+                )
+                retired_policy_ids.append(int(row["id"]))
+            conn.commit()
+
+        base_rows = conn.execute(
+            f"""
+            SELECT p.id, p.tenant_id, p.key
+            FROM work_mode_policies p
+            WHERE COALESCE(p.requires_approval, 0) = 1
+              {scope}
+            ORDER BY p.id
+            """,
+            params,
+        ).fetchall()
+        version_scope = "AND v.tenant_id = ?" if tenant_id is not None else ""
+        active_versions = conn.execute(
+            f"""
+            SELECT v.id, v.policy_id, v.tenant_id, v.key, v.version
+            FROM work_mode_policy_versions v
+            WHERE v.status = 'active'
+              AND COALESCE(v.requires_approval, 0) = 1
+              {version_scope}
+            ORDER BY v.id
+            """,
+            params,
+        ).fetchall()
+        blockers = [
+            {
+                "code": "approval_flag_active_on_policy",
+                "policy_id": int(row["id"]),
+                "work_mode": row["key"],
+            }
+            for row in base_rows
+        ] + [
+            {
+                "code": "approval_flag_active_on_policy_version",
+                "policy_id": int(row["policy_id"]),
+                "policy_version_id": int(row["id"]),
+                "work_mode": row["key"],
+            }
+            for row in active_versions
+        ]
+        return {
+            "generated_at": _now_ts(),
+            "phase": "WORKMODE-R6",
+            "tenant_id": tenant_id,
+            "ready_for_r7": not blockers,
+            "decision": "retire",
+            "capability_enabled": WORK_MODE_APPROVAL_CAPABILITY_ENABLED,
+            "retired_policy_count": len(retired_policy_ids),
+            "retired_policy_ids": retired_policy_ids,
+            "blocker_count": len(blockers),
+            "warning_count": 0,
+            "blockers": blockers,
+            "warnings": [],
+            "contract": {
+                "ui_field_visible": False,
+                "backend_write_allowed": False,
+                "runtime_approval_transition": False,
+                "historical_snapshot_preserved": True,
+                "generic_movement_approval_reused": False,
+                "reactivation_requires_new_capability_design": True,
+            },
+        }
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def _work_mode_legacy_archive_rows(
+    *,
+    source_table: str | None = None,
+    source_id: int | None = None,
+) -> list[dict]:
+    """Explicit read-only rollback adapter; never used by runtime resolution."""
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "work_mode_legacy_archives"):
+            return []
+        clauses: list[str] = []
+        params: list[object] = []
+        if source_table:
+            clauses.append("source_table = ?")
+            params.append(source_table)
+        if source_id is not None:
+            clauses.append("source_id = ?")
+            params.append(int(source_id))
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        return [
+            dict(row)
+            for row in conn.execute(
+                f"""
+                SELECT *
+                FROM work_mode_legacy_archives
+                {where}
+                ORDER BY source_table, source_id
+                """,
+                tuple(params),
+            ).fetchall()
+        ]
+    finally:
+        conn.close()
+
+
+def _restore_work_mode_legacy_archive_with_conn(
+    conn: sqlite3.Connection,
+    *,
+    source_table: str,
+    source_id: int,
+) -> bool:
+    """Explicit rollback adapter. Runtime resolution never calls this helper."""
+    if source_table not in {"assignments", "pending_employee_assignments", "sites"}:
+        raise ValueError("Source table archive Work Mode tidak valid.")
+    row = conn.execute(
+        """
+        SELECT *
+        FROM work_mode_legacy_archives
+        WHERE source_table = ? AND source_id = ?
+        LIMIT 1
+        """,
+        (source_table, int(source_id)),
+    ).fetchone()
+    if not row:
+        return False
+    if source_table == "sites":
+        cursor = conn.execute(
+            "UPDATE sites SET work_mode = ? WHERE id = ?",
+            (row["work_mode"], int(source_id)),
+        )
+    else:
+        cursor = conn.execute(
+            f"""
+            UPDATE {source_table}
+            SET work_mode_policy_id = ?, default_work_mode = ?
+            WHERE id = ?
+            """,
+            (row["work_mode_policy_id"], row["work_mode"], int(source_id)),
+        )
+    return int(cursor.rowcount or 0) == 1
+
+
+def _work_mode_r7_readiness_report(
+    *,
+    tenant_id: int | None = None,
+    apply_retirement: bool = False,
+) -> dict:
+    """Archive and verify removal of Assignment/Site Work Mode authority."""
+    conn = _db_connect()
+    archived_this_run = 0
+    try:
+        required = {
+            "assignments",
+            "pending_employee_assignments",
+            "sites",
+            "work_mode_legacy_archives",
+        }
+        missing = sorted(table for table in required if not _table_exists(conn, table))
+        if missing:
+            return {
+                "generated_at": _now_ts(),
+                "phase": "WORKMODE-R7",
+                "tenant_id": tenant_id,
+                "ready_for_r8": False,
+                "archived_count": 0,
+                "legacy_row_count": 0,
+                "blocker_count": len(missing),
+                "blockers": [
+                    {"code": "legacy_retirement_table_missing", "table": table}
+                    for table in missing
+                ],
+            }
+
+        assignment_scope = "AND COALESCE(a.tenant_id, s.tenant_id) = ?" if tenant_id is not None else ""
+        pending_scope = "AND s.tenant_id = ?" if tenant_id is not None else ""
+        site_scope = "AND s.tenant_id = ?" if tenant_id is not None else ""
+        params: tuple[object, ...] = (int(tenant_id),) if tenant_id is not None else ()
+        sources = {
+            "assignments": conn.execute(
+                f"""
+                SELECT a.*, COALESCE(a.tenant_id, s.tenant_id) AS archive_tenant_id
+                FROM assignments a
+                LEFT JOIN sites s ON s.id = a.site_id
+                WHERE (
+                    a.work_mode_policy_id IS NOT NULL
+                    OR TRIM(COALESCE(a.default_work_mode, '')) != ''
+                )
+                {assignment_scope}
+                ORDER BY a.id
+                """,
+                params,
+            ).fetchall(),
+            "pending_employee_assignments": conn.execute(
+                f"""
+                SELECT p.*, s.tenant_id AS archive_tenant_id
+                FROM pending_employee_assignments p
+                LEFT JOIN sites s ON s.id = p.site_id
+                WHERE (
+                    p.work_mode_policy_id IS NOT NULL
+                    OR TRIM(COALESCE(p.default_work_mode, '')) != ''
+                )
+                {pending_scope}
+                ORDER BY p.id
+                """,
+                params,
+            ).fetchall(),
+            "sites": conn.execute(
+                f"""
+                SELECT s.*, s.tenant_id AS archive_tenant_id
+                FROM sites s
+                WHERE TRIM(COALESCE(s.work_mode, '')) != ''
+                {site_scope}
+                ORDER BY s.id
+                """,
+                params,
+            ).fetchall(),
+        }
+        if apply_retirement:
+            now = _now_ts()
+            for source_table, rows in sources.items():
+                for row in rows:
+                    payload = dict(row)
+                    mode_value = (
+                        payload.get("default_work_mode")
+                        if source_table != "sites"
+                        else payload.get("work_mode")
+                    )
+                    cursor = conn.execute(
+                        """
+                        INSERT OR IGNORE INTO work_mode_legacy_archives (
+                            source_table, source_id, tenant_id, work_mode_policy_id,
+                            work_mode, source_payload_json, provenance, archived_at
+                        ) VALUES (?, ?, ?, ?, ?, ?, 'WORKMODE-R7', ?)
+                        """,
+                        (
+                            source_table,
+                            int(payload["id"]),
+                            int(payload.get("archive_tenant_id") or 0) or None,
+                            int(payload.get("work_mode_policy_id") or 0) or None,
+                            str(mode_value or "").strip() or None,
+                            json.dumps(payload, ensure_ascii=True, sort_keys=True),
+                            now,
+                        ),
+                    )
+                    archived_this_run += int(cursor.rowcount or 0)
+            for source_table, rows in sources.items():
+                ids = [int(row["id"]) for row in rows]
+                if not ids:
+                    continue
+                placeholders = ",".join("?" for _ in ids)
+                if source_table == "sites":
+                    conn.execute(
+                        f"UPDATE sites SET work_mode = NULL WHERE id IN ({placeholders})",
+                        tuple(ids),
+                    )
+                else:
+                    conn.execute(
+                        f"""
+                        UPDATE {source_table}
+                        SET work_mode_policy_id = NULL, default_work_mode = NULL
+                        WHERE id IN ({placeholders})
+                        """,
+                        tuple(ids),
+                    )
+            conn.commit()
+            return _work_mode_r7_readiness_report(
+                tenant_id=tenant_id,
+                apply_retirement=False,
+            ) | {"archived_this_run": archived_this_run}
+
+        counts = {table: len(rows) for table, rows in sources.items()}
+        legacy_count = sum(counts.values())
+        archive_scope = "WHERE tenant_id = ?" if tenant_id is not None else ""
+        archive_count = int(conn.execute(
+            f"SELECT COUNT(*) AS total FROM work_mode_legacy_archives {archive_scope}",
+            params,
+        ).fetchone()["total"] or 0)
+        blockers = [
+            {
+                "code": "legacy_work_mode_rows_remaining",
+                "source_table": table,
+                "count": count,
+            }
+            for table, count in counts.items()
+            if count
+        ]
+        return {
+            "generated_at": _now_ts(),
+            "phase": "WORKMODE-R7",
+            "tenant_id": tenant_id,
+            "ready_for_r8": not blockers,
+            "archived_count": archive_count,
+            "archived_this_run": archived_this_run,
+            "legacy_row_count": legacy_count,
+            "legacy_counts": counts,
+            "blocker_count": len(blockers),
+            "warning_count": 0,
+            "blockers": blockers,
+            "warnings": [],
+            "contract": {
+                "runtime_authority": "employee_rosters",
+                "assignment_write_enabled": False,
+                "pending_assignment_write_enabled": False,
+                "site_write_enabled": False,
+                "assignment_site_fallback_enabled": False,
+                "legacy_columns_preserved": True,
+                "rollback_adapter": "_work_mode_legacy_archive_rows",
+                "archive_provenance": "WORKMODE-R7",
+            },
+        }
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def _work_mode_r8_readiness_report(*, tenant_id: int | None = None) -> dict:
+    """Verify additive downstream columns and historical snapshot coverage."""
+    conn = _db_connect()
+    try:
+        blockers: list[dict] = []
+        warnings: list[dict] = []
+        expected = {
+            "work_mode_key",
+            "work_mode_label",
+            "work_mode_category",
+            "work_mode_policy_id",
+            "work_mode_policy_version_id",
+        }
+        if not _table_exists(conn, "timesheet_entries"):
+            blockers.append({"code": "downstream_table_missing", "table": "timesheet_entries"})
+        else:
+            actual = {str(row["name"]) for row in conn.execute("PRAGMA table_info(timesheet_entries)").fetchall()}
+            blockers.extend(
+                {
+                    "code": "downstream_column_missing",
+                    "table": "timesheet_entries",
+                    "column": column,
+                }
+                for column in sorted(expected - actual)
+            )
+
+        params: tuple[object, ...] = (int(tenant_id),) if tenant_id is not None else ()
+        calculation_scope = "WHERE tenant_id = ?" if tenant_id is not None else ""
+        calculation_rows = (
+            conn.execute(
+                f"SELECT id, result_json FROM attendance_calculations {calculation_scope}",
+                params,
+            ).fetchall()
+            if _table_exists(conn, "attendance_calculations")
+            else []
+        )
+        invalid_calculations = sum(
+            1
+            for row in calculation_rows
+            if not _work_mode_downstream_contract(_safe_json_loads(row["result_json"], {})).get("valid")
+        )
+        if invalid_calculations:
+            warnings.append({
+                "code": "historical_calculation_missing_work_mode_contract",
+                "count": invalid_calculations,
+                "message": "Regenerate/reopen calculation historis sebelum dipakai Timesheet baru.",
+            })
+
+        invalid_entries = 0
+        if not blockers and _table_exists(conn, "timesheets"):
+            scope = "AND t.tenant_id = ?" if tenant_id is not None else ""
+            invalid_entries = int(conn.execute(
+                f"""
+                SELECT COUNT(*) AS total
+                FROM timesheet_entries te
+                JOIN timesheets t ON t.id = te.timesheet_id
+                WHERE (
+                    te.work_mode_key IS NULL
+                    OR te.work_mode_category IS NULL
+                    OR te.work_mode_policy_version_id IS NULL
+                )
+                {scope}
+                """,
+                params,
+            ).fetchone()["total"] or 0)
+        if invalid_entries:
+            warnings.append({
+                "code": "historical_timesheet_missing_work_mode_contract",
+                "count": invalid_entries,
+                "message": "Entry historis tetap read-only; Timesheet baru wajib memakai kontrak R8.",
+            })
+        return {
+            "generated_at": _now_ts(),
+            "phase": "WORKMODE-R8",
+            "tenant_id": tenant_id,
+            "contract_version": "work_mode_downstream.v1",
+            "ready_for_r9": not blockers,
+            "blocker_count": len(blockers),
+            "warning_count": len(warnings),
+            "blockers": blockers,
+            "warnings": warnings,
+            "operational": {
+                "calculation_rows": len(calculation_rows),
+                "invalid_historical_calculations": invalid_calculations,
+                "invalid_historical_timesheet_entries": invalid_entries,
+            },
+            "mapping": {
+                "ONSITE": "onsite",
+                "REMOTE": "remote",
+                "CLIENT_VISIT": "client_visit",
+                "MOBILE": "legacy_mobile",
+                "HYBRID": "legacy_hybrid",
+            },
+        }
+    finally:
+        conn.close()
 
 
 def _normalize_work_mode_key(value: object, default: str = "ONSITE") -> str:
@@ -47593,6 +49721,7 @@ def _work_mode_policy_from_row(row: sqlite3.Row | dict | None) -> dict | None:
         return None
     return {
         "id": int(_row_get(row, "id") or 0) or None,
+        "current_version_id": int(_row_get(row, "current_version_id") or 0) or None,
         "tenant_id": int(_row_get(row, "tenant_id") or 0) or None,
         "key": _normalize_work_mode_key(_row_get(row, "key")),
         "name": _row_get(row, "name") or _row_get(row, "key") or "Onsite",
@@ -47606,7 +49735,43 @@ def _work_mode_policy_from_row(row: sqlite3.Row | dict | None) -> dict | None:
     }
 
 
-def _resolve_work_mode_policy_with_conn(
+def _resolve_work_mode_policy_version_with_conn(
+    conn: sqlite3.Connection,
+    *,
+    policy_id: int,
+    as_of: str | None = None,
+) -> dict | None:
+    if not _table_exists(conn, "work_mode_policy_versions"):
+        return None
+    effective_at = str(as_of or _now_ts())
+    row = conn.execute(
+        """
+        SELECT v.*
+        FROM work_mode_policy_versions v
+        WHERE v.policy_id = ?
+          AND v.status = 'active'
+          AND v.effective_from <= ?
+          AND (v.effective_to IS NULL OR v.effective_to > ?)
+        ORDER BY v.version DESC, v.id DESC
+        LIMIT 1
+        """,
+        (int(policy_id), effective_at, effective_at),
+    ).fetchone()
+    if not row:
+        return None
+    policy = _work_mode_policy_from_row(row) or {}
+    policy.update({
+        "id": int(row["policy_id"]),
+        "version_id": int(row["id"]),
+        "version": int(row["version"]),
+        "status": row["status"],
+        "effective_from": row["effective_from"],
+        "effective_to": row["effective_to"],
+    })
+    return policy
+
+
+def _resolve_work_mode_policy_legacy_with_conn(
     conn: sqlite3.Connection,
     *,
     tenant_id: int | None,
@@ -47656,6 +49821,273 @@ def _resolve_work_mode_policy_with_conn(
         "requires_task_context": key in {"MOBILE", "CLIENT_VISIT"},
         "requires_client_context": key == "CLIENT_VISIT",
         "requires_approval": False,
+    }
+
+
+def _strict_work_mode_key(value: object) -> str | None:
+    key = str(value or "").strip().upper().replace("-", "_").replace(" ", "_")
+    known = {*WORK_MODE_OPERATIONAL_KEYS, *WORK_MODE_LEGACY_READ_ONLY_KEYS}
+    return key if key in known else None
+
+
+def _strict_work_mode_failure(
+    reason_code: str,
+    message: str,
+    *,
+    tenant_id: int | None,
+    policy_id: int | None,
+    work_mode: object,
+) -> dict:
+    return {
+        "ok": False,
+        "policy": None,
+        "reason_code": reason_code,
+        "message": message,
+        "context": {
+            "tenant_id": int(tenant_id or 0) or None,
+            "policy_id": int(policy_id or 0) or None,
+            "work_mode": str(work_mode or "").strip() or None,
+        },
+    }
+
+
+def _resolve_work_mode_policy_strict_with_conn(
+    conn: sqlite3.Connection,
+    *,
+    tenant_id: int | None,
+    policy_id: int | None = None,
+    work_mode: object = None,
+) -> dict:
+    """Resolve a policy without aliases, cross-tenant reads, or synthetic fallback."""
+    normalized_tenant_id = int(tenant_id or 0) or None
+    normalized_policy_id = int(policy_id or 0) or None
+    raw_key = str(work_mode or "").strip()
+    strict_key = _strict_work_mode_key(raw_key)
+    if not normalized_policy_id and not raw_key:
+        return _strict_work_mode_failure(
+            "work_mode_missing",
+            "Work Mode wajib tersedia secara eksplisit.",
+            tenant_id=normalized_tenant_id,
+            policy_id=normalized_policy_id,
+            work_mode=work_mode,
+        )
+    if not _table_exists(conn, "work_mode_policies"):
+        return _strict_work_mode_failure(
+            "work_mode_policy_not_found",
+            "Master Work Mode Policy tidak tersedia.",
+            tenant_id=normalized_tenant_id,
+            policy_id=normalized_policy_id,
+            work_mode=work_mode,
+        )
+
+    if normalized_policy_id:
+        row = conn.execute(
+            "SELECT * FROM work_mode_policies WHERE id = ? LIMIT 1",
+            (normalized_policy_id,),
+        ).fetchone()
+        if not row:
+            return _strict_work_mode_failure(
+                "work_mode_policy_not_found",
+                "Work Mode Policy tidak ditemukan.",
+                tenant_id=normalized_tenant_id,
+                policy_id=normalized_policy_id,
+                work_mode=work_mode,
+            )
+        policy_tenant_id = int(_row_get(row, "tenant_id") or 0) or None
+        if policy_tenant_id is not None and policy_tenant_id != normalized_tenant_id:
+            return _strict_work_mode_failure(
+                "work_mode_policy_tenant_mismatch",
+                "Work Mode Policy berasal dari tenant berbeda.",
+                tenant_id=normalized_tenant_id,
+                policy_id=normalized_policy_id,
+                work_mode=work_mode,
+            )
+        if int(_row_get(row, "is_active", 0) or 0) != 1:
+            return _strict_work_mode_failure(
+                "work_mode_policy_inactive",
+                "Work Mode Policy sudah tidak aktif.",
+                tenant_id=normalized_tenant_id,
+                policy_id=normalized_policy_id,
+                work_mode=work_mode,
+            )
+        policy_key = _strict_work_mode_key(_row_get(row, "key"))
+        if not policy_key:
+            return _strict_work_mode_failure(
+                "work_mode_policy_not_found",
+                "Key Work Mode Policy tidak termasuk vocabulary resmi.",
+                tenant_id=normalized_tenant_id,
+                policy_id=normalized_policy_id,
+                work_mode=work_mode,
+            )
+        if raw_key and (not strict_key or strict_key != policy_key):
+            return _strict_work_mode_failure(
+                "work_mode_snapshot_invalid",
+                "Key Work Mode tidak cocok dengan policy yang direferensikan.",
+                tenant_id=normalized_tenant_id,
+                policy_id=normalized_policy_id,
+                work_mode=work_mode,
+            )
+        policy = _resolve_work_mode_policy_version_with_conn(
+            conn,
+            policy_id=normalized_policy_id,
+        )
+        if not policy:
+            return _strict_work_mode_failure(
+                "work_mode_policy_not_effective",
+                "Work Mode Policy tidak memiliki versi aktif pada waktu ini.",
+                tenant_id=normalized_tenant_id,
+                policy_id=normalized_policy_id,
+                work_mode=work_mode,
+            )
+        return {
+            "ok": True,
+            "policy": policy,
+            "reason_code": None,
+            "message": None,
+            "resolution": "policy_id",
+        }
+
+    if not strict_key:
+        return _strict_work_mode_failure(
+            "work_mode_policy_not_found",
+            "Key Work Mode tidak termasuk vocabulary resmi.",
+            tenant_id=normalized_tenant_id,
+            policy_id=None,
+            work_mode=work_mode,
+        )
+    rows = conn.execute(
+        """
+        SELECT *
+        FROM work_mode_policies
+        WHERE key = ?
+          AND (tenant_id = ? OR tenant_id IS NULL)
+        ORDER BY CASE WHEN tenant_id = ? THEN 0 ELSE 1 END, id ASC
+        """,
+        (strict_key, normalized_tenant_id, normalized_tenant_id),
+    ).fetchall()
+    if not rows:
+        return _strict_work_mode_failure(
+            "work_mode_policy_not_found",
+            "Work Mode Policy tidak ditemukan untuk scope tenant.",
+            tenant_id=normalized_tenant_id,
+            policy_id=None,
+            work_mode=work_mode,
+        )
+    active_row = next(
+        (row for row in rows if int(_row_get(row, "is_active", 0) or 0) == 1),
+        None,
+    )
+    if not active_row:
+        return _strict_work_mode_failure(
+            "work_mode_policy_inactive",
+            "Work Mode Policy pada scope tenant tidak aktif.",
+            tenant_id=normalized_tenant_id,
+            policy_id=None,
+            work_mode=work_mode,
+        )
+    resolved_policy_id = int(_row_get(active_row, "id") or 0)
+    versioned_policy = _resolve_work_mode_policy_version_with_conn(
+        conn,
+        policy_id=resolved_policy_id,
+    )
+    if not versioned_policy:
+        return _strict_work_mode_failure(
+            "work_mode_policy_not_effective",
+            "Work Mode Policy tidak memiliki versi aktif pada waktu ini.",
+            tenant_id=normalized_tenant_id,
+            policy_id=resolved_policy_id,
+            work_mode=work_mode,
+        )
+    return {
+        "ok": True,
+        "policy": versioned_policy,
+        "reason_code": None,
+        "message": None,
+        "resolution": "tenant_key" if _row_get(active_row, "tenant_id") is not None else "global_key",
+    }
+
+
+def _record_work_mode_shadow_comparison(
+    *,
+    tenant_id: int | None,
+    policy_id: int | None,
+    work_mode: object,
+    legacy_policy: dict,
+    strict_result: dict,
+) -> None:
+    _WORK_MODE_SHADOW_COUNTERS["comparisons"] += 1
+    strict_policy = strict_result.get("policy") if strict_result.get("ok") else None
+    matches = bool(
+        strict_policy
+        and int(strict_policy.get("id") or 0) == int(legacy_policy.get("id") or 0)
+        and strict_policy.get("key") == legacy_policy.get("key")
+    )
+    counter = "matches" if matches else "mismatches"
+    _WORK_MODE_SHADOW_COUNTERS[counter] += 1
+    if not matches:
+        WORK_MODE_LOGGER.warning(
+            "work_mode_shadow_mismatch tenant_id=%s policy_id=%s work_mode=%s "
+            "legacy_policy_id=%s legacy_key=%s strict_reason=%s strict_policy_id=%s strict_key=%s",
+            tenant_id,
+            policy_id,
+            str(work_mode or "").strip() or None,
+            legacy_policy.get("id"),
+            legacy_policy.get("key"),
+            strict_result.get("reason_code"),
+            (strict_policy or {}).get("id"),
+            (strict_policy or {}).get("key"),
+        )
+
+
+def _resolve_work_mode_policy_with_conn(
+    conn: sqlite3.Connection,
+    *,
+    tenant_id: int | None,
+    policy_id: int | None = None,
+    work_mode: object = None,
+) -> dict:
+    legacy_policy = _resolve_work_mode_policy_legacy_with_conn(
+        conn,
+        tenant_id=tenant_id,
+        policy_id=policy_id,
+        work_mode=work_mode,
+    )
+    strict_result = _resolve_work_mode_policy_strict_with_conn(
+        conn,
+        tenant_id=tenant_id,
+        policy_id=policy_id,
+        work_mode=work_mode,
+    )
+    _record_work_mode_shadow_comparison(
+        tenant_id=tenant_id,
+        policy_id=policy_id,
+        work_mode=work_mode,
+        legacy_policy=legacy_policy,
+        strict_result=strict_result,
+    )
+    if not _work_mode_strict_resolution_enabled(tenant_id):
+        return legacy_policy
+    if strict_result.get("ok"):
+        return {
+            **dict(strict_result.get("policy") or {}),
+            "valid": True,
+            "resolution": strict_result.get("resolution"),
+        }
+    return {
+        "id": None,
+        "tenant_id": int(tenant_id or 0) or None,
+        "key": str(work_mode or "").strip().upper() or None,
+        "name": None,
+        "description": None,
+        "requires_site_geofence": False,
+        "allows_mobile_gps": False,
+        "requires_selfie": False,
+        "requires_task_context": False,
+        "requires_client_context": False,
+        "requires_approval": False,
+        "valid": False,
+        "reason_code": strict_result.get("reason_code"),
+        "message": strict_result.get("message"),
     }
 
 
@@ -47844,12 +50276,24 @@ def _resolve_employee_work_plan_with_conn(
         shift_tenant_id = int(_row_get(roster, "shift_tenant_id") or 0) or None
         if shift_tenant_id and tenant_id and shift_tenant_id != tenant_id:
             blockers.append({"code": "shift_tenant_mismatch", "message": "Shift pada roster berasal dari tenant berbeda."})
-        work_mode_policy = _resolve_work_mode_policy_with_conn(
-            conn,
-            tenant_id=tenant_id,
-            policy_id=int(_row_get(roster, "work_mode_policy_id") or 0) or None,
-            work_mode=_row_get(roster, "work_mode"),
-        )
+        work_mode_policy, work_mode_snapshot_error = _work_mode_policy_from_roster_snapshot(roster)
+        if not work_mode_policy:
+            blockers.append({
+                "code": "work_mode_snapshot_invalid",
+                "message": work_mode_snapshot_error or "Work Mode snapshot roster tidak dapat di-resolve.",
+            })
+            work_mode_policy = {
+                "id": int(_row_get(roster, "work_mode_policy_id") or 0) or None,
+                "version_id": int(_row_get(roster, "work_mode_policy_version_id") or 0) or None,
+                "key": _strict_work_mode_key(_row_get(roster, "work_mode")),
+                "valid": False,
+                "requires_site_geofence": False,
+                "allows_mobile_gps": False,
+                "requires_selfie": False,
+                "requires_task_context": False,
+                "requires_client_context": False,
+                "requires_approval": False,
+            }
         attendance_policy = _resolve_attendance_policy_with_conn(
             conn,
             site_id=site_id,
@@ -47903,6 +50347,32 @@ def _resolve_employee_work_plan_with_conn(
 def _work_plan_contract(work_plan: dict | None) -> dict:
     plan = work_plan if isinstance(work_plan, dict) else {}
     shift = plan.get("shift") if isinstance(plan.get("shift"), dict) else {}
+    work_mode_policy = (
+        plan.get("work_mode_policy")
+        if isinstance(plan.get("work_mode_policy"), dict)
+        else {}
+    )
+    work_mode_policy_snapshot = (
+        dict(plan.get("work_mode_policy_snapshot"))
+        if isinstance(plan.get("work_mode_policy_snapshot"), dict)
+        else _work_mode_policy_snapshot(work_mode_policy)
+        if work_mode_policy
+        else {}
+    )
+    work_mode_policy_id = int(
+        plan.get("work_mode_policy_id")
+        or work_mode_policy.get("policy_id")
+        or work_mode_policy.get("id")
+        or work_mode_policy_snapshot.get("policy_id")
+        or 0
+    ) or None
+    work_mode_policy_version_id = int(
+        plan.get("work_mode_policy_version_id")
+        or work_mode_policy.get("policy_version_id")
+        or work_mode_policy.get("version_id")
+        or work_mode_policy_snapshot.get("policy_version_id")
+        or 0
+    ) or None
     attendance_policy = (
         plan.get("attendance_policy")
         if isinstance(plan.get("attendance_policy"), dict)
@@ -47917,6 +50387,20 @@ def _work_plan_contract(work_plan: dict | None) -> dict:
     blocker_codes = {str(item.get("code")) for item in blockers if isinstance(item, dict)}
     if not plan.get("is_off_day") and not (start_time and end_time) and "shift_unresolved" not in blocker_codes:
         blockers.append({"code": "shift_unresolved", "message": "Shift aktif belum memiliki jam mulai dan selesai."})
+    if (
+        plan.get("source") != "missing"
+        and not plan.get("is_off_day")
+        and (
+            not work_mode_policy_id
+            or not work_mode_policy_version_id
+            or not work_mode_policy_snapshot
+        )
+        and "work_mode_snapshot_invalid" not in blocker_codes
+    ):
+        blockers.append({
+            "code": "work_mode_snapshot_invalid",
+            "message": "Work Mode policy snapshot belum lengkap.",
+        })
     policy_grace = attendance_policy.get("grace_minutes")
     grace_minutes = int(
         policy_grace
@@ -47958,7 +50442,10 @@ def _work_plan_contract(work_plan: dict | None) -> dict:
         "attendance_policy_match": attendance_policy.get("policy_match") or "platform_default",
         "is_overnight": bool(plan.get("is_overnight") or shift.get("is_overnight")),
         "is_off_day": bool(plan.get("is_off_day") or shift.get("is_off_day")),
-        "work_mode": plan.get("work_mode") or "ONSITE",
+        "work_mode": plan.get("work_mode") or work_mode_policy_snapshot.get("key"),
+        "work_mode_policy_id": work_mode_policy_id,
+        "work_mode_policy_version_id": work_mode_policy_version_id,
+        "work_mode_policy_snapshot": work_mode_policy_snapshot,
         "break_policy": _attendance_break_policy_from_policy(attendance_policy),
         "calendar_policy": {"source": "holidays", "status": "not_configured", "version": ATTENDANCE_RULES_VERSION},
         "blockers": blockers,
@@ -48020,7 +50507,50 @@ def _work_mode_display_label(value: object) -> str:
         return "Visit"
     if key == "REMOTE":
         return "Remote"
+    if key == "MOBILE":
+        return "Mobile (Legacy)"
+    if key == "HYBRID":
+        return "Hybrid (Legacy)"
     return "Office"
+
+
+def _work_mode_downstream_contract(value: dict | None) -> dict:
+    """Stable Work Mode vocabulary for calculation, Timesheet, Payroll, and exports."""
+    source = value if isinstance(value, dict) else {}
+    plan = source.get("work_plan_snapshot") if isinstance(source.get("work_plan_snapshot"), dict) else source
+    policy = (
+        plan.get("work_mode_policy_snapshot")
+        if isinstance(plan.get("work_mode_policy_snapshot"), dict)
+        else plan.get("work_mode_policy")
+        if isinstance(plan.get("work_mode_policy"), dict)
+        else {}
+    )
+    raw_key = source.get("work_mode_key") or plan.get("work_mode") or plan.get("work_mode_key") or policy.get("key")
+    key = _normalize_work_mode_key(raw_key) if raw_key else None
+    categories = {
+        "ONSITE": "onsite",
+        "REMOTE": "remote",
+        "CLIENT_VISIT": "client_visit",
+        "MOBILE": "legacy_mobile",
+        "HYBRID": "legacy_hybrid",
+    }
+    policy_id = plan.get("work_mode_policy_id") or policy.get("policy_id") or policy.get("id")
+    version_id = plan.get("work_mode_policy_version_id") or policy.get("policy_version_id") or policy.get("version_id")
+    version = policy.get("version") or policy.get("policy_version")
+    valid = bool(key in categories and (version_id or version))
+    return {
+        "contract_version": "work_mode_downstream.v1",
+        "key": key,
+        "label": _work_mode_display_label(key) if key else "Unknown",
+        "category": categories.get(key, "unknown"),
+        "policy_id": int(policy_id or 0) or None,
+        "policy_version_id": int(version_id or 0) or None,
+        "policy_version": version,
+        "source": plan.get("snapshot_source") or plan.get("source") or source.get("source"),
+        "legacy_read_only": key in WORK_MODE_LEGACY_READ_ONLY_KEYS,
+        "valid": valid,
+        "reason": None if valid else "missing_work_mode_key_or_policy_version",
+    }
 
 
 def _employee_work_plan_summary(
@@ -48125,15 +50655,14 @@ def _list_roster_assignment_options(
                 COALESCE(c.name, s.client_name) AS client_name,
                 NULL AS default_shift_id,
                 NULL AS default_shift_name,
-                a.work_mode_policy_id AS default_work_mode_policy_id,
-                COALESCE(a.default_work_mode, wmp.key, 'ONSITE') AS default_work_mode,
+                NULL AS default_work_mode_policy_id,
+                NULL AS default_work_mode,
                 a.start_date,
                 a.end_date
             FROM assignments a
             JOIN users u ON u.id = a.employee_user_id
             JOIN sites s ON s.id = a.site_id
             LEFT JOIN clients c ON c.id = s.client_id
-            LEFT JOIN work_mode_policies wmp ON wmp.id = a.work_mode_policy_id
             WHERE {' AND '.join(clauses)}
             ORDER BY COALESCE(c.name, s.client_name), s.name, u.name, u.email
             """,
@@ -48257,31 +50786,15 @@ def _roster_payload_from_form(form: dict, actor: User | None = None) -> tuple[di
 
     operational_policies = _list_operational_work_mode_policies(tenant_id, include_global=True)
     operational_by_id = {int(row.get("id") or 0): row for row in operational_policies}
-    operational_by_key = {_normalize_work_mode_key(row.get("key")): row for row in operational_policies}
-    work_mode_policy_id = None
-    work_mode = "ONSITE"
-    if policy_raw:
-        if not policy_raw.isdigit():
-            return None, "Work mode roster tidak valid."
-        work_mode_policy_id = int(policy_raw)
-        policy = operational_by_id.get(work_mode_policy_id)
-        if not policy:
-            return None, "Work mode roster hanya mendukung Office, Visit, atau Remote."
-        work_mode = _normalize_work_mode_key(policy.get("key"))
-    else:
-        work_mode_policy_id = (
-            int(assignment.get("work_mode_policy_id") or 0) or None
-            if assignment
-            else None
-        )
-        work_mode = _normalize_work_mode_key(
-            assignment.get("default_work_mode") if assignment else "ONSITE"
-        )
-        if work_mode not in operational_by_key:
-            work_mode = "ONSITE"
-        if work_mode_policy_id not in operational_by_id:
-            default_policy = operational_by_key.get(work_mode)
-            work_mode_policy_id = int(default_policy.get("id") or 0) if default_policy else None
+    if not policy_raw:
+        return None, "Work Mode roster wajib dipilih secara eksplisit."
+    if not policy_raw.isdigit():
+        return None, "Work mode roster tidak valid."
+    work_mode_policy_id = int(policy_raw)
+    policy = operational_by_id.get(work_mode_policy_id)
+    if not policy:
+        return None, "Work mode roster hanya mendukung Office, Visit, atau Remote."
+    work_mode = _normalize_work_mode_key(policy.get("key"))
 
     return {
         "tenant_id": tenant_id,
@@ -48420,18 +50933,61 @@ def _validate_employee_roster_payload_with_conn(conn: sqlite3.Connection, payloa
     normalized["client_id"] = client_id
 
     policy_id = int(normalized.get("work_mode_policy_id") or 0) or None
-    if policy_id and _table_exists(conn, "work_mode_policies"):
-        policy = conn.execute(
-            "SELECT id, tenant_id, is_active FROM work_mode_policies WHERE id = ?",
-            (policy_id,),
-        ).fetchone()
-        if not policy or int(_row_get(policy, "is_active", 0) or 0) != 1:
-            raise ValueError("Work mode policy roster tidak ditemukan atau inactive.")
-        policy_tenant_id = int(_row_get(policy, "tenant_id") or 0) or None
-        if policy_tenant_id and policy_tenant_id != identity["tenant_id"]:
-            raise ValueError("Work mode policy roster berasal dari tenant berbeda.")
+    if not policy_id:
+        raise ValueError("Work Mode roster wajib dipilih secara eksplisit.")
+    supplied_version_id = int(normalized.get("work_mode_policy_version_id") or 0) or None
+    if supplied_version_id:
+        versioned_policy = _work_mode_policy_version_by_id_with_conn(
+            conn,
+            supplied_version_id,
+        )
+        if not versioned_policy or int(versioned_policy.get("id") or 0) != policy_id:
+            raise ValueError("Versi Work Mode Policy roster tidak cocok dengan policy.")
+        version_tenant_id = int(versioned_policy.get("tenant_id") or 0) or None
+        if version_tenant_id and version_tenant_id != identity["tenant_id"]:
+            raise ValueError("Versi Work Mode Policy roster berasal dari tenant berbeda.")
+    else:
+        strict_result = _resolve_work_mode_policy_strict_with_conn(
+            conn,
+            tenant_id=identity["tenant_id"],
+            policy_id=policy_id,
+            work_mode=normalized.get("work_mode"),
+        )
+        if not strict_result.get("ok"):
+            raise ValueError(
+                strict_result.get("message")
+                or "Work Mode Policy roster tidak dapat di-resolve."
+            )
+        versioned_policy = dict(strict_result.get("policy") or {})
+    submitted_key = _strict_work_mode_key(normalized.get("work_mode"))
+    if not submitted_key:
+        raise ValueError("Key Work Mode roster wajib tersedia secara eksplisit.")
+    if submitted_key != versioned_policy.get("key"):
+        raise ValueError("Key Work Mode roster tidak cocok dengan versi policy.")
     normalized["work_mode_policy_id"] = policy_id
-    normalized["work_mode"] = _normalize_work_mode_key(normalized.get("work_mode"))
+    normalized["work_mode_policy_version_id"] = int(versioned_policy.get("version_id") or 0)
+    normalized["work_mode"] = versioned_policy.get("key")
+    normalized["work_mode_policy_snapshot"] = json.dumps(
+        _work_mode_policy_snapshot(versioned_policy),
+        ensure_ascii=True,
+        sort_keys=True,
+    )
+    provenance = {
+        "strategy": "explicit_roster_policy_version",
+        "authoritative_source": "work_mode_policy_versions",
+        "policy_id": policy_id,
+        "policy_version_id": normalized["work_mode_policy_version_id"],
+        "source": normalized.get("source"),
+        "fallback_used": False,
+        "legacy_sources_consulted": [],
+        "resolved_at": _now_ts(),
+    }
+    normalized["work_mode_resolution_provenance"] = json.dumps(
+        provenance,
+        ensure_ascii=True,
+        sort_keys=True,
+    )
+    normalized["published_at"] = normalized.get("published_at") or _now_ts()
     return normalized
 
 
@@ -48581,7 +51137,9 @@ def _upsert_employee_roster(payload: dict, actor: User | None = None) -> int:
                 for field in (
                     "shift_id",
                     "work_mode_policy_id",
+                    "work_mode_policy_version_id",
                     "work_mode",
+                    "work_mode_policy_snapshot",
                     "status",
                     "assignment_id",
                     "client_id",
@@ -48608,7 +51166,9 @@ def _upsert_employee_roster(payload: dict, actor: User | None = None) -> int:
                 """
                 UPDATE employee_rosters
                 SET tenant_id = ?, employee_id = ?, assignment_id = ?, client_id = ?, site_id = ?,
-                    shift_id = ?, work_mode_policy_id = ?, work_mode = ?, status = ?,
+                    shift_id = ?, work_mode_policy_id = ?, work_mode_policy_version_id = ?,
+                    work_mode = ?, work_mode_policy_snapshot = ?,
+                    work_mode_resolution_provenance = ?, published_at = ?, status = ?,
                     source = ?, notes = ?, updated_by_user_id = ?, updated_at = ?
                 WHERE id = ?
                 """,
@@ -48620,7 +51180,11 @@ def _upsert_employee_roster(payload: dict, actor: User | None = None) -> int:
                     payload.get("site_id"),
                     payload.get("shift_id"),
                     payload.get("work_mode_policy_id"),
+                    payload.get("work_mode_policy_version_id"),
                     payload.get("work_mode"),
+                    payload.get("work_mode_policy_snapshot"),
+                    payload.get("work_mode_resolution_provenance"),
+                    payload.get("published_at"),
                     payload.get("status"),
                     payload.get("source"),
                     payload.get("notes"),
@@ -48637,10 +51201,12 @@ def _upsert_employee_roster(payload: dict, actor: User | None = None) -> int:
                     """
                     INSERT INTO employee_rosters (
                         tenant_id, employee_id, employee_user_id, assignment_id, client_id, site_id,
-                        shift_id, work_mode_policy_id, work_mode, roster_date, status,
+                        shift_id, work_mode_policy_id, work_mode_policy_version_id,
+                        work_mode, work_mode_policy_snapshot, work_mode_resolution_provenance,
+                        published_at, roster_date, status,
                         source, notes, source_reference, created_by_user_id,
                         updated_by_user_id, created_at, updated_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         payload.get("tenant_id"),
@@ -48651,7 +51217,11 @@ def _upsert_employee_roster(payload: dict, actor: User | None = None) -> int:
                         payload.get("site_id"),
                         payload.get("shift_id"),
                         payload.get("work_mode_policy_id"),
+                        payload.get("work_mode_policy_version_id"),
                         payload.get("work_mode"),
+                        payload.get("work_mode_policy_snapshot"),
+                        payload.get("work_mode_resolution_provenance"),
+                        payload.get("published_at"),
                         payload.get("roster_date"),
                         payload.get("status"),
                         payload.get("source"),
@@ -48907,6 +51477,8 @@ def _shift_r1g_request_from_form(form: dict, actor: User | None) -> dict:
         pattern_ids = [int(shift_raw)]
     pattern_ids = list(dict.fromkeys(pattern_ids))
     policy_raw = str(form.get("work_mode_policy_id") or "").strip()
+    if not policy_raw.isdigit() or int(policy_raw) <= 0:
+        raise ValueError("Work Mode bulk roster wajib dipilih secara eksplisit.")
     site_raw = str(form.get("site_filter_id") or "").strip()
     status = str(form.get("status") or "scheduled").strip().lower()
     if status not in {"scheduled", "cancelled"}:
@@ -48920,7 +51492,7 @@ def _shift_r1g_request_from_form(form: dict, actor: User | None) -> dict:
         "date_from": date_keys[0],
         "date_to": date_keys[-1],
         "shift_pattern_ids": pattern_ids,
-        "work_mode_policy_id": int(policy_raw) if policy_raw.isdigit() else None,
+        "work_mode_policy_id": int(policy_raw),
         "site_filter_id": int(site_raw) if site_raw.isdigit() else None,
         "status": status,
         "notes": _clean_company_profile_text(form.get("notes"), 500) or None,
@@ -48958,9 +51530,9 @@ def _shift_r1g_preview(request_payload: dict, actor: User | None) -> dict:
     }
     policy_id = int(request_payload.get("work_mode_policy_id") or 0) or None
     selected_policy = policy_by_id.get(policy_id) if policy_id else None
-    work_mode = _normalize_work_mode_key(
-        selected_policy.get("key") if selected_policy else "ONSITE"
-    )
+    if not selected_policy:
+        raise ValueError("Work Mode bulk roster tidak ditemukan atau di luar tenant.")
+    work_mode = _normalize_work_mode_key(selected_policy.get("key"))
     conn = _db_connect()
     try:
         _ensure_shift_workmode_payroll_schema(conn)
@@ -49026,11 +51598,7 @@ def _shift_r1g_preview(request_payload: dict, actor: User | None) -> dict:
                     "created_by_user_id": actor.id if actor else None,
                     "updated_by_user_id": actor.id if actor else None,
                 }
-                error = (
-                    "Work mode policy bulk tidak ditemukan atau di luar tenant."
-                    if policy_id and not selected_policy
-                    else None
-                )
+                error = None
                 action = "would_create"
                 message = "Record roster individual akan dibuat."
                 normalized = None
@@ -49283,6 +51851,7 @@ def _roster_payload_from_values(
     roster_date: str,
     shift_id: int | None = None,
     work_mode_policy_id: int | None = None,
+    work_mode_policy_version_id: int | None = None,
     status: str = "scheduled",
     notes: str | None = None,
     source: str = "manual",
@@ -49306,6 +51875,8 @@ def _roster_payload_from_values(
     )
     if payload:
         payload["source"] = source
+        if work_mode_policy_version_id:
+            payload["work_mode_policy_version_id"] = int(work_mode_policy_version_id)
     return payload, error
 
 
@@ -49361,6 +51932,7 @@ def _roster_copy_from_form(form: dict, actor: User | None = None) -> dict:
                 roster_date=target_date,
                 shift_id=int(row.get("shift_id") or 0) or None,
                 work_mode_policy_id=int(row.get("work_mode_policy_id") or 0) or None,
+                work_mode_policy_version_id=int(row.get("work_mode_policy_version_id") or 0) or None,
                 status=row.get("status") or "scheduled",
                 notes=row.get("notes"),
                 source="copy",
@@ -49388,9 +51960,16 @@ def _roster_import_csv_from_file(file_storage, actor: User | None = None) -> dic
         raise ValueError(
             "Kolom assignment_id CSV sudah deprecated. Gunakan employee_id dan roster_date."
         )
-    required = {"employee_id", "roster_date"}
+    required = {
+        "employee_id",
+        "roster_date",
+        "shift_id",
+        "work_mode_policy_id",
+    }
     if not required <= fieldnames:
-        raise ValueError("CSV wajib memiliki kolom employee_id dan roster_date.")
+        raise ValueError(
+            "CSV wajib memiliki kolom employee_id, roster_date, shift_id, dan work_mode_policy_id."
+        )
     tenant_id = _resolve_tenant_id_for_user(actor)
     employee_options = _list_roster_employee_options(
         tenant_id=tenant_id,
@@ -49413,6 +51992,12 @@ def _roster_import_csv_from_file(file_storage, actor: User | None = None) -> dic
             continue
         shift_raw = (row.get("shift_id") or "").strip()
         policy_raw = (row.get("work_mode_policy_id") or "").strip()
+        if not shift_raw.isdigit() or int(shift_raw) <= 0:
+            errors.append(f"Baris {idx}: shift_id wajib diisi secara eksplisit.")
+            continue
+        if not policy_raw.isdigit() or int(policy_raw) <= 0:
+            errors.append(f"Baris {idx}: work_mode_policy_id wajib diisi secara eksplisit.")
+            continue
         payload, error = _roster_payload_from_values(
             employee_id=employee_id,
             employee_user_id=employee.get("employee_user_id"),
@@ -49469,13 +52054,32 @@ def _lock_employee_rosters(
         targets = conn.execute(
             f"""
             SELECT id, tenant_id, employee_id, employee_user_id, assignment_id,
-                   client_id, site_id, shift_id, roster_date, source, notes
+                   client_id, site_id, shift_id, roster_date, source, notes,
+                   work_mode_policy_id, work_mode_policy_version_id, work_mode,
+                   work_mode_policy_snapshot, work_mode_resolution_provenance,
+                   published_at
             FROM employee_rosters
             WHERE {' AND '.join(clauses)}
             ORDER BY roster_date, employee_id, id
             """,
             tuple(params),
         ).fetchall()
+        invalid_targets = []
+        for target in targets:
+            policy, snapshot_error = _work_mode_policy_from_roster_snapshot(target)
+            if not policy:
+                invalid_targets.append({
+                    "roster_id": int(target["id"]),
+                    "error": snapshot_error,
+                })
+        if invalid_targets:
+            raise ValueError(
+                "Roster belum memiliki snapshot Work Mode valid dan tidak dapat dikunci: "
+                + "; ".join(
+                    f"#{item['roster_id']} {item['error']}"
+                    for item in invalid_targets[:5]
+                )
+            )
         now = _now_ts()
         cur = conn.execute(
             f"""
@@ -51220,6 +53824,14 @@ def _calculate_attendance_summary_by_work_plan_cycle(
         assignment_fallback_days = 0
         mobile_work_days = 0
         onsite_work_days = 0
+        work_mode_counts = {
+            "onsite": 0,
+            "remote": 0,
+            "client_visit": 0,
+            "legacy_mobile": 0,
+            "legacy_hybrid": 0,
+            "unknown": 0,
+        }
         work_plans: dict[str, dict] = {}
         if employee_user_id:
             for date_key in _date_keys_between(start_dt, end_dt):
@@ -51235,10 +53847,13 @@ def _calculate_attendance_summary_by_work_plan_cycle(
                     off_dates.add(date_key)
                     continue
                 working_dates.add(date_key)
-                work_mode = _normalize_work_mode_key(plan.get("work_mode"))
-                if work_mode == "ONSITE":
+                category = str(_work_mode_downstream_contract(plan).get("category") or "unknown")
+                work_mode_counts[category] = work_mode_counts.get(category, 0) + 1
+                if category == "onsite":
                     onsite_work_days += 1
                 else:
+                    # Backward-compatible shadow only. Official reporting uses
+                    # work_mode_summary and keeps every non-onsite category distinct.
                     mobile_work_days += 1
 
         attendance_dates = set(checkins_by_date.keys()) & working_dates
@@ -51277,6 +53892,24 @@ def _calculate_attendance_summary_by_work_plan_cycle(
             "assignment_fallback_days": assignment_fallback_days,
             "mobile_work_days": mobile_work_days,
             "onsite_work_days": onsite_work_days,
+            "remote_work_days": work_mode_counts["remote"],
+            "client_visit_work_days": work_mode_counts["client_visit"],
+            "legacy_mobile_work_days": work_mode_counts["legacy_mobile"],
+            "legacy_hybrid_work_days": work_mode_counts["legacy_hybrid"],
+            "unknown_work_mode_days": work_mode_counts["unknown"],
+            "work_mode_summary": {
+                "contract_version": "work_mode_downstream.v1",
+                "counts": work_mode_counts,
+                "legacy_shadow": {
+                    "onsite_work_days": onsite_work_days,
+                    "mobile_work_days": mobile_work_days,
+                },
+                "reconciliation": {
+                    "canonical_total": sum(work_mode_counts.values()),
+                    "legacy_total": onsite_work_days + mobile_work_days,
+                    "totals_match": sum(work_mode_counts.values()) == onsite_work_days + mobile_work_days,
+                },
+            },
             "period_start": start_date,
             "period_end": end_date,
             "source": "work_plan",
@@ -51535,6 +54168,12 @@ def _calculate_payroll(employee_email: str, period: str, salary_base: float,
             "off_days": int(work_plan_summary.get("off_days") or 0),
             "mobile_work_days": int(work_plan_summary.get("mobile_work_days") or 0),
             "onsite_work_days": int(work_plan_summary.get("onsite_work_days") or 0),
+            "remote_work_days": int(work_plan_summary.get("remote_work_days") or 0),
+            "client_visit_work_days": int(work_plan_summary.get("client_visit_work_days") or 0),
+            "legacy_mobile_work_days": int(work_plan_summary.get("legacy_mobile_work_days") or 0),
+            "legacy_hybrid_work_days": int(work_plan_summary.get("legacy_hybrid_work_days") or 0),
+            "unknown_work_mode_days": int(work_plan_summary.get("unknown_work_mode_days") or 0),
+            "work_mode_summary": work_plan_summary.get("work_mode_summary") or {},
         }
     )
     return payroll_data
@@ -53384,6 +56023,7 @@ def get_attendance_by_range(
                     "inside_radius_flag": bool(item.get("inside_radius_flag")),
                     "near_radius_flag": bool(item.get("near_radius_flag")),
                     "suspicious_location_flag": bool(item.get("suspicious_location_flag")),
+                    "work_mode_contract": _work_mode_downstream_contract(plan),
                 }
             )
             result.append(item)
@@ -53938,6 +56578,7 @@ def _advanced_attendance_forensic(filters: dict) -> list[dict]:
     rows = get_attendance_by_range(**_advanced_filter_args(filters))
     result: list[dict] = []
     for row in rows:
+        mode = row.get("work_mode_contract") if isinstance(row.get("work_mode_contract"), dict) else _work_mode_downstream_contract(row)
         result.append(
             {
                 "attendance_id": row.get("id"),
@@ -53972,6 +56613,12 @@ def _advanced_attendance_forensic(filters: dict) -> list[dict]:
                 "high_risk_action": row.get("high_risk_action") or "allow_with_flag",
                 "review_note": row.get("review_note") or "",
                 "reviewed_at": row.get("reviewed_at") or "",
+                "work_mode_key": mode.get("key"),
+                "work_mode_label": mode.get("label"),
+                "work_mode_category": mode.get("category"),
+                "work_mode_policy_id": mode.get("policy_id"),
+                "work_mode_policy_version_id": mode.get("policy_version_id"),
+                "work_mode_contract_version": mode.get("contract_version"),
             }
         )
     return result
@@ -56214,8 +58861,9 @@ def _approve_manual_request_atomic(
                 date, time, action, method, selfie_path, source, manual_request_id, created_at,
                 assignment_id, site_id, policy_snapshot, work_plan_source, work_plan_snapshot,
                 scheduled_shift_id, scheduled_shift_name, scheduled_start, scheduled_end,
-                scheduled_is_overnight, scheduled_is_off_day, work_mode
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                scheduled_is_overnight, scheduled_is_off_day, work_mode,
+                work_mode_policy_id, work_mode_policy_version_id, work_mode_policy_snapshot
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 tenant_id,
@@ -56244,6 +58892,13 @@ def _approve_manual_request_atomic(
                 1 if contract.get("is_overnight") else 0,
                 1 if contract.get("is_off_day") else 0,
                 contract.get("work_mode"),
+                contract.get("work_mode_policy_id"),
+                contract.get("work_mode_policy_version_id"),
+                json.dumps(
+                    contract.get("work_mode_policy_snapshot") or {},
+                    ensure_ascii=True,
+                    sort_keys=True,
+                ),
             ),
         )
         record_id = int(cur.lastrowid)
@@ -56393,43 +59048,6 @@ def _reject_manual_request(request_id: int, reviewer: User, note: str) -> bool:
             ("REJECTED", reviewer.email, _now_ts(), note, request_id),
         )
         return cur.rowcount == 1
-    finally:
-        conn.commit()
-        conn.close()
-
-
-def _insert_manual_attendance_record(request_row: dict) -> None:
-    action = _normalize_attendance_action(request_row.get("action"))
-    client_id, branch_id = _enterprise_scope_for_employee_email(request_row.get("employee_email"))
-    tenant_id = _resolve_tenant_id_for_site(branch_id) if branch_id else None
-    if not tenant_id and client_id:
-        tenant_id = _resolve_tenant_id_for_client(client_id)
-    conn = _db_connect()
-    try:
-        conn.execute(
-            """
-            INSERT INTO attendance (
-                tenant_id, employee_id, client_id, branch_id, employee_name, employee_email,
-                date, time, action, method, selfie_path, source, manual_request_id, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                tenant_id,
-                request_row.get("employee_id"),
-                client_id,
-                branch_id,
-                request_row.get("employee_name"),
-                request_row.get("employee_email"),
-                request_row.get("date"),
-                request_row.get("time"),
-                action,
-                "manual",
-                None,
-                "manual_request",
-                request_row.get("id"),
-                _now_ts(),
-            ),
-        )
     finally:
         conn.commit()
         conn.close()
@@ -57143,8 +59761,47 @@ def _work_plan_from_attendance_snapshot(snapshot: dict | None) -> dict | None:
         "late_threshold_minutes": int(snapshot.get("late_threshold_minutes") or 0),
         "work_duration_minutes": int(snapshot.get("minimum_work_minutes") or 0),
     }
+    raw_work_mode_snapshot = snapshot.get("work_mode_policy_snapshot")
+    work_mode_snapshot = dict(raw_work_mode_snapshot) if isinstance(raw_work_mode_snapshot, dict) else {}
+    policy_id = int(
+        snapshot.get("work_mode_policy_id")
+        or work_mode_snapshot.get("policy_id")
+        or 0
+    ) or None
+    version_id = int(
+        snapshot.get("work_mode_policy_version_id")
+        or work_mode_snapshot.get("policy_version_id")
+        or 0
+    ) or None
+    work_mode = snapshot.get("work_mode") or work_mode_snapshot.get("key")
+    blockers = list(snapshot.get("blockers") or [])
+    snapshot_valid = bool(
+        policy_id
+        and version_id
+        and work_mode_snapshot
+        and str(work_mode_snapshot.get("key") or "").upper() == str(work_mode or "").upper()
+        and int(work_mode_snapshot.get("policy_id") or 0) == policy_id
+        and int(work_mode_snapshot.get("policy_version_id") or 0) == version_id
+    )
+    if not snapshot_valid and not any(
+        isinstance(item, dict) and item.get("code") == "work_mode_snapshot_invalid"
+        for item in blockers
+    ):
+        blockers.append({
+            "code": "work_mode_snapshot_invalid",
+            "message": "Immutable Attendance snapshot tidak memiliki Work Mode policy version yang valid.",
+        })
+    work_mode_policy = {
+        **work_mode_snapshot,
+        "id": policy_id,
+        "policy_id": policy_id,
+        "version_id": version_id,
+        "policy_version_id": version_id,
+        "key": work_mode,
+        "resolution": "immutable_attendance_snapshot",
+    }
     return {
-        "ready": bool(snapshot.get("ready")),
+        "ready": bool(snapshot.get("ready")) and snapshot_valid,
         "source": snapshot.get("source") or "attendance_snapshot",
         "resolution_reason": "immutable_attendance_snapshot",
         "resolution_provenance": {
@@ -57168,10 +59825,13 @@ def _work_plan_from_attendance_snapshot(snapshot: dict | None) -> dict | None:
         "is_overnight": shift["is_overnight"],
         "is_off_day": shift["is_off_day"],
         "shift": shift,
-        "work_mode": snapshot.get("work_mode") or "ONSITE",
-        "work_mode_policy": {},
+        "work_mode": work_mode,
+        "work_mode_policy_id": policy_id,
+        "work_mode_policy_version_id": version_id,
+        "work_mode_policy_snapshot": work_mode_snapshot,
+        "work_mode_policy": work_mode_policy,
         "attendance_policy": attendance_policy,
-        "blockers": list(snapshot.get("blockers") or []),
+        "blockers": blockers,
     }
 
 
@@ -57648,12 +60308,19 @@ def _create_attendance_record(
     scheduled_end = work_plan.get("end_time")
     scheduled_is_overnight = 1 if work_plan.get("is_overnight") else 0
     scheduled_is_off_day = 1 if work_plan.get("is_off_day") else 0
-    work_mode_policy = work_plan.get("work_mode_policy") if isinstance(work_plan.get("work_mode_policy"), dict) else {}
-    work_mode = work_plan.get("work_mode") or work_mode_policy.get("key") or None
-    work_mode_policy_id = int(work_mode_policy.get("id") or 0) or None
+    work_mode_policy_snapshot = (
+        dict(work_plan_contract.get("work_mode_policy_snapshot"))
+        if isinstance(work_plan_contract.get("work_mode_policy_snapshot"), dict)
+        else {}
+    )
+    work_mode = work_plan_contract.get("work_mode")
+    work_mode_policy_id = int(work_plan_contract.get("work_mode_policy_id") or 0) or None
+    work_mode_policy_version_id = int(
+        work_plan_contract.get("work_mode_policy_version_id") or 0
+    ) or None
     location_validation_status = (
         "site_geofence"
-        if bool(work_mode_policy.get("requires_site_geofence", True))
+        if bool(work_mode_policy_snapshot.get("requires_site_geofence", True))
         else "mobile_gps"
     )
     work_plan_snapshot = json.dumps(work_plan_contract, ensure_ascii=True, sort_keys=True)
@@ -57725,9 +60392,10 @@ def _create_attendance_record(
                 risk_score, risk_level, risk_flags_json, review_status, high_risk_action,
                 work_plan_source, work_plan_snapshot, scheduled_shift_id, scheduled_shift_name,
                 scheduled_start, scheduled_end, scheduled_is_overnight, scheduled_is_off_day,
-                work_mode, work_mode_policy_id, location_validation_status,
+                work_mode, work_mode_policy_id, work_mode_policy_version_id,
+                work_mode_policy_snapshot, location_validation_status,
                 work_context, mobile_task_context, client_visit_context
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 tenant_id,
@@ -57791,6 +60459,8 @@ def _create_attendance_record(
                 scheduled_is_off_day,
                 work_mode,
                 work_mode_policy_id,
+                work_mode_policy_version_id,
+                json.dumps(work_mode_policy_snapshot, ensure_ascii=True, sort_keys=True),
                 location_validation_status,
                 work_context or None,
                 mobile_task_context or None,
@@ -63175,10 +65845,8 @@ def admin_bp() -> Blueprint:
             start_date=normalized_start,
             end_date=normalized_end,
             status=status,
-            # Work Mode is edited from Roster. Preserve legacy Assignment data
-            # when this form (which no longer exposes the field) is submitted.
-            work_mode_policy_id=current.get("work_mode_policy_id"),
-            default_work_mode=current.get("default_work_mode"),
+            work_mode_policy_id=None,
+            default_work_mode=None,
         )
         preserved_legacy_shift_id = current.get("shift_id")
         _log_audit_event(
@@ -63193,8 +65861,8 @@ def admin_bp() -> Blueprint:
                     "employee_user_id": employee_id,
                     "site_id": site_id,
                     "shift_id": preserved_legacy_shift_id,
-                    "work_mode_policy_id": current.get("work_mode_policy_id"),
-                    "default_work_mode": current.get("default_work_mode"),
+                    "work_mode_policy_id": None,
+                    "default_work_mode": None,
                     "job_title": job_title or None,
                     "start_date": normalized_start,
                     "end_date": normalized_end,
@@ -64241,6 +66909,19 @@ def admin_bp() -> Blueprint:
             employee_id = request.args.get("employee_id", type=int)
             if employee_id:
                 selected_employee = next((item for item in employees_result.get("items", []) if int(item.get("id") or 0) == employee_id), None)
+            movement_parent_tab = str(request.args.get("movement_section") or "").strip().lower()
+            if movement_parent_tab not in {"create", "list", "rehire"}:
+                has_rehire_filter = any(
+                    request.args.get(key)
+                    for key in ("rehire_employee_id", "rehire_status", "rehire_query", "rehire_page")
+                )
+                has_movement_filter = any(
+                    request.args.get(key)
+                    for key in ("status", "movement_type", "effective_from", "effective_to", "department", "site_id", "page")
+                )
+                movement_parent_tab = "rehire" if has_rehire_filter else ("list" if has_movement_filter else "create")
+            if movement_parent_tab == "create" and not movement_capabilities["request"]:
+                movement_parent_tab = "list"
             return render_template(
                 "dashboard/employees/movement_status.html",
                 user=user,
@@ -64265,6 +66946,7 @@ def admin_bp() -> Blueprint:
                 clients=[dict(row) for row in clients],
                 sites=sites,
                 movement_capabilities=movement_capabilities,
+                movement_parent_tab=movement_parent_tab,
             )
         except Exception as exc:
             return _employee_core7_error_response(exc)
