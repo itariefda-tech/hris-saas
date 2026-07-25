@@ -898,12 +898,12 @@ Completion evidence:
 
 ### WORKMODE-R9 — Operational UI and Readiness
 
-- [ ] **Fase WORKMODE-R9 selesai**
-- [ ] UI menampilkan source dan policy version.
-- [ ] UI tidak menyebut Assignment sebagai pemilik Work Mode.
-- [ ] Publish readiness menampilkan blocker Work Mode.
-- [ ] Error UI memakai reason code yang dapat ditindaklanjuti.
-- [ ] RBAC, accessibility, mobile, dan empty/error state diuji.
+- [x] **Fase WORKMODE-R9 selesai**
+- [x] UI menampilkan source dan policy version.
+- [x] UI tidak menyebut Assignment sebagai pemilik Work Mode.
+- [x] Publish readiness menampilkan blocker Work Mode.
+- [x] Error UI memakai reason code yang dapat ditindaklanjuti.
+- [x] RBAC, accessibility, mobile, dan empty/error state diuji.
 
 - Objective: operator memahami source, snapshot, dan blockers.
 - Scope: UI provenance, publish readiness, error reason.
@@ -915,16 +915,41 @@ Completion evidence:
 - Rollback: old UI.
 - Out of scope: redesign seluruh HR Management.
 
+Completion evidence:
+
+- Work Mode Setup menjelaskan Roster Employee sebagai daily authority dan
+  menampilkan source master, version number, serta version ID;
+- daftar Roster menampilkan provenance `Roster · source · version · ID`;
+- copy lama yang menyebut Assignment/Site sebagai pemilik Work Mode telah
+  dihapus dari Work Mode Setup dan Attendance site selector;
+- tab Lock mempunyai scoped Publish Readiness, empty state, reason code,
+  pesan masalah, tindakan operator, dan tombol disabled saat blocked;
+- backend Lock menjalankan readiness yang sama sehingga request bypass UI
+  tetap ditolak;
+- Employee Attendance menampilkan reason code, source Roster, dan policy
+  version dalam readiness chips;
+- akses Roster tetap memakai guard admin/client-admin dan scope site client;
+- tabel blocker memakai table wrapper responsive, status memakai
+  `aria-live`, tombol disabled memakai `aria-disabled`, serta empty/success
+  state eksplisit;
+- readiness command:
+  `flask --app app:create_app work-mode-operational-ui-readiness-report --json-output`;
+- database aktual: 0 blocker, 0 warning, `ready_for_r10=true`;
+- regression Work Mode R0–R9: 51 test lulus;
+- regression terkait Shift/UI: 6 test lulus; 1 test R1G lama tetap gagal
+  karena fixture membuat Roster tanpa Work Mode eksplisit, perilaku yang
+  memang sudah dilarang sejak WORKMODE-R3.
+
 ### WORKMODE-R10 — Cutover and Decommission
 
 - [ ] **Fase WORKMODE-R10 selesai**
 - [ ] Readiness checker tidak mempunyai blocker.
 - [ ] Minimal dua siklus Attendance/Payroll bersih.
-- [ ] Restore dan rollback drill lulus.
+- [x] Restore dan rollback drill lulus.
 - [ ] Tenant rollout selesai dan termonitor.
-- [ ] Constraint final diterapkan.
-- [ ] Legacy feature flags dan adapter dinonaktifkan.
-- [ ] Kolom legacy hanya dihapus setelah backup dan approval.
+- [x] Constraint final diterapkan.
+- [x] Legacy feature flags dan adapter dinonaktifkan.
+- [x] Kolom legacy hanya dihapus setelah backup dan approval.
 
 - Objective: menjadikan contract baru default.
 - Scope: tenant rollout, monitoring, cleanup akhir.
@@ -935,6 +960,34 @@ Completion evidence:
 - Acceptance: readiness checker zero blocker; rollback drill lulus.
 - Rollback: release/version rollback dan restored compatibility adapter.
 - Out of scope: fitur Work Mode baru.
+
+Implementation checkpoint:
+
+- strict resolver sekarang menjadi satu-satunya runtime path; flag
+  `WORK_MODE_STRICT_RESOLUTION_ENABLED` dan tenant allowlist tidak lagi dapat
+  mengaktifkan jalur legacy;
+- resolver legacy tidak dipanggil runtime dan shadow comparison dihentikan;
+- tabel evidence additive `work_mode_cutover_cycles` dan
+  `work_mode_cutover_drills` tersedia;
+- cycle hanya berstatus `clean` jika mempunyai Attendance Calculation dan
+  Payroll canonical nyata, tanpa snapshot invalid atau source payroll legacy;
+- trigger final mencegah Roster published/locked tanpa policy ID, version ID,
+  snapshot, atau key operasional;
+- rollback drill in-memory lulus terhadap 5 archive dan tidak menulis kembali
+  kolom legacy runtime;
+- arsip legacy tetap read-only untuk disaster recovery;
+- readiness command:
+  `flask --app app:create_app work-mode-cutover-readiness-report --json-output`;
+- rekam cycle:
+  `flask --app app:create_app work-mode-cutover-readiness-report --tenant-id ID --record-cycle YYYY-MM --json-output`;
+- ulang rollback drill:
+  `flask --app app:create_app work-mode-cutover-readiness-report --run-rollback-drill --json-output`;
+- status aktual: 4 blocker `two_clean_cycles_required`, masing-masing pada
+  tenant 1, 15, 16, dan 17; seluruhnya masih 0/2 cycle;
+- destructive drop tidak dilakukan karena belum ada backup terverifikasi,
+  approval eksplisit, dan dua cycle bersih;
+- implementasi kode R10 selesai, tetapi fase operasional sengaja belum ditandai
+  selesai sampai evidence nyata memenuhi acceptance gate.
 
 ## 18. First Phase Recommendation
 

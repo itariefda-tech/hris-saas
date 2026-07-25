@@ -57,10 +57,64 @@
   html[data-theme="light"] .work-rules-badge.global { background:#dbeafe; color:#1e40af; }
   .work-rules-row details { margin-top:2px; }
   .work-rules-row summary { cursor:pointer; color:var(--muted); font-size:12px; }
+  .policy-expiry-toggle { justify-self:start; border:0; cursor:pointer; }
+  .policy-expiry-toggle[aria-pressed="true"] { background:rgba(34,197,94,.12); color:#86efac; }
+  html[data-theme="light"] .policy-expiry-toggle[aria-pressed="true"] { background:#dcfce7; color:#166534; }
+  .policy-expiry-field[hidden] { display:none; }
+  .policy-form-grid { grid-template-columns:repeat(3, minmax(0, 1fr)); }
+  .policy-binary-toggle {
+    position:relative;
+    display:inline-flex;
+    align-items:center;
+    justify-content:flex-end;
+    width:104px;
+    min-height:36px;
+    padding:4px 14px 4px 42px;
+    border:1px solid var(--border);
+    border-radius:999px;
+    background:var(--panel);
+    color:var(--muted);
+    font:inherit;
+    font-weight:700;
+    cursor:pointer;
+    transition:background .2s ease, color .2s ease, border-color .2s ease;
+  }
+  .policy-binary-toggle::before {
+    content:"";
+    position:absolute;
+    left:5px;
+    top:50%;
+    width:26px;
+    height:26px;
+    border-radius:50%;
+    background:var(--muted);
+    box-shadow:0 2px 6px rgba(15,23,42,.28);
+    transform:translateY(-50%);
+    transition:left .2s ease, background .2s ease;
+  }
+  .policy-binary-toggle[aria-checked="true"] {
+    justify-content:flex-start;
+    padding:4px 42px 4px 14px;
+    border-color:rgba(59,130,246,.55);
+    background:var(--accent);
+    color:#fff;
+  }
+  .policy-binary-toggle[aria-checked="true"]::before {
+    left:71px;
+    background:#fff;
+  }
+  .policy-binary-toggle:focus-visible {
+    outline:3px solid rgba(59,130,246,.3);
+    outline-offset:2px;
+  }
   @media (max-width: 1080px) {
     .work-rules-grid,
     .work-rules-form,
     .work-rules-checks { grid-template-columns:1fr; }
+    .policy-form-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 680px) {
+    .policy-form-grid { grid-template-columns:1fr; }
   }
 </style>
 
@@ -179,7 +233,7 @@
       <div class="work-rules-head">
         <div>
           <h4>Work Mode Setup</h4>
-          <p>Pilihan operasional dibatasi ke Office, Visit, dan Remote. Default work mode dipilih di assignment atau roster.</p>
+          <p>Pilihan operasional dibatasi ke Office, Visit, dan Remote. Work Mode harian ditetapkan dan disimpan sebagai snapshot versioned pada Roster Employee.</p>
         </div>
       </div>
       <div class="work-rules-list">
@@ -190,6 +244,7 @@
             <div class="work-rules-title">
               <strong>{% if wm.key == "ONSITE" %}Office{% elif wm.key == "CLIENT_VISIT" %}Visit{% elif wm.key == "REMOTE" %}Remote{% else %}{{ wm.name }}{% endif %}</strong>
               <span class="muted">{{ wm.key }} · {{ wm.description or '-' }}</span>
+              <span class="muted">Source {{ 'Global master' if is_global else 'Tenant master' }} · Version {{ wm.current_version or '-' }} · ID #{{ wm.current_version_id or '-' }}</span>
             </div>
             <div class="work-rules-badges">
               <span class="work-rules-badge {{ 'global' if is_global else 'ok' }}">{{ 'Global' if is_global else 'Tenant' }}</span>
@@ -241,7 +296,7 @@
   <div class="work-rules-head">
     <h4>Policies</h4>
   </div>
-  <form class="form-grid" style="grid-template-columns: repeat(2, minmax(260px, 1fr));" method="post" action="{{ url_for('admin.policies_create') }}" data-policy-form>
+  <form class="form-grid policy-form-grid" method="post" action="{{ url_for('admin.policies_create') }}" data-policy-form>
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
     <div class="form-row">
       <label class="label" for="policy-scope">Scope</label>
@@ -286,51 +341,44 @@
       <label class="label" for="policy-from">Berlaku Mulai</label>
       <input class="input" id="policy-from" type="text" name="effective_from" placeholder="DD-MM-YYYY" required data-policy-date />
     </div>
-    <div class="form-row">
-      <label class="label" for="policy-to">Berlaku Sampai</label>
-      <input class="input" id="policy-to" type="text" name="effective_to" placeholder="DD-MM-YYYY" data-policy-date />
+    <div class="form-row" data-policy-expiry>
+      <span class="label">Batas Waktu Policy</span>
+      <input type="hidden" name="expiry_enabled" value="0" data-policy-expiry-value />
+      <button class="work-rules-badge policy-expiry-toggle" type="button" aria-pressed="false" data-policy-expiry-toggle>OFF</button>
+    </div>
+    <div class="form-row policy-expiry-field" data-policy-expiry-field hidden>
+      <label class="label" for="policy-to">Berlaku Sampai (opsional)</label>
+      <input class="input" id="policy-to" type="text" name="effective_to" placeholder="DD-MM-YYYY" data-policy-date disabled />
     </div>
     <div class="form-row">
       <label class="label" for="policy-gps">Allow GPS</label>
-      <select class="input" id="policy-gps" name="allow_gps">
-        <option value="1" selected>Ya</option>
-        <option value="0">Tidak</option>
-      </select>
+      <input id="policy-gps" type="hidden" name="allow_gps" value="1" data-policy-binary-value />
+      <button class="policy-binary-toggle" type="button" role="switch" aria-checked="true" data-policy-binary-toggle>Ya</button>
     </div>
     <div class="form-row">
       <label class="label" for="policy-selfie">Require Selfie</label>
-      <select class="input" id="policy-selfie" name="require_selfie">
-        <option value="1">Ya</option>
-        <option value="0" selected>Tidak</option>
-      </select>
+      <input id="policy-selfie" type="hidden" name="require_selfie" value="0" data-policy-binary-value />
+      <button class="policy-binary-toggle" type="button" role="switch" aria-checked="false" data-policy-binary-toggle>Tidak</button>
     </div>
     <div class="form-row">
       <label class="label" for="policy-qr">Allow QR</label>
-      <select class="input" id="policy-qr" name="allow_qr">
-        <option value="1" selected>Ya</option>
-        <option value="0">Tidak</option>
-      </select>
+      <input id="policy-qr" type="hidden" name="allow_qr" value="1" data-policy-binary-value />
+      <button class="policy-binary-toggle" type="button" role="switch" aria-checked="true" data-policy-binary-toggle>Ya</button>
     </div>
     <div class="form-row">
       <label class="label" for="policy-auto">Auto Checkout</label>
-      <select class="input" id="policy-auto" name="auto_checkout">
-        <option value="1">Ya</option>
-        <option value="0" selected>Tidak</option>
-      </select>
+      <input id="policy-auto" type="hidden" name="auto_checkout" value="0" data-policy-binary-value />
+      <button class="policy-binary-toggle" type="button" role="switch" aria-checked="false" data-policy-binary-toggle>Tidak</button>
     </div>
     <div class="form-row">
       <label class="label" for="policy-guard-tour">Guard Tour</label>
-      <select class="input" id="policy-guard-tour" name="guard_tour_enabled">
-        <option value="1">Aktif</option>
-        <option value="0" selected>Tidak</option>
-      </select>
+      <input id="policy-guard-tour" type="hidden" name="guard_tour_enabled" value="0" data-policy-binary-value />
+      <button class="policy-binary-toggle" type="button" role="switch" aria-checked="false" data-policy-binary-toggle>Tidak</button>
     </div>
     <div class="form-row">
       <label class="label" for="policy-patrol-ops">Patroli Ops</label>
-      <select class="input" id="policy-patrol-ops" name="patrol_ops_enabled">
-        <option value="1">Aktif</option>
-        <option value="0" selected>Tidak</option>
-      </select>
+      <input id="policy-patrol-ops" type="hidden" name="patrol_ops_enabled" value="0" data-policy-binary-value />
+      <button class="policy-binary-toggle" type="button" role="switch" aria-checked="false" data-policy-binary-toggle>Tidak</button>
     </div>
     <div class="form-row single" style="grid-column: 1 / -1;">
       <div class="alert info" style="margin:0;">
@@ -491,51 +539,44 @@
             <label class="label" for="policy-from-{{ p.id }}">Berlaku Mulai</label>
             <input class="input" id="policy-from-{{ p.id }}" type="text" name="effective_from" value="{{ p.effective_from|ddmmyyyy }}" placeholder="DD-MM-YYYY" required data-policy-date />
           </div>
-          <div class="form-row">
-            <label class="label" for="policy-to-{{ p.id }}">Berlaku Sampai</label>
-            <input class="input" id="policy-to-{{ p.id }}" type="text" name="effective_to" value="{{ p.effective_to|ddmmyyyy or '' }}" placeholder="DD-MM-YYYY" data-policy-date />
+          <div class="form-row" data-policy-expiry>
+            <span class="label">Batas Waktu Policy</span>
+            <input type="hidden" name="expiry_enabled" value="{{ '1' if p.effective_to else '0' }}" data-policy-expiry-value />
+            <button class="work-rules-badge policy-expiry-toggle" type="button" aria-pressed="{{ 'true' if p.effective_to else 'false' }}" data-policy-expiry-toggle>{{ 'ON' if p.effective_to else 'OFF' }}</button>
+          </div>
+          <div class="form-row policy-expiry-field" data-policy-expiry-field {% if not p.effective_to %}hidden{% endif %}>
+            <label class="label" for="policy-to-{{ p.id }}">Berlaku Sampai (opsional)</label>
+            <input class="input" id="policy-to-{{ p.id }}" type="text" name="effective_to" value="{{ p.effective_to|ddmmyyyy or '' }}" placeholder="DD-MM-YYYY" data-policy-date {% if not p.effective_to %}disabled{% endif %} />
         </div>
         <div class="form-row">
           <label class="label" for="policy-gps-{{ p.id }}">Allow GPS</label>
-          <select class="input" id="policy-gps-{{ p.id }}" name="allow_gps">
-            <option value="1" {% if p.allow_gps %}selected{% endif %}>Ya</option>
-            <option value="0" {% if not p.allow_gps %}selected{% endif %}>Tidak</option>
-          </select>
+          <input id="policy-gps-{{ p.id }}" type="hidden" name="allow_gps" value="{{ '1' if p.allow_gps else '0' }}" data-policy-binary-value />
+          <button class="policy-binary-toggle" type="button" role="switch" aria-checked="{{ 'true' if p.allow_gps else 'false' }}" data-policy-binary-toggle>{{ 'Ya' if p.allow_gps else 'Tidak' }}</button>
         </div>
         <div class="form-row">
           <label class="label" for="policy-selfie-{{ p.id }}">Require Selfie</label>
-          <select class="input" id="policy-selfie-{{ p.id }}" name="require_selfie">
-            <option value="1" {% if p.require_selfie %}selected{% endif %}>Ya</option>
-            <option value="0" {% if not p.require_selfie %}selected{% endif %}>Tidak</option>
-          </select>
+          <input id="policy-selfie-{{ p.id }}" type="hidden" name="require_selfie" value="{{ '1' if p.require_selfie else '0' }}" data-policy-binary-value />
+          <button class="policy-binary-toggle" type="button" role="switch" aria-checked="{{ 'true' if p.require_selfie else 'false' }}" data-policy-binary-toggle>{{ 'Ya' if p.require_selfie else 'Tidak' }}</button>
         </div>
         <div class="form-row">
           <label class="label" for="policy-qr-{{ p.id }}">Allow QR</label>
-          <select class="input" id="policy-qr-{{ p.id }}" name="allow_qr">
-            <option value="1" {% if p.allow_qr %}selected{% endif %}>Ya</option>
-            <option value="0" {% if not p.allow_qr %}selected{% endif %}>Tidak</option>
-          </select>
+          <input id="policy-qr-{{ p.id }}" type="hidden" name="allow_qr" value="{{ '1' if p.allow_qr else '0' }}" data-policy-binary-value />
+          <button class="policy-binary-toggle" type="button" role="switch" aria-checked="{{ 'true' if p.allow_qr else 'false' }}" data-policy-binary-toggle>{{ 'Ya' if p.allow_qr else 'Tidak' }}</button>
         </div>
         <div class="form-row">
           <label class="label" for="policy-auto-{{ p.id }}">Auto Checkout</label>
-          <select class="input" id="policy-auto-{{ p.id }}" name="auto_checkout">
-            <option value="1" {% if p.auto_checkout %}selected{% endif %}>Ya</option>
-            <option value="0" {% if not p.auto_checkout %}selected{% endif %}>Tidak</option>
-          </select>
+          <input id="policy-auto-{{ p.id }}" type="hidden" name="auto_checkout" value="{{ '1' if p.auto_checkout else '0' }}" data-policy-binary-value />
+          <button class="policy-binary-toggle" type="button" role="switch" aria-checked="{{ 'true' if p.auto_checkout else 'false' }}" data-policy-binary-toggle>{{ 'Ya' if p.auto_checkout else 'Tidak' }}</button>
         </div>
         <div class="form-row">
           <label class="label" for="policy-guard-tour-{{ p.id }}">Guard Tour</label>
-          <select class="input" id="policy-guard-tour-{{ p.id }}" name="guard_tour_enabled">
-            <option value="1" {% if p.guard_tour_enabled %}selected{% endif %}>Ya</option>
-            <option value="0" {% if not p.guard_tour_enabled %}selected{% endif %}>Tidak</option>
-          </select>
+          <input id="policy-guard-tour-{{ p.id }}" type="hidden" name="guard_tour_enabled" value="{{ '1' if p.guard_tour_enabled else '0' }}" data-policy-binary-value />
+          <button class="policy-binary-toggle" type="button" role="switch" aria-checked="{{ 'true' if p.guard_tour_enabled else 'false' }}" data-policy-binary-toggle>{{ 'Ya' if p.guard_tour_enabled else 'Tidak' }}</button>
         </div>
         <div class="form-row">
           <label class="label" for="policy-patrol-ops-{{ p.id }}">Patroli Ops</label>
-          <select class="input" id="policy-patrol-ops-{{ p.id }}" name="patrol_ops_enabled">
-            <option value="1" {% if p.patrol_ops_enabled %}selected{% endif %}>Ya</option>
-            <option value="0" {% if not p.patrol_ops_enabled %}selected{% endif %}>Tidak</option>
-          </select>
+          <input id="policy-patrol-ops-{{ p.id }}" type="hidden" name="patrol_ops_enabled" value="{{ '1' if p.patrol_ops_enabled else '0' }}" data-policy-binary-value />
+          <button class="policy-binary-toggle" type="button" role="switch" aria-checked="{{ 'true' if p.patrol_ops_enabled else 'false' }}" data-policy-binary-toggle>{{ 'Ya' if p.patrol_ops_enabled else 'Tidak' }}</button>
         </div>
         <div class="btn-row">
           <button class="btn primary btn-fixed-100" type="submit">Simpan</button>
@@ -690,6 +731,50 @@
 </script>
 <script>
   (function(){
+    document.querySelectorAll("[data-policy-binary-toggle]").forEach((toggle) => {
+      const input = toggle.previousElementSibling;
+      if (!input?.matches("[data-policy-binary-value]")) return;
+      const fieldLabel = toggle.closest(".form-row")?.querySelector(".label")?.textContent?.trim() || "Policy";
+      const applyBinaryState = (enabled) => {
+        const stateLabel = enabled ? "Ya" : "Tidak";
+        input.value = enabled ? "1" : "0";
+        toggle.setAttribute("aria-checked", enabled ? "true" : "false");
+        toggle.setAttribute("aria-label", `${fieldLabel}: ${stateLabel}`);
+        toggle.textContent = stateLabel;
+      };
+      applyBinaryState(input.value === "1");
+      toggle.addEventListener("click", () => {
+        applyBinaryState(toggle.getAttribute("aria-checked") !== "true");
+      });
+    });
+
+    document.querySelectorAll("[data-policy-form]").forEach((form) => {
+      const expiry = form.querySelector("[data-policy-expiry]");
+      const toggle = expiry?.querySelector("[data-policy-expiry-toggle]");
+      const value = expiry?.querySelector("[data-policy-expiry-value]");
+      const field = form.querySelector("[data-policy-expiry-field]");
+      const input = field?.querySelector('input[name="effective_to"]');
+      if (!toggle || !value || !field || !input) return;
+
+      const applyExpiryState = (enabled) => {
+        value.value = enabled ? "1" : "0";
+        toggle.setAttribute("aria-pressed", enabled ? "true" : "false");
+        toggle.textContent = enabled ? "ON" : "OFF";
+        field.hidden = !enabled;
+        input.disabled = !enabled;
+        if (!enabled) input.value = "";
+      };
+
+      applyExpiryState(value.value === "1" && Boolean(input.value.trim()));
+      toggle.addEventListener("click", () => {
+        applyExpiryState(toggle.getAttribute("aria-pressed") !== "true");
+        if (toggle.getAttribute("aria-pressed") === "true") input.focus();
+      });
+      form.addEventListener("submit", () => {
+        if (!input.value.trim()) applyExpiryState(false);
+      });
+    });
+
     function toIsoDate(value){
       if (!value) return "";
       const trimmed = value.trim();

@@ -350,14 +350,6 @@
                       <input class="input" name="effective_to" type="text" value="{{ current_policy.effective_to|ddmmyyyy or '' }}" placeholder="DD-MM-YYYY" />
                     </div>
                     <div class="form-row">
-                      <label class="label">Toleransi telat (menit)</label>
-                      <input class="input" name="grace_minutes" type="number" value="{{ current_policy.grace_minutes or '' }}" />
-                    </div>
-                    <div class="form-row">
-                      <label class="label">Ambang terlambat (menit)</label>
-                      <input class="input" name="late_threshold_minutes" type="number" value="{{ current_policy.late_threshold_minutes or '' }}" />
-                    </div>
-                    <div class="form-row">
                       <label class="toggle-line">
                         <input type="checkbox" name="allow_gps" value="1" {% if current_policy.allow_gps %}checked{% endif %} />
                         Izinkan GPS
@@ -445,14 +437,6 @@
                     <div class="form-row">
                       <label class="label" for="policy-end">Selesai</label>
                       <input class="input" id="policy-end" name="effective_to" type="text" placeholder="DD-MM-YYYY" />
-                    </div>
-                    <div class="form-row">
-                      <label class="label" for="policy-grace">Toleransi telat (menit)</label>
-                      <input class="input" id="policy-grace" name="grace_minutes" type="number" />
-                    </div>
-                    <div class="form-row">
-                      <label class="label" for="policy-late">Ambang terlambat (menit)</label>
-                      <input class="input" id="policy-late" name="late_threshold_minutes" type="number" />
                     </div>
                     <div class="form-row">
                       <label class="toggle-line">
