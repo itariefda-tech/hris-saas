@@ -4477,11 +4477,19 @@ def create_app() -> Flask:
             return forbidden
         action = _normalize_attendance_action(request.args.get("action"))
         method = _normalize_attendance_method(request.args.get("method"))
-        if action not in {ATTENDANCE_ACTION_CHECKIN, ATTENDANCE_ACTION_CHECKOUT}:
+        if action not in {
+            ATTENDANCE_ACTION_CHECKIN,
+            ATTENDANCE_ACTION_CHECKOUT,
+            ATTENDANCE_ACTION_BREAK_START,
+            ATTENDANCE_ACTION_BREAK_END,
+        }:
             return jsonify(ok=False, message="Aksi presensi tidak valid."), 400
         if method not in {"gps", "gps_selfie"}:
             return jsonify(ok=False, message="Proof hanya untuk GPS attendance."), 400
-        readiness = _attendance_readiness_for_user(user, action=action, method=method)
+        if action in {ATTENDANCE_ACTION_BREAK_START, ATTENDANCE_ACTION_BREAK_END}:
+            readiness = _attendance_break_readiness_for_user(user, action=action, method=method)
+        else:
+            readiness = _attendance_readiness_for_user(user, action=action, method=method)
         if not readiness.get("ready"):
             message = (readiness.get("blockers") or [{}])[0].get("message") or "Presensi belum siap."
             return jsonify(ok=False, message=message, data={"readiness": readiness}), 400
@@ -4512,12 +4520,21 @@ def create_app() -> Flask:
         forbidden = _require_api_role(user, EMPLOYEE_ROLES)
         if forbidden:
             return forbidden
-        readiness = _attendance_readiness_for_user(
-            user,
-            action=request.args.get("action"),
-            method=request.args.get("method"),
-            date_key=request.args.get("date"),
-        )
+        action = _normalize_attendance_action(request.args.get("action"))
+        if action in {ATTENDANCE_ACTION_BREAK_START, ATTENDANCE_ACTION_BREAK_END}:
+            readiness = _attendance_break_readiness_for_user(
+                user,
+                action=action,
+                method=request.args.get("method"),
+                date_key=request.args.get("date"),
+            )
+        else:
+            readiness = _attendance_readiness_for_user(
+                user,
+                action=action,
+                method=request.args.get("method"),
+                date_key=request.args.get("date"),
+            )
         status_code = 200 if readiness.get("ready") else 409
         message = "Presensi siap."
         if not readiness.get("ready"):
@@ -5039,6 +5056,14 @@ def create_app() -> Flask:
             patrol_closed=closed_tours,
         ), 200
 
+    @app.route("/api/attendance/break-start", methods=["POST"])
+    def attendance_break_start():
+        return _attendance_break_action_response(ATTENDANCE_ACTION_BREAK_START)
+
+    @app.route("/api/attendance/break-end", methods=["POST"])
+    def attendance_break_end():
+        return _attendance_break_action_response(ATTENDANCE_ACTION_BREAK_END)
+
     @app.route("/api/attendance/today", methods=["GET"])
     def attendance_today():
         user = _current_user()
@@ -5221,6 +5246,156 @@ def create_app() -> Flask:
             conn.close()
             try: os.remove(temp_path)
             except OSError: pass
+
+    @app.route("/api/holidays", methods=["GET"])
+    def holiday_list_api():
+        user = _current_user()
+        forbidden = _require_api_role(user, ADMIN_ROLES | {"client_admin"})
+        if forbidden:
+            return forbidden
+        status = (request.args.get("status") or "").strip().lower() or None
+        if status and status not in HOLIDAY_STATUSES:
+            return jsonify(ok=False, message="Status holiday tidak valid."), 400
+        try:
+            limit = int(request.args.get("limit") or 200)
+        except (TypeError, ValueError):
+            return jsonify(ok=False, message="Limit holiday tidak valid."), 400
+        rows = _list_holidays(user, status=status, limit=limit)
+        return jsonify(ok=True, data=rows, total=len(rows)), 200
+
+    @app.route("/api/holidays", methods=["POST"])
+    def holiday_create_api():
+        user = _current_user()
+        forbidden = _require_api_role(user, ADMIN_ROLES | {"client_admin"})
+        if forbidden:
+            return forbidden
+        try:
+            payload = _create_holiday(_get_json(), user)
+        except PermissionError:
+            return _json_forbidden()
+        except ValueError as exc:
+            return jsonify(ok=False, message=str(exc), reason=str(exc)), 400
+        return jsonify(ok=True, data=payload), 201
+
+    @app.route("/api/holidays/<int:holiday_id>", methods=["GET"])
+    def holiday_detail_api(holiday_id: int):
+        user = _current_user()
+        forbidden = _require_api_role(user, ADMIN_ROLES | {"client_admin"})
+        if forbidden:
+            return forbidden
+        try:
+            payload = _get_holiday(holiday_id, user)
+        except PermissionError:
+            return _json_forbidden()
+        if not payload:
+            return jsonify(ok=False, message="Holiday tidak ditemukan."), 404
+        return jsonify(ok=True, data=payload), 200
+
+    @app.route("/api/holidays/<int:holiday_id>", methods=["PUT", "PATCH"])
+    def holiday_update_api(holiday_id: int):
+        user = _current_user()
+        forbidden = _require_api_role(user, ADMIN_ROLES | {"client_admin"})
+        if forbidden:
+            return forbidden
+        try:
+            payload = _update_holiday(holiday_id, _get_json(), user)
+        except PermissionError:
+            return _json_forbidden()
+        except LookupError as exc:
+            return jsonify(ok=False, message=str(exc), reason=str(exc)), 404
+        except ValueError as exc:
+            return jsonify(ok=False, message=str(exc), reason=str(exc)), 400
+        return jsonify(ok=True, data=payload), 200
+
+    @app.route("/api/holidays/<int:holiday_id>/archive", methods=["POST", "DELETE"])
+    def holiday_archive_api(holiday_id: int):
+        user = _current_user()
+        forbidden = _require_api_role(user, ADMIN_ROLES | {"client_admin"})
+        if forbidden:
+            return forbidden
+        try:
+            payload = _archive_holiday(holiday_id, user)
+        except PermissionError:
+            return _json_forbidden()
+        except LookupError as exc:
+            return jsonify(ok=False, message=str(exc), reason=str(exc)), 404
+        except ValueError as exc:
+            return jsonify(ok=False, message=str(exc), reason=str(exc)), 400
+        return jsonify(ok=True, data=payload), 200
+
+    @app.route("/api/break-schedules", methods=["GET"])
+    def break_schedule_list_api():
+        user = _current_user()
+        forbidden = _require_api_role(user, ADMIN_ROLES | {"client_admin"})
+        if forbidden:
+            return forbidden
+        status = (request.args.get("status") or "").strip().lower() or None
+        if status and status not in BREAK_SCHEDULE_STATUSES:
+            return jsonify(ok=False, message="Status break schedule tidak valid."), 400
+        try:
+            limit = int(request.args.get("limit") or 200)
+        except (TypeError, ValueError):
+            return jsonify(ok=False, message="Limit break schedule tidak valid."), 400
+        rows = _list_break_schedules(user, status=status, limit=limit)
+        return jsonify(ok=True, data=rows, total=len(rows)), 200
+
+    @app.route("/api/break-schedules", methods=["POST"])
+    def break_schedule_create_api():
+        user = _current_user()
+        forbidden = _require_api_role(user, ADMIN_ROLES | {"client_admin"})
+        if forbidden:
+            return forbidden
+        try:
+            payload = _create_break_schedule(_get_json(), user)
+        except PermissionError:
+            return _json_forbidden()
+        except ValueError as exc:
+            return jsonify(ok=False, message=str(exc), reason=str(exc)), 400
+        return jsonify(ok=True, data=payload), 201
+
+    @app.route("/api/break-schedules/<int:schedule_id>", methods=["GET"])
+    def break_schedule_detail_api(schedule_id: int):
+        user = _current_user()
+        forbidden = _require_api_role(user, ADMIN_ROLES | {"client_admin"})
+        if forbidden:
+            return forbidden
+        try:
+            payload = _get_break_schedule(schedule_id, user)
+        except PermissionError:
+            return _json_forbidden()
+        if not payload:
+            return jsonify(ok=False, message="Break schedule tidak ditemukan."), 404
+        return jsonify(ok=True, data=payload), 200
+
+    @app.route("/api/break-schedules/<int:schedule_id>", methods=["PUT", "PATCH"])
+    def break_schedule_update_api(schedule_id: int):
+        user = _current_user()
+        forbidden = _require_api_role(user, ADMIN_ROLES | {"client_admin"})
+        if forbidden:
+            return forbidden
+        try:
+            payload = _update_break_schedule(schedule_id, _get_json(), user)
+        except PermissionError:
+            return _json_forbidden()
+        except LookupError as exc:
+            return jsonify(ok=False, message=str(exc), reason=str(exc)), 404
+        except ValueError as exc:
+            return jsonify(ok=False, message=str(exc), reason=str(exc)), 400
+        return jsonify(ok=True, data=payload), 200
+
+    @app.route("/api/break-schedules/<int:schedule_id>/archive", methods=["POST", "DELETE"])
+    def break_schedule_archive_api(schedule_id: int):
+        user = _current_user()
+        forbidden = _require_api_role(user, ADMIN_ROLES | {"client_admin"})
+        if forbidden:
+            return forbidden
+        try:
+            payload = _archive_break_schedule(schedule_id, user)
+        except PermissionError:
+            return _json_forbidden()
+        except LookupError as exc:
+            return jsonify(ok=False, message=str(exc), reason=str(exc)), 404
+        return jsonify(ok=True, data=payload), 200
 
     @app.route("/api/timesheets/generate", methods=["POST"])
     def timesheet_generate():
@@ -5837,6 +6012,68 @@ def create_app() -> Flask:
             return forbidden
         items = _fetch_manual_requests("pending", user)
         return jsonify(ok=True, data=items), 200
+
+    @app.route("/api/attendance/regularizations", methods=["GET"])
+    def attendance_regularizations():
+        user = _current_user()
+        forbidden = _require_api_role(user, EMPLOYEE_ROLES)
+        if forbidden:
+            return forbidden
+        try:
+            limit = int(request.args.get("limit") or 20)
+        except (TypeError, ValueError):
+            limit = 20
+        return jsonify(ok=True, data=_list_attendance_regularization_requests_for_user(user, limit=limit)), 200
+
+    @app.route("/api/attendance/regularizations", methods=["POST"])
+    def attendance_regularization_create():
+        user = _current_user()
+        forbidden = _require_api_role(user, EMPLOYEE_ROLES)
+        if forbidden:
+            return forbidden
+        data = _get_json() if request.is_json else dict(request.form or {})
+        submit = str(data.get("request_action") or data.get("action") or "submit").strip().lower() != "draft"
+        try:
+            payload = _attendance_regularization_payload_from_request(data, user, submit=submit)
+            created = _create_attendance_correction_request(payload, user, submit=submit)
+        except ValueError as exc:
+            return jsonify(ok=False, message=str(exc)), 400
+        return jsonify(
+            ok=True,
+            message="Regularization submitted." if submit else "Regularization draft tersimpan.",
+            data=_attendance_regularization_payload(created),
+        ), 201
+
+    @app.route("/api/attendance/regularizations/<int:request_id>/submit", methods=["POST"])
+    def attendance_regularization_submit(request_id: int):
+        user = _current_user()
+        forbidden = _require_api_role(user, EMPLOYEE_ROLES)
+        if forbidden:
+            return forbidden
+        row = _attendance_regularization_owned_request(request_id, user)
+        if not row:
+            return jsonify(ok=False, message="Regularization tidak ditemukan."), 404
+        try:
+            updated = _transition_attendance_correction_request(request_id, action="SUBMIT", actor=user)
+        except ValueError as exc:
+            return jsonify(ok=False, message=str(exc)), 400
+        return jsonify(ok=True, message="Regularization submitted.", data=_attendance_regularization_payload(updated)), 200
+
+    @app.route("/api/attendance/regularizations/<int:request_id>/cancel", methods=["POST"])
+    def attendance_regularization_cancel(request_id: int):
+        user = _current_user()
+        forbidden = _require_api_role(user, EMPLOYEE_ROLES)
+        if forbidden:
+            return forbidden
+        row = _attendance_regularization_owned_request(request_id, user)
+        if not row:
+            return jsonify(ok=False, message="Regularization tidak ditemukan."), 404
+        note = (_get_json().get("note") if request.is_json else request.form.get("note")) if request.method == "POST" else None
+        try:
+            updated = _transition_attendance_correction_request(request_id, action="CANCEL", actor=user, note=note)
+        except ValueError as exc:
+            return jsonify(ok=False, message=str(exc)), 400
+        return jsonify(ok=True, message="Regularization cancelled.", data=_attendance_regularization_payload(updated)), 200
 
     @app.route("/api/employees", methods=["GET"])
     def employees_api():
@@ -9699,6 +9936,10 @@ def create_app() -> Flask:
             data = request.form or {}
         permission_type = (data.get("permission_type") or "").strip().lower()
         permission_map = {
+            "annual": ("izin", "Annual Leave / Cuti Tahunan"),
+            "annual_leave": ("izin", "Annual Leave / Cuti Tahunan"),
+            "cuti": ("izin", "Annual Leave / Cuti Tahunan"),
+            "cuti_tahunan": ("izin", "Annual Leave / Cuti Tahunan"),
             "izin_terlambat": ("izin", "Izin terlambat"),
             "terlambat": ("izin", "Izin terlambat"),
             "izin_pulang_cepat": ("izin", "Izin pulang cepat"),
@@ -9706,14 +9947,20 @@ def create_app() -> Flask:
             "izin_tidak_masuk": ("izin", "Izin tidak masuk"),
             "tidak_masuk": ("izin", "Izin tidak masuk"),
             "sakit": ("sakit", "Sakit"),
+            "sick": ("sakit", "Sick Leave / Sakit"),
             "cuti_khusus": ("izin", "Cuti / izin khusus"),
-            "cuti": ("izin", "Cuti / izin khusus"),
+            "special": ("izin", "Special Leave / Izin Khusus"),
+            "special_leave": ("izin", "Special Leave / Izin Khusus"),
+            "unpaid": ("izin", "Unpaid Leave"),
+            "unpaid_leave": ("izin", "Unpaid Leave"),
             "izin": ("izin", "Izin"),
+            "permission": ("izin", "Permission / Izin"),
         }
         leave_type = (data.get("type") or "").strip().lower()
-        if permission_type and permission_type in permission_map:
-            leave_type = permission_map[permission_type][0]
-            permission_label = permission_map[permission_type][1]
+        requested_leave_key = permission_type or leave_type
+        if requested_leave_key and requested_leave_key in permission_map:
+            leave_type = permission_map[requested_leave_key][0]
+            permission_label = permission_map[requested_leave_key][1]
         else:
             permission_label = permission_map.get(leave_type, (leave_type, leave_type.title()))[1]
         date_from = (data.get("date_from") or "").strip()
@@ -9722,6 +9969,8 @@ def create_app() -> Flask:
         attachment = (data.get("attachment") or "").strip()
         attachment_base64 = data.get("attachment_base64")
         attachment_file = request.files.get("attachment")
+        normalized_leave_type = _normalize_leave_type_key(requested_leave_key or leave_type)
+        submit = str(data.get("request_action") or data.get("action") or "submit").strip().lower() != "draft"
 
         if leave_type not in {"izin", "sakit"}:
             return jsonify(ok=False, message="Tipe izin tidak valid."), 400
@@ -9736,6 +9985,16 @@ def create_app() -> Flask:
         assignment, site, client, employee, policy = _active_assignment_context(user, normalized_from)
         if not assignment or not site or not client or not employee:
             return jsonify(ok=False, message="Pengajuan izin membutuhkan Assignment aktif ke Site dan Client valid."), 400
+        leave_policy = _resolve_leave_policy_for_context(
+            employee_id=int(_row_get(employee, "id") or 0) or None,
+            client_id=int(_row_get(client, "id") or _row_get(site, "client_id") or 0) or None,
+            site_id=int(_row_get(site, "id") or 0) or None,
+            tenant_id=int(_row_get(assignment, "tenant_id") or _row_get(client, "tenant_id") or _row_get(site, "tenant_id") or _resolve_tenant_id_for_user(user) or 0) or None,
+            date_key=normalized_from,
+        )
+        if not _leave_policy_type_enabled(leave_policy, normalized_leave_type):
+            label = LEAVE_TYPE_OPTIONS.get(normalized_leave_type, {}).get("label") or normalized_leave_type.replace("_", " ").title()
+            return jsonify(ok=False, message=f"{label} tidak aktif pada Leave Policy scope ini."), 400
         assignment_end = _date_from_input(_row_get(assignment, "end_date")) if _row_get(assignment, "end_date") else None
         requested_to = _date_from_input(normalized_to)
         if assignment_end and requested_to and requested_to > assignment_end:
@@ -9788,11 +10047,16 @@ def create_app() -> Flask:
                 reason=reason,
                 attachment=attachment,
                 attachment_path=attachment_path,
+                submit=submit,
             )
         except DuplicateSubmissionError as err:
             return jsonify(ok=False, message=str(err)), 409
         record = _get_leave_request_by_id(request_id) or {}
-        return jsonify(ok=True, message="Pengajuan izin dikirim.", data=record), 200
+        return jsonify(
+            ok=True,
+            message="Pengajuan izin dikirim." if submit else "Draft izin tersimpan.",
+            data=_leave_request_employee_payload(record),
+        ), 200
 
     @app.route("/api/leave/my", methods=["GET"])
     def leave_my():
@@ -9802,6 +10066,37 @@ def create_app() -> Flask:
             return forbidden
         mine = _list_leave_requests_by_email(user.email)
         return jsonify(ok=True, data=mine), 200
+
+    @app.route("/api/leave/requests/<int:request_id>/submit", methods=["POST"])
+    def leave_request_submit(request_id: int):
+        user = _current_user()
+        forbidden = _require_api_role(user, EMPLOYEE_ROLES)
+        if forbidden:
+            return forbidden
+        record = _leave_request_owned_by_user(request_id, user)
+        if not record:
+            return jsonify(ok=False, message="Pengajuan izin tidak ditemukan."), 404
+        try:
+            updated = _transition_leave_request_employee(request_id, "SUBMIT", user)
+        except ValueError as exc:
+            return jsonify(ok=False, message=str(exc)), 400
+        return jsonify(ok=True, message="Pengajuan izin dikirim.", data=_leave_request_employee_payload(updated)), 200
+
+    @app.route("/api/leave/requests/<int:request_id>/cancel", methods=["POST"])
+    def leave_request_cancel(request_id: int):
+        user = _current_user()
+        forbidden = _require_api_role(user, EMPLOYEE_ROLES)
+        if forbidden:
+            return forbidden
+        record = _leave_request_owned_by_user(request_id, user)
+        if not record:
+            return jsonify(ok=False, message="Pengajuan izin tidak ditemukan."), 404
+        note = (_get_json().get("note") if request.is_json else request.form.get("note")) if request.method == "POST" else None
+        try:
+            updated = _transition_leave_request_employee(request_id, "CANCEL", user, note=note)
+        except ValueError as exc:
+            return jsonify(ok=False, message=str(exc)), 400
+        return jsonify(ok=True, message="Pengajuan izin dibatalkan.", data=_leave_request_employee_payload(updated)), 200
 
     @app.route("/api/leave/pending", methods=["GET"])
     def leave_pending():
@@ -11826,6 +12121,7 @@ def _permission_for_admin_endpoint(endpoint: str | None) -> str | None:
         "admin.rosters_import": "manage_project",
         "admin.rosters_lock": "manage_project",
         "admin.policies": "manage_policies",
+        "admin.holidays": "manage_policies",
         "admin.timesheets": "manage_policies",
         "admin.overtime": "manage_policies",
         "admin.timesheet_overtime_legacy": "manage_policies",
@@ -14309,6 +14605,7 @@ def _admin_endpoint_menu_key(endpoint: str | None) -> str | None:
         "admin.rosters_lock": "rosters",
         "admin.calendar_page": "calendar",
         "admin.policies": "policies",
+        "admin.holidays": "policies",
         "admin.timesheets": "policies",
         "admin.overtime": "policies",
         "admin.timesheet_overtime_legacy": "policies",
@@ -23696,6 +23993,211 @@ def _attendance_readiness_for_user(
     return payload
 
 
+def _attendance_break_state_for_user(user: User | None, date_key: str) -> dict:
+    rows = _list_attendance_today(user.email if user else "", date_key, limit=100) if user else []
+    latest_break_action = None
+    break_start_count = 0
+    break_end_count = 0
+    for row in rows:
+        action = _normalize_attendance_action(row.get("action"))
+        if action == ATTENDANCE_ACTION_BREAK_START:
+            break_start_count += 1
+        elif action == ATTENDANCE_ACTION_BREAK_END:
+            break_end_count += 1
+        if latest_break_action is None and action in {ATTENDANCE_ACTION_BREAK_START, ATTENDANCE_ACTION_BREAK_END}:
+            latest_break_action = action
+    return {
+        "break_started": break_start_count > 0,
+        "break_ended": break_end_count > 0,
+        "break_open": latest_break_action == ATTENDANCE_ACTION_BREAK_START,
+        "break_start_count": break_start_count,
+        "break_end_count": break_end_count,
+        "latest_break_action": latest_break_action,
+    }
+
+
+def _attendance_break_contract_for_work_plan(work_plan: dict | None) -> dict:
+    contract = _work_plan_contract(work_plan)
+    break_policy = contract.get("break_policy") if isinstance(contract.get("break_policy"), dict) else {}
+    enabled = bool(
+        contract.get("ready")
+        and break_policy.get("status") == "configured"
+        and break_policy.get("source") == "break_schedule"
+        and break_policy.get("break_type") == "event_based"
+    )
+    return {
+        "enabled": enabled,
+        "policy": break_policy,
+        "source": break_policy.get("source"),
+        "break_type": break_policy.get("break_type") or "none",
+        "break_schedule_id": break_policy.get("break_schedule_id"),
+        "name": break_policy.get("name"),
+        "min_minutes": break_policy.get("min_minutes"),
+        "max_minutes": break_policy.get("max_minutes"),
+        "paid": bool(break_policy.get("paid")),
+    }
+
+
+def _attendance_break_readiness_for_user(
+    user: User | None,
+    *,
+    action: str | None = None,
+    method: str | None = None,
+    date_key: str | None = None,
+) -> dict:
+    action_norm = _normalize_attendance_action(action or ATTENDANCE_ACTION_BREAK_START)
+    method_norm = _normalize_attendance_method(method or "gps")
+    target_date = _normalize_date_input(date_key) or _today_key()
+    blockers: list[dict[str, str]] = []
+    warnings: list[dict[str, str]] = []
+
+    def block(code: str, message: str) -> None:
+        if code not in {item["code"] for item in blockers}:
+            blockers.append({"code": code, "message": message})
+
+    def warn(code: str, message: str) -> None:
+        warnings.append({"code": code, "message": message})
+
+    payload = {
+        "ready": False,
+        "action": action_norm,
+        "method": method_norm,
+        "date": target_date,
+        "blockers": blockers,
+        "warnings": warnings,
+        "allowed_methods": [],
+        "requires": {"location": False, "selfie": False, "qr": False, "proof": False},
+        "employee": None,
+        "assignment": None,
+        "site": None,
+        "client": None,
+        "policy": None,
+        "work_plan": None,
+        "work_plan_summary": None,
+        "attendance_state": {"checked_in": False, "checked_out": False},
+        "break": {
+            "enabled": False,
+            "break_open": False,
+            "break_start_count": 0,
+            "break_end_count": 0,
+        },
+    }
+    if not user:
+        block("not_authenticated", "Session employee tidak ditemukan. Silakan login ulang.")
+        return payload
+    if action_norm not in {ATTENDANCE_ACTION_BREAK_START, ATTENDANCE_ACTION_BREAK_END}:
+        block("invalid_action", "Aksi break tidak valid.")
+        return payload
+    if method_norm not in {"gps", "gps_selfie", "qr"}:
+        block("invalid_method", "Metode presensi tidak dikenal.")
+        return payload
+
+    work_plan = _resolve_employee_work_plan(user.id, target_date)
+    payload["work_plan"] = work_plan
+    payload["work_plan_summary"] = _employee_work_plan_summary(user, target_date)
+    employee = _employee_by_email(user.email, only_active=False)
+    if not employee:
+        warn("employee_canonical_missing", "Data master pegawai belum ditemukan; readiness memakai user compatibility.")
+        employee = {
+            "id": user.id,
+            "email": user.email,
+            "is_active": 1 if getattr(user, "is_active", True) else 0,
+        }
+    payload["employee"] = {
+        "id": int(_row_get(employee, "id") or 0) or None,
+        "email": _row_get(employee, "email") or user.email,
+        "is_active": int(_row_get(employee, "is_active") or 0),
+    }
+    if int(_row_get(employee, "is_active") or 0) != 1:
+        block("employee_inactive", "Data pegawai belum aktif. Hubungi admin.")
+
+    assignment, site, client, _employee_context, policy = _active_assignment_context(user, target_date)
+    if not assignment:
+        block("assignment_missing", "Belum ada penempatan aktif. Hubungi admin.")
+        return payload
+    payload["assignment"] = {
+        "id": int(_row_get(assignment, "id") or 0) or None,
+        "tenant_id": int(_row_get(assignment, "tenant_id") or 0) or None,
+        "client_id": int(_row_get(assignment, "client_id") or 0) or None,
+        "site_id": int(_row_get(assignment, "site_id") or 0) or None,
+        "status": _row_get(assignment, "status") or "ACTIVE",
+    }
+    if not site:
+        block("site_missing", "Site penempatan tidak ditemukan. Hubungi admin.")
+        return payload
+    payload["site"] = {
+        "id": int(_row_get(site, "id") or 0) or None,
+        "name": _row_get(site, "name"),
+        "client_id": int(_row_get(site, "client_id") or 0) or None,
+        "tenant_id": int(_row_get(site, "tenant_id") or 0) or None,
+        "is_active": int(_row_get(site, "is_active") or 0),
+        "latitude": _row_get(site, "latitude"),
+        "longitude": _row_get(site, "longitude"),
+        "radius_meters": _row_get(site, "radius_meters"),
+    }
+    if client:
+        payload["client"] = {"id": int(_row_get(client, "id") or 0) or None, "name": _row_get(client, "name")}
+    if int(_row_get(site, "is_active") or 0) != 1:
+        block("site_inactive", "Site penempatan sedang nonaktif.")
+    if not work_plan.get("ready"):
+        block("schedule_unresolved", "Employee Roster belum siap untuk tanggal ini. Hubungi admin untuk menetapkan Shift.")
+        for item in work_plan.get("blockers") or []:
+            block(str(item.get("code") or "work_plan_blocked"), item.get("message") or "Jadwal Employee belum siap.")
+    if work_plan.get("is_off_day"):
+        block("off_day", "Hari ini ditandai Off Day di roster kerja.")
+
+    resolved_policy = work_plan.get("attendance_policy")
+    policy = (
+        dict(resolved_policy)
+        if isinstance(resolved_policy, dict) and resolved_policy
+        else policy or _policy_with_defaults(None)
+    )
+    payload["policy"] = {
+        "id": int(policy.get("policy_id") or 0) or None,
+        "source": policy.get("policy_source") or "owner_platform_default",
+        "allow_gps": int(policy.get("allow_gps") or 0),
+        "allow_qr": int(policy.get("allow_qr") or 0),
+        "require_selfie": int(policy.get("require_selfie") or 0),
+        "strict_proof_required": int(policy.get("strict_proof_required") or 0),
+    }
+    work_mode_policy = work_plan.get("work_mode_policy") or {}
+    decision = _work_mode_attendance_decision(
+        work_mode_policy=work_mode_policy,
+        attendance_policy=policy,
+        method=method_norm,
+        site=site,
+        validate_payload=False,
+    )
+    payload["allowed_methods"] = decision["allowed_methods"]
+    payload["requires"] = decision["requires"]
+    payload["work_mode_decision"] = decision
+    for item in decision["blockers"]:
+        block(item["code"], item["message"])
+    if method_norm == "qr" and not _is_pro(user):
+        block("qr_requires_pro", "QR attendance hanya tersedia untuk HRIS PRO dan Enterprise.")
+
+    checked_in = _attendance_action_exists(user.email, target_date, ATTENDANCE_ACTION_CHECKIN)
+    checked_out = _attendance_action_exists(user.email, target_date, ATTENDANCE_ACTION_CHECKOUT)
+    break_state = _attendance_break_state_for_user(user, target_date)
+    break_contract = _attendance_break_contract_for_work_plan(work_plan)
+    payload["attendance_state"] = {"checked_in": checked_in, "checked_out": checked_out}
+    payload["break"] = {**break_contract, **break_state}
+
+    if not break_contract["enabled"]:
+        block("break_not_event_based", "Break In/Out hanya aktif untuk Break Management event based pada scope terpilih.")
+    if not checked_in:
+        block("checkin_missing", "Break hanya dapat dicatat setelah check-in.")
+    if checked_out:
+        block("already_checked_out", "Shift sudah checkout; Break In/Out tidak dapat dicatat.")
+    if action_norm == ATTENDANCE_ACTION_BREAK_START and break_state["break_open"]:
+        block("break_already_open", "Break In sudah tercatat. Lakukan Break Out terlebih dahulu.")
+    if action_norm == ATTENDANCE_ACTION_BREAK_END and not break_state["break_open"]:
+        block("break_start_missing", "Belum ada Break In yang aktif.")
+
+    payload["ready"] = not blockers
+    return payload
+
+
 def _work_mode_attendance_decision(
     *,
     work_mode_policy: dict | None,
@@ -23830,6 +24332,209 @@ def _attendance_work_mode_rejection_response(
         message=message,
         data={"code": code, "work_mode_decision": decision},
     ), 400
+
+
+def _attendance_break_action_response(action: str):
+    action_norm = _normalize_attendance_action(action)
+    if action_norm not in {ATTENDANCE_ACTION_BREAK_START, ATTENDANCE_ACTION_BREAK_END}:
+        return jsonify(ok=False, message="Aksi break tidak valid."), 400
+    user = _current_user()
+    forbidden = _require_api_role(user, EMPLOYEE_ROLES)
+    if forbidden:
+        return forbidden
+    employee = _employee_by_email(user.email, only_active=False)
+    if not employee:
+        return jsonify(ok=False, message="Lengkapi data master pegawai terlebih dahulu."), 400
+    current_assignment = _get_active_assignment(user.id)
+    current_site = _get_site_by_id(current_assignment.get("site_id")) if current_assignment else None
+    local_now = _attendance_local_now(_row_get(current_site, "timezone") if current_site else None)
+    calendar_date = local_now.strftime("%Y-%m-%d")
+    business_date, open_snapshot = _attendance_open_business_date(
+        user.email,
+        calendar_date=calendar_date,
+        event_time=local_now.strftime("%H:%M"),
+    )
+    if not open_snapshot:
+        business_date = calendar_date
+    work_plan = (
+        _work_plan_from_attendance_snapshot(open_snapshot)
+        or _resolve_employee_work_plan(user.id, business_date)
+    )
+    readiness = _attendance_break_readiness_for_user(user, action=action_norm, method=(request.form or {}).get("method"), date_key=business_date)
+    if not readiness.get("ready"):
+        blocker = (readiness.get("blockers") or [{}])[0]
+        return jsonify(
+            ok=False,
+            message=blocker.get("message") or "Break belum siap dicatat.",
+            data={"code": blocker.get("code"), "readiness": readiness},
+        ), 400
+    assignment = (
+        _get_assignment_by_id(int(work_plan.get("assignment_id")))
+        if work_plan.get("assignment_id")
+        else current_assignment
+    )
+    if not assignment:
+        return jsonify(ok=False, message="Belum ada penempatan aktif. Hubungi admin."), 400
+    site = _get_site_by_id(assignment.get("site_id"))
+    if not site:
+        return jsonify(ok=False, message="Site penempatan tidak ditemukan. Hubungi admin."), 400
+    site = dict(site) if hasattr(site, "keys") else site
+    if int(site.get("is_active") or 0) != 1:
+        return jsonify(ok=False, message="Site penempatan sedang nonaktif."), 400
+    policy = (
+        work_plan.get("attendance_policy")
+        if isinstance(work_plan.get("attendance_policy"), dict)
+        else _resolve_attendance_policy(
+            work_plan.get("site_id"),
+            work_plan.get("client_id"),
+            work_plan.get("shift_id"),
+            business_date,
+            employee_id=int(_row_get(employee, "id") or 0) or None,
+        )
+    )
+    data = request.form or {}
+    method = _normalize_attendance_method(data.get("method") or "gps_selfie")
+    lat = (data.get("lat") or "").strip()
+    lng = (data.get("lng") or data.get("lon") or "").strip()
+    accuracy = (data.get("accuracy") or "").strip()
+    device_time = (data.get("device_time") or "").strip()
+    qr_data = (data.get("qr_data") or "").strip()
+    attendance_proof = (data.get("attendance_proof") or "").strip()
+    device_meta_json = (data.get("device_meta_json") or "").strip()
+    selfie_capture_mode = (data.get("selfie_capture_mode") or "").strip()
+    selfie_captured_at = (data.get("selfie_captured_at") or "").strip()
+    work_context = (data.get("work_context") or "").strip()
+    mobile_task_context = (data.get("mobile_task_context") or "").strip()
+    client_visit_context = (data.get("client_visit_context") or "").strip()
+    selfie_file = request.files.get("selfie")
+    lat_f = None
+    lng_f = None
+
+    work_mode_policy = work_plan.get("work_mode_policy") or {}
+    work_mode_decision = _work_mode_attendance_decision(
+        work_mode_policy=work_mode_policy,
+        attendance_policy=policy,
+        method=method,
+        site=site,
+        lat=lat,
+        lng=lng,
+        selfie_present=bool(selfie_file and selfie_file.filename),
+        task_context=mobile_task_context or work_context,
+        client_context=client_visit_context,
+    )
+    if not work_mode_decision["ready"]:
+        return _attendance_work_mode_rejection_response(
+            user=user,
+            action=action_norm,
+            decision=work_mode_decision,
+            work_plan=work_plan,
+            method=method,
+        )
+    if method not in {"gps_selfie", "gps", "qr"}:
+        return jsonify(ok=False, message="Metode presensi tidak dikenal."), 400
+    if method == "qr" and not _is_pro(user):
+        return _pro_required_response("QR attendance")
+    if not policy.get("allow_gps", 1) and method in {"gps", "gps_selfie"}:
+        return jsonify(ok=False, message="Metode GPS tidak diizinkan."), 400
+    if not policy.get("allow_qr", 1) and method == "qr":
+        return jsonify(ok=False, message="Metode QR tidak diizinkan."), 400
+    if method in {"gps", "gps_selfie"}:
+        if not lat or not lng:
+            return jsonify(ok=False, message="Lokasi GPS wajib diisi."), 400
+        try:
+            lat_f = float(lat)
+            lng_f = float(lng)
+        except ValueError:
+            return jsonify(ok=False, message="Lokasi GPS tidak valid."), 400
+        if not (-90 <= lat_f <= 90 and -180 <= lng_f <= 180):
+            return jsonify(ok=False, message="Lokasi GPS tidak valid."), 400
+    if method == "gps_selfie" and int(policy.get("require_selfie", 1) or 0) == 1:
+        if not selfie_file or not selfie_file.filename:
+            return jsonify(ok=False, message="Selfie wajib untuk presensi."), 400
+        if (
+            _policy_choice(policy.get("selfie_capture_policy"), {"optional", "live_required", "file_allowed_with_risk"}, "file_allowed_with_risk") == "live_required"
+            and selfie_capture_mode != "live_capture"
+        ):
+            return jsonify(ok=False, message="Selfie live wajib untuk policy site ini."), 400
+    if method == "qr":
+        qr_action = "IN" if action_norm == ATTENDANCE_ACTION_BREAK_START else "OUT"
+        ok, msg = _validate_qr_data(qr_data, site.get("client_id"), qr_action, _row_get(site, "id"))
+        if not ok:
+            return jsonify(ok=False, message=msg), 400
+    if method in {"gps", "gps_selfie"} and int(policy.get("strict_proof_required", 1) or 0) == 1:
+        proof_ok, proof_msg = _validate_attendance_proof(
+            attendance_proof,
+            user=user,
+            assignment=assignment,
+            site=site,
+            action=action_norm,
+            method=method,
+        )
+        if not proof_ok:
+            _log_audit_event(
+                entity_type="attendance",
+                entity_id=None,
+                action="PROOF_INVALID",
+                actor=user,
+                summary="Bukti presensi break tidak valid.",
+                details={"method": method, "site_id": _row_get(site, "id"), "reason": proof_msg, "attendance_action": action_norm},
+            )
+            return jsonify(ok=False, message=proof_msg), 400
+    selfie_path = None
+    selfie_sha256 = ""
+    if selfie_file and selfie_file.filename:
+        try:
+            selfie_sha256 = _upload_sha256(selfie_file)
+            selfie_path = _save_upload(selfie_file, "uploads/attendance", 10 * 1024 * 1024)
+        except ValueError as err:
+            return jsonify(ok=False, message=str(err)), 400
+
+    request_idempotency_key = request.headers.get("Idempotency-Key")
+    source_request_id = (
+        f"attendance:{user.id}:{action_norm}:{request_idempotency_key}"
+        if request_idempotency_key
+        else None
+    )
+    record = _create_attendance_record(
+        employee=employee,
+        employee_email=user.email,
+        action=action_norm,
+        method=method,
+        device_time=device_time,
+        source="app",
+        selfie_path=selfie_path,
+        assignment=assignment,
+        site=site,
+        policy=policy,
+        accuracy=accuracy,
+        lat=lat_f,
+        lng=lng_f,
+        selfie_sha256=selfie_sha256,
+        employee_user_id=user.id,
+        device_meta_json=device_meta_json,
+        selfie_capture_mode=selfie_capture_mode,
+        selfie_captured_at=selfie_captured_at,
+        work_plan=work_plan,
+        work_context=work_context,
+        mobile_task_context=mobile_task_context,
+        client_visit_context=client_visit_context,
+        work_date=business_date,
+        source_request_id=source_request_id,
+        created_by_user_id=user.id,
+    )
+    _log_audit_event(
+        entity_type="attendance",
+        entity_id=record.get("id"),
+        action="BREAK_START" if action_norm == ATTENDANCE_ACTION_BREAK_START else "BREAK_END",
+        actor=user,
+        summary="Break attendance tercatat.",
+        details={"method": record.get("method"), "date": record.get("date"), "time": record.get("time"), "attendance_action": action_norm},
+    )
+    return jsonify(
+        ok=True,
+        message="Break In tercatat." if action_norm == ATTENDANCE_ACTION_BREAK_START else "Break Out tercatat.",
+        data=record,
+    ), 200
 
 
 def _assignment_working_period_contains(assignment: dict | None, timestamp_value: str | None) -> bool:
@@ -27275,6 +27980,913 @@ def _list_policies_for_tenant(tenant_id: int | None) -> list[dict]:
     return filtered
 
 
+HOLIDAY_TYPES = {"national", "company", "client", "site", "public"}
+HOLIDAY_PAY_STATUSES = {"paid", "unpaid", "premium"}
+HOLIDAY_STATUSES = {"active", "inactive", "archived"}
+HOLIDAY_RECURRENCE_TYPES = {"none", "yearly"}
+BREAK_SCHEDULE_TYPES = {"fixed", "event_based"}
+BREAK_SCHEDULE_STATUSES = {"active", "inactive", "archived"}
+BREAK_SCHEDULE_SCOPES = {"CLIENT", "SITE", "EMPLOYEE"}
+LEAVE_POLICY_SCOPES = {"CLIENT", "SITE", "EMPLOYEE"}
+LEAVE_POLICY_STATUSES = {"active", "inactive", "archived"}
+LEAVE_TYPE_OPTIONS = {
+    "annual": {"label": "Annual Leave / Cuti Tahunan", "legacy_type": "izin"},
+    "sick": {"label": "Sick Leave / Sakit", "legacy_type": "sakit"},
+    "permission": {"label": "Permission / Izin", "legacy_type": "izin"},
+    "special": {"label": "Special Leave / Izin Khusus", "legacy_type": "izin"},
+    "unpaid": {"label": "Unpaid Leave", "legacy_type": "izin"},
+}
+LEAVE_PERMISSION_TYPE_TO_NORMALIZED = {
+    "cuti": "annual",
+    "cuti_tahunan": "annual",
+    "annual": "annual",
+    "annual_leave": "annual",
+    "sakit": "sick",
+    "sick": "sick",
+    "sick_leave": "sick",
+    "izin": "permission",
+    "izin_tidak_masuk": "permission",
+    "tidak_masuk": "permission",
+    "izin_terlambat": "permission",
+    "terlambat": "permission",
+    "izin_pulang_cepat": "permission",
+    "pulang_cepat": "permission",
+    "permission": "permission",
+    "cuti_khusus": "special",
+    "special": "special",
+    "special_leave": "special",
+    "unpaid": "unpaid",
+    "unpaid_leave": "unpaid",
+}
+
+
+def _holiday_row_payload(row: sqlite3.Row | dict | None) -> dict | None:
+    if not row:
+        return None
+    payload = dict(row)
+    payload["id"] = int(payload.get("id") or 0)
+    for key in ("tenant_id", "client_id", "site_id", "created_by_user_id", "updated_by_user_id"):
+        payload[key] = int(payload.get(key) or 0) or None
+    payload["recurrence_type"] = payload.get("recurrence_type") or "none"
+    payload["effective_from"] = payload.get("effective_from") or payload.get("holiday_date")
+    payload["scope"] = "site" if payload.get("site_id") else "client" if payload.get("client_id") else "tenant" if payload.get("tenant_id") else "global"
+    return payload
+
+
+def _holiday_actor_tenant_id(actor: User | None) -> int | None:
+    tenant_id = _resolve_tenant_id_for_user(actor)
+    return int(tenant_id or 0) or None
+
+
+def _holiday_scope_from_payload(payload: dict, actor: User | None) -> tuple[int | None, int | None, int | None]:
+    tenant_id = int(payload.get("tenant_id") or 0) or _holiday_actor_tenant_id(actor)
+    client_id = int(payload.get("client_id") or 0) or None
+    site_id = int(payload.get("site_id") or 0) or None
+    if site_id:
+        if not _tenant_scope_allows_site(actor, site_id):
+            raise PermissionError("holiday_site_scope_denied")
+        site = _get_site_by_id(site_id)
+        client_id = int(_row_get(site, "client_id") or 0) or client_id
+        tenant_id = _resolve_tenant_id_for_site(site_id) or tenant_id
+    elif client_id:
+        if not _tenant_scope_allows_client(actor, client_id):
+            raise PermissionError("holiday_client_scope_denied")
+        tenant_id = _resolve_tenant_id_for_client(client_id) or tenant_id
+    elif actor and actor.role not in OWNER_ROLES and not tenant_id:
+        raise PermissionError("holiday_tenant_scope_required")
+    return tenant_id, client_id, site_id
+
+
+def _normalize_holiday_payload(payload: dict, actor: User | None, *, partial: bool = False) -> dict:
+    normalized: dict = {}
+    if not partial or "name" in payload:
+        name = str(payload.get("name") or "").strip()
+        if not name:
+            raise ValueError("Nama holiday wajib diisi.")
+        normalized["name"] = name[:160]
+    if not partial or "holiday_date" in payload:
+        holiday_date = _normalize_date_input(payload.get("holiday_date"))
+        if not holiday_date:
+            raise ValueError("Tanggal holiday wajib diisi.")
+        normalized["holiday_date"] = holiday_date
+    if not partial or "holiday_type" in payload:
+        holiday_type = str(payload.get("holiday_type") or "public").strip().lower()
+        if holiday_type not in HOLIDAY_TYPES:
+            raise ValueError("Tipe holiday tidak valid.")
+        normalized["holiday_type"] = holiday_type
+    if not partial or "pay_status" in payload:
+        pay_status = str(payload.get("pay_status") or "paid").strip().lower()
+        if pay_status not in HOLIDAY_PAY_STATUSES:
+            raise ValueError("Status pembayaran holiday tidak valid.")
+        normalized["pay_status"] = pay_status
+    if not partial or "status" in payload:
+        status = str(payload.get("status") or "active").strip().lower()
+        if status not in HOLIDAY_STATUSES:
+            raise ValueError("Status holiday tidak valid.")
+        normalized["status"] = status
+    if not partial or "recurrence_type" in payload:
+        recurrence_type = str(payload.get("recurrence_type") or "none").strip().lower()
+        if recurrence_type not in HOLIDAY_RECURRENCE_TYPES:
+            raise ValueError("Recurrence holiday tidak valid.")
+        normalized["recurrence_type"] = recurrence_type
+    effective_from_input = payload.get("effective_from")
+    if not partial or "effective_from" in payload:
+        effective_from = _normalize_date_input(effective_from_input) if effective_from_input else normalized.get("holiday_date")
+        if not effective_from:
+            raise ValueError("Effective from holiday wajib diisi.")
+        normalized["effective_from"] = effective_from
+    if not partial or "effective_to" in payload:
+        effective_to = _normalize_date_input(payload.get("effective_to")) if payload.get("effective_to") else None
+        normalized["effective_to"] = effective_to
+    if "effective_from" in normalized and normalized.get("effective_to") and normalized["effective_to"] < normalized["effective_from"]:
+        raise ValueError("Effective to tidak boleh sebelum effective from.")
+    if any(key in payload for key in ("tenant_id", "client_id", "site_id")) or not partial:
+        tenant_id, client_id, site_id = _holiday_scope_from_payload(payload, actor)
+        normalized.update({"tenant_id": tenant_id, "client_id": client_id, "site_id": site_id})
+    return normalized
+
+
+def _list_holidays(actor: User | None, *, status: str | None = None, limit: int = 200) -> list[dict]:
+    conn = _db_connect()
+    try:
+        _ensure_attendance_rule_schema(conn)
+        clauses = ["h.status != 'archived'"]
+        params: list[object] = []
+        if status:
+            clauses = ["h.status = ?"]
+            params.append(status)
+        tenant_id = _holiday_actor_tenant_id(actor)
+        if actor and actor.role not in OWNER_ROLES and tenant_id:
+            clauses.append("(h.tenant_id = ? OR c.tenant_id = ? OR s.tenant_id = ?)")
+            params.extend([tenant_id, tenant_id, tenant_id])
+        if actor and actor.role in CLIENT_ROLES and actor.client_id:
+            clauses.append("(h.client_id = ? OR s.client_id = ?)")
+            params.extend([actor.client_id, actor.client_id])
+        params.append(max(1, min(int(limit or 200), 500)))
+        rows = conn.execute(
+            f"""
+            SELECT
+                h.*,
+                c.name AS client_name,
+                s.name AS site_name
+            FROM holidays h
+            LEFT JOIN clients c ON c.id = h.client_id
+            LEFT JOIN sites s ON s.id = h.site_id
+            WHERE {' AND '.join(clauses)}
+            ORDER BY h.holiday_date DESC, h.id DESC
+            LIMIT ?
+            """,
+            tuple(params),
+        ).fetchall()
+        return [_holiday_row_payload(row) for row in rows if row]
+    finally:
+        conn.close()
+
+
+def _get_holiday(holiday_id: int, actor: User | None = None) -> dict | None:
+    conn = _db_connect()
+    try:
+        _ensure_attendance_rule_schema(conn)
+        row = conn.execute(
+            """
+            SELECT h.*, c.name AS client_name, s.name AS site_name
+            FROM holidays h
+            LEFT JOIN clients c ON c.id = h.client_id
+            LEFT JOIN sites s ON s.id = h.site_id
+            WHERE h.id = ?
+            """,
+            (int(holiday_id),),
+        ).fetchone()
+        payload = _holiday_row_payload(row)
+        if not payload:
+            return None
+        if actor and actor.role not in OWNER_ROLES:
+            if payload.get("site_id") and not _tenant_scope_allows_site(actor, payload.get("site_id")):
+                raise PermissionError("holiday_scope_denied")
+            if payload.get("client_id") and not _tenant_scope_allows_client(actor, payload.get("client_id")):
+                raise PermissionError("holiday_scope_denied")
+            tenant_id = _holiday_actor_tenant_id(actor)
+            if payload.get("tenant_id") and tenant_id and int(payload["tenant_id"]) != int(tenant_id):
+                raise PermissionError("holiday_scope_denied")
+        return payload
+    finally:
+        conn.close()
+
+
+def _create_holiday(payload: dict, actor: User | None) -> dict:
+    normalized = _normalize_holiday_payload(payload, actor)
+    conn = _db_connect()
+    try:
+        _ensure_attendance_rule_schema(conn)
+        now = _now_ts()
+        cur = conn.execute(
+            """
+            INSERT INTO holidays (
+                tenant_id, client_id, site_id, holiday_date, name,
+                holiday_type, pay_status, status, effective_from, effective_to,
+                recurrence_type, created_by_user_id, updated_by_user_id,
+                created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                normalized.get("tenant_id"),
+                normalized.get("client_id"),
+                normalized.get("site_id"),
+                normalized["holiday_date"],
+                normalized["name"],
+                normalized["holiday_type"],
+                normalized["pay_status"],
+                normalized["status"],
+                normalized["effective_from"],
+                normalized.get("effective_to"),
+                normalized["recurrence_type"],
+                actor.id if actor else None,
+                actor.id if actor else None,
+                now,
+                now,
+            ),
+        )
+        holiday_id = int(cur.lastrowid)
+        conn.commit()
+        row = _get_holiday(holiday_id, actor)
+        _log_audit_event("holiday", holiday_id, "CREATE", actor, "Holiday Calendar dibuat.", {"after_json": row, **(row or {})})
+        return row or {}
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def _update_holiday(holiday_id: int, payload: dict, actor: User | None) -> dict:
+    before = _get_holiday(holiday_id, actor)
+    if not before:
+        raise LookupError("Holiday tidak ditemukan.")
+    merged = {**before, **payload}
+    normalized = _normalize_holiday_payload(merged, actor)
+    conn = _db_connect()
+    try:
+        _ensure_attendance_rule_schema(conn)
+        conn.execute(
+            """
+            UPDATE holidays
+            SET tenant_id = ?, client_id = ?, site_id = ?, holiday_date = ?,
+                name = ?, holiday_type = ?, pay_status = ?, status = ?,
+                effective_from = ?, effective_to = ?, recurrence_type = ?,
+                updated_by_user_id = ?, updated_at = ?
+            WHERE id = ?
+            """,
+            (
+                normalized.get("tenant_id"),
+                normalized.get("client_id"),
+                normalized.get("site_id"),
+                normalized["holiday_date"],
+                normalized["name"],
+                normalized["holiday_type"],
+                normalized["pay_status"],
+                normalized["status"],
+                normalized["effective_from"],
+                normalized.get("effective_to"),
+                normalized["recurrence_type"],
+                actor.id if actor else None,
+                _now_ts(),
+                int(holiday_id),
+            ),
+        )
+        conn.commit()
+        row = _get_holiday(holiday_id, actor)
+        _log_audit_event("holiday", holiday_id, "UPDATE", actor, "Holiday Calendar diperbarui.", {"before_json": before, "after_json": row, **(row or {})})
+        return row or {}
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def _archive_holiday(holiday_id: int, actor: User | None) -> dict:
+    before = _get_holiday(holiday_id, actor)
+    if not before:
+        raise LookupError("Holiday tidak ditemukan.")
+    conn = _db_connect()
+    try:
+        _ensure_attendance_rule_schema(conn)
+        conn.execute(
+            """
+            UPDATE holidays
+            SET status = 'archived', updated_by_user_id = ?, updated_at = ?
+            WHERE id = ?
+            """,
+            (actor.id if actor else None, _now_ts(), int(holiday_id)),
+        )
+        conn.commit()
+        row = _get_holiday(holiday_id, actor)
+        _log_audit_event("holiday", holiday_id, "ARCHIVE", actor, "Holiday Calendar di-archive.", {"before_json": before, "after_json": row, **(row or {})})
+        return row or {}
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def _break_schedule_row_payload(row: sqlite3.Row | dict | None) -> dict | None:
+    if not row:
+        return None
+    payload = dict(row)
+    payload["id"] = int(payload.get("id") or 0)
+    for key in ("tenant_id", "client_id", "site_id", "employee_id", "shift_id", "created_by_user_id", "updated_by_user_id"):
+        payload[key] = int(payload.get(key) or 0) or None
+    payload["break_minutes"] = max(0, int(payload.get("break_minutes") or 0))
+    payload["break_min_minutes"] = max(0, int(payload.get("break_min_minutes") or 0))
+    payload["break_max_minutes"] = (
+        max(0, int(payload.get("break_max_minutes")))
+        if payload.get("break_max_minutes") not in (None, "")
+        else None
+    )
+    payload["break_paid"] = 1 if int(payload.get("break_paid") or 0) == 1 else 0
+    payload["scope_type"] = str(payload.get("scope_type") or "UNKNOWN").upper()
+    return payload
+
+
+def _break_schedule_scope_from_payload(payload: dict, actor: User | None) -> tuple[str, int | None, int | None, int | None, int | None]:
+    scope_type = str(payload.get("scope_type") or "").strip().upper()
+    client_id = int(payload.get("client_id") or 0) or None
+    site_id = int(payload.get("site_id") or 0) or None
+    employee_id = int(payload.get("employee_id") or 0) or None
+    tenant_id = int(payload.get("tenant_id") or 0) or _holiday_actor_tenant_id(actor)
+    if scope_type not in BREAK_SCHEDULE_SCOPES:
+        scope_type = "EMPLOYEE" if employee_id else "SITE" if site_id else "CLIENT" if client_id else ""
+    if site_id:
+        if not _tenant_scope_allows_site(actor, site_id):
+            raise PermissionError("break_schedule_site_scope_denied")
+        site = _get_site_by_id(site_id)
+        client_id = int(_row_get(site, "client_id") or 0) or client_id
+        tenant_id = _resolve_tenant_id_for_site(site_id) or tenant_id
+    if client_id:
+        if not _tenant_scope_allows_client(actor, client_id):
+            raise PermissionError("break_schedule_client_scope_denied")
+        tenant_id = _resolve_tenant_id_for_client(client_id) or tenant_id
+    if not scope_type:
+        raise ValueError("Scope Break Management wajib dipilih.")
+    if scope_type == "CLIENT":
+        if not client_id:
+            raise ValueError("Client wajib dipilih untuk Break Management scope CLIENT.")
+        site_id = None
+        employee_id = None
+    elif scope_type == "SITE":
+        if not site_id:
+            raise ValueError("Site wajib dipilih untuk Break Management scope SITE.")
+        employee_id = None
+    elif scope_type == "EMPLOYEE":
+        if not client_id or not site_id or not employee_id:
+            raise ValueError("Client, site, dan employee wajib dipilih untuk Break Management scope EMPLOYEE.")
+        if not _site_matches_policy_client(site_id, client_id):
+            raise ValueError("Site tidak terkait dengan client yang dipilih.")
+        if not _employee_matches_policy_site(employee_id, site_id):
+            raise ValueError("Employee tidak aktif pada site yang dipilih.")
+    return scope_type, tenant_id, client_id, site_id, employee_id
+
+
+def _normalize_break_schedule_payload(payload: dict, actor: User | None, *, partial: bool = False) -> dict:
+    normalized: dict = {}
+    if not partial or "name" in payload:
+        name = str(payload.get("name") or "").strip()
+        if not name:
+            raise ValueError("Nama break schedule wajib diisi.")
+        normalized["name"] = name[:160]
+    if not partial or "break_type" in payload:
+        break_type = str(payload.get("break_type") or "fixed").strip().lower()
+        if break_type not in BREAK_SCHEDULE_TYPES:
+            raise ValueError("Tipe break schedule tidak valid.")
+        normalized["break_type"] = break_type
+    if not partial or "break_minutes" in payload:
+        break_minutes = max(0, int(payload.get("break_minutes") or 0))
+        normalized["break_minutes"] = break_minutes
+    if not partial or "break_paid" in payload:
+        normalized["break_paid"] = 1 if int(payload.get("break_paid") or 0) == 1 else 0
+    if not partial or "break_start" in payload:
+        normalized["break_start"] = str(payload.get("break_start") or "").strip()[:5] or None
+    if not partial or "break_end" in payload:
+        normalized["break_end"] = str(payload.get("break_end") or "").strip()[:5] or None
+    if not partial or "break_min_minutes" in payload:
+        normalized["break_min_minutes"] = max(0, int(payload.get("break_min_minutes") or 0))
+    if not partial or "break_max_minutes" in payload:
+        normalized["break_max_minutes"] = (
+            max(0, int(payload.get("break_max_minutes")))
+            if payload.get("break_max_minutes") not in (None, "")
+            else None
+        )
+    if not partial or "status" in payload:
+        status = str(payload.get("status") or "active").strip().lower()
+        if status not in BREAK_SCHEDULE_STATUSES:
+            raise ValueError("Status break schedule tidak valid.")
+        normalized["status"] = status
+    if not partial or "effective_from" in payload:
+        effective_from = _normalize_date_input(payload.get("effective_from"))
+        if not effective_from:
+            raise ValueError("Effective from break schedule wajib diisi.")
+        normalized["effective_from"] = effective_from
+    if not partial or "effective_to" in payload:
+        normalized["effective_to"] = _normalize_date_input(payload.get("effective_to")) if payload.get("effective_to") else None
+    if "effective_from" in normalized and normalized.get("effective_to") and normalized["effective_to"] < normalized["effective_from"]:
+        raise ValueError("Effective to tidak boleh sebelum effective from.")
+    if not partial or any(key in payload for key in ("scope_type", "tenant_id", "client_id", "site_id", "employee_id")):
+        scope_type, tenant_id, client_id, site_id, employee_id = _break_schedule_scope_from_payload(payload, actor)
+        normalized.update({
+            "scope_type": scope_type,
+            "tenant_id": tenant_id,
+            "client_id": client_id,
+            "site_id": site_id,
+            "employee_id": employee_id,
+        })
+    if not partial or "shift_id" in payload:
+        normalized["shift_id"] = int(payload.get("shift_id") or 0) or None
+    break_type = normalized.get("break_type") or str(payload.get("break_type") or "").strip().lower()
+    break_minutes = normalized.get("break_minutes", int(payload.get("break_minutes") or 0))
+    if break_type == "fixed" and int(break_minutes or 0) <= 0:
+        raise ValueError("Break minutes wajib lebih dari 0 untuk fixed break.")
+    return normalized
+
+
+def _list_break_schedules(actor: User | None, *, status: str | None = None, limit: int = 200) -> list[dict]:
+    conn = _db_connect()
+    try:
+        _ensure_attendance_rule_schema(conn)
+        clauses = ["b.status != 'archived'"]
+        params: list[object] = []
+        if status:
+            clauses = ["b.status = ?"]
+            params.append(status)
+        tenant_id = _holiday_actor_tenant_id(actor)
+        if actor and actor.role not in OWNER_ROLES and tenant_id:
+            clauses.append("(b.tenant_id = ? OR c.tenant_id = ? OR s.tenant_id = ?)")
+            params.extend([tenant_id, tenant_id, tenant_id])
+        if actor and actor.role in CLIENT_ROLES and actor.client_id:
+            clauses.append("(b.client_id = ? OR s.client_id = ?)")
+            params.extend([actor.client_id, actor.client_id])
+        params.append(max(1, min(int(limit or 200), 500)))
+        rows = conn.execute(
+            f"""
+            SELECT
+                b.*,
+                c.name AS client_name,
+                s.name AS site_name,
+                e.name AS employee_name,
+                sh.name AS shift_name
+            FROM break_schedules b
+            LEFT JOIN clients c ON c.id = b.client_id
+            LEFT JOIN sites s ON s.id = b.site_id
+            LEFT JOIN employees e ON e.id = b.employee_id
+            LEFT JOIN shifts sh ON sh.id = b.shift_id
+            WHERE {' AND '.join(clauses)}
+            ORDER BY b.effective_from DESC, b.id DESC
+            LIMIT ?
+            """,
+            tuple(params),
+        ).fetchall()
+        return [_break_schedule_row_payload(row) for row in rows if row]
+    finally:
+        conn.close()
+
+
+def _get_break_schedule(schedule_id: int, actor: User | None = None) -> dict | None:
+    conn = _db_connect()
+    try:
+        _ensure_attendance_rule_schema(conn)
+        row = conn.execute(
+            """
+            SELECT b.*, c.name AS client_name, s.name AS site_name, e.name AS employee_name, sh.name AS shift_name
+            FROM break_schedules b
+            LEFT JOIN clients c ON c.id = b.client_id
+            LEFT JOIN sites s ON s.id = b.site_id
+            LEFT JOIN employees e ON e.id = b.employee_id
+            LEFT JOIN shifts sh ON sh.id = b.shift_id
+            WHERE b.id = ?
+            """,
+            (int(schedule_id),),
+        ).fetchone()
+        payload = _break_schedule_row_payload(row)
+        if not payload:
+            return None
+        if actor and actor.role not in OWNER_ROLES:
+            if payload.get("site_id") and not _tenant_scope_allows_site(actor, payload.get("site_id")):
+                raise PermissionError("break_schedule_scope_denied")
+            if payload.get("client_id") and not _tenant_scope_allows_client(actor, payload.get("client_id")):
+                raise PermissionError("break_schedule_scope_denied")
+            tenant_id = _holiday_actor_tenant_id(actor)
+            if payload.get("tenant_id") and tenant_id and int(payload["tenant_id"]) != int(tenant_id):
+                raise PermissionError("break_schedule_scope_denied")
+        return payload
+    finally:
+        conn.close()
+
+
+def _create_break_schedule(payload: dict, actor: User | None) -> dict:
+    normalized = _normalize_break_schedule_payload(payload, actor)
+    conn = _db_connect()
+    try:
+        _ensure_attendance_rule_schema(conn)
+        now = _now_ts()
+        cur = conn.execute(
+            """
+            INSERT INTO break_schedules (
+                tenant_id, scope_type, client_id, site_id, employee_id, shift_id,
+                name, break_type, break_minutes, break_paid, break_start, break_end,
+                break_min_minutes, break_max_minutes, status, effective_from, effective_to,
+                created_by_user_id, updated_by_user_id, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                normalized.get("tenant_id"),
+                normalized["scope_type"],
+                normalized.get("client_id"),
+                normalized.get("site_id"),
+                normalized.get("employee_id"),
+                normalized.get("shift_id"),
+                normalized["name"],
+                normalized["break_type"],
+                normalized.get("break_minutes") or 0,
+                normalized.get("break_paid") or 0,
+                normalized.get("break_start"),
+                normalized.get("break_end"),
+                normalized.get("break_min_minutes") or 0,
+                normalized.get("break_max_minutes"),
+                normalized["status"],
+                normalized["effective_from"],
+                normalized.get("effective_to"),
+                actor.id if actor else None,
+                actor.id if actor else None,
+                now,
+                now,
+            ),
+        )
+        schedule_id = int(cur.lastrowid)
+        conn.commit()
+        row = _get_break_schedule(schedule_id, actor)
+        _log_audit_event("break_schedule", schedule_id, "CREATE", actor, "Break schedule dibuat.", {"after_json": row, **(row or {})})
+        return row or {}
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def _update_break_schedule(schedule_id: int, payload: dict, actor: User | None) -> dict:
+    before = _get_break_schedule(schedule_id, actor)
+    if not before:
+        raise LookupError("Break schedule tidak ditemukan.")
+    merged = {**before, **payload}
+    normalized = _normalize_break_schedule_payload(merged, actor)
+    conn = _db_connect()
+    try:
+        _ensure_attendance_rule_schema(conn)
+        conn.execute(
+            """
+            UPDATE break_schedules
+            SET tenant_id = ?, scope_type = ?, client_id = ?, site_id = ?, employee_id = ?,
+                shift_id = ?, name = ?, break_type = ?, break_minutes = ?, break_paid = ?,
+                break_start = ?, break_end = ?, break_min_minutes = ?, break_max_minutes = ?,
+                status = ?, effective_from = ?, effective_to = ?,
+                updated_by_user_id = ?, updated_at = ?
+            WHERE id = ?
+            """,
+            (
+                normalized.get("tenant_id"),
+                normalized["scope_type"],
+                normalized.get("client_id"),
+                normalized.get("site_id"),
+                normalized.get("employee_id"),
+                normalized.get("shift_id"),
+                normalized["name"],
+                normalized["break_type"],
+                normalized.get("break_minutes") or 0,
+                normalized.get("break_paid") or 0,
+                normalized.get("break_start"),
+                normalized.get("break_end"),
+                normalized.get("break_min_minutes") or 0,
+                normalized.get("break_max_minutes"),
+                normalized["status"],
+                normalized["effective_from"],
+                normalized.get("effective_to"),
+                actor.id if actor else None,
+                _now_ts(),
+                int(schedule_id),
+            ),
+        )
+        conn.commit()
+        row = _get_break_schedule(schedule_id, actor)
+        _log_audit_event("break_schedule", schedule_id, "UPDATE", actor, "Break schedule diperbarui.", {"before_json": before, "after_json": row, **(row or {})})
+        return row or {}
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def _archive_break_schedule(schedule_id: int, actor: User | None) -> dict:
+    before = _get_break_schedule(schedule_id, actor)
+    if not before:
+        raise LookupError("Break schedule tidak ditemukan.")
+    conn = _db_connect()
+    try:
+        _ensure_attendance_rule_schema(conn)
+        conn.execute(
+            """
+            UPDATE break_schedules
+            SET status = 'archived', updated_by_user_id = ?, updated_at = ?
+            WHERE id = ?
+            """,
+            (actor.id if actor else None, _now_ts(), int(schedule_id)),
+        )
+        conn.commit()
+        row = _get_break_schedule(schedule_id, actor)
+        _log_audit_event("break_schedule", schedule_id, "ARCHIVE", actor, "Break schedule di-archive.", {"before_json": before, "after_json": row, **(row or {})})
+        return row or {}
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def _leave_policy_row_payload(row: sqlite3.Row | dict | None) -> dict | None:
+    if not row:
+        return None
+    payload = dict(row)
+    payload["id"] = int(payload.get("id") or 0)
+    for key in ("tenant_id", "client_id", "site_id", "employee_id", "created_by_user_id", "updated_by_user_id"):
+        payload[key] = int(payload.get(key) or 0) or None
+    payload["scope_type"] = str(payload.get("scope_type") or "CLIENT").upper()
+    payload["enable_leave_request"] = 1 if int(payload.get("enable_leave_request") or 0) == 1 else 0
+    for key in LEAVE_TYPE_OPTIONS:
+        column = f"{key}_enabled"
+        payload[column] = 1 if int(payload.get(column) or 0) == 1 else 0
+    return payload
+
+
+def _leave_policy_type_enabled(policy: dict | None, leave_type: str) -> bool:
+    if not policy:
+        return True
+    if int(policy.get("enable_leave_request") or 0) != 1:
+        return False
+    normalized = _normalize_leave_type_key(leave_type)
+    return int(policy.get(f"{normalized}_enabled", 1) or 0) == 1
+
+
+def _default_leave_policy_payload() -> dict:
+    payload = {
+        "id": None,
+        "scope_type": "DEFAULT",
+        "name": "Default Leave Policy",
+        "enable_leave_request": 1,
+        "status": "active",
+        "effective_from": "",
+        "effective_to": "",
+    }
+    for key in LEAVE_TYPE_OPTIONS:
+        payload[f"{key}_enabled"] = 1
+    return payload
+
+
+def _normalize_leave_type_key(value: str | None) -> str:
+    key = str(value or "").strip().lower()
+    return LEAVE_PERMISSION_TYPE_TO_NORMALIZED.get(key, key if key in LEAVE_TYPE_OPTIONS else "permission")
+
+
+def _leave_type_option_payload(policy: dict | None = None) -> list[dict]:
+    items: list[dict] = []
+    for key, option in LEAVE_TYPE_OPTIONS.items():
+        if _leave_policy_type_enabled(policy, key):
+            items.append({"value": key, "label": option["label"], "legacy_type": option["legacy_type"]})
+    return items
+
+
+def _leave_policy_scope_from_payload(payload: dict, actor: User | None) -> tuple[str, int | None, int | None, int | None, int | None]:
+    scope_type = str(payload.get("scope_type") or "CLIENT").strip().upper()
+    if scope_type not in LEAVE_POLICY_SCOPES:
+        raise ValueError("Scope Leave Policy tidak valid.")
+    tenant_id = int(payload.get("tenant_id") or 0) or _holiday_actor_tenant_id(actor)
+    client_id = int(payload.get("client_id") or 0) or None
+    site_id = int(payload.get("site_id") or 0) or None
+    employee_id = int(payload.get("employee_id") or 0) or None
+    if site_id:
+        if not _tenant_scope_allows_site(actor, site_id):
+            raise PermissionError("leave_policy_site_scope_denied")
+        site = _get_site_by_id(site_id)
+        client_id = int(_row_get(site, "client_id") or 0) or client_id
+        tenant_id = _resolve_tenant_id_for_site(site_id) or tenant_id
+    if client_id:
+        if not _tenant_scope_allows_client(actor, client_id):
+            raise PermissionError("leave_policy_client_scope_denied")
+        tenant_id = _resolve_tenant_id_for_client(client_id) or tenant_id
+    if scope_type == "CLIENT":
+        site_id = None
+        employee_id = None
+        if not client_id:
+            raise ValueError("Client wajib dipilih untuk Leave Policy.")
+    elif scope_type == "SITE":
+        employee_id = None
+        if not site_id:
+            raise ValueError("Site wajib dipilih untuk Leave Policy.")
+    elif scope_type == "EMPLOYEE":
+        if not employee_id or not site_id or not client_id:
+            raise ValueError("Client, Site, dan Employee wajib dipilih untuk Leave Policy employee.")
+    if actor and actor.role not in OWNER_ROLES and not tenant_id:
+        raise PermissionError("leave_policy_tenant_scope_required")
+    return scope_type, tenant_id, client_id, site_id, employee_id
+
+
+def _normalize_leave_policy_payload(payload: dict, actor: User | None) -> dict:
+    scope_type, tenant_id, client_id, site_id, employee_id = _leave_policy_scope_from_payload(payload, actor)
+    name = str(payload.get("name") or "Leave Policy").strip()[:160] or "Leave Policy"
+    effective_from = _normalize_date_input(payload.get("effective_from"))
+    if not effective_from:
+        raise ValueError("Tanggal mulai Leave Policy wajib diisi.")
+    effective_to = _normalize_date_input(payload.get("effective_to")) if payload.get("effective_to") else None
+    if effective_to and effective_to < effective_from:
+        raise ValueError("Tanggal selesai Leave Policy tidak boleh sebelum tanggal mulai.")
+    status = str(payload.get("status") or "active").strip().lower()
+    if status not in LEAVE_POLICY_STATUSES:
+        raise ValueError("Status Leave Policy tidak valid.")
+    normalized = {
+        "tenant_id": tenant_id,
+        "scope_type": scope_type,
+        "client_id": client_id,
+        "site_id": site_id,
+        "employee_id": employee_id,
+        "name": name,
+        "enable_leave_request": 1 if str(payload.get("enable_leave_request") or "0") == "1" else 0,
+        "status": status,
+        "effective_from": effective_from,
+        "effective_to": effective_to,
+    }
+    for key in LEAVE_TYPE_OPTIONS:
+        normalized[f"{key}_enabled"] = 1 if str(payload.get(f"{key}_enabled") or "0") == "1" else 0
+    return normalized
+
+
+def _list_leave_policies(actor: User | None, *, status: str | None = None, limit: int = 200) -> list[dict]:
+    conn = _db_connect()
+    try:
+        _ensure_attendance_rule_schema(conn)
+        clauses = ["lp.status != 'archived'"]
+        params: list[object] = []
+        if status:
+            clauses = ["lp.status = ?"]
+            params.append(status)
+        tenant_id = _holiday_actor_tenant_id(actor)
+        if actor and actor.role not in OWNER_ROLES and tenant_id:
+            clauses.append("(lp.tenant_id = ? OR c.tenant_id = ? OR s.tenant_id = ?)")
+            params.extend([tenant_id, tenant_id, tenant_id])
+        if actor and actor.role in CLIENT_ROLES and actor.client_id:
+            clauses.append("(lp.client_id = ? OR s.client_id = ?)")
+            params.extend([actor.client_id, actor.client_id])
+        params.append(max(1, min(int(limit or 200), 500)))
+        rows = conn.execute(
+            f"""
+            SELECT lp.*, c.name AS client_name, s.name AS site_name, e.name AS employee_name, e.email AS employee_email
+            FROM leave_policies lp
+            LEFT JOIN clients c ON c.id = lp.client_id
+            LEFT JOIN sites s ON s.id = lp.site_id
+            LEFT JOIN employees e ON e.id = lp.employee_id
+            WHERE {' AND '.join(clauses)}
+            ORDER BY lp.effective_from DESC, lp.id DESC
+            LIMIT ?
+            """,
+            tuple(params),
+        ).fetchall()
+        return [_leave_policy_row_payload(row) for row in rows if row]
+    finally:
+        conn.close()
+
+
+def _upsert_leave_policy(payload: dict, actor: User | None, policy_id: int | None = None) -> dict:
+    normalized = _normalize_leave_policy_payload(payload, actor)
+    conn = _db_connect()
+    try:
+        _ensure_attendance_rule_schema(conn)
+        now = _now_ts()
+        if policy_id:
+            existing = conn.execute("SELECT id FROM leave_policies WHERE id = ?", (int(policy_id),)).fetchone()
+            if not existing:
+                raise LookupError("Leave Policy tidak ditemukan.")
+            conn.execute(
+                """
+                UPDATE leave_policies
+                SET tenant_id = ?, scope_type = ?, client_id = ?, site_id = ?, employee_id = ?,
+                    name = ?, enable_leave_request = ?, annual_enabled = ?, sick_enabled = ?,
+                    permission_enabled = ?, special_enabled = ?, unpaid_enabled = ?,
+                    status = ?, effective_from = ?, effective_to = ?,
+                    updated_by_user_id = ?, updated_at = ?
+                WHERE id = ?
+                """,
+                (
+                    normalized["tenant_id"], normalized["scope_type"], normalized["client_id"], normalized["site_id"], normalized["employee_id"],
+                    normalized["name"], normalized["enable_leave_request"], normalized["annual_enabled"], normalized["sick_enabled"],
+                    normalized["permission_enabled"], normalized["special_enabled"], normalized["unpaid_enabled"],
+                    normalized["status"], normalized["effective_from"], normalized["effective_to"], actor.id if actor else None, now, int(policy_id),
+                ),
+            )
+            leave_policy_id = int(policy_id)
+        else:
+            cur = conn.execute(
+                """
+                INSERT INTO leave_policies (
+                    tenant_id, scope_type, client_id, site_id, employee_id, name,
+                    enable_leave_request, annual_enabled, sick_enabled, permission_enabled,
+                    special_enabled, unpaid_enabled, status, effective_from, effective_to,
+                    created_by_user_id, updated_by_user_id, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    normalized["tenant_id"], normalized["scope_type"], normalized["client_id"], normalized["site_id"], normalized["employee_id"], normalized["name"],
+                    normalized["enable_leave_request"], normalized["annual_enabled"], normalized["sick_enabled"], normalized["permission_enabled"],
+                    normalized["special_enabled"], normalized["unpaid_enabled"], normalized["status"], normalized["effective_from"], normalized["effective_to"],
+                    actor.id if actor else None, actor.id if actor else None, now, now,
+                ),
+            )
+            leave_policy_id = int(cur.lastrowid)
+        conn.commit()
+        rows = [row for row in _list_leave_policies(actor) if int(row.get("id") or 0) == leave_policy_id]
+        return rows[0] if rows else {}
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def _resolve_leave_policy_for_context(
+    *,
+    employee_id: int | None,
+    client_id: int | None,
+    site_id: int | None,
+    tenant_id: int | None,
+    date_key: str | None,
+) -> dict:
+    conn = _db_connect()
+    try:
+        _ensure_attendance_rule_schema(conn)
+        target_date = _normalize_date_input(date_key) or _today_key()
+        params = {
+            "employee_id": int(employee_id or 0),
+            "site_id": int(site_id or 0),
+            "client_id": int(client_id or 0),
+            "tenant_id": int(tenant_id or 0),
+            "target_date": target_date,
+        }
+        row = conn.execute(
+            """
+            SELECT *,
+                   CASE
+                     WHEN scope_type = 'EMPLOYEE' AND employee_id = :employee_id THEN 30
+                     WHEN scope_type = 'SITE' AND site_id = :site_id THEN 20
+                     WHEN scope_type = 'CLIENT' AND client_id = :client_id THEN 10
+                     ELSE 0
+                   END AS match_rank
+            FROM leave_policies
+            WHERE status = 'active'
+              AND effective_from <= :target_date
+              AND (effective_to IS NULL OR effective_to = '' OR effective_to >= :target_date)
+              AND (
+                    (scope_type = 'EMPLOYEE' AND employee_id = :employee_id)
+                 OR (scope_type = 'SITE' AND site_id = :site_id)
+                 OR (scope_type = 'CLIENT' AND client_id = :client_id)
+                 OR (scope_type = 'CLIENT' AND client_id IS NULL AND tenant_id = :tenant_id)
+              )
+            ORDER BY match_rank DESC, date(effective_from) DESC, id DESC
+            LIMIT 1
+            """,
+            params,
+        ).fetchone()
+        return _leave_policy_row_payload(row) or _default_leave_policy_payload()
+    finally:
+        conn.close()
+
+
+def _resolve_leave_policy_for_user(user: User | None, date_key: str | None = None) -> dict:
+    if not user:
+        return _default_leave_policy_payload()
+    target_date = _normalize_date_input(date_key) or _today_key()
+    assignment, site, client, employee, _policy = _active_assignment_context(user, target_date)
+    tenant_id = (
+        _row_get(assignment, "tenant_id")
+        or _row_get(client, "tenant_id")
+        or _row_get(site, "tenant_id")
+        or _resolve_tenant_id_for_user(user)
+    )
+    return _resolve_leave_policy_for_context(
+        employee_id=int(_row_get(employee, "id") or 0) or None,
+        client_id=int(_row_get(client, "id") or _row_get(site, "client_id") or 0) or None,
+        site_id=int(_row_get(site, "id") or 0) or None,
+        tenant_id=int(tenant_id or 0) or None,
+        date_key=target_date,
+    )
+
+
 def _list_sites_for_user_scope(user: User | None, client_scope: int | None = None) -> list[dict]:
     if client_scope:
         sites = _list_sites_by_client(client_scope)
@@ -27690,7 +29302,6 @@ def _tenant_first_policy_site_for_repair(conn: sqlite3.Connection, tenant_id: in
 
 def _scan_operational_orphans(tenant_id: int | None) -> dict:
     tenant_id = int(tenant_id or 0) or None
-    work_mode_contract = _work_mode_downstream_contract(contract)
     result = {
         "tenant_id": tenant_id,
         "employees_without_user": [],
@@ -33126,9 +34737,89 @@ def _ensure_attendance_rule_schema(conn: sqlite3.Connection) -> None:
         )
         """
     )
+    holiday_columns = set(_table_columns(conn, "holidays"))
+    added_holiday_rule_columns = False
+    for column, definition in (
+        ("effective_from", "effective_from TEXT"),
+        ("effective_to", "effective_to TEXT"),
+        ("recurrence_type", "recurrence_type TEXT NOT NULL DEFAULT 'none'"),
+        ("created_by_user_id", "created_by_user_id INTEGER"),
+        ("updated_by_user_id", "updated_by_user_id INTEGER"),
+    ):
+        if column not in holiday_columns:
+            added_holiday_rule_columns = True
+        _ensure_column(conn, "holidays", column, definition)
+    if added_holiday_rule_columns:
+        conn.execute(
+            """
+            UPDATE holidays
+            SET effective_from = COALESCE(effective_from, holiday_date),
+                recurrence_type = COALESCE(NULLIF(recurrence_type, ''), 'none')
+            WHERE effective_from IS NULL OR effective_from = '' OR recurrence_type IS NULL OR recurrence_type = ''
+            """
+        )
     conn.execute("CREATE INDEX IF NOT EXISTS idx_holidays_tenant_date ON holidays(tenant_id, holiday_date, status)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_holidays_site_date ON holidays(site_id, holiday_date, status)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_holidays_client_date ON holidays(client_id, holiday_date, status)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_holidays_effective ON holidays(effective_from, effective_to, recurrence_type, status)")
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS break_schedules (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            tenant_id INTEGER,
+            scope_type TEXT NOT NULL DEFAULT 'SITE',
+            client_id INTEGER,
+            site_id INTEGER,
+            employee_id INTEGER,
+            shift_id INTEGER,
+            name TEXT NOT NULL,
+            break_type TEXT NOT NULL DEFAULT 'fixed',
+            break_minutes INTEGER NOT NULL DEFAULT 0,
+            break_paid INTEGER NOT NULL DEFAULT 0,
+            break_start TEXT,
+            break_end TEXT,
+            break_min_minutes INTEGER NOT NULL DEFAULT 0,
+            break_max_minutes INTEGER,
+            status TEXT NOT NULL DEFAULT 'active',
+            effective_from TEXT NOT NULL,
+            effective_to TEXT,
+            created_by_user_id INTEGER,
+            updated_by_user_id INTEGER,
+            created_at TEXT,
+            updated_at TEXT
+        )
+        """
+    )
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_break_schedules_scope ON break_schedules(scope_type, tenant_id, client_id, site_id, employee_id, status)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_break_schedules_effective ON break_schedules(effective_from, effective_to, shift_id, status)")
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS leave_policies (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            tenant_id INTEGER,
+            scope_type TEXT NOT NULL DEFAULT 'CLIENT',
+            client_id INTEGER,
+            site_id INTEGER,
+            employee_id INTEGER,
+            name TEXT NOT NULL,
+            enable_leave_request INTEGER NOT NULL DEFAULT 1,
+            annual_enabled INTEGER NOT NULL DEFAULT 1,
+            sick_enabled INTEGER NOT NULL DEFAULT 1,
+            permission_enabled INTEGER NOT NULL DEFAULT 1,
+            special_enabled INTEGER NOT NULL DEFAULT 1,
+            unpaid_enabled INTEGER NOT NULL DEFAULT 1,
+            status TEXT NOT NULL DEFAULT 'active',
+            effective_from TEXT NOT NULL,
+            effective_to TEXT,
+            created_by_user_id INTEGER,
+            updated_by_user_id INTEGER,
+            created_at TEXT,
+            updated_at TEXT
+        )
+        """
+    )
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_leave_policies_scope ON leave_policies(scope_type, tenant_id, client_id, site_id, employee_id, status)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_leave_policies_effective ON leave_policies(effective_from, effective_to, status)")
 
 
 def _ensure_attendance_calculation_dry_run_schema(conn: sqlite3.Connection) -> None:
@@ -33786,6 +35477,97 @@ def _attendance_break_policy_from_policy(policy: dict | None) -> dict:
     }
 
 
+def _attendance_break_policy_from_schedule(schedule: dict | None, fallback_policy: dict | None = None) -> dict:
+    item = schedule if isinstance(schedule, dict) else {}
+    if not item:
+        fallback = _attendance_break_policy_from_policy(fallback_policy)
+        return {**fallback, "fallback_used": True} if fallback.get("status") == "configured" else fallback
+    break_type = _policy_choice(item.get("break_type"), BREAK_SCHEDULE_TYPES, "fixed")
+    break_minutes = max(0, int(item.get("break_minutes") or 0))
+    if break_type == "fixed" and break_minutes <= 0:
+        fallback = _attendance_break_policy_from_policy(fallback_policy)
+        return {**fallback, "fallback_used": True, "fallback_reason": "break_schedule_fixed_minutes_empty"}
+    return {
+        "source": "break_schedule",
+        "status": "configured",
+        "break_schedule_id": int(item.get("id") or 0) or None,
+        "name": item.get("name"),
+        "scope_type": item.get("scope_type"),
+        "break_type": break_type,
+        "break_minutes": break_minutes,
+        "paid": bool(int(item.get("break_paid") or 0) == 1),
+        "break_start": item.get("break_start"),
+        "break_end": item.get("break_end"),
+        "min_minutes": max(0, int(item.get("break_min_minutes") or 0)),
+        "max_minutes": (
+            max(0, int(item.get("break_max_minutes")))
+            if item.get("break_max_minutes") not in (None, "")
+            else None
+        ),
+        "fallback_used": False,
+    }
+
+
+def _resolve_break_schedule_with_conn(
+    conn: sqlite3.Connection,
+    *,
+    tenant_id: int | None,
+    client_id: int | None,
+    site_id: int | None,
+    employee_id: int | None,
+    shift_id: int | None,
+    as_of_date: str | None,
+) -> dict | None:
+    if not _table_exists(conn, "break_schedules"):
+        return None
+    target_date = _normalize_date_input(as_of_date) or _today_key()
+    tenant_id = int(tenant_id or 0) or None
+    client_id = int(client_id or 0) or None
+    site_id = int(site_id or 0) or None
+    employee_id = int(employee_id or 0) or None
+    shift_id = int(shift_id or 0) or None
+    clauses = [
+        "lower(COALESCE(status, 'active')) = 'active'",
+        "effective_from <= ?",
+        "(effective_to IS NULL OR effective_to = '' OR effective_to >= ?)",
+        "(shift_id IS NULL OR shift_id = ?)",
+    ]
+    params: list[object] = [target_date, target_date, shift_id]
+    scope_clauses: list[str] = []
+    if employee_id:
+        scope_clauses.append("(scope_type = 'EMPLOYEE' AND employee_id = ?)")
+        params.append(employee_id)
+    if site_id:
+        scope_clauses.append("(scope_type = 'SITE' AND site_id = ?)")
+        params.append(site_id)
+    if client_id:
+        scope_clauses.append("(scope_type = 'CLIENT' AND client_id = ?)")
+        params.append(client_id)
+    if not scope_clauses:
+        return None
+    row = conn.execute(
+        f"""
+        SELECT *
+        FROM break_schedules
+        WHERE {' AND '.join(clauses)}
+          AND ({' OR '.join(scope_clauses)})
+        ORDER BY
+          CASE
+            WHEN scope_type = 'EMPLOYEE' THEN 0
+            WHEN scope_type = 'SITE' THEN 1
+            WHEN scope_type = 'CLIENT' THEN 2
+            ELSE 3
+          END,
+          CASE WHEN shift_id = ? THEN 0 ELSE 1 END,
+          effective_from DESC,
+          id DESC
+        LIMIT 1
+        """,
+        tuple(params + [shift_id]),
+    ).fetchone()
+    return _break_schedule_row_payload(row)
+
+
 def _attendance_break_event_minutes(day_events: list[dict]) -> int:
     starts: list[int] = []
     ends: list[int] = []
@@ -33877,14 +35659,22 @@ def _attendance_holiday_context(
         f"""
         SELECT *
         FROM holidays
-        WHERE holiday_date = ?
+        WHERE (
+              holiday_date = ?
+              OR (
+                  lower(COALESCE(recurrence_type, 'none')) = 'yearly'
+                  AND substr(holiday_date, 6, 5) = substr(?, 6, 5)
+              )
+          )
+          AND COALESCE(effective_from, holiday_date) <= ?
+          AND (effective_to IS NULL OR effective_to = '' OR effective_to >= ?)
           AND lower(COALESCE(status, 'active')) IN ('active', 'approved')
           AND ({' OR '.join(scope_clauses)})
         ORDER BY CASE WHEN site_id = ? THEN 0 WHEN client_id = ? THEN 1 WHEN tenant_id = ? THEN 2 ELSE 3 END,
                  id DESC
         LIMIT 1
         """,
-        tuple(params + [site_id or 0, client_id or 0, tenant_id or 0]),
+        tuple([work_date, work_date, work_date, work_date] + params[1:] + [site_id or 0, client_id or 0, tenant_id or 0]),
     ).fetchone()
     if not row:
         return None
@@ -34129,6 +35919,7 @@ def _attendance_calculation_day_result(
         {"source": event.get("source_system"), "id": event.get("id"), "type": event.get("event_type")}
         for event in day_events
     ]
+    work_mode_contract = _work_mode_downstream_contract(contract)
     result = {
         "calculation_key": _attendance_calculation_key(identity, work_date),
         "calculation_version": ATTENDANCE_CALCULATION_VERSION,
@@ -37409,6 +39200,162 @@ def _attendance_correction_by_id(request_id: int) -> dict | None:
         return dict(row) if row else None
     finally:
         conn.close()
+
+
+REGULARIZATION_STATUS_LABELS = {
+    "DRAFT": "Draft",
+    "PENDING": "Submitted",
+    "APPROVED": "Submitted",
+    "REJECTED": "Submitted",
+    "CANCELLED": "Cancelled",
+}
+
+
+REGULARIZATION_TYPE_OPTIONS = {
+    "missing_checkin": {
+        "label": "Missing Check In",
+        "correction_type": "missing_punch",
+        "action": ATTENDANCE_ACTION_CHECKIN,
+    },
+    "missing_checkout": {
+        "label": "Missing Check Out",
+        "correction_type": "missing_punch",
+        "action": ATTENDANCE_ACTION_CHECKOUT,
+    },
+    "update_checkin": {
+        "label": "Update Check In",
+        "correction_type": "update_event",
+        "action": ATTENDANCE_ACTION_CHECKIN,
+    },
+    "update_checkout": {
+        "label": "Update Check Out",
+        "correction_type": "update_event",
+        "action": ATTENDANCE_ACTION_CHECKOUT,
+    },
+}
+
+
+def _attendance_regularization_status_label(status: str | None) -> str:
+    return REGULARIZATION_STATUS_LABELS.get(str(status or "").strip().upper(), "Draft")
+
+
+def _attendance_regularization_payload(row: dict | sqlite3.Row | None) -> dict | None:
+    if not row:
+        return None
+    item = dict(row)
+    try:
+        after_payload = json.loads(item.get("after_json") or "{}")
+    except (TypeError, ValueError):
+        after_payload = {}
+    status = str(item.get("status") or "DRAFT").strip().upper()
+    correction_type = str(item.get("correction_type") or "").strip().lower()
+    action = _normalize_attendance_action(after_payload.get("action"))
+    punch_time = after_payload.get("time")
+    if not punch_time:
+        for key in (ATTENDANCE_ACTION_CHECKIN, ATTENDANCE_ACTION_CHECKOUT):
+            if after_payload.get(key):
+                action = key
+                punch_time = after_payload.get(key)
+                break
+    regularization_type = next(
+        (
+            key
+            for key, option in REGULARIZATION_TYPE_OPTIONS.items()
+            if option["correction_type"] == correction_type and option["action"] == action
+        ),
+        correction_type or "metadata_only",
+    )
+    option = REGULARIZATION_TYPE_OPTIONS.get(regularization_type, {})
+    return {
+        "id": int(item.get("id") or 0),
+        "work_date": item.get("work_date"),
+        "regularization_type": regularization_type,
+        "type_label": option.get("label") or correction_type.replace("_", " ").title(),
+        "action": action,
+        "time": punch_time or "",
+        "reason": item.get("reason") or "",
+        "status": status.lower(),
+        "status_label": _attendance_regularization_status_label(status),
+        "request_lifecycle": "request_only",
+        "can_submit": status == "DRAFT",
+        "can_cancel": status in {"DRAFT", "PENDING"},
+        "created_at": item.get("created_at") or "",
+        "updated_at": item.get("updated_at") or "",
+    }
+
+
+def _list_attendance_regularization_requests_for_user(user: User | None, limit: int = 20) -> list[dict]:
+    if not user:
+        return []
+    conn = _db_connect()
+    try:
+        _ensure_attendance_correction_schema(conn)
+        rows = conn.execute(
+            """
+            SELECT *
+            FROM attendance_correction_requests
+            WHERE employee_user_id = ?
+               OR lower(employee_email) = ?
+            ORDER BY updated_at DESC, id DESC
+            LIMIT ?
+            """,
+            (user.id, (user.email or "").strip().lower(), max(1, min(int(limit or 20), 100))),
+        ).fetchall()
+        return [
+            payload
+            for payload in (_attendance_regularization_payload(row) for row in rows)
+            if payload
+        ]
+    finally:
+        conn.close()
+
+
+def _attendance_regularization_owned_request(request_id: int, user: User | None) -> dict | None:
+    if not user:
+        return None
+    row = _attendance_correction_by_id(request_id)
+    if not row:
+        return None
+    if int(row.get("employee_user_id") or 0) == int(user.id):
+        return row
+    if (row.get("employee_email") or "").strip().lower() == (user.email or "").strip().lower():
+        return row
+    return None
+
+
+def _attendance_regularization_payload_from_request(data: dict, user: User, *, submit: bool) -> dict:
+    regularization_type = str(data.get("regularization_type") or data.get("type") or "").strip().lower()
+    option = REGULARIZATION_TYPE_OPTIONS.get(regularization_type)
+    if not option:
+        raise ValueError("Jenis regularization tidak valid.")
+    work_date = _normalize_date_input(data.get("work_date") or data.get("date"))
+    if not work_date:
+        raise ValueError("Tanggal regularization tidak valid.")
+    time_value = str(data.get("time") or "").strip()
+    time_minutes = _parse_hhmm(time_value)
+    if time_minutes is None:
+        raise ValueError("Jam regularization tidak valid.")
+    reason = str(data.get("reason") or "").strip()
+    if not reason:
+        raise ValueError("Alasan regularization wajib diisi.")
+    action = option["action"]
+    time_value = _format_minutes(time_minutes)
+    after = {action: time_value, "action": action, "time": time_value}
+    before = {}
+    before_time = str(data.get("before_time") or "").strip()
+    before_minutes = _parse_hhmm(before_time)
+    if before_minutes is not None:
+        before = {action: _format_minutes(before_minutes)}
+    return {
+        "employee_user_id": user.id,
+        "employee_email": user.email,
+        "work_date": work_date,
+        "correction_type": option["correction_type"],
+        "before": before,
+        "after": after,
+        "reason": reason,
+        "submit": submit,
+    }
 
 
 def _attendance_correction_punches(row: dict) -> list[tuple[str, str]]:
@@ -45939,11 +47886,14 @@ def _employee_dashboard_v2_attendance_payload(user: User) -> dict:
         duty_status = "SHIFT CLOSED"
     duty_minutes = _employee_dashboard_v2_duty_minutes(checkin, checkout, today)
     method_config = _employee_dashboard_v2_attendance_method_config(user, today)
+    break_contract = _attendance_break_contract_for_work_plan(_resolve_employee_work_plan(user.id, today))
+    break_state = _attendance_break_state_for_user(user, today)
     return {
         "date": today,
         "duty_status": duty_status,
         "checkin_exists": bool(checkin),
         "checkout_exists": bool(checkout),
+        "break": {**break_contract, **break_state},
         "checkin_time": (checkin or {}).get("time") or "-",
         "checkout_time": (checkout or {}).get("time") or "-",
         "method": (checkin or checkout or {}).get("method") or "-",
@@ -46117,15 +48067,22 @@ def _employee_dashboard_v2_selfie_bank_payload(user: User) -> dict:
 
 def _employee_dashboard_v2_permission_payload(user: User) -> dict:
     rows = _list_leave_requests_by_email(user.email)
+    leave_policy = _resolve_leave_policy_for_user(user)
     type_labels = {
+        "annual": "Annual Leave / Cuti Tahunan",
+        "sick": "Sick Leave / Sakit",
+        "permission": "Permission / Izin",
+        "special": "Special Leave / Izin Khusus",
+        "unpaid": "Unpaid Leave",
         "izin": "Izin",
         "sakit": "Sakit",
+        "cuti": "Cuti Tahunan",
         "izin_terlambat": "Izin Terlambat",
         "izin_pulang_cepat": "Izin Pulang Cepat",
         "izin_tidak_masuk": "Izin Tidak Masuk",
         "cuti_khusus": "Cuti / Izin Khusus",
     }
-    status_counts = {"pending": 0, "approved": 0, "rejected": 0}
+    status_counts = {"draft": 0, "pending": 0, "approved": 0, "rejected": 0, "cancelled": 0}
     type_counts = {key: 0 for key in type_labels}
     today_key = _today_key()
     active_today = None
@@ -46139,10 +48096,15 @@ def _employee_dashboard_v2_permission_payload(user: User) -> dict:
         reason = str(row.get("reason") or "").strip()
         display_type = raw_type
         for marker, key in [
+            ("[Annual Leave / Cuti Tahunan]", "annual"),
             ("[Izin terlambat]", "izin_terlambat"),
             ("[Izin pulang cepat]", "izin_pulang_cepat"),
             ("[Izin tidak masuk]", "izin_tidak_masuk"),
             ("[Cuti / izin khusus]", "cuti_khusus"),
+            ("[Special Leave / Izin Khusus]", "special"),
+            ("[Permission / Izin]", "permission"),
+            ("[Unpaid Leave]", "unpaid"),
+            ("[Sick Leave / Sakit]", "sick"),
             ("[Sakit]", "sakit"),
         ]:
             if reason.lower().startswith(marker.lower()):
@@ -46168,7 +48130,9 @@ def _employee_dashboard_v2_permission_payload(user: User) -> dict:
                 "date_to": date_to,
                 "reason": reason or "-",
                 "status": status,
-                "status_label": status.replace("_", " ").title(),
+                "status_label": row.get("status_label") or _leave_request_employee_status_label(status),
+                "can_submit": bool(row.get("can_submit")),
+                "can_cancel": bool(row.get("can_cancel")),
                 "approver": row.get("approver") or "-",
                 "approved_at": row.get("approved_at") or "",
                 "note": row.get("note") or "",
@@ -46188,25 +48152,29 @@ def _employee_dashboard_v2_permission_payload(user: User) -> dict:
     return {
         "items": items[:12],
         "total": len(items),
+        "draft": status_counts["draft"],
         "pending": status_counts["pending"],
         "approved": status_counts["approved"],
         "rejected": status_counts["rejected"],
+        "cancelled": status_counts["cancelled"],
         "type_counts": type_counts,
         "today_status": active_today or ("Pending approval" if pending_today else "Tidak ada izin aktif"),
         "pending_today": pending_today,
+        "leave_policy": leave_policy,
         "assignment": {
             "site": _row_get(site, "name") if site else "-",
             "client": _row_get(client, "name") if client else "-",
             "shift": shift_label,
             "employee_id": _row_get(employee, "employee_code") or _row_get(employee, "code") or str(user.id),
         },
-        "type_options": [
-            {"value": "izin_tidak_masuk", "label": "Izin tidak masuk", "hint": "Tidak hadir karena alasan pribadi"},
-            {"value": "sakit", "label": "Sakit", "hint": "Butuh lampiran bila tersedia"},
-            {"value": "cuti_khusus", "label": "Izin khusus / cuti", "hint": "Keperluan khusus sesuai approval"},
-            {"value": "izin_terlambat", "label": "Izin terlambat", "hint": "Datang lewat shift window"},
-            {"value": "izin_pulang_cepat", "label": "Izin pulang cepat", "hint": "Meninggalkan duty lebih awal"},
-        ],
+        "type_options": _leave_type_option_payload(leave_policy),
+        "regularization": {
+            "items": _list_attendance_regularization_requests_for_user(user, limit=8),
+            "type_options": [
+                {"value": key, "label": option["label"]}
+                for key, option in REGULARIZATION_TYPE_OPTIONS.items()
+            ],
+        },
         "empty": len(items) == 0,
     }
 
@@ -47863,7 +49831,7 @@ def _leave_request_overlaps(
                 SELECT 1
                 FROM leave_requests
                 WHERE assignment_id = ?
-                  AND status IN ('pending', 'approved')
+                  AND status IN ('draft', 'pending', 'approved')
                   AND date_from <= ?
                   AND date_to >= ?
                 LIMIT 1
@@ -47877,7 +49845,7 @@ def _leave_request_overlaps(
                 SELECT 1
                 FROM leave_requests
                 WHERE employee_user_id = ?
-                  AND status IN ('pending', 'approved')
+                  AND status IN ('draft', 'pending', 'approved')
                   AND date_from <= ?
                   AND date_to >= ?
                 LIMIT 1
@@ -47890,7 +49858,7 @@ def _leave_request_overlaps(
             SELECT 1
             FROM leave_requests
             WHERE lower(employee_email) = ?
-              AND status IN ('pending', 'approved')
+              AND status IN ('draft', 'pending', 'approved')
               AND date_from <= ?
               AND date_to >= ?
             LIMIT 1
@@ -48003,9 +49971,11 @@ def _create_leave_request(
     reason: str,
     attachment: str | None,
     attachment_path: str | None,
+    submit: bool = True,
 ) -> int:
     now_ts = _now_ts()
     skip_overlap_guard = (leave_type or "").strip().lower() == "guard_tour_setup"
+    status = "pending" if submit else "draft"
     conn = _db_connect()
     try:
         conn.execute("BEGIN IMMEDIATE")
@@ -48019,7 +49989,7 @@ def _create_leave_request(
                      OR (employee_user_id = ? AND ? IS NOT NULL)
                      OR lower(employee_email) = ?
                 )
-                  AND status IN ('pending', 'approved')
+                  AND status IN ('draft', 'pending', 'approved')
                   AND date_from <= ?
                   AND date_to >= ?
                 LIMIT 1
@@ -48062,7 +50032,7 @@ def _create_leave_request(
                 reason,
                 attachment,
                 attachment_path,
-                "pending",
+                status,
                 now_ts,
                 now_ts,
             ),
@@ -48078,6 +50048,32 @@ def _create_leave_request(
         raise
     finally:
         conn.close()
+
+
+LEAVE_EMPLOYEE_STATUS_LABELS = {
+    "draft": "Draft",
+    "pending": "Submitted",
+    "approved": "Submitted",
+    "rejected": "Submitted",
+    "cancelled": "Cancelled",
+}
+
+
+def _leave_request_employee_status_label(status: str | None) -> str:
+    return LEAVE_EMPLOYEE_STATUS_LABELS.get(str(status or "").strip().lower(), "Draft")
+
+
+def _leave_request_employee_payload(row: dict | sqlite3.Row | None) -> dict | None:
+    if not row:
+        return None
+    item = dict(row)
+    status = str(item.get("status") or "draft").strip().lower()
+    item["status"] = status
+    item["status_label"] = _leave_request_employee_status_label(status)
+    item["request_lifecycle"] = "request_only"
+    item["can_submit"] = status == "draft"
+    item["can_cancel"] = status in {"draft", "pending"}
+    return item
 
 
 def _list_leave_requests_by_email(employee_email: str) -> list[dict]:
@@ -48118,7 +50114,62 @@ def _list_leave_requests_by_email(employee_email: str) -> list[dict]:
             """,
             (employee_email,),
         )
-        return [dict(row) for row in cur.fetchall()]
+        return [
+            payload
+            for payload in (_leave_request_employee_payload(row) for row in cur.fetchall())
+            if payload
+        ]
+    finally:
+        conn.close()
+
+
+def _leave_request_owned_by_user(request_id: int, user: User | None) -> dict | None:
+    if not user:
+        return None
+    row = _get_leave_request_by_id(request_id)
+    if not row:
+        return None
+    if int(row.get("employee_user_id") or 0) == int(user.id):
+        return row
+    if str(row.get("employee_email") or "").strip().lower() == str(user.email or "").strip().lower():
+        return row
+    return None
+
+
+def _transition_leave_request_employee(request_id: int, action: str, actor: User, note: str | None = None) -> dict:
+    action_key = str(action or "").strip().upper()
+    if action_key not in {"SUBMIT", "CANCEL"}:
+        raise ValueError("Aksi pengajuan izin tidak valid.")
+    row = _leave_request_owned_by_user(request_id, actor)
+    if not row:
+        raise ValueError("Pengajuan izin tidak ditemukan.")
+    current_status = str(row.get("status") or "").strip().lower()
+    allowed = {
+        "SUBMIT": {"draft"},
+        "CANCEL": {"draft", "pending"},
+    }
+    if current_status not in allowed[action_key]:
+        raise ValueError("Status pengajuan izin tidak dapat diubah dari aksi ini.")
+    target_status = "pending" if action_key == "SUBMIT" else "cancelled"
+    conn = _db_connect()
+    try:
+        cur = conn.execute(
+            """
+            UPDATE leave_requests
+            SET status = ?, note = COALESCE(NULLIF(?, ''), note), updated_at = ?
+            WHERE id = ? AND status = ?
+            """,
+            (target_status, (note or "").strip(), _now_ts(), int(request_id), current_status),
+        )
+        if cur.rowcount != 1:
+            conn.rollback()
+            raise ValueError("Status pengajuan izin sudah berubah. Muat ulang data.")
+        conn.commit()
+        updated = _get_leave_request_by_id(request_id)
+        return updated or {}
+    except Exception:
+        conn.rollback()
+        raise
     finally:
         conn.close()
 
@@ -48291,7 +50342,7 @@ def _list_leave_active_for_date(today: str) -> list[dict]:
             """
             SELECT employee_email, status, date_from, date_to
             FROM leave_requests
-            WHERE status != 'rejected'
+            WHERE status = 'approved'
               AND date_from <= ?
               AND date_to >= ?
             """,
@@ -50158,6 +52209,7 @@ def _resolve_employee_work_plan_with_conn(
         "work_mode": "ONSITE",
         "work_mode_policy": _resolve_work_mode_policy_with_conn(conn, tenant_id=None, work_mode="ONSITE"),
         "attendance_policy": _owner_platform_default_attendance_policy(),
+        "break_schedule": None,
     }
     if not employee_user_id or not _table_exists(conn, "users"):
         return missing_plan
@@ -50303,6 +52355,15 @@ def _resolve_employee_work_plan_with_conn(
             tenant_id=tenant_id,
             employee_id=int(_row_get(roster, "employee_id") or 0) or None,
         )
+        break_schedule = _resolve_break_schedule_with_conn(
+            conn,
+            tenant_id=tenant_id,
+            client_id=client_id,
+            site_id=site_id,
+            employee_id=int(_row_get(roster, "employee_id") or 0) or None,
+            shift_id=shift["id"],
+            as_of_date=target_date,
+        )
         return {
             **missing_plan,
             "source": "roster",
@@ -50340,6 +52401,7 @@ def _resolve_employee_work_plan_with_conn(
             "work_mode": work_mode_policy["key"],
             "work_mode_policy": work_mode_policy,
             "attendance_policy": attendance_policy,
+            "break_schedule": break_schedule,
         }
     return missing_plan
 
@@ -50446,7 +52508,7 @@ def _work_plan_contract(work_plan: dict | None) -> dict:
         "work_mode_policy_id": work_mode_policy_id,
         "work_mode_policy_version_id": work_mode_policy_version_id,
         "work_mode_policy_snapshot": work_mode_policy_snapshot,
-        "break_policy": _attendance_break_policy_from_policy(attendance_policy),
+        "break_policy": _attendance_break_policy_from_schedule(plan.get("break_schedule"), attendance_policy),
         "calendar_policy": {"source": "holidays", "status": "not_configured", "version": ATTENDANCE_RULES_VERSION},
         "blockers": blockers,
     }
@@ -59158,7 +61220,12 @@ def _attendance_proof_signature(
 def _build_attendance_proof(*, user: User, assignment: dict, site: dict, action: str, method: str) -> dict:
     action_norm = _normalize_attendance_action(action)
     method_norm = _normalize_attendance_method(method)
-    if action_norm not in {ATTENDANCE_ACTION_CHECKIN, ATTENDANCE_ACTION_CHECKOUT}:
+    if action_norm not in {
+        ATTENDANCE_ACTION_CHECKIN,
+        ATTENDANCE_ACTION_CHECKOUT,
+        ATTENDANCE_ACTION_BREAK_START,
+        ATTENDANCE_ACTION_BREAK_END,
+    }:
         raise ValueError("Aksi presensi tidak valid.")
     if method_norm not in {"gps", "gps_selfie"}:
         raise ValueError("Proof hanya untuk GPS attendance.")
@@ -60570,7 +62637,7 @@ def _list_attendance_today(employee_email: str, today: str, limit: int = 10) -> 
             SELECT id, employee_email, date, time, action, method, created_at
             FROM attendance
             WHERE employee_email = ? AND date = ?
-            ORDER BY created_at DESC
+            ORDER BY created_at DESC, id DESC
             LIMIT ?
             """,
             (employee_email, today, limit),
@@ -65458,7 +67525,39 @@ def admin_bp() -> Blueprint:
             policy_employees=policy_employees,
             shift_master=_list_shifts(tenant_id, include_global=True) if tenant_id and user and user.role == "hr_superadmin" else [],
             work_mode_master=_list_operational_work_mode_policies(tenant_id, include_global=True) if tenant_id and user and user.role == "hr_superadmin" else [],
+            holidays=_list_holidays(user),
+            holiday_types=sorted(HOLIDAY_TYPES),
+            holiday_pay_statuses=sorted(HOLIDAY_PAY_STATUSES),
+            holiday_statuses=["active", "inactive"],
+            holiday_recurrence_types=sorted(HOLIDAY_RECURRENCE_TYPES),
+            break_schedules=_list_break_schedules(user),
+            break_schedule_types=sorted(BREAK_SCHEDULE_TYPES),
+            break_schedule_statuses=["active", "inactive"],
+            break_schedule_scopes=list(policy_context["scope_options"]),
+            leave_policies=_list_leave_policies(user),
+            leave_policy_type_options=LEAVE_TYPE_OPTIONS,
+            leave_policy_statuses=["active", "inactive"],
+            leave_policy_scopes=list(policy_context["scope_options"]),
         )
+
+    @bp.route("/holidays", methods=["GET"])
+    def holidays():
+        return redirect(url_for("admin.policies", tab="shift", shift_tab="holiday-calendar"))
+
+    @bp.route("/policies/leave-policy/save", methods=["POST"])
+    def leave_policy_save():
+        user = _current_user()
+        _require_hr_or_client_admin(user)
+        policy_id_raw = (request.form.get("policy_id") or "").strip()
+        policy_id = int(policy_id_raw) if policy_id_raw.isdigit() else None
+        try:
+            _upsert_leave_policy(dict(request.form), user, policy_id=policy_id)
+            flash("Leave Policy berhasil disimpan.")
+        except PermissionError:
+            flash("Scope Leave Policy tidak diizinkan.")
+        except (LookupError, ValueError) as err:
+            flash(str(err))
+        return redirect(url_for("admin.policies", tab="policies", policy_child_tab="leave-policy"))
 
     def _render_timesheet_overtime_workspace(workspace_mode: str):
         user = _current_user()

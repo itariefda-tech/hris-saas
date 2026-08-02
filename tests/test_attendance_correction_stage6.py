@@ -15,6 +15,107 @@ def _stage6_actor() -> presensi.User:
     )
 
 
+def _stage6_employee() -> presensi.User:
+    return presensi.User(
+        id=50400,
+        email="stage5@test.local",
+        role="employee",
+        name="Stage5 Worker",
+        tier="enterprise",
+        tenant_id=50100,
+    )
+
+
+def test_stage6_employee_regularization_request_only_api(tmp_path, monkeypatch):
+    db_path = tmp_path / "attendance_regularization_stage6.db"
+    monkeypatch.setenv("FLASK_SECRET", "test-secret")
+    monkeypatch.setattr(presensi, "DB_PATH", str(db_path))
+    presensi._init_db()
+    employee = _stage6_employee()
+    monkeypatch.setattr(presensi, "_current_user", lambda: employee)
+
+    conn = presensi._db_connect()
+    try:
+        _seed_stage5_base(conn)
+        conn.commit()
+    finally:
+        conn.close()
+
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    headers = {"X-CSRF-Token": "csrf-test"}
+    with flask_app.test_client() as client:
+        with client.session_transaction() as session:
+            session["user"] = {"id": employee.id, "role": employee.role, "email": employee.email}
+            session["csrf_token"] = "csrf-test"
+
+        empty = client.get("/api/attendance/regularizations")
+        assert empty.status_code == 200
+        assert empty.get_json()["data"] == []
+
+        draft = client.post(
+            "/api/attendance/regularizations",
+            json={
+                "request_action": "draft",
+                "regularization_type": "missing_checkout",
+                "work_date": "2026-07-18",
+                "time": "17:00",
+                "reason": "Forgot checkout after duty.",
+            },
+            headers=headers,
+        )
+        assert draft.status_code == 201
+        draft_payload = draft.get_json()["data"]
+        assert draft_payload["status_label"] == "Draft"
+        assert draft_payload["can_submit"] is True
+        assert draft_payload["can_cancel"] is True
+
+        submitted = client.post(
+            f"/api/attendance/regularizations/{draft_payload['id']}/submit",
+            json={},
+            headers=headers,
+        )
+        assert submitted.status_code == 200
+        submitted_payload = submitted.get_json()["data"]
+        assert submitted_payload["status_label"] == "Submitted"
+        assert submitted_payload["can_submit"] is False
+        assert submitted_payload["can_cancel"] is True
+
+        cancelled = client.post(
+            f"/api/attendance/regularizations/{draft_payload['id']}/cancel",
+            json={"note": "Employee cancelled before review."},
+            headers=headers,
+        )
+        assert cancelled.status_code == 200
+        assert cancelled.get_json()["data"]["status_label"] == "Cancelled"
+
+        direct_submit = client.post(
+            "/api/attendance/regularizations",
+            json={
+                "request_action": "submit",
+                "regularization_type": "missing_checkin",
+                "work_date": "2026-07-18",
+                "time": "08:00",
+                "reason": "Device unavailable at gate.",
+            },
+            headers=headers,
+        )
+        assert direct_submit.status_code == 201
+        assert direct_submit.get_json()["data"]["status_label"] == "Submitted"
+
+    conn = presensi._db_connect()
+    try:
+        statuses = [
+            row["status"]
+            for row in conn.execute(
+                "SELECT status FROM attendance_correction_requests ORDER BY id"
+            ).fetchall()
+        ]
+    finally:
+        conn.close()
+    assert statuses == ["CANCELLED", "PENDING"]
+
+
 def test_stage6_correction_request_links_dry_run_without_writer_cutover(tmp_path, monkeypatch):
     db_path = tmp_path / "attendance_correction_stage6.db"
     monkeypatch.setenv("FLASK_SECRET", "test-secret")

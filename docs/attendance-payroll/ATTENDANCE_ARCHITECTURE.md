@@ -1,0 +1,182 @@
+# Attendance Core Enterprise Architecture
+
+Last updated: 2026-08-02
+Status: enterprise audit and architecture validation checkpoint
+
+## Objective
+
+Dokumen ini adalah checkpoint audit, gap analysis, architecture validation,
+refactor boundary, integration, testing, dan documentation untuk Attendance Core.
+Arahnya mengikuti kontrak canonical terbaru:
+
+```text
+attendance_events
+-> attendance_calculations
+-> approved and locked timesheets
+-> approved overtime_requests and locked overtime period
+-> payroll with official_calculation_source = approved_timesheet_and_overtime
+```
+
+Jalur lama seperti `attendance_summary_by_cycle`, Payroll V2 `work_plan`, dan
+Assignment fallback hanya boleh dibaca sebagai compatibility atau historical
+evidence. Jalur tersebut tidak boleh dijadikan authority resmi baru.
+
+## Audit Summary
+
+| Module | Existing | Partial | Missing | Action |
+| --- | --- | --- | --- | --- |
+| Policy & Rules | Yes | Yes | No | Keep `attendance_policies`; use configurable rule columns and data-quality checks; do not hardcode rule behavior in UI. |
+| Work Schedule | Yes | Yes | No | Use Employee Roster as current schedule authority; Shift/Work Mode remain master data and context. |
+| Attendance Capture | Yes | Yes | No | Keep self-service/manual/device event contracts converging into `attendance_events`; legacy `attendance` remains compatibility. |
+| Work Mode | Yes | Yes | No | Use `work_mode_policies` and version snapshots; Work Mode controls context/location, not payroll authority. |
+| Attendance Processing | Yes | Yes | No | Use `attendance_calculations` as versioned daily authority; raw Attendance must not be payroll authority. |
+| Attendance Regularization | Yes | Yes | No | Manual/correction flows create requests and canonical recalculation evidence; approval workflow remains bounded to existing request lifecycle. |
+| Leave Management | Yes | Yes | No | Approved leave is an input to Attendance Calculation; leave approval engine is separate from Attendance Core. |
+| Timesheet | Yes | No | No | `timesheets` and `timesheet_entries` are canonical approved/locked period authority. |
+| Overtime | Yes | No | No | `overtime_requests`, calculations, histories, and period locks provide payable Overtime authority. |
+| Attendance Dashboard | Yes | Yes | No | Dashboard/report views must read calculated/contract data and avoid processing side effects. |
+| Attendance Reports | Yes | Yes | No | Reports expose canonical outputs where available and preserve legacy CSV compatibility. |
+| Attendance Audit Trail | Yes | Yes | No | Audit logs, histories, event snapshots, and calculation versions exist; immutable event discipline must be preserved. |
+| Attendance Compliance | Yes | Yes | No | Compliance/risk views are read-only consumers of attendance facts and calculations. |
+
+## Gap Analysis
+
+Confirmed architecture gaps from the current audit pass:
+
+- Attendance remains a modular-monolith implementation in `app.py`; there is no
+  separate Attendance service package yet. This is acceptable for now because the
+  repo pattern still keeps many canonical helpers in the Flask monolith.
+- Legacy `attendance` still exists beside canonical `attendance_events`. It must
+  stay readable for compatibility, but new authority should keep moving through
+  canonical events and calculations.
+- Some dashboards and legacy reports still compute or coalesce compatibility data.
+  They must not be used as proof that the canonical processing layer is optional.
+- Policy, break, holiday, leave, timesheet, and overtime rules are now represented
+  in backend contracts, but browser E2E coverage is still lighter than the full
+  audit prompt requires.
+- Root-level `ROADMAP.md` is intentionally not created because repo guidance keeps
+  module documentation under `docs/`.
+
+No confirmed duplicate table or missing enterprise module requires creating a new
+Attendance module in this pass. Existing canonical tables and routes should be
+extended instead of recreated.
+
+## Architecture Validation
+
+Canonical source map:
+
+| Domain | Canonical source |
+| --- | --- |
+| Organization | Organization Structure and tenant hierarchy |
+| Employee | `employees` and Employee master/detail services |
+| Assignment | `assignments` through Assignment service/contracts |
+| Site | `sites` as operational location/geofence |
+| Shift | `shifts` as master time definition |
+| Roster | `employee_rosters` as current Employee/date schedule authority |
+| Work Mode | `work_mode_policies` and version snapshots |
+| Attendance fact | `attendance_events` |
+| Attendance result | `attendance_calculations` |
+| Period authority | approved and locked `timesheets` |
+| Overtime authority | approved `overtime_requests` plus locked overtime period |
+| Payroll authority | `payroll_authority_json` from approved timesheet and overtime |
+
+Key architecture rules:
+
+1. Attendance Capture writes facts; it does not approve payroll.
+2. Attendance Processing derives versioned calculation results; it does not mutate
+   Employee, Assignment, or Shift master data.
+3. Regularization and Leave produce requests/evidence; they do not bypass the
+   canonical calculation and timesheet gates.
+4. Timesheet approval locks the Attendance result snapshot for a period.
+5. Overtime payable value comes only from approved Overtime requests and a locked
+   period, not from late checkout alone.
+6. Payroll is official only when it validates the approved timesheet and overtime
+   authority snapshot.
+
+## Refactoring Summary
+
+No structural runtime refactor was applied in this checkpoint because the audit
+found that the canonical Attendance Core entities already exist. The refactor
+decision is:
+
+- do not create duplicate Attendance services, tables, routes, or repositories;
+- keep legacy tables as compatibility readers until zero-use evidence exists;
+- use existing DS-9 canonical helpers, CLI commands, and tests as the active
+  enterprise path;
+- document the authority chain so future changes do not regress to legacy
+  payroll-from-raw-attendance behavior.
+
+## Implementation Summary
+
+Implemented in this checkpoint:
+
+- added this `ATTENDANCE_ARCHITECTURE.md` under `docs/attendance-payroll/`;
+- updated the repo documentation map and README pointer to make the architecture
+  document discoverable;
+- restored the missing local `work_mode_contract` binding inside canonical
+  Attendance Calculation so DS1/DS3/DS4 contract tests pass again.
+
+Existing implementation already present in codebase:
+
+- canonical event schema and writer contract for `attendance_events`;
+- versioned `attendance_calculations`;
+- canonical timesheet generation, submit, approve, reject, reopen, and export;
+- overtime request, calculation, approval, rejection, period lock, and reopen;
+- canonical workflow commands and data-quality reports;
+- admin UI surface for Timesheet and Overtime.
+
+## Integration Summary
+
+Primary integration flow:
+
+```text
+Employee/Device/Manual attendance action
+-> Attendance context resolver
+-> attendance_events
+-> attendance_calculations
+-> timesheets / timesheet_entries
+-> overtime_requests / overtime_calculations / overtime_period_locks
+-> payroll official source approved_timesheet_and_overtime
+-> dashboard, reports, export, compliance
+```
+
+Integration guardrails:
+
+- frontend displays backend decisions and must not own attendance business rules;
+- reports and dashboards are read-only consumers;
+- no approval workflow should be invented inside Regularization or Leave beyond
+  existing bounded request lifecycle;
+- Approval Workflow integration can be built later on top of submitted request
+  states without changing canonical Attendance authority.
+
+## Testing Summary
+
+Primary regression targets for this architecture:
+
+```text
+python -m py_compile app.py
+python -m pytest tests/test_attendance_event_stage4.py tests/test_attendance_calculation_stage5.py tests/test_canonical_timesheet_ds3.py tests/test_overtime_engine_ds4.py tests/test_admin_timesheet_overtime_ui.py -q
+python -m pytest tests/test_jinja_template_integrity.py -q
+```
+
+Browser E2E remains recommended before declaring the whole Attendance Core ready
+for production use. Static tests prove contract coverage, not full UI readiness.
+
+## Open Risks
+
+- Full browser E2E across Attendance, Timesheet, Overtime, Dashboard, Reports, and
+  responsive layouts has not been completed in this checkpoint.
+- Legacy report paths and raw attendance compatibility remain active and should be
+  monitored with data-quality commands before cutover decisions.
+- Moving Attendance helpers out of `app.py` into a dedicated service package would
+  be a larger architecture refactor and should be authorized as a separate phase.
+
+## Next Recommended Step
+
+Priority: architecture consistency and production confidence.
+
+Run the browser E2E audit from `tutorial_prompt_audit.md` on the canonical flow:
+generate/finalize Attendance Calculation, generate Timesheet, approve Timesheet,
+create/approve Overtime, lock Overtime period, then generate Payroll. This is safe
+to start as an audit/verification phase; runtime service extraction needs separate
+approval.

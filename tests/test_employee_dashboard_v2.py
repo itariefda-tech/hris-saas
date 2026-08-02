@@ -7,6 +7,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import app as presensi
+from tests.test_attendance_calculation_stage5 import _seed_stage5_base
 
 
 @pytest.fixture()
@@ -103,6 +104,17 @@ def _enable_employee_dashboard_v2_security_addons() -> None:
     )
 
 
+def _stage5_employee_user() -> presensi.User:
+    return presensi.User(
+        id=50400,
+        email="stage5@test.local",
+        role="employee",
+        name="Stage5 Worker",
+        tier="enterprise",
+        tenant_id=50100,
+    )
+
+
 def _attach_seed_employee_to_tenant(db_path: Path, *, organization_type: str, tenant_name: str) -> int:
     package_key = (
         presensi.SUBSCRIPTION_PACKAGE_HRIS_PRO
@@ -127,6 +139,176 @@ def _attach_seed_employee_to_tenant(db_path: Path, *, organization_type: str, te
     finally:
         conn.close()
     return tenant_id
+
+
+def test_employee_v2_break_buttons_follow_event_based_break_scope(employee_v2_db, monkeypatch):
+    employee_user = _stage5_employee_user()
+    monkeypatch.setattr(presensi, "_today_key", lambda: "2026-07-18")
+    monkeypatch.setattr(presensi, "_attendance_local_now", lambda _tz=None: presensi.datetime(2026, 7, 18, 9, 0, 0))
+    monkeypatch.setattr(presensi, "_current_user", lambda: employee_user)
+    _enable_employee_dashboard_v2_for_client()
+
+    conn = presensi._db_connect()
+    try:
+        _seed_stage5_base(conn)
+        conn.execute(
+            """
+            UPDATE sites
+            SET latitude = ?, longitude = ?, radius_meters = ?
+            WHERE id = ?
+            """,
+            (-6.2, 106.816666, 250, 50300),
+        )
+        conn.execute(
+            """
+            INSERT INTO attendance_policies (
+                tenant_id, scope_type, site_id, shift_id, effective_from,
+                allow_gps, require_selfie, allow_qr, strict_proof_required,
+                created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (50100, "SITE", 50300, 50600, "2026-07-01", 1, 0, 0, 0, presensi._now_ts(), presensi._now_ts()),
+        )
+        conn.execute(
+            """
+            INSERT INTO attendance (
+                tenant_id, employee_id, client_id, branch_id, employee_name,
+                employee_email, date, time, action, method, source, assignment_id,
+                site_id, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                50100,
+                50500,
+                50200,
+                50300,
+                "Stage5 Worker",
+                "stage5@test.local",
+                "2026-07-18",
+                "08:00",
+                "checkin",
+                "gps",
+                "app",
+                50700,
+                50300,
+                "2026-07-18 08:00:00",
+            ),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    headers = {"X-CSRF-Token": "csrf-test"}
+    with flask_app.test_client() as client:
+        with client.session_transaction() as session:
+            session["user"] = {"id": employee_user.id, "role": employee_user.role, "email": employee_user.email}
+            session["csrf_token"] = "csrf-test"
+
+        page_without_break = client.get("/dashboard/pegawai-enterprise/attendance")
+        assert page_without_break.status_code == 200
+        html_without_break = page_without_break.get_data(as_text=True)
+        assert 'data-v2-attendance-action="break_start"' not in html_without_break
+        assert 'data-v2-attendance-action="break_end"' not in html_without_break
+
+        actor = presensi.User(
+            id=59920,
+            email="break.admin@test.local",
+            role="hr_superadmin",
+            name="Break Admin",
+            tier="enterprise",
+            tenant_id=50100,
+        )
+        presensi._create_break_schedule(
+            {
+                "name": "Event Based Site Break",
+                "scope_type": "SITE",
+                "site_id": 50300,
+                "shift_id": 50600,
+                "break_type": "event_based",
+                "break_minutes": 0,
+                "break_paid": 0,
+                "break_min_minutes": 0,
+                "break_max_minutes": 60,
+                "status": "active",
+                "effective_from": "2026-07-01",
+            },
+            actor,
+        )
+
+        page_with_break = client.get("/dashboard/pegawai-enterprise/attendance")
+        assert page_with_break.status_code == 200
+        html_with_break = page_with_break.get_data(as_text=True)
+        assert 'data-v2-attendance-action="break_start"' in html_with_break
+        assert 'data-v2-attendance-action="break_end"' in html_with_break
+
+        break_start = client.post(
+            "/api/attendance/break-start",
+            data={
+                "csrf_token": "csrf-test",
+                "method": "gps",
+                "lat": "-6.2",
+                "lng": "106.816666",
+                "accuracy": "10",
+                "device_time": "2026-07-18T09:00:00+07:00",
+            },
+            headers=headers,
+        )
+        assert break_start.status_code == 200
+        assert break_start.get_json()["data"]["action"] == "break_start"
+
+        break_end = client.post(
+            "/api/attendance/break-end",
+            data={
+                "csrf_token": "csrf-test",
+                "method": "gps",
+                "lat": "-6.2",
+                "lng": "106.816666",
+                "accuracy": "10",
+                "device_time": "2026-07-18T09:30:00+07:00",
+            },
+            headers=headers,
+        )
+        assert break_end.status_code == 200
+        assert break_end.get_json()["data"]["action"] == "break_end"
+
+
+def test_employee_v2_attendance_permission_renders_regularization_form(employee_v2_db):
+    _seed_employee_v2_data(employee_v2_db)
+    _enable_employee_dashboard_v2_for_client()
+    employee_user = presensi.User(
+        id=10,
+        email="guard@acme.test",
+        role="employee",
+        name="Guard Acme",
+        tier="basic",
+    )
+    presensi._create_attendance_correction_request(
+        {
+            "employee_user_id": employee_user.id,
+            "employee_email": employee_user.email,
+            "work_date": "2026-07-18",
+            "correction_type": "missing_punch",
+            "after": {"action": "checkout", "checkout": "17:00", "time": "17:00"},
+            "reason": "Forgot checkout after duty.",
+        },
+        employee_user,
+        submit=False,
+    )
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+
+    with flask_app.test_client() as client:
+        assert _login_employee(client).status_code == 200
+        page = client.get("/dashboard/pegawai-enterprise/attendance/permission")
+        assert page.status_code == 200
+        html = page.get_data(as_text=True)
+        assert 'data-v2-regularization-form' in html
+        assert 'name="regularization_type"' in html
+        assert 'data-v2-regularization-list' in html
+        assert 'data-v2-regularization-submit=' in html
+        assert 'data-v2-regularization-cancel=' in html
 
 
 def test_employee_without_enterprise_capability_stays_on_standard_dashboard(employee_v2_db):

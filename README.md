@@ -14,6 +14,8 @@ Employee Core 7 telah mencapai Phase 14. Status, migration/rollback, API/securit
 
 Employee Movement, Employment Status, dan Rehire telah memiliki roadmap serta handover di `docs/employee/EMPLOYEE_MOVEMENT_STATUS_REHIRE_ROADMAP.md` dan `docs/employee/EMPLOYEE_MOVEMENT_STATUS_REHIRE_HANDOVER.md`.
 
+Attendance Core enterprise architecture, canonical Attendance-to-Payroll contract, dan cutoff flow tersedia di `docs/attendance-payroll/ATTENDANCE_ARCHITECTURE.md`, `docs/attendance-payroll/CANONICAL_ATTENDANCE_PAYROLL_CONTRACT.md`, dan `docs/attendance-payroll/PAYROLL_ATTENDANCE_CUTOFF_FLOW.md`.
+
 ## Overview
 
 Platform ini adalah evolusi dari aplikasi HRIS outsource tradisional menjadi:

@@ -1,0 +1,251 @@
+<div data-holiday-root>
+<section class="card">
+  <div class="card-header-actions">
+    <div>
+      <h4>Holiday Calendar</h4>
+      <div class="muted small">Tanggal libur aktif dipakai backend Attendance Processing sebelum status attendance dihitung.</div>
+    </div>
+    <button class="btn secondary" type="button" data-holiday-refresh>Refresh</button>
+  </div>
+  <form class="form-grid" data-holiday-form>
+    <input type="hidden" name="id" />
+    <div class="field-group">
+      <label class="label" for="holidayName">Nama holiday</label>
+      <input class="input" id="holidayName" name="name" required autocomplete="off" />
+    </div>
+    <div class="field-group">
+      <label class="label" for="holidayDate">Tanggal</label>
+      <input class="input" id="holidayDate" name="holiday_date" type="date" required />
+    </div>
+    <div class="field-group">
+      <label class="label" for="holidayType">Tipe</label>
+      <select class="input" id="holidayType" name="holiday_type" required>
+        {% for item in holiday_types %}
+        <option value="{{ item }}">{{ item|replace("_", " ")|title }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="field-group">
+      <label class="label" for="holidayPayStatus">Pay status</label>
+      <select class="input" id="holidayPayStatus" name="pay_status" required>
+        {% for item in holiday_pay_statuses %}
+        <option value="{{ item }}">{{ item|replace("_", " ")|title }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="field-group">
+      <label class="label" for="holidayClient">Client</label>
+      <select class="input" id="holidayClient" name="client_id">
+        <option value="">Tenant/global scope</option>
+        {% for client in clients %}
+        <option value="{{ client.id }}">{{ client.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="field-group">
+      <label class="label" for="holidaySite">Site</label>
+      <select class="input" id="holidaySite" name="site_id">
+        <option value="">Tidak spesifik site</option>
+        {% for site in sites %}
+        <option value="{{ site.id }}" data-client-id="{{ site.client_id or '' }}">{{ site.name }}{% if site.client_name %} - {{ site.client_name }}{% endif %}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="field-group">
+      <label class="label" for="holidayRecurrence">Recurring</label>
+      <select class="input" id="holidayRecurrence" name="recurrence_type" required>
+        {% for item in holiday_recurrence_types %}
+        <option value="{{ item }}">{{ "Tahunan" if item == "yearly" else "Tidak" }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="field-group">
+      <label class="label" for="holidayStatus">Status</label>
+      <select class="input" id="holidayStatus" name="status" required>
+        {% for item in holiday_statuses %}
+        <option value="{{ item }}">{{ item|title }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="field-group">
+      <label class="label" for="holidayEffectiveFrom">Effective from</label>
+      <input class="input" id="holidayEffectiveFrom" name="effective_from" type="date" />
+    </div>
+    <div class="field-group">
+      <label class="label" for="holidayEffectiveTo">Effective to</label>
+      <input class="input" id="holidayEffectiveTo" name="effective_to" type="date" />
+    </div>
+    <div class="actions">
+      <button class="btn primary" type="submit" data-holiday-submit>Simpan</button>
+      <button class="btn secondary" type="button" data-holiday-reset>Reset</button>
+    </div>
+  </form>
+  <div class="muted small" data-holiday-status role="status" aria-live="polite"></div>
+</section>
+
+<section class="card">
+  <div class="card-header-actions">
+    <div>
+      <h4>Daftar Holiday</h4>
+      <div class="muted small">Archive menonaktifkan holiday tanpa menghapus riwayat.</div>
+    </div>
+    <select class="input" data-holiday-status-filter aria-label="Filter holiday status">
+      <option value="">Aktif dan inactive</option>
+      <option value="active">Active</option>
+      <option value="inactive">Inactive</option>
+      <option value="archived">Archived</option>
+    </select>
+  </div>
+  <div class="table-wrap">
+    <table class="table" aria-label="Holiday Calendar table">
+      <thead>
+        <tr>
+          <th>Holiday</th>
+          <th>Tanggal</th>
+          <th>Scope</th>
+          <th>Rule</th>
+          <th>Status</th>
+          <th>Aksi</th>
+        </tr>
+      </thead>
+      <tbody data-holiday-body>
+        <tr><td colspan="6" class="muted">Memuat holiday...</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+</div>
+
+<script>
+(() => {
+  const root = document.querySelector('[data-holiday-root]');
+  if (!root) return;
+  const csrf = document.querySelector('meta[name="csrf-token"]')?.content || '';
+  const form = root.querySelector('[data-holiday-form]');
+  const body = root.querySelector('[data-holiday-body]');
+  const statusNode = root.querySelector('[data-holiday-status]');
+  const filter = root.querySelector('[data-holiday-status-filter]');
+  const siteSelect = form.elements.site_id;
+  const clientSelect = form.elements.client_id;
+  let holidays = [];
+
+  const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[char]));
+  const setStatus = (message) => { statusNode.textContent = message || ''; };
+  const jsonForm = () => {
+    const data = Object.fromEntries(new FormData(form).entries());
+    ['client_id', 'site_id'].forEach((key) => { data[key] = data[key] ? Number(data[key]) : null; });
+    if (!data.effective_from) data.effective_from = data.holiday_date;
+    if (!data.effective_to) data.effective_to = null;
+    return data;
+  };
+  async function api(url, options = {}) {
+    const headers = {...(options.headers || {}), Accept: 'application/json'};
+    if (options.method && options.method !== 'GET') headers['X-CSRF-Token'] = csrf;
+    if (options.body && !(options.body instanceof FormData)) headers['Content-Type'] = 'application/json';
+    const response = await fetch(url, {...options, headers});
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok || payload.ok === false) throw new Error(payload.message || `HTTP ${response.status}`);
+    return payload.data ?? payload;
+  }
+  function scopeLabel(item) {
+    if (item.site_id) return `Site: ${item.site_name || item.site_id}`;
+    if (item.client_id) return `Client: ${item.client_name || item.client_id}`;
+    if (item.tenant_id) return 'Tenant';
+    return 'Global';
+  }
+  function render() {
+    body.innerHTML = holidays.length ? holidays.map((item) => `
+      <tr>
+        <td><strong>${esc(item.name)}</strong><br><span class="muted">${esc(item.holiday_type)}</span></td>
+        <td>${esc(item.holiday_date)}<br><span class="muted">${esc(item.effective_from || item.holiday_date)} - ${esc(item.effective_to || 'open')}</span></td>
+        <td>${esc(scopeLabel(item))}</td>
+        <td>${esc(item.recurrence_type || 'none')}<br><span class="muted">${esc(item.pay_status)}</span></td>
+        <td>${esc(item.status)}</td>
+        <td>
+          <div class="actions">
+            <button class="btn secondary" type="button" data-holiday-edit="${item.id}">Edit</button>
+            ${item.status !== 'archived' ? `<button class="btn secondary" type="button" data-holiday-archive="${item.id}">Archive</button>` : ''}
+          </div>
+        </td>
+      </tr>
+    `).join('') : '<tr><td colspan="6" class="muted">Belum ada Holiday Calendar pada scope ini.</td></tr>';
+  }
+  async function load() {
+    const query = filter.value ? `?status=${encodeURIComponent(filter.value)}` : '';
+    setStatus('Memuat Holiday Calendar...');
+    try {
+      holidays = await api(`/api/holidays${query}`);
+      render();
+      setStatus(`${holidays.length} holiday dimuat.`);
+    } catch (error) {
+      body.innerHTML = '<tr><td colspan="6" class="muted">Gagal memuat holiday.</td></tr>';
+      setStatus(error.message);
+    }
+  }
+  function resetForm() {
+    form.reset();
+    form.elements.id.value = '';
+    form.elements.status.value = 'active';
+    form.elements.recurrence_type.value = 'none';
+    form.elements.pay_status.value = 'paid';
+    form.elements.holiday_type.value = 'public';
+    root.querySelector('[data-holiday-submit]').textContent = 'Simpan';
+  }
+  function syncSiteOptions() {
+    const clientId = clientSelect.value;
+    Array.from(siteSelect.options).forEach((option) => {
+      if (!option.value) return;
+      option.hidden = Boolean(clientId) && option.dataset.clientId !== clientId;
+    });
+    const selected = siteSelect.selectedOptions[0];
+    if (selected && selected.hidden) siteSelect.value = '';
+  }
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const data = jsonForm();
+    const id = Number(form.elements.id.value || 0);
+    try {
+      await api(id ? `/api/holidays/${id}` : '/api/holidays', {
+        method: id ? 'PUT' : 'POST',
+        body: JSON.stringify(data),
+      });
+      resetForm();
+      await load();
+      setStatus(id ? 'Holiday berhasil diperbarui.' : 'Holiday berhasil dibuat.');
+    } catch (error) {
+      setStatus(error.message);
+    }
+  });
+  root.addEventListener('click', async (event) => {
+    const editButton = event.target.closest('[data-holiday-edit]');
+    if (editButton) {
+      const item = holidays.find((row) => Number(row.id) === Number(editButton.dataset.holidayEdit));
+      if (!item) return;
+      Object.entries(item).forEach(([key, value]) => {
+        if (form.elements[key]) form.elements[key].value = value ?? '';
+      });
+      root.querySelector('[data-holiday-submit]').textContent = 'Update';
+      syncSiteOptions();
+      form.scrollIntoView({block: 'start'});
+      return;
+    }
+    const archiveButton = event.target.closest('[data-holiday-archive]');
+    if (archiveButton) {
+      try {
+        await api(`/api/holidays/${archiveButton.dataset.holidayArchive}/archive`, {method: 'POST', body: JSON.stringify({})});
+        await load();
+        setStatus('Holiday berhasil di-archive.');
+      } catch (error) {
+        setStatus(error.message);
+      }
+    }
+  });
+  clientSelect.addEventListener('change', syncSiteOptions);
+  filter.addEventListener('change', load);
+  root.querySelector('[data-holiday-refresh]').addEventListener('click', load);
+  root.querySelector('[data-holiday-reset]').addEventListener('click', resetForm);
+  resetForm();
+  syncSiteOptions();
+  load();
+})();
+</script>

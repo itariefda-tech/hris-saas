@@ -358,6 +358,7 @@
 
       {% if v2_page.key == "attendance_permission" %}
       {% set permission = attendance_permission_payload %}
+      {% set regularization = permission.regularization|default({}) %}
       <section class="permission-hero" aria-label="Attendance permission command">
         <div>
           <span class="section-kicker">Permission Desk</span>
@@ -401,9 +402,35 @@
         <textarea class="input" name="reason" rows="3" placeholder="Alasan singkat untuk supervisor" aria-label="Alasan perizinan" required></textarea>
         <div class="form-grid">
           <input class="input" type="file" name="attachment" accept="image/*,application/pdf" aria-label="Lampiran perizinan" />
-          <button class="primary-action" type="submit">Kirim Perizinan</button>
+          <button class="secondary-action" type="submit" name="request_action" value="draft" data-v2-leave-save-draft>Simpan Draft</button>
+          <button class="primary-action" type="submit" name="request_action" value="submit" data-v2-leave-submit-main>Submit Leave</button>
         </div>
         <div class="inline-status" data-v2-leave-status role="status"></div>
+      </form>
+      <form class="permission-form-panel" data-v2-regularization-form>
+        <div class="section-head">
+          <div>
+            <span class="section-kicker">Attendance Regularization</span>
+          </div>
+        </div>
+        <div class="permission-type-grid">
+          {% for option in regularization.type_options|default([]) %}
+          <label class="permission-type-option">
+            <input type="radio" name="regularization_type" value="{{ option.value }}" {% if loop.first %}checked{% endif %} />
+            <strong>{{ option.label }}</strong>
+          </label>
+          {% endfor %}
+        </div>
+        <div class="form-grid">
+          <input class="input" name="work_date" type="date" aria-label="Tanggal regularization" required />
+          <input class="input" name="time" type="time" aria-label="Jam regularization" required />
+        </div>
+        <textarea class="input" name="reason" rows="3" placeholder="Alasan koreksi attendance" aria-label="Alasan regularization" required></textarea>
+        <div class="form-grid">
+          <button class="secondary-action" type="submit" name="request_action" value="draft">Simpan Draft</button>
+          <button class="primary-action" type="submit" name="request_action" value="submit">Submit Regularization</button>
+        </div>
+        <div class="inline-status" data-v2-regularization-status role="status"></div>
       </form>
       <section class="permission-type-summary" aria-label="Ringkasan jenis perizinan">
         {% for option in permission.type_options %}
@@ -412,6 +439,39 @@
           <strong>{{ permission.type_counts.get(option.value, 0) }}</strong>
         </article>
         {% endfor %}
+      </section>
+      <section class="permission-history-panel" aria-label="Riwayat attendance regularization">
+        <div class="section-head">
+          <div>
+            <span class="section-kicker">Regularization Log</span>
+            <h2>Riwayat Regularization</h2>
+          </div>
+        </div>
+        <div class="permission-history-list" data-v2-regularization-list>
+          {% for item in regularization["items"]|default([]) %}
+          <article class="permission-history-item is-{{ item.status }}" data-regularization-id="{{ item.id }}">
+            <div>
+              <strong>{{ item.type_label }}</strong>
+              <span>{{ item.work_date }} / {{ item.time or "-" }}</span>
+            </div>
+            <em>{{ item.status_label }}</em>
+            <p>{{ item.reason }}</p>
+            <small>{{ item.created_at or "-" }}</small>
+            {% if item.can_submit %}
+            <button class="small-action" type="button" data-v2-regularization-submit="{{ item.id }}">Submit</button>
+            {% endif %}
+            {% if item.can_cancel %}
+            <button class="small-action" type="button" data-v2-regularization-cancel="{{ item.id }}">Cancel</button>
+            {% endif %}
+          </article>
+          {% else %}
+          <div class="permission-empty">
+            <span class="attendance-menu-icon attendance-menu-icon--permission" aria-hidden="true"></span>
+            <strong>Belum ada regularization</strong>
+            <p>Draft dan submitted attendance regularization akan muncul di sini.</p>
+          </div>
+          {% endfor %}
+        </div>
       </section>
       <section class="permission-history-panel" aria-label="Riwayat perizinan pribadi">
         <div class="section-head">
@@ -436,6 +496,12 @@
             {% endif %}
             {% if item.attachment_url %}
             <a href="{{ item.attachment_url }}" target="_blank" rel="noopener">Lampiran</a>
+            {% endif %}
+            {% if item.can_submit %}
+            <button class="small-action" type="button" data-v2-leave-submit="{{ item.id }}">Submit</button>
+            {% endif %}
+            {% if item.can_cancel %}
+            <button class="small-action" type="button" data-v2-leave-cancel="{{ item.id }}">Cancel</button>
             {% endif %}
           </article>
           {% else %}
@@ -508,6 +574,7 @@
 
       {% if v2_page.key == "attendance_check" %}
       {% set today_work_plan = dashboard_v2_payload.attendance.work_plan %}
+      {% set attendance_break = dashboard_v2_payload.attendance.break|default({}) %}
       <section class="attendance-work-plan-card" data-v2-work-plan-card data-work-mode="{{ today_work_plan.work_mode }}">
         <div class="attendance-work-plan-row">
           <div class="attendance-work-plan-primary">
@@ -569,6 +636,10 @@
         <div class="coordinate-line" data-v2-coordinate-line>Koordinat belum diambil.</div>
         <div class="attendance-action-grid">
           <button class="primary-action" type="button" data-v2-attendance-action="checkin">MASUK</button>
+          {% if attendance_break.enabled %}
+          <button class="secondary-action" type="button" data-v2-attendance-action="break_start">BREAK IN</button>
+          <button class="secondary-action" type="button" data-v2-attendance-action="break_end">BREAK OUT</button>
+          {% endif %}
           <button class="secondary-action" type="button" data-v2-attendance-action="checkout">PULANG</button>
         </div>
         <div class="inline-status" role="status" data-v2-attendance-status-line></div>
@@ -1457,7 +1528,10 @@
             <input class="input" type="file" name="attachment" accept="image/*,application/pdf" aria-label="Lampiran permission" />
           </div>
           <textarea class="input" name="reason" rows="3" placeholder="Alasan" aria-label="Alasan permission"></textarea>
-          <button class="primary-action" type="submit">Submit Permission</button>
+          <div class="form-grid">
+            <button class="secondary-action" type="submit" name="request_action" value="draft" data-v2-leave-save-draft>Simpan Draft</button>
+            <button class="primary-action" type="submit" name="request_action" value="submit" data-v2-leave-submit-main>Submit Permission</button>
+          </div>
           <div class="inline-status" data-v2-leave-status></div>
         </form>
         <div class="command-panel">

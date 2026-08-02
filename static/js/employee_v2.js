@@ -542,17 +542,18 @@
   function syncPermissionBaseType(form){
     const selected = form.querySelector('input[name="permission_type"]:checked')?.value || "";
     const base = form.querySelector("[data-v2-permission-base-type]");
-    if (base) base.value = selected === "sakit" ? "sakit" : "izin";
+    if (base) base.value = ["sakit", "sick"].includes(selected) ? "sakit" : "izin";
   }
 
   function permissionStatusLabel(status){
-    const value = String(status || "pending").toLowerCase();
-    if (value === "approved") return "Approved";
-    if (value === "rejected") return "Rejected";
-    return "Pending";
+    const value = String(status || "draft").toLowerCase();
+    if (value === "draft") return "Draft";
+    if (value === "cancelled") return "Cancelled";
+    return "Submitted";
   }
 
   function permissionTypeLabel(item){
+    if (item?.type_label) return item.type_label;
     const reason = String(item?.reason || "");
     const markers = [
       ["[Izin terlambat]", "Izin Terlambat"],
@@ -616,6 +617,8 @@
       const note = item.note ? `<small>Catatan: ${escapeHtml(item.note)}</small>` : "";
       const approver = item.approver && item.approver !== "-" ? ` / ${escapeHtml(item.approver)}` : "";
       const attachment = item.attachment_url ? `<a href="${escapeHtml(item.attachment_url)}" target="_blank" rel="noopener">Lampiran</a>` : "";
+      const submit = item.can_submit ? `<button class="small-action" type="button" data-v2-leave-submit="${escapeHtml(item.id || "")}">Submit</button>` : "";
+      const cancel = item.can_cancel ? `<button class="small-action" type="button" data-v2-leave-cancel="${escapeHtml(item.id || "")}">Cancel</button>` : "";
       return `
         <article class="permission-history-item is-${escapeHtml(status)}">
           <div>
@@ -627,9 +630,37 @@
           <small>${escapeHtml(item.created_at || "-")}${approver}</small>
           ${note}
           ${attachment}
+          ${submit}
+          ${cancel}
         </article>
       `;
     }).join("");
+    list.querySelectorAll("[data-v2-leave-submit]").forEach((button) => {
+      button.addEventListener("click", () => transitionPermissionRequest(button, "submit"));
+    });
+    list.querySelectorAll("[data-v2-leave-cancel]").forEach((button) => {
+      button.addEventListener("click", () => transitionPermissionRequest(button, "cancel"));
+    });
+  }
+
+  async function transitionPermissionRequest(button, action){
+    const id = button?.dataset.v2LeaveSubmit || button?.dataset.v2LeaveCancel || "";
+    if (!id) return;
+    const status = document.querySelector("[data-v2-leave-status]");
+    button.disabled = true;
+    if (status) status.textContent = action === "submit" ? "Submit draft izin..." : "Membatalkan izin...";
+    const data = new FormData();
+    data.append("csrf_token", csrfToken);
+    try {
+      const response = await fetch(`/api/leave/requests/${encodeURIComponent(id)}/${action}`, { method: "POST", body: data });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || !payload.ok) throw new Error(payload.message || "Pengajuan izin gagal diproses.");
+      if (status) status.textContent = payload.message || "Pengajuan izin diproses.";
+      await refreshPermissionHistory();
+    } catch (err) {
+      if (status) status.textContent = err.message || "Pengajuan izin gagal diproses.";
+      button.disabled = false;
+    }
   }
 
   async function refreshPermissionHistory(){
@@ -673,6 +704,7 @@
         const endpoint = dashboardData.actions?.leave_request || "/api/leave/request";
         const data = new FormData(form);
         data.append("csrf_token", csrfToken);
+        data.set("request_action", event.submitter?.value || "submit");
         if (status) status.textContent = "Mengirim pengajuan...";
         if (submit) submit.disabled = true;
         try {

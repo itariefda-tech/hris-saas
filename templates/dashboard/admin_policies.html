@@ -71,9 +71,10 @@
 
 {% if user.role == "hr_superadmin" and policy_tab == "shift" %}
 <div class="work-rules-shell">
-  <nav class="tabs hr-management-child-tabs hr-management-child-tabs--compact" aria-label="Shift Tabs">
+  <nav class="tabs hr-management-child-tabs hr-management-child-tabs--compact" aria-label="Schedule Rules Tabs">
     <a class="tab-btn hr-management-child-tab {% if shift_child_tab == 'shift-setup' %}active{% endif %}" href="{{ url_for('admin.policies', tab='shift', shift_tab='shift-setup') }}" {% if shift_child_tab == 'shift-setup' %}aria-current="page"{% endif %}><span>Shift Setup</span></a>
     <a class="tab-btn hr-management-child-tab {% if shift_child_tab == 'work-mode' %}active{% endif %}" href="{{ url_for('admin.policies', tab='shift', shift_tab='work-mode') }}" {% if shift_child_tab == 'work-mode' %}aria-current="page"{% endif %}><span>Work Mode Setup</span></a>
+    <a class="tab-btn hr-management-child-tab {% if shift_child_tab == 'holiday-calendar' %}active{% endif %}" href="{{ url_for('admin.policies', tab='shift', shift_tab='holiday-calendar') }}" {% if shift_child_tab == 'holiday-calendar' %}aria-current="page"{% endif %}><span>Holiday Calendar</span></a>
   </nav>
   {% if shift_child_tab == "shift-setup" %}
     <section class="card work-rules-section" id="shift-setup" data-shift-master-ui>
@@ -174,7 +175,7 @@
       {% endfor %}
     </section>
 
-  {% else %}
+  {% elif shift_child_tab == "work-mode" %}
     <section class="card work-rules-section" id="work-mode-setup" data-work-mode-policy-ui>
       <div class="work-rules-head">
         <div>
@@ -225,6 +226,8 @@
         {% endfor %}
       </div>
     </section>
+  {% else %}
+    {% include "dashboard/_holiday_calendar_panel.html" %}
   {% endif %}
 </div>
 {% endif %}
@@ -233,6 +236,8 @@
 <nav class="tabs hr-management-child-tabs hr-management-child-tabs--compact" aria-label="Policies Tabs">
   <a class="tab-btn hr-management-child-tab {% if policy_child_tab == 'create' %}active{% endif %}" href="{{ url_for('admin.policies', tab='policies', policy_child_tab='create') }}" {% if policy_child_tab == 'create' %}aria-current="page"{% endif %}><span>Policies</span></a>
   <a class="tab-btn hr-management-child-tab {% if policy_child_tab == 'list' %}active{% endif %}" href="{{ url_for('admin.policies', tab='policies', policy_child_tab='list') }}" {% if policy_child_tab == 'list' %}aria-current="page"{% endif %}><span>Daftar Policy</span></a>
+  <a class="tab-btn hr-management-child-tab {% if policy_child_tab == 'leave-policy' %}active{% endif %}" href="{{ url_for('admin.policies', tab='policies', policy_child_tab='leave-policy') }}" {% if policy_child_tab == 'leave-policy' %}aria-current="page"{% endif %}><span>Leave Policy</span></a>
+  <a class="tab-btn hr-management-child-tab {% if policy_child_tab == 'break-management' %}active{% endif %}" href="{{ url_for('admin.policies', tab='policies', policy_child_tab='break-management') }}" {% if policy_child_tab == 'break-management' %}aria-current="page"{% endif %}><span>Break Management</span></a>
 </nav>
 {% endif %}
 
@@ -537,6 +542,229 @@
             <option value="0" {% if not p.patrol_ops_enabled %}selected{% endif %}>Tidak</option>
           </select>
         </div>
+        <div class="btn-row">
+          <button class="btn primary btn-fixed-100" type="submit">Simpan</button>
+        </div>
+      </form>
+      <div class="modal-footer">
+        <button class="btn secondary full" type="button" data-modal-close>Tutup</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endfor %}
+{% endif %}
+
+{% if policy_tab != "shift" and policy_child_tab == "break-management" %}
+{% include "dashboard/_break_management_panel.html" %}
+{% endif %}
+
+{% if policy_tab != "shift" and policy_child_tab == "leave-policy" %}
+<div class="card" data-leave-policy-panel>
+  <div class="work-rules-head">
+    <h4>Leave Policy</h4>
+  </div>
+  <form class="form-grid" method="post" action="{{ url_for('admin.leave_policy_save') }}" data-leave-policy-form>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+    <div class="form-row">
+      <label class="label" for="leave-policy-name">Nama Policy</label>
+      <input class="input" id="leave-policy-name" name="name" value="Outsource Security Leave Policy" required />
+    </div>
+    <div class="form-row">
+      <label class="label" for="leave-policy-scope">Scope</label>
+      <select class="input" id="leave-policy-scope" name="scope_type" required>
+        {% for option in leave_policy_scopes %}
+        <option value="{{ option.value }}">{{ option.label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    {% if show_policy_client %}
+    <div class="form-row">
+      <label class="label" for="leave-policy-client">{{ policy_client_label }}</label>
+      <select class="input" id="leave-policy-client" name="client_id">
+        <option value="" selected>Pilih {{ policy_client_label|lower }}</option>
+        {% for c in clients %}
+        <option value="{{ c.id }}">{{ c.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    {% endif %}
+    {% if show_policy_site %}
+    <div class="form-row">
+      <label class="label" for="leave-policy-site">{{ policy_site_label }}</label>
+      <select class="input" id="leave-policy-site" name="site_id">
+        <option value="" selected>Pilih {{ policy_site_label|lower }}</option>
+        {% for s in sites %}
+        <option value="{{ s.id }}" data-client-id="{{ s.client_id or '' }}">{% if show_policy_client_column %}{{ s.client_name or '-' }} - {% endif %}{{ s.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    {% endif %}
+    <div class="form-row">
+      <label class="label" for="leave-policy-employee">Employee</label>
+      <select class="input" id="leave-policy-employee" name="employee_id">
+        <option value="" selected>Pilih employee</option>
+        {% for employee in policy_employees or [] %}
+        <option value="{{ employee.employee_id }}" data-client-id="{{ employee.client_id or '' }}" data-site-id="{{ employee.site_id or '' }}">{{ employee.nik or '-' }} - {{ employee.name or employee.email }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="form-row">
+      <label class="label" for="leave-policy-from">Berlaku Mulai</label>
+      <input class="input" id="leave-policy-from" type="text" name="effective_from" placeholder="DD-MM-YYYY" required data-policy-date />
+    </div>
+    <div class="form-row">
+      <label class="label" for="leave-policy-to">Berlaku Sampai</label>
+      <input class="input" id="leave-policy-to" type="text" name="effective_to" placeholder="DD-MM-YYYY" data-policy-date />
+    </div>
+    <div class="form-row">
+      <label class="label" for="leave-policy-enabled">Leave Request</label>
+      <select class="input" id="leave-policy-enabled" name="enable_leave_request">
+        <option value="1" selected>Aktif</option>
+        <option value="0">Nonaktif</option>
+      </select>
+    </div>
+    <div class="form-row">
+      <label class="label" for="leave-policy-status">Status Policy</label>
+      <select class="input" id="leave-policy-status" name="status">
+        {% for status in leave_policy_statuses %}
+        <option value="{{ status }}">{{ status|title }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    {% for key, option in leave_policy_type_options.items() %}
+    <div class="form-row">
+      <label class="label" for="leave-policy-{{ key }}">{{ option.label }}</label>
+      <select class="input" id="leave-policy-{{ key }}" name="{{ key }}_enabled">
+        <option value="1"{% if key != 'annual' %} selected{% endif %}>Aktif</option>
+        <option value="0"{% if key == 'annual' %} selected{% endif %}>Nonaktif</option>
+      </select>
+    </div>
+    {% endfor %}
+    <div class="form-row">
+      <button class="btn primary btn-fixed-100" type="submit">Simpan</button>
+    </div>
+  </form>
+</div>
+
+<div class="card">
+  <table class="table table-wide" aria-label="Daftar leave policy">
+    <thead>
+      <tr>
+        <th>Scope</th>
+        <th>Periode</th>
+        <th>Leave Types</th>
+        <th>Status</th>
+        <th>Aksi</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% if not leave_policies %}
+      <tr><td colspan="5" class="muted">Belum ada Leave Policy. Default semua leave type aktif sampai policy dibuat.</td></tr>
+      {% endif %}
+      {% for policy in leave_policies %}
+      <tr>
+        <td>
+          <strong>{{ policy.scope_type }}</strong><br>
+          <span class="muted">{% if policy.employee_name %}{{ policy.employee_name }}{% elif policy.site_name %}{{ policy.site_name }}{% elif policy.client_name %}{{ policy.client_name }}{% else %}Tenant{% endif %}</span>
+        </td>
+        <td>{{ policy.effective_from|ddmmyyyy }}{% if policy.effective_to %} - {{ policy.effective_to|ddmmyyyy }}{% endif %}</td>
+        <td>
+          {% for key, option in leave_policy_type_options.items() %}
+          <span class="badge {% if policy.get(key ~ '_enabled') %}success{% else %}secondary{% endif %}">{{ key|title }} {{ 'ON' if policy.get(key ~ '_enabled') else 'OFF' }}</span>
+          {% endfor %}
+        </td>
+        <td><span class="badge {% if policy.status == 'active' %}success{% else %}secondary{% endif %}">{{ policy.status|title }}</span></td>
+        <td><button class="btn secondary" type="button" data-modal-open="leave-policy-edit-{{ policy.id }}">Edit</button></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+{% for policy in leave_policies %}
+<div class="modal" id="leave-policy-edit-{{ policy.id }}" aria-hidden="true">
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="leave-policy-edit-title-{{ policy.id }}">
+    <div class="modal-title" id="leave-policy-edit-title-{{ policy.id }}">Edit Leave Policy</div>
+    <div class="stack">
+      <form class="form-grid" method="post" action="{{ url_for('admin.leave_policy_save') }}" data-leave-policy-form>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <input type="hidden" name="policy_id" value="{{ policy.id }}" />
+        <div class="form-row">
+          <label class="label" for="leave-policy-name-{{ policy.id }}">Nama Policy</label>
+          <input class="input" id="leave-policy-name-{{ policy.id }}" name="name" value="{{ policy.name }}" required />
+        </div>
+        <div class="form-row">
+          <label class="label" for="leave-policy-scope-{{ policy.id }}">Scope</label>
+          <select class="input" id="leave-policy-scope-{{ policy.id }}" name="scope_type" required>
+            {% for option in leave_policy_scopes %}
+            <option value="{{ option.value }}" {% if policy.scope_type == option.value %}selected{% endif %}>{{ option.label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        {% if show_policy_client %}
+        <div class="form-row">
+          <label class="label" for="leave-policy-client-{{ policy.id }}">{{ policy_client_label }}</label>
+          <select class="input" id="leave-policy-client-{{ policy.id }}" name="client_id">
+            <option value="" {% if not policy.client_id %}selected{% endif %}>Pilih {{ policy_client_label|lower }}</option>
+            {% for c in clients %}
+            <option value="{{ c.id }}" {% if policy.client_id == c.id %}selected{% endif %}>{{ c.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        {% endif %}
+        {% if show_policy_site %}
+        <div class="form-row">
+          <label class="label" for="leave-policy-site-{{ policy.id }}">{{ policy_site_label }}</label>
+          <select class="input" id="leave-policy-site-{{ policy.id }}" name="site_id">
+            <option value="" {% if not policy.site_id %}selected{% endif %}>Pilih {{ policy_site_label|lower }}</option>
+            {% for s in sites %}
+            <option value="{{ s.id }}" data-client-id="{{ s.client_id or '' }}" {% if policy.site_id == s.id %}selected{% endif %}>{% if show_policy_client_column %}{{ s.client_name or '-' }} - {% endif %}{{ s.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        {% endif %}
+        <div class="form-row">
+          <label class="label" for="leave-policy-employee-{{ policy.id }}">Employee</label>
+          <select class="input" id="leave-policy-employee-{{ policy.id }}" name="employee_id">
+            <option value="" {% if not policy.employee_id %}selected{% endif %}>Pilih employee</option>
+            {% for employee in policy_employees or [] %}
+            <option value="{{ employee.employee_id }}" data-client-id="{{ employee.client_id or '' }}" data-site-id="{{ employee.site_id or '' }}" {% if policy.employee_id == employee.employee_id %}selected{% endif %}>{{ employee.nik or '-' }} - {{ employee.name or employee.email }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-row">
+          <label class="label" for="leave-policy-from-{{ policy.id }}">Berlaku Mulai</label>
+          <input class="input" id="leave-policy-from-{{ policy.id }}" type="text" name="effective_from" value="{{ policy.effective_from|ddmmyyyy }}" placeholder="DD-MM-YYYY" required data-policy-date />
+        </div>
+        <div class="form-row">
+          <label class="label" for="leave-policy-to-{{ policy.id }}">Berlaku Sampai</label>
+          <input class="input" id="leave-policy-to-{{ policy.id }}" type="text" name="effective_to" value="{{ policy.effective_to|ddmmyyyy or '' }}" placeholder="DD-MM-YYYY" data-policy-date />
+        </div>
+        <div class="form-row">
+          <label class="label" for="leave-policy-enabled-{{ policy.id }}">Leave Request</label>
+          <select class="input" id="leave-policy-enabled-{{ policy.id }}" name="enable_leave_request">
+            <option value="1" {% if policy.enable_leave_request %}selected{% endif %}>Aktif</option>
+            <option value="0" {% if not policy.enable_leave_request %}selected{% endif %}>Nonaktif</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label class="label" for="leave-policy-status-{{ policy.id }}">Status Policy</label>
+          <select class="input" id="leave-policy-status-{{ policy.id }}" name="status">
+            {% for status in leave_policy_statuses %}
+            <option value="{{ status }}" {% if policy.status == status %}selected{% endif %}>{{ status|title }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        {% for key, option in leave_policy_type_options.items() %}
+        <div class="form-row">
+          <label class="label" for="leave-policy-{{ key }}-{{ policy.id }}">{{ option.label }}</label>
+          <select class="input" id="leave-policy-{{ key }}-{{ policy.id }}" name="{{ key }}_enabled">
+            <option value="1" {% if policy.get(key ~ '_enabled') %}selected{% endif %}>Aktif</option>
+            <option value="0" {% if not policy.get(key ~ '_enabled') %}selected{% endif %}>Nonaktif</option>
+          </select>
+        </div>
+        {% endfor %}
         <div class="btn-row">
           <button class="btn primary btn-fixed-100" type="submit">Simpan</button>
         </div>

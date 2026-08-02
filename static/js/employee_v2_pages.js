@@ -138,10 +138,20 @@ function init(){
   function readPendingAttendanceAction(){
     try {
       const action = window.sessionStorage?.getItem(pak) || "";
-      return ["checkin", "checkout"].includes(action) ? action : "";
+      return ["checkin", "checkout", "break_start", "break_end"].includes(action) ? action : "";
     } catch (err) {
       return "";
     }
+  }
+
+  function attendanceActionLabel(action){
+    const labels = {
+      checkin: "Masuk",
+      checkout: "Pulang",
+      break_start: "Break In",
+      break_end: "Break Out",
+    };
+    return labels[String(action || "").toLowerCase()] || "Attendance";
   }
 
   function syncSelfieCameraControls(messageMode){
@@ -159,8 +169,8 @@ function init(){
       setStatus(
         status,
         pendingAction
-          ? "Camera siap dipakai untuk submit Masuk/Pulang."
-          : "Buka live selfie dari tombol Masuk atau Pulang.",
+          ? `Camera siap dipakai untuk submit ${attendanceActionLabel(pendingAction)}.`
+          : "Buka live selfie dari tombol attendance.",
         Boolean(pendingAction)
       );
     }
@@ -227,6 +237,9 @@ function init(){
       checkin_missing: "Belum ada check-in hari ini. Lakukan check-in sebelum pulang.",
       already_checked_in: "Check-in hari ini sudah tercatat.",
       already_checked_out: "Check-out hari ini sudah tercatat.",
+      break_not_event_based: "Break In/Out hanya aktif untuk Break Management event based pada scope ini.",
+      break_already_open: "Break In sudah tercatat. Lakukan Break Out terlebih dahulu.",
+      break_start_missing: "Belum ada Break In yang aktif.",
       employee_missing: "Data master pegawai belum lengkap. Hubungi HR/admin agar akun ditautkan ke data employee.",
       employee_inactive: "Data pegawai belum aktif. Hubungi HR/admin untuk aktivasi.",
       work_plan_missing: "Jadwal kerja hari ini belum lengkap. Sistem memakai assignment default jika tersedia.",
@@ -273,7 +286,7 @@ function init(){
     panel.classList.toggle("is-ready", ready);
     panel.classList.toggle("is-blocked", !ready);
     title.textContent = ready
-      ? `${action === "checkout" ? "Pulang" : "Masuk"} siap dipakai`
+      ? `${attendanceActionLabel(action)} siap dipakai`
       : attendanceReadinessMessage(blockers[0]);
     const chips = [];
     if (ready) chips.push({ cls: "is-ok", text: "Assignment aktif" });
@@ -414,10 +427,16 @@ function init(){
   }
 
   async function refreshAttendanceReadiness(preferredAction = "checkin"){
-    const firstAction = preferredAction === "checkout" ? "checkout" : "checkin";
-    const secondAction = firstAction === "checkout" ? "checkin" : "checkout";
-    await loadAttendanceReadiness(firstAction, true);
-    await loadAttendanceReadiness(secondAction, false);
+    const actions = qsa("[data-v2-attendance-action]")
+      .map((button) => button.dataset.v2AttendanceAction || "")
+      .filter(Boolean);
+    const ordered = [
+      preferredAction,
+      ...actions.filter((item) => item !== preferredAction),
+    ].filter((item, index, list) => item && list.indexOf(item) === index);
+    for (const item of ordered) {
+      await loadAttendanceReadiness(item, item === ordered[0]);
+    }
   }
 
   function updateNetworkBanner(){
@@ -469,7 +488,13 @@ function init(){
     const status = qs("[data-v2-attendance-status-line]");
     if (!form) return;
     const method = qs("[data-v2-att-method]")?.value || "gps_selfie";
-    const endpoint = action === "checkout" ? "/api/attendance/checkout" : "/api/attendance/checkin";
+    const endpointByAction = {
+      checkin: "/api/attendance/checkin",
+      checkout: "/api/attendance/checkout",
+      break_start: "/api/attendance/break-start",
+      break_end: "/api/attendance/break-end",
+    };
+    const endpoint = endpointByAction[action] || endpointByAction.checkin;
     const selfie = null;
     const liveSelfie = readLiveSelfie();
 
@@ -480,7 +505,7 @@ function init(){
     }
 
     if (method === "gps_selfie" && !selfie && !liveSelfie) {
-      setStatus(status, "Menyiapkan GPS dan membuka Selfie Validation...", null);
+      setStatus(status, `Menyiapkan GPS dan membuka Selfie Validation untuk ${attendanceActionLabel(action)}...`, null);
       if (lastPosition?.lat == null) await capturePosition();
       try {
         window.sessionStorage?.setItem(pak, action);
@@ -535,16 +560,17 @@ function init(){
       formData.append("selfie_captured_at", liveSelfie.capturedAt);
     }
 
-    setStatus(status, "Mengirim attendance...", null);
+    setStatus(status, `Mengirim ${attendanceActionLabel(action)}...`, null);
     const result = await safeFetch(endpoint, { method: "POST", body: formData });
     setStatus(status, result.message, result.ok);
     if (result.ok) {
-      setDutyState(action === "checkout" ? "OFF DUTY" : "ON DUTY");
+      if (action === "checkout") setDutyState("OFF DUTY");
+      if (action === "checkin") setDutyState("ON DUTY");
       if (liveSelfie && !selfie) window.sessionStorage?.removeItem(lsk);
       window.sessionStorage?.removeItem(pak);
       renderLiveSelfieReady();
       await loadAttendanceToday();
-      await refreshAttendanceReadiness(action === "checkin" ? "checkout" : "checkin");
+      await refreshAttendanceReadiness(action === "checkin" ? "checkout" : action);
     }
   }
 
@@ -608,6 +634,7 @@ function init(){
     const status = qs("[data-v2-leave-status]");
     const formData = new FormData(form);
     appendCsrf(formData);
+    formData.set("request_action", form.dataset.submitAction || "submit");
     setStatus(status, "Mengirim pengajuan...", null);
     const result = await safeFetch("/api/leave/request", { method: "POST", body: formData });
     setStatus(status, result.message, result.ok);
@@ -615,6 +642,99 @@ function init(){
       form.reset();
       await loadLeaveHistory();
     }
+  }
+
+  function renderRegularizationRows(rows){
+    const list = qs("[data-v2-regularization-list]");
+    if (!list) return;
+    const items = Array.isArray(rows) ? rows : [];
+    list.innerHTML = "";
+    if (!items.length) {
+      list.innerHTML = '<div class="permission-empty"><strong>Belum ada regularization</strong><p>Draft dan submitted attendance regularization akan muncul di sini.</p></div>';
+      return;
+    }
+    items.slice(0, 12).forEach((row) => {
+      const item = document.createElement("article");
+      item.className = `permission-history-item is-${escapeHtml(row.status || "draft")}`;
+      item.dataset.regularizationId = String(row.id || "");
+      const submit = row.can_submit
+        ? `<button class="small-action" type="button" data-v2-regularization-submit="${escapeHtml(row.id || "")}">Submit</button>`
+        : "";
+      const cancel = row.can_cancel
+        ? `<button class="small-action" type="button" data-v2-regularization-cancel="${escapeHtml(row.id || "")}">Cancel</button>`
+        : "";
+      item.innerHTML = `
+        <div>
+          <strong>${escapeHtml(row.type_label || row.regularization_type || "Regularization")}</strong>
+          <span>${escapeHtml(row.work_date || "-")} / ${escapeHtml(row.time || "-")}</span>
+        </div>
+        <em>${escapeHtml(row.status_label || row.status || "Draft")}</em>
+        <p>${escapeHtml(row.reason || "-")}</p>
+        <small>${escapeHtml(row.created_at || "-")}</small>
+        ${submit}
+        ${cancel}
+      `;
+      list.appendChild(item);
+      item.querySelector("[data-v2-regularization-submit]")?.addEventListener("click", (event) => {
+        submitRegularizationDraft(event.currentTarget);
+      });
+      item.querySelector("[data-v2-regularization-cancel]")?.addEventListener("click", (event) => {
+        cancelRegularization(event.currentTarget);
+      });
+    });
+  }
+
+  async function loadRegularizations(){
+    const list = qs("[data-v2-regularization-list]");
+    if (!list) return;
+    const result = await safeFetch("/api/attendance/regularizations");
+    if (!result.ok) {
+      list.innerHTML = `<div class="muted-line">${escapeHtml(result.message || "Regularization gagal dimuat.")}</div>`;
+      return;
+    }
+    renderRegularizationRows(Array.isArray(result.data) ? result.data : []);
+  }
+
+  async function submitRegularization(form, submitter){
+    const status = qs("[data-v2-regularization-status]");
+    const formData = new FormData(form);
+    appendCsrf(formData);
+    formData.set("request_action", submitter?.value || "submit");
+    setStatus(status, "Mengirim regularization...", null);
+    const result = await safeFetch("/api/attendance/regularizations", { method: "POST", body: formData });
+    setStatus(status, result.message, result.ok);
+    if (result.ok) {
+      form.reset();
+      await loadRegularizations();
+    }
+  }
+
+  async function submitRegularizationDraft(button){
+    const id = button?.dataset.v2RegularizationSubmit || "";
+    if (!id) return;
+    const status = qs("[data-v2-regularization-status]");
+    button.disabled = true;
+    setStatus(status, "Submit draft regularization...", null);
+    const formData = new FormData();
+    appendCsrf(formData);
+    const result = await safeFetch(`/api/attendance/regularizations/${encodeURIComponent(id)}/submit`, { method: "POST", body: formData });
+    setStatus(status, result.message, result.ok);
+    if (result.ok) await loadRegularizations();
+    else button.disabled = false;
+  }
+
+  async function cancelRegularization(button){
+    const id = button?.dataset.v2RegularizationCancel || "";
+    if (!id) return;
+    const status = qs("[data-v2-regularization-status]");
+    button.disabled = true;
+    setStatus(status, "Membatalkan regularization...", null);
+    const formData = new FormData();
+    appendCsrf(formData);
+    const result = await safeFetch(`/api/attendance/regularizations/${encodeURIComponent(id)}/cancel`, { method: "POST", body: formData });
+    setStatus(status, result.message, result.ok);
+    if (result.ok) await loadRegularizations();
+    else button.disabled = false;
   }
 
   async function loadLeaveHistory(){
@@ -631,12 +751,62 @@ function init(){
       list.innerHTML = '<div class="muted-line">Belum ada pengajuan izin.</div>';
       return;
     }
-    rows.slice(0, 8).forEach((row) => {
-      const item = document.createElement("div");
-      item.className = "timeline-item";
-      item.innerHTML = `<strong>${escapeHtml(row.leave_type || row.type || "izin")} / ${escapeHtml(row.status || "pending")}</strong><span>${escapeHtml(row.date_from || "-")} - ${escapeHtml(row.date_to || "-")}</span>`;
+    rows.slice(0, 12).forEach((row) => {
+      const item = document.createElement("article");
+      item.className = `permission-history-item is-${escapeHtml(row.status || "draft")}`;
+      const submit = row.can_submit
+        ? `<button class="small-action" type="button" data-v2-leave-submit="${escapeHtml(row.id || "")}">Submit</button>`
+        : "";
+      const cancel = row.can_cancel
+        ? `<button class="small-action" type="button" data-v2-leave-cancel="${escapeHtml(row.id || "")}">Cancel</button>`
+        : "";
+      item.innerHTML = `
+        <div>
+          <strong>${escapeHtml(row.type_label || row.leave_type || row.type || "izin")}</strong>
+          <span>${escapeHtml(row.date_from || "-")} - ${escapeHtml(row.date_to || "-")}</span>
+        </div>
+        <em>${escapeHtml(row.status_label || row.status || "Draft")}</em>
+        <p>${escapeHtml(row.reason || "-")}</p>
+        <small>${escapeHtml(row.created_at || "-")}</small>
+        ${submit}
+        ${cancel}
+      `;
       list.appendChild(item);
+      item.querySelector("[data-v2-leave-submit]")?.addEventListener("click", (event) => {
+        submitLeaveDraft(event.currentTarget);
+      });
+      item.querySelector("[data-v2-leave-cancel]")?.addEventListener("click", (event) => {
+        cancelLeaveRequest(event.currentTarget);
+      });
     });
+  }
+
+  async function submitLeaveDraft(button){
+    const id = button?.dataset.v2LeaveSubmit || "";
+    if (!id) return;
+    const status = qs("[data-v2-leave-status]");
+    button.disabled = true;
+    setStatus(status, "Submit draft izin...", null);
+    const formData = new FormData();
+    appendCsrf(formData);
+    const result = await safeFetch(`/api/leave/requests/${encodeURIComponent(id)}/submit`, { method: "POST", body: formData });
+    setStatus(status, result.message, result.ok);
+    if (result.ok) await loadLeaveHistory();
+    else button.disabled = false;
+  }
+
+  async function cancelLeaveRequest(button){
+    const id = button?.dataset.v2LeaveCancel || "";
+    if (!id) return;
+    const status = qs("[data-v2-leave-status]");
+    button.disabled = true;
+    setStatus(status, "Membatalkan izin...", null);
+    const formData = new FormData();
+    appendCsrf(formData);
+    const result = await safeFetch(`/api/leave/requests/${encodeURIComponent(id)}/cancel`, { method: "POST", body: formData });
+    setStatus(status, result.message, result.ok);
+    if (result.ok) await loadLeaveHistory();
+    else button.disabled = false;
   }
 
   async function submitProfilePhoto(form){
@@ -1624,7 +1794,24 @@ function init(){
   if (A || P) qs("[data-v2-leave-form]")?.addEventListener("submit", (event) => {
     if (event.currentTarget.dataset.v2LeaveBound === "1") return;
     event.preventDefault();
+    event.currentTarget.dataset.submitAction = event.submitter?.value || "submit";
     submitLeave(event.currentTarget);
+  });
+  if (A || P) qsa("[data-v2-leave-submit]").forEach((button) => {
+    button.addEventListener("click", () => submitLeaveDraft(button));
+  });
+  if (A || P) qsa("[data-v2-leave-cancel]").forEach((button) => {
+    button.addEventListener("click", () => cancelLeaveRequest(button));
+  });
+  if (A) qs("[data-v2-regularization-form]")?.addEventListener("submit", (event) => {
+    event.preventDefault();
+    submitRegularization(event.currentTarget, event.submitter);
+  });
+  if (A) qsa("[data-v2-regularization-cancel]").forEach((button) => {
+    button.addEventListener("click", () => cancelRegularization(button));
+  });
+  if (A) qsa("[data-v2-regularization-submit]").forEach((button) => {
+    button.addEventListener("click", () => submitRegularizationDraft(button));
   });
   if (P) qs("[data-v2-profile-photo-form]")?.addEventListener("submit", (event) => {
     event.preventDefault();
@@ -1718,6 +1905,7 @@ function init(){
   if (O) loadOpsTimeline();
   if (["guardtur_map", "guardtur_scanner", "guardtur_report"].includes(pageKey)) loadPatrolStatus();
   if (pageKey === "personal") loadLeaveHistory();
+  if (pageKey === "attendance_permission") loadRegularizations();
   window.dispatchEvent(new CustomEvent("employeev2:after-init", { detail: { pageKey } }));
 }
 

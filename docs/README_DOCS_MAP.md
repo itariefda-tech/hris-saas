@@ -38,6 +38,10 @@ Aturan root:
 | `docs/employee/EMPLOYEE_PHASE14_DOCUMENTATION_HANDOVER.md` | Employee Data Tab 6 handover | Architecture, API, security, migration, rollback, changelog, dan limitations. |
 | `docs/employee/EMPLOYEE_MOVEMENT_STATUS_REHIRE_ROADMAP.md` | Employee Movement/Status/Rehire roadmap | Phase-by-phase execution record untuk movement, employment status, rehire, scheduler, hardening, dan handover. |
 | `docs/employee/EMPLOYEE_MOVEMENT_STATUS_REHIRE_HANDOVER.md` | Employee Movement/Status/Rehire handover | Architecture, API/routes, state transition, scheduler command, assignment boundary, rollback, tests, feature matrix, dan limitations. |
+| `docs/attendance-payroll/ATTENDANCE_ARCHITECTURE.md` | Attendance Core enterprise architecture | Audit summary, gap analysis, canonical source map, integration summary, testing summary, dan next checkpoint untuk Attendance Core. |
+| `docs/attendance-payroll/ATTENDANCE_CORE_ENTERPRISE_ALIGNMENT_AUDIT_2026-08-02.md` | Attendance Core enterprise alignment audit | Status lima modul Attendance Core, implementasi Holiday Calendar CRUD/API/UI, verification result, dan rekomendasi langkah berikutnya. |
+| `docs/attendance-payroll/CANONICAL_ATTENDANCE_PAYROLL_CONTRACT.md` | Attendance-to-Payroll canonical contract | Authority chain DS-9 dari attendance events sampai Payroll official source. |
+| `docs/attendance-payroll/PAYROLL_ATTENDANCE_CUTOFF_FLOW.md` | Payroll cutoff flow | Status periode Attendance/Payroll, cutoff, review, lock, timesheet, overtime, dan payroll readiness. |
 | `docs/assignment/TODO-assignment-deployment-live.md` | Assignment & Deployment execution record | Resume audit dan kelanjutan implementasi penempatan historis. |
 | `docs/assignment/ASSIGNMENT_DEPLOYMENT_ROADMAP.md` | Assignment & Deployment roadmap | Fase data contract sampai consumer migration dan handover. |
 | `docs/workforce-saas-core/76-employee-v2-performance-ux-audit-plan.md` | Employee V2 performance, UX, decoration, and frontend boundary | Source of truth Employee V2 untuk performance audit, smoothness, decoration rules, runtime contract, dan anti-vibe-coding boundary. |
@@ -49,7 +53,7 @@ Aturan root:
 | `docs/employee/` | Employee core, lifecycle, Movement/Rehire, data mapping, validation, dan handover. |
 | `docs/employee/nip/` | Audit, API, implementasi, dan completion record generator NIP. |
 | `docs/hr/pkwt/` | Audit, roadmap, API, mapping, import, notification, dan kontrak dokumen PKWT. |
-| `docs/attendance-payroll/` | Kontrak canonical attendance-to-payroll dan flow payroll cutoff. |
+| `docs/attendance-payroll/` | Arsitektur Attendance Core, kontrak canonical attendance-to-payroll, dan flow payroll cutoff. |
 | `docs/shift/` | Audit serta implementation record Shift, Work Mode, Roster, dan Payroll. |
 | `docs/audits/` | Audit lintas domain dan catatan improvement. |
 | `docs/audits/readiness/` | Audit downstream dan production readiness. |
