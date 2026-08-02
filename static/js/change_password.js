@@ -1,3 +1,4 @@
+(() => {
 const openBtn = document.getElementById("btnOpenChangePassword");
 const closeBtn = document.getElementById("btnCloseChangePassword");
 const modal = document.getElementById("changePasswordModal");
@@ -73,3 +74,4 @@ form?.addEventListener("submit", async (e) => {
     window.setTimeout(() => setModalOpen(false), 900);
   }
 });
+})();

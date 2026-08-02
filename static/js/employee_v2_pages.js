@@ -687,7 +687,7 @@ function init(){
   async function loadRegularizations(){
     const list = qs("[data-v2-regularization-list]");
     if (!list) return;
-    const result = await safeFetch("/api/attendance/regularizations");
+    const result = await safeFetch("/api/attendance/regularizations", { cache: false });
     if (!result.ok) {
       list.innerHTML = `<div class="muted-line">${escapeHtml(result.message || "Regularization gagal dimuat.")}</div>`;
       return;
@@ -740,7 +740,9 @@ function init(){
   async function loadLeaveHistory(){
     const list = qs("[data-v2-leave-list]");
     if (!list) return;
-    const result = api.leave?.mine ? await api.leave.mine() : await safeFetch("/api/leave/my");
+    const result = api.leave?.mine
+      ? await api.leave.mine({ cache: false })
+      : await safeFetch("/api/leave/my", { cache: false });
     if (!result.ok) {
       list.innerHTML = `<div class="muted-line">${escapeHtml(result.message)}</div>`;
       return;

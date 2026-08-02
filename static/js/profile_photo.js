@@ -1,3 +1,4 @@
+(() => {
 const avatarInput = document.getElementById("avatarInput");
 const avatarEl = document.getElementById("userAvatar");
 const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || "";
@@ -61,3 +62,4 @@ avatarInput?.addEventListener("change", async (e) => {
 });
 
 ensureAvatarBackground();
+})();

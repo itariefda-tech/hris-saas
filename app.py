@@ -527,6 +527,37 @@ def create_app() -> Flask:
             click.echo(f"[{severity}] {check.get('key')}: {check.get('count', 0)}")
         raise SystemExit(1 if payload.get("blocker_count") else 0)
 
+    @app.cli.command("attendance-auto-checkout-process")
+    @click.option("--as-of", default=None, help="Waktu cutoff ISO-8601. Default waktu UTC sekarang.")
+    @click.option("--tenant-id", type=int, default=None, help="Batasi processor ke satu tenant.")
+    @click.option("--limit", type=int, default=500, show_default=True, help="Maksimum open attendance yang diproses.")
+    @click.option("--json-output", is_flag=True, help="Cetak payload JSON penuh.")
+    def attendance_auto_checkout_process_command(
+        as_of: str | None,
+        tenant_id: int | None,
+        limit: int,
+        json_output: bool,
+    ) -> None:
+        """Materialize due auto-checkout events through the canonical writer."""
+        try:
+            payload = _attendance_auto_checkout_process(
+                as_of=as_of,
+                tenant_id=tenant_id,
+                limit=limit,
+            )
+        except ValueError as exc:
+            raise click.ClickException(str(exc)) from exc
+        if json_output:
+            click.echo(json.dumps(payload, ensure_ascii=True, indent=2))
+        else:
+            click.echo("Attendance auto-checkout processor")
+            click.echo(f"Candidates: {payload.get('candidate_count', 0)}")
+            click.echo(f"Created: {payload.get('created_count', 0)}")
+            click.echo(f"Replayed: {payload.get('replayed_count', 0)}")
+            click.echo(f"Skipped: {payload.get('skipped_count', 0)}")
+            click.echo(f"Errors: {payload.get('error_count', 0)}")
+        raise SystemExit(1 if payload.get("error_count") else 0)
+
     @app.cli.command("attendance-calculation-dry-run-report")
     @click.option("--employee-id", type=int, default=None, help="Canonical employees.id yang akan dihitung.")
     @click.option("--employee-user-id", type=int, default=None, help="Legacy users.id compatibility yang akan dihitung.")
@@ -5523,6 +5554,7 @@ def create_app() -> Flask:
                 "scheduled_end",
                 "actual_checkin",
                 "actual_checkout",
+                "early_checkin_minutes",
                 "late_minutes",
                 "early_checkout_minutes",
                 "gross_work_minutes",
@@ -5552,6 +5584,7 @@ def create_app() -> Flask:
                     entry.get("scheduled_end") or "",
                     entry.get("actual_checkin") or "",
                     entry.get("actual_checkout") or "",
+                    entry["early_checkin_minutes"],
                     entry["late_minutes"],
                     entry["early_checkout_minutes"],
                     entry["gross_work_minutes"],
@@ -34696,7 +34729,7 @@ def _attendance_event_data_quality_report(sample_limit: int = 25) -> dict:
 
 ATTENDANCE_CALCULATION_VERSION = "stage5.dry_run.v1"
 ATTENDANCE_CANONICAL_CALCULATION_VERSION = "ds1.canonical_attendance.v1"
-ATTENDANCE_RULES_VERSION = "ds2.break_leave_holiday.v1"
+ATTENDANCE_RULES_VERSION = "ds2.break_leave_holiday.early_checkin.v2"
 TIMESHEET_VERSION = "ds3.canonical_timesheet.v1"
 OVERTIME_VERSION = "ds4.overtime_engine.v1"
 OVERTIME_POLICY_VERSION = "ds4.overtime_policy.v1"
@@ -34843,6 +34876,7 @@ def _ensure_attendance_calculation_dry_run_schema(conn: sqlite3.Connection) -> N
             scheduled_end TEXT,
             actual_checkin TEXT,
             actual_checkout TEXT,
+            early_checkin_minutes INTEGER DEFAULT 0,
             late_minutes INTEGER DEFAULT 0,
             early_checkout_minutes INTEGER DEFAULT 0,
             gross_work_minutes INTEGER DEFAULT 0,
@@ -34862,6 +34896,7 @@ def _ensure_attendance_calculation_dry_run_schema(conn: sqlite3.Connection) -> N
         ("calculation_version", "calculation_version TEXT"),
         ("employee_user_id", "employee_user_id INTEGER"),
         ("source_system", "source_system TEXT"),
+        ("early_checkin_minutes", "early_checkin_minutes INTEGER DEFAULT 0"),
         ("multiple_punch_policy", "multiple_punch_policy TEXT"),
         ("event_ids_json", "event_ids_json TEXT"),
         ("work_plan_snapshot_json", "work_plan_snapshot_json TEXT"),
@@ -34896,6 +34931,7 @@ def _ensure_attendance_calculation_schema(conn: sqlite3.Connection) -> None:
             scheduled_end TEXT,
             actual_checkin TEXT,
             actual_checkout TEXT,
+            early_checkin_minutes INTEGER DEFAULT 0,
             late_minutes INTEGER DEFAULT 0,
             early_checkout_minutes INTEGER DEFAULT 0,
             gross_work_minutes INTEGER DEFAULT 0,
@@ -34926,6 +34962,7 @@ def _ensure_attendance_calculation_schema(conn: sqlite3.Connection) -> None:
         ("source_system", "source_system TEXT"),
         ("status", "status TEXT"),
         ("lifecycle_status", "lifecycle_status TEXT NOT NULL DEFAULT 'draft'"),
+        ("early_checkin_minutes", "early_checkin_minutes INTEGER DEFAULT 0"),
         ("multiple_punch_policy", "multiple_punch_policy TEXT"),
         ("event_ids_json", "event_ids_json TEXT"),
         ("work_plan_snapshot_json", "work_plan_snapshot_json TEXT"),
@@ -35004,6 +35041,7 @@ def _ensure_timesheet_schema(conn: sqlite3.Connection) -> None:
             scheduled_end TEXT,
             actual_checkin TEXT,
             actual_checkout TEXT,
+            early_checkin_minutes INTEGER NOT NULL DEFAULT 0,
             late_minutes INTEGER NOT NULL DEFAULT 0,
             early_checkout_minutes INTEGER NOT NULL DEFAULT 0,
             gross_work_minutes INTEGER NOT NULL DEFAULT 0,
@@ -35024,6 +35062,7 @@ def _ensure_timesheet_schema(conn: sqlite3.Connection) -> None:
         """
     )
     _ensure_column(conn, "timesheet_entries", "work_mode_key", "work_mode_key TEXT")
+    _ensure_column(conn, "timesheet_entries", "early_checkin_minutes", "early_checkin_minutes INTEGER NOT NULL DEFAULT 0")
     _ensure_column(conn, "timesheet_entries", "work_mode_label", "work_mode_label TEXT")
     _ensure_column(conn, "timesheet_entries", "work_mode_category", "work_mode_category TEXT")
     _ensure_column(conn, "timesheet_entries", "work_mode_policy_id", "work_mode_policy_id INTEGER")
@@ -35835,8 +35874,18 @@ def _attendance_calculation_day_result(
     scheduled_start_minutes = _parse_hhmm(contract.get("scheduled_start"))
     scheduled_end_minutes = _parse_hhmm(contract.get("scheduled_end"))
     is_overnight = bool(contract.get("is_overnight"))
+    adjusted_checkin = actual_checkin_minutes
     adjusted_checkout = actual_checkout_minutes
     adjusted_scheduled_end = scheduled_end_minutes
+    if (
+        adjusted_checkin is not None
+        and scheduled_start_minutes is not None
+        and scheduled_end_minutes is not None
+        and is_overnight
+        and adjusted_checkin < scheduled_start_minutes
+        and adjusted_checkin <= scheduled_end_minutes
+    ):
+        adjusted_checkin += 24 * 60
     if adjusted_checkout is not None and actual_checkin_minutes is not None and adjusted_checkout < actual_checkin_minutes:
         adjusted_checkout += 24 * 60
     if adjusted_scheduled_end is not None and scheduled_start_minutes is not None and (is_overnight or adjusted_scheduled_end <= scheduled_start_minutes):
@@ -35846,9 +35895,11 @@ def _attendance_calculation_day_result(
         if contract.get("allowed_late_minutes") is not None
         else contract.get("grace_minutes") or 0
     )
+    early_checkin_minutes = 0
     late_minutes = 0
-    if actual_checkin_minutes is not None and scheduled_start_minutes is not None:
-        late_minutes = max(0, actual_checkin_minutes - (scheduled_start_minutes + allowed_late_minutes))
+    if adjusted_checkin is not None and scheduled_start_minutes is not None:
+        early_checkin_minutes = max(0, scheduled_start_minutes - adjusted_checkin)
+        late_minutes = max(0, adjusted_checkin - (scheduled_start_minutes + allowed_late_minutes))
     early_checkout_minutes = 0
     if adjusted_checkout is not None and adjusted_scheduled_end is not None:
         early_checkout_minutes = max(0, adjusted_scheduled_end - adjusted_checkout)
@@ -35937,6 +35988,7 @@ def _attendance_calculation_day_result(
         "scheduled_end": contract.get("scheduled_end"),
         "actual_checkin": _format_minutes(actual_checkin_minutes),
         "actual_checkout": _format_minutes(actual_checkout_minutes),
+        "early_checkin_minutes": early_checkin_minutes,
         "late_minutes": late_minutes,
         "early_checkout_minutes": early_checkout_minutes,
         "gross_work_minutes": gross_minutes,
@@ -36016,10 +36068,10 @@ def _persist_attendance_calculation_dry_run(conn: sqlite3.Connection, result: di
             calculation_key, calculation_version, tenant_id, employee_id, employee_user_id,
             employee_email, assignment_id, client_id, site_id, work_date, source_system,
             status, scheduled_start, scheduled_end, actual_checkin, actual_checkout,
-            late_minutes, early_checkout_minutes, gross_work_minutes, break_minutes,
+            early_checkin_minutes, late_minutes, early_checkout_minutes, gross_work_minutes, break_minutes,
             net_work_minutes, is_overnight, multiple_punch_policy, event_ids_json,
             work_plan_snapshot_json, result_json, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(calculation_key) DO UPDATE SET
             calculation_version = excluded.calculation_version,
             tenant_id = excluded.tenant_id,
@@ -36035,6 +36087,7 @@ def _persist_attendance_calculation_dry_run(conn: sqlite3.Connection, result: di
             scheduled_end = excluded.scheduled_end,
             actual_checkin = excluded.actual_checkin,
             actual_checkout = excluded.actual_checkout,
+            early_checkin_minutes = excluded.early_checkin_minutes,
             late_minutes = excluded.late_minutes,
             early_checkout_minutes = excluded.early_checkout_minutes,
             gross_work_minutes = excluded.gross_work_minutes,
@@ -36064,6 +36117,7 @@ def _persist_attendance_calculation_dry_run(conn: sqlite3.Connection, result: di
             result.get("scheduled_end"),
             result.get("actual_checkin"),
             result.get("actual_checkout"),
+            result.get("early_checkin_minutes"),
             result.get("late_minutes"),
             result.get("early_checkout_minutes"),
             result.get("gross_work_minutes"),
@@ -36157,12 +36211,12 @@ def _persist_attendance_calculation(
             calculation_key, result_version, calculation_version, tenant_id, employee_id,
             employee_user_id, employee_email, assignment_id, client_id, site_id, work_date,
             source_system, status, lifecycle_status, scheduled_start, scheduled_end, actual_checkin,
-            actual_checkout, late_minutes, early_checkout_minutes, gross_work_minutes,
+            actual_checkout, early_checkin_minutes, late_minutes, early_checkout_minutes, gross_work_minutes,
             break_minutes, net_work_minutes, is_overnight, multiple_punch_policy,
             event_ids_json, work_plan_snapshot_json, blockers_json, warnings_json,
             result_json, is_active, finalized_at, locked_at, reopened_from_id,
             reopen_reason, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             persisted.get("calculation_key"),
@@ -36183,6 +36237,7 @@ def _persist_attendance_calculation(
             persisted.get("scheduled_end"),
             persisted.get("actual_checkin"),
             persisted.get("actual_checkout"),
+            persisted.get("early_checkin_minutes"),
             persisted.get("late_minutes"),
             persisted.get("early_checkout_minutes"),
             persisted.get("gross_work_minutes"),
@@ -36784,12 +36839,12 @@ def _canonical_timesheet_generate(
                 INSERT INTO timesheet_entries (
                     timesheet_id, attendance_calculation_id, attendance_result_version,
                     work_date, attendance_status, lifecycle_status, scheduled_start,
-                    scheduled_end, actual_checkin, actual_checkout, late_minutes,
+                    scheduled_end, actual_checkin, actual_checkout, early_checkin_minutes, late_minutes,
                     early_checkout_minutes, gross_work_minutes, break_minutes,
                     net_work_minutes, work_mode_key, work_mode_label,
                     work_mode_category, work_mode_policy_id,
                     work_mode_policy_version_id, source_snapshot_json, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     timesheet_id,
@@ -36802,6 +36857,7 @@ def _canonical_timesheet_generate(
                     calculation["scheduled_end"],
                     calculation["actual_checkin"],
                     calculation["actual_checkout"],
+                    int(calculation["early_checkin_minutes"] or 0),
                     int(calculation["late_minutes"] or 0),
                     int(calculation["early_checkout_minutes"] or 0),
                     int(calculation["gross_work_minutes"] or 0),
@@ -38518,6 +38574,8 @@ def _attendance_downstream_period_bounds(
 def _attendance_summary_contract_from_days(days: list[dict]) -> dict:
     source_summary: dict[str, int] = {}
     present_days = 0
+    early_checkin_days = 0
+    early_checkin_minutes = 0
     late_days = 0
     late_minutes = 0
     early_leave_days = 0
@@ -38554,6 +38612,10 @@ def _attendance_summary_contract_from_days(days: list[dict]) -> dict:
             present_days += 1
         elif not is_off_day:
             absent_days += 1
+        day_early_checkin_minutes = int(day.get("early_checkin_minutes") or 0)
+        if day_early_checkin_minutes > 0:
+            early_checkin_days += 1
+            early_checkin_minutes += day_early_checkin_minutes
         day_late_minutes = int(day.get("late_minutes") or 0)
         if day_late_minutes > 0:
             late_days += 1
@@ -38576,6 +38638,8 @@ def _attendance_summary_contract_from_days(days: list[dict]) -> dict:
         "present_days": present_days,
         "attendance_days": present_days,
         "absent_days": absent_days,
+        "early_checkin_days": early_checkin_days,
+        "early_checkin_minutes": early_checkin_minutes,
         "late_days": late_days,
         "late_minutes": late_minutes,
         "early_leave_days": early_leave_days,
@@ -52502,6 +52566,7 @@ def _work_plan_contract(work_plan: dict | None) -> dict:
         "attendance_policy_id": int(attendance_policy.get("policy_id") or 0) or None,
         "attendance_policy_source": attendance_policy.get("policy_source") or "owner_platform_default",
         "attendance_policy_match": attendance_policy.get("policy_match") or "platform_default",
+        "auto_checkout": bool(attendance_policy.get("auto_checkout")),
         "is_overnight": bool(plan.get("is_overnight") or shift.get("is_overnight")),
         "is_off_day": bool(plan.get("is_off_day") or shift.get("is_off_day")),
         "work_mode": plan.get("work_mode") or work_mode_policy_snapshot.get("key"),
@@ -61827,6 +61892,7 @@ def _work_plan_from_attendance_snapshot(snapshot: dict | None) -> dict | None:
         "grace_minutes": int(snapshot.get("grace_minutes") or 0),
         "late_threshold_minutes": int(snapshot.get("late_threshold_minutes") or 0),
         "work_duration_minutes": int(snapshot.get("minimum_work_minutes") or 0),
+        "auto_checkout": 1 if snapshot.get("auto_checkout") else 0,
     }
     raw_work_mode_snapshot = snapshot.get("work_mode_policy_snapshot")
     work_mode_snapshot = dict(raw_work_mode_snapshot) if isinstance(raw_work_mode_snapshot, dict) else {}
@@ -61899,6 +61965,229 @@ def _work_plan_from_attendance_snapshot(snapshot: dict | None) -> dict | None:
         "work_mode_policy": work_mode_policy,
         "attendance_policy": attendance_policy,
         "blockers": blockers,
+    }
+
+
+def _attendance_auto_checkout_as_of(value: datetime | str | None) -> datetime:
+    if isinstance(value, datetime):
+        parsed = value
+    elif value:
+        raw = str(value).strip().replace("Z", "+00:00")
+        try:
+            parsed = datetime.fromisoformat(raw)
+        except ValueError as exc:
+            raise ValueError("auto_checkout_as_of_invalid") from exc
+    else:
+        parsed = datetime.now(timezone.utc)
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc)
+
+
+def _attendance_auto_checkout_zone(timezone_name: str | None) -> ZoneInfo:
+    zone_name = str(timezone_name or "Asia/Jakarta").strip() or "Asia/Jakarta"
+    try:
+        return ZoneInfo(zone_name)
+    except (ZoneInfoNotFoundError, ValueError):
+        return ZoneInfo("Asia/Jakarta")
+
+
+def _attendance_auto_checkout_due_at(snapshot: dict, work_date: str) -> datetime | None:
+    start_minutes = _parse_hhmm(snapshot.get("scheduled_start"))
+    end_minutes = _parse_hhmm(snapshot.get("scheduled_end"))
+    work_day = _date_from_input(work_date)
+    if start_minutes is None or end_minutes is None or not work_day:
+        return None
+    due_day = work_day
+    if snapshot.get("is_overnight") or end_minutes <= start_minutes:
+        due_day += timedelta(days=1)
+    zone = _attendance_auto_checkout_zone(snapshot.get("timezone"))
+    return datetime.combine(
+        due_day,
+        datetime.min.time().replace(hour=end_minutes // 60, minute=end_minutes % 60),
+        tzinfo=zone,
+    )
+
+
+def _attendance_auto_checkout_event_at(event: dict, timezone_name: str | None) -> datetime | None:
+    raw = str(event.get("event_time") or event.get("created_at") or "").strip()
+    if not raw:
+        return None
+    try:
+        parsed = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=_attendance_auto_checkout_zone(timezone_name))
+    return parsed
+
+
+def _attendance_auto_checkout_employee(employee_id: int | None) -> dict | None:
+    if not employee_id:
+        return None
+    conn = _db_connect()
+    try:
+        row = conn.execute("SELECT * FROM employees WHERE id = ? LIMIT 1", (int(employee_id),)).fetchone()
+        return dict(row) if row else None
+    finally:
+        conn.close()
+
+
+def _attendance_auto_checkout_process(
+    *,
+    as_of: datetime | str | None = None,
+    tenant_id: int | None = None,
+    limit: int = 500,
+) -> dict:
+    as_of_utc = _attendance_auto_checkout_as_of(as_of)
+    row_limit = max(1, min(int(limit or 500), 5000))
+    conn = _db_connect()
+    try:
+        _ensure_attendance_event_contract_schema(conn)
+        params: list[object] = [ATTENDANCE_ACTION_CHECKIN]
+        tenant_clause = ""
+        if tenant_id:
+            tenant_clause = "AND e.tenant_id = ?"
+            params.append(int(tenant_id))
+        params.extend([ATTENDANCE_ACTION_CHECKOUT, row_limit * 4])
+        rows = conn.execute(
+            f"""
+            SELECT e.*
+            FROM attendance_events e
+            WHERE e.event_type = ?
+              {tenant_clause}
+              AND NOT EXISTS (
+                    SELECT 1
+                    FROM attendance_events checkout_event
+                    WHERE checkout_event.work_date = e.work_date
+                      AND checkout_event.event_type = ?
+                      AND (
+                            (e.employee_id IS NOT NULL AND checkout_event.employee_id = e.employee_id)
+                            OR (e.employee_id IS NULL AND e.employee_user_id IS NOT NULL AND checkout_event.employee_user_id = e.employee_user_id)
+                            OR (
+                                e.employee_id IS NULL
+                                AND e.employee_user_id IS NULL
+                                AND lower(COALESCE(checkout_event.employee_email, '')) = lower(COALESCE(e.employee_email, ''))
+                            )
+                      )
+              )
+            ORDER BY e.work_date, e.id
+            LIMIT ?
+            """,
+            tuple(params),
+        ).fetchall()
+        candidates: list[dict] = []
+        seen: set[tuple[object, ...]] = set()
+        for row in rows:
+            item = dict(row)
+            identity_key = (
+                int(item.get("employee_id") or 0),
+                int(item.get("employee_user_id") or 0),
+                str(item.get("employee_email") or "").strip().lower(),
+                item.get("work_date"),
+            )
+            if identity_key in seen:
+                continue
+            seen.add(identity_key)
+            candidates.append(item)
+            if len(candidates) >= row_limit:
+                break
+    finally:
+        conn.close()
+
+    results: list[dict] = []
+    created_count = 0
+    replayed_count = 0
+    for event in candidates:
+        event_id = int(event.get("id") or 0)
+        work_date = str(event.get("work_date") or "")
+        snapshot = _attendance_snapshot_contract_from_event(event)
+        if not snapshot:
+            results.append({"event_id": event_id, "work_date": work_date, "status": "skipped", "reason": "work_plan_snapshot_missing"})
+            continue
+        if not snapshot.get("auto_checkout"):
+            results.append({"event_id": event_id, "work_date": work_date, "status": "skipped", "reason": "auto_checkout_disabled"})
+            continue
+        due_at = _attendance_auto_checkout_due_at(snapshot, work_date)
+        if due_at is None:
+            results.append({"event_id": event_id, "work_date": work_date, "status": "skipped", "reason": "scheduled_end_unresolved"})
+            continue
+        if due_at.astimezone(timezone.utc) > as_of_utc:
+            results.append({"event_id": event_id, "work_date": work_date, "status": "skipped", "reason": "not_due", "due_at": due_at.isoformat()})
+            continue
+        checkin_at = _attendance_auto_checkout_event_at(event, snapshot.get("timezone"))
+        if checkin_at and checkin_at > due_at:
+            results.append({"event_id": event_id, "work_date": work_date, "status": "skipped", "reason": "checkin_after_scheduled_end", "due_at": due_at.isoformat()})
+            continue
+        employee_id = int(snapshot.get("employee_id") or event.get("employee_id") or 0) or None
+        employee = _attendance_auto_checkout_employee(employee_id)
+        if not employee:
+            results.append({"event_id": event_id, "work_date": work_date, "status": "error", "reason": "employee_unresolved"})
+            continue
+        work_plan = _work_plan_from_attendance_snapshot(snapshot)
+        if not work_plan:
+            results.append({"event_id": event_id, "work_date": work_date, "status": "error", "reason": "work_plan_snapshot_invalid"})
+            continue
+        assignment = {
+            "id": snapshot.get("assignment_id"),
+            "tenant_id": snapshot.get("tenant_id"),
+            "client_id": snapshot.get("client_id"),
+            "site_id": snapshot.get("site_id"),
+            "site_timezone": snapshot.get("timezone"),
+        }
+        site = {
+            "id": snapshot.get("site_id"),
+            "tenant_id": snapshot.get("tenant_id"),
+            "client_id": snapshot.get("client_id"),
+            "timezone": snapshot.get("timezone"),
+        }
+        source_request_id = f"attendance-auto-checkout:{event_id}:{work_date}"
+        try:
+            created = _create_attendance_record(
+                employee=employee,
+                employee_email=str(event.get("employee_email") or employee.get("email") or ""),
+                action=ATTENDANCE_ACTION_CHECKOUT,
+                method="system_auto_checkout",
+                device_time=None,
+                source="system",
+                assignment=assignment,
+                site=site,
+                policy=work_plan.get("attendance_policy") or {},
+                employee_user_id=int(snapshot.get("employee_user_id") or event.get("employee_user_id") or 0) or None,
+                device_meta_json=json.dumps({"source": "attendance_auto_checkout"}, ensure_ascii=True),
+                work_plan=work_plan,
+                work_date=work_date,
+                time_value_override=str(snapshot.get("scheduled_end") or ""),
+                event_timestamp_override=due_at.isoformat(),
+                source_request_id=source_request_id,
+            )
+            replayed = bool(created.get("idempotent_replay"))
+            replayed_count += 1 if replayed else 0
+            created_count += 0 if replayed else 1
+            results.append({
+                "event_id": event_id,
+                "work_date": work_date,
+                "status": "replayed" if replayed else "created",
+                "attendance_id": created.get("id"),
+                "attendance_event_id": created.get("canonical_writer_event_id"),
+                "due_at": due_at.isoformat(),
+                "source_request_id": source_request_id,
+            })
+        except Exception as exc:
+            results.append({"event_id": event_id, "work_date": work_date, "status": "error", "reason": str(exc)})
+
+    skipped_count = sum(1 for item in results if item.get("status") == "skipped")
+    error_count = sum(1 for item in results if item.get("status") == "error")
+    return {
+        "generated_at": _now_ts(),
+        "as_of": as_of_utc.isoformat(),
+        "tenant_id": int(tenant_id) if tenant_id else None,
+        "candidate_count": len(candidates),
+        "created_count": created_count,
+        "replayed_count": replayed_count,
+        "skipped_count": skipped_count,
+        "error_count": error_count,
+        "results": results,
     }
 
 
@@ -62046,44 +62335,52 @@ def _attendance_idempotent_replay(source_request_id: str | None) -> dict | None:
         return None
     conn = _db_connect()
     try:
-        if not _table_exists(conn, "attendance_events") or not _table_exists(conn, "attendance"):
-            return None
-        row = conn.execute(
-            """
-            SELECT
-                a.*, e.id AS canonical_writer_event_id
-            FROM attendance_events e
-            JOIN attendance a ON a.id = e.source_record_id
-            WHERE e.source_request_id = ?
-            LIMIT 1
-            """,
-            (request_key,),
-        ).fetchone()
-        if not row:
-            return None
-        item = dict(row)
-        return {
-            "id": int(item.get("id") or 0),
-            "employee_email": item.get("employee_email"),
-            "action": _normalize_attendance_action(item.get("action")),
-            "method": item.get("method"),
-            "date": item.get("date"),
-            "time": item.get("time"),
-            "created_at": item.get("created_at"),
-            "assignment_id": item.get("assignment_id"),
-            "site_id": item.get("site_id"),
-            "client_id": item.get("client_id"),
-            "tenant_id": item.get("tenant_id"),
-            "review_status": item.get("review_status") or "open",
-            "high_risk_action": item.get("high_risk_action") or "allow_with_flag",
-            "canonical_writer_enabled": True,
-            "canonical_writer_event_id": item.get("canonical_writer_event_id"),
-            "canonical_context_ready": True,
-            "canonical_context_blockers": [],
-            "idempotent_replay": True,
-        }
+        return _attendance_idempotent_replay_with_conn(conn, request_key)
     finally:
         conn.close()
+
+
+def _attendance_idempotent_replay_with_conn(
+    conn: sqlite3.Connection,
+    source_request_id: str | None,
+) -> dict | None:
+    request_key = str(source_request_id or "").strip()
+    if not request_key or not _table_exists(conn, "attendance_events") or not _table_exists(conn, "attendance"):
+        return None
+    row = conn.execute(
+        """
+        SELECT
+            a.*, e.id AS canonical_writer_event_id
+        FROM attendance_events e
+        JOIN attendance a ON a.id = e.source_record_id
+        WHERE e.source_request_id = ?
+        LIMIT 1
+        """,
+        (request_key,),
+    ).fetchone()
+    if not row:
+        return None
+    item = dict(row)
+    return {
+        "id": int(item.get("id") or 0),
+        "employee_email": item.get("employee_email"),
+        "action": _normalize_attendance_action(item.get("action")),
+        "method": item.get("method"),
+        "date": item.get("date"),
+        "time": item.get("time"),
+        "created_at": item.get("created_at"),
+        "assignment_id": item.get("assignment_id"),
+        "site_id": item.get("site_id"),
+        "client_id": item.get("client_id"),
+        "tenant_id": item.get("tenant_id"),
+        "review_status": item.get("review_status") or "open",
+        "high_risk_action": item.get("high_risk_action") or "allow_with_flag",
+        "canonical_writer_enabled": True,
+        "canonical_writer_event_id": item.get("canonical_writer_event_id"),
+        "canonical_context_ready": True,
+        "canonical_context_blockers": [],
+        "idempotent_replay": True,
+    }
 
 
 def _attendance_canonical_writer_data_quality_report(sample_limit: int = 25) -> dict:
@@ -62437,9 +62734,23 @@ def _create_attendance_record(
         risk,
         new_device_flag=bool(device_context["new_device"]),
     )
-    print(f"[API] INSERT attendance: email={employee_email}, date={date_value}, time={time_value}, action={action}, method={method}, device_time={device_time}, source={source}, selfie_path={selfie_path}, created_at={created_at}")
+    logging.getLogger("attendance.writer").debug(
+        "INSERT attendance email=%s date=%s time=%s action=%s method=%s source=%s created_at=%s",
+        employee_email,
+        date_value,
+        time_value,
+        action,
+        method,
+        source,
+        created_at,
+    )
     conn = _db_connect()
     try:
+        if source_request_id and _database_driver() == "sqlite":
+            conn.execute("BEGIN IMMEDIATE")
+        replay = _attendance_idempotent_replay_with_conn(conn, source_request_id)
+        if replay:
+            return replay
         if employee_id and _table_exists(conn, "employees"):
             employee_exists = conn.execute("SELECT 1 FROM employees WHERE id = ? LIMIT 1", (int(employee_id),)).fetchone()
             if not employee_exists:
