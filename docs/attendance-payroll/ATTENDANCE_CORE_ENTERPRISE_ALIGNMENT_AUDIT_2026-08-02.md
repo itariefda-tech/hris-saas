@@ -495,3 +495,5 @@ Next recommendation: resolve GitHub Actions hosted-runner eligibility for this p
 - A deployment scheduler/worker must be observed invoking auto-checkout; local pytest proves processor logic and idempotency, not the running infrastructure schedule.
 - Environment-specific asset caches, secrets, reverse proxy, and worker configuration remain outside the isolated local E2E.
 - The newly added GitHub Actions workflow is locally parsed and its exact commands pass locally, but it has not run remotely because no push or pull request was authorized in this phase.
+
+Rekomendasi berikutnya: periksa GitHub Settings → Billing and licensing → Metered usage/budgets dan kelayakan hosted runner untuk repository privat. Setelah diperbaiki, beri tahu saya; saya akan memicu ulang PR dan memantau kedua job sampai hijau. Staging scheduler rehearsal jangan dimulai sebelum remote CI hijau.
