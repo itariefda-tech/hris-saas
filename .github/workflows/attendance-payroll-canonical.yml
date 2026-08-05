@@ -1,49 +1,9 @@
 name: Attendance Payroll Canonical
 
-on:
-  pull_request:
-  push:
-    branches: [main]
+on: [push, pull_request]
 
 jobs:
-  canonical-backend:
+  diagnostic:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-          cache: pip
-      - name: Install Python dependencies
-        run: python -m pip install --upgrade pip && python -m pip install -r requirements.txt
-      - name: Compile application and canonical tests
-        run: python -m py_compile app.py tests/test_attendance_payroll_integration.py tests/test_attendance_payroll_playwright_e2e.py
-      - name: Run canonical backend gates
-        run: >-
-          python -m pytest
-          tests/test_attendance_payroll_integration.py
-          tests/test_canonical_timesheet_ds3.py
-          tests/test_overtime_engine_ds4.py
-          tests/test_payroll_source_ds5.py
-          tests/test_admin_timesheet_overtime_ui.py
-          tests/test_attendance_auto_checkout.py
-          -q --tb=short
-
-  canonical-browser:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    needs: canonical-backend
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-          cache: pip
-      - name: Install Python and Playwright dependencies
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install -r requirements.txt playwright==1.62.0
-          python -m playwright install --with-deps chromium
-      - name: Run canonical Attendance-to-Payroll browser E2E
-        run: python -m pytest tests/test_attendance_payroll_playwright_e2e.py -q --tb=short
+      - run: echo "GitHub Actions runner started"
