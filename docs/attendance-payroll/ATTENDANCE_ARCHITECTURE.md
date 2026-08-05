@@ -172,8 +172,16 @@ each test uses a temporary database with tenant pay-cycle configuration, immutab
 Work Mode roster snapshots, and approved/locked Timesheet plus Overtime-period
 authority for Payroll creation. The exact backend gate passes 44 tests, and the
 browser gate passes one complete E2E. Both gates are wired into
-`.github/workflows/attendance-payroll-canonical.yml`; remote GitHub Actions status
-remains unknown until a push or pull request triggers the workflow.
+`.github/workflows/attendance-payroll-canonical.yml`; its remote runner result is
+tracked separately below.
+
+Remote publication on 2026-08-06 opened draft PR `#1`, but GitHub Actions stopped
+at `startup_failure` before creating any job or log. The complete workflow and a
+minimal one-step diagnostic both pass `actionlint` and fail identically. Repository
+Actions permissions are enabled/all-actions, and GitHub reports the Actions service
+operational. Treat remote CI as externally blocked by private-repository hosted
+runner entitlement, billing, or an account-level restriction; do not treat the
+local 44 backend plus one browser pass as remote runner evidence.
 
 ## Open Risks
 
@@ -189,10 +197,10 @@ remains unknown until a push or pull request triggers the workflow.
 
 Priority: deployment confidence.
 
-Publish the branch through the normal pull-request workflow and observe both
-Attendance Payroll Canonical jobs on the Linux GitHub Actions runner. This needs
-authorization because it changes external repository state. Once remote CI is
-green, execute an automated staging scheduler/worker rehearsal with disposable
-data to prove auto-checkout invocation; staging scheduler changes need explicit
-deployment authorization. Runtime service extraction remains a separate
-architecture phase requiring approval.
+Resolve hosted-runner eligibility/billing for the private GitHub repository and
+re-run draft PR `#1` until both Attendance Payroll Canonical jobs are green. This
+requires repository-owner action because the failure occurs before a job exists.
+Once remote CI is green, execute an automated staging scheduler/worker rehearsal
+with disposable data to prove auto-checkout invocation; staging scheduler changes
+need explicit deployment authorization. Runtime service extraction remains a
+separate architecture phase requiring approval.

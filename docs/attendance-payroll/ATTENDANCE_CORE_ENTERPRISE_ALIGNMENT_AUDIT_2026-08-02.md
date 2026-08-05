@@ -464,6 +464,18 @@ Results:
 
 Local implementation is complete. The workflow itself cannot be claimed as remotely green until the branch is pushed and GitHub Actions runs it on a pull request or `main` push.
 
+## Remote Publication Update (2026-08-06)
+
+- branch `agent/attendance-payroll-canonical-ci` was pushed to `itariefda-tech/hris-saas`;
+- draft pull request `#1` was opened against `main`: `https://github.com/itariefda-tech/hris-saas/pull/1`;
+- the initial implementation commit is `dc0b9ad` and includes the canonical browser E2E, modernized integration suite, runtime fixes, CI workflow, and documentation;
+- GitHub Actions generated terminal `startup_failure` runs before creating any job or log, including run `31052931323` for the pull request;
+- replacing action majors with broadly compatible `actions/checkout@v4` and `actions/setup-python@v5`, removing optional trigger/concurrency settings, and finally testing a one-step `echo` diagnostic workflow produced the same startup failure;
+- the canonical workflow and its minimal diagnostic variant both pass `actionlint`; repository Actions permissions report `enabled=true` and `allowed_actions=all`; GitHub service status reports Actions operational;
+- therefore the remote blocker is outside the application/test workflow and is consistent with a private-repository hosted-runner entitlement, billing, or account-level Actions restriction. No test job actually started, so remote green status must not be claimed.
+
+The full canonical workflow was restored after diagnosis. Local authority remains 44 backend tests plus one complete Playwright E2E passing. Remote CI remains blocked until the repository owner resolves the GitHub Actions hosted-runner/account setting and re-runs the PR workflow.
+
 ## Implementation Decision
 
 No duplicate runtime module was created. The audit found existing canonical Attendance Core tables and helpers, so implementation extended the existing `holidays` table and Attendance Processing resolver instead of creating duplicate repositories, APIs, or tables. Confirmed runtime correction already present in the working tree before this report: the undefined `contract` usage in `_scan_operational_orphans` was removed, and `work_mode_contract` is bound inside `_attendance_calculation_day_result`.
@@ -474,7 +486,7 @@ Completed runtime sequence:
 2. Explicit first-class early-check-in result and persistence coverage are implemented.
 3. Playwright covers Attendance capture/processing -> Timesheet -> Overtime -> Payroll with reload and final database assertions.
 
-Next recommendation: publish the branch through the normal pull-request workflow and observe both new GitHub Actions jobs to prove the Linux runner/browser installation path. Publishing is an external repository action and requires user authorization. After remote CI is green, the next technical phase is the already-identified automated scheduler/worker rehearsal in staging, which requires deployment access approval.
+Next recommendation: resolve GitHub Actions hosted-runner eligibility for this private repository under account billing/metered-usage and repository Actions settings, then re-run PR `#1`. This requires owner action because no workflow job can start through the API/CLI. Do not proceed to staging scheduler rehearsal until both `canonical-backend` and `canonical-browser` are remotely green; staging remains the subsequent phase and requires deployment access approval.
 
 ## Remaining External Release Verification (Not Executed in This No-Manual Phase)
 
