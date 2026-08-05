@@ -5833,6 +5833,35 @@ def create_app() -> Flask:
             return jsonify(ok=False, message=str(exc), reason=str(exc)), 409
         return jsonify(ok=True, data=payload), 200
 
+    @app.route("/api/overtime/periods/<int:timesheet_id>", methods=["GET"])
+    def overtime_period_detail(timesheet_id: int):
+        user = _current_user()
+        if not user:
+            return _json_forbidden()
+        try:
+            timesheet = _get_timesheet(timesheet_id, actor=user)
+        except PermissionError:
+            return _json_forbidden()
+        if not timesheet:
+            return jsonify(ok=False, message="Timesheet tidak ditemukan."), 404
+        denied = _require_self_or_admin_scope(
+            user,
+            timesheet.get("employee_user_id"),
+            timesheet.get("employee_email"),
+            strict=user.role in CLIENT_ROLES,
+        )
+        if denied:
+            return denied
+        denied = _require_scope(
+            user,
+            client_id=timesheet.get("client_id"),
+            site_id=timesheet.get("site_id"),
+            strict=user.role in CLIENT_ROLES,
+        )
+        if denied:
+            return denied
+        return jsonify(ok=True, data=_overtime_period_state(timesheet_id)), 200
+
     @app.route("/api/overtime/periods/<int:timesheet_id>/<action>", methods=["POST"])
     def overtime_period_transition(timesheet_id: int, action: str):
         action_key = str(action or "").strip().lower()
@@ -37765,6 +37794,36 @@ def _transition_overtime_request(
         conn.rollback()
         raise
     finally:
+        conn.close()
+
+
+def _overtime_period_state(timesheet_id: int) -> dict:
+    conn = _db_connect()
+    try:
+        _ensure_overtime_schema(conn)
+        row = conn.execute(
+            """
+            SELECT *
+            FROM overtime_period_locks
+            WHERE timesheet_id = ? AND is_active = 1
+            ORDER BY lock_version DESC, id DESC
+            LIMIT 1
+            """,
+            (timesheet_id,),
+        ).fetchone()
+        if not row:
+            return {
+                "timesheet_id": timesheet_id,
+                "status": "open",
+                "lock_version": 0,
+                "locked_at": None,
+                "reopened_at": None,
+            }
+        payload = dict(row)
+        payload["is_active"] = bool(payload.get("is_active"))
+        return payload
+    finally:
+        conn.commit()
         conn.close()
 
 

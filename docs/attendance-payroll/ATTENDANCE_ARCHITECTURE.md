@@ -155,17 +155,31 @@ Primary regression targets for this architecture:
 
 ```text
 python -m py_compile app.py
-python -m pytest tests/test_attendance_event_stage4.py tests/test_attendance_calculation_stage5.py tests/test_canonical_timesheet_ds3.py tests/test_overtime_engine_ds4.py tests/test_admin_timesheet_overtime_ui.py -q
+python -m pytest tests/test_attendance_payroll_integration.py tests/test_canonical_timesheet_ds3.py tests/test_overtime_engine_ds4.py tests/test_payroll_source_ds5.py tests/test_admin_timesheet_overtime_ui.py tests/test_attendance_auto_checkout.py -q --tb=short
+python -m pytest tests/test_attendance_payroll_playwright_e2e.py -q --tb=short
 python -m pytest tests/test_jinja_template_integrity.py -q
 ```
 
-Browser E2E remains recommended before declaring the whole Attendance Core ready
-for production use. Static tests prove contract coverage, not full UI readiness.
+The isolated canonical browser E2E is now implemented in
+`tests/test_attendance_payroll_playwright_e2e.py`. It proves real browser actions,
+network responses, reload persistence, final Timesheet and Overtime locks, Payroll
+official-source authority, and a clean JavaScript `pageerror` stream. This is an
+application-layer checkpoint; it does not prove deployment scheduler or physical
+device behavior.
+
+The former Attendance/Payroll integration suite is now canonical and isolated:
+each test uses a temporary database with tenant pay-cycle configuration, immutable
+Work Mode roster snapshots, and approved/locked Timesheet plus Overtime-period
+authority for Payroll creation. The exact backend gate passes 44 tests, and the
+browser gate passes one complete E2E. Both gates are wired into
+`.github/workflows/attendance-payroll-canonical.yml`; remote GitHub Actions status
+remains unknown until a push or pull request triggers the workflow.
 
 ## Open Risks
 
-- Full browser E2E across Attendance, Timesheet, Overtime, Dashboard, Reports, and
-  responsive layouts has not been completed in this checkpoint.
+- The canonical Attendance -> Timesheet -> Overtime -> Payroll browser mutation
+  chain is complete. Dashboard/Reports breadth, subjective responsive visuals,
+  and physical-device proof capture remain external release coverage.
 - Legacy report paths and raw attendance compatibility remain active and should be
   monitored with data-quality commands before cutover decisions.
 - Moving Attendance helpers out of `app.py` into a dedicated service package would
@@ -173,10 +187,12 @@ for production use. Static tests prove contract coverage, not full UI readiness.
 
 ## Next Recommended Step
 
-Priority: architecture consistency and production confidence.
+Priority: deployment confidence.
 
-Run the browser E2E audit from `tutorial_prompt_audit.md` on the canonical flow:
-generate/finalize Attendance Calculation, generate Timesheet, approve Timesheet,
-create/approve Overtime, lock Overtime period, then generate Payroll. This is safe
-to start as an audit/verification phase; runtime service extraction needs separate
-approval.
+Publish the branch through the normal pull-request workflow and observe both
+Attendance Payroll Canonical jobs on the Linux GitHub Actions runner. This needs
+authorization because it changes external repository state. Once remote CI is
+green, execute an automated staging scheduler/worker rehearsal with disposable
+data to prove auto-checkout invocation; staging scheduler changes need explicit
+deployment authorization. Runtime service extraction remains a separate
+architecture phase requiring approval.

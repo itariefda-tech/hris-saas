@@ -1187,7 +1187,7 @@ html[data-theme="light"] .payroll-kpi__meta {
 <script src="{{ url_for('static', filename='js/dashboard_admin.js') }}"></script>
 <script>
 (function() {
-  const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || '';
+  const payrollCsrfToken = document.querySelector('meta[name="csrf-token"]')?.content || '';
   const payrollEnabled = true;
   let currentPayrollId = null;
 
@@ -1319,7 +1319,7 @@ html[data-theme="light"] .payroll-kpi__meta {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        ...(csrfToken ? { 'X-CSRF-Token': csrfToken } : {})
+        ...(payrollCsrfToken ? { 'X-CSRF-Token': payrollCsrfToken } : {})
       },
       body: JSON.stringify(payload)
     })
@@ -1842,7 +1842,7 @@ html[data-theme="light"] .payroll-kpi__meta {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        ...(csrfToken ? { 'X-CSRF-Token': csrfToken } : {})
+        ...(payrollCsrfToken ? { 'X-CSRF-Token': payrollCsrfToken } : {})
       },
       body: JSON.stringify(formData)
     })
@@ -1983,7 +1983,7 @@ html[data-theme="light"] .payroll-kpi__meta {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        ...(csrfToken ? { 'X-CSRF-Token': csrfToken } : {})
+        ...(payrollCsrfToken ? { 'X-CSRF-Token': payrollCsrfToken } : {})
       },
       body: JSON.stringify({
         potongan_lain: parseFloat(document.getElementById('editOtherDeductions').value || '0'),
@@ -2009,7 +2009,7 @@ html[data-theme="light"] .payroll-kpi__meta {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        ...(csrfToken ? { 'X-CSRF-Token': csrfToken } : {})
+        ...(payrollCsrfToken ? { 'X-CSRF-Token': payrollCsrfToken } : {})
       },
       body: JSON.stringify({})
     })
@@ -2032,7 +2032,7 @@ html[data-theme="light"] .payroll-kpi__meta {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        ...(csrfToken ? { 'X-CSRF-Token': csrfToken } : {})
+        ...(payrollCsrfToken ? { 'X-CSRF-Token': payrollCsrfToken } : {})
       },
       body: JSON.stringify({})
     })
@@ -2059,7 +2059,7 @@ html[data-theme="light"] .payroll-kpi__meta {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        ...(csrfToken ? { 'X-CSRF-Token': csrfToken } : {})
+        ...(payrollCsrfToken ? { 'X-CSRF-Token': payrollCsrfToken } : {})
       },
       body: JSON.stringify({ period })
     })
@@ -2125,8 +2125,7 @@ html[data-theme="light"] .payroll-kpi__meta {
         salary_base: parseFloat(document.getElementById('salaryBase').value),
         potongan_telat_rate: parseFloat(document.getElementById('potonganTelat').value),
         potongan_absen_rate: parseFloat(document.getElementById('potonganAbsen').value),
-        is_thr_period: Boolean(document.getElementById('payrollIsThrPeriod')?.checked),
-        overtime_multiplier: parseFloat(document.getElementById('payrollOvertimeMultiplier')?.value || '1')
+        is_thr_period: Boolean(document.getElementById('payrollIsThrPeriod')?.checked)
       };
       [
         ['tenure_months', 'payrollTenureMonths'],

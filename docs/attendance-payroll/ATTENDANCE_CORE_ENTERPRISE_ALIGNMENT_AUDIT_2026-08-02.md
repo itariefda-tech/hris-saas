@@ -2,7 +2,7 @@
 
 Date: 2026-08-02
 Scope: Holiday Calendar, Break Management, Attendance Processing, Attendance Regularization, Leave Management.
-Mode: source, schema, CLI data-quality, regression-test, and targeted Playwright browser audit. The Playwright runner now falls back to an installed system Chrome/Edge binary when the bundled Chromium binary is unavailable.
+Mode: source, schema, CLI data-quality, regression-test, and Playwright browser audit. Last implementation/verification update: 2026-08-06. The Playwright runner falls back to an installed system Chrome/Edge binary when the bundled Chromium binary is unavailable.
 
 ## Executive Status
 
@@ -10,7 +10,7 @@ Mode: source, schema, CLI data-quality, regression-test, and targeted Playwright
 | --- | --- | --- |
 | Holiday Calendar | AUTOMATED VERIFIED | CRUD/API/UI, edit/archive/reload browser flow, recurring yearly calculation, effective period, scope, and Attendance Processing integration are covered by automated tests. |
 | Break Management | AUTOMATED VERIFIED | Optional Break Management CRUD/edit/archive/reload browser flow and policy fallback/calculation contract are covered by automated tests. |
-| Attendance Processing | PENDING / EXISTING CORE | Backend calculation core exists and is regression-tested; auto-checkout, explicit early-check-in result, and browser E2E remain pending before production-complete status. |
+| Attendance Processing | AUTOMATED VERIFIED | Materialized auto-checkout and explicit early-check-in contracts are regression-tested. The isolated canonical browser flow now proves GPS capture, final calculation, Timesheet approval/lock, Overtime approval/period lock, and Payroll official-source authority through reload and database assertions. Deployment scheduler and physical-device behavior remain external release checks, not application-code blockers. |
 | Attendance Regularization | AUTOMATED VERIFIED | Employee V2 request-only Draft -> Submitted -> Cancelled browser lifecycle and persistence are covered; approval-capable internals remain compatibility-only. |
 | Leave Management | PRODUCTION-READY / AUTOMATED VERIFIED | Leave Policy and Employee V2 Draft -> Submitted -> Cancelled browser lifecycle are covered while preserving internal approval compatibility. |
 
@@ -26,7 +26,7 @@ Mode: source, schema, CLI data-quality, regression-test, and targeted Playwright
 ### F-01 Holiday Calendar is CRUD/API-integrated and targeted browser-verified
 
 - Severity: Medium
-- Status: fixed / browser-unverified
+- Status: fixed / automated-verified
 - Category: missing / inconsistent
 - Evidence: `holidays` table now keeps `tenant_id`, `client_id`, `site_id`, `holiday_date`, `holiday_type`, `pay_status`, `status`, `effective_from`, `effective_to`, `recurrence_type`, and actor columns. Calculation reads active one-time and yearly recurring holidays through `_attendance_holiday_context`.
 - Implementation: added Holiday Calendar as a child tab under HR Management `Schedule Rules`, retained `/dashboard/admin/holidays` as a compatibility redirect, added API endpoints under `/api/holidays`, archive action, tenant/client/site scope validation, audit logging, and regression tests.
@@ -38,7 +38,7 @@ Mode: source, schema, CLI data-quality, regression-test, and targeted Playwright
 ### F-02 Break Management is now optional child contract with policy fallback
 
 - Severity: Medium
-- Status: fixed / browser-unverified
+- Status: fixed / automated-verified
 - Category: optional child contract
 - Evidence: `attendance_policies` still contains compatibility break fields, and `break_schedules` now adds scoped optional break schedule rows for client/site/employee plus optional shift matching. `tenant_id` remains internal ownership metadata only and is not exposed as a Break Management scope. Calculation resolves active Break Management first and falls back to `_attendance_break_policy_from_policy` when no schedule matches.
 - Design correction: Break Management is not a mandatory primary module. It is an optional override for enterprise break rules. If a tenant ignores the Break Management form, Attendance Processing remains compatible with existing policy-level break configuration.
@@ -46,20 +46,21 @@ Mode: source, schema, CLI data-quality, regression-test, and targeted Playwright
 - Verification: targeted Playwright E2E now covers create, reload persistence, edit, archive, archived filtering, basic mobile visibility, and JavaScript runtime errors. Break precedence and immutable snapshot behavior remain covered by backend pytest.
 - Recommendation: retain a short real-device visual smoke; do not repeat the automated CRUD flow manually unless deployment-specific behavior differs.
 
-### F-03 Attendance Processing core exists, but completion depends on browser and operational E2E
+### F-03 Attendance Processing application flow is automated-verified
 
 - Severity: Medium
-- Status: pending
-- Category: unverified / UX-runtime
-- Evidence: tests passed for event contract, calculation, correction, canonical timesheet, overtime engine, and admin timesheet/overtime UI. Backend rules cover late, early checkout, missing checkout, gross/net minutes, break deduction, holiday precedence, leave precedence, roster/off-day, and inactive employee handling.
-- Gap: early check-in is not visible as a first-class stored result in `attendance_calculations`; `auto_checkout` exists in policy/config fields, but this audit did not confirm a materialized auto-checkout processor path. Browser E2E was not run.
+- Status: fixed / automated-verified
+- Category: UX-runtime / downstream authority
+- Evidence: tests pass for event contract, materialized/idempotent auto-checkout, explicit early check-in, calculation, correction, canonical Timesheet, Overtime engine, and admin Timesheet/Overtime UI. Backend rules cover late, early check-in, early checkout, missing checkout, gross/net minutes, break deduction, holiday precedence, leave precedence, roster/off-day, and inactive employee handling.
+- Browser evidence: `tests/test_attendance_payroll_playwright_e2e.py` runs against an isolated database and a real browser. It clicks employee GPS check-in/check-out, reloads Attendance, finalizes the canonical calculation, then clicks through Timesheet generate/submit/approve, Overtime create/approve/period-lock, and Payroll generate. It asserts HTTP responses, UI state after reload, no `pageerror`, persisted locks, and Payroll `official_source` authority in the database.
+- External boundary: the repository proves the processor and CLI behavior, but cannot prove that a particular deployment scheduler invokes the CLI or that production phone GPS/camera permissions work.
 - Impacted chain: Attendance event -> `attendance_events` -> `_attendance_calculation_day_result` -> `attendance_calculations` -> Timesheet/Report/Payroll contracts.
-- Recommendation: treat processing as backend-ready but not production-validated. Add explicit early-check-in and auto-checkout verification before declaring enterprise complete.
+- Recommendation: use this as the automated application checkpoint. First modernize the stale legacy integration suite to isolated canonical fixtures, then add the canonical Playwright flow to CI. After that, run an automated staging scheduler/worker rehearsal using disposable data; the staging step needs deployment-environment authorization/configuration.
 
 ### F-04 Attendance Regularization has two paths and status semantics do not match this phase
 
 - Severity: High
-- Status: fixed / browser-unverified
+- Status: fixed / automated-verified
 - Category: duplicate / inconsistent
 - Evidence: `attendance_correction_requests` and `attendance_correction_histories` exist with correction dry-run linkage. Legacy/manual flow also exists through `manual_attendance_requests`. Current correction statuses include `DRAFT`, `PENDING`, `APPROVED`, `REJECTED`, and `CANCELLED`.
 - Gap: prompt requires request-only lifecycle with Draft, Submitted, Cancelled and no approval. Existing canonical correction still contains approval/review semantics; removing it would break compatibility and tests, so this must be aligned by adapter/UX rather than deletion.
@@ -80,15 +81,16 @@ Mode: source, schema, CLI data-quality, regression-test, and targeted Playwright
 - Impacted chain: HR Management Policies -> Leave Policy -> `leave_policies` -> Employee Attendance Permission UI -> `/api/leave/request` -> `leave_requests` -> `_attendance_leave_context` / dashboards.
 - Recommendation: use F-05 as the production handoff checkpoint, then run a short real-device visual smoke before release sign-off.
 
-### F-06 Targeted browser coverage is present, but the full operational chain is not complete
+### F-06 Canonical operational browser chain is automated-verified
 
 - Severity: Medium
-- Status: partially fixed
-- Category: UX-runtime / missing
+- Status: fixed / automated-verified
+- Category: UX-runtime / downstream authority
 - Evidence: Employee Attendance group contains permission/report/check/selfie surfaces; admin Timesheet/Overtime UI exists; manual attendance template exists; Holiday Calendar admin UI now exists under HR Management `Schedule Rules`.
 - Evidence: targeted browser mutation and persistence coverage now exists for Holiday Calendar, Break Management, Leave, and Regularization.
-- Gap: full Attendance capture/processing -> Timesheet -> Overtime -> Payroll browser flow, real-device proof capture, and detailed visual responsive review remain pending.
-- Recommendation: extend Playwright to the canonical downstream flow after F-03 auto-checkout and early-check-in contracts are implemented.
+- Evidence: the full isolated Attendance capture/processing -> Timesheet -> Overtime -> Payroll flow now has automated browser, network, reload, and final database authority assertions.
+- External boundary: real-device proof capture, detailed visual responsive review, and deployment scheduler invocation were intentionally not executed in this no-manual phase.
+- Recommendation: add this Playwright flow to CI and run an automated staging scheduler rehearsal. Keep physical-device and subjective visual checks as explicit release-environment risks rather than claiming they were automated.
 
 ## Endpoint Inventory
 
@@ -114,7 +116,7 @@ Mode: source, schema, CLI data-quality, regression-test, and targeted Playwright
 | Leave policy | `/dashboard/admin/policies?tab=policies&policy_child_tab=leave-policy` | GET | Existing HR Management child UI |
 | Leave policy | `/dashboard/admin/policies/leave-policy/save` | POST | Existing scoped toggle save |
 | Timesheet | `/api/timesheets/generate`, `/api/timesheets`, `/api/timesheets/<id>` | POST/GET | Existing canonical downstream |
-| Overtime | `/api/overtime/policies`, `/api/overtime/requests`, `/api/overtime/periods/<timesheet_id>/<action>` | POST/GET | Existing downstream |
+| Overtime | `/api/overtime/policies`, `/api/overtime/requests`, `/api/overtime/periods/<timesheet_id>`, `/api/overtime/periods/<timesheet_id>/<action>` | POST/GET | Existing downstream with period-state reload readback |
 | Holiday Calendar | `/dashboard/admin/policies?tab=shift&shift_tab=holiday-calendar` | GET | Existing HR Management Schedule Rules child UI |
 | Holiday Calendar | `/dashboard/admin/holidays` | GET | Compatibility redirect to Schedule Rules child UI |
 | Holiday Calendar | `/api/holidays` | GET/POST | Existing CRUD API |
@@ -131,11 +133,11 @@ Mode: source, schema, CLI data-quality, regression-test, and targeted Playwright
 | --- | --- | --- | --- | --- | --- |
 | Holiday applied to calculation | HR Management Schedule Rules > Holiday Calendar | `_create_holiday`, `_update_holiday`, `_attendance_holiday_context`, `_attendance_calculation_day_result` | `holidays`, `attendance_calculations.result_json` | day status `holiday` | CONNECTED, targeted browser plus backend calculation automated |
 | Break deduction | Policies > Break Management or policy setup / event break punches | `_resolve_break_schedule_with_conn`, `_attendance_break_policy_from_schedule`, `_attendance_break_policy_from_policy`, `_attendance_calculated_break_minutes` | `break_schedules`, `attendance_policies`, `attendance_events`, `attendance_calculations.break_minutes` | net work minutes | CONNECTED, targeted browser plus backend calculation automated |
-| Daily processing | Attendance events or legacy backfill | `_attendance_calculation_day_result`, `_persist_attendance_calculation` | `attendance_events`, `attendance_calculations` | status, late/early/missing/net minutes | CONNECTED, E2E unverified |
+| Daily processing | Employee V2 Attendance GPS actions or legacy backfill | `_attendance_calculation_day_result`, `_persist_attendance_calculation` | `attendance_events`, `attendance_calculations` | status, early check-in, late/early checkout, missing/net minutes | CONNECTED, canonical browser E2E automated |
 | Regularization | Manual/correction request | `_create_manual_request`, `_create_attendance_correction_request`, `_transition_attendance_correction_request` | `manual_attendance_requests`, `attendance_correction_requests`, `attendance_correction_histories` | correction event overlay / dry-run preview | CONNECTED, targeted browser automated |
 | Leave request | Employee permission/leave form | `_create_leave_request`, `_list_leave_requests_by_email`, `_transition_leave_request_employee` | `leave_requests` | Draft/Submitted/Cancelled employee lifecycle, pending approval queue, approved-leave attendance blocker | CONNECTED, automated-verified |
 | Leave type toggle | HR Management Policies > Leave Policy | `_upsert_leave_policy`, `_resolve_leave_policy_for_user`, `_resolve_leave_policy_for_context` | `leave_policies` | enabled leave type options and API validation | CONNECTED, automated-verified |
-| Attendance to reporting/payroll foundation | Generate calculations -> timesheet -> overtime | canonical calculation/timesheet/overtime helpers | `attendance_calculations`, `timesheets`, `timesheet_entries`, `overtime_*` | report/export/payroll source contract | CONNECTED, official payroll cutover guarded |
+| Attendance to reporting/payroll foundation | GPS capture -> final calculation -> Timesheet approval -> Overtime approval/lock -> Payroll generate | canonical calculation/timesheet/overtime/payroll helpers | `attendance_events`, `attendance_calculations`, `timesheets`, `timesheet_entries`, `overtime_*`, `payroll_records` | immutable approvals/locks and Payroll official-source authority | CONNECTED, browser/network/reload/database automated |
 
 ## Commands Run
 
@@ -168,6 +170,7 @@ python -m flask --app app attendance-stage9-parity-checklist --json-output
 | Downstream contract report without employee argument | Failed by expected empty identity blocker |
 | Stage 9 parity checklist | Passed handover readiness with 0 blockers and 1 warning; payroll period was not selected |
 | Targeted Playwright browser regression | 3 passed: navigation lifecycle, Holiday/Break CRUD persistence, Leave/Regularization lifecycle persistence |
+| Canonical Attendance-to-Payroll Playwright E2E | 1 passed: real browser clicks, network responses, reload persistence, locks, no JavaScript runtime errors, and final database authority |
 
 ## Implementation Update - Holiday Calendar
 
@@ -390,20 +393,93 @@ Results:
 - Playwright browser regression: 3 passed;
 - Python and JavaScript syntax checks: passed.
 
+## Implementation Update - Canonical Attendance-to-Payroll Browser E2E (2026-08-05)
+
+Point 1 is complete at the automated application layer without requiring a user-run manual test:
+
+- added an isolated Playwright flow in `tests/test_attendance_payroll_playwright_e2e.py` using a temporary database and installed Chrome/Edge fallback;
+- clicked Employee V2 GPS check-in and check-out and asserted successful network responses plus Attendance state after reload;
+- finalized the canonical daily calculation and asserted the persisted result is eligible for downstream Timesheet generation;
+- clicked Timesheet generate, submit, and approve, then verified approved/locked state after reload;
+- clicked Overtime policy/request creation, approval, and period lock, then verified the period-state readback and absence of the invalid Lock action after reload;
+- clicked Payroll generation and asserted that the persisted record uses `official_source`, the approved Timesheet, approved/locked Overtime, and the canonical authority snapshot;
+- added `GET /api/overtime/periods/<timesheet_id>` so the Overtime UI can read and render persisted lock state after reload;
+- removed the obsolete manual `overtime_multiplier` input from the Payroll generate request because the canonical Payroll endpoint rejects manual Overtime authority;
+- eliminated shared global `csrfToken` name collisions across Payroll and common dashboard scripts; the browser test now requires an empty `pageerror` list.
+
+Verification after implementation:
+
+```text
+python -m py_compile app.py tests/test_attendance_payroll_playwright_e2e.py
+node --check static/js/change_password.js
+node --check static/js/profile_photo.js
+node --check static/js/dashboard_theme.js
+python -m pytest tests/test_attendance_payroll_playwright_e2e.py -q --tb=short
+python -m pytest tests/test_canonical_timesheet_ds3.py tests/test_overtime_engine_ds4.py tests/test_payroll_source_ds5.py tests/test_admin_timesheet_overtime_ui.py tests/test_attendance_auto_checkout.py -q --tb=short
+```
+
+Results:
+
+- canonical browser E2E: 1 passed in 42.80 seconds;
+- canonical Timesheet, Overtime, Payroll source, admin UI, and auto-checkout regression: 22 passed;
+- Python compile, JavaScript syntax, and `git diff --check`: passed;
+- at this 2026-08-05 checkpoint, the older `tests/test_attendance_payroll_integration.py` was not yet a valid green gate because its fixture collided with the current seeded `users.id` and still used pre-canonical authority expectations. This historical gap is resolved by the 2026-08-06 update below; no application behavior was weakened to satisfy the suite.
+
+Automated application work remaining for point 1: none. External environment proof remains listed below and must not be represented as completed by local automation.
+
+## Implementation Update - Legacy Integration Modernization and CI (2026-08-06)
+
+The follow-up recommendation is implemented without manual testing:
+
+- modernized `tests/test_attendance_payroll_integration.py` so every test receives its own `tmp_path` SQLite database and no longer collides with the bootstrap owner row;
+- provisioned canonical tenant ownership, active subscription/module context, tenant pay-cycle cutoff settings, geofence, and immutable Work Mode policy/version snapshots in the fixture;
+- replaced pre-canonical Payroll creation assumptions with approved/locked Timesheet plus locked Overtime-period authority fixtures;
+- retained explicit client/site scope assertions while isolating subscription/permission plumbing that is outside each focused integration scenario;
+- updated the advanced Payroll scenario so Overtime amount comes from approved Overtime authority; manual `overtime_hours` and `overtime_multiplier` values are no longer treated as official Payroll input;
+- added `.github/workflows/attendance-payroll-canonical.yml` with a `canonical-backend` job and a dependent `canonical-browser` job;
+- the CI backend job installs production requirements, compiles the application/tests, and runs the legacy-modernized plus DS-3/DS-4/DS-5/UI/auto-checkout gates;
+- the CI browser job installs Playwright Chromium with Linux dependencies and runs the canonical Attendance-to-Payroll E2E after the backend gate succeeds;
+- workflow triggers are limited to `main` pushes and pull requests that touch relevant application, UI, test, requirement, or workflow paths; permissions are read-only and redundant runs are cancelled by concurrency control.
+
+Verification:
+
+```text
+python -m pytest tests/test_attendance_payroll_integration.py -q --tb=short
+python -m pytest tests/test_attendance_payroll_integration.py tests/test_canonical_timesheet_ds3.py tests/test_overtime_engine_ds4.py tests/test_payroll_source_ds5.py tests/test_admin_timesheet_overtime_ui.py tests/test_attendance_auto_checkout.py -q --tb=short
+python -m pytest tests/test_attendance_payroll_playwright_e2e.py -q --tb=short
+python -m py_compile app.py tests/test_attendance_payroll_integration.py tests/test_attendance_payroll_playwright_e2e.py
+node --check static/js/change_password.js
+node --check static/js/profile_photo.js
+node --check static/js/dashboard_theme.js
+git diff --check
+```
+
+Results:
+
+- modernized legacy integration suite: 22 passed;
+- exact combined CI backend gate: 44 passed in 103.95 seconds;
+- canonical browser E2E: 1 passed in 45.77 seconds;
+- workflow YAML parsed successfully and contains both required jobs;
+- Python compile, JavaScript syntax, and diff whitespace validation: passed.
+
+Local implementation is complete. The workflow itself cannot be claimed as remotely green until the branch is pushed and GitHub Actions runs it on a pull request or `main` push.
+
 ## Implementation Decision
 
 No duplicate runtime module was created. The audit found existing canonical Attendance Core tables and helpers, so implementation extended the existing `holidays` table and Attendance Processing resolver instead of creating duplicate repositories, APIs, or tables. Confirmed runtime correction already present in the working tree before this report: the undefined `contract` usage in `_scan_operational_orphans` was removed, and `work_mode_contract` is bound inside `_attendance_calculation_day_result`.
 
-The next runtime implementation should be narrow and staged:
+Completed runtime sequence:
 
-1. Implement and regression-test materialized auto-checkout processing.
-2. Add an explicit first-class early-check-in result contract and persistence coverage.
-3. Extend Playwright through Attendance capture/processing -> Timesheet -> Overtime -> Payroll after those F-03 contracts exist.
-4. Run a short real-device and visual responsive smoke before release sign-off.
+1. Materialized auto-checkout processing and idempotency regression are implemented.
+2. Explicit first-class early-check-in result and persistence coverage are implemented.
+3. Playwright covers Attendance capture/processing -> Timesheet -> Overtime -> Payroll with reload and final database assertions.
 
-## Remaining Manual Smoke Scenarios
+Next recommendation: publish the branch through the normal pull-request workflow and observe both new GitHub Actions jobs to prove the Linux runner/browser installation path. Publishing is an external repository action and requires user authorization. After remote CI is green, the next technical phase is the already-identified automated scheduler/worker rehearsal in staging, which requires deployment access approval.
 
-- Visually inspect desktop/mobile spacing, table overflow, focus order, and action readability; automated tests only prove visibility and interaction, not visual quality.
-- Exercise GPS, camera/selfie, and QR proof on a real device because browser automation uses a desktop browser without production hardware permissions.
-- Confirm the deployment scheduler/worker actually invokes auto-checkout after that runtime processor is implemented; pytest can validate processor logic and idempotency but not production scheduling infrastructure.
-- Perform one release-environment smoke across Attendance, Timesheet, Overtime, and Payroll to catch environment-specific configuration, asset cache, and worker differences.
+## Remaining External Release Verification (Not Executed in This No-Manual Phase)
+
+- Subjective desktop/mobile visual quality such as spacing and action readability is not proven by functional assertions.
+- Physical phone GPS, camera/selfie, and QR hardware permission behavior is not equivalent to desktop browser emulation.
+- A deployment scheduler/worker must be observed invoking auto-checkout; local pytest proves processor logic and idempotency, not the running infrastructure schedule.
+- Environment-specific asset caches, secrets, reverse proxy, and worker configuration remain outside the isolated local E2E.
+- The newly added GitHub Actions workflow is locally parsed and its exact commands pass locally, but it has not run remotely because no push or pull request was authorized in this phase.

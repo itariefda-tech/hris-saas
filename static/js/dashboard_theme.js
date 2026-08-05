@@ -7,13 +7,13 @@ function normalizeTheme(theme){
   return THEME_OPTIONS.includes(theme) ? theme : (THEME_OPTIONS.includes("dark") ? "dark" : THEME_OPTIONS[0] || "dark");
 }
 
-function csrfToken(){
+function dashboardThemeCsrfToken(){
   const meta = document.querySelector('meta[name="csrf-token"]');
   return meta ? meta.getAttribute("content") || "" : "";
 }
 
 function persistTheme(theme){
-  const token = csrfToken();
+  const token = dashboardThemeCsrfToken();
   if (!token || typeof fetch !== "function") return;
   fetch("/api/user/theme", {
     method: "POST",

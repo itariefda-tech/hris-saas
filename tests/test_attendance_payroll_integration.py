@@ -11,20 +11,166 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import app as presensi
 
+TEST_TENANT_ID = 91001
+
 
 @pytest.fixture()
 def payroll_db(tmp_path, monkeypatch):
     db_path = tmp_path / "payroll.db"
     monkeypatch.setattr(presensi, "DB_PATH", str(db_path))
+    monkeypatch.setattr(presensi, "_company_profile_onboarding_gate_denial", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(presensi, "_require_subscription_status", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(presensi, "_require_module_access", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(presensi, "_require_permission", lambda *_args, **_kwargs: None)
     presensi._init_db()
+    conn = presensi._db_connect()
+    try:
+        # `_init_db` provisions a bootstrap owner at id=1. This isolated fixture
+        # deliberately owns that legacy numeric id for its employee contract.
+        conn.execute("DELETE FROM users WHERE id = 1")
+        conn.commit()
+    finally:
+        conn.close()
     presensi._set_global_addons([presensi.ADDON_HRIS_PRO_PLUS, presensi.ADDON_PAYROLL])
     return db_path
 
 
+def _apply_canonical_roster_contract(conn, employee_user_id: int) -> None:
+    policy = conn.execute(
+        """
+        SELECT p.id, v.id AS version_id, v.*
+        FROM work_mode_policies p
+        JOIN work_mode_policy_versions v ON v.id = p.current_version_id
+        WHERE p.tenant_id IS NULL AND p.key = 'ONSITE'
+        """
+    ).fetchone()
+    versioned = presensi._work_mode_policy_version_by_id_with_conn(conn, int(policy["version_id"]))
+    now = presensi._now_ts()
+    conn.execute(
+        """
+        UPDATE employee_rosters
+        SET tenant_id = ?, work_mode_policy_id = ?, work_mode_policy_version_id = ?,
+            work_mode_policy_snapshot = ?, work_mode_resolution_provenance = ?,
+            published_at = ?
+        WHERE employee_user_id = ?
+        """,
+        (
+            TEST_TENANT_ID,
+            int(policy["id"]),
+            int(policy["version_id"]),
+            json.dumps(presensi._work_mode_policy_snapshot(versioned), ensure_ascii=True, sort_keys=True),
+            json.dumps(
+                {
+                    "strategy": "explicit_roster_policy_version",
+                    "authoritative_source": "work_mode_policy_versions",
+                    "policy_id": int(policy["id"]),
+                    "policy_version_id": int(policy["version_id"]),
+                    "source": "test_fixture",
+                    "fallback_used": False,
+                    "legacy_sources_consulted": [],
+                    "resolved_at": now,
+                },
+                ensure_ascii=True,
+                sort_keys=True,
+            ),
+            now,
+            employee_user_id,
+        ),
+    )
+
+
+def _ensure_approved_payroll_authority(db_path, employee_email: str, period: str) -> int:
+    employee = presensi._employee_by_email(employee_email, only_active=False)
+    cycle = presensi._resolve_pay_cycle(employee_email, period)
+    conn = sqlite3.connect(db_path)
+    conn.row_factory = sqlite3.Row
+    try:
+        presensi._ensure_timesheet_schema(conn)
+        presensi._ensure_overtime_schema(conn)
+        now = presensi._now_ts()
+        timesheet_key = f"canonical-test:{employee['id']}:{cycle['period_start']}:{cycle['period_end']}"
+        conn.execute(
+            """
+            INSERT INTO timesheets (
+                timesheet_key, timesheet_version, contract_version, tenant_id,
+                employee_id, employee_user_id, employee_email, client_id, site_id,
+                period_start, period_end, status, attendance_calculation_version,
+                summary_json, source_calculation_ids_json, is_active,
+                submitted_at, approved_at, locked_at, created_at, updated_at
+            ) VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'approved', ?, ?, '[]', 1,
+                      ?, ?, ?, ?, ?)
+            """,
+            (
+                timesheet_key,
+                presensi.TIMESHEET_VERSION,
+                int(employee.get("tenant_id") or TEST_TENANT_ID),
+                int(employee["id"]),
+                int(employee.get("user_id") or employee["id"]),
+                employee_email,
+                employee.get("client_id"),
+                employee.get("site_id"),
+                cycle["period_start"],
+                cycle["period_end"],
+                presensi.ATTENDANCE_CALCULATION_VERSION,
+                json.dumps(
+                    {
+                        "attendance_days": 2,
+                        "present_days": 2,
+                        "scheduled_work_days": 2,
+                        "absent_days": 0,
+                        "late_days": 0,
+                        "under_minimum_work_days": 0,
+                        "off_days": 0,
+                        "net_work_minutes": 960,
+                    },
+                    sort_keys=True,
+                ),
+                now,
+                now,
+                now,
+                now,
+                now,
+            ),
+        )
+        timesheet_id = int(conn.execute("SELECT last_insert_rowid()").fetchone()[0])
+        conn.execute(
+            """
+            INSERT INTO overtime_period_locks (
+                timesheet_id, tenant_id, employee_id, period_start, period_end,
+                lock_version, status, is_active, reason, locked_at, created_at
+            ) VALUES (?, ?, ?, ?, ?, 1, 'locked', 1, ?, ?, ?)
+            """,
+            (
+                timesheet_id,
+                int(employee.get("tenant_id") or TEST_TENANT_ID),
+                int(employee["id"]),
+                cycle["period_start"],
+                cycle["period_end"],
+                "Canonical integration fixture cutoff",
+                now,
+                now,
+            ),
+        )
+        conn.commit()
+        return timesheet_id
+    finally:
+        conn.close()
+
+
 def _seed_employee_policy(db_path, *, schedule: str, scheme: str) -> None:
     conn = sqlite3.connect(db_path)
+    conn.row_factory = sqlite3.Row
     try:
         presensi._shift_r1h_install_legacy_test_contract_with_conn(conn)
+        conn.execute(
+            """
+            INSERT INTO tenants (id, name, slug, organization_type, status, created_at)
+            VALUES (?, 'Payroll Integration Tenant', 'payroll-integration-tenant',
+                    'outsourcing_workforce', 'active', '2026-01-01 00:00:00')
+            """,
+            (TEST_TENANT_ID,),
+        )
+        presensi._ensure_default_tenant_subscription(conn, TEST_TENANT_ID)
         conn.execute(
             """
             INSERT INTO clients (
@@ -110,6 +256,36 @@ def _seed_employee_policy(db_path, *, schedule: str, scheme: str) -> None:
             """,
             (scheme, schedule),
         )
+        for table in ("clients", "sites", "users", "employees", "assignments", "shifts", "attendance_policies"):
+            conn.execute(f"UPDATE {table} SET tenant_id = ? WHERE id = 1", (TEST_TENANT_ID,))
+        conn.execute(
+            "UPDATE sites SET latitude = -6.2, longitude = 106.816666, radius_meters = 250 WHERE id = 1"
+        )
+        _apply_canonical_roster_contract(conn, 1)
+        conn.execute(
+            """
+            INSERT INTO tenant_settings (tenant_id, payroll_policy_json, created_at, updated_at)
+            VALUES (?, ?, '2026-01-01 00:00:00', '2026-01-01 00:00:00')
+            ON CONFLICT(tenant_id) DO UPDATE SET payroll_policy_json = excluded.payroll_policy_json,
+                                                 updated_at = excluded.updated_at
+            """,
+            (
+                TEST_TENANT_ID,
+                json.dumps(
+                    {
+                        "pay_cycle_cutoff": {
+                            "payroll_schedule": schedule,
+                            "cutoff_day": 15 if schedule == presensi.PAYROLL_SCHEDULE_MID_MONTH else 0,
+                            "cutoff_time": "09:00",
+                            "review_days": 0,
+                            "close_behavior": "REVIEW",
+                            "effective_from": "2026-01-01",
+                        }
+                    },
+                    sort_keys=True,
+                ),
+            ),
+        )
         conn.commit()
     finally:
         conn.close()
@@ -136,6 +312,7 @@ def _insert_checkins(db_path, dates: list[str]) -> None:
 
 def _seed_second_site_employee(db_path) -> None:
     conn = sqlite3.connect(db_path)
+    conn.row_factory = sqlite3.Row
     try:
         conn.execute(
             """
@@ -204,6 +381,9 @@ def _seed_second_site_employee(db_path) -> None:
                 '2026-01-16 08:00:00')
             """
         )
+        for table in ("sites", "users", "employees", "assignments", "attendance_policies"):
+            conn.execute(f"UPDATE {table} SET tenant_id = ? WHERE id = 2", (TEST_TENANT_ID,))
+        _apply_canonical_roster_contract(conn, 2)
         conn.commit()
     finally:
         conn.close()
@@ -211,6 +391,7 @@ def _seed_second_site_employee(db_path) -> None:
 
 def _seed_other_client_employee(db_path) -> None:
     conn = sqlite3.connect(db_path)
+    conn.row_factory = sqlite3.Row
     try:
         conn.execute(
             """
@@ -265,6 +446,10 @@ def _seed_other_client_employee(db_path) -> None:
                 '2026-01-01 00:00:00')
             """
         )
+        conn.execute("UPDATE clients SET tenant_id = ? WHERE id = 2", (TEST_TENANT_ID,))
+        for table in ("sites", "users", "employees", "assignments", "attendance_policies"):
+            conn.execute(f"UPDATE {table} SET tenant_id = ? WHERE id = 3", (TEST_TENANT_ID,))
+        _apply_canonical_roster_contract(conn, 3)
         conn.commit()
     finally:
         conn.close()
@@ -409,6 +594,7 @@ def test_created_payroll_persists_snapshot_and_matches_list(payroll_db):
         scheme=presensi.PAYROLL_SCHEME_PRORATED,
     )
     _insert_checkins(payroll_db, ["2026-01-16", "2026-02-15"])
+    _ensure_approved_payroll_authority(payroll_db, "employee@test.local", "2026-02")
 
     payroll_id = presensi._create_payroll_record("employee@test.local", "2026-02", 3100)
     detail = presensi._get_payroll_by_id(payroll_id)
@@ -484,6 +670,8 @@ def test_client_payroll_list_defaults_to_active_site(payroll_db, monkeypatch):
     )
     _seed_second_site_employee(payroll_db)
     _insert_checkins(payroll_db, ["2026-01-16"])
+    _ensure_approved_payroll_authority(payroll_db, "employee@test.local", "2026-02")
+    _ensure_approved_payroll_authority(payroll_db, "employee2@test.local", "2026-02")
     presensi._create_payroll_record("employee@test.local", "2026-02", 3100)
     presensi._create_payroll_record("employee2@test.local", "2026-02", 3100)
 
@@ -1193,6 +1381,7 @@ def test_approved_payroll_is_immutable_for_regenerate_and_adjustment(payroll_db,
     finally:
         conn.close()
     _insert_checkins(payroll_db, ["2026-01-16"])
+    _ensure_approved_payroll_authority(payroll_db, "employee@test.local", "2026-02")
     payroll_id = presensi._create_payroll_record("employee@test.local", "2026-02", 3100)
     presensi._approve_payroll_record(
         payroll_id,
@@ -1234,6 +1423,7 @@ def test_payroll_profile_save_and_generate_refreshes_defaults(payroll_db, monkey
         scheme=presensi.PAYROLL_SCHEME_PRORATED,
     )
     _insert_checkins(payroll_db, ["2026-01-16"])
+    _ensure_approved_payroll_authority(payroll_db, "employee@test.local", "2026-02")
     presensi._set_app_setting(
         "payroll_bpjs_rates",
         {
@@ -1355,6 +1545,16 @@ def test_advanced_payroll_generates_tax_thr_overtime_snapshots(payroll_db, monke
         allowances={"jabatan": 2000000},
         deductions={"loan": 500000},
     )
+    _ensure_approved_payroll_authority(payroll_db, "employee@test.local", "2026-02")
+    monkeypatch.setattr(
+        presensi,
+        "_approved_overtime_for_timesheet",
+        lambda *_args, **_kwargs: {
+            "items": [{"id": 81001, "overtime_calculation_id": 82001}],
+            "approved_minutes": 600,
+            "estimated_amount": 2_000_000,
+        },
+    )
 
     payroll_id = presensi._create_payroll_record(
         "employee@test.local",
@@ -1394,6 +1594,7 @@ def test_client_admin_cannot_access_other_client_payroll(payroll_db, monkeypatch
         scheme=presensi.PAYROLL_SCHEME_PRORATED,
     )
     _seed_other_client_employee(payroll_db)
+    _ensure_approved_payroll_authority(payroll_db, "employee3@test.local", "2026-02")
     payroll_id = presensi._create_payroll_record("employee3@test.local", "2026-02", 3100)
 
     flask_app = presensi.create_app()
@@ -1427,6 +1628,8 @@ def test_admin_can_filter_payroll_by_client(payroll_db, monkeypatch):
         scheme=presensi.PAYROLL_SCHEME_PRORATED,
     )
     _seed_other_client_employee(payroll_db)
+    _ensure_approved_payroll_authority(payroll_db, "employee@test.local", "2026-02")
+    _ensure_approved_payroll_authority(payroll_db, "employee3@test.local", "2026-02")
     presensi._create_payroll_record("employee@test.local", "2026-02", 3100)
     presensi._create_payroll_record("employee3@test.local", "2026-02", 3100)
 
