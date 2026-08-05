@@ -2,39 +2,8 @@ name: Attendance Payroll Canonical
 
 on:
   pull_request:
-    paths:
-      - "app.py"
-      - "requirements.txt"
-      - "static/js/**"
-      - "templates/dashboard/**"
-      - "tests/test_attendance_payroll_integration.py"
-      - "tests/test_attendance_payroll_playwright_e2e.py"
-      - "tests/test_attendance_auto_checkout.py"
-      - "tests/test_canonical_timesheet_ds3.py"
-      - "tests/test_overtime_engine_ds4.py"
-      - "tests/test_payroll_source_ds5.py"
-      - ".github/workflows/attendance-payroll-canonical.yml"
   push:
     branches: [main]
-    paths:
-      - "app.py"
-      - "requirements.txt"
-      - "static/js/**"
-      - "templates/dashboard/**"
-      - "tests/test_attendance_payroll_integration.py"
-      - "tests/test_attendance_payroll_playwright_e2e.py"
-      - "tests/test_attendance_auto_checkout.py"
-      - "tests/test_canonical_timesheet_ds3.py"
-      - "tests/test_overtime_engine_ds4.py"
-      - "tests/test_payroll_source_ds5.py"
-      - ".github/workflows/attendance-payroll-canonical.yml"
-
-concurrency:
-  group: attendance-payroll-canonical-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
-
-permissions:
-  contents: read
 
 jobs:
   canonical-backend:
