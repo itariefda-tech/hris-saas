@@ -197,10 +197,15 @@ local 44 backend plus one browser pass as remote runner evidence.
 
 Priority: deployment confidence.
 
-Resolve hosted-runner eligibility/billing for the private GitHub repository and
-re-run draft PR `#1` until both Attendance Payroll Canonical jobs are green. This
-requires repository-owner action because the failure occurs before a job exists.
-Once remote CI is green, execute an automated staging scheduler/worker rehearsal
-with disposable data to prove auto-checkout invocation; staging scheduler changes
-need explicit deployment authorization. Runtime service extraction remains a
-separate architecture phase requiring approval.
+The repository owner selected a non-GitHub verification route. The exact local
+release gate now passes 44 backend tests plus one canonical browser E2E. The
+existing `scripts/production_rehearsal.py` also provides an
+`attendance-scheduler` mode that invokes the real Flask auto-checkout CLI from a
+separate OS process against disposable data, repeats the invocation, and verifies
+single-write persistence plus Calculation and Timesheet output.
+
+The next deployment decision is selecting the actual scheduler platform and
+registering this command there. This checkout has no staging credential or
+registered external worker, and the product roadmap still classifies external
+workers as deployment backlog. That operational change requires an explicit
+platform target; runtime service extraction remains a separate architecture phase.

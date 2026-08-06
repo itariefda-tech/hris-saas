@@ -150,3 +150,33 @@ def test_sqlite_backup_restore_rehearsal_script_runs(tmp_path):
     assert rehearsal["ok"] is True
     assert rehearsal["counts"]["tenants"] >= 1
     assert rehearsal["smoke"]["login_status"] == 200
+
+
+def test_attendance_scheduler_rehearsal_runs_cli_out_of_process_and_is_idempotent(tmp_path):
+    result = subprocess.run(
+        [
+            sys.executable,
+            "scripts/production_rehearsal.py",
+            "--mode",
+            "attendance-scheduler",
+            "--workdir",
+            str(tmp_path),
+        ],
+        cwd=Path(__file__).resolve().parents[1],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stderr
+    payload = json.loads(result.stdout)
+    rehearsal = payload["results"][0]
+    assert rehearsal["mode"] == "attendance-scheduler"
+    assert rehearsal["ok"] is True
+    assert rehearsal["first_invocation"]["created_count"] == 1
+    assert rehearsal["second_invocation"]["candidate_count"] == 0
+    assert rehearsal["checkout_event_count"] == 1
+    assert rehearsal["attendance_checkout_count"] == 1
+    assert rehearsal["calculation"]["actual_checkout"] == "17:00"
+    assert rehearsal["calculation"]["early_checkin_minutes"] == 15
+    assert rehearsal["timesheet_ready"] is True

@@ -486,7 +486,7 @@ Completed runtime sequence:
 2. Explicit first-class early-check-in result and persistence coverage are implemented.
 3. Playwright covers Attendance capture/processing -> Timesheet -> Overtime -> Payroll with reload and final database assertions.
 
-Next recommendation: resolve GitHub Actions hosted-runner eligibility for this private repository under account billing/metered-usage and repository Actions settings, then re-run PR `#1`. This requires owner action because no workflow job can start through the API/CLI. Do not proceed to staging scheduler rehearsal until both `canonical-backend` and `canonical-browser` are remotely green; staging remains the subsequent phase and requires deployment access approval.
+The repository owner selected a non-GitHub verification route. The exact local release gate and the external-process scheduler rehearsal below now provide the application and worker-process checkpoints without depending on a hosted runner. The historical PR startup failure remains recorded, but it is no longer the selected release-test path.
 
 ## Remaining External Release Verification (Not Executed in This No-Manual Phase)
 
@@ -494,6 +494,55 @@ Next recommendation: resolve GitHub Actions hosted-runner eligibility for this p
 - Physical phone GPS, camera/selfie, and QR hardware permission behavior is not equivalent to desktop browser emulation.
 - A deployment scheduler/worker must be observed invoking auto-checkout; local pytest proves processor logic and idempotency, not the running infrastructure schedule.
 - Environment-specific asset caches, secrets, reverse proxy, and worker configuration remain outside the isolated local E2E.
-- The newly added GitHub Actions workflow is locally parsed and its exact commands pass locally, but it has not run remotely because no push or pull request was authorized in this phase.
+- The GitHub Actions workflow is locally parsed and its exact commands pass locally. Its remote PR runs reached `startup_failure` before any job started, so they are not application-test evidence.
 
-Rekomendasi berikutnya: periksa GitHub Settings → Billing and licensing → Metered usage/budgets dan kelayakan hosted runner untuk repository privat. Setelah diperbaiki, beri tahu saya; saya akan memicu ulang PR dan memantau kedua job sampai hijau. Staging scheduler rehearsal jangan dimulai sebelum remote CI hijau.
+## Implementation Update - Local External-Process Scheduler Rehearsal (2026-08-07)
+
+The non-GitHub release path is implemented and executed:
+
+- extended the existing canonical `scripts/production_rehearsal.py` helper with `--mode attendance-scheduler`;
+- created an isolated disposable SQLite database with tenant, employee, assignment, shift, roster, Work Mode snapshot, auto-checkout policy, and an open check-in event;
+- invoked the real `python -m flask --app app attendance-auto-checkout-process` command from a separate OS process, matching the command boundary used by cron, Task Scheduler, or a deployment worker;
+- invoked the command a second time against the same database to verify retry safety;
+- asserted canonical event and compatibility attendance persistence, stable source request identity, final Attendance Calculation, explicit early check-in, and downstream Timesheet readiness;
+- removed the disposable rehearsal database after verification.
+
+Verification:
+
+```text
+python scripts/production_rehearsal.py --mode attendance-scheduler --workdir .tmp-attendance-scheduler-rehearsal
+python -m pytest tests/test_production_readiness_gates.py::test_attendance_scheduler_rehearsal_runs_cli_out_of_process_and_is_idempotent tests/test_attendance_auto_checkout.py -q --tb=short
+```
+
+Results:
+
+- first external CLI invocation: 1 candidate, 1 checkout created, 0 errors;
+- second external CLI invocation: 0 candidates and no duplicate checkout;
+- canonical and compatibility checkout row count: exactly 1 each;
+- calculation: Present, check-in `07:45`, checkout `17:00`, early check-in 15 minutes;
+- downstream Timesheet readiness: true;
+- focused scheduler plus auto-checkout regression: 5 passed in 10.53 seconds.
+
+Boundary: this proves the application worker command from a separate process with disposable data. It does not prove a specific staging scheduler service because this checkout contains no staging target/credential or registered external worker, and the product README still lists external workers as future deployment work. Selecting and configuring the deployment scheduler is a separate operational decision.
+
+## Manual Verification Handoff (2026-08-07)
+
+The repository owner will continue the remaining Attendance Core release verification manually. Scope is restricted to the four checks below; no new module, approval workflow, service extraction, Dashboard/Reports expansion, or GitHub Actions work is included.
+
+| Manual check | Status | Pass criteria |
+| --- | --- | --- |
+| Desktop/mobile visual responsive smoke | PENDING MANUAL | Attendance-related tabs, forms, tables, dropdowns, modals, and actions remain readable and usable; wide content can scroll; refresh preserves the expected state. |
+| Physical-device GPS, camera/selfie, and QR | PENDING MANUAL | HTTPS device permissions work; allowed capture succeeds; denied permission and out-of-geofence attempts show clear rejection; successful attendance persists after refresh without duplicate submission. |
+| Release environment | PENDING MANUAL | HTTPS has no mixed content; current CSS/JavaScript assets load after hard refresh; login/session remains valid; container restart preserves data; browser console/network has no unexpected JavaScript error or HTTP 500; required secrets exist without recording their values. |
+| Assignment branch/site compatibility warning | PENDING MANUAL | Tenant, client, site, employee, and active assignment scope are consistent; any mismatch is recorded before data correction. The supporting command is `python -m flask --app app attendance-context-data-quality-report --json-output`. |
+
+Auto-checkout deployment scheduler/process verification is `DEFERRED / SKIPPED BY OWNER` for this manual checkpoint. Existing automated processor and isolated external-process evidence remain historical test evidence, but the deferred deployment check must not be marked manually passed.
+
+Manual evidence to record after execution:
+
+- execution date and environment/URL;
+- device, operating system, and browser used;
+- PASS/FAIL for each of the four rows;
+- screenshot or concise failure note without secrets or sensitive employee data;
+- affected tenant/client/site/employee identifiers when the compatibility warning is found;
+- final release decision: PASS, CONDITIONAL, or BLOCKED.
