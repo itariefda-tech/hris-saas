@@ -586,3 +586,12 @@ Future core work, when explicitly resumed:
 4. Update the related Assignment/Organization integration documentation after the checker contract is changed.
 
 This deferred record does not reopen the Attendance Core application audit and does not authorize automatic mutation of assignment data.
+
+## Publication Update (2026-08-07)
+
+- implementation and local release verification commit: `059feac` (`add local attendance release verification`);
+- branch: `agent/attendance-payroll-canonical-ci`;
+- draft pull request: `#1`, retitled to `Verify canonical Attendance-to-Payroll and local release gate`;
+- selected evidence route: free local pytest, Playwright/installed Chrome, local HTTPS, disposable SQLite, and external-process rehearsal;
+- GitHub Actions is not used as release evidence and remote green is not claimed;
+- the PR remains Draft because physical-device and deployed-environment ownership are explicitly deferred.
