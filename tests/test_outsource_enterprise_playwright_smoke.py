@@ -27,9 +27,9 @@ def _free_port() -> int:
 
 
 class _ServerThread(threading.Thread):
-    def __init__(self, flask_app, port: int):
+    def __init__(self, flask_app, port: int, *, ssl_context=None):
         super().__init__(daemon=True)
-        self.server = make_server("127.0.0.1", port, flask_app)
+        self.server = make_server("127.0.0.1", port, flask_app, ssl_context=ssl_context)
 
     def run(self):
         self.server.serve_forever()
@@ -38,7 +38,7 @@ class _ServerThread(threading.Thread):
         self.server.shutdown()
 
 
-def _launch_chromium(playwright):
+def _launch_chromium(playwright, *, args=None):
     configured_path = os.getenv("PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH")
     candidates = [
         configured_path,
@@ -51,9 +51,9 @@ def _launch_chromium(playwright):
     ]
     for candidate in candidates:
         if candidate and Path(candidate).is_file():
-            return playwright.chromium.launch(executable_path=str(candidate))
+            return playwright.chromium.launch(executable_path=str(candidate), args=args or [])
     try:
-        return playwright.chromium.launch()
+        return playwright.chromium.launch(args=args or [])
     except Exception as exc:
         pytest.skip(f"Chromium browser binary is not available: {exc}")
 

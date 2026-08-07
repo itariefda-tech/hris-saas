@@ -525,24 +525,64 @@ Results:
 
 Boundary: this proves the application worker command from a separate process with disposable data. It does not prove a specific staging scheduler service because this checkout contains no staging target/credential or registered external worker, and the product README still lists external workers as future deployment work. Selecting and configuring the deployment scheduler is a separate operational decision.
 
-## Manual Verification Handoff (2026-08-07)
+## Local Free Release Verification and Audit Closure (2026-08-07)
 
-The repository owner will continue the remaining Attendance Core release verification manually. Scope is restricted to the four checks below; no new module, approval workflow, service extraction, Dashboard/Reports expansion, or GitHub Actions work is included.
+The repository owner requested that the former manual handoff be completed with free automated methods and without GitHub usage. The replacement gate ran locally on Windows `10.0.26100`, Python `3.13.10`, installed Chrome `151.0.7922.77`, Playwright, Flask/Werkzeug HTTPS with an ephemeral self-signed certificate, and disposable SQLite databases. No GitHub Actions, hosted runner, paid browser service, or external deployment was used.
 
-| Manual check | Status | Pass criteria |
+| Former manual check | Status | Automated evidence and boundary |
 | --- | --- | --- |
-| Desktop/mobile visual responsive smoke | PENDING MANUAL | Attendance-related tabs, forms, tables, dropdowns, modals, and actions remain readable and usable; wide content can scroll; refresh preserves the expected state. |
-| Physical-device GPS, camera/selfie, and QR | PENDING MANUAL | HTTPS device permissions work; allowed capture succeeds; denied permission and out-of-geofence attempts show clear rejection; successful attendance persists after refresh without duplicate submission. |
-| Release environment | PENDING MANUAL | HTTPS has no mixed content; current CSS/JavaScript assets load after hard refresh; login/session remains valid; container restart preserves data; browser console/network has no unexpected JavaScript error or HTTP 500; required secrets exist without recording their values. |
-| Assignment branch/site compatibility warning | PENDING MANUAL | Tenant, client, site, employee, and active assignment scope are consistent; any mismatch is recorded before data correction. The supporting command is `python -m flask --app app attendance-context-data-quality-report --json-output`. |
+| Desktop/mobile visual responsive smoke | LOCAL AUTOMATED PASS | Real Chrome loaded Holiday Calendar, Break Management, Timesheet, Overtime, Payroll, Employee Attendance, Leave, and Regularization surfaces at desktop and `390x844` mobile/touch viewports. Critical controls were visible/reachable; the existing CRUD and lifecycle Playwright flows also proved reload persistence. This is functional responsive evidence, not a subjective human design review. |
+| Physical-device GPS, camera/selfie, and QR | AUTOMATED SUBSTITUTE PASS / PHYSICAL HARDWARE DEFERRED | Playwright emulated mobile/touch and geolocation. Allowed GPS persisted Attendance, denied GPS showed a clear rejection without a write, out-of-geofence GPS returned a rejection without a write, denied camera showed a clear rejection, Chrome fake-media captured a live selfie into session storage, and a signed site/action-scoped QR completed check-in through the UI and persisted after reload. A real phone sensor, OEM permission dialog, and physical camera/QR lens were not executed and must not be represented as physical-device proof. |
+| Release environment | LOCAL HTTPS AUTOMATED PASS / DEPLOYED ENVIRONMENT DEFERRED | Local HTTPS loaded current application CSS/JavaScript, checked application responses for HTTP 500, asserted no JavaScript `pageerror`, rejected HTTP subresources as mixed content, preserved the authenticated session across Flask server restart, and preserved a Draft Regularization in SQLite after restart. Reverse proxy, real container storage, production secrets, and deployed cache behavior remain environment-specific and were not claimed. |
+| Assignment branch/site compatibility warning | ACCEPTED / CORE-IMPORTANT DEFERRED / NOT BLOCKER | `attendance-context-data-quality-report --json-output` returned `ready_for_stage2=true`, `blocker_count=0`, and one warning on active `assignment_id=1`: `tenant_id=7`, `client_id=3`, `employee_id=1`, `employee_user_id=7`, canonical `site_id=3`, compatibility `branch_id=4`. Read-only classification confirmed that `site_id=3` is the valid operational site `Head Office - Main Office`, while `branch_id=4` is the valid compatibility branch `Head Office Default Branch`; both belong to the same tenant/client. No data correction is required now. Attendance continues to use canonical `site_id`. |
 
-Auto-checkout deployment scheduler/process verification is `DEFERRED / SKIPPED BY OWNER` for this manual checkpoint. Existing automated processor and isolated external-process evidence remain historical test evidence, but the deferred deployment check must not be marked manually passed.
+Additional free local evidence:
 
-Manual evidence to record after execution:
+```text
+python -m pytest tests/test_attendance_local_release_verification.py -q --tb=short
+python -m pytest tests/test_outsource_enterprise_playwright_smoke.py -q --tb=short
+python -m pytest tests/test_attendance_payroll_playwright_e2e.py -q --tb=short
+python -m pytest tests/test_attendance_payroll_integration.py tests/test_canonical_timesheet_ds3.py tests/test_overtime_engine_ds4.py tests/test_payroll_source_ds5.py tests/test_admin_timesheet_overtime_ui.py tests/test_attendance_auto_checkout.py -q --tb=short
+python scripts/production_rehearsal.py --mode attendance-scheduler --workdir .tmp-attendance-scheduler-rehearsal-free
+python -m pytest tests/test_production_readiness_gates.py tests/test_attendance_context_stage2.py -q --tb=short
+python -m flask --app app attendance-context-data-quality-report --json-output
+```
 
-- execution date and environment/URL;
-- device, operating system, and browser used;
-- PASS/FAIL for each of the four rows;
-- screenshot or concise failure note without secrets or sensitive employee data;
-- affected tenant/client/site/employee identifiers when the compatibility warning is found;
-- final release decision: PASS, CONDITIONAL, or BLOCKED.
+Recorded results:
+
+- local release browser/device gate: 3 passed; after enabling local HTTPS, the HTTPS/restart case passed again independently and the two device cases passed together;
+- existing Attendance Core Playwright regression: 3 passed;
+- canonical Attendance-to-Payroll Playwright E2E: 1 passed;
+- exact canonical backend gate: 44 passed;
+- production readiness plus Attendance context regression: 10 passed;
+- external-process auto-checkout rehearsal: first invocation created exactly one checkout with zero errors, second invocation created none, calculation was `present`, and Timesheet readiness was true;
+- current database Attendance context report: zero blockers and the single recorded branch/site compatibility warning above;
+- Python compilation passed.
+
+Auto-checkout deployment scheduler registration remains `DEFERRED / SKIPPED BY OWNER`. The free external-process rehearsal proves the worker command and retry safety, but it does not prove a particular staging/production scheduler service.
+
+Final decision: `CONDITIONAL / APPLICATION AUDIT CLOSED`. Attendance Core implementation and locally executable verification are complete. This audit is closed for application work without GitHub. The recorded `assignment_id=1` branch/site difference is accepted as valid compatibility metadata and is not a release blocker. Production rollout sign-off remains conditional on environment-specific deployment ownership; physical-device and deployed-infrastructure claims remain explicitly deferred rather than falsely marked passed.
+
+## CORE / IMPORTANT Deferred Record - Branch and Site Contract (2026-08-07)
+
+Owner decision: skip implementation for the current Attendance Core closing checkpoint and retain this item as an explicit core data-contract backlog.
+
+| Field | Decision |
+| --- | --- |
+| Classification | `CORE / IMPORTANT` |
+| Criticality | Important for long-term data-contract clarity, but `NOT CRITICAL` for the current Attendance runtime |
+| Status | `DEFERRED / ACCEPTED COMPATIBILITY` |
+| Release impact | `NOT A BLOCKER` |
+| Current authority | `assignments.site_id` remains the only canonical operational location for Attendance |
+| Compatibility boundary | `assignments.branch_id` remains organization/provisioning compatibility metadata and must not select Attendance location |
+| Current classified row | `assignment_id=1`, `site_id=3` (`Head Office - Main Office`), `branch_id=4` (`Head Office Default Branch`), same `tenant_id=7` and `client_id=3` |
+| Data action now | None; do not rewrite `branch_id=4` to `3` |
+
+Future core work, when explicitly resumed:
+
+1. Refine Assignment/Attendance data-quality checks so a valid branch and site are checked for tenant/client consistency instead of requiring equal numeric IDs across different tables.
+2. Preserve `site_id` as canonical Attendance authority and prevent new writers from treating `branch_id` as a site selector.
+3. Add regression coverage for valid distinct branch/site identifiers and real cross-tenant/client mismatch blockers.
+4. Update the related Assignment/Organization integration documentation after the checker contract is changed.
+
+This deferred record does not reopen the Attendance Core application audit and does not authorize automatic mutation of assignment data.
