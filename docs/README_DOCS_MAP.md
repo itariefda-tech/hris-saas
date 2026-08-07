@@ -34,6 +34,7 @@ Aturan root:
 | `docs/README_DOCS_MAP.md` | Documentation map | Peta klasifikasi dokumentasi aktif. |
 | `docs/ui-ux/UI_UX_DEFAULT_ADMIN_DASHBOARD_RULES.md` | UI/UX guardrail | Source of truth UI/UX Admin Dashboard `Calm Enterprise Dashboard`. |
 | `docs/shift/TODO-shift-workmode-payroll.md` | Historical implementation record | Payroll V2/cutover content superseded by DS-5 through DS-9 canonical authority. |
+| `docs/shift/SHIFT_ROTATION_CREW_OUTSOURCE_IMPLEMENTATION_DESIGN.md` | Shift Rotation & Crew active design | Rancangan terbuka fitur Rotasi & Regu untuk menyederhanakan roster outsourcing tanpa membuat schedule authority baru. |
 | `docs/employee/TODO-employee-data-tab6-live.md` | Employee Data Tab 6 execution record | Resume Phase 0-14, cutover enam tab binder, dan rekomendasi Assignment & Deployment. |
 | `docs/employee/EMPLOYEE_PHASE14_DOCUMENTATION_HANDOVER.md` | Employee Data Tab 6 handover | Architecture, API, security, migration, rollback, changelog, dan limitations. |
 | `docs/employee/EMPLOYEE_MOVEMENT_STATUS_REHIRE_ROADMAP.md` | Employee Movement/Status/Rehire roadmap | Phase-by-phase execution record untuk movement, employment status, rehire, scheduler, hardening, dan handover. |

@@ -508,6 +508,46 @@ def create_app() -> Flask:
             click.echo(f"Protected: {payload.get('protected_count')}")
         raise SystemExit(1 if payload.get("rollback_status") == "partial" else 0)
 
+    @app.cli.command("shift-rotation-schema-migrate")
+    @click.option("--apply", "apply_changes", is_flag=True, help="Apply additive schema dengan checksum preflight.")
+    @click.option("--expected-checksum", default=None, help="Source checksum dari preflight; wajib untuk apply.")
+    @click.option("--rollback", "rollback_changes", is_flag=True, help="Rollback schema hanya jika zero-use gate lulus.")
+    @click.option("--json-output", is_flag=True, help="Cetak payload JSON penuh.")
+    def shift_rotation_schema_migrate_command(
+        apply_changes: bool,
+        expected_checksum: str | None,
+        rollback_changes: bool,
+        json_output: bool,
+    ) -> None:
+        """Rehearse, apply, or zero-use rollback Shift Rotation & Crew schema."""
+        if apply_changes and rollback_changes:
+            raise click.ClickException("Pilih apply atau rollback, tidak boleh keduanya.")
+        conn = _db_connect()
+        try:
+            if rollback_changes:
+                payload = _shift_rotation_rollback_with_conn(conn)
+            else:
+                payload = _shift_rotation_apply_migration_with_conn(
+                    conn,
+                    apply_changes=apply_changes,
+                    expected_source_checksum=expected_checksum,
+                )
+        except ValueError as exc:
+            raise click.ClickException(str(exc)) from exc
+        finally:
+            conn.close()
+        if json_output:
+            click.echo(json.dumps(payload, ensure_ascii=True, indent=2))
+        elif rollback_changes:
+            click.echo(f"Migration: {SHIFT_ROTATION_MIGRATION_KEY}")
+            click.echo(f"Rolled back: {payload.get('rolled_back')}")
+            click.echo(f"Operation type preserved: {payload.get('operation_type_preserved')}")
+        else:
+            click.echo(f"Migration: {payload.get('migration_key')}")
+            click.echo(f"Rehearsed: {payload.get('rehearsed')}")
+            click.echo(f"Applied: {payload.get('applied')}")
+            click.echo(f"Source checksum: {payload.get('source_checksum')}")
+
     @app.cli.command("attendance-event-data-quality-report")
     @click.option("--sample-limit", type=int, default=25, show_default=True, help="Maksimum sample rows per check.")
     @click.option("--json-output", is_flag=True, help="Cetak payload JSON penuh.")
@@ -12179,9 +12219,20 @@ def _permission_for_admin_endpoint(endpoint: str | None) -> str | None:
         "admin.rosters": "manage_assignments",
         "admin.rosters_save": "manage_project",
         "admin.rosters_bulk_generate": "manage_project",
+        "admin.rosters_bulk_apply": "manage_project",
         "admin.rosters_copy": "manage_project",
         "admin.rosters_import": "manage_project",
         "admin.rosters_lock": "manage_project",
+        "admin.roster_rotation_template_create": "manage_project",
+        "admin.roster_rotation_template_days": "manage_project",
+        "admin.roster_rotation_template_activate": "manage_project",
+        "admin.roster_rotation_template_version": "manage_project",
+        "admin.roster_rotation_template_archive": "manage_project",
+        "admin.roster_rotation_crew_create": "manage_project",
+        "admin.roster_rotation_membership_create": "manage_project",
+        "admin.roster_rotation_membership_end": "manage_project",
+        "admin.roster_rotation_preview": "manage_project",
+        "admin.roster_rotation_apply": "manage_project",
         "admin.policies": "manage_policies",
         "admin.holidays": "manage_policies",
         "admin.timesheets": "manage_policies",
@@ -14662,9 +14713,20 @@ def _admin_endpoint_menu_key(endpoint: str | None) -> str | None:
         "admin.rosters": "rosters",
         "admin.rosters_save": "rosters",
         "admin.rosters_bulk_generate": "rosters",
+        "admin.rosters_bulk_apply": "rosters",
         "admin.rosters_copy": "rosters",
         "admin.rosters_import": "rosters",
         "admin.rosters_lock": "rosters",
+        "admin.roster_rotation_template_create": "rosters",
+        "admin.roster_rotation_template_days": "rosters",
+        "admin.roster_rotation_template_activate": "rosters",
+        "admin.roster_rotation_template_version": "rosters",
+        "admin.roster_rotation_template_archive": "rosters",
+        "admin.roster_rotation_crew_create": "rosters",
+        "admin.roster_rotation_membership_create": "rosters",
+        "admin.roster_rotation_membership_end": "rosters",
+        "admin.roster_rotation_preview": "rosters",
+        "admin.roster_rotation_apply": "rosters",
         "admin.calendar_page": "calendar",
         "admin.policies": "policies",
         "admin.holidays": "policies",
@@ -53630,6 +53692,2003 @@ def _ensure_shift_r1g_bulk_schema(conn: sqlite3.Connection) -> None:
     )
 
 
+SHIFT_ROTATION_MIGRATION_KEY = "shift-rotation-crew-rcr1-v1"
+SHIFT_ROTATION_DOMAIN_TABLES = (
+    "shift_rotation_templates",
+    "shift_rotation_template_days",
+    "shift_crews",
+    "shift_crew_memberships",
+)
+
+
+def _shift_rotation_schema_snapshot_with_conn(conn: sqlite3.Connection) -> dict:
+    tables = {}
+    for table_name in (*SHIFT_ROTATION_DOMAIN_TABLES, "shift_rotation_schema_migrations"):
+        exists = _table_exists(conn, table_name)
+        tables[table_name] = {
+            "exists": exists,
+            "columns": sorted(_table_columns(conn, table_name)) if exists else [],
+        }
+    batch_exists = _table_exists(conn, "shift_r1g_bulk_batches")
+    batch_columns = (
+        sorted(_table_columns(conn, "shift_r1g_bulk_batches"))
+        if batch_exists
+        else []
+    )
+    return {
+        "tables": tables,
+        "shift_r1g_bulk_batches": {
+            "exists": batch_exists,
+            "columns": batch_columns,
+            "operation_type_exists": "operation_type" in batch_columns,
+        },
+    }
+
+
+def _shift_rotation_schema_checksum(snapshot: dict) -> str:
+    return hashlib.sha256(
+        json.dumps(snapshot, ensure_ascii=True, sort_keys=True).encode("utf-8")
+    ).hexdigest()
+
+
+def _shift_rotation_migration_preflight_with_conn(conn: sqlite3.Connection) -> dict:
+    snapshot = _shift_rotation_schema_snapshot_with_conn(conn)
+    domain_exists = {
+        name: bool(snapshot["tables"][name]["exists"])
+        for name in SHIFT_ROTATION_DOMAIN_TABLES
+    }
+    partial_schema = any(domain_exists.values()) and not all(domain_exists.values())
+    return {
+        "migration_key": SHIFT_ROTATION_MIGRATION_KEY,
+        "ready": not partial_schema,
+        "partial_schema": partial_schema,
+        "domain_exists": domain_exists,
+        "schema_snapshot": snapshot,
+        "source_checksum": _shift_rotation_schema_checksum(snapshot),
+    }
+
+
+def _create_shift_rotation_schema_with_conn(conn: sqlite3.Connection) -> None:
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS shift_rotation_schema_migrations (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            migration_key TEXT NOT NULL UNIQUE,
+            status TEXT NOT NULL,
+            source_checksum TEXT NOT NULL,
+            schema_before_json TEXT NOT NULL,
+            schema_after_json TEXT,
+            applied_at TEXT,
+            rolled_back_at TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS shift_rotation_templates (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            tenant_id INTEGER NOT NULL,
+            client_id INTEGER,
+            site_id INTEGER,
+            name TEXT NOT NULL,
+            code TEXT NOT NULL,
+            cycle_length_days INTEGER NOT NULL CHECK(cycle_length_days BETWEEN 1 AND 366),
+            default_work_mode_policy_id INTEGER,
+            version INTEGER NOT NULL DEFAULT 1,
+            status TEXT NOT NULL DEFAULT 'draft'
+                CHECK(status IN ('draft', 'active', 'archived')),
+            effective_from TEXT NOT NULL,
+            effective_to TEXT,
+            supersedes_template_id INTEGER,
+            created_by_user_id INTEGER,
+            updated_by_user_id INTEGER,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            UNIQUE(tenant_id, code, version),
+            FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE RESTRICT,
+            FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE RESTRICT,
+            FOREIGN KEY (site_id) REFERENCES sites(id) ON DELETE RESTRICT,
+            FOREIGN KEY (default_work_mode_policy_id) REFERENCES work_mode_policies(id) ON DELETE RESTRICT,
+            FOREIGN KEY (supersedes_template_id) REFERENCES shift_rotation_templates(id) ON DELETE RESTRICT,
+            FOREIGN KEY (created_by_user_id) REFERENCES users(id) ON DELETE SET NULL,
+            FOREIGN KEY (updated_by_user_id) REFERENCES users(id) ON DELETE SET NULL
+        )
+        """
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_shift_rotation_templates_scope "
+        "ON shift_rotation_templates(tenant_id, client_id, site_id, status)"
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS shift_rotation_template_days (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            template_id INTEGER NOT NULL,
+            day_index INTEGER NOT NULL CHECK(day_index >= 0),
+            shift_id INTEGER NOT NULL,
+            created_at TEXT NOT NULL,
+            UNIQUE(template_id, day_index),
+            FOREIGN KEY (template_id) REFERENCES shift_rotation_templates(id) ON DELETE RESTRICT,
+            FOREIGN KEY (shift_id) REFERENCES shifts(id) ON DELETE RESTRICT
+        )
+        """
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_shift_rotation_days_shift "
+        "ON shift_rotation_template_days(shift_id, template_id)"
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS shift_crews (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            tenant_id INTEGER NOT NULL,
+            client_id INTEGER NOT NULL,
+            site_id INTEGER NOT NULL,
+            template_id INTEGER NOT NULL,
+            name TEXT NOT NULL,
+            code TEXT NOT NULL,
+            phase_offset_days INTEGER NOT NULL CHECK(phase_offset_days >= 0),
+            effective_from TEXT NOT NULL,
+            effective_to TEXT,
+            status TEXT NOT NULL DEFAULT 'active'
+                CHECK(status IN ('draft', 'active', 'archived')),
+            created_by_user_id INTEGER,
+            updated_by_user_id INTEGER,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            UNIQUE(tenant_id, site_id, code, effective_from),
+            FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE RESTRICT,
+            FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE RESTRICT,
+            FOREIGN KEY (site_id) REFERENCES sites(id) ON DELETE RESTRICT,
+            FOREIGN KEY (template_id) REFERENCES shift_rotation_templates(id) ON DELETE RESTRICT,
+            FOREIGN KEY (created_by_user_id) REFERENCES users(id) ON DELETE SET NULL,
+            FOREIGN KEY (updated_by_user_id) REFERENCES users(id) ON DELETE SET NULL
+        )
+        """
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_shift_crews_scope_effective "
+        "ON shift_crews(tenant_id, client_id, site_id, status, effective_from, effective_to)"
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS shift_crew_memberships (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            tenant_id INTEGER NOT NULL,
+            crew_id INTEGER NOT NULL,
+            employee_id INTEGER NOT NULL,
+            assignment_id INTEGER NOT NULL,
+            role TEXT NOT NULL DEFAULT 'member' CHECK(role IN ('leader', 'member')),
+            effective_from TEXT NOT NULL,
+            effective_to TEXT,
+            status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active', 'ended')),
+            created_by_user_id INTEGER,
+            updated_by_user_id INTEGER,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE RESTRICT,
+            FOREIGN KEY (crew_id) REFERENCES shift_crews(id) ON DELETE RESTRICT,
+            FOREIGN KEY (employee_id) REFERENCES employees(id) ON DELETE RESTRICT,
+            FOREIGN KEY (assignment_id) REFERENCES assignments(id) ON DELETE RESTRICT,
+            FOREIGN KEY (created_by_user_id) REFERENCES users(id) ON DELETE SET NULL,
+            FOREIGN KEY (updated_by_user_id) REFERENCES users(id) ON DELETE SET NULL
+        )
+        """
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_shift_crew_memberships_employee_effective "
+        "ON shift_crew_memberships(tenant_id, employee_id, status, effective_from, effective_to)"
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_shift_crew_memberships_crew_effective "
+        "ON shift_crew_memberships(crew_id, status, effective_from, effective_to)"
+    )
+    _ensure_shift_r1g_bulk_schema(conn)
+    _ensure_column(
+        conn,
+        "shift_r1g_bulk_batches",
+        "operation_type",
+        "operation_type TEXT NOT NULL DEFAULT 'bulk_employee_shift'",
+    )
+
+
+def _shift_rotation_apply_migration_with_conn(
+    conn: sqlite3.Connection,
+    *,
+    apply_changes: bool = False,
+    expected_source_checksum: str | None = None,
+) -> dict:
+    preflight = _shift_rotation_migration_preflight_with_conn(conn)
+    if not preflight["ready"]:
+        raise ValueError("Schema Rotation & Crew parsial. Pulihkan schema sebelum apply.")
+    if _table_exists(conn, "shift_rotation_schema_migrations"):
+        existing = conn.execute(
+            "SELECT * FROM shift_rotation_schema_migrations WHERE migration_key = ?",
+            (SHIFT_ROTATION_MIGRATION_KEY,),
+        ).fetchone()
+        if existing and existing["status"] == "applied" and all(
+            preflight["domain_exists"].values()
+        ):
+            return {
+                **preflight,
+                "applied": True,
+                "rehearsed": False,
+                "idempotent_replay": True,
+                "foreign_key_violations": [],
+            }
+    if not apply_changes:
+        return {
+            **preflight,
+            "applied": False,
+            "rehearsed": True,
+            "idempotent_replay": False,
+            "planned_tables": list(SHIFT_ROTATION_DOMAIN_TABLES),
+            "planned_batch_column": "operation_type",
+        }
+    if not expected_source_checksum or expected_source_checksum != preflight["source_checksum"]:
+        raise ValueError("Apply RCR-1 wajib memakai checksum preflight yang sama.")
+    conn.commit()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        _create_shift_rotation_schema_with_conn(conn)
+        violations = [tuple(row) for row in conn.execute("PRAGMA foreign_key_check").fetchall()]
+        if violations:
+            raise ValueError(f"Foreign-key check RCR-1 gagal: {violations[:5]}")
+        after = _shift_rotation_schema_snapshot_with_conn(conn)
+        now = _now_ts()
+        conn.execute(
+            """
+            INSERT INTO shift_rotation_schema_migrations (
+                migration_key, status, source_checksum, schema_before_json,
+                schema_after_json, applied_at, rolled_back_at, created_at, updated_at
+            ) VALUES (?, 'applied', ?, ?, ?, ?, NULL, ?, ?)
+            ON CONFLICT(migration_key) DO UPDATE SET
+                status = 'applied',
+                source_checksum = excluded.source_checksum,
+                schema_before_json = excluded.schema_before_json,
+                schema_after_json = excluded.schema_after_json,
+                applied_at = excluded.applied_at,
+                rolled_back_at = NULL,
+                updated_at = excluded.updated_at
+            """,
+            (
+                SHIFT_ROTATION_MIGRATION_KEY,
+                preflight["source_checksum"],
+                json.dumps(preflight["schema_snapshot"], ensure_ascii=True, sort_keys=True),
+                json.dumps(after, ensure_ascii=True, sort_keys=True),
+                now,
+                now,
+                now,
+            ),
+        )
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    return {
+        **preflight,
+        "applied": True,
+        "rehearsed": False,
+        "idempotent_replay": False,
+        "schema_after": after,
+        "foreign_key_violations": [],
+    }
+
+
+def _shift_rotation_rollback_with_conn(conn: sqlite3.Connection) -> dict:
+    if not _table_exists(conn, "shift_rotation_schema_migrations"):
+        raise ValueError("Migration ledger RCR-1 tidak ditemukan.")
+    migration = conn.execute(
+        "SELECT * FROM shift_rotation_schema_migrations WHERE migration_key = ?",
+        (SHIFT_ROTATION_MIGRATION_KEY,),
+    ).fetchone()
+    if not migration or migration["status"] != "applied":
+        raise ValueError("Migration RCR-1 aktif tidak ditemukan.")
+    counts = {
+        table_name: (
+            int(conn.execute(f"SELECT COUNT(*) FROM {table_name}").fetchone()[0])
+            if _table_exists(conn, table_name)
+            else 0
+        )
+        for table_name in SHIFT_ROTATION_DOMAIN_TABLES
+    }
+    if any(counts.values()):
+        raise ValueError(
+            "Rollback schema RCR-1 ditolak karena Rotation/Regu sudah memiliki data. "
+            "Gunakan operational rollback."
+        )
+    conn.commit()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        for table_name in reversed(SHIFT_ROTATION_DOMAIN_TABLES):
+            conn.execute(f"DROP TABLE IF EXISTS {table_name}")
+        now = _now_ts()
+        conn.execute(
+            """
+            UPDATE shift_rotation_schema_migrations
+            SET status = 'rolled_back', rolled_back_at = ?, updated_at = ?
+            WHERE migration_key = ?
+            """,
+            (now, now, SHIFT_ROTATION_MIGRATION_KEY),
+        )
+        violations = [tuple(row) for row in conn.execute("PRAGMA foreign_key_check").fetchall()]
+        if violations:
+            raise ValueError(f"Foreign-key check rollback RCR-1 gagal: {violations[:5]}")
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    return {
+        "rolled_back": True,
+        "zero_use_counts": counts,
+        "operation_type_preserved": (
+            _table_exists(conn, "shift_r1g_bulk_batches")
+            and "operation_type" in _table_columns(conn, "shift_r1g_bulk_batches")
+        ),
+        "foreign_key_violations": [],
+    }
+
+
+def _shift_rotation_require_schema_with_conn(conn: sqlite3.Connection) -> None:
+    missing = [name for name in SHIFT_ROTATION_DOMAIN_TABLES if not _table_exists(conn, name)]
+    if missing:
+        raise ValueError("Schema Rotation & Crew RCR-1 belum di-apply.")
+
+
+def _shift_rotation_actor_tenant(actor: User | None, tenant_id: int | None) -> int:
+    actor_tenant_id = int(_resolve_tenant_id_for_user(actor) or 0) or None
+    requested_tenant_id = int(tenant_id or 0) or None
+    if not actor or not actor_tenant_id or actor_tenant_id != requested_tenant_id:
+        raise ValueError("Actor tidak memiliki scope tenant Rotation & Crew.")
+    return requested_tenant_id
+
+
+def _shift_rotation_effective_range(
+    effective_from: object,
+    effective_to: object = None,
+) -> tuple[str, str | None]:
+    start = _normalize_date_input(effective_from)
+    end = _normalize_date_input(effective_to) if effective_to else None
+    if not start:
+        raise ValueError("Tanggal efektif mulai wajib valid.")
+    if effective_to and not end:
+        raise ValueError("Tanggal efektif selesai wajib valid.")
+    if end and end < start:
+        raise ValueError("Tanggal efektif selesai tidak boleh sebelum tanggal mulai.")
+    return start, end
+
+
+def _shift_rotation_validate_scope_with_conn(
+    conn: sqlite3.Connection,
+    *,
+    tenant_id: int,
+    client_id: int | None = None,
+    site_id: int | None = None,
+    require_site: bool = False,
+) -> tuple[int | None, int | None]:
+    if not conn.execute("SELECT 1 FROM tenants WHERE id = ?", (tenant_id,)).fetchone():
+        raise ValueError("Tenant Rotation & Crew tidak ditemukan.")
+    normalized_client_id = int(client_id or 0) or None
+    normalized_site_id = int(site_id or 0) or None
+    if normalized_client_id:
+        client = conn.execute(
+            "SELECT id, tenant_id FROM clients WHERE id = ?",
+            (normalized_client_id,),
+        ).fetchone()
+        if not client or int(client["tenant_id"] or 0) != tenant_id:
+            raise ValueError("Client Rotation & Crew di luar tenant.")
+    if normalized_site_id:
+        site = conn.execute(
+            "SELECT id, tenant_id, client_id, is_active FROM sites WHERE id = ?",
+            (normalized_site_id,),
+        ).fetchone()
+        if not site or int(site["tenant_id"] or 0) != tenant_id:
+            raise ValueError("Site Rotation & Crew di luar tenant.")
+        if int(site["is_active"] or 0) != 1:
+            raise ValueError("Site inactive tidak dapat memakai Rotation & Crew.")
+        site_client_id = int(site["client_id"] or 0) or None
+        if normalized_client_id and site_client_id != normalized_client_id:
+            raise ValueError("Client dan Site Rotation & Crew tidak cocok.")
+        normalized_client_id = normalized_client_id or site_client_id
+    if require_site and (not normalized_client_id or not normalized_site_id):
+        raise ValueError("Crew wajib memiliki Client dan Site eksplisit.")
+    return normalized_client_id, normalized_site_id
+
+
+def _create_shift_rotation_template(
+    *,
+    tenant_id: int,
+    name: str,
+    code: str,
+    cycle_length_days: int,
+    effective_from: str,
+    actor: User,
+    effective_to: str | None = None,
+    client_id: int | None = None,
+    site_id: int | None = None,
+    default_work_mode_policy_id: int | None = None,
+) -> int:
+    tenant_id = _shift_rotation_actor_tenant(actor, tenant_id)
+    normalized_name = _clean_company_profile_text(name, 120)
+    normalized_code = _shift_code_from_name(code or normalized_name)
+    if not normalized_name:
+        raise ValueError("Nama template rotasi wajib diisi.")
+    try:
+        cycle_length = int(cycle_length_days)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("Panjang siklus rotasi wajib angka valid.") from exc
+    if cycle_length < 1 or cycle_length > 366:
+        raise ValueError("Panjang siklus rotasi wajib antara 1 dan 366 hari.")
+    start, end = _shift_rotation_effective_range(effective_from, effective_to)
+    conn = _db_connect()
+    try:
+        _shift_rotation_require_schema_with_conn(conn)
+        client_id, site_id = _shift_rotation_validate_scope_with_conn(
+            conn,
+            tenant_id=tenant_id,
+            client_id=client_id,
+            site_id=site_id,
+        )
+        policy_id = int(default_work_mode_policy_id or 0) or None
+        if policy_id:
+            policy = conn.execute(
+                "SELECT id, tenant_id, is_active FROM work_mode_policies WHERE id = ?",
+                (policy_id,),
+            ).fetchone()
+            if (
+                not policy
+                or int(policy["is_active"] or 0) != 1
+                or (policy["tenant_id"] is not None and int(policy["tenant_id"]) != tenant_id)
+            ):
+                raise ValueError("Work Mode Policy template tidak valid atau di luar tenant.")
+        now = _now_ts()
+        try:
+            cur = conn.execute(
+                """
+                INSERT INTO shift_rotation_templates (
+                    tenant_id, client_id, site_id, name, code, cycle_length_days,
+                    default_work_mode_policy_id, version, status, effective_from,
+                    effective_to, created_by_user_id, updated_by_user_id,
+                    created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 'draft', ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    tenant_id,
+                    client_id,
+                    site_id,
+                    normalized_name,
+                    normalized_code,
+                    cycle_length,
+                    policy_id,
+                    start,
+                    end,
+                    actor.id,
+                    actor.id,
+                    now,
+                    now,
+                ),
+            )
+        except sqlite3.IntegrityError as exc:
+            raise ValueError("Kode dan versi template rotasi sudah digunakan.") from exc
+        template_id = int(cur.lastrowid)
+        conn.commit()
+    finally:
+        conn.close()
+    _log_audit_event(
+        entity_type="shift_rotation_template",
+        entity_id=template_id,
+        action="CREATE",
+        actor=actor,
+        summary="Template rotasi dibuat dalam status draft.",
+        details={
+            "tenant_id": tenant_id,
+            "client_id": client_id,
+            "site_id": site_id,
+            "code": normalized_code,
+            "cycle_length_days": cycle_length,
+        },
+    )
+    return template_id
+
+
+def _set_shift_rotation_template_days(
+    template_id: int,
+    shift_ids: list[int],
+    actor: User,
+) -> None:
+    conn = _db_connect()
+    try:
+        _shift_rotation_require_schema_with_conn(conn)
+        template = conn.execute(
+            "SELECT * FROM shift_rotation_templates WHERE id = ?",
+            (template_id,),
+        ).fetchone()
+        if not template:
+            raise ValueError("Template rotasi tidak ditemukan.")
+        tenant_id = _shift_rotation_actor_tenant(actor, template["tenant_id"])
+        if template["status"] != "draft":
+            raise ValueError("Template rotasi aktif/arsip bersifat immutable.")
+        normalized_shift_ids = [int(value or 0) for value in shift_ids]
+        if len(normalized_shift_ids) != int(template["cycle_length_days"]):
+            raise ValueError("Jumlah day slot wajib sama dengan panjang siklus template.")
+        if any(value <= 0 for value in normalized_shift_ids):
+            raise ValueError("Setiap day slot wajib memiliki Shift.")
+        unique_shift_ids = sorted(set(normalized_shift_ids))
+        rows = conn.execute(
+            "SELECT id, tenant_id, is_active FROM shifts WHERE id IN ({})".format(
+                ",".join("?" for _ in unique_shift_ids)
+            ),
+            tuple(unique_shift_ids),
+        ).fetchall()
+        shift_map = {int(row["id"]): row for row in rows}
+        for shift_id in unique_shift_ids:
+            shift = shift_map.get(shift_id)
+            if (
+                not shift
+                or int(shift["is_active"] or 0) != 1
+                or (shift["tenant_id"] is not None and int(shift["tenant_id"]) != tenant_id)
+            ):
+                raise ValueError("Shift day slot inactive, tidak ditemukan, atau di luar tenant.")
+        conn.execute(
+            "DELETE FROM shift_rotation_template_days WHERE template_id = ?",
+            (template_id,),
+        )
+        now = _now_ts()
+        conn.executemany(
+            """
+            INSERT INTO shift_rotation_template_days (
+                template_id, day_index, shift_id, created_at
+            ) VALUES (?, ?, ?, ?)
+            """,
+            [
+                (template_id, day_index, shift_id, now)
+                for day_index, shift_id in enumerate(normalized_shift_ids)
+            ],
+        )
+        conn.execute(
+            "UPDATE shift_rotation_templates SET updated_by_user_id = ?, updated_at = ? WHERE id = ?",
+            (actor.id, now, template_id),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def _activate_shift_rotation_template(template_id: int, actor: User) -> None:
+    conn = _db_connect()
+    try:
+        _shift_rotation_require_schema_with_conn(conn)
+        template = conn.execute(
+            "SELECT * FROM shift_rotation_templates WHERE id = ?",
+            (template_id,),
+        ).fetchone()
+        if not template:
+            raise ValueError("Template rotasi tidak ditemukan.")
+        tenant_id = _shift_rotation_actor_tenant(actor, template["tenant_id"])
+        if template["status"] != "draft":
+            raise ValueError("Hanya template draft yang dapat diaktifkan.")
+        day_rows = conn.execute(
+            "SELECT day_index FROM shift_rotation_template_days WHERE template_id = ? ORDER BY day_index",
+            (template_id,),
+        ).fetchall()
+        expected = list(range(int(template["cycle_length_days"])))
+        if [int(row["day_index"]) for row in day_rows] != expected:
+            raise ValueError("Day slot template belum lengkap atau tidak berurutan.")
+        now = _now_ts()
+        conn.execute(
+            """
+            UPDATE shift_rotation_templates
+            SET status = 'active', updated_by_user_id = ?, updated_at = ?
+            WHERE id = ?
+            """,
+            (actor.id, now, template_id),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    _log_audit_event(
+        entity_type="shift_rotation_template",
+        entity_id=template_id,
+        action="ACTIVATE",
+        actor=actor,
+        summary="Template rotasi diaktifkan dan menjadi immutable.",
+        details={"tenant_id": tenant_id},
+    )
+
+
+def _version_shift_rotation_template(template_id: int, actor: User) -> int:
+    conn = _db_connect()
+    try:
+        _shift_rotation_require_schema_with_conn(conn)
+        source = conn.execute(
+            "SELECT * FROM shift_rotation_templates WHERE id = ?",
+            (template_id,),
+        ).fetchone()
+        if not source:
+            raise ValueError("Template rotasi tidak ditemukan.")
+        tenant_id = _shift_rotation_actor_tenant(actor, source["tenant_id"])
+        if source["status"] != "active":
+            raise ValueError("Hanya template aktif yang dapat dibuatkan versi baru.")
+        next_version = int(
+            conn.execute(
+                """
+                SELECT COALESCE(MAX(version), 0) + 1
+                FROM shift_rotation_templates
+                WHERE tenant_id = ? AND code = ?
+                """,
+                (tenant_id, source["code"]),
+            ).fetchone()[0]
+        )
+        now = _now_ts()
+        cur = conn.execute(
+            """
+            INSERT INTO shift_rotation_templates (
+                tenant_id, client_id, site_id, name, code, cycle_length_days,
+                default_work_mode_policy_id, version, status, effective_from,
+                effective_to, supersedes_template_id, created_by_user_id,
+                updated_by_user_id, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                tenant_id,
+                source["client_id"],
+                source["site_id"],
+                source["name"],
+                source["code"],
+                source["cycle_length_days"],
+                source["default_work_mode_policy_id"],
+                next_version,
+                source["effective_from"],
+                source["effective_to"],
+                template_id,
+                actor.id,
+                actor.id,
+                now,
+                now,
+            ),
+        )
+        new_id = int(cur.lastrowid)
+        conn.execute(
+            """
+            INSERT INTO shift_rotation_template_days (template_id, day_index, shift_id, created_at)
+            SELECT ?, day_index, shift_id, ?
+            FROM shift_rotation_template_days
+            WHERE template_id = ?
+            ORDER BY day_index
+            """,
+            (new_id, now, template_id),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    _log_audit_event(
+        entity_type="shift_rotation_template",
+        entity_id=new_id,
+        action="VERSION",
+        actor=actor,
+        summary="Versi draft baru template rotasi dibuat.",
+        details={
+            "tenant_id": tenant_id,
+            "source_template_id": template_id,
+            "version": next_version,
+        },
+    )
+    return new_id
+
+
+def _archive_shift_rotation_template(template_id: int, actor: User) -> None:
+    conn = _db_connect()
+    try:
+        _shift_rotation_require_schema_with_conn(conn)
+        template = conn.execute(
+            "SELECT * FROM shift_rotation_templates WHERE id = ?",
+            (template_id,),
+        ).fetchone()
+        if not template:
+            raise ValueError("Template rotasi tidak ditemukan.")
+        tenant_id = _shift_rotation_actor_tenant(actor, template["tenant_id"])
+        if template["status"] == "archived":
+            raise ValueError("Template rotasi sudah diarsipkan.")
+        active_crew = conn.execute(
+            """
+            SELECT 1
+            FROM shift_crews
+            WHERE template_id = ? AND status = 'active'
+            LIMIT 1
+            """,
+            (template_id,),
+        ).fetchone()
+        if active_crew:
+            raise ValueError("Template dengan crew aktif tidak dapat diarsipkan.")
+        now = _now_ts()
+        conn.execute(
+            """
+            UPDATE shift_rotation_templates
+            SET status = 'archived', updated_by_user_id = ?, updated_at = ?
+            WHERE id = ?
+            """,
+            (actor.id, now, template_id),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    _log_audit_event(
+        entity_type="shift_rotation_template",
+        entity_id=template_id,
+        action="ARCHIVE",
+        actor=actor,
+        summary="Template rotasi diarsipkan.",
+        details={"tenant_id": tenant_id},
+    )
+
+
+def _create_shift_crew(
+    *,
+    tenant_id: int,
+    client_id: int,
+    site_id: int,
+    template_id: int,
+    name: str,
+    code: str,
+    phase_offset_days: int,
+    effective_from: str,
+    actor: User,
+    effective_to: str | None = None,
+) -> int:
+    tenant_id = _shift_rotation_actor_tenant(actor, tenant_id)
+    normalized_name = _clean_company_profile_text(name, 120)
+    normalized_code = _shift_code_from_name(code or normalized_name)
+    if not normalized_name:
+        raise ValueError("Nama crew/regu wajib diisi.")
+    start, end = _shift_rotation_effective_range(effective_from, effective_to)
+    conn = _db_connect()
+    try:
+        _shift_rotation_require_schema_with_conn(conn)
+        client_id, site_id = _shift_rotation_validate_scope_with_conn(
+            conn,
+            tenant_id=tenant_id,
+            client_id=client_id,
+            site_id=site_id,
+            require_site=True,
+        )
+        template = conn.execute(
+            "SELECT * FROM shift_rotation_templates WHERE id = ?",
+            (template_id,),
+        ).fetchone()
+        if not template or int(template["tenant_id"]) != tenant_id or template["status"] != "active":
+            raise ValueError("Template crew wajib aktif dan berada dalam tenant yang sama.")
+        if template["client_id"] is not None and int(template["client_id"]) != client_id:
+            raise ValueError("Template crew di luar Client scope.")
+        if template["site_id"] is not None and int(template["site_id"]) != site_id:
+            raise ValueError("Template crew di luar Site scope.")
+        phase_offset = int(phase_offset_days)
+        if phase_offset < 0 or phase_offset >= int(template["cycle_length_days"]):
+            raise ValueError("Phase offset wajib berada dalam panjang siklus template.")
+        if start < template["effective_from"] or (
+            template["effective_to"] and (not end or end > template["effective_to"])
+        ):
+            raise ValueError("Periode crew wajib berada dalam periode template.")
+        now = _now_ts()
+        try:
+            cur = conn.execute(
+                """
+                INSERT INTO shift_crews (
+                    tenant_id, client_id, site_id, template_id, name, code,
+                    phase_offset_days, effective_from, effective_to, status,
+                    created_by_user_id, updated_by_user_id, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?)
+                """,
+                (
+                    tenant_id,
+                    client_id,
+                    site_id,
+                    template_id,
+                    normalized_name,
+                    normalized_code,
+                    phase_offset,
+                    start,
+                    end,
+                    actor.id,
+                    actor.id,
+                    now,
+                    now,
+                ),
+            )
+        except sqlite3.IntegrityError as exc:
+            raise ValueError("Kode crew/regu sudah digunakan pada Site dan periode ini.") from exc
+        crew_id = int(cur.lastrowid)
+        conn.commit()
+    finally:
+        conn.close()
+    _log_audit_event(
+        entity_type="shift_crew",
+        entity_id=crew_id,
+        action="CREATE",
+        actor=actor,
+        summary="Crew/regu Shift dibuat.",
+        details={
+            "tenant_id": tenant_id,
+            "client_id": client_id,
+            "site_id": site_id,
+            "template_id": template_id,
+            "phase_offset_days": phase_offset,
+        },
+    )
+    return crew_id
+
+
+def _add_shift_crew_membership(
+    *,
+    crew_id: int,
+    employee_id: int,
+    assignment_id: int,
+    role: str,
+    effective_from: str,
+    actor: User,
+    effective_to: str | None = None,
+) -> int:
+    start, end = _shift_rotation_effective_range(effective_from, effective_to)
+    normalized_role = str(role or "member").strip().lower()
+    if normalized_role not in {"leader", "member"}:
+        raise ValueError("Role crew membership wajib leader atau member.")
+    conn = _db_connect()
+    try:
+        _shift_rotation_require_schema_with_conn(conn)
+        crew = conn.execute(
+            "SELECT * FROM shift_crews WHERE id = ?",
+            (crew_id,),
+        ).fetchone()
+        if not crew or crew["status"] != "active":
+            raise ValueError("Crew aktif tidak ditemukan.")
+        tenant_id = _shift_rotation_actor_tenant(actor, crew["tenant_id"])
+        employee = conn.execute(
+            "SELECT id, tenant_id, is_active FROM employees WHERE id = ?",
+            (employee_id,),
+        ).fetchone()
+        if (
+            not employee
+            or int(employee["tenant_id"] or 0) != tenant_id
+            or int(employee["is_active"] or 0) != 1
+        ):
+            raise ValueError("Employee membership inactive, tidak ditemukan, atau di luar tenant.")
+        assignment = conn.execute(
+            """
+            SELECT a.*, s.tenant_id AS site_tenant_id,
+                   COALESCE(a.client_id, s.client_id) AS effective_client_id
+            FROM assignments a
+            JOIN sites s ON s.id = a.site_id
+            WHERE a.id = ?
+            """,
+            (assignment_id,),
+        ).fetchone()
+        if not assignment:
+            raise ValueError("Assignment membership tidak ditemukan.")
+        assignment_employee_id = int(_row_get(assignment, "employee_id") or 0) or _resolve_assignment_employee_id(
+            conn,
+            int(_row_get(assignment, "employee_user_id") or 0) or None,
+        )
+        if assignment_employee_id != int(employee_id):
+            raise ValueError("Assignment membership tidak cocok dengan Employee.")
+        if (
+            int(_row_get(assignment, "tenant_id") or _row_get(assignment, "site_tenant_id") or 0) != tenant_id
+            or int(_row_get(assignment, "effective_client_id") or 0) != int(crew["client_id"])
+            or int(_row_get(assignment, "site_id") or 0) != int(crew["site_id"])
+        ):
+            raise ValueError("Assignment membership di luar scope crew.")
+        if str(_row_get(assignment, "status") or "").strip().upper() != "ACTIVE":
+            raise ValueError("Assignment membership wajib ACTIVE.")
+        assignment_start = _normalize_date_input(_row_get(assignment, "start_date"))
+        assignment_end = _normalize_date_input(_row_get(assignment, "end_date")) if _row_get(assignment, "end_date") else None
+        if not assignment_start or start < assignment_start or (
+            assignment_end and (not end or end > assignment_end)
+        ):
+            raise ValueError("Periode membership wajib berada dalam periode Assignment.")
+        if start < crew["effective_from"] or (
+            crew["effective_to"] and (not end or end > crew["effective_to"])
+        ):
+            raise ValueError("Periode membership wajib berada dalam periode crew.")
+        overlap = conn.execute(
+            """
+            SELECT m.id
+            FROM shift_crew_memberships m
+            JOIN shift_crews existing_crew ON existing_crew.id = m.crew_id
+            WHERE m.tenant_id = ?
+              AND m.employee_id = ?
+              AND m.status IN ('active', 'ended')
+              AND existing_crew.site_id = ?
+              AND date(m.effective_from) <= date(COALESCE(?, '9999-12-31'))
+              AND date(?) <= date(COALESCE(m.effective_to, '9999-12-31'))
+            LIMIT 1
+            """,
+            (tenant_id, employee_id, crew["site_id"], end, start),
+        ).fetchone()
+        if overlap:
+            raise ValueError("Employee sudah memiliki crew membership overlap pada Site ini.")
+        now = _now_ts()
+        cur = conn.execute(
+            """
+            INSERT INTO shift_crew_memberships (
+                tenant_id, crew_id, employee_id, assignment_id, role,
+                effective_from, effective_to, status, created_by_user_id,
+                updated_by_user_id, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?)
+            """,
+            (
+                tenant_id,
+                crew_id,
+                employee_id,
+                assignment_id,
+                normalized_role,
+                start,
+                end,
+                actor.id,
+                actor.id,
+                now,
+                now,
+            ),
+        )
+        membership_id = int(cur.lastrowid)
+        conn.commit()
+    finally:
+        conn.close()
+    _log_audit_event(
+        entity_type="shift_crew_membership",
+        entity_id=membership_id,
+        action="START",
+        actor=actor,
+        summary="Employee dimasukkan ke crew/regu secara efektif.",
+        details={
+            "tenant_id": tenant_id,
+            "client_id": int(crew["client_id"]),
+            "site_id": int(crew["site_id"]),
+            "crew_id": crew_id,
+            "employee_id": employee_id,
+            "assignment_id": assignment_id,
+            "effective_from": start,
+            "effective_to": end,
+            "role": normalized_role,
+        },
+    )
+    return membership_id
+
+
+def _end_shift_crew_membership(
+    membership_id: int,
+    effective_to: str,
+    actor: User,
+) -> None:
+    end = _normalize_date_input(effective_to)
+    if not end:
+        raise ValueError("Tanggal selesai membership wajib valid.")
+    conn = _db_connect()
+    try:
+        _shift_rotation_require_schema_with_conn(conn)
+        membership = conn.execute(
+            """
+            SELECT m.*, c.client_id, c.site_id,
+                   c.effective_to AS crew_effective_to,
+                   a.end_date AS assignment_end_date
+            FROM shift_crew_memberships m
+            JOIN shift_crews c ON c.id = m.crew_id
+            JOIN assignments a ON a.id = m.assignment_id
+            WHERE m.id = ?
+            """,
+            (membership_id,),
+        ).fetchone()
+        if not membership:
+            raise ValueError("Crew membership tidak ditemukan.")
+        tenant_id = _shift_rotation_actor_tenant(actor, membership["tenant_id"])
+        if membership["status"] != "active":
+            raise ValueError("Crew membership sudah diakhiri.")
+        if end < membership["effective_from"]:
+            raise ValueError("Tanggal selesai membership tidak boleh sebelum tanggal mulai.")
+        assignment_end = (
+            _normalize_date_input(membership["assignment_end_date"])
+            if membership["assignment_end_date"]
+            else None
+        )
+        crew_end = (
+            _normalize_date_input(membership["crew_effective_to"])
+            if membership["crew_effective_to"]
+            else None
+        )
+        if assignment_end and end > assignment_end:
+            raise ValueError("Tanggal selesai membership melewati Assignment.")
+        if crew_end and end > crew_end:
+            raise ValueError("Tanggal selesai membership melewati periode crew.")
+        now = _now_ts()
+        conn.execute(
+            """
+            UPDATE shift_crew_memberships
+            SET effective_to = ?, status = 'ended', updated_by_user_id = ?, updated_at = ?
+            WHERE id = ?
+            """,
+            (end, actor.id, now, membership_id),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    _log_audit_event(
+        entity_type="shift_crew_membership",
+        entity_id=membership_id,
+        action="END",
+        actor=actor,
+        summary="Crew membership diakhiri secara efektif.",
+        details={
+            "tenant_id": tenant_id,
+            "client_id": int(membership["client_id"]),
+            "site_id": int(membership["site_id"]),
+            "crew_id": int(membership["crew_id"]),
+            "employee_id": int(membership["employee_id"]),
+            "assignment_id": int(membership["assignment_id"]),
+            "effective_to": end,
+        },
+    )
+
+
+def _shift_rotation_request(payload: dict, actor: User | None) -> dict:
+    tenant_id = int(_resolve_tenant_id_for_user(actor) or 0) or None
+    if not tenant_id:
+        raise ValueError("Tenant actor Rotation preview tidak ditemukan.")
+    template_id = int((payload or {}).get("template_id") or 0) or None
+    if not template_id:
+        raise ValueError("Template Rotation wajib dipilih.")
+    date_keys = _date_keys_between(
+        (payload or {}).get("date_from") or "",
+        (payload or {}).get("date_to") or "",
+        limit_days=31,
+    )
+    raw_crew_ids = (payload or {}).get("crew_ids") or []
+    if isinstance(raw_crew_ids, (str, int)):
+        raw_crew_ids = re.split(r"[\s,;]+", str(raw_crew_ids))
+    crew_ids = sorted(
+        {
+            int(value)
+            for value in raw_crew_ids
+            if str(value or "").strip().isdigit() and int(value) > 0
+        }
+    )
+    policy_id = int((payload or {}).get("work_mode_policy_id") or 0) or None
+    return {
+        "tenant_id": tenant_id,
+        "template_id": template_id,
+        "crew_ids": crew_ids,
+        "date_from": date_keys[0],
+        "date_to": date_keys[-1],
+        "work_mode_policy_id": policy_id,
+        "notes": _clean_company_profile_text((payload or {}).get("notes"), 500) or None,
+    }
+
+
+def _shift_rotation_collect_source_with_conn(
+    conn: sqlite3.Connection,
+    request_payload: dict,
+) -> dict:
+    _shift_rotation_require_schema_with_conn(conn)
+    tenant_id = int(request_payload["tenant_id"])
+    template = conn.execute(
+        "SELECT * FROM shift_rotation_templates WHERE id = ?",
+        (request_payload["template_id"],),
+    ).fetchone()
+    if not template or int(template["tenant_id"] or 0) != tenant_id:
+        raise ValueError("Template Rotation tidak ditemukan atau di luar tenant.")
+    if template["status"] != "active":
+        raise ValueError("Template Rotation wajib active.")
+    if request_payload["date_from"] < template["effective_from"] or (
+        template["effective_to"]
+        and request_payload["date_to"] > template["effective_to"]
+    ):
+        raise ValueError("Periode Rotation wajib berada dalam periode template.")
+
+    template_days = [
+        dict(row)
+        for row in conn.execute(
+            """
+            SELECT day_index, shift_id, created_at
+            FROM shift_rotation_template_days
+            WHERE template_id = ?
+            ORDER BY day_index
+            """,
+            (template["id"],),
+        ).fetchall()
+    ]
+    if [row["day_index"] for row in template_days] != list(
+        range(int(template["cycle_length_days"]))
+    ):
+        raise ValueError("Day slot template Rotation tidak lengkap atau tidak berurutan.")
+    shift_ids = sorted({int(row["shift_id"]) for row in template_days})
+    shifts = [
+        dict(row)
+        for row in conn.execute(
+            """
+            SELECT id, tenant_id, code, name, start_time, end_time,
+                   is_overnight, is_off_day, is_active, updated_at
+            FROM shifts
+            WHERE id IN ({})
+            ORDER BY id
+            """.format(",".join("?" for _ in shift_ids)),
+            tuple(shift_ids),
+        ).fetchall()
+    ]
+    shift_map = {int(row["id"]): row for row in shifts}
+    for shift_id in shift_ids:
+        shift = shift_map.get(shift_id)
+        if (
+            not shift
+            or int(shift["is_active"] or 0) != 1
+            or (shift["tenant_id"] is not None and int(shift["tenant_id"]) != tenant_id)
+        ):
+            raise ValueError("Shift template inactive, hilang, atau di luar tenant.")
+
+    crew_clauses = [
+        "tenant_id = ?",
+        "template_id = ?",
+        "status = 'active'",
+        "date(effective_from) <= date(?)",
+        "date(COALESCE(effective_to, '9999-12-31')) >= date(?)",
+    ]
+    crew_params: list[object] = [
+        tenant_id,
+        template["id"],
+        request_payload["date_to"],
+        request_payload["date_from"],
+    ]
+    if request_payload["crew_ids"]:
+        crew_clauses.append(
+            "id IN ({})".format(",".join("?" for _ in request_payload["crew_ids"]))
+        )
+        crew_params.extend(request_payload["crew_ids"])
+    crews = [
+        dict(row)
+        for row in conn.execute(
+            f"SELECT * FROM shift_crews WHERE {' AND '.join(crew_clauses)} ORDER BY id",
+            tuple(crew_params),
+        ).fetchall()
+    ]
+    if not crews:
+        raise ValueError("Crew aktif tidak ditemukan untuk periode Rotation.")
+    if request_payload["crew_ids"] and {int(row["id"]) for row in crews} != set(
+        request_payload["crew_ids"]
+    ):
+        raise ValueError("Sebagian Crew tidak ditemukan, inactive, atau di luar scope.")
+    for crew in crews:
+        if int(crew["phase_offset_days"]) >= int(template["cycle_length_days"]):
+            raise ValueError("Phase offset Crew berada di luar panjang siklus.")
+
+    crew_ids = [int(row["id"]) for row in crews]
+    memberships = [
+        dict(row)
+        for row in conn.execute(
+            """
+            SELECT *
+            FROM shift_crew_memberships
+            WHERE crew_id IN ({})
+              AND status IN ('active', 'ended')
+              AND date(effective_from) <= date(?)
+              AND date(COALESCE(effective_to, '9999-12-31')) >= date(?)
+            ORDER BY employee_id, effective_from, id
+            """.format(",".join("?" for _ in crew_ids)),
+            tuple(crew_ids + [request_payload["date_to"], request_payload["date_from"]]),
+        ).fetchall()
+    ]
+    if not memberships:
+        raise ValueError("Crew belum memiliki membership efektif pada periode Rotation.")
+    employee_ids = sorted({int(row["employee_id"]) for row in memberships})
+    employees = [
+        dict(row)
+        for row in conn.execute(
+            """
+            SELECT id, tenant_id, client_id, site_id, name, email, is_active, updated_at
+            FROM employees
+            WHERE id IN ({})
+            ORDER BY id
+            """.format(",".join("?" for _ in employee_ids)),
+            tuple(employee_ids),
+        ).fetchall()
+    ]
+    identities = []
+    for employee_id in employee_ids:
+        try:
+            identity = _resolve_roster_employee_identity_with_conn(
+                conn,
+                tenant_id=tenant_id,
+                employee_id=employee_id,
+                require_active_employee=True,
+            )
+            identities.append({
+                "employee_id": employee_id,
+                "employee_user_id": identity["employee_user_id"],
+                "error": None,
+            })
+        except ValueError as exc:
+            identities.append({
+                "employee_id": employee_id,
+                "employee_user_id": None,
+                "error": str(exc),
+            })
+
+    identity_user_ids = sorted(
+        {
+            int(row["employee_user_id"])
+            for row in identities
+            if row["employee_user_id"]
+        }
+    )
+    identity_clauses = [
+        "a.employee_id IN ({})".format(",".join("?" for _ in employee_ids))
+    ]
+    assignment_params: list[object] = list(employee_ids)
+    if identity_user_ids:
+        identity_clauses.append(
+            "a.employee_user_id IN ({})".format(",".join("?" for _ in identity_user_ids))
+        )
+        assignment_params.extend(identity_user_ids)
+    assignment_params.extend([request_payload["date_to"], request_payload["date_from"]])
+    assignments = [
+        dict(row)
+        for row in conn.execute(
+            f"""
+            SELECT a.*, s.tenant_id AS site_tenant_id,
+                   COALESCE(a.client_id, s.client_id) AS effective_client_id
+            FROM assignments a
+            JOIN sites s ON s.id = a.site_id
+            WHERE ({' OR '.join(identity_clauses)})
+              AND date(COALESCE(a.start_date, '1900-01-01')) <= date(?)
+              AND date(COALESCE(a.end_date, '9999-12-31')) >= date(?)
+            ORDER BY a.employee_id, a.start_date, a.id
+            """,
+            tuple(assignment_params),
+        ).fetchall()
+    ]
+    identity_user_map = {
+        int(row["employee_user_id"]): int(row["employee_id"])
+        for row in identities
+        if row["employee_user_id"]
+    }
+    for assignment in assignments:
+        assignment["effective_employee_id"] = (
+            int(assignment.get("employee_id") or 0)
+            or identity_user_map.get(int(assignment.get("employee_user_id") or 0))
+        )
+
+    policy_id = int(
+        request_payload.get("work_mode_policy_id")
+        or template["default_work_mode_policy_id"]
+        or 0
+    ) or None
+    if not policy_id:
+        raise ValueError("Work Mode Policy Rotation wajib tersedia secara eksplisit.")
+    policy_result = _resolve_work_mode_policy_strict_with_conn(
+        conn,
+        tenant_id=tenant_id,
+        policy_id=policy_id,
+    )
+    if not policy_result.get("ok"):
+        raise ValueError(
+            policy_result.get("message")
+            or "Work Mode Policy Rotation tidak dapat di-resolve."
+        )
+    policy = dict(policy_result["policy"])
+    policy_source = {
+        "policy_id": int(policy.get("id") or policy_id),
+        "version_id": int(policy.get("version_id") or 0) or None,
+        "key": policy.get("key"),
+        "snapshot": _work_mode_policy_snapshot(policy),
+    }
+
+    existing_rosters = [
+        dict(row)
+        for row in conn.execute(
+            """
+            SELECT id, tenant_id, employee_id, employee_user_id, assignment_id,
+                   client_id, site_id, shift_id, work_mode_policy_id,
+                   work_mode_policy_version_id, work_mode, roster_date, status,
+                   source, source_reference, notes, locked_at, published_at,
+                   created_at, updated_at
+            FROM employee_rosters
+            WHERE tenant_id = ?
+              AND employee_id IN ({})
+              AND roster_date BETWEEN ? AND ?
+            ORDER BY employee_id, roster_date, id
+            """.format(",".join("?" for _ in employee_ids)),
+            tuple(
+                [tenant_id]
+                + employee_ids
+                + [request_payload["date_from"], request_payload["date_to"]]
+            ),
+        ).fetchall()
+    ]
+    return {
+        "template": dict(template),
+        "template_days": template_days,
+        "shifts": shifts,
+        "crews": crews,
+        "memberships": memberships,
+        "employees": employees,
+        "identities": sorted(identities, key=lambda row: row["employee_id"]),
+        "assignments": assignments,
+        "work_mode_policy": policy_source,
+        "existing_rosters": existing_rosters,
+    }
+
+
+def _shift_rotation_source_checksum(request_payload: dict, source_state: dict) -> str:
+    return hashlib.sha256(
+        json.dumps(
+            {"request": request_payload, "source_state": source_state},
+            ensure_ascii=True,
+            sort_keys=True,
+        ).encode("utf-8")
+    ).hexdigest()
+
+
+def _shift_rotation_plan(request_payload: dict, source_state: dict) -> dict:
+    date_keys = _date_keys_between(
+        request_payload["date_from"],
+        request_payload["date_to"],
+        limit_days=31,
+    )
+    template = source_state["template"]
+    days = {int(row["day_index"]): int(row["shift_id"]) for row in source_state["template_days"]}
+    shifts = {int(row["id"]): row for row in source_state["shifts"]}
+    crews = {int(row["id"]): row for row in source_state["crews"]}
+    employees = {int(row["id"]): row for row in source_state["employees"]}
+    identities = {int(row["employee_id"]): row for row in source_state["identities"]}
+    existing = {
+        (int(row["employee_id"]), row["roster_date"]): row
+        for row in source_state["existing_rosters"]
+    }
+    assignments = list(source_state["assignments"])
+    policy = source_state["work_mode_policy"]
+    anchor = datetime.strptime(template["effective_from"], "%Y-%m-%d").date()
+
+    memberships_by_key: dict[tuple[int, str], list[dict]] = {}
+    for membership in source_state["memberships"]:
+        crew = crews.get(int(membership["crew_id"]))
+        if not crew:
+            continue
+        for roster_date in date_keys:
+            if roster_date < membership["effective_from"] or (
+                membership["effective_to"] and roster_date > membership["effective_to"]
+            ):
+                continue
+            if roster_date < crew["effective_from"] or (
+                crew["effective_to"] and roster_date > crew["effective_to"]
+            ):
+                continue
+            memberships_by_key.setdefault(
+                (int(membership["employee_id"]), roster_date), []
+            ).append(membership)
+    if len(memberships_by_key) > 3100:
+        raise ValueError("Rotation preview melebihi 3.100 Employee/tanggal.")
+
+    summary = {
+        "candidate_count": len(memberships_by_key),
+        "would_create": 0,
+        "unchanged": 0,
+        "existing_preserved": 0,
+        "locked_preserved": 0,
+        "error": 0,
+    }
+    rows = []
+    for (employee_id, roster_date), memberships in sorted(memberships_by_key.items()):
+        employee = employees.get(employee_id) or {}
+        identity = identities.get(employee_id) or {}
+        row = {
+            "employee_id": employee_id,
+            "employee_user_id": identity.get("employee_user_id"),
+            "employee_name": employee.get("name") or employee.get("email") or f"Employee #{employee_id}",
+            "roster_date": roster_date,
+            "action": "error",
+            "message": None,
+            "payload": None,
+        }
+        if len(memberships) != 1:
+            row["message"] = "Employee memiliki lebih dari satu Crew efektif pada tanggal ini."
+            summary["error"] += 1
+            rows.append(row)
+            continue
+        membership = memberships[0]
+        crew = crews[int(membership["crew_id"])]
+        row.update({
+            "crew_id": int(crew["id"]),
+            "crew_name": crew["name"],
+            "phase_offset_days": int(crew["phase_offset_days"]),
+        })
+        if identity.get("error") or not identity.get("employee_user_id"):
+            row["message"] = identity.get("error") or "Identity Employee tidak dapat di-resolve."
+            summary["error"] += 1
+            rows.append(row)
+            continue
+        effective_assignments = [
+            assignment
+            for assignment in assignments
+            if int(assignment.get("effective_employee_id") or 0) == employee_id
+            and str(assignment.get("status") or "").upper() == "ACTIVE"
+            and int(assignment.get("tenant_id") or assignment.get("site_tenant_id") or 0)
+            == int(request_payload["tenant_id"])
+            and int(assignment.get("effective_client_id") or 0) == int(crew["client_id"])
+            and int(assignment.get("site_id") or 0) == int(crew["site_id"])
+            and (assignment.get("start_date") or "1900-01-01") <= roster_date
+            and (assignment.get("end_date") or "9999-12-31") >= roster_date
+        ]
+        if len(effective_assignments) != 1:
+            row["message"] = (
+                "Assignment efektif tidak ditemukan."
+                if not effective_assignments
+                else "Assignment efektif overlap/ambigu pada tanggal ini."
+            )
+            summary["error"] += 1
+            rows.append(row)
+            continue
+        assignment = effective_assignments[0]
+        if int(assignment["id"]) != int(membership["assignment_id"]):
+            row["message"] = "Assignment efektif tidak sama dengan Assignment membership."
+            summary["error"] += 1
+            rows.append(row)
+            continue
+        work_date = datetime.strptime(roster_date, "%Y-%m-%d").date()
+        cycle_index = (
+            (work_date - anchor).days + int(crew["phase_offset_days"])
+        ) % int(template["cycle_length_days"])
+        shift_id = days[cycle_index]
+        shift = shifts[shift_id]
+        payload = {
+            "tenant_id": int(request_payload["tenant_id"]),
+            "employee_id": employee_id,
+            "employee_user_id": int(identity["employee_user_id"]),
+            "assignment_id": int(assignment["id"]),
+            "client_id": int(crew["client_id"]),
+            "site_id": int(crew["site_id"]),
+            "roster_date": roster_date,
+            "shift_id": shift_id,
+            "work_mode_policy_id": int(policy["policy_id"]),
+            "work_mode_policy_version_id": int(policy["version_id"] or 0) or None,
+            "work_mode": policy["key"],
+            "status": "scheduled",
+            "source": "rotation_template",
+            "notes": request_payload.get("notes"),
+        }
+        row.update({
+            "assignment_id": int(assignment["id"]),
+            "client_id": int(crew["client_id"]),
+            "site_id": int(crew["site_id"]),
+            "cycle_index": cycle_index,
+            "shift_id": shift_id,
+            "shift_name": shift["name"],
+            "payload": payload,
+        })
+        current = existing.get((employee_id, roster_date))
+        if not current:
+            row["action"] = "would_create"
+            row["message"] = "Roster Rotation akan dibuat."
+        else:
+            same = all(
+                current.get(field) == payload.get(field)
+                for field in (
+                    "assignment_id",
+                    "client_id",
+                    "site_id",
+                    "shift_id",
+                    "work_mode_policy_id",
+                    "work_mode",
+                    "status",
+                )
+            )
+            row["payload"] = None
+            if same:
+                row["action"] = "unchanged"
+                row["message"] = "Roster existing sudah sama."
+            elif current.get("locked_at"):
+                row["action"] = "locked_preserved"
+                row["message"] = "Roster locked dipertahankan."
+            else:
+                row["action"] = "existing_preserved"
+                row["message"] = "Roster existing dipertahankan."
+        summary[row["action"]] += 1
+        rows.append(row)
+    return {
+        "status": "blocked" if summary["error"] else "dry_run_completed",
+        "dry_run": True,
+        "request": request_payload,
+        "summary": summary,
+        "rows": rows,
+    }
+
+
+def _shift_rotation_preview_with_conn(conn: sqlite3.Connection, request_payload: dict) -> dict:
+    source_state = _shift_rotation_collect_source_with_conn(conn, request_payload)
+    source_checksum = _shift_rotation_source_checksum(request_payload, source_state)
+    preview = _shift_rotation_plan(request_payload, source_state)
+    preview["source_checksum"] = source_checksum
+    preview["source_state"] = source_state
+    return preview
+
+
+def _shift_rotation_create_dry_run(payload: dict, actor: User | None) -> dict:
+    request_payload = _shift_rotation_request(payload, actor)
+    conn = _db_connect()
+    try:
+        _shift_rotation_require_schema_with_conn(conn)
+        _ensure_shift_r1g_bulk_schema(conn)
+        if "operation_type" not in _table_columns(conn, "shift_r1g_bulk_batches"):
+            raise ValueError("Schema batch Rotation RCR-1 belum lengkap.")
+        preview = _shift_rotation_preview_with_conn(conn, request_payload)
+        batch_key = f"rcr2-{secrets.token_hex(12)}"
+        preview["batch_key"] = batch_key
+        now = _now_ts()
+        conn.execute(
+            """
+            INSERT INTO shift_r1g_bulk_batches (
+                batch_key, tenant_id, actor_user_id, operation_type, status,
+                request_json, preview_json, source_checksum, created_at, updated_at
+            ) VALUES (?, ?, ?, 'rotation_generate', ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                batch_key,
+                request_payload["tenant_id"],
+                actor.id if actor else None,
+                preview["status"],
+                json.dumps(request_payload, ensure_ascii=True, sort_keys=True),
+                json.dumps(preview, ensure_ascii=True, sort_keys=True),
+                preview["source_checksum"],
+                now,
+                now,
+            ),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    _log_audit_event(
+        entity_type="shift_rotation_batch",
+        entity_id=None,
+        action="DRY_RUN",
+        actor=actor,
+        summary="Dry-run Rotation & Crew dibuat tanpa menulis roster.",
+        details={
+            "tenant_id": request_payload["tenant_id"],
+            "batch_key": batch_key,
+            "source_checksum": preview["source_checksum"],
+            "summary": preview["summary"],
+        },
+    )
+    return preview
+
+
+def _shift_rotation_get_batch(batch_key: str, actor: User | None) -> dict | None:
+    tenant_id = int(_resolve_tenant_id_for_user(actor) or 0) or None
+    if not tenant_id or not str(batch_key or "").strip():
+        return None
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "shift_r1g_bulk_batches"):
+            return None
+        row = conn.execute(
+            """
+            SELECT *
+            FROM shift_r1g_bulk_batches
+            WHERE batch_key = ? AND tenant_id = ? AND operation_type = 'rotation_generate'
+            """,
+            (str(batch_key).strip(), tenant_id),
+        ).fetchone()
+        if not row:
+            return None
+        result = dict(row)
+        result["request"] = json.loads(row["request_json"])
+        result["preview"] = json.loads(row["preview_json"])
+        result["result"] = json.loads(row["result_json"]) if row["result_json"] else None
+        return result
+    finally:
+        conn.close()
+
+
+def _insert_shift_rotation_roster_with_conn(
+    conn: sqlite3.Connection,
+    payload: dict,
+    actor: User | None,
+) -> int:
+    normalized = _validate_employee_roster_payload_with_conn(conn, payload)
+    existing = conn.execute(
+        """
+        SELECT id
+        FROM employee_rosters
+        WHERE tenant_id = ? AND employee_id = ? AND roster_date = ?
+        LIMIT 1
+        """,
+        (
+            normalized["tenant_id"],
+            normalized["employee_id"],
+            normalized["roster_date"],
+        ),
+    ).fetchone()
+    if existing:
+        raise ValueError("Roster berubah setelah preview; existing row ditemukan.")
+    now = _now_ts()
+    cur = conn.execute(
+        """
+        INSERT INTO employee_rosters (
+            tenant_id, employee_id, employee_user_id, assignment_id, client_id, site_id,
+            shift_id, work_mode_policy_id, work_mode_policy_version_id,
+            work_mode, work_mode_policy_snapshot, work_mode_resolution_provenance,
+            published_at, roster_date, status, source, notes, source_reference,
+            created_by_user_id, updated_by_user_id, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            normalized.get("tenant_id"),
+            normalized.get("employee_id"),
+            normalized.get("employee_user_id"),
+            normalized.get("assignment_id"),
+            normalized.get("client_id"),
+            normalized.get("site_id"),
+            normalized.get("shift_id"),
+            normalized.get("work_mode_policy_id"),
+            normalized.get("work_mode_policy_version_id"),
+            normalized.get("work_mode"),
+            normalized.get("work_mode_policy_snapshot"),
+            normalized.get("work_mode_resolution_provenance"),
+            normalized.get("published_at"),
+            normalized.get("roster_date"),
+            normalized.get("status"),
+            normalized.get("source"),
+            normalized.get("notes"),
+            normalized.get("source_reference"),
+            actor.id if actor else normalized.get("created_by_user_id"),
+            actor.id if actor else normalized.get("updated_by_user_id"),
+            now,
+            now,
+        ),
+    )
+    return int(cur.lastrowid)
+
+
+def _shift_rotation_apply_batch(
+    batch_key: str,
+    expected_source_checksum: str,
+    actor: User | None,
+) -> dict:
+    batch = _shift_rotation_get_batch(batch_key, actor)
+    if not batch:
+        raise ValueError("Batch dry-run Rotation tidak ditemukan.")
+    if batch["status"] == "applied" and batch.get("result"):
+        return {**batch["result"], "idempotent_replay": True}
+    if batch["status"] != "dry_run_completed":
+        raise ValueError("Batch Rotation blocked atau tidak siap di-apply.")
+    if not expected_source_checksum or expected_source_checksum != batch["source_checksum"]:
+        raise ValueError("Checksum dry-run Rotation tidak cocok.")
+
+    conn = _db_connect()
+    roster_ids: list[int] = []
+    try:
+        _shift_rotation_require_schema_with_conn(conn)
+        conn.commit()
+        conn.execute("BEGIN IMMEDIATE")
+        locked_batch = conn.execute(
+            """
+            SELECT * FROM shift_r1g_bulk_batches
+            WHERE batch_key = ? AND tenant_id = ? AND operation_type = 'rotation_generate'
+            """,
+            (batch_key, batch["tenant_id"]),
+        ).fetchone()
+        if not locked_batch:
+            raise ValueError("Batch Rotation hilang saat apply.")
+        if locked_batch["status"] == "applied" and locked_batch["result_json"]:
+            result = json.loads(locked_batch["result_json"])
+            conn.commit()
+            return {**result, "idempotent_replay": True}
+        current_preview = _shift_rotation_preview_with_conn(conn, batch["request"])
+        if current_preview["source_checksum"] != batch["source_checksum"]:
+            raise ValueError("Source Rotation berubah setelah dry-run. Buat preview baru.")
+        if current_preview["status"] != "dry_run_completed":
+            raise ValueError("Rotation preview menjadi blocked saat apply.")
+        for row in current_preview["rows"]:
+            if row["action"] != "would_create":
+                continue
+            payload = dict(row["payload"])
+            payload["source"] = "rotation_template"
+            payload["source_reference"] = batch_key
+            roster_ids.append(
+                _insert_shift_rotation_roster_with_conn(conn, payload, actor)
+            )
+        result = {
+            "batch_key": batch_key,
+            "processed": len(roster_ids),
+            "roster_ids": roster_ids,
+            "summary": current_preview["summary"],
+            "source_checksum": current_preview["source_checksum"],
+            "idempotent_replay": False,
+        }
+        now = _now_ts()
+        conn.execute(
+            """
+            UPDATE shift_r1g_bulk_batches
+            SET status = 'applied', result_json = ?, applied_at = ?, updated_at = ?
+            WHERE batch_key = ?
+            """,
+            (json.dumps(result, ensure_ascii=True, sort_keys=True), now, now, batch_key),
+        )
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+    for roster_id in roster_ids:
+        _log_audit_event(
+            entity_type="employee_roster",
+            entity_id=roster_id,
+            action="CREATE",
+            actor=actor,
+            summary="Roster dibuat dari Rotation & Crew batch.",
+            details={
+                "tenant_id": batch["tenant_id"],
+                "batch_key": batch_key,
+                "source": "rotation_template",
+            },
+        )
+    _log_audit_event(
+        entity_type="shift_rotation_batch",
+        entity_id=None,
+        action="APPLY",
+        actor=actor,
+        summary="Rotation & Crew batch diterapkan secara atomic.",
+        details={"tenant_id": batch["tenant_id"], **result},
+    )
+    return result
+
+
+def _shift_rotation_positive_int(value: object, label: str, *, required: bool = True) -> int | None:
+    raw = str(value or "").strip()
+    if not raw and not required:
+        return None
+    if not raw.isdigit() or int(raw) <= 0:
+        raise ValueError(f"{label} wajib berupa ID positif.")
+    return int(raw)
+
+
+def _shift_rotation_template_from_form(form: dict, actor: User) -> int:
+    tenant_id = int(_resolve_tenant_id_for_user(actor) or 0)
+    return _create_shift_rotation_template(
+        tenant_id=tenant_id,
+        name=form.get("name") or "",
+        code=form.get("code") or "",
+        cycle_length_days=form.get("cycle_length_days") or "",
+        effective_from=form.get("effective_from") or "",
+        effective_to=form.get("effective_to") or None,
+        client_id=_shift_rotation_positive_int(form.get("client_id"), "Client", required=False),
+        site_id=_shift_rotation_positive_int(form.get("site_id"), "Site", required=False),
+        default_work_mode_policy_id=_shift_rotation_positive_int(
+            form.get("default_work_mode_policy_id"),
+            "Work Mode Policy",
+            required=False,
+        ),
+        actor=actor,
+    )
+
+
+def _shift_rotation_template_days_from_form(
+    template_id: int,
+    form: dict,
+    actor: User,
+) -> None:
+    raw_values = list(form.getlist("shift_ids")) if hasattr(form, "getlist") else []
+    if not raw_values:
+        raw_values = re.split(r"[\s,;]+", str(form.get("shift_ids") or "").strip())
+    shift_ids = [
+        _shift_rotation_positive_int(value, "Shift day slot")
+        for value in raw_values
+        if str(value or "").strip()
+    ]
+    _set_shift_rotation_template_days(template_id, shift_ids, actor)
+
+
+def _shift_rotation_crew_from_form(form: dict, actor: User) -> int:
+    tenant_id = int(_resolve_tenant_id_for_user(actor) or 0)
+    return _create_shift_crew(
+        tenant_id=tenant_id,
+        client_id=_shift_rotation_positive_int(form.get("client_id"), "Client"),
+        site_id=_shift_rotation_positive_int(form.get("site_id"), "Site"),
+        template_id=_shift_rotation_positive_int(form.get("template_id"), "Template"),
+        name=form.get("name") or "",
+        code=form.get("code") or "",
+        phase_offset_days=form.get("phase_offset_days") or "0",
+        effective_from=form.get("effective_from") or "",
+        effective_to=form.get("effective_to") or None,
+        actor=actor,
+    )
+
+
+def _shift_rotation_membership_from_form(form: dict, actor: User) -> int:
+    assignment_id = form.get("assignment_id")
+    employee_id = form.get("employee_id")
+    assignment_ref = str(form.get("assignment_ref") or "").strip()
+    if assignment_ref and ":" in assignment_ref:
+        assignment_id, employee_id = assignment_ref.split(":", 1)
+    return _add_shift_crew_membership(
+        crew_id=_shift_rotation_positive_int(form.get("crew_id"), "Crew"),
+        employee_id=_shift_rotation_positive_int(employee_id, "Employee"),
+        assignment_id=_shift_rotation_positive_int(assignment_id, "Assignment"),
+        role=form.get("role") or "member",
+        effective_from=form.get("effective_from") or "",
+        effective_to=form.get("effective_to") or None,
+        actor=actor,
+    )
+
+
+def _shift_rotation_preview_from_form(form: dict, actor: User) -> dict:
+    crew_values = list(form.getlist("crew_ids")) if hasattr(form, "getlist") else []
+    if not crew_values:
+        crew_values = re.split(r"[\s,;]+", str(form.get("crew_ids") or "").strip())
+    return _shift_rotation_create_dry_run(
+        {
+            "template_id": form.get("template_id"),
+            "crew_ids": crew_values,
+            "date_from": form.get("date_from"),
+            "date_to": form.get("date_to"),
+            "work_mode_policy_id": form.get("work_mode_policy_id"),
+            "notes": form.get("notes"),
+        },
+        actor,
+    )
+
+
+def _shift_rotation_ui_context(
+    actor: User | None,
+    *,
+    batch_key: str | None = None,
+) -> dict:
+    tenant_id = int(_resolve_tenant_id_for_user(actor) or 0) or None
+    context = {
+        "schema_ready": False,
+        "templates": [],
+        "active_templates": [],
+        "crews": [],
+        "active_crews": [],
+        "memberships": [],
+        "assignment_options": [],
+        "batches": [],
+        "selected_batch": None,
+    }
+    if not tenant_id:
+        return context
+    conn = _db_connect()
+    try:
+        if any(not _table_exists(conn, name) for name in SHIFT_ROTATION_DOMAIN_TABLES):
+            return context
+        context["schema_ready"] = True
+        template_rows = conn.execute(
+            """
+            SELECT t.*, c.name AS client_name, s.name AS site_name,
+                   wmp.name AS work_mode_name, wmp.key AS work_mode_key
+            FROM shift_rotation_templates t
+            LEFT JOIN clients c ON c.id = t.client_id
+            LEFT JOIN sites s ON s.id = t.site_id
+            LEFT JOIN work_mode_policies wmp ON wmp.id = t.default_work_mode_policy_id
+            WHERE t.tenant_id = ?
+            ORDER BY CASE t.status WHEN 'active' THEN 0 WHEN 'draft' THEN 1 ELSE 2 END,
+                     t.code, t.version DESC
+            """,
+            (tenant_id,),
+        ).fetchall()
+        template_ids = [int(row["id"]) for row in template_rows]
+        days_by_template: dict[int, list[dict]] = {template_id: [] for template_id in template_ids}
+        if template_ids:
+            day_rows = conn.execute(
+                """
+                SELECT d.template_id, d.day_index, d.shift_id,
+                       sh.name AS shift_name, sh.code AS shift_code, sh.is_off_day
+                FROM shift_rotation_template_days d
+                JOIN shift_rotation_templates t ON t.id = d.template_id
+                JOIN shifts sh ON sh.id = d.shift_id
+                WHERE t.tenant_id = ?
+                ORDER BY d.template_id, d.day_index
+                """,
+                (tenant_id,),
+            ).fetchall()
+            for row in day_rows:
+                days_by_template[int(row["template_id"])].append(dict(row))
+        templates = []
+        for row in template_rows:
+            item = dict(row)
+            item["days"] = days_by_template.get(int(row["id"]), [])
+            templates.append(item)
+        context["templates"] = templates
+        context["active_templates"] = [item for item in templates if item["status"] == "active"]
+
+        crew_rows = conn.execute(
+            """
+            SELECT c.*, t.name AS template_name, t.code AS template_code,
+                   t.version AS template_version, cl.name AS client_name,
+                   s.name AS site_name,
+                   COUNT(m.id) AS membership_count,
+                   SUM(CASE WHEN m.status = 'active' THEN 1 ELSE 0 END) AS active_membership_count
+            FROM shift_crews c
+            JOIN shift_rotation_templates t ON t.id = c.template_id
+            JOIN clients cl ON cl.id = c.client_id
+            JOIN sites s ON s.id = c.site_id
+            LEFT JOIN shift_crew_memberships m ON m.crew_id = c.id
+            WHERE c.tenant_id = ?
+            GROUP BY c.id
+            ORDER BY s.name, c.name, c.effective_from DESC
+            """,
+            (tenant_id,),
+        ).fetchall()
+        crews = [dict(row) for row in crew_rows]
+        context["crews"] = crews
+        context["active_crews"] = [item for item in crews if item["status"] == "active"]
+
+        context["memberships"] = [
+            dict(row)
+            for row in conn.execute(
+                """
+                SELECT m.*, c.name AS crew_name, c.code AS crew_code,
+                       e.name AS employee_name, e.nik AS employee_nik,
+                       s.name AS site_name, cl.name AS client_name
+                FROM shift_crew_memberships m
+                JOIN shift_crews c ON c.id = m.crew_id
+                JOIN employees e ON e.id = m.employee_id
+                JOIN sites s ON s.id = c.site_id
+                JOIN clients cl ON cl.id = c.client_id
+                WHERE m.tenant_id = ?
+                ORDER BY CASE m.status WHEN 'active' THEN 0 ELSE 1 END,
+                         c.name, CASE m.role WHEN 'leader' THEN 0 ELSE 1 END, e.name
+                """,
+                (tenant_id,),
+            ).fetchall()
+        ]
+
+        context["assignment_options"] = [
+            dict(row)
+            for row in conn.execute(
+                """
+                SELECT a.id AS assignment_id, a.employee_id, a.employee_user_id,
+                       e.name AS employee_name, e.nik AS employee_nik,
+                       COALESCE(a.client_id, s.client_id) AS client_id,
+                       a.site_id, cl.name AS client_name, s.name AS site_name,
+                       a.start_date, a.end_date
+                FROM assignments a
+                JOIN employees e ON e.id = a.employee_id
+                JOIN sites s ON s.id = a.site_id
+                JOIN clients cl ON cl.id = COALESCE(a.client_id, s.client_id)
+                WHERE COALESCE(a.tenant_id, s.tenant_id) = ?
+                  AND upper(COALESCE(a.status, 'ACTIVE')) = 'ACTIVE'
+                  AND e.is_active = 1
+                ORDER BY cl.name, s.name, e.name
+                """,
+                (tenant_id,),
+            ).fetchall()
+        ]
+
+        if _table_exists(conn, "shift_r1g_bulk_batches") and "operation_type" in _table_columns(
+            conn, "shift_r1g_bulk_batches"
+        ):
+            batch_rows = conn.execute(
+                """
+                SELECT b.*, u.name AS actor_name
+                FROM shift_r1g_bulk_batches b
+                LEFT JOIN users u ON u.id = b.actor_user_id
+                WHERE b.tenant_id = ? AND b.operation_type = 'rotation_generate'
+                ORDER BY b.created_at DESC
+                LIMIT 50
+                """,
+                (tenant_id,),
+            ).fetchall()
+            batches = []
+            for row in batch_rows:
+                item = dict(row)
+                item["request"] = json.loads(row["request_json"])
+                preview = json.loads(row["preview_json"])
+                item["summary"] = preview.get("summary") or {}
+                batches.append(item)
+            context["batches"] = batches
+    finally:
+        conn.close()
+    context["selected_batch"] = _shift_rotation_get_batch(batch_key or "", actor)
+    return context
+
+
 def _shift_r1g_request_from_form(form: dict, actor: User | None) -> dict:
     if _parse_roster_assignment_ids(form):
         raise ValueError(
@@ -67668,6 +69727,7 @@ def admin_bp() -> Blueprint:
     def rosters():
         user = _current_user()
         _require_hr_or_client_admin(user)
+        roster_tab = (request.args.get("roster_tab") or "list").strip().lower()
         client_scope = _client_admin_client_id(user)
         tenant_id = _resolve_tenant_id_for_user(user)
         month_key, date_from, date_to = _roster_month_bounds(request.args.get("month"))
@@ -67711,7 +69771,19 @@ def admin_bp() -> Blueprint:
             site_id=bulk_site_id,
             query=bulk_query,
         )
-        bulk_batch = _shift_r1g_get_batch(request.args.get("batch_key") or "", user)
+        bulk_batch = (
+            _shift_r1g_get_batch(request.args.get("batch_key") or "", user)
+            if roster_tab == "bulk"
+            else None
+        )
+        rotation_context = (
+            _shift_rotation_ui_context(
+                user,
+                batch_key=request.args.get("batch_key") or "",
+            )
+            if roster_tab == "rotation"
+            else None
+        )
         return render_template(
             "dashboard/admin_rosters.html",
             user=user,
@@ -67722,6 +69794,9 @@ def admin_bp() -> Blueprint:
             bulk_filters={"site_id": bulk_site_id, "query": bulk_query},
             bulk_employees=bulk_employees,
             bulk_batch=bulk_batch,
+            rotation=rotation_context,
+            rotation_clients=_list_clients_for_tenant(tenant_id) if roster_tab == "rotation" else [],
+            rotation_sites=_list_sites_for_tenant(tenant_id) if roster_tab == "rotation" else [],
             sites=sites,
             assignments=assignments,
             rosters=rosters,
@@ -67811,6 +69886,164 @@ def admin_bp() -> Blueprint:
                 "admin.rosters",
                 roster_tab="bulk",
                 month=month_key,
+                batch_key=batch_key,
+            )
+        )
+
+    @bp.route("/rosters/rotations/templates/create", methods=["POST"])
+    def roster_rotation_template_create():
+        user = _current_user()
+        _require_hr_or_client_admin(user)
+        try:
+            template_id = _shift_rotation_template_from_form(request.form, user)
+            flash(f"Template rotasi draft berhasil dibuat (ID {template_id}).")
+        except ValueError as err:
+            flash(str(err))
+        return redirect(
+            url_for(
+                "admin.rosters",
+                roster_tab="rotation",
+                rotation_view="templates",
+                template_id=template_id if "template_id" in locals() else "",
+            )
+        )
+
+    @bp.route("/rosters/rotations/templates/<int:template_id>/days", methods=["POST"])
+    def roster_rotation_template_days(template_id: int):
+        user = _current_user()
+        _require_hr_or_client_admin(user)
+        try:
+            _shift_rotation_template_days_from_form(template_id, request.form, user)
+            flash("Day slot template rotasi berhasil disimpan.")
+        except ValueError as err:
+            flash(str(err))
+        return redirect(url_for("admin.rosters", roster_tab="rotation", rotation_view="templates"))
+
+    @bp.route("/rosters/rotations/templates/<int:template_id>/activate", methods=["POST"])
+    def roster_rotation_template_activate(template_id: int):
+        user = _current_user()
+        _require_hr_or_client_admin(user)
+        try:
+            _activate_shift_rotation_template(template_id, user)
+            flash("Template rotasi berhasil diaktifkan.")
+        except ValueError as err:
+            flash(str(err))
+        return redirect(url_for("admin.rosters", roster_tab="rotation", rotation_view="templates"))
+
+    @bp.route("/rosters/rotations/templates/<int:template_id>/version", methods=["POST"])
+    def roster_rotation_template_version(template_id: int):
+        user = _current_user()
+        _require_hr_or_client_admin(user)
+        try:
+            new_template_id = _version_shift_rotation_template(template_id, user)
+            flash(f"Versi draft template berhasil dibuat (ID {new_template_id}).")
+        except ValueError as err:
+            flash(str(err))
+        return redirect(
+            url_for(
+                "admin.rosters",
+                roster_tab="rotation",
+                rotation_view="templates",
+                template_id=new_template_id if "new_template_id" in locals() else "",
+            )
+        )
+
+    @bp.route("/rosters/rotations/templates/<int:template_id>/archive", methods=["POST"])
+    def roster_rotation_template_archive(template_id: int):
+        user = _current_user()
+        _require_hr_or_client_admin(user)
+        try:
+            _archive_shift_rotation_template(template_id, user)
+            flash("Template rotasi berhasil diarsipkan.")
+        except ValueError as err:
+            flash(str(err))
+        return redirect(url_for("admin.rosters", roster_tab="rotation", rotation_view="templates"))
+
+    @bp.route("/rosters/rotations/crews/create", methods=["POST"])
+    def roster_rotation_crew_create():
+        user = _current_user()
+        _require_hr_or_client_admin(user)
+        try:
+            crew_id = _shift_rotation_crew_from_form(request.form, user)
+            flash(f"Crew/regu berhasil dibuat (ID {crew_id}).")
+        except ValueError as err:
+            flash(str(err))
+        return redirect(
+            url_for(
+                "admin.rosters",
+                roster_tab="rotation",
+                rotation_view="crews",
+                crew_id=crew_id if "crew_id" in locals() else "",
+            )
+        )
+
+    @bp.route("/rosters/rotations/memberships/create", methods=["POST"])
+    def roster_rotation_membership_create():
+        user = _current_user()
+        _require_hr_or_client_admin(user)
+        try:
+            membership_id = _shift_rotation_membership_from_form(request.form, user)
+            flash(f"Crew membership berhasil dibuat (ID {membership_id}).")
+        except ValueError as err:
+            flash(str(err))
+        return redirect(url_for("admin.rosters", roster_tab="rotation", rotation_view="crews"))
+
+    @bp.route("/rosters/rotations/memberships/<int:membership_id>/end", methods=["POST"])
+    def roster_rotation_membership_end(membership_id: int):
+        user = _current_user()
+        _require_hr_or_client_admin(user)
+        try:
+            _end_shift_crew_membership(membership_id, request.form.get("effective_to") or "", user)
+            flash("Crew membership berhasil diakhiri.")
+        except ValueError as err:
+            flash(str(err))
+        return redirect(url_for("admin.rosters", roster_tab="rotation", rotation_view="crews"))
+
+    @bp.route("/rosters/rotations/preview", methods=["POST"])
+    def roster_rotation_preview():
+        user = _current_user()
+        _require_hr_or_client_admin(user)
+        try:
+            result = _shift_rotation_preview_from_form(request.form, user)
+            summary = result["summary"]
+            flash(
+                "Preview rotasi selesai: "
+                f"{summary['would_create']} akan dibuat, "
+                f"{summary['existing_preserved']} dipertahankan, "
+                f"{summary['error']} error."
+            )
+            return redirect(
+                url_for(
+                    "admin.rosters",
+                    roster_tab="rotation",
+                    rotation_view="generate",
+                    batch_key=result["batch_key"],
+                )
+            )
+        except ValueError as err:
+            flash(str(err))
+        return redirect(url_for("admin.rosters", roster_tab="rotation", rotation_view="generate"))
+
+    @bp.route("/rosters/rotations/apply", methods=["POST"])
+    def roster_rotation_apply():
+        user = _current_user()
+        _require_hr_or_client_admin(user)
+        batch_key = (request.form.get("batch_key") or "").strip()
+        try:
+            result = _shift_rotation_apply_batch(
+                batch_key,
+                (request.form.get("source_checksum") or "").strip(),
+                user,
+            )
+            replay_label = " (idempotent replay)" if result.get("idempotent_replay") else ""
+            flash(f"Rotation & Crew diterapkan: {result['processed']} roster{replay_label}.")
+        except ValueError as err:
+            flash(str(err))
+        return redirect(
+            url_for(
+                "admin.rosters",
+                roster_tab="rotation",
+                rotation_view="generate",
                 batch_key=batch_key,
             )
         )

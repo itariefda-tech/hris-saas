@@ -1,0 +1,246 @@
+{% set rotation_view = request.args.get('rotation_view') or 'templates' %}
+<section class="rotation-shell" data-rotation-ui>
+  <div class="rotation-intro">
+    <div>
+      <div class="hr-binder-eyebrow">Roster Automation</div>
+      <h3>Rotasi &amp; Regu</h3>
+      <p class="muted">Susun pola berulang, anggota regu efektif, lalu preview sebelum membuat roster individual.</p>
+    </div>
+    <span class="badge info">Maks. 31 hari per batch</span>
+  </div>
+
+  <nav class="tabs rotation-binder-tabs" aria-label="Rotasi dan Regu">
+    <a class="tab-btn rotation-binder-tab {% if rotation_view == 'templates' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='rotation', rotation_view='templates') }}" {% if rotation_view == 'templates' %}aria-current="page"{% endif %}>
+      <span class="hr-binder-tab__index">01</span><span>Template Rotasi</span>
+    </a>
+    <a class="tab-btn rotation-binder-tab {% if rotation_view == 'crews' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='rotation', rotation_view='crews') }}" {% if rotation_view == 'crews' %}aria-current="page"{% endif %}>
+      <span class="hr-binder-tab__index">02</span><span>Crew &amp; Membership</span>
+    </a>
+    <a class="tab-btn rotation-binder-tab {% if rotation_view == 'generate' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='rotation', rotation_view='generate') }}" {% if rotation_view == 'generate' %}aria-current="page"{% endif %}>
+      <span class="hr-binder-tab__index">03</span><span>Generate Roster</span>
+    </a>
+    <a class="tab-btn rotation-binder-tab {% if rotation_view == 'history' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='rotation', rotation_view='history') }}" {% if rotation_view == 'history' %}aria-current="page"{% endif %}>
+      <span class="hr-binder-tab__index">04</span><span>Batch History</span>
+    </a>
+  </nav>
+
+  {% if not rotation or not rotation.schema_ready %}
+  <div class="alert error" role="alert">
+    Schema Rotation &amp; Crew belum siap. Jalankan migration ledger RCR-1 sebelum memakai UI ini.
+  </div>
+  {% elif rotation_view == 'templates' %}
+  <div class="rotation-layout">
+    <section class="card rotation-card">
+      <div class="section-head">
+        <div><h3>Buat Template Draft</h3><p>Template baru belum menghasilkan roster sampai diaktifkan dan dipakai pada preview.</p></div>
+      </div>
+      <form method="post" action="{{ url_for('admin.roster_rotation_template_create') }}" class="rotation-form-grid" data-rotation-template-create>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <div class="form-row">
+          <label class="label" for="rotation-template-name">Nama Template</label>
+          <input class="input" id="rotation-template-name" name="name" placeholder="3 Shift - 4 Regu" required />
+        </div>
+        <div class="form-row">
+          <label class="label" for="rotation-template-code">Kode</label>
+          <input class="input" id="rotation-template-code" name="code" placeholder="3S4R" required />
+        </div>
+        <div class="form-row">
+          <label class="label" for="rotation-cycle-length">Panjang Siklus</label>
+          <input class="input" id="rotation-cycle-length" type="number" min="1" max="366" name="cycle_length_days" value="8" required />
+        </div>
+        <div class="form-row">
+          <label class="label" for="rotation-template-start">Efektif Mulai</label>
+          <input class="input" id="rotation-template-start" type="date" name="effective_from" required />
+        </div>
+        <div class="form-row">
+          <label class="label" for="rotation-template-end">Efektif Selesai</label>
+          <input class="input" id="rotation-template-end" type="date" name="effective_to" />
+        </div>
+        <div class="form-row">
+          <label class="label" for="rotation-template-client">Client Scope</label>
+          <select class="input" id="rotation-template-client" name="client_id">
+            <option value="">Seluruh client tenant</option>
+            {% for client in rotation_clients %}<option value="{{ client.id }}">{{ client.name }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="form-row">
+          <label class="label" for="rotation-template-site">Site Scope</label>
+          <select class="input" id="rotation-template-site" name="site_id">
+            <option value="">Seluruh site tenant</option>
+            {% for site in rotation_sites %}<option value="{{ site.id }}">{{ site.client_name or '-' }} · {{ site.name }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="form-row">
+          <label class="label" for="rotation-template-work-mode">Default Work Mode</label>
+          <select class="input" id="rotation-template-work-mode" name="default_work_mode_policy_id">
+            <option value="">Pilih saat generate</option>
+            {% for wm in work_mode_options %}<option value="{{ wm.id }}">{{ wm.name }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="btn-row rotation-form-actions">
+          <button class="btn primary" type="submit">Buat Template Draft</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="rotation-stack" aria-label="Daftar template rotasi">
+      {% for template in rotation.templates %}
+      <article class="card rotation-card" data-rotation-template="{{ template.id }}">
+        <div class="rotation-card-head">
+          <div>
+            <h3>{{ template.name }}</h3>
+            <p class="muted">{{ template.code }} · v{{ template.version }} · {{ template.client_name or 'Semua client' }} / {{ template.site_name or 'Semua site' }}</p>
+          </div>
+          <span class="badge {% if template.status == 'active' %}success{% elif template.status == 'draft' %}warning{% else %}secondary{% endif %}">{{ template.status|upper }}</span>
+        </div>
+        <div class="rotation-meta-grid">
+          <div><span>Siklus</span><strong>{{ template.cycle_length_days }} hari</strong></div>
+          <div><span>Efektif</span><strong>{{ template.effective_from|ddmmyyyy }}{% if template.effective_to %} – {{ template.effective_to|ddmmyyyy }}{% endif %}</strong></div>
+          <div><span>Work Mode</span><strong>{{ template.work_mode_name or 'Saat generate' }}</strong></div>
+          <div><span>Day slot</span><strong>{{ template.days|length }}/{{ template.cycle_length_days }}</strong></div>
+        </div>
+        {% if template.status == 'draft' %}
+        <form method="post" action="{{ url_for('admin.roster_rotation_template_days', template_id=template.id) }}" class="rotation-day-form" data-rotation-day-form>
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+          <div class="rotation-day-grid">
+            {% for day_index in range(template.cycle_length_days) %}
+            {% set current_day = template.days[day_index] if template.days|length > day_index else none %}
+            <div class="form-row">
+              <label class="label" for="rotation-day-{{ template.id }}-{{ day_index }}">Hari {{ day_index + 1 }}</label>
+              <select class="input" id="rotation-day-{{ template.id }}-{{ day_index }}" name="shift_ids" required>
+                <option value="">Pilih Shift</option>
+                {% for shift in shift_options %}
+                <option value="{{ shift.id }}" {% if current_day and current_day.shift_id == shift.id %}selected{% endif %}>{{ shift.code or shift.name }} · {{ shift.name }}{% if shift.is_off_day %} · Off{% endif %}</option>
+                {% endfor %}
+              </select>
+            </div>
+            {% endfor %}
+          </div>
+          <div class="btn-row rotation-form-actions">
+            <button class="btn secondary" type="submit">Simpan Day Slot</button>
+          </div>
+        </form>
+        <form method="post" action="{{ url_for('admin.roster_rotation_template_activate', template_id=template.id) }}" class="rotation-inline-form" data-confirm="Aktifkan template? Day slot tidak dapat diubah setelah aktif.">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+          <button class="btn primary" type="submit" {% if template.days|length != template.cycle_length_days %}disabled{% endif %}>Aktifkan Template</button>
+        </form>
+        {% elif template.status == 'active' %}
+        <div class="rotation-pattern" aria-label="Pola shift {{ template.name }}">
+          {% for day in template.days %}<span title="Hari {{ day.day_index + 1 }} · {{ day.shift_name }}">{{ day.shift_code or day.shift_name }}</span>{% endfor %}
+        </div>
+        <div class="rotation-action-row">
+          <form method="post" action="{{ url_for('admin.roster_rotation_template_version', template_id=template.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+            <button class="btn secondary" type="submit">Buat Versi Baru</button>
+          </form>
+          <form method="post" action="{{ url_for('admin.roster_rotation_template_archive', template_id=template.id) }}" data-confirm="Arsipkan template ini?">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+            <button class="btn secondary" type="submit">Arsipkan</button>
+          </form>
+        </div>
+        {% else %}
+        <div class="rotation-pattern" aria-label="Pola shift arsip">
+          {% for day in template.days %}<span>{{ day.shift_code or day.shift_name }}</span>{% endfor %}
+        </div>
+        {% endif %}
+      </article>
+      {% else %}
+      <div class="card rotation-empty"><strong>Belum ada template rotasi.</strong><span class="muted">Mulai dari template draft di sebelah kiri.</span></div>
+      {% endfor %}
+    </section>
+  </div>
+
+  {% elif rotation_view == 'crews' %}
+  <div class="rotation-layout">
+    <div class="rotation-stack">
+      <section class="card rotation-card">
+        <div class="section-head"><div><h3>Buat Crew / Regu</h3><p>Regu selalu terikat pada template aktif, Client, Site, dan periode efektif.</p></div></div>
+        <form method="post" action="{{ url_for('admin.roster_rotation_crew_create') }}" class="rotation-form-grid" data-rotation-crew-create>
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+          <div class="form-row"><label class="label" for="rotation-crew-name">Nama Regu</label><input class="input" id="rotation-crew-name" name="name" placeholder="Regu I" required /></div>
+          <div class="form-row"><label class="label" for="rotation-crew-code">Kode</label><input class="input" id="rotation-crew-code" name="code" placeholder="REGU-I" required /></div>
+          <div class="form-row"><label class="label" for="rotation-crew-template">Template Aktif</label><select class="input" id="rotation-crew-template" name="template_id" required><option value="">Pilih template</option>{% for template in rotation.active_templates %}<option value="{{ template.id }}">{{ template.name }} · v{{ template.version }}</option>{% endfor %}</select></div>
+          <div class="form-row"><label class="label" for="rotation-crew-phase">Phase Offset</label><input class="input" id="rotation-crew-phase" type="number" min="0" name="phase_offset_days" value="0" required /></div>
+          <div class="form-row"><label class="label" for="rotation-crew-client">Client</label><select class="input" id="rotation-crew-client" name="client_id" required><option value="">Pilih client</option>{% for client in rotation_clients %}<option value="{{ client.id }}">{{ client.name }}</option>{% endfor %}</select></div>
+          <div class="form-row"><label class="label" for="rotation-crew-site">Site</label><select class="input" id="rotation-crew-site" name="site_id" required><option value="">Pilih site</option>{% for site in rotation_sites %}<option value="{{ site.id }}">{{ site.client_name or '-' }} · {{ site.name }}</option>{% endfor %}</select></div>
+          <div class="form-row"><label class="label" for="rotation-crew-start">Efektif Mulai</label><input class="input" id="rotation-crew-start" type="date" name="effective_from" required /></div>
+          <div class="form-row"><label class="label" for="rotation-crew-end">Efektif Selesai</label><input class="input" id="rotation-crew-end" type="date" name="effective_to" /></div>
+          <div class="btn-row rotation-form-actions"><button class="btn primary" type="submit" {% if not rotation.active_templates %}disabled{% endif %}>Buat Crew</button></div>
+        </form>
+      </section>
+
+      <section class="card rotation-card">
+        <div class="section-head"><div><h3>Tambah Membership Efektif</h3><p>Pilih Assignment aktif yang scope Client/Site-nya sama dengan Crew.</p></div></div>
+        <form method="post" action="{{ url_for('admin.roster_rotation_membership_create') }}" class="rotation-form-grid" data-rotation-membership-create>
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+          <div class="form-row"><label class="label" for="rotation-membership-crew">Crew</label><select class="input" id="rotation-membership-crew" name="crew_id" required><option value="">Pilih crew</option>{% for crew in rotation.active_crews %}<option value="{{ crew.id }}">{{ crew.name }} · {{ crew.client_name }} / {{ crew.site_name }}</option>{% endfor %}</select></div>
+          <div class="form-row rotation-form-span-2"><label class="label" for="rotation-membership-assignment">Employee / Assignment</label><select class="input" id="rotation-membership-assignment" name="assignment_ref" required><option value="">Pilih Assignment aktif</option>{% for item in rotation.assignment_options %}<option value="{{ item.assignment_id }}:{{ item.employee_id }}">{{ item.employee_name }} · {{ item.employee_nik or '-' }} · {{ item.client_name }} / {{ item.site_name }}</option>{% endfor %}</select></div>
+          <div class="form-row"><label class="label" for="rotation-membership-role">Peran</label><select class="input" id="rotation-membership-role" name="role"><option value="member">Anggota</option><option value="leader">Danru / Leader</option></select></div>
+          <div class="form-row"><label class="label" for="rotation-membership-start">Efektif Mulai</label><input class="input" id="rotation-membership-start" type="date" name="effective_from" required /></div>
+          <div class="form-row"><label class="label" for="rotation-membership-end">Efektif Selesai</label><input class="input" id="rotation-membership-end" type="date" name="effective_to" /></div>
+          <div class="btn-row rotation-form-actions"><button class="btn primary" type="submit" {% if not rotation.active_crews %}disabled{% endif %}>Tambah Membership</button></div>
+        </form>
+      </section>
+    </div>
+
+    <div class="rotation-stack">
+      <section class="card rotation-card">
+        <div class="section-head"><div><h3>Daftar Crew</h3><p>Ringkasan phase, template, scope, dan anggota aktif.</p></div></div>
+        <div class="table-wrap"><table class="table" aria-label="Daftar crew rotasi"><thead><tr><th>Crew</th><th>Template / Phase</th><th>Scope</th><th>Anggota</th></tr></thead><tbody>
+          {% for crew in rotation.crews %}<tr><td><strong>{{ crew.name }}</strong><br><span class="muted">{{ crew.code }} · {{ crew.status }}</span></td><td>{{ crew.template_name }} v{{ crew.template_version }}<br><span class="muted">Offset {{ crew.phase_offset_days }}</span></td><td>{{ crew.client_name }}<br><span class="muted">{{ crew.site_name }}</span></td><td><strong>{{ crew.active_membership_count or 0 }}</strong><br><span class="muted">aktif</span></td></tr>{% else %}<tr><td colspan="4" class="muted">Belum ada Crew.</td></tr>{% endfor %}
+        </tbody></table></div>
+      </section>
+      <section class="card rotation-card">
+        <div class="section-head"><div><h3>Membership</h3><p>Riwayat efektif tetap terlihat setelah membership diakhiri.</p></div></div>
+        <div class="table-wrap"><table class="table table-wide" aria-label="Daftar membership crew"><thead><tr><th>Employee</th><th>Crew / Role</th><th>Periode</th><th>Status / Action</th></tr></thead><tbody>
+          {% for membership in rotation.memberships %}<tr><td><strong>{{ membership.employee_name }}</strong><br><span class="muted">{{ membership.employee_nik or '-' }} · {{ membership.client_name }} / {{ membership.site_name }}</span></td><td>{{ membership.crew_name }}<br><span class="muted">{{ 'Danru' if membership.role == 'leader' else 'Anggota' }}</span></td><td>{{ membership.effective_from|ddmmyyyy }}{% if membership.effective_to %}<br><span class="muted">s.d. {{ membership.effective_to|ddmmyyyy }}</span>{% endif %}</td><td><span class="badge {% if membership.status == 'active' %}success{% else %}secondary{% endif %}">{{ membership.status }}</span>{% if membership.status == 'active' %}<form method="post" action="{{ url_for('admin.roster_rotation_membership_end', membership_id=membership.id) }}" class="rotation-end-form"><input type="hidden" name="csrf_token" value="{{ csrf_token }}" /><label class="sr-only" for="rotation-membership-end-{{ membership.id }}">Tanggal selesai</label><input class="input" id="rotation-membership-end-{{ membership.id }}" type="date" name="effective_to" min="{{ membership.effective_from }}" required /><button class="btn secondary" type="submit">Akhiri</button></form>{% endif %}</td></tr>{% else %}<tr><td colspan="4" class="muted">Belum ada Membership.</td></tr>{% endfor %}
+        </tbody></table></div>
+      </section>
+    </div>
+  </div>
+
+  {% elif rotation_view == 'generate' %}
+  <div class="rotation-generate-layout">
+    <section class="card rotation-card">
+      <div class="section-head"><div><h3>Generate Roster</h3><p>Dry-run tersimpan adalah langkah wajib. Apply hanya membuat row yang berstatus akan dibuat.</p></div></div>
+      <form method="post" action="{{ url_for('admin.roster_rotation_preview') }}" class="rotation-form-grid" data-rotation-preview-form>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <div class="form-row"><label class="label" for="rotation-generate-template">Template Aktif</label><select class="input" id="rotation-generate-template" name="template_id" required><option value="">Pilih template</option>{% for template in rotation.active_templates %}<option value="{{ template.id }}">{{ template.name }} · v{{ template.version }}</option>{% endfor %}</select></div>
+        <div class="form-row"><label class="label" for="rotation-generate-from">Tanggal Mulai</label><input class="input" id="rotation-generate-from" type="date" name="date_from" required /></div>
+        <div class="form-row"><label class="label" for="rotation-generate-to">Tanggal Selesai</label><input class="input" id="rotation-generate-to" type="date" name="date_to" required /></div>
+        <div class="form-row"><label class="label" for="rotation-generate-work-mode">Work Mode</label><select class="input" id="rotation-generate-work-mode" name="work_mode_policy_id" required><option value="">Pilih Work Mode</option>{% for wm in work_mode_options %}<option value="{{ wm.id }}">{{ wm.name }}</option>{% endfor %}</select></div>
+        <fieldset class="rotation-crew-selector rotation-form-full"><legend>Pilih Crew</legend>{% for crew in rotation.active_crews %}<label class="rotation-check-option"><input type="checkbox" name="crew_ids" value="{{ crew.id }}" /><span><strong>{{ crew.name }}</strong><small>{{ crew.template_name }} · {{ crew.client_name }} / {{ crew.site_name }} · {{ crew.active_membership_count or 0 }} anggota</small></span></label>{% else %}<div class="muted">Belum ada Crew aktif.</div>{% endfor %}</fieldset>
+        <div class="form-row rotation-form-full"><label class="label" for="rotation-generate-notes">Catatan Batch</label><input class="input" id="rotation-generate-notes" name="notes" placeholder="Opsional" /></div>
+        <div class="btn-row rotation-form-actions"><button class="btn primary" type="submit" {% if not rotation.active_crews %}disabled{% endif %}>Preview Dry-run</button></div>
+      </form>
+    </section>
+
+    {% if rotation.selected_batch %}
+    {% set batch = rotation.selected_batch %}{% set preview = batch.preview %}
+    <section class="card rotation-card" data-rotation-preview data-batch-key="{{ batch.batch_key }}">
+      <div class="rotation-card-head"><div><h3>Persisted Preview</h3><p class="muted">{{ batch.batch_key }} · checksum {{ batch.source_checksum[:12] }}…</p></div><span class="badge {% if batch.status == 'dry_run_completed' %}success{% elif batch.status == 'applied' %}info{% else %}warning{% endif %}">{{ batch.status }}</span></div>
+      <div class="rotation-summary-grid">
+        <div><strong>{{ preview.summary.candidate_count }}</strong><span>Candidate</span></div><div><strong>{{ preview.summary.would_create }}</strong><span>Akan dibuat</span></div><div><strong>{{ preview.summary.unchanged + preview.summary.existing_preserved + preview.summary.locked_preserved }}</strong><span>Dipertahankan</span></div><div><strong>{{ preview.summary.error }}</strong><span>Error</span></div>
+      </div>
+      <div class="table-wrap"><table class="table table-wide" aria-label="Persisted preview Rotation dan Crew"><thead><tr><th>Employee</th><th>Crew</th><th>Tanggal</th><th>Shift</th><th>Hasil</th></tr></thead><tbody>{% for row in preview.rows[:300] %}<tr><td><strong>{{ row.employee_name }}</strong></td><td>{{ row.crew_name or '-' }}</td><td>{{ row.roster_date|ddmmyyyy }}</td><td>{{ row.shift_name or '-' }}</td><td><span class="badge {% if row.action == 'would_create' %}success{% elif row.action == 'error' %}rejected{% else %}secondary{% endif %}">{{ row.action }}</span><br><span class="muted">{{ row.message }}</span></td></tr>{% else %}<tr><td colspan="5" class="muted">Tidak ada candidate pada preview.</td></tr>{% endfor %}</tbody></table></div>
+      {% if preview.rows|length > 300 %}<p class="muted">Menampilkan 300 dari {{ preview.rows|length }} hasil.</p>{% endif %}
+      {% if batch.status == 'dry_run_completed' %}
+      <div class="alert info">Preview tersimpan dan siap diterapkan. Existing serta roster locked tidak akan ditimpa.</div>
+      <form method="post" action="{{ url_for('admin.roster_rotation_apply') }}" data-rotation-apply data-confirm="Terapkan preview ini menjadi roster individual?">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" /><input type="hidden" name="batch_key" value="{{ batch.batch_key }}" /><input type="hidden" name="source_checksum" value="{{ batch.source_checksum }}" /><button class="btn primary" type="submit">Apply Preview</button>
+      </form>
+      {% elif batch.status == 'applied' %}<div class="alert success">Batch sudah diterapkan. Reload tidak membuat roster duplikat.</div>{% else %}<div class="alert error">Preview blocked. Perbaiki error lalu buat dry-run baru.</div>{% endif %}
+    </section>
+    {% else %}
+    <section class="card rotation-empty"><strong>Belum ada preview dipilih.</strong><span class="muted">Isi scope dan Crew, lalu jalankan Preview Dry-run.</span></section>
+    {% endif %}
+  </div>
+
+  {% else %}
+  <section class="card rotation-card">
+    <div class="section-head"><div><h3>Batch History</h3><p>Riwayat dry-run dan apply tenant ini, termasuk checksum dan ringkasan konflik.</p></div></div>
+    <div class="table-wrap"><table class="table table-wide" aria-label="Riwayat batch Rotation dan Crew"><thead><tr><th>Batch</th><th>Periode</th><th>Ringkasan</th><th>Actor / Status</th><th>Action</th></tr></thead><tbody>{% for batch in rotation.batches %}<tr><td><strong>{{ batch.batch_key }}</strong><br><span class="muted">{{ batch.source_checksum[:12] }}…</span></td><td>{{ batch.request.date_from|ddmmyyyy }} – {{ batch.request.date_to|ddmmyyyy }}</td><td>{{ batch.summary.would_create or 0 }} create · {{ batch.summary.error or 0 }} error</td><td>{{ batch.actor_name or '-' }}<br><span class="badge {% if batch.status == 'applied' %}success{% elif batch.status == 'dry_run_completed' %}info{% else %}warning{% endif %}">{{ batch.status }}</span></td><td><a class="btn secondary" href="{{ url_for('admin.rosters', roster_tab='rotation', rotation_view='generate', batch_key=batch.batch_key) }}">Buka Preview</a></td></tr>{% else %}<tr><td colspan="5" class="muted">Belum ada batch Rotation &amp; Crew.</td></tr>{% endfor %}</tbody></table></div>
+  </section>
+  {% endif %}
+</section>
+<script src="{{ url_for('static', filename='js/roster_rotation.js') }}?v={{ boot_id|default('') }}" defer></script>
