@@ -2,13 +2,14 @@
 
 ## Document Status
 
-- Status: **RCR-5 COMPLETED (LOCAL) / PILOT REHEARSAL READY**
+- Status: **RCR-5 COMPLETED / LOCAL DISPOSABLE REHEARSAL GREEN / EXTERNAL PILOT PENDING**
 - Date opened: 2026-08-07
 - Domain: Shift, Work Mode, Roster, Assignment, Attendance
 - Primary use case: Employee outsourcing dengan pola kerja bergilir per client/site
 - Product scope: Fitur reusable untuk seluruh tenant; outsourcing memakai scope Client, Site, dan Assignment
 - Canonical schedule authority: `employee_rosters`
-- Implementation status: **RCR-0 through RCR-5 completed locally; external pilot evidence pending**
+- Implementation status: **RCR-0 through RCR-5 completed and published; local disposable
+  rehearsal green; external pilot evidence pending**
 
 Dokumen ini adalah rancangan kerja aktif. Checklist hanya boleh ditandai selesai setelah
 implementasi, automated regression, dan bukti persistence terkait benar-benar tersedia.
@@ -2686,7 +2687,8 @@ RCR-5A final status: **COMPLETED**. Phase RCR-5 local implementation status: **C
 - production monitoring, concurrency antarbanyak operator, dan platform-specific timeout belum
   dibuktikan;
 - physical phone dan deployment registration tetap di luar local automated evidence;
-- perubahan RCR-3C sampai RCR-5A masih belum di-commit/publish.
+- perubahan RCR-3C sampai RCR-5A sudah di-commit dan dipublish pada commit `78dc79f` di branch
+  `agent/attendance-payroll-canonical-ci`.
 
 ### 29.13 Next Recommended Step
 
@@ -2698,3 +2700,100 @@ RCR-5A final status: **COMPLETED**. Phase RCR-5 local implementation status: **C
 Priority: **CORE / release integrity**. Scoped commit aman dilakukan setelah owner meninjau
 scope perubahan. Staging/pilot rehearsal membutuhkan akses target environment dan persetujuan
 deployment yang eksplisit.
+
+## 30. Pilot Environment Rehearsal Record — 2026-08-09
+
+### 30.1 Scope and Environment Decision
+
+- Source build: commit `78dc79f` (`feat: complete outsource rotation pilot readiness`).
+- Published branch: `origin/agent/attendance-payroll-canonical-ci`.
+- Repository tidak menyediakan identifier, database credential, backup reference, atau deployment
+  command untuk staging/pilot eksternal.
+- Rehearsal dijalankan pada database SQLite disposable terisolasi. Database default
+  `presensi.db`, tenant riil, staging, dan production tidak disentuh.
+- Evidence ini adalah **LOCAL DISPOSABLE REHEARSAL**, bukan bukti staging/real tenant pilot.
+
+### 30.2 Runbook Execution Evidence
+
+Urutan `SHIFT_ROTATION_CREW_MIGRATION_ROLLBACK_RUNBOOK.md` yang berhasil dijalankan:
+
+```text
+fresh disposable target
+-> preflight ready=true / rehearsed=true / applied=false
+-> expected-checksum apply
+-> foreign-key violations = 0
+-> same-checksum replay idempotent_replay=true
+-> zero-use schema rollback rolled_back=true
+-> operation_type_preserved=true
+-> second target preflight
+-> second expected-checksum apply
+-> ledger status=applied
+```
+
+Checksum target pertama:
+
+```text
+c6d38cfad9e00493593342965ffe70da2d0d7c35ea22ebe0d83ab06f4430b42d
+```
+
+Checksum target setelah zero-use rollback dan preflight ulang:
+
+```text
+c9a889abce2bb6265a4f83bc556898025303b0a78e5037507b3b0e6d29c0221a
+```
+
+Final read-only verification pada target disposable:
+
+```text
+migration_key            = shift-rotation-crew-rcr1-v1
+ledger status            = applied
+foreign-key violations   = 0
+rotation template count  = 0
+template day count       = 0
+crew count               = 0
+crew membership count    = 0
+```
+
+### 30.3 Focused Pilot Smoke
+
+```text
+python -m pytest -q \
+  tests/test_shift_rotation_scale_handover_rcr5a.py::test_rcr5a_migration_handover_zero_use_and_operational_rollback_guards \
+  tests/test_shift_rotation_downstream_rcr4b.py::test_rcr4b_client_admin_browser_transfer_preview_apply_reload_persists \
+  tests/test_shift_rotation_ui_rcr3c.py::test_rcr3c_browser_blocked_retry_keyboard_theme_hard_refresh_and_history
+-> 3 passed in 47.84s
+```
+
+Smoke membuktikan operational rollback guard setelah domain dipakai, Client Admin scope,
+transfer-aware preview/Apply, reload persistence, Batch History, blocked/retry, keyboard-only,
+theme, hard refresh, dan browser state. Fixture smoke terisolasi dari database rehearsal CLI.
+
+### 30.4 Gate Decision
+
+- [x] perubahan RCR dipublish tanpa force push;
+- [x] disposable target preflight dan target-local checksum;
+- [x] additive migration apply;
+- [x] idempotent replay;
+- [x] zero-use schema rollback;
+- [x] re-apply dan ledger verification;
+- [x] foreign-key integrity;
+- [x] operational rollback guard setelah domain digunakan;
+- [x] focused browser/persistence smoke;
+- [ ] backup reference dari platform pilot;
+- [ ] staging/pilot target preflight dan apply;
+- [ ] real tenant smoke satu Client/Site yang disetujui;
+- [ ] real operator walkthrough dan evidence retention.
+
+Local disposable rehearsal status: **GREEN**. External Pilot Environment Rehearsal status:
+**PENDING TARGET ACCESS / NOT EXECUTED**.
+
+### 30.5 Next Recommended Step
+
+> Jalankan **External Pilot Execution** pada target staging/pilot yang disetujui: berikan
+> environment/deployment entry point dan backup/change-ticket reference, lalu ulangi preflight
+> untuk memperoleh checksum target, apply migration, jalankan smoke satu tenant terisolasi,
+> simpan batch/audit evidence, dan lakukan operator walkthrough. Jangan memakai checksum lokal di
+> atas untuk target eksternal.
+
+Priority: **BLOCKER / release integrity**. Langkah ini memerlukan akses target environment dan
+persetujuan deployment; tidak aman dikerjakan hanya dengan asumsi repository lokal.
