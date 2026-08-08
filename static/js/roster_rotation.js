@@ -1,6 +1,15 @@
 (function () {
   "use strict";
 
+  function resetRotationForm(form) {
+    form.dataset.submitting = "false";
+    var button = form.querySelector('button[type="submit"]');
+    if (!button) return;
+    button.disabled = false;
+    button.removeAttribute("aria-busy");
+    if (button.dataset.idleLabel) button.textContent = button.dataset.idleLabel;
+  }
+
   function bindRotationForms() {
     var shell = document.querySelector("[data-rotation-ui]");
     if (!shell || shell.dataset.rotationBound === "true") return;
@@ -20,6 +29,7 @@
         form.dataset.submitting = "true";
         var button = form.querySelector('button[type="submit"]');
         if (button) {
+          if (!button.dataset.idleLabel) button.dataset.idleLabel = button.textContent;
           button.disabled = true;
           button.setAttribute("aria-busy", "true");
           if (form.hasAttribute("data-rotation-apply")) {
@@ -35,4 +45,11 @@
   } else {
     bindRotationForms();
   }
+
+  window.addEventListener("pageshow", function () {
+    var shell = document.querySelector("[data-rotation-ui]");
+    if (!shell) return;
+    shell.querySelectorAll("form[data-submitting='true']").forEach(resetRotationForm);
+    bindRotationForms();
+  });
 })();

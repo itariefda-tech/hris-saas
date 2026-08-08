@@ -4244,6 +4244,25 @@ html[data-theme="light"] .hr-settings-shell .tab-btn.live-report-child-tab.activ
   text-align: center;
 }
 
+.rotation-retry-state {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+}
+
+.rotation-shell :is(a, button, input, select):focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--accent) 72%, white);
+  outline-offset: 2px;
+}
+
+html[data-theme="light"] .rotation-meta-grid > div,
+html[data-theme="light"] .rotation-summary-grid > div,
+html[data-theme="light"] .rotation-check-option,
+html[data-theme="light"] .rotation-pattern span {
+  background: color-mix(in srgb, var(--panel) 92%, white);
+  border-color: var(--border);
+}
+
 .rotation-end-form {
   grid-template-columns: minmax(135px, 1fr) auto;
   margin-top: 8px;

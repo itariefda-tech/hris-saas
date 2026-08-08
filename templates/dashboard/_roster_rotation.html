@@ -1,9 +1,9 @@
 {% set rotation_view = request.args.get('rotation_view') or 'templates' %}
 <section class="rotation-shell" data-rotation-ui>
-  <div class="rotation-intro">
+  <div class="rotation-intro" aria-labelledby="rotation-page-title">
     <div>
       <div class="hr-binder-eyebrow">Roster Automation</div>
-      <h3>Rotasi &amp; Regu</h3>
+      <h3 id="rotation-page-title" tabindex="-1">Rotasi &amp; Regu</h3>
       <p class="muted">Susun pola berulang, anggota regu efektif, lalu preview sebelum membuat roster individual.</p>
     </div>
     <span class="badge info">Maks. 31 hari per batch</span>
@@ -219,20 +219,20 @@
     {% set batch = rotation.selected_batch %}{% set preview = batch.preview %}
     <section class="card rotation-card" data-rotation-preview data-batch-key="{{ batch.batch_key }}">
       <div class="rotation-card-head"><div><h3>Persisted Preview</h3><p class="muted">{{ batch.batch_key }} · checksum {{ batch.source_checksum[:12] }}…</p></div><span class="badge {% if batch.status == 'dry_run_completed' %}success{% elif batch.status == 'applied' %}info{% else %}warning{% endif %}">{{ batch.status }}</span></div>
-      <div class="rotation-summary-grid">
+      <div class="rotation-summary-grid" aria-live="polite">
         <div><strong>{{ preview.summary.candidate_count }}</strong><span>Candidate</span></div><div><strong>{{ preview.summary.would_create }}</strong><span>Akan dibuat</span></div><div><strong>{{ preview.summary.unchanged + preview.summary.existing_preserved + preview.summary.locked_preserved }}</strong><span>Dipertahankan</span></div><div><strong>{{ preview.summary.error }}</strong><span>Error</span></div>
       </div>
       <div class="table-wrap"><table class="table table-wide" aria-label="Persisted preview Rotation dan Crew"><thead><tr><th>Employee</th><th>Crew</th><th>Tanggal</th><th>Shift</th><th>Hasil</th></tr></thead><tbody>{% for row in preview.rows[:300] %}<tr><td><strong>{{ row.employee_name }}</strong></td><td>{{ row.crew_name or '-' }}</td><td>{{ row.roster_date|ddmmyyyy }}</td><td>{{ row.shift_name or '-' }}</td><td><span class="badge {% if row.action == 'would_create' %}success{% elif row.action == 'error' %}rejected{% else %}secondary{% endif %}">{{ row.action }}</span><br><span class="muted">{{ row.message }}</span></td></tr>{% else %}<tr><td colspan="5" class="muted">Tidak ada candidate pada preview.</td></tr>{% endfor %}</tbody></table></div>
       {% if preview.rows|length > 300 %}<p class="muted">Menampilkan 300 dari {{ preview.rows|length }} hasil.</p>{% endif %}
       {% if batch.status == 'dry_run_completed' %}
-      <div class="alert info">Preview tersimpan dan siap diterapkan. Existing serta roster locked tidak akan ditimpa.</div>
+      <div class="alert info" role="status">Preview tersimpan dan siap diterapkan. Existing serta roster locked tidak akan ditimpa.</div>
       <form method="post" action="{{ url_for('admin.roster_rotation_apply') }}" data-rotation-apply data-confirm="Terapkan preview ini menjadi roster individual?">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}" /><input type="hidden" name="batch_key" value="{{ batch.batch_key }}" /><input type="hidden" name="source_checksum" value="{{ batch.source_checksum }}" /><button class="btn primary" type="submit">Apply Preview</button>
       </form>
-      {% elif batch.status == 'applied' %}<div class="alert success">Batch sudah diterapkan. Reload tidak membuat roster duplikat.</div>{% else %}<div class="alert error">Preview blocked. Perbaiki error lalu buat dry-run baru.</div>{% endif %}
+      {% elif batch.status == 'applied' %}<div class="alert success" role="status">Batch sudah diterapkan. Reload tidak membuat roster duplikat.</div>{% else %}<div class="rotation-retry-state" data-rotation-blocked><div class="alert error" role="alert">Preview blocked dengan {{ preview.summary.error }} error. Perbaiki Assignment, Crew, Membership, atau scope lalu buat preview baru.</div><a class="btn secondary" data-rotation-retry href="{{ url_for('admin.rosters', roster_tab='rotation', rotation_view='generate') }}">Buat Preview Baru</a></div>{% endif %}
     </section>
     {% else %}
-    <section class="card rotation-empty"><strong>Belum ada preview dipilih.</strong><span class="muted">Isi scope dan Crew, lalu jalankan Preview Dry-run.</span></section>
+    <section class="card rotation-empty" role="status"><strong>Belum ada preview dipilih.</strong><span class="muted">Isi scope dan Crew, lalu jalankan Preview Dry-run.</span></section>
     {% endif %}
   </div>
 

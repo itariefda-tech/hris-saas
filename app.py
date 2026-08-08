@@ -10446,6 +10446,19 @@ OWNER_ROLE_PLATFORM = "platform_owner"
 OWNER_ROLES = {OWNER_ROLE_PLATFORM}
 ADMIN_ROLES = {"hr_superadmin", "manager_operational", "supervisor", "admin_asistent"}
 CLIENT_ROLES = {"client_admin", "client_assistant", "client_supervisor", "client_operational"}
+CLIENT_ADMIN_ROTATION_ENDPOINTS = {
+    "admin.rosters",
+    "admin.roster_rotation_template_create",
+    "admin.roster_rotation_template_days",
+    "admin.roster_rotation_template_activate",
+    "admin.roster_rotation_template_version",
+    "admin.roster_rotation_template_archive",
+    "admin.roster_rotation_crew_create",
+    "admin.roster_rotation_membership_create",
+    "admin.roster_rotation_membership_end",
+    "admin.roster_rotation_preview",
+    "admin.roster_rotation_apply",
+}
 EMPLOYEE_ROLES = {"employee"}
 APPROVER_ROLES = {"hr_superadmin", "manager_operational", "supervisor"}
 ROLE_ALIASES = {
@@ -11815,7 +11828,7 @@ def _client_site_context(user: User | None) -> tuple[int, int, dict, dict]:
 
 
 def _require_hr_or_client_admin(user: User | None) -> None:
-    if not user or user.role not in ADMIN_ROLES:
+    if not user or user.role not in ADMIN_ROLES | {"client_admin"}:
         abort(403)
 
 
@@ -12216,23 +12229,23 @@ def _permission_for_admin_endpoint(endpoint: str | None) -> str | None:
         "admin.assignments_update": "manage_project",
         "admin.assignments_end": "manage_project",
         "admin.assignments_delete": "manage_project",
-        "admin.rosters": "manage_assignments",
+        "admin.rosters": "manage_schedule",
         "admin.rosters_save": "manage_project",
         "admin.rosters_bulk_generate": "manage_project",
         "admin.rosters_bulk_apply": "manage_project",
         "admin.rosters_copy": "manage_project",
         "admin.rosters_import": "manage_project",
         "admin.rosters_lock": "manage_project",
-        "admin.roster_rotation_template_create": "manage_project",
-        "admin.roster_rotation_template_days": "manage_project",
-        "admin.roster_rotation_template_activate": "manage_project",
-        "admin.roster_rotation_template_version": "manage_project",
-        "admin.roster_rotation_template_archive": "manage_project",
-        "admin.roster_rotation_crew_create": "manage_project",
-        "admin.roster_rotation_membership_create": "manage_project",
-        "admin.roster_rotation_membership_end": "manage_project",
-        "admin.roster_rotation_preview": "manage_project",
-        "admin.roster_rotation_apply": "manage_project",
+        "admin.roster_rotation_template_create": "manage_schedule",
+        "admin.roster_rotation_template_days": "manage_schedule",
+        "admin.roster_rotation_template_activate": "manage_schedule",
+        "admin.roster_rotation_template_version": "manage_schedule",
+        "admin.roster_rotation_template_archive": "manage_schedule",
+        "admin.roster_rotation_crew_create": "manage_schedule",
+        "admin.roster_rotation_membership_create": "manage_schedule",
+        "admin.roster_rotation_membership_end": "manage_schedule",
+        "admin.roster_rotation_preview": "manage_schedule",
+        "admin.roster_rotation_apply": "manage_schedule",
         "admin.policies": "manage_policies",
         "admin.holidays": "manage_policies",
         "admin.timesheets": "manage_policies",
@@ -54045,6 +54058,25 @@ def _shift_rotation_actor_tenant(actor: User | None, tenant_id: int | None) -> i
     return requested_tenant_id
 
 
+def _shift_rotation_actor_client_scope(actor: User | None) -> int | None:
+    if not actor or actor.role != "client_admin":
+        return None
+    client_id = _client_admin_client_id(actor)
+    if not client_id:
+        raise ValueError("Client Admin Rotation & Crew belum memiliki Client scope.")
+    return client_id
+
+
+def _shift_rotation_require_actor_client_scope(
+    actor: User | None,
+    client_id: object,
+) -> int | None:
+    client_scope = _shift_rotation_actor_client_scope(actor)
+    if client_scope is not None and int(client_id or 0) != client_scope:
+        raise ValueError("Rotation & Crew berada di luar Client scope actor.")
+    return client_scope
+
+
 def _shift_rotation_effective_range(
     effective_from: object,
     effective_to: object = None,
@@ -54131,6 +54163,15 @@ def _create_shift_rotation_template(
             client_id=client_id,
             site_id=site_id,
         )
+        client_scope = _shift_rotation_actor_client_scope(actor)
+        if client_scope is not None:
+            client_id = client_scope
+            client_id, site_id = _shift_rotation_validate_scope_with_conn(
+                conn,
+                tenant_id=tenant_id,
+                client_id=client_id,
+                site_id=site_id,
+            )
         policy_id = int(default_work_mode_policy_id or 0) or None
         if policy_id:
             policy = conn.execute(
@@ -54208,6 +54249,7 @@ def _set_shift_rotation_template_days(
         if not template:
             raise ValueError("Template rotasi tidak ditemukan.")
         tenant_id = _shift_rotation_actor_tenant(actor, template["tenant_id"])
+        _shift_rotation_require_actor_client_scope(actor, template["client_id"])
         if template["status"] != "draft":
             raise ValueError("Template rotasi aktif/arsip bersifat immutable.")
         normalized_shift_ids = [int(value or 0) for value in shift_ids]
@@ -54267,6 +54309,7 @@ def _activate_shift_rotation_template(template_id: int, actor: User) -> None:
         if not template:
             raise ValueError("Template rotasi tidak ditemukan.")
         tenant_id = _shift_rotation_actor_tenant(actor, template["tenant_id"])
+        _shift_rotation_require_actor_client_scope(actor, template["client_id"])
         if template["status"] != "draft":
             raise ValueError("Hanya template draft yang dapat diaktifkan.")
         day_rows = conn.execute(
@@ -54309,6 +54352,7 @@ def _version_shift_rotation_template(template_id: int, actor: User) -> int:
         if not source:
             raise ValueError("Template rotasi tidak ditemukan.")
         tenant_id = _shift_rotation_actor_tenant(actor, source["tenant_id"])
+        _shift_rotation_require_actor_client_scope(actor, source["client_id"])
         if source["status"] != "active":
             raise ValueError("Hanya template aktif yang dapat dibuatkan versi baru.")
         next_version = int(
@@ -54389,6 +54433,7 @@ def _archive_shift_rotation_template(template_id: int, actor: User) -> None:
         if not template:
             raise ValueError("Template rotasi tidak ditemukan.")
         tenant_id = _shift_rotation_actor_tenant(actor, template["tenant_id"])
+        _shift_rotation_require_actor_client_scope(actor, template["client_id"])
         if template["status"] == "archived":
             raise ValueError("Template rotasi sudah diarsipkan.")
         active_crew = conn.execute(
@@ -54453,6 +54498,7 @@ def _create_shift_crew(
             site_id=site_id,
             require_site=True,
         )
+        _shift_rotation_require_actor_client_scope(actor, client_id)
         template = conn.execute(
             "SELECT * FROM shift_rotation_templates WHERE id = ?",
             (template_id,),
@@ -54543,6 +54589,7 @@ def _add_shift_crew_membership(
         if not crew or crew["status"] != "active":
             raise ValueError("Crew aktif tidak ditemukan.")
         tenant_id = _shift_rotation_actor_tenant(actor, crew["tenant_id"])
+        _shift_rotation_require_actor_client_scope(actor, crew["client_id"])
         employee = conn.execute(
             "SELECT id, tenant_id, is_active FROM employees WHERE id = ?",
             (employee_id,),
@@ -54680,6 +54727,7 @@ def _end_shift_crew_membership(
         if not membership:
             raise ValueError("Crew membership tidak ditemukan.")
         tenant_id = _shift_rotation_actor_tenant(actor, membership["tenant_id"])
+        _shift_rotation_require_actor_client_scope(actor, membership["client_id"])
         if membership["status"] != "active":
             raise ValueError("Crew membership sudah diakhiri.")
         if end < membership["effective_from"]:
@@ -54753,6 +54801,7 @@ def _shift_rotation_request(payload: dict, actor: User | None) -> dict:
     policy_id = int((payload or {}).get("work_mode_policy_id") or 0) or None
     return {
         "tenant_id": tenant_id,
+        "client_scope_id": _shift_rotation_actor_client_scope(actor),
         "template_id": template_id,
         "crew_ids": crew_ids,
         "date_from": date_keys[0],
@@ -54774,6 +54823,9 @@ def _shift_rotation_collect_source_with_conn(
     ).fetchone()
     if not template or int(template["tenant_id"] or 0) != tenant_id:
         raise ValueError("Template Rotation tidak ditemukan atau di luar tenant.")
+    client_scope_id = int(request_payload.get("client_scope_id") or 0) or None
+    if client_scope_id is not None and int(template["client_id"] or 0) != client_scope_id:
+        raise ValueError("Template Rotation berada di luar Client scope actor.")
     if template["status"] != "active":
         raise ValueError("Template Rotation wajib active.")
     if request_payload["date_from"] < template["effective_from"] or (
@@ -54854,6 +54906,8 @@ def _shift_rotation_collect_source_with_conn(
     ):
         raise ValueError("Sebagian Crew tidak ditemukan, inactive, atau di luar scope.")
     for crew in crews:
+        if client_scope_id is not None and int(crew["client_id"] or 0) != client_scope_id:
+            raise ValueError("Crew Rotation berada di luar Client scope actor.")
         if int(crew["phase_offset_days"]) >= int(template["cycle_length_days"]):
             raise ValueError("Phase offset Crew berada di luar panjang siklus.")
 
@@ -55277,6 +55331,11 @@ def _shift_rotation_get_batch(batch_key: str, actor: User | None) -> dict | None
             return None
         result = dict(row)
         result["request"] = json.loads(row["request_json"])
+        client_scope_id = _shift_rotation_actor_client_scope(actor)
+        if client_scope_id is not None and int(
+            result["request"].get("client_scope_id") or 0
+        ) != client_scope_id:
+            return None
         result["preview"] = json.loads(row["preview_json"])
         result["result"] = json.loads(row["result_json"]) if row["result_json"] else None
         return result
@@ -55342,6 +55401,93 @@ def _insert_shift_rotation_roster_with_conn(
         ),
     )
     return int(cur.lastrowid)
+
+
+def _log_shift_rotation_roster_create_audits(
+    roster_ids: list[int],
+    *,
+    actor: User | None,
+    tenant_id: int,
+    batch_key: str,
+) -> None:
+    if not actor or not roster_ids:
+        return
+    conn = _db_connect()
+    try:
+        has_audit_logs = _table_exists(conn, "audit_logs")
+        has_compatibility_logs = _table_exists(conn, "logs")
+        if not has_audit_logs and not has_compatibility_logs:
+            return
+        created_at = _now_ts()
+        summary = "Roster dibuat dari Rotation & Crew batch."
+        details = {
+            "tenant_id": int(tenant_id),
+            "batch_key": batch_key,
+            "source": "rotation_template",
+        }
+        details_json = json.dumps(details, ensure_ascii=True)
+        if has_audit_logs:
+            ip_address = None
+            user_agent = None
+            if has_request_context():
+                ip_address = request.headers.get(
+                    "X-Forwarded-For", request.remote_addr or ""
+                ).split(",")[0].strip()
+                user_agent = request.headers.get("User-Agent", "")
+            conn.executemany(
+                """
+                INSERT INTO audit_logs (
+                    entity_type, entity_id, action,
+                    actor_email, actor_user_id, tenant_id, client_id, branch_id,
+                    project_id, site_id, actor_role, summary, details_json,
+                    before_json, after_json, ip_address, user_agent, created_at
+                ) VALUES (
+                    'employee_roster', ?, 'CREATE', ?, ?, ?, NULL, NULL,
+                    NULL, NULL, ?, ?, ?, NULL, NULL, ?, ?, ?
+                )
+                """,
+                [
+                    (
+                        roster_id,
+                        actor.email,
+                        actor.id,
+                        int(tenant_id),
+                        actor.role,
+                        summary,
+                        details_json,
+                        ip_address,
+                        user_agent,
+                        created_at,
+                    )
+                    for roster_id in roster_ids
+                ],
+            )
+        if has_compatibility_logs:
+            compatibility_details = json.dumps(
+                {"summary": summary, **details},
+                ensure_ascii=True,
+            )
+            conn.executemany(
+                """
+                INSERT INTO logs (
+                    user_id, user_email, action, timestamp,
+                    client_id, branch_id, entity_type, entity_id, details_json
+                ) VALUES (?, ?, 'CREATE', ?, NULL, NULL, 'employee_roster', ?, ?)
+                """,
+                [
+                    (
+                        actor.id,
+                        actor.email,
+                        created_at,
+                        roster_id,
+                        compatibility_details,
+                    )
+                    for roster_id in roster_ids
+                ],
+            )
+        conn.commit()
+    finally:
+        conn.close()
 
 
 def _shift_rotation_apply_batch(
@@ -55415,19 +55561,12 @@ def _shift_rotation_apply_batch(
         raise
     finally:
         conn.close()
-    for roster_id in roster_ids:
-        _log_audit_event(
-            entity_type="employee_roster",
-            entity_id=roster_id,
-            action="CREATE",
-            actor=actor,
-            summary="Roster dibuat dari Rotation & Crew batch.",
-            details={
-                "tenant_id": batch["tenant_id"],
-                "batch_key": batch_key,
-                "source": "rotation_template",
-            },
-        )
+    _log_shift_rotation_roster_create_audits(
+        roster_ids,
+        actor=actor,
+        tenant_id=batch["tenant_id"],
+        batch_key=batch_key,
+    )
     _log_audit_event(
         entity_type="shift_rotation_batch",
         entity_id=None,
@@ -55540,6 +55679,7 @@ def _shift_rotation_ui_context(
     batch_key: str | None = None,
 ) -> dict:
     tenant_id = int(_resolve_tenant_id_for_user(actor) or 0) or None
+    client_scope_id = _shift_rotation_actor_client_scope(actor) if actor else None
     context = {
         "schema_ready": False,
         "templates": [],
@@ -55572,6 +55712,11 @@ def _shift_rotation_ui_context(
             """,
             (tenant_id,),
         ).fetchall()
+        if client_scope_id is not None:
+            template_rows = [
+                row for row in template_rows
+                if int(row["client_id"] or 0) == client_scope_id
+            ]
         template_ids = [int(row["id"]) for row in template_rows]
         days_by_template: dict[int, list[dict]] = {template_id: [] for template_id in template_ids}
         if template_ids:
@@ -55615,6 +55760,11 @@ def _shift_rotation_ui_context(
             """,
             (tenant_id,),
         ).fetchall()
+        if client_scope_id is not None:
+            crew_rows = [
+                row for row in crew_rows
+                if int(row["client_id"] or 0) == client_scope_id
+            ]
         crews = [dict(row) for row in crew_rows]
         context["crews"] = crews
         context["active_crews"] = [item for item in crews if item["status"] == "active"]
@@ -55623,7 +55773,8 @@ def _shift_rotation_ui_context(
             dict(row)
             for row in conn.execute(
                 """
-                SELECT m.*, c.name AS crew_name, c.code AS crew_code,
+                SELECT m.*, c.client_id AS client_id,
+                       c.name AS crew_name, c.code AS crew_code,
                        e.name AS employee_name, e.nik AS employee_nik,
                        s.name AS site_name, cl.name AS client_name
                 FROM shift_crew_memberships m
@@ -55637,6 +55788,7 @@ def _shift_rotation_ui_context(
                 """,
                 (tenant_id,),
             ).fetchall()
+            if client_scope_id is None or int(row["client_id"] or 0) == client_scope_id
         ]
 
         context["assignment_options"] = [
@@ -55659,6 +55811,7 @@ def _shift_rotation_ui_context(
                 """,
                 (tenant_id,),
             ).fetchall()
+            if client_scope_id is None or int(row["client_id"] or 0) == client_scope_id
         ]
 
         if _table_exists(conn, "shift_r1g_bulk_batches") and "operation_type" in _table_columns(
@@ -55679,6 +55832,10 @@ def _shift_rotation_ui_context(
             for row in batch_rows:
                 item = dict(row)
                 item["request"] = json.loads(row["request_json"])
+                if client_scope_id is not None and int(
+                    item["request"].get("client_scope_id") or 0
+                ) != client_scope_id:
+                    continue
                 preview = json.loads(row["preview_json"])
                 item["summary"] = preview.get("summary") or {}
                 batches.append(item)
@@ -68742,10 +68899,18 @@ def admin_bp() -> Blueprint:
         user = _current_user()
         if not user:
             return redirect(url_for("index"))
-        if user.role not in ADMIN_ROLES:
+        endpoint = request.endpoint or ""
+        if user.role == "client_admin":
+            if not _client_admin_client_id(user):
+                return abort(403)
+            if endpoint not in CLIENT_ADMIN_ROTATION_ENDPOINTS:
+                return redirect(url_for("dashboard_employee"))
+            if endpoint == "admin.rosters" and (
+                request.args.get("roster_tab") or ""
+            ).strip().lower() != "rotation":
+                return redirect(url_for("dashboard_employee"))
+        elif user.role not in ADMIN_ROLES:
             return redirect(url_for("dashboard_employee"))
-        if user.role == "client_admin" and not _client_admin_client_id(user):
-            return abort(403)
         if user.role != "hr_superadmin":
             permission = _permission_for_admin_endpoint(request.endpoint)
             if permission and not _has_role_permission(user.role, permission):
@@ -68765,7 +68930,6 @@ def admin_bp() -> Blueprint:
         company_profile_denied = _company_profile_onboarding_gate_denial(user, request.endpoint)
         if company_profile_denied:
             return company_profile_denied
-        endpoint = request.endpoint or ""
         if endpoint in {
             "admin.settings_subscription_update",
             "admin.settings_outsource_vertical_policy_update",
@@ -69758,12 +69922,16 @@ def admin_bp() -> Blueprint:
         allowed_employee_ids = {int(row.get("employee_user_id") or 0) for row in assignments}
         if employee_user_id and employee_user_id not in allowed_employee_ids:
             employee_user_id = None
-        rosters = _list_employee_rosters(
-            tenant_id=tenant_id,
-            site_id=site_id,
-            employee_user_id=employee_user_id,
-            date_from=date_from,
-            date_to=date_to,
+        rosters = (
+            []
+            if client_scope and roster_tab == "rotation"
+            else _list_employee_rosters(
+                tenant_id=tenant_id,
+                site_id=site_id,
+                employee_user_id=employee_user_id,
+                date_from=date_from,
+                date_to=date_to,
+            )
         )
         bulk_employees = _list_roster_employee_options(
             tenant_id=tenant_id,
@@ -69784,6 +69952,23 @@ def admin_bp() -> Blueprint:
             if roster_tab == "rotation"
             else None
         )
+        rotation_clients = []
+        rotation_sites = []
+        if roster_tab == "rotation":
+            if client_scope:
+                client_row = _get_client_by_id(client_scope)
+                rotation_clients = [dict(client_row)] if client_row else []
+                rotation_sites = _list_sites_by_client(client_scope)
+            else:
+                rotation_clients = _list_clients_for_tenant(tenant_id)
+                rotation_sites = _list_sites_for_tenant(tenant_id)
+        site_shift_availability = _site_shift_availability_map(tenant_id)
+        if client_scope:
+            site_shift_availability = {
+                key: value
+                for key, value in site_shift_availability.items()
+                if int(key) in allowed_site_ids
+            }
         return render_template(
             "dashboard/admin_rosters.html",
             user=user,
@@ -69795,8 +69980,8 @@ def admin_bp() -> Blueprint:
             bulk_employees=bulk_employees,
             bulk_batch=bulk_batch,
             rotation=rotation_context,
-            rotation_clients=_list_clients_for_tenant(tenant_id) if roster_tab == "rotation" else [],
-            rotation_sites=_list_sites_for_tenant(tenant_id) if roster_tab == "rotation" else [],
+            rotation_clients=rotation_clients,
+            rotation_sites=rotation_sites,
             sites=sites,
             assignments=assignments,
             rosters=rosters,
@@ -69806,7 +69991,7 @@ def admin_bp() -> Blueprint:
                 else _list_shifts(active_only=True)
             ),
             work_mode_options=_list_operational_work_mode_policies(tenant_id, include_global=True) if tenant_id else _list_operational_work_mode_policies(),
-            site_shift_availability=_site_shift_availability_map(tenant_id),
+            site_shift_availability=site_shift_availability,
         )
 
     @bp.route("/rosters/save", methods=["POST"])

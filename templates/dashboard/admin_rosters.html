@@ -31,8 +31,10 @@
 
 <div class="hr-settings-shell">
 <div class="card hr-binder">
+  {% if user.role != 'client_admin' %}
   {% set hr_management_active = "work_schedule" %}
   {% include "dashboard/_hr_management_tabs.html" %}
+  {% endif %}
   <div class="hr-binder-panel">
 <div class="roster-shell" data-roster-ui>
   {% for msg in get_flashed_messages() %}
@@ -40,13 +42,17 @@
   {% endfor %}
 
   <nav class="tabs hr-management-child-tabs" aria-label="Work Schedule Tabs">
+    {% if user.role != 'client_admin' %}
     <a class="tab-btn hr-management-child-tab {% if roster_tab == 'list' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='list', month=month_key, site_id=filters.site_id or '', employee_user_id=filters.employee_user_id or '') }}" {% if roster_tab == 'list' %}aria-current="page"{% endif %}><span>Daftar Roster</span></a>
     <a class="tab-btn hr-management-child-tab {% if roster_tab == 'daily' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='daily', month=month_key) }}" {% if roster_tab == 'daily' %}aria-current="page"{% endif %}><span>Create / Update</span></a>
+    {% endif %}
     <a class="tab-btn hr-management-child-tab {% if roster_tab == 'rotation' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='rotation', rotation_view='templates') }}" {% if roster_tab == 'rotation' %}aria-current="page"{% endif %}><span>Rotasi &amp; Regu</span></a>
+    {% if user.role != 'client_admin' %}
     <a class="tab-btn hr-management-child-tab {% if roster_tab == 'bulk' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='bulk', month=month_key) }}" {% if roster_tab == 'bulk' %}aria-current="page"{% endif %}><span>Bulk Employee Shift</span></a>
     <a class="tab-btn hr-management-child-tab {% if roster_tab == 'copy' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='copy', month=month_key) }}" {% if roster_tab == 'copy' %}aria-current="page"{% endif %}><span>Copy Roster</span></a>
     <a class="tab-btn hr-management-child-tab {% if roster_tab == 'import' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='import', month=month_key) }}" {% if roster_tab == 'import' %}aria-current="page"{% endif %}><span>Import CSV</span></a>
     <a class="tab-btn hr-management-child-tab {% if roster_tab == 'lock' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='lock', month=month_key, site_id=filters.site_id or '', employee_user_id=filters.employee_user_id or '') }}" {% if roster_tab == 'lock' %}aria-current="page"{% endif %}><span>Lock Roster</span></a>
+    {% endif %}
   </nav>
 
   {% if roster_tab == "list" %}

@@ -79,7 +79,7 @@ def test_rcr3a_all_mutations_have_permission_module_and_post_only_contract(r1b_d
     assert presensi._permission_for_admin_endpoint("admin.rosters_bulk_apply") == "manage_project"
     assert presensi._admin_endpoint_menu_key("admin.rosters_bulk_apply") == "rosters"
     for endpoint in RCR3A_ENDPOINTS:
-        assert presensi._permission_for_admin_endpoint(endpoint) == "manage_project"
+        assert presensi._permission_for_admin_endpoint(endpoint) == "manage_schedule"
         assert presensi._admin_endpoint_menu_key(endpoint) == "rosters"
         assert endpoint in rules
         assert rules[endpoint].methods == {"OPTIONS", "POST"}

@@ -2,13 +2,13 @@
 
 ## Document Status
 
-- Status: **RCR-3B COMPLETED / RCR-3C READY**
+- Status: **RCR-5 COMPLETED (LOCAL) / PILOT REHEARSAL READY**
 - Date opened: 2026-08-07
 - Domain: Shift, Work Mode, Roster, Assignment, Attendance
 - Primary use case: Employee outsourcing dengan pola kerja bergilir per client/site
 - Product scope: Fitur reusable untuk seluruh tenant; outsourcing memakai scope Client, Site, dan Assignment
 - Canonical schedule authority: `employee_rosters`
-- Implementation status: **RCR-0 through RCR-3B completed; RCR-3C NOT STARTED**
+- Implementation status: **RCR-0 through RCR-5 completed locally; external pilot evidence pending**
 
 Dokumen ini adalah rancangan kerja aktif. Checklist hanya boleh ditandai selesai setelah
 implementasi, automated regression, dan bukti persistence terkait benar-benar tersedia.
@@ -656,36 +656,36 @@ and tenant isolation lulus focused dan combined regression. Tidak ada route atau
 - [x] Regu & Anggota view;
 - [x] wizard Scope/Anchor/Preview/Publish;
 - [x] matrix preview responsive;
-- [ ] error, empty, loading, success, and retry state;
-- [ ] accessibility dan keyboard operation;
-- [ ] light/dark theme;
+- [x] error, empty, loading, success, and retry state;
+- [x] accessibility dan keyboard operation;
+- [x] light/dark theme;
 - [x] Jinja, route, JS, dan browser regression.
 
 Exit criteria: admin dapat menyelesaikan flow tanpa CSV dan tanpa input roster harian.
 
 ### Phase RCR-4 — Outsource End-to-End Integration
 
-- [ ] Assignment aktif memfilter employee;
-- [ ] Client Admin scope;
-- [ ] transfer Client/Site effective-date scenario;
-- [ ] overnight Attendance scenario;
-- [ ] off-day Attendance scenario;
-- [ ] roster lock;
-- [ ] Attendance-to-Payroll downstream regression;
-- [ ] browser E2E dengan database persistence.
+- [x] Assignment aktif memfilter employee;
+- [x] Client Admin scope;
+- [x] transfer Client/Site effective-date scenario;
+- [x] overnight Attendance scenario;
+- [x] off-day Attendance scenario;
+- [x] roster lock;
+- [x] Attendance-to-Payroll downstream regression;
+- [x] browser E2E dengan database persistence.
 
 Exit criteria: flow outsourcing terbukti dari Assignment sampai roster dan downstream
 Attendance canonical tanpa fallback/template runtime baru.
 
 ### Phase RCR-5 — Hardening and Handover
 
-- [ ] load test bounded batch hingga 3.100 candidate;
-- [ ] duplicate initialization/hard refresh regression;
-- [ ] audit/history operator view;
-- [ ] operator guide;
-- [ ] migration/rollback handover;
-- [ ] documentation status update;
-- [ ] production/manual boundary dicatat konservatif.
+- [x] load test bounded batch hingga 3.100 candidate;
+- [x] duplicate initialization/hard refresh regression;
+- [x] audit/history operator view;
+- [x] operator guide;
+- [x] migration/rollback handover;
+- [x] documentation status update;
+- [x] production/manual boundary dicatat konservatif.
 
 Exit criteria: feature siap pilot tenant, risiko tersisa eksplisit, dan rollback tersedia.
 
@@ -762,11 +762,11 @@ Daftar ini adalah perkiraan untuk Phase RCR-0, bukan izin melakukan refactor lua
 
 ## 19. Next Implementation Checkpoint
 
-Rekomendasi pekerjaan berikutnya setelah RCR-3B selesai:
+Rekomendasi pekerjaan berikutnya setelah RCR-3C selesai:
 
-> Mulai **RCR-3C — UI State, Theme, and Accessibility Hardening**. Tutup browser coverage
-> untuk blocked/retry state, keyboard-only operation, light/dark theme, serta duplicate-submit
-> behavior sebelum melanjutkan ke integrasi outsource RCR-4.
+> Mulai **RCR-4A — Outsource Scope and Scenario Contract**. Kunci dahulu keputusan akses
+> Client Admin, fixture transfer Client/Site efektif, serta expected behavior Overnight,
+> Off Day, dan roster lock sebelum menjalankan integrasi downstream.
 
 Prioritas: **CORE / data integrity**.
 
@@ -778,11 +778,13 @@ route atau JavaScript. Resolver Attendance tetap tidak membaca template/regu.
 ```text
 Lanjutkan Shift Rotation & Crew dari
 docs/shift/SHIFT_ROTATION_CREW_OUTSOURCE_IMPLEMENTATION_DESIGN.md.
-RCR-0 sampai RCR-3B sudah selesai; gate terakhir 66 passed termasuk browser E2E. Mulai
-RCR-3C untuk blocked/retry state, keyboard-only operation, light/dark theme, dan explicit
-duplicate-submit regression. Pertahankan endpoint RCR-3A, service RCR-2, serta
-employee_rosters sebagai canonical schedule authority; jangan masuk RCR-4 sebelum RCR-3C
-hijau dan direkam di dokumen yang sama.
+RCR-0 sampai RCR-5 sudah selesai secara lokal; gate terakhir 77 passed termasuk exact-bound
+3.100 candidate, local browser E2E, canonical downstream, dan migration/rollback rehearsal.
+Langkah berikutnya adalah pilot environment rehearsal: backup, target preflight/checksum,
+additive migration, smoke tenant pilot, operator walkthrough, dan rollback evidence. Gunakan
+operator guide dan migration runbook. Pertahankan Client Admin fail-closed pada client scope,
+employee_rosters sebagai canonical schedule authority, dan jangan menambahkan fallback
+template/regu pada Attendance resolver.
 ```
 
 ## 21. Phase RCR-0 Execution Record — 2026-08-07
@@ -1890,3 +1892,809 @@ RCR-3B final status: **COMPLETED**.
 Priority: **CORE / completion integrity**. RCR-3C aman langsung dikerjakan tanpa keputusan
 bisnis baru. Akses `client_admin` tetap ditahan sampai RCR-4 dan membutuhkan persetujuan
 scope security tersendiri.
+
+## 26. Phase RCR-3C Execution Record — 2026-08-09
+
+### 26.1 Status
+
+- Phase: **RCR-3C — UI State, Theme, and Accessibility Hardening**
+- Result: **COMPLETED**
+- Focused UI/browser gate: **GREEN**
+- Combined RCR-0A through RCR-3C gate: **GREEN**
+- RCR-4 implementation: **NOT STARTED**
+- Access scope: tetap `ADMIN_ROLES`
+- Canonical schedule authority: tetap `employee_rosters`
+
+RCR-3C menutup hardening UI yang tersisa tanpa mengubah planner, route permission, schema,
+Attendance resolver, atau overwrite policy.
+
+### 26.2 Blocked and Retry State
+
+Persisted batch `blocked` sekarang menampilkan:
+
+- alert `role="alert"` dengan jumlah error;
+- penjelasan source yang perlu diperbaiki;
+- action `Buat Preview Baru` yang tidak membawa batch lama;
+- zero Apply control.
+
+Browser test membuat Assignment membership inactive sehingga preview benar-benar tersimpan
+dengan status `blocked`. Setelah Assignment diaktifkan kembali, retry action membuka form
+bersih, preview kedua menjadi `dry_run_completed`, dan Apply control baru muncul pada batch
+baru. Batch blocked tetap tersedia di History sebagai evidence dan tidak dimutasi menjadi
+success palsu.
+
+### 26.3 Keyboard and Accessibility
+
+Hardening accessibility:
+
+- heading utama mempunyai focus target;
+- blocked state memakai live alert semantics;
+- success/info summary memakai status/live-region semantics;
+- seluruh action tetap anchor, button, input, select, fieldset, dan legend native;
+- focus-visible Rotation control memakai outline yang jelas;
+- retry, Generate Roster, form submit, Batch History, dan Buka Preview diaktifkan melalui
+  keyboard `Enter`/`Space` dalam browser test.
+
+Tidak dibuat custom div-button atau keyboard handler paralel.
+
+### 26.4 Light and Dark Theme
+
+Rotation UI tetap memakai dashboard theme system existing. Browser test:
+
+1. mengaktifkan theme toggle melalui keyboard;
+2. memastikan `data-theme` berpindah antara light/dark;
+3. memastikan token `--panel` dan `--text` ter-resolve;
+4. menunggu persistence API HTTP 200;
+5. melakukan cache-disabled reload;
+6. memastikan theme pilihan tetap aktif setelah reload.
+
+Light-theme override hanya memperjelas background/border meta card, summary, Crew option,
+dan Shift pattern melalui CSS variables existing. Tidak ada theme switcher atau warna global
+baru.
+
+### 26.5 Slow-response Double-submit and Reload
+
+Submit guard sekarang:
+
+- menandai form `data-submitting=true` pada submit pertama;
+- menolak submit berikutnya;
+- disable button dan memasang `aria-busy`;
+- menyimpan label idle Apply;
+- mereset state secara aman pada event `pageshow` untuk back-forward cache;
+- mempertahankan single binding melalui `data-rotation-bound`.
+
+Browser test menyuntikkan response Preview lambat 0,8 detik lalu mengeksekusi dua click
+sinkron. Evidence akhir: service dipanggil satu kali dan hanya satu persisted batch dibuat.
+
+Hard refresh diuji dengan browser cache disabled. Setelah reload:
+
+- hanya satu script `roster_rotation.js` terpasang;
+- binding marker tetap satu;
+- selected persisted preview tetap terbuka;
+- Apply control tetap sesuai status batch;
+- theme tetap persisten.
+
+### 26.6 Batch History Navigation
+
+Browser membuktikan Batch History menampilkan dua durable records terpisah:
+
+- batch blocked;
+- batch dry-run completed hasil retry.
+
+Navigation keyboard pada `Buka Preview` kembali ke batch terbaru, memuat checksum/rows dari
+persistence, dan menampilkan Apply hanya untuk batch eligible.
+
+### 26.7 Browser Evidence Boundary
+
+Browser interaktif bawaan Codex tidak tersedia pada sesi ini. Sesuai browser-skill boundary,
+tidak digunakan surface kontrol browser lain sebagai pengganti. Evidence executable memakai
+harness Playwright lokal repository dengan installed Chrome/Edge fallback, real HTTP server,
+real login/session, real keyboard events, network response assertions, persistence database,
+page/console error capture, dan reload.
+
+Evidence ini membuktikan local automated browser behavior, bukan physical device, staging,
+production deployment, atau screenshot-based visual approval.
+
+### 26.8 Files Changed for RCR-3C
+
+```text
+templates/dashboard/_roster_rotation.html
+static/css/dashboard.css
+static/js/roster_rotation.js
+tests/test_shift_rotation_ui_rcr3c.py
+docs/shift/SHIFT_ROTATION_CREW_OUTSOURCE_IMPLEMENTATION_DESIGN.md
+```
+
+### 26.9 Verification
+
+```text
+python -m py_compile tests/test_shift_rotation_ui_rcr3c.py
+-> PASS
+
+node --check static/js/roster_rotation.js
+-> PASS
+
+python -m pytest tests/test_shift_rotation_ui_rcr3c.py -q
+-> 3 passed in 33.42s
+
+python -m pytest -q \
+  tests/test_shift_rotation_ui_rcr3c.py \
+  tests/test_shift_rotation_ui_rcr3b.py \
+  tests/test_shift_rotation_routes_rcr3a.py \
+  tests/test_shift_rotation_preview_rcr2.py \
+  tests/test_shift_rotation_crew_rcr1.py \
+  tests/test_shift_master_hardening_shift1.py \
+  tests/test_shift_employee_canonical_r1b.py \
+  tests/test_shift_bulk_employee_management_r1g.py \
+  tests/test_shift_resolver_cutover_r1d.py \
+  tests/test_shift_schema_contract_cleanup_r1h.py \
+  tests/test_shift_attendance_snapshot_shift4.py
+-> 69 passed in 178.53s
+```
+
+### 26.10 RCR-3C Gate Decision
+
+- [x] real blocked persisted preview;
+- [x] blocked state tidak mempunyai Apply;
+- [x] retry menghasilkan batch baru tanpa mengubah evidence blocked;
+- [x] keyboard navigation dan form submission;
+- [x] semantic alert/status dan focus-visible;
+- [x] light/dark theme switch dan persistence;
+- [x] cache-disabled hard reload;
+- [x] duplicate script initialization guard;
+- [x] slow-response double-submit menghasilkan satu request/batch;
+- [x] Batch History membuka persisted preview;
+- [x] page/console/HTTP 5xx browser gate hijau;
+- [x] combined canonical Shift/Roster/Attendance regression hijau;
+- [x] RCR-4 belum dimulai.
+
+RCR-3C final status: **COMPLETED**. Phase RCR-3 Admin UI gate: **MET**.
+
+### 26.11 Remaining Boundaries
+
+- Client Admin belum mempunyai access contract Rotation & Crew;
+- transfer Client/Site effective-date belum diuji end-to-end;
+- Overnight dan Off Day belum diuji dari generated roster ke Attendance;
+- roster lock setelah Rotation apply belum diuji;
+- Attendance-to-Payroll downstream regression untuk roster Rotation belum dijalankan;
+- load test 3.100 candidate, operator guide, staging migration, production deployment, dan
+  physical operational validation tetap belum dibuktikan;
+- tidak ada screenshot-based human visual approval pada RCR-3C.
+
+### 26.12 Next Recommended Step
+
+> Mulai **RCR-4A — Outsource Scope and Scenario Contract**. Audit dan kunci keputusan akses
+> Client Admin terlebih dahulu, lalu susun fixture transfer Client/Site effective-date,
+> Overnight, Off Day, dan roster lock beserta expected canonical outcome. Jangan membuka
+> permission Client Admin atau mengubah Attendance resolver sebelum keputusan RCR-4A
+> disetujui dan direkam.
+
+Priority: **BLOCKER / security and integration contract**. Audit/read-only trace RCR-4A aman
+langsung dikerjakan. Perubahan permission Client Admin adalah keputusan security material dan
+memerlukan persetujuan owner sebelum implementasi.
+
+## 27. Phase RCR-4A Execution Record — 2026-08-09
+
+### 27.1 Status
+
+- Phase: **RCR-4A — Outsource Scope and Scenario Contract**
+- Result: **COMPLETED**
+- Focused contract gate: **GREEN**
+- Combined RCR-0A through RCR-4A gate: **GREEN**
+- RCR-4B downstream integration: **NOT STARTED**
+- Canonical schedule authority: tetap `employee_rosters`
+- Attendance resolver change: **NONE**
+
+RCR-4A mengunci keputusan security dan expected outcome scenario. Phase ini belum mengklaim
+Overnight/Off Day sampai Payroll atau transfer melalui browser end-to-end; pembuktian tersebut
+tetap menjadi RCR-4B.
+
+### 27.2 Owner Decision — Client Admin Access
+
+Owner menyetujui Client Admin masuk area admin untuk **Rotasi & Regu**. Kontrak final:
+
+- Client Admin bukan anggota `ADMIN_ROLES` global;
+- allowlist hanya mencakup GET `admin.rosters?roster_tab=rotation` dan mutation endpoint
+  Rotation RCR-3A;
+- halaman admin lain serta tab roster daily, bulk, copy, import, dan lock tetap ditolak;
+- permission canonical untuk view dan mutation Rotation adalah `manage_schedule`, bukan
+  `manage_project`;
+- Client Admin tanpa `client_id` valid ditolak fail-closed;
+- navigation Client Admin hanya merender tab Rotasi & Regu agar tidak menawarkan action yang
+  kemudian ditolak guard.
+
+Keputusan ini tidak memberi Client Admin akses tenant-wide, Assignment admin, Project action,
+atau roster tools lain.
+
+### 27.3 Client, Site, Assignment, and Batch Scope
+
+Enforcement tidak mempercayai pilihan browser:
+
+- create template milik Client Admin dipatok pada `actor.client_id`;
+- template, version, activation, archive, crew, membership, dan membership end memverifikasi
+  object client terhadap actor;
+- UI context memfilter template, crew, membership, Assignment aktif, dan history batch pada
+  client actor;
+- pilihan Client dan Site hanya berasal dari client actor;
+- rotation request menyimpan `client_scope_id` sebagai bagian checksum;
+- persisted batch HR/tenant-wide atau batch client lain tidak dapat dibaca maupun di-apply
+  Client Admin;
+- tenant isolation RCR-1/RCR-2 tetap berlaku sebelum client isolation.
+
+Template tenant-wide dengan `client_id = NULL` tetap HR-owned dan tidak dapat dimutasi Client
+Admin.
+
+### 27.4 Effective Transfer Contract
+
+Expected outcome transfer Client/Site dikunci per tanggal efektif:
+
+```text
+sebelum tanggal transfer
+-> Assignment lama + membership crew lama + client/site lama
+
+pada/sesudah tanggal transfer
+-> Assignment baru + membership crew baru + client/site baru
+```
+
+Kontrak planner membuktikan satu Employee berpindah dari Assignment/Site lama ke
+Assignment/Site baru tanpa overlap dan tanpa mengubah roster historis. Jika Assignment dan
+membership tidak berpotongan tepat pada tanggal yang sama, preview harus `blocked`; generator
+tidak boleh menebak Site baru atau membuat fallback dari profil Employee.
+
+Dedicated movement/transfer workflow tetap owner perubahan Assignment. Rotation tidak membuat
+domain transfer paralel.
+
+### 27.5 Overnight and Off Day Contract
+
+Expected outcome yang dikunci:
+
+- Shift overnight tetap satu roster pada `roster_date` saat shift dimulai;
+- pergantian tengah malam tidak membuat roster kedua;
+- Off Day harus berupa Shift Master eksplisit `is_off_day = true`;
+- missing roster tidak boleh ditafsirkan sebagai Off Day;
+- planner hanya materialize Shift ID canonical; Attendance tetap membaca snapshot roster/shift,
+  bukan template atau membership.
+
+Contract test memverifikasi urutan Day -> Overnight -> Off Day menghasilkan tepat satu row per
+Employee/tanggal dan transfer efektif tetap memilih Assignment/Site yang benar. Semantik clock
+in/out overnight dan downstream Attendance belum diklaim sampai RCR-4B.
+
+### 27.6 Roster Lock Contract
+
+Roster existing yang mempunyai `locked_at`:
+
+- muncul sebagai `locked_preserved` pada preview;
+- tidak membawa payload write;
+- tidak ditimpa saat atomic Apply;
+- mempertahankan Shift, source, dan lock aslinya;
+- roster tanggal lain yang belum ada tetap boleh dibuat.
+
+Focused test membuktikan Apply hanya membuat row eligible dan locked manual roster tidak
+berubah.
+
+### 27.7 Files Changed for RCR-4A
+
+```text
+app.py
+templates/dashboard/admin_rosters.html
+tests/test_shift_rotation_routes_rcr3a.py
+tests/test_shift_rotation_outsource_contract_rcr4a.py
+docs/shift/SHIFT_ROTATION_CREW_OUTSOURCE_IMPLEMENTATION_DESIGN.md
+```
+
+Perubahan RCR-3C yang belum di-commit tetap dipertahankan dalam worktree dan ikut combined
+regression; tidak ada file pengguna yang dibuang atau di-reset.
+
+### 27.8 Verification
+
+```text
+python -m py_compile app.py \
+  tests/test_shift_rotation_outsource_contract_rcr4a.py \
+  tests/test_shift_rotation_routes_rcr3a.py
+-> PASS
+
+python -m pytest tests/test_shift_rotation_outsource_contract_rcr4a.py -q
+-> 4 passed in 6.84s
+
+python -m pytest -q \
+  tests/test_shift_rotation_outsource_contract_rcr4a.py \
+  tests/test_shift_rotation_ui_rcr3c.py \
+  tests/test_shift_rotation_ui_rcr3b.py \
+  tests/test_shift_rotation_routes_rcr3a.py \
+  tests/test_shift_rotation_preview_rcr2.py \
+  tests/test_shift_rotation_crew_rcr1.py \
+  tests/test_shift_master_hardening_shift1.py \
+  tests/test_shift_employee_canonical_r1b.py \
+  tests/test_shift_bulk_employee_management_r1g.py \
+  tests/test_shift_resolver_cutover_r1d.py \
+  tests/test_shift_schema_contract_cleanup_r1h.py \
+  tests/test_shift_attendance_snapshot_shift4.py
+-> 73 passed in 177.85s
+```
+
+### 27.9 RCR-4A Gate Decision
+
+- [x] keputusan akses Client Admin disetujui owner;
+- [x] akses admin sempit dan endpoint-specific;
+- [x] permission `manage_schedule`;
+- [x] tenant/client/site/object isolation;
+- [x] Assignment aktif menjadi pilihan membership;
+- [x] batch scope menjadi bagian persisted request/checksum;
+- [x] transfer effective-date expected outcome dikunci;
+- [x] Overnight work-date expected outcome dikunci;
+- [x] Off Day eksplisit expected outcome dikunci;
+- [x] locked roster non-overwrite dibuktikan saat Apply;
+- [x] focused dan combined regression hijau;
+- [x] Attendance resolver tidak diubah.
+
+RCR-4A final status: **COMPLETED**. RCR-4B aman dimulai tanpa keputusan bisnis baru selama
+expected outcome di atas tidak diubah.
+
+### 27.10 Remaining Boundaries
+
+- transfer Client/Site belum dibuktikan melalui service Apply dan browser E2E dengan dua Site;
+- Shift overnight belum dibuktikan melalui check-in/out, calculation, dan Timesheet canonical;
+- Off Day belum dibuktikan melalui Attendance snapshot/calculation canonical;
+- Attendance-to-Payroll downstream regression dari roster hasil Rotation belum dijalankan;
+- browser persistence untuk actor Client Admin belum menjalankan create-preview-apply penuh;
+- load test 3.100 candidate, operator guide, staging migration, production deployment, dan
+  physical operational validation tetap belum dibuktikan.
+
+### 27.11 Next Recommended Step
+
+> Mulai **RCR-4B — Canonical Attendance Integration and Browser Scenarios**. Jalankan fixture
+> dua Site untuk transfer efektif melalui preview/apply, materialize Overnight dan Off Day ke
+> `employee_rosters`, buktikan Attendance snapshot/calculation membaca roster tersebut, lanjutkan
+> sampai Timesheet/Payroll authority, lalu tutup dengan browser E2E Client Admin dan database
+> persistence. Jangan menambahkan fallback template/regu pada Attendance resolver.
+
+Priority: **BLOCKER / downstream correctness**. RCR-4B aman langsung dikerjakan tanpa keputusan
+bisnis baru; berhenti hanya jika canonical Attendance/Payroll contract membutuhkan perubahan
+kebijakan, bukan sekadar fixture atau wiring yang sudah disepakati.
+
+## 28. Phase RCR-4B Execution Record — 2026-08-09
+
+### 28.1 Status
+
+- Phase: **RCR-4B — Canonical Attendance Integration and Browser Scenarios**
+- Result: **COMPLETED**
+- Focused canonical downstream gate: **GREEN**
+- Combined RCR-0A through RCR-4B gate: **GREEN**
+- RCR-4 overall gate: **MET**
+- RCR-5 hardening/handover: **NOT STARTED**
+- Attendance resolver change: **NONE**
+- Payroll authority: tetap `approved_timesheet_and_overtime`
+
+RCR-4B membuktikan kontrak RCR-4A melalui service integration dan browser. Tidak dibuat query
+runtime dari Attendance ke template Rotation atau Crew membership.
+
+### 28.2 Two-Site Effective Transfer Through Apply
+
+Fixture executable menggunakan satu Employee, satu Client, dan dua Site:
+
+```text
+2026-09-01..2026-09-02
+-> Assignment 91600
+-> Crew lama
+-> Site 91200
+
+2026-09-03
+-> Assignment 91601
+-> Crew baru
+-> Site 91201
+```
+
+Template client-scoped dan site-neutral menghasilkan tiga roster individual. Preview dan atomic
+Apply membuktikan outcome berikut:
+
+```text
+2026-09-01 -> Assignment 91600 / Site 91200 / Overnight
+2026-09-02 -> Assignment 91600 / Site 91200 / Off Day
+2026-09-03 -> Assignment 91601 / Site 91201 / Day Shift
+```
+
+Ketiga row mempunyai `source=rotation_template` dan `source_reference` batch yang sama.
+Assignment lama dan baru tetap menjadi authority transfer; Rotation hanya materialize hasil per
+tanggal dan tidak mengubah Employee profile atau histori Assignment.
+
+### 28.3 Overnight Attendance Proof
+
+Roster 2026-09-01 memakai Shift `23:00-07:00` dengan `is_overnight=1`.
+
+- Attendance context memilih `source=roster`;
+- check-in 2026-09-01 23:00 dan checkout kalender 2026-09-02 07:00 tetap mempunyai
+  `work_date=2026-09-01`;
+- canonical calculation final menghasilkan `gross_work_minutes=480`;
+- tidak terbentuk roster atau calculation hari kedua akibat crossing midnight;
+- event context snapshot mempertahankan roster/Assignment/Site yang digunakan saat event.
+
+### 28.4 Explicit Off Day Proof
+
+Roster 2026-09-02 memakai Shift Master eksplisit dengan `is_off_day=1`.
+
+- Attendance context memilih row roster tersebut;
+- calculation final menghasilkan `status=off_day` tanpa event presensi palsu;
+- Timesheet summary mencatat tepat satu `off_days`;
+- missing roster tidak dipakai sebagai substitusi Off Day.
+
+### 28.5 Canonical Timesheet, Overtime, and Payroll Proof
+
+Tiga final Attendance calculations dipakai untuk menghasilkan satu Timesheet periode
+2026-09-01 sampai 2026-09-03. Evidence lifecycle:
+
+```text
+attendance_events
+-> final attendance_calculations
+-> Timesheet SUBMIT
+-> Timesheet APPROVE + locked_at
+-> Overtime period LOCK (tanpa request Overtime)
+-> Payroll draft
+```
+
+Payroll akhir membuktikan:
+
+- `official_calculation_source=approved_timesheet_and_overtime`;
+- `canonical_source_locked=true`;
+- `timesheet_id` sesuai Timesheet approved;
+- `approved_overtime_minutes=0` berasal dari period locked, bukan input manual;
+- transfer Site dan Off Day tidak membuat authority Payroll baru.
+
+### 28.6 Client Admin Browser Scenario
+
+Browser E2E menjalankan actor `client_admin` dengan real HTTP server dan database terisolasi:
+
+1. login sebagai Client Admin;
+2. membuka satu-satunya admin surface yang diizinkan, Rotasi & Regu;
+3. memastikan tab Daftar Roster tidak dirender;
+4. membuat template tiga hari;
+5. mengisi pattern Overnight, Off Day, dan Day Shift;
+6. mengaktifkan template;
+7. membuat Crew lama di Site awal dan Crew baru di Site transfer;
+8. membuat membership terhadap dua Assignment efektif;
+9. membuat persisted preview untuk kedua Crew;
+10. memastikan tiga candidate;
+11. Apply batch;
+12. hard reload dan memastikan status applied tetap tampil tanpa Apply control;
+13. memverifikasi tiga roster dan `client_scope_id` batch langsung dari database.
+
+Browser gate juga menangkap page error, console error, dan HTTP 5xx; hasil akhir kosong.
+
+### 28.7 Browser Evidence Boundary
+
+Skill browser digunakan untuk memeriksa browser in-app lebih dahulu. Browser in-app tidak
+tersedia pada sesi ini (`browser list` kosong), sehingga tidak digunakan surface browser
+interaktif lain sebagai substitusi.
+
+Evidence executable memakai harness Playwright lokal repository dengan installed Chrome/Edge
+fallback, real navigation/click/form submit, real HTTP responses, reload, dan database
+persistence. Bukti ini tidak mengklaim physical phone, staging, production deployment, atau
+human visual approval.
+
+### 28.8 Files Changed for RCR-4B
+
+```text
+tests/test_shift_rotation_downstream_rcr4b.py
+docs/shift/SHIFT_ROTATION_CREW_OUTSOURCE_IMPLEMENTATION_DESIGN.md
+```
+
+Perubahan RCR-3C dan RCR-4A yang belum di-commit tetap dipertahankan dan ikut combined gate.
+
+### 28.9 Verification
+
+```text
+python -m py_compile app.py tests/test_shift_rotation_downstream_rcr4b.py
+-> PASS
+
+python -m pytest -q \
+  tests/test_shift_rotation_downstream_rcr4b.py \
+  tests/test_shift_attendance_snapshot_shift4.py \
+  tests/test_canonical_timesheet_ds3.py \
+  tests/test_overtime_engine_ds4.py \
+  tests/test_payroll_source_ds5.py \
+  tests/test_attendance_payroll_integration.py
+-> 45 passed in 130.86s
+
+python -m pytest -q \
+  tests/test_shift_rotation_downstream_rcr4b.py \
+  tests/test_shift_rotation_outsource_contract_rcr4a.py \
+  tests/test_shift_rotation_ui_rcr3c.py \
+  tests/test_shift_rotation_ui_rcr3b.py \
+  tests/test_shift_rotation_routes_rcr3a.py \
+  tests/test_shift_rotation_preview_rcr2.py \
+  tests/test_shift_rotation_crew_rcr1.py \
+  tests/test_shift_master_hardening_shift1.py \
+  tests/test_shift_employee_canonical_r1b.py \
+  tests/test_shift_bulk_employee_management_r1g.py \
+  tests/test_shift_resolver_cutover_r1d.py \
+  tests/test_shift_schema_contract_cleanup_r1h.py \
+  tests/test_shift_attendance_snapshot_shift4.py
+-> 75 passed in 206.03s
+```
+
+### 28.10 RCR-4B Gate Decision
+
+- [x] preview/apply transfer dua Site memakai Assignment efektif per tanggal;
+- [x] source roster Rotation traceable ke persisted batch;
+- [x] Overnight mempertahankan business/work date awal;
+- [x] Overnight final calculation delapan jam;
+- [x] Off Day eksplisit masuk final calculation dan Timesheet summary;
+- [x] Timesheet approved dan locked;
+- [x] Overtime period locked;
+- [x] Payroll hanya memakai canonical authority;
+- [x] Client Admin create-template/Crew/membership/preview/apply melalui browser;
+- [x] reload dan database persistence;
+- [x] page/console/HTTP 5xx browser gate hijau;
+- [x] focused canonical dan combined RCR regression hijau;
+- [x] Attendance resolver tidak membaca template atau Crew.
+
+RCR-4B final status: **COMPLETED**. Phase RCR-4 final status: **COMPLETED**.
+
+### 28.11 Remaining Boundaries
+
+- bounded load test maksimal 3.100 candidate belum dijalankan;
+- operator guide Rotation & Crew belum dibuat;
+- audit/history operator evidence belum dirangkum sebagai handover;
+- migration apply/rollback belum direhearsal bersama data volume pilot;
+- staging migration, production deployment, physical phone, dan real operator validation belum
+  dibuktikan;
+- screenshot-based human visual approval tidak tersedia pada sesi ini.
+
+### 28.12 Next Recommended Step
+
+> Mulai **RCR-5A — Bounded Load and Operational Handover**. Jalankan preview/apply pada batas
+> 3.100 Employee/tanggal dengan query/write count dan atomic/idempotent assertions, verifikasi
+> Batch History/audit trail sebagai evidence operator, lalu susun operator guide dan
+> migration/rollback runbook. Jangan menetapkan SLA waktu baru tanpa keputusan owner; catat
+> durasi lokal sebagai baseline observasi.
+
+Priority: **CORE / pilot readiness**. RCR-5A aman langsung dikerjakan tanpa keputusan bisnis
+baru selama hasil performance diperlakukan sebagai baseline lokal, bukan SLA production.
+
+## 29. Phase RCR-5A Execution Record — 2026-08-09
+
+### 29.1 Status
+
+- Phase: **RCR-5A — Bounded Load and Operational Handover**
+- Result: **COMPLETED**
+- Focused scale/handover gate: **GREEN**
+- Combined RCR-0A through RCR-5A gate: **GREEN**
+- RCR-5 local implementation gate: **MET**
+- Pilot/staging/production evidence: **PENDING EXTERNAL REHEARSAL**
+- Performance result: local baseline observation, **not production SLA**
+
+### 29.2 Exact-Bound Load Fixture
+
+Scale fixture membuat:
+
+```text
+100 Employee
+x 31 tanggal
+= 3.100 Employee/tanggal candidate
+```
+
+Setiap Employee mempunyai identity canonical, satu Assignment aktif, satu Crew membership,
+Work Mode eksplisit, dan template satu hari. Crew kedua berisi Employee ke-101 untuk menguji
+batas 3.101+ candidate.
+
+Evidence:
+
+- exact 3.100 menghasilkan `dry_run_completed`;
+- summary mempunyai 3.100 candidate dan 3.100 `would_create`;
+- request 101 Employee x 31 hari ditolak dengan pesan `melebihi 3.100`;
+- request overflow tidak menyimpan batch baru;
+- tidak ada kenaikan limit atau bypass safety bound.
+
+### 29.3 Full-Volume Atomic and Idempotent Evidence
+
+Failure injection dijalankan pada insert ke-1.550:
+
+- Apply melempar error terkontrol;
+- transaksi rollback menghasilkan zero roster untuk batch;
+- batch tetap `dry_run_completed` dan dapat di-retry;
+- tidak ada audit APPLY palsu.
+
+Retry pada batch/checksum yang sama menghasilkan tepat 3.100 roster. Replay setelah applied:
+
+- mengembalikan `idempotent_replay=true`;
+- memproses result persisted yang sama;
+- hanya dua SELECT;
+- zero INSERT, UPDATE, dan DELETE;
+- roster tetap tepat 3.100.
+
+### 29.4 Local Performance Baseline and Audit Optimization
+
+Baseline pertama menemukan jalur audit per-roster membuka dan commit koneksi terpisah:
+
+```text
+preview                0,3195 detik
+failed atomic apply    1,4779 detik
+successful apply      84,5028 detik
+idempotent replay      0,0311 detik
+```
+
+RCR-5A mengganti loop audit tersebut dengan satu transaksi bulk khusus Rotation roster. Audit
+contract tidak dikurangi: setiap roster tetap mempunyai satu `audit_logs/CREATE` dan satu row
+compatibility `logs/CREATE`.
+
+Repeat optimized baseline:
+
+```text
+preview                0,2441 detik
+failed atomic apply    1,5263 detik
+successful apply       5,0908 detik
+idempotent replay      0,0301 detik
+```
+
+Successful Apply lokal turun sekitar **94%** dibanding baseline awal. Angka ini hanya
+observasi pada isolated SQLite test database di mesin lokal, bukan SLA atau capacity claim
+staging/production.
+
+### 29.5 SQL and Write Evidence
+
+Trace SQLite optimized run:
+
+```text
+Preview:
+  SELECT  1.423
+  INSERT      3
+  UPDATE      0
+  DELETE      0
+
+Successful Apply:
+  SELECT 66.528
+  INSERT  9.302
+  UPDATE      1
+  DELETE      0
+
+Idempotent Replay:
+  SELECT      2
+  INSERT      0
+  UPDATE      0
+  DELETE      0
+```
+
+9.302 INSERT pada successful Apply dapat dijelaskan seluruhnya:
+
+```text
+3.100 employee_rosters
+3.100 canonical audit_logs
+3.100 compatibility logs
+1 shift_rotation_batch APPLY audit_logs
+1 shift_rotation_batch APPLY compatibility logs
+```
+
+Batch status berubah melalui satu UPDATE. Tidak ada DELETE. Source recalculation dan payload
+validation tetap dijalankan sebelum write; optimasi hanya menghilangkan connection/table-check
+overhead audit berulang.
+
+### 29.6 Batch History and Audit Operator Evidence
+
+Read model Batch History pada volume 3.100 membuktikan:
+
+- selected batch dapat dibuka kembali berdasarkan batch key;
+- status persisted `applied`;
+- preview summary tetap memuat 3.100 candidate;
+- actor dan checksum tetap tersedia;
+- result persisted dapat dipakai idempotent replay.
+
+Audit database membuktikan:
+
+```text
+shift_rotation_batch / DRY_RUN = 1
+employee_roster / CREATE       = 3.100
+shift_rotation_batch / APPLY   = 1
+```
+
+Audit APPLY menyimpan actor user, actor role, batch key, checksum/result summary, dan tenant.
+
+### 29.7 Migration and Rollback Rehearsal
+
+Automated handover rehearsal membuktikan urutan:
+
+```text
+preflight snapshot
+-> side-effect-free rehearsal
+-> expected checksum apply
+-> zero-use rollback
+-> foreign-key check
+-> re-apply
+-> create template/domain use
+-> destructive rollback rejected
+-> domain data and tables preserved
+```
+
+Setelah template dibuat, rollback ditolak dengan arahan operational rollback. Tidak ada table,
+template, atau roster yang dihapus.
+
+### 29.8 Handover Documents
+
+- [Operator Guide](SHIFT_ROTATION_CREW_OPERATOR_GUIDE.md) — akses, template, Crew,
+  Membership, preview, Apply, history/audit, blocker, dan escalation package.
+- [Migration and Rollback Runbook](SHIFT_ROTATION_CREW_MIGRATION_ROLLBACK_RUNBOOK.md) — target
+  preflight, checksum apply, post-apply smoke, zero-use rollback, operational rollback, query
+  verifikasi, dan evidence retention.
+
+Keduanya terdaftar pada `docs/README_DOCS_MAP.md`.
+
+### 29.9 Files Changed for RCR-5A
+
+```text
+app.py
+tests/test_shift_rotation_scale_handover_rcr5a.py
+docs/shift/SHIFT_ROTATION_CREW_OPERATOR_GUIDE.md
+docs/shift/SHIFT_ROTATION_CREW_MIGRATION_ROLLBACK_RUNBOOK.md
+docs/README_DOCS_MAP.md
+docs/shift/SHIFT_ROTATION_CREW_OUTSOURCE_IMPLEMENTATION_DESIGN.md
+```
+
+Perubahan RCR-3C sampai RCR-4B yang belum di-commit tetap dipertahankan dan ikut combined gate.
+
+### 29.10 Verification
+
+```text
+python -m py_compile app.py tests/test_shift_rotation_scale_handover_rcr5a.py
+-> PASS
+
+python -m pytest tests/test_shift_rotation_scale_handover_rcr5a.py -q -s
+-> 2 passed in 15.55s
+
+python -m pytest -q \
+  tests/test_shift_rotation_scale_handover_rcr5a.py \
+  tests/test_shift_rotation_downstream_rcr4b.py \
+  tests/test_shift_rotation_outsource_contract_rcr4a.py \
+  tests/test_shift_rotation_ui_rcr3c.py \
+  tests/test_shift_rotation_ui_rcr3b.py \
+  tests/test_shift_rotation_routes_rcr3a.py \
+  tests/test_shift_rotation_preview_rcr2.py \
+  tests/test_shift_rotation_crew_rcr1.py \
+  tests/test_shift_master_hardening_shift1.py \
+  tests/test_shift_employee_canonical_r1b.py \
+  tests/test_shift_bulk_employee_management_r1g.py \
+  tests/test_shift_resolver_cutover_r1d.py \
+  tests/test_shift_schema_contract_cleanup_r1h.py \
+  tests/test_shift_attendance_snapshot_shift4.py
+-> 77 passed in 219.07s
+
+git diff --check
+-> PASS
+```
+
+### 29.11 RCR-5A Gate Decision
+
+- [x] exact 3.100 candidate preview;
+- [x] >3.100 ditolak tanpa persisted batch;
+- [x] full-volume mid-transaction rollback;
+- [x] full-volume Apply menghasilkan tepat 3.100 roster;
+- [x] idempotent replay zero-write;
+- [x] query/write counts direkam;
+- [x] audit bulk optimization tanpa mengurangi evidence;
+- [x] Batch History pada volume maksimum;
+- [x] audit DRY_RUN/CREATE/APPLY lengkap;
+- [x] operator guide;
+- [x] migration/rollback runbook;
+- [x] zero-use dan operational rollback guards;
+- [x] focused dan combined regression hijau;
+- [x] local/production boundary eksplisit.
+
+RCR-5A final status: **COMPLETED**. Phase RCR-5 local implementation status: **COMPLETED**.
+
+### 29.12 Remaining External Boundaries
+
+- backup dan migration rehearsal pada staging belum dilakukan;
+- production database preflight/checksum belum diambil;
+- real tenant pilot dan real operator walkthrough belum dilakukan;
+- production monitoring, concurrency antarbanyak operator, dan platform-specific timeout belum
+  dibuktikan;
+- physical phone dan deployment registration tetap di luar local automated evidence;
+- perubahan RCR-3C sampai RCR-5A masih belum di-commit/publish.
+
+### 29.13 Next Recommended Step
+
+> Lanjutkan ke **Pilot Environment Rehearsal** menggunakan runbook: buat scoped commit terlebih
+> dahulu, ambil backup target, jalankan preflight/checksum pada staging, apply additive migration,
+> lakukan smoke satu tenant pilot dan operator walkthrough, lalu simpan rollback/audit evidence.
+> Jangan menjalankan production migration langsung dari local evidence.
+
+Priority: **CORE / release integrity**. Scoped commit aman dilakukan setelah owner meninjau
+scope perubahan. Staging/pilot rehearsal membutuhkan akses target environment dan persetujuan
+deployment yang eksplisit.
