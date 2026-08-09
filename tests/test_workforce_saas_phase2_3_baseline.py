@@ -13,6 +13,13 @@ from werkzeug.datastructures import MultiDict
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import app as presensi
+from tests.test_outsource_enterprise_playwright_smoke import (
+    _ServerThread,
+    _free_port,
+    _launch_chromium,
+    _login_browser_context,
+    sync_playwright,
+)
 
 
 def _payment_signature(payload: dict, secret: str) -> tuple[bytes, str]:
@@ -2651,6 +2658,171 @@ def test_phase10_session_route_guard_denies_suspended_and_expired_trial_subscrip
     assert suspended_response.get_json()["reason"] == "subscription_inactive"
     assert trial_response.status_code == 402
     assert trial_response.get_json()["reason"] == "subscription_inactive"
+
+
+def test_phase10_expired_trial_browser_navigation_renders_accessible_alert(workforce_saas_baseline_db):
+    tenant_id = presensi._provision_tenant(
+        "Expired Trial Alert Tenant",
+        "outsourcing",
+        slug="expired-trial-alert-tenant",
+    )
+    presensi._activate_tenant_subscription(
+        tenant_id,
+        presensi.SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE,
+        status=presensi.SUBSCRIPTION_STATUS_TRIAL,
+        period_end="2000-01-01",
+        source="test",
+    )
+    conn = sqlite3.connect(workforce_saas_baseline_db)
+    try:
+        conn.execute(
+            """
+            UPDATE tenant_settings
+            SET company_profile_required = 0, company_profile_completed = 1
+            WHERE tenant_id = ?
+            """,
+            (tenant_id,),
+        )
+        conn.execute(
+            """
+            INSERT INTO users (
+                id, email, name, role, password_hash, is_active,
+                tier, tenant_id, created_at
+            ) VALUES (913, 'expired.alert@test.local', 'Expired Trial Admin',
+                'hr_superadmin', 'hash', 1, 'enterprise', ?, '2026-05-01 00:00:00')
+            """,
+            (tenant_id,),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        _session_user(
+            client,
+            user_id=913,
+            email="expired.alert@test.local",
+            role="hr_superadmin",
+            tenant_id=tenant_id,
+        )
+        browser_response = client.get(
+            "/dashboard/admin/employees/create",
+            headers={
+                "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+                "Sec-Fetch-Dest": "document",
+            },
+        )
+        api_response = client.post(
+            "/api/tenant/operational/snapshot",
+            json={"csrf_token": "csrf-workforce-saas-baseline"},
+            headers={"Accept": "application/json"},
+        )
+
+    html = browser_response.get_data(as_text=True)
+    assert browser_response.status_code == 402
+    assert browser_response.mimetype == "text/html"
+    assert 'data-subscription-expired-alert' in html
+    assert 'role="alertdialog"' in html
+    assert 'aria-modal="true"' in html
+    assert 'aria-describedby="subscription-expired-description subscription-expired-help"' in html
+    assert "Masa Trial Telah Berakhir" in html
+    assert "Hubungi administrator perusahaan atau tim layanan" in html
+    assert "subscription_expired.js" in html
+    assert api_response.status_code == 402
+    assert api_response.is_json
+    assert api_response.get_json()["reason"] == "subscription_inactive"
+
+
+@pytest.mark.skipif(sync_playwright is None, reason="Playwright is not installed")
+def test_phase10_expired_trial_alert_browser_keyboard_and_light_theme(workforce_saas_baseline_db):
+    tenant_id = presensi._provision_tenant(
+        "Expired Trial Browser Tenant",
+        "outsourcing",
+        slug="expired-trial-browser-tenant",
+    )
+    presensi._activate_tenant_subscription(
+        tenant_id,
+        presensi.SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE,
+        status=presensi.SUBSCRIPTION_STATUS_TRIAL,
+        period_end="2000-01-01",
+        source="test",
+    )
+    email = "expired.alert.browser@test.local"
+    user_id = presensi._create_user(
+        name="Expired Trial Browser Admin",
+        email=email,
+        role="hr_superadmin",
+        password="secret123",
+        tenant_id=tenant_id,
+        tier="enterprise",
+    )
+    conn = sqlite3.connect(workforce_saas_baseline_db)
+    try:
+        conn.execute(
+            """
+            UPDATE tenant_settings
+            SET company_profile_required = 0, company_profile_completed = 1
+            WHERE tenant_id = ?
+            """,
+            (tenant_id,),
+        )
+        conn.execute(
+            "UPDATE users SET theme_preference = 'light' WHERE id = ?",
+            (user_id,),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    port = _free_port()
+    server = _ServerThread(flask_app, port)
+    server.start()
+    base_url = f"http://127.0.0.1:{port}"
+
+    try:
+        with sync_playwright() as playwright:
+            browser = _launch_chromium(playwright)
+            context = browser.new_context(base_url=base_url, viewport={"width": 390, "height": 844})
+            _login_browser_context(context, base_url, email)
+            page = context.new_page()
+            failures: list[str] = []
+            page.on("pageerror", lambda error: failures.append(f"pageerror: {error}"))
+            page.on(
+                "console",
+                lambda message: failures.append(f"console: {message.text}")
+                if message.type == "error" and "Failed to load resource" not in message.text
+                else None,
+            )
+            response = page.goto(
+                f"{base_url}/dashboard/admin/employees/create",
+                wait_until="networkidle",
+            )
+            dialog = page.locator("[data-subscription-expired-dialog]")
+            retry = page.locator("[data-subscription-expired-retry]")
+            logout = dialog.get_by_role("button", name="Keluar")
+
+            assert response is not None and response.status == 402
+            assert dialog.is_visible()
+            assert dialog.get_attribute("role") == "alertdialog"
+            assert page.locator("html").get_attribute("data-theme") == "light"
+            assert page.evaluate("document.activeElement === document.querySelector('[data-subscription-expired-dialog]')")
+
+            page.keyboard.press("Tab")
+            assert retry.evaluate("element => element === document.activeElement")
+            page.keyboard.press("Shift+Tab")
+            assert logout.evaluate("element => element === document.activeElement")
+            page.keyboard.press("Escape")
+            assert dialog.is_visible()
+            assert failures == []
+
+            context.close()
+            browser.close()
+    finally:
+        server.stop()
 
 
 def test_phase10_tenant_api_key_guard_enforces_scope_and_subscription(workforce_saas_baseline_db):

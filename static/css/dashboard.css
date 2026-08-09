@@ -3310,6 +3310,72 @@ html[data-theme="light"] .logout-btn:focus-visible{
   max-width: 760px;
 }
 .modal.show .modal-card{ transform: translateY(0) scale(1); }
+.subscription-expired-modal{
+  z-index:200;
+  background:rgba(8,12,22,.78);
+}
+.subscription-expired-card{
+  max-width:560px;
+  padding:28px;
+  display:grid;
+  justify-items:center;
+  gap:14px;
+  text-align:center;
+}
+.subscription-expired-card:focus{
+  outline:3px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  outline-offset:4px;
+}
+.subscription-expired-icon{
+  width:64px;
+  height:64px;
+  display:grid;
+  place-items:center;
+  border-radius:18px;
+  color:#f59e0b;
+  background:rgba(245,158,11,.12);
+  border:1px solid rgba(245,158,11,.28);
+}
+.subscription-expired-icon svg{ width:34px; height:34px; }
+.subscription-expired-badge{ justify-self:center; }
+.subscription-expired-card h1{
+  margin:0;
+  font-size:24px;
+  line-height:1.25;
+}
+.subscription-expired-card > p{
+  max-width:440px;
+  margin:0;
+  color:var(--muted);
+  line-height:1.65;
+}
+.subscription-expired-help{
+  width:100%;
+  margin:2px 0 0;
+  text-align:left;
+  line-height:1.55;
+}
+.subscription-expired-actions{
+  width:100%;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:10px;
+  margin-top:2px;
+}
+.subscription-expired-actions form{ display:block; }
+.subscription-expired-actions .btn{ min-width:132px; }
+@media (max-width:560px){
+  .subscription-expired-modal{ padding:14px; align-items:flex-end; }
+  .subscription-expired-card{ padding:22px 18px; border-radius:16px; }
+  .subscription-expired-card h1{ font-size:20px; }
+  .subscription-expired-actions{ flex-direction:column; }
+  .subscription-expired-actions .btn,
+  .subscription-expired-actions form{ width:100%; }
+}
+@media (prefers-reduced-motion:reduce){
+  .subscription-expired-card{ transition:none; }
+}
 .modal-title{
   font-weight: 800;
   font-size: 16px;

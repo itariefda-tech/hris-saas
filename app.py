@@ -11433,10 +11433,37 @@ def _require_api_role(user: User | None, allowed_roles: set[str]):
     return None
 
 
-def _guard_denied(message: str, status_code: int = 403, reason: str | None = None):
+def _request_prefers_html_denial() -> bool:
+    if not has_request_context() or request.path.startswith("/api/"):
+        return False
+    accepts = request.accept_mimetypes
+    best = accepts.best_match(["text/html", "application/json"])
+    return bool(
+        best == "text/html"
+        and accepts["text/html"] > accepts["application/json"]
+    )
+
+
+def _guard_denied(
+    message: str,
+    status_code: int = 403,
+    reason: str | None = None,
+    *,
+    html_state: str | None = None,
+):
     payload = {"ok": False, "message": message}
     if reason:
         payload["reason"] = reason
+    if html_state == "trial_expired" and _request_prefers_html_denial():
+        return (
+            render_template(
+                "dashboard/subscription_trial_expired.html",
+                user=_current_user(),
+                denial_message=message,
+                denial_reason=reason,
+            ),
+            status_code,
+        )
     return jsonify(payload), status_code
 
 
@@ -11468,7 +11495,20 @@ def _require_subscription_status(tenant_id: int | None, *, allow_platform_owner:
     if not summary.get("subscription"):
         return _guard_denied("Subscription tenant belum aktif.", 402, "subscription_required")
     if not summary.get("access_allowed"):
-        return _guard_denied("Subscription tenant tidak mengizinkan akses fitur ini.", 402, "subscription_inactive")
+        subscription = summary.get("subscription") or {}
+        status = _normalize_subscription_status(_row_get(subscription, "status"))
+        period_end = _subscription_date(_row_get(subscription, "current_period_end"))
+        trial_expired = bool(
+            status == SUBSCRIPTION_STATUS_TRIAL
+            and period_end
+            and period_end < date.today()
+        )
+        return _guard_denied(
+            "Subscription tenant tidak mengizinkan akses fitur ini.",
+            402,
+            "subscription_inactive",
+            html_state="trial_expired" if trial_expired else None,
+        )
     return None
 
 

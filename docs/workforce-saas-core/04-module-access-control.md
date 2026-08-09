@@ -234,3 +234,25 @@ Catatan hardening:
 
 - Beberapa route lama masih membaca owner/global add-on sebagai fallback.
 - Route baru yang menyentuh fitur SaaS sebaiknya memakai `_tenant_module_enabled` setelah tenant scope ter-resolve.
+
+## Expired Trial Browser Contract
+
+Request navigasi HTML untuk tenant dengan subscription berstatus `trial` dan
+`current_period_end` yang sudah lewat menampilkan dialog **Masa Trial Telah Berakhir** dengan
+status HTTP `402`. Dialog memakai `role="alertdialog"`, fokus awal, keyboard focus trap,
+light/dark theme, responsive mobile, serta aksi `Coba Lagi` dan `Keluar`.
+
+Kontrak ini tidak mengubah authority subscription dan tidak memperpanjang trial secara otomatis.
+API serta request JSON tetap menerima payload canonical:
+
+```json
+{
+  "ok": false,
+  "message": "Subscription tenant tidak mengizinkan akses fitur ini.",
+  "reason": "subscription_inactive"
+}
+```
+
+Status suspended, cancelled, atau subscription yang belum tersedia tidak boleh salah dilabeli
+sebagai trial berakhir. Aktivasi kembali tetap dilakukan melalui workflow Platform Owner yang
+berwenang, bukan melalui dialog atau mutation database langsung.
