@@ -1,5 +1,29 @@
 # AGENTS.md — HRIS SaaS Coding Guidance
 
+## Agent Documentation Protocol
+
+### Required reading order
+
+1. `docs/00-CURRENT_STATE.md`
+2. `docs/03-MODULE_STATUS.md`
+3. Relevant canonical module document under `docs/05-MODULES/`
+4. Relevant ADR under `docs/04-DECISIONS/`
+5. Active execution document only when working on that concern
+6. Code, schema, migration, and tests
+
+### Authority rules
+
+- Runtime code, schema, migration, and tests override stale documentation.
+- Files under `docs/90-ARCHIVE/` are historical only.
+- Completion records are evidence, not implementation instructions.
+- Old prompts are not specifications.
+- Do not revive deprecated schema, fallback, endpoint, or ownership paths.
+- Do not read all Markdown files by default; search narrowly by module and concern.
+- Report documentation drift before implementing against conflicting sources.
+- Update canonical documentation after implementation and put completed checks in evidence.
+- Preserve the canonical Attendance-to-Payroll chain in ADR-005 and roster ownership in ADR-004.
+- Keep Employee, Organization, Assignment, and schedule ownership separate.
+
 Instruksi ini berlaku untuk seluruh repository. Tujuannya adalah membuat agent
 bekerja proaktif, vision-driven, dan pattern-aware tanpa memperluas scope secara
 sembarangan.
@@ -12,13 +36,9 @@ Agent tidak boleh hanya mengerjakan instruksi secara literal. Pahami tujuan bisn
 alur pengguna, pola UI, arsitektur, ownership domain, dan kebiasaan repository
 sebelum memilih bentuk implementasi.
 
-Sebelum coding:
-
-1. Baca `DOCS_START_HERE.md`.
-2. Baca `docs/README_DOCS_MAP.md`.
-3. Baca dokumentasi domain yang relevan.
-4. Periksa halaman, route, service, dan test serupa untuk menemukan pola canonical.
-5. Pastikan solusi tidak membuat domain owner atau flow paralel baru.
+Sebelum coding, ikuti urutan baca di atas, periksa halaman, route, service, schema,
+migration, dan test serupa, lalu pastikan solusi tidak membuat domain owner atau
+flow paralel baru.
 
 ## Proactive Coding Mode
 
@@ -131,7 +151,7 @@ Cari secara aktif:
 - duplicate domain owner;
 - state yang tersimpan tetapi tidak tampil, atau tampil tetapi tidak tersimpan.
 
-Gunakan `tutorial_prompt_audit.md` ketika pengguna meminta audit menyeluruh.
+Gunakan `docs/08-REFERENCE/audit/tutorial_prompt_audit.md` ketika pengguna meminta audit menyeluruh.
 
 ## Batas Otonomi
 
@@ -169,6 +189,11 @@ Urutkan rekomendasi berdasarkan:
 
 Jika tidak ada langkah lanjutan yang cukup penting, katakan bahwa checkpoint sudah
 aman untuk uji manual. Jangan membuat pekerjaan baru hanya agar terlihat proaktif.
+
+
+## Mandatory Automated Verification
+
+Setelah implementasi modul ini selesai, WAJIB lakukan pengujian otomatis menyeluruh dan bertahap terhadap scope modul beserta dependency/downstream yang terdampak menggunakan test lokal di environment development sebagai jalur utama tanpa bergantung pada GitHub Actions atau layanan berkuota; jalankan unit, domain, API/integration/database, regression, smoke, dan browser/E2E bila relevan dengan data/database disposable, perbaiki setiap kegagalan yang memang merupakan defect dalam scope tanpa melemahkan atau menghapus assertion, ulangi sampai green, pastikan test tidak menyentuh database/data nyata, lalu laporkan jumlah PASS/FAIL/SKIP, test yang dijalankan, kegagalan dan penyebabnya, cakupan yang benar-benar terbukti, serta batas yang belum dapat diverifikasi; status pekerjaan DILARANG dinyatakan DONE apabila masih ada failure yang belum dijelaskan atau pengujian wajib belum selesai.
 
 ## Definition of Done
 

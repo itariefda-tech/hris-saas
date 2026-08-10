@@ -82,6 +82,7 @@ def test_stage11_runbook_contains_operational_stop_gates():
     runbook = (
         Path(__file__).resolve().parents[1]
         / "docs"
+        / "08-REFERENCE"
         / "employee"
         / "EMPLOYEE_WORKFLOW_STAGE11_RUNBOOK.md"
     ).read_text(encoding="utf-8")

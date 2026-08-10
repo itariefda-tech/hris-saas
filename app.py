@@ -24122,6 +24122,7 @@ def _attendance_readiness_for_user(
         if isinstance(resolved_work_plan_policy, dict) and resolved_work_plan_policy
         else policy or _policy_with_defaults(None)
     )
+    policy = _attendance_policy_with_owner_method_override(policy)
     payload["policy"] = {
         "id": int(policy.get("policy_id") or 0) or None,
         "source": policy.get("policy_source") or "owner_platform_default",
@@ -41960,6 +41961,20 @@ def _ensure_employee_movement_status_rehire_schema(conn: sqlite3.Connection) -> 
     conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_movement_requests_tenant_status ON employee_movement_requests(COALESCE(tenant_id, 0), request_status, movement_type, effective_date, deleted_at)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_movement_requests_effective ON employee_movement_requests(effective_date, request_status, deleted_at)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_movement_items_request_field ON employee_movement_request_items(movement_request_id, field_name, deleted_at)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_employment_periods_employee_status ON employee_employment_periods(employee_id, status, start_date, deleted_at)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_employment_periods_tenant_status ON employee_employment_periods(COALESCE(tenant_id, 0), status, start_date, deleted_at)")
+    try:
+        conn.execute(
+            """
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_employee_employment_periods_single_active
+            ON employee_employment_periods(employee_id)
+            WHERE status = 'ACTIVE' AND deleted_at IS NULL
+            """
+        )
+    except sqlite3.IntegrityError:
+        # Existing duplicate legacy periods remain an explicit data-quality
+        # blocker; new clean databases still receive the invariant.
+        pass
     _ensure_column(conn, "employee_movement_requests", "approval_due_at", "approval_due_at TEXT")
     _ensure_column(conn, "employee_movement_requests", "approval_reminder_sent_at", "approval_reminder_sent_at TEXT")
     _ensure_column(conn, "employee_movement_requests", "approval_escalated_at", "approval_escalated_at TEXT")
@@ -42045,18 +42060,6 @@ def _employee_workflow_idempotency_store(
         """,
         (tenant_id, user_id, action_scope, idempotency_key, json.dumps(response, ensure_ascii=True, default=str), _now_ts()),
     )
-    conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_employment_periods_employee_status ON employee_employment_periods(employee_id, status, start_date, deleted_at)")
-    conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_employment_periods_tenant_status ON employee_employment_periods(COALESCE(tenant_id, 0), status, start_date, deleted_at)")
-    try:
-        conn.execute(
-            """
-            CREATE UNIQUE INDEX IF NOT EXISTS idx_employee_employment_periods_single_active
-            ON employee_employment_periods(employee_id)
-            WHERE status = 'ACTIVE' AND deleted_at IS NULL
-            """
-        )
-    except sqlite3.IntegrityError:
-        pass
 
 
 def _ensure_organization_structure_schema(conn: sqlite3.Connection) -> None:
@@ -48149,6 +48152,7 @@ def _employee_dashboard_v2_attendance_method_config(user: User, today: str) -> d
     shift_id = work_plan.get("shift_id")
     if isinstance(work_plan.get("attendance_policy"), dict):
         policy = dict(work_plan["attendance_policy"])
+    policy = _attendance_policy_with_owner_method_override(policy)
     policy_method = policy.get("policy_method_before_owner") or _attendance_policy_method(policy)
     owner_method = policy.get("owner_method")
     effective_method = owner_method or _attendance_policy_method(policy)
@@ -71340,7 +71344,14 @@ def admin_bp() -> Blueprint:
             abort(404)
         permissions = _effective_permissions_for(user)
         tenant_id = _resolve_tenant_id_for_user(user)
-        filters = {key: request.args.get(key, "") for key in ("q", "status", "department_id", "position_id", "contract_expiry_days", "compliance_expiry_days", "sort", "direction")}
+        filters = {
+            key: request.args.get(key, "")
+            for key in (
+                "q", "status", "site_id", "department_id", "position_id",
+                "job_level_id", "join_from", "join_to", "contract_expiry_days",
+                "compliance_expiry_days", "sort", "direction",
+            )
+        }
         conn = _db_connect()
         try:
             _ensure_employee_core7_phase10_schema(conn)
@@ -71511,7 +71522,11 @@ def admin_bp() -> Blueprint:
                 gender=payload["gender"],
                 status_nikah=payload["status_nikah"],
                 notes=payload["notes"],
-                is_active=0,
+                # Admin create continues into the canonical operational-readiness
+                # flow, which provisions an active login/assignment when the site
+                # is valid. Starting inactive would backfill an exit status before
+                # the selected employment status can be synchronized.
+                is_active=1,
                 site_id=payload.get("site_id"),
                 client_id=payload.get("client_id"),
                 tenant_id=payload.get("tenant_id") or target_tenant_id,

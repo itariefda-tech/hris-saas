@@ -56,7 +56,12 @@ def test_phase12_ui_and_exports_are_masked_and_audited(phase12_db):
         csv_response = client.get("/dashboard/admin/employees/export.csv?q=Alpha")
         xlsx_response = client.get("/dashboard/admin/employees/export.xlsx?q=Alpha")
     assert page.status_code == 200
-    assert "Export CSV" in page.get_data(as_text=True) and "Alpha User" in page.get_data(as_text=True)
+    page_html = page.get_data(as_text=True)
+    assert "Alpha User" in page_html
+    assert "Export CSV" in page_html
+    assert "Export XLSX" in page_html
+    assert "/dashboard/admin/employees/export.csv?q=Alpha" in page_html
+    assert "/dashboard/admin/employees/export.xlsx?q=Alpha" in page_html
     assert csv_response.status_code == 200
     assert "089999999999" not in csv_response.get_data(as_text=True)
     assert "********9999" in csv_response.get_data(as_text=True)

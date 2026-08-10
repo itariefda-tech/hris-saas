@@ -9,6 +9,10 @@
 
 {% block body %}
 <div class="hr-settings-shell">
+  {% set employee_management_tab = "add" %}
+  <div class="card">
+    {% include "dashboard/employees/_list_binder.html" %}
+  </div>
   <div class="card">
     {% include "dashboard/partials/employee_create_form.html" %}
   </div>
