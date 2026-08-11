@@ -34,7 +34,7 @@ def _stage7_assignment_site():
     return assignment, site
 
 
-def test_stage7_flag_off_preserves_legacy_only(tmp_path, monkeypatch):
+def test_stage7_retired_flag_off_keeps_canonical_writer_mandatory(tmp_path, monkeypatch):
     _stage7_setup(tmp_path, monkeypatch, "attendance_writer_stage7_off.db")
     monkeypatch.setenv(presensi.ATTENDANCE_CANONICAL_WRITER_FLAG, "0")
     assignment, site = _stage7_assignment_site()
@@ -58,10 +58,11 @@ def test_stage7_flag_off_preserves_legacy_only(tmp_path, monkeypatch):
     finally:
         conn.close()
 
-    assert record["canonical_writer_enabled"] is False
+    assert record["canonical_writer_enabled"] is True
+    assert record["canonical_writer_event_id"]
     assert attendance_row["employee_id"] == 50500
     assert attendance_row["site_id"] == 50300
-    assert event_count == 0
+    assert event_count == 1
 
 
 def test_stage7_flag_on_writes_canonical_event_and_preserves_legacy(tmp_path, monkeypatch):

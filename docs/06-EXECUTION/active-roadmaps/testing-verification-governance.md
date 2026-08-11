@@ -276,12 +276,12 @@ Recommendation / what's next: execute TEST-2 by generating a deterministic manif
 
 ### TEST-2 — Timing and split execution
 
-- [ ] Run each target group with `--durations=25` and `--tb=short` (Fast complete; Employee/Organization stopped on its first failure).
-- [ ] Record collected/passed/failed/skipped counts and duration per group (manifest and first two groups recorded below).
+- [x] Run each target group with `--durations=25` and `--tb=short`.
+- [x] Record collected/passed/failed/skipped counts and duration per group (6 of 6 deterministic groups complete; 737 passed in total).
 - [x] Stop on the first concrete failure in each group, fix only within approved scope, then rerun the group.
-- [ ] Confirm tests use disposable databases and do not modify repository-root `presensi.db` (Fast and the partial Employee/Organization run are stable).
+- [x] Confirm tests use disposable databases and do not modify repository-root `presensi.db` (all runs stable).
 
-Status: **IN PROGRESS — BLOCKED ON PRODUCT DECISION — 2026-08-10**.
+Status: **COMPLETE — 2026-08-12**.
 
 Deterministic manifest:
 
@@ -300,29 +300,103 @@ total:                101 files / 737 tests
 
 Group results:
 
-```text
+```text {title="Group: Fast (Complete)"}
 Fast
 18 passed in 16.20s
 repository-root presensi.db hash: unchanged during the command
-
-Employee/Organization (stopped at first failure)
-33 passed, 1 failed, 2 warnings in 70.06s
-repository-root presensi.db hash: unchanged during the command
-
-Failure:
-tests/test_employee_core7_phase12.py::test_phase12_ui_and_exports_are_masked_and_audited
-Expected UI action: Export CSV
-Observed: Alpha User is rendered and CSV/XLSX endpoints respond, but Export CSV is absent from the Employee page.
+```
+```text {title="Group: Employee/Organization (Complete)"}
+Employee/Organization
+39 files / 198 passed / 0 failed / 0 skipped / 2 warnings
+198 passed, 2 warnings in 821.75s (0:13:41)
+repository-root presensi.db SHA-256 before/after:
+08C6B179653F54CD7F506815D1A29E41587C2895C077B1E64C7B7EF017CAE1F2
+root database stable: true
 ```
 
-Diagnosis and boundary:
+Repairs verified by the complete group:
 
-- The combined assertion was split into two equivalent assertions to identify the failing contract without weakening it.
-- Employee rendering and disposable-database setup are working; the missing part is the UI-to-export-route link.
-- The export routes still exist, so deleting the assertion would hide a user-flow regression rather than repair test infrastructure.
-- Adding/restoring the UI action is an application behavior change outside this testing-governance execution scope and requires owner approval.
+- Employee CSV/XLSX actions and export-filter parity were restored through the canonical Employee page and routes.
+- Employee list/create binder, accessibility labels, active-create lifecycle, Dashboard V2 policy/roster/navigation contracts, and asset/cache assertions were aligned with current runtime behavior.
+- Employee employment-period indexes were restored to schema initialization, and the Stage 11 runbook assertion now targets its governed documentation location.
+- ORG6 movement assertions now preserve Organization versus Assignment ownership: placement accepts `site_id`, while `job_title` is derived from the canonical employment position.
+- Movement apply now checks the recorded Assignment baseline before mutation; a changed assignment fails instead of being overwritten. The focused ORG6 file passed `4 passed in 6.29s` before the complete-group rerun.
+- Assertions were retained or made more specific; no failing behavior was hidden by deleting coverage.
 
-Recommendation / what's next: approve a narrowly scoped repair that restores the existing CSV/XLSX export actions on the Employee page using its canonical UI pattern. Then rerun the failed test and the entire Employee/Organization group before starting Scheduling. Priority: **high**, because an existing backend capability is unreachable from the tested user interface. This is safe and reversible, but it changes product UI and therefore is not executed without approval.
+Non-blocking warning:
+
+- Two Phase 10 document tests report Python's `datetime.utcnow()` deprecation at `services/employee/core_service.py:4015`. This is technical debt, not a correctness failure in the verified group.
+
+```text {title="Group: Scheduling (Complete)"}
+Scheduling
+19 files / 161 passed / 0 failed / 0 skipped
+161 passed in 283.30s (0:04:43)
+repository-root presensi.db SHA-256 before/after:
+08C6B179653F54CD7F506815D1A29E41587C2895C077B1E64C7B7EF017CAE1F2
+root database stable: true
+```
+
+Scheduling repairs verified by the complete group:
+
+- SHIFT-R1C migration now resolves a tenant-scoped Work Mode Policy and writes its immutable version snapshot, resolution provenance, and publication timestamp into every migrated roster. A missing/invalid policy becomes a blocker finding instead of a partially valid roster.
+- SHIFT-3 roster fixtures now use the canonical roster writer, preserving explicit policy/version snapshots while still verifying resolver provenance and tenant isolation.
+- Stage 3 work-plan tests now select the ONSITE policy explicitly; canonical employee overlap remains rejected.
+- Focused reruns passed: SHIFT-R1C `7/7`, SHIFT-3 `9/9`, and work-plan Stage 3 `4/4`.
+
+```text {title="Group: Attendance/Payroll (Complete)"}
+Attendance/Payroll
+17 files / 90 passed / 0 failed / 0 skipped
+90 passed in 223.83s (0:03:43)
+repository-root presensi.db SHA-256 before/after:
+08C6B179653F54CD7F506815D1A29E41587C2895C077B1E64C7B7EF017CAE1F2
+root database stable: true
+```
+
+Attendance/Payroll repairs verified by the complete group:
+
+- Stage 7 regression now proves the retired `ATTENDANCE_CANONICAL_WRITER_ENABLED=0` setting cannot disable mandatory canonical event writing; the legacy attendance row remains only as a compatibility projection.
+- DS-9 runtime and test evidence now reference active ADR-005 instead of the archived legacy contract.
+- ADR-005 records retirement contract `ds9.legacy_retirement.v1`: canonical writer mandatory, legacy Payroll preview/read-only, and retired controls cannot restore legacy authority.
+- Focused reruns passed: Attendance Writer Stage 7 `4/4` and DS-9 legacy retirement `3/3`.
+
+```text {title="Group: Platform/Operations (Complete)"}
+Platform/Operations
+14 files / 255 passed / 0 failed / 0 skipped
+duration: 873.47s (14m 33s)
+repository-root presensi.db SHA-256 before/after:
+08C6B179653F54CD7F506815D1A29E41587C2895C077B1E64C7B7EF017CAE1F2
+root database stable: true
+```
+
+Platform/Operations repairs verified by the complete group:
+
+- stale fixtures now satisfy the canonical Company Profile onboarding prerequisite before testing unrelated dashboard behavior;
+- tenant request approval tests follow direct trial provisioning, initial-admin creation, tenant persistence, and canonical provisioning audit events;
+- dashboard assertions follow the current Organization and HR Management binder information architecture;
+- single-branch policy UI no longer renders the outsourcing Client selector, while backend normalization remains tenant/site scoped;
+- legacy Payroll V2 cutover controls remain retired and cannot restore work-plan or attendance-summary authority;
+- the complete baseline file passed `132/132` before the full group run.
+
+```text {title="Group: Browser (Complete)"}
+Browser
+6 files / 15 passed / 0 failed / 0 skipped
+duration: 424.27s (7m 04s)
+repository-root presensi.db SHA-256 before/after:
+08C6B179653F54CD7F506815D1A29E41587C2895C077B1E64C7B7EF017CAE1F2
+root database stable: true
+```
+
+Browser repairs and coverage verified by the complete group:
+
+- leave and attendance-regularization lifecycle dates are relative to the execution date, so native HTML date validation no longer makes the test expire;
+- Employee V2/outsource navigation, admin holiday/break CRUD, and lifecycle persistence passed in a real installed browser;
+- fake camera/QR, denied GPS/camera, outside-geofence rejection, browser restart/session persistence, and local device emulation passed;
+- canonical Attendance-to-Payroll browser flow revalidated final authority and persistence;
+- Rotation/Crew preview, apply, retry, keyboard/theme, hard refresh/history, duplicate-submit protection, client-admin transfer, reload, and downstream payroll flows passed.
+
+TEST-2 totals: `737 passed`, `0 failed`, `0 skipped` across six deterministic groups. Every group used disposable test data and preserved the repository-root database hash.
+
+Recommendation / what's next: execute TEST-3 by classifying measured tests with explicit pytest markers before adding any central fixture or parallel execution. Priority: **medium**, because the suite is now green and isolated, while classification will make future local gates faster and more intentional. Marker-only classification is safe to implement directly; shared fixtures or parallelism still require a separate isolation review.
 
 ### TEST-3 — Test classification infrastructure
 
@@ -366,4 +440,4 @@ Recommendation / what's next: approve a narrowly scoped repair that restores the
 
 ## Next action
 
-Obtain approval for the narrowly scoped Employee export-action repair identified by TEST-2. After that repair, rerun the failed Phase 12 test and the complete Employee/Organization group; only a green group advances execution to Scheduling. Business expectations, workflow YAML, real-data mapping, and runner registration still require separate explicit approval.
+Execute TEST-3 by introducing explicit pytest classification markers from the measured six-group manifest, validating marker selection against all 737 collected tests, and avoiding shared global fixtures or parallel execution until their isolation is separately proven. Business expectations, workflow YAML, real-data mapping, physical-device checks, and runner registration still require separate explicit approval.

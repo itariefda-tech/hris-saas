@@ -16356,6 +16356,15 @@ def _save_upload(file_obj, subdir: str, max_size: int) -> str:
     safe_name = secure_filename(file_obj.filename) or "upload.jpg"
     ts = datetime.now().strftime("%Y%m%d%H%M%S%f")
     filename = f"{ts}_{safe_name}"
+    normalized_subdir = str(subdir or "").strip().replace("\\", "/").strip("/")
+    if normalized_subdir == "uploads" or normalized_subdir.startswith("uploads/"):
+        folder = os.path.join(_upload_storage_root(), normalized_subdir[8:].strip("/"))
+    else:
+        folder = os.path.join(_static_root(), normalized_subdir)
+    os.makedirs(folder, exist_ok=True)
+    file_path = os.path.join(folder, filename)
+    file_obj.save(file_path)
+    return f"{normalized_subdir}/{filename}"
 
 
 def _resolve_department_id_by_name(conn: sqlite3.Connection, department_name: str | None) -> int | None:
@@ -16452,18 +16461,6 @@ def _resolve_job_level_id_by_name(conn: sqlite3.Connection, job_level_name: str 
         )
         result = cursor.fetchone()
         return result[0] if result else None
-
-
-def _sync_employee_data_tab6_post_create(employee_id: int, payload: dict, user: User) -> dict:
-    normalized_subdir = str(subdir or "").strip().replace("\\", "/").strip("/")
-    if normalized_subdir == "uploads" or normalized_subdir.startswith("uploads/"):
-        folder = os.path.join(_upload_storage_root(), normalized_subdir[8:].strip("/"))
-    else:
-        folder = os.path.join(_static_root(), normalized_subdir)
-    os.makedirs(folder, exist_ok=True)
-    file_path = os.path.join(folder, filename)
-    file_obj.save(file_path)
-    return f"{normalized_subdir}/{filename}"
 
 
 def _static_root() -> str:
@@ -23604,7 +23601,14 @@ def _legacy_retirement_report() -> dict:
         },
         {
             "key": "canonical_contract_document",
-            "ok": os.path.exists(os.path.join(BASE_DIR, "docs", "CANONICAL_ATTENDANCE_PAYROLL_CONTRACT.md")),
+            "ok": os.path.exists(
+                os.path.join(
+                    BASE_DIR,
+                    "docs",
+                    "04-DECISIONS",
+                    "ADR-005-attendance-payroll-authority.md",
+                )
+            ),
         },
     ]
     blockers = [item for item in checks if not item["ok"]]
@@ -30220,7 +30224,7 @@ def _admin_policy_context_for_user(user: User | None) -> dict:
         "organization_type": org_type,
         "scope_options": options,
         "default_scope": "CLIENT" if "CLIENT" in option_values else "SITE",
-        "show_client_selector": "CLIENT" in option_values or "EMPLOYEE" in option_values,
+        "show_client_selector": org_type == TENANT_ORG_OUTSOURCING,
         "show_site_selector": "SITE" in option_values or "EMPLOYEE" in option_values,
         "show_client_column": org_type == TENANT_ORG_OUTSOURCING,
         "show_site_column": org_type in {TENANT_ORG_MULTI_BRANCH, TENANT_ORG_OUTSOURCING},
@@ -57293,6 +57297,39 @@ def _shift_r1c_preflight_with_conn(
         assignment_dates = _date_keys_between(effective_from, effective_to, limit_days=730)
         employee_active = int(_row_get(identity.get("employee"), "is_active", 0) or 0) == 1
         shift_active = int(assignment.get("shift_is_active") or 0) == 1
+        work_mode = _normalize_work_mode_key(assignment.get("default_work_mode") or "ONSITE")
+        policy_result = _resolve_work_mode_policy_strict_with_conn(
+            conn,
+            tenant_id=tenant_id,
+            policy_id=int(assignment.get("work_mode_policy_id") or 0) or None,
+            work_mode=work_mode,
+        )
+        if not policy_result.get("ok"):
+            for roster_date in assignment_dates:
+                add_finding(
+                    assignment,
+                    outcome="orphan_work_mode_policy",
+                    severity="blocker",
+                    message=(
+                        policy_result.get("message")
+                        or "Work Mode Policy Assignment tidak dapat di-resolve untuk roster."
+                    ),
+                    roster_date=roster_date,
+                    identity=identity,
+                )
+            continue
+        work_mode_policy = dict(policy_result.get("policy") or {})
+        policy_snapshot = _work_mode_policy_snapshot(work_mode_policy)
+        policy_provenance = {
+            "strategy": "shift_r1c_assignment_migration",
+            "authoritative_source": "work_mode_policy_versions",
+            "policy_id": int(work_mode_policy.get("id") or 0) or None,
+            "policy_version_id": int(work_mode_policy.get("version_id") or 0) or None,
+            "assignment_id": assignment_id,
+            "fallback_used": False,
+            "legacy_sources_consulted": ["assignments"],
+            "resolved_at": _now_ts(),
+        }
         for roster_date in assignment_dates:
             candidate = {
                 "tenant_id": tenant_id,
@@ -57302,8 +57339,20 @@ def _shift_r1c_preflight_with_conn(
                 "client_id": int(assignment.get("client_id") or assignment.get("site_client_id") or 0) or None,
                 "site_id": int(assignment.get("site_id") or 0) or None,
                 "shift_id": int(assignment.get("shift_id") or 0),
-                "work_mode_policy_id": int(assignment.get("work_mode_policy_id") or 0) or None,
-                "work_mode": _normalize_work_mode_key(assignment.get("default_work_mode") or "ONSITE"),
+                "work_mode_policy_id": int(work_mode_policy.get("id") or 0) or None,
+                "work_mode_policy_version_id": int(work_mode_policy.get("version_id") or 0) or None,
+                "work_mode": work_mode_policy.get("key"),
+                "work_mode_policy_snapshot": json.dumps(
+                    policy_snapshot,
+                    ensure_ascii=True,
+                    sort_keys=True,
+                ),
+                "work_mode_resolution_provenance": json.dumps(
+                    policy_provenance,
+                    ensure_ascii=True,
+                    sort_keys=True,
+                ),
+                "published_at": _now_ts(),
                 "roster_date": roster_date,
                 "employee_active": employee_active,
                 "shift_active": shift_active,
@@ -57673,12 +57722,15 @@ def _run_shift_r1c_assignment_migration(
                     """
                     INSERT INTO employee_rosters (
                         tenant_id, employee_id, employee_user_id, assignment_id,
-                        client_id, site_id, shift_id, work_mode_policy_id, work_mode,
+                        client_id, site_id, shift_id, work_mode_policy_id,
+                        work_mode_policy_version_id, work_mode,
+                        work_mode_policy_snapshot, work_mode_resolution_provenance,
+                        published_at,
                         roster_date, status, source, notes, created_by_user_id,
                         updated_by_user_id, migration_batch_id, source_reference,
                         created_at, updated_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'scheduled', 'migration',
-                              ?, ?, ?, ?, ?, ?, ?)
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                              'scheduled', 'migration', ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         tenant_id,
@@ -57689,7 +57741,11 @@ def _run_shift_r1c_assignment_migration(
                         item.get("site_id"),
                         item["shift_id"],
                         item.get("work_mode_policy_id"),
+                        item.get("work_mode_policy_version_id"),
                         item.get("work_mode") or "ONSITE",
+                        item.get("work_mode_policy_snapshot"),
+                        item.get("work_mode_resolution_provenance"),
+                        item.get("published_at"),
                         item["roster_date"],
                         f"SHIFT-R1C batch={batch_key}; source={item['source_reference']}",
                         actor.id if actor else None,

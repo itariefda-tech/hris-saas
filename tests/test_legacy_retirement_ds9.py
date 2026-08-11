@@ -91,7 +91,7 @@ def test_ds9_controls_are_gone_and_contract_is_documented(tmp_path, monkeypatch)
     assert report["official_source"] == "approved_timesheet_and_overtime"
 
     root = Path(presensi.__file__).resolve().parent
-    contract = (root / "docs/CANONICAL_ATTENDANCE_PAYROLL_CONTRACT.md").read_text(encoding="utf-8")
+    contract = (root / "docs/04-DECISIONS/ADR-005-attendance-payroll-authority.md").read_text(encoding="utf-8")
     settings = (root / "templates/dashboard/admin_settings.html").read_text(encoding="utf-8")
     assert "ds9.legacy_retirement.v1" in contract
     assert "data-canonical-payroll-authority" in settings

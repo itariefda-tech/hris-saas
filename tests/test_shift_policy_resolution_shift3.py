@@ -151,20 +151,31 @@ def _insert_assignment(
 def _insert_roster(*, tenant_id, shift_id, roster_date, assignment_id=None):
     conn = presensi._db_connect()
     try:
-        cur = conn.execute(
-            """
-            INSERT INTO employee_rosters (
-                tenant_id, employee_id, employee_user_id, assignment_id, client_id, site_id,
-                shift_id, work_mode, roster_date, status, source, created_at
-            ) VALUES (?, 9102, 9101, ?, 9101, 9101, ?, 'ONSITE',
-                      ?, 'scheduled', 'shift3_test', ?)
-            """,
-            (tenant_id, assignment_id, shift_id, roster_date, presensi._now_ts()),
+        policy_result = presensi._resolve_work_mode_policy_strict_with_conn(
+            conn,
+            tenant_id=tenant_id,
+            work_mode="ONSITE",
         )
-        conn.commit()
-        return int(cur.lastrowid)
+        assert policy_result["ok"] is True
+        policy_id = int(policy_result["policy"]["id"])
     finally:
         conn.close()
+    return presensi._upsert_employee_roster(
+        {
+            "tenant_id": tenant_id,
+            "employee_id": 9102,
+            "employee_user_id": 9101,
+            "assignment_id": assignment_id,
+            "client_id": 9101,
+            "site_id": 9101,
+            "shift_id": shift_id,
+            "work_mode_policy_id": policy_id,
+            "work_mode": "ONSITE",
+            "roster_date": roster_date,
+            "status": "scheduled",
+            "source": "shift3_test",
+        }
+    )
 
 
 def test_shift3_ended_assignment_is_not_a_runtime_schedule_after_r1d(shift3_db):
@@ -282,27 +293,12 @@ def test_shift3_roster_override_has_explicit_provenance(shift3_db):
         tenant_id=shift3_db["tenant_a"],
         shift_id=shift3_db["shift_a"],
     )
-    conn = presensi._db_connect()
-    try:
-        cur = conn.execute(
-            """
-            INSERT INTO employee_rosters (
-                tenant_id, employee_id, employee_user_id, assignment_id, client_id, site_id,
-                shift_id, work_mode, roster_date, status, source, created_at
-            ) VALUES (?, 9102, 9101, ?, 9101, 9101, ?, 'ONSITE',
-                      '2026-03-01', 'scheduled', 'shift3_test', ?)
-            """,
-            (
-                shift3_db["tenant_a"],
-                assignment_id,
-                shift3_db["shift_a"],
-                presensi._now_ts(),
-            ),
-        )
-        roster_id = int(cur.lastrowid)
-        conn.commit()
-    finally:
-        conn.close()
+    roster_id = _insert_roster(
+        tenant_id=shift3_db["tenant_a"],
+        shift_id=shift3_db["shift_a"],
+        roster_date="2026-03-01",
+        assignment_id=assignment_id,
+    )
 
     plan = presensi._resolve_employee_work_plan(9101, "2026-03-01")
 

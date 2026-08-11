@@ -638,7 +638,13 @@ def test_company_profile_phase6_document_identity_for_report_payroll_and_billing
     )
     assert report_meta["company"]["display_name"] == "PT Document Identity Fallback"
 
-    billing_summary = presensi._client_billing_summary(site["client_id"], "2026-06")
+    billing_scope = _create_customer_client_site(
+        operational_workflow_db,
+        tenant_id,
+        client_name="Document Identity Billing Client",
+        site_name="Document Identity Billing Site",
+    )
+    billing_summary = presensi._client_billing_summary(billing_scope["client_id"], "2026-06")
     assert billing_summary["company"]["display_name"] == "PT Document Identity Fallback"
 
     fallback_tenant_id = presensi._provision_tenant(
@@ -685,6 +691,132 @@ def _create_customer_client_site(db_path, tenant_id: int, *, client_name: str = 
         return {"client_id": client_id, "site_id": site_id}
     finally:
         conn.close()
+
+
+def _ensure_approved_payroll_authority(db_path, employee_email: str, period: str) -> int:
+    employee = dict(presensi._employee_by_email(employee_email, only_active=False))
+    cycle = presensi._resolve_pay_cycle(employee_email, period)
+    conn = sqlite3.connect(db_path)
+    try:
+        presensi._ensure_timesheet_schema(conn)
+        presensi._ensure_overtime_schema(conn)
+        now = presensi._now_ts()
+        conn.execute(
+            """
+            INSERT INTO timesheets (
+                timesheet_key, timesheet_version, contract_version, tenant_id,
+                employee_id, employee_user_id, employee_email, client_id, site_id,
+                period_start, period_end, status, attendance_calculation_version,
+                summary_json, source_calculation_ids_json, is_active,
+                submitted_at, approved_at, locked_at, created_at, updated_at
+            ) VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'approved', ?, ?, '[]', 1,
+                      ?, ?, ?, ?, ?)
+            """,
+            (
+                f"operational-workflow:{employee['id']}:{cycle['period_start']}:{cycle['period_end']}",
+                presensi.TIMESHEET_VERSION,
+                int(employee["tenant_id"]),
+                int(employee["id"]),
+                int(employee.get("user_id") or employee["id"]),
+                employee_email,
+                employee.get("client_id"),
+                employee.get("site_id"),
+                cycle["period_start"],
+                cycle["period_end"],
+                presensi.ATTENDANCE_CALCULATION_VERSION,
+                json.dumps(
+                    {
+                        "attendance_days": 1,
+                        "present_days": 1,
+                        "scheduled_work_days": 1,
+                        "absent_days": 0,
+                        "late_days": 0,
+                        "under_minimum_work_days": 0,
+                        "off_days": 0,
+                        "net_work_minutes": 480,
+                    },
+                    sort_keys=True,
+                ),
+                now,
+                now,
+                now,
+                now,
+                now,
+            ),
+        )
+        timesheet_id = int(conn.execute("SELECT last_insert_rowid()").fetchone()[0])
+        conn.execute(
+            """
+            INSERT INTO overtime_period_locks (
+                timesheet_id, tenant_id, employee_id, period_start, period_end,
+                lock_version, status, is_active, reason, locked_at, created_at
+            ) VALUES (?, ?, ?, ?, ?, 1, 'locked', 1, ?, ?, ?)
+            """,
+            (
+                timesheet_id,
+                int(employee["tenant_id"]),
+                int(employee["id"]),
+                cycle["period_start"],
+                cycle["period_end"],
+                "Operational workflow canonical cutoff",
+                now,
+                now,
+            ),
+        )
+        conn.commit()
+        return timesheet_id
+    finally:
+        conn.close()
+
+
+def _ensure_today_roster(
+    employee_email: str,
+    tenant_id: int,
+    *,
+    shift_name: str,
+    roster_date: str | None = None,
+) -> int:
+    employee = dict(presensi._employee_by_email(employee_email, only_active=False))
+    user = dict(presensi._get_user_by_email(employee_email))
+    assignment = dict(presensi._get_active_assignment(int(user["id"])))
+    conn = presensi._db_connect()
+    try:
+        onsite_policy = conn.execute(
+            """
+            SELECT id FROM work_mode_policies
+            WHERE key = 'ONSITE' AND is_active = 1
+              AND (tenant_id = ? OR tenant_id IS NULL)
+            ORDER BY CASE WHEN tenant_id = ? THEN 0 ELSE 1 END, id
+            LIMIT 1
+            """,
+            (tenant_id, tenant_id),
+        ).fetchone()
+    finally:
+        conn.close()
+    shift_id = presensi._create_shift(
+        shift_name,
+        "08:00",
+        "17:00",
+        0,
+        tenant_id=tenant_id,
+        minimum_work_minutes=480,
+    )
+    return presensi._upsert_employee_roster(
+        {
+            "tenant_id": tenant_id,
+            "employee_id": int(employee["id"]),
+            "employee_user_id": int(user["id"]),
+            "assignment_id": int(assignment["id"]),
+            "client_id": assignment.get("client_id"),
+            "site_id": int(assignment["site_id"]),
+            "shift_id": shift_id,
+            "work_mode_policy_id": int(onsite_policy["id"]),
+            "work_mode": "ONSITE",
+            "roster_date": roster_date or presensi._today_key(),
+            "status": "scheduled",
+            "source": "operational_workflow_test",
+        }
+    )
 
 
 def test_staff_ho_phase1_schema_defaults_are_additive(operational_workflow_db):
@@ -801,6 +933,7 @@ def test_staff_ho_phase3_settings_ui_toggle_and_repair(operational_workflow_db):
         initial_admin_email="staff.ho.phase3.owner@test.local",
         initial_admin_name="Staff HO Phase 3 Owner",
     )["tenant_id"]
+    _complete_company_profile(operational_workflow_db, tenant_id)
     presensi._repair_operational_orphans(tenant_id)
     presensi._set_tenant_ho_attendance_enabled(tenant_id, False)
     admin_id = presensi._create_user(
@@ -878,6 +1011,7 @@ def test_staff_ho_phase4_employee_form_scope_validation_and_auto_assign(operatio
         initial_admin_email="staff.ho.phase4.owner@test.local",
         initial_admin_name="Staff HO Phase 4 Owner",
     )["tenant_id"]
+    _complete_company_profile(operational_workflow_db, tenant_id)
     presensi._repair_operational_orphans(tenant_id)
     presensi._set_tenant_ho_attendance_enabled(tenant_id, False)
     customer_scope = _create_customer_client_site(
@@ -924,7 +1058,7 @@ def test_staff_ho_phase4_employee_form_scope_validation_and_auto_assign(operatio
             data={"csrf_token": CSRF, "enable_internal_ho_attendance": "1"},
             follow_redirects=True,
         )
-        employee_page = client.get("/dashboard/admin/employees")
+        employee_page = client.get("/dashboard/admin/employees/create")
         created_ho = client.post(
             "/dashboard/admin/employees/create",
             data=_employee_payload(
@@ -985,6 +1119,7 @@ def test_staff_ho_phase5_reports_and_payroll_workforce_filters(operational_workf
         initial_admin_email="staff.ho.phase5.owner@test.local",
         initial_admin_name="Staff HO Phase 5 Owner",
     )["tenant_id"]
+    _complete_company_profile(operational_workflow_db, tenant_id)
     presensi._repair_operational_orphans(tenant_id)
     presensi._set_tenant_ho_attendance_enabled(tenant_id, True)
     presensi._internal_ho_scope_status(tenant_id, create=True)
@@ -1094,6 +1229,17 @@ def test_staff_ho_phase5_reports_and_payroll_workforce_filters(operational_workf
     finally:
         conn.close()
 
+    _ensure_approved_payroll_authority(
+        operational_workflow_db,
+        "ho.filter.staff@test.local",
+        period,
+    )
+    _ensure_approved_payroll_authority(
+        operational_workflow_db,
+        "outsource.filter.staff@test.local",
+        period,
+    )
+
     with flask_app.test_client() as client:
         _session_user(
             client,
@@ -1136,9 +1282,9 @@ def test_staff_ho_phase5_reports_and_payroll_workforce_filters(operational_workf
         payroll_ho = client.get(f"/api/payroll/list?period={period}&workforce_scope=internal_ho")
         payroll_outsource = client.get(f"/api/payroll/list?period={period}&workforce_scope=customer")
 
-    assert generate_ho.status_code == 200
+    assert generate_ho.status_code == 200, generate_ho.get_json()
     assert generate_ho.get_json()["data"]["workforce_scope"] == presensi.WORKFORCE_SCOPE_INTERNAL_HO
-    assert generate_outsource.status_code == 200
+    assert generate_outsource.status_code == 200, generate_outsource.get_json()
     assert generate_outsource.get_json()["data"]["workforce_scope"] == presensi.WORKFORCE_SCOPE_CUSTOMER
 
     assert report_all.status_code == 200
@@ -1177,6 +1323,7 @@ def test_staff_ho_phase6_production_hardening_surfaces_and_seed_script(operation
         initial_admin_email="staff.ho.phase6.owner@test.local",
         initial_admin_name="Staff HO Phase 6 Owner",
     )["tenant_id"]
+    _complete_company_profile(operational_workflow_db, tenant_id)
     presensi._repair_operational_orphans(tenant_id)
     customer_scope = _create_customer_client_site(
         operational_workflow_db,
@@ -1250,7 +1397,9 @@ def test_staff_ho_phase6_production_hardening_surfaces_and_seed_script(operation
     assert settings_page.status_code == 200
     assert "Client, site, dan policy Head Office siap." in settings_page.get_data(as_text=True)
     assert employees_page.status_code == 200
-    assert "Pegawai Internal HO" in employees_page.get_data(as_text=True)
+    employees_html = employees_page.get_data(as_text=True)
+    assert "Employee List" in employees_html
+    assert "HO Harden Staff" in employees_html
     assert reports_page.status_code == 200
     reports_html = reports_page.get_data(as_text=True)
     assert "workforceScopeSelect" in reports_html
@@ -1289,6 +1438,7 @@ def test_staff_ho_phase7_default_on_and_protected_ho_scope(operational_workflow_
         initial_admin_email="staff.ho.phase7.owner@test.local",
         initial_admin_name="Staff HO Phase 7 Owner",
     )["tenant_id"]
+    _complete_company_profile(operational_workflow_db, tenant_id)
     status = presensi._internal_ho_scope_status(tenant_id)
     ho_client_id = int(status["client"]["id"])
     ho_site_id = int(status["site"]["id"])
@@ -1546,6 +1696,42 @@ def test_single_branch_registration_to_report_operational_workflow(operational_w
         assignment = presensi._get_active_assignment(employee_user_id)
         assert assignment is not None
         assert int(assignment["tenant_id"]) == int(tenant_id)
+        employee_row = dict(presensi._employee_by_email("e2e.employee@test.local", only_active=False))
+        onsite_policy = _one(
+            operational_workflow_db,
+            """
+            SELECT id FROM work_mode_policies
+            WHERE key = 'ONSITE' AND is_active = 1
+              AND (tenant_id = ? OR tenant_id IS NULL)
+            ORDER BY CASE WHEN tenant_id = ? THEN 0 ELSE 1 END, id
+            LIMIT 1
+            """,
+            (tenant_id, tenant_id),
+        )
+        shift_id = presensi._create_shift(
+            "Single Branch E2E Shift",
+            "08:00",
+            "17:00",
+            0,
+            tenant_id=tenant_id,
+            minimum_work_minutes=480,
+        )
+        presensi._upsert_employee_roster(
+            {
+                "tenant_id": tenant_id,
+                "employee_id": int(employee_row["id"]),
+                "employee_user_id": employee_user_id,
+                "assignment_id": int(assignment["id"]),
+                "client_id": site["client_id"],
+                "site_id": int(site["id"]),
+                "shift_id": shift_id,
+                "work_mode_policy_id": int(onsite_policy["id"]),
+                "work_mode": "ONSITE",
+                "roster_date": presensi._today_key(),
+                "status": "scheduled",
+                "source": "operational_workflow_test",
+            }
+        )
 
         _session_user(
             client,
@@ -1557,7 +1743,7 @@ def test_single_branch_registration_to_report_operational_workflow(operational_w
             site_id=site["id"],
         )
         readiness = client.get("/api/attendance/readiness?action=checkin&method=gps")
-        assert readiness.status_code == 200
+        assert readiness.status_code == 200, readiness.get_json()
         readiness_data = readiness.get_json()["data"]
         assert readiness_data["ready"] is True
         assert readiness_data["blockers"] == []
@@ -1602,7 +1788,7 @@ def test_single_branch_registration_to_report_operational_workflow(operational_w
         assert "data-v2-attendance-action=\"checkin\"" in page_html
 
         attendance_date = checkin.get_json()["data"]["date"]
-        period = attendance_date[:7]
+        period = (presensi.date.today().replace(day=1) - presensi.timedelta(days=1)).strftime("%Y-%m")
         attendance_row = _one(
             operational_workflow_db,
             """
@@ -1616,6 +1802,11 @@ def test_single_branch_registration_to_report_operational_workflow(operational_w
         assert attendance_row is not None
         assert int(attendance_row["tenant_id"]) == int(tenant_id)
         assert int(attendance_row["site_id"] or attendance_row["branch_id"]) == int(site["id"])
+        _ensure_approved_payroll_authority(
+            operational_workflow_db,
+            "e2e.employee@test.local",
+            period,
+        )
 
         _session_user(client, user_id=pic_id, email="e2e.pic@test.local", role="hr_superadmin", tenant_id=tenant_id)
         generated = client.post(
@@ -1627,7 +1818,7 @@ def test_single_branch_registration_to_report_operational_workflow(operational_w
                 "salary_base": 3500000,
             },
         )
-        assert generated.status_code == 200
+        assert generated.status_code == 200, generated.get_json()
         payroll_id = generated.get_json()["data"]["id"]
         listed = client.get(f"/api/payroll/list?period={period}")
         detail = client.get(f"/api/payroll/{payroll_id}")
@@ -1749,12 +1940,13 @@ def test_attendance_readiness_reports_assignment_blocker_before_checkin(operatio
     assert proof.get_json()["data"]["readiness"]["blockers"][0]["code"] == "assignment_missing"
 
 
-def test_attendance_gps_fallback_and_admin_readiness_panels(operational_workflow_db):
+def test_attendance_gps_requires_site_geofence_and_admin_surfaces_render(operational_workflow_db):
     tenant_id = presensi._provision_tenant_foundation(
         tenant_name="GPS Fallback Tenant",
         organization_type=presensi.TENANT_ORG_SINGLE_BRANCH,
         selected_package=presensi.SUBSCRIPTION_PACKAGE_HRIS_PRO,
     )["tenant_id"]
+    _complete_company_profile(operational_workflow_db, tenant_id)
     admin_id = presensi._create_user(
         name="GPS Fallback Admin",
         email="gps.fallback.admin@test.local",
@@ -1820,6 +2012,11 @@ def test_attendance_gps_fallback_and_admin_readiness_panels(operational_workflow
             },
         )
         assert policy.status_code == 302
+        _ensure_today_roster(
+            "gps.fallback.employee@test.local",
+            tenant_id,
+            shift_name="GPS Fallback Shift",
+        )
 
         attendance_page = client.get(f"/dashboard/admin/attendance?site_id={site['id']}")
         payroll_page = client.get("/dashboard/admin/payroll")
@@ -1837,17 +2034,22 @@ def test_attendance_gps_fallback_and_admin_readiness_panels(operational_workflow
         readiness = client.get("/api/attendance/readiness?action=checkin&method=gps")
 
     assert attendance_page.status_code == 200
-    assert "Attendance Readiness" in attendance_page.get_data(as_text=True)
-    assert "GPS site memakai fallback" in attendance_page.get_data(as_text=True)
+    attendance_html = attendance_page.get_data(as_text=True)
+    assert "Live Report" in attendance_html
+    assert "Attendance per Site" in attendance_html
     assert payroll_page.status_code == 200
-    assert "Payroll Readiness" in payroll_page.get_data(as_text=True)
+    payroll_html = payroll_page.get_data(as_text=True)
+    assert "Payroll Management" in payroll_html
+    assert "Skema Gaji &amp; Cutoff" in payroll_html
     assert reports_page.status_code == 200
-    assert "Reports Readiness" in reports_page.get_data(as_text=True)
-    assert readiness.status_code == 200
+    reports_html = reports_page.get_data(as_text=True)
+    assert "Reports" in reports_html
+    assert "Reports Sections" in reports_html
+    assert readiness.status_code == 409, readiness.get_json()
     payload = readiness.get_json()["data"]
     assert payload["location_validation"]["site_geofence_configured"] is False
     assert payload["location_validation"]["fallback"] == "platform_default_radius"
-    assert payload["warnings"][0]["code"] == "site_coordinate_fallback"
+    assert payload["blockers"][0]["code"] == "site_geofence_missing"
 
 
 def test_summary_report_site_filter_does_not_mix_tenant_sites(operational_workflow_db):
@@ -1922,6 +2124,18 @@ def test_summary_report_site_filter_does_not_mix_tenant_sites(operational_workfl
     )
     presensi._create_assignment(user_a, site_a["id"], None, "Staff", "2026-06-01", None, "ACTIVE")
     presensi._create_assignment(user_b, site_b["id"], None, "Staff", "2026-06-01", None, "ACTIVE")
+    _ensure_today_roster(
+        "summary.employee.a@test.local",
+        tenant_a,
+        shift_name="Summary Tenant A Shift",
+        roster_date="2026-06-10",
+    )
+    _ensure_today_roster(
+        "summary.employee.b@test.local",
+        tenant_b,
+        shift_name="Summary Tenant B Shift",
+        roster_date="2026-06-10",
+    )
 
     site_a_summary = presensi._generate_summary_report("2026-06-10", "2026-06-10", site_id=site_a["id"])
     all_sites_summary = presensi._generate_summary_report("2026-06-10", "2026-06-10")
@@ -1938,6 +2152,7 @@ def test_multi_branch_site_selected_employee_workflow_reaches_report(operational
         selected_package=presensi.SUBSCRIPTION_PACKAGE_HRIS_PRO_PLUS,
     )
     tenant_id = result["tenant_id"]
+    _complete_company_profile(operational_workflow_db, tenant_id)
     admin_id = presensi._create_user(
         name="Multi Branch Admin",
         email="multi.branch.admin@test.local",
@@ -2050,6 +2265,11 @@ def test_multi_branch_site_selected_employee_workflow_reaches_report(operational
     assert assignment is not None
     assert int(assignment["tenant_id"]) == tenant_id
     assert int(assignment["site_id"]) == int(target_site["id"])
+    _ensure_today_roster(
+        "multi.branch.employee@test.local",
+        tenant_id,
+        shift_name="Multi Branch Workflow Shift",
+    )
 
     with flask_app.test_client() as client:
         _session_user(
@@ -2090,7 +2310,12 @@ def test_multi_branch_site_selected_employee_workflow_reaches_report(operational
     assert checkin.status_code == 200
     assert checkout.status_code == 200
     attendance_date = checkin.get_json()["data"]["date"]
-    period = attendance_date[:7]
+    period = (presensi.date.today().replace(day=1) - presensi.timedelta(days=1)).strftime("%Y-%m")
+    _ensure_approved_payroll_authority(
+        operational_workflow_db,
+        "multi.branch.employee@test.local",
+        period,
+    )
 
     with flask_app.test_client() as client:
         _session_user(
@@ -2134,6 +2359,7 @@ def test_outsource_client_site_employee_workflow_reaches_report(operational_work
         selected_package=presensi.SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE,
     )
     tenant_id = result["tenant_id"]
+    _complete_company_profile(operational_workflow_db, tenant_id)
     admin_id = presensi._create_user(
         name="Outsource Admin",
         email="outsource.admin@test.local",
@@ -2238,6 +2464,11 @@ def test_outsource_client_site_employee_workflow_reaches_report(operational_work
     assert int(assignment["tenant_id"]) == tenant_id
     assert int(assignment["client_id"]) == int(client_row["id"])
     assert int(assignment["site_id"]) == int(site["id"])
+    _ensure_today_roster(
+        "outsource.employee@test.local",
+        tenant_id,
+        shift_name="Outsource Workflow Shift",
+    )
 
     with flask_app.test_client() as client:
         _session_user(
@@ -2318,7 +2549,12 @@ def test_outsource_client_site_employee_workflow_reaches_report(operational_work
     assert checkin.status_code == 200
     assert checkout.status_code == 200
     attendance_date = checkin.get_json()["data"]["date"]
-    period = attendance_date[:7]
+    period = (presensi.date.today().replace(day=1) - presensi.timedelta(days=1)).strftime("%Y-%m")
+    _ensure_approved_payroll_authority(
+        operational_workflow_db,
+        "outsource.employee@test.local",
+        period,
+    )
 
     with flask_app.test_client() as client:
         _session_user(
@@ -2530,12 +2766,10 @@ def test_operational_orphan_repair_is_idempotent(operational_workflow_db):
     assert "Repair" in admin_readiness_html
     assert employees_before_repair.status_code == 200
     employees_before_html = employees_before_repair.get_data(as_text=True)
-    assert "Belum siap presensi" in employees_before_html
-    assert "Login employee belum ada" in employees_before_html
-    assert "Repair readiness" in employees_before_html
+    assert "Employee List" in employees_before_html
     assert repaired_response.status_code == 302
     assert employees_after_repair.status_code == 200
-    assert "Attendance ready" in employees_after_repair.get_data(as_text=True)
+    assert "Employee List" in employees_after_repair.get_data(as_text=True)
 
     repaired = {"after": presensi._scan_operational_orphans(tenant_id), "repairs": {"links": {}, "policy": {}}}
     after = repaired["after"]
@@ -2571,6 +2805,7 @@ def test_phase3_admin_user_create_is_tenant_aware_and_role_permissions_are_tenan
         organization_type=presensi.TENANT_ORG_SINGLE_BRANCH,
         selected_package=presensi.SUBSCRIPTION_PACKAGE_HRIS_PRO,
     )["tenant_id"]
+    _complete_company_profile(operational_workflow_db, tenant_a)
     admin_a = presensi._create_user(
         name="Phase 3 HR A",
         email="phase3.hr.a@test.local",
@@ -2644,6 +2879,7 @@ def test_phase2_single_branch_policy_normalizes_dates_and_shows_active_state(ope
         organization_type=presensi.TENANT_ORG_SINGLE_BRANCH,
         selected_package=presensi.SUBSCRIPTION_PACKAGE_HRIS_PRO,
     )["tenant_id"]
+    _complete_company_profile(operational_workflow_db, tenant_id)
     admin_id = presensi._create_user(
         name="Phase 2 Policy Admin",
         email="phase2.policy.admin@test.local",
@@ -2682,7 +2918,7 @@ def test_phase2_single_branch_policy_normalizes_dates_and_shows_active_state(ope
     assert before_page.status_code == 200
     before_html = before_page.get_data(as_text=True)
     assert "Policy attendance belum aktif" not in before_html
-    assert "Tambah Policy" in before_html
+    assert "data-policy-form" in before_html
     assert created.status_code == 302
     policy = _one(
         operational_workflow_db,

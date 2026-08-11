@@ -28,7 +28,7 @@ def _seed_api_access_data(db_path: Path) -> None:
             INSERT INTO users (
                 id, email, name, role, password_hash, is_active,
                 tier, created_at, client_id, site_id
-            ) VALUES (1, 'admin@test.local', 'Admin', 'hr_superadmin',
+            ) VALUES (70001, 'admin@test.local', 'Admin', 'hr_superadmin',
                 'hash', 1, 'enterprise', '2026-01-01 00:00:00', NULL, NULL)
             """
         )
@@ -79,6 +79,24 @@ def _seed_api_access_data(db_path: Path) -> None:
                 (200, 2, 2, 'Employee B', 'emp2@bravo.test', '2026-04-10', '08:00', 'checkin', 'qr', '2026-04-10 08:00:00')
             """
         )
+        conn.execute(
+            """
+            UPDATE company_profiles
+            SET is_completed = 1,
+                completed_at = COALESCE(completed_at, '2026-01-01 00:00:00')
+            """
+        )
+        conn.execute(
+            """
+            UPDATE tenant_settings
+            SET company_profile_required = 0,
+                company_profile_completed = 1,
+                company_profile_completed_at = COALESCE(
+                    company_profile_completed_at,
+                    '2026-01-01 00:00:00'
+                )
+            """
+        )
         conn.commit()
     finally:
         conn.close()
@@ -87,7 +105,7 @@ def _seed_api_access_data(db_path: Path) -> None:
 def _admin_session(client) -> None:
     with client.session_transaction() as sess:
         sess["user"] = {
-            "id": 1,
+            "id": 70001,
             "email": "admin@test.local",
             "role": "hr_superadmin",
             "name": "Admin",
@@ -376,7 +394,9 @@ def test_owner_employee_v2_premium_fab_toggle_persists(api_access_db):
 
         current = client.get("/api/owner/addons")
         assert current.status_code == 200
-        assert current.get_json()["data"]["employee_v2_premium_fab_enabled"] is True
+        current_data = current.get_json()["data"]
+        tenant_id = current_data["tenant_id"]
+        assert current_data["employee_v2_premium_fab_enabled"] is True
 
         disabled = client.post(
             "/api/owner/addons",
@@ -385,7 +405,7 @@ def test_owner_employee_v2_premium_fab_toggle_persists(api_access_db):
         )
         assert disabled.status_code == 200
         assert disabled.get_json()["data"]["employee_v2_premium_fab_enabled"] is False
-        assert presensi._employee_v2_premium_fab_enabled() is False
+        assert presensi._owner_console_premium_fab_enabled(tenant_id) is False
 
         enabled = client.post(
             "/api/owner/addons",
@@ -394,10 +414,10 @@ def test_owner_employee_v2_premium_fab_toggle_persists(api_access_db):
         )
         assert enabled.status_code == 200
         assert enabled.get_json()["data"]["employee_v2_premium_fab_enabled"] is True
-        assert presensi._employee_v2_premium_fab_enabled() is True
+        assert presensi._owner_console_premium_fab_enabled(tenant_id) is True
 
 
-def test_owner_display_settings_are_global_and_bump_revision(api_access_db):
+def test_owner_display_settings_persist_for_target_tenant_and_bump_revision(api_access_db):
     flask_app = presensi.create_app()
     flask_app.config.update(TESTING=True)
     with flask_app.test_client() as client:
@@ -446,8 +466,9 @@ def test_owner_display_settings_are_global_and_bump_revision(api_access_db):
             "qr": True,
         }
         assert data["settings_revision"] != revision_before
-        assert presensi._owner_display_settings()["companyLabel"] == "ACME Security"
-        assert presensi._attendance_owner_method_override() == "qr"
+        tenant_settings = presensi._owner_console_display_settings(data["tenant_id"])
+        assert tenant_settings["companyLabel"] == "ACME Security"
+        assert presensi._owner_display_effective_attendance_method(tenant_settings) == "qr"
 
         state = client.get("/api/app/settings-revision")
         assert state.status_code == 200
@@ -485,7 +506,7 @@ def test_client_subscription_update_no_longer_persists_client_addons(api_access_
         assert response.status_code == 302
         assert response.headers["Location"].endswith("/dashboard/admin/settings?tab=addons")
         assert presensi._list_client_addons(1) == []
-        assert presensi._get_client_package(1) == presensi.CLIENT_PACKAGE_PRO_PLUS
+        assert presensi._get_client_package(1) == presensi.CLIENT_PACKAGE_PRO
 
 
 def test_api_key_auth_is_disabled_but_session_api_can_use_owner_addon(api_access_db):
@@ -551,7 +572,7 @@ def test_api_access_token_management_routes_are_disabled(api_access_db):
     assert presensi._list_api_client_tokens(1)
 
 
-def test_subscription_tab_falls_back_to_owner_addons(api_access_db):
+def test_retired_subscription_tab_falls_back_to_users(api_access_db):
     _seed_api_access_data(api_access_db)
     flask_app = presensi.create_app()
     flask_app.config.update(TESTING=True)
@@ -561,7 +582,7 @@ def test_subscription_tab_falls_back_to_owner_addons(api_access_db):
         assert response.status_code == 200
         html = response.get_data(as_text=True)
 
-    assert "Owner Console" in html
+    assert "Add User" in html
     assert "subscription-shell" not in html
 
 

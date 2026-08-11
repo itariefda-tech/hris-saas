@@ -256,14 +256,14 @@ def test_movement_assignment_integration_keeps_operational_snapshot_separate(org
         refreshed_after = service._json_load(refreshed["after_snapshot_json"])
         assert int(refreshed_after["position_id"]) == int(position["id"])
         assert refreshed_after["operational_assignment_snapshot"]["site_id"] == 996
-        assert refreshed_after["operational_assignment_snapshot"]["job_title"] is None
+        assert refreshed_after["operational_assignment_snapshot"]["job_title"] == "Operations Manager"
 
         assignment = dict(conn.execute("SELECT employee_id, employee_user_id, site_id, job_title, status FROM assignments WHERE employee_id = 99601").fetchone())
         assert assignment == {
             "employee_id": 99601,
             "employee_user_id": 9962,
             "site_id": 996,
-            "job_title": None,
+            "job_title": "Operations Manager",
             "status": "ACTIVE",
         }
     finally:

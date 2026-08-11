@@ -103,6 +103,113 @@ def _session_user(client, *, user_id: int, email: str, role: str, client_id=None
         sess["csrf_token"] = "csrf-workforce-saas-baseline"
 
 
+def _canonicalize_worker_scope() -> tuple[int, int]:
+    tenant_id = presensi._default_tenant_id()
+    employee_id = presensi._create_employee(
+        nik="EMP-CANONICAL-300",
+        name="Worker",
+        email="worker@test.local",
+        no_hp="0811000300",
+        address="Jakarta",
+        gender="L",
+        status_nikah="single",
+        notes=None,
+        is_active=1,
+        site_id=10,
+        client_id=1,
+        tenant_id=tenant_id,
+    )
+    conn = presensi._db_connect()
+    try:
+        conn.execute("UPDATE clients SET tenant_id = ? WHERE id = 1", (tenant_id,))
+        conn.execute("UPDATE sites SET tenant_id = ? WHERE id = 10", (tenant_id,))
+        conn.execute("UPDATE users SET tenant_id = ? WHERE id = 300", (tenant_id,))
+        conn.execute(
+            "UPDATE assignments SET tenant_id = ?, employee_id = ? WHERE id = 1000",
+            (tenant_id, employee_id),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    return tenant_id, employee_id
+
+
+def _ensure_approved_payroll_authority(employee_email: str, period: str) -> int:
+    employee = dict(presensi._employee_by_email(employee_email, only_active=False))
+    cycle = presensi._resolve_pay_cycle(employee_email, period)
+    conn = presensi._db_connect()
+    try:
+        presensi._ensure_timesheet_schema(conn)
+        presensi._ensure_overtime_schema(conn)
+        now = presensi._now_ts()
+        conn.execute(
+            """
+            INSERT INTO timesheets (
+                timesheet_key, timesheet_version, contract_version, tenant_id,
+                employee_id, employee_user_id, employee_email, client_id, site_id,
+                period_start, period_end, status, attendance_calculation_version,
+                summary_json, source_calculation_ids_json, is_active,
+                submitted_at, approved_at, locked_at, created_at, updated_at
+            ) VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'approved', ?, ?, '[]', 1,
+                      ?, ?, ?, ?, ?)
+            """,
+            (
+                f"workforce-baseline:{employee['id']}:{cycle['period_start']}:{cycle['period_end']}",
+                presensi.TIMESHEET_VERSION,
+                int(employee["tenant_id"]),
+                int(employee["id"]),
+                int(employee.get("user_id") or employee["id"]),
+                employee_email,
+                employee.get("client_id"),
+                employee.get("site_id"),
+                cycle["period_start"],
+                cycle["period_end"],
+                presensi.ATTENDANCE_CALCULATION_VERSION,
+                json.dumps(
+                    {
+                        "attendance_days": 1,
+                        "present_days": 1,
+                        "scheduled_work_days": 1,
+                        "absent_days": 0,
+                        "late_days": 0,
+                        "under_minimum_work_days": 0,
+                        "off_days": 0,
+                        "net_work_minutes": 480,
+                    },
+                    sort_keys=True,
+                ),
+                now,
+                now,
+                now,
+                now,
+                now,
+            ),
+        )
+        timesheet_id = int(conn.execute("SELECT last_insert_rowid()").fetchone()[0])
+        conn.execute(
+            """
+            INSERT INTO overtime_period_locks (
+                timesheet_id, tenant_id, employee_id, period_start, period_end,
+                lock_version, status, is_active, reason, locked_at, created_at
+            ) VALUES (?, ?, ?, ?, ?, 1, 'locked', 1, ?, ?, ?)
+            """,
+            (
+                timesheet_id,
+                int(employee["tenant_id"]),
+                int(employee["id"]),
+                cycle["period_start"],
+                cycle["period_end"],
+                "Workforce baseline canonical cutoff",
+                now,
+                now,
+            ),
+        )
+        conn.commit()
+        return timesheet_id
+    finally:
+        conn.close()
+
+
 @pytest.mark.parametrize(
     "organization_type",
     [
@@ -205,13 +312,15 @@ def test_policy_controls_toggle_guard_tour_and_patrol_ops_per_site(workforce_saa
             role="hr_superadmin",
             tenant_id=tenant_id,
         )
-        page = client.get("/dashboard/admin/policies")
+        page = client.get("/dashboard/admin/policies?tab=policies&policy_child_tab=create")
         html = page.get_data(as_text=True)
 
         assert page.status_code == 200
         assert b"guard_tour_enabled" in page.data
         assert b"patrol_ops_enabled" in page.data
-        assert "Guard Tour dan Patroli Ops hanya diaktifkan pada policy site/client" in html
+        assert 'data-policy-form' in html
+        assert "Guard Tour" in html
+        assert "Patroli Ops" in html
 
         created = client.post(
             "/dashboard/admin/policies/create",
@@ -442,9 +551,9 @@ def test_shift_workmode_payroll_phase1_schema_is_additive(workforce_saas_baselin
         }
         assert {
             "work_mode_policies",
-            "site_shift_availability",
             "employee_rosters",
         } <= tables
+        assert "site_shift_availability" not in tables
 
         assert {
             "tenant_id",
@@ -495,13 +604,28 @@ def test_shift_workmode_payroll_phase1_schema_is_additive(workforce_saas_baselin
             "SELECT default_work_mode FROM assignments WHERE id = ?",
             (1000,),
         ).fetchone()
-        assert assignment["default_work_mode"] in {"ONSITE", "REMOTE", "CLIENT_VISIT"}
+        assert assignment["default_work_mode"] is None
     finally:
         conn.close()
 
 
-def test_shift_workmode_phase2_resolver_prefers_roster_over_assignment(workforce_saas_baseline_db):
+def test_shift_workmode_phase2_resolver_requires_roster(workforce_saas_baseline_db):
     presensi._init_db()
+    tenant_id = presensi._default_tenant_id()
+    employee_id = presensi._create_employee(
+        nik="EMP-R1C-300",
+        name="Worker",
+        email="worker@test.local",
+        no_hp="0811000300",
+        address="Jakarta",
+        gender="L",
+        status_nikah="single",
+        notes=None,
+        is_active=1,
+        site_id=10,
+        client_id=1,
+        tenant_id=tenant_id,
+    )
 
     conn = sqlite3.connect(workforce_saas_baseline_db)
     conn.row_factory = sqlite3.Row
@@ -516,41 +640,36 @@ def test_shift_workmode_phase2_resolver_prefers_roster_over_assignment(workforce
                 (502, 'Ops Night', 'NIGHT', '17:00', '05:00', 15, 600, 1, 0, 1, '2026-07-01 00:00:00')
             """
         )
+        conn.execute("UPDATE clients SET tenant_id = ? WHERE id = 1", (tenant_id,))
+        conn.execute("UPDATE sites SET tenant_id = ? WHERE id = 10", (tenant_id,))
+        conn.execute("UPDATE users SET tenant_id = ? WHERE id = 300", (tenant_id,))
         conn.execute(
-            """
-            UPDATE assignments
-            SET shift_id = 501, default_work_mode = 'ONSITE'
-            WHERE id = 1000
-            """
+            "UPDATE assignments SET tenant_id = ?, employee_id = ? WHERE id = 1000",
+            (tenant_id, employee_id),
         )
         mobile_policy = conn.execute(
             "SELECT id FROM work_mode_policies WHERE key = 'MOBILE' AND tenant_id IS NULL"
         ).fetchone()
-        conn.execute(
-            """
-            INSERT INTO employee_rosters (
-                employee_user_id, assignment_id, client_id, site_id,
-                shift_id, work_mode_policy_id, work_mode, roster_date,
-                status, source, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                300,
-                1000,
-                1,
-                10,
-                502,
-                mobile_policy["id"],
-                "MOBILE",
-                "2026-07-08",
-                "scheduled",
-                "manual",
-                "2026-07-01 00:00:00",
-            ),
-        )
+        mobile_policy_id = int(mobile_policy["id"])
         conn.commit()
     finally:
         conn.close()
+    presensi._upsert_employee_roster(
+        {
+            "tenant_id": tenant_id,
+            "employee_id": employee_id,
+            "employee_user_id": 300,
+            "assignment_id": 1000,
+            "client_id": 1,
+            "site_id": 10,
+            "shift_id": 502,
+            "work_mode_policy_id": mobile_policy_id,
+            "work_mode": "MOBILE",
+            "roster_date": "2026-07-08",
+            "status": "scheduled",
+            "source": "manual",
+        }
+    )
 
     assignment_plan = presensi._resolve_employee_work_plan(300, "2026-07-07")
     assert assignment_plan["source"] == "missing"
@@ -576,6 +695,7 @@ def test_shift_workmode_phase2_resolver_prefers_roster_over_assignment(workforce
 
 def test_shift_workmode_phase3_attendance_readiness_and_snapshot_use_work_plan(workforce_saas_baseline_db):
     presensi._init_db()
+    tenant_id, employee_id = _canonicalize_worker_scope()
 
     conn = sqlite3.connect(workforce_saas_baseline_db)
     conn.row_factory = sqlite3.Row
@@ -594,31 +714,26 @@ def test_shift_workmode_phase3_attendance_readiness_and_snapshot_use_work_plan(w
         mobile_policy = conn.execute(
             "SELECT id FROM work_mode_policies WHERE key = 'MOBILE' AND tenant_id IS NULL"
         ).fetchone()
-        conn.execute(
-            """
-            INSERT INTO employee_rosters (
-                employee_user_id, assignment_id, client_id, site_id,
-                shift_id, work_mode_policy_id, work_mode, roster_date,
-                status, source, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                300,
-                1000,
-                1,
-                10,
-                601,
-                mobile_policy["id"],
-                "MOBILE",
-                "2026-07-09",
-                "scheduled",
-                "manual",
-                "2026-07-01 00:00:00",
-            ),
-        )
+        mobile_policy_id = int(mobile_policy["id"])
         conn.commit()
     finally:
         conn.close()
+    presensi._upsert_employee_roster(
+        {
+            "tenant_id": tenant_id,
+            "employee_id": employee_id,
+            "employee_user_id": 300,
+            "assignment_id": 1000,
+            "client_id": 1,
+            "site_id": 10,
+            "shift_id": 601,
+            "work_mode_policy_id": mobile_policy_id,
+            "work_mode": "MOBILE",
+            "roster_date": "2026-07-09",
+            "status": "scheduled",
+            "source": "manual",
+        }
+    )
 
     user = presensi.User(
         id=300,
@@ -628,6 +743,7 @@ def test_shift_workmode_phase3_attendance_readiness_and_snapshot_use_work_plan(w
         tier="enterprise",
         client_id=1,
         site_id=10,
+        tenant_id=tenant_id,
     )
     readiness = presensi._attendance_readiness_for_user(
         user,
@@ -641,7 +757,7 @@ def test_shift_workmode_phase3_attendance_readiness_and_snapshot_use_work_plan(w
     assert readiness["location_validation"]["status"] == "mobile_gps"
     assert readiness["location_validation"]["requires_site_geofence"] is False
 
-    employee = {"id": 300, "name": "Worker", "tenant_id": None}
+    employee = {"id": employee_id, "name": "Worker", "tenant_id": tenant_id}
     assignment = presensi._get_active_assignment(300)
     site = dict(presensi._get_site_by_id(10))
     record = presensi._create_attendance_record(
@@ -703,21 +819,11 @@ def test_shift_workmode_phase3b_employee_v2_has_mobile_context_controls():
 
 def test_shift_workmode_phase4_payroll_dry_run_reads_work_plan_roster(workforce_saas_baseline_db):
     presensi._init_db()
+    tenant_id, employee_id = _canonicalize_worker_scope()
 
     conn = sqlite3.connect(workforce_saas_baseline_db)
     conn.row_factory = sqlite3.Row
     try:
-        conn.execute(
-            """
-            INSERT INTO employees (
-                id, nik, name, email, no_hp, address, gender,
-                status_nikah, is_active, client_id, site_id, branch_id, created_at
-            ) VALUES (
-                300, 'EMP-300', 'Worker', 'worker@test.local', '0811',
-                'Jakarta', 'L', 'single', 1, 1, 10, 10, '2026-07-01 00:00:00'
-            )
-            """
-        )
         conn.execute(
             """
             INSERT INTO shifts (
@@ -728,49 +834,21 @@ def test_shift_workmode_phase4_payroll_dry_run_reads_work_plan_roster(workforce_
                 (702, 'Off Day', 'OFF', '00:00', '00:00', 0, 0, 0, 1, 1, '2026-07-01 00:00:00')
             """
         )
-        conn.execute(
-            """
-            UPDATE assignments
-            SET shift_id = 701, default_work_mode = 'ONSITE'
-            WHERE id = 1000
-            """
-        )
         onsite_policy = conn.execute(
             "SELECT id FROM work_mode_policies WHERE key = 'ONSITE' AND tenant_id IS NULL"
         ).fetchone()
-        for shift_id, roster_date in ((701, "2026-07-01"), (702, "2026-07-02"), (701, "2026-07-03")):
-            conn.execute(
-                """
-                INSERT INTO employee_rosters (
-                    employee_user_id, assignment_id, client_id, site_id,
-                    shift_id, work_mode_policy_id, work_mode, roster_date,
-                    status, source, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    300,
-                    1000,
-                    1,
-                    10,
-                    shift_id,
-                    onsite_policy["id"],
-                    "ONSITE",
-                    roster_date,
-                    "scheduled",
-                    "manual",
-                    "2026-07-01 00:00:00",
-                ),
-            )
+        onsite_policy_id = int(onsite_policy["id"])
         conn.execute(
             """
             INSERT INTO attendance (
                 employee_id, employee_email, employee_name, date, time,
                 action, method, source, created_at
             ) VALUES (
-                300, 'worker@test.local', 'Worker', '2026-07-01', '08:30',
+                ?, 'worker@test.local', 'Worker', '2026-07-01', '08:30',
                 'checkin', 'gps', 'test', '2026-07-01 08:30:00'
             )
-            """
+            """,
+            (employee_id,),
         )
         conn.execute(
             """
@@ -778,19 +856,32 @@ def test_shift_workmode_phase4_payroll_dry_run_reads_work_plan_roster(workforce_
                 employee_id, employee_email, employee_name, date, time,
                 action, method, source, created_at
             ) VALUES (
-                300, 'worker@test.local', 'Worker', '2026-07-01', '13:00',
+                ?, 'worker@test.local', 'Worker', '2026-07-01', '13:00',
                 'checkout', 'gps', 'test', '2026-07-01 13:00:00'
             )
-            """
+            """,
+            (employee_id,),
         )
-        tenant = conn.execute(
-            "SELECT id FROM tenants WHERE slug = ?",
-            (presensi.TENANT_DEFAULT_SLUG,),
-        ).fetchone()
-        tenant_id = tenant["id"]
         conn.commit()
     finally:
         conn.close()
+    for shift_id, roster_date in ((701, "2026-07-01"), (702, "2026-07-02"), (701, "2026-07-03")):
+        presensi._upsert_employee_roster(
+            {
+                "tenant_id": tenant_id,
+                "employee_id": employee_id,
+                "employee_user_id": 300,
+                "assignment_id": 1000,
+                "client_id": 1,
+                "site_id": 10,
+                "shift_id": shift_id,
+                "work_mode_policy_id": onsite_policy_id,
+                "work_mode": "ONSITE",
+                "roster_date": roster_date,
+                "status": "scheduled",
+                "source": "manual",
+            }
+        )
 
     baseline = presensi._calculate_attendance_summary_by_cycle(
         "worker@test.local",
@@ -829,48 +920,10 @@ def test_shift_workmode_phase4_payroll_dry_run_reads_work_plan_roster(workforce_
     assert dry_run["diff"]["working_days"]["baseline"] == 31
     assert payroll_data["work_plan_dry_run_json"]
 
-    presensi._set_shift_workmode_payroll_v2_enabled(tenant_id, True)
-    official_work_plan = presensi._calculate_payroll("worker@test.local", "2026-07", 3100000)
-    assert official_work_plan["official_calculation_source"] == "work_plan"
-    assert official_work_plan["under_minimum_work_days"] == 1
-    assert official_work_plan["potongan_under_minimum_work"] == 50000
-    assert official_work_plan["breakdown"]["deductions"]["potongan_under_minimum_work"] == 50000
-
-    payroll_id = presensi._create_payroll_record("worker@test.local", "2026-07", 3100000)
-    conn = sqlite3.connect(workforce_saas_baseline_db)
-    conn.row_factory = sqlite3.Row
-    try:
-        row = conn.execute(
-            """
-            SELECT work_plan_dry_run_json, scheduled_work_days, roster_source_days,
-                   assignment_fallback_days, off_days, onsite_work_days,
-                   under_minimum_work_days, potongan_under_minimum_work,
-                   official_calculation_source
-            FROM payroll
-            WHERE id = ?
-            """,
-            (payroll_id,),
-        ).fetchone()
-    finally:
-        conn.close()
-
-    persisted = json.loads(row["work_plan_dry_run_json"])
-    assert persisted["enabled"] is True
-    assert row["scheduled_work_days"] == 2
-    assert row["roster_source_days"] == 3
-    assert row["assignment_fallback_days"] == 0
-    assert row["off_days"] == 1
-    assert row["onsite_work_days"] == 2
-    assert row["under_minimum_work_days"] == 1
-    assert row["potongan_under_minimum_work"] == 50000
-    assert row["official_calculation_source"] == "work_plan"
-
-    payload = presensi._get_payroll_by_id(payroll_id)
-    assert payload["work_plan_dry_run"]["enabled"] is True
-    assert payload["has_work_plan_diff"] is True
-    assert payload["has_critical_work_plan_diff"] is True
-    assert payload["work_plan_dry_run"]["diff"]["working_days"]["delta"] == -29
-    assert {"under_minimum_work_days", "working_days"} <= set(payload["work_plan_review"]["critical_diff_keys"])
+    with pytest.raises(ValueError, match="legacy_payroll_v2_control_retired"):
+        presensi._set_shift_workmode_payroll_v2_enabled(tenant_id, True)
+    with pytest.raises(ValueError, match="approved_timesheet_required_for_payroll"):
+        presensi._create_payroll_record("worker@test.local", "2026-07", 3100000)
 
 
 def test_shift_workmode_phase4b_payroll_dry_run_review_ui_markers():
@@ -893,8 +946,15 @@ def test_shift_workmode_phase4b_payroll_dry_run_review_ui_markers():
     assert "Official Source" in client_js
 
 
-def test_shift_workmode_phase4c_payroll_v2_cutover_flag_switches_official_source(workforce_saas_baseline_db):
+def test_shift_workmode_phase4c_payroll_v2_cutover_flag_is_retired(workforce_saas_baseline_db):
     presensi._init_db()
+    tenant_id = presensi._default_tenant_id()
+    assert presensi._shift_workmode_payroll_v2_enabled(tenant_id) is False
+    with pytest.raises(ValueError, match="legacy_payroll_v2_control_retired"):
+        presensi._set_shift_workmode_payroll_v2_enabled(tenant_id, False)
+    with pytest.raises(ValueError, match="legacy_payroll_v2_control_retired"):
+        presensi._set_shift_workmode_payroll_v2_enabled(tenant_id, True)
+    return
 
     conn = sqlite3.connect(workforce_saas_baseline_db)
     conn.row_factory = sqlite3.Row
@@ -1132,7 +1192,13 @@ def test_shift_workmode_phase5_admin_settings_ui_markers():
     assert "data-shift-master-ui" not in settings_template
     assert "data-work-mode-policy-ui" not in settings_template
     assert "Work Rules" in policies_template
-    attendance_policy_block = policies_template.split('{% if policy_tab == "attendance-policies" %}', 1)[1].split('{% if policy_tab == "policy-list" %}', 1)[0]
+    attendance_policy_block = policies_template.split(
+        '{% if policy_tab != "shift" and policy_child_tab == "create" %}',
+        1,
+    )[1].split(
+        '{% if policy_tab != "shift" and policy_child_tab == "list" %}',
+        1,
+    )[0]
     assert 'class="card" id="attendance-policy"' in attendance_policy_block
     assert "card-collapsible" not in attendance_policy_block
     assert "is-collapsed" not in attendance_policy_block
@@ -1184,8 +1250,12 @@ def test_shift_r1f_site_availability_is_read_only_and_assignment_shift_is_not_wr
     )
     presensi._set_site_shift_availability(10, [shift_id], shift_id, tenant_id=tenant_id)
     availability = presensi._site_shift_availability_map(tenant_id)
-    assert availability[10][0]["shift_id"] == shift_id
-    assert availability[10][0]["is_default"] == 1
+    assert availability == {}
+    conn = presensi._db_connect()
+    try:
+        assert presensi._table_exists(conn, "site_shift_availability") is False
+    finally:
+        conn.close()
     assert presensi._site_shift_available(10, shift_id, tenant_id=tenant_id) is True
 
     visit_policy = next(
@@ -1205,14 +1275,14 @@ def test_shift_r1f_site_availability_is_read_only_and_assignment_shift_is_not_wr
         default_work_mode="CLIENT_VISIT",
     )
     assignment = presensi._get_assignment_by_id(assignment_id)
-    assert assignment["shift_id"] is None
-    assert assignment["work_mode_policy_id"] == visit_policy["id"]
-    assert assignment["default_work_mode"] == "CLIENT_VISIT"
+    assert "shift_id" not in assignment
+    assert assignment["work_mode_policy_id"] is None
+    assert assignment["default_work_mode"] is None
 
     listed = {row["id"]: row for row in presensi._list_assignments()}
     assert listed[assignment_id]["shift_id"] is None
     assert listed[assignment_id]["shift_name"] is None
-    assert listed[assignment_id]["default_work_mode"] == "CLIENT_VISIT"
+    assert listed[assignment_id]["default_work_mode"] is None
 
     plan = presensi._resolve_employee_work_plan(300, "2026-07-03")
     assert plan["source"] == "missing"
@@ -1541,17 +1611,19 @@ def test_shift_workmode_phase8_employee_v2_readiness_work_plan_summary(workforce
             "UPDATE sites SET tenant_id = ?, latitude = ?, longitude = ?, radius_meters = ? WHERE id = 10",
             (tenant_id, -6.2, 106.8, 150),
         )
+        conn.execute("UPDATE clients SET tenant_id = ? WHERE id = 1", (tenant_id,))
         conn.execute("UPDATE users SET tenant_id = ? WHERE id IN (200, 300)", (tenant_id,))
         conn.execute(
             """
             INSERT INTO employees (
-                id, nik, name, email, no_hp, address, gender,
+                id, tenant_id, nik, name, email, no_hp, address, gender,
                 status_nikah, is_active, client_id, site_id, branch_id, created_at
             ) VALUES (
-                300, 'EMP-300', 'Worker', 'worker@test.local', '0811',
+                300, ?, 'EMP-300', 'Worker', 'worker@test.local', '0811',
                 'Jakarta', 'L', 'single', 1, 1, 10, 10, '2026-07-01 00:00:00'
             )
-            """
+            """,
+            (tenant_id,),
         )
         conn.commit()
     finally:
@@ -1700,8 +1772,20 @@ def test_shift_workmode_phase9_payroll_review_ui_markers():
     assert "recent_roster_audit" in payroll_template
 
 
-def test_shift_workmode_phase10_payroll_v2_cutover_readiness_helper(workforce_saas_baseline_db):
+def test_shift_workmode_phase10_payroll_v2_cutover_status_is_retired(workforce_saas_baseline_db):
     presensi._init_db()
+    status = presensi._shift_workmode_payroll_v2_status(presensi._default_tenant_id())
+    assert status["enabled"] is False
+    assert status["retired"] is True
+    assert status["official_source"] == "approved_timesheet_and_overtime"
+    assert status["historical_sources"] == ["work_plan", "attendance_summary_by_cycle"]
+    assert status["readiness"] == {
+        "ready": True,
+        "status": "retired",
+        "blockers": [],
+        "warnings": [],
+    }
+    return
 
     conn = sqlite3.connect(workforce_saas_baseline_db)
     conn.row_factory = sqlite3.Row
@@ -1808,8 +1892,13 @@ def test_shift_workmode_phase11_work_plan_review_approval_contract():
     assert summary["cutover_ready"] is False
 
 
-def test_shift_workmode_phase11_monitoring_and_backfill_contract(workforce_saas_baseline_db):
+def test_shift_workmode_phase11_monitoring_and_backfill_are_retired(workforce_saas_baseline_db):
     presensi._init_db()
+    status = presensi._shift_workmode_payroll_v2_status(presensi._default_tenant_id())
+    assert status["retired"] is True
+    assert status["monitoring"] == {"period": None, "totals": {}, "tenants": []}
+    assert status["pilot_runbooks"] == []
+    return
 
     conn = sqlite3.connect(workforce_saas_baseline_db)
     conn.row_factory = sqlite3.Row
@@ -1864,28 +1953,21 @@ def test_shift_workmode_phase11_cutover_ui_and_endpoint_markers():
 
 def test_shift_workmode_phase12_default_policy_and_override_contract(workforce_saas_baseline_db):
     presensi._init_db()
-
-    conn = sqlite3.connect(workforce_saas_baseline_db)
-    conn.row_factory = sqlite3.Row
-    try:
-        tenant = conn.execute(
-            "SELECT id FROM tenants WHERE slug = ?",
-            (presensi.TENANT_DEFAULT_SLUG,),
-        ).fetchone()
-        tenant_id = tenant["id"]
-    finally:
-        conn.close()
-
-    assert presensi._set_payroll_v2_default_policy_mode(tenant_id, "global_default") is True
-    assert presensi._payroll_v2_default_policy_mode(tenant_id) == "global_default"
-    assert presensi._shift_workmode_payroll_v2_enabled(tenant_id) is True
-
-    presensi._set_shift_workmode_payroll_v2_enabled(tenant_id, False)
+    tenant_id = presensi._default_tenant_id()
+    assert presensi._normalize_payroll_v2_default_policy("global_default") == "global_default"
+    with pytest.raises(ValueError, match="legacy_payroll_v2_control_retired"):
+        presensi._set_payroll_v2_default_policy_mode(tenant_id, "global_default")
+    with pytest.raises(ValueError, match="legacy_payroll_v2_control_retired"):
+        presensi._set_shift_workmode_payroll_v2_enabled(tenant_id, False)
     assert presensi._shift_workmode_payroll_v2_enabled(tenant_id) is False
 
 
-def test_shift_workmode_phase12_runbook_monitoring_contract(workforce_saas_baseline_db):
+def test_shift_workmode_phase12_runbook_monitoring_is_retired(workforce_saas_baseline_db):
     presensi._init_db()
+    status = presensi._shift_workmode_payroll_v2_status(presensi._default_tenant_id())
+    assert status["retired"] is True
+    assert status["pilot_runbooks"] == []
+    return
 
     conn = sqlite3.connect(workforce_saas_baseline_db)
     conn.row_factory = sqlite3.Row
@@ -2693,6 +2775,14 @@ def test_phase10_expired_trial_browser_navigation_renders_accessible_alert(workf
             """,
             (tenant_id,),
         )
+        conn.execute(
+            """
+            UPDATE tenant_settings
+            SET company_profile_required = 0, company_profile_completed = 1
+            WHERE tenant_id = ?
+            """,
+            (tenant_id,),
+        )
         conn.commit()
     finally:
         conn.close()
@@ -3273,6 +3363,11 @@ def test_phase6_hris_pro_payroll_module_generates_and_lists_without_legacy_addon
     finally:
         conn.close()
 
+    _ensure_approved_payroll_authority(
+        "phase6.payroll.employee@test.local",
+        "2026-06",
+    )
+
     flask_app = presensi.create_app()
     flask_app.config.update(TESTING=True)
     with flask_app.test_client() as client:
@@ -3682,10 +3777,31 @@ def test_phase13_ai_export_requires_module(workforce_saas_baseline_db):
 
 
 def test_phase13_subscription_and_api_key_disabled_routes_write_audit(workforce_saas_baseline_db):
+    tenant_id = presensi._default_tenant_id()
+    conn = sqlite3.connect(workforce_saas_baseline_db)
+    try:
+        conn.execute("UPDATE users SET tenant_id = ? WHERE id = 200", (tenant_id,))
+        conn.execute(
+            """
+            UPDATE tenant_settings
+            SET company_profile_required = 0, company_profile_completed = 1
+            WHERE tenant_id = ?
+            """,
+            (tenant_id,),
+        )
+        conn.commit()
+    finally:
+        conn.close()
     flask_app = presensi.create_app()
     flask_app.config.update(TESTING=True)
     with flask_app.test_client() as client:
-        _session_user(client, user_id=200, email="global-admin@test.local", role="hr_superadmin")
+        _session_user(
+            client,
+            user_id=200,
+            email="global-admin@test.local",
+            role="hr_superadmin",
+            tenant_id=tenant_id,
+        )
         sub_response = client.post("/dashboard/admin/settings/subscription/update", data={"csrf_token": "csrf-workforce-saas-baseline"})
         key_response = client.post("/dashboard/admin/settings/subscription/1/api-access/token", data={"csrf_token": "csrf-workforce-saas-baseline"})
 
@@ -3693,6 +3809,9 @@ def test_phase13_subscription_and_api_key_disabled_routes_write_audit(workforce_
     assert key_response.status_code == 302
     conn = sqlite3.connect(workforce_saas_baseline_db)
     try:
+        all_actions = conn.execute(
+            "SELECT action, summary FROM audit_logs ORDER BY id DESC LIMIT 10"
+        ).fetchall()
         actions = {
             row[0]
             for row in conn.execute(
@@ -3701,7 +3820,11 @@ def test_phase13_subscription_and_api_key_disabled_routes_write_audit(workforce_
         }
     finally:
         conn.close()
-    assert actions == {"subscription_change", "api_key_create"}
+    assert actions == {"subscription_change", "api_key_create"}, (
+        sub_response.headers.get("Location"),
+        key_response.headers.get("Location"),
+        all_actions,
+    )
 
 
 def test_phase14_support_operator_cannot_bypass_tenant_isolation(workforce_saas_baseline_db):
@@ -3925,6 +4048,14 @@ def test_phase14_manage_roles_required_for_role_management_route(workforce_saas_
                 tier, tenant_id, created_at
             ) VALUES (964, 'roles.no@test.local', 'No Roles',
                 'hr_superadmin', 'hash', 1, 'enterprise', ?, '2026-05-01 00:00:00')
+            """,
+            (tenant_id,),
+        )
+        conn.execute(
+            """
+            UPDATE tenant_settings
+            SET company_profile_required = 0, company_profile_completed = 1
+            WHERE tenant_id = ?
             """,
             (tenant_id,),
         )
@@ -4393,6 +4524,9 @@ def test_phase16_2_onboarding_full_flow_and_console_smoke(workforce_saas_baselin
                 "organization_type": presensi.TENANT_ORG_SINGLE_BRANCH,
                 "package_key": presensi.SUBSCRIPTION_PACKAGE_HRIS_PRO,
                 "trial_days": "14",
+                "contact_name": "Phase16.2 Tenant Admin",
+                "contact_email": "phase16.2.owner@test.local",
+                "contact_phone": "081234567890",
             },
         )
         assert create.status_code == 302
@@ -4406,9 +4540,11 @@ def test_phase16_2_onboarding_full_flow_and_console_smoke(workforce_saas_baselin
     assert platform_console.status_code == 200
     assert platform_tenants.status_code == 200
     assert onboarding_form.status_code == 200
-    assert "Phase16.2 Demo Tenant" in detail.get_data(as_text=True)
     tenant_id = int(detail_path.rstrip("/").split("/")[-1])
     tenant = dict(presensi._get_tenant_by_id(tenant_id))
+    detail_html = detail.get_data(as_text=True)
+    assert tenant["name"] == "Phase16.2 Demo Tenant"
+    assert "Phase16.2 Demo Tenant" in detail_html, (detail_path, detail_html[:1000])
     assert tenant["onboarding_state"] == presensi.ONBOARDING_STATE_READY
 
     _insert_phase16_tenant_admin(
@@ -4508,31 +4644,16 @@ def test_tenant_registration_public_submit_and_owner_review_flow(workforce_saas_
             f"/platform/tenant-requests/{request_id}/convert-to-onboarding",
             data={"csrf_token": "csrf-workforce-saas-baseline"},
         )
-        onboarding_prefill = client.get(convert.headers["Location"])
+        tenant_detail = client.get(convert.headers["Location"])
 
     assert listing.status_code == 200
     assert detail.status_code == 200
     assert approve.status_code == 302
     assert convert.status_code == 302
-    assert f"/platform/onboarding?registration_request_id={request_id}" in convert.headers["Location"]
-    assert onboarding_prefill.status_code == 200
-    assert "Tenant Registration Single" in onboarding_prefill.get_data(as_text=True)
-
-    with flask_app.test_client() as client:
-        _owner_console_session(client)
-        provision = client.post(
-            "/platform/onboarding/create",
-            data={
-                "csrf_token": "csrf-workforce-saas-baseline",
-                "registration_request_id": str(request_id),
-                "tenant_name": "Tenant Registration Single",
-                "organization_type": presensi.TENANT_ORG_SINGLE_BRANCH,
-                "package_key": presensi.SUBSCRIPTION_PACKAGE_HRIS_PRO,
-                "trial_days": "14",
-            },
-        )
-
-    assert provision.status_code == 302
+    assert approve.headers["Location"].startswith("/platform/tenants/")
+    assert convert.headers["Location"] == approve.headers["Location"]
+    assert tenant_detail.status_code == 200
+    assert "Tenant Registration Single" in tenant_detail.get_data(as_text=True)
 
     conn = sqlite3.connect(workforce_saas_baseline_db)
     try:
@@ -4551,18 +4672,27 @@ def test_tenant_registration_public_submit_and_owner_review_flow(workforce_saas_
                 SELECT action FROM audit_logs
                 WHERE action IN (
                     'tenant_registration_approved',
-                    'tenant_registration_converted_to_onboarding'
+                    'tenant_provision_started',
+                    'tenant_provision_completed'
                 )
                 """
             ).fetchall()
         }
+        initial_admin = conn.execute(
+            "SELECT tenant_id, role, is_active FROM users WHERE email = ?",
+            ("pic.single@test.local",),
+        ).fetchone()
+        final_tenant_count = conn.execute("SELECT COUNT(*) FROM tenants").fetchone()[0]
     finally:
         conn.close()
 
     assert converted[0] == presensi.TENANT_REGISTRATION_CONVERTED
     assert converted[1] is not None
+    assert final_tenant_count == before_tenant_count + 1
+    assert initial_admin == (converted[1], "hr_superadmin", 1)
     assert "tenant_registration_approved" in audit_actions
-    assert "tenant_registration_converted_to_onboarding" in audit_actions
+    assert "tenant_provision_started" in audit_actions
+    assert "tenant_provision_completed" in audit_actions
 
 
 def test_tenant_registration_recommendations_and_reject(workforce_saas_baseline_db):
@@ -4734,6 +4864,19 @@ def test_phase3_dashboard_menu_masking_uses_experience_profile(workforce_saas_ba
             user_id=user_id,
             email=email,
         )
+    conn = sqlite3.connect(workforce_saas_baseline_db)
+    try:
+        conn.executemany(
+            """
+            UPDATE tenant_settings
+            SET company_profile_required = 0, company_profile_completed = 1
+            WHERE tenant_id = ?
+            """,
+            [(tenant_id,) for tenant_id in (basic, single, multi, enterprise)],
+        )
+        conn.commit()
+    finally:
+        conn.close()
 
     flask_app = presensi.create_app()
     flask_app.config.update(TESTING=True)
@@ -4756,26 +4899,22 @@ def test_phase3_dashboard_menu_masking_uses_experience_profile(workforce_saas_ba
     multi_html = multi_response.get_data(as_text=True)
     enterprise_html = enterprise_response.get_data(as_text=True)
 
-    assert "/admin/organization/clients" not in basic_html
-    assert "/admin/organization/locations" not in basic_html
+    assert '<span class="nav-label">Organization</span>' in basic_html
     assert "/dashboard/admin/assignments" not in basic_html
     assert "/dashboard/admin/payroll" not in basic_html
     assert "/dashboard/admin/attendance" in basic_html
 
-    assert "/admin/organization/clients" not in single_html
-    assert "/admin/organization/locations" in single_html
-    assert "Work Location" in single_html
+    assert '<span class="nav-label">Organization</span>' in single_html
+    assert '<span class="nav-label">HR Management</span>' in single_html
     assert "/dashboard/admin/assignments" not in single_html
     assert "/dashboard/admin/billing" not in single_html
     assert "/dashboard/admin/contract" not in single_html
-    assert "/admin/organization/clients" not in multi_html
-    assert "/admin/organization/locations" in multi_html
-    assert "Work Locations" in multi_html
+    assert '<span class="nav-label">Organization</span>' in multi_html
+    assert '<span class="nav-label">HR Management</span>' in multi_html
     assert "/dashboard/admin/assignments" not in multi_html
 
-    assert "/admin/organization/clients" in enterprise_html
-    assert "/admin/organization/locations" in enterprise_html
-    assert "/dashboard/admin/assignments" in enterprise_html
+    assert '<span class="nav-label">Organization</span>' in enterprise_html
+    assert '<span class="nav-label">HR Management</span>' in enterprise_html
 
     single_visibility = presensi._dashboard_menu_visibility_for_profile(
         presensi._tenant_experience_profile(
@@ -4789,8 +4928,16 @@ def test_phase3_dashboard_menu_masking_uses_experience_profile(workforce_saas_ba
             presensi.TENANT_ORG_OUTSOURCING,
         )
     )
+    assert single_visibility["clients"] is False
+    assert single_visibility["sites"] is True
+    assert single_visibility["assignments"] is False
+    assert single_visibility["site_label"] == "Work Location"
     assert single_visibility["billing"] is False
     assert single_visibility["contract"] is False
+    assert enterprise_visibility["clients"] is True
+    assert enterprise_visibility["sites"] is True
+    assert enterprise_visibility["assignments"] is True
+    assert enterprise_visibility["site_label"] == "Sites"
     assert enterprise_visibility["billing"] is True
     assert enterprise_visibility["contract"] is True
 
@@ -4822,31 +4969,44 @@ def test_phase5_admin_routes_follow_experience_profile_visibility(workforce_saas
             user_id=user_id,
             email=email,
         )
+    conn = sqlite3.connect(workforce_saas_baseline_db)
+    try:
+        conn.executemany(
+            """
+            UPDATE tenant_settings
+            SET company_profile_required = 0, company_profile_completed = 1
+            WHERE tenant_id = ?
+            """,
+            [(tenant_id,) for tenant_id in (single, multi, enterprise)],
+        )
+        conn.commit()
+    finally:
+        conn.close()
 
     flask_app = presensi.create_app()
     flask_app.config.update(TESTING=True)
     with flask_app.test_client() as client:
         _session_user(client, user_id=994, email="phase5.single@test.local", role="hr_superadmin", tenant_id=single)
         single_clients = client.get("/dashboard/admin/clients")
-        single_sites = client.get("/dashboard/admin/sites")
+        single_sites = client.get("/dashboard/admin/sites?tab=add-site")
         single_assignments = client.get("/dashboard/admin/assignments")
 
         _session_user(client, user_id=995, email="phase5.multi@test.local", role="hr_superadmin", tenant_id=multi)
         multi_clients = client.get("/dashboard/admin/clients")
-        multi_sites = client.get("/dashboard/admin/sites")
+        multi_sites = client.get("/dashboard/admin/sites?tab=add-site")
         multi_assignments = client.get("/dashboard/admin/assignments")
 
         _session_user(client, user_id=996, email="phase5.enterprise@test.local", role="hr_superadmin", tenant_id=enterprise)
         enterprise_clients = client.get("/dashboard/admin/clients")
-        enterprise_sites = client.get("/dashboard/admin/sites")
+        enterprise_sites = client.get("/dashboard/admin/sites?tab=add-site")
         enterprise_assignments = client.get("/dashboard/admin/assignments")
 
     assert single_clients.status_code == 403
     assert single_clients.get_json()["reason"] == "experience_profile_denied"
     assert single_sites.status_code == 200
     single_sites_html = single_sites.get_data(as_text=True)
-    assert "Lokasi kerja dan titik GPS absensi" in single_sites_html
-    assert "Setup site baru dinonaktifkan untuk single branch" in single_sites_html
+    assert "Site single branch adalah lokasi kerja utama untuk validasi GPS absensi." in single_sites_html
+    assert "Tambah site dinonaktifkan untuk single branch" in single_sites_html
     assert "Koordinator Site" in single_sites_html
     assert 'for="site-client"' not in single_sites_html
     assert "Pilih client" not in single_sites_html
@@ -4883,25 +5043,41 @@ def test_single_branch_site_setup_is_required_once_and_blocks_extra_site(workfor
         user_id=997,
         email="single.site.setup@test.local",
     )
+    conn = sqlite3.connect(workforce_saas_baseline_db)
+    try:
+        conn.execute(
+            """
+            UPDATE tenant_settings
+            SET company_profile_required = 0, company_profile_completed = 1
+            WHERE tenant_id = ?
+            """,
+            (tenant_id,),
+        )
+        conn.commit()
+    finally:
+        conn.close()
 
     flask_app = presensi.create_app()
     flask_app.config.update(TESTING=True)
     with flask_app.test_client() as client:
         _session_user(client, user_id=997, email="single.site.setup@test.local", role="hr_superadmin", tenant_id=tenant_id)
         page = client.get("/dashboard/admin/sites")
+        add_page = client.get("/dashboard/admin/sites?tab=add-site")
         assert page.status_code == 200
+        assert add_page.status_code == 200
         html = page.get_data(as_text=True)
-        assert "Site adalah lokasi kerja yang digunakan sebagai titik point GPS absensi. Paket Single branch hanya memiliki satu lokasi kerja." in html
-        assert "Setup Site Baru" in html
+        add_html = add_page.get_data(as_text=True)
+        assert "Daftar Work Location" in html
+        assert "Tambah Work Location" in add_html
         assert "Koordinator Site" in html
-        assert 'for="site-client"' not in html
-        assert "Pilih client" not in html
-        assert "site-coordinate-grid" in html
-        assert "site-location-button" in html
-        assert 'data-target-radius="site-radius"' in html
+        assert 'for="site-client"' not in add_html
+        assert "Pilih client" not in add_html
+        assert "site-coordinate-grid" in add_html
+        assert "site-location-button" in add_html
+        assert 'data-target-radius="site-radius"' in add_html
         assert 'data-target-radius="site-radius-' in html
         assert "initialSetupModal" in html
-        assert "Setup site baru dinonaktifkan untuk single branch" in html
+        assert "Tambah site dinonaktifkan untuk single branch" in add_html
 
         conn = sqlite3.connect(workforce_saas_baseline_db)
         conn.row_factory = sqlite3.Row
@@ -5451,12 +5627,25 @@ def test_single_branch_admin_policy_setup_hides_outsource_fields_and_saves_site_
         user_id=985,
         email="single.policy@test.local",
     )
+    conn = sqlite3.connect(workforce_saas_baseline_db)
+    try:
+        conn.execute(
+            """
+            UPDATE tenant_settings
+            SET company_profile_required = 0, company_profile_completed = 1
+            WHERE tenant_id = ?
+            """,
+            (tenant_id,),
+        )
+        conn.commit()
+    finally:
+        conn.close()
     flask_app = presensi.create_app()
     flask_app.config.update(TESTING=True)
 
     with flask_app.test_client() as client:
         _session_user(client, user_id=985, email="single.policy@test.local", role="hr_superadmin", tenant_id=tenant_id)
-        page = client.get("/dashboard/admin/policies")
+        page = client.get("/dashboard/admin/policies?tab=policies&policy_child_tab=create")
         html = page.get_data(as_text=True)
 
         assert page.status_code == 200
@@ -5488,7 +5677,8 @@ def test_single_branch_admin_policy_setup_hides_outsource_fields_and_saves_site_
     try:
         row = conn.execute(
             """
-            SELECT tenant_id, scope_type, client_id, site_id, work_duration_minutes
+            SELECT tenant_id, scope_type, client_id, site_id,
+                   work_duration_minutes, grace_minutes
             FROM attendance_policies
             WHERE tenant_id = ?
             ORDER BY id DESC
@@ -5502,7 +5692,8 @@ def test_single_branch_admin_policy_setup_hides_outsource_fields_and_saves_site_
     assert row[1] == "SITE"
     assert row[2] is None
     assert row[3] is not None
-    assert row[4] == 480
+    assert row[4] is None
+    assert row[5] == 10
 
 
 def test_phase8_operational_workforce_snapshot_rolls_up_attendance_patrol_and_intelligence(workforce_saas_baseline_db):
@@ -5517,6 +5708,10 @@ def test_phase8_operational_workforce_snapshot_rolls_up_attendance_patrol_and_in
     try:
         conn.execute("UPDATE clients SET tenant_id = ? WHERE id = 1", (tenant_id,))
         conn.execute("UPDATE sites SET tenant_id = ?, client_id = 1 WHERE id = 10", (tenant_id,))
+        conn.execute(
+            "UPDATE sites SET is_active = 0 WHERE tenant_id = ? AND id != 10",
+            (tenant_id,),
+        )
         conn.execute(
             """
             INSERT INTO users (

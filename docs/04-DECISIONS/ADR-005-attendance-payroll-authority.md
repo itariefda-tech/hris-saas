@@ -32,6 +32,10 @@ The official chain is `attendance_events -> attendance_calculations -> approved/
 
 Corrections, leave, schedule context, approval, locks, and recalculation must affect their owning stage. Payroll cannot silently calculate from the legacy attendance table.
 
+The runtime retirement contract is `ds9.legacy_retirement.v1`. The canonical
+Attendance writer is mandatory, legacy Payroll calculation is preview/read-only,
+and retired environment or tenant controls cannot restore legacy authority.
+
 ## Prohibited Legacy Paths
 
 - legacy `attendance` as official Payroll source;
