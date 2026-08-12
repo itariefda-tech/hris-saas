@@ -24,6 +24,39 @@
 - Preserve the canonical Attendance-to-Payroll chain in ADR-005 and roster ownership in ADR-004.
 - Keep Employee, Organization, Assignment, and schedule ownership separate.
 
+## Git Workflow
+
+- `main` adalah branch stabil untuk milestone atau release-worthy state. Jangan
+  gunakan `main` untuk development harian atau merge hanya demi menyamakan branch.
+- `dev` adalah canonical active-development branch. Windows dan MacBook wajib
+  melanjutkan pekerjaan serial melalui `origin/dev` yang sama.
+- Sebelum mulai pada device mana pun, pastikan worktree bersih lalu jalankan:
+
+  ```bash
+  git switch dev
+  git fetch origin
+  git pull --rebase origin dev
+  git status
+  ```
+
+- Sebelum mengakhiri sesi atau berpindah device, stage hanya file yang memang
+  dikerjakan, lalu commit dan push:
+
+  ```bash
+  git status
+  git add <file-yang-dikerjakan>
+  git commit -m "<pesan yang jelas>"
+  git push origin dev
+  ```
+
+- Branch tidak boleh merepresentasikan device atau agent. Nama permanen seperti
+  `windows`, `mac`, `codex`, atau `gemini` dilarang.
+- Branch `feat/*`, `fix/*`, `refactor/*`, atau `audit/*` hanya digunakan untuk
+  pekerjaan yang memang perlu isolasi. Branch tersebut dibuat dari `dev`, diuji,
+  segera diintegrasikan kembali ke `dev`, lalu dibersihkan setelah terbukti aman.
+- Promosi `dev` ke `main` hanya dilakukan setelah milestone diterima dan quality
+  gate relevan lulus. Jangan force-push atau membuang commit untuk merapikan graph.
+
 Instruksi ini berlaku untuk seluruh repository. Tujuannya adalah membuat agent
 bekerja proaktif, vision-driven, dan pattern-aware tanpa memperluas scope secara
 sembarangan.
