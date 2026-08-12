@@ -1332,6 +1332,14 @@ html[data-theme="light"] .sidebar .nav .nav-child-link[aria-current="page"]{
   color:#1d4ed8;
   background:rgba(59,130,246,.12);
 }
+.policy-status-badge.is-expiring{
+  background:rgba(245, 158, 11, .14);
+  color:#fbbf24;
+}
+html[data-theme="light"] .policy-status-badge.is-expiring{
+  background:#fef3c7;
+  color:#92400e;
+}
 .policy-status-badge.is-ended{
   color:#b45309;
   background:rgba(245,158,11,.14);

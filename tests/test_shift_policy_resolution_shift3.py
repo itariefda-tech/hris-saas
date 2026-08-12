@@ -240,7 +240,7 @@ def test_shift3_unsafe_assignment_shift_references_are_not_consulted_after_r1d(
     assert "employee_roster_missing" in {item["code"] for item in plan["blockers"]}
 
 
-def test_shift3_policy_overrides_evaluation_but_not_shift_schedule(shift3_db):
+def test_shift3_policy_time_rules_are_retired_and_shift_grace_wins(shift3_db):
     assignment_id = _insert_assignment(
         tenant_id=shift3_db["tenant_a"],
         shift_id=shift3_db["shift_a"],
@@ -280,9 +280,9 @@ def test_shift3_policy_overrides_evaluation_but_not_shift_schedule(shift3_db):
     assert plan["assignment_id"] == assignment_id
     assert contract["scheduled_start"] == "08:00"
     assert contract["scheduled_end"] == "17:00"
-    assert contract["grace_minutes"] == 12
-    assert contract["late_threshold_minutes"] == 20
-    assert contract["allowed_late_minutes"] == 20
+    assert contract["grace_minutes"] == 5
+    assert contract["late_threshold_minutes"] == 0
+    assert contract["allowed_late_minutes"] == 5
     assert contract["minimum_work_minutes"] == 450
     assert contract["attendance_policy_id"] == policy_id
     assert contract["attendance_policy_match"] == "shift_specific"

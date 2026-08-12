@@ -533,6 +533,28 @@ def test_policy_resolution_uses_site_then_single_site_client_and_ignores_global(
     assert default_policy.get("cutoff_time") is None
 
 
+def test_expired_matching_policy_returns_explicit_policy_gap(payroll_db):
+    _seed_employee_policy(
+        payroll_db,
+        schedule=presensi.PAYROLL_SCHEDULE_MID_MONTH,
+        scheme=presensi.PAYROLL_SCHEME_PRORATED,
+    )
+    conn = sqlite3.connect(payroll_db)
+    try:
+        conn.execute(
+            "UPDATE attendance_policies SET effective_to = '2026-01-31' WHERE id = 1"
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    policy = presensi._resolve_attendance_policy(1, 1, None, "2026-02-01")
+
+    assert policy["policy_source"] == "tenant_policy_gap"
+    assert policy["policy_gap"] == 1
+    assert policy["policy_locked"] == 0
+
+
 def test_prorated_payroll_uses_only_attendance_inside_pay_cycle(payroll_db):
     _seed_employee_policy(
         payroll_db,

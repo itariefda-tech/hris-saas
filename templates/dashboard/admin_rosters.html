@@ -324,6 +324,35 @@
     </form>
 
   {% elif roster_tab == "lock" %}
+    <section class="card roster-tool-card" data-work-mode-publish-readiness aria-live="polite">
+      <div class="card-header-actions">
+        <div>
+          <strong>Publish Readiness</strong>
+          <div class="muted">Authority: Roster Employee · {{ publish_readiness.target_count }} target pada periode ini.</div>
+        </div>
+        <span class="badge {{ 'approved' if publish_readiness.ready else 'pending' }}">
+          {{ 'Siap dikunci' if publish_readiness.ready else publish_readiness.blocker_count ~ ' blocker' }}
+        </span>
+      </div>
+      {% if publish_readiness.blockers %}
+      <div class="table-wrap">
+        <table class="table" aria-label="Work Mode publish blockers">
+          <thead><tr><th>Reason Code</th><th>Masalah</th><th>Tindakan</th></tr></thead>
+          <tbody>
+            {% for blocker in publish_readiness.blockers %}
+            <tr>
+              <td><code>{{ blocker.code }}</code></td>
+              <td>{{ blocker.message }}</td>
+              <td>{{ blocker.action }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="alert success" role="status">Seluruh target memiliki snapshot Work Mode dan policy version yang valid.</div>
+      {% endif %}
+    </section>
     <form class="card roster-tool-card" method="post" action="{{ url_for('admin.rosters_lock') }}" data-roster-lock>
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
       <input type="hidden" name="month" value="{{ month_key }}" />
@@ -357,7 +386,7 @@
         </div>
       </div>
       <div class="btn-row">
-        <button class="btn danger" type="submit">Lock</button>
+        <button class="btn danger" type="submit" {% if not publish_readiness.ready %}disabled aria-disabled="true" title="Selesaikan blocker publish terlebih dahulu"{% endif %}>Lock</button>
       </div>
     </form>
   {% endif %}
@@ -402,7 +431,7 @@
             <td>
               <div class="attendance-cell-pair">
                 <div class="attendance-cell-main roster-mode-label">{% if (row.work_mode or row.work_mode_key) == "CLIENT_VISIT" %}Visit{% elif (row.work_mode or row.work_mode_key) == "REMOTE" %}Remote{% else %}Office{% endif %}</div>
-                <div class="attendance-cell-sub"><strong>{{ row.source or "manual" }}</strong></div>
+                <div class="attendance-cell-sub"><strong>Roster · {{ row.source or "manual" }}</strong> · v{{ row.work_mode_policy_version or "-" }} · #{{ row.work_mode_policy_version_id or "-" }}</div>
               </div>
             </td>
             <td>{{ row.notes or "-" }}</td>

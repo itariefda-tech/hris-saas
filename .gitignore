@@ -1,5 +1,6 @@
 # Python
 __pycache__/
+.pytest_cache/
 *.pyc
 *.pyo
 *.pyd
@@ -10,6 +11,8 @@ venv/
 
 # Database & runtime
 presensi.db
+presensi.db-shm
+presensi.db-wal
 app.db
 *.sqlite
 *.sqlite3

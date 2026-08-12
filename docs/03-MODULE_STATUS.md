@@ -24,7 +24,7 @@ Statuses are conservative and evidence-based. `PARTIAL` means active runtime cap
 |---|---|---|---|---|---|---|
 | SaaS Platform | PARTIAL | [saas-platform.md](05-MODULES/saas-platform.md) | 2026-08-10 | database, auth | production/environment proof | Run environment-specific cutover gates before production claim. |
 | Organization | PARTIAL | [organization.md](05-MODULES/organization.md) | 2026-08-10 | SaaS Platform | none | Validate full tenant-isolated UI persistence when next changed. |
-| Employee | PARTIAL | [employee.md](05-MODULES/employee.md) | 2026-08-10 | Organization | none | Keep lifecycle consumers aligned with service owner. |
+| Employee | PARTIAL | [employee.md](05-MODULES/employee.md) | 2026-08-12 | Organization | XLSX create-only import | Continue the active import roadmap from Phase 2 without bypassing the Employee service owner. |
 | Assignment & Deployment | PARTIAL | [assignment.md](05-MODULES/assignment.md) | 2026-08-10 | Employee, Organization | canonical convergence | Continue the single active Assignment roadmap. |
 | Shift & Work Mode | PARTIAL | [shift-work-mode.md](05-MODULES/shift-work-mode.md) | 2026-08-10 | Assignment | external Rotation/Crew pilot | Capture external pilot evidence without creating schedule authority. |
 | Attendance | PARTIAL | [attendance.md](05-MODULES/attendance.md) | 2026-08-10 | Shift & Work Mode | device/deployment boundary | Re-run scoped local gate after documentation moves; keep device evidence separate. |
@@ -34,4 +34,3 @@ Statuses are conservative and evidence-based. `PARTIAL` means active runtime cap
 | PKWT | PARTIAL | [pkwt.md](05-MODULES/pkwt.md) | 2026-08-10 | Employee | none | Expand only from verified service/migration contracts. |
 | Reporting | PARTIAL | [reporting.md](05-MODULES/reporting.md) | 2026-08-10 | operational domains | downstream parity | Verify each report against its canonical domain owner. |
 | Patrol Ops | PARTIAL | [patrol-ops.md](05-MODULES/patrol-ops.md) | 2026-08-10 | SaaS Platform, Employee | optional add-on | Keep add-on gating and production evidence explicit. |
-

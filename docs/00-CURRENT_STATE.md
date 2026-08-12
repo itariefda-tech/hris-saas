@@ -34,6 +34,7 @@ All active modules are summarized in [03-MODULE_STATUS.md](03-MODULE_STATUS.md).
 Current active concerns are limited to:
 
 - Assignment & Deployment canonicalization after the completed Phase 0 audit.
+- Employee import XLSX create-only; Phase 0–1 are complete and Phase 2 remains pending.
 - Rotation & Crew external pilot evidence; RCR-0 through RCR-5 and local disposable rehearsal are complete.
 - Production/environment proof that cannot be inferred from local SQLite or automated tests.
 
@@ -60,4 +61,3 @@ Current active concerns are limited to:
 4. Relevant accepted ADR under [04-DECISIONS/](04-DECISIONS/README.md).
 5. One active execution document only when working on that concern.
 6. Runtime code, schema, migration, and tests, which override documentation drift.
-
