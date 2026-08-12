@@ -10,6 +10,8 @@ venv/
 
 # Database & runtime
 presensi.db
+presensi.db-shm
+presensi.db-wal
 app.db
 *.sqlite
 *.sqlite3

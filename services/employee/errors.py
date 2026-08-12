@@ -32,3 +32,13 @@ class EmployeeServiceForbidden(EmployeeServiceError):
 class EmployeeServiceNotFound(EmployeeServiceError):
     status_code = 404
     code = "employee_not_found"
+
+
+class EmployeeCreateConflict(EmployeeServiceError):
+    status_code = 409
+    code = "employee_create_conflict"
+
+
+class EmployeeCreateInvariantError(EmployeeServiceError):
+    status_code = 500
+    code = "employee_create_invariant_error"

@@ -1,0 +1,1913 @@
+# Roadmap Import Data Employee via Template XLSX
+
+Tanggal keputusan: 2026-08-12
+
+Status: **Phase 1 complete; Phase 2 ready after user confirmation**
+
+Scope: Employee Master Data / Employee Data Tab 6
+
+Mode import: **create-only**
+Nama file dipertahankan sesuai keputusan pengguna: `import_data_emplyee.md`
+
+## 1. Tujuan
+
+Roadmap ini mengunci rancangan fitur import employee melalui file `.xlsx` yang
+wajib berasal dari template yang diunduh dari aplikasi. Fitur ditujukan untuk
+mempercepat pembuatan Employee Master Data tanpa membuat jalur domain paralel,
+tanpa menimpa employee existing, tanpa membuat akun atau assignment secara diam-diam,
+dan tanpa menghasilkan partial data yang sulit dipulihkan.
+
+Target user flow:
+
+```text
+Daftar Employee
+-> Unduh Template Import
+-> Admin mengisi workbook
+-> Upload workbook yang sama
+-> Validasi dan preview tanpa persistence Employee
+-> Perbaiki file jika ada blocker
+-> Konfirmasi warning bila ada
+-> Commit create-only secara atomik
+-> Tampilkan hasil dan audit trail
+-> Employee baru muncul sebagai draft setelah reload
+```
+
+## 2. Keputusan yang Sudah Dikunci
+
+Keputusan berikut bukan open question saat implementasi:
+
+1. Import hanya `create-only`.
+2. Import tidak mendukung update, overwrite, merge, upsert, atau revive employee
+   yang pernah dihapus.
+3. Workbook harus berasal dari aplikasi dan lolos verifikasi manifest/signature.
+4. Tenant selalu berasal dari session actor, tidak pernah dipercaya dari cell XLSX.
+5. Semua employee hasil import dibuat sebagai Employee Master berstatus `draft`.
+6. Import tidak membuat atau mengaktifkan `users`, password, invitation, assignment,
+   deployment, shift, roster, work mode, attendance readiness, maupun payroll run.
+7. Import tidak memanggil route create existing secara internal karena route tersebut
+   memiliki side effect operational readiness.
+8. Satu batch menggunakan prinsip all-or-nothing. Tidak ada opsi "import baris yang
+   valid saja" pada versi pertama.
+9. Preview tidak boleh menulis Employee Master atau child records.
+10. Commit wajib mengulang validasi yang dapat berubah akibat concurrency.
+11. Dokumen/file employee tidak diambil dari path, URL, base64, atau embedded object
+    di workbook. Upload dokumen tetap melalui Document Management setelah employee ada.
+12. Field Assignment & Deployment bukan bagian import Employee Master.
+13. Export daftar employee existing tetap fitur berbeda dari download template import.
+14. Implementasi dilakukan bertahap dan setiap fase memiliki go/no-go gate.
+
+## 3. Source of Truth dan Urutan Baca Wajib
+
+Setiap agent yang mengerjakan fase roadmap ini wajib membaca ulang, bukan hanya
+mengandalkan roadmap ini:
+
+1. `AGENTS.md`
+2. `DOCS_START_HERE.md`
+3. `docs/README_DOCS_MAP.md`
+4. `docs/ui-ux/UI_UX_DEFAULT_ADMIN_DASHBOARD_RULES.md`
+5. `docs/workforce-saas-core/README_WORKFORCE.md`
+6. `docs/workforce-saas-core/82-EMPLOYEE_DATA_ROADMAP.md`
+7. `docs/employee/EMPLOYEE_FIELD_DICTIONARY.md`
+8. `docs/employee/EMPLOYEE_DATA_MAPPING.md`
+9. `docs/employee/EMPLOYEE_VALIDATION_RULES.md`
+10. `docs/employee/EMPLOYEE_DEPENDENCY_MAP.md`
+11. `docs/employee/EMPLOYEE_PHASE14_DOCUMENTATION_HANDOVER.md`
+12. `docs/employee/EMPLOYEE_PHASE13_TESTING_HARDENING.md`
+13. `docs/employee/EMPLOYEE_PHASE12_SEARCH_FILTER_EXPORT.md`
+14. `docs/workforce-saas-core/12-tenant-scope-validation-spec.md`
+15. `docs/workforce-saas-core/32-enterprise-route-audit-logging-model.md`
+16. `docs/workforce-saas-core/38-enterprise-permission-matrix.md`
+17. `docs/hr/pkwt/PKWT_IMPORT_SPECIFICATION.md` hanya sebagai pembanding pola,
+    bukan sebagai parser atau kontrak yang boleh disalin langsung.
+
+Sebelum coding UI, agent juga wajib memeriksa:
+
+- `templates/dashboard/base.html`
+- `static/css/dashboard.css`
+- `templates/dashboard/admin_employees.html`
+- `templates/dashboard/employees/_list_binder.html`
+- minimal satu flow admin upload/preview yang paling mendekati
+
+Sebelum coding service/route, agent wajib memeriksa:
+
+- `services/employee/core_service.py`
+- `services/employee/validation.py`
+- `services/employee/permissions.py`
+- `repositories/employee/core_repository.py`
+- route Employee admin aktif di `app.py`
+- seluruh test `tests/test_employee_core7_phase*.py`
+
+Jika implementasi runtime berbeda dari dokumen, fase harus berhenti pada audit dan
+memperbarui decision record. Agent tidak boleh memilih salah satunya secara diam-diam.
+
+## 4. Baseline Repository dan Temuan Risiko
+
+### 4.1 Canonical Employee Data
+
+Employee Data Tab 6 sudah menjadi klasifikasi aktif:
+
+1. Personal
+2. Employment
+3. Education & Experience
+4. Payroll & Finance
+5. Legal & Compliance
+6. Add On
+
+`employees` tetap root compatibility record. Data terstruktur disimpan pada child
+tables dan dimutasi melalui service Employee. Import harus menjadi adapter menuju
+owner tersebut, bukan owner data baru.
+
+### 4.2 Root Schema Masih Memiliki Compatibility Requirement
+
+Root `employees` saat ini masih memiliki kolom `NOT NULL` untuk:
+
+- `nik`
+- `name`
+- `email`
+- `no_hp`
+- `address`
+- `gender`
+- `status_nikah`
+
+Karena itu versi pertama harus meminta field compatibility yang cukup untuk menulis
+root dan child records secara konsisten. Roadmap ini tidak mengizinkan migration
+destruktif hanya agar import menjadi lebih mudah.
+
+### 4.3 Route Create Existing Memiliki Side Effect
+
+Flow `POST /dashboard/admin/employees/create` saat ini dapat:
+
+- membuat root employee;
+- menyinkronkan Employee Data Tab 6;
+- membuat atau memakai user employee;
+- menghasilkan password awal;
+- membuat assignment aktif;
+- mengaktifkan operational scope.
+
+Flow tersebut cocok untuk create interaktif existing, tetapi tidak aman dipakai
+sebagai fungsi import bulk. Import membutuhkan canonical create coordinator yang:
+
+- menerima satu koneksi/transaksi milik batch;
+- tidak melakukan commit internal;
+- tidak melakukan provisioning operasional;
+- tidak menghasilkan credential;
+- tidak memilih site default;
+- tidak membersihkan atau menghapus identity existing;
+- mengembalikan hasil/domain error terstruktur.
+
+### 4.4 Identity Lintas Domain
+
+`employees.id` dan `users.id` adalah dua identitas berbeda. Assignment memakai
+`users.id`, sementara Employee Master memakai `employees.id`. Email masih menjadi
+compatibility lookup untuk beberapa attendance, payroll, assignment, dan reporting
+flow. Import tidak boleh menganggap pembuatan employee sama dengan pembuatan login.
+
+### 4.5 Export Existing Bukan Template
+
+Endpoint export XLSX existing hanya mengekspor directory ringkas. Endpoint tersebut
+tidak boleh diubah maknanya menjadi template import. Nama aksi dan endpoint harus
+tetap berbeda agar admin tidak salah memakai file.
+
+### 4.6 Parser PKWT Bukan Komponen Reusable
+
+Parser PKWT existing membaca ZIP/XML dan sheet pertama dengan mapping kolom hard-coded.
+Parser itu belum memenuhi kebutuhan workbook multi-sheet, manifest signature,
+formula rejection, resource limits, type normalization, serta complete validation.
+Implementasi Employee Import tidak boleh menyalin parser tersebut.
+
+## 5. Invariant Arsitektur
+
+Invariant berikut harus memiliki regression test:
+
+```text
+Import XLSX
+-> adapter parsing
+-> normalized import contract
+-> Employee import validation service
+-> canonical Employee create coordinator
+-> employees + Employee Data Tab 6 child tables
+```
+
+Larangan:
+
+- route melakukan `INSERT INTO employees` langsung;
+- parser memanggil database mutation;
+- service import menduplikasi seluruh validator Employee;
+- template memakai database row ID sebagai referensi user-facing;
+- tenant, actor, audit fields, verification status, atau created timestamp dibaca
+  dari workbook;
+- import memanggil HTTP endpoint Employee per baris;
+- import melakukan request internal ke aplikasinya sendiri;
+- import membuat tabel master alternatif;
+- import memasukkan `site_id`, `client_id`, `branch_id`, `assignment_id`, `shift_id`,
+  roster, atau work mode ke Employee Master;
+- import menganggap warning sebagai success tersembunyi;
+- exception per baris ditelan lalu batch dilaporkan berhasil.
+
+## 6. Scope Fitur
+
+### 6.1 In Scope
+
+- Download template XLSX versioned dan tenant-aware.
+- Template multi-sheet untuk root, one-to-one, dan repeatable Employee Data Tab 6.
+- Reference sheet yang dibangun dari master aktif tenant.
+- Upload `.xlsx` ke private staging storage.
+- Security preflight sebelum workbook diparse.
+- Normalisasi, validation, preview, warning, blocker, dan error workbook.
+- Create-only duplicate detection.
+- Transactional commit all-or-nothing.
+- Batch status, audit, retention, cleanup, retry preview, dan safe recovery.
+- UI admin yang mengikuti `Calm Enterprise Dashboard`.
+- Unit, integration, security, concurrency, regression, dan browser E2E test.
+
+### 6.2 Explicitly Out of Scope
+
+- Update/upsert/overwrite employee existing.
+- Restore employee yang soft-deleted.
+- Hard delete atau rollback dengan menghapus manual employee setelah commit sukses.
+- Pembuatan login, invitation, password, atau credential.
+- Assignment/deployment ke client, branch, project, atau site.
+- Aktivasi employee untuk attendance.
+- Import shift, roster, work mode, payroll run, salary transaction, atau attendance.
+- Embedded documents, macro, image, signature, formula, dan hyperlink sebagai data.
+- CSV, `.xls`, `.xlsm`, `.xlsb`, Google Sheet link, atau workbook pihak ketiga.
+- Scheduled/background import besar pada release pertama.
+- API publik untuk integrator eksternal.
+
+## 7. Kontrak Status Employee Hasil Import
+
+Semua hasil import versi pertama dikunci menjadi:
+
+```text
+employee_employments.employment_status = draft
+employees.is_active = 0
+employee_contracts.contract_status = draft
+employee_contracts.is_active = 0
+bank/compliance/document verification = unverified atau pending_verification
+```
+
+Workbook tidak menyediakan kolom untuk mengubah nilai sistem di atas. Nilai
+`active`, `verified`, `approved`, atau assignment aktif dari workbook harus ditolak,
+bukan dinormalisasi diam-diam.
+
+Setelah import, admin melanjutkan review detail Employee, provisioning akun bila
+diperlukan, dan Assignment & Deployment melalui flow canonical masing-masing.
+
+## 8. Kontrak Workbook XLSX
+
+### 8.1 Nama dan Manifest
+
+Nama download yang direkomendasikan:
+
+```text
+employee_import_template_<tenant_slug>_v1_<YYYYMMDD>.xlsx
+```
+
+Workbook memiliki sheet `__Manifest` yang `veryHidden` dan berisi:
+
+- `template_kind=employee_create_only`
+- `template_version`
+- `schema_contract_version`
+- `tenant_id`
+- `generated_at`
+- `generated_by_user_id`
+- `expires_at`
+- `reference_snapshot_hash`
+- `nonce`
+- `signature`
+
+`signature` adalah HMAC server-side atas seluruh metadata contract penting. Hidden
+sheet bukan security boundary; signature wajib diverifikasi. Template tenant lain,
+template kedaluwarsa, signature berubah, atau versi tidak didukung adalah blocker.
+
+Template berlaku maksimal 30 hari. Jika reference snapshot berubah, validasi boleh
+menampilkan `REFERENCE_SNAPSHOT_STALE` dan meminta download ulang apabila perubahan
+tersebut membuat resolusi ambigu atau tidak valid.
+
+### 8.2 Sheet Resmi
+
+| Sheet | Cardinality | Fungsi |
+| --- | --- | --- |
+| `Instructions` | metadata | Cara isi, kode warna, format, larangan, contoh |
+| `Employees` | satu per employee | Root, personal one-to-one, employment one-to-one |
+| `Addresses` | banyak | Alamat registered/domicile/other |
+| `Family_Members` | banyak | Anggota keluarga |
+| `Emergency_Contacts` | banyak | Kontak darurat |
+| `Contracts` | banyak | Draft riwayat/kontrak |
+| `Educations` | banyak | Pendidikan |
+| `Work_Experiences` | banyak | Pengalaman kerja |
+| `Certifications` | banyak | Sertifikasi |
+| `Bank_Accounts` | banyak | Rekening payroll |
+| `Payroll_Finance` | maksimal satu | Profil pajak/payroll non-transaksional |
+| `Legal_Compliance` | banyak | KTP, NPWP, BPJS, izin, dan compliance lain |
+| `Additional_Profile` | maksimal satu | Ukuran, fisik, dan catatan tambahan |
+| `Medical_Notes` | maksimal satu | Data medis restricted |
+| `Skills` | banyak | Skill employee |
+| `Languages` | banyak | Bahasa employee |
+| `References` | metadata | Enum dan reference master tenant |
+| `__Manifest` | metadata | Identitas dan signature template |
+
+Nama sheet dan header bersifat contract. Rename, delete, duplicate header, tambahan
+unknown header, merged header, atau pergeseran header adalah blocker. Urutan kolom
+boleh dikunci pada v1 untuk menyederhanakan support dan error report.
+
+### 8.3 Relasi Antar-Sheet
+
+Semua sheet data memakai `employee_number` sebagai natural import key. Database
+`employee_id` tidak pernah dicantumkan di template.
+
+Aturan:
+
+- satu `employee_number` tepat satu kali di `Employees`;
+- child row harus menunjuk employee di sheet `Employees` pada workbook yang sama;
+- orphan child row adalah blocker;
+- employee number dibandingkan setelah trim dan normalisasi yang terdokumentasi;
+- case sensitivity employee number harus mengikuti unique contract tenant;
+- tidak ada child row yang boleh menunjuk employee existing karena mode create-only.
+
+### 8.4 Stable Reference
+
+Department, organization unit, position, job level, grade, supervisor, manager,
+payroll group, salary structure, dan bank tidak boleh memakai raw database ID atau
+free-text name sebagai authority.
+
+Template memakai stable code/reference key dari sheet `References`, misalnya:
+
+- `department_code`
+- `organization_unit_code`
+- `position_code`
+- `job_level_code`
+- `grade_code`
+- `supervisor_employee_number`
+- `manager_employee_number`
+- `bank_code`
+- `payroll_group_code`
+- `salary_structure_code`
+
+Jika suatu master belum memiliki stable tenant-scoped code yang tidak ambigu, field
+tersebut tidak boleh diaktifkan dalam import sampai owner domain menyediakan resolver
+canonical. Agent dilarang fallback ke pencocokan nama pertama.
+
+### 8.5 Format Cell
+
+- Seluruh header menggunakan canonical `snake_case`.
+- Tanggal ditulis `YYYY-MM-DD`.
+- Tahun ditulis integer empat digit.
+- Decimal menggunakan titik sebagai decimal separator pada kontrak normalized.
+- Boolean memakai `yes/no` pada UI dan dinormalisasi menjadi boolean.
+- Employee number, telepon, KTP, NPWP, BPJS, postal code, credential number, dan
+  rekening diformat sebagai text untuk menjaga leading zero.
+- Enum memakai stored value canonical, sementara komentar/dropdown dapat menampilkan
+  label Bahasa Indonesia.
+- Blank optional dinormalisasi menjadi `null`.
+- Whitespace di-trim; perubahan hasil normalisasi yang material menjadi warning.
+- Formula cell ditolak pada seluruh sheet data, meskipun memiliki cached value.
+- Cell error, rich object, external link, comment sebagai sumber data, dan embedded
+  object ditolak.
+
+### 8.6 Data Validation dan Proteksi Template
+
+Template generator wajib:
+
+- memberi style berbeda pada required, optional, restricted, dan system-derived;
+- freeze header;
+- mengaktifkan filter;
+- memberi komentar tipe/format/contoh pada header;
+- memberi dropdown enum/reference yang cukup untuk jumlah reference aktual;
+- melindungi Instructions, References, dan Manifest dari edit biasa;
+- tidak mengandalkan Excel data validation sebagai backend security;
+- menyediakan maksimal satu baris contoh yang diberi marker `EXAMPLE_ONLY=yes` dan
+  pasti diabaikan parser;
+- menjaga workbook usable pada desktop spreadsheet umum tanpa macro.
+
+## 9. Field Matrix Template Versi 1
+
+Matrix ini adalah kandidat contract input v1, bukan cerminan mentah semua kolom
+database. Status final setiap field baru menjadi `supported` setelah Audit Phase 0
+membuktikan owner service, storage, validator, permission, dan compatibility mapping.
+
+Phase 0 telah selesai. Klasifikasi authoritative berada pada
+`docs/employee/EMPLOYEE_IMPORT_PHASE0_AUDIT.md` Section 5. Bila kandidat pada bagian
+ini berbeda dengan hasil audit (misalnya department/organization unit, bank, payroll
+group, salary structure, restricted notes, atau medical), hasil audit berlaku dan
+field tetap `deferred` sampai gate-nya dipenuhi.
+
+### 9.1 `Employees`
+
+Required untuk compatibility dan create draft:
+
+- `employee_number`
+- `full_name`
+- `work_email`
+- `primary_phone`
+- `gender`
+- `marital_status`
+
+Optional personal:
+
+- `preferred_name`
+- `birth_place`
+- `birth_date`
+- `religion`
+- `blood_type`
+- `nationality`
+- `personal_email`
+- `secondary_phone`
+
+Optional employment:
+
+- `employment_type`
+- `join_date`
+- `probation_start_date`
+- `probation_end_date`
+- `permanent_date`
+- `last_working_date`
+- `exit_reason`
+- `work_phone`
+- `department_code`
+- `organization_unit_code`
+- `position_code`
+- `job_level_code`
+- `grade_code`
+- `project_or_division_name`
+- `supervisor_employee_number`
+- `manager_employee_number`
+- `reports_to_position_code`
+
+System-derived dan tidak ada di template:
+
+- `tenant_id`
+- `employee_id`
+- `employment_status`
+- `employees.is_active`
+- seluruh audit/soft-delete field
+
+`employees.email` diisi dari `work_email`, `employees.nik` dari `employee_number`,
+`employees.name` dari `full_name`, `employees.no_hp` dari `primary_phone`, dan
+gender/marital di-dual-write melalui compatibility mapper yang sama dengan create
+canonical. Root `address` diambil dari primary registered address.
+
+### 9.2 `Addresses`
+
+- `employee_number`
+- `address_type`
+- `address_line`
+- `province`
+- `city`
+- `district`
+- `subdistrict`
+- `postal_code`
+- `is_primary`
+- `is_same_as_registered`
+
+Setiap employee wajib memiliki tepat satu alamat `registered` primary pada v1 karena
+root compatibility `employees.address` masih `NOT NULL`. Alamat kosong tidak boleh
+diganti placeholder seperti `-` atau `N/A`.
+
+### 9.3 `Family_Members`
+
+- `employee_number`
+- `relationship`
+- `full_name`
+- `gender`
+- `birth_place`
+- `birth_date`
+- `birth_notes`
+- `national_id_number`
+- `phone_number`
+- `is_dependent`
+- `sort_order`
+- `notes`
+
+### 9.4 `Emergency_Contacts`
+
+- `employee_number`
+- `full_name`
+- `relationship`
+- `phone_number`
+- `alternate_phone`
+- `address`
+- `priority_order`
+- `is_primary`
+
+### 9.5 `Contracts`
+
+- `employee_number`
+- `contract_number`
+- `contract_type`
+- `start_date`
+- `end_date`
+- `notes`
+
+`contract_status=draft` dan `is_active=false` ditentukan server. `document_id` tidak
+boleh berasal dari XLSX.
+
+### 9.6 `Educations`
+
+- `employee_number`
+- `education_level`
+- `institution_name`
+- `major`
+- `start_year`
+- `graduation_year`
+- `gpa`
+- `certificate_number`
+- `notes`
+- `sort_order`
+
+### 9.7 `Work_Experiences`
+
+- `employee_number`
+- `company_name`
+- `position_name`
+- `industry`
+- `start_date`
+- `end_date`
+- `is_current`
+- `job_description`
+- `reason_for_leaving`
+- `reference_contact`
+- `sort_order`
+
+### 9.8 `Certifications`
+
+- `employee_number`
+- `certification_name`
+- `issuing_organization`
+- `certificate_number`
+- `issue_date`
+- `expiry_date`
+- `notes`
+- `sort_order`
+
+### 9.9 `Bank_Accounts`
+
+- `employee_number`
+- `bank_code`
+- `bank_name_fallback`
+- `bank_branch`
+- `account_number`
+- `account_holder_name`
+- `is_primary`
+
+Server menetapkan `verification_status=unverified`. `bank_name_fallback` hanya boleh
+dipakai bila bank master memang belum tersedia dan policy tenant mengizinkan; fallback
+harus menghasilkan warning, bukan membuat bank master baru.
+
+### 9.10 `Payroll_Finance`
+
+- `employee_number`
+- `tax_status`
+- `ptkp_status`
+- `payroll_group_code`
+- `salary_structure_code`
+- `payment_method`
+- `payroll_effective_date`
+- `currency`
+
+Nomor NPWP dan BPJS hanya memiliki satu input owner yaitu `Legal_Compliance` agar
+tidak ada dua cell berbeda yang mengklaim nilai canonical. Service boleh melakukan
+compatibility mirror ke personal/payroll profile setelah satu nilai tervalidasi.
+
+### 9.11 `Legal_Compliance`
+
+- `employee_number`
+- `compliance_type`
+- `document_number`
+- `issued_date`
+- `expiry_date`
+- `issuing_authority`
+- `notes`
+- `notification_hook_key`
+
+Server menetapkan status `pending_verification`. Satu employee tidak boleh memiliki
+duplicate logical key `compliance_type + document_number` dalam batch. KTP/NPWP/BPJS
+dari sheet ini menjadi input tunggal dan dimirror melalui compatibility mapper bila
+runtime masih membutuhkannya.
+
+### 9.12 `Additional_Profile`
+
+- `employee_number`
+- `shirt_size`
+- `pants_size`
+- `jacket_size`
+- `shoe_size`
+- `helmet_size`
+- `height_cm`
+- `weight_kg`
+- `general_notes`
+- `internal_hr_notes`
+- `special_requirements`
+- `hobbies`
+
+### 9.13 `Medical_Notes`
+
+- `employee_number`
+- `allergy_notes`
+- `medical_condition_notes`
+- `medication_notes`
+- `work_restriction_notes`
+- `last_medical_check_date`
+- `medical_clearance_status`
+
+Sheet ini restricted dan hanya dapat di-commit oleh actor dengan permission sensitif.
+Preview selalu memasking isi catatan medis.
+
+### 9.14 `Skills`
+
+- `employee_number`
+- `skill_name`
+- `skill_level`
+- `notes`
+- `sort_order`
+
+### 9.15 `Languages`
+
+- `employee_number`
+- `language_name`
+- `language_level`
+- `notes`
+- `sort_order`
+
+### 9.16 Field Ditunda Sampai Owner/Storage Canonical Siap
+
+Field berikut tetap bagian field dictionary, tetapi tidak boleh dipaksakan ke v1
+sebelum audit menemukan service/storage contract yang konsisten:
+
+- `profile_photo_document_id` dan semua `document_id`;
+- `national_id_expiry_date` bila belum ada satu storage owner aktif;
+- `family_card_number`;
+- `mother_maiden_name`;
+- `number_of_dependents` bila masih berbeda owner antara legacy/family/payroll;
+- `division_id` dan `cost_center_id` bila reference owner belum tenant-safe;
+- `work_location_id`/`work_location_code` sampai boundary dengan Assignment &
+  Deployment dipastikan tidak ambigu;
+- `salary_base` karena dimiliki domain Payroll dan restricted;
+- seluruh metadata file/document (`storage_key`, filename, MIME, size, hash,
+  antivirus, uploader, verifier);
+- field Assignment & Deployment apa pun.
+
+Audit Phase 0 harus menghasilkan tabel final `supported`, `derived`, `deferred`, atau
+`forbidden`. Tidak ada field yang boleh hilang tanpa klasifikasi dan alasan.
+
+## 10. UI/UX Admin
+
+### 10.1 Ownership Halaman
+
+Fitur berada di binder/list Employee karena hasil akhirnya menambah daftar Employee.
+Form Create individual tetap flow independen.
+
+Toolbar List Employee:
+
+```text
+Add Employee | Unduh Template Import | Import XLSX | Export Data
+```
+
+`Unduh Template Import` tidak boleh diberi label hanya `Export`. `Export Data`
+existing tidak boleh dipindahkan ke dalam form import.
+
+### 10.2 Import Workspace
+
+Import adalah workflow beberapa tahap, sehingga bukan modal panjang. Gunakan page,
+panel, atau binder child tab yang mengikuti pola repository:
+
+1. `Upload File`
+2. `Validation Result`
+3. `Commit Result`
+
+Modal hanya dipakai untuk konfirmasi commit singkat.
+
+### 10.3 Preview
+
+Preview wajib menampilkan:
+
+- nama file dan hash pendek;
+- versi template dan waktu berlaku;
+- tenant tujuan;
+- total employee dan child rows;
+- jumlah ready, warning, dan blocker;
+- ringkasan per sheet;
+- tabel error dengan sheet, row, column, employee number, code, dan message;
+- filter severity/sheet/employee;
+- sensitive value dalam keadaan masked;
+- link `Unduh Laporan Error`;
+- tombol `Validasi Ulang` jika file belum berubah;
+- tombol `Commit Import` hanya jika status batch `READY`.
+
+Warning memerlukan checkbox konfirmasi yang jelas. Blocker tidak dapat dioverride.
+
+### 10.4 State dan Accessibility
+
+- Loading, empty, error, expired, stale, success, dan retry state wajib tersedia.
+- Upload progress tidak boleh mengklaim commit selesai.
+- Error terhubung ke input menggunakan accessible description.
+- Focus dipindahkan ke summary setelah validation selesai.
+- Tabel lebar memakai `.table-wrap` dan tetap usable pada mobile.
+- Tombol ganda dicegah selama request berjalan.
+- Reload dan hard refresh memulihkan state batch dari server.
+- Browser back/forward tidak boleh melakukan commit ulang.
+- Tidak ada inline style reusable atau visual system baru.
+
+## 11. Full-Stack Traceability
+
+```text
+UI Unduh Template
+-> GET template endpoint
+-> route guard + module guard + tenant resolution
+-> EmployeeImportTemplateService
+-> tenant reference resolvers
+-> signed XLSX response
+-> high-severity audit
+
+UI Upload
+-> POST validate endpoint + CSRF
+-> stream upload ke private staging
+-> file preflight
+-> manifest/signature verification
+-> EmployeeImportParser
+-> normalized workbook payload
+-> EmployeeImportValidationService
+-> canonical Employee validators + reference resolvers
+-> batch metadata/error persistence
+-> masked preview response
+
+UI Commit
+-> POST commit endpoint + CSRF + Idempotency-Key
+-> permission/tenant/batch ownership check
+-> hash verification + revalidation
+-> EmployeeImportCommitService
+-> canonical EmployeeCreateCoordinator pada satu DB transaction
+-> root + child records + audit
+-> batch COMMITTED
+-> redirect/result UI
+-> Employee list/detail reads canonical records after reload
+```
+
+## 12. Component Boundary
+
+Target additive structure dapat mengikuti repository convention, misalnya:
+
+```text
+services/employee/import_template.py
+services/employee/import_parser.py
+services/employee/import_validation.py
+services/employee/import_service.py
+repositories/employee/import_repository.py
+templates/dashboard/employees/import.html
+static/js/employee_import.js
+tests/test_employee_import_*.py
+```
+
+Nama final mengikuti pattern repository saat fase coding. Tanggung jawab:
+
+- Template service: hanya membentuk workbook dan manifest.
+- Parser: hanya file -> neutral typed rows; tidak mengakses DB.
+- Validation service: normalisasi, domain validation, references, duplicate, preview.
+- Commit service: state machine, transaction, idempotency, audit, cleanup scheduling.
+- EmployeeCreateCoordinator: owner create root + Tab 6 menggunakan shared connection.
+- Repository import: batch metadata dan error/result rows, selalu tenant-scoped.
+- Route: auth/CSRF/HTTP mapping; tidak berisi business mutation.
+
+## 13. Data Model Import Batch
+
+Schema additive yang direkomendasikan:
+
+### 13.1 `employee_import_batches`
+
+- `id` opaque UUID/token, bukan sequential URL authority
+- `tenant_id`
+- `requested_by_user_id`
+- `template_version`
+- `schema_contract_version`
+- `reference_snapshot_hash`
+- `source_filename_sanitized`
+- `source_file_sha256`
+- `storage_key`
+- `status`
+- `total_employee_rows`
+- `total_child_rows`
+- `ready_count`
+- `warning_count`
+- `blocker_count`
+- `idempotency_key_hash`
+- `warning_acknowledged_at`
+- `validated_at`
+- `commit_started_at`
+- `committed_at`
+- `expires_at`
+- `created_at`, `updated_at`
+- `failure_code`, `failure_message_safe`
+
+Unique constraints:
+
+- idempotency key unik per tenant + actor + operation selama retention;
+- file hash tidak otomatis unique karena admin boleh memvalidasi ulang file yang sama,
+  tetapi commit sukses dengan hash yang sama harus menghasilkan duplicate-batch warning
+  dan membutuhkan file baru/explicit operator review.
+
+### 13.2 `employee_import_issues`
+
+- `id`
+- `batch_id`
+- `sheet_name`
+- `row_number`
+- `column_name`
+- `employee_number`
+- `severity` (`WARNING`/`BLOCKER`)
+- `code`
+- `message_safe`
+- `created_at`
+
+Jangan menyimpan unrestricted raw cell value di issue table. Nilai restricted hanya
+boleh disimpan masked atau fingerprint bila dibutuhkan untuk duplicate diagnosis.
+
+### 13.3 `employee_import_created_records`
+
+- `batch_id`
+- `employee_id`
+- `employee_number`
+- `created_at`
+
+Tabel ini untuk traceability, bukan compensation delete. Karena batch atomic, record
+ini ditulis dalam transaksi yang sama dengan employee dan status `COMMITTED`.
+
+### 13.4 File Staging
+
+Raw workbook disimpan pada private, non-web-accessible storage dengan random key.
+Nama file user tidak menjadi path. File tidak disimpan sebagai public static asset.
+Default retention:
+
+- invalid/expired: maksimal 24 jam;
+- ready tetapi belum commit: sampai `expires_at`, maksimal 24 jam setelah validation;
+- committed: hapus raw file sesegera mungkin setelah hasil dapat dibuktikan;
+- batch metadata/audit: mengikuti retention audit tenant;
+- error workbook: generate on demand dan tidak disimpan permanen bila tidak perlu.
+
+Cleanup harus idempotent dan tenant-aware.
+
+## 14. Batch State Machine
+
+```text
+UPLOADED
+-> VALIDATING
+-> INVALID | READY
+
+READY
+-> VALIDATING            (manual revalidate)
+-> COMMITTING            (compare-and-set + commit token)
+-> EXPIRED
+
+COMMITTING
+-> COMMITTED
+-> FAILED_RETRYABLE
+-> FAILED_FINAL
+
+INVALID
+-> EXPIRED
+
+FAILED_RETRYABLE
+-> READY                 (hanya setelah recovery check/revalidation)
+-> EXPIRED
+```
+
+Aturan:
+
+- `COMMITTED`, `FAILED_FINAL`, dan `EXPIRED` adalah terminal untuk mutation biasa.
+- Commit hanya menerima `READY` yang belum expired.
+- Dua request commit paralel: hanya satu boleh menang compare-and-set.
+- Replay idempotency key mengembalikan hasil commit yang sama.
+- Batch milik actor/tenant lain selalu `404` atau scoped denial sesuai contract,
+  tanpa membocorkan keberadaan data.
+- Stale `COMMITTING` tidak boleh otomatis dianggap gagal; recovery memeriksa status
+  transaksi dan created-record evidence terlebih dahulu.
+
+## 15. HTTP Contract
+
+Endpoint yang direkomendasikan:
+
+```text
+GET  /dashboard/admin/employees/import
+GET  /dashboard/admin/employees/import/template.xlsx
+POST /dashboard/admin/employees/import/validate
+GET  /dashboard/admin/employees/import/<batch_id>
+POST /dashboard/admin/employees/import/<batch_id>/revalidate
+GET  /dashboard/admin/employees/import/<batch_id>/errors.xlsx
+POST /dashboard/admin/employees/import/<batch_id>/commit
+```
+
+Aturan HTTP:
+
+- GET tidak boleh membuat atau mengubah Employee Master.
+- POST wajib CSRF untuk browser session.
+- Commit wajib `Idempotency-Key` dan explicit confirmation payload.
+- Upload memakai multipart, streaming limit, dan server-side size enforcement.
+- Response error API internal memakai stable error code; UI message diterjemahkan
+  terpisah.
+- Redirect setelah POST mengikuti Post/Redirect/Get agar refresh tidak replay.
+- Endpoint mengikuti blueprint Employee admin existing, bukan blueprint baru yang
+  menjadi domain owner paralel.
+
+## 16. Permission dan Tenant Isolation
+
+Baseline permission:
+
+- membuka page/template/validate/commit core: `manage_employees_add` atau equivalent
+  canonical permission yang sudah dipakai create Employee;
+- melihat list/result batch: actor pembuat batch atau HR authority tenant yang
+  secara eksplisit diberi permission;
+- mengisi/meng-commit Payroll & Finance, Legal & Compliance, dan Medical Notes:
+  membutuhkan permission restricted/sensitive tambahan;
+- platform/support role tidak boleh import ke tenant melalui fallback biasa;
+  support access harus memakai governed impersonation/support session dan audit.
+
+Setiap query batch/reference/employee duplicate wajib memiliki `tenant_id` filter.
+`tenant_id` dari manifest hanya dicocokkan dengan tenant actor; nilai target selalu
+ditetapkan server dari actor scope.
+
+Jika permission granularity existing belum cukup, Phase 1 harus menghasilkan proposal
+permission additive dan default role mapping untuk persetujuan sebelum route dibuka.
+Jangan menyelundupkan perubahan security model melalui helper lokal.
+
+## 17. File Security Preflight
+
+Sebelum parser workbook:
+
+1. Pastikan extension tepat `.xlsx` dan MIME/ZIP signature sesuai.
+2. Tolak file encrypted/password-protected.
+3. Tolak `.xlsm`, macro/VBA, ActiveX, OLE object, embedded package, external link,
+   data connection, dan unsupported relationship.
+4. Validasi ZIP entry path untuk mencegah traversal.
+5. Batasi jumlah ZIP entries, compressed size, total uncompressed size, per-entry
+   size, dan compression ratio untuk mencegah zip bomb.
+6. Batasi jumlah sheet, row, column, total non-empty cell, dan string length.
+7. Parse dengan library XLSX terawat dalam mode read-only dan tanpa evaluasi formula.
+8. Tolak formula pada data cell; jangan memakai cached formula result.
+9. Batasi waktu parsing dan memory pada deployment target.
+10. Jangan menulis isi restricted ke application log atau exception trace.
+
+Limit awal yang harus dibuktikan melalui load test, bukan dianggap final:
+
+- file maksimal 10 MB;
+- maksimal 500 employee per batch;
+- maksimal 2.500 child rows total;
+- maksimal 100.000 non-empty cells;
+- maksimal 18 sheet data/metadata sesuai contract;
+- maksimal panjang cell text sesuai field contract, hard ceiling 10.000 karakter
+  untuk mencegah abuse sebelum field-level validation.
+
+Repository saat ini belum mendeklarasikan library XLSX lengkap. Phase dependency
+harus memilih dan mem-pin library yang terawat serta menambahkan security regression.
+Agent tidak boleh membangun parser OOXML general-purpose sendiri.
+
+## 18. Validation Pipeline
+
+Validation dijalankan berlapis dan menghasilkan stable code.
+
+### 18.1 File/Template Validation
+
+- `FILE_TYPE_UNSUPPORTED`
+- `FILE_TOO_LARGE`
+- `XLSX_CORRUPT`
+- `XLSX_ENCRYPTED`
+- `XLSX_UNSAFE_CONTENT`
+- `XLSX_RESOURCE_LIMIT_EXCEEDED`
+- `TEMPLATE_MANIFEST_MISSING`
+- `TEMPLATE_SIGNATURE_INVALID`
+- `TEMPLATE_TENANT_MISMATCH`
+- `TEMPLATE_VERSION_UNSUPPORTED`
+- `TEMPLATE_EXPIRED`
+- `SHEET_MISSING`
+- `SHEET_UNEXPECTED`
+- `HEADER_MISMATCH`
+- `FORMULA_NOT_ALLOWED`
+
+### 18.2 Structural Validation
+
+- `EMPLOYEE_ROW_EMPTY`
+- `EMPLOYEE_NUMBER_DUPLICATE_IN_FILE`
+- `CHILD_EMPLOYEE_NOT_FOUND_IN_FILE`
+- `ONE_TO_ONE_DUPLICATE`
+- `PRIMARY_ADDRESS_INVALID`
+- `PRIMARY_EMERGENCY_DUPLICATE`
+- `PRIMARY_BANK_DUPLICATE`
+- `ACTIVE_CONTRACT_NOT_ALLOWED`
+- `REFERENCE_CYCLE`
+- `REFERENCE_SELF`
+
+### 18.3 Field/Domain Validation
+
+Reuse canonical validator untuk:
+
+- required field;
+- enum;
+- email dan phone;
+- date and date range;
+- KTP/NPWP/BPJS policy;
+- employee number;
+- employment/contract rules;
+- finance/legal/medical permission;
+- repeatable child requirements;
+- size/range/string length.
+
+Error harus menunjuk sheet, row, column, code, dan message yang actionable.
+
+### 18.4 Reference Validation
+
+- reference code ada;
+- aktif;
+- berada pada tenant actor;
+- kombinasi department/position/job level valid;
+- supervisor/manager existing atau berada pada batch yang sama;
+- tidak self-reference;
+- tidak membentuk cycle pada hierarchy gabungan existing + batch;
+- reference snapshot stale ditangani eksplisit.
+
+### 18.5 Duplicate Validation
+
+Blocker create-only:
+
+- employee number sudah ada pada tenant, termasuk soft-deleted row;
+- work email sudah ada pada employee tenant;
+- work email bentrok dengan global auth policy/users;
+- verified KTP/NPWP sudah dipakai employee tenant;
+- duplicate employee number/email/KTP/NPWP dalam workbook;
+- batch/hash yang sama sudah pernah committed;
+- identity conflict yang terdeteksi oleh compatibility lookup.
+
+Primary phone duplicate adalah warning atau blocker sesuai tenant policy yang sudah
+ada; import tidak boleh membuat policy baru sendiri.
+
+Duplicate check saat preview hanya advisory terhadap snapshot saat itu. Seluruh
+constraint yang berubah harus diperiksa ulang di dalam commit transaction.
+
+### 18.6 Warning
+
+Contoh warning non-blocking:
+
+- normalisasi whitespace/phone mengubah tampilan;
+- KTP legacy tidak memenuhi panjang ideal tetapi policy mengizinkan;
+- employee draft tidak memiliki emergency contact;
+- compliance sudah expired;
+- bank memakai allowed fallback name;
+- template reference snapshot berubah tetapi seluruh key masih resolvable;
+- tanggal lahir membutuhkan review usia kerja;
+- contract date ada tetapi employee masih draft.
+
+Warning tidak boleh mengubah nilai secara tersembunyi. Preview menunjukkan nilai
+normalized yang aman dan commit mencatat warning acknowledgement.
+
+## 19. Commit Algorithm
+
+Commit v1 adalah synchronous dan all-or-nothing karena dibatasi maksimal 500 employee.
+Algorithm:
+
+1. Resolve actor, tenant, permission, module access, CSRF, dan idempotency key.
+2. Load batch tenant-scoped; pastikan status `READY` dan belum expired.
+3. Compare-and-set menjadi `COMMITTING` dengan claim token.
+4. Buka satu database connection dan satu explicit transaction.
+5. Baca ulang file private staging; verifikasi SHA-256 dan manifest signature.
+6. Parse dan validasi ulang header, references, duplicate, permission, dan constraints.
+7. Abort seluruh transaction jika satu blocker muncul.
+8. Create seluruh root Employee draft melalui `EmployeeCreateCoordinator`.
+9. Simpan map `employee_number -> employee_id` hanya di dalam operation context.
+10. Create one-to-one dan repeatable child records melalui service canonical.
+11. Resolve supervisor/manager dalam second pass setelah seluruh root ID tersedia.
+12. Dual-write compatibility fields hanya melalui mapper yang diuji dan punya satu
+    source input.
+13. Tulis individual `employee_create` audit event yang sudah disanitasi.
+14. Tulis batch audit summary dan `employee_import_created_records`.
+15. Set batch `COMMITTED` dalam transaksi yang sama.
+16. Commit database.
+17. Hapus/queue cleanup raw file secara idempotent setelah commit.
+18. Redirect ke result page; reload membaca hasil dari database.
+
+Jika step 8-15 gagal, rollback penuh. Tidak ada employee atau child record dari batch
+yang boleh tertinggal. File dan batch metadata dipertahankan cukup lama untuk safe
+diagnosis tanpa mengekspos isi restricted.
+
+`EmployeeCreateCoordinator` tidak boleh:
+
+- commit/close connection milik caller;
+- membuat user atau password;
+- memanggil `_ensure_admin_employee_operational_ready`;
+- memanggil `_purge_stale_employee_identity_for_tenant`;
+- membuat assignment/site/client/branch;
+- mengirim notifikasi employee;
+- mengaktifkan root/status;
+- menangkap database error lalu melanjutkan employee berikutnya.
+
+## 20. Audit dan Observability
+
+Event minimum:
+
+- `EMPLOYEE_IMPORT_TEMPLATE_DOWNLOADED`
+- `EMPLOYEE_IMPORT_UPLOADED`
+- `EMPLOYEE_IMPORT_VALIDATED`
+- `EMPLOYEE_IMPORT_VALIDATION_FAILED`
+- `EMPLOYEE_IMPORT_COMMIT_STARTED`
+- `EMPLOYEE_IMPORT_COMMITTED`
+- `EMPLOYEE_IMPORT_COMMIT_FAILED`
+- `EMPLOYEE_IMPORT_EXPIRED`
+- `EMPLOYEE_IMPORT_STAGING_CLEANED`
+
+Audit memuat:
+
+- tenant, actor user/role, batch id;
+- template/schema version;
+- file hash, bukan raw content;
+- row counts dan result counts;
+- warning acknowledgement;
+- created employee IDs/numbers pada traceability record;
+- IP, user agent, timestamp, severity;
+- failure code yang aman.
+
+Audit/log tidak memuat full KTP, NPWP, BPJS, bank account, medical notes, alamat
+lengkap, atau workbook payload. Metrics minimum:
+
+- validation duration;
+- commit duration;
+- batch size;
+- ready/warning/blocker count;
+- failure rate per stable code;
+- stale/expired batch count;
+- cleanup backlog;
+- database lock/timeout pada commit.
+
+## 21. Error Workbook
+
+`errors.xlsx` dibuat oleh aplikasi dan berisi:
+
+- `Summary`;
+- `Issues` dengan sheet/row/column/employee_number/severity/code/message;
+- optional `Corrected_Guidance`, bukan salinan unrestricted raw row.
+
+Aturan keamanan:
+
+- restricted values dimasking;
+- semua string yang dimulai `=`, `+`, `-`, atau `@` di-escape untuk mencegah
+  spreadsheet formula injection;
+- tidak ada hyperlink aktif dari input user;
+- download memakai permission, tenant scope, private response, dan audit;
+- error workbook bukan template valid untuk re-import. Admin memperbaiki source
+  template asli.
+
+## 22. Performance dan Concurrency
+
+- Parsing/validation menggunakan read-only streaming workbook mode.
+- Hindari query per cell dan N+1 per row; preload tenant references dan duplicate keys.
+- Commit melakukan bulk lookup, tetapi mutation tetap melalui coordinator/service
+  dengan audit yang konsisten.
+- SQLite write lock diukur dengan 500 employee + 2.500 child rows.
+- Jika transaction duration tidak memenuhi target, limit diturunkan. Jangan mengubah
+  menjadi partial chunk commit tanpa keputusan arsitektur baru.
+- Upload/validate request memiliki timeout dan resource limit.
+- Double-click, two-tab commit, retry network, dan request replay diuji.
+- Reference/duplicate race antara preview dan commit diuji.
+
+Target awal yang harus dikalibrasi pada CI/perangkat deployment:
+
+- template generation 95th percentile < 5 detik;
+- validation 500 employee < 30 detik;
+- commit 500 employee < 30 detik atau limit diturunkan;
+- peak memory terukur dan tidak meningkat linear tanpa batas;
+- kegagalan/timeout tidak meninggalkan Employee partial.
+
+## 23. Roadmap Implementasi Bertahap
+
+### 23.1 Legenda dan Aturan Status
+
+Gunakan status berikut secara konsisten:
+
+- `[ ]` belum dikerjakan atau belum memiliki evidence;
+- `[-]` sedang dikerjakan, hanya boleh dipakai pada satu phase aktif;
+- `[x]` selesai dan sudah memiliki evidence yang dicatat;
+- `[!]` blocked, wajib disertai alasan, owner keputusan, dan langkah unblock.
+
+Checkbox tidak boleh ditandai selesai hanya karena kode sudah ditulis. Item baru
+boleh `[x]` setelah implementasi, test, dan bukti persistence/behavior yang relevan
+tersedia. Jika Markdown renderer tidak menampilkan `[-]` atau `[!]` sebagai checkbox,
+nilai tersebut tetap menjadi marker teks status yang sah.
+
+Status roadmap saat dokumen ini dibuat:
+
+- [x] Keputusan bisnis `create-only` disetujui.
+- [x] Boundary awal, risk register, dan roadmap implementasi ditulis.
+- [x] Phase 0 dimulai.
+- [x] Phase 0 selesai dan contract Phase 1 dibekukan.
+- [x] Implementasi runtime dimulai pada Phase 1.
+- [x] Phase 1 selesai dan canonical draft create coordinator terbukti atomic.
+
+### 23.2 Master Phase Tracker
+
+- [x] **Phase 0 — Re-Audit dan Contract Freeze**
+- [x] **Phase 1 — Canonical Draft Create Coordinator**
+- [ ] **Phase 2 — XLSX Dependency dan Secure Parser Foundation**
+- [ ] **Phase 3 — Template Generator v1**
+- [ ] **Phase 4 — Validation dan Preview Tanpa Commit**
+- [ ] **Phase 5 — Core Batch Commit**
+- [ ] **Phase 6 — Repeatable Personal dan Employment**
+- [ ] **Phase 7 — Education & Experience**
+- [ ] **Phase 8 — Payroll, Finance, Legal, dan Restricted Data**
+- [ ] **Phase 9 — Add On dan Medical**
+- [ ] **Phase 10 — UI/E2E dan Operational Hardening**
+- [ ] **Phase 11 — Controlled Rollout dan Handover**
+
+Phase berikutnya tidak boleh dimulai sebelum seluruh mandatory gate phase sebelumnya
+`[x]`, kecuali dokumen ini mencatat dependency yang benar-benar independen, alasan
+parallel work, dan konfirmasi bahwa tidak ada contract yang belum freeze.
+
+### Phase 0 — Re-Audit dan Contract Freeze
+
+Status: `[x] COMPLETE`
+
+Tujuan: membuktikan kondisi codebase aktual dan membekukan contract sebelum ada
+schema, dependency, UI, atau mutation baru.
+
+Execution record: `docs/employee/EMPLOYEE_IMPORT_PHASE0_AUDIT.md`.
+
+Checklist pekerjaan:
+
+- [x] Baca ulang seluruh source of truth pada Section 3.
+- [x] Catat `git status` dan pisahkan perubahan user dari scope fase.
+- [x] Trace create Employee existing dari UI, JavaScript, route, helper, service,
+      repository, table, response, reload, hingga downstream.
+- [x] Inventaris seluruh field Employee menjadi `supported`, `derived`, `deferred`,
+      atau `forbidden`.
+- [x] Petakan setiap supported field ke sheet, column, type, required rule, owner
+      service, target table/column, sensitivity, dan validator.
+- [x] Audit seluruh Employee service mutation dan cari commit/close connection atau
+      side effect yang tidak kompatibel dengan batch transaction.
+- [x] Audit root compatibility mapping untuk `nik`, `name`, `email`, `no_hp`,
+      `address`, `gender`, `status_nikah`, dan `is_active`.
+- [x] Audit unique constraints, indexes, foreign keys, soft-delete behavior, dan
+      tenant columns pada root dan seluruh child table.
+- [x] Audit konflik employee number, email, phone, KTP, NPWP, BPJS, dan soft-deleted
+      identity menggunakan policy runtime aktual.
+- [x] Audit stable reference codes dan resolver untuk department, organization unit,
+      position, job level, grade, supervisor, manager, bank, payroll group, dan
+      salary structure.
+- [x] Tandai reference yang masih memakai nama ambigu sebagai `deferred`.
+- [x] Audit permission, restricted field permission, module gate, role defaults,
+      CSRF, tenant scope, dan support access.
+- [x] Audit storage private, audit taxonomy, retention, dan cleanup pattern existing.
+- [x] Audit create individual, Employee Data Tab 6, export, movement/rehire,
+      assignment, attendance, payroll, dan Employee V2 downstream.
+- [x] Jalankan dan catat baseline targeted/regression tests beserta pre-existing
+      failure yang bukan scope import.
+- [x] Buat backup database development sebelum schema additive pada phase berikutnya.
+- [x] Tulis hasil audit sebagai execution record atau update bagian contract roadmap.
+
+Mandatory gate:
+
+- [x] Tidak ada field `supported` tanpa owner service, storage, validator, dan test
+      plan.
+- [x] Tidak ada reference supported yang memakai first-name match atau nama ambigu.
+- [x] Root compatibility dan downstream identity mapping telah ditinjau.
+- [x] Side effect create existing sudah teridentifikasi dan dilarang pada import.
+- [x] Known failure memiliki evidence baseline dan tidak disalahklaim sebagai regresi
+      baru.
+- [x] Scope Phase 1 final dan tidak mengandung parser/template/UI.
+
+Evidence penyelesaian:
+
+- [x] Tanggal selesai, commit/branch, file audit, command test, hasil test, risiko
+      tersisa, dan reviewer dicatat pada Section 23.3.
+
+### Phase 1 — Canonical Draft Create Coordinator
+
+Status: `[x] COMPLETE`
+
+Execution record: `docs/employee/EMPLOYEE_IMPORT_PHASE1_DRAFT_CREATE.md`.
+
+Tujuan: menyediakan satu owner create Employee draft yang atomic, tenant-safe, dapat
+memakai caller-owned transaction, dan bebas provisioning operasional.
+
+Checklist pekerjaan:
+
+- [x] Rancang normalized draft-create command hasil contract Phase 0.
+- [x] Implementasikan `EmployeeCreateCoordinator` pada boundary service canonical.
+- [x] Pastikan coordinator menerima connection/transaction milik caller.
+- [x] Pastikan coordinator tidak melakukan commit, rollback, atau close sendiri.
+- [x] Implementasikan root Employee draft create dengan tenant dari actor.
+- [x] Implementasikan Personal one-to-one melalui validator/service canonical.
+- [x] Implementasikan tepat satu primary registered Address.
+- [x] Implementasikan Employment one-to-one dengan status server-forced `draft`.
+- [x] Implementasikan compatibility dual-write mapper dengan satu source per nilai.
+- [x] Implementasikan structured domain error tanpa raw restricted value.
+- [x] Implementasikan tenant-scoped duplicate/conflict guard.
+- [x] Pastikan soft-deleted identity ditolak, bukan dipurge atau direvive.
+- [x] Tambahkan audit create yang disanitasi dan transaction-aware.
+- [x] Adaptasikan create individual hanya jika diperlukan dan terbukti tidak mengubah
+      behavior existing; jika tidak, biarkan flow existing tetap stabil.
+- [x] Tambahkan failure injection pada setiap tahap root/personal/address/employment.
+- [x] Tambahkan test eksplisit bahwa user, password, invitation, assignment, site,
+      attendance readiness, payroll, dan notification tidak dibuat.
+
+Mandatory gate:
+
+- [x] Forced failure pada setiap mutation step menghasilkan rollback penuh.
+- [x] Employee hasil coordinator selalu `employees.is_active=0` dan employment
+      `draft`.
+- [x] Create individual existing dan response/redirect existing tidak rusak.
+- [x] List/detail setelah reload menampilkan root dan Tab 6 yang konsisten.
+- [x] Jumlah users, assignments, attendance, payroll, dan notifications tidak berubah.
+- [x] Cross-tenant dan permission negative tests lulus.
+
+Evidence penyelesaian:
+
+- [x] File berubah, migration bila ada, command test, hasil test, transaction evidence,
+      risiko tersisa, dan reviewer dicatat pada Section 23.3.
+
+### Phase 2 — XLSX Dependency dan Secure Parser Foundation
+
+Status: `[ ] READY AFTER USER CONFIRMATION`
+
+Tujuan: menghasilkan parser netral dan aman yang tidak mengetahui database atau
+business mutation.
+
+Checklist pekerjaan:
+
+- [ ] Evaluasi library XLSX terawat yang mendukung read-only parsing dan workbook
+      generation tanpa macro.
+- [ ] Catat dependency/security decision dan pin versi library.
+- [ ] Tambahkan upload/ZIP preflight dengan MIME, signature, extension, dan encrypted
+      workbook detection.
+- [ ] Tolak macro/VBA, ActiveX, OLE, embedded package, external link, data connection,
+      unsupported relationship, dan formula cell.
+- [ ] Lindungi ZIP traversal, entry count, compressed/uncompressed size, compression
+      ratio, sheet/row/column/cell/string limits.
+- [ ] Implementasikan typed neutral parser per exact sheet/header contract.
+- [ ] Implementasikan manifest reader dan HMAC verifier tanpa DB mutation.
+- [ ] Implementasikan safe cell normalization tanpa formula evaluation.
+- [ ] Buat corpus valid, corrupt, encrypted, tampered, formula, macro, external-link,
+      zip-bomb-like, malformed XML, oversized, dan Unicode edge case.
+- [ ] Tambahkan fuzz/property test yang proporsional terhadap parser boundary.
+- [ ] Ukur parsing time dan peak memory pada maximum fixture.
+
+Mandatory gate:
+
+- [ ] Parser tidak mengimpor repository/service/database module.
+- [ ] Parser valid menghasilkan deterministic neutral payload.
+- [ ] Unsafe workbook ditolak sebelum domain validation.
+- [ ] Tidak ada raw restricted cell di log/error trace.
+- [ ] Limit waktu dan memory memiliki evidence dan nilai final terdokumentasi.
+- [ ] Dependency scan/review tidak memiliki blocker yang belum ditangani.
+
+Evidence penyelesaian:
+
+- [ ] Dependency, fixtures, security tests, benchmark, command/result, risiko tersisa,
+      dan reviewer dicatat pada Section 23.3.
+
+### Phase 3 — Template Generator v1
+
+Status: `[ ] WAITING FOR PHASE 2`
+
+Tujuan: menghasilkan satu-satunya workbook yang diterima import v1.
+
+Checklist pekerjaan:
+
+- [ ] Implementasikan template service terpisah dari export directory existing.
+- [ ] Implementasikan seluruh sheet resmi sesuai contract Phase 0.
+- [ ] Implementasikan Instructions, References, dan `__Manifest` veryHidden.
+- [ ] Implementasikan tenant/schema/template version, nonce, expiry, reference hash,
+      dan HMAC signature.
+- [ ] Isi References hanya dari resolver tenant-scoped dan active records.
+- [ ] Implementasikan required/optional/restricted style, freeze header, filter,
+      comments, dropdown, protection, dan text/date formats.
+- [ ] Pastikan leading zero pada identity, phone, postal code, dan rekening bertahan.
+- [ ] Implementasikan safe filename dan Content-Disposition.
+- [ ] Tambahkan permission/module/tenant guard pada endpoint download.
+- [ ] Tambahkan high-severity template download audit tanpa restricted payload.
+- [ ] Tambahkan golden contract test dan round-trip melalui parser Phase 2.
+- [ ] Verifikasi workbook pada spreadsheet desktop yang menjadi support target.
+
+Mandatory gate:
+
+- [ ] Template hasil aplikasi dapat dibuka dan diparse kembali secara deterministic.
+- [ ] Template tenant lain, expired, tampered, dan unsupported version ditolak.
+- [ ] Unknown/renamed/missing sheet atau header ditolak.
+- [ ] Tidak ada restricted tenant data yang bocor tanpa permission.
+- [ ] Export Data existing tetap menghasilkan behavior dan file yang sama.
+
+Evidence penyelesaian:
+
+- [ ] Sample/golden hash, screenshots/manual compatibility, test command/result,
+      audit evidence, risiko tersisa, dan reviewer dicatat pada Section 23.3.
+
+### Phase 4 — Validation dan Preview Tanpa Commit
+
+Status: `[ ] WAITING FOR PHASE 3`
+
+Tujuan: menyediakan upload, staging, validation, dan preview yang secara arsitektur
+tidak dapat membuat Employee.
+
+Checklist pekerjaan:
+
+- [ ] Tambahkan additive schema `employee_import_batches`.
+- [ ] Tambahkan additive schema `employee_import_issues` dan index tenant/batch/status.
+- [ ] Implementasikan opaque batch ID dan tenant/actor-scoped repository.
+- [ ] Implementasikan private staging dengan random storage key dan safe filename.
+- [ ] Implementasikan upload streaming limit, CSRF, permission, dan module guard.
+- [ ] Implementasikan batch state `UPLOADED -> VALIDATING -> INVALID|READY`.
+- [ ] Implementasikan structural, field, reference, duplicate, hierarchy, dan
+      permission validation pipeline.
+- [ ] Reuse canonical Employee validators; catat setiap gap validator yang perlu
+      additive fix.
+- [ ] Implementasikan stable error code dan location per sheet/row/column.
+- [ ] Implementasikan masking preview dan safe error persistence.
+- [ ] Implementasikan summary/filter/pagination issue tanpa N+1 query.
+- [ ] Implementasikan error workbook dengan formula-injection escaping.
+- [ ] Implementasikan expiry dan cleanup idempotent tenant-aware.
+- [ ] Implementasikan PRG/reload recovery pada preview state.
+- [ ] Tambahkan invariant test bahwa validate valid/invalid tidak menulis root atau
+      child Employee.
+
+Mandatory gate:
+
+- [ ] Preview valid maupun invalid tidak mengubah jumlah Employee/child/domain lain.
+- [ ] Seluruh issue memiliki stable code, lokasi, dan actionable safe message.
+- [ ] Cross-tenant batch, file, reference, dan error report denial lulus.
+- [ ] Restricted sheet tanpa permission menjadi blocker.
+- [ ] Refresh/hard refresh memulihkan state batch yang sama.
+- [ ] Expired batch dan cleanup tidak menghapus file/batch tenant lain.
+
+Evidence penyelesaian:
+
+- [ ] Migration/schema, UI state evidence, test command/result, no-mutation row count,
+      cleanup evidence, risiko tersisa, dan reviewer dicatat pada Section 23.3.
+
+### Phase 5 — Core Batch Commit
+
+Status: `[ ] WAITING FOR PHASE 4`
+
+Scope awal yang wajib tetap sempit:
+
+- [ ] `Employees` root/one-to-one fields yang berstatus supported.
+- [ ] Required primary registered `Addresses`.
+- [ ] Personal dan Employment one-to-one.
+- [ ] Status draft only.
+
+Checklist pekerjaan:
+
+- [ ] Implementasikan remaining batch states dan compare-and-set claim token.
+- [ ] Implementasikan commit endpoint dengan CSRF, explicit confirmation, warning
+      acknowledgement, dan `Idempotency-Key`.
+- [ ] Verifikasi ulang actor, tenant, permission, batch owner, expiry, file hash,
+      manifest, references, dan duplicates sebelum mutation.
+- [ ] Buka satu connection dan satu explicit transaction untuk seluruh batch.
+- [ ] Panggil coordinator Phase 1 untuk setiap normalized Employee.
+- [ ] Simpan batch-to-created-record traceability dalam transaksi yang sama.
+- [ ] Tulis individual sanitized create audit dan batch summary audit.
+- [ ] Set `COMMITTED` dalam transaksi yang sama dengan seluruh Employee.
+- [ ] Implementasikan replay response yang mengembalikan hasil commit sama.
+- [ ] Implementasikan FAILED_RETRYABLE/FAILED_FINAL dan safe recovery check.
+- [ ] Implementasikan result page dan reload-safe PRG flow.
+- [ ] Cleanup raw file sesudah commit secara idempotent.
+- [ ] Tambahkan concurrency test double-click, two tabs, retry, dan stale preview.
+- [ ] Tambahkan failure injection pada employee pertama, tengah, terakhir, child,
+      audit, dan batch finalization.
+
+Mandatory gate:
+
+- [ ] Duplicate/race/double-submit tidak membuat Employee ganda.
+- [ ] Failure pada baris/step mana pun rollback seluruh Employee, child, traceability,
+      audit mutation, dan status commit terkait.
+- [ ] Tidak ada login, password, invitation, assignment, active status, attendance,
+      payroll, atau notification baru.
+- [ ] Seluruh Employee hasil import berstatus draft setelah reload.
+- [ ] Result count, created-record trace, list, dan detail konsisten setelah reload.
+- [ ] Cross-tenant/permission/idempotency negative tests lulus.
+
+Evidence penyelesaian:
+
+- [ ] Transaction/concurrency evidence, before/after row counts, audit evidence, test
+      command/result, risiko tersisa, dan reviewer dicatat pada Section 23.3.
+
+### Phase 6 — Repeatable Personal dan Employment
+
+Status: `[ ] WAITING FOR PHASE 5`
+
+Checklist pekerjaan:
+
+- [ ] Tambahkan parser/validator/commit Family Members.
+- [ ] Tambahkan parser/validator/commit Emergency Contacts.
+- [ ] Enforcement tepat maksimal satu primary emergency contact.
+- [ ] Tambahkan parser/validator/commit Contracts dengan server-forced draft/inactive.
+- [ ] Tambahkan contract date range dan duplicate logical row validation.
+- [ ] Tambahkan supervisor/manager existing reference resolver.
+- [ ] Tambahkan supervisor/manager intra-batch second-pass resolution.
+- [ ] Tambahkan self-reference dan combined existing+batch cycle detection.
+- [ ] Tambahkan rollback, tenant isolation, audit, reload, dan no-side-effect tests
+      untuk setiap subdomain.
+
+Mandatory gate:
+
+- [ ] Seluruh owner service subdomain lulus targeted regression.
+- [ ] Tidak ada child orphan atau duplicate primary.
+- [ ] Kontrak selalu draft/inactive dan tidak memicu PKWT lifecycle.
+- [ ] Hierarchy reference tidak dapat lintas tenant, self, atau cycle.
+- [ ] Failure repeatable row terakhir rollback seluruh batch.
+
+Evidence penyelesaian:
+
+- [ ] Subdomain/file/test/result/row count/risiko/reviewer dicatat pada Section 23.3.
+
+### Phase 7 — Education & Experience
+
+Status: `[ ] WAITING FOR PHASE 6`
+
+Checklist pekerjaan:
+
+- [ ] Tambahkan parser/validator/commit Educations tanpa document ID.
+- [ ] Tambahkan parser/validator/commit Work Experiences tanpa document ID.
+- [ ] Tambahkan parser/validator/commit Certifications tanpa document ID.
+- [ ] Validasi required fields, year/date ranges, GPA, current employment, expiry,
+      sort order, dan duplicate logical rows.
+- [ ] Tambahkan tenant, rollback, audit, masking, reload, dan error-location tests.
+
+Mandatory gate:
+
+- [ ] Education & Experience service regression lulus.
+- [ ] Tidak ada document record/file yang dibuat.
+- [ ] Repeatable order konsisten setelah reload.
+- [ ] Invalid row pada sheet mana pun rollback seluruh batch.
+
+Evidence penyelesaian:
+
+- [ ] File/test/result/row count/risiko/reviewer dicatat pada Section 23.3.
+
+### Phase 8 — Payroll, Finance, Legal, dan Restricted Data
+
+Status: `[ ] WAITING FOR PHASE 7 AND SECURITY REVIEW`
+
+Checklist pekerjaan:
+
+- [ ] Finalisasi dan setujui restricted permission matrix.
+- [ ] Tambahkan parser/validator/commit Bank Accounts.
+- [ ] Tambahkan parser/validator/commit Payroll Finance non-transaksional.
+- [ ] Tambahkan parser/validator/commit Legal Compliance.
+- [ ] Terapkan one-source rule KTP/NPWP/BPJS dari Legal Compliance.
+- [ ] Terapkan compatibility mirror tanpa conflicting input cell.
+- [ ] Enforcement tepat maksimal satu primary bank account.
+- [ ] Server menetapkan bank `unverified` dan compliance `pending_verification`.
+- [ ] Mask account/KTP/NPWP/BPJS pada preview, issue, audit, result, dan error workbook.
+- [ ] Tolak salary/base pay, payroll transaction, active payroll, dan document ID.
+- [ ] Tambahkan permission, tenant, duplicate, rollback, audit-redaction, reload,
+      Payroll regression, dan sensitive export tests.
+
+Mandatory gate:
+
+- [ ] Restricted permission dan default role behavior disetujui.
+- [ ] Unauthorized actor tidak dapat validate/preview/commit restricted sheets.
+- [ ] Audit/log/error tidak menyimpan full restricted value.
+- [ ] Tidak ada payroll run, salary transaction, atau verification activation.
+- [ ] Payroll dan Legal/Finance existing regression lulus.
+- [ ] Failure restricted row terakhir rollback seluruh batch.
+
+Evidence penyelesaian:
+
+- [ ] Security review, redaction evidence, file/test/result/risiko/reviewer dicatat
+      pada Section 23.3.
+
+### Phase 9 — Add On dan Medical
+
+Status: `[ ] WAITING FOR PHASE 8 AND MEDICAL DATA REVIEW`
+
+Checklist pekerjaan:
+
+- [ ] Finalisasi permission dan retention Medical Notes.
+- [ ] Tambahkan parser/validator/commit Additional Profile.
+- [ ] Tambahkan parser/validator/commit Skills.
+- [ ] Tambahkan parser/validator/commit Languages.
+- [ ] Tambahkan parser/validator/commit Medical Notes.
+- [ ] Mask Medical Notes pada preview, issues, result, audit, dan error workbook.
+- [ ] Validasi size/range/enum/repeatable order/duplicate logical rows.
+- [ ] Tolak document/file input pada seluruh Add On sheet.
+- [ ] Tambahkan permission, tenant, retention, rollback, audit-redaction, reload,
+      dan service regression tests.
+
+Mandatory gate:
+
+- [ ] Unauthorized actor tidak dapat melihat atau commit Medical Notes.
+- [ ] Raw medical content tidak masuk log/audit/issue table.
+- [ ] Tidak ada document record/file yang dibuat.
+- [ ] Add On/Medical existing regression lulus.
+- [ ] Failure row terakhir rollback seluruh batch.
+
+Evidence penyelesaian:
+
+- [ ] Privacy review, file/test/result/risiko/reviewer dicatat pada Section 23.3.
+
+### Phase 10 — UI/E2E dan Operational Hardening
+
+Status: `[ ] WAITING FOR PHASE 9`
+
+Checklist pekerjaan:
+
+- [ ] Implementasikan action toolbar List Employee tanpa mencampur Create/filter.
+- [ ] Implementasikan upload, validation result, commit confirmation, dan result
+      workspace memakai komponen dashboard existing.
+- [ ] Implementasikan loading, empty, invalid, warning, ready, committing, success,
+      failed, expired, stale, cleanup, dan retry states.
+- [ ] Implementasikan issue filter/pagination dan responsive `.table-wrap`.
+- [ ] Verifikasi light/dark theme, desktop, tablet, mobile, overflow, focus, keyboard,
+      labels, live status, dan accessible error summary.
+- [ ] Pastikan tidak ada duplicate script initialization setelah reload/navigation.
+- [ ] Jalankan browser E2E download -> fill fixture -> upload -> preview -> commit ->
+      reload -> detail.
+- [ ] Jalankan browser E2E blocker, warning acknowledgement, back/forward,
+      double-click, two-tab, network retry, expired batch, dan cross-tenant denial.
+- [ ] Jalankan load test 25/100/500 employee dan calibrated child rows.
+- [ ] Ukur SQLite lock, transaction duration, validation duration, dan peak memory.
+- [ ] Kalibrasi hard limit berdasarkan evidence tanpa mengubah atomicity.
+- [ ] Tulis operator runbook untuk cleanup, stale COMMITTING, kill switch, audit lookup,
+      dan safe incident response.
+
+Mandatory gate:
+
+- [ ] Browser E2E membuktikan persistence setelah reload.
+- [ ] Back/forward/retry tidak replay commit.
+- [ ] Mobile dan accessibility tidak memiliki blocker.
+- [ ] Maximum supported batch memenuhi target atau hard limit sudah diturunkan.
+- [ ] Full relevant regression dan Jinja integrity lulus.
+- [ ] Operator dapat menjalankan cleanup/recovery dari runbook.
+
+Evidence penyelesaian:
+
+- [ ] Screenshot/video/log E2E, accessibility result, benchmark, command/result,
+      final limits, risiko tersisa, dan reviewer dicatat pada Section 23.3.
+
+### Phase 11 — Controlled Rollout dan Handover
+
+Status: `[ ] WAITING FOR PHASE 10`
+
+Checklist pekerjaan:
+
+- [ ] Tambahkan feature flag `employee_import_xlsx_create_only` default off.
+- [ ] Verifikasi kill switch menutup template/upload/commit baru tetapi history tetap
+      dapat dibaca authority.
+- [ ] Enable pada internal development tenant.
+- [ ] Jalankan pilot non-production maksimal 25 employee.
+- [ ] Review audit, metrics, cleanup, error rate, dan operator feedback.
+- [ ] Enable staging/demo dengan batas yang disetujui.
+- [ ] Jalankan production-like backup dan restore rehearsal.
+- [ ] Jalankan pilot production sesuai approval dan change window.
+- [ ] Naikkan limit bertahap hanya berdasarkan evidence Phase 10.
+- [ ] Dokumentasikan handover, deployment, rollback, recovery, retention, feature flag,
+      known limitations, dan ownership operasional.
+- [ ] Update roadmap status, execution record, docs map, dan changelog relevan.
+
+Mandatory go-live gate:
+
+- [ ] Seluruh Phase 0-10 dan Definition of Done mandatory berstatus `[x]`.
+- [ ] Backup/restore dan kill switch berhasil direhearsal.
+- [ ] Audit/metrics/alerts dapat dipakai operator.
+- [ ] Tidak ada blocker security, tenant isolation, data integrity, atau partial write.
+- [ ] Product/HR authority menerima create-only, draft-only, dan no-provisioning
+      behavior.
+- [ ] Known limitations dan incident owner terdokumentasi.
+
+Evidence penyelesaian:
+
+- [ ] Rollout tenant/tanggal/batch size, rehearsal result, metrics, sign-off, risiko
+      residual, dan link handover dicatat pada Section 23.3.
+
+Go-live hanya setelah seluruh gate mandatory hijau. Fase tidak boleh digabung hanya
+untuk mempercepat delivery jika evidence belum tersedia.
+
+### 23.3 Execution Log
+
+Tambahkan satu baris setiap phase mulai, blocked, dilanjutkan, atau selesai. Jangan
+menghapus history lama; koreksi ditambahkan sebagai baris baru.
+
+| Tanggal | Phase | Status | Scope/hasil | File atau migration | Verification | Risiko/gap | Actor/reviewer |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 2026-08-12 | Roadmap | COMPLETE | Keputusan create-only dan roadmap awal dikunci; belum ada runtime implementation. | `docs/employee/import_data_emplyee.md` | Documentation structure dan reference check | Phase 0 belum dimulai | Codex / user approval create-only |
+| 2026-08-12 | Phase 0 | STARTED | Re-audit runtime, contract freeze, baseline regression, dan backup development dimulai; tidak ada runtime implementation. | Pending execution record | Pending | Worktree awal memiliki docs roadmap/map serta SQLite WAL/SHM yang dipertahankan | Codex |
+| 2026-08-12 | Phase 0 | COMPLETE | Create flow, transaction, schema, identity, reference, permission, storage, audit, downstream, dan seluruh field diklasifikasi; scope Phase 1 dibekukan tanpa runtime change. | `docs/employee/EMPLOYEE_IMPORT_PHASE0_AUDIT.md`; backup `backups/presensi_employee_import_phase0_20260812.sqlite3` (gitignored) | SQLite integrity `ok`; FK check 0; backup SHA-256 `13ac6631ca91784dbbac7bca565b54e3a4cd5cb2c8f9bd97398376dc5e15d21c`; pytest 80 passed/11 baseline failed in 942.55s | Baseline drift existing; global identity constraints; restricted permission/audit dan beberapa reference tetap deferred | Codex; keputusan create-only oleh user |
+| 2026-08-12 | Phase 1 | STARTED | Implementasi canonical draft create coordinator atomic dimulai; hanya root, Personal, primary registered Address, Employment draft, compatibility, safe audit, dan regression tests. | Pending | Pending | Parser/template/route import/UI/repeatable/restricted/reference tetap di luar scope | Codex / user instruction |
+| 2026-08-12 | Phase 1 | COMPLETE | Caller-owned canonical coordinator membuat root + Personal + primary registered Address + Employment draft secara atomic, tenant-safe, create-only, tanpa provisioning, serta menulis allow-list audit dalam transaksi yang sama. | `services/employee/create_service.py`; `services/employee/errors.py`; `services/employee/__init__.py`; `tests/test_employee_import_phase1_create_coordinator.py`; `docs/employee/EMPLOYEE_IMPORT_PHASE1_DRAFT_CREATE.md`; tanpa migration | Phase 1 targeted 25 passed/7.21s; Phase 1 + Core Phase 2/3 35 passed/67.49s; Employee Core regression 74 passed/4 baseline failed/418.85s; py_compile dan diff-check lulus | Caller batch wajib `BEGIN IMMEDIATE`; 4 baseline Phase 12/13 tetap; parser/template/route/UI dan restricted/reference masih phase berikutnya | Codex self-review |
+
+### 23.4 Aturan Memperbarui Tracker
+
+Pada setiap sesi implementasi:
+
+1. Ubah hanya phase aktif menjadi `[-]` dan tulis baris `STARTED` pada Execution Log.
+2. Centang task segera setelah task dan test spesifiknya terbukti, bukan sekaligus di
+   akhir tanpa evidence.
+3. Jika blocked, tandai item `[!]`, catat blocker dan approval/owner yang dibutuhkan,
+   lalu jangan melompati mandatory gate.
+4. Catat command test dan hasil numeriknya pada Execution Log atau execution record
+   terhubung; jangan hanya menulis "tests passed".
+5. Phase menjadi `[x]` hanya setelah semua mandatory gate dan evidence penyelesaian
+   phase tersebut `[x]`.
+6. Perbarui Master Phase Tracker dan status heading phase pada commit yang sama.
+7. Jika behavior/contract berubah, perbarui section desain terkait sebelum melanjutkan
+   phase berikutnya.
+8. Jangan mencentang test manual/browser jika hanya static assertion yang dijalankan.
+
+## 24. Test Matrix Wajib
+
+### 24.1 Unit
+
+- manifest sign/verify/tamper/expiry;
+- header/sheet contract;
+- cell type/date/decimal/boolean normalization;
+- every enum and field validator;
+- masked preview;
+- stable error codes;
+- formula injection escape;
+- duplicate keys and child relation;
+- hierarchy cycle/self-reference;
+- file resource limits.
+
+### 24.2 Service/Repository Integration
+
+- tenant-scoped template references;
+- batch CRUD state transition;
+- cross-tenant batch denial;
+- root + child transaction;
+- rollback at every mutation step;
+- duplicate existing/soft-deleted/concurrent insert;
+- idempotent replay;
+- stale COMMITTING recovery;
+- cleanup idempotency;
+- no user/assignment/attendance/payroll side effects.
+
+### 24.3 HTTP/Security
+
+- auth and role denial;
+- module/permission denial;
+- CSRF upload/revalidate/commit;
+- upload size/MIME/signature;
+- filename/path traversal;
+- macro/external relationship/zip bomb/formula rejection;
+- tenant mismatch;
+- restricted sheet without permission;
+- audit log redaction;
+- Content-Disposition safe filename;
+- replay/double submit.
+
+### 24.4 Regression
+
+- Employee create individual;
+- Employee list/filter/pagination/export;
+- Employee detail enam tab;
+- document private access;
+- soft delete and movement/rehire;
+- login/user provisioning existing;
+- assignment readiness;
+- attendance identity lookup;
+- payroll employee lookup;
+- Jinja endpoint/template integrity;
+- Employee V2 critical smoke.
+
+### 24.5 Browser E2E
+
+Minimal E2E nyata:
+
+1. login sebagai HR authority tenant;
+2. download template;
+3. isi/attach fixture template valid;
+4. upload dan melihat preview;
+5. blocker membuat commit disabled;
+6. upload file valid;
+7. acknowledge warning bila ada;
+8. commit sekali;
+9. reload/back/forward tidak replay;
+10. Employee muncul sebagai draft;
+11. tidak ada user/assignment baru;
+12. tenant lain tidak melihat batch/employee.
+
+Static selector assertion bukan pengganti E2E.
+
+## 25. Rollout, Feature Flag, dan Recovery
+
+Feature flag direkomendasikan:
+
+```text
+employee_import_xlsx_create_only
+```
+
+Rollout:
+
+1. off secara default;
+2. internal development tenant;
+3. demo/staging tenant dengan data non-production;
+4. pilot tenant dengan maksimal 25 employee;
+5. naik ke 100 setelah evidence;
+6. naik ke hard limit hasil load test, maksimal proposal awal 500.
+
+Kill switch harus menutup template/upload/commit baru tanpa membuat batch committed
+menjadi tidak terbaca. Result/audit history tetap dapat dilihat oleh authority.
+
+Recovery:
+
+- sebelum commit production pertama, backup/restore rehearsal wajib;
+- rollback aplikasi tidak menghapus additive batch tables;
+- transaction failure tidak memerlukan compensation delete;
+- batch committed tidak di-undo massal oleh tombol import;
+- koreksi data pasca-commit dilakukan melalui canonical Employee flow;
+- jika ditemukan defect sistemik setelah commit, lakukan incident review dan gunakan
+  restore/repair plan yang disetujui, bukan hard-delete script ad hoc.
+
+## 26. Risk Register
+
+| Risiko | Dampak | Mitigasi/Gate |
+| --- | --- | --- |
+| Import memakai create route existing | User/password/assignment dibuat massal | Coordinator draft tanpa operational side effect |
+| Partial batch | Root/child tidak lengkap | Satu transaction, all-or-nothing, failure injection tests |
+| Duplicate akibat race | Identity ganda | Revalidate in transaction, unique guards, idempotency |
+| Cross-tenant reference | Data leak/integrity | Tenant-derived scope, scoped resolver, negative tests |
+| Template pihak ketiga diterima | Mapping tidak terkontrol | Signed manifest, exact sheet/header/version |
+| XLSX berbahaya/zip bomb | DoS/security incident | Preflight, resource limit, vetted parser, timeout |
+| Formula injection | Code/action saat report dibuka | Reject formula input, escape error workbook |
+| Restricted data bocor di log/preview | Privacy incident | Masking, structured safe errors, audit redaction |
+| Free-text reference salah resolve | Employee salah department/manager | Stable tenant code, no first-name fallback |
+| Reference berubah setelah preview | Commit berbeda dari preview | Snapshot hash + transactional revalidation |
+| Template terlalu kompleks | Human input error | Instructions, dropdown, staged rollout, actionable errors |
+| Status active tanpa readiness | Attendance/assignment inconsistency | Server-forced draft, activation flow terpisah |
+| Email conflict dengan auth | Provisioning berikutnya gagal | Check employee + global auth policy before commit |
+| Parser kustom OOXML | Edge case dan security tidak terukur | Pin maintained library; do not build general parser |
+| SQLite lock terlalu lama | Admin operation timeout | Hard batch limits, load test, synchronous threshold |
+| Cleanup menghapus file salah | Evidence hilang/cross-tenant | Random storage key, scoped cleanup, retention tests |
+| Agent memperluas ke deployment/payroll | Scope dan ownership kacau | Explicit non-scope + phase gate + doc read checklist |
+
+## 27. Definition of Done
+
+Fitur belum selesai hanya karena file dapat di-upload. Done apabila:
+
+- [ ] Template wajib dari aplikasi benar-benar enforced.
+- [ ] Create-only enforced di UI, service, dan DB checks.
+- [ ] Seluruh supported field punya owner, mapping, validator, dan test.
+- [ ] Deferred/forbidden field terdokumentasi dan ditolak jelas.
+- [ ] Tenant isolation dan permission restricted lulus.
+- [ ] Preview tidak melakukan Employee mutation.
+- [ ] Commit atomic dan idempotent.
+- [ ] Employee hasil import selalu draft.
+- [ ] Tidak ada user/password/assignment/attendance/payroll side effect.
+- [ ] Error/warning actionable dan restricted value masked.
+- [ ] Reload, hard refresh, dan back/forward aman.
+- [ ] Export existing tidak berubah makna.
+- [ ] Targeted, regression, security, concurrency, load, dan browser E2E lulus.
+- [ ] Backup/restore dan kill switch direhearsal.
+- [ ] Audit/metrics dapat dipakai investigasi.
+- [ ] Dokumentasi handover dan known limitation diperbarui.
+
+## 28. Checklist Agent per Fase
+
+Sebelum coding:
+
+- [ ] Baca ulang source of truth pada Section 3.
+- [ ] Periksa `git status` dan jangan menimpa perubahan user.
+- [ ] Trace flow lintas layer dan catat canonical owner.
+- [ ] Tetapkan scope fase dan non-scope.
+- [ ] Catat baseline test dan known failures.
+- [ ] Pastikan tidak ada keputusan bisnis baru yang diasumsikan.
+
+Saat coding:
+
+- [ ] Gunakan service/repository boundary.
+- [ ] Jaga tenant filter di setiap query.
+- [ ] Jangan log raw restricted value.
+- [ ] Jangan menambah side effect operasional.
+- [ ] Tambahkan failure/concurrency/security tests bersama behavior.
+- [ ] Jangan memperbaiki modul lain kecuali dependency langsung dan reversible.
+
+Sebelum menyatakan selesai:
+
+- [ ] Jalankan targeted tests fase.
+- [ ] Jalankan Employee regression relevan.
+- [ ] Buktikan no partial write dan no side effect.
+- [ ] Buktikan state setelah reload.
+- [ ] Update roadmap execution status dan doc map bila perlu.
+- [ ] Laporkan risiko/gap serta satu rekomendasi prioritas berikutnya.
+
+## 29. Open Decision yang Tetap Memerlukan Persetujuan
+
+Hal berikut tidak menghalangi Phase 0-5 core, tetapi tidak boleh diputuskan agent
+secara sepihak:
+
+- membuka update/upsert pada masa depan;
+- mengaktifkan employee otomatis setelah import;
+- membuat user/invitation/assignment dari batch;
+- mengimpor salary/base pay;
+- menerima document binaries atau link dari workbook;
+- menaikkan hard limit di atas hasil load test;
+- mengubah partial commit/chunked background processing;
+- menerima template pihak ketiga atau versi lama tanpa signature;
+- memperluas import kepada client admin/site admin;
+- mengubah permission/security model di luar permission additive fitur;
+- melakukan schema cleanup/destructive migration pada root employee legacy.
+
+## 30. Prioritas Eksekusi Berikutnya
+
+Phase 0 dan Phase 1 telah selesai. Prioritas tertinggi berikutnya adalah **Phase 2 —
+XLSX Dependency dan Secure Parser Foundation**. Coordinator create draft kini
+tenant-safe, atomic, dan bebas provisioning; risiko berikutnya berpindah ke boundary
+file yang tidak tepercaya, ZIP/OOXML resource abuse, formula/external relationship,
+manifest authenticity, serta deterministic typed parsing.
+
+Phase 2 mengubah dependency dan menambah parser/security corpus. Mulai hanya setelah
+pengguna memberi instruksi lanjutan; jangan menggabungkannya dengan template
+generator, route upload, persistence batch, commit service, atau UI.

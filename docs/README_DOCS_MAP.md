@@ -36,6 +36,9 @@ Aturan root:
 | `docs/shift/TODO-shift-workmode-payroll.md` | Historical implementation record | Payroll V2/cutover content superseded by DS-5 through DS-9 canonical authority. |
 | `docs/employee/TODO-employee-data-tab6-live.md` | Employee Data Tab 6 execution record | Resume Phase 0-14, cutover enam tab binder, dan rekomendasi Assignment & Deployment. |
 | `docs/employee/EMPLOYEE_PHASE14_DOCUMENTATION_HANDOVER.md` | Employee Data Tab 6 handover | Architecture, API, security, migration, rollback, changelog, dan limitations. |
+| `docs/employee/import_data_emplyee.md` | Employee create-only XLSX import roadmap | Guardrail template wajib dari aplikasi, field contract, tenant isolation, preview, atomic commit, security, rollout, dan regression plan. |
+| `docs/employee/EMPLOYEE_IMPORT_PHASE0_AUDIT.md` | Employee XLSX import Phase 0 execution record | Audit create flow, schema/identity/reference/permission, klasifikasi semua field, backup, baseline test, dan scope freeze Phase 1. |
+| `docs/employee/EMPLOYEE_IMPORT_PHASE1_DRAFT_CREATE.md` | Employee XLSX import Phase 1 execution record | Canonical caller-owned draft create coordinator, strict command, compatibility mapper, conflict/tenant/permission guard, atomic audit, rollback, dan no-side-effect evidence. |
 | `docs/employee/EMPLOYEE_MOVEMENT_STATUS_REHIRE_ROADMAP.md` | Employee Movement/Status/Rehire roadmap | Phase-by-phase execution record untuk movement, employment status, rehire, scheduler, hardening, dan handover. |
 | `docs/employee/EMPLOYEE_MOVEMENT_STATUS_REHIRE_HANDOVER.md` | Employee Movement/Status/Rehire handover | Architecture, API/routes, state transition, scheduler command, assignment boundary, rollback, tests, feature matrix, dan limitations. |
 | `docs/attendance-payroll/ATTENDANCE_ARCHITECTURE.md` | Attendance Core enterprise architecture | Audit summary, gap analysis, canonical source map, integration summary, testing summary, dan next checkpoint untuk Attendance Core. |

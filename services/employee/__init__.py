@@ -1,5 +1,13 @@
 """Employee Data Tab 6 service layer."""
 
+from .create_service import (
+    DraftEmployeeCreateCommand,
+    DraftEmployeeCreateResult,
+    EmployeeCreateCoordinator,
+    normalize_employee_phone,
+    validate_draft_employee_create_command,
+)
+
 from .core_service import (
     AdditionalInfoService,
     AddressService,
@@ -18,11 +26,20 @@ from .core_service import (
     PersonalProfileService,
     RehireService,
 )
-from .errors import EmployeeServiceError, EmployeeServiceForbidden, EmployeeServiceNotFound, EmployeeValidationError
+from .errors import (
+    EmployeeCreateConflict,
+    EmployeeCreateInvariantError,
+    EmployeeServiceError,
+    EmployeeServiceForbidden,
+    EmployeeServiceNotFound,
+    EmployeeValidationError,
+)
 
 __all__ = [
     "AdditionalInfoService",
     "AddressService",
+    "DraftEmployeeCreateCommand",
+    "DraftEmployeeCreateResult",
     "DocumentService",
     "EducationExperienceService",
     "EmergencyContactService",
@@ -30,6 +47,7 @@ __all__ = [
     "EmploymentService",
     "EmployeeSummaryService",
     "EmployeeDirectoryService",
+    "EmployeeCreateCoordinator",
     "EmployeeService",
     "FamilyMemberService",
     "LegalComplianceService",
@@ -37,6 +55,10 @@ __all__ = [
     "PayrollFinanceService",
     "PersonalProfileService",
     "RehireService",
+    "normalize_employee_phone",
+    "validate_draft_employee_create_command",
+    "EmployeeCreateConflict",
+    "EmployeeCreateInvariantError",
     "EmployeeServiceError",
     "EmployeeServiceForbidden",
     "EmployeeServiceNotFound",
