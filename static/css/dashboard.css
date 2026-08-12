@@ -3310,6 +3310,72 @@ html[data-theme="light"] .logout-btn:focus-visible{
   max-width: 760px;
 }
 .modal.show .modal-card{ transform: translateY(0) scale(1); }
+.subscription-expired-modal{
+  z-index:200;
+  background:rgba(8,12,22,.78);
+}
+.subscription-expired-card{
+  max-width:560px;
+  padding:28px;
+  display:grid;
+  justify-items:center;
+  gap:14px;
+  text-align:center;
+}
+.subscription-expired-card:focus{
+  outline:3px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  outline-offset:4px;
+}
+.subscription-expired-icon{
+  width:64px;
+  height:64px;
+  display:grid;
+  place-items:center;
+  border-radius:18px;
+  color:#f59e0b;
+  background:rgba(245,158,11,.12);
+  border:1px solid rgba(245,158,11,.28);
+}
+.subscription-expired-icon svg{ width:34px; height:34px; }
+.subscription-expired-badge{ justify-self:center; }
+.subscription-expired-card h1{
+  margin:0;
+  font-size:24px;
+  line-height:1.25;
+}
+.subscription-expired-card > p{
+  max-width:440px;
+  margin:0;
+  color:var(--muted);
+  line-height:1.65;
+}
+.subscription-expired-help{
+  width:100%;
+  margin:2px 0 0;
+  text-align:left;
+  line-height:1.55;
+}
+.subscription-expired-actions{
+  width:100%;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:10px;
+  margin-top:2px;
+}
+.subscription-expired-actions form{ display:block; }
+.subscription-expired-actions .btn{ min-width:132px; }
+@media (max-width:560px){
+  .subscription-expired-modal{ padding:14px; align-items:flex-end; }
+  .subscription-expired-card{ padding:22px 18px; border-radius:16px; }
+  .subscription-expired-card h1{ font-size:20px; }
+  .subscription-expired-actions{ flex-direction:column; }
+  .subscription-expired-actions .btn,
+  .subscription-expired-actions form{ width:100%; }
+}
+@media (prefers-reduced-motion:reduce){
+  .subscription-expired-card{ transition:none; }
+}
 .modal-title{
   font-weight: 800;
   font-size: 16px;
@@ -4073,5 +4139,236 @@ html[data-theme="light"] .hr-settings-shell .tab-btn.live-report-child-tab.activ
 @media (max-width: 560px) {
   .workflow-analytics-kpis {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Rotation & Crew reuses the Roster binder while keeping dense schedule data scrollable. */
+.rotation-shell,
+.rotation-stack,
+.rotation-card,
+.rotation-generate-layout {
+  display: grid;
+  gap: 14px;
+}
+
+.rotation-intro,
+.rotation-card-head,
+.rotation-action-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.rotation-intro h3,
+.rotation-card-head h3 {
+  margin: 4px 0;
+}
+
+.tabs.rotation-binder-tabs {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  scrollbar-width: thin;
+}
+
+.tab-btn.rotation-binder-tab {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+}
+
+.rotation-layout {
+  display: grid;
+  grid-template-columns: minmax(300px, .85fr) minmax(0, 1.35fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.rotation-generate-layout {
+  grid-template-columns: minmax(320px, .8fr) minmax(0, 1.2fr);
+  align-items: start;
+}
+
+.rotation-form-grid,
+.rotation-day-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  align-items: end;
+}
+
+.rotation-day-grid {
+  grid-template-columns: repeat(4, minmax(120px, 1fr));
+}
+
+.rotation-form-span-2 {
+  grid-column: span 2;
+}
+
+.rotation-form-full,
+.rotation-form-actions {
+  grid-column: 1 / -1;
+}
+
+.rotation-form-actions {
+  justify-content: flex-start;
+}
+
+.rotation-form-actions .btn {
+  width: auto;
+}
+
+.rotation-meta-grid,
+.rotation-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.rotation-meta-grid > div,
+.rotation-summary-grid > div {
+  display: grid;
+  gap: 4px;
+  padding: 11px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--panel) 84%, transparent);
+}
+
+.rotation-meta-grid span,
+.rotation-summary-grid span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.rotation-summary-grid strong {
+  font-size: 20px;
+}
+
+.rotation-day-form,
+.rotation-inline-form,
+.rotation-end-form {
+  display: grid;
+  gap: 10px;
+}
+
+.rotation-pattern {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.rotation-pattern span {
+  display: inline-grid;
+  min-width: 38px;
+  min-height: 34px;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+  font-weight: 700;
+}
+
+.rotation-crew-selector {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.rotation-check-option {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+  padding: 9px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.rotation-check-option span {
+  display: grid;
+  gap: 3px;
+}
+
+.rotation-check-option small {
+  color: var(--muted);
+}
+
+.rotation-empty {
+  display: grid;
+  gap: 6px;
+  min-height: 140px;
+  place-content: center;
+  text-align: center;
+}
+
+.rotation-retry-state {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+}
+
+.rotation-shell :is(a, button, input, select):focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--accent) 72%, white);
+  outline-offset: 2px;
+}
+
+html[data-theme="light"] .rotation-meta-grid > div,
+html[data-theme="light"] .rotation-summary-grid > div,
+html[data-theme="light"] .rotation-check-option,
+html[data-theme="light"] .rotation-pattern span {
+  background: color-mix(in srgb, var(--panel) 92%, white);
+  border-color: var(--border);
+}
+
+.rotation-end-form {
+  grid-template-columns: minmax(135px, 1fr) auto;
+  margin-top: 8px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (max-width: 1100px) {
+  .rotation-layout,
+  .rotation-generate-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 760px) {
+  .rotation-form-grid,
+  .rotation-day-grid,
+  .rotation-meta-grid,
+  .rotation-summary-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .rotation-form-span-2 {
+    grid-column: auto;
+  }
+
+  .rotation-intro,
+  .rotation-card-head,
+  .rotation-action-row {
+    align-items: stretch;
+    flex-direction: column;
   }
 }

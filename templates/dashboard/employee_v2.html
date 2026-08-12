@@ -7,7 +7,7 @@
   <title>Employee HRIS</title>
   <!-- legacy regression marker: phase10-bottom-nav-mobile-20260510 -->
   <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.base.css', v='phase49-no-swap-cache-debug-20260527') }}" />
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.css', v='phase59-5item-nav-20260701') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.css', v='testing-governance-20260810') }}" />
   <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.home.css', v='home-facility-icons-20260630') }}" />
   <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.attendance.css', v='phase80-workplan-payroll-20260703') }}" />
   <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.patrol.css', v='phase80-workplan-payroll-20260703') }}" />
@@ -62,6 +62,7 @@
           </div>
           <div class="profile-copy">
             <h1 data-profile-label="Nama lengkap" data-v2-profile-name>{{ dashboard_v2_payload.profile.name|title }}</h1>
+            <p data-v2-job-title>{{ dashboard_v2_payload.profile.job_title }}</p>
             <div class="duty-pill" data-v2-duty-status>{{ dashboard_v2_payload.profile.duty_status }}</div>
           </div>
         </div>

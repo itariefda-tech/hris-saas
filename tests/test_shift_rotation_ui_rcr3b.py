@@ -1,0 +1,227 @@
+from pathlib import Path
+
+import pytest
+
+import app as presensi
+from tests.test_outsource_enterprise_playwright_smoke import (
+    _ServerThread,
+    _free_port,
+    _launch_chromium,
+    _login_browser_context,
+    sync_playwright,
+)
+from tests.test_shift_employee_canonical_r1b import r1b_db
+from tests.test_shift_rotation_preview_rcr2 import _apply_schema, _setup_rotation
+from tests.test_shift_rotation_routes_rcr3a import _enable_http_actor, _login
+
+
+def _flask_app():
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    return flask_app
+
+
+def test_rcr3b_read_model_and_page_are_tenant_scoped_and_server_rendered(r1b_db):
+    setup = _setup_rotation(date_to="2026-09-02")
+    _enable_http_actor()
+    flask_app = _flask_app()
+
+    with flask_app.test_client() as client:
+        _login(client)
+        response = client.get(
+            "/dashboard/admin/rosters?roster_tab=rotation&rotation_view=templates"
+        )
+
+    assert response.status_code == 200
+    html = response.get_data(as_text=True)
+    assert 'data-rotation-ui' in html
+    assert 'aria-label="Rotasi dan Regu"' in html
+    assert 'aria-current="page"' in html
+    assert setup["template_id"]
+    assert "RCR2 3 Shift 4 Regu" in html
+    assert "R1B Tenant B" not in html
+    assert "roster_rotation.js" in html
+
+    partial = Path("templates/dashboard/_roster_rotation.html").read_text(encoding="utf-8")
+    assert 'style="' not in partial
+    assert "admin.roster_rotation_template_create" in partial
+    assert "admin.roster_rotation_preview" in partial
+    assert "admin.roster_rotation_apply" in partial
+
+
+def test_rcr3b_persisted_preview_is_required_before_apply_control_is_rendered(r1b_db):
+    setup = _setup_rotation(date_to="2026-09-02")
+    _enable_http_actor()
+    actor = presensi.User(
+        id=91400,
+        email="r1b.alice@test.local",
+        role="hr_superadmin",
+        name="RCR3B HR",
+        tenant_id=91000,
+        tier="enterprise",
+    )
+    preview = presensi._shift_rotation_create_dry_run(setup["request"], actor)
+    flask_app = _flask_app()
+
+    with flask_app.test_client() as client:
+        _login(client)
+        empty_page = client.get(
+            "/dashboard/admin/rosters?roster_tab=rotation&rotation_view=generate"
+        ).get_data(as_text=True)
+        preview_page = client.get(
+            "/dashboard/admin/rosters?roster_tab=rotation&rotation_view=generate"
+            f"&batch_key={preview['batch_key']}"
+        ).get_data(as_text=True)
+
+    assert "data-rotation-apply" not in empty_page
+    assert "data-rotation-preview" in preview_page
+    assert "data-rotation-apply" in preview_page
+    assert preview["source_checksum"] in preview_page
+
+
+@pytest.mark.skipif(sync_playwright is None, reason="Playwright is not installed")
+def test_rcr3b_browser_wizard_previews_applies_reloads_and_stays_responsive(r1b_db):
+    _apply_schema()
+    _enable_http_actor()
+    presensi._create_user(
+        name="RCR3B Browser HR",
+        email="rcr3b.browser@test.local",
+        role="hr_superadmin",
+        password="secret123",
+        tenant_id=91000,
+        client_id=91100,
+        site_id=91200,
+        tier="enterprise",
+    )
+
+    flask_app = _flask_app()
+    port = _free_port()
+    server = _ServerThread(flask_app, port)
+    server.start()
+    base_url = f"http://127.0.0.1:{port}"
+    failures = []
+
+    try:
+        with sync_playwright() as playwright:
+            browser = _launch_chromium(playwright)
+            context = browser.new_context(base_url=base_url, viewport={"width": 1440, "height": 1000})
+            _login_browser_context(context, base_url, "rcr3b.browser@test.local")
+            page = context.new_page()
+            page.on("pageerror", lambda error: failures.append(f"pageerror: {error}"))
+            page.on(
+                "console",
+                lambda message: failures.append(f"console: {message.text}")
+                if message.type == "error" and "Failed to load resource" not in message.text
+                else None,
+            )
+            page.on(
+                "response",
+                lambda response: failures.append(f"http {response.status}: {response.url}")
+                if response.url.startswith(base_url) and response.status >= 500
+                else None,
+            )
+
+            page.goto(
+                f"{base_url}/dashboard/admin/rosters?roster_tab=rotation&rotation_view=templates",
+                wait_until="networkidle",
+            )
+            assert page.locator("[data-rotation-ui]").is_visible()
+            create = page.locator("[data-rotation-template-create]")
+            create.locator('[name="name"]').fill("Browser 2/2 Rotation")
+            create.locator('[name="code"]').fill("BROWSER22")
+            create.locator('[name="cycle_length_days"]').fill("4")
+            create.locator('[name="effective_from"]').fill("2026-09-01")
+            create.locator('[name="client_id"]').select_option("91100")
+            create.locator('[name="site_id"]').select_option("91200")
+            create.locator('[name="default_work_mode_policy_id"]').select_option("1")
+            create.locator('button[type="submit"]').click()
+            page.wait_for_load_state("networkidle")
+
+            template_card = page.locator("[data-rotation-template]").filter(has_text="Browser 2/2 Rotation")
+            assert template_card.is_visible()
+            day_selects = template_card.locator('[data-rotation-day-form] select[name="shift_ids"]')
+            assert day_selects.count() == 4
+            day_selects.nth(0).select_option("91500")
+            day_selects.nth(1).select_option("91500")
+            day_selects.nth(2).select_option("91501")
+            day_selects.nth(3).select_option("91501")
+            template_card.locator('[data-rotation-day-form] button[type="submit"]').click()
+            page.wait_for_load_state("networkidle")
+
+            template_card = page.locator("[data-rotation-template]").filter(has_text="Browser 2/2 Rotation")
+            page.once("dialog", lambda dialog: dialog.accept())
+            template_card.locator('form[action$="/activate"] button').click()
+            page.wait_for_load_state("networkidle")
+            assert template_card.locator(".badge.success").get_by_text("ACTIVE").is_visible()
+
+            page.get_by_role("link", name="Crew & Membership").click()
+            page.wait_for_load_state("networkidle")
+            crew = page.locator("[data-rotation-crew-create]")
+            crew.locator('[name="name"]').fill("Regu Browser")
+            crew.locator('[name="code"]').fill("REGU-BROWSER")
+            crew.locator('[name="template_id"]').select_option(label="Browser 2/2 Rotation · v1")
+            crew.locator('[name="phase_offset_days"]').fill("0")
+            crew.locator('[name="client_id"]').select_option("91100")
+            crew.locator('[name="site_id"]').select_option("91200")
+            crew.locator('[name="effective_from"]').fill("2026-09-01")
+            crew.locator('button[type="submit"]').click()
+            page.wait_for_load_state("networkidle")
+
+            membership = page.locator("[data-rotation-membership-create]")
+            membership.locator('[name="crew_id"]').select_option(label="Regu Browser · R1B Client A / R1B Site A")
+            membership.locator('[name="assignment_ref"]').select_option("91600:91300")
+            membership.locator('[name="role"]').select_option("leader")
+            membership.locator('[name="effective_from"]').fill("2026-09-01")
+            membership.locator('[name="effective_to"]').fill("2026-09-02")
+            membership.locator('button[type="submit"]').click()
+            page.wait_for_load_state("networkidle")
+            assert page.get_by_role("table", name="Daftar membership crew").get_by_text("Alice").is_visible()
+
+            page.get_by_role("link", name="Generate Roster").click()
+            page.wait_for_load_state("networkidle")
+            preview_form = page.locator("[data-rotation-preview-form]")
+            preview_form.locator('[name="template_id"]').select_option(label="Browser 2/2 Rotation · v1")
+            preview_form.locator('[name="date_from"]').fill("2026-09-01")
+            preview_form.locator('[name="date_to"]').fill("2026-09-02")
+            preview_form.locator('[name="work_mode_policy_id"]').select_option("1")
+            preview_form.get_by_text("Regu Browser").click()
+            preview_form.locator('button[type="submit"]').click()
+            page.wait_for_load_state("networkidle")
+
+            preview_panel = page.locator("[data-rotation-preview]")
+            assert preview_panel.is_visible()
+            assert preview_panel.get_by_text("2", exact=True).first.is_visible()
+            conn = presensi._db_connect()
+            try:
+                assert conn.execute("SELECT COUNT(*) FROM employee_rosters").fetchone()[0] == 0
+            finally:
+                conn.close()
+
+            page.once("dialog", lambda dialog: dialog.accept())
+            preview_panel.locator("[data-rotation-apply] button").click()
+            page.wait_for_load_state("networkidle")
+            assert page.get_by_text("Batch sudah diterapkan").is_visible()
+
+            conn = presensi._db_connect()
+            try:
+                assert conn.execute(
+                    "SELECT COUNT(*) FROM employee_rosters WHERE source = 'rotation_template'"
+                ).fetchone()[0] == 2
+            finally:
+                conn.close()
+
+            page.reload(wait_until="networkidle")
+            assert page.get_by_text("Batch sudah diterapkan").is_visible()
+            assert page.locator("[data-rotation-apply]").count() == 0
+            page.set_viewport_size({"width": 390, "height": 844})
+            assert page.locator(".rotation-binder-tabs").is_visible()
+            body_widths = page.evaluate(
+                "() => ({ scroll: document.body.scrollWidth, client: document.documentElement.clientWidth })"
+            )
+            assert body_widths["scroll"] <= body_widths["client"] + 2
+            context.close()
+            browser.close()
+    finally:
+        server.stop()
+
+    assert failures == []

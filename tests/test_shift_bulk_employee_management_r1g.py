@@ -8,6 +8,10 @@ import app as presensi
 from tests.test_shift_employee_canonical_r1b import r1b_db
 
 
+WORK_MODE_POLICY_ID = 1
+WORK_MODE_KEY = "ONSITE"
+
+
 def _actor():
     return presensi.User(
         id=99900,
@@ -30,6 +34,7 @@ def _form(*employee_ids, date_from="2026-09-01", date_to="2026-09-02"):
             ("date_to", date_to),
             ("shift_pattern_ids", "91500"),
             ("shift_pattern_ids", "91501"),
+            ("work_mode_policy_id", str(WORK_MODE_POLICY_ID)),
             ("status", "scheduled"),
             ("notes", "R1G canonical bulk"),
         ]
@@ -118,6 +123,8 @@ def test_r1g_existing_roster_wins_and_is_not_overwritten(r1b_db):
             "employee_id": 91300,
             "roster_date": "2026-09-01",
             "shift_id": 91500,
+            "work_mode_policy_id": WORK_MODE_POLICY_ID,
+            "work_mode": WORK_MODE_KEY,
             "status": "scheduled",
             "source": "manual",
             "notes": "Existing wins",
@@ -168,6 +175,8 @@ def test_r1g_apply_rejects_source_drift_after_preview(r1b_db):
             "employee_id": 91300,
             "roster_date": "2026-09-01",
             "shift_id": 91501,
+            "work_mode_policy_id": WORK_MODE_POLICY_ID,
+            "work_mode": WORK_MODE_KEY,
             "status": "scheduled",
             "source": "manual",
         },
@@ -249,6 +258,8 @@ def test_r1g_copy_and_csv_import_use_employee_identity(r1b_db):
             "employee_id": 91300,
             "roster_date": "2026-09-01",
             "shift_id": 91500,
+            "work_mode_policy_id": WORK_MODE_POLICY_ID,
+            "work_mode": WORK_MODE_KEY,
             "status": "scheduled",
             "source": "manual",
         },
@@ -272,7 +283,7 @@ def test_r1g_copy_and_csv_import_use_employee_identity(r1b_db):
         def read(self):
             return (
                 "employee_id,roster_date,shift_id,work_mode_policy_id,status,notes\n"
-                "91301,2026-09-09,91501,,scheduled,R1G import\n"
+                f"91301,2026-09-09,91501,{WORK_MODE_POLICY_ID},scheduled,R1G import\n"
             ).encode("utf-8")
 
     imported = presensi._roster_import_csv_from_file(CsvFile(), _actor())
@@ -404,6 +415,7 @@ def test_r1g_http_dry_run_redirects_to_persisted_preview(r1b_db, monkeypatch):
                 ("date_from", "2026-09-01"),
                 ("date_to", "2026-09-01"),
                 ("shift_pattern_ids", "91500"),
+                ("work_mode_policy_id", str(WORK_MODE_POLICY_ID)),
             ]),
         )
         assert response.status_code == 302

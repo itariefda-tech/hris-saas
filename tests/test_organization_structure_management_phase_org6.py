@@ -138,8 +138,6 @@ def _movement_payload(unit, level, grade, position, **overrides):
         "items": [
             {"field_name": "organization_unit_id", "after_value": unit["id"]},
             {"field_name": "position_id", "after_value": position["id"]},
-            {"field_name": "job_level_id", "after_value": level["id"]},
-            {"field_name": "grade_id", "after_value": grade["id"]},
         ],
     }
     payload.update(overrides)
@@ -158,8 +156,6 @@ def test_movement_uses_organization_ids_snapshot_and_apply(org6_db):
         assert by_field["organization_unit_id"]["after_ref_table"] == "departments"
         assert by_field["organization_unit_id"]["after_display"] == "OPS - Operations"
         assert by_field["position_id"]["after_display"] == "POS-MGR - Operations Manager"
-        assert by_field["job_level_id"]["after_display"] == "L3 - Supervisor"
-        assert by_field["grade_id"]["after_display"] == "G3 - Grade 3"
 
         conflict_check = service._json_load(draft["conflict_check_json"])
         assert conflict_check["structure_refs"]["position_id"]["ref_id"] == position["id"]
@@ -168,6 +164,24 @@ def test_movement_uses_organization_ids_snapshot_and_apply(org6_db):
         service.approve_request(_actor(9961, approve=True), draft["id"])
         applied = service.apply_approved_request(_actor(9961, approve=True, apply=True), draft["id"])
         assert applied["request_status"] == "APPLIED"
+
+        promotion = service.create_request(_actor(), {
+            "employee_id": 99601,
+            "movement_type": "PROMOTION",
+            "effective_date": date.today().isoformat(),
+            "reason": "Align level and grade with structured position",
+            "items": [
+                {"field_name": "position_id", "after_value": position["id"]},
+                {"field_name": "job_level_id", "after_value": level["id"]},
+                {"field_name": "grade_id", "after_value": grade["id"]},
+            ],
+        })
+        promotion_by_field = {item["field_name"]: item for item in promotion["items"]}
+        assert promotion_by_field["job_level_id"]["after_display"] == "L3 - Supervisor"
+        assert promotion_by_field["grade_id"]["after_display"] == "G3 - Grade 3"
+        service.submit_request(_actor(), promotion["id"])
+        service.approve_request(_actor(9961, approve=True), promotion["id"])
+        service.apply_approved_request(_actor(9961, approve=True, apply=True), promotion["id"])
 
         employment = dict(conn.execute("SELECT organization_unit_id, department_id, position_id, job_level_id, grade_id, department_name, position_name, job_level_name FROM employee_employments WHERE employee_id = 99601").fetchone())
         assert employment["organization_unit_id"] == unit["id"]
@@ -224,9 +238,6 @@ def test_movement_assignment_integration_keeps_operational_snapshot_separate(org
                 movement_number="MOV-ASSIGN-ORG6",
                 assignment_payload={
                     "site_id": 996,
-                    "job_title": "Site Lead",
-                    "start_date": date.today().isoformat(),
-                    "status": "ACTIVE",
                 },
             ),
         )
@@ -245,14 +256,14 @@ def test_movement_assignment_integration_keeps_operational_snapshot_separate(org
         refreshed_after = service._json_load(refreshed["after_snapshot_json"])
         assert int(refreshed_after["position_id"]) == int(position["id"])
         assert refreshed_after["operational_assignment_snapshot"]["site_id"] == 996
-        assert refreshed_after["operational_assignment_snapshot"]["job_title"] == "Site Lead"
+        assert refreshed_after["operational_assignment_snapshot"]["job_title"] == "Operations Manager"
 
         assignment = dict(conn.execute("SELECT employee_id, employee_user_id, site_id, job_title, status FROM assignments WHERE employee_id = 99601").fetchone())
         assert assignment == {
             "employee_id": 99601,
             "employee_user_id": 9962,
             "site_id": 996,
-            "job_title": "Site Lead",
+            "job_title": "Operations Manager",
             "status": "ACTIVE",
         }
     finally:
@@ -284,9 +295,6 @@ def test_movement_assignment_stale_guard_blocks_changed_assignment(org6_db):
                 movement_number="MOV-ASSIGN-STALE-ORG6",
                 assignment_payload={
                     "site_id": 996,
-                    "job_title": "New Site",
-                    "start_date": date.today().isoformat(),
-                    "status": "ACTIVE",
                 },
             ),
         )

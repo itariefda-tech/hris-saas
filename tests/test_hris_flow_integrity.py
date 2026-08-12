@@ -758,6 +758,7 @@ def test_signup_with_existing_admin_session_is_not_blocked_by_csrf(flow_db):
         status_nikah="single",
         notes=None,
         is_active=0,
+        tenant_id=presensi._default_tenant_id(),
     )
     flask_app = presensi.create_app()
     client = flask_app.test_client()
@@ -1128,6 +1129,55 @@ def test_patrol_ops_upload_validation_returns_json(flow_db):
 
 
 def test_attendance_stores_policy_snapshot(flow_db):
+    tenant_id = presensi._default_tenant_id()
+    conn = sqlite3.connect(flow_db)
+    conn.row_factory = sqlite3.Row
+    try:
+        conn.execute("UPDATE clients SET tenant_id = ? WHERE id = 1", (tenant_id,))
+        conn.execute("UPDATE sites SET tenant_id = ? WHERE id = 10", (tenant_id,))
+        conn.execute("UPDATE users SET tenant_id = ? WHERE id = 100", (tenant_id,))
+        conn.execute("UPDATE employees SET tenant_id = ? WHERE id = 300", (tenant_id,))
+        conn.execute(
+            "UPDATE assignments SET tenant_id = ?, employee_id = 300 WHERE id = 400",
+            (tenant_id,),
+        )
+        policy = conn.execute(
+            """
+            SELECT id FROM work_mode_policies
+            WHERE key = 'ONSITE' AND is_active = 1
+              AND (tenant_id = ? OR tenant_id IS NULL)
+            ORDER BY CASE WHEN tenant_id = ? THEN 0 ELSE 1 END, id
+            LIMIT 1
+            """,
+            (tenant_id, tenant_id),
+        ).fetchone()
+        conn.commit()
+    finally:
+        conn.close()
+    shift_id = presensi._create_shift(
+        "Flow Attendance Shift",
+        "08:00",
+        "17:00",
+        0,
+        tenant_id=tenant_id,
+        minimum_work_minutes=480,
+    )
+    presensi._upsert_employee_roster(
+        {
+            "tenant_id": tenant_id,
+            "employee_id": 300,
+            "employee_user_id": 100,
+            "assignment_id": 400,
+            "client_id": 1,
+            "site_id": 10,
+            "shift_id": shift_id,
+            "work_mode_policy_id": int(policy["id"]),
+            "work_mode": "ONSITE",
+            "roster_date": presensi._today_key(),
+            "status": "scheduled",
+            "source": "flow_integrity_test",
+        }
+    )
     record = presensi._create_attendance_record(
         employee={"id": 300, "name": "Employee"},
         employee_email="emp@test.local",

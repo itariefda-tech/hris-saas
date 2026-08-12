@@ -3,6 +3,7 @@ import os
 import shutil
 import sys
 import threading
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
@@ -27,9 +28,9 @@ def _free_port() -> int:
 
 
 class _ServerThread(threading.Thread):
-    def __init__(self, flask_app, port: int):
+    def __init__(self, flask_app, port: int, *, ssl_context=None):
         super().__init__(daemon=True)
-        self.server = make_server("127.0.0.1", port, flask_app)
+        self.server = make_server("127.0.0.1", port, flask_app, ssl_context=ssl_context)
 
     def run(self):
         self.server.serve_forever()
@@ -38,7 +39,7 @@ class _ServerThread(threading.Thread):
         self.server.shutdown()
 
 
-def _launch_chromium(playwright):
+def _launch_chromium(playwright, *, args=None):
     configured_path = os.getenv("PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH")
     candidates = [
         configured_path,
@@ -51,9 +52,9 @@ def _launch_chromium(playwright):
     ]
     for candidate in candidates:
         if candidate and Path(candidate).is_file():
-            return playwright.chromium.launch(executable_path=str(candidate))
+            return playwright.chromium.launch(executable_path=str(candidate), args=args or [])
     try:
-        return playwright.chromium.launch()
+        return playwright.chromium.launch(args=args or [])
     except Exception as exc:
         pytest.skip(f"Chromium browser binary is not available: {exc}")
 
@@ -290,6 +291,8 @@ def test_attendance_core_employee_leave_and_regularization_lifecycle_persists(tm
     server = _ServerThread(flask_app, port)
     server.start()
     base_url = f"http://127.0.0.1:{port}"
+    leave_date = (date.today() + timedelta(days=1)).isoformat()
+    regularization_date = (date.today() + timedelta(days=2)).isoformat()
 
     try:
         with sync_playwright() as p:
@@ -302,8 +305,8 @@ def test_attendance_core_employee_leave_and_regularization_lifecycle_persists(tm
             page.goto(f"{base_url}/dashboard/pegawai-enterprise/attendance/permission", wait_until="networkidle")
 
             leave_form = page.locator("[data-v2-leave-form]")
-            leave_form.locator('[name="date_from"]').fill("2026-08-10")
-            leave_form.locator('[name="date_to"]').fill("2026-08-10")
+            leave_form.locator('[name="date_from"]').fill(leave_date)
+            leave_form.locator('[name="date_to"]').fill(leave_date)
             leave_form.locator('[name="reason"]').fill("Playwright leave lifecycle")
             leave_form.locator("[data-v2-leave-save-draft]").click()
             leave_draft = page.locator("[data-v2-leave-list] .permission-history-item").filter(
@@ -322,7 +325,7 @@ def test_attendance_core_employee_leave_and_regularization_lifecycle_persists(tm
             ).filter(has_text="Cancelled").wait_for()
 
             regularization_form = page.locator("[data-v2-regularization-form]")
-            regularization_form.locator('[name="work_date"]').fill("2026-08-11")
+            regularization_form.locator('[name="work_date"]').fill(regularization_date)
             regularization_form.locator('[name="time"]').fill("08:00")
             regularization_form.locator('[name="reason"]').fill("Playwright regularization lifecycle")
             regularization_form.locator('button[value="draft"]').click()

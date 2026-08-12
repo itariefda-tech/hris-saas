@@ -7,31 +7,45 @@ import unittest
 import tempfile
 import os
 import sys
+from pathlib import Path
 from unittest.mock import patch, MagicMock
 
-# Tambahkan path untuk mengimpor modul dari app
-sys.path.insert(0, '/Users/ariefda/Documents/hris-saas')
+# Tambahkan root repository secara portable untuk mengimpor modul aplikasi.
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
-from app import create_app
+import app as presensi
 from services.employee.core_service import EmployeeService
 from services.employee.validation import validate_employment, validate_work_experience
 from services.employee.errors import EmployeeValidationError
 
 
-class TestEmployeeFieldMapping(unittest.TestCase):
-    """Test untuk memverifikasi koneksi field ke database"""
-    
+class IsolatedDatabaseTestCase(unittest.TestCase):
     def setUp(self):
-        """Setup untuk setiap test"""
-        self.app = create_app()
+        """Gunakan database disposable agar test tidak menyentuh presensi.db lokal."""
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.db_patch = patch.object(
+            presensi,
+            "DB_PATH",
+            str(Path(self.temp_dir.name) / "presensi.db"),
+        )
+        self.db_patch.start()
+        presensi._init_db()
+        self.app = presensi.create_app()
         self.client = self.app.test_client()
         self.app_context = self.app.app_context()
         self.app_context.push()
-        
+
     def tearDown(self):
-        """Cleanup setelah setiap test"""
         self.app_context.pop()
-        
+        self.db_patch.stop()
+        self.temp_dir.cleanup()
+
+
+class TestEmployeeFieldMapping(IsolatedDatabaseTestCase):
+    """Test untuk memverifikasi koneksi field ke database"""
+
     def test_department_position_job_level_mapping(self):
         """Test mapping dari department/position/job level name ke ID"""
         from app import _resolve_department_id_by_name, _resolve_position_id_by_name, _resolve_job_level_id_by_name
@@ -121,19 +135,9 @@ class TestEmployeeFieldMapping(unittest.TestCase):
             conn.close()
 
 
-class TestDatabaseConsistency(unittest.TestCase):
+class TestDatabaseConsistency(IsolatedDatabaseTestCase):
     """Test untuk memverifikasi konsistensi data di database"""
-    
-    def setUp(self):
-        """Setup untuk setiap test"""
-        self.app = create_app()
-        self.app_context = self.app.app_context()
-        self.app_context.push()
-        
-    def tearDown(self):
-        """Cleanup setelah setiap test"""
-        self.app_context.pop()
-        
+
     def test_employee_work_experiences_table_structure(self):
         """Test struktur tabel employee_work_experiences"""
         from app import _db_connect

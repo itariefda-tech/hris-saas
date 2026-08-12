@@ -1,7 +1,7 @@
 (() => {
 const avatarInput = document.getElementById("avatarInput");
 const avatarEl = document.getElementById("userAvatar");
-const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || "";
+const profilePhotoCsrfToken = document.querySelector('meta[name="csrf-token"]')?.content || "";
 const defaultAvatarUrl = "/static/img/gmi_logo.gif";
 
 function normalizeAvatarPath(path){
@@ -23,8 +23,8 @@ function ensureAvatarBackground(){
 
 async function uploadProfilePhoto(file){
   const formData = new FormData();
-  if (csrfToken) {
-    formData.append("csrf_token", csrfToken);
+  if (profilePhotoCsrfToken) {
+    formData.append("csrf_token", profilePhotoCsrfToken);
   }
   formData.append("avatar", file);
   const res = await fetch("/api/user/profile_photo", {

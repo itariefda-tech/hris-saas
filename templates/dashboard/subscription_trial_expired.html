@@ -1,0 +1,44 @@
+{% extends "dashboard/base.html" %}
+{% set active = "" %}
+{% set title = "Masa Trial Telah Berakhir" %}
+{% set heading = "Akses sementara dibatasi" %}
+{% set subtitle = "Periode uji coba perusahaan telah selesai" %}
+
+{% block body %}
+<div class="modal show subscription-expired-modal" data-subscription-expired-alert aria-hidden="false">
+  <section
+    class="modal-card subscription-expired-card"
+    role="alertdialog"
+    aria-modal="true"
+    aria-labelledby="subscription-expired-title"
+    aria-describedby="subscription-expired-description subscription-expired-help"
+    tabindex="-1"
+    data-subscription-expired-dialog
+  >
+    <div class="subscription-expired-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none">
+        <path d="M12 8v5m0 3.5v.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+        <path d="M10.2 4.3 3.1 17a2 2 0 0 0 1.8 3h14.2a2 2 0 0 0 1.8-3L13.8 4.3a2 2 0 0 0-3.6 0Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
+      </svg>
+    </div>
+    <span class="badge warning subscription-expired-badge">Trial berakhir</span>
+    <h1 id="subscription-expired-title">Masa Trial Telah Berakhir</h1>
+    <p id="subscription-expired-description">
+      Periode uji coba perusahaan Anda telah selesai. Beberapa fitur untuk sementara tidak dapat
+      digunakan.
+    </p>
+    <div class="alert info subscription-expired-help" id="subscription-expired-help">
+      Hubungi administrator perusahaan atau tim layanan untuk memperpanjang dan mengaktifkan
+      kembali akses. Halaman ini tidak mengubah atau menghapus data Anda.
+    </div>
+    <div class="subscription-expired-actions">
+      <a class="btn primary" href="{{ request.path }}" data-subscription-expired-retry>Coba Lagi</a>
+      <form method="post" action="{{ url_for('logout') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <button class="btn secondary" type="submit">Keluar</button>
+      </form>
+    </div>
+  </section>
+</div>
+<script src="{{ url_for('static', filename='js/subscription_expired.js') }}"></script>
+{% endblock %}

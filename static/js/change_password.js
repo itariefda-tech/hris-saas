@@ -4,7 +4,7 @@ const closeBtn = document.getElementById("btnCloseChangePassword");
 const modal = document.getElementById("changePasswordModal");
 const form = document.getElementById("changePasswordForm");
 const alertBox = document.getElementById("changePasswordAlert");
-const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || "";
+const changePasswordCsrfToken = document.querySelector('meta[name="csrf-token"]')?.content || "";
 
 function setModalOpen(isOpen){
   if (!modal) return;
@@ -23,9 +23,9 @@ function showAlert(type, message){
 async function safeFetch(url, options = {}){
   let res = null;
   try {
-    if (csrfToken) {
+    if (changePasswordCsrfToken) {
       options.headers = options.headers || {};
-      options.headers["X-CSRF-Token"] = csrfToken;
+      options.headers["X-CSRF-Token"] = changePasswordCsrfToken;
     }
     res = await fetch(url, options);
   } catch (err) {

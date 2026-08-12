@@ -94,6 +94,27 @@ def _seed_work_plan_base(
     )
 
 
+def _onsite_policy_id(tenant_id=10300):
+    conn = presensi._db_connect()
+    try:
+        row = conn.execute(
+            """
+            SELECT id
+            FROM work_mode_policies
+            WHERE key = 'ONSITE'
+              AND is_active = 1
+              AND (tenant_id = ? OR tenant_id IS NULL)
+            ORDER BY CASE WHEN tenant_id = ? THEN 0 ELSE 1 END, id
+            LIMIT 1
+            """,
+            (tenant_id, tenant_id),
+        ).fetchone()
+        assert row is not None
+        return int(row["id"])
+    finally:
+        conn.close()
+
+
 def test_stage3_roster_upsert_fills_employee_id_and_contract(work_plan_db):
     conn = presensi._db_connect()
     try:
@@ -106,6 +127,7 @@ def test_stage3_roster_upsert_fills_employee_id_and_contract(work_plan_db):
         assignment_id=10600,
         roster_date="2026-07-18",
         shift_id=10700,
+        work_mode_policy_id=_onsite_policy_id(),
         source="stage3_test",
     )
     assert error is None
@@ -161,10 +183,21 @@ def test_stage3_roster_rejects_canonical_employee_overlap(work_plan_db):
     finally:
         conn.close()
 
-    first, error = presensi._roster_payload_from_values(assignment_id=10600, roster_date="2026-07-18", shift_id=10700)
+    policy_id = _onsite_policy_id()
+    first, error = presensi._roster_payload_from_values(
+        assignment_id=10600,
+        roster_date="2026-07-18",
+        shift_id=10700,
+        work_mode_policy_id=policy_id,
+    )
     assert error is None
     presensi._upsert_employee_roster(first)
-    second, error = presensi._roster_payload_from_values(assignment_id=10601, roster_date="2026-07-18", shift_id=10700)
+    second, error = presensi._roster_payload_from_values(
+        assignment_id=10601,
+        roster_date="2026-07-18",
+        shift_id=10700,
+        work_mode_policy_id=policy_id,
+    )
     assert error is None
 
     with pytest.raises(ValueError, match="canonical employee"):

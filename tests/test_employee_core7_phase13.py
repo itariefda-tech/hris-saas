@@ -120,7 +120,7 @@ def test_phase13_indexes_query_plan_and_accessibility_smoke(phase13_db):
     assert response.status_code == 200
     assert 'aria-label="Filter pegawai"' in html
     assert 'aria-label="Cari employee"' in html
-    assert "@media (max-width: 720px)" in html
+    assert "@media (max-width: 760px)" in html
 
 
 def test_assignment_and_roster_navigation_only_live_in_hr_management_binder(phase13_db):
@@ -184,38 +184,44 @@ def test_employee_sidebar_page_opens_employee_data_tab6_binder(phase13_db):
     app = presensi.create_app(); app.config.update(TESTING=True)
     with app.test_client() as client:
         _login(client)
-        response = client.get("/dashboard/admin/employees")
-    html = response.get_data(as_text=True)
-    assert response.status_code == 200
-    assert 'aria-label="Employee Data Create Tabs"' in html
-    assert html.count('data-employee-create-tab="') == 6
-    assert html.count('data-employee-create-panel="') == 6
-    assert html.count('data-employee-create-child-tab="') == 14
-    assert html.count('data-employee-create-child-panel="') == 14
-    assert '<h3 data-i18n="employee.data_title">Employee Data</h3>' in html
-    assert "Employee " + "Core " + "7" not in html
-    assert 'data-employee-create-tab="' + 'documents"' not in html
-    assert 'data-employee-create-panel="' + 'documents"' not in html
-    assert '<div>Tambah Pegawai</div>' not in html
-    assert 'card-collapsible is-collapsed" id="add-employee"' not in html
-    assert all(label in html for label in (
+        list_response = client.get("/dashboard/admin/employees")
+        create_response = client.get("/dashboard/admin/employees/create")
+    list_html = list_response.get_data(as_text=True)
+    create_html = create_response.get_data(as_text=True)
+    assert list_response.status_code == 200
+    assert create_response.status_code == 200
+    assert 'aria-label="Employee Management Parent Tabs"' in list_html
+    assert 'href="/dashboard/admin/employees" aria-current="page"' in list_html
+    assert 'href="/dashboard/admin/employees/create"' in list_html
+    assert 'aria-label="Employee Management Parent Tabs"' in create_html
+    assert 'href="/dashboard/admin/employees/create" aria-current="page"' in create_html
+    assert 'aria-label="Add Employee Parent Tabs"' in create_html
+    assert create_html.count('data-employee-create-parent-tab="') == 6
+    assert create_html.count('data-employee-create-parent-panel="') == 6
+    assert create_html.count('data-employee-create-child-tab="') == 14
+    assert create_html.count('data-employee-create-child-panel="') == 14
+    assert "Employee " + "Core " + "7" not in create_html
+    assert 'data-employee-create-parent-tab="' + 'documents"' not in create_html
+    assert 'data-employee-create-parent-panel="' + 'documents"' not in create_html
+    assert '<div>Tambah Pegawai</div>' not in create_html
+    assert 'card-collapsible is-collapsed" id="add-employee"' not in create_html
+    assert all(label in create_html for label in (
         "Personal", "Employment", "Education &amp; Experience",
-        "Payroll &amp; Finance", "Legal &amp; Compliance", "Add On",
+        "Payroll &amp; Finance", "Legal &amp; Compliance", "Additional",
     ))
-    assert "Basic Information" in html
-    assert "Employment Detail" in html
-    assert "Reporting Structure" in html
-    assert "Work Information" in html
-    assert "Certification" in html
-    assert "Physical" in html
-    assert "Document" in html
-    assert ("Identity &amp; Address" in html) or ("Identity & Address" in html)
-    assert "Family Information" in html
-    assert "Emergency Contact" in html
-    assert "Employment " + "Information" not in html
-    assert "Additional " + "Information" not in html
-    assert 'href="/dashboard/admin/employees/9131"' in html
-    assert ">View Employee</a>" in html
+    assert "Basic Information" in create_html
+    assert "Employment Detail" in create_html
+    assert "Reporting Structure" in create_html
+    assert "Work Information" in create_html
+    assert "Certification" in create_html
+    assert "Physical" in create_html
+    assert "Documents" in create_html
+    assert ("Identity &amp; Address" in create_html) or ("Identity & Address" in create_html)
+    assert "Family Information" in create_html
+    assert "Emergency Contact" in create_html
+    assert "Employment " + "Information" not in create_html
+    assert 'href="/dashboard/admin/employees/9131"' in list_html
+    assert ">Detail</a>" in list_html
 
 
 def test_employee_create_syncs_visible_tab6_fields_to_service_tables(phase13_db):
@@ -288,8 +294,9 @@ def test_employee_create_syncs_visible_tab6_fields_to_service_tables(phase13_db)
     assert response.status_code == 302
 
     conn = sqlite3.connect(phase13_db); conn.row_factory = sqlite3.Row
-    employee = conn.execute("SELECT id FROM employees WHERE email=?", ("sync.employee@test.local",)).fetchone()
+    employee = conn.execute("SELECT id, is_active FROM employees WHERE email=?", ("sync.employee@test.local",)).fetchone()
     assert employee is not None
+    assert employee["is_active"] == 1
     employee_id = int(employee["id"])
     personal = conn.execute("SELECT * FROM employee_personal_profiles WHERE employee_id=?", (employee_id,)).fetchone()
     address = conn.execute("SELECT * FROM employee_addresses WHERE employee_id=?", (employee_id,)).fetchone()

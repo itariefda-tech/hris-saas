@@ -23,68 +23,132 @@ def _seed_communication_data(db_path: Path) -> None:
     try:
         conn.execute(
             """
-            INSERT INTO users (id, email, name, role, password_hash, is_active, tier, created_at)
+            INSERT INTO users (id, email, name, role, password_hash, is_active, tier, tenant_id, created_at)
             VALUES
-                (1, 'employee@test.local', 'Employee', 'employee', 'hash', 1, 'basic', '2026-01-01 00:00:00'),
-                (2, 'supervisor@test.local', 'Supervisor', 'supervisor', 'hash', 1, 'pro', '2026-01-01 00:00:00'),
-                (3, 'admin@test.local', 'Admin', 'hr_superadmin', 'hash', 1, 'enterprise', '2026-01-01 00:00:00'),
-                (4, 'employee2@test.local', 'Employee Two', 'employee', 'hash', 1, 'basic', '2026-01-01 00:00:00'),
-                (5, 'client@test.local', 'Client Admin', 'client_admin', 'hash', 1, 'pro', '2026-01-01 00:00:00'),
-                (6, 'client.supervisor@test.local', 'Client Supervisor', 'client_supervisor', 'hash', 1, 'pro', '2026-01-01 00:00:00'),
-                (7, 'client.ops.siteb@test.local', 'Client Ops Site B', 'client_operational', 'hash', 1, 'pro', '2026-01-01 00:00:00')
+                (1001, 'employee@test.local', 'Employee', 'employee', 'hash', 1, 'basic', 1, '2026-01-01 00:00:00'),
+                (1002, 'supervisor@test.local', 'Supervisor', 'supervisor', 'hash', 1, 'pro', 1, '2026-01-01 00:00:00'),
+                (1003, 'admin@test.local', 'Admin', 'hr_superadmin', 'hash', 1, 'enterprise', 1, '2026-01-01 00:00:00'),
+                (1004, 'employee2@test.local', 'Employee Two', 'employee', 'hash', 1, 'basic', 1, '2026-01-01 00:00:00'),
+                (1005, 'client@test.local', 'Client Admin', 'client_admin', 'hash', 1, 'pro', 1, '2026-01-01 00:00:00'),
+                (1006, 'client.supervisor@test.local', 'Client Supervisor', 'client_supervisor', 'hash', 1, 'pro', 1, '2026-01-01 00:00:00'),
+                (1007, 'client.ops.siteb@test.local', 'Client Ops Site B', 'client_operational', 'hash', 1, 'pro', 1, '2026-01-01 00:00:00')
             """
         )
         conn.execute(
             """
             INSERT INTO clients (
-                id, name, address, office_email, office_phone,
+                id, tenant_id, name, address, office_email, office_phone,
                 pic_name, pic_title, pic_phone, created_at
-            ) VALUES (1, 'Acme', 'Jakarta', 'ops@acme.test', '021', 'PIC', 'Ops', '0812', '2026-01-01 00:00:00')
+            ) VALUES (1, 1, 'Acme', 'Jakarta', 'ops@acme.test', '021', 'PIC', 'Ops', '0812', '2026-01-01 00:00:00')
             """
         )
         conn.execute(
             """
-            INSERT INTO sites (id, client_id, name, is_active, created_at)
+            INSERT INTO sites (id, tenant_id, client_id, name, is_active, created_at)
             VALUES
-                (1, 1, 'Site A', 1, '2026-01-01 00:00:00'),
-                (2, 1, 'Site B', 1, '2026-01-01 00:00:00')
+                (1, 1, 1, 'Site A', 1, '2026-01-01 00:00:00'),
+                (2, 1, 1, 'Site B', 1, '2026-01-01 00:00:00')
             """
         )
         conn.execute(
             """
-            INSERT INTO shifts (id, name, start_time, end_time, is_active, created_at)
-            VALUES (1, 'Morning', '08:00', '17:00', 1, '2026-01-01 00:00:00')
+            INSERT INTO shifts (id, tenant_id, name, start_time, end_time, is_active, created_at)
+            VALUES (1, 1, 'Morning', '08:00', '17:00', 1, '2026-01-01 00:00:00')
+            """
+        )
+        conn.execute(
+            """
+            INSERT INTO employees (
+                id, tenant_id, nik, name, email, no_hp, address, gender,
+                status_nikah, is_active, client_id, site_id, created_at
+            ) VALUES
+                (2001, 1, 'COM-001', 'Employee', 'employee@test.local', '08001', '-', 'L', 'single', 1, 1, 1, '2026-01-01 00:00:00'),
+                (2004, 1, 'COM-004', 'Employee Two', 'employee2@test.local', '08004', '-', 'L', 'single', 1, 1, 2, '2026-01-01 00:00:00')
             """
         )
         conn.execute(
             """
             INSERT INTO assignments (
-                employee_user_id, client_id, site_id, shift_id, start_date, status, created_at
+                tenant_id, employee_id, employee_user_id, client_id, site_id,
+                start_date, status, created_at
             ) VALUES
-                (1, 1, 1, 1, '2026-04-01', 'ACTIVE', '2026-04-01 00:00:00'),
-                (4, 1, 2, 1, '2026-04-01', 'ACTIVE', '2026-04-01 00:00:00')
+                (1, 2001, 1001, 1, 1, '2026-04-01', 'ACTIVE', '2026-04-01 00:00:00'),
+                (1, 2004, 1004, 1, 2, '2026-04-01', 'ACTIVE', '2026-04-01 00:00:00')
             """
         )
         conn.execute(
-            "INSERT INTO supervisor_sites (supervisor_user_id, site_id) VALUES (2, 1)"
+            "INSERT INTO supervisor_sites (supervisor_user_id, site_id) VALUES (1002, 1)"
         )
         conn.execute(
             """
             UPDATE users
             SET client_id = 1,
-                site_id = CASE id WHEN 7 THEN 2 ELSE 1 END
-            WHERE id IN (5, 6, 7)
+                site_id = CASE id WHEN 1007 THEN 2 ELSE 1 END
+            WHERE id IN (1005, 1006, 1007)
+            """
+        )
+        conn.execute(
+            """
+            UPDATE company_profiles
+            SET is_completed = 1,
+                completed_at = COALESCE(completed_at, '2026-01-01 00:00:00')
+            WHERE tenant_id = 1
+            """
+        )
+        conn.execute(
+            """
+            UPDATE tenant_settings
+            SET company_profile_required = 0,
+                company_profile_completed = 1,
+                company_profile_completed_at = COALESCE(
+                    company_profile_completed_at,
+                    '2026-01-01 00:00:00'
+                )
+            WHERE tenant_id = 1
             """
         )
         conn.commit()
     finally:
         conn.close()
+    conn = presensi._db_connect()
+    try:
+        policy = conn.execute(
+            """
+            SELECT id FROM work_mode_policies
+            WHERE key = 'ONSITE' AND is_active = 1
+              AND (tenant_id = 1 OR tenant_id IS NULL)
+            ORDER BY CASE WHEN tenant_id = 1 THEN 0 ELSE 1 END, id
+            LIMIT 1
+            """
+        ).fetchone()
+        assignments = conn.execute(
+            "SELECT id, employee_id, employee_user_id, site_id FROM assignments ORDER BY id"
+        ).fetchall()
+    finally:
+        conn.close()
+    for assignment in assignments:
+        presensi._upsert_employee_roster(
+            {
+                "tenant_id": 1,
+                "employee_id": assignment["employee_id"],
+                "employee_user_id": assignment["employee_user_id"],
+                "assignment_id": assignment["id"],
+                "client_id": 1,
+                "site_id": assignment["site_id"],
+                "shift_id": 1,
+                "work_mode_policy_id": int(policy["id"]),
+                "work_mode": "ONSITE",
+                "roster_date": presensi._today_key(),
+                "status": "scheduled",
+                "source": "communication_test",
+            }
+        )
 
 
 def _employee_session(client) -> None:
     with client.session_transaction() as sess:
         sess["user"] = {
-            "id": 1,
+            "id": 1001,
             "email": "employee@test.local",
             "role": "employee",
             "name": "Employee",
@@ -96,7 +160,7 @@ def _employee_session(client) -> None:
 def _supervisor_session(client) -> None:
     with client.session_transaction() as sess:
         sess["user"] = {
-            "id": 2,
+            "id": 1002,
             "email": "supervisor@test.local",
             "role": "supervisor",
             "name": "Supervisor",
@@ -108,7 +172,7 @@ def _supervisor_session(client) -> None:
 def _admin_session(client) -> None:
     with client.session_transaction() as sess:
         sess["user"] = {
-            "id": 3,
+            "id": 1003,
             "email": "admin@test.local",
             "role": "hr_superadmin",
             "name": "Admin",
@@ -153,7 +217,10 @@ def test_chat_rooms_auto_created_and_message_flow_works(communication_db):
         assert "employee" not in role_names
         assert "client_operational" not in role_names
         assert all(room["site_id"] == 1 for room in role_rooms)
-        assert any(room["name"] == "HO: Hr Superadmin" for room in role_rooms)
+        assert any(
+            room["name"] == "HO: HRD/PIC HR - Superadmin HR"
+            for room in role_rooms
+        )
         assert all("Site A" not in room["name"] for room in role_rooms)
 
         site_room = next(room for room in rooms if room["type"] == "site")
@@ -232,7 +299,8 @@ def test_admin_communication_page_renders(communication_db):
         assert response.status_code == 200
         html = response.get_data(as_text=True)
 
-    assert "Operational Communication" in html
+    assert "Communication" in html
+    assert "Announcement, live chat, monitoring, dan control operasional" in html
     assert "Create Announcement" in html
     assert "Live Chat" in html
     assert "Feed, Monitor & History" in html
@@ -303,7 +371,7 @@ def test_chat_room_and_incident_isolated_by_site_scope(communication_db):
     with flask_app.test_client() as client:
         with client.session_transaction() as sess:
             sess["user"] = {
-                "id": 4,
+                "id": 1004,
                 "email": "employee2@test.local",
                 "role": "employee",
                 "name": "Employee Two",
@@ -430,8 +498,8 @@ def test_employee_dashboard_communication_section_renders(communication_db):
     assert 'value="client_admin"' in html
     assert 'value="client_supervisor"' in html
     assert 'value="client_operational"' not in html
-    assert "HO - Hr Superadmin" in html
-    assert "Client - Supervisor" in html
+    assert "HO - HRD/PIC HR - Superadmin HR" in html
+    assert "Client - Client Supervisor" in html
     for role_name in {"manager_operational", "admin_asistent", "client_assistant"}:
         assert f'value="{role_name}"' not in html
 

@@ -1,8 +1,10 @@
 import sqlite3
 import sys
+import zipfile
 from datetime import date, timedelta
 from pathlib import Path
 from types import SimpleNamespace
+from xml.sax.saxutils import escape
 
 import pytest
 
@@ -33,6 +35,60 @@ def _db():
 
 
 ACTOR = SimpleNamespace(id=99, email="hr@example.test")
+
+
+def _write_reference_workbook(path: Path) -> None:
+    columns = {
+        "B": "nik",
+        "C": "name",
+        "D": "project",
+        "E": "position",
+        "F": "start_date",
+        "H": "end_date",
+        "J": "address",
+        "K": "agreement_date",
+        "L": "contract_sequence",
+        "M": "contract_number",
+        "N": "status",
+        "O": "id_card_number",
+        "P": "placement",
+    }
+    sample = {
+        "B": "EMP-TEST-001",
+        "C": "Test Employee",
+        "D": "Test Project",
+        "E": "Test Position",
+        "F": "2026-01-01",
+        "H": "2026-12-31",
+        "J": "Test Address",
+        "K": "2025-12-20",
+        "L": "1",
+        "M": "PKWT-TEST-001",
+        "N": "ACTIVE",
+        "O": "ID-TEST-001",
+        "P": "Test Site",
+    }
+    shared = list(columns.values()) + list(sample.values())
+    shared_xml = "".join(f"<si><t>{escape(value)}</t></si>" for value in shared)
+    header_cells = "".join(
+        f'<c r="{column}1" t="s"><v>{index}</v></c>'
+        for index, column in enumerate(columns)
+    )
+    data_offset = len(columns)
+    data_cells = "".join(
+        f'<c r="{column}2" t="s"><v>{data_offset + index}</v></c>'
+        for index, column in enumerate(sample)
+    )
+    namespace = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+    with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr(
+            "xl/sharedStrings.xml",
+            f'<?xml version="1.0" encoding="UTF-8"?><sst xmlns="{namespace}" count="{len(shared)}" uniqueCount="{len(shared)}">{shared_xml}</sst>',
+        )
+        archive.writestr(
+            "xl/worksheets/sheet1.xml",
+            f'<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="{namespace}"><sheetData><row r="1">{header_cells}</row><row r="2">{data_cells}</row></sheetData></worksheet>',
+        )
 
 
 def test_create_activate_and_single_active_constraint():
@@ -71,7 +127,26 @@ def test_h98_boundary_and_date_words():
     assert pkwt.date_in_indonesian_words("2026-01-07") == "Tanggal Tujuh Bulan Januari Tahun Dua Ribu Dua Puluh Enam"
 
 
-def test_reference_workbook_is_readable():
-    rows = pkwt.parse_xlsx_rows("/Users/ariefda/Downloads/pkwt.xlsx")
-    assert rows[0]["nik"] == "2601070301222"
-    assert rows[0]["contract_number"] == "070126"
+def test_reference_workbook_is_readable(tmp_path):
+    workbook = tmp_path / "pkwt-reference.xlsx"
+    _write_reference_workbook(workbook)
+
+    rows = pkwt.parse_xlsx_rows(str(workbook))
+
+    assert rows == [
+        {
+            "nik": "EMP-TEST-001",
+            "name": "Test Employee",
+            "project": "Test Project",
+            "position": "Test Position",
+            "start_date": "2026-01-01",
+            "end_date": "2026-12-31",
+            "address": "Test Address",
+            "agreement_date": "2025-12-20",
+            "contract_sequence": "1",
+            "contract_number": "PKWT-TEST-001",
+            "status": "ACTIVE",
+            "id_card_number": "ID-TEST-001",
+            "placement": "Test Site",
+        }
+    ]

@@ -17,8 +17,9 @@ PYTHON_ROOTS = [ROOT / "app.py"]
 
 
 @pytest.fixture()
-def flask_app(monkeypatch):
+def flask_app(tmp_path, monkeypatch):
     monkeypatch.setenv("FLASK_SECRET", "test-secret-jinja-integrity")
+    monkeypatch.setattr(presensi, "DB_PATH", str(tmp_path / "jinja-integrity.db"))
     return presensi.create_app()
 
 

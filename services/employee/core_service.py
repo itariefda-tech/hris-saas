@@ -2034,6 +2034,30 @@ class MovementService(_BaseEmployeeService):
                     details={"field": field_name, "ref_table": table, "ref_id": int(ref_id), "expected_updated_at": expected_updated_at, "actual_updated_at": ref["updated_at"]},
                 )
 
+    def _assert_assignment_not_stale(self, row: dict) -> None:
+        conflict_check = self._json_load(row.get("conflict_check_json"))
+        if not isinstance(conflict_check, dict) or "assignment_before" not in conflict_check:
+            return
+        expected = conflict_check.get("assignment_before")
+        current = self._current_assignment_snapshot(int(row["employee_id"]))
+        expected_id = (expected or {}).get("id") if isinstance(expected, dict) else None
+        current_id = (current or {}).get("id") if isinstance(current, dict) else None
+        expected_updated_at = (expected or {}).get("updated_at") if isinstance(expected, dict) else None
+        current_updated_at = (current or {}).get("updated_at") if isinstance(current, dict) else None
+        if expected_id != current_id or (
+            expected_id is not None and str(expected_updated_at or "") != str(current_updated_at or "")
+        ):
+            raise EmployeeValidationError(
+                "Assignment sudah berubah. Muat ulang data sebelum menerapkan movement.",
+                details={
+                    "field": "assignment.updated_at",
+                    "expected_assignment_id": expected_id,
+                    "actual_assignment_id": current_id,
+                    "expected": expected_updated_at,
+                    "actual": current_updated_at,
+                },
+            )
+
     def _assert_employee_applyable(self, row: dict) -> None:
         employee = self.conn.execute(
             """
@@ -2073,6 +2097,7 @@ class MovementService(_BaseEmployeeService):
             self._assert_employee_applyable(row)
             self._assert_not_stale(int(row["employee_id"]), items)
             self._assert_structure_refs_not_stale(row, items)
+            self._assert_assignment_not_stale(row)
             employment_before = self._employment_snapshot(int(row["employee_id"]))
             employment_payload = self._merged_employment_payload(int(row["employee_id"]), items)
             lifecycle_service = EmploymentService(self.conn, permission_checker=self.permission_checker, audit_hook=self.audit_hook)

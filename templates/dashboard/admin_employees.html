@@ -12,6 +12,7 @@
   .employee-toolbar-controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
   .employee-toolbar--actions > .employee-toolbar-controls { justify-content: flex-end; margin-left: auto; }
   .employee-search-form { display: flex; align-items: center; gap: 8px; }
+  .employee-export-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .employee-search-input { min-width: 260px; min-height: 34px; padding: 7px 10px; font-size: 13px; }
   .employee-search-trigger { min-width: 38px; min-height: 34px; justify-content: center; padding: 7px 10px; font-size: 15px; line-height: 1; }
   .employee-filter-shell { position: relative; }
@@ -110,6 +111,10 @@
 </style>
 
 <div class="employee-list-shell">
+  {% set employee_management_tab = "list" %}
+  <div class="card">
+    {% include "dashboard/employees/_list_binder.html" %}
+  </div>
   <div class="card">
       <div class="employee-toolbar employee-toolbar--actions">
         <div class="employee-toolbar-controls">
@@ -118,7 +123,7 @@
               <span>Filter</span>
               <span class="employee-filter-chevron" aria-hidden="true">⌄</span>
             </button>
-            <form class="employee-filter-panel" id="employee-filter-panel" method="get" hidden data-employee-filter-panel>
+            <form class="employee-filter-panel" id="employee-filter-panel" method="get" aria-label="Filter pegawai" hidden data-employee-filter-panel>
               <input type="hidden" name="q" value="{{ request.args.get('q', '') }}" />
               <div class="employee-filter-categories" role="tablist" aria-label="Employee filter categories">
                 <button class="employee-filter-category is-active" type="button" role="tab" aria-selected="true" data-employee-filter-category="status" aria-controls="employee-filter-section-status">
@@ -233,7 +238,7 @@
               {% endfor %}
             </div>
           </div>
-          <form class="employee-search-form" method="get" role="search" aria-label="Search employees">
+          <form class="employee-search-form" method="get" role="search" aria-label="Cari employee">
             {% for key in ["status", "site_id", "department_id", "position_id", "job_level_id", "join_from", "join_to"] %}
             {% if request.args.get(key) %}
             <input type="hidden" name="{{ key }}" value="{{ request.args.get(key) }}" />
@@ -244,6 +249,10 @@
               <span aria-hidden="true">⌕</span>
             </button>
           </form>
+          <div class="employee-export-actions" aria-label="Employee export actions">
+            <a class="btn secondary" href="{{ url_for('admin.employees_export', export_format='csv', q=request.args.get('q'), status=request.args.get('status'), site_id=request.args.get('site_id'), department_id=request.args.get('department_id'), position_id=request.args.get('position_id'), job_level_id=request.args.get('job_level_id'), join_from=request.args.get('join_from'), join_to=request.args.get('join_to'), sort=request.args.get('sort'), direction=request.args.get('direction')) }}">Export CSV</a>
+            <a class="btn secondary" href="{{ url_for('admin.employees_export', export_format='xlsx', q=request.args.get('q'), status=request.args.get('status'), site_id=request.args.get('site_id'), department_id=request.args.get('department_id'), position_id=request.args.get('position_id'), job_level_id=request.args.get('job_level_id'), join_from=request.args.get('join_from'), join_to=request.args.get('join_to'), sort=request.args.get('sort'), direction=request.args.get('direction')) }}">Export XLSX</a>
+          </div>
         </div>
       </div>
 
