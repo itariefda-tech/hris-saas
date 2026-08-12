@@ -22,7 +22,7 @@
       <span class="site-name">{{ site.name or ("Site #" ~ site.id) }}</span>
       <span class="site-meta">{{ site.client_name or "Tanpa client" }}</span>
       <span class="site-state">
-        {{ site.work_mode or "Work mode belum diatur" }}
+        Work Mode mengikuti Roster Employee
         {% if site.is_active|default(0) == 0 %}<span class="site-state__inactive">Nonaktif</span>{% endif %}
       </span>
     </a>

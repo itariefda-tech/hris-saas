@@ -232,6 +232,7 @@ function init(){
       site_inactive: "Site penempatan sedang nonaktif. HR/admin perlu mengaktifkan site sebelum presensi.",
       site_coordinate_missing: "Koordinat/radius site belum lengkap. HR/admin perlu mengisi lokasi site agar GPS bisa divalidasi.",
       tenant_policy_missing: "Policy attendance tenant/site belum aktif; sistem memakai default sementara. HR/admin sebaiknya membuat policy aktif hari ini.",
+      tenant_policy_gap: "Kebijakan presensi belum aktif untuk lokasi/pegawai ini. Hubungi HR agar policy pengganti diaktifkan.",
       gps_not_allowed: "Metode GPS tidak diizinkan oleh policy aktif. Pilih metode lain atau minta HR/admin cek policy attendance.",
       qr_not_allowed: "Metode QR tidak diizinkan oleh policy aktif. Pilih GPS atau minta HR/admin cek policy attendance.",
       checkin_missing: "Belum ada check-in hari ini. Lakukan check-in sebelum pulang.",
@@ -242,11 +243,12 @@ function init(){
       break_start_missing: "Belum ada Break In yang aktif.",
       employee_missing: "Data master pegawai belum lengkap. Hubungi HR/admin agar akun ditautkan ke data employee.",
       employee_inactive: "Data pegawai belum aktif. Hubungi HR/admin untuk aktivasi.",
-      work_plan_missing: "Jadwal kerja hari ini belum lengkap. Sistem memakai assignment default jika tersedia.",
+      work_plan_missing: "Jadwal kerja hari ini belum lengkap. Minta HR menetapkan Shift dan Work Mode pada Roster.",
       site_coordinate_fallback: "Geofence site belum lengkap. GPS memakai fallback sampai lokasi site dilengkapi.",
       off_day: "Hari ini Off Day di roster kerja.",
     };
-    return copy[code] || message;
+    const resolved = copy[code] || message;
+    return code ? `[${code}] ${resolved}` : resolved;
   }
 
   function workModeLabel(value){
@@ -289,11 +291,15 @@ function init(){
       ? `${attendanceActionLabel(action)} siap dipakai`
       : attendanceReadinessMessage(blockers[0]);
     const chips = [];
-    if (ready) chips.push({ cls: "is-ok", text: "Assignment aktif" });
+    if (ready) chips.push({ cls: "is-ok", text: "Penempatan aktif" });
     if (readiness.site?.name) chips.push({ cls: "is-ok", text: `Site: ${readiness.site.name}` });
     const workPlan = readiness.work_plan_summary || readiness.work_plan || {};
     if (workPlan.shift_name) chips.push({ cls: "is-ok", text: `Shift: ${workPlan.shift_name}` });
-    if (workPlan.work_mode_label || workPlan.work_mode) chips.push({ cls: "is-ok", text: `Work mode: ${workPlan.work_mode_label || workModeLabel(workPlan.work_mode)}` });
+    if (workPlan.work_mode_label || workPlan.work_mode) {
+      const version = workPlan.work_mode_policy_version_id || workPlan.work_mode_contract?.policy_version_id;
+      const source = workPlan.source || workPlan.snapshot_source || "roster";
+      chips.push({ cls: "is-ok", text: `Work mode: ${workPlan.work_mode_label || workModeLabel(workPlan.work_mode)} · ${source}${version ? ` · version #${version}` : ""}` });
+    }
     if (readiness.location_validation?.message) chips.push({ cls: readiness.location_validation.requires_site_geofence ? "is-ok" : "is-warning", text: readiness.location_validation.message });
     if (readiness.policy?.source) chips.push({ cls: readiness.policy.locked ? "is-ok" : "is-warning", text: `Policy: ${String(readiness.policy.source).replaceAll("_", " ")}` });
     blockers.forEach((item) => chips.push({ cls: "is-blocker", text: attendanceReadinessMessage(item) }));

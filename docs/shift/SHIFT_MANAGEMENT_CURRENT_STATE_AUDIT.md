@@ -1,5 +1,26 @@
 # Shift Management Current State Audit
 
+## Current Decision — Shift Grace Single Authority
+
+Status: implemented on 24 July 2026.
+
+- `shifts.grace_minutes` adalah satu-satunya source of truth toleransi
+  keterlambatan.
+- Attendance Policy tidak lagi menerima atau menulis `grace_minutes` dan
+  `late_threshold_minutes`, termasuk melalui dashboard Client.
+- Work Plan contract selalu mengambil grace dari immutable Shift/Roster
+  snapshot dan menetapkan `allowed_late_minutes = grace_minutes`.
+- Calculation compatibility `_late_cutoff_minutes_for_assignment` hanya
+  memakai `shift_grace_minutes`.
+- Nilai Attendance Policy lama diarsipkan ke
+  `attendance_policy_legacy_time_rules` dengan provenance
+  `SHIFT_GRACE_SINGLE_AUTHORITY`, lalu kolom runtime dikosongkan.
+- Kolom lama belum di-drop agar rollback/audit tetap tersedia, tetapi tidak
+  lagi menjadi writer atau reader operasional.
+- Planning toleransi per Site belum diimplementasikan. Jika kelak dibuat,
+  desainnya harus menjadi override Shift yang eksplisit dan versioned, bukan
+  mengaktifkan kembali Attendance Policy grace secara tersembunyi.
+
 ## 1. Executive Summary
 
 Audit ini menyimpulkan bahwa Shift Management berstatus **PARTIALLY COMPLETE**.

@@ -4,6 +4,15 @@ Date: 2026-07-18
 
 Status: STAGE 0 complete. Runtime code, schema, migrations, UI, JavaScript, services, routes, and tests were not changed.
 
+## Post-audit decision — Attendance Policy validity
+
+- `effective_from` remains required.
+- `effective_to` is opt-in and defaults to no expiry; the Admin UI hides it behind an OFF/ON badge.
+- Enabling expiry without entering a date is normalized back to OFF on submit.
+- Policies within 30 days of expiry are labelled `Akan berakhir` in Admin policy status.
+- When no active employee/site/client policy exists but matching policy history does exist, runtime reports `tenant_policy_gap` and blocks check-in/check-out while keeping the employee dashboard and attendance history available.
+- A policy gap no longer silently inherits the owner-platform attendance method defaults.
+
 ## Executive Summary
 
 The existing Time, Attendance, Shift, Work Mode, Roster, and Payroll V2 bridge is active but not yet aligned with the protected Assignment identity contract end-to-end.

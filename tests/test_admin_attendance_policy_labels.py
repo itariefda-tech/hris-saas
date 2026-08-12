@@ -22,6 +22,29 @@ def test_attendance_policy_grace_is_hidden_but_shift_grace_remains():
     assert "Toleransi Telat" not in source
     assert 'id="shift-create-grace"' in source
     assert 'id="shift-grace-{{ sh.id }}"' in source
+    client_source = (root / "templates/dashboard/client.html").read_text(encoding="utf-8")
+    assert 'name="grace_minutes"' not in client_source
+    assert 'name="late_threshold_minutes"' not in client_source
+
+
+def test_policy_grace_and_late_threshold_cannot_override_shift():
+    contract = presensi._work_plan_contract({
+        "ready": True,
+        "source": "roster",
+        "start_time": "08:00",
+        "end_time": "17:00",
+        "grace_minutes": 10,
+        "shift": {"id": 1, "grace_minutes": 10},
+        "attendance_policy": {
+            "policy_id": 2,
+            "grace_minutes": 45,
+            "late_threshold_minutes": 60,
+        },
+    })
+
+    assert contract["grace_minutes"] == 10
+    assert contract["late_threshold_minutes"] == 0
+    assert contract["allowed_late_minutes"] == 10
 
 
 def test_empty_policy_duration_falls_back_to_shift_setup():
@@ -73,3 +96,61 @@ def test_policy_ui_only_exposes_dashboard_feature_controls():
     assert 'name="work_duration_minutes"' not in client_source
     assert "Policies mengontrol fitur dan akses pada Employee Dashboard" in admin_source
     assert "Tambahkan policy untuk mengatur fitur Employee Dashboard" in admin_source
+
+
+def test_policy_expiry_is_opt_in_and_empty_value_returns_to_off():
+    root = Path(__file__).resolve().parents[1]
+    source = (root / "templates/dashboard/admin_policies.html").read_text(encoding="utf-8")
+
+    assert 'name="expiry_enabled" value="0" data-policy-expiry-value' in source
+    assert 'data-policy-expiry-field hidden' in source
+    assert 'name="effective_to"' in source
+    assert "Default OFF — policy berlaku sampai diganti." not in source
+    assert "Jika dibiarkan kosong saat submit" not in source
+    assert "if (!input.value.trim()) applyExpiryState(false);" in source
+    assert 'input.disabled = !enabled' in source
+
+
+def test_policy_status_warns_within_thirty_days_of_expiry():
+    status = presensi._policy_effective_status(
+        {"effective_from": "2026-01-01", "effective_to": "2026-07-31"},
+        today="2026-07-24",
+    )
+
+    assert status["effective_status"] == "expiring"
+    assert status["effective_status_label"] == "Akan berakhir"
+    assert "7 hari" in status["effective_status_help"]
+
+
+def test_policy_binary_answers_use_accessible_toggle_controls():
+    root = Path(__file__).resolve().parents[1]
+    source = (root / "templates/dashboard/admin_policies.html").read_text(encoding="utf-8")
+    binary_names = (
+        "allow_gps",
+        "require_selfie",
+        "allow_qr",
+        "auto_checkout",
+        "guard_tour_enabled",
+        "patrol_ops_enabled",
+    )
+
+    for name in binary_names:
+        assert f'name="{name}"' in source
+        assert not re.search(
+            rf'<select[^>]*name="{re.escape(name)}"',
+            source,
+        )
+    assert source.count('role="switch"') >= 12
+    assert 'data-policy-binary-value' in source
+    assert 'data-policy-binary-toggle' in source
+    assert 'toggle.setAttribute("aria-checked", enabled ? "true" : "false")' in source
+    assert 'toggle.setAttribute("aria-label", `${fieldLabel}: ${stateLabel}`)' in source
+
+
+def test_create_policy_form_uses_three_column_desktop_grid():
+    root = Path(__file__).resolve().parents[1]
+    source = (root / "templates/dashboard/admin_policies.html").read_text(encoding="utf-8")
+
+    assert 'class="form-grid policy-form-grid"' in source
+    assert ".policy-form-grid { grid-template-columns:repeat(3, minmax(0, 1fr)); }" in source
+    assert "@media (max-width: 680px)" in source

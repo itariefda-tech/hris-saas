@@ -399,7 +399,7 @@ def test_r1_strict_resolver_prefers_tenant_policy_and_accepts_global_fallback(
     assert global_result["resolution"] == "global_key"
 
 
-def test_r1_feature_flag_preserves_legacy_default_and_enables_strict_blocker(
+def test_r10_strict_resolution_is_default_and_legacy_shadow_is_retired(
     work_mode_r0_db,
     monkeypatch,
 ):
@@ -408,12 +408,12 @@ def test_r1_feature_flag_preserves_legacy_default_and_enables_strict_blocker(
     try:
         presensi._reset_work_mode_shadow_observability()
         monkeypatch.delenv(presensi.WORK_MODE_STRICT_RESOLUTION_FLAG, raising=False)
-        legacy = presensi._resolve_work_mode_policy_with_conn(
+        without_flag = presensi._resolve_work_mode_policy_with_conn(
             conn,
             tenant_id=None,
             work_mode="UNKNOWN_MODE",
         )
-        legacy_shadow = presensi._work_mode_shadow_observability()
+        without_flag_shadow = presensi._work_mode_shadow_observability()
 
         monkeypatch.setenv(presensi.WORK_MODE_STRICT_RESOLUTION_FLAG, "1")
         strict = presensi._resolve_work_mode_policy_with_conn(
@@ -425,29 +425,29 @@ def test_r1_feature_flag_preserves_legacy_default_and_enables_strict_blocker(
     finally:
         conn.close()
 
-    assert legacy["key"] == "ONSITE"
-    assert "valid" not in legacy
-    assert legacy_shadow == {
-        "comparisons": 1,
+    assert without_flag["valid"] is False
+    assert without_flag["reason_code"] == "work_mode_policy_not_found"
+    assert without_flag_shadow == {
+        "comparisons": 0,
         "matches": 0,
-        "mismatches": 1,
-        "strict_resolution_enabled": False,
+        "mismatches": 0,
+        "strict_resolution_enabled": True,
     }
     assert strict["valid"] is False
     assert strict["reason_code"] == "work_mode_policy_not_found"
-    assert strict_shadow["comparisons"] == 2
-    assert strict_shadow["mismatches"] == 2
+    assert strict_shadow["comparisons"] == 0
+    assert strict_shadow["mismatches"] == 0
     assert strict_shadow["strict_resolution_enabled"] is True
 
 
-def test_r1_strict_cutover_can_be_scoped_to_tenant(monkeypatch):
+def test_r10_retired_flags_cannot_disable_strict_resolution(monkeypatch):
     monkeypatch.delenv(presensi.WORK_MODE_STRICT_RESOLUTION_FLAG, raising=False)
     monkeypatch.setenv(presensi.WORK_MODE_STRICT_TENANT_IDS_FLAG, "12, 44")
 
     assert presensi._work_mode_strict_resolution_enabled(12) is True
     assert presensi._work_mode_strict_resolution_enabled(44) is True
-    assert presensi._work_mode_strict_resolution_enabled(13) is False
-    assert presensi._work_mode_strict_resolution_enabled(None) is False
+    assert presensi._work_mode_strict_resolution_enabled(13) is True
+    assert presensi._work_mode_strict_resolution_enabled(None) is True
 
 
 def test_r1_readiness_probe_and_cli_are_read_only(work_mode_r0_db):
@@ -820,6 +820,105 @@ def test_r3_readiness_report_and_cli_are_ready(work_mode_r0_db):
     ])
     assert result.exit_code == 0, result.output
     assert json.loads(result.output)["ready_for_r4"] is True
+
+
+def test_r9_publish_readiness_exposes_actionable_empty_state(work_mode_r0_db):
+    context = _seed_r3_roster_context(work_mode_r0_db)
+
+    readiness = presensi._work_mode_roster_publish_readiness(
+        tenant_id=context["tenant_id"],
+        site_id=None,
+        employee_user_id=context["user_id"],
+        date_from="2026-07-01",
+        date_to="2026-07-31",
+    )
+
+    assert readiness["ready"] is False
+    assert readiness["blockers"][0]["code"] == "roster_publish_target_empty"
+    assert readiness["blockers"][0]["action"]
+    assert readiness["authority"] == "employee_rosters"
+
+
+def test_r9_ui_contract_has_provenance_reason_codes_and_no_assignment_owner():
+    root = Path(presensi.__file__).resolve().parent
+    roster = (root / "templates/dashboard/admin_rosters.html").read_text(encoding="utf-8")
+    policy = (root / "templates/dashboard/admin_policies.html").read_text(encoding="utf-8")
+    attendance = (root / "templates/dashboard/admin_attendance.html").read_text(encoding="utf-8")
+    employee_js = (root / "static/js/employee_v2_pages.js").read_text(encoding="utf-8")
+
+    assert 'aria-label="Work Mode publish blockers"' in roster
+    assert "work_mode_policy_version_id" in roster
+    assert "Selesaikan blocker publish terlebih dahulu" in roster
+    assert "Work Mode harian ditetapkan dan disimpan sebagai snapshot versioned pada Roster Employee." in policy
+    assert "Default work mode dipilih di assignment atau roster." not in policy
+    assert "Work Mode mengikuti Roster Employee" in attendance
+    assert "site.work_mode" not in attendance
+    assert "`[${code}] ${resolved}`" in employee_js
+
+
+def test_r9_operational_readiness_contract(work_mode_r0_db):
+    report = presensi._work_mode_r9_readiness_report()
+
+    assert report["phase"] == "WORKMODE-R9"
+    assert report["ui_contract"]["authority_label"] == "Roster Employee"
+    assert report["ui_contract"]["assignment_work_mode_owner"] is False
+    assert report["ui_contract"]["provenance_visible"] is True
+
+
+def test_r10_final_constraint_rejects_published_roster_without_work_mode(work_mode_r0_db):
+    context = _seed_r3_roster_context(work_mode_r0_db)
+    conn = sqlite3.connect(work_mode_r0_db)
+    try:
+        with pytest.raises(sqlite3.IntegrityError, match="work_mode_publish_contract_invalid"):
+            conn.execute(
+                """
+                INSERT INTO employee_rosters (
+                    tenant_id, employee_id, employee_user_id, shift_id,
+                    roster_date, status, source, published_at, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, '2026-10-01', 'scheduled', 'test', ?, ?, ?)
+                """,
+                (
+                    context["tenant_id"],
+                    context["employee_id"],
+                    context["user_id"],
+                    context["shift_id"],
+                    presensi._now_ts(),
+                    presensi._now_ts(),
+                    presensi._now_ts(),
+                ),
+            )
+    finally:
+        conn.rollback()
+        conn.close()
+
+
+def test_r10_cycle_evidence_never_marks_empty_cycle_clean(work_mode_r0_db):
+    context = _seed_r3_roster_context(work_mode_r0_db)
+
+    evidence = presensi._record_work_mode_cutover_cycle(
+        tenant_id=context["tenant_id"],
+        cycle_key="2026-10",
+    )
+    report = presensi._work_mode_r10_readiness_report(tenant_id=context["tenant_id"])
+
+    assert evidence["status"] == "blocked"
+    assert evidence["attendance_calculation_count"] == 0
+    assert evidence["payroll_count"] == 0
+    assert report["cutover_complete"] is False
+    assert any(item["code"] == "two_clean_cycles_required" for item in report["blockers"])
+    assert report["legacy_runtime"]["legacy_resolver_called"] is False
+    assert report["column_cleanup"]["performed"] is False
+
+
+def test_work_mode_admin_overview_dependencies_do_not_use_invalid_sql_aliases(work_mode_r0_db):
+    context = _seed_r3_roster_context(work_mode_r0_db)
+
+    shifts = presensi._list_shifts(context["tenant_id"], include_global=True)
+    scan = presensi._scan_operational_orphans(context["tenant_id"])
+
+    assert any(int(row["id"]) == context["shift_id"] for row in shifts)
+    assert scan["tenant_id"] == context["tenant_id"]
+    assert "counts" in scan
 
 
 def _create_r4_roster_and_plan(db_path: Path, roster_date: str = "2026-07-27") -> tuple[dict, dict]:
