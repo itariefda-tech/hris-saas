@@ -26,6 +26,8 @@
 
 ## Git Workflow
 
+- Panduan perintah operasional MacBook–Windows berada di
+  `GIT_WORKFLOW_DUA_DEVICE.md`.
 - `main` adalah branch stabil untuk milestone atau release-worthy state. Jangan
   gunakan `main` untuk development harian atau merge hanya demi menyamakan branch.
 - `dev` adalah canonical active-development branch. Windows dan MacBook wajib
