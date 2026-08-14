@@ -20,7 +20,7 @@ code_references:
 
 Tanggal keputusan: 2026-08-12
 
-Status: **Phase 3 complete; Phase 4 menunggu instruksi pengguna**
+Status: **Phase 4 complete; Phase 5 menunggu instruksi pengguna**
 
 Scope: Employee Master Data / Employee Data Tab 6
 
@@ -1217,6 +1217,7 @@ Status roadmap saat dokumen ini dibuat:
 - [x] Phase 1 selesai dan canonical draft create coordinator terbukti atomic.
 - [x] Phase 2 selesai dan secure XLSX parser terbukti database-neutral.
 - [x] Phase 3 selesai dan template resmi terbukti round-trip serta tenant-safe.
+- [x] Phase 4 selesai dan validation/preview terbukti tenant-safe tanpa Employee mutation.
 
 ### 23.2 Master Phase Tracker
 
@@ -1224,7 +1225,7 @@ Status roadmap saat dokumen ini dibuat:
 - [x] **Phase 1 — Canonical Draft Create Coordinator**
 - [x] **Phase 2 — XLSX Dependency dan Secure Parser Foundation**
 - [x] **Phase 3 — Template Generator v1**
-- [ ] **Phase 4 — Validation dan Preview Tanpa Commit**
+- [x] **Phase 4 — Validation dan Preview Tanpa Commit**
 - [ ] **Phase 5 — Core Batch Commit**
 - [ ] **Phase 6 — Repeatable Personal dan Employment**
 - [ ] **Phase 7 — Education & Experience**
@@ -1423,44 +1424,44 @@ Evidence penyelesaian:
 
 ### Phase 4 — Validation dan Preview Tanpa Commit
 
-Status: `[ ] READY AFTER USER INSTRUCTION`
+Status: `[x] COMPLETE`
 
 Tujuan: menyediakan upload, staging, validation, dan preview yang secara arsitektur
 tidak dapat membuat Employee.
 
 Checklist pekerjaan:
 
-- [ ] Tambahkan additive schema `employee_import_batches`.
-- [ ] Tambahkan additive schema `employee_import_issues` dan index tenant/batch/status.
-- [ ] Implementasikan opaque batch ID dan tenant/actor-scoped repository.
-- [ ] Implementasikan private staging dengan random storage key dan safe filename.
-- [ ] Implementasikan upload streaming limit, CSRF, permission, dan module guard.
-- [ ] Implementasikan batch state `UPLOADED -> VALIDATING -> INVALID|READY`.
-- [ ] Implementasikan structural, field, reference, duplicate, hierarchy, dan
+- [x] Tambahkan additive schema `employee_import_batches`.
+- [x] Tambahkan additive schema `employee_import_issues` dan index tenant/batch/status.
+- [x] Implementasikan opaque batch ID dan tenant/actor-scoped repository.
+- [x] Implementasikan private staging dengan random storage key dan safe filename.
+- [x] Implementasikan upload streaming limit, CSRF, permission, dan module guard.
+- [x] Implementasikan batch state `UPLOADED -> VALIDATING -> INVALID|READY`.
+- [x] Implementasikan structural, field, reference, duplicate, hierarchy, dan
       permission validation pipeline.
-- [ ] Reuse canonical Employee validators; catat setiap gap validator yang perlu
+- [x] Reuse canonical Employee validators; catat setiap gap validator yang perlu
       additive fix.
-- [ ] Implementasikan stable error code dan location per sheet/row/column.
-- [ ] Implementasikan masking preview dan safe error persistence.
-- [ ] Implementasikan summary/filter/pagination issue tanpa N+1 query.
-- [ ] Implementasikan error workbook dengan formula-injection escaping.
-- [ ] Implementasikan expiry dan cleanup idempotent tenant-aware.
-- [ ] Implementasikan PRG/reload recovery pada preview state.
-- [ ] Tambahkan invariant test bahwa validate valid/invalid tidak menulis root atau
+- [x] Implementasikan stable error code dan location per sheet/row/column.
+- [x] Implementasikan masking preview dan safe error persistence.
+- [x] Implementasikan summary/filter/pagination issue tanpa N+1 query.
+- [x] Implementasikan error workbook dengan formula-injection escaping.
+- [x] Implementasikan expiry dan cleanup idempotent tenant-aware.
+- [x] Implementasikan PRG/reload recovery pada preview state.
+- [x] Tambahkan invariant test bahwa validate valid/invalid tidak menulis root atau
       child Employee.
 
 Mandatory gate:
 
-- [ ] Preview valid maupun invalid tidak mengubah jumlah Employee/child/domain lain.
-- [ ] Seluruh issue memiliki stable code, lokasi, dan actionable safe message.
-- [ ] Cross-tenant batch, file, reference, dan error report denial lulus.
-- [ ] Restricted sheet tanpa permission menjadi blocker.
-- [ ] Refresh/hard refresh memulihkan state batch yang sama.
-- [ ] Expired batch dan cleanup tidak menghapus file/batch tenant lain.
+- [x] Preview valid maupun invalid tidak mengubah jumlah Employee/child/domain lain.
+- [x] Seluruh issue memiliki stable code, lokasi, dan actionable safe message.
+- [x] Cross-tenant batch, file, reference, dan error report denial lulus.
+- [x] Restricted sheet tanpa permission menjadi blocker.
+- [x] Refresh/hard refresh memulihkan state batch yang sama.
+- [x] Expired batch dan cleanup tidak menghapus file/batch tenant lain.
 
 Evidence penyelesaian:
 
-- [ ] Migration/schema, UI state evidence, test command/result, no-mutation row count,
+- [x] Migration/schema, UI state evidence, test command/result, no-mutation row count,
       cleanup evidence, risiko tersisa, dan reviewer dicatat pada Section 23.3.
 
 ### Phase 5 — Core Batch Commit
@@ -1718,6 +1719,8 @@ menghapus history lama; koreksi ditambahkan sebagai baris baru.
 | 2026-08-14 | Phase 2 | COMPLETE | Secure file boundary memverifikasi XLSX/ZIP/OOXML, exact 16-sheet contract, typed neutral payload, manifest HMAC, dan hard resource limits tanpa route, UI, database, atau mutation Employee. | `requirements.txt`; `services/employee/import_parser.py`; `services/employee/__init__.py`; `tests/test_employee_import_phase2_secure_parser.py`; `docs/08-REFERENCE/employee/EMPLOYEE_IMPORT_PHASE2_SECURE_PARSER.md`; tanpa migration | Phase 2 targeted 32 passed/14.27s; combined Employee/PKWT regression 79 passed/102.30s; maximum fixture 500 employee + 2.500 child: 5,6027s dan 5,94 MiB; dependency baru 0 advisory; py_compile lulus | Repo-wide audit tetap menemukan advisory pre-existing Flask/pytest/click/Pillow; reference staleness milik Phase 4; template/manual compatibility milik Phase 3 | Codex self-review |
 | 2026-08-14 | Phase 3 | STARTED | Template generator v1, tenant-scoped active References, manifest signing, protected workbook UX, endpoint download, audit, golden round-trip, dan spreadsheet compatibility verification dimulai. | Pending | Pending | Upload/preview/staging/persistence/commit/UI import tetap di luar Phase 3 | Codex / user instruction |
 | 2026-08-14 | Phase 3 | COMPLETE | Canonical 16-sheet generator, active exact-tenant References, domain-separated HMAC manifest, protected workbook UX, no-store download endpoint, dan high-severity allow-list audit selesai tanpa schema atau Employee mutation. | `services/employee/import_template.py`; `services/employee/__init__.py`; `app.py`; `tests/test_employee_import_phase3_template_generator.py`; `docs/08-REFERENCE/employee/EMPLOYEE_IMPORT_PHASE3_TEMPLATE_GENERATOR.md`; tanpa migration | Phase 3 targeted 12 passed/26.24s; Phase 2–3 44 passed/42.28s; combined Employee/PKWT regression 91 passed/109.78s; 5-run max generation 0.7498s/1.42 MiB; Excel macOS membuka 16 sheet dan membaca Manifest veryHidden; compile/pip/docs checks lulus | Excel Windows/LibreOffice belum environment-tested; snapshot staleness milik Phase 4; UI import tetap Phase 10 | Codex self-review |
+| 2026-08-14 | Phase 4 | STARTED | Private staging, upload guard, validation pipeline, masked preview, issue persistence/report, expiry cleanup, dan no-mutation regression dimulai. | Pending | Pending | Commit Employee dan UI import penuh tetap di luar Phase 4 | Codex / user instruction |
+| 2026-08-14 | Phase 4 | COMPLETE | Actor/tenant-scoped upload dan opaque batch menjalankan state `UPLOADED -> VALIDATING -> INVALID|READY`, canonical validation, masked reload preview, paginated issue, safe XLSX report, dan idempotent cleanup tanpa Employee mutation. | `migrations/20260814_employee_import_phase4.sql`; `services/employee/import_validation.py`; `services/employee/__init__.py`; `app.py`; `tests/test_employee_import_phase4_validation_preview.py`; `docs/08-REFERENCE/employee/EMPLOYEE_IMPORT_PHASE4_VALIDATION_PREVIEW.md` | Phase 4 targeted 6 passed termasuk route/CSRF dan maximum 500 employee <30s/<80 MiB; Phase 2–4 50 passed/66.63s; import Phase 1–4 74 passed/57.29s; combined Employee/PKWT regression 146 passed/484.64s; compile/pip/diff/docs checks lulus | Browser UI penuh tetap Phase 10; commit Employee tetap Phase 5 dan memerlukan instruksi pengguna | Codex self-review |
 
 ### 23.4 Aturan Memperbarui Tracker
 
@@ -1933,9 +1936,9 @@ secara sepihak:
 
 ## 30. Prioritas Eksekusi Berikutnya
 
-Phase 0 sampai Phase 3 telah selesai. Prioritas tertinggi berikutnya adalah **Phase 4
-— Validation dan Preview Tanpa Commit**. Template resmi sekarang tenant-safe,
-signed, protected, dan terbukti round-trip melalui secure parser.
+Phase 0 sampai Phase 4 telah selesai. Prioritas tertinggi berikutnya adalah **Phase 5
+— Core Batch Commit**. Upload sekarang tenant/actor-scoped, tervalidasi, termasking,
+reload-safe, dan terbukti tidak memutasi Employee.
 
-Phase 4 mulai hanya setelah pengguna memberi instruksi lanjutan. Jangan
-menggabungkannya dengan Employee commit Phase 5 atau UI end-to-end Phase 10.
+Phase 5 mulai hanya setelah pengguna memberi instruksi lanjutan. Jangan
+menggabungkannya dengan repeatable child Phase 6 atau UI end-to-end Phase 10.

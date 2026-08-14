@@ -46655,6 +46655,8 @@ def _init_db() -> None:
         _ensure_phase16_hardening(conn)
         _ensure_workforce_saas_core(conn)
         _ensure_employee_core7_phase2_schema(conn)
+        from services.employee import ensure_employee_import_phase4_schema
+        ensure_employee_import_phase4_schema(conn)
         _ensure_employee_core7_phase5_schema(conn)
         _ensure_employee_core7_phase6_schema(conn)
         _ensure_employee_core7_phase7_schema(conn)
@@ -72100,6 +72102,138 @@ def admin_bp() -> Blueprint:
                 "Content-Length": str(len(result.payload)),
             },
         )
+
+    def _employee_import_phase4_service(conn, user, tenant_id):
+        from services.employee import EmployeeImportValidationService, employee_import_manifest_secret
+
+        storage_root = current_app.config.get("EMPLOYEE_IMPORT_STORAGE_ROOT")
+        if not storage_root:
+            storage_root = os.path.join(current_app.instance_path, "private", "employee-imports")
+        return EmployeeImportValidationService(
+            conn,
+            storage_root=storage_root,
+            manifest_secret=employee_import_manifest_secret(current_app.secret_key),
+        )
+
+    def _employee_import_phase4_context():
+        user = _current_user()
+        _require_admin(user)
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_EMPLOYEE,
+            permission_keys=["manage_employees", "manage_employees_add", "employee.manage"],
+        )
+        if denied:
+            return user, None, denied
+        tenant_id = _resolve_tenant_id_for_user(user)
+        if not tenant_id:
+            return user, None, _guard_denied("Tenant context wajib dipilih untuk import Employee.", 403,
+                                             "tenant_context_required")
+        return user, int(tenant_id), None
+
+    @bp.route("/employees/import/batches", methods=["POST"])
+    def employees_import_batch_upload():
+        from services.employee import EmployeeImportParserError, EmployeeServiceError
+        from services.employee.import_parser import DEFAULT_LIMITS
+
+        user, tenant_id, denied = _employee_import_phase4_context()
+        if denied:
+            return denied
+        upload = request.files.get("file")
+        if upload is None:
+            return jsonify({"ok": False, "code": "IMPORT_FILE_REQUIRED",
+                            "message": "File XLSX wajib dipilih.", "details": {}}), 422
+        if request.content_length and request.content_length > DEFAULT_LIMITS.max_file_bytes + 128 * 1024:
+            return jsonify({"ok": False, "code": "XLSX_RESOURCE_LIMIT_EXCEEDED",
+                            "message": "Ukuran upload melewati batas aman.", "details": {}}), 413
+        chunks, total = [], 0
+        while True:
+            chunk = upload.stream.read(64 * 1024)
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > DEFAULT_LIMITS.max_file_bytes:
+                return jsonify({"ok": False, "code": "XLSX_RESOURCE_LIMIT_EXCEEDED",
+                                "message": "Ukuran upload melewati batas aman.", "details": {}}), 413
+            chunks.append(chunk)
+        conn = _db_connect()
+        try:
+            service = _employee_import_phase4_service(conn, user, tenant_id)
+            result = service.upload_and_validate(
+                _employee_core7_actor_payload(user, _effective_permissions_for(user)),
+                tenant_id=tenant_id,
+                filename=upload.filename or "",
+                content_type=upload.content_type,
+                payload=b"".join(chunks),
+            )
+        except (EmployeeServiceError, EmployeeImportParserError) as exc:
+            return jsonify(exc.to_dict()), exc.status_code
+        finally:
+            conn.close()
+        _audit_sensitive_route_event(
+            "employee_import_batch_validated", user,
+            target_resource="employee_import_batch", action="validate_preview_v1",
+            entity_type="employee_import_batch", entity_id=None, tenant_id=tenant_id,
+            extra={"batch_id": result["batch_id"], "status": result["status"],
+                   "employee_count": result["employee_count"], "issue_count": result["issue_count"],
+                   "file_sha256": result["file_sha256"]}, severity="high")
+        return jsonify(result), 201
+
+    @bp.route("/employees/import/batches/<batch_id>", methods=["GET"])
+    def employees_import_batch_detail(batch_id: str):
+        from services.employee import EmployeeServiceError
+        user, tenant_id, denied = _employee_import_phase4_context()
+        if denied:
+            return denied
+        conn = _db_connect()
+        try:
+            result = _employee_import_phase4_service(conn, user, tenant_id).get_batch(
+                _employee_core7_actor_payload(user, _effective_permissions_for(user)),
+                tenant_id=tenant_id, batch_id=batch_id)
+        except EmployeeServiceError as exc:
+            return jsonify(exc.to_dict()), exc.status_code
+        finally:
+            conn.close()
+        return jsonify(result)
+
+    @bp.route("/employees/import/batches/<batch_id>/issues", methods=["GET"])
+    def employees_import_batch_issues(batch_id: str):
+        from services.employee import EmployeeServiceError
+        user, tenant_id, denied = _employee_import_phase4_context()
+        if denied:
+            return denied
+        conn = _db_connect()
+        try:
+            result = _employee_import_phase4_service(conn, user, tenant_id).list_issues(
+                _employee_core7_actor_payload(user, _effective_permissions_for(user)), tenant_id=tenant_id,
+                batch_id=batch_id, page=request.args.get("page", 1, type=int),
+                per_page=request.args.get("per_page", 50, type=int), severity=request.args.get("severity"))
+        except EmployeeServiceError as exc:
+            return jsonify(exc.to_dict()), exc.status_code
+        finally:
+            conn.close()
+        return jsonify(result)
+
+    @bp.route("/employees/import/batches/<batch_id>/errors.xlsx", methods=["GET"])
+    def employees_import_batch_errors(batch_id: str):
+        from services.employee import EmployeeServiceError
+        from services.employee.import_parser import XLSX_CONTENT_TYPE
+        user, tenant_id, denied = _employee_import_phase4_context()
+        if denied:
+            return denied
+        conn = _db_connect()
+        try:
+            payload = _employee_import_phase4_service(conn, user, tenant_id).error_workbook(
+                _employee_core7_actor_payload(user, _effective_permissions_for(user)),
+                tenant_id=tenant_id, batch_id=batch_id)
+        except EmployeeServiceError as exc:
+            return jsonify(exc.to_dict()), exc.status_code
+        finally:
+            conn.close()
+        return Response(payload, mimetype=XLSX_CONTENT_TYPE,
+                        headers={"Content-Disposition": f'attachment; filename="employee_import_errors_{batch_id[:12]}.xlsx"',
+                                 "Cache-Control": "no-store, private"})
 
     @bp.route("/employees/<int:employee_id>", methods=["GET"])
     def employees_detail(employee_id: int):

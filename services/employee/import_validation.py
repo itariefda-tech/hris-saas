@@ -1,0 +1,457 @@
+"""Employee XLSX Phase 4 staging, validation, and preview (never commit)."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta, timezone
+from hashlib import sha256
+from io import BytesIO
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import sqlite3
+from typing import Any, Mapping
+
+from openpyxl import Workbook
+
+from .create_service import validate_draft_employee_create_command
+from .errors import EmployeeServiceForbidden, EmployeeServiceNotFound, EmployeeValidationError
+from .import_parser import EmployeeImportParserError, ParsedEmployeeWorkbook, parse_employee_import_xlsx
+from .import_template import (
+    EmployeeImportReferenceResolver,
+    REQUIRED_COLUMNS,
+    RESTRICTED_SHEETS,
+    reference_snapshot_hash,
+)
+from .permissions import EmployeeActor, EMPLOYEE_RESTRICTED_PERMISSIONS
+from .validation import (
+    validate_additional_profile, validate_address, validate_certification, validate_compliance,
+    validate_contract, validate_education, validate_emergency_contact, validate_family_member,
+    validate_language, validate_payroll_finance_profile, validate_skill, validate_work_experience,
+)
+
+
+IMPORT_PERMISSIONS = {"manage_employees", "manage_employees_add", "employee.manage"}
+ACTIVE_STATES = {"UPLOADED", "VALIDATING", "INVALID", "READY"}
+TERMINAL_STATES = {"INVALID", "READY", "EXPIRED"}
+DEFAULT_EXPIRY_HOURS = 24
+SENSITIVE_COLUMNS = {
+    "work_email", "personal_email", "primary_phone", "secondary_phone", "phone_number",
+    "alternate_phone", "address_line", "document_number", "account_number",
+}
+SHEET_VALIDATORS = {
+    "Addresses": validate_address,
+    "Family_Members": validate_family_member,
+    "Emergency_Contacts": validate_emergency_contact,
+    "Contracts": validate_contract,
+    "Educations": validate_education,
+    "Work_Experiences": validate_work_experience,
+    "Certifications": validate_certification,
+    "Payroll_Finance": validate_payroll_finance_profile,
+    "Legal_Compliance": validate_compliance,
+    "Additional_Profile": validate_additional_profile,
+    "Skills": validate_skill,
+    "Languages": validate_language,
+}
+
+
+def ensure_employee_import_phase4_schema(conn: sqlite3.Connection) -> None:
+    conn.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS employee_import_batches (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            batch_id TEXT NOT NULL UNIQUE,
+            tenant_id INTEGER NOT NULL,
+            actor_user_id INTEGER NOT NULL,
+            status TEXT NOT NULL CHECK(status IN ('UPLOADED','VALIDATING','INVALID','READY','EXPIRED')),
+            original_filename TEXT NOT NULL,
+            storage_key TEXT NOT NULL UNIQUE,
+            file_sha256 TEXT NOT NULL,
+            file_size INTEGER NOT NULL,
+            template_version TEXT,
+            reference_snapshot_hash TEXT,
+            employee_count INTEGER NOT NULL DEFAULT 0,
+            child_count INTEGER NOT NULL DEFAULT 0,
+            issue_count INTEGER NOT NULL DEFAULT 0,
+            error_count INTEGER NOT NULL DEFAULT 0,
+            warning_count INTEGER NOT NULL DEFAULT 0,
+            preview_json TEXT NOT NULL DEFAULT '[]',
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            expires_at TEXT NOT NULL,
+            validated_at TEXT
+        );
+        CREATE TABLE IF NOT EXISTS employee_import_issues (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            tenant_id INTEGER NOT NULL,
+            batch_id TEXT NOT NULL,
+            severity TEXT NOT NULL CHECK(severity IN ('error','warning')),
+            code TEXT NOT NULL,
+            sheet_name TEXT,
+            row_number INTEGER,
+            column_name TEXT,
+            safe_message TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            FOREIGN KEY(batch_id) REFERENCES employee_import_batches(batch_id) ON DELETE CASCADE
+        );
+        CREATE INDEX IF NOT EXISTS idx_employee_import_batches_tenant_status
+            ON employee_import_batches(tenant_id, status, created_at DESC);
+        CREATE INDEX IF NOT EXISTS idx_employee_import_batches_actor
+            ON employee_import_batches(tenant_id, actor_user_id, created_at DESC);
+        CREATE INDEX IF NOT EXISTS idx_employee_import_issues_batch
+            ON employee_import_issues(tenant_id, batch_id, severity, sheet_name, row_number);
+        """
+    )
+    columns = {row[1] for row in conn.execute("PRAGMA table_info(employee_import_batches)")}
+    if "preview_json" not in columns:
+        conn.execute("ALTER TABLE employee_import_batches ADD COLUMN preview_json TEXT NOT NULL DEFAULT '[]'")
+
+
+@dataclass(frozen=True)
+class ImportIssue:
+    code: str
+    message: str
+    severity: str = "error"
+    sheet: str | None = None
+    row: int | None = None
+    column: str | None = None
+
+
+class EmployeeImportValidationService:
+    def __init__(self, conn: sqlite3.Connection, *, storage_root: str | Path, manifest_secret: bytes,
+                 clock=None):
+        self.conn = conn
+        self.root = Path(storage_root).resolve()
+        self.secret = manifest_secret
+        self.clock = clock or (lambda: datetime.now(timezone.utc))
+        ensure_employee_import_phase4_schema(conn)
+
+    def upload_and_validate(self, actor: object, *, tenant_id: int, filename: str,
+                            content_type: str | None, payload: bytes) -> dict[str, Any]:
+        user = self._authorize(actor, tenant_id)
+        now = self._now()
+        self.cleanup_expired(now=now)
+        safe_name = self._safe_filename(filename)
+        batch_id = secrets.token_urlsafe(24)
+        storage_key = f"{int(tenant_id)}/{secrets.token_urlsafe(32)}.xlsx"
+        target = self._storage_path(storage_key)
+        target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        try:
+            with os.fdopen(fd, "wb") as handle:
+                handle.write(payload)
+        except Exception:
+            target.unlink(missing_ok=True)
+            raise
+        timestamp = self._iso(now)
+        try:
+            self.conn.execute(
+                """INSERT INTO employee_import_batches
+                   (batch_id,tenant_id,actor_user_id,status,original_filename,storage_key,file_sha256,
+                    file_size,created_at,updated_at,expires_at)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
+                (batch_id, int(tenant_id), int(user.user_id or 0), "UPLOADED", safe_name, storage_key,
+                 sha256(payload).hexdigest(), len(payload), timestamp, timestamp,
+                 self._iso(now + timedelta(hours=DEFAULT_EXPIRY_HOURS))),
+            )
+            self.conn.commit()
+        except Exception:
+            target.unlink(missing_ok=True)
+            raise
+        self._set_status(batch_id, "VALIDATING", timestamp)
+        try:
+            parsed = parse_employee_import_xlsx(payload, filename=safe_name, content_type=content_type,
+                                                secret=self.secret, expected_tenant_id=int(tenant_id), now=now)
+            issues = self._validate_domain(parsed, user, int(tenant_id))
+            self._finish(batch_id, parsed, issues, now)
+        except EmployeeImportParserError as exc:
+            details = exc.details
+            issue = ImportIssue(exc.code, exc.message, sheet=details.get("sheet") or "__Workbook",
+                                row=details.get("row") or 1, column=details.get("column") or "structure")
+            self._finish(batch_id, None, [issue], now)
+        except EmployeeValidationError as exc:
+            issue = ImportIssue("DOMAIN_VALIDATION_FAILED", exc.message, sheet="__Workbook",
+                                row=1, column=str(exc.details.get("field") or "domain"))
+            self._finish(batch_id, None, [issue], now)
+        return self.get_batch(actor, tenant_id=tenant_id, batch_id=batch_id)
+
+    def get_batch(self, actor: object, *, tenant_id: int, batch_id: str) -> dict[str, Any]:
+        user = self._authorize(actor, tenant_id)
+        row = self._batch_row(batch_id, tenant_id, int(user.user_id or 0))
+        result = dict(row)
+        result["ok"] = True
+        result["batch_id"] = row["batch_id"]
+        result["issues_url"] = f"/dashboard/admin/employees/import/batches/{row['batch_id']}/issues"
+        result["error_workbook_url"] = f"/dashboard/admin/employees/import/batches/{row['batch_id']}/errors.xlsx"
+        result["preview"] = json.loads(row["preview_json"] or "[]")
+        result.pop("preview_json", None)
+        result.pop("storage_key", None)
+        result.pop("id", None)
+        return result
+
+    def list_issues(self, actor: object, *, tenant_id: int, batch_id: str, page: int = 1,
+                    per_page: int = 50, severity: str | None = None) -> dict[str, Any]:
+        user = self._authorize(actor, tenant_id)
+        self._batch_row(batch_id, tenant_id, int(user.user_id or 0))
+        page, per_page = max(1, int(page)), min(100, max(1, int(per_page)))
+        clauses, params = ["tenant_id = ?", "batch_id = ?"], [int(tenant_id), batch_id]
+        if severity in {"error", "warning"}:
+            clauses.append("severity = ?")
+            params.append(severity)
+        where = " AND ".join(clauses)
+        total = int(self.conn.execute(f"SELECT COUNT(*) FROM employee_import_issues WHERE {where}", params).fetchone()[0])
+        rows = self.conn.execute(
+            f"""SELECT severity,code,sheet_name AS sheet,row_number AS row,column_name AS column,safe_message AS message
+                FROM employee_import_issues WHERE {where}
+                ORDER BY CASE severity WHEN 'error' THEN 0 ELSE 1 END, sheet_name, row_number, id
+                LIMIT ? OFFSET ?""", (*params, per_page, (page - 1) * per_page)).fetchall()
+        return {"ok": True, "items": [dict(row) for row in rows], "page": page,
+                "per_page": per_page, "total": total}
+
+    def error_workbook(self, actor: object, *, tenant_id: int, batch_id: str) -> bytes:
+        # Export all issues without introducing an N+1 query.
+        user = self._authorize(actor, tenant_id)
+        self._batch_row(batch_id, tenant_id, int(user.user_id or 0))
+        rows = self.conn.execute(
+            """SELECT severity,code,sheet_name,row_number,column_name,safe_message
+               FROM employee_import_issues WHERE tenant_id=? AND batch_id=? ORDER BY id""",
+            (int(tenant_id), batch_id)).fetchall()
+        workbook = Workbook(write_only=True)
+        sheet = workbook.create_sheet("Validation_Issues")
+        sheet.append(["severity", "code", "sheet", "row", "column", "message"])
+        for row in rows:
+            sheet.append([self._escape_formula(value) for value in row])
+        output = BytesIO()
+        workbook.save(output)
+        return output.getvalue()
+
+    def cleanup_expired(self, *, now: datetime | None = None) -> int:
+        current = self._iso(now or self._now())
+        rows = self.conn.execute(
+            "SELECT batch_id,storage_key FROM employee_import_batches WHERE status != 'EXPIRED' AND expires_at <= ?",
+            (current,)).fetchall()
+        for row in rows:
+            self._storage_path(row["storage_key"]).unlink(missing_ok=True)
+            self.conn.execute("UPDATE employee_import_batches SET status='EXPIRED',updated_at=? WHERE batch_id=?",
+                              (current, row["batch_id"]))
+        if rows:
+            self.conn.commit()
+        return len(rows)
+
+    def _validate_domain(self, parsed: ParsedEmployeeWorkbook, actor: EmployeeActor,
+                         tenant_id: int) -> list[ImportIssue]:
+        issues: list[ImportIssue] = []
+        sheet_map = {sheet.name: sheet for sheet in parsed.sheets}
+        restricted_present = any(sheet_map[name].rows for name in RESTRICTED_SHEETS)
+        if restricted_present and not actor.has_any(EMPLOYEE_RESTRICTED_PERMISSIONS):
+            restricted_sheet = next(name for name in sorted(RESTRICTED_SHEETS) if sheet_map[name].rows)
+            issues.append(ImportIssue("RESTRICTED_PERMISSION_REQUIRED",
+                                      "Data restricted memerlukan permission Employee sensitif.",
+                                      sheet=restricted_sheet,
+                                      row=sheet_map[restricted_sheet].rows[0].row_number,
+                                      column="employee_number"))
+        current_refs = EmployeeImportReferenceResolver(self.conn).resolve(tenant_id=tenant_id)
+        if reference_snapshot_hash(current_refs) != parsed.manifest.reference_snapshot_hash:
+            issues.append(ImportIssue("REFERENCE_SNAPSHOT_STALE",
+                                      "Reference template sudah berubah; unduh template terbaru.",
+                                      sheet="References", row=1, column="code"))
+        references: dict[str, set[str]] = {}
+        for item in current_refs:
+            references.setdefault(item.reference_type, set()).add(item.code.casefold())
+        employee_rows = sheet_map["Employees"].rows
+        seen: dict[str, int] = {}
+        known_batch = set()
+        for row in employee_rows:
+            values = row.to_dict()
+            number = str(values.get("employee_number") or "").strip()
+            folded = number.casefold()
+            if not number:
+                issues.append(ImportIssue("REQUIRED_FIELD_MISSING", "employee_number wajib diisi.",
+                                          sheet="Employees", row=row.row_number, column="employee_number"))
+            elif folded in seen:
+                issues.append(ImportIssue("DUPLICATE_IN_BATCH", "employee_number duplikat dalam workbook.",
+                                          sheet="Employees", row=row.row_number, column="employee_number"))
+            else:
+                seen[folded] = row.row_number
+                known_batch.add(folded)
+            for column in REQUIRED_COLUMNS["Employees"]:
+                if values.get(column) is None:
+                    issues.append(ImportIssue("REQUIRED_FIELD_MISSING", f"{column} wajib diisi.",
+                                              sheet="Employees", row=row.row_number, column=column))
+            self._check_refs(values, row.row_number, "Employees", references, issues)
+            for column in ("supervisor_employee_number", "manager_employee_number"):
+                target = str(values.get(column) or "").strip().casefold()
+                if target and target == folded:
+                    issues.append(ImportIssue("HIERARCHY_SELF_REFERENCE",
+                                              f"{column} tidak boleh menunjuk Employee yang sama.",
+                                              sheet="Employees", row=row.row_number, column=column))
+        existing = set()
+        if known_batch:
+            placeholders = ",".join("?" for _ in known_batch)
+            rows = self.conn.execute(
+                f"""SELECT lower(employee_number) FROM employees WHERE tenant_id=? AND deleted_at IS NULL
+                    AND lower(employee_number) IN ({placeholders})""", (tenant_id, *known_batch)).fetchall()
+            existing = {str(row[0]).casefold() for row in rows}
+        for folded in existing:
+            issues.append(ImportIssue("EMPLOYEE_ALREADY_EXISTS", "employee_number sudah digunakan tenant ini.",
+                                      sheet="Employees", row=seen[folded], column="employee_number"))
+        addresses: dict[str, list[Mapping[str, Any]]] = {}
+        for sheet_name, sheet in sheet_map.items():
+            if sheet_name in {"Instructions", "References", "Employees"}:
+                continue
+            for row in sheet.rows:
+                values = row.to_dict()
+                number = str(values.get("employee_number") or "").strip().casefold()
+                for column in REQUIRED_COLUMNS.get(sheet_name, ()):
+                    if values.get(column) is None:
+                        issues.append(ImportIssue("REQUIRED_FIELD_MISSING", f"{column} wajib diisi.",
+                                                  sheet=sheet_name, row=row.row_number, column=column))
+                if number not in known_batch:
+                    issues.append(ImportIssue("PARENT_EMPLOYEE_NOT_FOUND",
+                                              "Child row tidak memiliki parent pada sheet Employees.",
+                                              sheet=sheet_name, row=row.row_number, column="employee_number"))
+                self._check_refs(values, row.row_number, sheet_name, references, issues)
+                try:
+                    SHEET_VALIDATORS[sheet_name](
+                        {key: value for key, value in values.items() if key != "employee_number"}
+                    )
+                except EmployeeValidationError as exc:
+                    issues.append(ImportIssue("CHILD_FIELD_INVALID", exc.message, sheet=sheet_name,
+                                              row=row.row_number,
+                                              column=str(exc.details.get("field") or "row")))
+                if sheet_name == "Addresses":
+                    addresses.setdefault(number, []).append(values)
+        for row in employee_rows:
+            values = row.to_dict()
+            number = str(values.get("employee_number") or "").strip().casefold()
+            registered = [item for item in addresses.get(number, [])
+                          if item.get("address_type") == "registered" and item.get("is_primary") is True]
+            if len(registered) != 1:
+                issues.append(ImportIssue("PRIMARY_REGISTERED_ADDRESS_REQUIRED",
+                                          "Employee wajib memiliki tepat satu alamat registered primary.",
+                                          sheet="Employees", row=row.row_number, column="employee_number"))
+                continue
+            command = dict(values)
+            command.pop("position_code", None); command.pop("job_level_code", None)
+            command.pop("grade_code", None); command.pop("supervisor_employee_number", None)
+            command.pop("manager_employee_number", None); command.pop("reports_to_position_code", None)
+            command["registered_address"] = {
+                key: value for key, value in registered[0].items()
+                if key != "employee_number"
+            }
+            try:
+                validate_draft_employee_create_command(command)
+            except EmployeeValidationError as exc:
+                field = str(exc.details.get("field") or "employee")
+                issues.append(ImportIssue("EMPLOYEE_FIELD_INVALID", exc.message, sheet="Employees",
+                                          row=row.row_number, column=field))
+        return issues
+
+    @staticmethod
+    def _check_refs(values, row_number, sheet_name, references, issues):
+        from .import_template import FIELD_REFERENCE_TYPES
+        for column, reference_type in FIELD_REFERENCE_TYPES.items():
+            value = values.get(column)
+            normalized = ("yes" if value is True else "no" if value is False else str(value).casefold())
+            if value is not None and normalized not in references.get(reference_type, set()):
+                issues.append(ImportIssue("REFERENCE_NOT_FOUND", f"{column} tidak ada pada reference aktif.",
+                                          sheet=sheet_name, row=row_number, column=column))
+
+    def _finish(self, batch_id, parsed, issues, now):
+        timestamp = self._iso(now)
+        self.conn.execute("DELETE FROM employee_import_issues WHERE batch_id=?", (batch_id,))
+        for issue in issues:
+            self.conn.execute(
+                """INSERT INTO employee_import_issues
+                   (tenant_id,batch_id,severity,code,sheet_name,row_number,column_name,safe_message,created_at)
+                   SELECT tenant_id,?,?,?,?,?,?,?,? FROM employee_import_batches WHERE batch_id=?""",
+                (batch_id, issue.severity, issue.code, issue.sheet, issue.row, issue.column,
+                 issue.message, timestamp, batch_id))
+        employee_count = len(parsed.sheet("Employees").rows) if parsed else 0
+        child_count = sum(len(sheet.rows) for sheet in parsed.sheets if sheet.name not in {"Instructions", "References", "Employees"}) if parsed else 0
+        errors = sum(issue.severity == "error" for issue in issues)
+        warnings = sum(issue.severity == "warning" for issue in issues)
+        preview = self._masked_preview(parsed) if parsed else []
+        self.conn.execute(
+            """UPDATE employee_import_batches SET status=?,template_version=?,reference_snapshot_hash=?,
+               employee_count=?,child_count=?,issue_count=?,error_count=?,warning_count=?,preview_json=?,updated_at=?,validated_at=?
+               WHERE batch_id=?""",
+            ("INVALID" if errors else "READY", parsed.manifest.template_version if parsed else None,
+             parsed.manifest.reference_snapshot_hash if parsed else None, employee_count, child_count,
+             len(issues), errors, warnings, json.dumps(preview, ensure_ascii=False, separators=(",", ":")),
+             timestamp, timestamp, batch_id))
+        self.conn.commit()
+
+    @staticmethod
+    def _masked_preview(parsed):
+        rows = []
+        for row in parsed.sheet("Employees").rows[:25]:
+            item = {}
+            for key, value in row.to_dict().items():
+                if key in SENSITIVE_COLUMNS and value is not None:
+                    text = str(value)
+                    item[key] = (text[:2] + "***" + text[-2:]) if len(text) > 4 else "***"
+                elif isinstance(value, (date, datetime)):
+                    item[key] = value.isoformat()
+                else:
+                    item[key] = value
+            item["_row"] = row.row_number
+            rows.append(item)
+        return rows
+
+    def _authorize(self, actor, tenant_id):
+        user = EmployeeActor.from_obj(actor)
+        if not user.user_id or not user.has_any(IMPORT_PERMISSIONS):
+            raise EmployeeServiceForbidden("Permission import Employee diperlukan.")
+        if user.role not in {"owner", "hr_superadmin"} and user.tenant_id != int(tenant_id):
+            raise EmployeeServiceForbidden("Batch import berada di tenant berbeda.")
+        return user
+
+    def _batch_row(self, batch_id, tenant_id, actor_user_id):
+        if not re.fullmatch(r"[A-Za-z0-9_-]{24,128}", str(batch_id)):
+            raise EmployeeServiceNotFound("Batch import tidak ditemukan.")
+        row = self.conn.execute(
+            """SELECT * FROM employee_import_batches WHERE batch_id=? AND tenant_id=? AND actor_user_id=?""",
+            (batch_id, int(tenant_id), int(actor_user_id))).fetchone()
+        if row is None:
+            raise EmployeeServiceNotFound("Batch import tidak ditemukan.")
+        return row
+
+    def _set_status(self, batch_id, status, timestamp):
+        updated = self.conn.execute(
+            "UPDATE employee_import_batches SET status=?,updated_at=? WHERE batch_id=? AND status='UPLOADED'",
+            (status, timestamp, batch_id)).rowcount
+        if updated != 1:
+            raise RuntimeError("Invalid import batch transition")
+        self.conn.commit()
+
+    def _storage_path(self, key):
+        target = (self.root / key).resolve()
+        if self.root != target and self.root not in target.parents:
+            raise EmployeeValidationError("Storage key import tidak valid.")
+        return target
+
+    @staticmethod
+    def _safe_filename(value):
+        name = Path(str(value or "")).name
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._ -]{0,180}\.xlsx", name, re.I):
+            raise EmployeeValidationError("Nama file XLSX tidak valid.")
+        return name
+
+    @staticmethod
+    def _escape_formula(value):
+        if isinstance(value, str) and value[:1] in {"=", "+", "-", "@"}:
+            return "'" + value
+        return value
+
+    def _now(self):
+        value = self.clock()
+        if value.tzinfo is None:
+            raise ValueError("Import clock must be timezone-aware")
+        return value.astimezone(timezone.utc).replace(microsecond=0)
+
+    @staticmethod
+    def _iso(value):
+        return value.astimezone(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")

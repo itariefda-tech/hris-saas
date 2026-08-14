@@ -31,9 +31,10 @@ Employee owns canonical person identity, personal profile, address, family/emerg
 
 Assignment is a separate downstream domain. Payroll profile data is not Payroll calculation authority. Status is `PARTIAL` because the broad runtime/test foundation exists while downstream convergence and environment-specific manual evidence remain bounded.
 
-Employee import XLSX remains create-only and template-bound. Phase 0–3 are complete:
+Employee import XLSX remains create-only and template-bound. Phase 0–4 are complete:
 the field/storage contract is frozen, draft aggregate creation has one atomic service
 owner, the XLSX parser is secure and database-neutral, and the signed tenant-bound
-template generator is available through a guarded download endpoint. Upload/preview,
-batch persistence, commit, and UI integration remain later phases of
+template generator is available through a guarded download endpoint, and upload,
+private staging, validation, masked preview, issue persistence, and cleanup are
+available without Employee mutation. Batch commit and UI integration remain later phases of
 `docs/06-EXECUTION/active-roadmaps/import_data_emplyee.md`.

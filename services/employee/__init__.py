@@ -32,6 +32,11 @@ from .import_template import (
     employee_import_manifest_secret,
     reference_snapshot_hash,
 )
+from .import_validation import (
+    EmployeeImportValidationService,
+    ImportIssue,
+    ensure_employee_import_phase4_schema,
+)
 
 from .core_service import (
     AdditionalInfoService,
@@ -80,6 +85,8 @@ __all__ = [
     "EmployeeImportReferenceResolver",
     "EmployeeImportTemplateGenerator",
     "EmployeeImportTemplateResult",
+    "EmployeeImportValidationService",
+    "ImportIssue",
     "EmployeeService",
     "FamilyMemberService",
     "LegalComplianceService",
@@ -96,6 +103,7 @@ __all__ = [
     "canonical_reference_snapshot_payload",
     "employee_import_contract_hash",
     "employee_import_manifest_secret",
+    "ensure_employee_import_phase4_schema",
     "normalize_employee_phone",
     "parse_employee_import_xlsx",
     "preflight_employee_import_xlsx",
