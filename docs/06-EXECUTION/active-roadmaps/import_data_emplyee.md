@@ -20,7 +20,7 @@ code_references:
 
 Tanggal keputusan: 2026-08-12
 
-Status: **Phase 5 complete; Phase 6 menunggu instruksi pengguna**
+Status: **Phase 6 complete; Phase 7 menunggu instruksi pengguna**
 
 Scope: Employee Master Data / Employee Data Tab 6
 
@@ -1219,6 +1219,7 @@ Status roadmap saat dokumen ini dibuat:
 - [x] Phase 3 selesai dan template resmi terbukti round-trip serta tenant-safe.
 - [x] Phase 4 selesai dan validation/preview terbukti tenant-safe tanpa Employee mutation.
 - [x] Phase 5 selesai dan core batch commit terbukti atomic, idempotent, draft-only.
+- [x] Phase 6 selesai dan repeatable/hierarchy terbukti atomic serta tenant-safe.
 
 ### 23.2 Master Phase Tracker
 
@@ -1228,7 +1229,7 @@ Status roadmap saat dokumen ini dibuat:
 - [x] **Phase 3 — Template Generator v1**
 - [x] **Phase 4 — Validation dan Preview Tanpa Commit**
 - [x] **Phase 5 — Core Batch Commit**
-- [ ] **Phase 6 — Repeatable Personal dan Employment**
+- [x] **Phase 6 — Repeatable Personal dan Employment**
 - [ ] **Phase 7 — Education & Experience**
 - [ ] **Phase 8 — Payroll, Finance, Legal, dan Restricted Data**
 - [ ] **Phase 9 — Add On dan Medical**
@@ -1514,36 +1515,36 @@ Evidence penyelesaian:
 
 ### Phase 6 — Repeatable Personal dan Employment
 
-Status: `[ ] READY AFTER USER INSTRUCTION`
+Status: `[x] COMPLETE`
 
 Checklist pekerjaan:
 
-- [ ] Tambahkan parser/validator/commit Family Members.
-- [ ] Tambahkan parser/validator/commit Emergency Contacts.
-- [ ] Enforcement tepat maksimal satu primary emergency contact.
-- [ ] Tambahkan parser/validator/commit Contracts dengan server-forced draft/inactive.
-- [ ] Tambahkan contract date range dan duplicate logical row validation.
-- [ ] Tambahkan supervisor/manager existing reference resolver.
-- [ ] Tambahkan supervisor/manager intra-batch second-pass resolution.
-- [ ] Tambahkan self-reference dan combined existing+batch cycle detection.
-- [ ] Tambahkan rollback, tenant isolation, audit, reload, dan no-side-effect tests
+- [x] Tambahkan parser/validator/commit Family Members.
+- [x] Tambahkan parser/validator/commit Emergency Contacts.
+- [x] Enforcement tepat maksimal satu primary emergency contact.
+- [x] Tambahkan parser/validator/commit Contracts dengan server-forced draft/inactive.
+- [x] Tambahkan contract date range dan duplicate logical row validation.
+- [x] Tambahkan supervisor/manager existing reference resolver.
+- [x] Tambahkan supervisor/manager intra-batch second-pass resolution.
+- [x] Tambahkan self-reference dan combined existing+batch cycle detection.
+- [x] Tambahkan rollback, tenant isolation, audit, reload, dan no-side-effect tests
       untuk setiap subdomain.
 
 Mandatory gate:
 
-- [ ] Seluruh owner service subdomain lulus targeted regression.
-- [ ] Tidak ada child orphan atau duplicate primary.
-- [ ] Kontrak selalu draft/inactive dan tidak memicu PKWT lifecycle.
-- [ ] Hierarchy reference tidak dapat lintas tenant, self, atau cycle.
-- [ ] Failure repeatable row terakhir rollback seluruh batch.
+- [x] Seluruh owner service subdomain lulus targeted regression.
+- [x] Tidak ada child orphan atau duplicate primary.
+- [x] Kontrak selalu draft/inactive dan tidak memicu PKWT lifecycle.
+- [x] Hierarchy reference tidak dapat lintas tenant, self, atau cycle.
+- [x] Failure repeatable row terakhir rollback seluruh batch.
 
 Evidence penyelesaian:
 
-- [ ] Subdomain/file/test/result/row count/risiko/reviewer dicatat pada Section 23.3.
+- [x] Subdomain/file/test/result/row count/risiko/reviewer dicatat pada Section 23.3.
 
 ### Phase 7 — Education & Experience
 
-Status: `[ ] WAITING FOR PHASE 6`
+Status: `[ ] READY AFTER USER INSTRUCTION`
 
 Checklist pekerjaan:
 
@@ -1724,6 +1725,8 @@ menghapus history lama; koreksi ditambahkan sebagai baris baru.
 | 2026-08-14 | Phase 4 | COMPLETE | Actor/tenant-scoped upload dan opaque batch menjalankan state `UPLOADED -> VALIDATING -> INVALID|READY`, canonical validation, masked reload preview, paginated issue, safe XLSX report, dan idempotent cleanup tanpa Employee mutation. | `migrations/20260814_employee_import_phase4.sql`; `services/employee/import_validation.py`; `services/employee/__init__.py`; `app.py`; `tests/test_employee_import_phase4_validation_preview.py`; `docs/08-REFERENCE/employee/EMPLOYEE_IMPORT_PHASE4_VALIDATION_PREVIEW.md` | Phase 4 targeted 6 passed termasuk route/CSRF dan maximum 500 employee <30s/<80 MiB; Phase 2–4 50 passed/66.63s; import Phase 1–4 74 passed/57.29s; combined Employee/PKWT regression 146 passed/484.64s; compile/pip/diff/docs checks lulus | Browser UI penuh tetap Phase 10; commit Employee tetap Phase 5 dan memerlukan instruksi pengguna | Codex self-review |
 | 2026-08-15 | Phase 5 | STARTED | Atomic core batch commit, CAS claim, idempotency, traceability, sanitized audit, failure recovery, dan no-side-effect verification dimulai. | Pending | Pending | Repeatable child, hierarchy second pass, restricted data, dan UI penuh tetap di luar Phase 5 | Codex / user instruction |
 | 2026-08-15 | Phase 5 | COMPLETE | Batch READY di-commit melalui satu `BEGIN IMMEDIATE` dan coordinator Phase 1; CAS, replay, persisted result, trace, failure state, cleanup, serta draft-only invariant terbukti tanpa side effect operasional. | `migrations/20260815_employee_import_phase5.sql`; `services/employee/import_commit.py`; `services/employee/import_validation.py`; `services/employee/__init__.py`; `app.py`; `tests/test_employee_import_phase5_core_batch_commit.py`; `docs/08-REFERENCE/employee/EMPLOYEE_IMPORT_PHASE5_CORE_BATCH_COMMIT.md` | Phase 5 targeted 12 passed termasuk maximum 500 Employee <30s/<80 MiB; Phase 4–5 18 passed/139.88s; import Phase 1–5 87 passed/159.83s; combined Employee/PKWT 159 passed/582.20s; compile/pip/schema/diff/docs checks lulus | Repeatable child dan hierarchy milik Phase 6; browser UI penuh tetap Phase 10 | Codex self-review |
+| 2026-08-15 | Phase 6 | STARTED | Family, Emergency, draft Contract, hierarchy resolver/second pass, combined cycle validation, rollback, dan no-side-effect verification dimulai. | Pending | Pending | Education/Experience, restricted data, position/job/grade, dan UI penuh tetap di luar Phase 6 | Codex / user instruction |
+| 2026-08-15 | Phase 6 | COMPLETE | Repeatable Family/Emergency/Contract memakai service canonical dalam transaksi Phase 5; existing/intra-batch supervisor-manager diselesaikan second-pass dengan exact tenant dan combined cycle guard. | `services/employee/import_validation.py`; `services/employee/import_commit.py`; `tests/test_employee_import_phase6_repeatable_hierarchy.py`; `docs/08-REFERENCE/employee/EMPLOYEE_IMPORT_PHASE6_REPEATABLE_HIERARCHY.md`; tanpa migration | Phase 6 targeted 7 passed/65.98s; Phase 4–6 25 passed; import Phase 1–6 94 passed pada full gate; combined Employee/PKWT 166 passed/622.93s; compile/pip/diff/docs checks lulus | Education/Experience milik Phase 7; browser UI penuh tetap Phase 10 | Codex self-review |
 
 ### 23.4 Aturan Memperbarui Tracker
 
@@ -1939,9 +1942,9 @@ secara sepihak:
 
 ## 30. Prioritas Eksekusi Berikutnya
 
-Phase 0 sampai Phase 5 telah selesai. Prioritas tertinggi berikutnya adalah **Phase 6
-— Repeatable Personal dan Employment**. Core batch commit sekarang atomic,
-idempotent, tenant-safe, dan draft-only melalui coordinator canonical.
+Phase 0 sampai Phase 6 telah selesai. Prioritas tertinggi berikutnya adalah **Phase 7
+— Education & Experience**. Repeatable Personal/Employment dan supervisor-manager
+hierarchy sekarang atomic, tenant-safe, cycle-safe, dan reload-safe.
 
-Phase 6 mulai hanya setelah pengguna memberi instruksi lanjutan. Jangan
-menggabungkannya dengan Education/Experience Phase 7 atau UI end-to-end Phase 10.
+Phase 7 mulai hanya setelah pengguna memberi instruksi lanjutan. Jangan
+menggabungkannya dengan restricted Payroll/Legal Phase 8 atau UI end-to-end Phase 10.

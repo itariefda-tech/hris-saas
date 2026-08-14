@@ -13,6 +13,9 @@ import sqlite3
 from typing import Any, Callable
 
 from .create_service import EmployeeCreateCoordinator, validate_draft_employee_create_command
+from .core_service import (
+    EmergencyContactService, EmploymentService, FamilyMemberService,
+)
 from .errors import (
     EmployeeCreateConflict, EmployeeCreateInvariantError, EmployeeServiceError,
     EmployeeServiceForbidden, EmployeeServiceNotFound, EmployeeValidationError,
@@ -20,12 +23,34 @@ from .errors import (
 from .import_parser import EmployeeImportParserError, ParsedEmployeeWorkbook, parse_employee_import_xlsx
 from .import_template import EmployeeImportReferenceResolver, reference_snapshot_hash
 from .import_validation import EmployeeImportValidationService, ensure_employee_import_phase4_schema
-from .permissions import EmployeeActor
+from .permissions import EmployeeActor, EmployeePermissionChecker
 
 
 IDEMPOTENCY_KEY_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{7,199}")
 COMMIT_PERMISSIONS = {"manage_employees", "manage_employees_add", "employee.manage"}
-PHASE5_ALLOWED_DATA_SHEETS = {"Employees", "Addresses"}
+SUPPORTED_DATA_SHEETS = {
+    "Employees", "Addresses", "Family_Members", "Emergency_Contacts", "Contracts",
+}
+
+
+class _ImportMutationPermissionChecker(EmployeePermissionChecker):
+    def __init__(self, actor: EmployeeActor, tenant_id: int):
+        self.actor = actor
+        self.tenant_id = int(tenant_id)
+
+    def _check(self, actor, employee_tenant_id):
+        normalized = EmployeeActor.from_obj(actor)
+        if normalized.user_id != self.actor.user_id:
+            raise EmployeeServiceForbidden("Actor mutation import tidak konsisten.")
+        if employee_tenant_id is not None and int(employee_tenant_id) != self.tenant_id:
+            raise EmployeeServiceForbidden("Actor mutation import tidak konsisten.")
+        return self.actor
+
+    def assert_can_view(self, actor, *, employee_tenant_id=None):
+        return self._check(actor, employee_tenant_id)
+
+    def assert_can_manage(self, actor, *, employee_tenant_id=None):
+        return self._check(actor, employee_tenant_id)
 
 
 @dataclass(frozen=True)
@@ -105,9 +130,13 @@ class EmployeeImportCommitService:
             payload = self._read_staged(claimed_batch)
             parsed = self._revalidate(claimed_batch, payload, tenant_id, now, user, validator)
             commands = self._commands(parsed)
+            hierarchy = self._hierarchy_plan(parsed, tenant_id)
             coordinator = EmployeeCreateCoordinator(
                 self.conn, failure_hook=lambda stage, employee_id: self._employee_failure(stage, employee_id))
             created: list[dict[str, Any]] = []
+            created_by_number: dict[str, int] = {}
+            command_by_number = {number.casefold(): command for _, number, command in commands}
+            repeatable_actions: list[str] = []
             for index, (row_number, number, command) in enumerate(commands):
                 self._fail(f"before_employee:{index}", index)
                 draft = coordinator.create_draft(actor, tenant_id=tenant_id, payload=command)
@@ -119,8 +148,20 @@ class EmployeeImportCommitService:
                     (tenant_id, batch_id, draft.employee_id, number, row_number, committed_at))
                 self._fail(f"trace:{index}", draft.employee_id)
                 created.append({"employee_id": draft.employee_id, "employee_number": number,
-                                "row_number": row_number, "employment_status": "draft", "is_active": 0})
-            self._insert_batch_audit(actor, tenant_id, batch_id, created, committed_at)
+                                "row_number": row_number, "employment_status": "draft", "is_active": 0,
+                                "family_count": 0, "emergency_count": 0, "contract_count": 0})
+                created_by_number[number.casefold()] = draft.employee_id
+            self._apply_hierarchy(actor, user, tenant_id, hierarchy, command_by_number,
+                                  created_by_number, repeatable_actions)
+            child_counts = self._create_repeatable_children(
+                actor, user, tenant_id, parsed, created_by_number, repeatable_actions)
+            for item in created:
+                counts = child_counts.get(str(item["employee_number"]).casefold(), {})
+                item["family_count"] = counts.get("family", 0)
+                item["emergency_count"] = counts.get("emergency", 0)
+                item["contract_count"] = counts.get("contract", 0)
+            self._insert_batch_audit(actor, tenant_id, batch_id, created, committed_at,
+                                     repeatable_actions)
             self._fail("batch_audit", None)
             result = CommitResult(batch_id, tenant_id, "COMMITTED", len(created), created,
                                   committed_at).to_dict()
@@ -147,8 +188,11 @@ class EmployeeImportCommitService:
             raise EmployeeServiceNotFound("Hasil commit batch belum tersedia.")
         result = json.loads(batch["commit_result_json"])
         result["created_records"] = [dict(row) for row in self.conn.execute(
-            """SELECT employee_id,employee_number,row_number,'draft' AS employment_status,0 AS is_active
-               FROM employee_import_created_records
+            """SELECT r.employee_id,r.employee_number,r.row_number,'draft' AS employment_status,0 AS is_active,
+                      (SELECT COUNT(*) FROM employee_family_members f WHERE f.employee_id=r.employee_id AND f.deleted_at IS NULL) AS family_count,
+                      (SELECT COUNT(*) FROM employee_emergency_contacts c WHERE c.employee_id=r.employee_id AND c.deleted_at IS NULL) AS emergency_count,
+                      (SELECT COUNT(*) FROM employee_contracts c WHERE c.employee_id=r.employee_id AND c.deleted_at IS NULL) AS contract_count
+               FROM employee_import_created_records r
                WHERE tenant_id=? AND batch_id=? ORDER BY row_number,id""", (tenant_id, batch_id)).fetchall()]
         return result
 
@@ -172,7 +216,7 @@ class EmployeeImportCommitService:
             raise EmployeeValidationError("Batch tidak lagi valid untuk commit.",
                                           details={"code": issues[0].code})
         unsupported = [sheet.name for sheet in parsed.sheets
-                       if sheet.rows and sheet.name not in PHASE5_ALLOWED_DATA_SHEETS
+                       if sheet.rows and sheet.name not in SUPPORTED_DATA_SHEETS
                        and sheet.name not in {"Instructions", "References"}]
         if unsupported:
             raise EmployeeValidationError("Batch berisi sheet yang belum didukung Phase 5.",
@@ -182,7 +226,6 @@ class EmployeeImportCommitService:
             raise EmployeeValidationError("Batch tidak memiliki Employee untuk di-commit.",
                                           details={"code": "BATCH_EMPTY"})
         deferred_columns = {"position_code", "job_level_code", "grade_code",
-                            "supervisor_employee_number", "manager_employee_number",
                             "reports_to_position_code"}
         for row in employee_rows:
             populated = sorted(column for column in deferred_columns if row.to_dict().get(column) is not None)
@@ -197,9 +240,143 @@ class EmployeeImportCommitService:
             or row.to_dict().get("is_same_as_registered") is not False
             for row in address_rows
         ):
-            raise EmployeeValidationError("Phase 5 hanya menerima satu alamat registered primary per Employee.",
-                                          details={"code": "PHASE5_ADDRESS_SCOPE"})
+            raise EmployeeValidationError("Import hanya menerima satu alamat registered primary per Employee pada scope ini.",
+                                          details={"code": "CORE_ADDRESS_SCOPE"})
+        family_keys: set[tuple[str, str, str, str]] = set()
+        for row in parsed.sheet("Family_Members").rows:
+            values = row.to_dict()
+            key = (str(values.get("employee_number") or "").casefold(),
+                   str(values.get("relationship") or "").strip().casefold(),
+                   str(values.get("full_name") or "").strip().casefold(),
+                   str(values.get("birth_date") or ""))
+            if key in family_keys:
+                raise EmployeeValidationError("Anggota keluarga duplikat dalam batch.",
+                                              details={"code": "FAMILY_DUPLICATE", "row": row.row_number})
+            family_keys.add(key)
+        emergency_priorities: set[tuple[str, int]] = set()
+        primary_counts: dict[str, int] = {}
+        for row in parsed.sheet("Emergency_Contacts").rows:
+            values = row.to_dict(); number = str(values.get("employee_number") or "").casefold()
+            key = (number, int(values.get("priority_order") or 1))
+            if key in emergency_priorities:
+                raise EmployeeValidationError("Priority kontak darurat duplikat dalam batch.",
+                                              details={"code": "EMERGENCY_PRIORITY_DUPLICATE",
+                                                       "row": row.row_number})
+            emergency_priorities.add(key)
+            if values.get("is_primary") is True:
+                primary_counts[number] = primary_counts.get(number, 0) + 1
+                if primary_counts[number] > 1:
+                    raise EmployeeValidationError("Maksimal satu kontak darurat primary per Employee.",
+                                                  details={"code": "EMERGENCY_PRIMARY_DUPLICATE",
+                                                           "row": row.row_number})
+        contract_keys: set[tuple[str, str]] = set()
+        for row in parsed.sheet("Contracts").rows:
+            values = row.to_dict()
+            key = (str(values.get("employee_number") or "").casefold(),
+                   str(values.get("contract_number") or "").strip().casefold())
+            if key in contract_keys:
+                raise EmployeeValidationError("Nomor kontrak duplikat untuk Employee yang sama.",
+                                              details={"code": "CONTRACT_DUPLICATE", "row": row.row_number})
+            contract_keys.add(key)
         return parsed
+
+    def _hierarchy_plan(self, parsed: ParsedEmployeeWorkbook, tenant_id: int):
+        existing_rows = self.conn.execute(
+            """SELECT e.id,e.employee_number,em.supervisor_employee_id,em.manager_employee_id
+               FROM employees e LEFT JOIN employee_employments em ON em.employee_id=e.id
+               WHERE e.tenant_id=? AND e.deleted_at IS NULL AND COALESCE(e.is_active,0)=1""",
+            (tenant_id,)).fetchall()
+        id_to_number = {int(row["id"]): str(row["employee_number"]).casefold() for row in existing_rows}
+        existing = {str(row["employee_number"]).casefold(): int(row["id"]) for row in existing_rows}
+        graph: dict[str, set[str]] = {}
+        for row in existing_rows:
+            source = str(row["employee_number"]).casefold()
+            graph[source] = {
+                id_to_number[target] for target in (row["supervisor_employee_id"], row["manager_employee_id"])
+                if target is not None and int(target) in id_to_number
+            }
+        batch_numbers = {
+            str(row.to_dict()["employee_number"]).casefold() for row in parsed.sheet("Employees").rows
+        }
+        plan: dict[str, dict[str, str | None]] = {}
+        allowed = set(existing) | batch_numbers
+        for row in parsed.sheet("Employees").rows:
+            values = row.to_dict()
+            source = str(values["employee_number"]).casefold()
+            supervisor = str(values.get("supervisor_employee_number") or "").strip().casefold() or None
+            manager = str(values.get("manager_employee_number") or "").strip().casefold() or None
+            for field, target in (("supervisor_employee_number", supervisor),
+                                  ("manager_employee_number", manager)):
+                if target and target not in allowed:
+                    raise EmployeeValidationError("Hierarchy Employee tidak ditemukan pada tenant aktif.",
+                                                  details={"field": field, "row": row.row_number})
+                if target == source:
+                    raise EmployeeValidationError("Employee tidak boleh menjadi atasan dirinya sendiri.",
+                                                  details={"field": field, "row": row.row_number})
+            plan[source] = {"supervisor": supervisor, "manager": manager}
+            graph[source] = {target for target in (supervisor, manager) if target}
+        self._assert_no_hierarchy_cycle(graph, batch_numbers)
+        return {"plan": plan, "existing": existing}
+
+    @staticmethod
+    def _assert_no_hierarchy_cycle(graph: dict[str, set[str]], batch_numbers: set[str]):
+        for start in batch_numbers:
+            visiting: set[str] = set()
+            visited: set[str] = set()
+            def visit(node: str):
+                if node in visiting:
+                    raise EmployeeValidationError("Hierarchy supervisor/manager membentuk cycle.",
+                                                  details={"code": "HIERARCHY_CYCLE"})
+                if node in visited:
+                    return
+                visiting.add(node)
+                for target in graph.get(node, set()):
+                    visit(target)
+                visiting.remove(node)
+                visited.add(node)
+            visit(start)
+
+    def _apply_hierarchy(self, actor, actor_user, tenant_id, hierarchy, command_by_number,
+                         created_by_number, actions):
+        checker = _ImportMutationPermissionChecker(actor_user, tenant_id)
+        service = EmploymentService(self.conn, permission_checker=checker,
+                                    audit_hook=lambda event: actions.append(str(event.get("action") or "")))
+        resolved = {**hierarchy["existing"], **created_by_number}
+        for index, (number, targets) in enumerate(hierarchy["plan"].items()):
+            if not targets["supervisor"] and not targets["manager"]:
+                continue
+            payload = asdict(command_by_number[number].employment)
+            payload["supervisor_employee_id"] = resolved.get(targets["supervisor"])
+            payload["manager_employee_id"] = resolved.get(targets["manager"])
+            self._fail(f"hierarchy:{index}", created_by_number[number])
+            service.update_employment(actor, created_by_number[number], payload)
+
+    def _create_repeatable_children(self, actor, actor_user, tenant_id, parsed, created_by_number,
+                                    actions):
+        checker = _ImportMutationPermissionChecker(actor_user, tenant_id)
+        audit_hook = lambda event: actions.append(str(event.get("action") or ""))
+        family_service = FamilyMemberService(self.conn, permission_checker=checker, audit_hook=audit_hook)
+        emergency_service = EmergencyContactService(self.conn, permission_checker=checker, audit_hook=audit_hook)
+        employment_service = EmploymentService(self.conn, permission_checker=checker, audit_hook=audit_hook)
+        counts = {number: {"family": 0, "emergency": 0, "contract": 0}
+                  for number in created_by_number}
+        for index, row in enumerate(parsed.sheet("Family_Members").rows):
+            values = row.to_dict(); number = str(values.pop("employee_number")).casefold()
+            self._fail(f"family:{index}", created_by_number[number])
+            family_service.upsert_member(actor, created_by_number[number], values)
+            counts[number]["family"] += 1
+        for index, row in enumerate(parsed.sheet("Emergency_Contacts").rows):
+            values = row.to_dict(); number = str(values.pop("employee_number")).casefold()
+            self._fail(f"emergency:{index}", created_by_number[number])
+            emergency_service.upsert_contact(actor, created_by_number[number], values)
+            counts[number]["emergency"] += 1
+        for index, row in enumerate(parsed.sheet("Contracts").rows):
+            values = row.to_dict(); number = str(values.pop("employee_number")).casefold()
+            values.update({"contract_status": "draft", "is_active": False})
+            self._fail(f"contract:{index}", created_by_number[number])
+            employment_service.create_contract(actor, created_by_number[number], values)
+            counts[number]["contract"] += 1
+        return counts
 
     @staticmethod
     def _commands(parsed: ParsedEmployeeWorkbook):
@@ -257,13 +434,19 @@ class EmployeeImportCommitService:
              batch_id, tenant_id, actor_id))
         self.conn.commit()
 
-    def _insert_batch_audit(self, actor, tenant_id, batch_id, created, timestamp):
+    def _insert_batch_audit(self, actor, tenant_id, batch_id, created, timestamp, service_actions):
         normalized = EmployeeActor.from_obj(actor)
         getter = actor.get if isinstance(actor, dict) else lambda key, default=None: getattr(actor, key, default)
         actor_email = str(getter("email", None) or f"user:{normalized.user_id}")
         details = {"source": "employee_import_v1", "batch_id": batch_id,
                    "tenant_id": tenant_id, "created_count": len(created),
-                   "employee_ids": [item["employee_id"] for item in created]}
+                   "employee_ids": [item["employee_id"] for item in created],
+                   "repeatable_counts": {
+                       "family": sum(item.get("family_count", 0) for item in created),
+                       "emergency": sum(item.get("emergency_count", 0) for item in created),
+                       "contract": sum(item.get("contract_count", 0) for item in created),
+                   },
+                   "service_actions": sorted(set(action for action in service_actions if action))}
         self.conn.execute(
             """INSERT INTO audit_logs
                (entity_type,entity_id,action,actor_email,actor_user_id,tenant_id,actor_role,

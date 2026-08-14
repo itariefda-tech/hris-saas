@@ -295,6 +295,12 @@ class EmployeeImportValidationService:
         for item in current_refs:
             references.setdefault(item.reference_type, set()).add(item.code.casefold())
         employee_rows = sheet_map["Employees"].rows
+        intra_batch_numbers = {
+            str(row.to_dict().get("employee_number") or "").strip().casefold()
+            for row in employee_rows
+            if str(row.to_dict().get("employee_number") or "").strip()
+        }
+        references.setdefault("employee_number", set()).update(intra_batch_numbers)
         seen: dict[str, int] = {}
         known_batch = set()
         for row in employee_rows:
@@ -332,6 +338,10 @@ class EmployeeImportValidationService:
             issues.append(ImportIssue("EMPLOYEE_ALREADY_EXISTS", "employee_number sudah digunakan tenant ini.",
                                       sheet="Employees", row=seen[folded], column="employee_number"))
         addresses: dict[str, list[Mapping[str, Any]]] = {}
+        family_keys: set[tuple[str, str, str, str]] = set()
+        emergency_priorities: set[tuple[str, int]] = set()
+        emergency_primary: dict[str, int] = {}
+        contract_keys: set[tuple[str, str]] = set()
         for sheet_name, sheet in sheet_map.items():
             if sheet_name in {"Instructions", "References", "Employees"}:
                 continue
@@ -357,6 +367,36 @@ class EmployeeImportValidationService:
                                               column=str(exc.details.get("field") or "row")))
                 if sheet_name == "Addresses":
                     addresses.setdefault(number, []).append(values)
+                elif sheet_name == "Family_Members":
+                    key = (number, str(values.get("relationship") or "").casefold(),
+                           str(values.get("full_name") or "").casefold(),
+                           str(values.get("birth_date") or ""))
+                    if key in family_keys:
+                        issues.append(ImportIssue("FAMILY_DUPLICATE", "Anggota keluarga duplikat.",
+                                                  sheet=sheet_name, row=row.row_number,
+                                                  column="full_name"))
+                    family_keys.add(key)
+                elif sheet_name == "Emergency_Contacts":
+                    priority_key = (number, int(values.get("priority_order") or 1))
+                    if priority_key in emergency_priorities:
+                        issues.append(ImportIssue("EMERGENCY_PRIORITY_DUPLICATE",
+                                                  "Priority kontak darurat duplikat.", sheet=sheet_name,
+                                                  row=row.row_number, column="priority_order"))
+                    emergency_priorities.add(priority_key)
+                    if values.get("is_primary") is True:
+                        emergency_primary[number] = emergency_primary.get(number, 0) + 1
+                        if emergency_primary[number] > 1:
+                            issues.append(ImportIssue("EMERGENCY_PRIMARY_DUPLICATE",
+                                                      "Maksimal satu kontak darurat primary.",
+                                                      sheet=sheet_name, row=row.row_number,
+                                                      column="is_primary"))
+                elif sheet_name == "Contracts":
+                    key = (number, str(values.get("contract_number") or "").casefold())
+                    if key in contract_keys:
+                        issues.append(ImportIssue("CONTRACT_DUPLICATE", "Nomor kontrak duplikat.",
+                                                  sheet=sheet_name, row=row.row_number,
+                                                  column="contract_number"))
+                    contract_keys.add(key)
         for row in employee_rows:
             values = row.to_dict()
             number = str(values.get("employee_number") or "").strip().casefold()
@@ -381,7 +421,54 @@ class EmployeeImportValidationService:
                 field = str(exc.details.get("field") or "employee")
                 issues.append(ImportIssue("EMPLOYEE_FIELD_INVALID", exc.message, sheet="Employees",
                                           row=row.row_number, column=field))
+        self._append_hierarchy_cycle_issue(employee_rows, tenant_id, issues)
         return issues
+
+    def _append_hierarchy_cycle_issue(self, employee_rows, tenant_id, issues):
+        employment_columns = {
+            str(row[1]) for row in self.conn.execute("PRAGMA table_info(employee_employments)")
+        }
+        supervisor_expr = "em.supervisor_employee_id" if "supervisor_employee_id" in employment_columns else "NULL"
+        manager_expr = "em.manager_employee_id" if "manager_employee_id" in employment_columns else "NULL"
+        existing_rows = self.conn.execute(
+            f"""SELECT e.id,e.employee_number,{supervisor_expr} AS supervisor_employee_id,
+                      {manager_expr} AS manager_employee_id
+               FROM employees e LEFT JOIN employee_employments em ON em.employee_id=e.id
+               WHERE e.tenant_id=? AND e.deleted_at IS NULL AND COALESCE(e.is_active,0)=1""",
+            (tenant_id,)).fetchall()
+        id_to_number = {int(row["id"]): str(row["employee_number"]).casefold() for row in existing_rows}
+        graph = {
+            str(row["employee_number"]).casefold(): {
+                id_to_number[int(target)] for target in (row["supervisor_employee_id"], row["manager_employee_id"])
+                if target is not None and int(target) in id_to_number
+            }
+            for row in existing_rows
+        }
+        batch_rows = {str(row.to_dict().get("employee_number") or "").casefold(): row for row in employee_rows}
+        for number, row in batch_rows.items():
+            values = row.to_dict()
+            graph[number] = {
+                str(value).casefold() for value in (
+                    values.get("supervisor_employee_number"), values.get("manager_employee_number"))
+                if value
+            }
+        visiting: set[str] = set(); visited: set[str] = set()
+        def visit(node):
+            if node in visiting:
+                return True
+            if node in visited:
+                return False
+            visiting.add(node)
+            cyclic = any(visit(target) for target in graph.get(node, set()))
+            visiting.remove(node); visited.add(node)
+            return cyclic
+        for number, row in batch_rows.items():
+            if visit(number):
+                issues.append(ImportIssue("HIERARCHY_CYCLE",
+                                          "Hierarchy supervisor/manager membentuk cycle.",
+                                          sheet="Employees", row=row.row_number,
+                                          column="supervisor_employee_number"))
+                break
 
     @staticmethod
     def _check_refs(values, row_number, sheet_name, references, issues):
