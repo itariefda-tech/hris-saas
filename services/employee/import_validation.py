@@ -107,6 +107,38 @@ def ensure_employee_import_phase4_schema(conn: sqlite3.Connection) -> None:
     columns = {row[1] for row in conn.execute("PRAGMA table_info(employee_import_batches)")}
     if "preview_json" not in columns:
         conn.execute("ALTER TABLE employee_import_batches ADD COLUMN preview_json TEXT NOT NULL DEFAULT '[]'")
+    additive_columns = {
+        "commit_status": "commit_status TEXT NOT NULL DEFAULT 'NOT_STARTED'",
+        "claim_token": "claim_token TEXT",
+        "idempotency_key": "idempotency_key TEXT",
+        "commit_result_json": "commit_result_json TEXT",
+        "commit_error_code": "commit_error_code TEXT",
+        "commit_started_at": "commit_started_at TEXT",
+        "committed_at": "committed_at TEXT",
+        "file_cleaned_at": "file_cleaned_at TEXT",
+    }
+    for name, definition in additive_columns.items():
+        if name not in columns:
+            conn.execute(f"ALTER TABLE employee_import_batches ADD COLUMN {definition}")
+    conn.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS employee_import_created_records (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            tenant_id INTEGER NOT NULL,
+            batch_id TEXT NOT NULL,
+            employee_id INTEGER NOT NULL,
+            employee_number TEXT NOT NULL,
+            row_number INTEGER NOT NULL,
+            created_at TEXT NOT NULL,
+            UNIQUE(batch_id, employee_id),
+            UNIQUE(batch_id, employee_number),
+            FOREIGN KEY(batch_id) REFERENCES employee_import_batches(batch_id) ON DELETE CASCADE,
+            FOREIGN KEY(employee_id) REFERENCES employees(id) ON DELETE RESTRICT
+        );
+        CREATE INDEX IF NOT EXISTS idx_employee_import_created_batch
+            ON employee_import_created_records(tenant_id, batch_id, row_number);
+        """
+    )
 
 
 @dataclass(frozen=True)
@@ -185,10 +217,11 @@ class EmployeeImportValidationService:
         result["batch_id"] = row["batch_id"]
         result["issues_url"] = f"/dashboard/admin/employees/import/batches/{row['batch_id']}/issues"
         result["error_workbook_url"] = f"/dashboard/admin/employees/import/batches/{row['batch_id']}/errors.xlsx"
+        result["result_url"] = f"/dashboard/admin/employees/import/batches/{row['batch_id']}/result"
         result["preview"] = json.loads(row["preview_json"] or "[]")
-        result.pop("preview_json", None)
-        result.pop("storage_key", None)
-        result.pop("id", None)
+        for private_field in ("preview_json", "storage_key", "id", "claim_token", "idempotency_key",
+                              "commit_result_json"):
+            result.pop(private_field, None)
         return result
 
     def list_issues(self, actor: object, *, tenant_id: int, batch_id: str, page: int = 1,
@@ -230,7 +263,8 @@ class EmployeeImportValidationService:
     def cleanup_expired(self, *, now: datetime | None = None) -> int:
         current = self._iso(now or self._now())
         rows = self.conn.execute(
-            "SELECT batch_id,storage_key FROM employee_import_batches WHERE status != 'EXPIRED' AND expires_at <= ?",
+            """SELECT batch_id,storage_key FROM employee_import_batches
+               WHERE status != 'EXPIRED' AND commit_status != 'COMMITTED' AND expires_at <= ?""",
             (current,)).fetchall()
         for row in rows:
             self._storage_path(row["storage_key"]).unlink(missing_ok=True)

@@ -1,0 +1,316 @@
+"""Phase 5 atomic commit of READY Employee import batches."""
+
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass
+from datetime import datetime, timezone
+from hashlib import sha256
+import json
+from pathlib import Path
+import re
+import secrets
+import sqlite3
+from typing import Any, Callable
+
+from .create_service import EmployeeCreateCoordinator, validate_draft_employee_create_command
+from .errors import (
+    EmployeeCreateConflict, EmployeeCreateInvariantError, EmployeeServiceError,
+    EmployeeServiceForbidden, EmployeeServiceNotFound, EmployeeValidationError,
+)
+from .import_parser import EmployeeImportParserError, ParsedEmployeeWorkbook, parse_employee_import_xlsx
+from .import_template import EmployeeImportReferenceResolver, reference_snapshot_hash
+from .import_validation import EmployeeImportValidationService, ensure_employee_import_phase4_schema
+from .permissions import EmployeeActor
+
+
+IDEMPOTENCY_KEY_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{7,199}")
+COMMIT_PERMISSIONS = {"manage_employees", "manage_employees_add", "employee.manage"}
+PHASE5_ALLOWED_DATA_SHEETS = {"Employees", "Addresses"}
+
+
+@dataclass(frozen=True)
+class CommitResult:
+    batch_id: str
+    tenant_id: int
+    status: str
+    created_count: int
+    created_records: list[dict[str, Any]]
+    committed_at: str
+    replay: bool = False
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+class EmployeeImportCommitService:
+    def __init__(self, conn: sqlite3.Connection, *, storage_root: str | Path,
+                 manifest_secret: bytes, clock=None,
+                 failure_hook: Callable[[str, int | None], None] | None = None):
+        self.conn = conn
+        self.root = Path(storage_root).resolve()
+        self.secret = manifest_secret
+        self.clock = clock or (lambda: datetime.now(timezone.utc))
+        self.failure_hook = failure_hook
+        ensure_employee_import_phase4_schema(conn)
+
+    def commit(self, actor: object, *, tenant_id: int, batch_id: str,
+               idempotency_key: str, confirmed: bool, warnings_acknowledged: bool) -> dict[str, Any]:
+        user = self._authorize(actor, tenant_id)
+        key = str(idempotency_key or "").strip()
+        if not IDEMPOTENCY_KEY_PATTERN.fullmatch(key):
+            raise EmployeeValidationError("Idempotency-Key wajib 8-200 karakter aman.",
+                                          details={"field": "Idempotency-Key"})
+        if confirmed is not True:
+            raise EmployeeValidationError("Konfirmasi commit Employee wajib diberikan.",
+                                          details={"field": "confirmed"})
+        if warnings_acknowledged is not True:
+            raise EmployeeValidationError("Warning preview wajib diakui sebelum commit.",
+                                          details={"field": "warnings_acknowledged"})
+        batch = self._batch(batch_id, tenant_id, int(user.user_id or 0))
+        replay = self._replay(batch, key)
+        if replay is not None:
+            self._cleanup_file(batch_id, batch["storage_key"])
+            replay["replay"] = True
+            return replay
+        now = self._now()
+        if batch["status"] != "READY" or int(batch["error_count"] or 0) != 0:
+            raise EmployeeValidationError("Hanya batch READY tanpa error yang dapat di-commit.",
+                                          details={"batch_status": batch["status"]})
+        if batch["expires_at"] <= self._iso(now):
+            raise EmployeeValidationError("Batch import sudah kedaluwarsa.", details={"code": "BATCH_EXPIRED"})
+        claim = secrets.token_urlsafe(24)
+        committed_at = self._iso(now)
+        result: dict[str, Any] | None = None
+        validator = EmployeeImportValidationService(self.conn, storage_root=self.root,
+                                                    manifest_secret=self.secret, clock=self.clock)
+        try:
+            self.conn.execute("BEGIN IMMEDIATE")
+            updated = self.conn.execute(
+                """UPDATE employee_import_batches
+                   SET commit_status='COMMITTING',claim_token=?,idempotency_key=?,commit_started_at=?,
+                       commit_error_code=NULL,updated_at=?
+                   WHERE batch_id=? AND tenant_id=? AND actor_user_id=? AND status='READY'
+                     AND commit_status IN ('NOT_STARTED','FAILED_RETRYABLE')""",
+                (claim, key, committed_at, committed_at, batch_id, tenant_id, int(user.user_id or 0))).rowcount
+            if updated != 1:
+                current = self._batch(batch_id, tenant_id, int(user.user_id or 0))
+                replay = self._replay(current, key)
+                if replay is not None:
+                    self.conn.rollback()
+                    replay["replay"] = True
+                    return replay
+                raise EmployeeCreateConflict("Batch sedang atau sudah diproses.",
+                                             details={"commit_status": current["commit_status"]})
+            claimed_batch = self._batch(batch_id, tenant_id, int(user.user_id or 0))
+            payload = self._read_staged(claimed_batch)
+            parsed = self._revalidate(claimed_batch, payload, tenant_id, now, user, validator)
+            commands = self._commands(parsed)
+            coordinator = EmployeeCreateCoordinator(
+                self.conn, failure_hook=lambda stage, employee_id: self._employee_failure(stage, employee_id))
+            created: list[dict[str, Any]] = []
+            for index, (row_number, number, command) in enumerate(commands):
+                self._fail(f"before_employee:{index}", index)
+                draft = coordinator.create_draft(actor, tenant_id=tenant_id, payload=command)
+                self._fail(f"after_employee:{index}", draft.employee_id)
+                self.conn.execute(
+                    """INSERT INTO employee_import_created_records
+                       (tenant_id,batch_id,employee_id,employee_number,row_number,created_at)
+                       VALUES(?,?,?,?,?,?)""",
+                    (tenant_id, batch_id, draft.employee_id, number, row_number, committed_at))
+                self._fail(f"trace:{index}", draft.employee_id)
+                created.append({"employee_id": draft.employee_id, "employee_number": number,
+                                "row_number": row_number, "employment_status": "draft", "is_active": 0})
+            self._insert_batch_audit(actor, tenant_id, batch_id, created, committed_at)
+            self._fail("batch_audit", None)
+            result = CommitResult(batch_id, tenant_id, "COMMITTED", len(created), created,
+                                  committed_at).to_dict()
+            self.conn.execute(
+                """UPDATE employee_import_batches
+                   SET commit_status='COMMITTED',commit_result_json=?,committed_at=?,updated_at=?
+                   WHERE batch_id=? AND claim_token=? AND commit_status='COMMITTING'""",
+                (json.dumps(result, ensure_ascii=True, separators=(",", ":")), committed_at,
+                 committed_at, batch_id, claim))
+            self._fail("finalize", None)
+            self.conn.commit()
+        except Exception as exc:
+            if self.conn.in_transaction:
+                self.conn.rollback()
+            self._record_failure(batch_id, tenant_id, int(user.user_id or 0), exc, committed_at)
+            raise
+        self._cleanup_file(batch_id, batch["storage_key"])
+        return result or {}
+
+    def result(self, actor: object, *, tenant_id: int, batch_id: str) -> dict[str, Any]:
+        user = self._authorize(actor, tenant_id)
+        batch = self._batch(batch_id, tenant_id, int(user.user_id or 0))
+        if batch["commit_status"] != "COMMITTED" or not batch["commit_result_json"]:
+            raise EmployeeServiceNotFound("Hasil commit batch belum tersedia.")
+        result = json.loads(batch["commit_result_json"])
+        result["created_records"] = [dict(row) for row in self.conn.execute(
+            """SELECT employee_id,employee_number,row_number,'draft' AS employment_status,0 AS is_active
+               FROM employee_import_created_records
+               WHERE tenant_id=? AND batch_id=? ORDER BY row_number,id""", (tenant_id, batch_id)).fetchall()]
+        return result
+
+    def _revalidate(self, batch, payload, tenant_id, now, actor, validator):
+        if sha256(payload).hexdigest() != batch["file_sha256"] or len(payload) != int(batch["file_size"]):
+            raise EmployeeValidationError("File staging berubah sejak preview.", details={"code": "FILE_HASH_MISMATCH"})
+        try:
+            parsed = parse_employee_import_xlsx(payload, filename=batch["original_filename"],
+                                                secret=self.secret, expected_tenant_id=tenant_id, now=now)
+        except EmployeeImportParserError as exc:
+            raise EmployeeValidationError(exc.message, details={"code": exc.code}) from exc
+        if parsed.manifest.reference_snapshot_hash != batch["reference_snapshot_hash"]:
+            raise EmployeeValidationError("Snapshot reference batch tidak konsisten.",
+                                          details={"code": "REFERENCE_SNAPSHOT_MISMATCH"})
+        current = EmployeeImportReferenceResolver(self.conn).resolve(tenant_id=tenant_id)
+        if reference_snapshot_hash(current) != parsed.manifest.reference_snapshot_hash:
+            raise EmployeeValidationError("Reference berubah sejak preview; validasi ulang diperlukan.",
+                                          details={"code": "REFERENCE_SNAPSHOT_STALE"})
+        issues = validator._validate_domain(parsed, actor, tenant_id)
+        if issues:
+            raise EmployeeValidationError("Batch tidak lagi valid untuk commit.",
+                                          details={"code": issues[0].code})
+        unsupported = [sheet.name for sheet in parsed.sheets
+                       if sheet.rows and sheet.name not in PHASE5_ALLOWED_DATA_SHEETS
+                       and sheet.name not in {"Instructions", "References"}]
+        if unsupported:
+            raise EmployeeValidationError("Batch berisi sheet yang belum didukung Phase 5.",
+                                          details={"unsupported_sheets": sorted(unsupported)})
+        employee_rows = parsed.sheet("Employees").rows
+        if not employee_rows:
+            raise EmployeeValidationError("Batch tidak memiliki Employee untuk di-commit.",
+                                          details={"code": "BATCH_EMPTY"})
+        deferred_columns = {"position_code", "job_level_code", "grade_code",
+                            "supervisor_employee_number", "manager_employee_number",
+                            "reports_to_position_code"}
+        for row in employee_rows:
+            populated = sorted(column for column in deferred_columns if row.to_dict().get(column) is not None)
+            if populated:
+                raise EmployeeValidationError("Batch memakai field hierarchy yang belum didukung Phase 5.",
+                                              details={"unsupported_columns": populated,
+                                                       "row": row.row_number})
+        address_rows = parsed.sheet("Addresses").rows
+        if len(address_rows) != len(employee_rows) or any(
+            row.to_dict().get("address_type") != "registered"
+            or row.to_dict().get("is_primary") is not True
+            or row.to_dict().get("is_same_as_registered") is not False
+            for row in address_rows
+        ):
+            raise EmployeeValidationError("Phase 5 hanya menerima satu alamat registered primary per Employee.",
+                                          details={"code": "PHASE5_ADDRESS_SCOPE"})
+        return parsed
+
+    @staticmethod
+    def _commands(parsed: ParsedEmployeeWorkbook):
+        addresses: dict[str, dict[str, Any]] = {}
+        for row in parsed.sheet("Addresses").rows:
+            values = row.to_dict()
+            if values.get("address_type") == "registered" and values.get("is_primary") is True:
+                addresses[str(values["employee_number"]).casefold()] = {
+                    key: value for key, value in values.items() if key != "employee_number"}
+        commands = []
+        excluded = {"position_code", "job_level_code", "grade_code", "supervisor_employee_number",
+                    "manager_employee_number", "reports_to_position_code"}
+        for row in parsed.sheet("Employees").rows:
+            values = {key: value for key, value in row.to_dict().items() if key not in excluded}
+            number = str(values["employee_number"])
+            values["registered_address"] = addresses[number.casefold()]
+            commands.append((row.row_number, number,
+                             validate_draft_employee_create_command(values)))
+        return commands
+
+    def _read_staged(self, batch):
+        target = self._storage_path(batch["storage_key"])
+        try:
+            return target.read_bytes()
+        except OSError as exc:
+            raise EmployeeValidationError("File staging batch tidak tersedia.",
+                                          details={"code": "STAGED_FILE_MISSING"}) from exc
+
+    def _batch(self, batch_id, tenant_id, actor_id):
+        if not re.fullmatch(r"[A-Za-z0-9_-]{24,128}", str(batch_id)):
+            raise EmployeeServiceNotFound("Batch import tidak ditemukan.")
+        row = self.conn.execute(
+            "SELECT * FROM employee_import_batches WHERE batch_id=? AND tenant_id=? AND actor_user_id=?",
+            (batch_id, tenant_id, actor_id)).fetchone()
+        if row is None:
+            raise EmployeeServiceNotFound("Batch import tidak ditemukan.")
+        return row
+
+    @staticmethod
+    def _replay(batch, key):
+        if batch["commit_status"] == "COMMITTED" and batch["commit_result_json"]:
+            result = json.loads(batch["commit_result_json"])
+            result["idempotency_key_match"] = batch["idempotency_key"] == key
+            return result
+        return None
+
+    def _record_failure(self, batch_id, tenant_id, actor_id, exc, timestamp):
+        retryable = isinstance(exc, (sqlite3.DatabaseError, EmployeeCreateInvariantError, RuntimeError))
+        code = getattr(exc, "code", "commit_internal_error")
+        self.conn.execute(
+            """UPDATE employee_import_batches SET commit_status=?,claim_token=NULL,
+               commit_error_code=?,updated_at=? WHERE batch_id=? AND tenant_id=? AND actor_user_id=?
+               AND commit_status != 'COMMITTED'""",
+            ("FAILED_RETRYABLE" if retryable else "FAILED_FINAL", str(code)[:100], timestamp,
+             batch_id, tenant_id, actor_id))
+        self.conn.commit()
+
+    def _insert_batch_audit(self, actor, tenant_id, batch_id, created, timestamp):
+        normalized = EmployeeActor.from_obj(actor)
+        getter = actor.get if isinstance(actor, dict) else lambda key, default=None: getattr(actor, key, default)
+        actor_email = str(getter("email", None) or f"user:{normalized.user_id}")
+        details = {"source": "employee_import_v1", "batch_id": batch_id,
+                   "tenant_id": tenant_id, "created_count": len(created),
+                   "employee_ids": [item["employee_id"] for item in created]}
+        self.conn.execute(
+            """INSERT INTO audit_logs
+               (entity_type,entity_id,action,actor_email,actor_user_id,tenant_id,actor_role,
+                summary,details_json,created_at)
+               VALUES('employee_import_batch',NULL,'EMPLOYEE_IMPORT_BATCH_COMMIT',?,?,?,?,?,?,?)""",
+            (actor_email, normalized.user_id, tenant_id, normalized.role,
+             "Batch import Employee draft berhasil di-commit.",
+             json.dumps(details, ensure_ascii=True, sort_keys=True, separators=(",", ":")), timestamp))
+
+    def _cleanup_file(self, batch_id, storage_key):
+        target = self._storage_path(storage_key)
+        try:
+            target.unlink(missing_ok=True)
+        except OSError:
+            return
+        timestamp = self._iso(self._now())
+        self.conn.execute("UPDATE employee_import_batches SET file_cleaned_at=?,updated_at=? WHERE batch_id=?",
+                          (timestamp, timestamp, batch_id))
+        self.conn.commit()
+
+    def _authorize(self, actor, tenant_id):
+        user = EmployeeActor.from_obj(actor)
+        if not user.user_id or not user.has_any(COMMIT_PERMISSIONS):
+            raise EmployeeServiceForbidden("Permission commit import Employee diperlukan.")
+        if user.role not in {"owner", "hr_superadmin"} and user.tenant_id != int(tenant_id):
+            raise EmployeeServiceForbidden("Batch import berada di tenant berbeda.")
+        return user
+
+    def _storage_path(self, key):
+        target = (self.root / str(key)).resolve()
+        if self.root != target and self.root not in target.parents:
+            raise EmployeeValidationError("Storage key import tidak valid.")
+        return target
+
+    def _employee_failure(self, stage, employee_id):
+        self._fail(f"employee:{stage}", employee_id)
+
+    def _fail(self, stage, identifier):
+        if self.failure_hook:
+            self.failure_hook(stage, identifier)
+
+    def _now(self):
+        value = self.clock()
+        if value.tzinfo is None:
+            raise ValueError("Commit clock must be timezone-aware")
+        return value.astimezone(timezone.utc).replace(microsecond=0)
+
+    @staticmethod
+    def _iso(value):
+        return value.astimezone(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")

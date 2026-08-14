@@ -20,6 +20,6 @@ Execution documents describe future work and never replace canonical module rule
 - [Assignment & Deployment](active-roadmaps/assignment-deployment.md) — active canonical convergence roadmap.
 - [Shift Rotation & Crew external pilot](active-roadmaps/shift-rotation-crew-outsource.md) — implementation complete locally; external pilot evidence pending.
 - [Testing and Verification Governance](active-roadmaps/testing-verification-governance.md) — cost-aware local/hosted strategy, portable fixtures, split regression, and evidence boundaries.
-- [Employee Import XLSX](active-roadmaps/import_data_emplyee.md) — create-only, template-bound Employee Master import; Phase 0–4 complete and Phase 5 awaiting user instruction.
+- [Employee Import XLSX](active-roadmaps/import_data_emplyee.md) — create-only, template-bound Employee Master import; Phase 0–5 complete and Phase 6 awaiting user instruction.
 
 These are the active execution concerns at this checkpoint.

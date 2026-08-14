@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: employee
 owner: employee
-last_verified: 2026-08-14
+last_verified: 2026-08-15
 verified_against_commit: 837c33f
 supersedes:
   - docs/90-ARCHIVE/completed-roadmaps/workforce-saas-core/82-EMPLOYEE_DATA_ROADMAP.md
@@ -15,6 +15,8 @@ code_references:
   - services/employee/create_service.py
   - services/employee/import_parser.py
   - services/employee/import_template.py
+  - services/employee/import_validation.py
+  - services/employee/import_commit.py
   - services/employee/validation.py
   - services/employee/permissions.py
   - migrations/20260710_employee_core7_phase2.sql
@@ -31,10 +33,12 @@ Employee owns canonical person identity, personal profile, address, family/emerg
 
 Assignment is a separate downstream domain. Payroll profile data is not Payroll calculation authority. Status is `PARTIAL` because the broad runtime/test foundation exists while downstream convergence and environment-specific manual evidence remain bounded.
 
-Employee import XLSX remains create-only and template-bound. Phase 0–4 are complete:
+Employee import XLSX remains create-only and template-bound. Phase 0–5 are complete:
 the field/storage contract is frozen, draft aggregate creation has one atomic service
 owner, the XLSX parser is secure and database-neutral, and the signed tenant-bound
 template generator is available through a guarded download endpoint, and upload,
 private staging, validation, masked preview, issue persistence, and cleanup are
-available without Employee mutation. Batch commit and UI integration remain later phases of
+available without Employee mutation. Atomic/idempotent core batch commit now creates
+only draft root, Personal, primary registered Address, and Employment through the
+canonical coordinator. Repeatable children and UI integration remain later phases of
 `docs/06-EXECUTION/active-roadmaps/import_data_emplyee.md`.

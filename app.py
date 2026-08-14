@@ -72235,6 +72235,66 @@ def admin_bp() -> Blueprint:
                         headers={"Content-Disposition": f'attachment; filename="employee_import_errors_{batch_id[:12]}.xlsx"',
                                  "Cache-Control": "no-store, private"})
 
+    @bp.route("/employees/import/batches/<batch_id>/commit", methods=["POST"])
+    def employees_import_batch_commit(batch_id: str):
+        from services.employee import (
+            EmployeeImportCommitService, EmployeeServiceError, employee_import_manifest_secret,
+        )
+
+        user, tenant_id, denied = _employee_import_phase4_context()
+        if denied:
+            return denied
+        payload = request.get_json(silent=True) or {}
+        idempotency_key = str(request.headers.get("Idempotency-Key") or "").strip()
+        conn = _db_connect()
+        try:
+            service = EmployeeImportCommitService(
+                conn,
+                storage_root=current_app.config.get("EMPLOYEE_IMPORT_STORAGE_ROOT")
+                or os.path.join(current_app.instance_path, "private", "employee-imports"),
+                manifest_secret=employee_import_manifest_secret(current_app.secret_key),
+            )
+            result = service.commit(
+                _employee_core7_actor_payload(user, _effective_permissions_for(user)),
+                tenant_id=tenant_id,
+                batch_id=batch_id,
+                idempotency_key=idempotency_key,
+                confirmed=payload.get("confirmed") is True,
+                warnings_acknowledged=payload.get("warnings_acknowledged") is True,
+            )
+        except EmployeeServiceError as exc:
+            return jsonify(exc.to_dict()), exc.status_code
+        finally:
+            conn.close()
+        return jsonify({"ok": True, **result})
+
+    @bp.route("/employees/import/batches/<batch_id>/result", methods=["GET"])
+    def employees_import_batch_result(batch_id: str):
+        from services.employee import (
+            EmployeeImportCommitService, EmployeeServiceError, employee_import_manifest_secret,
+        )
+
+        user, tenant_id, denied = _employee_import_phase4_context()
+        if denied:
+            return denied
+        conn = _db_connect()
+        try:
+            result = EmployeeImportCommitService(
+                conn,
+                storage_root=current_app.config.get("EMPLOYEE_IMPORT_STORAGE_ROOT")
+                or os.path.join(current_app.instance_path, "private", "employee-imports"),
+                manifest_secret=employee_import_manifest_secret(current_app.secret_key),
+            ).result(
+                _employee_core7_actor_payload(user, _effective_permissions_for(user)),
+                tenant_id=tenant_id,
+                batch_id=batch_id,
+            )
+        except EmployeeServiceError as exc:
+            return jsonify(exc.to_dict()), exc.status_code
+        finally:
+            conn.close()
+        return jsonify({"ok": True, **result})
+
     @bp.route("/employees/<int:employee_id>", methods=["GET"])
     def employees_detail(employee_id: int):
         from services.employee import EmployeeService, EmployeeSummaryService
