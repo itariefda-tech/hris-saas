@@ -4,19 +4,21 @@ document_type: execution
 status: ACTIVE
 module: employee
 concern: employee-import-xlsx
-last_verified: 2026-08-12
-verified_against_commit: e9929cb
+last_verified: 2026-08-14
+verified_against_commit: 837c33f
 supersedes: []
 code_references:
   - services/employee/create_service.py
+  - services/employee/import_parser.py
   - tests/test_employee_import_phase1_create_coordinator.py
+  - tests/test_employee_import_phase2_secure_parser.py
 ---
 
 # Roadmap Import Data Employee via Template XLSX
 
 Tanggal keputusan: 2026-08-12
 
-Status: **Phase 1 complete; Phase 2 ready after user confirmation**
+Status: **Phase 2 complete; Phase 3 menunggu instruksi pengguna**
 
 Scope: Employee Master Data / Employee Data Tab 6
 
@@ -1211,12 +1213,13 @@ Status roadmap saat dokumen ini dibuat:
 - [x] Phase 0 selesai dan contract Phase 1 dibekukan.
 - [x] Implementasi runtime dimulai pada Phase 1.
 - [x] Phase 1 selesai dan canonical draft create coordinator terbukti atomic.
+- [x] Phase 2 selesai dan secure XLSX parser terbukti database-neutral.
 
 ### 23.2 Master Phase Tracker
 
 - [x] **Phase 0 — Re-Audit dan Contract Freeze**
 - [x] **Phase 1 — Canonical Draft Create Coordinator**
-- [ ] **Phase 2 — XLSX Dependency dan Secure Parser Foundation**
+- [x] **Phase 2 — XLSX Dependency dan Secure Parser Foundation**
 - [ ] **Phase 3 — Template Generator v1**
 - [ ] **Phase 4 — Validation dan Preview Tanpa Commit**
 - [ ] **Phase 5 — Core Batch Commit**
@@ -1335,47 +1338,50 @@ Evidence penyelesaian:
 
 ### Phase 2 — XLSX Dependency dan Secure Parser Foundation
 
-Status: `[ ] READY AFTER USER CONFIRMATION`
+Status: `[x] COMPLETE`
+
+Execution record:
+`docs/08-REFERENCE/employee/EMPLOYEE_IMPORT_PHASE2_SECURE_PARSER.md`.
 
 Tujuan: menghasilkan parser netral dan aman yang tidak mengetahui database atau
 business mutation.
 
 Checklist pekerjaan:
 
-- [ ] Evaluasi library XLSX terawat yang mendukung read-only parsing dan workbook
+- [x] Evaluasi library XLSX terawat yang mendukung read-only parsing dan workbook
       generation tanpa macro.
-- [ ] Catat dependency/security decision dan pin versi library.
-- [ ] Tambahkan upload/ZIP preflight dengan MIME, signature, extension, dan encrypted
+- [x] Catat dependency/security decision dan pin versi library.
+- [x] Tambahkan upload/ZIP preflight dengan MIME, signature, extension, dan encrypted
       workbook detection.
-- [ ] Tolak macro/VBA, ActiveX, OLE, embedded package, external link, data connection,
+- [x] Tolak macro/VBA, ActiveX, OLE, embedded package, external link, data connection,
       unsupported relationship, dan formula cell.
-- [ ] Lindungi ZIP traversal, entry count, compressed/uncompressed size, compression
+- [x] Lindungi ZIP traversal, entry count, compressed/uncompressed size, compression
       ratio, sheet/row/column/cell/string limits.
-- [ ] Implementasikan typed neutral parser per exact sheet/header contract.
-- [ ] Implementasikan manifest reader dan HMAC verifier tanpa DB mutation.
-- [ ] Implementasikan safe cell normalization tanpa formula evaluation.
-- [ ] Buat corpus valid, corrupt, encrypted, tampered, formula, macro, external-link,
+- [x] Implementasikan typed neutral parser per exact sheet/header contract.
+- [x] Implementasikan manifest reader dan HMAC verifier tanpa DB mutation.
+- [x] Implementasikan safe cell normalization tanpa formula evaluation.
+- [x] Buat corpus valid, corrupt, encrypted, tampered, formula, macro, external-link,
       zip-bomb-like, malformed XML, oversized, dan Unicode edge case.
-- [ ] Tambahkan fuzz/property test yang proporsional terhadap parser boundary.
-- [ ] Ukur parsing time dan peak memory pada maximum fixture.
+- [x] Tambahkan fuzz/property test yang proporsional terhadap parser boundary.
+- [x] Ukur parsing time dan peak memory pada maximum fixture.
 
 Mandatory gate:
 
-- [ ] Parser tidak mengimpor repository/service/database module.
-- [ ] Parser valid menghasilkan deterministic neutral payload.
-- [ ] Unsafe workbook ditolak sebelum domain validation.
-- [ ] Tidak ada raw restricted cell di log/error trace.
-- [ ] Limit waktu dan memory memiliki evidence dan nilai final terdokumentasi.
-- [ ] Dependency scan/review tidak memiliki blocker yang belum ditangani.
+- [x] Parser tidak mengimpor repository/service/database module.
+- [x] Parser valid menghasilkan deterministic neutral payload.
+- [x] Unsafe workbook ditolak sebelum domain validation.
+- [x] Tidak ada raw restricted cell di log/error trace.
+- [x] Limit waktu dan memory memiliki evidence dan nilai final terdokumentasi.
+- [x] Dependency scan/review tidak memiliki blocker yang belum ditangani.
 
 Evidence penyelesaian:
 
-- [ ] Dependency, fixtures, security tests, benchmark, command/result, risiko tersisa,
+- [x] Dependency, fixtures, security tests, benchmark, command/result, risiko tersisa,
       dan reviewer dicatat pada Section 23.3.
 
 ### Phase 3 — Template Generator v1
 
-Status: `[ ] WAITING FOR PHASE 2`
+Status: `[ ] READY AFTER USER INSTRUCTION`
 
 Tujuan: menghasilkan satu-satunya workbook yang diterima import v1.
 
@@ -1702,6 +1708,8 @@ menghapus history lama; koreksi ditambahkan sebagai baris baru.
 | 2026-08-12 | Phase 0 | COMPLETE | Create flow, transaction, schema, identity, reference, permission, storage, audit, downstream, dan seluruh field diklasifikasi; scope Phase 1 dibekukan tanpa runtime change. | `docs/08-REFERENCE/employee/EMPLOYEE_IMPORT_PHASE0_AUDIT.md`; backup `backups/presensi_employee_import_phase0_20260812.sqlite3` (gitignored) | SQLite integrity `ok`; FK check 0; backup SHA-256 `13ac6631ca91784dbbac7bca565b54e3a4cd5cb2c8f9bd97398376dc5e15d21c`; pytest 80 passed/11 baseline failed in 942.55s | Baseline drift existing; global identity constraints; restricted permission/audit dan beberapa reference tetap deferred | Codex; keputusan create-only oleh user |
 | 2026-08-12 | Phase 1 | STARTED | Implementasi canonical draft create coordinator atomic dimulai; hanya root, Personal, primary registered Address, Employment draft, compatibility, safe audit, dan regression tests. | Pending | Pending | Parser/template/route import/UI/repeatable/restricted/reference tetap di luar scope | Codex / user instruction |
 | 2026-08-12 | Phase 1 | COMPLETE | Caller-owned canonical coordinator membuat root + Personal + primary registered Address + Employment draft secara atomic, tenant-safe, create-only, tanpa provisioning, serta menulis allow-list audit dalam transaksi yang sama. | `services/employee/create_service.py`; `services/employee/errors.py`; `services/employee/__init__.py`; `tests/test_employee_import_phase1_create_coordinator.py`; `docs/08-REFERENCE/employee/EMPLOYEE_IMPORT_PHASE1_DRAFT_CREATE.md`; tanpa migration | Phase 1 targeted 25 passed/7.21s; Phase 1 + Core Phase 2/3 35 passed/67.49s; Employee Core regression 74 passed/4 baseline failed/418.85s; py_compile dan diff-check lulus | Caller batch wajib `BEGIN IMMEDIATE`; 4 baseline Phase 12/13 tetap; parser/template/route/UI dan restricted/reference masih phase berikutnya | Codex self-review |
+| 2026-08-14 | Phase 2 | STARTED | Dependency XLSX, ZIP/OOXML security preflight, manifest HMAC, typed neutral parser, hostile corpus, fuzz/property checks, dan resource benchmark dimulai tanpa route, UI, database, atau Employee mutation. | Pending | Pending | Kontrak parser wajib mengikuti matrix Phase 0; field dan sheet deferred tidak boleh aktif diam-diam | Codex / user instruction |
+| 2026-08-14 | Phase 2 | COMPLETE | Secure file boundary memverifikasi XLSX/ZIP/OOXML, exact 16-sheet contract, typed neutral payload, manifest HMAC, dan hard resource limits tanpa route, UI, database, atau mutation Employee. | `requirements.txt`; `services/employee/import_parser.py`; `services/employee/__init__.py`; `tests/test_employee_import_phase2_secure_parser.py`; `docs/08-REFERENCE/employee/EMPLOYEE_IMPORT_PHASE2_SECURE_PARSER.md`; tanpa migration | Phase 2 targeted 32 passed/14.27s; combined Employee/PKWT regression 79 passed/102.30s; maximum fixture 500 employee + 2.500 child: 5,6027s dan 5,94 MiB; dependency baru 0 advisory; py_compile lulus | Repo-wide audit tetap menemukan advisory pre-existing Flask/pytest/click/Pillow; reference staleness milik Phase 4; template/manual compatibility milik Phase 3 | Codex self-review |
 
 ### 23.4 Aturan Memperbarui Tracker
 
@@ -1917,12 +1925,11 @@ secara sepihak:
 
 ## 30. Prioritas Eksekusi Berikutnya
 
-Phase 0 dan Phase 1 telah selesai. Prioritas tertinggi berikutnya adalah **Phase 2 —
-XLSX Dependency dan Secure Parser Foundation**. Coordinator create draft kini
-tenant-safe, atomic, dan bebas provisioning; risiko berikutnya berpindah ke boundary
-file yang tidak tepercaya, ZIP/OOXML resource abuse, formula/external relationship,
-manifest authenticity, serta deterministic typed parsing.
+Phase 0 sampai Phase 2 telah selesai. Prioritas tertinggi berikutnya adalah **Phase 3
+— Template Generator v1**. Secure parser telah mengunci exact workbook contract,
+manifest authenticity, dan untrusted file boundary; template generator berikutnya
+wajib melakukan golden round-trip melalui parser tersebut.
 
-Phase 2 mengubah dependency dan menambah parser/security corpus. Mulai hanya setelah
-pengguna memberi instruksi lanjutan; jangan menggabungkannya dengan template
-generator, route upload, persistence batch, commit service, atau UI.
+Phase 3 mulai hanya setelah pengguna memberi instruksi lanjutan. Jangan
+menggabungkannya dengan upload/preview Phase 4, persistence batch, commit service,
+atau UI import.

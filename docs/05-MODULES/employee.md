@@ -4,18 +4,21 @@ document_type: canonical
 status: ACTIVE
 module: employee
 owner: employee
-last_verified: 2026-08-10
-verified_against_commit: 92ddc03
+last_verified: 2026-08-14
+verified_against_commit: 837c33f
 supersedes:
   - docs/90-ARCHIVE/completed-roadmaps/workforce-saas-core/82-EMPLOYEE_DATA_ROADMAP.md
   - docs/90-ARCHIVE/completed-roadmaps/employee/TODO-employee-data-tab6-live.md
   - docs/90-ARCHIVE/completed-roadmaps/employee/EMPLOYEE_MOVEMENT_STATUS_REHIRE_ROADMAP.md
 code_references:
   - services/employee/core_service.py
+  - services/employee/create_service.py
+  - services/employee/import_parser.py
   - services/employee/validation.py
   - services/employee/permissions.py
   - migrations/20260710_employee_core7_phase2.sql
   - tests/test_employee_core7_phase13.py
+  - tests/test_employee_import_phase2_secure_parser.py
 ---
 
 # Employee
@@ -26,3 +29,8 @@ Employee owns canonical person identity, personal profile, address, family/emerg
 
 Assignment is a separate downstream domain. Payroll profile data is not Payroll calculation authority. Status is `PARTIAL` because the broad runtime/test foundation exists while downstream convergence and environment-specific manual evidence remain bounded.
 
+Employee import XLSX remains create-only and template-bound. Phase 0–2 are complete:
+the field/storage contract is frozen, draft aggregate creation has one atomic service
+owner, and the XLSX parser is secure and database-neutral. Template generation,
+upload/preview, batch persistence, and commit remain later phases of
+`docs/06-EXECUTION/active-roadmaps/import_data_emplyee.md`.
