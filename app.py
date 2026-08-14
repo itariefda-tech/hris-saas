@@ -72030,6 +72030,77 @@ def admin_bp() -> Blueprint:
             archive.writestr("xl/worksheets/sheet1.xml", '<?xml version="1.0"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>' + "".join(sheet_rows) + '</sheetData></worksheet>')
         return Response(buffer.getvalue(), mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", headers={"Content-Disposition": "attachment; filename=employees.xlsx"})
 
+    @bp.route("/employees/import/template.xlsx", methods=["GET"])
+    def employees_import_template_download():
+        from services.employee import (
+            EMPLOYEE_IMPORT_V1_CONTRACT,
+            EmployeeImportTemplateGenerator,
+            EmployeeServiceError,
+            employee_import_manifest_secret,
+        )
+        from services.employee.import_parser import XLSX_CONTENT_TYPE
+
+        user = _current_user()
+        _require_admin(user)
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_EMPLOYEE,
+            permission_keys=["manage_employees", "manage_employees_add", "employee.manage"],
+        )
+        if denied:
+            return denied
+        tenant_id = _resolve_tenant_id_for_user(user)
+        if not tenant_id:
+            return _guard_denied(
+                "Tenant context wajib dipilih sebelum mengunduh template import Employee.",
+                403,
+                "tenant_context_required",
+            )
+        permissions = _effective_permissions_for(user)
+        conn = _db_connect()
+        try:
+            result = EmployeeImportTemplateGenerator(
+                conn,
+                manifest_secret=employee_import_manifest_secret(current_app.secret_key),
+            ).generate(
+                _employee_core7_actor_payload(user, permissions),
+                tenant_id=int(tenant_id),
+            )
+        except EmployeeServiceError as exc:
+            return jsonify(exc.to_dict()), exc.status_code
+        finally:
+            conn.close()
+
+        _audit_sensitive_route_event(
+            "employee_import_template_download",
+            user,
+            target_resource="employee_import_template",
+            action="download_template_v1",
+            entity_type="employee_import_template",
+            entity_id=int(tenant_id),
+            tenant_id=int(tenant_id),
+            extra={
+                "template_version": EMPLOYEE_IMPORT_V1_CONTRACT.template_version,
+                "schema_contract_version": EMPLOYEE_IMPORT_V1_CONTRACT.schema_contract_version,
+                "contract_hash": result.contract_hash,
+                "reference_snapshot_hash": result.reference_snapshot_hash,
+                "reference_count": result.reference_count,
+                "file_sha256": result.file_sha256,
+            },
+            severity="high",
+        )
+        return Response(
+            result.payload,
+            mimetype=XLSX_CONTENT_TYPE,
+            headers={
+                "Content-Disposition": f'attachment; filename="{result.filename}"',
+                "Cache-Control": "no-store, private",
+                "Pragma": "no-cache",
+                "Content-Length": str(len(result.payload)),
+            },
+        )
+
     @bp.route("/employees/<int:employee_id>", methods=["GET"])
     def employees_detail(employee_id: int):
         from services.employee import EmployeeService, EmployeeSummaryService

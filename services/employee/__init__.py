@@ -22,6 +22,16 @@ from .import_parser import (
     sign_employee_import_manifest,
     verify_employee_import_manifest,
 )
+from .import_template import (
+    EmployeeImportReference,
+    EmployeeImportReferenceResolver,
+    EmployeeImportTemplateGenerator,
+    EmployeeImportTemplateResult,
+    canonical_reference_snapshot_payload,
+    employee_import_contract_hash,
+    employee_import_manifest_secret,
+    reference_snapshot_hash,
+)
 
 from .core_service import (
     AdditionalInfoService,
@@ -66,6 +76,10 @@ __all__ = [
     "EmployeeImportManifest",
     "EmployeeImportParserError",
     "EmployeeImportParserLimits",
+    "EmployeeImportReference",
+    "EmployeeImportReferenceResolver",
+    "EmployeeImportTemplateGenerator",
+    "EmployeeImportTemplateResult",
     "EmployeeService",
     "FamilyMemberService",
     "LegalComplianceService",
@@ -79,9 +93,13 @@ __all__ = [
     "DEFAULT_LIMITS",
     "EMPLOYEE_IMPORT_V1_CONTRACT",
     "canonical_manifest_payload",
+    "canonical_reference_snapshot_payload",
+    "employee_import_contract_hash",
+    "employee_import_manifest_secret",
     "normalize_employee_phone",
     "parse_employee_import_xlsx",
     "preflight_employee_import_xlsx",
+    "reference_snapshot_hash",
     "sign_employee_import_manifest",
     "validate_draft_employee_create_command",
     "verify_employee_import_manifest",

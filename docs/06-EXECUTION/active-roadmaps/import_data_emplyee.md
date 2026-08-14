@@ -10,15 +10,17 @@ supersedes: []
 code_references:
   - services/employee/create_service.py
   - services/employee/import_parser.py
+  - services/employee/import_template.py
   - tests/test_employee_import_phase1_create_coordinator.py
   - tests/test_employee_import_phase2_secure_parser.py
+  - tests/test_employee_import_phase3_template_generator.py
 ---
 
 # Roadmap Import Data Employee via Template XLSX
 
 Tanggal keputusan: 2026-08-12
 
-Status: **Phase 2 complete; Phase 3 menunggu instruksi pengguna**
+Status: **Phase 3 complete; Phase 4 menunggu instruksi pengguna**
 
 Scope: Employee Master Data / Employee Data Tab 6
 
@@ -1214,13 +1216,14 @@ Status roadmap saat dokumen ini dibuat:
 - [x] Implementasi runtime dimulai pada Phase 1.
 - [x] Phase 1 selesai dan canonical draft create coordinator terbukti atomic.
 - [x] Phase 2 selesai dan secure XLSX parser terbukti database-neutral.
+- [x] Phase 3 selesai dan template resmi terbukti round-trip serta tenant-safe.
 
 ### 23.2 Master Phase Tracker
 
 - [x] **Phase 0 — Re-Audit dan Contract Freeze**
 - [x] **Phase 1 — Canonical Draft Create Coordinator**
 - [x] **Phase 2 — XLSX Dependency dan Secure Parser Foundation**
-- [ ] **Phase 3 — Template Generator v1**
+- [x] **Phase 3 — Template Generator v1**
 - [ ] **Phase 4 — Validation dan Preview Tanpa Commit**
 - [ ] **Phase 5 — Core Batch Commit**
 - [ ] **Phase 6 — Repeatable Personal dan Employment**
@@ -1381,43 +1384,46 @@ Evidence penyelesaian:
 
 ### Phase 3 — Template Generator v1
 
-Status: `[ ] READY AFTER USER INSTRUCTION`
+Status: `[x] COMPLETE`
+
+Execution record:
+`docs/08-REFERENCE/employee/EMPLOYEE_IMPORT_PHASE3_TEMPLATE_GENERATOR.md`.
 
 Tujuan: menghasilkan satu-satunya workbook yang diterima import v1.
 
 Checklist pekerjaan:
 
-- [ ] Implementasikan template service terpisah dari export directory existing.
-- [ ] Implementasikan seluruh sheet resmi sesuai contract Phase 0.
-- [ ] Implementasikan Instructions, References, dan `__Manifest` veryHidden.
-- [ ] Implementasikan tenant/schema/template version, nonce, expiry, reference hash,
+- [x] Implementasikan template service terpisah dari export directory existing.
+- [x] Implementasikan seluruh sheet resmi sesuai contract Phase 0.
+- [x] Implementasikan Instructions, References, dan `__Manifest` veryHidden.
+- [x] Implementasikan tenant/schema/template version, nonce, expiry, reference hash,
       dan HMAC signature.
-- [ ] Isi References hanya dari resolver tenant-scoped dan active records.
-- [ ] Implementasikan required/optional/restricted style, freeze header, filter,
+- [x] Isi References hanya dari resolver tenant-scoped dan active records.
+- [x] Implementasikan required/optional/restricted style, freeze header, filter,
       comments, dropdown, protection, dan text/date formats.
-- [ ] Pastikan leading zero pada identity, phone, postal code, dan rekening bertahan.
-- [ ] Implementasikan safe filename dan Content-Disposition.
-- [ ] Tambahkan permission/module/tenant guard pada endpoint download.
-- [ ] Tambahkan high-severity template download audit tanpa restricted payload.
-- [ ] Tambahkan golden contract test dan round-trip melalui parser Phase 2.
-- [ ] Verifikasi workbook pada spreadsheet desktop yang menjadi support target.
+- [x] Pastikan leading zero pada identity, phone, postal code, dan rekening bertahan.
+- [x] Implementasikan safe filename dan Content-Disposition.
+- [x] Tambahkan permission/module/tenant guard pada endpoint download.
+- [x] Tambahkan high-severity template download audit tanpa restricted payload.
+- [x] Tambahkan golden contract test dan round-trip melalui parser Phase 2.
+- [x] Verifikasi workbook pada spreadsheet desktop yang menjadi support target.
 
 Mandatory gate:
 
-- [ ] Template hasil aplikasi dapat dibuka dan diparse kembali secara deterministic.
-- [ ] Template tenant lain, expired, tampered, dan unsupported version ditolak.
-- [ ] Unknown/renamed/missing sheet atau header ditolak.
-- [ ] Tidak ada restricted tenant data yang bocor tanpa permission.
-- [ ] Export Data existing tetap menghasilkan behavior dan file yang sama.
+- [x] Template hasil aplikasi dapat dibuka dan diparse kembali secara deterministic.
+- [x] Template tenant lain, expired, tampered, dan unsupported version ditolak.
+- [x] Unknown/renamed/missing sheet atau header ditolak.
+- [x] Tidak ada restricted tenant data yang bocor tanpa permission.
+- [x] Export Data existing tetap menghasilkan behavior dan file yang sama.
 
 Evidence penyelesaian:
 
-- [ ] Sample/golden hash, screenshots/manual compatibility, test command/result,
+- [x] Sample/golden hash, screenshots/manual compatibility, test command/result,
       audit evidence, risiko tersisa, dan reviewer dicatat pada Section 23.3.
 
 ### Phase 4 — Validation dan Preview Tanpa Commit
 
-Status: `[ ] WAITING FOR PHASE 3`
+Status: `[ ] READY AFTER USER INSTRUCTION`
 
 Tujuan: menyediakan upload, staging, validation, dan preview yang secara arsitektur
 tidak dapat membuat Employee.
@@ -1710,6 +1716,8 @@ menghapus history lama; koreksi ditambahkan sebagai baris baru.
 | 2026-08-12 | Phase 1 | COMPLETE | Caller-owned canonical coordinator membuat root + Personal + primary registered Address + Employment draft secara atomic, tenant-safe, create-only, tanpa provisioning, serta menulis allow-list audit dalam transaksi yang sama. | `services/employee/create_service.py`; `services/employee/errors.py`; `services/employee/__init__.py`; `tests/test_employee_import_phase1_create_coordinator.py`; `docs/08-REFERENCE/employee/EMPLOYEE_IMPORT_PHASE1_DRAFT_CREATE.md`; tanpa migration | Phase 1 targeted 25 passed/7.21s; Phase 1 + Core Phase 2/3 35 passed/67.49s; Employee Core regression 74 passed/4 baseline failed/418.85s; py_compile dan diff-check lulus | Caller batch wajib `BEGIN IMMEDIATE`; 4 baseline Phase 12/13 tetap; parser/template/route/UI dan restricted/reference masih phase berikutnya | Codex self-review |
 | 2026-08-14 | Phase 2 | STARTED | Dependency XLSX, ZIP/OOXML security preflight, manifest HMAC, typed neutral parser, hostile corpus, fuzz/property checks, dan resource benchmark dimulai tanpa route, UI, database, atau Employee mutation. | Pending | Pending | Kontrak parser wajib mengikuti matrix Phase 0; field dan sheet deferred tidak boleh aktif diam-diam | Codex / user instruction |
 | 2026-08-14 | Phase 2 | COMPLETE | Secure file boundary memverifikasi XLSX/ZIP/OOXML, exact 16-sheet contract, typed neutral payload, manifest HMAC, dan hard resource limits tanpa route, UI, database, atau mutation Employee. | `requirements.txt`; `services/employee/import_parser.py`; `services/employee/__init__.py`; `tests/test_employee_import_phase2_secure_parser.py`; `docs/08-REFERENCE/employee/EMPLOYEE_IMPORT_PHASE2_SECURE_PARSER.md`; tanpa migration | Phase 2 targeted 32 passed/14.27s; combined Employee/PKWT regression 79 passed/102.30s; maximum fixture 500 employee + 2.500 child: 5,6027s dan 5,94 MiB; dependency baru 0 advisory; py_compile lulus | Repo-wide audit tetap menemukan advisory pre-existing Flask/pytest/click/Pillow; reference staleness milik Phase 4; template/manual compatibility milik Phase 3 | Codex self-review |
+| 2026-08-14 | Phase 3 | STARTED | Template generator v1, tenant-scoped active References, manifest signing, protected workbook UX, endpoint download, audit, golden round-trip, dan spreadsheet compatibility verification dimulai. | Pending | Pending | Upload/preview/staging/persistence/commit/UI import tetap di luar Phase 3 | Codex / user instruction |
+| 2026-08-14 | Phase 3 | COMPLETE | Canonical 16-sheet generator, active exact-tenant References, domain-separated HMAC manifest, protected workbook UX, no-store download endpoint, dan high-severity allow-list audit selesai tanpa schema atau Employee mutation. | `services/employee/import_template.py`; `services/employee/__init__.py`; `app.py`; `tests/test_employee_import_phase3_template_generator.py`; `docs/08-REFERENCE/employee/EMPLOYEE_IMPORT_PHASE3_TEMPLATE_GENERATOR.md`; tanpa migration | Phase 3 targeted 12 passed/26.24s; Phase 2–3 44 passed/42.28s; combined Employee/PKWT regression 91 passed/109.78s; 5-run max generation 0.7498s/1.42 MiB; Excel macOS membuka 16 sheet dan membaca Manifest veryHidden; compile/pip/docs checks lulus | Excel Windows/LibreOffice belum environment-tested; snapshot staleness milik Phase 4; UI import tetap Phase 10 | Codex self-review |
 
 ### 23.4 Aturan Memperbarui Tracker
 
@@ -1925,11 +1933,9 @@ secara sepihak:
 
 ## 30. Prioritas Eksekusi Berikutnya
 
-Phase 0 sampai Phase 2 telah selesai. Prioritas tertinggi berikutnya adalah **Phase 3
-— Template Generator v1**. Secure parser telah mengunci exact workbook contract,
-manifest authenticity, dan untrusted file boundary; template generator berikutnya
-wajib melakukan golden round-trip melalui parser tersebut.
+Phase 0 sampai Phase 3 telah selesai. Prioritas tertinggi berikutnya adalah **Phase 4
+— Validation dan Preview Tanpa Commit**. Template resmi sekarang tenant-safe,
+signed, protected, dan terbukti round-trip melalui secure parser.
 
-Phase 3 mulai hanya setelah pengguna memberi instruksi lanjutan. Jangan
-menggabungkannya dengan upload/preview Phase 4, persistence batch, commit service,
-atau UI import.
+Phase 4 mulai hanya setelah pengguna memberi instruksi lanjutan. Jangan
+menggabungkannya dengan Employee commit Phase 5 atau UI end-to-end Phase 10.
