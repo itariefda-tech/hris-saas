@@ -4,8 +4,8 @@ document_type: canonical
 status: ACTIVE
 module: employee
 owner: employee
-last_verified: 2026-08-15
-verified_against_commit: 837c33f
+last_verified: 2026-08-16
+verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/completed-roadmaps/workforce-saas-core/82-EMPLOYEE_DATA_ROADMAP.md
   - docs/90-ARCHIVE/completed-roadmaps/employee/TODO-employee-data-tab6-live.md
@@ -33,7 +33,7 @@ Employee owns canonical person identity, personal profile, address, family/emerg
 
 Assignment is a separate downstream domain. Payroll profile data is not Payroll calculation authority. Status is `PARTIAL` because the broad runtime/test foundation exists while downstream convergence and environment-specific manual evidence remain bounded.
 
-Employee import XLSX remains create-only and template-bound. Phase 0–8 are complete:
+Employee import XLSX remains create-only and template-bound. Phase 0–9 are complete:
 the field/storage contract is frozen, draft aggregate creation has one atomic service
 owner, the XLSX parser is secure and database-neutral, and the signed tenant-bound
 template generator is available through a guarded download endpoint, and upload,
@@ -48,5 +48,9 @@ document IDs/files. Template v2 adds restricted Bank, non-transactional Payroll
 Finance, and Legal Compliance through their canonical services. Restricted values
 stay out of preview/result/audit, verification remains inactive, and KTP/NPWP/BPJS
 have Legal Compliance as their single workbook owner with compatibility mirrors.
-Add On/Medical and UI integration remain later phases of
+Template v3 adds Additional Profile, Skills, Languages, and restricted Medical Notes
+through `AdditionalInfoService` in the same atomic transaction. Medical values are
+permission-gated and excluded from preview/result/issues/audit; private staging has
+a 24-hour TTL and is deleted after commit/expiry. Permanent medical purge remains a
+separate legal/product decision. UI/E2E integration remains Phase 10 of
 `docs/06-EXECUTION/active-roadmaps/import_data_emplyee.md`.

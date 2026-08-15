@@ -11,7 +11,8 @@ import pytest
 import app as presensi
 from services.employee import (
     EMPLOYEE_IMPORT_V1_CONTRACT, EMPLOYEE_IMPORT_V2_CONTRACT,
-    EmployeeImportCommitService, EmployeeImportValidationService,
+    EmployeeImportCommitService, EmployeeImportTemplateGenerator,
+    EmployeeImportValidationService,
     employee_import_manifest_secret,
 )
 
@@ -43,10 +44,18 @@ def _login(client):
 
 
 def _workbook(app, *, duplicate_primary=False, bank_code=None):
-    with app.test_client() as client:
-        _login(client); template = client.get("/dashboard/admin/employees/import/template.xlsx")
-        filename = template.headers["Content-Disposition"].split('filename="', 1)[1].rstrip('"')
-    workbook = load_workbook(BytesIO(template.data)); number = "P8-001"
+    conn = sqlite3.connect(presensi.DB_PATH)
+    conn.row_factory = sqlite3.Row
+    try:
+        template = EmployeeImportTemplateGenerator(
+            conn,
+            manifest_secret=employee_import_manifest_secret(SECRET_TEXT),
+            contract=EMPLOYEE_IMPORT_V2_CONTRACT,
+        ).generate(ACTOR, tenant_id=1)
+    finally:
+        conn.close()
+    filename = template.filename
+    workbook = load_workbook(BytesIO(template.payload)); number = "P8-001"
     assert workbook.sheetnames == list(EMPLOYEE_IMPORT_V2_CONTRACT.sheet_names)
     workbook["Employees"].append(
         [number, "Phase Eight", "phase8.employee@example.test", "081288800001", "male", "single",

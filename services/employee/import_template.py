@@ -88,10 +88,13 @@ REQUIRED_COLUMNS: Mapping[str, frozenset[str]] = {
         {"employee_number", "compliance_type", "document_number"}
     ),
     "Additional_Profile": frozenset({"employee_number"}),
+    "Medical_Notes": frozenset({"employee_number"}),
     "Skills": frozenset({"employee_number", "skill_name"}),
     "Languages": frozenset({"employee_number", "language_name"}),
 }
-RESTRICTED_SHEETS = frozenset({"Bank_Accounts", "Payroll_Finance", "Legal_Compliance"})
+RESTRICTED_SHEETS = frozenset(
+    {"Bank_Accounts", "Payroll_Finance", "Legal_Compliance", "Medical_Notes"}
+)
 
 STATIC_REFERENCES: Mapping[str, tuple[tuple[str, str], ...]] = {
     "address_type": tuple((value, value.replace("_", " ").title()) for value in sorted(ADDRESS_TYPE_VALUES)),
@@ -109,6 +112,13 @@ STATIC_REFERENCES: Mapping[str, tuple[tuple[str, str], ...]] = {
     "payment_method": tuple(
         (value, value.replace("_", " ").title()) for value in sorted(PAYMENT_METHOD_VALUES)
     ),
+    "medical_clearance_status": (
+        ("unknown", "Unknown"),
+        ("fit", "Fit"),
+        ("fit_with_restriction", "Fit With Restriction"),
+        ("unfit", "Unfit"),
+        ("pending", "Pending"),
+    ),
     "yes_no": (("no", "Tidak"), ("yes", "Ya")),
 }
 
@@ -120,6 +130,7 @@ FIELD_REFERENCE_TYPES: Mapping[str, str] = {
     "gender": "gender",
     "marital_status": "marital_status",
     "payment_method": "payment_method",
+    "medical_clearance_status": "medical_clearance_status",
     "position_code": "position_code",
     "reports_to_position_code": "position_code",
     "job_level_code": "job_level_code",

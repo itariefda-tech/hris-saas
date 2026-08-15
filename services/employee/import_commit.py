@@ -14,7 +14,8 @@ from typing import Any, Callable
 
 from .create_service import EmployeeCreateCoordinator, validate_draft_employee_create_command
 from .core_service import (
-    EducationExperienceService, EmergencyContactService, EmploymentService, FamilyMemberService,
+    AdditionalInfoService, EducationExperienceService, EmergencyContactService, EmploymentService,
+    FamilyMemberService,
     LegalComplianceService, PayrollFinanceService, PersonalProfileService,
 )
 from .errors import (
@@ -33,6 +34,7 @@ SUPPORTED_DATA_SHEETS = {
     "Employees", "Addresses", "Family_Members", "Emergency_Contacts", "Contracts",
     "Educations", "Work_Experiences", "Certifications",
     "Bank_Accounts", "Payroll_Finance", "Legal_Compliance",
+    "Additional_Profile", "Medical_Notes", "Skills", "Languages",
 }
 
 
@@ -54,6 +56,13 @@ class _ImportMutationPermissionChecker(EmployeePermissionChecker):
 
     def assert_can_manage(self, actor, *, employee_tenant_id=None):
         return self._check(actor, employee_tenant_id)
+
+    def assert_can_view_restricted(self, actor, *, employee_tenant_id=None):
+        normalized = self._check(actor, employee_tenant_id)
+        if not normalized.has_any({"employee.sensitive.view", "employee.manage", "manage_employees_actions"}):
+            raise EmployeeServiceForbidden(
+                "Permission data sensitif Employee diperlukan untuk import Medical Notes.")
+        return normalized
 
 
 @dataclass(frozen=True)
@@ -155,7 +164,9 @@ class EmployeeImportCommitService:
                                 "family_count": 0, "emergency_count": 0, "contract_count": 0,
                                 "education_count": 0, "work_experience_count": 0,
                                 "certification_count": 0, "bank_account_count": 0,
-                                "payroll_finance_count": 0, "legal_compliance_count": 0})
+                                "payroll_finance_count": 0, "legal_compliance_count": 0,
+                                "additional_profile_count": 0, "medical_notes_count": 0,
+                                "skill_count": 0, "language_count": 0})
                 created_by_number[number.casefold()] = draft.employee_id
             self._apply_hierarchy(actor, user, tenant_id, hierarchy, command_by_number,
                                   created_by_number, repeatable_actions)
@@ -172,6 +183,10 @@ class EmployeeImportCommitService:
                 item["bank_account_count"] = counts.get("bank_account", 0)
                 item["payroll_finance_count"] = counts.get("payroll_finance", 0)
                 item["legal_compliance_count"] = counts.get("legal_compliance", 0)
+                item["additional_profile_count"] = counts.get("additional_profile", 0)
+                item["medical_notes_count"] = counts.get("medical_notes", 0)
+                item["skill_count"] = counts.get("skill", 0)
+                item["language_count"] = counts.get("language", 0)
             self._insert_batch_audit(actor, tenant_id, batch_id, created, committed_at,
                                      repeatable_actions)
             self._fail("batch_audit", None)
@@ -210,6 +225,10 @@ class EmployeeImportCommitService:
                       ,(SELECT COUNT(*) FROM employee_bank_accounts b WHERE b.employee_id=r.employee_id AND b.deleted_at IS NULL) AS bank_account_count
                       ,(SELECT COUNT(*) FROM employee_payroll_finance_profiles p WHERE p.employee_id=r.employee_id AND p.deleted_at IS NULL) AS payroll_finance_count
                       ,(SELECT COUNT(*) FROM employee_compliance_records l WHERE l.employee_id=r.employee_id AND l.deleted_at IS NULL) AS legal_compliance_count
+                      ,(SELECT COUNT(*) FROM employee_additional_profiles a WHERE a.employee_id=r.employee_id AND a.deleted_at IS NULL) AS additional_profile_count
+                      ,(SELECT COUNT(*) FROM employee_medical_notes m WHERE m.employee_id=r.employee_id AND m.deleted_at IS NULL) AS medical_notes_count
+                      ,(SELECT COUNT(*) FROM employee_skills s WHERE s.employee_id=r.employee_id AND s.deleted_at IS NULL) AS skill_count
+                      ,(SELECT COUNT(*) FROM employee_languages l WHERE l.employee_id=r.employee_id AND l.deleted_at IS NULL) AS language_count
                FROM employee_import_created_records r
                WHERE tenant_id=? AND batch_id=? ORDER BY row_number,id""", (tenant_id, batch_id)).fetchall()]
         return result
@@ -399,11 +418,15 @@ class EmployeeImportCommitService:
             self.conn, permission_checker=checker, audit_hook=audit_hook)
         legal_service = LegalComplianceService(
             self.conn, permission_checker=checker, audit_hook=audit_hook)
+        additional_service = AdditionalInfoService(
+            self.conn, permission_checker=checker, audit_hook=audit_hook)
         personal_service = PersonalProfileService(
             self.conn, permission_checker=checker, audit_hook=audit_hook)
         counts = {number: {"family": 0, "emergency": 0, "contract": 0,
                            "education": 0, "work_experience": 0, "certification": 0,
-                           "bank_account": 0, "payroll_finance": 0, "legal_compliance": 0}
+                           "bank_account": 0, "payroll_finance": 0, "legal_compliance": 0,
+                           "additional_profile": 0, "medical_notes": 0,
+                           "skill": 0, "language": 0}
                   for number in created_by_number}
         for index, row in enumerate(parsed.sheet("Family_Members").rows):
             values = row.to_dict(); number = str(values.pop("employee_number")).casefold()
@@ -489,7 +512,47 @@ class EmployeeImportCommitService:
             if any(finance_payload.get(field) for field in
                    ("tax_number", "bpjs_health_number", "bpjs_employment_number")):
                 payroll_service.update_profile(actor, created_by_number[number], finance_payload)
+        for index, row in enumerate(parsed.sheet("Additional_Profile").rows):
+            values = row.to_dict(); number = str(values.pop("employee_number")).casefold()
+            self._assert_no_add_on_document_input(values, row.row_number)
+            self._fail(f"additional_profile:{index}", created_by_number[number])
+            additional_service.update_profile(actor, created_by_number[number], values)
+            counts[number]["additional_profile"] += 1
+        try:
+            medical_rows = parsed.sheet("Medical_Notes").rows
+        except KeyError:
+            medical_rows = ()
+        for index, row in enumerate(medical_rows):
+            values = row.to_dict(); number = str(values.pop("employee_number")).casefold()
+            self._assert_no_add_on_document_input(values, row.row_number)
+            self._fail(f"medical_notes:{index}", created_by_number[number])
+            additional_service.update_medical(actor, created_by_number[number], values)
+            counts[number]["medical_notes"] += 1
+        for sheet_name, record_type, count_key, failure_prefix in (
+            ("Skills", "skill", "skill", "skill"),
+            ("Languages", "language", "language", "language"),
+        ):
+            for index, row in enumerate(parsed.sheet(sheet_name).rows):
+                values = row.to_dict(); number = str(values.pop("employee_number")).casefold()
+                self._assert_no_add_on_document_input(values, row.row_number)
+                self._fail(f"{failure_prefix}:{index}", created_by_number[number])
+                additional_service.upsert_repeatable(
+                    actor, created_by_number[number], record_type, values)
+                counts[number][count_key] += 1
         return counts
+
+    @staticmethod
+    def _assert_no_add_on_document_input(values: dict[str, Any], row_number: int) -> None:
+        forbidden = {
+            "document_id", "document_type", "storage_key", "original_filename",
+            "file_name", "file_url", "file_content", "attachment",
+        }
+        populated = sorted(key for key in forbidden if values.get(key) is not None)
+        if populated:
+            raise EmployeeValidationError(
+                "Document/file tidak didukung pada import Add On.",
+                details={"code": "DOCUMENT_NOT_SUPPORTED", "row": row_number,
+                         "unsupported_columns": populated})
 
     @staticmethod
     def _commands(parsed: ParsedEmployeeWorkbook):
@@ -561,8 +624,12 @@ class EmployeeImportCommitService:
             "bank_account": sum(item.get("bank_account_count", 0) for item in created),
             "payroll_finance": sum(item.get("payroll_finance_count", 0) for item in created),
             "legal_compliance": sum(item.get("legal_compliance_count", 0) for item in created),
+            "additional_profile": sum(item.get("additional_profile_count", 0) for item in created),
+            "medical_notes": sum(item.get("medical_notes_count", 0) for item in created),
+            "skill": sum(item.get("skill_count", 0) for item in created),
+            "language": sum(item.get("language_count", 0) for item in created),
         }
-        details = {"source": "employee_import_v1", "batch_id": batch_id,
+        details = {"source": "employee_import", "batch_id": batch_id,
                    "tenant_id": tenant_id, "created_count": len(created),
                    "employee_ids": [item["employee_id"] for item in created],
                    "repeatable_counts": {key: value for key, value in repeatable_counts.items()

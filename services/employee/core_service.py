@@ -267,6 +267,13 @@ class _BaseEmployeeService:
             "address_line_1",
             "address_line_2",
             "password_hash",
+            "internal_hr_notes",
+            "allergy_notes",
+            "medical_condition_notes",
+            "medication_notes",
+            "work_restriction_notes",
+            "last_medical_check_date",
+            "medical_clearance_status",
         }
         snapshot_keys = {"baseline_snapshot_json", "before_snapshot_json", "after_snapshot_json", "conflict_check_json"}
         if isinstance(value, dict):

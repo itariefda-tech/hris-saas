@@ -190,23 +190,25 @@ def test_phase5_failure_injection_rolls_back_every_mutation(phase5_app, failure_
     conn.close()
 
 
-def test_phase5_stale_duplicate_unsupported_child_and_cross_actor_are_denied(phase5_app):
+def test_phase5_supported_skill_extra_address_and_cross_actor_boundaries(phase5_app):
     app, db_path, storage = phase5_app
-    unsupported_batch = _ready_batch(app, 1, child_sheet="Skills")
+    skill_batch = _ready_batch(app, 1, child_sheet="Skills")
     conn = _connect(db_path)
-    with pytest.raises(EmployeeServiceError):
-        _service(conn, storage).commit(ACTOR, tenant_id=1, batch_id=unsupported_batch,
-            idempotency_key="unsupported-child-01", confirmed=True, warnings_acknowledged=True)
-    assert conn.execute("SELECT commit_status FROM employee_import_batches WHERE batch_id=?", (unsupported_batch,)).fetchone()[0] == "FAILED_FINAL"
+    skill_result = _service(conn, storage).commit(
+        ACTOR, tenant_id=1, batch_id=skill_batch,
+        idempotency_key="supported-skill-01", confirmed=True, warnings_acknowledged=True)
+    assert skill_result["created_records"][0]["skill_count"] == 1
     extra_address_batch = _ready_batch(app, 1, child_sheet="ExtraAddress")
     with pytest.raises(EmployeeServiceError):
         _service(conn, storage).commit(ACTOR, tenant_id=1, batch_id=extra_address_batch,
             idempotency_key="extra-address-key-01", confirmed=True, warnings_acknowledged=True)
+    cross_actor_batch = _ready_batch(app, 1)
     cross_actor = {**ACTOR, "id": 551}
     with pytest.raises(EmployeeServiceError):
-        _service(conn, storage).commit(cross_actor, tenant_id=1, batch_id=unsupported_batch,
+        _service(conn, storage).commit(cross_actor, tenant_id=1, batch_id=cross_actor_batch,
             idempotency_key="cross-actor-key-01", confirmed=True, warnings_acknowledged=True)
-    assert conn.execute("SELECT COUNT(*) FROM employee_import_created_records WHERE batch_id=?", (unsupported_batch,)).fetchone()[0] == 0
+    assert conn.execute("SELECT COUNT(*) FROM employee_import_created_records WHERE batch_id=?", (extra_address_batch,)).fetchone()[0] == 0
+    assert conn.execute("SELECT COUNT(*) FROM employee_import_created_records WHERE batch_id=?", (cross_actor_batch,)).fetchone()[0] == 0
     conn.close()
 
 

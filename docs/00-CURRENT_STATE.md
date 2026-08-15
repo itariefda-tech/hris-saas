@@ -4,8 +4,8 @@ document_type: canonical
 status: ACTIVE
 module: repository
 owner: platform
-last_verified: 2026-08-15
-verified_against_commit: 837c33f
+last_verified: 2026-08-16
+verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/legacy-documentation/root-architecture.md
   - docs/07-EVIDENCE/regression-reports/progress_updated_moudul_HRIS_Enterprise_outsource.md
@@ -34,7 +34,7 @@ All active modules are summarized in [03-MODULE_STATUS.md](03-MODULE_STATUS.md).
 Current active concerns are limited to:
 
 - Assignment & Deployment canonicalization after the completed Phase 0 audit.
-- Employee import XLSX create-only; Phase 0–8 are complete and Phase 9 Add On/Medical awaits privacy review and user instruction.
+- Employee import XLSX create-only; Phase 0–9 are complete and Phase 10 UI/E2E and operational hardening awaits user instruction.
 - Rotation & Crew external pilot evidence; RCR-0 through RCR-5 and local disposable rehearsal are complete.
 - Production/environment proof that cannot be inferred from local SQLite or automated tests.
 

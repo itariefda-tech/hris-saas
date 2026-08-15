@@ -56,6 +56,7 @@ _DATE_FIELDS = {
     "expiry_date",
     "issued_date",
     "payroll_effective_date",
+    "last_medical_check_date",
 }
 _BOOLEAN_FIELDS = {
     "example_only",
@@ -450,6 +451,32 @@ EMPLOYEE_IMPORT_V2_CONTRACT = WorkbookContract(
     template_version="2",
     schema_contract_version="employee_import_v2",
     sheets=tuple(_v2_sheets),
+)
+
+_MEDICAL_NOTES_SHEET = SheetContract(
+    "Medical_Notes",
+    _columns(
+        "employee_number",
+        "allergy_notes",
+        "medical_condition_notes",
+        "medication_notes",
+        "work_restriction_notes",
+        "last_medical_check_date",
+        "medical_clearance_status",
+        "example_only",
+    ),
+    "child",
+)
+_v3_sheets = list(EMPLOYEE_IMPORT_V2_CONTRACT.sheets)
+_v3_sheets.insert(
+    next(index for index, sheet in enumerate(_v3_sheets) if sheet.name == "Skills"),
+    _MEDICAL_NOTES_SHEET,
+)
+EMPLOYEE_IMPORT_V3_CONTRACT = WorkbookContract(
+    template_kind="employee_create_only",
+    template_version="3",
+    schema_contract_version="employee_import_v3",
+    sheets=tuple(_v3_sheets),
 )
 
 
@@ -1141,9 +1168,12 @@ def parse_employee_import_xlsx(
             )
         actual_sheet_names = tuple(workbook.sheetnames)
         if contract is None:
-            contract = (EMPLOYEE_IMPORT_V2_CONTRACT
-                        if actual_sheet_names == EMPLOYEE_IMPORT_V2_CONTRACT.sheet_names
-                        else EMPLOYEE_IMPORT_V1_CONTRACT)
+            if actual_sheet_names == EMPLOYEE_IMPORT_V3_CONTRACT.sheet_names:
+                contract = EMPLOYEE_IMPORT_V3_CONTRACT
+            elif actual_sheet_names == EMPLOYEE_IMPORT_V2_CONTRACT.sheet_names:
+                contract = EMPLOYEE_IMPORT_V2_CONTRACT
+            else:
+                contract = EMPLOYEE_IMPORT_V1_CONTRACT
         expected_sheet_names = contract.sheet_names
         if actual_sheet_names != expected_sheet_names:
             missing = [name for name in expected_sheet_names if name not in actual_sheet_names]

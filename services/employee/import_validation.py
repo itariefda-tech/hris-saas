@@ -29,7 +29,8 @@ from .permissions import EmployeeActor, EMPLOYEE_RESTRICTED_PERMISSIONS
 from .validation import (
     validate_additional_profile, validate_address, validate_certification, validate_compliance,
     validate_bank_account, validate_contract, validate_education, validate_emergency_contact, validate_family_member,
-    validate_language, validate_payroll_finance_profile, validate_skill, validate_work_experience,
+    validate_language, validate_medical_notes, validate_payroll_finance_profile, validate_skill,
+    validate_work_experience,
 )
 
 
@@ -53,6 +54,7 @@ SHEET_VALIDATORS = {
     "Payroll_Finance": validate_payroll_finance_profile,
     "Legal_Compliance": validate_compliance,
     "Additional_Profile": validate_additional_profile,
+    "Medical_Notes": validate_medical_notes,
     "Skills": validate_skill,
     "Languages": validate_language,
 }
@@ -352,6 +354,10 @@ class EmployeeImportValidationService:
         bank_primary: dict[str, int] = {}
         payroll_profiles: set[str] = set()
         compliance_keys: set[tuple[str, str, str]] = set()
+        additional_profiles: set[str] = set()
+        medical_profiles: set[str] = set()
+        skill_keys: set[tuple[str, str]] = set()
+        language_keys: set[tuple[str, str]] = set()
         for sheet_name, sheet in sheet_map.items():
             if sheet_name in {"Instructions", "References", "Employees"}:
                 continue
@@ -476,6 +482,34 @@ class EmployeeImportValidationService:
                                                   "Legal compliance duplikat.", sheet=sheet_name,
                                                   row=row.row_number, column="document_number"))
                     compliance_keys.add(key)
+                elif sheet_name == "Additional_Profile":
+                    if number in additional_profiles:
+                        issues.append(ImportIssue(
+                            "ADDITIONAL_PROFILE_DUPLICATE",
+                            "Maksimal satu Additional Profile per Employee.",
+                            sheet=sheet_name, row=row.row_number, column="employee_number"))
+                    additional_profiles.add(number)
+                elif sheet_name == "Medical_Notes":
+                    if number in medical_profiles:
+                        issues.append(ImportIssue(
+                            "MEDICAL_NOTES_DUPLICATE",
+                            "Maksimal satu Medical Notes per Employee.",
+                            sheet=sheet_name, row=row.row_number, column="employee_number"))
+                    medical_profiles.add(number)
+                elif sheet_name == "Skills":
+                    key = (number, str(values.get("skill_name") or "").strip().casefold())
+                    if key in skill_keys:
+                        issues.append(ImportIssue(
+                            "SKILL_DUPLICATE", "Skill duplikat untuk Employee yang sama.",
+                            sheet=sheet_name, row=row.row_number, column="skill_name"))
+                    skill_keys.add(key)
+                elif sheet_name == "Languages":
+                    key = (number, str(values.get("language_name") or "").strip().casefold())
+                    if key in language_keys:
+                        issues.append(ImportIssue(
+                            "LANGUAGE_DUPLICATE", "Language duplikat untuk Employee yang sama.",
+                            sheet=sheet_name, row=row.row_number, column="language_name"))
+                    language_keys.add(key)
         for row in employee_rows:
             values = row.to_dict()
             number = str(values.get("employee_number") or "").strip().casefold()

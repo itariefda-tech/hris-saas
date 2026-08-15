@@ -4,8 +4,8 @@ document_type: execution
 status: ACTIVE
 module: employee
 concern: employee-import-xlsx
-last_verified: 2026-08-14
-verified_against_commit: 837c33f
+last_verified: 2026-08-16
+verified_against_commit: worktree
 supersedes: []
 code_references:
   - services/employee/create_service.py
@@ -20,7 +20,7 @@ code_references:
 
 Tanggal keputusan: 2026-08-12
 
-Status: **Phase 8 complete; Phase 9 menunggu privacy review dan instruksi pengguna**
+Status: **Phase 9 complete; Phase 10 menunggu instruksi pengguna**
 
 Scope: Employee Master Data / Employee Data Tab 6
 
@@ -1234,7 +1234,7 @@ Status roadmap saat dokumen ini dibuat:
 - [x] **Phase 6 — Repeatable Personal dan Employment**
 - [x] **Phase 7 — Education & Experience**
 - [x] **Phase 8 — Payroll, Finance, Legal, dan Restricted Data**
-- [ ] **Phase 9 — Add On dan Medical**
+- [x] **Phase 9 — Add On dan Medical**
 - [ ] **Phase 10 — UI/E2E dan Operational Hardening**
 - [ ] **Phase 11 — Controlled Rollout dan Handover**
 
@@ -1603,32 +1603,32 @@ Evidence penyelesaian:
 
 ### Phase 9 — Add On dan Medical
 
-Status: `[ ] READY AFTER USER INSTRUCTION AND MEDICAL DATA REVIEW`
+Status: `[x] COMPLETE`
 
 Checklist pekerjaan:
 
-- [ ] Finalisasi permission dan retention Medical Notes.
-- [ ] Tambahkan parser/validator/commit Additional Profile.
-- [ ] Tambahkan parser/validator/commit Skills.
-- [ ] Tambahkan parser/validator/commit Languages.
-- [ ] Tambahkan parser/validator/commit Medical Notes.
-- [ ] Mask Medical Notes pada preview, issues, result, audit, dan error workbook.
-- [ ] Validasi size/range/enum/repeatable order/duplicate logical rows.
-- [ ] Tolak document/file input pada seluruh Add On sheet.
-- [ ] Tambahkan permission, tenant, retention, rollback, audit-redaction, reload,
+- [x] Finalisasi permission dan retention Medical Notes.
+- [x] Tambahkan parser/validator/commit Additional Profile.
+- [x] Tambahkan parser/validator/commit Skills.
+- [x] Tambahkan parser/validator/commit Languages.
+- [x] Tambahkan parser/validator/commit Medical Notes.
+- [x] Mask Medical Notes pada preview, issues, result, audit, dan error workbook.
+- [x] Validasi size/range/enum/repeatable order/duplicate logical rows.
+- [x] Tolak document/file input pada seluruh Add On sheet.
+- [x] Tambahkan permission, tenant, retention, rollback, audit-redaction, reload,
       dan service regression tests.
 
 Mandatory gate:
 
-- [ ] Unauthorized actor tidak dapat melihat atau commit Medical Notes.
-- [ ] Raw medical content tidak masuk log/audit/issue table.
-- [ ] Tidak ada document record/file yang dibuat.
-- [ ] Add On/Medical existing regression lulus.
-- [ ] Failure row terakhir rollback seluruh batch.
+- [x] Unauthorized actor tidak dapat melihat atau commit Medical Notes.
+- [x] Raw medical content tidak masuk log/audit/issue table.
+- [x] Tidak ada document record/file yang dibuat.
+- [x] Add On/Medical existing regression lulus.
+- [x] Failure row terakhir rollback seluruh batch.
 
 Evidence penyelesaian:
 
-- [ ] Privacy review, file/test/result/risiko/reviewer dicatat pada Section 23.3.
+- [x] Privacy review, file/test/result/risiko/reviewer dicatat pada Section 23.3.
 
 ### Phase 10 — UI/E2E dan Operational Hardening
 
@@ -1733,6 +1733,8 @@ menghapus history lama; koreksi ditambahkan sebagai baris baru.
 | 2026-08-15 | Phase 7 | COMPLETE | Tiga repeatable Education/Experience memakai `EducationExperienceService` dalam transaksi import canonical; document ID dipaksa kosong, hasil/audit hanya count/action allow-list, dan invalid/failure child tidak meninggalkan mutation. | `services/employee/import_validation.py`; `services/employee/import_commit.py`; `tests/test_employee_import_phase7_education_experience.py`; `docs/08-REFERENCE/employee/EMPLOYEE_IMPORT_PHASE7_EDUCATION_EXPERIENCE.md`; tanpa migration | Targeted + owner service 12 passed/61.42s; full Employee import/core/PKWT 152 passed/384.23s setelah satu audit compatibility regression diperbaiki dan full gate diulang; 0 failed/0 skipped; py_compile/diff/docs checks lulus | Restricted Phase 8 wajib security review dan instruksi eksplisit; browser UI penuh tetap Phase 10 | Codex self-review |
 | 2026-08-15 | Phase 8 | STARTED | Security matrix, template v2 Bank Accounts policy, restricted validation/commit, one-source compatibility, redaction, rollback, dan Payroll no-side-effect review dimulai. | Pending | Pending | Add On/Medical dan UI penuh tetap di luar Phase 8 | Codex / user selected template v2 |
 | 2026-08-15 | Phase 8 | COMPLETE | Template v2 menambah Bank Accounts fallback tanpa master; Bank, Payroll Finance, dan Legal Compliance memakai service canonical dalam transaksi import, dengan restricted permission, forced inactive verification, redaction, dan one-source KTP/NPWP/BPJS. | `services/employee/import_parser.py`; `services/employee/import_template.py`; `services/employee/import_validation.py`; `services/employee/import_commit.py`; `app.py`; `tests/test_employee_import_phase8_restricted_v2.py`; `docs/08-REFERENCE/employee/EMPLOYEE_IMPORT_PHASE8_RESTRICTED_V2.md`; tanpa migration | Targeted service 10 passed/54.11s lalu 10 passed/54.83s setelah no-payroll assertion; import Phase 1–8 107 passed/216.27s; full Employee import/core/PKWT 156 passed/395.16s; 0 failed/0 skipped; py_compile/diff checks lulus | Medical privacy/retention review wajib sebelum Phase 9; browser UI penuh tetap Phase 10 | Codex self-review |
+| 2026-08-16 | Phase 9 | STARTED | Privacy/retention review, template v3, Add On/Medical validation/commit, redaction, atomic rollback, dan compatibility v1/v2 dimulai setelah instruksi pengguna. | Pending | Pending | Purge medis permanen tetap memerlukan keputusan produk/legal; UI penuh tetap Phase 10 | Codex / user instruction |
+| 2026-08-16 | Phase 9 | COMPLETE | Template v3 menambah Medical Notes restricted; Additional Profile, Skills, Languages, dan Medical memakai `AdditionalInfoService` dalam transaksi atomic dengan tenant/permission gate, redaction, staging cleanup, deterministic reload, dan no-document invariant. | `services/employee/import_parser.py`; `services/employee/import_template.py`; `services/employee/import_validation.py`; `services/employee/import_commit.py`; `services/employee/core_service.py`; `services/employee/__init__.py`; `app.py`; `tests/test_employee_import_phase9_add_on_medical_v3.py`; `docs/08-REFERENCE/employee/EMPLOYEE_IMPORT_PHASE9_ADD_ON_MEDICAL_V3.md`; tanpa migration | Targeted Phase 9/compatibility 25 passed/134.70s; full Employee import Phase 1–9 + Add On owner + PKWT 126 passed/486.60s; retention re-check 1 passed/12.27s; 0 failed/0 skipped; compile, diff, dan pip check lulus | Permanent medical purge policy belum diputuskan; browser UI/operational hardening tetap Phase 10 | Codex self-review |
 
 ### 23.4 Aturan Memperbarui Tracker
 
@@ -1948,10 +1950,8 @@ secara sepihak:
 
 ## 30. Prioritas Eksekusi Berikutnya
 
-Phase 0 sampai Phase 8 telah selesai. Prioritas tertinggi berikutnya adalah privacy
-dan retention review untuk **Phase 9 — Add On dan Medical**. Restricted Bank/Payroll
-Finance/Legal sekarang atomic, tenant-safe, redacted, dan tidak membuat payroll run
-atau document record/file.
-
-Phase 9 mulai hanya setelah Medical permission/retention policy disetujui dan pengguna
-memberi instruksi lanjutan. Jangan menggabungkannya dengan UI end-to-end Phase 10.
+Phase 0 sampai Phase 9 telah selesai. Prioritas tertinggi berikutnya adalah
+**Phase 10 — UI/E2E dan Operational Hardening** setelah instruksi pengguna.
+Add On/Medical sekarang atomic, tenant-safe, redacted, memakai staging TTL 24 jam,
+dan tidak membuat document record/file. Purge permanen Medical Notes tetap menunggu
+keputusan produk/legal dan tidak boleh diselundupkan melalui Phase 10.
