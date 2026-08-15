@@ -10,6 +10,7 @@ from .create_service import (
 from .import_parser import (
     DEFAULT_LIMITS,
     EMPLOYEE_IMPORT_V1_CONTRACT,
+    EMPLOYEE_IMPORT_V2_CONTRACT,
     EmployeeImportManifest,
     EmployeeImportParserError,
     EmployeeImportParserLimits,

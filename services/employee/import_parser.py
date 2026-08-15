@@ -434,6 +434,24 @@ EMPLOYEE_IMPORT_V1_CONTRACT = WorkbookContract(
     ),
 )
 
+_BANK_ACCOUNTS_SHEET = SheetContract(
+    "Bank_Accounts",
+    _columns("employee_number", "bank_code", "bank_name_fallback", "bank_branch",
+             "account_number", "account_holder_name", "is_primary", "example_only"),
+    "child",
+)
+_v2_sheets = list(EMPLOYEE_IMPORT_V1_CONTRACT.sheets)
+_v2_sheets.insert(
+    next(index for index, sheet in enumerate(_v2_sheets) if sheet.name == "Payroll_Finance"),
+    _BANK_ACCOUNTS_SHEET,
+)
+EMPLOYEE_IMPORT_V2_CONTRACT = WorkbookContract(
+    template_kind="employee_create_only",
+    template_version="2",
+    schema_contract_version="employee_import_v2",
+    sheets=tuple(_v2_sheets),
+)
+
 
 NeutralValue = Union[str, int, Decimal, bool, date, None]
 
@@ -1093,7 +1111,7 @@ def parse_employee_import_xlsx(
     secret: bytes,
     expected_tenant_id: int,
     content_type: str | None = XLSX_CONTENT_TYPE,
-    contract: WorkbookContract = EMPLOYEE_IMPORT_V1_CONTRACT,
+    contract: WorkbookContract | None = None,
     limits: EmployeeImportParserLimits = DEFAULT_LIMITS,
     now: datetime | None = None,
 ) -> ParsedEmployeeWorkbook:
@@ -1122,6 +1140,10 @@ def parse_employee_import_xlsx(
                 details={"limit": "sheets"},
             )
         actual_sheet_names = tuple(workbook.sheetnames)
+        if contract is None:
+            contract = (EMPLOYEE_IMPORT_V2_CONTRACT
+                        if actual_sheet_names == EMPLOYEE_IMPORT_V2_CONTRACT.sheet_names
+                        else EMPLOYEE_IMPORT_V1_CONTRACT)
         expected_sheet_names = contract.sheet_names
         if actual_sheet_names != expected_sheet_names:
             missing = [name for name in expected_sheet_names if name not in actual_sheet_names]

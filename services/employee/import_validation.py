@@ -28,7 +28,7 @@ from .import_template import (
 from .permissions import EmployeeActor, EMPLOYEE_RESTRICTED_PERMISSIONS
 from .validation import (
     validate_additional_profile, validate_address, validate_certification, validate_compliance,
-    validate_contract, validate_education, validate_emergency_contact, validate_family_member,
+    validate_bank_account, validate_contract, validate_education, validate_emergency_contact, validate_family_member,
     validate_language, validate_payroll_finance_profile, validate_skill, validate_work_experience,
 )
 
@@ -49,6 +49,7 @@ SHEET_VALIDATORS = {
     "Educations": validate_education,
     "Work_Experiences": validate_work_experience,
     "Certifications": validate_certification,
+    "Bank_Accounts": validate_bank_account,
     "Payroll_Finance": validate_payroll_finance_profile,
     "Legal_Compliance": validate_compliance,
     "Additional_Profile": validate_additional_profile,
@@ -278,9 +279,11 @@ class EmployeeImportValidationService:
                          tenant_id: int) -> list[ImportIssue]:
         issues: list[ImportIssue] = []
         sheet_map = {sheet.name: sheet for sheet in parsed.sheets}
-        restricted_present = any(sheet_map[name].rows for name in RESTRICTED_SHEETS)
+        restricted_present = any(sheet_map.get(name) and sheet_map[name].rows
+                                 for name in RESTRICTED_SHEETS)
         if restricted_present and not actor.has_any(EMPLOYEE_RESTRICTED_PERMISSIONS):
-            restricted_sheet = next(name for name in sorted(RESTRICTED_SHEETS) if sheet_map[name].rows)
+            restricted_sheet = next(name for name in sorted(RESTRICTED_SHEETS)
+                                    if sheet_map.get(name) and sheet_map[name].rows)
             issues.append(ImportIssue("RESTRICTED_PERMISSION_REQUIRED",
                                       "Data restricted memerlukan permission Employee sensitif.",
                                       sheet=restricted_sheet,
@@ -345,6 +348,10 @@ class EmployeeImportValidationService:
         education_keys: set[tuple[str, ...]] = set()
         experience_keys: set[tuple[str, ...]] = set()
         certification_keys: set[tuple[str, ...]] = set()
+        bank_keys: set[tuple[str, str]] = set()
+        bank_primary: dict[str, int] = {}
+        payroll_profiles: set[str] = set()
+        compliance_keys: set[tuple[str, str, str]] = set()
         for sheet_name, sheet in sheet_map.items():
             if sheet_name in {"Instructions", "References", "Employees"}:
                 continue
@@ -361,9 +368,23 @@ class EmployeeImportValidationService:
                                               sheet=sheet_name, row=row.row_number, column="employee_number"))
                 self._check_refs(values, row.row_number, sheet_name, references, issues)
                 try:
-                    SHEET_VALIDATORS[sheet_name](
-                        {key: value for key, value in values.items() if key != "employee_number"}
-                    )
+                    validation_payload = {
+                        key: value for key, value in values.items() if key != "employee_number"}
+                    if sheet_name == "Bank_Accounts":
+                        if validation_payload.pop("bank_code", None):
+                            raise EmployeeValidationError(
+                                "bank_code belum didukung tanpa master bank aktif; gunakan bank_name_fallback.",
+                                details={"field": "bank_code"})
+                        validation_payload["bank_name"] = validation_payload.pop(
+                            "bank_name_fallback", None)
+                        validation_payload["verification_status"] = "unverified"
+                        validation_payload["document_id"] = None
+                    elif sheet_name == "Payroll_Finance":
+                        validation_payload["verification_status"] = "unverified"
+                    elif sheet_name == "Legal_Compliance":
+                        validation_payload["status"] = "pending_verification"
+                        validation_payload["document_id"] = None
+                    SHEET_VALIDATORS[sheet_name](validation_payload)
                 except EmployeeValidationError as exc:
                     issues.append(ImportIssue("CHILD_FIELD_INVALID", exc.message, sheet=sheet_name,
                                               row=row.row_number,
@@ -426,6 +447,35 @@ class EmployeeImportValidationService:
                                                   sheet=sheet_name, row=row.row_number,
                                                   column="certification_name"))
                     certification_keys.add(key)
+                elif sheet_name == "Bank_Accounts":
+                    key = (number, str(values.get("account_number") or "").strip().casefold())
+                    if key in bank_keys:
+                        issues.append(ImportIssue("BANK_ACCOUNT_DUPLICATE", "Rekening bank duplikat.",
+                                                  sheet=sheet_name, row=row.row_number,
+                                                  column="account_number"))
+                    bank_keys.add(key)
+                    if values.get("is_primary") is True:
+                        bank_primary[number] = bank_primary.get(number, 0) + 1
+                        if bank_primary[number] > 1:
+                            issues.append(ImportIssue("BANK_PRIMARY_DUPLICATE",
+                                                      "Maksimal satu rekening primary per Employee.",
+                                                      sheet=sheet_name, row=row.row_number,
+                                                      column="is_primary"))
+                elif sheet_name == "Payroll_Finance":
+                    if number in payroll_profiles:
+                        issues.append(ImportIssue("PAYROLL_FINANCE_DUPLICATE",
+                                                  "Maksimal satu profil Payroll Finance per Employee.",
+                                                  sheet=sheet_name, row=row.row_number,
+                                                  column="employee_number"))
+                    payroll_profiles.add(number)
+                elif sheet_name == "Legal_Compliance":
+                    key = (number, str(values.get("compliance_type") or "").strip().casefold(),
+                           str(values.get("document_number") or "").strip().casefold())
+                    if key in compliance_keys:
+                        issues.append(ImportIssue("LEGAL_COMPLIANCE_DUPLICATE",
+                                                  "Legal compliance duplikat.", sheet=sheet_name,
+                                                  row=row.row_number, column="document_number"))
+                    compliance_keys.add(key)
         for row in employee_rows:
             values = row.to_dict()
             number = str(values.get("employee_number") or "").strip().casefold()

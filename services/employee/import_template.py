@@ -80,6 +80,9 @@ REQUIRED_COLUMNS: Mapping[str, frozenset[str]] = {
     "Educations": frozenset({"employee_number", "institution_name"}),
     "Work_Experiences": frozenset({"employee_number", "company_name"}),
     "Certifications": frozenset({"employee_number", "certification_name"}),
+    "Bank_Accounts": frozenset(
+        {"employee_number", "bank_name_fallback", "account_number", "account_holder_name"}
+    ),
     "Payroll_Finance": frozenset({"employee_number"}),
     "Legal_Compliance": frozenset(
         {"employee_number", "compliance_type", "document_number"}
@@ -88,7 +91,7 @@ REQUIRED_COLUMNS: Mapping[str, frozenset[str]] = {
     "Skills": frozenset({"employee_number", "skill_name"}),
     "Languages": frozenset({"employee_number", "language_name"}),
 }
-RESTRICTED_SHEETS = frozenset({"Payroll_Finance", "Legal_Compliance"})
+RESTRICTED_SHEETS = frozenset({"Bank_Accounts", "Payroll_Finance", "Legal_Compliance"})
 
 STATIC_REFERENCES: Mapping[str, tuple[tuple[str, str], ...]] = {
     "address_type": tuple((value, value.replace("_", " ").title()) for value in sorted(ADDRESS_TYPE_VALUES)),
@@ -195,8 +198,10 @@ def employee_import_contract_hash(
         ],
         "required_columns": {
             name: sorted(columns) for name, columns in sorted(REQUIRED_COLUMNS.items())
+            if name in contract.sheet_names
         },
-        "restricted_sheets": sorted(RESTRICTED_SHEETS),
+        "restricted_sheets": sorted(name for name in RESTRICTED_SHEETS
+                                     if name in contract.sheet_names),
     }
     encoded = json.dumps(
         canonical,

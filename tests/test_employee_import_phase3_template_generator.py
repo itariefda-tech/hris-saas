@@ -456,7 +456,7 @@ def test_phase3_download_endpoint_is_tenant_bound_no_store_and_audited(phase3_ro
     assert response.headers["Pragma"] == "no-cache"
     assert response.headers["X-Content-Type-Options"] == "nosniff"
     assert response.headers["Content-Disposition"].startswith(
-        'attachment; filename="employee_import_template_default-operator_v1_'
+        'attachment; filename="employee_import_template_default-operator_v2_'
     )
     filename = response.headers["Content-Disposition"].split('filename="', 1)[1].rstrip('"')
     parsed = parse_employee_import_xlsx(
@@ -485,7 +485,7 @@ def test_phase3_download_endpoint_is_tenant_bound_no_store_and_audited(phase3_ro
     details = json.loads(audit["details_json"])
     assert details["severity"] == "high"
     assert details["tenant_id"] == 1
-    assert details["template_version"] == "1"
+    assert details["template_version"] == "2"
     serialized = json.dumps(details)
     assert "signature" not in serialized
     assert "nonce" not in serialized

@@ -24,7 +24,7 @@ Statuses are conservative and evidence-based. `PARTIAL` means active runtime cap
 |---|---|---|---|---|---|---|
 | SaaS Platform | PARTIAL | [saas-platform.md](05-MODULES/saas-platform.md) | 2026-08-10 | database, auth | production/environment proof | Run environment-specific cutover gates before production claim. |
 | Organization | PARTIAL | [organization.md](05-MODULES/organization.md) | 2026-08-10 | SaaS Platform | none | Validate full tenant-isolated UI persistence when next changed. |
-| Employee | PARTIAL | [employee.md](05-MODULES/employee.md) | 2026-08-15 | Organization | XLSX create-only import | Review restricted-data security matrix before starting Phase 8, then require user instruction. |
+| Employee | PARTIAL | [employee.md](05-MODULES/employee.md) | 2026-08-15 | Organization | XLSX create-only import | Review Medical permission/retention policy before Phase 9, then require user instruction. |
 | Assignment & Deployment | PARTIAL | [assignment.md](05-MODULES/assignment.md) | 2026-08-10 | Employee, Organization | canonical convergence | Continue the single active Assignment roadmap. |
 | Shift & Work Mode | PARTIAL | [shift-work-mode.md](05-MODULES/shift-work-mode.md) | 2026-08-10 | Assignment | external Rotation/Crew pilot | Capture external pilot evidence without creating schedule authority. |
 | Attendance | PARTIAL | [attendance.md](05-MODULES/attendance.md) | 2026-08-10 | Shift & Work Mode | device/deployment boundary | Re-run scoped local gate after documentation moves; keep device evidence separate. |

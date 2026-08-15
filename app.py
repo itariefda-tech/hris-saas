@@ -72035,7 +72035,7 @@ def admin_bp() -> Blueprint:
     @bp.route("/employees/import/template.xlsx", methods=["GET"])
     def employees_import_template_download():
         from services.employee import (
-            EMPLOYEE_IMPORT_V1_CONTRACT,
+            EMPLOYEE_IMPORT_V2_CONTRACT,
             EmployeeImportTemplateGenerator,
             EmployeeServiceError,
             employee_import_manifest_secret,
@@ -72065,6 +72065,7 @@ def admin_bp() -> Blueprint:
             result = EmployeeImportTemplateGenerator(
                 conn,
                 manifest_secret=employee_import_manifest_secret(current_app.secret_key),
+                contract=EMPLOYEE_IMPORT_V2_CONTRACT,
             ).generate(
                 _employee_core7_actor_payload(user, permissions),
                 tenant_id=int(tenant_id),
@@ -72078,13 +72079,13 @@ def admin_bp() -> Blueprint:
             "employee_import_template_download",
             user,
             target_resource="employee_import_template",
-            action="download_template_v1",
+            action="download_template_v2",
             entity_type="employee_import_template",
             entity_id=int(tenant_id),
             tenant_id=int(tenant_id),
             extra={
-                "template_version": EMPLOYEE_IMPORT_V1_CONTRACT.template_version,
-                "schema_contract_version": EMPLOYEE_IMPORT_V1_CONTRACT.schema_contract_version,
+                "template_version": EMPLOYEE_IMPORT_V2_CONTRACT.template_version,
+                "schema_contract_version": EMPLOYEE_IMPORT_V2_CONTRACT.schema_contract_version,
                 "contract_hash": result.contract_hash,
                 "reference_snapshot_hash": result.reference_snapshot_hash,
                 "reference_count": result.reference_count,
@@ -72173,7 +72174,7 @@ def admin_bp() -> Blueprint:
             conn.close()
         _audit_sensitive_route_event(
             "employee_import_batch_validated", user,
-            target_resource="employee_import_batch", action="validate_preview_v1",
+            target_resource="employee_import_batch", action="validate_preview_v2",
             entity_type="employee_import_batch", entity_id=None, tenant_id=tenant_id,
             extra={"batch_id": result["batch_id"], "status": result["status"],
                    "employee_count": result["employee_count"], "issue_count": result["issue_count"],

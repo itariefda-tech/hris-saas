@@ -15,6 +15,7 @@ from typing import Any, Callable
 from .create_service import EmployeeCreateCoordinator, validate_draft_employee_create_command
 from .core_service import (
     EducationExperienceService, EmergencyContactService, EmploymentService, FamilyMemberService,
+    LegalComplianceService, PayrollFinanceService, PersonalProfileService,
 )
 from .errors import (
     EmployeeCreateConflict, EmployeeCreateInvariantError, EmployeeServiceError,
@@ -31,6 +32,7 @@ COMMIT_PERMISSIONS = {"manage_employees", "manage_employees_add", "employee.mana
 SUPPORTED_DATA_SHEETS = {
     "Employees", "Addresses", "Family_Members", "Emergency_Contacts", "Contracts",
     "Educations", "Work_Experiences", "Certifications",
+    "Bank_Accounts", "Payroll_Finance", "Legal_Compliance",
 }
 
 
@@ -152,7 +154,8 @@ class EmployeeImportCommitService:
                                 "row_number": row_number, "employment_status": "draft", "is_active": 0,
                                 "family_count": 0, "emergency_count": 0, "contract_count": 0,
                                 "education_count": 0, "work_experience_count": 0,
-                                "certification_count": 0})
+                                "certification_count": 0, "bank_account_count": 0,
+                                "payroll_finance_count": 0, "legal_compliance_count": 0})
                 created_by_number[number.casefold()] = draft.employee_id
             self._apply_hierarchy(actor, user, tenant_id, hierarchy, command_by_number,
                                   created_by_number, repeatable_actions)
@@ -166,6 +169,9 @@ class EmployeeImportCommitService:
                 item["education_count"] = counts.get("education", 0)
                 item["work_experience_count"] = counts.get("work_experience", 0)
                 item["certification_count"] = counts.get("certification", 0)
+                item["bank_account_count"] = counts.get("bank_account", 0)
+                item["payroll_finance_count"] = counts.get("payroll_finance", 0)
+                item["legal_compliance_count"] = counts.get("legal_compliance", 0)
             self._insert_batch_audit(actor, tenant_id, batch_id, created, committed_at,
                                      repeatable_actions)
             self._fail("batch_audit", None)
@@ -201,6 +207,9 @@ class EmployeeImportCommitService:
                       ,(SELECT COUNT(*) FROM employee_educations e WHERE e.employee_id=r.employee_id AND e.deleted_at IS NULL) AS education_count
                       ,(SELECT COUNT(*) FROM employee_work_experiences w WHERE w.employee_id=r.employee_id AND w.deleted_at IS NULL) AS work_experience_count
                       ,(SELECT COUNT(*) FROM employee_certifications c WHERE c.employee_id=r.employee_id AND c.deleted_at IS NULL) AS certification_count
+                      ,(SELECT COUNT(*) FROM employee_bank_accounts b WHERE b.employee_id=r.employee_id AND b.deleted_at IS NULL) AS bank_account_count
+                      ,(SELECT COUNT(*) FROM employee_payroll_finance_profiles p WHERE p.employee_id=r.employee_id AND p.deleted_at IS NULL) AS payroll_finance_count
+                      ,(SELECT COUNT(*) FROM employee_compliance_records l WHERE l.employee_id=r.employee_id AND l.deleted_at IS NULL) AS legal_compliance_count
                FROM employee_import_created_records r
                WHERE tenant_id=? AND batch_id=? ORDER BY row_number,id""", (tenant_id, batch_id)).fetchall()]
         return result
@@ -386,8 +395,15 @@ class EmployeeImportCommitService:
         employment_service = EmploymentService(self.conn, permission_checker=checker, audit_hook=audit_hook)
         education_service = EducationExperienceService(
             self.conn, permission_checker=checker, audit_hook=audit_hook)
+        payroll_service = PayrollFinanceService(
+            self.conn, permission_checker=checker, audit_hook=audit_hook)
+        legal_service = LegalComplianceService(
+            self.conn, permission_checker=checker, audit_hook=audit_hook)
+        personal_service = PersonalProfileService(
+            self.conn, permission_checker=checker, audit_hook=audit_hook)
         counts = {number: {"family": 0, "emergency": 0, "contract": 0,
-                           "education": 0, "work_experience": 0, "certification": 0}
+                           "education": 0, "work_experience": 0, "certification": 0,
+                           "bank_account": 0, "payroll_finance": 0, "legal_compliance": 0}
                   for number in created_by_number}
         for index, row in enumerate(parsed.sheet("Family_Members").rows):
             values = row.to_dict(); number = str(values.pop("employee_number")).casefold()
@@ -421,6 +437,58 @@ class EmployeeImportCommitService:
                 education_service.upsert_record(
                     actor, created_by_number[number], record_type, values)
                 counts[number][count_key] += 1
+        try:
+            bank_rows = parsed.sheet("Bank_Accounts").rows
+        except KeyError:
+            bank_rows = ()
+        for index, row in enumerate(bank_rows):
+            values = row.to_dict(); number = str(values.pop("employee_number")).casefold()
+            if values.pop("bank_code", None):
+                raise EmployeeValidationError(
+                    "bank_code belum didukung tanpa master bank aktif; gunakan bank_name_fallback.",
+                    details={"code": "BANK_MASTER_UNAVAILABLE", "row": row.row_number})
+            values["bank_name"] = values.pop("bank_name_fallback", None)
+            values.update({"verification_status": "unverified", "document_id": None})
+            self._fail(f"bank_account:{index}", created_by_number[number])
+            payroll_service.upsert_bank_account(actor, created_by_number[number], values)
+            counts[number]["bank_account"] += 1
+        payroll_payloads: dict[str, dict[str, Any]] = {}
+        for index, row in enumerate(parsed.sheet("Payroll_Finance").rows):
+            values = row.to_dict(); number = str(values.pop("employee_number")).casefold()
+            values["verification_status"] = "unverified"
+            self._fail(f"payroll_finance:{index}", created_by_number[number])
+            payroll_service.update_profile(actor, created_by_number[number], values)
+            payroll_payloads[number] = values
+            counts[number]["payroll_finance"] += 1
+        compatibility: dict[str, dict[str, str]] = {}
+        for index, row in enumerate(parsed.sheet("Legal_Compliance").rows):
+            values = row.to_dict(); number = str(values.pop("employee_number")).casefold()
+            values.update({"status": "pending_verification", "document_id": None})
+            self._fail(f"legal_compliance:{index}", created_by_number[number])
+            legal_service.upsert_record(actor, created_by_number[number], values)
+            document_number = str(values.get("document_number") or "").strip()
+            compliance_type = str(values.get("compliance_type") or "").strip().casefold()
+            if document_number and compliance_type in {"ktp", "npwp", "bpjs_kesehatan", "bpjs_tk"}:
+                compatibility.setdefault(number, {})[compliance_type] = document_number
+            counts[number]["legal_compliance"] += 1
+        for number, mirrors in compatibility.items():
+            personal_payload: dict[str, Any] = {}
+            if mirrors.get("ktp"):
+                personal_payload["national_id_number"] = mirrors["ktp"]
+            if mirrors.get("npwp"):
+                personal_payload["tax_number"] = mirrors["npwp"]
+            if personal_payload:
+                personal_service.update_profile(actor, created_by_number[number], personal_payload)
+            finance_payload = dict(payroll_payloads.get(number, {}))
+            finance_payload.update({
+                "tax_number": mirrors.get("npwp"),
+                "bpjs_health_number": mirrors.get("bpjs_kesehatan"),
+                "bpjs_employment_number": mirrors.get("bpjs_tk"),
+                "verification_status": "unverified",
+            })
+            if any(finance_payload.get(field) for field in
+                   ("tax_number", "bpjs_health_number", "bpjs_employment_number")):
+                payroll_service.update_profile(actor, created_by_number[number], finance_payload)
         return counts
 
     @staticmethod
@@ -490,6 +558,9 @@ class EmployeeImportCommitService:
             "education": sum(item.get("education_count", 0) for item in created),
             "work_experience": sum(item.get("work_experience_count", 0) for item in created),
             "certification": sum(item.get("certification_count", 0) for item in created),
+            "bank_account": sum(item.get("bank_account_count", 0) for item in created),
+            "payroll_finance": sum(item.get("payroll_finance_count", 0) for item in created),
+            "legal_compliance": sum(item.get("legal_compliance_count", 0) for item in created),
         }
         details = {"source": "employee_import_v1", "batch_id": batch_id,
                    "tenant_id": tenant_id, "created_count": len(created),

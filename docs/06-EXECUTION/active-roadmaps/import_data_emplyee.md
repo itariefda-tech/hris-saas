@@ -20,7 +20,7 @@ code_references:
 
 Tanggal keputusan: 2026-08-12
 
-Status: **Phase 7 complete; Phase 8 menunggu security review dan instruksi pengguna**
+Status: **Phase 8 complete; Phase 9 menunggu privacy review dan instruksi pengguna**
 
 Scope: Employee Master Data / Employee Data Tab 6
 
@@ -1221,6 +1221,7 @@ Status roadmap saat dokumen ini dibuat:
 - [x] Phase 5 selesai dan core batch commit terbukti atomic, idempotent, draft-only.
 - [x] Phase 6 selesai dan repeatable/hierarchy terbukti atomic serta tenant-safe.
 - [x] Phase 7 selesai dan education/experience/certification terbukti atomic tanpa document ID/file.
+- [x] Phase 8 selesai dan restricted Bank/Payroll Finance/Legal terbukti atomic, redacted, dan non-transaksional.
 
 ### 23.2 Master Phase Tracker
 
@@ -1232,7 +1233,7 @@ Status roadmap saat dokumen ini dibuat:
 - [x] **Phase 5 — Core Batch Commit**
 - [x] **Phase 6 — Repeatable Personal dan Employment**
 - [x] **Phase 7 — Education & Experience**
-- [ ] **Phase 8 — Payroll, Finance, Legal, dan Restricted Data**
+- [x] **Phase 8 — Payroll, Finance, Legal, dan Restricted Data**
 - [ ] **Phase 9 — Add On dan Medical**
 - [ ] **Phase 10 — UI/E2E dan Operational Hardening**
 - [ ] **Phase 11 — Controlled Rollout dan Handover**
@@ -1569,40 +1570,40 @@ Evidence penyelesaian:
 
 ### Phase 8 — Payroll, Finance, Legal, dan Restricted Data
 
-Status: `[ ] READY AFTER USER INSTRUCTION AND SECURITY REVIEW`
+Status: `[x] COMPLETE`
 
 Checklist pekerjaan:
 
-- [ ] Finalisasi dan setujui restricted permission matrix.
-- [ ] Tambahkan parser/validator/commit Bank Accounts.
-- [ ] Tambahkan parser/validator/commit Payroll Finance non-transaksional.
-- [ ] Tambahkan parser/validator/commit Legal Compliance.
-- [ ] Terapkan one-source rule KTP/NPWP/BPJS dari Legal Compliance.
-- [ ] Terapkan compatibility mirror tanpa conflicting input cell.
-- [ ] Enforcement tepat maksimal satu primary bank account.
-- [ ] Server menetapkan bank `unverified` dan compliance `pending_verification`.
-- [ ] Mask account/KTP/NPWP/BPJS pada preview, issue, audit, result, dan error workbook.
-- [ ] Tolak salary/base pay, payroll transaction, active payroll, dan document ID.
-- [ ] Tambahkan permission, tenant, duplicate, rollback, audit-redaction, reload,
+- [x] Finalisasi dan setujui restricted permission matrix.
+- [x] Tambahkan parser/validator/commit Bank Accounts.
+- [x] Tambahkan parser/validator/commit Payroll Finance non-transaksional.
+- [x] Tambahkan parser/validator/commit Legal Compliance.
+- [x] Terapkan one-source rule KTP/NPWP/BPJS dari Legal Compliance.
+- [x] Terapkan compatibility mirror tanpa conflicting input cell.
+- [x] Enforcement tepat maksimal satu primary bank account.
+- [x] Server menetapkan bank `unverified` dan compliance `pending_verification`.
+- [x] Mask account/KTP/NPWP/BPJS pada preview, issue, audit, result, dan error workbook.
+- [x] Tolak salary/base pay, payroll transaction, active payroll, dan document ID.
+- [x] Tambahkan permission, tenant, duplicate, rollback, audit-redaction, reload,
       Payroll regression, dan sensitive export tests.
 
 Mandatory gate:
 
-- [ ] Restricted permission dan default role behavior disetujui.
-- [ ] Unauthorized actor tidak dapat validate/preview/commit restricted sheets.
-- [ ] Audit/log/error tidak menyimpan full restricted value.
-- [ ] Tidak ada payroll run, salary transaction, atau verification activation.
-- [ ] Payroll dan Legal/Finance existing regression lulus.
-- [ ] Failure restricted row terakhir rollback seluruh batch.
+- [x] Restricted permission dan default role behavior disetujui.
+- [x] Unauthorized actor tidak dapat validate/preview/commit restricted sheets.
+- [x] Audit/log/error tidak menyimpan full restricted value.
+- [x] Tidak ada payroll run, salary transaction, atau verification activation.
+- [x] Payroll dan Legal/Finance existing regression lulus.
+- [x] Failure restricted row terakhir rollback seluruh batch.
 
 Evidence penyelesaian:
 
-- [ ] Security review, redaction evidence, file/test/result/risiko/reviewer dicatat
+- [x] Security review, redaction evidence, file/test/result/risiko/reviewer dicatat
       pada Section 23.3.
 
 ### Phase 9 — Add On dan Medical
 
-Status: `[ ] WAITING FOR PHASE 8 AND MEDICAL DATA REVIEW`
+Status: `[ ] READY AFTER USER INSTRUCTION AND MEDICAL DATA REVIEW`
 
 Checklist pekerjaan:
 
@@ -1730,6 +1731,8 @@ menghapus history lama; koreksi ditambahkan sebagai baris baru.
 | 2026-08-15 | Phase 6 | COMPLETE | Repeatable Family/Emergency/Contract memakai service canonical dalam transaksi Phase 5; existing/intra-batch supervisor-manager diselesaikan second-pass dengan exact tenant dan combined cycle guard. | `services/employee/import_validation.py`; `services/employee/import_commit.py`; `tests/test_employee_import_phase6_repeatable_hierarchy.py`; `docs/08-REFERENCE/employee/EMPLOYEE_IMPORT_PHASE6_REPEATABLE_HIERARCHY.md`; tanpa migration | Phase 6 targeted 7 passed/65.98s; Phase 4–6 25 passed; import Phase 1–6 94 passed pada full gate; combined Employee/PKWT 166 passed/622.93s; compile/pip/diff/docs checks lulus | Education/Experience milik Phase 7; browser UI penuh tetap Phase 10 | Codex self-review |
 | 2026-08-15 | Phase 7 | STARTED | Educations, Work Experiences, Certifications, logical duplicate guard, no-document boundary, atomic rollback, reload order, dan redacted audit verification dimulai. | Pending | Pending | Restricted Payroll/Legal, Add On/Medical, dan UI penuh tetap di luar Phase 7 | Codex / user instruction |
 | 2026-08-15 | Phase 7 | COMPLETE | Tiga repeatable Education/Experience memakai `EducationExperienceService` dalam transaksi import canonical; document ID dipaksa kosong, hasil/audit hanya count/action allow-list, dan invalid/failure child tidak meninggalkan mutation. | `services/employee/import_validation.py`; `services/employee/import_commit.py`; `tests/test_employee_import_phase7_education_experience.py`; `docs/08-REFERENCE/employee/EMPLOYEE_IMPORT_PHASE7_EDUCATION_EXPERIENCE.md`; tanpa migration | Targeted + owner service 12 passed/61.42s; full Employee import/core/PKWT 152 passed/384.23s setelah satu audit compatibility regression diperbaiki dan full gate diulang; 0 failed/0 skipped; py_compile/diff/docs checks lulus | Restricted Phase 8 wajib security review dan instruksi eksplisit; browser UI penuh tetap Phase 10 | Codex self-review |
+| 2026-08-15 | Phase 8 | STARTED | Security matrix, template v2 Bank Accounts policy, restricted validation/commit, one-source compatibility, redaction, rollback, dan Payroll no-side-effect review dimulai. | Pending | Pending | Add On/Medical dan UI penuh tetap di luar Phase 8 | Codex / user selected template v2 |
+| 2026-08-15 | Phase 8 | COMPLETE | Template v2 menambah Bank Accounts fallback tanpa master; Bank, Payroll Finance, dan Legal Compliance memakai service canonical dalam transaksi import, dengan restricted permission, forced inactive verification, redaction, dan one-source KTP/NPWP/BPJS. | `services/employee/import_parser.py`; `services/employee/import_template.py`; `services/employee/import_validation.py`; `services/employee/import_commit.py`; `app.py`; `tests/test_employee_import_phase8_restricted_v2.py`; `docs/08-REFERENCE/employee/EMPLOYEE_IMPORT_PHASE8_RESTRICTED_V2.md`; tanpa migration | Targeted service 10 passed/54.11s lalu 10 passed/54.83s setelah no-payroll assertion; import Phase 1–8 107 passed/216.27s; full Employee import/core/PKWT 156 passed/395.16s; 0 failed/0 skipped; py_compile/diff checks lulus | Medical privacy/retention review wajib sebelum Phase 9; browser UI penuh tetap Phase 10 | Codex self-review |
 
 ### 23.4 Aturan Memperbarui Tracker
 
@@ -1945,11 +1948,10 @@ secara sepihak:
 
 ## 30. Prioritas Eksekusi Berikutnya
 
-Phase 0 sampai Phase 7 telah selesai. Prioritas tertinggi berikutnya adalah security
-review untuk **Phase 8 — Payroll, Finance, Legal, dan Restricted Data**. Education,
-work experience, dan certification sekarang atomic, tenant-safe, reload-safe, dan
-tidak membuat document record/file.
+Phase 0 sampai Phase 8 telah selesai. Prioritas tertinggi berikutnya adalah privacy
+dan retention review untuk **Phase 9 — Add On dan Medical**. Restricted Bank/Payroll
+Finance/Legal sekarang atomic, tenant-safe, redacted, dan tidak membuat payroll run
+atau document record/file.
 
-Phase 8 mulai hanya setelah restricted permission/masking matrix disetujui dan
-pengguna memberi instruksi lanjutan. Jangan menggabungkannya dengan Add On/Medical
-Phase 9 atau UI end-to-end Phase 10.
+Phase 9 mulai hanya setelah Medical permission/retention policy disetujui dan pengguna
+memberi instruksi lanjutan. Jangan menggabungkannya dengan UI end-to-end Phase 10.
