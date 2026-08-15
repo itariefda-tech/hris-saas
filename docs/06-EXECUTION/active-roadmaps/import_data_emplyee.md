@@ -20,7 +20,7 @@ code_references:
 
 Tanggal keputusan: 2026-08-12
 
-Status: **Phase 6 complete; Phase 7 menunggu instruksi pengguna**
+Status: **Phase 7 complete; Phase 8 menunggu security review dan instruksi pengguna**
 
 Scope: Employee Master Data / Employee Data Tab 6
 
@@ -1220,6 +1220,7 @@ Status roadmap saat dokumen ini dibuat:
 - [x] Phase 4 selesai dan validation/preview terbukti tenant-safe tanpa Employee mutation.
 - [x] Phase 5 selesai dan core batch commit terbukti atomic, idempotent, draft-only.
 - [x] Phase 6 selesai dan repeatable/hierarchy terbukti atomic serta tenant-safe.
+- [x] Phase 7 selesai dan education/experience/certification terbukti atomic tanpa document ID/file.
 
 ### 23.2 Master Phase Tracker
 
@@ -1230,7 +1231,7 @@ Status roadmap saat dokumen ini dibuat:
 - [x] **Phase 4 — Validation dan Preview Tanpa Commit**
 - [x] **Phase 5 — Core Batch Commit**
 - [x] **Phase 6 — Repeatable Personal dan Employment**
-- [ ] **Phase 7 — Education & Experience**
+- [x] **Phase 7 — Education & Experience**
 - [ ] **Phase 8 — Payroll, Finance, Legal, dan Restricted Data**
 - [ ] **Phase 9 — Add On dan Medical**
 - [ ] **Phase 10 — UI/E2E dan Operational Hardening**
@@ -1544,31 +1545,31 @@ Evidence penyelesaian:
 
 ### Phase 7 — Education & Experience
 
-Status: `[ ] READY AFTER USER INSTRUCTION`
+Status: `[x] COMPLETE`
 
 Checklist pekerjaan:
 
-- [ ] Tambahkan parser/validator/commit Educations tanpa document ID.
-- [ ] Tambahkan parser/validator/commit Work Experiences tanpa document ID.
-- [ ] Tambahkan parser/validator/commit Certifications tanpa document ID.
-- [ ] Validasi required fields, year/date ranges, GPA, current employment, expiry,
+- [x] Tambahkan parser/validator/commit Educations tanpa document ID.
+- [x] Tambahkan parser/validator/commit Work Experiences tanpa document ID.
+- [x] Tambahkan parser/validator/commit Certifications tanpa document ID.
+- [x] Validasi required fields, year/date ranges, GPA, current employment, expiry,
       sort order, dan duplicate logical rows.
-- [ ] Tambahkan tenant, rollback, audit, masking, reload, dan error-location tests.
+- [x] Tambahkan tenant, rollback, audit, masking, reload, dan error-location tests.
 
 Mandatory gate:
 
-- [ ] Education & Experience service regression lulus.
-- [ ] Tidak ada document record/file yang dibuat.
-- [ ] Repeatable order konsisten setelah reload.
-- [ ] Invalid row pada sheet mana pun rollback seluruh batch.
+- [x] Education & Experience service regression lulus.
+- [x] Tidak ada document record/file yang dibuat.
+- [x] Repeatable order konsisten setelah reload.
+- [x] Invalid row pada sheet mana pun rollback seluruh batch.
 
 Evidence penyelesaian:
 
-- [ ] File/test/result/row count/risiko/reviewer dicatat pada Section 23.3.
+- [x] File/test/result/row count/risiko/reviewer dicatat pada Section 23.3.
 
 ### Phase 8 — Payroll, Finance, Legal, dan Restricted Data
 
-Status: `[ ] WAITING FOR PHASE 7 AND SECURITY REVIEW`
+Status: `[ ] READY AFTER USER INSTRUCTION AND SECURITY REVIEW`
 
 Checklist pekerjaan:
 
@@ -1727,6 +1728,8 @@ menghapus history lama; koreksi ditambahkan sebagai baris baru.
 | 2026-08-15 | Phase 5 | COMPLETE | Batch READY di-commit melalui satu `BEGIN IMMEDIATE` dan coordinator Phase 1; CAS, replay, persisted result, trace, failure state, cleanup, serta draft-only invariant terbukti tanpa side effect operasional. | `migrations/20260815_employee_import_phase5.sql`; `services/employee/import_commit.py`; `services/employee/import_validation.py`; `services/employee/__init__.py`; `app.py`; `tests/test_employee_import_phase5_core_batch_commit.py`; `docs/08-REFERENCE/employee/EMPLOYEE_IMPORT_PHASE5_CORE_BATCH_COMMIT.md` | Phase 5 targeted 12 passed termasuk maximum 500 Employee <30s/<80 MiB; Phase 4–5 18 passed/139.88s; import Phase 1–5 87 passed/159.83s; combined Employee/PKWT 159 passed/582.20s; compile/pip/schema/diff/docs checks lulus | Repeatable child dan hierarchy milik Phase 6; browser UI penuh tetap Phase 10 | Codex self-review |
 | 2026-08-15 | Phase 6 | STARTED | Family, Emergency, draft Contract, hierarchy resolver/second pass, combined cycle validation, rollback, dan no-side-effect verification dimulai. | Pending | Pending | Education/Experience, restricted data, position/job/grade, dan UI penuh tetap di luar Phase 6 | Codex / user instruction |
 | 2026-08-15 | Phase 6 | COMPLETE | Repeatable Family/Emergency/Contract memakai service canonical dalam transaksi Phase 5; existing/intra-batch supervisor-manager diselesaikan second-pass dengan exact tenant dan combined cycle guard. | `services/employee/import_validation.py`; `services/employee/import_commit.py`; `tests/test_employee_import_phase6_repeatable_hierarchy.py`; `docs/08-REFERENCE/employee/EMPLOYEE_IMPORT_PHASE6_REPEATABLE_HIERARCHY.md`; tanpa migration | Phase 6 targeted 7 passed/65.98s; Phase 4–6 25 passed; import Phase 1–6 94 passed pada full gate; combined Employee/PKWT 166 passed/622.93s; compile/pip/diff/docs checks lulus | Education/Experience milik Phase 7; browser UI penuh tetap Phase 10 | Codex self-review |
+| 2026-08-15 | Phase 7 | STARTED | Educations, Work Experiences, Certifications, logical duplicate guard, no-document boundary, atomic rollback, reload order, dan redacted audit verification dimulai. | Pending | Pending | Restricted Payroll/Legal, Add On/Medical, dan UI penuh tetap di luar Phase 7 | Codex / user instruction |
+| 2026-08-15 | Phase 7 | COMPLETE | Tiga repeatable Education/Experience memakai `EducationExperienceService` dalam transaksi import canonical; document ID dipaksa kosong, hasil/audit hanya count/action allow-list, dan invalid/failure child tidak meninggalkan mutation. | `services/employee/import_validation.py`; `services/employee/import_commit.py`; `tests/test_employee_import_phase7_education_experience.py`; `docs/08-REFERENCE/employee/EMPLOYEE_IMPORT_PHASE7_EDUCATION_EXPERIENCE.md`; tanpa migration | Targeted + owner service 12 passed/61.42s; full Employee import/core/PKWT 152 passed/384.23s setelah satu audit compatibility regression diperbaiki dan full gate diulang; 0 failed/0 skipped; py_compile/diff/docs checks lulus | Restricted Phase 8 wajib security review dan instruksi eksplisit; browser UI penuh tetap Phase 10 | Codex self-review |
 
 ### 23.4 Aturan Memperbarui Tracker
 
@@ -1942,9 +1945,11 @@ secara sepihak:
 
 ## 30. Prioritas Eksekusi Berikutnya
 
-Phase 0 sampai Phase 6 telah selesai. Prioritas tertinggi berikutnya adalah **Phase 7
-— Education & Experience**. Repeatable Personal/Employment dan supervisor-manager
-hierarchy sekarang atomic, tenant-safe, cycle-safe, dan reload-safe.
+Phase 0 sampai Phase 7 telah selesai. Prioritas tertinggi berikutnya adalah security
+review untuk **Phase 8 — Payroll, Finance, Legal, dan Restricted Data**. Education,
+work experience, dan certification sekarang atomic, tenant-safe, reload-safe, dan
+tidak membuat document record/file.
 
-Phase 7 mulai hanya setelah pengguna memberi instruksi lanjutan. Jangan
-menggabungkannya dengan restricted Payroll/Legal Phase 8 atau UI end-to-end Phase 10.
+Phase 8 mulai hanya setelah restricted permission/masking matrix disetujui dan
+pengguna memberi instruksi lanjutan. Jangan menggabungkannya dengan Add On/Medical
+Phase 9 atau UI end-to-end Phase 10.

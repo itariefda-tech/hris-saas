@@ -14,7 +14,7 @@ from typing import Any, Callable
 
 from .create_service import EmployeeCreateCoordinator, validate_draft_employee_create_command
 from .core_service import (
-    EmergencyContactService, EmploymentService, FamilyMemberService,
+    EducationExperienceService, EmergencyContactService, EmploymentService, FamilyMemberService,
 )
 from .errors import (
     EmployeeCreateConflict, EmployeeCreateInvariantError, EmployeeServiceError,
@@ -30,6 +30,7 @@ IDEMPOTENCY_KEY_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{7,199}")
 COMMIT_PERMISSIONS = {"manage_employees", "manage_employees_add", "employee.manage"}
 SUPPORTED_DATA_SHEETS = {
     "Employees", "Addresses", "Family_Members", "Emergency_Contacts", "Contracts",
+    "Educations", "Work_Experiences", "Certifications",
 }
 
 
@@ -149,7 +150,9 @@ class EmployeeImportCommitService:
                 self._fail(f"trace:{index}", draft.employee_id)
                 created.append({"employee_id": draft.employee_id, "employee_number": number,
                                 "row_number": row_number, "employment_status": "draft", "is_active": 0,
-                                "family_count": 0, "emergency_count": 0, "contract_count": 0})
+                                "family_count": 0, "emergency_count": 0, "contract_count": 0,
+                                "education_count": 0, "work_experience_count": 0,
+                                "certification_count": 0})
                 created_by_number[number.casefold()] = draft.employee_id
             self._apply_hierarchy(actor, user, tenant_id, hierarchy, command_by_number,
                                   created_by_number, repeatable_actions)
@@ -160,6 +163,9 @@ class EmployeeImportCommitService:
                 item["family_count"] = counts.get("family", 0)
                 item["emergency_count"] = counts.get("emergency", 0)
                 item["contract_count"] = counts.get("contract", 0)
+                item["education_count"] = counts.get("education", 0)
+                item["work_experience_count"] = counts.get("work_experience", 0)
+                item["certification_count"] = counts.get("certification", 0)
             self._insert_batch_audit(actor, tenant_id, batch_id, created, committed_at,
                                      repeatable_actions)
             self._fail("batch_audit", None)
@@ -192,6 +198,9 @@ class EmployeeImportCommitService:
                       (SELECT COUNT(*) FROM employee_family_members f WHERE f.employee_id=r.employee_id AND f.deleted_at IS NULL) AS family_count,
                       (SELECT COUNT(*) FROM employee_emergency_contacts c WHERE c.employee_id=r.employee_id AND c.deleted_at IS NULL) AS emergency_count,
                       (SELECT COUNT(*) FROM employee_contracts c WHERE c.employee_id=r.employee_id AND c.deleted_at IS NULL) AS contract_count
+                      ,(SELECT COUNT(*) FROM employee_educations e WHERE e.employee_id=r.employee_id AND e.deleted_at IS NULL) AS education_count
+                      ,(SELECT COUNT(*) FROM employee_work_experiences w WHERE w.employee_id=r.employee_id AND w.deleted_at IS NULL) AS work_experience_count
+                      ,(SELECT COUNT(*) FROM employee_certifications c WHERE c.employee_id=r.employee_id AND c.deleted_at IS NULL) AS certification_count
                FROM employee_import_created_records r
                WHERE tenant_id=? AND batch_id=? ORDER BY row_number,id""", (tenant_id, batch_id)).fetchall()]
         return result
@@ -278,6 +287,23 @@ class EmployeeImportCommitService:
                 raise EmployeeValidationError("Nomor kontrak duplikat untuk Employee yang sama.",
                                               details={"code": "CONTRACT_DUPLICATE", "row": row.row_number})
             contract_keys.add(key)
+        duplicate_specs = (
+            ("Educations", "EDUCATION_DUPLICATE", "Data pendidikan duplikat dalam batch.",
+             ("institution_name", "education_level", "major", "graduation_year")),
+            ("Work_Experiences", "WORK_EXPERIENCE_DUPLICATE", "Pengalaman kerja duplikat dalam batch.",
+             ("company_name", "position_name", "start_date")),
+            ("Certifications", "CERTIFICATION_DUPLICATE", "Sertifikasi duplikat dalam batch.",
+             ("certification_name", "issuing_organization", "certificate_number", "issue_date")),
+        )
+        for sheet_name, code, message, columns in duplicate_specs:
+            seen: set[tuple[str, ...]] = set()
+            for row in parsed.sheet(sheet_name).rows:
+                values = row.to_dict()
+                key = (str(values.get("employee_number") or "").strip().casefold(),) + tuple(
+                    str(values.get(column) or "").strip().casefold() for column in columns)
+                if key in seen:
+                    raise EmployeeValidationError(message, details={"code": code, "row": row.row_number})
+                seen.add(key)
         return parsed
 
     def _hierarchy_plan(self, parsed: ParsedEmployeeWorkbook, tenant_id: int):
@@ -358,7 +384,10 @@ class EmployeeImportCommitService:
         family_service = FamilyMemberService(self.conn, permission_checker=checker, audit_hook=audit_hook)
         emergency_service = EmergencyContactService(self.conn, permission_checker=checker, audit_hook=audit_hook)
         employment_service = EmploymentService(self.conn, permission_checker=checker, audit_hook=audit_hook)
-        counts = {number: {"family": 0, "emergency": 0, "contract": 0}
+        education_service = EducationExperienceService(
+            self.conn, permission_checker=checker, audit_hook=audit_hook)
+        counts = {number: {"family": 0, "emergency": 0, "contract": 0,
+                           "education": 0, "work_experience": 0, "certification": 0}
                   for number in created_by_number}
         for index, row in enumerate(parsed.sheet("Family_Members").rows):
             values = row.to_dict(); number = str(values.pop("employee_number")).casefold()
@@ -376,6 +405,22 @@ class EmployeeImportCommitService:
             self._fail(f"contract:{index}", created_by_number[number])
             employment_service.create_contract(actor, created_by_number[number], values)
             counts[number]["contract"] += 1
+        for sheet_name, record_type, count_key, failure_prefix in (
+            ("Educations", "education", "education", "education"),
+            ("Work_Experiences", "experience", "work_experience", "work_experience"),
+            ("Certifications", "certification", "certification", "certification"),
+        ):
+            for index, row in enumerate(parsed.sheet(sheet_name).rows):
+                values = row.to_dict(); number = str(values.pop("employee_number")).casefold()
+                if values.pop("document_id", None) is not None:
+                    raise EmployeeValidationError(
+                        "Dokumen tidak didukung pada import education/experience Phase 7.",
+                        details={"code": "DOCUMENT_NOT_SUPPORTED", "row": row.row_number})
+                values["document_id"] = None
+                self._fail(f"{failure_prefix}:{index}", created_by_number[number])
+                education_service.upsert_record(
+                    actor, created_by_number[number], record_type, values)
+                counts[number][count_key] += 1
         return counts
 
     @staticmethod
@@ -438,14 +483,19 @@ class EmployeeImportCommitService:
         normalized = EmployeeActor.from_obj(actor)
         getter = actor.get if isinstance(actor, dict) else lambda key, default=None: getattr(actor, key, default)
         actor_email = str(getter("email", None) or f"user:{normalized.user_id}")
+        repeatable_counts = {
+            "family": sum(item.get("family_count", 0) for item in created),
+            "emergency": sum(item.get("emergency_count", 0) for item in created),
+            "contract": sum(item.get("contract_count", 0) for item in created),
+            "education": sum(item.get("education_count", 0) for item in created),
+            "work_experience": sum(item.get("work_experience_count", 0) for item in created),
+            "certification": sum(item.get("certification_count", 0) for item in created),
+        }
         details = {"source": "employee_import_v1", "batch_id": batch_id,
                    "tenant_id": tenant_id, "created_count": len(created),
                    "employee_ids": [item["employee_id"] for item in created],
-                   "repeatable_counts": {
-                       "family": sum(item.get("family_count", 0) for item in created),
-                       "emergency": sum(item.get("emergency_count", 0) for item in created),
-                       "contract": sum(item.get("contract_count", 0) for item in created),
-                   },
+                   "repeatable_counts": {key: value for key, value in repeatable_counts.items()
+                                         if value},
                    "service_actions": sorted(set(action for action in service_actions if action))}
         self.conn.execute(
             """INSERT INTO audit_logs

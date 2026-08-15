@@ -33,7 +33,7 @@ Employee owns canonical person identity, personal profile, address, family/emerg
 
 Assignment is a separate downstream domain. Payroll profile data is not Payroll calculation authority. Status is `PARTIAL` because the broad runtime/test foundation exists while downstream convergence and environment-specific manual evidence remain bounded.
 
-Employee import XLSX remains create-only and template-bound. Phase 0–6 are complete:
+Employee import XLSX remains create-only and template-bound. Phase 0–7 are complete:
 the field/storage contract is frozen, draft aggregate creation has one atomic service
 owner, the XLSX parser is secure and database-neutral, and the signed tenant-bound
 template generator is available through a guarded download endpoint, and upload,
@@ -42,5 +42,7 @@ available without Employee mutation. Atomic/idempotent core batch commit now cre
 only draft root, Personal, primary registered Address, and Employment through the
 canonical coordinator. Family, emergency contacts, draft/inactive contracts, and
 existing/intra-batch supervisor-manager hierarchy now commit in that same atomic
-transaction. Education/experience and UI integration remain later phases of
+transaction. Education, work experience, and certification now use the canonical
+EducationExperienceService in the same transaction, with stable sort order and no
+document IDs/files. Restricted Payroll/Legal and UI integration remain later phases of
 `docs/06-EXECUTION/active-roadmaps/import_data_emplyee.md`.

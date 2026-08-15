@@ -342,6 +342,9 @@ class EmployeeImportValidationService:
         emergency_priorities: set[tuple[str, int]] = set()
         emergency_primary: dict[str, int] = {}
         contract_keys: set[tuple[str, str]] = set()
+        education_keys: set[tuple[str, ...]] = set()
+        experience_keys: set[tuple[str, ...]] = set()
+        certification_keys: set[tuple[str, ...]] = set()
         for sheet_name, sheet in sheet_map.items():
             if sheet_name in {"Instructions", "References", "Employees"}:
                 continue
@@ -397,6 +400,32 @@ class EmployeeImportValidationService:
                                                   sheet=sheet_name, row=row.row_number,
                                                   column="contract_number"))
                     contract_keys.add(key)
+                elif sheet_name == "Educations":
+                    key = (number,) + tuple(str(values.get(column) or "").strip().casefold()
+                                            for column in ("institution_name", "education_level",
+                                                           "major", "graduation_year"))
+                    if key in education_keys:
+                        issues.append(ImportIssue("EDUCATION_DUPLICATE", "Data pendidikan duplikat.",
+                                                  sheet=sheet_name, row=row.row_number,
+                                                  column="institution_name"))
+                    education_keys.add(key)
+                elif sheet_name == "Work_Experiences":
+                    key = (number,) + tuple(str(values.get(column) or "").strip().casefold()
+                                            for column in ("company_name", "position_name", "start_date"))
+                    if key in experience_keys:
+                        issues.append(ImportIssue("WORK_EXPERIENCE_DUPLICATE",
+                                                  "Pengalaman kerja duplikat.", sheet=sheet_name,
+                                                  row=row.row_number, column="company_name"))
+                    experience_keys.add(key)
+                elif sheet_name == "Certifications":
+                    key = (number,) + tuple(str(values.get(column) or "").strip().casefold()
+                                            for column in ("certification_name", "issuing_organization",
+                                                           "certificate_number", "issue_date"))
+                    if key in certification_keys:
+                        issues.append(ImportIssue("CERTIFICATION_DUPLICATE", "Sertifikasi duplikat.",
+                                                  sheet=sheet_name, row=row.row_number,
+                                                  column="certification_name"))
+                    certification_keys.add(key)
         for row in employee_rows:
             values = row.to_dict()
             number = str(values.get("employee_number") or "").strip().casefold()
