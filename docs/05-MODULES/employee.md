@@ -17,12 +17,16 @@ code_references:
   - services/employee/import_template.py
   - services/employee/import_validation.py
   - services/employee/import_commit.py
+  - services/employee/import_operations.py
   - services/employee/validation.py
   - services/employee/permissions.py
   - migrations/20260710_employee_core7_phase2.sql
   - tests/test_employee_core7_phase13.py
   - tests/test_employee_import_phase2_secure_parser.py
   - tests/test_employee_import_phase3_template_generator.py
+  - tests/test_employee_import_phase10_ui_operations.py
+  - tests/test_employee_import_phase10_playwright_e2e.py
+  - tests/test_employee_import_phase11_controlled_rollout.py
 ---
 
 # Employee
@@ -33,7 +37,7 @@ Employee owns canonical person identity, personal profile, address, family/emerg
 
 Assignment is a separate downstream domain. Payroll profile data is not Payroll calculation authority. Status is `PARTIAL` because the broad runtime/test foundation exists while downstream convergence and environment-specific manual evidence remain bounded.
 
-Employee import XLSX remains create-only and template-bound. Phase 0–9 are complete:
+Employee import XLSX remains create-only and template-bound. Phase 0–10 are complete:
 the field/storage contract is frozen, draft aggregate creation has one atomic service
 owner, the XLSX parser is secure and database-neutral, and the signed tenant-bound
 template generator is available through a guarded download endpoint, and upload,
@@ -51,6 +55,15 @@ have Legal Compliance as their single workbook owner with compatibility mirrors.
 Template v3 adds Additional Profile, Skills, Languages, and restricted Medical Notes
 through `AdditionalInfoService` in the same atomic transaction. Medical values are
 permission-gated and excluded from preview/result/issues/audit; private staging has
-a 24-hour TTL and is deleted after commit/expiry. Permanent medical purge remains a
-separate legal/product decision. UI/E2E integration remains Phase 10 of
+a 24-hour TTL and is deleted after commit/expiry. The dashboard workspace, browser
+E2E, 25/100/500 load calibration, timing metrics, cleanup command, and conservative
+stale-COMMITTING recovery are complete. Permanent medical purge remains a separate
+legal/product decision. Phase 11 now has a default-off global emergency switch, a
+package-independent per-tenant feature toggle owned by Owner Console Tool Builder,
+read-only history under kill switch, rollout metrics/alerts,
+disposable SQLite backup/restore rehearsal, and a 25-Employee local pilot. Real
+development tenant `19` has also completed a canonical 25-Employee synthetic pilot
+with actual pre-pilot SQLite backup, disposable restore verification, zero alerts,
+and no operational provisioning side effect. Staging/production rollout and native
+target-environment backup proof remain external gates in
 `docs/06-EXECUTION/active-roadmaps/import_data_emplyee.md`.

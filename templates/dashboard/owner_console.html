@@ -127,6 +127,12 @@
     .owner-panel-head p { margin:4px 0 0; color:var(--muted); font-size:13px; line-height:1.45; max-width:64ch; }
     .owner-panel-subsection { display:grid; gap:10px; padding-top:4px; }
     .owner-panel-subsection h2 { margin:0; font-size:18px; line-height:1.2; }
+    .owner-panel-subsection-head { display:flex; align-items:flex-start; justify-content:space-between; flex-wrap:wrap; gap:10px; padding-top:12px; border-top:1px solid var(--border); }
+    .owner-panel-subsection-copy { display:grid; gap:3px; min-width:0; flex:1 1 320px; }
+    .owner-panel-subsection-head h3 { margin:0; font-size:15px; line-height:1.25; }
+    .owner-panel-subsection-head p { margin:0; color:var(--muted); font-size:12px; line-height:1.4; }
+    .owner-independent-grid { display:grid; grid-template-columns:minmax(0, 1fr); gap:10px; }
+    .owner-independent-feature { max-width:720px; }
     .owner-tool-grid { display:grid; grid-template-columns:minmax(0, 3fr) minmax(122px, 2fr); grid-auto-flow:row dense; gap:10px; align-items:start; }
     .owner-tool { border:1px solid var(--border); border-radius:8px; display:grid; gap:8px; background:rgba(255,255,255,.02); min-width:0; transition:border-color .18s ease, background .18s ease; }
     .owner-tool--wide { grid-column:1; }
@@ -215,6 +221,9 @@
   <script>
     window.__OWNER_CONSOLE_INITIAL__ = {
       addons: {{ owner_addons|default([], true)|tojson }},
+      independentFeatures: {{ independent_features|default({}, true)|tojson }},
+      independentFeatureStates: {{ independent_feature_states|default({}, true)|tojson }},
+      employeeImportFeatureState: {{ employee_import_feature_state|default({}, true)|tojson }},
       displaySettings: {{ display_settings|default({}, true)|tojson }},
       extraThemesEnabled: {{ extra_themes_enabled|default(false)|tojson }},
       employeeV2PremiumFabEnabled: {{ employee_v2_premium_fab_enabled|default(true)|tojson }},
@@ -307,6 +316,47 @@
             </label>
           </article>
           {% endfor %}
+        </div>
+        <div class="owner-panel-subsection-head">
+          <div class="owner-panel-subsection-copy">
+            <h3>Fitur Independen</h3>
+            <p>Aktif atau nonaktif per tenant dan tidak diwariskan dari paket Pro, Pro Plus, maupun Enterprise.</p>
+          </div>
+          <button class="btn primary owner-panel-action owner-panel-action--tools" type="button" data-owner-save-independent-features>Simpan Fitur</button>
+        </div>
+        <div class="owner-independent-grid">
+          <article class="owner-tool owner-tool--wide owner-independent-feature" data-owner-independent-card data-feature-key="employee_import_xlsx_create_only">
+            <label>
+              <input type="checkbox" data-owner-independent-feature value="employee_import_xlsx_create_only" {% if independent_features.employee_import_xlsx_create_only %}checked{% endif %} />
+              <span>
+                <strong>Bulk Import Employee (XLSX)</strong>
+                <span class="owner-tool-description">Download template, validasi, preview, dan commit Employee create-only secara bulk.</span>
+                <span class="owner-tool-meta">
+                  <span class="owner-tool-group">Fitur independen</span>
+                  <span class="owner-tool-status" data-owner-independent-status>
+                    {% if employee_import_feature_state.enabled %}Aktif{% elif independent_features.employee_import_xlsx_create_only %}Tenant aktif, global switch nonaktif{% else %}Nonaktif{% endif %}
+                  </span>
+                </span>
+                <span class="owner-tool-eligibility">Semua paket · tetap mengikuti modul Employee dan permission</span>
+              </span>
+            </label>
+          </article>
+          <article class="owner-tool owner-tool--wide owner-independent-feature" data-owner-independent-card data-feature-key="duty_coverage_tukar_jaga">
+            <label>
+              <input type="checkbox" data-owner-independent-feature value="duty_coverage_tukar_jaga" {% if independent_features.duty_coverage_tukar_jaga %}checked{% endif %} />
+              <span>
+                <strong>Tukar Jaga / Duty Coverage</strong>
+                <span class="owner-tool-description">Workflow penggantian duty terencana dan emergency yang tetap menulis hasil ke Roster canonical.</span>
+                <span class="owner-tool-meta">
+                  <span class="owner-tool-group">Fitur independen</span>
+                  <span class="owner-tool-status" data-owner-independent-status>
+                    {% if duty_coverage_feature_state.enabled %}Aktif{% elif independent_features.duty_coverage_tukar_jaga %}Tenant aktif, global switch nonaktif{% else %}Nonaktif{% endif %}
+                  </span>
+                </span>
+                <span class="owner-tool-eligibility">Semua paket · permission dan tenant/site scope tetap berlaku</span>
+              </span>
+            </label>
+          </article>
         </div>
         <div class="alert info owner-status" data-owner-console-status role="status" aria-live="polite"></div>
       </div>

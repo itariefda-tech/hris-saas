@@ -6,6 +6,9 @@
   if (!body || !window.history || typeof window.history.pushState !== "function") {
     return;
   }
+  if (document.querySelector("[data-dashboard-history-managed]")) {
+    return;
+  }
 
   var homeUrl = body.getAttribute("data-dashboard-home");
   if (!homeUrl) {

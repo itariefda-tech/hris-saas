@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 import secrets
 import sqlite3
+import time
 from typing import Any, Callable
 
 from .create_service import EmployeeCreateCoordinator, validate_draft_employee_create_command
@@ -92,6 +93,7 @@ class EmployeeImportCommitService:
 
     def commit(self, actor: object, *, tenant_id: int, batch_id: str,
                idempotency_key: str, confirmed: bool, warnings_acknowledged: bool) -> dict[str, Any]:
+        commit_started_clock = time.perf_counter()
         user = self._authorize(actor, tenant_id)
         key = str(idempotency_key or "").strip()
         if not IDEMPOTENCY_KEY_PATTERN.fullmatch(key):
@@ -120,8 +122,10 @@ class EmployeeImportCommitService:
         result: dict[str, Any] | None = None
         validator = EmployeeImportValidationService(self.conn, storage_root=self.root,
                                                     manifest_secret=self.secret, clock=self.clock)
+        transaction_started_clock: float | None = None
         try:
             self.conn.execute("BEGIN IMMEDIATE")
+            transaction_started_clock = time.perf_counter()
             updated = self.conn.execute(
                 """UPDATE employee_import_batches
                    SET commit_status='COMMITTING',claim_token=?,idempotency_key=?,commit_started_at=?,
@@ -194,16 +198,24 @@ class EmployeeImportCommitService:
                                   committed_at).to_dict()
             self.conn.execute(
                 """UPDATE employee_import_batches
-                   SET commit_status='COMMITTED',commit_result_json=?,committed_at=?,updated_at=?
+                   SET commit_status='COMMITTED',commit_result_json=?,committed_at=?,updated_at=?,
+                       commit_duration_ms=?,transaction_duration_ms=?
                    WHERE batch_id=? AND claim_token=? AND commit_status='COMMITTING'""",
                 (json.dumps(result, ensure_ascii=True, separators=(",", ":")), committed_at,
-                 committed_at, batch_id, claim))
+                 committed_at, round((time.perf_counter() - commit_started_clock) * 1000, 3),
+                 round((time.perf_counter() - transaction_started_clock) * 1000, 3),
+                 batch_id, claim))
             self._fail("finalize", None)
             self.conn.commit()
         except Exception as exc:
             if self.conn.in_transaction:
                 self.conn.rollback()
             self._record_failure(batch_id, tenant_id, int(user.user_id or 0), exc, committed_at)
+            self.conn.execute(
+                "UPDATE employee_import_batches SET commit_duration_ms=? WHERE batch_id=? AND tenant_id=?",
+                (round((time.perf_counter() - commit_started_clock) * 1000, 3), batch_id, tenant_id),
+            )
+            self.conn.commit()
             raise
         self._cleanup_file(batch_id, batch["storage_key"])
         return result or {}

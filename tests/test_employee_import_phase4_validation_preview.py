@@ -170,7 +170,14 @@ def phase4_route(tmp_path, monkeypatch):
     conn.execute("INSERT INTO users(id,email,name,role,password_hash,is_active,tier,tenant_id,created_at) VALUES(45,'p4-other@test.local','P4 Other','hr_superadmin','hash',1,'enterprise',1,CURRENT_TIMESTAMP)")
     conn.commit(); conn.close()
     app = presensi.create_app()
-    app.config.update(TESTING=True, EMPLOYEE_IMPORT_STORAGE_ROOT=str(tmp_path / "route-private"))
+    app.config.update(
+        TESTING=True,
+        EMPLOYEE_IMPORT_STORAGE_ROOT=str(tmp_path / "route-private"),
+        EMPLOYEE_IMPORT_XLSX_CREATE_ONLY_ENABLED=True,
+    )
+    presensi._set_owner_console_independent_features(
+        {presensi.EMPLOYEE_IMPORT_FEATURE_FLAG: True}, 1
+    )
     return app
 
 

@@ -12,6 +12,7 @@ from pathlib import Path
 import re
 import secrets
 import sqlite3
+import time
 from typing import Any, Mapping
 
 from openpyxl import Workbook
@@ -119,6 +120,9 @@ def ensure_employee_import_phase4_schema(conn: sqlite3.Connection) -> None:
         "commit_started_at": "commit_started_at TEXT",
         "committed_at": "committed_at TEXT",
         "file_cleaned_at": "file_cleaned_at TEXT",
+        "validation_duration_ms": "validation_duration_ms REAL",
+        "commit_duration_ms": "commit_duration_ms REAL",
+        "transaction_duration_ms": "transaction_duration_ms REAL",
     }
     for name, definition in additive_columns.items():
         if name not in columns:
@@ -165,6 +169,7 @@ class EmployeeImportValidationService:
 
     def upload_and_validate(self, actor: object, *, tenant_id: int, filename: str,
                             content_type: str | None, payload: bytes) -> dict[str, Any]:
+        validation_started = time.perf_counter()
         user = self._authorize(actor, tenant_id)
         now = self._now()
         self.cleanup_expired(now=now)
@@ -210,6 +215,12 @@ class EmployeeImportValidationService:
             issue = ImportIssue("DOMAIN_VALIDATION_FAILED", exc.message, sheet="__Workbook",
                                 row=1, column=str(exc.details.get("field") or "domain"))
             self._finish(batch_id, None, [issue], now)
+        duration_ms = round((time.perf_counter() - validation_started) * 1000, 3)
+        self.conn.execute(
+            "UPDATE employee_import_batches SET validation_duration_ms=? WHERE batch_id=?",
+            (duration_ms, batch_id),
+        )
+        self.conn.commit()
         return self.get_batch(actor, tenant_id=tenant_id, batch_id=batch_id)
 
     def get_batch(self, actor: object, *, tenant_id: int, batch_id: str) -> dict[str, Any]:

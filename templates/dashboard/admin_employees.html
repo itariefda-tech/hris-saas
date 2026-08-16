@@ -11,6 +11,7 @@
   .employee-toolbar--actions { justify-content: space-between; }
   .employee-toolbar-controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
   .employee-toolbar--actions > .employee-toolbar-controls { justify-content: flex-end; margin-left: auto; }
+  .employee-primary-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .employee-search-form { display: flex; align-items: center; gap: 8px; }
   .employee-export-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .employee-search-input { min-width: 260px; min-height: 34px; padding: 7px 10px; font-size: 13px; }
@@ -117,6 +118,11 @@
   </div>
   <div class="card">
       <div class="employee-toolbar employee-toolbar--actions">
+        <div class="employee-primary-actions" aria-label="Employee create action">
+          {% if permissions.get("manage_employees_add") or user.role in ["owner", "hr_superadmin"] %}
+          <a class="btn" href="{{ url_for('admin.employees_create_form') }}">Add Employee</a>
+          {% endif %}
+        </div>
         <div class="employee-toolbar-controls">
           <div class="employee-filter-shell" data-employee-filter>
             <button class="btn secondary employee-filter-trigger" type="button" data-employee-filter-toggle aria-expanded="false" aria-controls="employee-filter-panel">

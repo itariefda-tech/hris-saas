@@ -33,6 +33,20 @@ if [ -z "${FLASK_SECRET:-}" ] && [ -f ".env" ]; then
   done < ".env"
 fi
 
+if [ -f ".env" ]; then
+  while IFS= read -r line || [ -n "$line" ]; do
+    case "$line" in
+      EMPLOYEE_IMPORT_XLSX_CREATE_ONLY_ENABLED=*)
+        if [ -z "${EMPLOYEE_IMPORT_XLSX_CREATE_ONLY_ENABLED:-}" ]; then
+          EMPLOYEE_IMPORT_XLSX_CREATE_ONLY_ENABLED=${line#EMPLOYEE_IMPORT_XLSX_CREATE_ONLY_ENABLED=}
+          EMPLOYEE_IMPORT_XLSX_CREATE_ONLY_ENABLED=$(printf '%s' "$EMPLOYEE_IMPORT_XLSX_CREATE_ONLY_ENABLED" | sed "s/^[[:space:]]*//;s/[[:space:]]*$//;s/^['\"]//;s/['\"]$//")
+          export EMPLOYEE_IMPORT_XLSX_CREATE_ONLY_ENABLED
+        fi
+        ;;
+    esac
+  done < ".env"
+fi
+
 if [ -z "${FLASK_SECRET:-}" ]; then
   if command -v openssl >/dev/null 2>&1; then
     FLASK_SECRET="dev-$(openssl rand -hex 32)"

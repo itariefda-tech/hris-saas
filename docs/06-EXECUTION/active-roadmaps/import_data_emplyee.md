@@ -20,7 +20,7 @@ code_references:
 
 Tanggal keputusan: 2026-08-12
 
-Status: **Phase 9 complete; Phase 10 menunggu instruksi pengguna**
+Status: **Phase 11 local gates complete; external rollout evidence required**
 
 Scope: Employee Master Data / Employee Data Tab 6
 
@@ -1235,8 +1235,8 @@ Status roadmap saat dokumen ini dibuat:
 - [x] **Phase 7 — Education & Experience**
 - [x] **Phase 8 — Payroll, Finance, Legal, dan Restricted Data**
 - [x] **Phase 9 — Add On dan Medical**
-- [ ] **Phase 10 — UI/E2E dan Operational Hardening**
-- [ ] **Phase 11 — Controlled Rollout dan Handover**
+- [x] **Phase 10 — UI/E2E dan Operational Hardening**
+- [!] **Phase 11 — Controlled Rollout dan Handover (external evidence required)**
 
 Phase berikutnya tidak boleh dimulai sebelum seluruh mandatory gate phase sebelumnya
 `[x]`, kecuali dokumen ini mencatat dependency yang benar-benar independen, alasan
@@ -1632,76 +1632,86 @@ Evidence penyelesaian:
 
 ### Phase 10 — UI/E2E dan Operational Hardening
 
-Status: `[ ] WAITING FOR PHASE 9`
+Status: `[x] COMPLETE`
 
 Checklist pekerjaan:
 
-- [ ] Implementasikan action toolbar List Employee tanpa mencampur Create/filter.
-- [ ] Implementasikan upload, validation result, commit confirmation, dan result
+- [x] Implementasikan action toolbar List Employee tanpa mencampur Create/filter.
+- [x] Implementasikan upload, validation result, commit confirmation, dan result
       workspace memakai komponen dashboard existing.
-- [ ] Implementasikan loading, empty, invalid, warning, ready, committing, success,
+- [x] Implementasikan loading, empty, invalid, warning, ready, committing, success,
       failed, expired, stale, cleanup, dan retry states.
-- [ ] Implementasikan issue filter/pagination dan responsive `.table-wrap`.
-- [ ] Verifikasi light/dark theme, desktop, tablet, mobile, overflow, focus, keyboard,
+- [x] Implementasikan issue filter/pagination dan responsive `.table-wrap`.
+- [x] Verifikasi light/dark theme, desktop, tablet, mobile, overflow, focus, keyboard,
       labels, live status, dan accessible error summary.
-- [ ] Pastikan tidak ada duplicate script initialization setelah reload/navigation.
-- [ ] Jalankan browser E2E download -> fill fixture -> upload -> preview -> commit ->
+- [x] Pastikan tidak ada duplicate script initialization setelah reload/navigation.
+- [x] Jalankan browser E2E download -> fill fixture -> upload -> preview -> commit ->
       reload -> detail.
-- [ ] Jalankan browser E2E blocker, warning acknowledgement, back/forward,
+- [x] Jalankan browser E2E blocker, warning acknowledgement, back/forward,
       double-click, two-tab, network retry, expired batch, dan cross-tenant denial.
-- [ ] Jalankan load test 25/100/500 employee dan calibrated child rows.
-- [ ] Ukur SQLite lock, transaction duration, validation duration, dan peak memory.
-- [ ] Kalibrasi hard limit berdasarkan evidence tanpa mengubah atomicity.
-- [ ] Tulis operator runbook untuk cleanup, stale COMMITTING, kill switch, audit lookup,
+- [x] Jalankan load test 25/100/500 employee dan calibrated child rows.
+- [x] Ukur SQLite lock, transaction duration, validation duration, dan peak memory.
+- [x] Kalibrasi hard limit berdasarkan evidence tanpa mengubah atomicity.
+- [x] Tulis operator runbook untuk cleanup, stale COMMITTING, kill switch, audit lookup,
       dan safe incident response.
 
 Mandatory gate:
 
-- [ ] Browser E2E membuktikan persistence setelah reload.
-- [ ] Back/forward/retry tidak replay commit.
-- [ ] Mobile dan accessibility tidak memiliki blocker.
-- [ ] Maximum supported batch memenuhi target atau hard limit sudah diturunkan.
-- [ ] Full relevant regression dan Jinja integrity lulus.
-- [ ] Operator dapat menjalankan cleanup/recovery dari runbook.
+- [x] Browser E2E membuktikan persistence setelah reload.
+- [x] Back/forward/retry tidak replay commit.
+- [x] Mobile dan accessibility tidak memiliki blocker.
+- [x] Maximum supported batch memenuhi target atau hard limit sudah diturunkan.
+- [x] Full relevant regression dan Jinja integrity lulus.
+- [x] Operator dapat menjalankan cleanup/recovery dari runbook.
 
 Evidence penyelesaian:
 
-- [ ] Screenshot/video/log E2E, accessibility result, benchmark, command/result,
+- [x] Screenshot/video/log E2E, accessibility result, benchmark, command/result,
       final limits, risiko tersisa, dan reviewer dicatat pada Section 23.3.
 
 ### Phase 11 — Controlled Rollout dan Handover
 
-Status: `[ ] WAITING FOR PHASE 10`
+Status: `[!] LOCAL GATES COMPLETE; EXTERNAL ROLLOUT REQUIRED`
 
 Checklist pekerjaan:
 
-- [ ] Tambahkan feature flag `employee_import_xlsx_create_only` default off.
-- [ ] Verifikasi kill switch menutup template/upload/commit baru tetapi history tetap
+- [x] Tambahkan feature flag `employee_import_xlsx_create_only` default off.
+- [x] Pindahkan entitlement tenant dari allowlist environment ke toggle database
+      package-independent di Owner Console Tool Builder, default off per tenant,
+      dengan audit perubahan dan global emergency switch tetap terpisah.
+- [x] Verifikasi kill switch menutup template/upload/commit baru tetapi history tetap
       dapat dibaca authority.
-- [ ] Enable pada internal development tenant.
-- [ ] Jalankan pilot non-production maksimal 25 employee.
-- [ ] Review audit, metrics, cleanup, error rate, dan operator feedback.
-- [ ] Enable staging/demo dengan batas yang disetujui.
-- [ ] Jalankan production-like backup dan restore rehearsal.
-- [ ] Jalankan pilot production sesuai approval dan change window.
-- [ ] Naikkan limit bertahap hanya berdasarkan evidence Phase 10.
-- [ ] Dokumentasikan handover, deployment, rollback, recovery, retention, feature flag,
+- [x] Enable pada internal development tenant `19` melalui toggle Fitur Independen;
+      staging dan production tetap belum diaktifkan.
+- [x] Jalankan pilot non-production maksimal 25 employee pada tenant disposable lokal
+      dan development tenant nyata `19`.
+- [x] Review audit, metrics, cleanup, error rate, idempotent replay, kill switch, dan
+      no-side-effect untuk development tenant `19` sudah lulus.
+- [!] Enable staging/demo menunggu target environment, credentials, dan change window.
+- [!] Rehearsal backup/restore SQLite disposable sudah lulus; mekanisme backup native
+      environment target belum dijalankan.
+- [!] Pilot production menunggu target, approval change window, dan sign-off authority.
+- [x] Pertahankan limit Phase 10; tidak ada kenaikan limit tanpa evidence target baru.
+- [x] Dokumentasikan handover, deployment, rollback, recovery, retention, feature flag,
       known limitations, dan ownership operasional.
-- [ ] Update roadmap status, execution record, docs map, dan changelog relevan.
+- [x] Update roadmap status, execution record, dan canonical docs; repository tidak
+      memiliki changelog aktif terpisah.
 
 Mandatory go-live gate:
 
-- [ ] Seluruh Phase 0-10 dan Definition of Done mandatory berstatus `[x]`.
-- [ ] Backup/restore dan kill switch berhasil direhearsal.
-- [ ] Audit/metrics/alerts dapat dipakai operator.
-- [ ] Tidak ada blocker security, tenant isolation, data integrity, atau partial write.
-- [ ] Product/HR authority menerima create-only, draft-only, dan no-provisioning
+- [!] Phase 0-10 lengkap; Definition of Done rollout masih menunggu evidence eksternal.
+- [!] Kill switch dan restore SQLite lokal lulus; restore native target belum terbukti.
+- [x] Audit/metrics/alerts lokal tersedia untuk operator.
+- [!] Tidak ada blocker pada evidence lokal; target environment belum diverifikasi.
+- [!] Product/HR authority belum memberi sign-off eksplisit atas create-only, draft-only, dan no-provisioning
       behavior.
-- [ ] Known limitations dan incident owner terdokumentasi.
+- [!] Known limitations terdokumentasi; incident owner target belum ditetapkan.
 
 Evidence penyelesaian:
 
-- [ ] Rollout tenant/tanggal/batch size, rehearsal result, metrics, sign-off, risiko
+- [!] Evidence lokal dicatat; rollout tenant nyata, sign-off, dan evidence environment
+      masih diperlukan. Rollout tenant/tanggal/batch size, rehearsal result, metrics,
+      sign-off, risiko
       residual, dan link handover dicatat pada Section 23.3.
 
 Go-live hanya setelah seluruh gate mandatory hijau. Fase tidak boleh digabung hanya
@@ -1735,6 +1745,14 @@ menghapus history lama; koreksi ditambahkan sebagai baris baru.
 | 2026-08-15 | Phase 8 | COMPLETE | Template v2 menambah Bank Accounts fallback tanpa master; Bank, Payroll Finance, dan Legal Compliance memakai service canonical dalam transaksi import, dengan restricted permission, forced inactive verification, redaction, dan one-source KTP/NPWP/BPJS. | `services/employee/import_parser.py`; `services/employee/import_template.py`; `services/employee/import_validation.py`; `services/employee/import_commit.py`; `app.py`; `tests/test_employee_import_phase8_restricted_v2.py`; `docs/08-REFERENCE/employee/EMPLOYEE_IMPORT_PHASE8_RESTRICTED_V2.md`; tanpa migration | Targeted service 10 passed/54.11s lalu 10 passed/54.83s setelah no-payroll assertion; import Phase 1–8 107 passed/216.27s; full Employee import/core/PKWT 156 passed/395.16s; 0 failed/0 skipped; py_compile/diff checks lulus | Medical privacy/retention review wajib sebelum Phase 9; browser UI penuh tetap Phase 10 | Codex self-review |
 | 2026-08-16 | Phase 9 | STARTED | Privacy/retention review, template v3, Add On/Medical validation/commit, redaction, atomic rollback, dan compatibility v1/v2 dimulai setelah instruksi pengguna. | Pending | Pending | Purge medis permanen tetap memerlukan keputusan produk/legal; UI penuh tetap Phase 10 | Codex / user instruction |
 | 2026-08-16 | Phase 9 | COMPLETE | Template v3 menambah Medical Notes restricted; Additional Profile, Skills, Languages, dan Medical memakai `AdditionalInfoService` dalam transaksi atomic dengan tenant/permission gate, redaction, staging cleanup, deterministic reload, dan no-document invariant. | `services/employee/import_parser.py`; `services/employee/import_template.py`; `services/employee/import_validation.py`; `services/employee/import_commit.py`; `services/employee/core_service.py`; `services/employee/__init__.py`; `app.py`; `tests/test_employee_import_phase9_add_on_medical_v3.py`; `docs/08-REFERENCE/employee/EMPLOYEE_IMPORT_PHASE9_ADD_ON_MEDICAL_V3.md`; tanpa migration | Targeted Phase 9/compatibility 25 passed/134.70s; full Employee import Phase 1–9 + Add On owner + PKWT 126 passed/486.60s; retention re-check 1 passed/12.27s; 0 failed/0 skipped; compile, diff, dan pip check lulus | Permanent medical purge policy belum diputuskan; browser UI/operational hardening tetap Phase 10 | Codex self-review |
+| 2026-08-16 | Phase 10 | STARTED | Workspace UI, browser E2E, metrics/benchmark, cleanup dan safe stale recovery dilanjutkan dari worktree yang sempat terhenti. | Pending final evidence | Targeted Phase 10 awal 9 passed/150.48s; syntax JS dan diff check lulus | Bukti keyboard/focus eksplisit, full relevant regression, dan sinkronisasi canonical docs masih berjalan | Codex / user instruction |
+| 2026-08-16 | Phase 10 | COMPLETE | Toolbar List terpisah, workspace upload/preview/issues/confirmation/result reload-safe, responsive theme/accessibility states, idempotent browser flow, operational metrics, cleanup, safe stale recovery, dan runbook selesai. Hard limit tetap 500 Employee/2.500 child/10 MiB dengan atomic commit. | `app.py`; `services/employee/import_operations.py`; `services/employee/import_validation.py`; `services/employee/import_commit.py`; `templates/dashboard/admin_employee_import.html`; `templates/dashboard/admin_employees.html`; `templates/dashboard/base.html`; `static/css/employee_import_phase10.css`; `static/js/employee_import_phase10.js`; `static/js/dashboard_back_guard.js`; `migrations/20260816_employee_import_phase10.sql`; `tests/test_employee_import_phase10_ui_operations.py`; `tests/test_employee_import_phase10_playwright_e2e.py`; `docs/08-REFERENCE/employee/EMPLOYEE_IMPORT_PHASE10_OPERATOR_RUNBOOK.md` | Final Phase 10 9 passed/158.08s; full Employee import Phase 1–10 + Employee Core Phase 2–13 + PKWT 177 passed/578.59s, 0 failed/0 skipped. Benchmark 25/100/500 passed/43.02s; maksimum: validation 5.960s/8.376 MiB, commit 13.106s/7.996 MiB, SQLite transaction 12.230s. JS syntax, Python compile, Jinja render, pip, diff, dan docs checks lulus. | Belum ada manual screen-reader/WCAG scanner atau external PostgreSQL/Windows browser proof; Phase 11 feature flag, pilot, backup/restore, dan production-like rollout memerlukan approval | Codex self-review |
+| 2026-08-16 | Phase 11 | STARTED | Feature flag default-off, tenant allowlist, kill switch, disposable internal pilot, readiness metrics, backup/restore rehearsal, dan handover lokal dimulai setelah persetujuan pengguna. | Pending | Pending | Staging/production nyata tetap memerlukan target environment, credentials, change window, dan evidence eksternal | Codex / user approval |
+| 2026-08-16 | Phase 11 | LOCAL_GATES_COMPLETE | Flag global + exact tenant allowlist default-off, mutation kill switch dengan history read-only, metrics/alerts CLI, pilot disposable 25 Employee/125 child, cleanup, dan online backup→restore SQLite disposable lulus. Limit tetap 500/2.500/10 MiB. | `app.py`; `services/employee/import_operations.py`; `templates/dashboard/admin_employee_import.html`; `templates/dashboard/admin_employees.html`; `templates/dashboard/base.html`; `static/js/employee_import_phase10.js`; `tests/test_employee_import_phase11_controlled_rollout.py`; `docs/08-REFERENCE/employee/EMPLOYEE_IMPORT_PHASE10_OPERATOR_RUNBOOK.md`; `docs/08-REFERENCE/employee/EMPLOYEE_IMPORT_PHASE11_ROLLOUT_HANDOVER.md` | Phase 11 targeted 3 passed/24.62s; import Phase 1–11 128 passed/426.44s; full import + Employee Core + PKWT 180 passed/696.89s; 0 failed/0 skipped. Pilot: 25 draft/inactive, 1 commit audit, error rate 0, alerts 0, stale 0, no user/assignment side effect; restore integrity `ok`, FK 0, counts match. | Belum mengaktifkan tenant nyata; development/staging/production target, credentials, native backup/restore, change window, operator feedback, incident owner, dan Product/HR sign-off diperlukan | Codex self-review; rollout approval umum dari user |
+| 2026-08-16 | Phase 11 | DEVELOPMENT_TENANT_ENABLED | Tenant development nyata `19` (PT. GOTONG ROYONG) diaktifkan setelah ditemukan launcher Mac/Windows hanya memuat `FLASK_SECRET` dan mengabaikan flag import dari `.env`. Loader startup diperbaiki untuk dua key allow-list, tanpa memuat seluruh secret file. | `.env` lokal gitignored; `scripts/run-flask.sh`; `scripts/run-dev.sh`; `scripts/run-flask.cmd`; `scripts/run-dev.cmd` | Proses Flask membawa global flag `1` dan allowlist `19`; render read-only Employee List sebagai actor tenant 19 HTTP 200 dan memuat tombol `Unduh Template Import` serta `Import XLSX`; shell syntax dan diff check lulus | Aktivasi ini hanya development tenant 19; belum merupakan staging/production rollout atau pilot commit data nyata | Codex / user instruction |
+| 2026-08-16 | Phase 11 | UI_REFINED | Sesuai arahan pengguna, action template/import dihapus dari toolbar Employee List karena sidebar menjadi satu-satunya entry ke workspace. Hero workspace disederhanakan dengan menghapus judul besar dan tombol kembali; label download menjadi `Unduh Template` tanpa versi UI. | `templates/dashboard/admin_employees.html`; `templates/dashboard/admin_employee_import.html`; `static/css/employee_import_phase10.css`; `tests/test_employee_import_phase10_ui_operations.py`; `tests/test_employee_import_phase11_controlled_rollout.py` | Phase 10 UI/service/browser + Phase 11 rollout 12 passed/199.46s, 0 failed/0 skipped | Endpoint dan workbook contract tetap v3; hanya label presentasi yang tidak menampilkan versi | Codex / user instruction |
+| 2026-08-16 | Phase 11 | TENANT_FEATURE_BUILDER_COMPLETE | Exact tenant allowlist environment diganti dengan toggle database package-independent di `Owner Console -> Tool Builder -> Fitur Independen`. Penyimpanan fitur memakai tombol dan payload terpisah dari paket/add-on, default tenant off, global emergency switch tetap berlaku, perubahan diaudit, dan tenant development `19` dimigrasikan aktif. | `app.py`; `templates/dashboard/owner_console.html`; `static/js/owner_console.js`; launcher Mac/Windows; `tests/test_employee_import_feature_builder.py`; seluruh fixture import Phase 3–11; canonical Employee dan runbook Phase 10/11 | Targeted feature/rollout 8 passed/47.93s termasuk browser reload; final Employee Import + Employee Core Phase 2–13 + PKWT + Owner settings + API access 212 passed/768.37s, 0 failed/0 skipped; Python/JS syntax, shell syntax, diff check, tenant 19 workspace/template smoke lulus | Global switch masih wajib dikelola per environment; staging/production, native backup/restore, operator feedback, incident owner, dan Product/HR sign-off tetap external gate | Codex self-review / user approval |
+| 2026-08-16 | Phase 11 | DEVELOPMENT_CONTROLLED_PILOT_COMPLETE | Tenant development `19` menjalankan batch canonical `0S7dcgAL1bJNhGzm5CvcPbuPnljTx9yo`: 25 Employee sintetis, 125 child, seluruh root inactive dan Employment draft, tanpa partial write atau provisioning operasional. Backup aktual diambil sebelum mutation. | Database development lokal; backup gitignored `backups/presensi_employee_import_phase11_tenant19_pre_pilot_20260816T0046Z.sqlite3`; `docs/08-REFERENCE/employee/EMPLOYEE_IMPORT_PHASE11_ROLLOUT_HANDOVER.md` | Upload 201, commit 200/COMMITTED; validation 199.098 ms, commit 289.854 ms, transaction 288.716 ms; issue/error/warning/alert/stale/cleanup due 0; trace 25; commit audit 1; replay tetap 25; kill switch mutation 404 dan history/result 200; user/pending assignment/assignment/attendance/payroll side effect 0; backup integrity `ok`; restore disposable integrity `ok`, FK 0, counts match | Controlled pilot development selesai. Staging/production nyata, native target backup/restore, incident owner, operator target, dan Product/HR sign-off pascapilot masih mandatory sebelum Phase 11 full go-live dinyatakan COMPLETE | Codex self-review / user approval menjalankan tenant 19 |
 
 ### 23.4 Aturan Memperbarui Tracker
 
@@ -1885,21 +1903,21 @@ Recovery:
 
 Fitur belum selesai hanya karena file dapat di-upload. Done apabila:
 
-- [ ] Template wajib dari aplikasi benar-benar enforced.
-- [ ] Create-only enforced di UI, service, dan DB checks.
-- [ ] Seluruh supported field punya owner, mapping, validator, dan test.
-- [ ] Deferred/forbidden field terdokumentasi dan ditolak jelas.
-- [ ] Tenant isolation dan permission restricted lulus.
-- [ ] Preview tidak melakukan Employee mutation.
-- [ ] Commit atomic dan idempotent.
-- [ ] Employee hasil import selalu draft.
-- [ ] Tidak ada user/password/assignment/attendance/payroll side effect.
-- [ ] Error/warning actionable dan restricted value masked.
-- [ ] Reload, hard refresh, dan back/forward aman.
-- [ ] Export existing tidak berubah makna.
-- [ ] Targeted, regression, security, concurrency, load, dan browser E2E lulus.
+- [x] Template wajib dari aplikasi benar-benar enforced.
+- [x] Create-only enforced di UI, service, dan DB checks.
+- [x] Seluruh supported field punya owner, mapping, validator, dan test.
+- [x] Deferred/forbidden field terdokumentasi dan ditolak jelas.
+- [x] Tenant isolation dan permission restricted lulus.
+- [x] Preview tidak melakukan Employee mutation.
+- [x] Commit atomic dan idempotent.
+- [x] Employee hasil import selalu draft.
+- [x] Tidak ada user/password/assignment/attendance/payroll side effect.
+- [x] Error/warning actionable dan restricted value masked.
+- [x] Reload, hard refresh, dan back/forward aman.
+- [x] Export existing tidak berubah makna.
+- [x] Targeted, regression, security, concurrency, load, dan browser E2E lulus.
 - [ ] Backup/restore dan kill switch direhearsal.
-- [ ] Audit/metrics dapat dipakai investigasi.
+- [x] Audit/metrics dapat dipakai investigasi.
 - [ ] Dokumentasi handover dan known limitation diperbarui.
 
 ## 28. Checklist Agent per Fase
@@ -1933,7 +1951,7 @@ Sebelum menyatakan selesai:
 
 ## 29. Open Decision yang Tetap Memerlukan Persetujuan
 
-Hal berikut tidak menghalangi Phase 0-5 core, tetapi tidak boleh diputuskan agent
+Hal berikut tidak menghalangi Phase 0-10, tetapi tidak boleh diputuskan agent
 secara sepihak:
 
 - membuka update/upsert pada masa depan;
@@ -1950,8 +1968,11 @@ secara sepihak:
 
 ## 30. Prioritas Eksekusi Berikutnya
 
-Phase 0 sampai Phase 9 telah selesai. Prioritas tertinggi berikutnya adalah
-**Phase 10 — UI/E2E dan Operational Hardening** setelah instruksi pengguna.
-Add On/Medical sekarang atomic, tenant-safe, redacted, memakai staging TTL 24 jam,
-dan tidak membuat document record/file. Purge permanen Medical Notes tetap menunggu
-keputusan produk/legal dan tidak boleh diselundupkan melalui Phase 10.
+Phase 0 sampai Phase 10 dan seluruh gate lokal Phase 11 telah selesai. Prioritas
+tertinggi berikutnya adalah melanjutkan **Phase 11 — Controlled Rollout dan
+Handover** pada target nyata. Persetujuan umum pengguna sudah diterima; eksekusi
+memerlukan exact environment/tenant, credentials atau deployment channel, change
+window, backup owner, incident owner, serta Product/HR sign-off. Add On/Medical tetap
+atomic, tenant-safe, redacted, memakai staging TTL 24 jam, dan tidak membuat document
+record/file. Purge permanen Medical Notes tetap menunggu keputusan produk/legal dan
+tidak boleh diselundupkan melalui rollout.

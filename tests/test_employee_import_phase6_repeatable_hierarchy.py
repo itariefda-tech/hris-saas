@@ -41,7 +41,13 @@ def phase6_app(tmp_path, monkeypatch):
             VALUES(?,?,?,'active',?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)""",
             (employee_id, tenant_id, number, email))
     conn.commit(); conn.close()
-    app = presensi.create_app(); app.config.update(TESTING=True, EMPLOYEE_IMPORT_STORAGE_ROOT=str(storage))
+    app = presensi.create_app(); app.config.update(
+        TESTING=True, EMPLOYEE_IMPORT_STORAGE_ROOT=str(storage),
+        EMPLOYEE_IMPORT_XLSX_CREATE_ONLY_ENABLED=True,
+    )
+    presensi._set_owner_console_independent_features(
+        {presensi.EMPLOYEE_IMPORT_FEATURE_FLAG: True}, 1
+    )
     return app, path, storage
 
 

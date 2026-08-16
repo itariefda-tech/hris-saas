@@ -16,6 +16,8 @@ presensi.db-wal
 app.db
 *.sqlite
 *.sqlite3
+*.sqlite3-shm
+*.sqlite3-wal
 
 # Uploads / runtime
 static/uploads/

@@ -22,6 +22,12 @@ if not defined FLASK_PY if exist ".\.venv\pyvenv.cfg" (
 
 if not defined FLASK_PY set "FLASK_PY=python"
 
+if exist ".env" (
+  for /f "usebackq tokens=1,* delims==" %%A in (".env") do (
+    if /I "%%A"=="EMPLOYEE_IMPORT_XLSX_CREATE_ONLY_ENABLED" if not defined EMPLOYEE_IMPORT_XLSX_CREATE_ONLY_ENABLED set "EMPLOYEE_IMPORT_XLSX_CREATE_ONLY_ENABLED=%%B"
+  )
+)
+
 if not defined FLASK_SECRET (
   if exist "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" (
     for /f %%S in ('%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe -NoProfile -Command "[guid]::NewGuid()"') do set "FLASK_SECRET=%%S"

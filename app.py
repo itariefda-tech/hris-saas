@@ -134,6 +134,12 @@ def create_app() -> Flask:
         SESSION_COOKIE_SAMESITE="Lax",
         SESSION_COOKIE_SECURE=os.environ.get("SESSION_COOKIE_SECURE", "").lower() in {"1", "true", "yes"},
         MAX_CONTENT_LENGTH=12 * 1024 * 1024,
+        EMPLOYEE_IMPORT_XLSX_CREATE_ONLY_ENABLED=os.environ.get(
+            "EMPLOYEE_IMPORT_XLSX_CREATE_ONLY_ENABLED", "0"
+        ),
+        DUTY_COVERAGE_TUKAR_JAGA_ENABLED=os.environ.get(
+            "DUTY_COVERAGE_TUKAR_JAGA_ENABLED", "0"
+        ),
     )
 
     @app.after_request
@@ -1159,6 +1165,107 @@ def create_app() -> Flask:
         if not result["ready"]:
             raise click.ClickException("Employee Workflow belum siap deploy.")
 
+    def _employee_import_storage_root() -> str:
+        return app.config.get("EMPLOYEE_IMPORT_STORAGE_ROOT") or os.path.join(
+            app.instance_path, "private", "employee-imports"
+        )
+
+    @app.cli.command("employee-import-cleanup")
+    def employee_import_cleanup_command() -> None:
+        """Delete expired private Employee import staging files idempotently."""
+        from services.employee import EmployeeImportValidationService, employee_import_manifest_secret
+
+        conn = _db_connect()
+        try:
+            removed = EmployeeImportValidationService(
+                conn,
+                storage_root=_employee_import_storage_root(),
+                manifest_secret=employee_import_manifest_secret(app.secret_key),
+            ).cleanup_expired()
+        finally:
+            conn.close()
+        click.echo(json.dumps({"ok": True, "expired_batches_cleaned": removed}, ensure_ascii=True))
+
+    @app.cli.command("employee-import-stale-report")
+    @click.option("--stale-minutes", default=15, show_default=True, type=click.IntRange(5, 1440))
+    def employee_import_stale_report_command(stale_minutes: int) -> None:
+        """Read-only diagnosis for stale COMMITTING Employee import batches."""
+        from services.employee import EmployeeImportOperationsService
+
+        conn = _db_connect()
+        try:
+            result = EmployeeImportOperationsService(
+                conn, storage_root=_employee_import_storage_root()
+            ).stale_committing_report(stale_minutes=stale_minutes)
+        finally:
+            conn.close()
+        click.echo(json.dumps(result, ensure_ascii=True, indent=2))
+
+    @app.cli.command("employee-import-recover")
+    @click.option("--batch-id", required=True)
+    @click.option("--tenant-id", required=True, type=click.IntRange(1))
+    @click.option("--stale-minutes", default=15, show_default=True, type=click.IntRange(5, 1440))
+    @click.option("--apply", "apply_changes", is_flag=True,
+                  help="Reset ke FAILED_RETRYABLE hanya bila tidak ada mutation evidence dan staging utuh.")
+    def employee_import_recover_command(
+        batch_id: str, tenant_id: int, stale_minutes: int, apply_changes: bool
+    ) -> None:
+        """Diagnose or safely reset one stale COMMITTING batch."""
+        from services.employee import EmployeeImportOperationsService
+
+        conn = _db_connect()
+        try:
+            result = EmployeeImportOperationsService(
+                conn, storage_root=_employee_import_storage_root()
+            ).recover_stale_committing(
+                batch_id=batch_id,
+                tenant_id=tenant_id,
+                stale_minutes=stale_minutes,
+                apply=apply_changes,
+            )
+        finally:
+            conn.close()
+        click.echo(json.dumps(result, ensure_ascii=True, indent=2))
+        if not result.get("ok"):
+            raise click.ClickException(str(result.get("reason") or "Recovery memerlukan review manual."))
+
+    @app.cli.command("employee-import-rollout-report")
+    @click.option("--tenant-id", required=True, type=click.IntRange(1))
+    @click.option("--stale-minutes", default=15, show_default=True, type=click.IntRange(5, 1440))
+    def employee_import_rollout_report_command(tenant_id: int, stale_minutes: int) -> None:
+        """Report tenant-scoped rollout metrics without exposing workbook values."""
+        from services.employee import EmployeeImportOperationsService
+
+        conn = _db_connect()
+        try:
+            result = EmployeeImportOperationsService(
+                conn, storage_root=_employee_import_storage_root()
+            ).rollout_report(
+                tenant_id=tenant_id,
+                feature_state=_employee_import_feature_state(tenant_id),
+                stale_minutes=stale_minutes,
+            )
+        finally:
+            conn.close()
+        click.echo(json.dumps(result, ensure_ascii=True, indent=2))
+
+    @app.cli.command("employee-import-backup-restore-rehearsal")
+    @click.option("--tenant-id", required=True, type=click.IntRange(1))
+    def employee_import_backup_restore_rehearsal_command(tenant_id: int) -> None:
+        """Run a disposable SQLite online-backup and restore integrity rehearsal."""
+        from services.employee import EmployeeImportOperationsService
+
+        conn = _db_connect()
+        try:
+            result = EmployeeImportOperationsService(
+                conn, storage_root=_employee_import_storage_root()
+            ).backup_restore_rehearsal(tenant_id=tenant_id)
+        finally:
+            conn.close()
+        click.echo(json.dumps(result, ensure_ascii=True, indent=2))
+        if not result.get("ok"):
+            raise click.ClickException("Backup/restore rehearsal gagal integrity gate.")
+
     @app.before_request
     def _enforce_active_user():
         if not session.get("user"):
@@ -1241,10 +1348,16 @@ def create_app() -> Flask:
     def _inject_permissions():
         user = _current_user()
         if not user:
-            return {"permissions": {}, "dashboard_menu_visibility": _dashboard_menu_visibility_for_user(None)}
+            return {
+                "permissions": {},
+                "dashboard_menu_visibility": _dashboard_menu_visibility_for_user(None),
+                "employee_import_enabled": False,
+            }
+        tenant_id = _resolve_tenant_id_for_user(user)
         return {
             "permissions": _effective_permissions_for(user),
             "dashboard_menu_visibility": _dashboard_menu_visibility_for_user(user),
+            "employee_import_enabled": _employee_import_feature_enabled(tenant_id),
         }
 
     @app.context_processor
@@ -1865,6 +1978,9 @@ def create_app() -> Flask:
                     "addons": _owner_console_addons(tenant_id),
                     "product_access_context": _tenant_product_access_context(tenant_id),
                     "tool_builder_context": _owner_tool_builder_context(tenant_id),
+                    "independent_features": _owner_console_independent_features(tenant_id),
+                    "independent_feature_states": _independent_feature_states(tenant_id),
+                    "employee_import_feature_state": _employee_import_feature_state(tenant_id),
                     "extra_themes_enabled": _owner_console_extra_themes_enabled(tenant_id),
                     "enabled_extra_themes": _enabled_extra_themes_for_tenant(tenant_id),
                     "employee_v2_premium_fab_enabled": _owner_console_premium_fab_enabled(tenant_id),
@@ -1930,6 +2046,12 @@ def create_app() -> Flask:
         data = _get_json()
         tenant_id = _owner_console_target_tenant_id(data)
         previous_addons = _owner_console_addons(tenant_id)
+        previous_independent_features = _owner_console_independent_features(tenant_id)
+        if "independent_features" in data:
+            try:
+                _normalize_owner_independent_features(data.get("independent_features"))
+            except ValueError as err:
+                return jsonify(ok=False, message=str(err)), 422
         if "addons" in data:
             valid, reason, message = _validate_owner_tool_builder_addons(data.get("addons", []), tenant_id)
             if not valid:
@@ -1951,6 +2073,29 @@ def create_app() -> Flask:
                     "before_json": {"addons": previous_addons},
                     "after_json": {"addons": addons},
                     "source_of_truth": "manual_override",
+                },
+            )
+        independent_features = (
+            _set_owner_console_independent_features(data.get("independent_features"), tenant_id)
+            if "independent_features" in data
+            else previous_independent_features
+        )
+        if (
+            "independent_features" in data
+            and independent_features != previous_independent_features
+        ):
+            _log_audit_event(
+                entity_type="owner_independent_feature",
+                entity_id=tenant_id,
+                action="OWNER_INDEPENDENT_FEATURE_UPDATE",
+                actor=user,
+                summary="Owner independent tenant feature updated.",
+                details={
+                    "tenant_id": tenant_id,
+                    "before_json": previous_independent_features,
+                    "after_json": independent_features,
+                    "source_of_truth": "tenant_app_setting",
+                    "package_independent": True,
                 },
             )
         extra_themes_enabled = (
@@ -1977,6 +2122,9 @@ def create_app() -> Flask:
                 "addons": addons,
                 "product_access_context": _tenant_product_access_context(tenant_id),
                 "tool_builder_context": _owner_tool_builder_context(tenant_id),
+                "independent_features": independent_features,
+                "independent_feature_states": _independent_feature_states(tenant_id),
+                "employee_import_feature_state": _employee_import_feature_state(tenant_id),
                 "extra_themes_enabled": extra_themes_enabled,
                 "enabled_extra_themes": enabled_extra_themes,
                 "employee_v2_premium_fab_enabled": employee_v2_premium_fab_enabled,
@@ -2040,6 +2188,10 @@ def create_app() -> Flask:
             user=user,
             addon_cards=addon_cards,
             owner_addons=_owner_console_addons(owner_default_tenant_id),
+            independent_features=_owner_console_independent_features(owner_default_tenant_id),
+            independent_feature_states=_independent_feature_states(owner_default_tenant_id),
+            employee_import_feature_state=_employee_import_feature_state(owner_default_tenant_id),
+            duty_coverage_feature_state=_duty_coverage_feature_state(owner_default_tenant_id),
             display_settings=_owner_console_display_settings(owner_default_tenant_id),
             extra_themes_enabled=_owner_console_extra_themes_enabled(owner_default_tenant_id),
             employee_v2_premium_fab_enabled=_owner_console_premium_fab_enabled(owner_default_tenant_id),
@@ -10743,6 +10895,13 @@ ROLE_PERMISSION_KEYS = [
     "employee_movement.apply",
     "employee_movement.cancel",
     "employee_workflow.export",
+    "duty_coverage.view",
+    "duty_coverage.coordinate",
+    "duty_coverage.approve",
+    "duty_coverage.apply",
+    "duty_coverage.emergency_apply",
+    "duty_coverage.emergency_review",
+    "duty_coverage.cancel",
     "manage_assignments",
     "manage_policies",
     "view_attendance",
@@ -10798,6 +10957,13 @@ ROLE_PERMISSION_LABELS = {
     "employee_movement.apply": "Movement/Rehire: Applier",
     "employee_movement.cancel": "Movement/Rehire: Cancel Semua Request",
     "employee_workflow.export": "Movement/Rehire: Export Audit",
+    "duty_coverage.view": "Tukar Jaga: Lihat",
+    "duty_coverage.coordinate": "Tukar Jaga: Koordinasi",
+    "duty_coverage.approve": "Tukar Jaga: Approve Terencana",
+    "duty_coverage.apply": "Tukar Jaga: Apply Terencana",
+    "duty_coverage.emergency_apply": "Tukar Jaga: Emergency Apply",
+    "duty_coverage.emergency_review": "Tukar Jaga: Review Emergency",
+    "duty_coverage.cancel": "Tukar Jaga: Cancel/Recovery Request",
     "manage_assignments": "Assignments",
     "manage_policies": "Policies",
     "view_attendance": "Attendance",
@@ -11073,6 +11239,22 @@ SUBSCRIPTION_PACKAGE_OPTIONS = {
 }
 MODULE_ATTENDANCE = "attendance"
 MODULE_EMPLOYEE = "employee_management"
+EMPLOYEE_IMPORT_FEATURE_FLAG = "employee_import_xlsx_create_only"
+EMPLOYEE_IMPORT_ENABLED_CONFIG = "EMPLOYEE_IMPORT_XLSX_CREATE_ONLY_ENABLED"
+EMPLOYEE_IMPORT_TENANT_SETTING = "independent_feature_employee_import_xlsx_create_only"
+DUTY_COVERAGE_FEATURE_FLAG = "duty_coverage_tukar_jaga"
+DUTY_COVERAGE_ENABLED_CONFIG = "DUTY_COVERAGE_TUKAR_JAGA_ENABLED"
+DUTY_COVERAGE_TENANT_SETTING = "independent_feature_duty_coverage_tukar_jaga"
+INDEPENDENT_FEATURE_SPECS = {
+    EMPLOYEE_IMPORT_FEATURE_FLAG: {
+        "config_key": EMPLOYEE_IMPORT_ENABLED_CONFIG,
+        "tenant_setting": EMPLOYEE_IMPORT_TENANT_SETTING,
+    },
+    DUTY_COVERAGE_FEATURE_FLAG: {
+        "config_key": DUTY_COVERAGE_ENABLED_CONFIG,
+        "tenant_setting": DUTY_COVERAGE_TENANT_SETTING,
+    },
+}
 MODULE_BASIC_REPORTING = "basic_reporting"
 MODULE_LEAVE = "leave"
 MODULE_PAYROLL = "payroll"
@@ -12091,6 +12273,9 @@ def _normalize_role(value: str | None) -> str:
 
 def _default_role_permissions(role: str) -> dict[str, bool]:
     defaults = {key: True for key in ROLE_PERMISSION_KEYS}
+    duty_coverage_keys = {
+        key for key in ROLE_PERMISSION_KEYS if key.startswith("duty_coverage.")
+    }
     if role in OWNER_ROLES:
         for key in ROLE_PERMISSION_KEYS:
             defaults[key] = False
@@ -12103,6 +12288,19 @@ def _default_role_permissions(role: str) -> dict[str, bool]:
     if role == "hr_superadmin":
         defaults["impersonate_support_access"] = False
         return defaults
+    for key in duty_coverage_keys:
+        defaults[key] = False
+    if role in {"manager_operational", "supervisor", "admin_asistent"}:
+        defaults["duty_coverage.view"] = True
+        defaults["duty_coverage.coordinate"] = True
+        defaults["duty_coverage.cancel"] = True
+    if role == "manager_operational":
+        defaults["duty_coverage.approve"] = True
+        defaults["duty_coverage.apply"] = True
+        defaults["duty_coverage.emergency_apply"] = True
+        defaults["duty_coverage.emergency_review"] = True
+    elif role == "supervisor":
+        defaults["duty_coverage.emergency_apply"] = True
     if role in CLIENT_ROLES:
         for key in ROLE_PERMISSION_KEYS:
             defaults[key] = False
@@ -12320,6 +12518,21 @@ def _permission_for_admin_endpoint(endpoint: str | None) -> str | None:
         "admin.roster_rotation_membership_end": "manage_schedule",
         "admin.roster_rotation_preview": "manage_schedule",
         "admin.roster_rotation_apply": "manage_schedule",
+        "admin.duty_coverage_cases_list": "duty_coverage.view",
+        "admin.duty_coverage_case_create": "duty_coverage.coordinate",
+        "admin.duty_coverage_case_detail": "duty_coverage.view",
+        "admin.duty_coverage_case_candidates": "duty_coverage.coordinate",
+        "admin.duty_coverage_case_from_leave": "duty_coverage.coordinate",
+        "admin.duty_coverage_planned_detail": "duty_coverage.view",
+        "admin.duty_coverage_candidate_select": "duty_coverage.coordinate",
+        "admin.duty_coverage_confirmation_record": "duty_coverage.coordinate",
+        "admin.duty_coverage_planned_coordinate": "duty_coverage.coordinate",
+        "admin.duty_coverage_planned_decision": "duty_coverage.approve",
+        "admin.duty_coverage_planned_cancel": "duty_coverage.cancel",
+        "admin.duty_coverage_planned_apply": "duty_coverage.apply",
+        "admin.duty_coverage_emergency_detail": "duty_coverage.view",
+        "admin.duty_coverage_emergency_apply": "duty_coverage.emergency_apply",
+        "admin.duty_coverage_emergency_review": "duty_coverage.emergency_review",
         "admin.policies": "manage_policies",
         "admin.holidays": "manage_policies",
         "admin.timesheets": "manage_policies",
@@ -14814,6 +15027,21 @@ def _admin_endpoint_menu_key(endpoint: str | None) -> str | None:
         "admin.roster_rotation_membership_end": "rosters",
         "admin.roster_rotation_preview": "rosters",
         "admin.roster_rotation_apply": "rosters",
+        "admin.duty_coverage_cases_list": "rosters",
+        "admin.duty_coverage_case_create": "rosters",
+        "admin.duty_coverage_case_detail": "rosters",
+        "admin.duty_coverage_case_candidates": "rosters",
+        "admin.duty_coverage_case_from_leave": "rosters",
+        "admin.duty_coverage_planned_detail": "rosters",
+        "admin.duty_coverage_candidate_select": "rosters",
+        "admin.duty_coverage_confirmation_record": "rosters",
+        "admin.duty_coverage_planned_coordinate": "rosters",
+        "admin.duty_coverage_planned_decision": "rosters",
+        "admin.duty_coverage_planned_cancel": "rosters",
+        "admin.duty_coverage_planned_apply": "rosters",
+        "admin.duty_coverage_emergency_detail": "rosters",
+        "admin.duty_coverage_emergency_apply": "rosters",
+        "admin.duty_coverage_emergency_review": "rosters",
         "admin.calendar_page": "calendar",
         "admin.policies": "policies",
         "admin.holidays": "policies",
@@ -46666,6 +46894,8 @@ def _init_db() -> None:
         _ensure_employee_movement_status_rehire_schema(conn)
         _ensure_organization_structure_schema(conn)
         _ensure_shift_workmode_payroll_schema(conn)
+        from services.duty_coverage import ensure_schema as ensure_duty_coverage_schema
+        ensure_duty_coverage_schema(conn)
         _ensure_attendance_event_contract_schema(conn)
         _ensure_attendance_calculation_dry_run_schema(conn)
         _ensure_attendance_calculation_schema(conn)
@@ -47280,6 +47510,94 @@ def _bool_setting(value: object, default: bool) -> bool:
     if value is None:
         return default
     return bool(value)
+
+
+def _independent_feature_state(
+    tenant_id: int | None, feature_flag: str
+) -> dict[str, object]:
+    """Resolve one global kill switch and package-independent tenant entitlement."""
+    spec = INDEPENDENT_FEATURE_SPECS.get(feature_flag)
+    if not spec:
+        raise ValueError("Fitur independen tidak dikenal.")
+    global_enabled = _bool_setting(current_app.config.get(spec["config_key"]), False)
+    normalized_tenant_id = int(tenant_id or 0) or None
+    tenant_enabled = bool(
+        normalized_tenant_id
+        and _owner_console_independent_features(normalized_tenant_id).get(
+            feature_flag, False
+        )
+    )
+    return {
+        "feature_flag": feature_flag,
+        "global_enabled": global_enabled,
+        "tenant_id": normalized_tenant_id,
+        "tenant_enabled": tenant_enabled,
+        "source_of_truth": "tenant_app_setting",
+        "package_independent": True,
+        "enabled": global_enabled and tenant_enabled,
+    }
+
+
+def _independent_feature_states(tenant_id: int | None) -> dict[str, dict[str, object]]:
+    return {
+        feature_flag: _independent_feature_state(tenant_id, feature_flag)
+        for feature_flag in INDEPENDENT_FEATURE_SPECS
+    }
+
+
+def _employee_import_feature_state(tenant_id: int | None) -> dict[str, object]:
+    return _independent_feature_state(tenant_id, EMPLOYEE_IMPORT_FEATURE_FLAG)
+
+
+def _employee_import_feature_enabled(tenant_id: int | None) -> bool:
+    return bool(_employee_import_feature_state(tenant_id)["enabled"])
+
+
+def _duty_coverage_feature_state(tenant_id: int | None) -> dict[str, object]:
+    return _independent_feature_state(tenant_id, DUTY_COVERAGE_FEATURE_FLAG)
+
+
+def _duty_coverage_feature_enabled(tenant_id: int | None) -> bool:
+    return bool(_duty_coverage_feature_state(tenant_id)["enabled"])
+
+
+def _owner_console_independent_features(tenant_id: int | None) -> dict[str, bool]:
+    if not tenant_id:
+        return {feature_flag: False for feature_flag in INDEPENDENT_FEATURE_SPECS}
+    return {
+        feature_flag: _bool_setting(
+            _get_app_setting(
+                _tenant_app_setting_key(tenant_id, spec["tenant_setting"]), None
+            ),
+            False,
+        )
+        for feature_flag, spec in INDEPENDENT_FEATURE_SPECS.items()
+    }
+
+
+def _normalize_owner_independent_features(value: object) -> dict[str, bool]:
+    if not isinstance(value, dict):
+        raise ValueError("independent_features wajib berupa object.")
+    unknown = sorted(set(value) - set(INDEPENDENT_FEATURE_SPECS))
+    if unknown:
+        raise ValueError(f"Fitur independen tidak dikenal: {', '.join(unknown)}.")
+    return {str(key): _bool_setting(item, False) for key, item in value.items()}
+
+
+def _set_owner_console_independent_features(
+    value: object, tenant_id: int | None
+) -> dict[str, bool]:
+    if not tenant_id:
+        raise ValueError("Tenant wajib dipilih untuk mengubah fitur independen.")
+    normalized = _normalize_owner_independent_features(value)
+    for feature_flag, enabled in normalized.items():
+        spec = INDEPENDENT_FEATURE_SPECS[feature_flag]
+        _set_app_setting(
+            _tenant_app_setting_key(tenant_id, spec["tenant_setting"]),
+            enabled,
+        )
+    _touch_global_settings_revision()
+    return _owner_console_independent_features(tenant_id)
 
 
 def _normalize_owner_attendance_modes(value: object) -> dict[str, bool]:
@@ -69589,7 +69907,13 @@ def admin_bp() -> Blueprint:
             return redirect(url_for("dashboard_employee"))
         if user.role != "hr_superadmin":
             permission = _permission_for_admin_endpoint(request.endpoint)
-            if permission and not _has_role_permission(user.role, permission):
+            tenant_aware_permission = endpoint.startswith("admin.duty_coverage_")
+            permission_allowed = (
+                _tenant_user_has_permission(user, permission)
+                if tenant_aware_permission and permission
+                else _has_role_permission(user.role, permission) if permission else True
+            )
+            if permission and not permission_allowed:
                 return abort(403)
         if request.endpoint in {
             "admin.settings_payroll_v2_toggle",
@@ -70561,6 +70885,577 @@ def admin_bp() -> Blueprint:
             sites=sites,
             assignments=assignments,
             assignment_work_mode_options=_list_operational_work_mode_policies(tenant_id, include_global=True) if tenant_id else _list_operational_work_mode_policies(),
+        )
+
+    def _duty_coverage_error_response(error):
+        return (
+            jsonify(ok=False, code=error.code, message=error.message),
+            int(error.http_status),
+        )
+
+    def _duty_coverage_supervisor_site_scope(user: User | None) -> set[int] | None:
+        if user and user.role == "supervisor":
+            return _get_supervisor_site_ids(int(user.id))
+        return None
+
+    def _duty_coverage_require_case_site(service, case_key: str, user: User | None):
+        case = service.repository.get_case(case_key)
+        supervisor_site_scope = _duty_coverage_supervisor_site_scope(user)
+        if (
+            supervisor_site_scope is not None
+            and int(case["site_id"]) not in supervisor_site_scope
+        ):
+            from services.duty_coverage import DutyCoverageError
+
+            raise DutyCoverageError(
+                "coverage_case_not_found",
+                "Kasus Duty Coverage tidak ditemukan.",
+                404,
+            )
+        return case
+
+    @bp.route("/rosters/duty-coverage/cases", methods=["GET"])
+    def duty_coverage_cases_list():
+        from services.duty_coverage import DutyCoverageError, DutyCoverageRepository
+
+        user = _current_user()
+        tenant_id = _resolve_tenant_id_for_user(user)
+        if not user or not tenant_id or not _tenant_user_has_permission(
+            user, "duty_coverage.view"
+        ):
+            return jsonify(ok=False, code="coverage_permission_denied"), 403
+        statuses = [
+            value.strip().upper()
+            for value in (request.args.get("status") or "").split(",")
+            if value.strip()
+        ]
+        site_scope = _duty_coverage_supervisor_site_scope(user)
+        conn = _db_connect()
+        try:
+            repository = DutyCoverageRepository(conn, int(tenant_id))
+            cases = repository.list_cases(
+                statuses=statuses,
+                site_ids=site_scope,
+                date_from=_normalize_date_input(request.args.get("date_from")),
+                date_to=_normalize_date_input(request.args.get("date_to")),
+                limit=int(request.args.get("limit") or 100),
+            )
+            return jsonify(
+                ok=True,
+                data={
+                    "cases": cases,
+                    "feature": _duty_coverage_feature_state(tenant_id),
+                    "mutations_enabled": _duty_coverage_feature_enabled(tenant_id),
+                },
+            ), 200
+        except (DutyCoverageError, ValueError) as error:
+            if isinstance(error, DutyCoverageError):
+                return _duty_coverage_error_response(error)
+            return jsonify(ok=False, code="coverage_invalid_filter", message="Filter tidak valid."), 422
+        finally:
+            conn.close()
+
+    @bp.route("/rosters/duty-coverage/cases", methods=["POST"])
+    def duty_coverage_case_create():
+        from services.duty_coverage import DutyCoverageError, DutyCoverageRepository
+
+        user = _current_user()
+        tenant_id = _resolve_tenant_id_for_user(user)
+        if not user or not tenant_id or not _tenant_user_has_permission(
+            user, "duty_coverage.coordinate"
+        ):
+            return jsonify(ok=False, code="coverage_permission_denied"), 403
+        if not _duty_coverage_feature_enabled(tenant_id):
+            return jsonify(
+                ok=False,
+                code="coverage_feature_disabled",
+                message="Fitur Tukar Jaga belum diaktifkan untuk tenant ini.",
+            ), 404
+        payload = _get_json()
+        conn = _db_connect()
+        try:
+            repository = DutyCoverageRepository(conn, int(tenant_id))
+            origin = repository.resolve_original_roster(
+                int(payload.get("original_roster_id") or 0)
+            )
+            supervisor_site_scope = _duty_coverage_supervisor_site_scope(user)
+            if (
+                supervisor_site_scope is not None
+                and int(origin["site_id"]) not in supervisor_site_scope
+            ):
+                return jsonify(ok=False, code="coverage_site_scope_denied"), 403
+            case = repository.create_case(
+                payload,
+                actor_user_id=int(user.id),
+                actor_role=user.role,
+                origin=origin,
+            )
+            conn.commit()
+            return jsonify(ok=True, data=case), 201
+        except (DutyCoverageError, TypeError, ValueError) as error:
+            conn.rollback()
+            if isinstance(error, DutyCoverageError):
+                return _duty_coverage_error_response(error)
+            return jsonify(
+                ok=False,
+                code="coverage_invalid_payload",
+                message="Payload Duty Coverage tidak valid.",
+            ), 422
+        finally:
+            conn.close()
+
+    @bp.route("/rosters/duty-coverage/cases/<case_key>", methods=["GET"])
+    def duty_coverage_case_detail(case_key: str):
+        from services.duty_coverage import DutyCoverageError, DutyCoverageRepository
+
+        user = _current_user()
+        tenant_id = _resolve_tenant_id_for_user(user)
+        if not user or not tenant_id or not _tenant_user_has_permission(
+            user, "duty_coverage.view"
+        ):
+            return jsonify(ok=False, code="coverage_permission_denied"), 403
+        conn = _db_connect()
+        try:
+            repository = DutyCoverageRepository(conn, int(tenant_id))
+            case = repository.get_case(case_key, include_events=True)
+            supervisor_site_scope = _duty_coverage_supervisor_site_scope(user)
+            if (
+                supervisor_site_scope is not None
+                and int(case["site_id"]) not in supervisor_site_scope
+            ):
+                return jsonify(ok=False, code="coverage_case_not_found"), 404
+            return jsonify(
+                ok=True,
+                data={
+                    "case": case,
+                    "feature": _duty_coverage_feature_state(tenant_id),
+                    "mutations_enabled": _duty_coverage_feature_enabled(tenant_id),
+                },
+            ), 200
+        except DutyCoverageError as error:
+            return _duty_coverage_error_response(error)
+        finally:
+            conn.close()
+
+    @bp.route(
+        "/rosters/duty-coverage/cases/<case_key>/candidates",
+        methods=["GET"],
+    )
+    def duty_coverage_case_candidates(case_key: str):
+        from services.duty_coverage import (
+            DutyCoverageCandidatePreviewService,
+            DutyCoverageError,
+        )
+
+        user = _current_user()
+        tenant_id = _resolve_tenant_id_for_user(user)
+        if not user or not tenant_id or not _tenant_user_has_permission(
+            user, "duty_coverage.coordinate"
+        ):
+            return jsonify(ok=False, code="coverage_permission_denied"), 403
+        if not _duty_coverage_feature_enabled(tenant_id):
+            return jsonify(
+                ok=False,
+                code="coverage_feature_disabled",
+                message="Fitur Tukar Jaga belum diaktifkan untuk tenant ini.",
+            ), 404
+        try:
+            page = int(request.args.get("page") or 1)
+            page_size = int(request.args.get("page_size") or 25)
+        except (TypeError, ValueError):
+            return jsonify(
+                ok=False,
+                code="coverage_invalid_filter",
+                message="Pagination candidate tidak valid.",
+            ), 422
+        conn = _db_connect()
+        try:
+            service = DutyCoverageCandidatePreviewService(
+                conn,
+                int(tenant_id),
+                identity_secret=str(current_app.secret_key or ""),
+            )
+            case = service.repository.get_case(case_key)
+            supervisor_site_scope = _duty_coverage_supervisor_site_scope(user)
+            if (
+                supervisor_site_scope is not None
+                and int(case["site_id"]) not in supervisor_site_scope
+            ):
+                return jsonify(ok=False, code="coverage_case_not_found"), 404
+            preview = service.preview(
+                case_key,
+                query=request.args.get("q"),
+                page=page,
+                page_size=page_size,
+            )
+            return jsonify(ok=True, data=preview), 200
+        except DutyCoverageError as error:
+            return _duty_coverage_error_response(error)
+        finally:
+            conn.close()
+
+    @bp.route("/rosters/duty-coverage/cases/from-leave", methods=["POST"])
+    def duty_coverage_case_from_leave():
+        from services.duty_coverage import DutyCoverageError, DutyCoveragePlannedService
+
+        user = _current_user()
+        tenant_id = _resolve_tenant_id_for_user(user)
+        if not user or not tenant_id or not _tenant_user_has_permission(
+            user, "duty_coverage.coordinate"
+        ):
+            return jsonify(ok=False, code="coverage_permission_denied"), 403
+        if not _duty_coverage_feature_enabled(tenant_id):
+            return jsonify(
+                ok=False,
+                code="coverage_feature_disabled",
+                message="Fitur Tukar Jaga belum diaktifkan untuk tenant ini.",
+            ), 404
+        conn = _db_connect()
+        try:
+            service = DutyCoveragePlannedService(
+                conn,
+                int(tenant_id),
+                identity_secret=str(current_app.secret_key or ""),
+            )
+            result = service.create_from_leave(
+                _get_json(),
+                actor_user_id=int(user.id),
+                actor_role=user.role,
+                allowed_site_ids=_duty_coverage_supervisor_site_scope(user),
+            )
+            conn.commit()
+            result["detail_url"] = url_for(
+                "admin.duty_coverage_planned_detail",
+                case_key=result["case"]["case_key"],
+            )
+            return jsonify(ok=True, data=result), 201
+        except (DutyCoverageError, TypeError, ValueError) as error:
+            conn.rollback()
+            if isinstance(error, DutyCoverageError):
+                return _duty_coverage_error_response(error)
+            return jsonify(
+                ok=False,
+                code="coverage_invalid_payload",
+                message="Payload CTA Leave tidak valid.",
+            ), 422
+        finally:
+            conn.close()
+
+    @bp.route(
+        "/rosters/duty-coverage/cases/<case_key>/planned",
+        methods=["GET"],
+    )
+    def duty_coverage_planned_detail(case_key: str):
+        from services.duty_coverage import DutyCoverageError, DutyCoveragePlannedService
+
+        user = _current_user()
+        tenant_id = _resolve_tenant_id_for_user(user)
+        if not user or not tenant_id or not _tenant_user_has_permission(
+            user, "duty_coverage.view"
+        ):
+            return jsonify(ok=False, code="coverage_permission_denied"), 403
+        conn = _db_connect()
+        try:
+            service = DutyCoveragePlannedService(
+                conn,
+                int(tenant_id),
+                identity_secret=str(current_app.secret_key or ""),
+            )
+            _duty_coverage_require_case_site(service, case_key, user)
+            result = service.coordination_detail(case_key)
+            result["detail_url"] = request.path
+            result["mutations_enabled"] = _duty_coverage_feature_enabled(tenant_id)
+            return jsonify(ok=True, data=result), 200
+        except DutyCoverageError as error:
+            return _duty_coverage_error_response(error)
+        finally:
+            conn.close()
+
+    def _duty_coverage_planned_mutation(
+        case_key: str,
+        *,
+        permission: str,
+        action: str,
+    ):
+        from services.duty_coverage import DutyCoverageError, DutyCoveragePlannedService
+
+        user = _current_user()
+        tenant_id = _resolve_tenant_id_for_user(user)
+        if not user or not tenant_id or not _tenant_user_has_permission(user, permission):
+            return jsonify(ok=False, code="coverage_permission_denied"), 403
+        if not _duty_coverage_feature_enabled(tenant_id):
+            return jsonify(
+                ok=False,
+                code="coverage_feature_disabled",
+                message="Fitur Tukar Jaga belum diaktifkan untuk tenant ini.",
+            ), 404
+        payload = _get_json()
+        conn = _db_connect()
+        try:
+            service = DutyCoveragePlannedService(
+                conn,
+                int(tenant_id),
+                identity_secret=str(current_app.secret_key or ""),
+            )
+            _duty_coverage_require_case_site(service, case_key, user)
+            method = getattr(service, action)
+            result = method(
+                case_key,
+                payload,
+                actor_user_id=int(user.id),
+                actor_role=user.role,
+            )
+            conn.commit()
+            result["detail_url"] = url_for(
+                "admin.duty_coverage_planned_detail", case_key=case_key
+            )
+            return jsonify(ok=True, data=result), 200
+        except (DutyCoverageError, TypeError, ValueError) as error:
+            conn.rollback()
+            if isinstance(error, DutyCoverageError):
+                return _duty_coverage_error_response(error)
+            return jsonify(
+                ok=False,
+                code="coverage_invalid_payload",
+                message="Payload planned coverage tidak valid.",
+            ), 422
+        finally:
+            conn.close()
+
+    @bp.route(
+        "/rosters/duty-coverage/cases/<case_key>/planned/candidate",
+        methods=["POST"],
+    )
+    def duty_coverage_candidate_select(case_key: str):
+        return _duty_coverage_planned_mutation(
+            case_key,
+            permission="duty_coverage.coordinate",
+            action="select_candidate",
+        )
+
+    @bp.route(
+        "/rosters/duty-coverage/cases/<case_key>/planned/confirmation",
+        methods=["POST"],
+    )
+    def duty_coverage_confirmation_record(case_key: str):
+        return _duty_coverage_planned_mutation(
+            case_key,
+            permission="duty_coverage.coordinate",
+            action="record_confirmation",
+        )
+
+    @bp.route(
+        "/rosters/duty-coverage/cases/<case_key>/planned/coordinate",
+        methods=["POST"],
+    )
+    def duty_coverage_planned_coordinate(case_key: str):
+        return _duty_coverage_planned_mutation(
+            case_key,
+            permission="duty_coverage.coordinate",
+            action="coordinate",
+        )
+
+    @bp.route(
+        "/rosters/duty-coverage/cases/<case_key>/planned/decision",
+        methods=["POST"],
+    )
+    def duty_coverage_planned_decision(case_key: str):
+        return _duty_coverage_planned_mutation(
+            case_key,
+            permission="duty_coverage.approve",
+            action="decide",
+        )
+
+    @bp.route(
+        "/rosters/duty-coverage/cases/<case_key>/planned/cancel",
+        methods=["POST"],
+    )
+    def duty_coverage_planned_cancel(case_key: str):
+        return _duty_coverage_planned_mutation(
+            case_key,
+            permission="duty_coverage.cancel",
+            action="cancel",
+        )
+
+    @bp.route(
+        "/rosters/duty-coverage/cases/<case_key>/planned/apply",
+        methods=["POST"],
+    )
+    def duty_coverage_planned_apply(case_key: str):
+        from services.duty_coverage import DutyCoverageApplyService, DutyCoverageError
+
+        user = _current_user()
+        tenant_id = _resolve_tenant_id_for_user(user)
+        if not user or not tenant_id or not _tenant_user_has_permission(
+            user, "duty_coverage.apply"
+        ):
+            return jsonify(ok=False, code="coverage_permission_denied"), 403
+        if not _duty_coverage_feature_enabled(tenant_id):
+            return jsonify(
+                ok=False,
+                code="coverage_feature_disabled",
+                message="Fitur Tukar Jaga belum diaktifkan untuk tenant ini.",
+            ), 404
+        payload = _get_json()
+        conn = _db_connect()
+        try:
+            service = DutyCoverageApplyService(
+                conn,
+                int(tenant_id),
+                identity_secret=str(current_app.secret_key or ""),
+            )
+            _duty_coverage_require_case_site(service, case_key, user)
+            conn.execute("BEGIN IMMEDIATE")
+            result = service.apply_planned(
+                case_key,
+                payload,
+                actor_user_id=int(user.id),
+                actor_role=user.role,
+            )
+            conn.commit()
+            result["detail_url"] = url_for(
+                "admin.duty_coverage_planned_detail", case_key=case_key
+            )
+            return jsonify(ok=True, data=result), 200
+        except (DutyCoverageError, TypeError, ValueError) as error:
+            conn.rollback()
+            if isinstance(error, DutyCoverageError):
+                return _duty_coverage_error_response(error)
+            return jsonify(
+                ok=False,
+                code="coverage_invalid_payload",
+                message="Payload planned apply tidak valid.",
+            ), 422
+        except sqlite3.OperationalError as error:
+            conn.rollback()
+            if "locked" in str(error).lower():
+                return jsonify(
+                    ok=False,
+                    code="coverage_apply_in_progress",
+                    message="Database sedang memproses perubahan lain. Coba muat ulang.",
+                ), 409
+            raise
+        finally:
+            conn.close()
+
+    @bp.route(
+        "/rosters/duty-coverage/cases/<case_key>/emergency",
+        methods=["GET"],
+    )
+    def duty_coverage_emergency_detail(case_key: str):
+        from services.duty_coverage import (
+            DutyCoverageEmergencyService,
+            DutyCoverageError,
+        )
+
+        user = _current_user()
+        tenant_id = _resolve_tenant_id_for_user(user)
+        if not user or not tenant_id or not _tenant_user_has_permission(
+            user, "duty_coverage.view"
+        ):
+            return jsonify(ok=False, code="coverage_permission_denied"), 403
+        conn = _db_connect()
+        try:
+            service = DutyCoverageEmergencyService(
+                conn,
+                int(tenant_id),
+                identity_secret=str(current_app.secret_key or ""),
+            )
+            _duty_coverage_require_case_site(service, case_key, user)
+            result = service.detail(case_key)
+            result["detail_url"] = request.path
+            result["mutations_enabled"] = _duty_coverage_feature_enabled(tenant_id)
+            return jsonify(ok=True, data=result), 200
+        except DutyCoverageError as error:
+            return _duty_coverage_error_response(error)
+        finally:
+            conn.close()
+
+    def _duty_coverage_emergency_mutation(
+        case_key: str,
+        *,
+        permission: str,
+        action: str,
+    ):
+        from services.duty_coverage import (
+            DutyCoverageEmergencyService,
+            DutyCoverageError,
+        )
+
+        user = _current_user()
+        tenant_id = _resolve_tenant_id_for_user(user)
+        if not user or not tenant_id or not _tenant_user_has_permission(
+            user, permission
+        ):
+            return jsonify(ok=False, code="coverage_permission_denied"), 403
+        if not _duty_coverage_feature_enabled(tenant_id):
+            return jsonify(
+                ok=False,
+                code="coverage_feature_disabled",
+                message="Fitur Tukar Jaga belum diaktifkan untuk tenant ini.",
+            ), 404
+        conn = _db_connect()
+        try:
+            service = DutyCoverageEmergencyService(
+                conn,
+                int(tenant_id),
+                identity_secret=str(current_app.secret_key or ""),
+            )
+            _duty_coverage_require_case_site(service, case_key, user)
+            conn.execute("BEGIN IMMEDIATE")
+            method = getattr(service, action)
+            result = method(
+                case_key,
+                _get_json(),
+                actor_user_id=int(user.id),
+                actor_role=user.role,
+            )
+            conn.commit()
+            result["detail_url"] = url_for(
+                "admin.duty_coverage_emergency_detail", case_key=case_key
+            )
+            return jsonify(ok=True, data=result), 200
+        except (DutyCoverageError, TypeError, ValueError) as error:
+            conn.rollback()
+            if isinstance(error, DutyCoverageError):
+                return _duty_coverage_error_response(error)
+            return jsonify(
+                ok=False,
+                code="coverage_invalid_payload",
+                message="Payload emergency coverage tidak valid.",
+            ), 422
+        except sqlite3.OperationalError as error:
+            conn.rollback()
+            if "locked" in str(error).lower():
+                return jsonify(
+                    ok=False,
+                    code="coverage_apply_in_progress",
+                    message="Database sedang memproses perubahan lain. Coba muat ulang.",
+                ), 409
+            raise
+        finally:
+            conn.close()
+
+    @bp.route(
+        "/rosters/duty-coverage/cases/<case_key>/emergency-apply",
+        methods=["POST"],
+    )
+    def duty_coverage_emergency_apply(case_key: str):
+        return _duty_coverage_emergency_mutation(
+            case_key,
+            permission="duty_coverage.emergency_apply",
+            action="apply_emergency",
+        )
+
+    @bp.route(
+        "/rosters/duty-coverage/cases/<case_key>/review",
+        methods=["POST"],
+    )
+    def duty_coverage_emergency_review(case_key: str):
+        return _duty_coverage_emergency_mutation(
+            case_key,
+            permission="duty_coverage.emergency_review",
+            action="review",
         )
 
     @bp.route("/rosters", methods=["GET"])
@@ -71979,6 +72874,7 @@ def admin_bp() -> Blueprint:
             departments=[{"id": row["id"], "name": row["name"]} for row in departments],
             positions=[{"id": row["id"], "name": row["name"]} for row in positions],
             job_levels=[{"id": row["id"], "name": row["name"]} for row in job_levels],
+            employee_import_enabled=_employee_import_feature_enabled(tenant_id),
         )
 
     @bp.route("/employees/export.<export_format>", methods=["GET"])
@@ -72059,6 +72955,13 @@ def admin_bp() -> Blueprint:
                 403,
                 "tenant_context_required",
             )
+        if not _employee_import_feature_enabled(tenant_id):
+            return jsonify({
+                "ok": False,
+                "code": "EMPLOYEE_IMPORT_DISABLED",
+                "message": "Import Employee XLSX belum diaktifkan untuk tenant ini.",
+                "details": {"feature_flag": EMPLOYEE_IMPORT_FEATURE_FLAG},
+            }), 404
         permissions = _effective_permissions_for(user)
         conn = _db_connect()
         try:
@@ -72133,6 +73036,20 @@ def admin_bp() -> Blueprint:
                                              "tenant_context_required")
         return user, int(tenant_id), None
 
+    @bp.route("/employees/import", methods=["GET"])
+    def employees_import_workspace():
+        user, tenant_id, denied = _employee_import_phase4_context()
+        if denied:
+            return denied
+        return render_template(
+            "dashboard/admin_employee_import.html",
+            user=user,
+            permissions=_effective_permissions_for(user),
+            tenant_id=tenant_id,
+            initial_batch_id=str(request.args.get("batch_id") or "").strip(),
+            employee_import_enabled=_employee_import_feature_enabled(tenant_id),
+        )
+
     @bp.route("/employees/import/batches", methods=["POST"])
     def employees_import_batch_upload():
         from services.employee import EmployeeImportParserError, EmployeeServiceError
@@ -72141,6 +73058,13 @@ def admin_bp() -> Blueprint:
         user, tenant_id, denied = _employee_import_phase4_context()
         if denied:
             return denied
+        if not _employee_import_feature_enabled(tenant_id):
+            return jsonify({
+                "ok": False,
+                "code": "EMPLOYEE_IMPORT_DISABLED",
+                "message": "Upload import Employee sedang dinonaktifkan.",
+                "details": {"feature_flag": EMPLOYEE_IMPORT_FEATURE_FLAG},
+            }), 404
         upload = request.files.get("file")
         if upload is None:
             return jsonify({"ok": False, "code": "IMPORT_FILE_REQUIRED",
@@ -72174,7 +73098,7 @@ def admin_bp() -> Blueprint:
             conn.close()
         _audit_sensitive_route_event(
             "employee_import_batch_validated", user,
-            target_resource="employee_import_batch", action="validate_preview_v2",
+            target_resource="employee_import_batch", action="validate_preview_v3",
             entity_type="employee_import_batch", entity_id=None, tenant_id=tenant_id,
             extra={"batch_id": result["batch_id"], "status": result["status"],
                    "employee_count": result["employee_count"], "issue_count": result["issue_count"],
@@ -72245,6 +73169,13 @@ def admin_bp() -> Blueprint:
         user, tenant_id, denied = _employee_import_phase4_context()
         if denied:
             return denied
+        if not _employee_import_feature_enabled(tenant_id):
+            return jsonify({
+                "ok": False,
+                "code": "EMPLOYEE_IMPORT_DISABLED",
+                "message": "Commit import Employee sedang dinonaktifkan.",
+                "details": {"feature_flag": EMPLOYEE_IMPORT_FEATURE_FLAG},
+            }), 404
         payload = request.get_json(silent=True) or {}
         idempotency_key = str(request.headers.get("Idempotency-Key") or "").strip()
         conn = _db_connect()

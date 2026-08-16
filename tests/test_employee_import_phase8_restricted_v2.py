@@ -32,7 +32,13 @@ def phase8_app(tmp_path, monkeypatch):
     conn.execute("INSERT OR REPLACE INTO tenant_settings(tenant_id,timezone,locale,attendance_policy_json,payroll_policy_json,api_policy_json,module_preferences_json,company_profile_required,company_profile_completed,company_profile_completed_at,created_at,updated_at) VALUES(1,'Asia/Jakarta','id-ID','{}','{}','{}','{}',0,1,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)")
     conn.execute("INSERT INTO users(id,email,name,role,password_hash,is_active,tier,tenant_id,created_at) VALUES(880,'phase8@test.local','Phase 8','hr_superadmin','hash',1,'enterprise',1,CURRENT_TIMESTAMP)")
     conn.commit(); conn.close()
-    app = presensi.create_app(); app.config.update(TESTING=True, EMPLOYEE_IMPORT_STORAGE_ROOT=str(storage))
+    app = presensi.create_app(); app.config.update(
+        TESTING=True, EMPLOYEE_IMPORT_STORAGE_ROOT=str(storage),
+        EMPLOYEE_IMPORT_XLSX_CREATE_ONLY_ENABLED=True,
+    )
+    presensi._set_owner_console_independent_features(
+        {presensi.EMPLOYEE_IMPORT_FEATURE_FLAG: True}, 1
+    )
     return app, path, storage
 
 

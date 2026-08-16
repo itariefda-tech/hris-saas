@@ -40,7 +40,14 @@ def phase5_app(tmp_path, monkeypatch):
     conn.execute("INSERT INTO users(id,email,name,role,password_hash,is_active,tier,tenant_id,created_at) VALUES(551,'other@test.local','Other','hr_superadmin','hash',1,'enterprise',1,CURRENT_TIMESTAMP)")
     conn.commit(); conn.close()
     app = presensi.create_app()
-    app.config.update(TESTING=True, EMPLOYEE_IMPORT_STORAGE_ROOT=str(storage))
+    app.config.update(
+        TESTING=True,
+        EMPLOYEE_IMPORT_STORAGE_ROOT=str(storage),
+        EMPLOYEE_IMPORT_XLSX_CREATE_ONLY_ENABLED=True,
+    )
+    presensi._set_owner_console_independent_features(
+        {presensi.EMPLOYEE_IMPORT_FEATURE_FLAG: True}, 1
+    )
     return app, db_path, storage
 
 

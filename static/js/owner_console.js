@@ -2,8 +2,11 @@
   const initial = window.__OWNER_CONSOLE_INITIAL__ || {};
   const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
   const addonToggles = Array.from(document.querySelectorAll("[data-owner-addon]"));
+  const independentFeatureToggles = Array.from(document.querySelectorAll("[data-owner-independent-feature]"));
+  const independentFeatureCards = Array.from(document.querySelectorAll("[data-owner-independent-card]"));
   const statusBox = document.querySelector("[data-owner-console-status]");
   const saveAddonsButton = document.querySelector("[data-owner-save-addons]");
+  const saveIndependentFeaturesButton = document.querySelector("[data-owner-save-independent-features]");
   const tenantSelect = document.querySelector("[data-owner-tenant-select]");
   const scopeLabel = document.querySelector("[data-owner-scope-label]");
   const toolCards = Array.from(document.querySelectorAll("[data-owner-tool-card]"));
@@ -26,6 +29,7 @@
   const fallbackTenant = (initial.tenants || []).find((tenant) => tenant.is_default_fallback) || (initial.tenants || [])[0] || null;
   let selectedTenantId = initial.tenantId || (fallbackTenant?.id ? String(fallbackTenant.id) : "");
   let currentToolContext = {};
+  let currentIndependentFeatureStates = initial.independentFeatureStates || {};
 
   function ownerApiUrl(path){
     if (!selectedTenantId) return path;
@@ -116,7 +120,9 @@
 
   function updateToolBuilderSummary(revision){
     const features = featureToggles();
-    const activeFeatureCount = features.filter((toggle) => toggle.checked).length;
+    const activeFeatureCount = features.filter((toggle) => toggle.checked).length
+      + independentFeatureToggles.filter((toggle) => toggle.checked).length;
+    const totalFeatureCount = features.length + independentFeatureToggles.length;
     const chat = addonToggles.find((toggle) => toggle.value === chatKey)?.checked;
     const announcement = addonToggles.find((toggle) => toggle.value === announcementKey)?.checked;
     const incident = addonToggles.find((toggle) => toggle.value === incidentKey)?.checked;
@@ -127,7 +133,11 @@
       updateToolStatus(card, enabled);
     });
     if (suiteLabel) suiteLabel.textContent = currentSuiteLabel();
-    if (toolCount) toolCount.textContent = `${activeFeatureCount}/${features.length}`;
+    independentFeatureCards.forEach((card) => {
+      const input = card.querySelector("[data-owner-independent-feature]");
+      card.classList.toggle("is-enabled", Boolean(input?.checked));
+    });
+    if (toolCount) toolCount.textContent = `${activeFeatureCount}/${totalFeatureCount}`;
     if (communicationLabel){
       communicationLabel.textContent = incident
         ? "Incident"
@@ -178,6 +188,30 @@
     });
     applySuiteMode();
     applyCommunicationRules();
+    updateToolBuilderSummary();
+  }
+
+  function applyIndependentFeatureValues(features, featureStates){
+    const values = features && typeof features === "object" ? features : {};
+    currentIndependentFeatureStates = featureStates && typeof featureStates === "object"
+      ? featureStates
+      : {};
+    independentFeatureToggles.forEach((toggle) => {
+      toggle.checked = Boolean(values[toggle.value]);
+    });
+    independentFeatureCards.forEach((card) => {
+      const toggle = card.querySelector("[data-owner-independent-feature]");
+      const status = card.querySelector("[data-owner-independent-status]");
+      if (!status || !toggle) return;
+      const featureState = currentIndependentFeatureStates[toggle.value] || {};
+      if (toggle.checked && featureState.global_enabled){
+        status.textContent = "Aktif";
+      } else if (toggle.checked){
+        status.textContent = "Tenant aktif, global switch nonaktif";
+      } else {
+        status.textContent = "Nonaktif";
+      }
+    });
     updateToolBuilderSummary();
   }
 
@@ -272,6 +306,12 @@
     return selected;
   }
 
+  function selectedIndependentFeatures(){
+    return Object.fromEntries(
+      independentFeatureToggles.map((toggle) => [toggle.value, Boolean(toggle.checked)])
+    );
+  }
+
   async function loadOwnerState(){
     try {
       updateScopeLabel();
@@ -279,6 +319,10 @@
       const payload = await requestJson(ownerApiUrl("/api/owner/addons"), { method: "GET" });
       applyAddonValues(payload.data?.addons || []);
       applyToolContext(payload.data?.tool_builder_context);
+      applyIndependentFeatureValues(
+        payload.data?.independent_features || {},
+        payload.data?.independent_feature_states || {}
+      );
       if (payload.data?.settings_revision && window.GMISettingsSync){
         window.GMISettingsSync.setRevision(payload.data.settings_revision);
       }
@@ -299,6 +343,10 @@
       });
       applyAddonValues(payload.data?.addons || []);
       applyToolContext(payload.data?.tool_builder_context);
+      applyIndependentFeatureValues(
+        payload.data?.independent_features || {},
+        payload.data?.independent_feature_states || {}
+      );
       if (payload.data?.settings_revision && window.GMISettingsSync){
         window.GMISettingsSync.setRevision(payload.data.settings_revision);
       }
@@ -311,11 +359,42 @@
     }
   });
 
+  saveIndependentFeaturesButton?.addEventListener("click", async () => {
+    setBusy(saveIndependentFeaturesButton, true);
+    showStatus("Menyimpan fitur independen tenant...", "loading");
+    try {
+      const payload = await requestJson("/api/owner/addons", {
+        method: "POST",
+        body: JSON.stringify(ownerRequestBody({
+          independent_features: selectedIndependentFeatures(),
+        })),
+      });
+      applyIndependentFeatureValues(
+        payload.data?.independent_features || {},
+        payload.data?.independent_feature_states || {}
+      );
+      if (payload.data?.settings_revision && window.GMISettingsSync){
+        window.GMISettingsSync.setRevision(payload.data.settings_revision);
+      }
+      updateToolBuilderSummary(payload.data?.settings_revision);
+      showStatus("Fitur independen tenant tersimpan.", "success");
+    } catch (error){
+      showStatus(error.message || "Fitur independen gagal disimpan.", "error");
+    } finally {
+      setBusy(saveIndependentFeaturesButton, false);
+    }
+  });
+
   addonToggles.forEach((toggle) => {
     toggle.addEventListener("change", () => {
       applySuiteMode(toggle.value);
       applyCommunicationRules();
       updateToolBuilderSummary();
+    });
+  });
+  independentFeatureToggles.forEach((toggle) => {
+    toggle.addEventListener("change", () => {
+      applyIndependentFeatureValues(selectedIndependentFeatures(), currentIndependentFeatureStates);
     });
   });
   tenantSelect?.addEventListener("change", () => {
@@ -326,6 +405,10 @@
   if (tenantSelect) tenantSelect.value = selectedTenantId;
   updateScopeLabel();
   applyAddonValues(initial.addons || []);
+  applyIndependentFeatureValues(
+    initial.independentFeatures || {},
+    initial.independentFeatureStates || {}
+  );
   updateToolBuilderSummary(initial.settingsRevision);
   loadOwnerState();
 })();

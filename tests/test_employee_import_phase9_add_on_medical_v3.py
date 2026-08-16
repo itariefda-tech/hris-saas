@@ -68,7 +68,14 @@ def phase9_app(tmp_path, monkeypatch):
     conn.commit()
     conn.close()
     application = presensi.create_app()
-    application.config.update(TESTING=True, EMPLOYEE_IMPORT_STORAGE_ROOT=str(storage))
+    application.config.update(
+        TESTING=True,
+        EMPLOYEE_IMPORT_STORAGE_ROOT=str(storage),
+        EMPLOYEE_IMPORT_XLSX_CREATE_ONLY_ENABLED=True,
+    )
+    presensi._set_owner_console_independent_features(
+        {presensi.EMPLOYEE_IMPORT_FEATURE_FLAG: True}, 1
+    )
     return application, path, storage
 
 

@@ -34,8 +34,14 @@ All active modules are summarized in [03-MODULE_STATUS.md](03-MODULE_STATUS.md).
 Current active concerns are limited to:
 
 - Assignment & Deployment canonicalization after the completed Phase 0 audit.
-- Employee import XLSX create-only; Phase 0–9 are complete and Phase 10 UI/E2E and operational hardening awaits user instruction.
+- Employee import XLSX create-only; Phase 0–10 and Phase 11 local rollout gates are complete, while target-environment rollout evidence remains external.
 - Rotation & Crew external pilot evidence; RCR-0 through RCR-5 and local disposable rehearsal are complete.
+- Tukar Jaga / Duty Coverage Phase 0–5 are complete locally through atomic planned
+  and emergency apply into canonical `employee_rosters`, controlled retained-lock
+  off-day override, and retrospective review. The latest expanded gate is 300 PASS,
+  0 FAIL, 1 optional HTTPS rehearsal SKIP. Workflow UI, notification delivery,
+  recovery/downstream review enforcement, and target-environment migration remain
+  pending.
 - Production/environment proof that cannot be inferred from local SQLite or automated tests.
 
 ## Known blockers and boundaries

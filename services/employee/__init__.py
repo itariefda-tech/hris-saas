@@ -40,6 +40,7 @@ from .import_validation import (
     ensure_employee_import_phase4_schema,
 )
 from .import_commit import CommitResult, EmployeeImportCommitService
+from .import_operations import EmployeeImportOperationsService
 
 from .core_service import (
     AdditionalInfoService,
@@ -90,6 +91,7 @@ __all__ = [
     "EmployeeImportTemplateResult",
     "EmployeeImportValidationService",
     "EmployeeImportCommitService",
+    "EmployeeImportOperationsService",
     "CommitResult",
     "ImportIssue",
     "EmployeeService",

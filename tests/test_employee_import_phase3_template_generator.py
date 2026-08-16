@@ -432,6 +432,12 @@ def phase3_route_db(tmp_path, monkeypatch):
 
 
 def _route_login(client):
+    client.application.config.update(
+        EMPLOYEE_IMPORT_XLSX_CREATE_ONLY_ENABLED=True,
+    )
+    presensi._set_owner_console_independent_features(
+        {presensi.EMPLOYEE_IMPORT_FEATURE_FLAG: True}, 1
+    )
     with client.session_transaction() as session:
         session["user"] = {
             "id": 9303,
