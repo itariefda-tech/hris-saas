@@ -28,7 +28,7 @@ from typing import Dict
 import qrcode
 import click
 
-from flask import Flask, jsonify, render_template, request, session, Blueprint, abort, redirect, url_for, flash, g, Response, has_request_context, send_from_directory, current_app
+from flask import Flask, jsonify, render_template, request, session, Blueprint, abort, redirect, url_for, flash, g, Response, has_app_context, has_request_context, send_from_directory, current_app
 from werkzeug.utils import secure_filename
 from werkzeug.security import generate_password_hash, check_password_hash
 
@@ -40,6 +40,7 @@ from payroll_engine import (
     run_payroll_engine,
     update_payroll_breakdown_adjustments,
 )
+from services.approval_routing.registry import APPROVAL_PERMISSION_LABELS
 
 
 def _load_local_env() -> None:
@@ -139,6 +140,9 @@ def create_app() -> Flask:
         ),
         DUTY_COVERAGE_ENABLED=os.environ.get(
             "DUTY_COVERAGE_ENABLED", "0"
+        ),
+        APPROVAL_ROUTING_ENABLED=os.environ.get(
+            "APPROVAL_ROUTING_ENABLED", "0"
         ),
     )
 
@@ -10381,6 +10385,7 @@ def create_app() -> Flask:
                 attachment=attachment,
                 attachment_path=attachment_path,
                 submit=submit,
+                request_kind=requested_leave_key or leave_type,
             )
         except DuplicateSubmissionError as err:
             return jsonify(ok=False, message=str(err)), 409
@@ -11004,6 +11009,7 @@ ROLE_PERMISSION_KEYS = [
     "pkwt_generate_document",
     "pkwt_import",
     "pkwt_export",
+    *APPROVAL_PERMISSION_LABELS.keys(),
 ]
 ROLE_PERMISSION_LABELS = {
     "view_overview": "Overview",
@@ -11067,6 +11073,7 @@ ROLE_PERMISSION_LABELS = {
     "pkwt_import": "PKWT: Import",
     "pkwt_export": "PKWT: Export",
 }
+ROLE_PERMISSION_LABELS.update(APPROVAL_PERMISSION_LABELS)
 DEMO_GPS_CENTER = (-6.5706, 107.7603)
 DEMO_GPS_RADIUS_METERS = 100
 DEMO_QR_PREFIX = "GMI"
@@ -11309,6 +11316,7 @@ EMPLOYEE_IMPORT_TENANT_SETTING = "independent_feature_employee_import_xlsx_creat
 DUTY_COVERAGE_FEATURE_FLAG = "duty_coverage"
 DUTY_COVERAGE_ENABLED_CONFIG = "DUTY_COVERAGE_ENABLED"
 DUTY_COVERAGE_TENANT_SETTING = "independent_feature_duty_coverage"
+APPROVAL_ROUTING_ENABLED_CONFIG = "APPROVAL_ROUTING_ENABLED"
 INDEPENDENT_FEATURE_SPECS = {
     EMPLOYEE_IMPORT_FEATURE_FLAG: {
         "config_key": EMPLOYEE_IMPORT_ENABLED_CONFIG,
@@ -12337,6 +12345,7 @@ def _normalize_role(value: str | None) -> str:
 
 def _default_role_permissions(role: str) -> dict[str, bool]:
     defaults = {key: True for key in ROLE_PERMISSION_KEYS}
+    approval_routing_keys = set(APPROVAL_PERMISSION_LABELS)
     duty_coverage_keys = {
         key for key in ROLE_PERMISSION_KEYS if key.startswith("duty_coverage.")
     }
@@ -12352,6 +12361,8 @@ def _default_role_permissions(role: str) -> dict[str, bool]:
     if role == "hr_superadmin":
         defaults["impersonate_support_access"] = False
         return defaults
+    for key in approval_routing_keys:
+        defaults[key] = False
     for key in duty_coverage_keys:
         defaults[key] = False
     if role in {"manager_operational", "supervisor", "admin_asistent"}:
@@ -46966,6 +46977,10 @@ def _init_db() -> None:
         _ensure_shift_workmode_payroll_schema(conn)
         from services.duty_coverage import ensure_schema as ensure_duty_coverage_schema
         ensure_duty_coverage_schema(conn)
+        from services.approval_routing import ensure_schema as ensure_approval_routing_schema
+        ensure_approval_routing_schema(conn)
+        from services.approval_routing import ensure_phase3_schema as ensure_approval_routing_phase3_schema
+        ensure_approval_routing_phase3_schema(conn)
         _ensure_attendance_event_contract_schema(conn)
         _ensure_attendance_calculation_dry_run_schema(conn)
         _ensure_attendance_calculation_schema(conn)
@@ -50804,6 +50819,91 @@ def _approver_can_handle(user: User | None, employee_email: str = "", record: di
     return employee_email.strip().lower() in scope
 
 
+def _leave_approval_routing_runtime_with_conn(
+    conn: sqlite3.Connection,
+    employee_user_id: int,
+):
+    if not has_app_context() or not _bool_setting(
+        current_app.config.get(APPROVAL_ROUTING_ENABLED_CONFIG), False
+    ):
+        return None
+    user = conn.execute(
+        "SELECT id, tenant_id, role, is_active FROM users WHERE id = ?",
+        (int(employee_user_id or 0),),
+    ).fetchone()
+    tenant_id = int(_row_get(user, "tenant_id") or 0)
+    if (
+        not user
+        or int(_row_get(user, "is_active") or 0) != 1
+        or tenant_id <= 0
+        or not _duty_coverage_feature_enabled(tenant_id)
+    ):
+        return None
+    from services.approval_routing import AbsenceCoverageRoutingService
+
+    service = AbsenceCoverageRoutingService(
+        conn,
+        tenant_id,
+        feature_enabled=True,
+        identity_secret=str(current_app.secret_key or ""),
+    )
+    actor = {
+        "user_id": int(user["id"]),
+        "tenant_id": tenant_id,
+        "role": str(user["role"] or "").strip().lower(),
+        "permissions": set(),
+    }
+    return service, actor
+
+
+def _start_leave_approval_routing_with_conn(
+    conn: sqlite3.Connection,
+    *,
+    request_id: int,
+    employee_user_id: int,
+) -> dict | None:
+    runtime = _leave_approval_routing_runtime_with_conn(conn, employee_user_id)
+    if not runtime:
+        return None
+    service, actor = runtime
+    row = conn.execute(
+        "SELECT approval_revision FROM leave_requests WHERE id = ?",
+        (int(request_id),),
+    ).fetchone()
+    revision = int(_row_get(row, "approval_revision") or 1)
+    return service.start(
+        int(request_id),
+        request_key=f"leave-submit:{int(request_id)}:r{revision}",
+        actor=actor,
+    )
+
+
+def _invalidate_leave_approval_routing_with_conn(
+    conn: sqlite3.Connection,
+    *,
+    request_id: int,
+    employee_user_id: int,
+) -> dict | None:
+    runtime = _leave_approval_routing_runtime_with_conn(conn, employee_user_id)
+    if not runtime:
+        return None
+    service, actor = runtime
+    link = conn.execute(
+        """
+        SELECT link_key FROM leave_duty_coverage_links
+        WHERE tenant_id = ? AND leave_request_id = ?
+          AND status IN ('PENDING_COORDINATOR', 'COORDINATED', 'ESCALATED_NO_REPLACEMENT')
+        ORDER BY id DESC LIMIT 1
+        """,
+        (int(actor["tenant_id"]), int(request_id)),
+    ).fetchone()
+    if not link:
+        return None
+    return service.invalidate_if_material_changed(
+        str(link["link_key"]), actor=actor, reason_code="LEAVE_CANCELLED"
+    )
+
+
 def _create_leave_request(
     employee_email: str,
     employee_id: int,
@@ -50818,10 +50918,36 @@ def _create_leave_request(
     attachment: str | None,
     attachment_path: str | None,
     submit: bool = True,
+    request_kind: str | None = None,
 ) -> int:
     now_ts = _now_ts()
     skip_overlap_guard = (leave_type or "").strip().lower() == "guard_tour_setup"
     status = "pending" if submit else "draft"
+    request_kind_aliases = {
+        "annual": "annual_leave",
+        "annual_leave": "annual_leave",
+        "cuti": "annual_leave",
+        "cuti_tahunan": "annual_leave",
+        "sakit": "sick_leave",
+        "sick": "sick_leave",
+        "sick_leave": "sick_leave",
+        "cuti_khusus": "special_leave",
+        "special": "special_leave",
+        "special_leave": "special_leave",
+        "unpaid": "unpaid_leave",
+        "unpaid_leave": "unpaid_leave",
+        "izin_tidak_masuk": "absence",
+        "tidak_masuk": "absence",
+        "izin_terlambat": "late_arrival",
+        "terlambat": "late_arrival",
+        "izin_pulang_cepat": "early_departure",
+        "pulang_cepat": "early_departure",
+        "izin": "permission",
+        "permission": "permission",
+        "guard_tour_setup": "guard_tour_setup",
+    }
+    raw_request_kind = str(request_kind or leave_type or "permission").strip().lower()
+    normalized_request_kind = request_kind_aliases.get(raw_request_kind, "permission")
     conn = _db_connect()
     try:
         conn.execute("BEGIN IMMEDIATE")
@@ -50858,9 +50984,9 @@ def _create_leave_request(
             INSERT INTO leave_requests (
                 employee_id, employee_user_id, assignment_id, employee_email,
                 client_id, site_id, client_id_snapshot, site_id_snapshot,
-                branch_id, leave_type, date_from, date_to, reason,
+                branch_id, leave_type, request_kind, date_from, date_to, reason,
                 attachment, attachment_path, status, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 employee_id,
@@ -50873,6 +50999,7 @@ def _create_leave_request(
                 site_id,
                 site_id,
                 leave_type,
+                normalized_request_kind,
                 date_from,
                 date_to,
                 reason,
@@ -50884,6 +51011,12 @@ def _create_leave_request(
             ),
         )
         request_id = int(cur.lastrowid)
+        if submit:
+            _start_leave_approval_routing_with_conn(
+                conn,
+                request_id=request_id,
+                employee_user_id=employee_user_id,
+            )
         conn.commit()
         return request_id
     except sqlite3.IntegrityError as exc:
@@ -50999,10 +51132,12 @@ def _transition_leave_request_employee(request_id: int, action: str, actor: User
     target_status = "pending" if action_key == "SUBMIT" else "cancelled"
     conn = _db_connect()
     try:
+        conn.execute("BEGIN IMMEDIATE")
         cur = conn.execute(
             """
             UPDATE leave_requests
-            SET status = ?, note = COALESCE(NULLIF(?, ''), note), updated_at = ?
+            SET status = ?, note = COALESCE(NULLIF(?, ''), note),
+                approval_revision = approval_revision + 1, updated_at = ?
             WHERE id = ? AND status = ?
             """,
             (target_status, (note or "").strip(), _now_ts(), int(request_id), current_status),
@@ -51010,6 +51145,18 @@ def _transition_leave_request_employee(request_id: int, action: str, actor: User
         if cur.rowcount != 1:
             conn.rollback()
             raise ValueError("Status pengajuan izin sudah berubah. Muat ulang data.")
+        if action_key == "SUBMIT":
+            _start_leave_approval_routing_with_conn(
+                conn,
+                request_id=int(request_id),
+                employee_user_id=int(actor.id),
+            )
+        else:
+            _invalidate_leave_approval_routing_with_conn(
+                conn,
+                request_id=int(request_id),
+                employee_user_id=int(actor.id),
+            )
         conn.commit()
         updated = _get_leave_request_by_id(request_id)
         return updated or {}

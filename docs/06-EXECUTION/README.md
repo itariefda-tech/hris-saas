@@ -3,7 +3,7 @@ title: Active Execution Index
 document_type: execution
 status: ACTIVE
 module: repository
-last_verified: 2026-08-16
+last_verified: 2026-08-17
 verified_against_commit: worktree
 supersedes: []
 code_references:
@@ -22,5 +22,7 @@ Execution documents describe future work and never replace canonical module rule
 - [Testing and Verification Governance](active-roadmaps/testing-verification-governance.md) — cost-aware local/hosted strategy, portable fixtures, split regression, and evidence boundaries.
 - [Employee Import XLSX](active-roadmaps/import_data_emplyee.md) — create-only, template-bound Employee Master import; Phase 0–10 and Phase 11 local gates complete, while external rollout evidence remains pending.
 - [Duty Coverage](active-roadmaps/duty-coverage.md) — planned and last-minute coverage workflow; Phase 0–9 and the controlled local tenant-19 rollout are complete through canonical Roster apply, emergency review/recovery, security/observability, durable notification retry, browser/performance readiness, and native SQLite restore. External staging/production gates remain on hold.
+- [Approval Routing, Delegation, and Supervisor Workspace](active-roadmaps/approval-routing-delegation.md) — design-only phased roadmap with ordered checklists/evidence gates: routine approval is delegated to a dedicated mobile/desktop Supervisor workspace, while Admin retains configuration, escalation/takeover, and high-risk/final control. Existing workflows remain unchanged until explicit per-type/scope opt-in.
+- [Duty Coverage Layered Approval Adapter](active-roadmaps/duty-coverage-layered-approval.md) — phased child roadmap for Duty Coverage: an optional Employee Kepala Regu reviews the absence-permission step, selects a canonical replacement with consent, and precedes Supervisor; optional Admin final control and canonical Roster/emergency contracts remain explicit.
 
 These are the active execution concerns at this checkpoint.
