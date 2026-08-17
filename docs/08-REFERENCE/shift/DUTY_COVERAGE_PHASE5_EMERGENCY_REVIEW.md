@@ -1,9 +1,9 @@
 ---
-title: Duty Coverage Tukar Jaga Phase 5 Emergency Apply and Review
+title: Duty Coverage Phase 5 Emergency Apply and Review
 document_type: evidence
 status: ACTIVE
 module: shift-work-mode
-concern: duty-coverage-tukar-jaga
+concern: duty-coverage
 owner: scheduling
 last_verified: 2026-08-16
 verified_against_commit: worktree
@@ -17,7 +17,7 @@ code_references:
   - tests/test_duty_coverage_phase1_foundation.py
 ---
 
-# Duty Coverage / Tukar Jaga — Phase 5 Emergency Apply and Review
+# Duty Coverage — Phase 5 Emergency Apply and Review
 
 Execution date: 2026-08-16  
 Implementation actor: Codex  

@@ -43,6 +43,13 @@ if [ -f ".env" ]; then
           export EMPLOYEE_IMPORT_XLSX_CREATE_ONLY_ENABLED
         fi
         ;;
+      DUTY_COVERAGE_ENABLED=*)
+        if [ -z "${DUTY_COVERAGE_ENABLED:-}" ]; then
+          DUTY_COVERAGE_ENABLED=${line#DUTY_COVERAGE_ENABLED=}
+          DUTY_COVERAGE_ENABLED=$(printf '%s' "$DUTY_COVERAGE_ENABLED" | sed "s/^[[:space:]]*//;s/[[:space:]]*$//;s/^['\"]//;s/['\"]$//")
+          export DUTY_COVERAGE_ENABLED
+        fi
+        ;;
     esac
   done < ".env"
 fi

@@ -21,6 +21,6 @@ Execution documents describe future work and never replace canonical module rule
 - [Shift Rotation & Crew external pilot](active-roadmaps/shift-rotation-crew-outsource.md) — implementation complete locally; external pilot evidence pending.
 - [Testing and Verification Governance](active-roadmaps/testing-verification-governance.md) — cost-aware local/hosted strategy, portable fixtures, split regression, and evidence boundaries.
 - [Employee Import XLSX](active-roadmaps/import_data_emplyee.md) — create-only, template-bound Employee Master import; Phase 0–10 and Phase 11 local gates complete, while external rollout evidence remains pending.
-- [Tukar Jaga](active-roadmaps/tukar-jaga.md) — planned and last-minute duty-coverage workflow; Phase 0–5 are complete locally through atomic canonical Roster apply, retained-lock off-day emergency override, and retrospective review with a 300 PASS / 0 FAIL / 1 optional HTTPS rehearsal SKIP expanded gate, while UI, notification delivery, recovery/downstream enforcement, and rollout remain pending.
+- [Duty Coverage](active-roadmaps/duty-coverage.md) — planned and last-minute coverage workflow; Phase 0–9 and the controlled local tenant-19 rollout are complete through canonical Roster apply, emergency review/recovery, security/observability, durable notification retry, browser/performance readiness, and native SQLite restore. External staging/production gates remain on hold.
 
 These are the active execution concerns at this checkpoint.

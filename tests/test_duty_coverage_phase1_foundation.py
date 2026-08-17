@@ -169,7 +169,7 @@ def duty_coverage_app(tmp_path, monkeypatch):
     application = presensi.create_app()
     application.config.update(
         TESTING=True,
-        DUTY_COVERAGE_TUKAR_JAGA_ENABLED=False,
+        DUTY_COVERAGE_ENABLED=False,
         EMPLOYEE_IMPORT_XLSX_CREATE_ONLY_ENABLED=True,
     )
     return application, db_path, contexts, tenant_a, tenant_b
@@ -464,7 +464,7 @@ def test_phase1_feature_flag_history_permission_and_http_tenant_site_isolation(
     assert empty_history.status_code == 200
     assert empty_history.get_json()["data"]["cases"] == []
 
-    application.config["DUTY_COVERAGE_TUKAR_JAGA_ENABLED"] = True
+    application.config["DUTY_COVERAGE_ENABLED"] = True
     presensi._set_owner_console_independent_features(
         {presensi.DUTY_COVERAGE_FEATURE_FLAG: True}, tenant_a
     )
@@ -485,7 +485,7 @@ def test_phase1_feature_flag_history_permission_and_http_tenant_site_isolation(
     assert created.status_code == 201
     case_key = created.get_json()["data"]["case_key"]
 
-    application.config["DUTY_COVERAGE_TUKAR_JAGA_ENABLED"] = False
+    application.config["DUTY_COVERAGE_ENABLED"] = False
     with application.test_client() as client:
         _login(client, context_a)
         history = client.get("/dashboard/admin/rosters/duty-coverage/cases")
@@ -512,7 +512,7 @@ def test_phase1_feature_flag_history_permission_and_http_tenant_site_isolation(
         "manager_operational",
         {"duty_coverage.view": True, "duty_coverage.coordinate": False},
     )
-    application.config["DUTY_COVERAGE_TUKAR_JAGA_ENABLED"] = True
+    application.config["DUTY_COVERAGE_ENABLED"] = True
     with application.test_client() as client:
         _login(client, context_a)
         denied_by_tenant_policy = client.post(
@@ -548,7 +548,7 @@ def test_phase1_owner_feature_builder_toggles_duty_coverage_without_package_chan
     duty_coverage_app,
 ):
     application, _, _, tenant_a, _ = duty_coverage_app
-    application.config["DUTY_COVERAGE_TUKAR_JAGA_ENABLED"] = True
+    application.config["DUTY_COVERAGE_ENABLED"] = True
     with application.test_client() as client:
         with client.session_transaction() as session:
             session["user"] = {
@@ -576,4 +576,4 @@ def test_phase1_owner_feature_builder_toggles_duty_coverage_without_package_chan
     assert before["addons"] == after["addons"]
     assert after["independent_features"][presensi.DUTY_COVERAGE_FEATURE_FLAG] is True
     assert after["independent_feature_states"][presensi.DUTY_COVERAGE_FEATURE_FLAG]["enabled"] is True
-    assert "Tukar Jaga / Duty Coverage" in page.get_data(as_text=True)
+    assert "Penggantian / Duty Coverage" in page.get_data(as_text=True)

@@ -1,4 +1,4 @@
--- Duty Coverage / Tukar Jaga Phase 1 additive persistence foundation.
+-- Duty Coverage Phase 1 additive persistence foundation.
 -- Runtime bootstrap uses services.duty_coverage.ensure_schema for the equivalent
 -- idempotent SQLite contract. This migration does not mutate canonical rosters,
 -- Leave, Assignment, Attendance, Timesheet, Overtime, or Payroll data.
@@ -90,6 +90,43 @@ CREATE TABLE IF NOT EXISTS duty_coverage_events (
   FOREIGN KEY(actor_user_id) REFERENCES users(id) ON DELETE RESTRICT
 );
 
+CREATE TABLE IF NOT EXISTS duty_coverage_security_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id INTEGER NOT NULL,
+  actor_user_id INTEGER NOT NULL,
+  actor_role TEXT NOT NULL,
+  denial_code TEXT NOT NULL,
+  route_name TEXT NOT NULL,
+  case_key_digest TEXT,
+  site_id INTEGER,
+  created_at TEXT NOT NULL,
+  FOREIGN KEY(tenant_id) REFERENCES tenants(id) ON DELETE RESTRICT,
+  FOREIGN KEY(actor_user_id) REFERENCES users(id) ON DELETE RESTRICT
+);
+
+CREATE TABLE IF NOT EXISTS duty_coverage_notification_outbox (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id INTEGER NOT NULL,
+  case_id INTEGER NOT NULL,
+  event_key TEXT NOT NULL,
+  recipient_user_id INTEGER NOT NULL,
+  title TEXT NOT NULL CHECK(length(title) <= 160),
+  message TEXT NOT NULL CHECK(length(message) <= 1000),
+  notification_type TEXT NOT NULL DEFAULT 'info',
+  status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending', 'processing', 'failed', 'delivered')),
+  attempt_count INTEGER NOT NULL DEFAULT 0 CHECK(attempt_count >= 0),
+  max_attempts INTEGER NOT NULL DEFAULT 5 CHECK(max_attempts BETWEEN 1 AND 10),
+  next_attempt_at TEXT NOT NULL,
+  last_error_code TEXT,
+  delivered_at TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  FOREIGN KEY(tenant_id) REFERENCES tenants(id) ON DELETE RESTRICT,
+  FOREIGN KEY(case_id) REFERENCES duty_coverage_cases(id) ON DELETE RESTRICT,
+  FOREIGN KEY(recipient_user_id) REFERENCES users(id) ON DELETE RESTRICT,
+  UNIQUE(tenant_id, case_id, event_key, recipient_user_id)
+);
+
 CREATE INDEX IF NOT EXISTS idx_duty_coverage_cases_tenant_status ON duty_coverage_cases(tenant_id, status, updated_at);
 CREATE INDEX IF NOT EXISTS idx_duty_coverage_cases_tenant_site_date ON duty_coverage_cases(tenant_id, site_id, duty_date);
 CREATE INDEX IF NOT EXISTS idx_duty_coverage_cases_review_due ON duty_coverage_cases(tenant_id, status, review_due_at);
@@ -102,6 +139,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_duty_coverage_apply_claim ON duty_coverage_
   WHERE apply_claim_token IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_duty_coverage_events_case ON duty_coverage_events(tenant_id, case_id, id);
 CREATE INDEX IF NOT EXISTS idx_duty_coverage_events_type_created ON duty_coverage_events(tenant_id, event_type, created_at);
+CREATE INDEX IF NOT EXISTS idx_duty_coverage_security_events_tenant_created ON duty_coverage_security_events(tenant_id, created_at, denial_code);
+CREATE INDEX IF NOT EXISTS idx_duty_coverage_notification_due ON duty_coverage_notification_outbox(tenant_id, status, next_attempt_at, id);
 
 CREATE TRIGGER IF NOT EXISTS trg_duty_coverage_events_no_update
 BEFORE UPDATE ON duty_coverage_events BEGIN
@@ -115,4 +154,11 @@ CREATE TRIGGER IF NOT EXISTS trg_duty_coverage_cases_no_delete
 BEFORE DELETE ON duty_coverage_cases BEGIN
   SELECT RAISE(ABORT, 'duty_coverage_cases cannot be deleted');
 END;
-
+CREATE TRIGGER IF NOT EXISTS trg_duty_coverage_security_events_no_update
+BEFORE UPDATE ON duty_coverage_security_events BEGIN
+  SELECT RAISE(ABORT, 'duty_coverage_security_events are immutable');
+END;
+CREATE TRIGGER IF NOT EXISTS trg_duty_coverage_security_events_no_delete
+BEFORE DELETE ON duty_coverage_security_events BEGIN
+  SELECT RAISE(ABORT, 'duty_coverage_security_events are immutable');
+END;

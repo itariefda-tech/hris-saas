@@ -1,9 +1,9 @@
 ---
-title: Duty Coverage Tukar Jaga Phase 2 Candidate Preview
+title: Duty Coverage Phase 2 Candidate Preview
 document_type: evidence
 status: ACTIVE
 module: shift-work-mode
-concern: duty-coverage-tukar-jaga
+concern: duty-coverage
 owner: scheduling
 last_verified: 2026-08-16
 verified_against_commit: worktree
@@ -14,7 +14,7 @@ code_references:
   - tests/test_duty_coverage_phase1_foundation.py
 ---
 
-# Duty Coverage / Tukar Jaga — Phase 2 Candidate Preview
+# Duty Coverage — Phase 2 Candidate Preview
 
 Execution date: 2026-08-16  
 Implementation actor: Codex  
@@ -198,7 +198,7 @@ Post-update documentation validation:
 ## 8. Residual Risks and Boundary
 
 - No candidate is stored, confirmed, or applied; Phase 2 is intentionally preview-only.
-- The API is available, but the Tukar Jaga workspace UI belongs to Phase 6.
+- The API is available, but the Duty Coverage workspace UI belongs to Phase 6.
 - Freshness tokens are consumed by the Phase 3 selection command; Phase 4 must
   revalidate again before canonical apply.
 - HMAC candidate keys are case-bound and change if the application secret rotates;

@@ -1,11 +1,11 @@
 ---
-title: Tukar Jaga Duty Coverage Roadmap
+title: Duty Coverage Roadmap
 document_type: execution
 status: ACTIVE
 module: shift-work-mode
-concern: duty-coverage-tukar-jaga
+concern: duty-coverage
 owner: scheduling
-last_verified: 2026-08-16
+last_verified: 2026-08-17
 verified_against_commit: worktree
 supersedes: []
 code_references:
@@ -16,6 +16,12 @@ code_references:
   - docs/08-REFERENCE/shift/DUTY_COVERAGE_PHASE3_PLANNED_COORDINATION.md
   - docs/08-REFERENCE/shift/DUTY_COVERAGE_PHASE4_CANONICAL_APPLY.md
   - docs/08-REFERENCE/shift/DUTY_COVERAGE_PHASE5_EMERGENCY_REVIEW.md
+  - docs/08-REFERENCE/shift/DUTY_COVERAGE_PHASE65_CANONICAL_NAMING.md
+  - docs/08-REFERENCE/shift/DUTY_COVERAGE_PHASE7_DOWNSTREAM_RECOVERY.md
+  - docs/08-REFERENCE/shift/DUTY_COVERAGE_PHASE8_SECURITY_OBSERVABILITY.md
+  - docs/08-REFERENCE/shift/DUTY_COVERAGE_PHASE9_OPERATIONAL_READINESS.md
+  - docs/08-REFERENCE/shift/DUTY_COVERAGE_PHASE9_OPERATOR_RUNBOOK.md
+  - docs/08-REFERENCE/shift/DUTY_COVERAGE_PHASE10_ROLLOUT_HANDOVER.md
   - templates/dashboard/admin_rosters.html
   - templates/dashboard/owner_console.html
   - tests/test_duty_coverage_phase1_foundation.py
@@ -23,27 +29,33 @@ code_references:
   - tests/test_duty_coverage_phase3_planned.py
   - tests/test_duty_coverage_phase4_apply.py
   - tests/test_duty_coverage_phase5_emergency.py
+  - tests/test_duty_coverage_phase65_naming.py
+  - tests/test_duty_coverage_phase7_recovery.py
+  - tests/test_duty_coverage_phase8_hardening.py
+  - tests/test_duty_coverage_phase9_operational.py
+  - tests/test_duty_coverage_phase9_playwright_e2e.py
+  - tests/test_duty_coverage_phase10_rollout.py
   - tests/test_shift_rotation_preview_rcr2.py
   - tests/test_attendance_calculation_stage5.py
 ---
 
-# Roadmap Fitur Tukar Jaga
+# Roadmap Fitur Duty Coverage
 
 Tanggal kebutuhan dicatat: 2026-08-16
 
-Status: **PHASE 5 COMPLETE LOCALLY — emergency apply, controlled locked off-day
-override, dan retrospective review tersedia; Phase 6 workspace UI belum dimulai**
+Status: **PHASE 10 LOCAL CONTROLLED ROLLOUT COMPLETE — external go-live evidence required**
 
-Domain internal: **Duty Coverage / Penggantian Jaga**
+Domain internal: **Duty Coverage**
 
-Label UI: **Tukar Jaga**
+Label UI: **Penggantian** — istilah global lintas fungsi outsource; route dan
+identifier internal tetap `duty-coverage`.
 
 Scope awal: employee outsource yang tidak dapat menjalankan roster dan harus
 digantikan employee lain pada site, tanggal, dan shift yang sama.
 
 ## 1. Tujuan
 
-Roadmap ini mengunci urutan kerja untuk membangun fitur Tukar Jaga tanpa membuat
+Roadmap ini mengunci urutan kerja untuk membangun fitur Duty Coverage tanpa membuat
 sumber jadwal paralel, tanpa mengubah Assignment permanen secara diam-diam, dan
 tanpa merusak authority chain Roster -> Attendance -> Timesheet/Overtime -> Payroll.
 
@@ -58,7 +70,7 @@ Target user flow:
 
 ```text
 Roster employee yang tidak dapat hadir
--> Buat kasus Tukar Jaga
+-> Buat kasus Duty Coverage
 -> Pilih Terencana atau Darurat
 -> Cari kandidat secara manual
 -> Sistem menyaring dan memvalidasi kandidat
@@ -86,7 +98,7 @@ Roster employee yang tidak dapat hadir
 
 ### 2.2 Interpretasi Produk Versi Pertama
 
-Nama UI tetap `Tukar Jaga`, tetapi behavior versi pertama adalah **penggantian satu
+Nama UI adalah `Penggantian`, tetapi behavior versi pertama adalah **penggantian satu
 arah**, bukan pertukaran jadwal simetris antara dua employee.
 
 ```text
@@ -117,7 +129,7 @@ kebijakan produksi sampai gate Phase 0 disetujui:
    dengan channel, waktu, dan catatan wajib.
 7. Approval izin/cuti tidak harus menunggu pengganti ditemukan.
 8. Emergency Apply hanya diberikan kepada permission khusus dan wajib direview.
-9. Feature flag Tukar Jaga berdiri sendiri, default off, dan tidak terikat paket.
+9. Feature flag Duty Coverage berdiri sendiri, default off, dan tidak terikat paket.
 
 ## 3. Source of Truth dan Urutan Baca Wajib
 
@@ -170,10 +182,10 @@ authority. Drift wajib dicatat dan contract diperbarui sebelum coding dilanjutka
 ### 4.1 Roster Adalah Authority Jadwal Harian
 
 `employee_rosters` adalah canonical dated schedule berdasarkan ADR-004. Rotation &
-Crew, bulk shift, copy, import CSV, dan Tukar Jaga hanya boleh menjadi authoring
+Crew, bulk shift, copy, import CSV, dan Duty Coverage hanya boleh menjadi authoring
 workflow yang hasil akhirnya diterapkan ke tabel tersebut.
 
-Tukar Jaga dilarang membuat tabel jadwal alternatif yang dibaca langsung oleh
+Duty Coverage dilarang membuat tabel jadwal alternatif yang dibaca langsung oleh
 Attendance.
 
 ### 4.2 Satu Employee Satu Roster per Tanggal
@@ -195,21 +207,21 @@ Generic roster upsert saat ini menolak:
 - overwrite non-manual atas roster existing;
 - concurrency ketika `expected_updated_at` sudah berubah.
 
-Emergency Tukar Jaga memerlukan jalur override khusus yang tidak membuka generic
+Emergency Duty Coverage memerlukan jalur override khusus yang tidak membuka generic
 edit. Jalur tersebut harus mempertahankan lock, memerlukan alasan dan permission,
 serta tetap dilarang setelah Attendance snapshot terbentuk.
 
 ### 4.4 Leave dan Attendance Tetap Domain Terpisah
 
 Leave memiliki request dan approval lifecycle sendiri. Hanya approved leave yang
-mempengaruhi Attendance. Kasus Tukar Jaga boleh mereferensikan Leave, tetapi tidak
+mempengaruhi Attendance. Kasus Duty Coverage boleh mereferensikan Leave, tetapi tidak
 boleh mengubah request pending menjadi approved atau membuat approved leave palsu.
 
-### 4.5 Assignment Tidak Boleh Diubah oleh Tukar Jaga
+### 4.5 Assignment Tidak Boleh Diubah oleh Duty Coverage
 
 Assignment memiliki ownership tanggal dan deployment sendiri berdasarkan ADR-003.
-Tukar Jaga hanya memakai Assignment aktif milik kandidat untuk membuktikan bahwa
-kandidat memang valid pada tenant/site/tanggal tersebut. Apply Tukar Jaga tidak
+Duty Coverage hanya memakai Assignment aktif milik kandidat untuk membuktikan bahwa
+kandidat memang valid pada tenant/site/tanggal tersebut. Apply Duty Coverage tidak
 membuat, memperpanjang, memindahkan, atau mengakhiri Assignment.
 
 ### 4.6 Downstream Authority Tidak Boleh Dipintas
@@ -225,14 +237,14 @@ employee_rosters
 -> Payroll
 ```
 
-Tukar Jaga tidak menulis payroll, timesheet, overtime, atau legacy attendance secara
+Duty Coverage tidak menulis payroll, timesheet, overtime, atau legacy attendance secara
 langsung.
 
 ## 5. Glosarium
 
 | Istilah | Arti |
 | --- | --- |
-| Kasus Tukar Jaga | Record workflow yang menghubungkan duty asal, employee tidak hadir, kandidat/pengganti, keputusan, apply, dan review. |
+| Kasus Duty Coverage | Record workflow yang menghubungkan duty asal, employee tidak hadir, kandidat/pengganti, keputusan, apply, dan review. |
 | Duty asal | Roster canonical milik employee yang tidak dapat hadir. |
 | Employee tidak hadir | Employee yang semula dijadwalkan pada duty asal. |
 | Pengganti | Employee yang mengambil duty tersebut. |
@@ -250,7 +262,7 @@ langsung.
 Invariant utama:
 
 ```text
-UI Tukar Jaga
+UI Penggantian
 -> Duty Coverage application service
 -> tenant/permission/eligibility/concurrency validation
 -> canonical roster mutation
@@ -260,22 +272,22 @@ UI Tukar Jaga
 
 Setiap invariant berikut wajib memiliki regression test:
 
-- [ ] `employee_rosters` tetap satu-satunya schedule authority.
-- [ ] Duty asal milik employee tidak hadir tidak dihapus atau dipindahkan.
-- [ ] Roster pengganti selalu tenant-scoped dan date-scoped.
-- [ ] Assignment kandidat hanya dibaca; tidak dimutasi.
-- [ ] Leave approval hanya dimutasi oleh owner Leave.
-- [ ] Attendance/Timesheet/Overtime/Payroll tidak ditulis langsung.
-- [ ] Apply planned maupun emergency bersifat atomic dan idempotent.
-- [ ] Attendance snapshot menjadi hard blocker perubahan roster.
-- [ ] Setiap override locked roster memiliki permission, alasan, before/after, dan audit.
-- [ ] Cross-tenant dan cross-site candidate tidak dapat lolos versi pertama.
+- [x] `employee_rosters` tetap satu-satunya schedule authority.
+- [x] Duty asal milik employee tidak hadir tidak dihapus atau dipindahkan.
+- [x] Roster pengganti selalu tenant-scoped dan date-scoped.
+- [x] Assignment kandidat hanya dibaca; tidak dimutasi.
+- [x] Leave approval hanya dimutasi oleh owner Leave.
+- [x] Attendance/Timesheet/Overtime/Payroll tidak ditulis langsung.
+- [x] Apply planned maupun emergency bersifat atomic dan idempotent.
+- [x] Attendance snapshot menjadi hard blocker perubahan roster.
+- [x] Setiap override locked roster memiliki permission, alasan, before/after, dan audit.
+- [x] Cross-tenant dan cross-site candidate tidak dapat lolos versi pertama.
 
 Larangan:
 
 - membuat `replacement_schedules` yang dibaca langsung Attendance;
 - menghapus roster employee tidak hadir agar tampak tidak dijadwalkan;
-- menganggap kasus Tukar Jaga sebagai approved leave;
+- menganggap kasus Duty Coverage sebagai approved leave;
 - membuat Assignment sementara secara diam-diam;
 - menulis shift/site/employee dari request tanpa resolver tenant-scoped;
 - memakai nama employee sebagai identity persistence;
@@ -289,7 +301,7 @@ Larangan:
 
 ### 7.1 In Scope Versi Pertama
 
-- workspace admin `Roster -> Tukar Jaga`;
+- workspace admin `Roster -> Penggantian`;
 - pembuatan kasus dari roster atau dari CTA Leave Approval;
 - mode terencana dan darurat;
 - pencarian kandidat manual dengan filter dan server-side eligibility;
@@ -335,7 +347,7 @@ Employee submit izin/cuti
 -> Leave berada pada workflow canonical
 -> Admin melihat badge "Pengganti belum disiapkan"
 -> Admin klik "Siapkan Pengganti"
--> Kasus Tukar Jaga draft mereferensikan Leave dan duty asal
+-> Kasus Duty Coverage draft mereferensikan Leave dan duty asal
 -> Koordinator mencari kandidat
 -> Kandidat ditemukan dan dikonfirmasi
 -> Planned coverage di-approve
@@ -349,7 +361,7 @@ Employee submit izin/cuti
 
 ```text
 Admin membuka roster employee
--> Pilih "Siapkan Tukar Jaga"
+-> Pilih "Siapkan Duty Coverage"
 -> Pilih alasan dan kaitkan Leave bila tersedia
 -> Cari serta konfirmasi kandidat
 -> Preview
@@ -361,7 +373,7 @@ Admin membuka roster employee
 
 ```text
 Employee no-show / memberi kabar menjelang check-in
--> Admin membuka "Tukar Jaga Darurat"
+-> Admin membuka "Duty Coverage Darurat"
 -> Pilih duty asal dan alasan wajib
 -> Cari kandidat yang tersedia saat itu
 -> Catat kesediaan dan channel konfirmasi
@@ -541,7 +553,7 @@ Kasus hanya dapat dibuat dari roster canonical yang:
 - belum melewati downstream lock yang membuat perubahan operasional tidak sah;
 - memiliki Assignment/context yang dapat dijelaskan oleh runtime authority.
 
-Duty asal tetap tidak dimutasi oleh apply Tukar Jaga. Link kasus menjadi evidence
+Duty asal tetap tidak dimutasi oleh apply Duty Coverage. Link kasus menjadi evidence
 bahwa kebutuhan coverage berasal dari roster tersebut.
 
 ## 13. Candidate Search dan Eligibility
@@ -611,7 +623,7 @@ Planned flow wajib:
 
 - mengizinkan draft ketika Leave masih pending;
 - menampilkan status Leave secara read-only;
-- tidak mengubah Leave dari service Tukar Jaga;
+- tidak mengubah Leave dari service Duty Coverage;
 - membutuhkan candidate confirmed sebelum approval;
 - membutuhkan preview before/after;
 - memvalidasi ulang Leave, candidate, roster, Assignment, dan snapshot saat apply;
@@ -664,7 +676,7 @@ tidak menyimpan screenshot chat/file pada versi pertama.
 
 ### 16.2 Planned Approval
 
-Approval Tukar Jaga berbeda dari approval Leave. Approver bertanggung jawab atas
+Approval Duty Coverage berbeda dari approval Leave. Approver bertanggung jawab atas
 kelayakan jadwal pengganti, bukan atas hak Leave employee asal.
 
 ### 16.3 Emergency Review
@@ -715,7 +727,7 @@ event transaksional.
 
 ### 18.1 Locked Roster
 
-Generic roster edit tetap menolak locked row. Tukar Jaga tidak boleh memanggil
+Generic roster edit tetap menolak locked row. Duty Coverage tidak boleh memanggil
 generic unlock. Dedicated override hanya berlaku untuk:
 
 - roster kandidat yang merupakan off-day;
@@ -752,7 +764,7 @@ berubah setelah preview wajib diuji.
 
 - hanya link/read status canonical;
 - CTA `Siapkan Pengganti` boleh muncul pada approval/detail Leave;
-- Tukar Jaga tidak approve/reject/cancel Leave;
+- Duty Coverage tidak approve/reject/cancel Leave;
 - pembatalan Leave setelah coverage applied menghasilkan alert/review, bukan silent
   roster rollback.
 
@@ -766,7 +778,7 @@ berubah setelah preview wajib diuji.
 
 ### 19.3 Timesheet dan Overtime
 
-- Tukar Jaga tidak menentukan kompensasi atau overtime;
+- Duty Coverage tidak menentukan kompensasi atau overtime;
 - downstream menghitung dari Attendance canonical;
 - apply/recovery setelah Timesheet lock wajib diblokir;
 - emergency case yang belum direview harus terlihat sebelum lock jika policy final
@@ -783,8 +795,8 @@ berubah setelah preview wajib diuji.
 
 - Assignment hanya untuk eligibility dan context replacement;
 - Rotation/Crew membership tidak berubah;
-- apply Tukar Jaga mengubah satu daily roster, bukan template rotasi;
-- regenerate Rotation/Crew harus tetap mempertahankan roster existing hasil Tukar Jaga.
+- apply Duty Coverage mengubah satu daily roster, bukan template rotasi;
+- regenerate Rotation/Crew harus tetap mempertahankan roster existing hasil Duty Coverage.
 
 ## 20. UI/UX Admin
 
@@ -793,16 +805,16 @@ berubah setelah preview wajib diuji.
 ```text
 HR Management
 -> Roster
--> Tukar Jaga
+-> Duty Coverage
 ```
 
-Tukar Jaga direkomendasikan sebagai parent responsibility/tab tersendiri pada halaman
+Duty Coverage direkomendasikan sebagai parent responsibility/tab tersendiri pada halaman
 Roster, tidak dicampur ke form Daily Create atau filter List.
 
 ### 20.2 Binder Tabs
 
 ```text
-Tukar Jaga
+Duty Coverage
 ├── Perlu Ditangani
 ├── Sedang Diproses
 └── Riwayat
@@ -1080,7 +1092,18 @@ Status saat roadmap dibuat:
 - [x] Emergency Apply Phase 5 tersedia melalui dedicated permission, explicit
       consent/reason, locked off-day override dengan retained lock, Attendance
       hard blocker, mandatory review, separation-of-duty, SLA/overdue/anomaly
-      visibility, replay, race, dan rollback proof; workspace UI belum dibuat.
+      visibility, replay, race, dan rollback proof.
+- [x] Workspace Phase 6 tersedia di Roster dengan binder state, planned/emergency
+      flow, Leave CTA, permission-aware action, best-effort in-app notification,
+      responsive/accessibility behavior, dan browser E2E.
+- [x] Phase 7 membuktikan Attendance replacement/Leave/no-show/overnight, menyediakan
+      exact safe recovery sebelum downstream evidence, menolak recovery setelah
+      Attendance/Timesheet/Overtime/Payroll dengan correction guidance, dan
+      mempertahankan immutable event serta authority chain resmi.
+- [x] Phase 8 menutup tenant/site IDOR dan privilege telemetry secara redacted,
+      membuktikan CAS race/replay, menyediakan metrics/alert plus consistency/audit
+      snapshot, dan memulihkan stale apply claim tanpa mutation Roster hanya setelah
+      seluruh proof gate lulus.
 
 ### 27.2 Master Phase Tracker
 
@@ -1090,11 +1113,12 @@ Status saat roadmap dibuat:
 - [x] **Phase 3 — Planned Coverage dan Integrasi Leave**
 - [x] **Phase 4 — Canonical Apply untuk Roster Pengganti**
 - [x] **Phase 5 — Emergency Apply dan Controlled Locked-Roster Override**
-- [ ] **Phase 6 — UI Workspace, Consent, Approval, dan Notification**
-- [ ] **Phase 7 — Attendance/Timesheet Integration dan Safe Recovery**
-- [ ] **Phase 8 — Security, Concurrency, Audit, dan Observability Hardening**
-- [ ] **Phase 9 — Browser E2E, Performance, dan Operational Readiness**
-- [ ] **Phase 10 — Controlled Rollout dan Handover**
+- [x] **Phase 6 — UI Workspace, Consent, Approval, dan Notification**
+- [x] **Phase 6.5 — Canonical Naming Refactor**
+- [x] **Phase 7 — Attendance/Timesheet Integration dan Safe Recovery**
+- [x] **Phase 8 — Security, Concurrency, Audit, dan Observability Hardening**
+- [x] **Phase 9 — Browser E2E, Performance, dan Operational Readiness**
+- [!] **Phase 10 — Local tenant 19 rollout complete; external go-live on hold**
 
 Phase berikutnya tidak boleh dimulai sebelum seluruh mandatory gate phase sebelumnya
 `[x]`, kecuali dependency benar-benar independen dan alasannya dicatat.
@@ -1109,7 +1133,7 @@ produk yang eksplisit sebelum schema atau UI dibuat.
 Checklist pekerjaan:
 
 - [x] Baca ulang seluruh source of truth Section 3.
-- [x] Catat `git status` dan pisahkan perubahan user dari scope Tukar Jaga.
+- [x] Catat `git status` dan pisahkan perubahan user dari scope Duty Coverage.
 - [x] Trace Roster UI -> route -> validation -> mutation -> audit -> reload.
 - [x] Trace Leave submit/approve/reject/cancel dan Attendance precedence.
 - [x] Trace Attendance readiness/check-in/snapshot/correction.
@@ -1143,7 +1167,7 @@ Mandatory gate:
 - [x] Controlled locked off-day override disetujui untuk Phase 5 dengan snapshot,
       permission, reason, retained lock, dan review guards.
 - [x] Baseline 149 PASS, 0 FAIL, 0 SKIP dicatat dan tidak disalahklaim sebagai
-      bukti fitur Tukar Jaga.
+      bukti fitur Duty Coverage.
 - [x] Scope Phase 1 hanya foundation, tanpa apply production.
 
 Evidence penyelesaian:
@@ -1254,7 +1278,7 @@ Checklist pekerjaan:
 Mandatory gate:
 
 - [x] Planned case mencapai `APPROVED` dengan audit lengkap.
-- [x] Leave tidak pernah dimutasi oleh service Tukar Jaga.
+- [x] Leave tidak pernah dimutasi oleh service Duty Coverage.
 - [x] Duplicate active case untuk duty sama ditolak.
 - [x] Candidate change mempertahankan history, bukan overwrite evidence.
 - [x] Refresh/back-forward tidak menduplikasi command.
@@ -1285,7 +1309,7 @@ Checklist pekerjaan:
 - [x] Tambahkan failure injection pada setiap mutation step.
 - [x] Tambahkan double-click/two-tabs/race tests.
 - [x] Tambahkan Attendance resolver regression setelah reload.
-- [x] Pastikan Rotation/Bulk existing tidak menimpa roster hasil Tukar Jaga.
+- [x] Pastikan Rotation/Bulk existing tidak menimpa roster hasil Duty Coverage.
 
 Mandatory gate:
 
@@ -1341,181 +1365,221 @@ Evidence penyelesaian:
 
 ### Phase 6 — UI Workspace, Consent, Approval, dan Notification
 
-Status: `[ ] NOT STARTED`
+Status: `[x] COMPLETE_LOCAL`
 
 Tujuan: menyediakan workflow admin lengkap mengikuti pola dashboard canonical.
 
 Checklist pekerjaan:
 
-- [ ] Tambahkan entry Roster -> Tukar Jaga.
-- [ ] Implementasikan binder Perlu Ditangani/Sedang Diproses/Riwayat.
-- [ ] Implementasikan create planned/emergency form.
-- [ ] Implementasikan candidate search/filter/result reasons.
-- [ ] Implementasikan consent form.
-- [ ] Implementasikan preview before/after.
-- [ ] Implementasikan modal approve/apply/emergency/review/cancel.
-- [ ] Implementasikan loading/empty/blocker/warning/success/failure/retry states.
-- [ ] Tambahkan CTA/badge dari Leave tanpa mencampur ownership.
-- [ ] Implementasikan in-app notification/outbox integration jika tersedia.
-- [ ] Verifikasi desktop/tablet/mobile, light/dark, overflow, focus, keyboard, ARIA.
-- [ ] Pastikan script tidak terinisialisasi ganda setelah reload/navigation.
+- [x] Tambahkan entry Roster -> Penggantian.
+- [x] Implementasikan binder Perlu Ditangani/Sedang Diproses/Riwayat.
+- [x] Implementasikan create planned/emergency form.
+- [x] Implementasikan candidate search/filter/result reasons.
+- [x] Implementasikan consent form.
+- [x] Implementasikan preview before/after.
+- [x] Implementasikan modal approve/apply/emergency/review/cancel.
+- [x] Implementasikan loading/empty/blocker/warning/success/failure/retry states.
+- [x] Tambahkan CTA/badge dari Leave tanpa mencampur ownership.
+- [x] Implementasikan in-app notification/outbox integration jika tersedia.
+- [x] Verifikasi desktop/tablet/mobile, light/dark, overflow, focus, keyboard, ARIA.
+- [x] Pastikan script tidak terinisialisasi ganda setelah reload/navigation.
 
 Mandatory gate:
 
-- [ ] User dapat menyelesaikan planned dan emergency flow melalui UI.
-- [ ] UI tidak menawarkan action yang backend akan izinkan berbeda.
-- [ ] Blocker dan next action terlihat jelas.
-- [ ] Reload/hard refresh/back-forward mempertahankan state.
-- [ ] Mobile/accessibility tidak memiliki blocker.
-- [ ] Notification failure tidak memalsukan apply failure atau success.
+- [x] User dapat menyelesaikan planned dan emergency flow melalui UI.
+- [x] UI tidak menawarkan action yang backend akan izinkan berbeda.
+- [x] Blocker dan next action terlihat jelas.
+- [x] Reload/hard refresh/back-forward mempertahankan state.
+- [x] Mobile/accessibility tidak memiliki blocker.
+- [x] Notification failure tidak memalsukan apply failure atau success.
 
 Evidence penyelesaian:
 
-- [ ] Screenshot/video, accessibility result, notification evidence, UI tests,
+- [x] Screenshot/video, accessibility result, notification evidence, UI tests,
       risiko, dan reviewer dicatat pada Section 27.3.
+
+### Phase 6.5 — Canonical Naming Refactor
+
+Status: `[x] COMPLETE_LOCAL`
+
+Tujuan: menghapus naming lama dari seluruh source aktif dan membekukan kontrak
+`Penggantian` untuk UI serta `Duty Coverage`/`duty_coverage` untuk domain teknis,
+sebelum integrasi downstream Phase 7 dimulai.
+
+Checklist pekerjaan:
+
+- [x] Bekukan matriks UI/domain/code/route/config/feature/tenant setting canonical.
+- [x] Pertahankan route `/rosters/duty-coverage`, permission `duty_coverage.*`,
+      service, dan tabel `duty_coverage_*` tanpa migrasi schema yang tidak perlu.
+- [x] Ubah global config menjadi `DUTY_COVERAGE_ENABLED`.
+- [x] Ubah feature key menjadi `duty_coverage`.
+- [x] Ubah tenant setting menjadi `independent_feature_duty_coverage`.
+- [x] Migrasikan entitlement aktif tenant 19 dan hapus setting lama secara atomic.
+- [x] Selaraskan Owner Builder, launcher Mac/Windows, `.env` lokal, UI copy,
+      notification copy, service messages, dan test fixture.
+- [x] Rename roadmap aktif menjadi `duty-coverage.md` dan perbarui link aktif.
+- [x] Tambahkan regression zero-residue dan canonical contract.
+- [x] Jalankan full Duty Coverage regression dan dependency/downstream gate.
+- [x] Verifikasi tenant 19 melalui Owner Builder/API/Chromium setelah server restart.
+- [x] Catat evidence final, risiko, PASS/FAIL/SKIP, dan batas Git history/archive.
+
+Mandatory gate:
+
+- [x] Tidak ada residue naming lama pada source aktif, setting aktif, test, atau
+      dokumentasi non-archive.
+- [x] Tenant 19 tetap `global_enabled=true`, `tenant_enabled=true`, dan workspace
+      UI `Penggantian` tetap dapat dibuka.
+- [x] Owner Builder menyimpan/membaca feature key canonical tanpa compatibility key.
+- [x] Route/API/permission/table contract tidak berubah dan regression tetap hijau.
+- [x] Git history serta `docs/90-ARCHIVE` tetap tidak ditulis ulang.
+
+Evidence penyelesaian:
+
+- [x] Naming inventory, state migration, zero-residue scan, automated tests,
+      browser tenant 19, risiko, dan reviewer dicatat pada Section 27.3.
 
 ### Phase 7 — Attendance/Timesheet Integration dan Safe Recovery
 
-Status: `[ ] NOT STARTED`
+Status: `[x] COMPLETE LOCALLY`
 
 Tujuan: membuktikan downstream memakai roster pengganti dan recovery tidak merusak
 authority chain.
 
 Checklist pekerjaan:
 
-- [ ] Test check-in readiness replacement setelah apply.
-- [ ] Test absent employee dengan approved Leave.
-- [ ] Test absent employee tanpa approved Leave/no-show.
-- [ ] Test overnight shift dan date boundary.
-- [ ] Test Attendance snapshot blocking apply/recovery.
-- [ ] Implementasikan pre-apply cancel.
-- [ ] Implementasikan safe recovery untuk inserted roster.
-- [ ] Implementasikan safe restore untuk replaced off-day roster.
-- [ ] Enforce Timesheet/Overtime/Payroll lock blockers.
-- [ ] Tambahkan incident guidance untuk post-snapshot correction.
-- [ ] Verifikasi official calculation source tidak berubah.
-- [ ] Verifikasi Rotation regenerate mempertahankan roster existing.
+- [x] Test check-in readiness replacement setelah apply.
+- [x] Test absent employee dengan approved Leave.
+- [x] Test absent employee tanpa approved Leave/no-show.
+- [x] Test overnight shift dan date boundary.
+- [x] Test Attendance snapshot blocking apply/recovery.
+- [x] Implementasikan pre-apply cancel.
+- [x] Implementasikan safe recovery untuk inserted roster.
+- [x] Implementasikan safe restore untuk replaced off-day roster.
+- [x] Enforce Timesheet/Overtime/Payroll lock blockers.
+- [x] Tambahkan incident guidance untuk post-snapshot correction.
+- [x] Verifikasi official calculation source tidak berubah.
+- [x] Verifikasi Rotation regenerate mempertahankan roster existing.
 
 Mandatory gate:
 
-- [ ] Attendance replacement resolved dari `employee_rosters`.
-- [ ] Approved Leave precedence employee asal tetap benar.
-- [ ] Safe recovery hanya bekerja sebelum downstream evidence.
-- [ ] Recovery mengembalikan exact before state dan mempertahankan event history.
-- [ ] Post-lock recovery ditolak dengan actionable message.
-- [ ] Timesheet/Overtime/Payroll authority chain tetap utuh.
+- [x] Attendance replacement resolved dari `employee_rosters`.
+- [x] Approved Leave precedence employee asal tetap benar.
+- [x] Safe recovery hanya bekerja sebelum downstream evidence.
+- [x] Recovery mengembalikan exact before state dan mempertahankan event history.
+- [x] Post-lock recovery ditolak dengan actionable message.
+- [x] Timesheet/Overtime/Payroll authority chain tetap utuh.
 
 Evidence penyelesaian:
 
-- [ ] Attendance snapshots/calculations, recovery before/after, lock denial, full
+- [x] Attendance snapshots/calculations, recovery before/after, lock denial, full
       downstream tests, risiko, dan reviewer dicatat pada Section 27.3.
 
 ### Phase 8 — Security, Concurrency, Audit, dan Observability Hardening
 
-Status: `[ ] NOT STARTED`
+Status: `[x] COMPLETE LOCALLY`
 
 Tujuan: menutup abuse, race, audit gap, dan operational blind spot.
 
 Checklist pekerjaan:
 
-- [ ] Review tenant/client/site isolation seluruh query dan endpoint.
-- [ ] Review CSRF, session, route permission, and IDOR.
-- [ ] Review reason/note redaction dan log safety.
-- [ ] Jalankan concurrency matrix dua case/duty/candidate/admin/tab.
-- [ ] Jalankan idempotency/replay/network-timeout matrix.
-- [ ] Verifikasi event immutability dan audit before/after.
-- [ ] Implementasikan metrics dan alert Section 24.
-- [ ] Implementasikan consistency checker case <-> roster source reference.
-- [ ] Implementasikan safe stale APPLYING recovery.
-- [ ] Verifikasi kill switch mutation/history behavior.
-- [ ] Tambahkan abuse tests untuk self-review dan privilege escalation.
-- [ ] Jalankan dependency/static/security checks relevan.
+- [x] Review tenant/client/site isolation seluruh query dan endpoint.
+- [x] Review CSRF, session, route permission, and IDOR.
+- [x] Review reason/note redaction dan log safety.
+- [x] Jalankan concurrency matrix dua case/duty/candidate/admin/tab.
+- [x] Jalankan idempotency/replay/network-timeout matrix.
+- [x] Verifikasi event immutability dan audit before/after.
+- [x] Implementasikan metrics dan alert Section 24.
+- [x] Implementasikan consistency checker case <-> roster source reference.
+- [x] Implementasikan safe stale APPLYING recovery.
+- [x] Verifikasi kill switch mutation/history behavior.
+- [x] Tambahkan abuse tests untuk self-review dan privilege escalation.
+- [x] Jalankan dependency/static/security checks relevan.
 
 Mandatory gate:
 
-- [ ] Tidak ada cross-tenant/site IDOR.
-- [ ] Tidak ada race yang membuat double roster atau double apply.
-- [ ] Audit cukup untuk merekonstruksi siapa, kapan, mengapa, dan before/after.
-- [ ] Alert dapat mendeteksi review overdue dan inconsistent apply.
-- [ ] Stale recovery tidak mengubah roster tanpa proof.
-- [ ] Kill switch teruji.
+- [x] Tidak ada cross-tenant/site IDOR.
+- [x] Tidak ada race yang membuat double roster atau double apply.
+- [x] Audit cukup untuk merekonstruksi siapa, kapan, mengapa, dan before/after.
+- [x] Alert dapat mendeteksi review overdue dan inconsistent apply.
+- [x] Stale recovery tidak mengubah roster tanpa proof.
+- [x] Kill switch teruji.
 
 Evidence penyelesaian:
 
-- [ ] Security matrix, concurrency logs, audit sample, metrics/alert output, test
+- [x] Security matrix, concurrency logs, audit sample, metrics/alert output, test
       results, risiko, dan reviewer dicatat pada Section 27.3.
 
 ### Phase 9 — Browser E2E, Performance, dan Operational Readiness
 
-Status: `[ ] NOT STARTED`
+Status: `[x] COMPLETE LOCALLY`
 
 Tujuan: membuktikan flow nyata, persistence, scale, dan kesiapan operator.
 
 Checklist pekerjaan:
 
-- [ ] Browser E2E planned Leave -> candidate -> approve -> apply -> reload.
-- [ ] Browser E2E emergency -> locked off-day -> apply -> review -> reload.
-- [ ] Browser E2E blocker no candidate/roster/leave/attendance.
-- [ ] Browser E2E double-click/two-tabs/back-forward/network retry.
-- [ ] Browser E2E permission/cross-tenant denial.
-- [ ] Browser E2E cancellation dan safe recovery.
-- [ ] Load test candidate search pada skala tenant representatif.
-- [ ] Ukur apply transaction dan SQLite lock duration.
-- [ ] Uji notification retry dan alert.
-- [ ] Tulis operator runbook, incident, recovery, kill switch, audit lookup.
-- [ ] Jalankan full relevant local regression bertahap sesuai AGENTS.md.
-- [ ] Rehearsal migration/backup/restore pada database disposable.
+- [x] Browser E2E planned Leave -> candidate -> approve -> apply -> reload.
+- [x] Browser E2E emergency -> locked off-day -> apply -> review -> reload.
+- [x] Browser E2E blocker no candidate/roster/leave/attendance.
+- [x] Browser E2E double-click/two-tabs/back-forward/network retry.
+- [x] Browser E2E permission/cross-tenant denial.
+- [x] Browser E2E cancellation dan safe recovery.
+- [x] Load test candidate search pada skala tenant representatif.
+- [x] Ukur apply transaction dan SQLite lock duration.
+- [x] Uji notification retry dan alert.
+- [x] Tulis operator runbook, incident, recovery, kill switch, audit lookup.
+- [x] Jalankan full relevant local regression bertahap sesuai AGENTS.md.
+- [x] Rehearsal migration/backup/restore pada database disposable.
 
 Mandatory gate:
 
-- [ ] Browser E2E membuktikan persistence setelah reload.
-- [ ] Planned dan emergency happy path lulus.
-- [ ] Blocker/race/retry tidak membuat partial write.
-- [ ] Performance target dikalibrasi dan terdokumentasi.
-- [ ] Full relevant regression 0 unexplained failure.
-- [ ] Operator dapat menjalankan recovery/kill switch dari runbook.
+- [x] Browser E2E membuktikan persistence setelah reload.
+- [x] Planned dan emergency happy path lulus.
+- [x] Blocker/race/retry tidak membuat partial write.
+- [x] Performance target dikalibrasi dan terdokumentasi.
+- [x] Full relevant regression 0 unexplained failure.
+- [x] Operator dapat menjalankan recovery/kill switch dari runbook.
 
 Evidence penyelesaian:
 
-- [ ] Video/screenshot/log, PASS/FAIL/SKIP, benchmark, backup/restore, runbook, risiko,
+- [x] Screenshot/log, PASS/FAIL/SKIP, benchmark, backup/restore, runbook, risiko,
       dan reviewer dicatat pada Section 27.3.
 
 ### Phase 10 — Controlled Rollout dan Handover
 
-Status: `[ ] NOT STARTED`
+Status: `[!] LOCAL CONTROLLED ROLLOUT COMPLETE — EXTERNAL GO-LIVE EVIDENCE REQUIRED`
 
 Tujuan: mengaktifkan fitur secara bertahap tanpa menganggap local tests sebagai bukti
 production.
 
 Checklist pekerjaan:
 
-- [ ] Feature default off dan package-independent.
-- [ ] Enable internal development tenant/site.
-- [ ] Jalankan pilot planned case dengan data sintetis/disposable.
-- [ ] Jalankan pilot emergency case dengan data sintetis/disposable.
-- [ ] Review metrics, audit, alert, notification, kill switch, dan recovery.
+- [x] Feature default off dan package-independent.
+- [x] Enable internal development tenant/site.
+- [x] Jalankan pilot planned case dengan data sintetis/disposable.
+- [x] Jalankan pilot emergency case dengan data sintetis/disposable.
+- [x] Review metrics, audit, alert, notification, kill switch, dan recovery.
 - [ ] Enable staging/demo setelah target, credentials, dan change window disetujui.
-- [ ] Rehearsal native backup/restore target environment.
+- [x] Rehearsal native backup/restore target lokal SQLite.
 - [ ] Pilot production dengan jumlah/site terbatas dan owner operasional.
 - [ ] Review feedback admin, kepala grup, approver, dan reviewer.
-- [ ] Dokumentasikan known limitation dan incident ownership.
-- [ ] Update canonical docs, module status, roadmap, dan evidence index.
+- [x] Dokumentasikan known limitation dan kebutuhan incident ownership.
+- [x] Update canonical docs, module status, roadmap, dan evidence index.
 - [ ] Dapatkan Product/HR/Operations sign-off.
 
 Mandatory go-live gate:
 
-- [ ] Phase 0-9 lengkap.
-- [ ] Kill switch dan native restore terbukti.
-- [ ] Permission/tenant/site isolation lulus pada target.
-- [ ] Planned dan emergency operator rehearsal lulus.
-- [ ] Review overdue monitoring aktif.
-- [ ] Tidak ada unexplained failure atau unresolved data integrity blocker.
+- [x] Phase 0-9 lengkap.
+- [x] Kill switch dan native restore terbukti pada target lokal.
+- [x] Permission/tenant/site isolation lulus pada target-local/disposable boundary.
+- [x] Planned dan emergency operator rehearsal lulus pada tenant 19 disposable.
+- [!] Review overdue monitoring tersedia lokal; hosted scheduler/alert delivery belum terbukti.
+- [x] Tidak ada unexplained failure atau unresolved data integrity blocker.
 - [ ] Product/HR/Operations sign-off tersedia.
 
 Evidence penyelesaian:
 
-- [ ] Tenant/site/date/case scope, metrics, audit sample, backup/restore, incident
-      owner, sign-off, risiko residual, dan handover link dicatat pada Section 27.3.
+- [x] Tenant/site/date/case scope, metrics, audit sample, backup/restore, risiko
+      residual, missing owner/sign-off, dan handover link dicatat pada Section 27.3.
 
 ### 27.3 Execution Log
 
@@ -1524,12 +1588,12 @@ history; koreksi ditambahkan sebagai baris baru.
 
 | Tanggal | Phase | Status | Scope/hasil | File atau migration | Verification | Risiko/gap | Actor/reviewer |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2026-08-16 | Roadmap | COMPLETE | Kebutuhan planned/emergency, boundary canonical, data/flow proposal, phase tracker, test matrix, rollout, dan risk register disusun; tidak ada runtime implementation. | `docs/06-EXECUTION/active-roadmaps/tukar-jaga.md` | Struktur Markdown, references, dan checkbox diperiksa | Working default dan permission/override policy menunggu Phase 0 contract freeze | Codex / arahan pengguna |
+| 2026-08-16 | Roadmap | COMPLETE | Kebutuhan planned/emergency, boundary canonical, data/flow proposal, phase tracker, test matrix, rollout, dan risk register disusun; tidak ada runtime implementation. | `docs/06-EXECUTION/active-roadmaps/duty-coverage.md` | Struktur Markdown, references, dan checkbox diperiksa | Working default dan permission/override policy menunggu Phase 0 contract freeze | Codex / arahan pengguna |
 | 2026-08-16 | Phase 0 | STARTED | Re-audit runtime, schema, permission, tenant/site scope, downstream chain, feature flag, notification, dan baseline dimulai tanpa runtime mutation. | Roadmap dan source runtime terkait | Read-only trace dan disposable test plan | Worktree Employee Import existing dipertahankan | Codex / instruksi pengguna |
-| 2026-08-16 | Phase 0 | TECHNICAL_AUDIT_COMPLETE_AWAITING_APPROVAL | Authority map, drift, eligibility boundary, state/error/role proposal, retention, dan Phase 1 boundary dicatat. | `docs/08-REFERENCE/shift/DUTY_COVERAGE_PHASE0_AUDIT.md` | 149 PASS, 0 FAIL, 0 SKIP; SQLite integrity `ok`, FK finding 0 | Product/HR decision bundle dan locked off-day override belum disetujui; tidak ada runtime Tukar Jaga | Codex / reviewer pengguna pending |
+| 2026-08-16 | Phase 0 | TECHNICAL_AUDIT_COMPLETE_AWAITING_APPROVAL | Authority map, drift, eligibility boundary, state/error/role proposal, retention, dan Phase 1 boundary dicatat. | `docs/08-REFERENCE/shift/DUTY_COVERAGE_PHASE0_AUDIT.md` | 149 PASS, 0 FAIL, 0 SKIP; SQLite integrity `ok`, FK finding 0 | Product/HR decision bundle dan locked off-day override belum disetujui; tidak ada runtime Duty Coverage | Codex / reviewer pengguna pending |
 | 2026-08-16 | Phase 0 | APPROVED_COMPLETE | Pengguna menginstruksikan lanjut Phase 1; recommendation bundle Section 6 dibekukan sebagai kontrak V1. | Phase 0 audit dan roadmap | Approval instruction tercatat; seluruh Phase 0 gate ditutup | Perubahan kebijakan baru tetap memerlukan approval terpisah | Pengguna / Codex |
 | 2026-08-16 | Phase 1 | STARTED | Additive schema, tenant repository, safe state commands, permission, feature control, dan tests dikerjakan tanpa roster mutation. | Runtime/migration/test Phase 1 | Targeted test selama implementasi | Worktree Employee Import existing dipertahankan | Codex / instruksi pengguna |
-| 2026-08-16 | Phase 1 | COMPLETE_LOCAL | Case/event foundation, immutable event, revision/claim, tenant/site-safe HTTP list/create/detail, dedicated permissions, dan independent feature card selesai. | `services/duty_coverage.py`; `migrations/20260816_duty_coverage_phase1.sql`; `docs/08-REFERENCE/shift/DUTY_COVERAGE_PHASE1_FOUNDATION.md` | 173 PASS, 0 FAIL, 0 SKIP in 707.37s; migration copy integrity `ok`, FK 0; scoped docs validation PASS | PostgreSQL/hosted migration, candidate search, Tukar UI, apply, emergency, notification belum diuji/dibuat; global docs test tetap merah hanya karena 5 metadata Employee Import lama yang tidak diubah | Codex / user authorization |
+| 2026-08-16 | Phase 1 | COMPLETE_LOCAL | Case/event foundation, immutable event, revision/claim, tenant/site-safe HTTP list/create/detail, dedicated permissions, dan independent feature card selesai. | `services/duty_coverage.py`; `migrations/20260816_duty_coverage_phase1.sql`; `docs/08-REFERENCE/shift/DUTY_COVERAGE_PHASE1_FOUNDATION.md` | 173 PASS, 0 FAIL, 0 SKIP in 707.37s; migration copy integrity `ok`, FK 0; scoped docs validation PASS | PostgreSQL/hosted migration, candidate search, UI, apply, emergency, notification belum diuji/dibuat; global docs test tetap merah hanya karena 5 metadata Employee Import lama yang tidak diubah | Codex / user authorization |
 | 2026-08-16 | Phase 2 | STARTED | Read-only candidate search, Assignment eligibility, conflict classification, freshness, security, dan scale guard dikerjakan tanpa menyimpan selection atau mengubah Roster/case. | `services/duty_coverage.py`; `app.py`; `tests/test_duty_coverage_phase2_candidates.py` | Targeted tests dan query trace selama implementasi | Worktree Employee Import/Phase 1 existing dipertahankan | Codex / instruksi pengguna |
 | 2026-08-16 | Phase 2 | COMPLETE_LOCAL | Tenant/site/date-derived candidate preview, opaque identity, active Shift/Work Mode fail-closed validation, Leave/Roster/Attendance/overnight blockers, off-day/pending-Leave warnings, explicit `not_evaluated`, deterministic freshness, dan bounded batch queries selesai. | `services/duty_coverage.py`; `app.py`; `tests/test_duty_coverage_phase2_candidates.py`; `docs/08-REFERENCE/shift/DUTY_COVERAGE_PHASE2_CANDIDATE_PREVIEW.md` | Targeted Phase 1+2: 9 PASS in 26.33s; expanded 35-suite dependency/downstream gate: 262 PASS, 0 FAIL, 0 SKIP in 581.40s; final affected-scope gate setelah hardening: 42 PASS in 81.16s; 120-candidate query count tetap <=9 dan preview <1.5s; syntax + scoped docs validation PASS | Belum ada stored selection/consent/Leave readiness/apply/UI; PostgreSQL dan production-scale plan belum terbukti; lima policy tetap `not_evaluated`; global docs validator tetap merah hanya karena 5 metadata Employee Import lama yang tidak diubah | Codex / user authorization |
 | 2026-08-16 | Phase 3 | STARTED | Planned coordination dari roster/Leave CTA, candidate selection/change, consent, approval, idempotency, audit, dan Leave readiness dikerjakan tanpa Roster/Leave mutation. | `services/duty_coverage.py`; `app.py`; `tests/test_duty_coverage_phase3_planned.py` | Targeted tests selama implementasi | Tidak menambah schema atau notification delivery; worktree existing dipertahankan | Codex / instruksi pengguna |
@@ -1538,6 +1602,21 @@ history; koreksi ditambahkan sebagai baris baru.
 | 2026-08-16 | Phase 4 | COMPLETE_LOCAL | APPROVED planned case sekarang dapat menghasilkan satu replacement `employee_rosters` canonical dengan replacement Assignment, target duty context, Work Mode snapshot, source provenance, before/after evidence, CAS claim, immutable events, dan replay-safe APPLIED state dalam satu transaction. Original roster serta Assignment/Leave/Attendance/Timesheet/Overtime/Payroll tetap unchanged. | `services/duty_coverage.py`; `app.py`; `tests/test_duty_coverage_phase4_apply.py`; `docs/08-REFERENCE/shift/DUTY_COVERAGE_PHASE4_CANONICAL_APPLY.md` | Final Phase 4: 6 PASS; expanded 43-suite dependency/downstream gate: 295 PASS, 0 FAIL, 1 SKIP in 940.70s; five-step failure injection rollback; reload Attendance resolver and Rotation/Bulk precedence proven | UI/browser flow baru Phase 6; satu local HTTPS rehearsal existing skip karena optional cryptography tooling tidak tersedia; emergency/locked override Phase 5, PostgreSQL, notification delivery, dan target rollout belum terbukti | Codex / user authorization |
 | 2026-08-16 | Phase 5 | STARTED | Dedicated Emergency Apply, locked off-day retained-lock override, Attendance race guard, retrospective review, SLA/alerts, replay, dan rollback dikerjakan tanpa UI/recovery. | `services/duty_coverage.py`; `app.py`; `tests/test_duty_coverage_phase5_emergency.py` | Targeted tests selama implementasi | Schema Phase 1 sudah memadai; worktree existing dipertahankan | Codex / instruksi pengguna |
 | 2026-08-16 | Phase 5 | COMPLETE_LOCAL | Emergency case dapat insert atau controlled-transform replacement roster canonical; locked off-day hanya lewat permission khusus, lock tetap identik, reason/consent/time-to-shift-start tersimpan, Attendance menang pada race, hasil langsung REVIEW_PENDING dengan SLA 24 jam, dan review approve/reject menolak self-review. Overdue/anomaly tersedia sebagai alert read-only dan event review. | `services/duty_coverage.py`; `app.py`; `tests/test_duty_coverage_phase5_emergency.py`; `docs/08-REFERENCE/shift/DUTY_COVERAGE_PHASE5_EMERGENCY_REVIEW.md` | Final Phase 5: 5 PASS in 17.04s; combined Phase 1–5: 25 PASS in 83.21s sebelum isolated kill-switch assertion; expanded 44-suite gate: 300 PASS, 0 FAIL, 1 SKIP in 957.46s; seven-boundary rollback and two-connection Attendance race proven | UI/browser E2E dan notification delivery Phase 6; recovery/Timesheet overdue enforcement Phase 7; one existing HTTPS rehearsal skip karena optional cryptography tooling; PostgreSQL/target rollout belum terbukti | Codex / user authorization |
+| 2026-08-16 | Phase 6 | STARTED | Workspace operator Roster, binder state, planned/emergency UI, Leave CTA, permission-aware actions, notification delivery, responsive/accessibility, dan browser E2E dikerjakan tanpa recovery/downstream policy baru. | `app.py`; template/static/test Phase 6 | Targeted test selama implementasi | Feature tetap tenant-gated; target tenant/data nyata tidak disentuh | Codex / instruksi pengguna |
+| 2026-08-16 | Phase 6 | COMPLETE_LOCAL | Roster -> Penggantian menyediakan tiga binder, create planned/emergency, kandidat dan reason, consent, before/after, approval/apply/review/cancel modal, visible blocker/next-action/retry, Leave post-approval CTA, best-effort in-app notification setelah commit, URL reload/back-forward, dan responsive accessible states. Planned flow mencapai APPLIED; emergency mencapai REVIEWED oleh reviewer berbeda. | `app.py`; `services/duty_coverage.py`; `templates/dashboard/admin_rosters.html`; `templates/dashboard/_duty_coverage_workspace.html`; `templates/dashboard/admin_approvals.html`; `static/css/duty_coverage_phase6.css`; `static/js/duty_coverage_phase6.js`; `tests/test_duty_coverage_phase6_ui.py`; `tests/test_duty_coverage_phase6_playwright_e2e.py`; `docs/08-REFERENCE/shift/DUTY_COVERAGE_PHASE6_UI_WORKSPACE.md` | Final non-browser Phase 1–6 gate: 28 PASS; final browser proofs: planned 1 PASS dan emergency/reviewer 1 PASS; dependency/downstream gate: 45 PASS in 387.22s; scoped gates 0 FAIL/SKIP; syntax/diff/Jinja gate PASS. Diagnostic baseline berhenti pada 14 PASS, 2 known FAIL karena fixture Work Mode lama memakai `MOBILE` tanpa versioned snapshot dan ditolak canonical trigger; dijelaskan di evidence. | PostgreSQL/hosted/tenant rollout belum terbukti; dua fixture baseline Work Mode lama perlu dimigrasikan oleh concern pemiliknya; global docs validator tetap memiliki 5 metadata Employee Import lama; notification durable retry/outbox dan abuse observability Phase 8; safe recovery/Timesheet review enforcement Phase 7 | Codex / user authorization |
+| 2026-08-16 | Phase 6 | TENANT_19_UI_CORRECTED | Root cause UI hilang dibuktikan: entitlement Duty Coverage tenant 19 belum tersimpan dan launcher Mac/Windows hanya memuat global flag Employee Import. Entitlement tenant 19 diaktifkan, `.env` development mengaktifkan kill switch, empat launcher memuat `DUTY_COVERAGE_ENABLED`, lalu server direstart. | `.env` lokal; `presensi.db` tenant setting; `scripts/run-dev.sh`; `scripts/run-flask.sh`; `scripts/run-dev.cmd`; `scripts/run-flask.cmd`; `tests/test_duty_coverage_phase6_ui.py` | HTTP aktual port 5000 dan 3000: status 200, tab/workspace visible; browser tenant 19 berhasil membuka route `duty-coverage`; Phase 6 UI test 4 PASS; shell syntax dan diff check PASS | `.env` dan entitlement database bersifat environment-local; deployment lain tetap wajib mengaktifkan global switch dan tenant setting secara eksplisit | Codex / laporan dan instruksi pengguna |
+| 2026-08-16 | Phase 6 | UI_REFINED | Tab `Daftar Roster` dihapus; form, filter, dan tabel digabung berurutan di tab pertama `Create / Update`; legacy `roster_tab=list` tetap kompatibel; `Bulk Employee Shift` menjadi `Bulk Shift`; label UI dibakukan menjadi `Penggantian` dengan keterangan lintas security, cleaning service, operator, dan fungsi outsource lain. Route internal tetap `duty-coverage`. | `app.py`; `templates/dashboard/admin_rosters.html`; `templates/dashboard/_duty_coverage_workspace.html`; `templates/dashboard/admin_approvals.html`; `templates/dashboard/owner_console.html`; `static/js/duty_coverage_phase6.js`; `tests/test_duty_coverage_phase6_ui.py`; `docs/08-REFERENCE/shift/DUTY_COVERAGE_PHASE6_UI_WORKSPACE.md` | Roster/Rotation/Bulk/template gate 20 PASS in 147.66s; Chromium tenant 19 membuktikan urutan tab, form-filter-list, route tetap, dan keterangan lintas fungsi | Perubahan hanya information architecture/copy; identifier, permission key, feature flag, dan endpoint tidak berubah | Codex / instruksi pengguna |
+
+| 2026-08-16 | Phase 6.5 | STARTED | Canonical naming dibekukan: UI `Penggantian`, domain `Duty Coverage`, identifier `duty_coverage`; route/schema/permission canonical dipertahankan. Refactor config/feature/tenant setting, source aktif, roadmap, dan regression dimulai sebelum Phase 7. | `app.py`; `services/duty_coverage.py`; launcher; template; test; docs aktif | Inventory menemukan 123 residue awal; database hanya memiliki satu setting lama pada tenant 19 | Git history/archive tidak diubah; server perlu restart dengan env canonical setelah test | Codex / instruksi pengguna |
+| 2026-08-16 | Phase 6.5 | COMPLETE_LOCAL | Source aktif dibakukan menjadi UI `Penggantian`, domain `Duty Coverage`, identifier/feature `duty_coverage`, env `DUTY_COVERAGE_ENABLED`, dan tenant setting `independent_feature_duty_coverage`. Entitlement tenant 19 dimigrasikan atomic; roadmap aktif di-rename; tidak ada alias lama. | `app.py`; `services/duty_coverage.py`; launcher Mac/Windows; Owner Builder; tests; `docs/06-EXECUTION/active-roadmaps/duty-coverage.md`; `docs/08-REFERENCE/shift/DUTY_COVERAGE_PHASE65_CANONICAL_NAMING.md` | 32 Duty Coverage PASS; 50 dependency PASS; 2 browser E2E PASS; zero-residue PASS; SQLite integrity `ok`, FK 0; live tenant 19 workspace dan Owner Builder `Aktif` | Git history/archive sengaja mempertahankan provenance; deployment lain wajib mengubah env/setting tanpa compatibility alias; PostgreSQL/hosted belum terbukti | Codex / user authorization |
+| 2026-08-16 | Phase 7 | STARTED | Attendance/Timesheet authority trace, exact safe-recovery command, downstream blocker, UI guidance, dan regression dimulai setelah instruksi pengguna. | `services/duty_coverage.py`; `app.py`; test/UI/docs Phase 7 | Read-only schema/ADR trace dan disposable test plan | Recovery tidak boleh melewati emergency review atau evidence downstream | Codex / instruksi pengguna |
+| 2026-08-16 | Phase 7 | COMPLETE_LOCAL | Pre-apply cancel terbukti non-destruktif; applied insert dapat dihapus dan transformed off-day, termasuk retained-lock emergency row, dapat dipulihkan persis sebelum downstream evidence. Recovery memerlukan cancel plus mode-equivalent apply permission, reason, confirmation, revision, exact after snapshot, dan emergency review selesai; result `CLOSED` dengan immutable recovery events. Attendance/Timesheet/Overtime/Payroll evidence menolak recovery dengan owner-specific correction guidance. | `services/duty_coverage.py`; `app.py`; `static/js/duty_coverage_phase6.js`; `tests/test_duty_coverage_phase7_recovery.py`; `tests/test_duty_coverage_phase6_playwright_e2e.py`; `docs/08-REFERENCE/shift/DUTY_COVERAGE_PHASE7_DOWNSTREAM_RECOVERY.md` | 14 focused PASS in 88.77s; Phase 1–7 non-browser 46 PASS in 264.66s; browser 2 PASS in 66.61s; downstream/Rotation 54 PASS in 228.15s; seluruh gate 0 FAIL/SKIP | PostgreSQL/hosted belum terbukti; recovery memakai dual permission existing, bukan approver kedua; post-evidence correction tetap dimiliki downstream; Phase 8 security/concurrency/observability belum dimulai | Codex / user authorization |
+| 2026-08-16 | Phase 8 | STARTED | Security/IDOR, concurrency/replay, audit/redaction, metrics/alert, consistency checker, dan stale apply-claim recovery dimulai setelah instruksi pengguna. | `services/duty_coverage.py`; `app.py`; migration/test/docs Phase 8 | Read-only authority trace, dirty-worktree inventory, dan disposable SQLite test plan | Tidak mengubah Roster/downstream owner; telemetry tidak boleh menyimpan case key atau payload mentah | Codex / instruksi pengguna |
+| 2026-08-16 | Phase 8 | COMPLETE_LOCAL | Denial telemetry append-only menyimpan opaque case digest; seluruh reason/note tersanitasi; operations snapshot menyediakan metrics, overdue/security/repeated-emergency/inconsistency/stale-claim alert dan exact audit reconstruction. Consistency checker memvalidasi roster source/reference/after snapshot. Claim lebih dari 15 menit hanya dapat dibersihkan dengan feature enabled, site scope, mode-equivalent apply permission, confirmation, reason, current revision, dan bukti tidak ada roster/applied event; roster tidak pernah dimutasi. | `services/duty_coverage.py`; `app.py`; `migrations/20260816_duty_coverage_phase1.sql`; `tests/test_duty_coverage_phase8_hardening.py`; `docs/08-REFERENCE/shift/DUTY_COVERAGE_PHASE8_SECURITY_OBSERVABILITY.md` | 4 focused PASS in 16.02s; Phase 1–8 non-browser 50 PASS in 182.22s; 58 downstream/Rotation PASS in 146.65s; 2 browser PASS in 64.05s; syntax/diff checks PASS; 0 FAIL/SKIP | PostgreSQL/hosted belum terbukti; candidate-search no-result rate dan replay volume tetap `unavailable` karena GET/replay sengaja tanpa side effect; notification durable outbox/retry dan production performance drill tetap Phase 9 | Codex / user authorization |
+| 2026-08-16 | Phase 9 | STARTED | Browser blocker/race/permission/recovery matrix, representative candidate load, apply lock timing, notification retry, runbook, dan disposable migration/backup/restore rehearsal dimulai setelah instruksi pengguna. | Roadmap dan runtime/test/tooling terkait | Read-only tool inventory dan disposable execution plan | Tidak menyentuh tenant/database nyata; target-environment proof tetap Phase 10 | Codex / instruksi pengguna |
+| 2026-08-16 | Phase 9 | COMPLETE_LOCAL | Chromium membuktikan planned/emergency persistence, blocker, cancellation/recovery, permission/IDOR denial, retry, double-submit, dan two-tab race. Durable tenant-scoped notification outbox menambah deduplication, bounded retry/backoff, stale lease recovery, exhausted/repeated-failure alert, dan operator CLI. Migration/backup/restore direhearsal pada SQLite disposable; unsafe Apply kini disembunyikan ketika Leave/freshness belum siap, sementara backend tetap authoritative. | `services/duty_coverage.py`; `app.py`; `migrations/20260816_duty_coverage_phase1.sql`; `static/js/duty_coverage_phase6.js`; test/evidence/runbook Phase 9 | Phase 9 focused 5 PASS in 15.27s; Phase 1–9 non-browser 55 PASS in 194.89s; Chromium 5 PASS in 132.95s; dependency/downstream 58 PASS in 147.01s; syntax/diff checks PASS; candidate 1,000 rows 8 SELECT/0.0368s; apply 0.1772s; 0 FAIL/SKIP | PostgreSQL locking, hosted scheduler/backup/alerts, target-tenant load, dan rollout nyata belum terbukti; docs validator tetap merah hanya pada 5 metadata Employee Import lama di luar scope | Codex / user authorization |
+| 2026-08-17 | Phase 10 | STARTED | Pengguna menyetujui controlled rollout target tenant 19. Preflight target lokal, native backup, planned/emergency pilot pada clone disposable, observability, notification, kill switch, recovery, dan handover mulai diverifikasi tanpa menulis kasus/roster sintetis ke database aktif. | Roadmap, runtime, database lokal tenant 19, dan tooling Phase 10 | Read-only target inventory lalu mutation hanya pada clone disposable | Otorisasi ini belum menyediakan staging/production endpoint, credentials, named backup/incident owner, atau external sign-off evidence | Pengguna / Codex |
+| 2026-08-17 | Phase 10 | LOCAL_CONTROLLED_ROLLOUT_COMPLETE | Tenant 19 local feature/workspace/operations aktif dan scoped; native pre-pilot backup/restore lulus. Planned dan emergency pilot memakai tenant ID 19 pada database disposable, membuktikan kill switch, IDOR, canonical Apply, notification, audit/metrics, reviewer berbeda, serta exact recovery. Database aktif tetap 0 case/event/outbox/roster. | `tests/test_duty_coverage_phase10_rollout.py`; `docs/08-REFERENCE/shift/DUTY_COVERAGE_PHASE10_ROLLOUT_HANDOVER.md`; backup gitignored tenant 19 | Phase 10 2 PASS/11.47s; Phase 1–10 57 PASS/289.44s; Chromium 5 PASS/201.66s; downstream 58 PASS/233.77s; integrity/FK ok/0; syntax/diff PASS; 0 FAIL/SKIP | External go-live HOLD: staging/production target, credentials, change window, hosted scheduler/alerts, named backup/incident owner, operator feedback, PostgreSQL proof, dan Product/HR/Operations sign-off belum tersedia | Codex self-review / user approval tenant 19 |
 
 ### 27.4 Aturan Memperbarui Tracker
 
@@ -1650,7 +1729,7 @@ Static assertion bukan pengganti browser E2E.
 Feature flag yang direkomendasikan:
 
 ```text
-duty_coverage_tukar_jaga
+duty_coverage
 ```
 
 Rollout:
@@ -1681,7 +1760,7 @@ Recovery selalu mengikuti Section 25 dan tidak menggunakan hard-delete script ad
 
 | Risiko | Dampak | Mitigasi/Gate |
 | --- | --- | --- |
-| Membuat schedule authority kedua | Attendance berbeda dari UI Tukar Jaga | Hasil apply wajib `employee_rosters`; ADR-004 regression |
+| Membuat schedule authority kedua | Attendance berbeda dari UI Penggantian | Hasil apply wajib `employee_rosters`; ADR-004 regression |
 | Menghapus roster employee asal | Sejarah no-show/Leave hilang | Original roster immutable oleh coverage apply |
 | Kandidat sudah bekerja shift lain | Double duty dan pelanggaran jam kerja | One roster/date v1 + interval/policy validation |
 | Roster off-day locked tidak dapat diganti | Emergency flow tidak berguna | Dedicated permissioned override, lock retained, no snapshot |
@@ -1708,26 +1787,26 @@ Fitur belum Done hanya karena tombol dan form tersedia. Done apabila:
 
 - [x] Product decisions Phase 0 disetujui dan terdokumentasi.
 - [x] `employee_rosters` tetap schedule authority tunggal.
-- [ ] Planned dan emergency flow tersambung end-to-end.
-- [ ] Duty asal tidak dihapus atau dipindahkan.
+- [x] Planned dan emergency flow tersambung end-to-end.
+- [x] Duty asal tidak dihapus atau dipindahkan.
 - [x] Replacement Assignment valid dan tidak dimutasi.
-- [x] Leave tidak dimutasi oleh Tukar Jaga.
+- [x] Leave tidak dimutasi oleh Duty Coverage.
 - [x] Candidate validation tenant/site/date/shift/leave/attendance lulus.
 - [x] Roster insert/off-day transform atomic dan idempotent.
 - [x] Locked override hanya melalui permission khusus dan no snapshot.
-- [ ] Emergency Apply selalu direview actor berbeda.
+- [x] Emergency Apply selalu direview actor berbeda.
 - [x] Attendance replacement membaca roster canonical setelah reload.
-- [ ] Attendance snapshot dan downstream lock memblokir unsafe change.
-- [ ] Safe recovery terbukti sebelum snapshot dan ditolak sesudahnya.
-- [ ] Audit/event dapat merekonstruksi seluruh keputusan.
-- [ ] Tenant/permission/CSRF/IDOR negative tests lulus.
+- [x] Attendance snapshot dan downstream lock memblokir unsafe change.
+- [x] Safe recovery terbukti sebelum snapshot dan ditolak sesudahnya.
+- [x] Audit/event dapat merekonstruksi seluruh keputusan.
+- [x] Tenant/permission/CSRF/IDOR negative tests lulus.
 - [x] Concurrency/replay/failure injection lulus tanpa partial write.
-- [ ] Desktop/mobile/theme/accessibility tidak memiliki blocker.
-- [ ] Unit/domain/API/database/regression/smoke/browser E2E lulus.
-- [ ] PASS/FAIL/SKIP dan batas verifikasi dilaporkan.
-- [ ] Feature flag, kill switch, backup/restore, dan runbook direhearsal.
+- [x] Desktop/mobile/theme/accessibility tidak memiliki blocker.
+- [x] Unit/domain/API/database/regression/smoke/browser E2E lulus.
+- [x] PASS/FAIL/SKIP dan batas verifikasi dilaporkan.
+- [x] Feature flag, kill switch, backup/restore, dan runbook direhearsal secara lokal.
 - [ ] Controlled pilot dan Product/HR/Operations sign-off tersedia.
-- [ ] Canonical docs, module status, evidence, dan handover diperbarui.
+- [x] Canonical docs, module status, evidence, dan handover diperbarui.
 
 ## 32. Checklist Agent per Phase
 
@@ -1795,12 +1874,13 @@ Kontrak V1 yang dibekukan adalah:
 
 ## 34. Prioritas Eksekusi Berikutnya
 
-Prioritas tertinggi berikutnya adalah **Phase 6 — UI Workspace, Consent, Approval,
-dan Notification**. Phase 5 selesai secara lokal dan backend/API planned serta
-emergency kini tersedia melalui canonical Roster dengan review retrospektif.
+Phase 10 controlled rollout **lokal tenant 19 selesai**. Prioritas tertinggi
+berikutnya adalah external go-live gate: staging/production target, credentials,
+change window, named backup dan incident owner, hosted scheduler/alert evidence,
+operator feedback, PostgreSQL proof bila digunakan, serta Product/HR/Operations
+post-pilot sign-off.
 
-Phase 6 memerlukan instruksi pengguna berikutnya karena mulai membangun surface UI
-operator, binder state, modal mutation, responsive/accessibility behavior, dan
-notification delivery. UI wajib hanya mengekspos action sesuai permission/state
-backend dan harus mempertahankan reload/back-forward/idempotency behavior yang sudah
-terbukti pada Phase 3–5.
+Langkah eksternal tersebut tidak aman dijalankan otomatis dari checkout lokal.
+Sampai input dan otorisasi target tersedia, keputusan rollout eksternal adalah
+`HOLD`; tenant 19 tetap aktif hanya pada environment development lokal yang sudah
+disetujui.

@@ -1,0 +1,99 @@
+<style>html[data-theme="light"] .dc-dialog{background:var(--card-light);color:var(--text)}</style>
+<section class="dc-workspace" data-duty-coverage-root data-dashboard-history-managed aria-labelledby="dc-heading">
+  <header class="dc-header">
+    <div>
+      <span class="dc-kicker">ROSTER · PENGGANTIAN</span>
+      <h2 id="dc-heading">Koordinasi Penggantian</h2>
+      <p class="muted"><strong>Penggantian</strong> adalah proses mencari, memperoleh persetujuan, dan menerapkan employee pengganti untuk roster yang tidak dapat dijalankan. Istilah ini berlaku lintas fungsi outsource, termasuk security, cleaning service, operator, dan layanan lainnya, baik terencana dari Leave maupun emergency. Ownership Leave, Attendance, dan Roster tetap terpisah.</p>
+    </div>
+    {% if duty_coverage_ui.permissions.coordinate %}
+    <button class="btn primary" type="button" data-dc-open-create>Buat Kasus</button>
+    {% endif %}
+  </header>
+
+  <div class="alert info dc-feature-note" role="status">
+    Fitur aktif untuk tenant ini. Perubahan Roster hanya terjadi melalui aksi Apply yang berizin.
+  </div>
+  <div class="dc-toast" data-dc-toast role="status" aria-live="polite" hidden></div>
+
+  <nav class="dc-binders" aria-label="Kelompok kasus Penggantian">
+    <button type="button" class="dc-binder is-active" data-dc-binder="needs_action" aria-pressed="true">
+      <span>Perlu Ditangani</span><strong data-dc-count="needs_action">0</strong>
+    </button>
+    <button type="button" class="dc-binder" data-dc-binder="in_progress" aria-pressed="false">
+      <span>Sedang Diproses</span><strong data-dc-count="in_progress">0</strong>
+    </button>
+    <button type="button" class="dc-binder" data-dc-binder="history" aria-pressed="false">
+      <span>Riwayat</span><strong data-dc-count="history">0</strong>
+    </button>
+  </nav>
+
+  <div class="dc-layout">
+    <section class="card dc-list-panel" aria-labelledby="dc-list-title">
+      <div class="dc-panel-head">
+        <div><h3 id="dc-list-title">Perlu Ditangani</h3><p class="muted" data-dc-list-description>Emergency yang menunggu review dan kasus dengan blocker.</p></div>
+        <button class="btn secondary small" type="button" data-dc-refresh>Refresh</button>
+      </div>
+      <div class="dc-list" data-dc-list aria-live="polite">
+        <div class="dc-state"><span class="spinner" aria-hidden="true"></span> Memuat kasus…</div>
+      </div>
+    </section>
+
+    <aside class="card dc-detail" data-dc-detail aria-labelledby="dc-detail-title">
+      <div class="dc-empty-detail">
+        <h3 id="dc-detail-title">Pilih kasus</h3>
+        <p class="muted">Detail, blocker, kandidat, preview, dan langkah berikutnya akan tampil di sini.</p>
+      </div>
+    </aside>
+  </div>
+
+  <dialog class="dc-dialog" data-dc-create-dialog aria-labelledby="dc-create-title">
+    <form method="dialog" class="dc-dialog-card" data-dc-create-form>
+      <header><div><span class="dc-kicker">CREATE</span><h3 id="dc-create-title">Buat Kasus Penggantian</h3></div><button class="dc-icon-button" value="cancel" aria-label="Tutup dialog">×</button></header>
+      <div class="dc-form-grid">
+        <label>Mode
+          <select class="input" name="mode" required>
+            <option value="planned">Terencana dari Leave</option>
+            {% if duty_coverage_ui.permissions.emergency_apply %}
+            <option value="emergency">Emergency / last minute</option>
+            {% endif %}
+          </select>
+        </label>
+        <label data-dc-leave-field>Leave Request ID
+          <input class="input" name="leave_request_id" inputmode="numeric" placeholder="Contoh: 125" />
+        </label>
+        <label data-dc-date-field>Tanggal duty
+          <input class="input" name="duty_date" type="date" />
+        </label>
+        <label data-dc-roster-field hidden>Roster asal
+          <select class="input" name="original_roster_id">
+            <option value="">Pilih roster scheduled bulan ini</option>
+            {% for row in duty_coverage_ui.roster_options %}
+            <option value="{{ row.id }}">{{ row.roster_date|ddmmyyyy }} · {{ row.employee_name or row.employee_email }} · {{ row.site_name or '-' }} · {{ row.shift_name or '-' }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label data-dc-reason-code-field hidden>Alasan emergency
+          <select class="input" name="reason_code">
+            <option value="no_show">No show</option><option value="sick">Sakit mendadak</option><option value="emergency">Emergency lain</option>
+          </select>
+        </label>
+        <label class="dc-full">Catatan alasan
+          <textarea class="input" name="reason_note" rows="3" maxlength="500" required placeholder="Tuliskan konteks operasional singkat"></textarea>
+        </label>
+      </div>
+      <div class="alert danger" data-dc-create-error role="alert" hidden></div>
+      <footer><button class="btn secondary" value="cancel">Batal</button><button class="btn primary" type="submit" value="default">Buat Kasus</button></footer>
+    </form>
+  </dialog>
+
+  <dialog class="dc-dialog" data-dc-action-dialog aria-labelledby="dc-action-title">
+    <form method="dialog" class="dc-dialog-card" data-dc-action-form>
+      <header><h3 id="dc-action-title" data-dc-action-title>Konfirmasi Aksi</h3><button class="dc-icon-button" value="cancel" aria-label="Tutup dialog">×</button></header>
+      <p data-dc-action-message></p>
+      <div data-dc-action-fields></div>
+      <div class="alert danger" data-dc-action-error role="alert" hidden></div>
+      <footer><button class="btn secondary" value="cancel">Batal</button><button class="btn primary" type="submit" value="default" data-dc-action-submit>Lanjutkan</button></footer>
+    </form>
+  </dialog>
+</section>

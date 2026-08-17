@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: repository
 owner: platform
-last_verified: 2026-08-16
+last_verified: 2026-08-17
 verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/legacy-documentation/root-architecture.md
@@ -36,12 +36,42 @@ Current active concerns are limited to:
 - Assignment & Deployment canonicalization after the completed Phase 0 audit.
 - Employee import XLSX create-only; Phase 0–10 and Phase 11 local rollout gates are complete, while target-environment rollout evidence remains external.
 - Rotation & Crew external pilot evidence; RCR-0 through RCR-5 and local disposable rehearsal are complete.
-- Tukar Jaga / Duty Coverage Phase 0–5 are complete locally through atomic planned
+- Duty Coverage Phase 0–9 and the Phase 10 controlled local tenant-19 rollout are
+  complete through atomic planned
   and emergency apply into canonical `employee_rosters`, controlled retained-lock
-  off-day override, and retrospective review. The latest expanded gate is 300 PASS,
-  0 FAIL, 1 optional HTTPS rehearsal SKIP. Workflow UI, notification delivery,
-  recovery/downstream review enforcement, and target-environment migration remain
-  pending.
+  off-day override, retrospective review, and the tenant/permission-gated Roster
+  workspace. Phase 7 adds exact pre-evidence recovery, emergency-review gating,
+  immutable recovery events, and actionable Attendance/Timesheet/Overtime/Payroll
+  denials. Phase 8 adds tenant/site security-denial telemetry with opaque case
+  digests, consistent PII redaction, a tenant-scoped metrics/alert and consistency
+  snapshot, and proof-bound stale apply-claim recovery that never mutates Roster.
+  Phase 9 adds a durable tenant-scoped notification outbox with bounded retry,
+  repeated-failure alerts and operator CLI, expanded Chromium blocker/race/retry
+  proofs, calibrated 1,000-candidate/apply performance, and disposable
+  migration/backup/restore rehearsal. The authorized tenant 19 local rollout
+  proves the effective feature gate,
+  workspace/operations access, native SQLite backup/restore, kill switch, and
+  planned/emergency pilots using tenant ID 19 on disposable data. The active
+  tenant database remains at zero Duty Coverage case/event/outbox/roster rows.
+  Phase 10 local gates are 2 focused, 57 combined non-browser, 5 Chromium, and 58
+  dependency/downstream PASS with 0 FAIL/SKIP. Staging/production, hosted
+  scheduler/alerts, target operator feedback, named incident/backup owners,
+  PostgreSQL proof, and Product/HR/Operations sign-off remain external. Two
+  additional legacy Work Mode baseline fixtures remain red
+  because they publish the retired `MOBILE` value without a versioned policy
+  snapshot; the canonical database trigger correctly rejects that stale contract
+  and Phase 6 does not weaken it.
+- Tenant 19 now has the package-independent Duty Coverage entitlement enabled, and
+  the local Mac/Windows development launchers load its global kill switch from
+  `.env`. Live checks through Flask and BrowserSync plus Chromium navigation prove
+  the Roster child tab and workspace are visible for its HR Superadmin. The UI
+  label is now the cross-function term `Penggantian`; `Create / Update` is the
+  first Work Schedule child tab and includes the roster list at its bottom. Active
+  runtime/config/docs now consistently use `Duty Coverage`, `duty_coverage`,
+  `DUTY_COVERAGE_ENABLED`, and `independent_feature_duty_coverage`; the active
+  roadmap is [duty-coverage.md](06-EXECUTION/active-roadmaps/duty-coverage.md).
+  Phase 6.5 verification is 32 focused PASS, 50 dependency PASS, and 2 browser
+  E2E PASS with zero active-source naming residue.
 - Production/environment proof that cannot be inferred from local SQLite or automated tests.
 
 ## Known blockers and boundaries

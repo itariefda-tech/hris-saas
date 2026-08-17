@@ -1,9 +1,9 @@
 ---
-title: Duty Coverage Tukar Jaga Phase 4 Canonical Apply
+title: Duty Coverage Phase 4 Canonical Apply
 document_type: evidence
 status: ACTIVE
 module: shift-work-mode
-concern: duty-coverage-tukar-jaga
+concern: duty-coverage
 owner: scheduling
 last_verified: 2026-08-16
 verified_against_commit: worktree
@@ -16,7 +16,7 @@ code_references:
   - tests/test_duty_coverage_phase1_foundation.py
 ---
 
-# Duty Coverage / Tukar Jaga — Phase 4 Canonical Apply
+# Duty Coverage — Phase 4 Canonical Apply
 
 Execution date: 2026-08-16  
 Implementation actor: Codex  
@@ -49,7 +49,7 @@ Assignment, non-approved Leave, or cross-tenant compatibility row fails closed.
 ```text
 POST /dashboard/admin/rosters/duty-coverage/cases/<case_key>/planned/apply
 permission: duty_coverage.apply
-feature: duty_coverage_tukar_jaga, global plus tenant toggle
+feature: duty_coverage, global plus tenant toggle
 transaction: BEGIN IMMEDIATE -> service -> COMMIT or full ROLLBACK
 ```
 

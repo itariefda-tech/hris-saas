@@ -137,8 +137,8 @@ def create_app() -> Flask:
         EMPLOYEE_IMPORT_XLSX_CREATE_ONLY_ENABLED=os.environ.get(
             "EMPLOYEE_IMPORT_XLSX_CREATE_ONLY_ENABLED", "0"
         ),
-        DUTY_COVERAGE_TUKAR_JAGA_ENABLED=os.environ.get(
-            "DUTY_COVERAGE_TUKAR_JAGA_ENABLED", "0"
+        DUTY_COVERAGE_ENABLED=os.environ.get(
+            "DUTY_COVERAGE_ENABLED", "0"
         ),
     )
 
@@ -1265,6 +1265,51 @@ def create_app() -> Flask:
         click.echo(json.dumps(result, ensure_ascii=True, indent=2))
         if not result.get("ok"):
             raise click.ClickException("Backup/restore rehearsal gagal integrity gate.")
+
+    @app.cli.command("duty-coverage-notifications-process")
+    @click.option("--tenant-id", required=True, type=click.IntRange(1))
+    @click.option("--limit", default=100, show_default=True, type=click.IntRange(1, 500))
+    def duty_coverage_notifications_process_command(tenant_id: int, limit: int) -> None:
+        """Retry due Duty Coverage in-app notifications for one tenant."""
+        from services.duty_coverage import DutyCoverageNotificationOutboxService
+
+        conn = _db_connect()
+        try:
+            result = DutyCoverageNotificationOutboxService(
+                conn, tenant_id
+            ).process_due(_send_notification, limit=limit)
+        finally:
+            conn.close()
+        click.echo(json.dumps(result, ensure_ascii=True, indent=2))
+        if int(result.get("exhausted") or 0) > 0:
+            raise click.ClickException(
+                "Notification retry exhausted; periksa operations alert dan delivery infrastructure."
+            )
+
+    @app.cli.command("duty-coverage-operational-rehearsal")
+    @click.option("--tenant-id", required=True, type=click.IntRange(1))
+    def duty_coverage_operational_rehearsal_command(tenant_id: int) -> None:
+        """Run idempotent migration plus disposable SQLite backup/restore checks."""
+        from services.duty_coverage import DutyCoverageOperationsService
+
+        conn = _db_connect()
+        try:
+            result = DutyCoverageOperationsService(
+                conn, tenant_id
+            ).migration_backup_restore_rehearsal(
+                migration_path=os.path.join(
+                    os.path.dirname(os.path.abspath(__file__)),
+                    "migrations",
+                    "20260816_duty_coverage_phase1.sql",
+                )
+            )
+        finally:
+            conn.close()
+        click.echo(json.dumps(result, ensure_ascii=True, indent=2))
+        if not result.get("ok"):
+            raise click.ClickException(
+                "Duty Coverage migration/backup/restore rehearsal gagal."
+            )
 
     @app.before_request
     def _enforce_active_user():
@@ -10449,7 +10494,26 @@ def create_app() -> Flask:
         message = "Pengajuan ditolak." if action == "reject" else "Pengajuan disetujui."
         if setup_message:
             message = f"{message} {setup_message}"
-        return jsonify(ok=True, message=message), 200
+        coverage_url = None
+        tenant_id = _resolve_tenant_id_for_user(user)
+        if (
+            status == "approved"
+            and tenant_id
+            and _duty_coverage_feature_enabled(tenant_id)
+            and _tenant_user_has_permission(user, "duty_coverage.coordinate")
+        ):
+            coverage_url = url_for(
+                "admin.rosters",
+                roster_tab="duty-coverage",
+                leave_request_id=request_id,
+                duty_date=record.get("date_from") or "",
+            )
+        return jsonify(
+            ok=True,
+            message=message,
+            coverage_url=coverage_url,
+            coverage_badge="Perlu Pengganti" if coverage_url else None,
+        ), 200
 
     @app.route("/api/leave/reject", methods=["POST"])
     def leave_reject():
@@ -10957,13 +11021,13 @@ ROLE_PERMISSION_LABELS = {
     "employee_movement.apply": "Movement/Rehire: Applier",
     "employee_movement.cancel": "Movement/Rehire: Cancel Semua Request",
     "employee_workflow.export": "Movement/Rehire: Export Audit",
-    "duty_coverage.view": "Tukar Jaga: Lihat",
-    "duty_coverage.coordinate": "Tukar Jaga: Koordinasi",
-    "duty_coverage.approve": "Tukar Jaga: Approve Terencana",
-    "duty_coverage.apply": "Tukar Jaga: Apply Terencana",
-    "duty_coverage.emergency_apply": "Tukar Jaga: Emergency Apply",
-    "duty_coverage.emergency_review": "Tukar Jaga: Review Emergency",
-    "duty_coverage.cancel": "Tukar Jaga: Cancel/Recovery Request",
+    "duty_coverage.view": "Penggantian: Lihat",
+    "duty_coverage.coordinate": "Penggantian: Koordinasi",
+    "duty_coverage.approve": "Penggantian: Approve Terencana",
+    "duty_coverage.apply": "Penggantian: Apply Terencana",
+    "duty_coverage.emergency_apply": "Penggantian: Emergency Apply",
+    "duty_coverage.emergency_review": "Penggantian: Review Emergency",
+    "duty_coverage.cancel": "Penggantian: Cancel/Recovery Request",
     "manage_assignments": "Assignments",
     "manage_policies": "Policies",
     "view_attendance": "Attendance",
@@ -11242,9 +11306,9 @@ MODULE_EMPLOYEE = "employee_management"
 EMPLOYEE_IMPORT_FEATURE_FLAG = "employee_import_xlsx_create_only"
 EMPLOYEE_IMPORT_ENABLED_CONFIG = "EMPLOYEE_IMPORT_XLSX_CREATE_ONLY_ENABLED"
 EMPLOYEE_IMPORT_TENANT_SETTING = "independent_feature_employee_import_xlsx_create_only"
-DUTY_COVERAGE_FEATURE_FLAG = "duty_coverage_tukar_jaga"
-DUTY_COVERAGE_ENABLED_CONFIG = "DUTY_COVERAGE_TUKAR_JAGA_ENABLED"
-DUTY_COVERAGE_TENANT_SETTING = "independent_feature_duty_coverage_tukar_jaga"
+DUTY_COVERAGE_FEATURE_FLAG = "duty_coverage"
+DUTY_COVERAGE_ENABLED_CONFIG = "DUTY_COVERAGE_ENABLED"
+DUTY_COVERAGE_TENANT_SETTING = "independent_feature_duty_coverage"
 INDEPENDENT_FEATURE_SPECS = {
     EMPLOYEE_IMPORT_FEATURE_FLAG: {
         "config_key": EMPLOYEE_IMPORT_ENABLED_CONFIG,
@@ -12530,9 +12594,12 @@ def _permission_for_admin_endpoint(endpoint: str | None) -> str | None:
         "admin.duty_coverage_planned_decision": "duty_coverage.approve",
         "admin.duty_coverage_planned_cancel": "duty_coverage.cancel",
         "admin.duty_coverage_planned_apply": "duty_coverage.apply",
+        "admin.duty_coverage_recovery_apply": "duty_coverage.cancel",
         "admin.duty_coverage_emergency_detail": "duty_coverage.view",
         "admin.duty_coverage_emergency_apply": "duty_coverage.emergency_apply",
         "admin.duty_coverage_emergency_review": "duty_coverage.emergency_review",
+        "admin.duty_coverage_operations": "duty_coverage.view",
+        "admin.duty_coverage_stale_claim_recover": "duty_coverage.view",
         "admin.policies": "manage_policies",
         "admin.holidays": "manage_policies",
         "admin.timesheets": "manage_policies",
@@ -15039,9 +15106,12 @@ def _admin_endpoint_menu_key(endpoint: str | None) -> str | None:
         "admin.duty_coverage_planned_decision": "rosters",
         "admin.duty_coverage_planned_cancel": "rosters",
         "admin.duty_coverage_planned_apply": "rosters",
+        "admin.duty_coverage_recovery_apply": "rosters",
         "admin.duty_coverage_emergency_detail": "rosters",
         "admin.duty_coverage_emergency_apply": "rosters",
         "admin.duty_coverage_emergency_review": "rosters",
+        "admin.duty_coverage_operations": "rosters",
+        "admin.duty_coverage_stale_claim_recover": "rosters",
         "admin.calendar_page": "calendar",
         "admin.policies": "policies",
         "admin.holidays": "policies",
@@ -69914,6 +69984,16 @@ def admin_bp() -> Blueprint:
                 else _has_role_permission(user.role, permission) if permission else True
             )
             if permission and not permission_allowed:
+                if tenant_aware_permission:
+                    _duty_coverage_record_security_denial(
+                        user,
+                        "coverage_permission_denied",
+                    )
+                    return jsonify(
+                        ok=False,
+                        code="coverage_permission_denied",
+                        message="Role tidak memiliki permission untuk aksi Duty Coverage ini.",
+                    ), 403
                 return abort(403)
         if request.endpoint in {
             "admin.settings_payroll_v2_toggle",
@@ -70887,7 +70967,48 @@ def admin_bp() -> Blueprint:
             assignment_work_mode_options=_list_operational_work_mode_policies(tenant_id, include_global=True) if tenant_id else _list_operational_work_mode_policies(),
         )
 
+    def _duty_coverage_record_security_denial(
+        user: User | None,
+        denial_code: str,
+        *,
+        site_id: int | None = None,
+    ) -> None:
+        """Append redacted denial telemetry without changing the requested action."""
+        tenant_id = _resolve_tenant_id_for_user(user)
+        if not user or not tenant_id:
+            return
+        try:
+            from services.duty_coverage import DutyCoverageOperationsService
+
+            audit_conn = _db_connect()
+            try:
+                service = DutyCoverageOperationsService(audit_conn, int(tenant_id))
+                service.record_security_denial(
+                    actor_user_id=int(user.id),
+                    actor_role=user.role,
+                    denial_code=denial_code,
+                    route_name=str(request.endpoint or request.path),
+                    case_key=(request.view_args or {}).get("case_key"),
+                    site_id=site_id,
+                )
+                audit_conn.commit()
+                g._duty_coverage_denial_recorded = True
+            finally:
+                audit_conn.close()
+        except Exception:
+            current_app.logger.exception(
+                "Duty Coverage security denial telemetry failed for %s",
+                denial_code,
+            )
+
     def _duty_coverage_error_response(error):
+        if not getattr(g, "_duty_coverage_denial_recorded", False) and error.code in {
+            "coverage_case_not_found",
+            "coverage_scope_mismatch",
+            "coverage_site_scope_denied",
+            "coverage_review_self_denied",
+        }:
+            _duty_coverage_record_security_denial(_current_user(), error.code)
         return (
             jsonify(ok=False, code=error.code, message=error.message),
             int(error.http_status),
@@ -70907,12 +71028,125 @@ def admin_bp() -> Blueprint:
         ):
             from services.duty_coverage import DutyCoverageError
 
+            _duty_coverage_record_security_denial(
+                user,
+                "coverage_site_scope_denied",
+                site_id=int(case["site_id"]),
+            )
             raise DutyCoverageError(
                 "coverage_case_not_found",
                 "Kasus Duty Coverage tidak ditemukan.",
                 404,
             )
         return case
+
+    def _duty_coverage_deliver_notifications(
+        result: dict,
+        *,
+        event: str,
+        actor: User,
+        tenant_id: int,
+    ) -> dict:
+        """Best-effort in-app delivery after the domain transaction is committed."""
+        if request.headers.get("X-Duty-Coverage-UI") != "phase6":
+            return {"status": "skipped_non_ui", "delivered": 0, "failed": 0}
+        if result.get("command_replayed") or result.get("idempotent_replay"):
+            return {"status": "skipped_replay", "delivered": 0, "failed": 0}
+        case = result.get("case") if isinstance(result.get("case"), dict) else result
+        if not isinstance(case, dict):
+            return {"status": "skipped", "delivered": 0, "failed": 0}
+        event_contract = {
+            "select_candidate": ("Kandidat Penggantian dipilih", "Koordinasi kandidat pengganti telah dimulai."),
+            "record_confirmation": ("Consent Penggantian tercatat", "Kesediaan kandidat pengganti telah dicatat."),
+            "coordinate": ("Status Penggantian diperbarui", "Kasus terencana memiliki langkah tindak lanjut baru."),
+            "decide": ("Keputusan Penggantian tersedia", "Kasus terencana telah diputuskan oleh approver."),
+            "cancel": ("Penggantian dibatalkan", "Kasus terencana telah dibatalkan."),
+            "planned_apply": ("Penggantian diterapkan", "Roster pengganti telah diterapkan ke Roster canonical."),
+            "recovery": ("Roster Penggantian dipulihkan", "Before state roster telah dipulihkan secara aman."),
+            "emergency_apply": ("Emergency Penggantian diterapkan", "Roster darurat diterapkan dan wajib direview."),
+            "emergency_review": ("Review Emergency selesai", "Review retrospektif Penggantian telah diselesaikan."),
+        }
+        title, message = event_contract.get(
+            event,
+            ("Pembaruan Penggantian", "Kasus Penggantian memiliki pembaruan."),
+        )
+        case_key = str(case.get("case_key") or "")
+        status = str(case.get("status") or "-").replace("_", " ").title()
+        body = f"{message} Kasus {case_key}; status {status}."
+        recipients = {
+            int(value)
+            for value in (
+                case.get("absent_employee_user_id"),
+                case.get("replacement_employee_user_id"),
+            )
+            if int(value or 0) > 0
+        }
+        lookup_failed = 0
+        if event in {"coordinate", "planned_apply", "recovery", "emergency_apply", "emergency_review"}:
+            try:
+                lookup = _db_connect()
+                try:
+                    recipients.update(
+                        int(row["id"])
+                        for row in lookup.execute(
+                            """
+                            SELECT id FROM users
+                            WHERE tenant_id = ? AND is_active = 1
+                              AND role IN ('hr_superadmin', 'manager_operational', 'supervisor')
+                            """,
+                            (int(tenant_id),),
+                        ).fetchall()
+                    )
+                finally:
+                    lookup.close()
+            except Exception:
+                current_app.logger.exception(
+                    "Duty Coverage notification recipient lookup failed for case %s",
+                    case_key,
+                )
+                lookup_failed = 1
+        recipients.discard(int(actor.id))
+        from services.duty_coverage import DutyCoverageNotificationOutboxService
+
+        outbox_conn = _db_connect()
+        try:
+            outbox = DutyCoverageNotificationOutboxService(
+                outbox_conn, int(tenant_id)
+            )
+            queued = outbox.enqueue(
+                case_id=int(case.get("id") or 0),
+                event_key=f"{event}:r{int(case.get('revision') or 0)}",
+                recipients=recipients,
+                title=title,
+                message=body,
+                notification_type="info",
+            )
+            outbox_conn.commit()
+            processed = outbox.process_due(
+                _send_notification,
+                outbox_ids=queued["outbox_ids"],
+            )
+        finally:
+            outbox_conn.close()
+        delivered = int(processed["delivered"])
+        failed = int(processed["failed"]) + lookup_failed
+        return {
+            "status": "delivered" if failed == 0 else "partial_failure",
+            "delivered": delivered,
+            "failed": failed,
+            "queued": int(queued["inserted"]),
+            "deduplicated": int(queued["existing"]),
+            "retry_exhausted": int(processed["exhausted"]),
+        }
+
+    def _duty_coverage_safe_notification_delivery(result: dict, **kwargs) -> dict:
+        try:
+            return _duty_coverage_deliver_notifications(result, **kwargs)
+        except Exception:
+            current_app.logger.exception(
+                "Duty Coverage notification delivery failed after domain commit"
+            )
+            return {"status": "failure", "delivered": 0, "failed": 1}
 
     @bp.route("/rosters/duty-coverage/cases", methods=["GET"])
     def duty_coverage_cases_list():
@@ -70969,7 +71203,7 @@ def admin_bp() -> Blueprint:
             return jsonify(
                 ok=False,
                 code="coverage_feature_disabled",
-                message="Fitur Tukar Jaga belum diaktifkan untuk tenant ini.",
+                message="Fitur Penggantian belum diaktifkan untuk tenant ini.",
             ), 404
         payload = _get_json()
         conn = _db_connect()
@@ -71057,7 +71291,7 @@ def admin_bp() -> Blueprint:
             return jsonify(
                 ok=False,
                 code="coverage_feature_disabled",
-                message="Fitur Tukar Jaga belum diaktifkan untuk tenant ini.",
+                message="Fitur Penggantian belum diaktifkan untuk tenant ini.",
             ), 404
         try:
             page = int(request.args.get("page") or 1)
@@ -71108,7 +71342,7 @@ def admin_bp() -> Blueprint:
             return jsonify(
                 ok=False,
                 code="coverage_feature_disabled",
-                message="Fitur Tukar Jaga belum diaktifkan untuk tenant ini.",
+                message="Fitur Penggantian belum diaktifkan untuk tenant ini.",
             ), 404
         conn = _db_connect()
         try:
@@ -71187,7 +71421,7 @@ def admin_bp() -> Blueprint:
             return jsonify(
                 ok=False,
                 code="coverage_feature_disabled",
-                message="Fitur Tukar Jaga belum diaktifkan untuk tenant ini.",
+                message="Fitur Penggantian belum diaktifkan untuk tenant ini.",
             ), 404
         payload = _get_json()
         conn = _db_connect()
@@ -71206,6 +71440,12 @@ def admin_bp() -> Blueprint:
                 actor_role=user.role,
             )
             conn.commit()
+            result["notification_delivery"] = _duty_coverage_safe_notification_delivery(
+                result,
+                event=action,
+                actor=user,
+                tenant_id=int(tenant_id),
+            )
             result["detail_url"] = url_for(
                 "admin.duty_coverage_planned_detail", case_key=case_key
             )
@@ -71294,7 +71534,7 @@ def admin_bp() -> Blueprint:
             return jsonify(
                 ok=False,
                 code="coverage_feature_disabled",
-                message="Fitur Tukar Jaga belum diaktifkan untuk tenant ini.",
+                message="Fitur Penggantian belum diaktifkan untuk tenant ini.",
             ), 404
         payload = _get_json()
         conn = _db_connect()
@@ -71313,6 +71553,12 @@ def admin_bp() -> Blueprint:
                 actor_role=user.role,
             )
             conn.commit()
+            result["notification_delivery"] = _duty_coverage_safe_notification_delivery(
+                result,
+                event="planned_apply",
+                actor=user,
+                tenant_id=int(tenant_id),
+            )
             result["detail_url"] = url_for(
                 "admin.duty_coverage_planned_detail", case_key=case_key
             )
@@ -71333,6 +71579,85 @@ def admin_bp() -> Blueprint:
                     ok=False,
                     code="coverage_apply_in_progress",
                     message="Database sedang memproses perubahan lain. Coba muat ulang.",
+                ), 409
+            raise
+        finally:
+            conn.close()
+
+    @bp.route(
+        "/rosters/duty-coverage/cases/<case_key>/recovery",
+        methods=["POST"],
+    )
+    def duty_coverage_recovery_apply(case_key: str):
+        from services.duty_coverage import DutyCoverageError, DutyCoverageRecoveryService
+
+        user = _current_user()
+        tenant_id = _resolve_tenant_id_for_user(user)
+        if not user or not tenant_id or not _tenant_user_has_permission(
+            user, "duty_coverage.cancel"
+        ):
+            return jsonify(ok=False, code="coverage_permission_denied"), 403
+        if not _duty_coverage_feature_enabled(tenant_id):
+            return jsonify(
+                ok=False,
+                code="coverage_feature_disabled",
+                message="Fitur Penggantian belum diaktifkan untuk tenant ini.",
+            ), 404
+        conn = _db_connect()
+        try:
+            service = DutyCoverageRecoveryService(conn, int(tenant_id))
+            case = _duty_coverage_require_case_site(service, case_key, user)
+            apply_permission = (
+                "duty_coverage.emergency_apply"
+                if str(case.get("mode")) == "emergency"
+                else "duty_coverage.apply"
+            )
+            if not _tenant_user_has_permission(user, apply_permission):
+                return jsonify(
+                    ok=False,
+                    code="coverage_recovery_apply_permission_required",
+                    message=(
+                        "Recovery memerlukan permission Cancel/Recovery dan "
+                        "permission Apply yang setara dengan mode kasus."
+                    ),
+                ), 403
+            conn.execute("BEGIN IMMEDIATE")
+            result = service.recover(
+                case_key,
+                _get_json(),
+                actor_user_id=int(user.id),
+                actor_role=user.role,
+            )
+            conn.commit()
+            result["notification_delivery"] = _duty_coverage_safe_notification_delivery(
+                result,
+                event="recovery",
+                actor=user,
+                tenant_id=int(tenant_id),
+            )
+            detail_endpoint = (
+                "admin.duty_coverage_emergency_detail"
+                if str(case.get("mode")) == "emergency"
+                else "admin.duty_coverage_planned_detail"
+            )
+            result["detail_url"] = url_for(detail_endpoint, case_key=case_key)
+            return jsonify(ok=True, data=result), 200
+        except (DutyCoverageError, TypeError, ValueError) as error:
+            conn.rollback()
+            if isinstance(error, DutyCoverageError):
+                return _duty_coverage_error_response(error)
+            return jsonify(
+                ok=False,
+                code="coverage_invalid_payload",
+                message="Payload recovery Duty Coverage tidak valid.",
+            ), 422
+        except sqlite3.OperationalError as error:
+            conn.rollback()
+            if "locked" in str(error).lower():
+                return jsonify(
+                    ok=False,
+                    code="coverage_recovery_in_progress",
+                    message="Database sedang memproses perubahan lain. Muat ulang lalu coba lagi.",
                 ), 409
             raise
         finally:
@@ -71392,7 +71717,7 @@ def admin_bp() -> Blueprint:
             return jsonify(
                 ok=False,
                 code="coverage_feature_disabled",
-                message="Fitur Tukar Jaga belum diaktifkan untuk tenant ini.",
+                message="Fitur Penggantian belum diaktifkan untuk tenant ini.",
             ), 404
         conn = _db_connect()
         try:
@@ -71411,6 +71736,12 @@ def admin_bp() -> Blueprint:
                 actor_role=user.role,
             )
             conn.commit()
+            result["notification_delivery"] = _duty_coverage_safe_notification_delivery(
+                result,
+                event="emergency_apply" if action == "apply_emergency" else "emergency_review",
+                actor=user,
+                tenant_id=int(tenant_id),
+            )
             result["detail_url"] = url_for(
                 "admin.duty_coverage_emergency_detail", case_key=case_key
             )
@@ -71458,11 +71789,111 @@ def admin_bp() -> Blueprint:
             action="review",
         )
 
+    @bp.route("/rosters/duty-coverage/operations", methods=["GET"])
+    def duty_coverage_operations():
+        from services.duty_coverage import DutyCoverageOperationsService
+
+        user = _current_user()
+        tenant_id = _resolve_tenant_id_for_user(user)
+        if not user or not tenant_id or not _tenant_user_has_permission(
+            user, "duty_coverage.view"
+        ):
+            _duty_coverage_record_security_denial(
+                user, "coverage_permission_denied"
+            )
+            return jsonify(ok=False, code="coverage_permission_denied"), 403
+        conn = _db_connect()
+        try:
+            service = DutyCoverageOperationsService(conn, int(tenant_id))
+            return jsonify(
+                ok=True,
+                data=service.snapshot(
+                    site_ids=_duty_coverage_supervisor_site_scope(user)
+                ),
+            ), 200
+        finally:
+            conn.close()
+
+    @bp.route(
+        "/rosters/duty-coverage/operations/stale-claims/<case_key>/recover",
+        methods=["POST"],
+    )
+    def duty_coverage_stale_claim_recover(case_key: str):
+        from services.duty_coverage import (
+            DutyCoverageError,
+            DutyCoverageOperationsService,
+        )
+
+        user = _current_user()
+        tenant_id = _resolve_tenant_id_for_user(user)
+        if not user or not tenant_id or not _tenant_user_has_permission(
+            user, "duty_coverage.view"
+        ):
+            _duty_coverage_record_security_denial(
+                user, "coverage_permission_denied"
+            )
+            return jsonify(ok=False, code="coverage_permission_denied"), 403
+        if not _duty_coverage_feature_enabled(tenant_id):
+            return jsonify(
+                ok=False,
+                code="coverage_feature_disabled",
+                message="Mutation Penggantian ditutup oleh kill switch; history tetap dapat dibaca.",
+            ), 404
+        conn = _db_connect()
+        try:
+            service = DutyCoverageOperationsService(conn, int(tenant_id))
+            case = _duty_coverage_require_case_site(service, case_key, user)
+            required_permission = (
+                "duty_coverage.emergency_apply"
+                if str(case.get("mode")) == "emergency"
+                else "duty_coverage.apply"
+            )
+            if not _tenant_user_has_permission(user, required_permission):
+                _duty_coverage_record_security_denial(
+                    user,
+                    "coverage_stale_claim_privilege_denied",
+                    site_id=int(case.get("site_id") or 0),
+                )
+                return jsonify(
+                    ok=False,
+                    code="coverage_stale_claim_privilege_denied",
+                    message="Recovery claim memerlukan permission Apply yang setara dengan mode kasus.",
+                ), 403
+            conn.execute("BEGIN IMMEDIATE")
+            result = service.recover_stale_claim(
+                case_key,
+                _get_json(),
+                actor_user_id=int(user.id),
+                actor_role=user.role,
+            )
+            conn.commit()
+            return jsonify(ok=True, data=result), 200
+        except (DutyCoverageError, TypeError, ValueError) as error:
+            conn.rollback()
+            if isinstance(error, DutyCoverageError):
+                return _duty_coverage_error_response(error)
+            return jsonify(
+                ok=False,
+                code="coverage_invalid_payload",
+                message="Payload recovery stale apply claim tidak valid.",
+            ), 422
+        except sqlite3.OperationalError as error:
+            conn.rollback()
+            if "locked" in str(error).lower():
+                return jsonify(
+                    ok=False,
+                    code="coverage_apply_in_progress",
+                    message="Database sedang memproses apply lain. Coba muat ulang.",
+                ), 409
+            raise
+        finally:
+            conn.close()
+
     @bp.route("/rosters", methods=["GET"])
     def rosters():
         user = _current_user()
         _require_hr_or_client_admin(user)
-        roster_tab = (request.args.get("roster_tab") or "list").strip().lower()
+        roster_tab = (request.args.get("roster_tab") or "daily").strip().lower()
         client_scope = _client_admin_client_id(user)
         tenant_id = _resolve_tenant_id_for_user(user)
         month_key, date_from, date_to = _roster_month_bounds(request.args.get("month"))
@@ -71547,6 +71978,30 @@ def admin_bp() -> Blueprint:
             date_from=date_from,
             date_to=date_to,
         )
+        duty_coverage_permissions = {
+            key.rsplit(".", 1)[-1]: bool(
+                user
+                and tenant_id
+                and _tenant_user_has_permission(user, key)
+            )
+            for key in (
+                "duty_coverage.view",
+                "duty_coverage.coordinate",
+                "duty_coverage.approve",
+                "duty_coverage.apply",
+                "duty_coverage.emergency_apply",
+                "duty_coverage.emergency_review",
+                "duty_coverage.cancel",
+            )
+        }
+        duty_coverage_ui = {
+            "feature": _duty_coverage_feature_state(tenant_id) if tenant_id else {"enabled": False},
+            "permissions": duty_coverage_permissions,
+            "roster_options": [
+                row for row in rosters
+                if str(row.get("status") or "").lower() == "scheduled"
+            ],
+        }
         return render_template(
             "dashboard/admin_rosters.html",
             user=user,
@@ -71571,6 +72026,7 @@ def admin_bp() -> Blueprint:
             work_mode_options=_list_operational_work_mode_policies(tenant_id, include_global=True) if tenant_id else _list_operational_work_mode_policies(),
             site_shift_availability=site_shift_availability,
             publish_readiness=publish_readiness,
+            duty_coverage_ui=duty_coverage_ui,
         )
 
     @bp.route("/rosters/save", methods=["POST"])
@@ -71593,7 +72049,7 @@ def admin_bp() -> Blueprint:
         return redirect(
             url_for(
                 "admin.rosters",
-                roster_tab="list",
+                roster_tab="daily",
                 month=month_key,
                 site_id=payload.get("site_id") or "",
                 employee_user_id=payload.get("employee_user_id") or "",

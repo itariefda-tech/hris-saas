@@ -440,17 +440,33 @@
     .then(r => r.json())
     .then(response => {
       if (response.ok) {
-        alert(response.message);
         modal.setAttribute('aria-hidden', 'true');
         modal.classList.remove('show');
-        
+
+        if (type === 'leave' && action === 'approve' && response.coverage_url) {
+          const leaveAlert = document.getElementById('leaveAlert');
+          leaveAlert.replaceChildren();
+          leaveAlert.append(document.createTextNode(`${response.message} `));
+          const link = document.createElement('a');
+          link.className = 'btn small primary';
+          link.href = response.coverage_url;
+          link.textContent = response.coverage_badge || 'Buat Penggantian';
+          leaveAlert.append(link);
+          leaveAlert.style.display = 'flex';
+          leaveAlert.style.alignItems = 'center';
+          leaveAlert.style.justifyContent = 'space-between';
+          leaveAlert.setAttribute('role', 'status');
+        } else {
+          alert(response.message);
+        }
+
         // Reload current tab
         const activeTab = document.querySelector('.live-report-child-tab.active').dataset.tab;
         if (activeTab === 'attendance') {
           loadAttendanceData();
-      } else if (targetTab === 'leave') {
-        loadLeaveData();
-      }
+        } else if (activeTab === 'leave') {
+          loadLeaveData();
+        }
       } else {
         alert(response.message || 'Gagal memproses approval');
       }

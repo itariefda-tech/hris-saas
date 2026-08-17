@@ -1,9 +1,9 @@
 ---
-title: Duty Coverage Tukar Jaga Phase 1 Foundation
+title: Duty Coverage Phase 1 Foundation
 document_type: evidence
 status: ACTIVE
 module: shift-work-mode
-concern: duty-coverage-tukar-jaga
+concern: duty-coverage
 owner: scheduling
 last_verified: 2026-08-16
 verified_against_commit: worktree
@@ -17,7 +17,7 @@ code_references:
   - tests/test_employee_import_feature_builder.py
 ---
 
-# Duty Coverage / Tukar Jaga — Phase 1 Foundation
+# Duty Coverage — Phase 1 Foundation
 
 Execution date: 2026-08-16  
 Implementation actor: Codex  
@@ -27,8 +27,8 @@ Target-environment rollout: not performed
 
 ## 1. Outcome
 
-Phase 1 adds the tenant-safe persistence and authorization foundation for Tukar
-Jaga without mutating canonical Roster or any downstream owner. Available runtime
+Phase 1 adds the tenant-safe persistence and authorization foundation for Duty
+Coverage without mutating canonical Roster or any downstream owner. Available runtime
 surface is intentionally limited to:
 
 ```text
@@ -38,7 +38,7 @@ GET  /dashboard/admin/rosters/duty-coverage/cases/<case_key>
 ```
 
 There is no planned apply, emergency apply, candidate search, consent, approval,
-recovery, or Tukar Jaga workspace UI in this phase.
+recovery, or Duty Coverage workspace UI in this phase.
 
 ## 2. Phase 0 Contract Freeze
 
@@ -141,16 +141,16 @@ permission. A supervisor list/detail/create scope is further intersected with
 
 ## 6. Feature Flag
 
-Feature key: `duty_coverage_tukar_jaga`
+Feature key: `duty_coverage`
 
 ```text
-global: DUTY_COVERAGE_TUKAR_JAGA_ENABLED (default 0)
-tenant: independent_feature_duty_coverage_tukar_jaga (default false)
+global: DUTY_COVERAGE_ENABLED (default 0)
+tenant: independent_feature_duty_coverage (default false)
 effective: global AND tenant
 ```
 
 The Owner Tool Builder now supports a catalog of independent features instead of a
-single hard-coded Employee Import key. Tukar Jaga appears as its own card and does
+single hard-coded Employee Import key. Duty Coverage appears as its own card and does
 not alter package/add-on selection. Existing Employee Import behavior and browser
 selector tests were updated to remain feature-specific.
 
@@ -216,7 +216,7 @@ create/transition/claim did not change:
 ## 9. Residual Risks and Boundary
 
 - No target PostgreSQL or hosted migration evidence exists.
-- No Tukar Jaga workflow UI exists; Owner Tool Builder is only the feature control.
+- No Duty Coverage workflow UI exists; Owner Tool Builder is only the feature control.
 - No candidate eligibility is implemented until Phase 2.
 - No Leave readiness, Roster apply, emergency override, Attendance lock, or recovery
   command is implemented.
@@ -226,7 +226,7 @@ create/transition/claim did not change:
   history, not a delivery queue.
 - Repository-wide documentation governance remains red only for five unchanged
   Employee Import evidence metadata statuses; correcting that separate concern was
-  intentionally not mixed into Tukar Jaga Phase 1.
+  intentionally not mixed into Duty Coverage Phase 1.
 
 ## 10. Phase 1 Gate
 

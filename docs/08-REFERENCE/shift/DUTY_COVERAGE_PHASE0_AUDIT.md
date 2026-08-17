@@ -1,9 +1,9 @@
 ---
-title: Duty Coverage Tukar Jaga Phase 0 Audit
+title: Duty Coverage Phase 0 Audit
 document_type: audit
 status: ACTIVE
 module: shift-work-mode
-concern: duty-coverage-tukar-jaga
+concern: duty-coverage
 owner: scheduling
 last_verified: 2026-08-16
 verified_against_commit: worktree
@@ -20,7 +20,7 @@ code_references:
   - tests/test_payroll_source_ds5.py
 ---
 
-# Duty Coverage / Tukar Jaga — Phase 0 Audit
+# Duty Coverage — Phase 0 Audit
 
 Audit date: 2026-08-16  
 Audit actor: Codex  
@@ -59,7 +59,7 @@ feature-builder behavior, and the local SQLite schema. The existing worktree was
 dirty with Employee Import Phase 10/11 work; those changes were preserved and were
 not edited as part of the runtime audit.
 
-No browser behavior for Tukar Jaga can be claimed because the feature does not yet
+No browser behavior for Duty Coverage can be claimed because the feature does not yet
 exist. No production or tenant data was changed.
 
 ## 3. Canonical Authority Map
@@ -167,14 +167,14 @@ exist. No production or tenant data was changed.
 
 - Independent feature control exists, but its normalizer and Owner Console are
   currently hard-coded to the Employee Import key.
-- Tukar Jaga needs a catalog extension/refactor; inserting an unknown setting key
+- Duty Coverage needs a catalog extension/refactor; inserting an unknown setting key
   alone will not expose or honor the toggle.
 - Recommended contract is package-independent, global kill switch plus tenant
   toggle, default off.
 
 ### 4.8 UI placement
 
-- The canonical location is a new `Tukar Jaga` tab in the existing Roster parent
+- The canonical location is a new `Duty Coverage` tab in the existing Roster parent
   binder (`admin.rosters`), with its own list/filter and create/detail workflow.
 - Leave approval can expose a later CTA/link, but Leave must not own the case.
 - New UI should use external CSS/JS and must not copy the large inline-style
@@ -381,7 +381,7 @@ target-tenant rollout.
 | Notification has no outbox/idempotency | Persist intent/event separately from delivery |
 | No labor/rest/certification authority | Defer explicitly; do not display false-safe eligibility |
 | Client Admin roster access is special-cased | Keep disabled in V1 unless a separate product decision changes it |
-| No Tukar Jaga runtime exists | Phase 1 is persistence/state/permission foundation only; no production apply |
+| No Duty Coverage runtime exists | Phase 1 is persistence/state/permission foundation only; no production apply |
 
 ## 10. Gate Status
 

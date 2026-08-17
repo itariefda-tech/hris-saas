@@ -39,7 +39,7 @@ def _insert_absent_leave(conn, context, *, status="pending", date_from="2026-08-
 
 
 def _enable_phase3(application, tenant_id):
-    application.config["DUTY_COVERAGE_TUKAR_JAGA_ENABLED"] = True
+    application.config["DUTY_COVERAGE_ENABLED"] = True
     presensi._set_owner_console_independent_features(
         {presensi.DUTY_COVERAGE_FEATURE_FLAG: True}, tenant_id
     )

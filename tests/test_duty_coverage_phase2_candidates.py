@@ -359,7 +359,7 @@ def test_phase2_http_feature_permission_tenant_site_and_search_isolation(
     assert disabled.status_code == 404
     assert disabled.get_json()["code"] == "coverage_feature_disabled"
 
-    application.config["DUTY_COVERAGE_TUKAR_JAGA_ENABLED"] = True
+    application.config["DUTY_COVERAGE_ENABLED"] = True
     presensi._set_owner_console_independent_features(
         {presensi.DUTY_COVERAGE_FEATURE_FLAG: True}, tenant_a
     )

@@ -25,6 +25,7 @@ if not defined FLASK_PY set "FLASK_PY=python"
 if exist ".env" (
   for /f "usebackq tokens=1,* delims==" %%A in (".env") do (
     if /I "%%A"=="EMPLOYEE_IMPORT_XLSX_CREATE_ONLY_ENABLED" if not defined EMPLOYEE_IMPORT_XLSX_CREATE_ONLY_ENABLED set "EMPLOYEE_IMPORT_XLSX_CREATE_ONLY_ENABLED=%%B"
+    if /I "%%A"=="DUTY_COVERAGE_ENABLED" if not defined DUTY_COVERAGE_ENABLED set "DUTY_COVERAGE_ENABLED=%%B"
   )
 )
 

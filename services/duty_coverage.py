@@ -5,9 +5,11 @@ from datetime import date, datetime, timedelta
 import hashlib
 import hmac
 import json
+from pathlib import Path
 import re
 import secrets
 import sqlite3
+import tempfile
 from typing import Callable, Iterable
 
 
@@ -104,6 +106,16 @@ def _bounded_note(value: object, *, field: str, limit: int = 500) -> str | None:
 
 def _redacted_confirmation_note(value: object) -> str | None:
     note = _bounded_note(value, field="Confirmation note", limit=300)
+    if not note:
+        return None
+    note = _EMAIL_IN_NOTE.sub("[redacted-email]", note)
+    return _PHONE_IN_NOTE.sub("[redacted-phone]", note)
+
+
+def _redacted_note(
+    value: object, *, field: str, limit: int = 500
+) -> str | None:
+    note = _bounded_note(value, field=field, limit=limit)
     if not note:
         return None
     note = _EMAIL_IN_NOTE.sub("[redacted-email]", note)
@@ -266,6 +278,44 @@ def ensure_schema(conn: sqlite3.Connection) -> None:
             FOREIGN KEY(actor_user_id) REFERENCES users(id) ON DELETE RESTRICT
         );
 
+        CREATE TABLE IF NOT EXISTS duty_coverage_security_events (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            tenant_id INTEGER NOT NULL,
+            actor_user_id INTEGER NOT NULL,
+            actor_role TEXT NOT NULL,
+            denial_code TEXT NOT NULL,
+            route_name TEXT NOT NULL,
+            case_key_digest TEXT,
+            site_id INTEGER,
+            created_at TEXT NOT NULL,
+            FOREIGN KEY(tenant_id) REFERENCES tenants(id) ON DELETE RESTRICT,
+            FOREIGN KEY(actor_user_id) REFERENCES users(id) ON DELETE RESTRICT
+        );
+
+        CREATE TABLE IF NOT EXISTS duty_coverage_notification_outbox (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            tenant_id INTEGER NOT NULL,
+            case_id INTEGER NOT NULL,
+            event_key TEXT NOT NULL,
+            recipient_user_id INTEGER NOT NULL,
+            title TEXT NOT NULL CHECK(length(title) <= 160),
+            message TEXT NOT NULL CHECK(length(message) <= 1000),
+            notification_type TEXT NOT NULL DEFAULT 'info',
+            status TEXT NOT NULL DEFAULT 'pending'
+                CHECK(status IN ('pending', 'processing', 'failed', 'delivered')),
+            attempt_count INTEGER NOT NULL DEFAULT 0 CHECK(attempt_count >= 0),
+            max_attempts INTEGER NOT NULL DEFAULT 5 CHECK(max_attempts BETWEEN 1 AND 10),
+            next_attempt_at TEXT NOT NULL,
+            last_error_code TEXT,
+            delivered_at TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            FOREIGN KEY(tenant_id) REFERENCES tenants(id) ON DELETE RESTRICT,
+            FOREIGN KEY(case_id) REFERENCES duty_coverage_cases(id) ON DELETE RESTRICT,
+            FOREIGN KEY(recipient_user_id) REFERENCES users(id) ON DELETE RESTRICT,
+            UNIQUE(tenant_id, case_id, event_key, recipient_user_id)
+        );
+
         CREATE INDEX IF NOT EXISTS idx_duty_coverage_cases_tenant_status
             ON duty_coverage_cases(tenant_id, status, updated_at);
         CREATE INDEX IF NOT EXISTS idx_duty_coverage_cases_tenant_site_date
@@ -288,6 +338,12 @@ def ensure_schema(conn: sqlite3.Connection) -> None:
             ON duty_coverage_events(tenant_id, case_id, id);
         CREATE INDEX IF NOT EXISTS idx_duty_coverage_events_type_created
             ON duty_coverage_events(tenant_id, event_type, created_at);
+        CREATE INDEX IF NOT EXISTS idx_duty_coverage_security_events_tenant_created
+            ON duty_coverage_security_events(tenant_id, created_at, denial_code);
+        CREATE INDEX IF NOT EXISTS idx_duty_coverage_notification_due
+            ON duty_coverage_notification_outbox(
+                tenant_id, status, next_attempt_at, id
+            );
 
         CREATE TRIGGER IF NOT EXISTS trg_duty_coverage_events_no_update
         BEFORE UPDATE ON duty_coverage_events
@@ -304,13 +360,28 @@ def ensure_schema(conn: sqlite3.Connection) -> None:
         BEGIN
             SELECT RAISE(ABORT, 'duty_coverage_cases cannot be deleted');
         END;
+        CREATE TRIGGER IF NOT EXISTS trg_duty_coverage_security_events_no_update
+        BEFORE UPDATE ON duty_coverage_security_events
+        BEGIN
+            SELECT RAISE(ABORT, 'duty_coverage_security_events are immutable');
+        END;
+        CREATE TRIGGER IF NOT EXISTS trg_duty_coverage_security_events_no_delete
+        BEFORE DELETE ON duty_coverage_security_events
+        BEGIN
+            SELECT RAISE(ABORT, 'duty_coverage_security_events are immutable');
+        END;
         """
     )
 
 
 def rollback_schema(conn: sqlite3.Connection) -> None:
     """Rollback Phase 1 only on an empty disposable database."""
-    for table_name in ("duty_coverage_events", "duty_coverage_cases"):
+    for table_name in (
+        "duty_coverage_notification_outbox",
+        "duty_coverage_security_events",
+        "duty_coverage_events",
+        "duty_coverage_cases",
+    ):
         row = conn.execute(
             "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
             (table_name,),
@@ -326,6 +397,10 @@ def rollback_schema(conn: sqlite3.Connection) -> None:
         DROP TRIGGER IF EXISTS trg_duty_coverage_events_no_update;
         DROP TRIGGER IF EXISTS trg_duty_coverage_events_no_delete;
         DROP TRIGGER IF EXISTS trg_duty_coverage_cases_no_delete;
+        DROP TRIGGER IF EXISTS trg_duty_coverage_security_events_no_update;
+        DROP TRIGGER IF EXISTS trg_duty_coverage_security_events_no_delete;
+        DROP TABLE IF EXISTS duty_coverage_notification_outbox;
+        DROP TABLE IF EXISTS duty_coverage_security_events;
         DROP TABLE IF EXISTS duty_coverage_events;
         DROP TABLE IF EXISTS duty_coverage_cases;
         """
@@ -403,7 +478,7 @@ class DutyCoverageRepository:
             raise DutyCoverageError(
                 "coverage_invalid_payload", "Reason code Duty Coverage tidak valid.", 422
             )
-        reason_note = _bounded_note(payload.get("reason_note"), field="Reason note")
+        reason_note = _redacted_note(payload.get("reason_note"), field="Reason note")
         origin = origin or self.resolve_original_roster(int(payload.get("original_roster_id") or 0))
         supplied_site_id = int(payload.get("site_id") or 0) or None
         if supplied_site_id and supplied_site_id != int(origin["site_id"]):
@@ -546,7 +621,31 @@ class DutyCoverageRepository:
 
     def get_case(self, case_key: str, *, include_events: bool = False) -> dict:
         row = self.conn.execute(
-            "SELECT * FROM duty_coverage_cases WHERE tenant_id = ? AND case_key = ? LIMIT 1",
+            """
+            SELECT dc.*,
+                   absent.name AS absent_employee_name,
+                   absent.employee_number AS absent_employee_number,
+                   replacement.name AS replacement_employee_name,
+                   replacement.employee_number AS replacement_employee_number,
+                   site.name AS site_name,
+                   shift.name AS shift_name,
+                   shift.code AS shift_code
+            FROM duty_coverage_cases dc
+            LEFT JOIN employees absent
+              ON absent.id = dc.absent_employee_id
+             AND absent.tenant_id = dc.tenant_id
+            LEFT JOIN employees replacement
+              ON replacement.id = dc.replacement_employee_id
+             AND replacement.tenant_id = dc.tenant_id
+            LEFT JOIN sites site
+              ON site.id = dc.site_id
+             AND site.tenant_id = dc.tenant_id
+            LEFT JOIN shifts shift
+              ON shift.id = dc.shift_id
+             AND (shift.tenant_id = dc.tenant_id OR shift.tenant_id IS NULL)
+            WHERE dc.tenant_id = ? AND dc.case_key = ?
+            LIMIT 1
+            """,
             (self.tenant_id, str(case_key or "").strip()),
         ).fetchone()
         case = _row_dict(row)
@@ -576,7 +675,7 @@ class DutyCoverageRepository:
         date_to: str | None = None,
         limit: int = 100,
     ) -> list[dict]:
-        clauses = ["tenant_id = ?"]
+        clauses = ["dc.tenant_id = ?"]
         params: list[object] = [self.tenant_id]
         normalized_statuses = sorted(
             {str(status).strip().upper() for status in (statuses or []) if str(status).strip()}
@@ -587,28 +686,48 @@ class DutyCoverageRepository:
             )
         if normalized_statuses:
             placeholders = ",".join("?" for _ in normalized_statuses)
-            clauses.append(f"status IN ({placeholders})")
+            clauses.append(f"dc.status IN ({placeholders})")
             params.extend(normalized_statuses)
         if site_ids is not None:
             normalized_site_ids = sorted({int(site_id) for site_id in site_ids if int(site_id) > 0})
             if not normalized_site_ids:
                 return []
             placeholders = ",".join("?" for _ in normalized_site_ids)
-            clauses.append(f"site_id IN ({placeholders})")
+            clauses.append(f"dc.site_id IN ({placeholders})")
             params.extend(normalized_site_ids)
         if date_from:
-            clauses.append("duty_date >= ?")
+            clauses.append("dc.duty_date >= ?")
             params.append(str(date_from))
         if date_to:
-            clauses.append("duty_date <= ?")
+            clauses.append("dc.duty_date <= ?")
             params.append(str(date_to))
         bounded_limit = min(max(int(limit or 100), 1), 250)
         params.append(bounded_limit)
         rows = self.conn.execute(
             f"""
-            SELECT * FROM duty_coverage_cases
+            SELECT dc.*,
+                   absent.name AS absent_employee_name,
+                   absent.employee_number AS absent_employee_number,
+                   replacement.name AS replacement_employee_name,
+                   replacement.employee_number AS replacement_employee_number,
+                   site.name AS site_name,
+                   shift.name AS shift_name,
+                   shift.code AS shift_code
+            FROM duty_coverage_cases dc
+            LEFT JOIN employees absent
+              ON absent.id = dc.absent_employee_id
+             AND absent.tenant_id = dc.tenant_id
+            LEFT JOIN employees replacement
+              ON replacement.id = dc.replacement_employee_id
+             AND replacement.tenant_id = dc.tenant_id
+            LEFT JOIN sites site
+              ON site.id = dc.site_id
+             AND site.tenant_id = dc.tenant_id
+            LEFT JOIN shifts shift
+              ON shift.id = dc.shift_id
+             AND (shift.tenant_id = dc.tenant_id OR shift.tenant_id IS NULL)
             WHERE {' AND '.join(clauses)}
-            ORDER BY duty_date DESC, id DESC LIMIT ?
+            ORDER BY dc.duty_date DESC, dc.id DESC LIMIT ?
             """,
             tuple(params),
         ).fetchall()
@@ -648,7 +767,7 @@ class DutyCoverageRepository:
                 f"Command {normalized_command} tidak valid dari state {current_status}.",
                 409,
             )
-        note = _bounded_note(reason_note, field="Transition note")
+        note = _redacted_note(reason_note, field="Transition note")
         if normalized_command in {"reject", "cancel"} and not note:
             raise DutyCoverageError(
                 "coverage_reason_required", "Alasan wajib diisi untuk command ini.", 422
@@ -1408,7 +1527,7 @@ class DutyCoverageCandidatePreviewService:
                     self._issue(
                         "coverage_candidate_off_day_override_required",
                         "Kandidat memiliki roster off-day yang dapat dipakai hanya melalui apply khusus.",
-                        "Konfirmasi kesediaan dan gunakan workflow Tukar Jaga saat apply.",
+                        "Konfirmasi kesediaan dan gunakan workflow Duty Coverage saat apply.",
                     )
                 )
             elif roster_status == "scheduled":
@@ -1457,7 +1576,7 @@ class DutyCoverageCandidatePreviewService:
                 self._issue(
                     "coverage_candidate_attendance_conflict",
                     "Kandidat sudah memiliki Attendance evidence pada tanggal duty.",
-                    "Gunakan Attendance Correction bila evidence salah; jangan ubah melalui Tukar Jaga.",
+                    "Gunakan Attendance Correction bila evidence salah; jangan ubah melalui Duty Coverage.",
                 )
             )
         for active_case in coverage:
@@ -1480,7 +1599,7 @@ class DutyCoverageCandidatePreviewService:
                 blockers.append(
                     self._issue(
                         "coverage_candidate_active_case_conflict",
-                        "Kandidat sedang dipakai oleh kasus Tukar Jaga aktif yang waktunya konflik.",
+                        "Kandidat sedang dipakai oleh kasus Duty Coverage aktif yang waktunya konflik.",
                         "Selesaikan kasus aktif tersebut atau pilih kandidat lain.",
                     )
                 )
@@ -1618,7 +1737,7 @@ class DutyCoveragePlannedService:
         if leave_status not in {"pending", "approved"}:
             raise DutyCoverageError(
                 "coverage_leave_not_active",
-                "CTA Tukar Jaga hanya tersedia untuk Leave pending atau approved.",
+                "CTA Duty Coverage hanya tersedia untuk Leave pending atau approved.",
                 409,
             )
         date_from = str(leave.get("date_from") or "")
@@ -1644,7 +1763,7 @@ class DutyCoveragePlannedService:
         if not site_id:
             raise DutyCoverageError(
                 "coverage_leave_scope_mismatch",
-                "Leave belum memiliki snapshot site yang diperlukan untuk Tukar Jaga.",
+                "Leave belum memiliki snapshot site yang diperlukan untuk Duty Coverage.",
                 422,
             )
         if allowed_site_ids is not None and site_id not in {
@@ -1989,7 +2108,7 @@ class DutyCoveragePlannedService:
                 },
             )
         if command == "reject":
-            note = _bounded_note(payload.get("reason_note"), field="Rejection note")
+            note = _redacted_note(payload.get("reason_note"), field="Rejection note")
             if not note:
                 raise DutyCoverageError(
                     "coverage_reason_required",
@@ -2025,7 +2144,7 @@ class DutyCoveragePlannedService:
         actor_user_id: int,
         actor_role: str,
     ) -> dict:
-        note = _bounded_note(payload.get("reason_note"), field="Cancellation note")
+        note = _redacted_note(payload.get("reason_note"), field="Cancellation note")
         if not note:
             raise DutyCoverageError(
                 "coverage_reason_required",
@@ -2058,6 +2177,11 @@ class DutyCoveragePlannedService:
     def coordination_detail(self, case_key: str, *, replayed: bool = False) -> dict:
         case = self._planned_case(case_key, include_events=True)
         leave = self.leave_readiness(case)
+        recovery = (
+            DutyCoverageRecoveryService(self.conn, self.tenant_id).preview(case_key)
+            if str(case.get("status")) == "APPLIED"
+            else None
+        )
         candidate_result = None
         candidate_error = None
         if case.get("replacement_employee_id"):
@@ -2097,6 +2221,7 @@ class DutyCoveragePlannedService:
                 "leave_ready_for_apply": bool(leave["ready_for_apply"]),
                 "roster_apply_available": False,
             },
+            "recovery": recovery,
             "command_replayed": bool(replayed),
             "reload_safe": True,
         }
@@ -2565,7 +2690,7 @@ class DutyCoverageApplyService:
             "roster_date": str(origin_case["duty_date"]),
             "status": "scheduled",
             "source": "duty_coverage",
-            "notes": "Tukar Jaga planned approved.",
+            "notes": "Duty Coverage planned approved.",
             "source_reference": str(case_key),
         }
         if existing:
@@ -3174,7 +3299,7 @@ class DutyCoverageEmergencyService:
             "work_mode_resolution_provenance": _json_text(provenance),
             "published_at": now,
             "roster_date": str(origin_case["duty_date"]),
-            "notes": "Tukar Jaga emergency; retrospective review wajib.",
+            "notes": "Duty Coverage emergency; retrospective review wajib.",
             "source_reference": str(case_key),
         }
         if existing:
@@ -3602,6 +3727,18 @@ class DutyCoverageEmergencyService:
             if overdue and str(case.get("status")) == "REVIEW_PENDING"
             else str(case.get("status"))
         )
+        recovery = (
+            DutyCoverageRecoveryService(self.conn, self.tenant_id).preview(case_key)
+            if str(case.get("status"))
+            in {
+                "EMERGENCY_APPLIED",
+                "REVIEW_PENDING",
+                "REVIEW_OVERDUE",
+                "REVIEWED",
+                "REVIEW_REJECTED",
+            }
+            else None
+        )
         return {
             "case": case,
             "replacement_roster": roster,
@@ -3614,6 +3751,7 @@ class DutyCoverageEmergencyService:
                 "self_review_forbidden": True,
             },
             "alerts": alerts,
+            "recovery": recovery,
             "idempotent_replay": bool(replayed),
             "reload_safe": True,
         }
@@ -3675,11 +3813,7 @@ class DutyCoverageEmergencyService:
 
     @staticmethod
     def _redacted_note(value: object, *, field: str) -> str | None:
-        note = _bounded_note(value, field=field, limit=500)
-        if not note:
-            return None
-        note = _EMAIL_IN_NOTE.sub("[redacted-email]", note)
-        return _PHONE_IN_NOTE.sub("[redacted-phone]", note)
+        return _redacted_note(value, field=field)
 
     @staticmethod
     def _inject(
@@ -3688,3 +3822,1423 @@ class DutyCoverageEmergencyService:
     ) -> None:
         if failure_injector:
             failure_injector(step)
+
+
+class DutyCoverageRecoveryService:
+    """Phase 7 exact roster recovery before any downstream evidence exists."""
+
+    RECOVERABLE_STATUSES = {"APPLIED", "REVIEWED", "REVIEW_REJECTED"}
+    _RESTORE_FIELDS = (
+        "tenant_id",
+        "employee_id",
+        "employee_user_id",
+        "assignment_id",
+        "client_id",
+        "site_id",
+        "shift_id",
+        "work_mode_policy_id",
+        "work_mode_policy_version_id",
+        "work_mode",
+        "work_mode_policy_snapshot",
+        "work_mode_resolution_provenance",
+        "published_at",
+        "roster_date",
+        "status",
+        "source",
+        "source_reference",
+        "notes",
+        "locked_at",
+        "created_by_user_id",
+        "updated_by_user_id",
+        "created_at",
+        "updated_at",
+    )
+
+    def __init__(self, conn: sqlite3.Connection, tenant_id: int):
+        self.conn = conn
+        self.tenant_id = int(tenant_id or 0)
+        self.repository = DutyCoverageRepository(conn, self.tenant_id)
+
+    def preview(self, case_key: str) -> dict:
+        case = self.repository.get_case(case_key)
+        status = str(case.get("status") or "")
+        blockers: list[dict] = []
+        if status not in self.RECOVERABLE_STATUSES:
+            if status in {"REVIEW_PENDING", "REVIEW_OVERDUE", "EMERGENCY_APPLIED"}:
+                blockers.append(
+                    self._blocker(
+                        "coverage_recovery_review_required",
+                        "Review emergency wajib diselesaikan sebelum recovery roster.",
+                        "Gunakan reviewer berbeda untuk menyelesaikan review, lalu muat ulang kasus.",
+                    )
+                )
+            else:
+                blockers.append(
+                    self._blocker(
+                        "coverage_recovery_state_invalid",
+                        f"Recovery tidak tersedia dari state {status or 'UNKNOWN'}.",
+                        "Gunakan Cancel sebelum apply; recovery hanya tersedia setelah roster diterapkan.",
+                    )
+                )
+
+        roster, snapshot_blocker = self._validated_applied_roster(case)
+        if snapshot_blocker:
+            blockers.append(snapshot_blocker)
+        if roster:
+            blockers.extend(self._downstream_blockers(case))
+
+        before = _parse_json_object(case.get("replacement_before_snapshot_json"))
+        operation = "delete_inserted_roster" if before.get("state") == "absent" else "restore_replaced_roster"
+        return {
+            "eligible": not blockers and status in self.RECOVERABLE_STATUSES,
+            "operation": operation,
+            "blockers": blockers,
+            "incident_guidance": (
+                "Jika evidence Attendance, Timesheet, Overtime, atau Payroll sudah ada, "
+                "pertahankan roster sebagai histori dan lakukan correction melalui owner downstream."
+            ),
+        }
+
+    def recover(
+        self,
+        case_key: str,
+        payload: dict,
+        *,
+        actor_user_id: int,
+        actor_role: str,
+        failure_injector: Callable[[str], None] | None = None,
+    ) -> dict:
+        request_key = DutyCoveragePlannedService._request_key(payload.get("request_key"))
+        reason_note = _redacted_note(payload.get("reason_note"), field="Recovery reason")
+        if not reason_note:
+            raise DutyCoverageError(
+                "coverage_reason_required",
+                "Alasan recovery wajib diisi untuk audit.",
+                422,
+            )
+        if payload.get("explicit_confirmation") is not True:
+            raise DutyCoverageError(
+                "coverage_recovery_confirmation_required",
+                "Konfirmasi eksplisit recovery roster wajib diberikan.",
+                422,
+            )
+        checksum = _stable_digest(
+            {
+                "command": "recover_roster",
+                "case_key": str(case_key),
+                "reason_note": reason_note,
+                "explicit_confirmation": True,
+            }
+        )
+        current = self.repository.get_case(case_key)
+        replayed = DutyCoveragePlannedService._event_replay(
+            self, int(current["id"]), request_key, checksum
+        )
+        if replayed and str(current.get("status")) == "CLOSED":
+            return self._result(case_key, replayed=True)
+        DutyCoveragePlannedService._require_revision(
+            current, payload.get("expected_revision")
+        )
+        readiness = self.preview(case_key)
+        if not readiness["eligible"]:
+            blocker = readiness["blockers"][0]
+            raise DutyCoverageError(
+                str(blocker["code"]),
+                f"{blocker['message']} {blocker['action']}",
+                409,
+            )
+
+        before = _parse_json_object(current.get("replacement_before_snapshot_json"))
+        after = _parse_json_object(current.get("replacement_after_snapshot_json"))
+        roster_id = int(current.get("replacement_roster_id") or 0)
+        from_status = str(current["status"])
+        now = _now_ts()
+        claimed = self.conn.execute(
+            """
+            UPDATE duty_coverage_cases
+            SET status = 'RECOVERY_REQUIRED', revision = revision + 1,
+                updated_by_user_id = ?, updated_at = ?
+            WHERE tenant_id = ? AND id = ? AND status = ? AND revision = ?
+            """,
+            (
+                int(actor_user_id),
+                now,
+                self.tenant_id,
+                int(current["id"]),
+                from_status,
+                int(current["revision"]),
+            ),
+        )
+        if claimed.rowcount != 1:
+            raise DutyCoverageError(
+                "coverage_stale_revision",
+                "Kasus berubah bersamaan dengan recovery. Muat ulang detail.",
+                409,
+            )
+        self.repository._append_event(
+            case_id=int(current["id"]),
+            event_type="RECOVERY_REQUESTED",
+            from_status=from_status,
+            to_status="RECOVERY_REQUIRED",
+            actor_user_id=actor_user_id,
+            actor_role=actor_role,
+            reason_code="operator_recovery",
+            details={
+                "request_key": request_key,
+                "payload_checksum": checksum,
+                "reason_note": reason_note,
+                "roster_id": roster_id,
+                "before_checksum": _stable_digest(before),
+                "applied_checksum": _stable_digest(after),
+                "downstream_blocker_count": 0,
+            },
+            created_at=now,
+        )
+        self._inject(failure_injector, "after_recovery_claim")
+
+        if before.get("state") == "absent":
+            detached = self.conn.execute(
+                """
+                UPDATE duty_coverage_cases
+                SET replacement_roster_id = NULL
+                WHERE tenant_id = ? AND id = ? AND status = 'RECOVERY_REQUIRED'
+                  AND revision = ? AND replacement_roster_id = ?
+                """,
+                (
+                    self.tenant_id,
+                    int(current["id"]),
+                    int(current["revision"]) + 1,
+                    roster_id,
+                ),
+            )
+            if detached.rowcount != 1:
+                raise DutyCoverageError(
+                    "coverage_recovery_roster_stale",
+                    "Referensi roster berubah sebelum recovery dapat dilakukan.",
+                    409,
+                )
+            deleted = self.conn.execute(
+                """
+                DELETE FROM employee_rosters
+                WHERE id = ? AND tenant_id = ? AND source = 'duty_coverage'
+                  AND source_reference = ? AND updated_at IS ?
+                """,
+                (roster_id, self.tenant_id, str(case_key), after.get("updated_at")),
+            )
+            if deleted.rowcount != 1:
+                raise DutyCoverageError(
+                    "coverage_recovery_roster_stale",
+                    "Roster hasil apply berubah; recovery otomatis dibatalkan.",
+                    409,
+                )
+            restored_snapshot = {"state": "absent"}
+            operation = "delete_inserted_roster"
+        else:
+            assignments = ", ".join(f"{field} = ?" for field in self._RESTORE_FIELDS)
+            values = [before.get(field) for field in self._RESTORE_FIELDS]
+            restored = self.conn.execute(
+                f"""
+                UPDATE employee_rosters SET {assignments}
+                WHERE id = ? AND tenant_id = ? AND source = 'duty_coverage'
+                  AND source_reference = ? AND updated_at IS ?
+                """,
+                (*values, roster_id, self.tenant_id, str(case_key), after.get("updated_at")),
+            )
+            if restored.rowcount != 1:
+                raise DutyCoverageError(
+                    "coverage_recovery_roster_stale",
+                    "Roster hasil apply berubah; exact restore otomatis dibatalkan.",
+                    409,
+                )
+            restored_row = self.conn.execute(
+                "SELECT * FROM employee_rosters WHERE id = ? AND tenant_id = ?",
+                (roster_id, self.tenant_id),
+            ).fetchone()
+            restored_snapshot = DutyCoverageApplyService._roster_snapshot(
+                _row_dict(restored_row)
+            )
+            if restored_snapshot != before:
+                raise DutyCoverageError(
+                    "coverage_recovery_restore_mismatch",
+                    "Exact before state tidak dapat dipulihkan; seluruh recovery dibatalkan.",
+                    409,
+                )
+            operation = "restore_replaced_roster"
+        self._inject(failure_injector, "after_roster_recovery")
+
+        closed = self.conn.execute(
+            """
+            UPDATE duty_coverage_cases
+            SET status = 'CLOSED', apply_claim_token = NULL,
+                revision = revision + 1, updated_by_user_id = ?, updated_at = ?
+            WHERE tenant_id = ? AND id = ? AND status = 'RECOVERY_REQUIRED'
+              AND revision = ?
+            """,
+            (
+                int(actor_user_id),
+                now,
+                self.tenant_id,
+                int(current["id"]),
+                int(current["revision"]) + 1,
+            ),
+        )
+        if closed.rowcount != 1:
+            raise DutyCoverageError(
+                "coverage_stale_revision",
+                "Kasus berubah setelah roster dipulihkan; seluruh recovery dibatalkan.",
+                409,
+            )
+        self.repository._append_event(
+            case_id=int(current["id"]),
+            event_type="RECOVERY_COMPLETED",
+            from_status="RECOVERY_REQUIRED",
+            to_status="CLOSED",
+            actor_user_id=actor_user_id,
+            actor_role=actor_role,
+            reason_code="operator_recovery",
+            details={
+                "request_key": request_key,
+                "payload_checksum": checksum,
+                "reason_note": reason_note,
+                "operation": operation,
+                "roster_id": roster_id,
+                "restored_checksum": _stable_digest(restored_snapshot),
+                "event_history_retained": True,
+                "official_calculation_source_changed": False,
+                "notification_intent": {
+                    "event": "coverage_recovered",
+                    "audience": ["coordinator", "replacement_employee", "original_employee"],
+                },
+            },
+            created_at=now,
+        )
+        self._inject(failure_injector, "after_recovery_event")
+        return self._result(case_key)
+
+    def _validated_applied_roster(self, case: dict) -> tuple[dict | None, dict | None]:
+        roster_id = int(case.get("replacement_roster_id") or 0)
+        after = _parse_json_object(case.get("replacement_after_snapshot_json"))
+        before = _parse_json_object(case.get("replacement_before_snapshot_json"))
+        if not roster_id or not after or not before:
+            return None, self._blocker(
+                "coverage_recovery_evidence_missing",
+                "Snapshot before/after atau referensi roster tidak lengkap.",
+                "Pertahankan histori dan eskalasikan ke operator database; jangan lakukan restore manual.",
+            )
+        row = self.conn.execute(
+            "SELECT * FROM employee_rosters WHERE id = ? AND tenant_id = ? LIMIT 1",
+            (roster_id, self.tenant_id),
+        ).fetchone()
+        roster = _row_dict(row)
+        if not roster:
+            return None, self._blocker(
+                "coverage_recovery_roster_missing",
+                "Roster hasil apply tidak ditemukan pada tenant kasus.",
+                "Periksa audit event dan lakukan incident handling; jangan membuat roster pengganti baru otomatis.",
+            )
+        current_snapshot = DutyCoverageApplyService._roster_snapshot(roster)
+        if current_snapshot != after:
+            return roster, self._blocker(
+                "coverage_recovery_roster_stale",
+                "Roster hasil apply sudah berubah setelah Duty Coverage diterapkan.",
+                "Pertahankan state saat ini dan gunakan correction melalui owner Roster/Attendance.",
+            )
+        if not (
+            str(roster.get("source") or "") == "duty_coverage"
+            and str(roster.get("source_reference") or "") == str(case["case_key"])
+        ):
+            return roster, self._blocker(
+                "coverage_recovery_provenance_invalid",
+                "Provenance roster tidak lagi menunjuk ke kasus Duty Coverage ini.",
+                "Periksa audit event dan tangani sebagai incident data integrity.",
+            )
+        return roster, None
+
+    def _downstream_blockers(self, case: dict) -> list[dict]:
+        employee_id = int(case.get("replacement_employee_id") or 0)
+        user_id = int(case.get("replacement_employee_user_id") or 0)
+        duty_date = str(case.get("duty_date") or "")
+        blockers: list[dict] = []
+
+        if self._exists(
+            """
+            SELECT 1 FROM attendance_events
+            WHERE tenant_id = ? AND work_date = ?
+              AND (employee_id = ? OR employee_user_id = ?) LIMIT 1
+            """,
+            (self.tenant_id, duty_date, employee_id, user_id),
+        ) or self._exists(
+            """
+            SELECT 1 FROM attendance_calculations
+            WHERE tenant_id = ? AND work_date = ? AND is_active = 1
+              AND (employee_id = ? OR employee_user_id = ?) LIMIT 1
+            """,
+            (self.tenant_id, duty_date, employee_id, user_id),
+        ) or self._exists(
+            """
+            SELECT 1 FROM attendance
+            WHERE date = ? AND employee_id = ?
+              AND (tenant_id = ? OR tenant_id IS NULL) LIMIT 1
+            """,
+            (duty_date, employee_id, self.tenant_id),
+        ):
+            blockers.append(
+                self._blocker(
+                    "coverage_recovery_attendance_evidence",
+                    "Attendance snapshot atau punch sudah tercatat untuk employee pengganti.",
+                    "Jangan ubah roster; gunakan Attendance Correction lalu proses ulang Timesheet melalui owner Attendance.",
+                )
+            )
+
+        if self._exists(
+            """
+            SELECT 1 FROM timesheets t
+            JOIN timesheet_entries te ON te.timesheet_id = t.id
+            WHERE t.tenant_id = ? AND t.is_active = 1 AND te.work_date = ?
+              AND (t.employee_id = ? OR t.employee_user_id = ?) LIMIT 1
+            """,
+            (self.tenant_id, duty_date, employee_id, user_id),
+        ):
+            blockers.append(
+                self._blocker(
+                    "coverage_recovery_timesheet_evidence",
+                    "Timesheet aktif sudah memuat tanggal duty penggantian.",
+                    "Reopen/correct Timesheet melalui owner Timesheet; recovery roster otomatis tetap ditolak.",
+                )
+            )
+
+        if self._exists(
+            """
+            SELECT 1 FROM overtime_requests
+            WHERE tenant_id = ? AND employee_id = ? AND work_date = ? LIMIT 1
+            """,
+            (self.tenant_id, employee_id, duty_date),
+        ) or self._exists(
+            """
+            SELECT 1 FROM overtime_period_locks l
+            JOIN timesheets t ON t.id = l.timesheet_id
+            WHERE l.tenant_id = ? AND l.employee_id = ? AND l.is_active = 1
+              AND l.status = 'locked' AND ? BETWEEN l.period_start AND l.period_end
+            LIMIT 1
+            """,
+            (self.tenant_id, employee_id, duty_date),
+        ):
+            blockers.append(
+                self._blocker(
+                    "coverage_recovery_overtime_evidence",
+                    "Overtime request/calculation atau period lock sudah menyentuh tanggal duty.",
+                    "Reopen Overtime period melalui owner Overtime sebelum correction downstream; roster tidak dipulihkan otomatis.",
+                )
+            )
+
+        if self._exists(
+            """
+            SELECT 1 FROM payroll p
+            JOIN employees e ON e.id = p.employee_id
+            WHERE e.tenant_id = ? AND p.employee_id = ?
+              AND (
+                    (? BETWEEN p.period_start AND p.period_end)
+                 OR (p.period_start IS NULL AND substr(?, 1, 7) = p.period)
+              )
+            LIMIT 1
+            """,
+            (self.tenant_id, employee_id, duty_date, duty_date),
+        ):
+            blockers.append(
+                self._blocker(
+                    "coverage_recovery_payroll_evidence",
+                    "Payroll record sudah dibentuk untuk period yang mencakup tanggal duty.",
+                    "Gunakan payroll correction/recalculation melalui owner Payroll; jangan mengubah roster historis.",
+                )
+            )
+        return blockers
+
+    def _result(self, case_key: str, *, replayed: bool = False) -> dict:
+        case = self.repository.get_case(case_key, include_events=True)
+        roster = None
+        if case.get("replacement_roster_id"):
+            row = self.conn.execute(
+                "SELECT * FROM employee_rosters WHERE id = ? AND tenant_id = ?",
+                (int(case["replacement_roster_id"]), self.tenant_id),
+            ).fetchone()
+            roster = _row_dict(row)
+        return {
+            "case": case,
+            "replacement_roster": roster,
+            "recovery": {
+                "completed": str(case.get("status")) == "CLOSED",
+                "exact_before_state_restored": True,
+                "event_history_retained": True,
+            },
+            "idempotent_replay": bool(replayed),
+        }
+
+    def _exists(self, sql: str, params: tuple[object, ...]) -> bool:
+        return self.conn.execute(sql, params).fetchone() is not None
+
+    @staticmethod
+    def _blocker(code: str, message: str, action: str) -> dict:
+        return {"code": code, "message": message, "action": action}
+
+    @staticmethod
+    def _inject(
+        failure_injector: Callable[[str], None] | None,
+        step: str,
+    ) -> None:
+        if failure_injector:
+            failure_injector(step)
+
+
+class DutyCoverageNotificationOutboxService:
+    """Durable, tenant-scoped notification delivery with bounded retry."""
+
+    RETRY_MINUTES = (1, 5, 15, 60, 240)
+
+    def __init__(
+        self,
+        conn: sqlite3.Connection,
+        tenant_id: int,
+        *,
+        now_provider: Callable[[], datetime] | None = None,
+    ):
+        self.conn = conn
+        self.tenant_id = DutyCoverageRepository(conn, tenant_id).tenant_id
+        self._now_provider = now_provider or datetime.now
+
+    def enqueue(
+        self,
+        *,
+        case_id: int,
+        event_key: str,
+        recipients: Iterable[int],
+        title: str,
+        message: str,
+        notification_type: str = "info",
+    ) -> dict:
+        case = self.conn.execute(
+            "SELECT id FROM duty_coverage_cases WHERE id = ? AND tenant_id = ?",
+            (int(case_id), self.tenant_id),
+        ).fetchone()
+        if not case:
+            raise DutyCoverageError(
+                "coverage_case_not_found", "Kasus notification tidak tersedia.", 404
+            )
+        normalized_event = re.sub(
+            r"[^A-Za-z0-9_.:-]", "_", str(event_key or "")
+        )[:160]
+        if not normalized_event:
+            raise DutyCoverageError(
+                "coverage_notification_event_invalid",
+                "Event key notification wajib tersedia.",
+                422,
+            )
+        bounded_title = _bounded_note(title, field="Notification title", limit=160)
+        bounded_message = _bounded_note(
+            message, field="Notification message", limit=1000
+        )
+        if not bounded_title or not bounded_message:
+            raise DutyCoverageError(
+                "coverage_notification_payload_invalid",
+                "Title dan message notification wajib tersedia.",
+                422,
+            )
+        now = self._now_provider().strftime("%Y-%m-%d %H:%M:%S")
+        inserted = 0
+        existing = 0
+        ids: list[int] = []
+        for recipient_id in sorted({int(value) for value in recipients if int(value) > 0}):
+            cursor = self.conn.execute(
+                """
+                INSERT OR IGNORE INTO duty_coverage_notification_outbox(
+                    tenant_id, case_id, event_key, recipient_user_id, title,
+                    message, notification_type, status, attempt_count,
+                    max_attempts, next_attempt_at, created_at, updated_at
+                )
+                SELECT ?, ?, ?, u.id, ?, ?, ?, 'pending', 0, 5, ?, ?, ?
+                FROM users u WHERE u.id = ? AND u.tenant_id = ? AND u.is_active = 1
+                """,
+                (
+                    self.tenant_id,
+                    int(case_id),
+                    normalized_event,
+                    bounded_title,
+                    bounded_message,
+                    str(notification_type or "info")[:32],
+                    now,
+                    now,
+                    now,
+                    recipient_id,
+                    self.tenant_id,
+                ),
+            )
+            if cursor.rowcount == 1:
+                inserted += 1
+            else:
+                existing += 1
+            row = self.conn.execute(
+                """
+                SELECT id FROM duty_coverage_notification_outbox
+                WHERE tenant_id = ? AND case_id = ? AND event_key = ?
+                  AND recipient_user_id = ?
+                """,
+                (self.tenant_id, int(case_id), normalized_event, recipient_id),
+            ).fetchone()
+            if row:
+                ids.append(int(row["id"] if isinstance(row, sqlite3.Row) else row[0]))
+        return {"inserted": inserted, "existing": existing, "outbox_ids": ids}
+
+    def process_due(
+        self,
+        deliver: Callable[[int, str, str, str], None],
+        *,
+        limit: int = 100,
+        outbox_ids: Iterable[int] | None = None,
+    ) -> dict:
+        now_dt = self._now_provider()
+        now = now_dt.strftime("%Y-%m-%d %H:%M:%S")
+        stale_before = (now_dt - timedelta(minutes=15)).strftime("%Y-%m-%d %H:%M:%S")
+        recovered = self.conn.execute(
+            """
+            UPDATE duty_coverage_notification_outbox
+            SET status = 'failed', next_attempt_at = ?,
+                last_error_code = 'worker_lease_expired', updated_at = ?
+            WHERE tenant_id = ? AND status = 'processing' AND updated_at <= ?
+              AND attempt_count < max_attempts
+            """,
+            (now, now, self.tenant_id, stale_before),
+        ).rowcount
+        self.conn.commit()
+        clauses = [
+            "tenant_id = ?",
+            "status IN ('pending', 'failed')",
+            "next_attempt_at <= ?",
+            "attempt_count < max_attempts",
+        ]
+        params: list[object] = [self.tenant_id, now]
+        normalized_ids = sorted({int(value) for value in (outbox_ids or []) if int(value) > 0})
+        if outbox_ids is not None:
+            if not normalized_ids:
+                return {"selected": 0, "delivered": 0, "failed": 0, "exhausted": 0, "stale_recovered": recovered}
+            placeholders = ",".join("?" for _ in normalized_ids)
+            clauses.append(f"id IN ({placeholders})")
+            params.extend(normalized_ids)
+        params.append(min(max(int(limit or 100), 1), 500))
+        rows = self.conn.execute(
+            f"""
+            SELECT * FROM duty_coverage_notification_outbox
+            WHERE {' AND '.join(clauses)} ORDER BY id LIMIT ?
+            """,
+            tuple(params),
+        ).fetchall()
+        delivered_count = 0
+        failed_count = 0
+        exhausted_count = 0
+        for raw in rows:
+            row = dict(raw)
+            claimed = self.conn.execute(
+                """
+                UPDATE duty_coverage_notification_outbox
+                SET status = 'processing', attempt_count = attempt_count + 1,
+                    updated_at = ?
+                WHERE id = ? AND tenant_id = ?
+                  AND status IN ('pending', 'failed')
+                  AND attempt_count = ? AND next_attempt_at <= ?
+                """,
+                (
+                    now,
+                    int(row["id"]),
+                    self.tenant_id,
+                    int(row["attempt_count"]),
+                    now,
+                ),
+            )
+            self.conn.commit()
+            if claimed.rowcount != 1:
+                continue
+            attempt = int(row["attempt_count"]) + 1
+            try:
+                deliver(
+                    int(row["recipient_user_id"]),
+                    str(row["title"]),
+                    str(row["message"]),
+                    str(row["notification_type"]),
+                )
+            except Exception as exc:
+                failed_count += 1
+                exhausted = attempt >= int(row["max_attempts"])
+                if exhausted:
+                    exhausted_count += 1
+                delay_index = min(attempt - 1, len(self.RETRY_MINUTES) - 1)
+                next_at = (now_dt + timedelta(minutes=self.RETRY_MINUTES[delay_index])).strftime(
+                    "%Y-%m-%d %H:%M:%S"
+                )
+                self.conn.execute(
+                    """
+                    UPDATE duty_coverage_notification_outbox
+                    SET status = 'failed', next_attempt_at = ?,
+                        last_error_code = ?, updated_at = ?
+                    WHERE id = ? AND tenant_id = ? AND status = 'processing'
+                    """,
+                    (
+                        next_at,
+                        type(exc).__name__[:80],
+                        now,
+                        int(row["id"]),
+                        self.tenant_id,
+                    ),
+                )
+            else:
+                delivered_count += 1
+                self.conn.execute(
+                    """
+                    UPDATE duty_coverage_notification_outbox
+                    SET status = 'delivered', delivered_at = ?,
+                        last_error_code = NULL, updated_at = ?
+                    WHERE id = ? AND tenant_id = ? AND status = 'processing'
+                    """,
+                    (now, now, int(row["id"]), self.tenant_id),
+                )
+            self.conn.commit()
+        return {
+            "selected": len(rows),
+            "delivered": delivered_count,
+            "failed": failed_count,
+            "exhausted": exhausted_count,
+            "stale_recovered": recovered,
+        }
+
+
+class DutyCoverageOperationsService:
+    """Phase 8 tenant-scoped security and operational control plane."""
+
+    STALE_CLAIM_MINUTES = 15
+    APPLIED_EVENT_TYPES = {
+        "PLANNED_APPLIED",
+        "EMERGENCY_APPLIED",
+        "ROSTER_CREATED",
+        "OFF_DAY_ROSTER_REPLACED",
+        "LOCKED_OFF_DAY_ROSTER_REPLACED",
+    }
+    CONSISTENCY_STATUSES = {
+        "APPLIED",
+        "EMERGENCY_APPLIED",
+        "REVIEW_PENDING",
+        "REVIEW_OVERDUE",
+        "REVIEWED",
+        "REVIEW_REJECTED",
+        "RECOVERY_REQUIRED",
+    }
+
+    def __init__(
+        self,
+        conn: sqlite3.Connection,
+        tenant_id: int,
+        *,
+        now_provider: Callable[[], datetime] | None = None,
+    ):
+        self.conn = conn
+        self.repository = DutyCoverageRepository(conn, tenant_id)
+        self.tenant_id = self.repository.tenant_id
+        self._now_provider = now_provider or datetime.now
+
+    def record_security_denial(
+        self,
+        *,
+        actor_user_id: int,
+        actor_role: str,
+        denial_code: str,
+        route_name: str,
+        case_key: object = None,
+        site_id: int | None = None,
+    ) -> int:
+        normalized_code = re.sub(
+            r"[^a-z0-9_.-]", "_", str(denial_code or "coverage_denied").lower()
+        )[:80]
+        normalized_route = re.sub(
+            r"[^a-zA-Z0-9_.-]", "_", str(route_name or "unknown")
+        )[:120]
+        case_digest = (
+            _stable_digest({"case_key": str(case_key)}) if case_key else None
+        )
+        cursor = self.conn.execute(
+            """
+            INSERT INTO duty_coverage_security_events(
+                tenant_id, actor_user_id, actor_role, denial_code, route_name,
+                case_key_digest, site_id, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                self.tenant_id,
+                int(actor_user_id),
+                str(actor_role or "unknown")[:64],
+                normalized_code,
+                normalized_route,
+                case_digest,
+                int(site_id or 0) or None,
+                _now_ts(),
+            ),
+        )
+        return int(cursor.lastrowid)
+
+    def snapshot(self, *, site_ids: Iterable[int] | None = None) -> dict:
+        site_scope = self._site_scope(site_ids)
+        cases = self._cases(site_scope)
+        case_ids = [int(case["id"]) for case in cases]
+        events = self._events(case_ids)
+        security_events = self._security_events(site_scope)
+        notification_rows = self._notification_rows(site_scope)
+        now = self._now_provider()
+        consistency = self.consistency_check(cases=cases)
+        stale_claims = [
+            self._stale_claim_summary(case, now)
+            for case in cases
+            if self._is_stale_claim(case, now)
+        ]
+
+        mode_counts: dict[str, int] = {}
+        status_counts: dict[str, int] = {}
+        for case in cases:
+            mode = str(case.get("mode") or "unknown")
+            status = str(case.get("status") or "UNKNOWN")
+            mode_counts[mode] = mode_counts.get(mode, 0) + 1
+            status_counts[status] = status_counts.get(status, 0) + 1
+        event_counts: dict[str, int] = {}
+        for event in events:
+            event_type = str(event.get("event_type") or "UNKNOWN")
+            event_counts[event_type] = event_counts.get(event_type, 0) + 1
+        denial_counts: dict[str, int] = {}
+        for event in security_events:
+            code = str(event.get("denial_code") or "coverage_denied")
+            denial_counts[code] = denial_counts.get(code, 0) + 1
+
+        blocker_counts = {
+            code: count
+            for code, count in denial_counts.items()
+            if code.startswith("coverage_candidate_")
+            or code.endswith("_locked")
+            or "permission" in code
+            or "scope" in code
+        }
+        for issue in consistency["issues"]:
+            for code in issue["codes"]:
+                blocker_counts[code] = blocker_counts.get(code, 0) + 1
+
+        alerts: list[dict] = []
+        for case in cases:
+            due_at = self._parse_timestamp(case.get("review_due_at"))
+            if str(case.get("status")) == "REVIEW_OVERDUE" or (
+                str(case.get("status")) == "REVIEW_PENDING"
+                and due_at is not None
+                and now > due_at
+            ):
+                alerts.append(
+                    self._alert(
+                        "coverage_review_overdue",
+                        "critical",
+                        case,
+                        "Emergency review melewati SLA 24 jam.",
+                    )
+                )
+        alerts.extend(
+            self._alert(
+                "coverage_apply_inconsistent",
+                "critical",
+                issue,
+                "Case applied tidak cocok dengan roster canonical.",
+            )
+            for issue in consistency["issues"]
+        )
+        alerts.extend(
+            self._alert(
+                "coverage_apply_claim_stale",
+                "warning",
+                claim,
+                "Apply claim melewati batas aman dan perlu recovery terkontrol.",
+            )
+            for claim in stale_claims
+        )
+        recent_denials = sum(
+            1
+            for item in security_events
+            if (self._parse_timestamp(item.get("created_at")) or datetime.min)
+            >= now - timedelta(hours=1)
+        )
+        if recent_denials >= 5:
+            alerts.append(
+                {
+                    "code": "coverage_security_denial_spike",
+                    "severity": "critical",
+                    "message": "Security denial Duty Coverage meningkat dalam satu jam terakhir.",
+                    "count": recent_denials,
+                }
+            )
+        recent_emergency: dict[tuple[int, int], list[dict]] = {}
+        for case in cases:
+            created_at = self._parse_timestamp(case.get("created_at"))
+            if (
+                str(case.get("mode")) == "emergency"
+                and created_at is not None
+                and created_at >= now - timedelta(days=30)
+            ):
+                key = (
+                    int(case.get("absent_employee_id") or 0),
+                    int(case.get("site_id") or 0),
+                )
+                recent_emergency.setdefault(key, []).append(case)
+        for repeated in recent_emergency.values():
+            if len(repeated) >= 3:
+                alerts.append(
+                    self._alert(
+                        "coverage_repeated_emergency",
+                        "warning",
+                        repeated[-1],
+                        "Employee dan site yang sama memiliki emergency berulang dalam 30 hari.",
+                    )
+                    | {"count": len(repeated)}
+                )
+        repeated_notification_failures = [
+            row
+            for row in notification_rows
+            if str(row.get("status")) == "failed"
+            and int(row.get("attempt_count") or 0) >= 3
+        ]
+        for row in repeated_notification_failures:
+            alerts.append(
+                {
+                    "code": "coverage_notification_delivery_repeated_failure",
+                    "severity": "critical"
+                    if int(row.get("attempt_count") or 0)
+                    >= int(row.get("max_attempts") or 5)
+                    else "warning",
+                    "case_key": row.get("case_key"),
+                    "site_id": row.get("site_id"),
+                    "message": "Notification Duty Coverage gagal berulang dan perlu pemeriksaan worker/in-app delivery.",
+                    "attempt_count": int(row.get("attempt_count") or 0),
+                }
+            )
+
+        return {
+            "generated_at": now.strftime("%Y-%m-%d %H:%M:%S"),
+            "scope": {
+                "tenant_id": self.tenant_id,
+                "site_ids": sorted(site_scope) if site_scope is not None else None,
+            },
+            "metrics": {
+                "cases_total": len(cases),
+                "cases_by_mode": mode_counts,
+                "cases_by_status": status_counts,
+                "events_by_type": event_counts,
+                "apply_claims": event_counts.get("APPLY_CLAIMED", 0),
+                "apply_success": event_counts.get("PLANNED_APPLIED", 0)
+                + event_counts.get("EMERGENCY_APPLIED", 0),
+                "apply_failure": status_counts.get("APPLY_FAILED", 0),
+                "apply_replay": None,
+                "apply_replay_available": False,
+                "emergency_count": mode_counts.get("emergency", 0),
+                "review_overdue": sum(
+                    1 for alert in alerts if alert["code"] == "coverage_review_overdue"
+                ),
+                "locked_roster_override": sum(
+                    1
+                    for event in events
+                    if bool(
+                        _parse_json_object(event.get("details_json")).get(
+                            "locked_off_day_override"
+                        )
+                    )
+                ),
+                "recovery_count": event_counts.get("RECOVERY_COMPLETED", 0),
+                "cancellation_count": event_counts.get("CANCELLED", 0),
+                "minutes_to_candidate_selected_avg": self._average_minutes(
+                    cases, events, {"CANDIDATE_SELECTED", "CANDIDATE_REPLACED"}
+                ),
+                "minutes_to_confirmed_avg": self._average_minutes(
+                    cases, events, {"CONFIRMATION_RECORDED"}
+                ),
+                "minutes_to_applied_avg": self._average_minutes(
+                    cases, events, {"PLANNED_APPLIED", "EMERGENCY_APPLIED"}
+                ),
+                "no_candidate_rate": None,
+                "no_candidate_rate_available": False,
+                "blocker_code_distribution": blocker_counts,
+                "security_denials": len(security_events),
+                "security_denials_by_code": denial_counts,
+                "consistency_issues": len(consistency["issues"]),
+                "stale_apply_claims": len(stale_claims),
+                "notification_pending": sum(
+                    1 for row in notification_rows if row.get("status") == "pending"
+                ),
+                "notification_failed": sum(
+                    1 for row in notification_rows if row.get("status") == "failed"
+                ),
+                "notification_delivered": sum(
+                    1 for row in notification_rows if row.get("status") == "delivered"
+                ),
+                "notification_retry_exhausted": sum(
+                    1
+                    for row in notification_rows
+                    if row.get("status") == "failed"
+                    and int(row.get("attempt_count") or 0)
+                    >= int(row.get("max_attempts") or 5)
+                ),
+            },
+            "alerts": alerts,
+            "consistency": consistency,
+            "stale_apply_claims": stale_claims,
+        }
+
+    def consistency_check(self, *, cases: list[dict] | None = None) -> dict:
+        rows = cases if cases is not None else self._cases(None)
+        issues: list[dict] = []
+        checked = 0
+        for case in rows:
+            if str(case.get("status")) not in self.CONSISTENCY_STATUSES:
+                continue
+            checked += 1
+            roster_id = int(case.get("replacement_roster_id") or 0)
+            roster = self.conn.execute(
+                "SELECT * FROM employee_rosters WHERE tenant_id = ? AND id = ? LIMIT 1",
+                (self.tenant_id, roster_id),
+            ).fetchone() if roster_id else None
+            codes: list[str] = []
+            if not roster:
+                codes.append("coverage_applied_roster_missing")
+            else:
+                roster_dict = dict(roster)
+                if str(roster_dict.get("source") or "") != "duty_coverage":
+                    codes.append("coverage_roster_source_mismatch")
+                if str(roster_dict.get("source_reference") or "") != str(
+                    case.get("case_key") or ""
+                ):
+                    codes.append("coverage_roster_reference_mismatch")
+                expected = _parse_json_object(
+                    case.get("replacement_after_snapshot_json")
+                )
+                if expected and DutyCoverageApplyService._roster_snapshot(
+                    roster_dict
+                ) != expected:
+                    codes.append("coverage_roster_after_snapshot_mismatch")
+            if codes:
+                issues.append(
+                    {
+                        "case_key": str(case.get("case_key")),
+                        "site_id": int(case.get("site_id") or 0),
+                        "status": str(case.get("status")),
+                        "replacement_roster_id": roster_id or None,
+                        "codes": codes,
+                    }
+                )
+        return {"checked": checked, "issues": issues, "ok": not issues}
+
+    def audit_sample(self, case_key: str) -> dict:
+        case = self.repository.get_case(case_key, include_events=True)
+        events = []
+        for row in case.pop("events", []):
+            event = dict(row)
+            event["details"] = _parse_json_object(event.pop("details_json", "{}"))
+            events.append(event)
+        return {
+            "case": case,
+            "events": events,
+            "reconstruction": {
+                "who": sorted({int(event["actor_user_id"]) for event in events}),
+                "when": [event["created_at"] for event in events],
+                "why": [
+                    event["reason_code"]
+                    for event in events
+                    if event.get("reason_code")
+                ],
+                "before": _parse_json_object(case.get("replacement_before_snapshot_json")),
+                "after": _parse_json_object(case.get("replacement_after_snapshot_json")),
+            },
+        }
+
+    def migration_backup_restore_rehearsal(self, *, migration_path: str | Path) -> dict:
+        """Apply migration twice and restore a disposable online backup copy."""
+        migration = Path(migration_path).resolve()
+        if not migration.is_file():
+            raise DutyCoverageError(
+                "coverage_migration_not_found", "Migration Duty Coverage tidak ditemukan.", 404
+            )
+        tracked = (
+            "duty_coverage_cases",
+            "duty_coverage_events",
+            "duty_coverage_security_events",
+            "duty_coverage_notification_outbox",
+            "employee_rosters",
+        )
+        before = {
+            table: int(
+                self.conn.execute(
+                    f"SELECT COUNT(*) FROM {table} WHERE tenant_id = ?",
+                    (self.tenant_id,),
+                ).fetchone()[0]
+            )
+            for table in tracked
+        }
+        with tempfile.TemporaryDirectory(prefix="duty-coverage-rehearsal-") as directory:
+            backup_path = Path(directory) / "migration-backup.sqlite3"
+            restored_path = Path(directory) / "restored.sqlite3"
+            backup = sqlite3.connect(backup_path)
+            try:
+                self.conn.backup(backup)
+            finally:
+                backup.close()
+            migrated = sqlite3.connect(backup_path)
+            try:
+                sql = migration.read_text(encoding="utf-8")
+                migrated.executescript(sql)
+                migrated.executescript(sql)
+                migration_integrity = str(
+                    migrated.execute("PRAGMA integrity_check").fetchone()[0]
+                )
+                migration_fk_errors = len(
+                    migrated.execute("PRAGMA foreign_key_check").fetchall()
+                )
+                restored = sqlite3.connect(restored_path)
+                try:
+                    migrated.backup(restored)
+                finally:
+                    restored.close()
+            finally:
+                migrated.close()
+            restored = sqlite3.connect(restored_path)
+            try:
+                restore_integrity = str(
+                    restored.execute("PRAGMA integrity_check").fetchone()[0]
+                )
+                restore_fk_errors = len(
+                    restored.execute("PRAGMA foreign_key_check").fetchall()
+                )
+                after = {
+                    table: int(
+                        restored.execute(
+                            f"SELECT COUNT(*) FROM {table} WHERE tenant_id = ?",
+                            (self.tenant_id,),
+                        ).fetchone()[0]
+                    )
+                    for table in tracked
+                }
+                required_objects = {
+                    str(row[0])
+                    for row in restored.execute(
+                        """
+                        SELECT name FROM sqlite_master
+                        WHERE name IN (
+                            'duty_coverage_notification_outbox',
+                            'idx_duty_coverage_notification_due',
+                            'trg_duty_coverage_events_no_update',
+                            'trg_duty_coverage_security_events_no_update'
+                        )
+                        """
+                    ).fetchall()
+                }
+            finally:
+                restored.close()
+        expected_objects = {
+            "duty_coverage_notification_outbox",
+            "idx_duty_coverage_notification_due",
+            "trg_duty_coverage_events_no_update",
+            "trg_duty_coverage_security_events_no_update",
+        }
+        ok = bool(
+            migration_integrity == "ok"
+            and migration_fk_errors == 0
+            and restore_integrity == "ok"
+            and restore_fk_errors == 0
+            and before == after
+            and required_objects == expected_objects
+        )
+        return {
+            "ok": ok,
+            "tenant_id": self.tenant_id,
+            "migration_applied_twice": True,
+            "migration_integrity_check": migration_integrity,
+            "migration_foreign_key_errors": migration_fk_errors,
+            "restore_integrity_check": restore_integrity,
+            "restore_foreign_key_errors": restore_fk_errors,
+            "counts_match": before == after,
+            "tenant_row_counts": after,
+            "required_objects_present": required_objects == expected_objects,
+            "disposable_rehearsal": True,
+            "production_environment_proven": False,
+        }
+
+    def recover_stale_claim(
+        self,
+        case_key: str,
+        payload: dict,
+        *,
+        actor_user_id: int,
+        actor_role: str,
+    ) -> dict:
+        if payload.get("explicit_confirmation") is not True:
+            raise DutyCoverageError(
+                "coverage_stale_claim_confirmation_required",
+                "Konfirmasi eksplisit recovery stale apply claim wajib diberikan.",
+                422,
+            )
+        reason_note = _redacted_note(
+            payload.get("reason_note"), field="Stale claim recovery reason"
+        )
+        if not reason_note:
+            raise DutyCoverageError(
+                "coverage_reason_required", "Alasan recovery stale claim wajib diisi.", 422
+            )
+        case = self.repository.get_case(case_key)
+        if int(case.get("revision") or 0) != int(payload.get("expected_revision") or 0):
+            raise DutyCoverageError(
+                "coverage_stale_revision",
+                "Kasus berubah sejak stale claim diperiksa.",
+                409,
+            )
+        now = self._now_provider()
+        if not self._is_stale_claim(case, now):
+            raise DutyCoverageError(
+                "coverage_apply_claim_not_stale",
+                "Apply claim belum stale atau tidak berada pada state yang dapat dipulihkan.",
+                409,
+            )
+        case_id = int(case["id"])
+        if case.get("replacement_roster_id") or case.get("applied_at"):
+            raise DutyCoverageError(
+                "coverage_stale_claim_roster_proof_failed",
+                "Recovery ditolak karena case sudah memiliki bukti apply roster.",
+                409,
+            )
+        if self.conn.execute(
+            """
+            SELECT 1 FROM employee_rosters
+            WHERE tenant_id = ? AND source = 'duty_coverage' AND source_reference = ?
+            LIMIT 1
+            """,
+            (self.tenant_id, str(case_key)),
+        ).fetchone():
+            raise DutyCoverageError(
+                "coverage_stale_claim_roster_proof_failed",
+                "Recovery ditolak karena roster dengan source reference kasus sudah tersedia.",
+                409,
+            )
+        applied_types = sorted(self.APPLIED_EVENT_TYPES)
+        placeholders = ",".join("?" for _ in applied_types)
+        if self.conn.execute(
+            f"""
+            SELECT 1 FROM duty_coverage_events
+            WHERE tenant_id = ? AND case_id = ? AND event_type IN ({placeholders})
+            LIMIT 1
+            """,
+            (self.tenant_id, case_id, *applied_types),
+        ).fetchone():
+            raise DutyCoverageError(
+                "coverage_stale_claim_roster_proof_failed",
+                "Recovery ditolak karena audit event menunjukkan roster pernah diterapkan.",
+                409,
+            )
+        claim_token = str(case.get("apply_claim_token") or "")
+        recovered_at = now.strftime("%Y-%m-%d %H:%M:%S")
+        cursor = self.conn.execute(
+            """
+            UPDATE duty_coverage_cases
+            SET apply_claim_token = NULL, apply_claimed_by_user_id = NULL,
+                apply_claimed_at = NULL, revision = revision + 1,
+                updated_by_user_id = ?, updated_at = ?
+            WHERE tenant_id = ? AND id = ? AND revision = ?
+              AND apply_claim_token = ? AND replacement_roster_id IS NULL
+              AND applied_at IS NULL
+            """,
+            (
+                int(actor_user_id),
+                recovered_at,
+                self.tenant_id,
+                case_id,
+                int(case["revision"]),
+                claim_token,
+            ),
+        )
+        if cursor.rowcount != 1:
+            raise DutyCoverageError(
+                "coverage_stale_revision",
+                "Apply claim berubah bersamaan dengan recovery.",
+                409,
+            )
+        self.repository._append_event(
+            case_id=case_id,
+            event_type="STALE_APPLY_CLAIM_RECOVERED",
+            from_status=str(case["status"]),
+            to_status=str(case["status"]),
+            actor_user_id=actor_user_id,
+            actor_role=actor_role,
+            reason_code="stale_apply_claim",
+            details={
+                "reason_note": reason_note,
+                "claim_token_checksum": _stable_digest(claim_token),
+                "claimed_at": case.get("apply_claimed_at"),
+                "recovered_at": recovered_at,
+                "roster_mutated": False,
+                "proof": {
+                    "replacement_roster_absent": True,
+                    "source_reference_absent": True,
+                    "applied_event_absent": True,
+                },
+            },
+            created_at=recovered_at,
+        )
+        return {
+            "case": self.repository.get_case(case_key, include_events=True),
+            "roster_mutated": False,
+            "stale_claim_recovered": True,
+        }
+
+    def _cases(self, site_scope: set[int] | None) -> list[dict]:
+        clauses = ["tenant_id = ?"]
+        params: list[object] = [self.tenant_id]
+        if site_scope is not None:
+            if not site_scope:
+                return []
+            placeholders = ",".join("?" for _ in site_scope)
+            clauses.append(f"site_id IN ({placeholders})")
+            params.extend(sorted(site_scope))
+        return [
+            dict(row)
+            for row in self.conn.execute(
+                f"SELECT * FROM duty_coverage_cases WHERE {' AND '.join(clauses)} ORDER BY id",
+                tuple(params),
+            ).fetchall()
+        ]
+
+    def _events(self, case_ids: list[int]) -> list[dict]:
+        if not case_ids:
+            return []
+        placeholders = ",".join("?" for _ in case_ids)
+        return [
+            dict(row)
+            for row in self.conn.execute(
+                f"""
+                SELECT * FROM duty_coverage_events
+                WHERE tenant_id = ? AND case_id IN ({placeholders}) ORDER BY id
+                """,
+                (self.tenant_id, *case_ids),
+            ).fetchall()
+        ]
+
+    def _security_events(self, site_scope: set[int] | None) -> list[dict]:
+        clauses = ["tenant_id = ?"]
+        params: list[object] = [self.tenant_id]
+        if site_scope is not None:
+            if not site_scope:
+                return []
+            placeholders = ",".join("?" for _ in site_scope)
+            clauses.append(f"site_id IN ({placeholders})")
+            params.extend(sorted(site_scope))
+        return [
+            dict(row)
+            for row in self.conn.execute(
+                f"""
+                SELECT denial_code, site_id, created_at
+                FROM duty_coverage_security_events
+                WHERE {' AND '.join(clauses)} ORDER BY id
+                """,
+                tuple(params),
+            ).fetchall()
+        ]
+
+    def _notification_rows(self, site_scope: set[int] | None) -> list[dict]:
+        clauses = ["o.tenant_id = ?"]
+        params: list[object] = [self.tenant_id]
+        if site_scope is not None:
+            if not site_scope:
+                return []
+            placeholders = ",".join("?" for _ in site_scope)
+            clauses.append(f"c.site_id IN ({placeholders})")
+            params.extend(sorted(site_scope))
+        return [
+            dict(row)
+            for row in self.conn.execute(
+                f"""
+                SELECT o.status, o.attempt_count, o.max_attempts,
+                       c.case_key, c.site_id
+                FROM duty_coverage_notification_outbox o
+                JOIN duty_coverage_cases c
+                  ON c.id = o.case_id AND c.tenant_id = o.tenant_id
+                WHERE {' AND '.join(clauses)} ORDER BY o.id
+                """,
+                tuple(params),
+            ).fetchall()
+        ]
+
+    def _is_stale_claim(self, case: dict, now: datetime) -> bool:
+        allowed = {"APPROVED"} if str(case.get("mode")) == "planned" else {"DRAFT", "READY"}
+        claimed_at = self._parse_timestamp(case.get("apply_claimed_at"))
+        return bool(
+            case.get("apply_claim_token")
+            and str(case.get("status")) in allowed
+            and claimed_at is not None
+            and claimed_at <= now - timedelta(minutes=self.STALE_CLAIM_MINUTES)
+            and not case.get("applied_at")
+        )
+
+    @classmethod
+    def _average_minutes(
+        cls,
+        cases: list[dict],
+        events: list[dict],
+        target_types: set[str],
+    ) -> float | None:
+        created_by_case = {
+            int(case["id"]): cls._parse_timestamp(case.get("created_at"))
+            for case in cases
+        }
+        first_target: dict[int, datetime] = {}
+        for event in events:
+            if str(event.get("event_type")) not in target_types:
+                continue
+            case_id = int(event.get("case_id") or 0)
+            occurred_at = cls._parse_timestamp(event.get("created_at"))
+            if occurred_at is not None and case_id not in first_target:
+                first_target[case_id] = occurred_at
+        durations = [
+            max((occurred_at - created_by_case[case_id]).total_seconds() / 60, 0.0)
+            for case_id, occurred_at in first_target.items()
+            if created_by_case.get(case_id) is not None
+        ]
+        return round(sum(durations) / len(durations), 2) if durations else None
+
+    @staticmethod
+    def _stale_claim_summary(case: dict, now: datetime) -> dict:
+        claimed_at = DutyCoverageOperationsService._parse_timestamp(
+            case.get("apply_claimed_at")
+        )
+        age_minutes = int((now - claimed_at).total_seconds() // 60) if claimed_at else None
+        return {
+            "case_key": str(case.get("case_key")),
+            "mode": str(case.get("mode")),
+            "status": str(case.get("status")),
+            "site_id": int(case.get("site_id") or 0),
+            "revision": int(case.get("revision") or 0),
+            "claimed_at": case.get("apply_claimed_at"),
+            "claim_age_minutes": age_minutes,
+        }
+
+    @staticmethod
+    def _site_scope(site_ids: Iterable[int] | None) -> set[int] | None:
+        if site_ids is None:
+            return None
+        return {int(site_id) for site_id in site_ids if int(site_id) > 0}
+
+    @staticmethod
+    def _parse_timestamp(value: object) -> datetime | None:
+        try:
+            return datetime.fromisoformat(str(value or ""))
+        except ValueError:
+            return None
+
+    @staticmethod
+    def _alert(code: str, severity: str, subject: dict, message: str) -> dict:
+        return {
+            "code": code,
+            "severity": severity,
+            "case_key": subject.get("case_key"),
+            "site_id": subject.get("site_id"),
+            "message": message,
+            "details": subject.get("codes") or None,
+        }

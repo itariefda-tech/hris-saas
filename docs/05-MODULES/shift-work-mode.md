@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: shift-work-mode
 owner: scheduling
-last_verified: 2026-08-16
+last_verified: 2026-08-17
 verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/completed-roadmaps/workforce-saas-core/79-shift-workmode-payroll-roadmap.md
@@ -22,6 +22,16 @@ code_references:
   - docs/08-REFERENCE/shift/DUTY_COVERAGE_PHASE4_CANONICAL_APPLY.md
   - tests/test_duty_coverage_phase5_emergency.py
   - docs/08-REFERENCE/shift/DUTY_COVERAGE_PHASE5_EMERGENCY_REVIEW.md
+  - tests/test_duty_coverage_phase8_hardening.py
+  - docs/08-REFERENCE/shift/DUTY_COVERAGE_PHASE8_SECURITY_OBSERVABILITY.md
+  - tests/test_duty_coverage_phase9_operational.py
+  - tests/test_duty_coverage_phase9_playwright_e2e.py
+  - docs/08-REFERENCE/shift/DUTY_COVERAGE_PHASE9_OPERATIONAL_READINESS.md
+  - docs/08-REFERENCE/shift/DUTY_COVERAGE_PHASE9_OPERATOR_RUNBOOK.md
+  - tests/test_duty_coverage_phase10_rollout.py
+  - docs/08-REFERENCE/shift/DUTY_COVERAGE_PHASE10_ROLLOUT_HANDOVER.md
+  - tests/test_duty_coverage_phase65_naming.py
+  - docs/08-REFERENCE/shift/DUTY_COVERAGE_PHASE65_CANONICAL_NAMING.md
   - tests/test_shift_rotation_crew_rcr1.py
   - tests/test_shift_rotation_preview_rcr2.py
   - tests/test_work_mode_r0_observability.py
@@ -38,15 +48,44 @@ eligibility/context owner for authoring workflows.
 Rotation/Crew is a deterministic planning tool: template and effective membership produce preview/checksum/batch output, which applies into the canonical roster with existing-data precedence and tenant/site scope. It cannot become a second schedule authority.
 
 Status is `PARTIAL`: RCR-0 through RCR-5 and a local disposable rehearsal are
-complete; external pilot evidence remains pending. Duty Coverage/Tukar Jaga Phase 0
+complete; external pilot evidence remains pending. Duty Coverage Phase 0
 contract freeze, Phase 1 additive foundation, Phase 2 read-only candidate preview,
-Phase 3 planned coordination, Phase 4 atomic planned apply, and Phase 5 emergency
-apply/review are complete locally. Workflow UI, notification delivery,
-recovery/downstream review enforcement, and target-environment migration remain
-pending. Planned/emergency apply writes only the replacement schedule to canonical
+Phase 3 planned coordination, Phase 4 atomic planned apply, Phase 5 emergency
+apply/review, Phase 6 Roster workspace/notification delivery, and Phase 6.5
+canonical naming, Phase 7 Attendance/downstream integration and safe recovery,
+Phase 8 security/concurrency/audit/observability hardening, and Phase 9 browser,
+performance, notification retry, and operational readiness are complete locally.
+Phase 10 controlled local rollout is also complete for authorized tenant 19. UI
+uses `Penggantian`; runtime uses
+`Duty Coverage`, `duty_coverage`, `DUTY_COVERAGE_ENABLED`, and
+`independent_feature_duty_coverage`. Phase 8 provides append-only redacted denial
+telemetry, tenant/site-scoped metrics and consistency alerts, immutable audit
+reconstruction, and stale apply-claim recovery only when no Roster/apply proof
+exists. Phase 9 provides a tenant-scoped durable notification outbox with bounded
+retry and repeated-failure alerts, Chromium blocker/race/retry coverage, calibrated
+1,000-candidate and apply timing, plus disposable migration/backup/restore
+rehearsal and an operator runbook. PostgreSQL locking, hosted scheduler/backup,
+target-tenant load, external alerts, and external rollout gates remain pending.
+Tenant 19 local evidence includes effective feature/workspace
+and operations access, native SQLite backup/restore, kill-switch behavior, and
+planned/emergency pilot with exact recovery on disposable tenant-19 data. Its
+active database remains free of synthetic Duty Coverage case/roster history.
+Staging/production, hosted scheduler/alerts, named owners, target operator feedback,
+PostgreSQL proof, and Product/HR/Operations sign-off remain on hold. The local
+tenant 19 entitlement and
+development global switch are enabled, and live Flask/BrowserSync plus Chromium
+navigation prove its HR Superadmin can open the Roster `Penggantian` workspace.
+Planned/emergency apply writes only the replacement schedule to canonical
 `employee_rosters`, using the replacement Assignment and target duty context while
 preserving the original roster plus Leave/Assignment/Attendance/downstream owners.
 Missing replacement rosters are inserted; unlocked off-day rows are transformed in
 place; and locked off-day rows require the dedicated emergency permission, retain
 their exact lock, fail closed on Attendance evidence, and enter mandatory
 retrospective review with a 24-hour SLA. Scheduled non-off-day rows remain blockers.
+Safe recovery requires cancel/recovery plus mode-equivalent apply permission,
+reason, confirmation, current revision, exact applied snapshot, and a completed
+emergency review. It deletes only an inserted replacement row or restores the exact
+off-day before state while no downstream evidence exists. Attendance, active
+Timesheet, Overtime, or Payroll evidence blocks recovery and directs the operator
+to that domain's correction/reopen owner; the official payroll source remains
+`approved_timesheet_and_overtime`.

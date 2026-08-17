@@ -341,16 +341,16 @@
               </span>
             </label>
           </article>
-          <article class="owner-tool owner-tool--wide owner-independent-feature" data-owner-independent-card data-feature-key="duty_coverage_tukar_jaga">
+          <article class="owner-tool owner-tool--wide owner-independent-feature" data-owner-independent-card data-feature-key="duty_coverage">
             <label>
-              <input type="checkbox" data-owner-independent-feature value="duty_coverage_tukar_jaga" {% if independent_features.duty_coverage_tukar_jaga %}checked{% endif %} />
+              <input type="checkbox" data-owner-independent-feature value="duty_coverage" {% if independent_features.duty_coverage %}checked{% endif %} />
               <span>
-                <strong>Tukar Jaga / Duty Coverage</strong>
+                <strong>Penggantian / Duty Coverage</strong>
                 <span class="owner-tool-description">Workflow penggantian duty terencana dan emergency yang tetap menulis hasil ke Roster canonical.</span>
                 <span class="owner-tool-meta">
                   <span class="owner-tool-group">Fitur independen</span>
                   <span class="owner-tool-status" data-owner-independent-status>
-                    {% if duty_coverage_feature_state.enabled %}Aktif{% elif independent_features.duty_coverage_tukar_jaga %}Tenant aktif, global switch nonaktif{% else %}Nonaktif{% endif %}
+                    {% if duty_coverage_feature_state.enabled %}Aktif{% elif independent_features.duty_coverage %}Tenant aktif, global switch nonaktif{% else %}Nonaktif{% endif %}
                   </span>
                 </span>
                 <span class="owner-tool-eligibility">Semua paket · permission dan tenant/site scope tetap berlaku</span>
