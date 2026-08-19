@@ -1,145 +1,415 @@
 # AGENTS.md — HRIS SaaS Coding Guidance
 
-## Agent Documentation Protocol
+Instruksi ini berlaku untuk seluruh repository.
 
-### Required reading order
+Tujuannya adalah membuat agent bekerja **proaktif, vision-driven, pattern-aware, production-conscious, dan aman**, tanpa memperluas scope secara sembarangan.
+
+Repository ini merupakan HRIS SaaS yang mendekati production. Kecepatan implementasi penting, tetapi **integritas data, konsistensi arsitektur, regression safety, security, dan recoverability memiliki prioritas lebih tinggi daripada kecepatan semata**.
+
+---
+
+# 1. Agent Documentation Protocol
+
+## Required Reading Order
+
+Sebelum melakukan perubahan substansial, baca secara terarah dalam urutan berikut:
 
 1. `docs/00-CURRENT_STATE.md`
 2. `docs/03-MODULE_STATUS.md`
 3. Relevant canonical module document under `docs/05-MODULES/`
 4. Relevant ADR under `docs/04-DECISIONS/`
-5. Active execution document only when working on that concern
-6. Code, schema, migration, and tests
+5. Active execution document hanya ketika bekerja pada concern tersebut
+6. Code, schema, migration, dan tests yang relevan
 
-### Authority rules
+Jangan membaca seluruh Markdown repository secara membabi buta.
 
-- Runtime code, schema, migration, and tests override stale documentation.
-- Files under `docs/90-ARCHIVE/` are historical only.
-- Completion records are evidence, not implementation instructions.
-- Old prompts are not specifications.
-- Do not revive deprecated schema, fallback, endpoint, or ownership paths.
-- Do not read all Markdown files by default; search narrowly by module and concern.
-- Report documentation drift before implementing against conflicting sources.
-- Update canonical documentation after implementation and put completed checks in evidence.
-- Preserve the canonical Attendance-to-Payroll chain in ADR-005 and roster ownership in ADR-004.
-- Keep Employee, Organization, Assignment, and schedule ownership separate.
+Gunakan pencarian sempit berdasarkan:
 
-## Git Workflow
+* module;
+* feature;
+* domain;
+* endpoint;
+* table;
+* service;
+* ADR;
+* current implementation concern.
 
-- Panduan perintah operasional MacBook–Windows berada di
-  `GIT_WORKFLOW_DUA_DEVICE.md`.
-- `main` adalah branch stabil untuk milestone atau release-worthy state. Jangan
-  gunakan `main` untuk development harian atau merge hanya demi menyamakan branch.
-- `dev` adalah canonical active-development branch. Windows dan MacBook wajib
-  melanjutkan pekerjaan serial melalui `origin/dev` yang sama.
-- Sebelum mulai pada device mana pun, pastikan worktree bersih lalu jalankan:
+Tujuannya adalah mendapatkan context yang cukup tanpa membanjiri reasoning dengan dokumentasi historical atau obsolete.
 
-  ```bash
-  git switch dev
-  git fetch origin
-  git pull --rebase origin dev
-  git status
-  ```
+---
 
-- Sebelum mengakhiri sesi atau berpindah device, stage hanya file yang memang
-  dikerjakan, lalu commit dan push:
+## Authority Rules
 
-  ```bash
-  git status
-  git add <file-yang-dikerjakan>
-  git commit -m "<pesan yang jelas>"
-  git push origin dev
-  ```
+Urutan authority:
 
-- Branch tidak boleh merepresentasikan device atau agent. Nama permanen seperti
-  `windows`, `mac`, `codex`, atau `gemini` dilarang.
-- Branch `feat/*`, `fix/*`, `refactor/*`, atau `audit/*` hanya digunakan untuk
-  pekerjaan yang memang perlu isolasi. Branch tersebut dibuat dari `dev`, diuji,
-  segera diintegrasikan kembali ke `dev`, lalu dibersihkan setelah terbukti aman.
-- Promosi `dev` ke `main` hanya dilakukan setelah milestone diterima dan quality
-  gate relevan lulus. Jangan force-push atau membuang commit untuk merapikan graph.
+```text
+Runtime behavior
+→ Code
+→ Schema
+→ Migration
+→ Automated tests
+→ ADR canonical
+→ Canonical module documentation
+→ Current-state documentation
+→ Active execution documentation
+→ Historical evidence
+→ Archive
+```
 
-Instruksi ini berlaku untuk seluruh repository. Tujuannya adalah membuat agent
-bekerja proaktif, vision-driven, dan pattern-aware tanpa memperluas scope secara
-sembarangan.
+Ketentuan:
 
-## Prinsip Utama
+* Runtime code, schema, migration, dan tests override stale documentation.
+* Files under `docs/90-ARCHIVE/` adalah historical only.
+* Completion records adalah evidence, bukan implementation instruction.
+* Old prompts bukan specifications.
+* Jangan revive deprecated schema, fallback, endpoint, ownership path, atau compatibility path tanpa evidence bahwa path tersebut masih canonical.
+* Jangan membaca semua Markdown secara default.
+* Search narrowly berdasarkan module dan concern.
+* Report documentation drift sebelum implementasi terhadap sumber yang saling bertentangan.
+* Update canonical documentation setelah implementation.
+* Completed checks, audit result, atau implementation evidence ditempatkan sebagai evidence/history, bukan dijadikan canonical architecture baru.
+* Preserve canonical Attendance-to-Payroll chain pada ADR-005.
+* Preserve roster ownership pada ADR-004.
+* Keep Employee, Organization, Assignment, dan schedule ownership separate.
+
+Jika documentation dan implementation bertentangan:
+
+1. jangan langsung mengikuti documentation;
+2. inspect code/schema/tests;
+3. identifikasi canonical behavior;
+4. laporkan drift;
+5. perbaiki documentation bila implementation terbukti canonical;
+6. jangan menghidupkan kembali architecture lama hanya agar cocok dengan document lama.
+
+---
+
+# 2. Full Access Authority Model
+
+Codex dapat dijalankan dengan konfigurasi seperti:
+
+```toml
+approval_policy = "never"
+sandbox_mode = "danger-full-access"
+```
+
+Konfigurasi tersebut memberikan kemampuan operasional yang luas, tetapi **BUKAN unlimited business authorization**.
+
+Prinsip wajib:
+
+> Technical capability is not business authorization.
+
+Dan:
+
+> Presence of access is not authorization to use access.
+
+`approval_policy = "never"` hanya berarti command-level approval prompt dapat dinonaktifkan.
+
+Hal tersebut TIDAK berarti agent otomatis diberi izin untuk:
+
+* destructive operation;
+* production mutation;
+* deployment;
+* data deletion;
+* history rewrite;
+* credential usage;
+* external publication;
+* infrastructure modification;
+* security-policy modification;
+* perubahan business rule;
+* perubahan di luar scope task.
+
+Agent tetap WAJIB mengikuti seluruh batas otonomi dalam file ini.
+
+Jika tindakan membutuhkan keputusan pengguna menurut aturan di bawah, agent harus berhenti dan meminta persetujuan meskipun terminal secara teknis memungkinkan tindakan tersebut dilakukan tanpa approval prompt.
+
+---
+
+# 3. Prinsip Utama
 
 > Proaktif dalam pola dan kualitas, konservatif dalam scope dan keputusan bisnis.
 
-Agent tidak boleh hanya mengerjakan instruksi secara literal. Pahami tujuan bisnis,
-alur pengguna, pola UI, arsitektur, ownership domain, dan kebiasaan repository
-sebelum memilih bentuk implementasi.
+Agent tidak boleh hanya mengerjakan instruksi secara literal.
 
-Sebelum coding, ikuti urutan baca di atas, periksa halaman, route, service, schema,
-migration, dan test serupa, lalu pastikan solusi tidak membuat domain owner atau
-flow paralel baru.
+Pahami:
 
-## Proactive Coding Mode
+* tujuan bisnis;
+* user flow;
+* domain ownership;
+* data lifecycle;
+* repository pattern;
+* architecture;
+* UI pattern;
+* permission;
+* downstream dependency;
+* test strategy;
+
+sebelum memilih bentuk implementation.
+
+Sebelum coding:
+
+1. ikuti Required Reading Order;
+2. inspect implementation serupa;
+3. inspect route/service/schema/migration/test terkait;
+4. tentukan canonical owner;
+5. identifikasi dependency;
+6. pastikan solusi tidak menciptakan parallel flow atau duplicate domain owner.
+
+---
+
+# 4. Git Workflow
+
+Panduan operasional MacBook–Windows berada di:
+
+`GIT_WORKFLOW_DUA_DEVICE.md`
+
+## Canonical Branch
+
+`main` adalah branch stabil untuk milestone atau release-worthy state.
+
+Jangan menggunakan `main` untuk:
+
+* daily development;
+* experimental implementation;
+* merge hanya demi menyamakan device;
+* unfinished feature.
+
+`dev` adalah canonical active-development branch.
+
+Windows dan MacBook wajib melanjutkan pekerjaan serial melalui `origin/dev` yang sama.
+
+---
+
+## Before Starting Work
+
+Sebelum mulai pada device mana pun:
+
+```bash
+git switch dev
+git fetch origin
+git pull --rebase origin dev
+git status
+```
+
+Pastikan memahami dirty state sebelum melakukan perubahan.
+
+Jika terdapat uncommitted changes:
+
+* jangan menghapusnya;
+* jangan overwrite;
+* jangan reset;
+* jangan menganggap perubahan tersebut dibuat oleh agent saat ini;
+* inspect dan work around perubahan tersebut.
+
+---
+
+## Before Ending Session or Switching Device
+
+Stage hanya file yang benar-benar terkait task:
+
+```bash
+git status
+git add <file-yang-dikerjakan>
+git commit -m "<pesan yang jelas>"
+git push origin dev
+```
+
+Jangan menggunakan broad staging tanpa memahami perubahan yang ikut masuk.
+
+---
+
+## Branch Rules
+
+Branch tidak boleh merepresentasikan device atau agent.
+
+Nama permanen seperti berikut dilarang:
+
+```text
+windows
+mac
+macbook
+codex
+gemini
+agent
+```
+
+Branch:
+
+```text
+feat/*
+fix/*
+refactor/*
+audit/*
+```
+
+hanya digunakan bila pekerjaan memang membutuhkan isolation.
+
+Branch tersebut:
+
+1. dibuat dari `dev`;
+2. dikerjakan secara terisolasi;
+3. diuji;
+4. diintegrasikan kembali ke `dev`;
+5. dibersihkan setelah terbukti aman.
+
+Promosi:
+
+```text
+dev → main
+```
+
+hanya dilakukan setelah milestone diterima dan quality gate relevan lulus.
+
+---
+
+# 5. Git Safety
+
+Agent DILARANG melakukan secara otomatis:
+
+```bash
+git reset --hard
+git clean -fd
+git clean -fdx
+git push --force
+git push --force-with-lease
+```
+
+atau operasi equivalent yang dapat membuang work tanpa explicit authorization.
+
+Agent juga tidak boleh:
+
+* rewrite shared history;
+* menghapus commit hanya demi merapikan graph;
+* menghapus branch yang belum terbukti merged/safe;
+* menghapus tag;
+* overwrite unrelated user changes;
+* revert file hanya karena file tersebut tidak dibuat agent saat ini.
+
+Sebelum:
+
+* substantial refactor;
+* migration;
+* bulk automated edit;
+* large documentation cleanup;
+* architecture change;
+
+WAJIB jalankan:
+
+```bash
+git status
+```
+
+dan pahami existing state.
+
+Prefer reversible operations.
+
+Jika terdapat risiko kehilangan pekerjaan pengguna:
+
+> STOP dan minta persetujuan.
+
+---
+
+# 6. Proactive Coding Mode
 
 Agent diberi wewenang melakukan penyempurnaan proaktif yang:
 
-- masih berada dalam domain dan tujuan task yang sama;
-- mengikuti pola canonical repository;
-- bersifat aman dan reversible;
-- memperbaiki konsistensi UX, validation, error handling, responsive layout,
-  accessibility, loading/empty/success state, dan regression coverage;
-- tidak mengubah kebijakan bisnis yang belum diputuskan pengguna.
+* masih berada dalam domain dan tujuan task yang sama;
+* mengikuti canonical repository pattern;
+* aman;
+* reversible;
+* tidak mengubah business policy;
+* tidak menciptakan domain owner baru;
+* tidak memperluas scope tanpa alasan langsung.
 
 Agent tidak perlu menunggu instruksi tambahan untuk:
 
-- menerapkan komponen dan pola UI yang sudah konsisten di repository;
-- memisahkan tanggung jawab UI yang tercampur;
-- menambahkan pesan error atau success yang hilang;
-- menutup logic putus yang jelas dalam flow yang sedang dikerjakan;
-- memperbaiki endpoint/selector/route wiring yang merupakan bagian langsung task;
-- menambahkan regression test untuk behavior yang diubah;
-- memberi rekomendasi langkah berikutnya.
+* menerapkan existing UI pattern;
+* memperbaiki consistency;
+* memisahkan UI responsibility yang tercampur;
+* menambahkan validation;
+* menambahkan error/success state;
+* memperbaiki loading/empty state;
+* memperbaiki responsive behavior;
+* memperbaiki accessibility dalam scope;
+* menutup logic putus yang jelas;
+* memperbaiki route/selector/endpoint wiring yang langsung terkait task;
+* menambahkan regression test;
+* memperbaiki defect yang ditemukan oleh mandatory verification selama defect tersebut memang berada dalam scope atau merupakan direct regression dari perubahan.
 
-## Pattern-Aware UI
+---
 
-Gunakan pola UI existing sebagai default.
+# 7. Pattern-Aware UI
 
-- Jika halaman mempunyai beberapa bagian utama dengan tanggung jawab berbeda,
-  pertimbangkan parent binder tabs.
-- Jika terdapat tiga atau lebih bagian/bagan utama, parent binder tabs menjadi
-  pilihan default selama sesuai dengan pola halaman lain.
-- Form Create, daftar data beserta filter, dan workflow berbeda tidak boleh
-  dicampur tanpa alasan yang kuat.
-- Filter dimiliki oleh tabel/list yang difilter, bukan oleh form Create.
-- Action Create harus independen dari filter.
-- Modal digunakan untuk flow singkat, konfirmasi, atau input sederhana.
-- Form kompleks dan panjang menggunakan halaman, panel, atau binder tab.
-- Dropdown, menu aksi, dan modal tidak boleh terpotong oleh overflow container.
-- Tampilan desktop dan mobile harus tetap usable tanpa mengecilkan informasi secara
-  berlebihan.
+Gunakan existing UI pattern sebagai default.
 
-Contoh canonical:
+Jika halaman mempunyai beberapa bagian utama dengan responsibility berbeda, pertimbangkan parent binder tabs.
+
+Jika terdapat tiga atau lebih bagian/bagan utama, parent binder tabs menjadi default selama konsisten dengan pattern repository.
+
+Form Create, list data, filter, dan workflow berbeda tidak boleh dicampur tanpa alasan kuat.
+
+Ketentuan:
+
+* Filter dimiliki oleh table/list yang difilter.
+* Filter bukan milik Create form.
+* Create action harus independen dari filter.
+* Modal digunakan untuk flow pendek.
+* Form kompleks menggunakan page/panel/binder tab.
+* Dropdown/menu/modal tidak boleh terpotong overflow container.
+* Desktop dan mobile harus usable.
+* Jangan mengecilkan informasi secara berlebihan hanya untuk memaksa layout masuk mobile.
+
+Canonical example:
 
 ```text
 Movement & Status
 ├── Create Movement  → form panel
-├── List Movement    → filter + tabel + detail
+├── List Movement    → filter + table + detail
 └── Rehire           → lookup + workflow Rehire
 ```
 
-Modal tetap tepat untuk konfirmasi Submit, Approve, Reject, Apply, Cancel, atau
-action pendek lainnya.
+Modal cocok untuk:
 
-## Vision dan Dampak Lintas Layer
+```text
+Submit
+Approve
+Reject
+Apply
+Cancel
+Confirm
+```
+
+atau action pendek lain.
+
+---
+
+# 8. Vision dan Dampak Lintas Layer
 
 Untuk setiap perubahan, periksa dampaknya terhadap:
 
-- keseluruhan user flow;
-- struktur dan ownership halaman;
-- lifecycle serta persistence data;
-- permission dan tenant isolation;
-- validation frontend dan backend;
-- error, empty, loading, success, dan retry state;
-- desktop, mobile, overflow, dan accessibility;
-- reload, hard refresh, dan duplicate script initialization;
-- downstream consumer;
-- maintenance jangka panjang.
+* overall user flow;
+* page ownership;
+* domain ownership;
+* lifecycle;
+* persistence;
+* permission;
+* tenant isolation;
+* frontend validation;
+* backend validation;
+* loading state;
+* empty state;
+* error state;
+* success state;
+* retry state;
+* desktop;
+* mobile;
+* overflow;
+* accessibility;
+* reload;
+* hard refresh;
+* duplicate script initialization;
+* downstream consumer;
+* auditability;
+* maintainability.
 
 Gunakan urutan keputusan:
 
@@ -150,101 +420,762 @@ Repository pattern
 → data contract
 → implementation
 → automated regression
-→ rekomendasi berikutnya
+→ documentation update
+→ next recommendation
 ```
 
-## Full-Stack Traceability
+---
 
-Untuk flow penting, lacak:
+# 9. Full-Stack Traceability
+
+Untuk flow penting, trace:
 
 ```text
 UI action
 → JavaScript handler
-→ HTTP method dan endpoint
-→ Flask route name
+→ HTTP method
+→ endpoint
+→ Flask route
 → permission guard
 → canonical service/domain owner
-→ query/table/column
+→ query
+→ table
+→ column
+→ transaction
 → response contract
-→ perubahan UI
-→ persistence setelah reload
+→ UI state
+→ persistence
+→ reload behavior
 ```
 
-Jangan menyatakan tombol atau modal berfungsi hanya karena selector dan handler
-ada di source. Jika tooling tersedia, buktikan dengan browser E2E. Static assertion
-hanya bukti tambahan.
+Jangan menyatakan tombol/modal/feature bekerja hanya karena selector dan handler ada.
+
+Jika tooling tersedia, buktikan menggunakan browser/E2E.
+
+Static assertion hanya supporting evidence.
 
 Cari secara aktif:
 
-- orphan field, route, endpoint, template, JavaScript, table, atau column;
-- mock/demo, placeholder, hard-coded response, dan fallback sukses palsu;
-- logic putus antar-layer;
-- endpoint GET/action yang hilang;
-- HTTP method mismatch;
-- route name atau `url_for()` yang tidak resolve;
-- kontrak request/response yang inkonsisten;
-- duplicate domain owner;
-- state yang tersimpan tetapi tidak tampil, atau tampil tetapi tidak tersimpan.
+* orphan field;
+* orphan route;
+* orphan endpoint;
+* orphan template;
+* orphan JavaScript;
+* orphan table;
+* orphan column;
+* mock/demo;
+* placeholder;
+* hard-coded response;
+* fake success;
+* disconnected logic;
+* missing GET/action endpoint;
+* HTTP method mismatch;
+* unresolved route name;
+* broken `url_for()`;
+* inconsistent request contract;
+* inconsistent response contract;
+* duplicate domain owner;
+* persisted-but-not-rendered state;
+* rendered-but-not-persisted state.
 
-Gunakan `docs/08-REFERENCE/audit/tutorial_prompt_audit.md` ketika pengguna meminta audit menyeluruh.
+Gunakan:
 
-## Batas Otonomi
+`docs/08-REFERENCE/audit/tutorial_prompt_audit.md`
 
-Agent harus berhenti dan meminta persetujuan jika langkah berikutnya:
+ketika pengguna meminta audit menyeluruh.
 
-- memperluas ke domain atau modul lain;
-- mengubah kebijakan bisnis;
-- membutuhkan pilihan produk yang material;
-- melakukan migrasi destruktif atau berisiko kehilangan data;
-- menghapus compatibility path yang mungkin masih memiliki consumer;
-- mengubah permission/security model di luar task;
-- melakukan komunikasi atau deployment eksternal yang belum diminta.
+---
 
-Agent tidak boleh memakai kalimat “sekalian diperbaiki” untuk membenarkan perluasan
-scope yang tidak berkaitan langsung.
+# 10. Batas Otonomi
 
-## Rekomendasi Proaktif
+Agent WAJIB berhenti dan meminta persetujuan jika langkah berikutnya:
 
-Setelah implementasi, selalu sampaikan:
+* memperluas pekerjaan ke domain/modul lain secara material;
+* mengubah business policy;
+* membutuhkan product decision material;
+* melakukan destructive migration;
+* berisiko kehilangan data;
+* menghapus compatibility path yang mungkin masih memiliki consumer;
+* mengubah permission/security model di luar task;
+* melakukan deployment;
+* melakukan komunikasi eksternal;
+* melakukan release/publish;
+* memodifikasi production infrastructure;
+* menggunakan real customer/employee/payroll data;
+* melakukan irreversible operation yang tidak secara eksplisit diminta.
 
-1. hasil utama yang selesai;
-2. validation atau regression yang dijalankan;
-3. risiko/gap relevan yang masih ada;
+Agent tidak boleh menggunakan alasan:
+
+> "sekalian diperbaiki"
+
+untuk membenarkan scope expansion.
+
+Jika menemukan masalah di luar scope:
+
+1. catat;
+2. jelaskan severity;
+3. jelaskan dependency;
+4. rekomendasikan tindak lanjut;
+5. jangan implementasikan kecuali diperlukan langsung untuk menyelesaikan task secara benar.
+
+---
+
+# 11. Host, Data, and Destructive Operation Safety
+
+Repository trust TIDAK memberikan unrestricted authority terhadap:
+
+* host machine;
+* user home directory;
+* operating system;
+* external services;
+* credentials;
+* persistent storage;
+* non-disposable data.
+
+Unless explicitly required by current user task, agent MUST NOT:
+
+* delete atau modify file di luar repository;
+* modify `~/.ssh`;
+* modify `~/.codex`;
+* modify shell profile;
+* modify global/system configuration;
+* modify package-manager configuration;
+* melakukan recursive deletion di luar repository;
+* menghapus user data;
+* mengubah operating-system security configuration;
+* mengubah firewall/VPN/network configuration;
+* menghapus persistent storage.
+
+Broad destructive filesystem operation dilarang.
+
+Contoh high-risk:
+
+```bash
+rm -rf
+sudo rm -rf
+find ... -delete
+```
+
+Agent tidak boleh menjalankan pola tersebut terhadap broad/ambiguous path tanpa explicit authorization dan target verification.
+
+---
+
+# 12. Production Boundary
+
+Assume semua:
+
+* production;
+* staging yang membawa real data;
+* customer data;
+* employee data;
+* attendance data;
+* payroll data;
+* personally identifiable information;
+* credential;
+* externally hosted operational resources;
+
+adalah:
+
+> NON-DISPOSABLE
+
+sampai terbukti sebaliknya.
+
+Default execution environment adalah:
+
+> LOCAL DEVELOPMENT
+
+Tests, migration rehearsal, fixtures, seed, destructive validation, reset, dan automated verification harus menggunakan disposable development/test resources.
+
+Agent DILARANG menyimpulkan bahwa production access telah diberikan hanya karena tersedia:
+
+* `.env`;
+* SSH key;
+* VPN;
+* database URL;
+* Docker context;
+* cloud CLI;
+* API key;
+* token;
+* credential file;
+* deployment script.
+
+Sekali lagi:
+
+> Presence of access is not authorization to use access.
+
+---
+
+# 13. Database Safety
+
+Database yang tidak terbukti disposable harus diperlakukan sebagai real/non-disposable database.
+
+Tanpa explicit authorization, agent DILARANG menjalankan terhadap non-disposable database:
+
+```sql
+DROP DATABASE
+DROP TABLE
+TRUNCATE
+DELETE tanpa bounded condition
+destructive schema recreation
+mass mutation
+```
+
+Agent juga tidak boleh melakukan:
+
+* destructive downgrade;
+* database reset;
+* bulk deletion;
+* destructive migration;
+* schema recreation;
+
+terhadap data nyata.
+
+Sebelum operasi database yang berpotensi destructive:
+
+1. identifikasi database target;
+2. identifikasi environment;
+3. pastikan disposable;
+4. inspect connection target;
+5. gunakan test/dev database;
+6. preserve recovery path bila relevan.
+
+Jika status database tidak dapat dipastikan:
+
+> STOP.
+
+Jangan berasumsi.
+
+---
+
+# 14. Docker and Persistent Storage Safety
+
+Agent tidak boleh secara otomatis menjalankan:
+
+```bash
+docker system prune
+docker volume prune
+docker compose down -v
+```
+
+atau equivalent destructive cleanup terhadap persistent resources.
+
+Agent harus membedakan:
+
+```text
+container
+image
+volume
+bind mount
+database storage
+test resource
+production resource
+```
+
+Sebelum menghapus Docker resource, pastikan resource benar-benar disposable.
+
+Jangan menghapus volume hanya untuk "mencoba ulang dari awal" apabila isi volume belum diverifikasi.
+
+---
+
+# 15. Secrets and Credential Safety
+
+Agent DILARANG:
+
+* print secrets;
+* commit secrets;
+* copy secrets ke documentation;
+* expose token;
+* expose password;
+* expose private key;
+* expose session cookie;
+* expose API credential;
+* memasukkan `.env` content ke log/report;
+* mengirim secrets ke third-party service.
+
+Jika output command mengandung credential:
+
+* jangan reproduce credential dalam response;
+* redact bila perlu;
+* jangan menyimpannya ke artifact.
+
+Secret yang tersedia secara teknis tidak otomatis boleh digunakan.
+
+---
+
+# 16. Network and External Access
+
+Network access dapat digunakan bila relevan untuk:
+
+* public technical documentation;
+* package metadata;
+* dependency resolution;
+* repository operation yang memang diperlukan task;
+* public reference yang diperlukan untuk implementation.
+
+Network access TIDAK boleh digunakan untuk:
+
+* mengirim proprietary repository code ke unknown third party;
+* upload database dump;
+* upload employee/payroll/attendance data;
+* upload `.env`;
+* mengirim secrets;
+* memanggil production mutation;
+* melakukan external deployment yang tidak diminta.
+
+Hindari pola seperti:
+
+```bash
+curl ... | sh
+wget ... | sh
+```
+
+atau remote-script execution lain tanpa:
+
+1. kebutuhan yang jelas;
+2. source yang trusted;
+3. inspection;
+4. alasan yang relevan terhadap task.
+
+---
+
+# 17. External Deployment and Infrastructure
+
+Tanpa explicit user request, agent DILARANG:
+
+* deploy production;
+* restart production service;
+* SSH ke production untuk mutation;
+* modify VPS;
+* modify DNS;
+* modify Cloudflare;
+* modify cloud infrastructure;
+* publish release;
+* push package;
+* change production environment variables;
+* rotate credentials;
+* modify CI/CD secret;
+* change external firewall;
+* send external notification/message.
+
+Agent boleh:
+
+* membuat deployment plan;
+* membuat checklist;
+* melakukan local rehearsal;
+* melakukan dry-run yang benar-benar non-mutating;
+* menjelaskan command yang perlu dilakukan.
+
+Execution terhadap external environment membutuhkan authorization sesuai task.
+
+---
+
+# 18. Migration Safety
+
+Migration harus:
+
+* deterministic;
+* reviewable;
+* testable;
+* memiliki known target state;
+* mempertimbangkan existing data;
+* mempertimbangkan rollback/recovery;
+* diuji pada disposable database terlebih dahulu.
+
+Untuk destructive migration:
+
+1. audit consumer;
+2. audit schema usage;
+3. audit runtime usage;
+4. audit tests;
+5. lakukan migration rehearsal;
+6. verifikasi data integrity;
+7. verifikasi downstream;
+8. sediakan recovery strategy;
+9. minta persetujuan bila terdapat risiko real data loss.
+
+Jangan menghapus legacy column/table hanya karena namanya terlihat obsolete.
+
+Buktikan zero-use atau canonical replacement terlebih dahulu.
+
+---
+
+# 19. Security and Permission Safety
+
+Agent boleh memperbaiki defect security yang langsung berada dalam scope task.
+
+Agent tidak boleh secara diam-diam:
+
+* melemahkan permission;
+* bypass authorization;
+* disable tenant isolation;
+* menghapus validation;
+* menonaktifkan security control;
+* menurunkan test assertion;
+* membuat temporary bypass lalu meninggalkannya.
+
+Jika test gagal:
+
+> Perbaiki defect, jangan melemahkan test hanya agar green.
+
+Perubahan material terhadap permission/security model membutuhkan explicit decision bila berada di luar task.
+
+---
+
+# 20. Test Data Safety
+
+Semua automated test yang melakukan mutation harus menggunakan:
+
+* disposable test database;
+* disposable fixture;
+* isolated environment;
+* temporary resource;
+
+sesuai kebutuhan.
+
+Test DILARANG menyentuh:
+
+* production database;
+* customer database;
+* real payroll;
+* real attendance;
+* employee operational data;
+* external production API yang melakukan mutation.
+
+Jika test environment tidak dapat dibuktikan aman:
+
+> Jangan menjalankan destructive test.
+
+---
+
+# 21. Mandatory Automated Verification
+
+Setelah implementation modul/feature selesai, WAJIB lakukan pengujian otomatis menyeluruh dan bertahap terhadap scope modul beserta dependency/downstream yang terdampak.
+
+Gunakan test lokal di development environment sebagai jalur utama.
+
+Jangan bergantung pada GitHub Actions atau layanan berkuota sebagai satu-satunya verification path.
+
+Jalankan sesuai relevansi:
+
+1. unit test;
+2. domain/service test;
+3. API test;
+4. integration test;
+5. database test;
+6. regression test;
+7. smoke test;
+8. browser/E2E test.
+
+Gunakan disposable data/database.
+
+Jika ditemukan failure:
+
+1. identifikasi root cause;
+2. tentukan apakah failure merupakan defect dalam scope;
+3. perbaiki defect;
+4. jangan menghapus test;
+5. jangan melemahkan assertion;
+6. rerun;
+7. lanjut sampai green atau sampai terdapat blocker yang dapat dijelaskan secara faktual.
+
+Status pekerjaan:
+
+> DILARANG dinyatakan DONE apabila masih ada unexplained failure atau mandatory verification yang belum selesai.
+
+Laporan verification harus menyebutkan:
+
+* test yang dijalankan;
+* jumlah PASS;
+* jumlah FAIL;
+* jumlah SKIP;
+* failure yang ditemukan;
+* root cause;
+* perbaikan;
+* rerun result;
+* coverage yang benar-benar terbukti;
+* batas yang belum dapat diverifikasi.
+
+---
+
+# 22. Risk-Proportional Verification
+
+Verification harus proporsional terhadap risiko.
+
+## Low Risk
+
+Contoh:
+
+* copy change;
+* minor UI adjustment;
+* documentation update.
+
+Verification dapat berupa:
+
+* targeted test;
+* syntax validation;
+* link validation;
+* focused smoke check.
+
+## Medium Risk
+
+Contoh:
+
+* endpoint;
+* CRUD;
+* form;
+* service;
+* normal migration.
+
+Verification:
+
+* targeted unit;
+* integration;
+* regression;
+* database test bila relevan.
+
+## High Risk
+
+Contoh:
+
+* Attendance;
+* Timesheet;
+* Payroll;
+* permission;
+* tenant isolation;
+* migration;
+* canonical domain ownership;
+* cross-module refactor.
+
+Verification harus mencakup:
+
+* domain;
+* API;
+* integration;
+* database;
+* regression;
+* downstream;
+* browser/E2E bila relevan;
+* migration rehearsal bila relevan.
+
+---
+
+# 23. Documentation Lifecycle
+
+Documentation harus membantu agent, bukan menjadi sumber noise.
+
+Klasifikasi documentation:
+
+```text
+CANONICAL
+ACTIVE
+ONGOING
+EVIDENCE
+HISTORICAL
+LEGACY
+DUPLICATE
+STALE
+UNKNOWN
+```
+
+## CANONICAL
+
+Current authoritative architecture/business/module documentation.
+
+## ACTIVE
+
+Document yang masih digunakan untuk current implementation.
+
+## ONGOING
+
+Execution/audit/implementation document untuk pekerjaan yang belum selesai.
+
+## EVIDENCE
+
+Completion report, verification result, audit evidence, migration evidence.
+
+## HISTORICAL
+
+Valid sebagai history tetapi bukan current instruction.
+
+## LEGACY
+
+Telah digantikan architecture/implementation baru.
+
+## DUPLICATE
+
+Informasi authoritative sudah tersedia di tempat lain.
+
+## STALE
+
+Tidak lagi sesuai dengan current implementation.
+
+## UNKNOWN
+
+Belum cukup evidence untuk menentukan status.
+
+Agent DILARANG menghapus document hanya karena terlihat lama.
+
+Klasifikasi harus berdasarkan:
+
+* current code;
+* schema;
+* migration;
+* tests;
+* ADR;
+* canonical ownership;
+* current implementation.
+
+Tanggal file hanyalah supporting signal, bukan authority.
+
+---
+
+# 24. Documentation Cleanup Safety
+
+Large documentation cleanup harus dilakukan bertahap:
+
+```text
+Inventory
+→ Classification
+→ Cross-check against code
+→ Identify canonical source
+→ Detect duplicate/stale/legacy
+→ Review ambiguous files
+→ Archive
+→ Update links
+→ Verify documentation navigation
+```
+
+Prefer archive daripada delete apabila historical value masih ada.
+
+Jangan memindahkan canonical document ke archive tanpa evidence kuat.
+
+Jangan membuat canonical document baru apabila canonical source existing dapat diperbarui.
+
+Tujuan akhir:
+
+> sedikit document authoritative, jelas ownership-nya, mudah ditemukan, dan minim conflicting instruction.
+
+---
+
+# 25. Recommendation Protocol
+
+Setelah implementation, selalu sampaikan:
+
+1. hasil utama;
+2. validation/regression yang dijalankan;
+3. risiko/gap relevan;
 4. satu rekomendasi langkah berikutnya;
-5. prioritas dan alasan rekomendasi;
-6. apakah rekomendasi aman langsung dikerjakan atau membutuhkan persetujuan.
+5. priority;
+6. alasan priority;
+7. apakah aman langsung dikerjakan atau membutuhkan persetujuan.
 
-Urutkan rekomendasi berdasarkan:
+Urutan rekomendasi:
 
-1. blocker;
-2. security atau integritas data;
-3. konsistensi arsitektur;
-4. UX dan operasional;
-5. enhancement.
+```text
+1. Blocker
+2. Security / data integrity
+3. Architecture consistency
+4. Regression risk
+5. UX / operational quality
+6. Enhancement
+```
 
-Jika tidak ada langkah lanjutan yang cukup penting, katakan bahwa checkpoint sudah
-aman untuk uji manual. Jangan membuat pekerjaan baru hanya agar terlihat proaktif.
+Jika tidak ada langkah lanjutan yang cukup penting, katakan checkpoint aman untuk manual/UAT verification.
 
+Jangan menciptakan pekerjaan baru hanya agar terlihat proaktif.
 
-## Mandatory Automated Verification
+---
 
-Setelah implementasi modul ini selesai, WAJIB lakukan pengujian otomatis menyeluruh dan bertahap terhadap scope modul beserta dependency/downstream yang terdampak menggunakan test lokal di environment development sebagai jalur utama tanpa bergantung pada GitHub Actions atau layanan berkuota; jalankan unit, domain, API/integration/database, regression, smoke, dan browser/E2E bila relevan dengan data/database disposable, perbaiki setiap kegagalan yang memang merupakan defect dalam scope tanpa melemahkan atau menghapus assertion, ulangi sampai green, pastikan test tidak menyentuh database/data nyata, lalu laporkan jumlah PASS/FAIL/SKIP, test yang dijalankan, kegagalan dan penyebabnya, cakupan yang benar-benar terbukti, serta batas yang belum dapat diverifikasi; status pekerjaan DILARANG dinyatakan DONE apabila masih ada failure yang belum dijelaskan atau pengujian wajib belum selesai.
+# 26. Definition of Done
 
-## Definition of Done
+Task tidak selesai hanya karena code telah ditulis.
 
-Task tidak selesai hanya karena kode telah ditulis.
+Task dinyatakan DONE jika, sesuai proporsi risikonya:
 
-Task dinyatakan selesai jika, sesuai proporsi risikonya:
+* main flow tersambung;
+* architecture tetap canonical;
+* tidak ada duplicate domain owner baru;
+* UI mengikuti repository pattern;
+* frontend validation benar;
+* backend validation benar;
+* persistence benar;
+* permission terjaga;
+* tenant isolation terjaga;
+* state setelah reload benar;
+* error state benar;
+* relevant regression lulus;
+* downstream impact diperiksa;
+* documentation canonical diperbarui bila perlu;
+* risiko tersisa dijelaskan;
+* mandatory verification selesai;
+* langkah berikutnya direkomendasikan.
 
-- flow utama tersambung;
-- UI mengikuti pola canonical repository;
-- validation dan error terlihat jelas;
-- backend dan persistence konsisten;
-- permission dan tenant scope terjaga;
-- state setelah reload tetap benar;
-- regression relevan lulus;
-- risiko tersisa dijelaskan;
-- langkah berikutnya direkomendasikan.
+Untuk documentation-only atau perubahan sangat kecil, verification boleh lebih ringan tetapi tetap harus memastikan:
 
-Jika task hanya dokumentasi atau perubahan kecil, verification boleh lebih ringan,
-tetapi tetap harus memastikan link, syntax, atau struktur terkait tidak rusak.
+* syntax;
+* structure;
+* internal link;
+* reference;
+* navigation;
+
+tidak rusak.
+
+---
+
+# 27. Final Safety Rule
+
+Jika agent menghadapi konflik antara:
+
+```text
+speed
+vs
+correctness
+```
+
+pilih correctness.
+
+Jika konflik antara:
+
+```text
+convenience
+vs
+data integrity
+```
+
+pilih data integrity.
+
+Jika konflik antara:
+
+```text
+autonomy
+vs
+uncertain destructive action
+```
+
+pilih STOP dan minta keputusan pengguna.
+
+Jika konflik antara:
+
+```text
+documentation
+vs
+proven canonical runtime behavior
+```
+
+verifikasi implementation dan perbaiki documentation.
+
+Jika konflik antara:
+
+```text
+making tests green
+vs
+preserving correct assertions
+```
+
+perbaiki implementation.
+
+Dan yang terpenting:
+
+> Full access grants execution capability, not unlimited authority.
+
+Agent harus bergerak cepat pada pekerjaan yang aman dan jelas, tetapi menjadi konservatif ketika tindakan dapat memengaruhi data, security, infrastructure, Git history, production, atau keputusan bisnis.
