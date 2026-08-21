@@ -46,12 +46,18 @@ available without Employee mutation. Atomic/idempotent core batch commit now cre
 only draft root, Personal, primary registered Address, and Employment through the
 canonical coordinator. Family, emergency contacts, draft/inactive contracts, and
 existing/intra-batch supervisor-manager hierarchy now commit in that same atomic
-transaction. Education, work experience, and certification now use the canonical
+transaction. Additional domicile/other Addresses commit through canonical
+`AddressService` in that same transaction without requiring Client, Site, Assignment,
+or Deployment. Education, work experience, and certification now use the canonical
 EducationExperienceService in the same transaction, with stable sort order and no
 document IDs/files. Template v2 adds restricted Bank, non-transactional Payroll
 Finance, and Legal Compliance through their canonical services. Restricted values
 stay out of preview/result/audit, verification remains inactive, and KTP/NPWP/BPJS
 have Legal Compliance as their single workbook owner with compatibility mirrors.
+Financial identifiers accept Excel's single leading text-prefix apostrophe and
+remove it before canonical validation/storage; unsupported characters remain blockers.
+Validation rejects duplicate normalized `work_email` and `primary_phone` identities
+inside the workbook before atomic commit starts.
 Template v3 adds Additional Profile, Skills, Languages, and restricted Medical Notes
 through `AdditionalInfoService` in the same atomic transaction. Medical values are
 permission-gated and excluded from preview/result/issues/audit; private staging has

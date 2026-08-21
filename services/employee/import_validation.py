@@ -318,6 +318,8 @@ class EmployeeImportValidationService:
         }
         references.setdefault("employee_number", set()).update(intra_batch_numbers)
         seen: dict[str, int] = {}
+        seen_work_emails: dict[str, int] = {}
+        seen_primary_phones: dict[str, int] = {}
         known_batch = set()
         for row in employee_rows:
             values = row.to_dict()
@@ -332,6 +334,24 @@ class EmployeeImportValidationService:
             else:
                 seen[folded] = row.row_number
                 known_batch.add(folded)
+            work_email = str(values.get("work_email") or "").strip().casefold()
+            if work_email:
+                if work_email in seen_work_emails:
+                    issues.append(ImportIssue(
+                        "DUPLICATE_IDENTITY_IN_BATCH",
+                        "work_email duplikat dalam workbook.",
+                        sheet="Employees", row=row.row_number, column="work_email"))
+                else:
+                    seen_work_emails[work_email] = row.row_number
+            primary_phone = re.sub(r"\D", "", str(values.get("primary_phone") or ""))
+            if primary_phone:
+                if primary_phone in seen_primary_phones:
+                    issues.append(ImportIssue(
+                        "DUPLICATE_IDENTITY_IN_BATCH",
+                        "primary_phone duplikat dalam workbook.",
+                        sheet="Employees", row=row.row_number, column="primary_phone"))
+                else:
+                    seen_primary_phones[primary_phone] = row.row_number
             for column in REQUIRED_COLUMNS["Employees"]:
                 if values.get(column) is None:
                     issues.append(ImportIssue("REQUIRED_FIELD_MISSING", f"{column} wajib diisi.",

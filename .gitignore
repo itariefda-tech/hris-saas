@@ -21,6 +21,7 @@ app.db
 
 # Uploads / runtime
 static/uploads/
+instance/private/
 *.log
 *.tmp
 *.bak

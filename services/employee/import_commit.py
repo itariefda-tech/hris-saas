@@ -15,8 +15,8 @@ from typing import Any, Callable
 
 from .create_service import EmployeeCreateCoordinator, validate_draft_employee_create_command
 from .core_service import (
-    AdditionalInfoService, EducationExperienceService, EmergencyContactService, EmploymentService,
-    FamilyMemberService,
+    AdditionalInfoService, AddressService, EducationExperienceService, EmergencyContactService,
+    EmploymentService, FamilyMemberService,
     LegalComplianceService, PayrollFinanceService, PersonalProfileService,
 )
 from .errors import (
@@ -282,15 +282,6 @@ class EmployeeImportCommitService:
                 raise EmployeeValidationError("Batch memakai field hierarchy yang belum didukung Phase 5.",
                                               details={"unsupported_columns": populated,
                                                        "row": row.row_number})
-        address_rows = parsed.sheet("Addresses").rows
-        if len(address_rows) != len(employee_rows) or any(
-            row.to_dict().get("address_type") != "registered"
-            or row.to_dict().get("is_primary") is not True
-            or row.to_dict().get("is_same_as_registered") is not False
-            for row in address_rows
-        ):
-            raise EmployeeValidationError("Import hanya menerima satu alamat registered primary per Employee pada scope ini.",
-                                          details={"code": "CORE_ADDRESS_SCOPE"})
         family_keys: set[tuple[str, str, str, str]] = set()
         for row in parsed.sheet("Family_Members").rows:
             values = row.to_dict()
@@ -421,6 +412,7 @@ class EmployeeImportCommitService:
                                     actions):
         checker = _ImportMutationPermissionChecker(actor_user, tenant_id)
         audit_hook = lambda event: actions.append(str(event.get("action") or ""))
+        address_service = AddressService(self.conn, permission_checker=checker, audit_hook=audit_hook)
         family_service = FamilyMemberService(self.conn, permission_checker=checker, audit_hook=audit_hook)
         emergency_service = EmergencyContactService(self.conn, permission_checker=checker, audit_hook=audit_hook)
         employment_service = EmploymentService(self.conn, permission_checker=checker, audit_hook=audit_hook)
@@ -434,12 +426,19 @@ class EmployeeImportCommitService:
             self.conn, permission_checker=checker, audit_hook=audit_hook)
         personal_service = PersonalProfileService(
             self.conn, permission_checker=checker, audit_hook=audit_hook)
-        counts = {number: {"family": 0, "emergency": 0, "contract": 0,
+        counts = {number: {"address": 1, "family": 0, "emergency": 0, "contract": 0,
                            "education": 0, "work_experience": 0, "certification": 0,
                            "bank_account": 0, "payroll_finance": 0, "legal_compliance": 0,
                            "additional_profile": 0, "medical_notes": 0,
                            "skill": 0, "language": 0}
                   for number in created_by_number}
+        for index, row in enumerate(parsed.sheet("Addresses").rows):
+            values = row.to_dict(); number = str(values.pop("employee_number")).casefold()
+            if values.get("address_type") == "registered" and values.get("is_primary") is True:
+                continue
+            self._fail(f"address:{index}", created_by_number[number])
+            address_service.upsert_address(actor, created_by_number[number], values)
+            counts[number]["address"] += 1
         for index, row in enumerate(parsed.sheet("Family_Members").rows):
             values = row.to_dict(); number = str(values.pop("employee_number")).casefold()
             self._fail(f"family:{index}", created_by_number[number])

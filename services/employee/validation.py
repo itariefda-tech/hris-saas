@@ -631,6 +631,8 @@ def _validate_financial_number(value: object, field: str, *, required: bool = Fa
         if required:
             raise EmployeeValidationError(f"{field} wajib diisi.", details={"field": field})
         return None
+    if text.startswith("'"):
+        text = text[1:]
     normalized = re.sub(r"[\s.-]", "", text)
     if not re.match(r"^[0-9A-Za-z]{4,40}$", normalized):
         raise EmployeeValidationError(f"{field} tidak valid.", details={"field": field})

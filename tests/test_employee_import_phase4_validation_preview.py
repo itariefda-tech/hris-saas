@@ -117,6 +117,39 @@ def test_invalid_preview_persists_stable_safe_issues_and_error_workbook(phase4):
     assert _counts(conn) == before
 
 
+def test_validation_blocks_duplicate_normalized_identity_before_commit(phase4):
+    _conn, service, template = phase4
+    workbook = load_workbook(BytesIO(template.payload))
+    employee = ["EMP-0041", "Nama Import", "import@example.test", "0812-3456-7890", "male",
+                "single", None, None, None, None, "Indonesia", None, None, "permanent",
+                None, None, None, None, None, None, None, None, None, None, None, None, False]
+    duplicate = list(employee)
+    duplicate[0] = "EMP-0042"
+    duplicate[2] = "IMPORT@example.test"
+    duplicate[3] = "0812 3456 7890"
+    workbook["Employees"].append(employee)
+    workbook["Employees"].append(duplicate)
+    for number in ("EMP-0041", "EMP-0042"):
+        workbook["Addresses"].append(
+            [number, "registered", "Jl. Aman 1", "DKI", "Jakarta", None, None,
+             "10110", True, False, False])
+    output = BytesIO()
+    workbook.save(output)
+    workbook.close()
+
+    result = service.upload_and_validate(
+        ACTOR, tenant_id=TENANT, filename=template.filename,
+        content_type=XLSX_CONTENT_TYPE, payload=output.getvalue())
+    issues = service.list_issues(
+        ACTOR, tenant_id=TENANT, batch_id=result["batch_id"], per_page=100)["items"]
+
+    assert result["status"] == "INVALID"
+    duplicate_columns = {
+        item["column"] for item in issues if item["code"] == "DUPLICATE_IDENTITY_IN_BATCH"
+    }
+    assert duplicate_columns == {"work_email", "primary_phone"}
+
+
 def test_batch_and_file_are_actor_tenant_scoped_and_cleanup_is_idempotent(phase4):
     conn, service, template = phase4
     result = service.upload_and_validate(ACTOR, tenant_id=TENANT, filename=template.filename,
@@ -216,7 +249,7 @@ def test_phase4_maximum_500_employee_validation_stays_within_budget(phase4):
     for index in range(500):
         number = f"LOAD-{index:04d}"
         workbook["Employees"].append(
-            [number, f"Employee {index}", f"employee{index}@example.test", "081234567890",
+            [number, f"Employee {index}", f"employee{index}@example.test", f"0812{index:08d}",
              "male", "single", None, None, None, None, "Indonesia", None, None,
              "permanent", None, None, None, None, None, None, None, None, None, None,
              None, None, False])

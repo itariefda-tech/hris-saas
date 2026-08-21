@@ -49,7 +49,7 @@ def _login(client):
         session["csrf_token"] = "phase8-csrf"
 
 
-def _workbook(app, *, duplicate_primary=False, bank_code=None):
+def _workbook(app, *, duplicate_primary=False, bank_code=None, account_number="1234567890"):
     conn = sqlite3.connect(presensi.DB_PATH)
     conn.row_factory = sqlite3.Row
     try:
@@ -70,7 +70,7 @@ def _workbook(app, *, duplicate_primary=False, bank_code=None):
     workbook["Addresses"].append(
         [number, "registered", "Jl Phase 8", "DKI", "Jakarta", None, None, "10110", True, False, False])
     workbook["Bank_Accounts"].append(
-        [number, bank_code, "Bank Aman", "Jakarta", "1234567890", "Phase Eight", True, False])
+        [number, bank_code, "Bank Aman", "Jakarta", account_number, "Phase Eight", True, False])
     if duplicate_primary:
         workbook["Bank_Accounts"].append(
             [number, None, "Bank Dua", "Jakarta", "9876543210", "Phase Eight", True, False])
@@ -163,6 +163,25 @@ def test_phase8_restricted_permission_bank_policy_and_primary_are_blockers(phase
     assert "RESTRICTED_PERMISSION_REQUIRED" in codes
     assert conn.execute("SELECT COUNT(*) FROM employee_import_created_records WHERE batch_id=?",
                         (denied["batch_id"],)).fetchone()[0] == 0
+    conn.close()
+
+
+def test_phase8_excel_text_prefix_on_account_number_is_normalized(phase8_app):
+    app, path, storage = phase8_app
+    batch, number, _, _ = _upload(app, account_number="'001234567890")
+
+    assert batch["status"] == "READY"
+    conn = _connect(path)
+    result = _service(conn, storage).commit(
+        ACTOR,
+        tenant_id=1,
+        batch_id=batch["batch_id"],
+        idempotency_key="phase8-excel-text-prefix",
+        confirmed=True,
+        warnings_acknowledged=True,
+    )
+    assert result["created_count"] == 1
+    assert result["created_records"][0]["employee_number"] == number
     conn.close()
 
 

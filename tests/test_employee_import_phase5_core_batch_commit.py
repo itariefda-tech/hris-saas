@@ -68,7 +68,8 @@ def _ready_batch(app, count=2, *, child_sheet=None):
         for index in range(count):
             number = f"P5-{sequence:04d}-{index:04d}"
             workbook["Employees"].append(
-                [number, f"Phase Five {index}", f"p5-{number}@example.test", "08123456" + f"{index:04d}",
+                [number, f"Phase Five {index}", f"p5-{number}@example.test",
+                 f"0812{sequence:04d}{index:04d}",
                  "male", "single", None, None, None, None, "Indonesia", None, None, "permanent",
                  None, None, None, None, None, None, None, None, None, None, None, None, False])
             workbook["Addresses"].append(
@@ -197,7 +198,7 @@ def test_phase5_failure_injection_rolls_back_every_mutation(phase5_app, failure_
     conn.close()
 
 
-def test_phase5_supported_skill_extra_address_and_cross_actor_boundaries(phase5_app):
+def test_phase5_supported_skill_repeatable_address_and_cross_actor_boundaries(phase5_app):
     app, db_path, storage = phase5_app
     skill_batch = _ready_batch(app, 1, child_sheet="Skills")
     conn = _connect(db_path)
@@ -206,16 +207,48 @@ def test_phase5_supported_skill_extra_address_and_cross_actor_boundaries(phase5_
         idempotency_key="supported-skill-01", confirmed=True, warnings_acknowledged=True)
     assert skill_result["created_records"][0]["skill_count"] == 1
     extra_address_batch = _ready_batch(app, 1, child_sheet="ExtraAddress")
-    with pytest.raises(EmployeeServiceError):
-        _service(conn, storage).commit(ACTOR, tenant_id=1, batch_id=extra_address_batch,
-            idempotency_key="extra-address-key-01", confirmed=True, warnings_acknowledged=True)
+    address_result = _service(conn, storage).commit(
+        ACTOR, tenant_id=1, batch_id=extra_address_batch,
+        idempotency_key="extra-address-key-01", confirmed=True, warnings_acknowledged=True)
+    employee_id = address_result["created_records"][0]["employee_id"]
+    addresses = conn.execute(
+        """SELECT address_type,is_primary,is_same_as_registered
+           FROM employee_addresses WHERE employee_id=? AND deleted_at IS NULL
+           ORDER BY address_type""",
+        (employee_id,),
+    ).fetchall()
+    assert [(row["address_type"], row["is_primary"], row["is_same_as_registered"])
+            for row in addresses] == [("domicile", 0, 1), ("registered", 1, 0)]
     cross_actor_batch = _ready_batch(app, 1)
     cross_actor = {**ACTOR, "id": 551}
     with pytest.raises(EmployeeServiceError):
         _service(conn, storage).commit(cross_actor, tenant_id=1, batch_id=cross_actor_batch,
             idempotency_key="cross-actor-key-01", confirmed=True, warnings_acknowledged=True)
-    assert conn.execute("SELECT COUNT(*) FROM employee_import_created_records WHERE batch_id=?", (extra_address_batch,)).fetchone()[0] == 0
+    assert conn.execute("SELECT COUNT(*) FROM employee_import_created_records WHERE batch_id=?", (extra_address_batch,)).fetchone()[0] == 1
     assert conn.execute("SELECT COUNT(*) FROM employee_import_created_records WHERE batch_id=?", (cross_actor_batch,)).fetchone()[0] == 0
+    conn.close()
+
+
+def test_phase5_repeatable_address_failure_rolls_back_employee(phase5_app):
+    app, db_path, storage = phase5_app
+    batch_id = _ready_batch(app, 1, child_sheet="ExtraAddress")
+    conn = _connect(db_path)
+    before = _counts(conn, ("employees", "employee_addresses", "employee_import_created_records"))
+
+    def fail(stage, _identifier):
+        if stage == "address:1":
+            raise RuntimeError("injected repeatable address failure")
+
+    with pytest.raises(RuntimeError, match="repeatable address"):
+        _service(conn, storage, fail).commit(
+            ACTOR, tenant_id=1, batch_id=batch_id,
+            idempotency_key="extra-address-rollback-01",
+            confirmed=True, warnings_acknowledged=True)
+
+    assert _counts(conn, tuple(before)) == before
+    assert conn.execute(
+        "SELECT commit_status FROM employee_import_batches WHERE batch_id=?", (batch_id,)
+    ).fetchone()[0] == "FAILED_RETRYABLE"
     conn.close()
 
 
