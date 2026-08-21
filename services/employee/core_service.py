@@ -1744,6 +1744,7 @@ class MovementService(_BaseEmployeeService):
             """
             UPDATE employee_movement_requests
             SET request_status = 'PENDING_APPROVAL',
+                approval_revision = approval_revision + 1,
                 requested_by_user_id = COALESCE(requested_by_user_id, ?),
                 requested_at = COALESCE(requested_at, CURRENT_TIMESTAMP),
                 approval_due_at = COALESCE(approval_due_at, datetime('now', '+24 hours')),
@@ -1771,6 +1772,7 @@ class MovementService(_BaseEmployeeService):
             """
             UPDATE employee_movement_requests
             SET request_status = ?,
+                approval_revision = approval_revision + 1,
                 approved_by_user_id = ?,
                 approved_at = CURRENT_TIMESTAMP,
                 updated_at = CURRENT_TIMESTAMP,
@@ -1797,6 +1799,7 @@ class MovementService(_BaseEmployeeService):
             """
             UPDATE employee_movement_requests
             SET request_status = 'REJECTED',
+                approval_revision = approval_revision + 1,
                 rejected_by_user_id = ?,
                 rejected_at = CURRENT_TIMESTAMP,
                 rejection_reason = ?,
@@ -2819,6 +2822,7 @@ class RehireService(_BaseEmployeeService):
             """
             UPDATE employee_movement_requests
             SET request_status = 'PENDING_APPROVAL',
+                approval_revision = approval_revision + 1,
                 requested_by_user_id = COALESCE(requested_by_user_id, ?),
                 requested_at = COALESCE(requested_at, CURRENT_TIMESTAMP),
                 approval_due_at = COALESCE(approval_due_at, datetime('now', '+24 hours')),
@@ -2846,6 +2850,7 @@ class RehireService(_BaseEmployeeService):
             """
             UPDATE employee_movement_requests
             SET request_status = ?,
+                approval_revision = approval_revision + 1,
                 approved_by_user_id = ?,
                 approved_at = CURRENT_TIMESTAMP,
                 updated_at = CURRENT_TIMESTAMP,
@@ -2872,6 +2877,7 @@ class RehireService(_BaseEmployeeService):
             """
             UPDATE employee_movement_requests
             SET request_status = 'REJECTED',
+                approval_revision = approval_revision + 1,
                 rejected_by_user_id = ?,
                 rejected_at = CURRENT_TIMESTAMP,
                 rejection_reason = ?,

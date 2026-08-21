@@ -87,9 +87,9 @@ bukan dari payload decision.
 | `approval_type` | Disposition | Owner/adapter | Domain table dan actionable state | UI label | Default route | Decision permission |
 | --- | --- | --- | --- | --- | --- | --- |
 | `leave_absence` | V1 routine | Leave / `LeaveAbsenceApprovalAdapter` | `leave_requests`; `pending`; wajib mengecualikan `guard_tour_setup` | Izin & Cuti | `supervisor_primary` | `leave.approve` |
-| `attendance_regularization` | V1 routine setelah orphan route ditutup | Attendance / `AttendanceRegularizationApprovalAdapter` | `attendance_correction_requests`; `PENDING` | Koreksi Kehadiran | `supervisor_primary` | `attendance.regularization.approve` |
+| `attendance_regularization` | V1 routine, local adapter Phase 7 | Attendance / `AttendanceRegularizationApprovalAdapter` | `attendance_correction_requests`; `PENDING` | Koreksi Kehadiran | `admin_direct` (initial opt-in) | `attendance.regularization.approve` |
 | `attendance_manual_legacy` | compatibility-only, tidak boleh opt-in policy baru | Attendance / `AttendanceManualLegacyApprovalAdapter` | `manual_attendance_requests`; `pending` | Kehadiran Manual (Legacy) | `legacy_current` | `attendance.manual.approve` setelah compatibility migration |
-| `timesheet_period` | V1 high-risk | Timesheet / `TimesheetPeriodApprovalAdapter` | `timesheets`; `submitted` | Timesheet | `supervisor_primary` | `timesheet.approve` |
+| `timesheet_period` | V1 high-risk, local adapter Phase 7 | Timesheet / `TimesheetPeriodApprovalAdapter` | `timesheets`; `submitted` | Timesheet | `admin_direct` (initial opt-in) | `timesheet.approve` |
 | `overtime_request` | V1 routine/high-risk by rule | Overtime / `OvertimeRequestApprovalAdapter` | `overtime_requests`; `submitted` | Lembur | `supervisor_primary` atau `supervisor_then_admin` dari risk rule | `overtime.approve` |
 | `overtime_period_control` | final tenant control, bukan pilot awal | Overtime / `OvertimePeriodControlAdapter` | `overtime_period_locks`; unlocked/locked sesuai command | Kunci Periode Lembur | `admin_direct` | `overtime.period.control` |
 | `duty_coverage_planned` | V1 routine | Duty Coverage / `DutyCoveragePlannedApprovalAdapter` | `duty_coverage_cases`; `PENDING_APPROVAL`; planned mode only | Penggantian | `supervisor_primary`, coordinator variants, atau high-risk route | existing `duty_coverage.approve` |

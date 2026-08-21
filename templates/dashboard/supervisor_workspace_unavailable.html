@@ -1,0 +1,26 @@
+{% extends "dashboard/base.html" %}
+{% block title %}Workspace Persetujuan Supervisor{% endblock %}
+{% block head_extra %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/supervisor_workspace.css') }}">
+{% endblock %}
+{% block body %}
+<section class="supervisor-workspace supervisor-workspace--unavailable">
+  <header class="supervisor-workspace__header">
+    <div>
+      <p class="supervisor-workspace__eyebrow">Supervisor Workspace</p>
+      <h1>Workspace Persetujuan Belum Aktif</h1>
+      <p>{{ availability.message }}</p>
+    </div>
+  </header>
+  <section class="supervisor-panel supervisor-detail" aria-live="polite">
+    <h2>Langkah berikutnya</h2>
+    <p>Hubungi HR Superadmin atau Admin Routing tenant untuk melengkapi assignment dan policy approval pada scope kerja Anda.</p>
+    <ul class="supervisor-unavailable__list">
+      <li>Admin memastikan akun Supervisor aktif dan tenant-bound.</li>
+      <li>Admin menetapkan permission workspace serta permission domain yang relevan.</li>
+      <li>Admin membuat assignment dan policy approval sesuai Site/Client Anda.</li>
+    </ul>
+    <p class="supervisor-unavailable__note">Halaman ini tidak membuka data approval, policy, assignment, atau aksi Admin.</p>
+  </section>
+</section>
+{% endblock %}

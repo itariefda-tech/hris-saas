@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: repository
 owner: platform
-last_verified: 2026-08-17
+last_verified: 2026-08-20
 verified_against_commit: worktree
 supersedes:
   - docs/07-EVIDENCE/regression-reports/progress_updated_moudul_HRIS_Enterprise_outsource.md
@@ -22,7 +22,7 @@ Statuses are conservative and evidence-based. `PARTIAL` means active runtime cap
 
 | Module | Status | Canonical Document | Last Verified | Dependencies | Active Concern | Next Action |
 |---|---|---|---|---|---|---|
-| SaaS Platform | PARTIAL | [saas-platform.md](05-MODULES/saas-platform.md) | 2026-08-17 | database, auth | Approval Routing Phase 2 foundation complete default-off; no adapter/UI/tenant rollout | Execute Phase 3 Leave + linked Duty Coverage adapter foundation while preserving both domain owners. |
+| SaaS Platform | PARTIAL | [saas-platform.md](05-MODULES/saas-platform.md) | 2026-08-21 | database, auth | Approval Routing Phase 0–7 local default-off implementation complete; no active tenant policy or external rollout | Complete Phase 8 security/operations evidence before any tenant rollout. |
 | Organization | PARTIAL | [organization.md](05-MODULES/organization.md) | 2026-08-10 | SaaS Platform | none | Validate full tenant-isolated UI persistence when next changed. |
 | Employee | PARTIAL | [employee.md](05-MODULES/employee.md) | 2026-08-16 | Organization | XLSX external controlled rollout | Provide exact target tenant/environment, credentials, change window, backup owner, incident owner, and Product/HR sign-off for Phase 11 rollout. |
 | Assignment & Deployment | PARTIAL | [assignment.md](05-MODULES/assignment.md) | 2026-08-10 | Employee, Organization | canonical convergence | Continue the single active Assignment roadmap. |

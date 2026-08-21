@@ -218,7 +218,22 @@ def test_registry_is_single_validated_source_and_permissions_default_off(monkeyp
     monkeypatch.delenv("APPROVAL_ROUTING_ENABLED", raising=False)
     application = presensi.create_app()
     assert application.config["APPROVAL_ROUTING_ENABLED"] == "0"
-    assert not any(rule.rule.startswith("/dashboard/supervisor") for rule in application.url_map.iter_rules())
+    supervisor_routes = {
+        rule.rule for rule in application.url_map.iter_rules()
+        if rule.rule.startswith("/dashboard/supervisor")
+        or rule.rule.startswith("/api/supervisor/")
+    }
+    assert supervisor_routes == {
+        "/dashboard/supervisor",
+        "/dashboard/supervisor/home",
+        "/dashboard/supervisor/approvals",
+        "/dashboard/supervisor/approvals/<task_key>",
+            "/api/supervisor/approvals",
+            "/api/supervisor/approvals/history",
+            "/api/supervisor/approvals/summary",
+            "/api/supervisor/approvals/<task_key>",
+        "/api/supervisor/approvals/<task_key>/decision",
+    }
 
 
 def test_service_construction_does_not_commit_an_existing_domain_transaction(routing_db):

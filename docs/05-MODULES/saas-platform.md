@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: saas-platform
 owner: platform
-last_verified: 2026-08-17
+last_verified: 2026-08-20
 verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/completed-roadmaps/SAAS_TRANSFORMATION_ROADMAP.md
@@ -27,14 +27,19 @@ Company Profile completion can gate tenant admin workflows. Tests must establish
 
 Status is `PARTIAL`: local runtime foundations are broad, while production billing/provider orchestration, hosted workers/schedulers, PostgreSQL equivalence, and deployment observability require external evidence.
 
-Approval Routing Phase 2 menyediakan foundation additive dan default-off berupa
+Approval Routing Phase 0–7 menyediakan local implementation additive dan default-off berupa
 registry approval type/route/permission tunggal, policy ber-version dengan
 precedence `SITE -> CLIENT -> TENANT -> legacy_current`, approver assignment
 primary/backup berperiode, task/step snapshot, CAS dan request-key idempotency,
 immutable event, SLA escalation tanpa auto-approve, permissioned Admin takeover,
-serta consistency detector yang tidak menulis status owner domain. Schema hanya
-memiliki enam tabel routing dan tidak mengambil alih authority Leave, Attendance,
-Timesheet, Overtime, Duty Coverage, Employee, atau Payroll. Belum ada adapter,
-endpoint, UI Supervisor, redirect, active policy, atau tenant rollout; seluruh
-workflow existing tetap menjadi `legacy_current` sampai phase adapter dan opt-in
-terpisah.
+serta consistency detector yang tidak menulis status owner domain. Phase 3 menambah
+adapter `leave_absence` default-off, responsibility Kepala Regu efektif, canonical
+roster-derived coverage requirement, idempotent link ke planned Duty Coverage, dan
+candidate/consent command dengan CAS/rollback. Routing tidak mengambil alih authority
+Leave, Attendance, Timesheet, Overtime, Duty Coverage, Employee, atau Payroll.
+Belum ada Supervisor endpoint/UI/redirect, policy aktif, atau tenant rollout;
+workflow existing tetap `legacy_current` sampai opt-in. Phase 6 menyediakan workspace
+Supervisor terbatas dan Phase 7 menambahkan callback-owner adapter Attendance
+regularization, Timesheet, normal/high-risk Overtime, Movement, dan Rehire dengan
+legacy-bypass guard. Policy tenant, external rollout, dan final Payroll control tetap
+belum diaktifkan.

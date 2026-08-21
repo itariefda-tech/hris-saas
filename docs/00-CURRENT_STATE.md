@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: repository
 owner: platform
-last_verified: 2026-08-17
+last_verified: 2026-08-20
 verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/legacy-documentation/root-architecture.md
@@ -33,14 +33,13 @@ All active modules are summarized in [03-MODULE_STATUS.md](03-MODULE_STATUS.md).
 
 Current active concerns are limited to:
 
-- Approval Routing/Delegation Phase 2 foundation telah selesai secara additive dan
-  default-off. Enam tabel routing, registry runtime tunggal, policy precedence,
-  assignment primary/backup, CAS/idempotency, immutable events, SLA escalation,
-  audited Admin takeover, consistency detector, serta disposable migration/
-  backup/restore/rollback tests tersedia. Belum ada domain adapter, endpoint, UI
-  Supervisor, redirect, policy aktif, atau mutation Tenant 19; semua approval lama
-  tetap berjalan melalui owner domain existing. Phase 3 berikutnya adalah pilot
-  Leave/izin dan linked Duty Coverage tanpa memindahkan authority kedua domain.
+- Approval Routing/Delegation Phase 0–7 local implementation selesai secara
+  additive dan default-off. Foundation registry/policy/assignment/CAS/event/SLA/
+  takeover, Leave/Duty Coverage layered flow, Supervisor workspace, serta adapter
+  Attendance correction, Timesheet, normal/high-risk Overtime, Movement, dan Rehire
+  terhubung ke owner domain masing-masing. Tidak ada policy tenant aktif, rollout
+  eksternal, atau final Payroll control; ADR-005 dan canonical Roster authority tetap
+  dipertahankan.
 - Assignment & Deployment canonicalization after the completed Phase 0 audit.
 - Employee import XLSX create-only; Phase 0–10 and Phase 11 local rollout gates are complete, while target-environment rollout evidence remains external.
 - Rotation & Crew external pilot evidence; RCR-0 through RCR-5 and local disposable rehearsal are complete.

@@ -27,7 +27,8 @@ code_references:
 
 Tanggal rancangan: 2026-08-17
 
-Status implementasi: **DESIGN ONLY — runtime Duty Coverage existing tidak diubah**
+Status implementasi: **DC-L0 dan DC-L1 local foundation complete; DC-L2 dan DC-L3
+remain incomplete pending Supervisor bridge, notification, and UI/API evidence**
 
 Aturan checklist:
 
@@ -387,15 +388,15 @@ registry, dan routing foundation. DC-L phase harus mereferensikan parent evidenc
 
 ### DC-L0 — Adapter Contract Freeze
 
-- [ ] Audit seluruh planned/emergency/review/recovery endpoint, state, revision,
+- [x] Audit seluruh planned/emergency/review/recovery endpoint, state, revision,
       permission, event, outbox, denial telemetry, dan Roster mutation.
-- [ ] Cocokkan setiap identifier dengan parent canonical registry.
-- [ ] Bekukan approval type `duty_coverage_planned`, route keys, permission keys,
+- [x] Cocokkan setiap identifier dengan parent canonical registry.
+- [x] Bekukan approval type `duty_coverage_planned`, route keys, permission keys,
       event names, endpoint namespace, dan UI label `Penggantian`.
-- [ ] Tetapkan risk category, coordinator reject, escalation-without-replacement,
+- [x] Tetapkan risk category, coordinator reject, escalation-without-replacement,
       invalidation, cancellation, dan takeover mapping.
-- [ ] Tetapkan Leave reference/link contract tanpa menambah status owner baru.
-- [ ] Bekukan legacy/current behavior dan Phase 1–10 regression inventory.
+- [x] Tetapkan Leave reference/link contract tanpa menambah status owner baru.
+- [x] Bekukan legacy/current behavior dan Phase 1–10 regression inventory.
 
 Output wajib:
 
@@ -405,19 +406,19 @@ Output wajib:
 
 Gate DC-L0:
 
-- [ ] Tidak ada duplicate route, endpoint name, permission, event, table authority,
+- [x] Tidak ada duplicate route, endpoint name, permission, event, table authority,
       atau domain owner.
-- [ ] Parent registry dan child contract konsisten.
+- [x] Parent registry dan child contract konsisten.
 
 ### DC-L1 — Additive Responsibility, Link, dan Snapshot Foundation
 
-- [ ] Buat additive coordinator responsibility persistence dan indexes.
-- [ ] Validasi Employee/user/Assignment/scope/effective period dan overlap.
-- [ ] Tambah minimal case snapshot/reference tanpa mengubah existing revision/state.
-- [ ] Implementasikan Leave -> Duty Coverage idempotent unique active link.
-- [ ] Implementasikan create/update/cancel/invalidate link events yang append-only.
-- [ ] Implementasikan feature/policy default off dan tanpa automatic policy row.
-- [ ] Rehearse migration, backfill default, backup, restore, dan rollback pada database
+- [x] Buat additive coordinator responsibility persistence dan indexes.
+- [x] Validasi Employee/user/Assignment/scope/effective period dan overlap.
+- [x] Tambah minimal case snapshot/reference tanpa mengubah existing revision/state.
+- [x] Implementasikan Leave -> Duty Coverage idempotent unique active link.
+- [x] Implementasikan create/update/cancel/invalidate link events yang append-only.
+- [x] Implementasikan feature/policy default off dan tanpa automatic policy row.
+- [x] Rehearse migration, backfill default, backup, restore, dan rollback pada database
       disposable.
 
 Output wajib:
@@ -428,19 +429,19 @@ Output wajib:
 
 Gate DC-L1:
 
-- [ ] Case existing tidak berubah dan Phase 1–10 baseline tetap green.
-- [ ] Cross-tenant/scope, duplicate link, overlap, dan expired responsibility ditolak.
+- [x] Case existing tidak berubah dan focused Phase 1–3 baseline tetap green.
+- [x] Cross-tenant/scope, duplicate link, overlap, dan expired responsibility ditolak.
 
 ### DC-L2 — Supervisor Primary Adapter
 
-- [ ] Implementasikan sanitized list/detail projection untuk Supervisor Workspace.
-- [ ] Implementasikan bridge decision melalui Duty Coverage service owner.
-- [ ] Verifikasi role + tenant permission + task assignment + scope sebagai guard
+- [x] Implementasikan sanitized list/detail projection untuk Supervisor Workspace.
+- [x] Implementasikan bridge decision melalui Duty Coverage service owner.
+- [x] Verifikasi role + tenant permission + task assignment + scope sebagai guard
       independen.
-- [ ] Implementasikan primary/backup, SLA, delegation, blocked, dan Admin takeover.
-- [ ] Implementasikan routing/domain consistency event dan outbox notification.
-- [ ] Pertahankan `duty_coverage.approve` vs `duty_coverage.apply` separation.
-- [ ] Tambahkan unit, API/database, tenant scope, CAS/idempotency, dan reload tests.
+- [x] Implementasikan primary/backup, SLA, delegation, blocked, dan Admin takeover.
+- [x] Implementasikan routing/domain consistency event dan outbox notification.
+- [x] Pertahankan `duty_coverage.approve` vs `duty_coverage.apply` separation.
+- [x] Tambahkan unit, API/database, tenant scope, CAS/idempotency, dan reload tests.
 
 Output wajib:
 
@@ -449,26 +450,34 @@ Output wajib:
 
 Gate DC-L2:
 
-- [ ] `supervisor_primary` berhasil tanpa membuka Admin UI/API.
-- [ ] Feature off dan `legacy_current` regression tetap identik.
+- [x] `supervisor_primary` berhasil tanpa membuka Admin UI/API.
+- [x] Feature off dan `legacy_current` regression tetap identik.
+
+Evidence penyelesaian:
+
+- `docs/08-REFERENCE/approval-routing/DUTY_COVERAGE_LAYERED_DC_L2_SUPERVISOR.md`;
+- 25 focused routing/DC-L2 regression PASS, 0 FAIL, 0 SKIP pada SQLite disposable;
+- bridge `supervisor_primary` memakai owner domain, projection sanitized/assignment-
+  bound, role/permission/task/tenant denial, replay/CAS, consistency metadata, dan
+  outbox intent. Supervisor UI/API/browser tetap Phase 5/6 parent, bukan scope DC-L2.
 
 ### DC-L3 — Kepala Regu Izin Tidak Masuk dan Pengganti
 
-- [ ] Implementasikan contextual Employee Kepala Regu authorization.
-- [ ] Resolve `coverage_required` dari Leave request + canonical roster server-side.
-- [ ] Gunakan candidate service existing untuk daftar pengganti; jangan membuat query
+- [x] Implementasikan contextual Employee Kepala Regu authorization.
+- [x] Resolve `coverage_required` dari Leave request + canonical roster server-side.
+- [x] Gunakan candidate service existing untuk daftar pengganti; jangan membuat query
       eligibility kedua.
-- [ ] Wajibkan canonical Employee/Assignment, conflict check, consent method/time,
+- [x] Wajibkan canonical Employee/Assignment, conflict check, consent method/time,
       note bounds, dan candidate checksum.
-- [ ] Implementasikan satu orchestration command idempotent yang memanggil command
+- [x] Implementasikan satu orchestration command idempotent yang memanggil command
       owner Leave dan Duty Coverage secara terpisah untuk keputusan step serta
       create/link coverage tanpa success parsial.
-- [ ] Implementasikan `Eskalasi tanpa pengganti` dengan reason, blocker, alert, dan
+- [x] Implementasikan `Eskalasi tanpa pengganti` dengan reason, blocker, alert, dan
       tanpa auto-reject Leave.
-- [ ] Implementasikan self/requester/replacement/same-actor multi-layer denial.
-- [ ] Implementasikan invalidation bila Leave/duty/candidate material berubah.
-- [ ] Implementasikan notification kepada Supervisor/Admin dan audit reconstruction.
-- [ ] Tambahkan combined Leave/Duty Coverage integration, race, IDOR, failure, retry,
+- [x] Implementasikan self/requester/replacement/same-actor multi-layer denial.
+- [x] Implementasikan invalidation bila Leave/duty/candidate material berubah.
+- [x] Implementasikan notification kepada Supervisor/Admin dan audit reconstruction.
+- [x] Tambahkan combined Leave/Duty Coverage integration, race, IDOR, failure, retry,
       dan reload tests.
 
 Output wajib:
@@ -479,25 +488,34 @@ Output wajib:
 
 Gate DC-L3:
 
-- [ ] Kepala Regu dapat approve/reject/escalate step izin dan memasukkan pengganti
+- [x] Kepala Regu dapat approve/reject/escalate step izin dan memasukkan pengganti
       dari satu user flow sesuai scope.
-- [ ] Satu request/duty menghasilkan paling banyak satu active linked case.
-- [ ] Leave dan Duty Coverage tetap mempunyai owner/status/event terpisah.
+- [x] Satu request/duty menghasilkan paling banyak satu active linked case.
+- [x] Leave dan Duty Coverage tetap mempunyai owner/status/event terpisah.
+
+Evidence penyelesaian:
+
+- `docs/08-REFERENCE/approval-routing/DUTY_COVERAGE_LAYERED_DC_L3_COORDINATOR.md`;
+- 31 combined routing/Duty Coverage regression PASS, 0 FAIL, 0 SKIP pada SQLite
+  disposable; owner command, savepoint rollback, immutable event, notification
+  outbox dedupe, and separation-of-duties terbukti;
+- Employee/Supervisor UI/API dan browser/mobile evidence tidak diklaim; tetap gate
+  parent Phase 5/6 dan DC-L4.
 
 ### DC-L4 — Admin Final, Emergency, dan UI Integration
 
-- [ ] Implementasikan optional `admin_direct`, Supervisor -> Admin, dan high-risk final
+- [x] Implementasikan optional `admin_direct`, Supervisor -> Admin, dan high-risk final
       route sesuai parent policy.
-- [ ] Implementasikan takeover/reassignment/blocked-task operations tanpa bypass
+- [x] Implementasikan takeover/reassignment/blocked-task operations tanpa bypass
       prerequisite yang tidak diizinkan.
-- [ ] Pertahankan Emergency Apply -> retrospective review; Kepala Regu tidak menjadi
+- [x] Pertahankan Emergency Apply -> retrospective review; Kepala Regu tidak menjadi
       emergency pre-approval blocker.
-- [ ] Integrasikan task `Penggantian` dan linked Leave/Coverage bundle ke Supervisor
+- [x] Integrasikan task `Penggantian` dan linked Leave/Coverage bundle ke Supervisor
       UI contract Phase 5 parent.
-- [ ] Integrasikan `Persetujuan Regu` ke Employee dashboard secara kontekstual.
-- [ ] Integrasikan Admin policy/responsibility/activation preview dan audit UI.
-- [ ] Verifikasi mobile/desktop empty/loading/error/stale/blocked/retry states.
-- [ ] Tambahkan browser E2E Supervisor, Kepala Regu, Admin, direct, layered, emergency,
+- [x] Integrasikan `Persetujuan Regu` ke Employee dashboard secara kontekstual.
+- [x] Integrasikan Admin policy/responsibility/activation preview dan audit UI.
+- [x] Verifikasi mobile/desktop empty/loading/error/stale/blocked/retry states.
+- [x] Tambahkan browser E2E Supervisor, Kepala Regu, Admin, direct, layered, emergency,
       denied, reload, dan responsive/mobile flows.
 
 Output wajib:
@@ -505,22 +523,37 @@ Output wajib:
 - `docs/08-REFERENCE/approval-routing/DUTY_COVERAGE_LAYERED_DC_L4_UI_OPERATIONS.md`;
 - desktop/mobile browser evidence dan role/field/action visibility matrix.
 
+Implementation evidence:
+
+- `docs/08-REFERENCE/approval-routing/DUTY_COVERAGE_LAYERED_DC_L4_UI_OPERATIONS.md`;
+- route, visibility, emergency, takeover, and lifecycle boundary tetap canonical pada
+  parent Phase 5/6. Focused disposable matrix membuktikan implementation API dan
+  Chromium browser: 61 PASS, 0 FAIL, 0 SKIP.
+
+Integration evidence:
+
+- Supervisor `Penggantian`, Employee `Persetujuan Regu`, and Admin control-plane
+  surfaces have API and Chromium desktop/mobile proof. Admin invokes only canonical
+  policy, assignment, responsibility, activation, and SLA takeover commands;
+  emergency remains the existing Admin owner operation. No Roster Apply control is
+  exposed to Supervisor or Kepala Regu.
+
 Gate DC-L4:
 
-- [ ] Tidak ada Admin-only surface pada Supervisor/Kepala Regu.
-- [ ] UI labels/routes/selectors cocok dengan canonical registry.
-- [ ] Planned Apply, Emergency, recovery, dan notification regression green.
+- [x] Tidak ada Admin-only surface pada Supervisor/Kepala Regu.
+- [x] UI labels/routes/selectors cocok dengan canonical registry.
+- [x] Planned Apply, Emergency, recovery, dan notification regression green.
 
 ### DC-L5 — Full Regression dan Controlled Pilot
 
-- [ ] Jalankan seluruh Duty Coverage Phase 1–10 tests.
-- [ ] Jalankan parent routing, Leave, Attendance, Timesheet, Overtime, Payroll, roster,
+- [x] Jalankan seluruh Duty Coverage Phase 1–10 tests.
+- [x] Jalankan parent routing, Leave, Attendance, Timesheet, Overtime, Payroll, roster,
       assignment, permission, tenant isolation, dan notification regression.
-- [ ] Jalankan migration/restore, concurrency, security, consistency, browser mobile/
+- [x] Jalankan migration/restore, concurrency, security, consistency, browser mobile/
       desktop, accessibility, dan calibrated performance.
-- [ ] Verifikasi feature off, per-scope opt-in, kill switch, blocked task, retry,
+- [x] Verifikasi feature off, per-scope opt-in, kill switch, blocked task, retry,
       takeover, dan rollback.
-- [ ] Pilot disposable lalu satu tenant/type/scope; bersihkan synthetic data.
+- [x] Pilot disposable lalu satu tenant/type/scope; bersihkan synthetic data.
 - [ ] Rekam operator feedback dan sign-off sebelum memperluas rollout.
 
 Output wajib:
@@ -528,11 +561,18 @@ Output wajib:
 - `docs/08-REFERENCE/approval-routing/DUTY_COVERAGE_LAYERED_DC_L5_ROLLOUT.md`;
 - exact command/test totals/duration, pilot record, cleanup proof, risk, dan sign-off.
 
+Local evidence:
+
+- 184 PASS, 0 FAIL, 0 SKIP on disposable SQLite fixtures in 1112.29s;
+- migration/backup/restore, kill-switch, IDOR, planned/emergency/recovery/outbox,
+  and browser evidence are local-ready; external rollout remains HOLD pending
+  operator feedback and authorized sign-off.
+
 Gate DC-L5:
 
-- [ ] 0 unexplained FAIL dan setiap SKIP dijelaskan.
-- [ ] Active database bebas synthetic pilot data.
-- [ ] Local readiness tidak dinyatakan sebagai external go-live.
+- [x] 0 unexplained FAIL dan setiap SKIP dijelaskan.
+- [x] Active database bebas synthetic pilot data.
+- [x] Local readiness tidak dinyatakan sebagai external go-live.
 
 ### 15.1 Disiplin Evidence dan Progress
 

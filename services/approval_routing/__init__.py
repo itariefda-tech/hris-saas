@@ -13,18 +13,33 @@ from .registry import (
 from .absence_coverage import (
     AbsenceCoverageRoutingService,
     CoordinatorResponsibilityService,
+    DutyCoveragePlannedApprovalAdapter,
+    DirectLeaveSupervisorApprovalAdapter,
     LeaveAbsenceApprovalAdapter,
     ensure_phase3_schema,
 )
+from .attendance_regularization import AttendanceRegularizationApprovalAdapter
+from .timesheet_period import TimesheetPeriodApprovalAdapter
+from .overtime_request import OvertimeRequestApprovalAdapter
+from .employee_movement import EmployeeMovementApprovalAdapter, EmployeeRehireApprovalAdapter
+from .supervisor_inbox import SupervisorApprovalInbox
 
 __all__ = [
     "APPROVAL_PERMISSION_LABELS",
     "APPROVAL_TYPE_REGISTRY",
+    "AttendanceRegularizationApprovalAdapter",
+    "TimesheetPeriodApprovalAdapter",
+    "OvertimeRequestApprovalAdapter",
+    "EmployeeMovementApprovalAdapter",
+    "EmployeeRehireApprovalAdapter",
+    "SupervisorApprovalInbox",
     "AbsenceCoverageRoutingService",
     "ApprovalRoutingError",
     "ApprovalRoutingRepository",
     "ApprovalRoutingService",
     "CoordinatorResponsibilityService",
+    "DutyCoveragePlannedApprovalAdapter",
+    "DirectLeaveSupervisorApprovalAdapter",
     "LeaveAbsenceApprovalAdapter",
     "ROUTE_STEPS",
     "ensure_schema",

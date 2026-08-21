@@ -375,8 +375,11 @@ def ensure_schema(conn: sqlite3.Connection) -> None:
 
 
 def rollback_schema(conn: sqlite3.Connection) -> None:
-    """Rollback Phase 1 only on an empty disposable database."""
+    """Rollback Duty Coverage only on an empty disposable database."""
     for table_name in (
+        "leave_duty_coverage_link_events",
+        "leave_duty_coverage_links",
+        "duty_coverage_coordinator_assignments",
         "duty_coverage_notification_outbox",
         "duty_coverage_security_events",
         "duty_coverage_events",
@@ -394,11 +397,18 @@ def rollback_schema(conn: sqlite3.Connection) -> None:
             )
     conn.executescript(
         """
+        DROP TRIGGER IF EXISTS trg_leave_dc_link_events_no_update;
+        DROP TRIGGER IF EXISTS trg_leave_dc_link_events_no_delete;
+        DROP TRIGGER IF EXISTS trg_leave_dc_links_no_delete;
+        DROP TRIGGER IF EXISTS trg_dc_coordinator_no_delete;
         DROP TRIGGER IF EXISTS trg_duty_coverage_events_no_update;
         DROP TRIGGER IF EXISTS trg_duty_coverage_events_no_delete;
         DROP TRIGGER IF EXISTS trg_duty_coverage_cases_no_delete;
         DROP TRIGGER IF EXISTS trg_duty_coverage_security_events_no_update;
         DROP TRIGGER IF EXISTS trg_duty_coverage_security_events_no_delete;
+        DROP TABLE IF EXISTS leave_duty_coverage_link_events;
+        DROP TABLE IF EXISTS leave_duty_coverage_links;
+        DROP TABLE IF EXISTS duty_coverage_coordinator_assignments;
         DROP TABLE IF EXISTS duty_coverage_notification_outbox;
         DROP TABLE IF EXISTS duty_coverage_security_events;
         DROP TABLE IF EXISTS duty_coverage_events;

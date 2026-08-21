@@ -154,3 +154,12 @@ def test_create_policy_form_uses_three_column_desktop_grid():
     assert 'class="form-grid policy-form-grid"' in source
     assert ".policy-form-grid { grid-template-columns:repeat(3, minmax(0, 1fr)); }" in source
     assert "@media (max-width: 680px)" in source
+
+
+def test_leave_policy_forms_use_three_column_desktop_grid():
+    root = Path(__file__).resolve().parents[1]
+    source = (root / "templates/dashboard/admin_policies.html").read_text(encoding="utf-8")
+
+    assert source.count('class="form-grid leave-policy-form-grid"') == 2
+    assert ".leave-policy-form-grid { grid-template-columns:repeat(3, minmax(0, 1fr)); }" in source
+    assert 'class="modal-card modal-large" role="dialog" aria-modal="true" aria-labelledby="leave-policy-edit-title-' in source

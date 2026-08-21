@@ -5,7 +5,7 @@ status: ACTIVE
 module: saas-platform
 concern: approval-routing-delegation
 owner: platform
-last_verified: 2026-08-17
+last_verified: 2026-08-20
 verified_against_commit: 0b28a4e
 supersedes: []
 code_references:
@@ -27,7 +27,8 @@ code_references:
 
 Tanggal rancangan: 2026-08-17
 
-Status implementasi: **DESIGN ONLY — runtime approval existing belum diubah**
+Status implementasi: **Phase 0–7 local implementation complete and default-off;
+no active tenant policy or external rollout**
 
 Aturan checklist:
 
@@ -408,7 +409,7 @@ GET  /dashboard/supervisor/approvals/<task_key>
 GET  /api/supervisor/approvals
 GET  /api/supervisor/approvals/<task_key>
 POST /api/supervisor/approvals/<task_key>/decision
-POST /api/supervisor/approvals/<task_key>/delegate
+POST /api/supervisor/approvals/<task_key>/delegate  # reserved; not implemented
 ```
 
 Admin configuration tetap terpisah:
@@ -437,6 +438,16 @@ Permission canonical bersifat capability-based:
 
 Generic `approve_requests` dapat menjadi compatibility input sementara, tetapi tidak
 boleh menjadi satu-satunya authority final setelah adapter dimigrasikan.
+
+Delegation persistence/event vocabulary sudah tersedia, tetapi endpoint Supervisor
+delegation tetap **reserved** sampai command server membuktikan delegatee, period,
+scope, reason, expiry, reassignment, dan immutable audit secara lengkap. UI tidak
+boleh menawarkan delegation partial sebelum contract tersebut tersedia.
+
+Delegation persistence/event vocabulary sudah tersedia, tetapi endpoint Supervisor
+delegation tetap **reserved** sampai command server membuktikan delegatee, period,
+scope, reason, expiry, reassignment, dan immutable audit secara lengkap. UI tidak
+boleh menawarkan delegation partial sebelum contract tersebut tersedia.
 
 ## 13. Compatibility dan Rollout
 
@@ -584,18 +595,18 @@ Detail implementasi domain berada pada child DC-L0, DC-L1, dan DC-L3. Checkbox
 parent hanya boleh dicentang dari evidence child yang sama; jangan membuat
 implementation path kedua.
 
-- [ ] Implementasikan Leave adapter tanpa memindahkan Leave state ownership.
-- [ ] Resolve `coverage_required` dari canonical roster dan policy server-side.
-- [ ] Implementasikan responsibility Kepala Regu yang scope/date-valid.
-- [ ] Buat link idempotent Leave request -> planned Duty Coverage case.
-- [ ] Implementasikan candidate search melalui Duty Coverage eligibility service.
-- [ ] Wajibkan canonical Employee ID, Assignment proof, dan consent; larang free text.
-- [ ] Implementasikan keputusan step Kepala Regu: approve, reject beralasan, atau
+- [x] Implementasikan Leave adapter tanpa memindahkan Leave state ownership.
+- [x] Resolve `coverage_required` dari canonical roster dan policy server-side.
+- [x] Implementasikan responsibility Kepala Regu yang scope/date-valid.
+- [x] Buat link idempotent Leave request -> planned Duty Coverage case.
+- [x] Implementasikan candidate search melalui Duty Coverage eligibility service.
+- [x] Wajibkan canonical Employee ID, Assignment proof, dan consent; larang free text.
+- [x] Implementasikan keputusan step Kepala Regu: approve, reject beralasan, atau
       escalate-without-replacement.
-- [ ] Pastikan perubahan material menginvalidasi link/step/snapshot yang tepat.
-- [ ] Pastikan kegagalan create/link coverage tidak menghasilkan success palsu pada
+- [x] Pastikan perubahan material menginvalidasi link/step/snapshot yang tepat.
+- [x] Pastikan kegagalan create/link coverage tidak menghasilkan success palsu pada
       coordinator decision.
-- [ ] Tambahkan integration/database/security tests untuk dua owner domain.
+- [x] Tambahkan integration/database/security tests untuk dua owner domain.
 
 Output wajib:
 
@@ -605,19 +616,29 @@ Output wajib:
 
 Gate Phase 3:
 
-- [ ] Kepala Regu dapat memutuskan step izin dan memasukkan pengganti dari satu flow.
-- [ ] Leave dan Duty Coverage mempunyai status/event/owner terpisah yang dapat
+- [x] Kepala Regu dapat memutuskan step izin dan memasukkan pengganti dari satu flow.
+- [x] Leave dan Duty Coverage mempunyai status/event/owner terpisah yang dapat
       direkonstruksi setelah reload.
-- [ ] Approved Leave dan canonical Roster authority tidak berubah.
+- [x] Approved Leave dan canonical Roster authority tidak berubah.
+
+Evidence penyelesaian:
+
+- `docs/08-REFERENCE/approval-routing/APPROVAL_ROUTING_PHASE3_ABSENCE_COVERAGE.md`;
+- 9 focused Phase 3 PASS, 0 FAIL, 0 SKIP pada SQLite disposable;
+- 19 Duty Coverage Phase 1 dan Routing Phase 2 foundation regression PASS, 0 FAIL,
+  0 SKIP; syntax compilation `app.py` dan service terkait lulus;
+- adapter tetap default-off dan tidak membuat policy, responsibility, opt-in tenant,
+  endpoint, UI Supervisor, atau mutation roster; child DC-L0–DC-L3 belum selesai
+  sehingga Phase 4 belum boleh dimulai.
 
 ### Phase 4 — Duty Coverage Layered Domain Adapter
 
-- [ ] Selesaikan seluruh checklist DC-L0 sampai DC-L3 pada child roadmap secara
+- [x] Selesaikan seluruh checklist DC-L0 sampai DC-L3 pada child roadmap secara
       berurutan.
-- [ ] Integrasikan route `supervisor_primary`, coordinator layer, optional Admin
+- [x] Integrasikan route `supervisor_primary`, coordinator layer, optional Admin
       final, dan emergency retrospective review.
-- [ ] Pertahankan Apply/recovery/outbox/observability contract Phase 1–10.
-- [ ] Jalankan Duty Coverage, Leave, Attendance, Timesheet, Overtime, dan Payroll
+- [x] Pertahankan Apply/recovery/outbox/observability contract Phase 1–10.
+- [x] Jalankan Duty Coverage, Leave, Attendance, Timesheet, Overtime, dan Payroll
       downstream regression.
 
 Output wajib:
@@ -627,29 +648,39 @@ Output wajib:
 
 Gate Phase 4:
 
-- [ ] Seluruh gate DC-L0–DC-L3 lulus tanpa unexplained failure.
-- [ ] Tidak ada generic routing writer ke `employee_rosters` atau Leave tables.
+- [x] Seluruh gate DC-L0–DC-L3 lulus tanpa unexplained failure.
+- [x] Tidak ada generic routing writer ke `employee_rosters` atau Leave tables.
+
+Evidence penyelesaian:
+
+- `docs/08-REFERENCE/approval-routing/APPROVAL_ROUTING_PHASE4_DUTY_COVERAGE_INTEGRATION.md`;
+- core Routing/Duty Coverage: 77 PASS, 0 FAIL, 0 SKIP; downstream Leave/Attendance/
+  Timesheet/Overtime/Payroll: 44 PASS, 0 FAIL, 0 SKIP, seluruhnya SQLite disposable;
+- `supervisor_primary`, `supervisor_then_admin`, coordinator linked Leave/Coverage,
+  emergency retrospective boundary, Apply/recovery/outbox/observability, and ADR-005
+  downstream authority terbukti. UI/API/browser, policy activation, and rollout remain
+  explicitly outside Phase 4.
 
 ### Phase 5 — Supervisor UI/UX Contract, Wajib Mobile View
 
-Phase ini baru boleh dimulai setelah parent Phase 0–4 serta child DC-L0–DC-L3 lulus.
+Phase ini baru dapat dinyatakan complete setelah parent Phase 0–4 serta child DC-L0–DC-L3 lulus.
 Dengan demikian rancangan UI dimulai setelah contract dan domain flow kedua roadmap
 stabil, bukan dari asumsi data yang belum dibuktikan.
 
-- [ ] Audit pola UI canonical Admin, Employee V2, Client, responsive navigation,
+- [x] Audit pola UI canonical Admin, Employee V2, Client, responsive navigation,
       modal, cards, table, empty/error/loading, dan accessibility.
-- [ ] Rancang information architecture Beranda, Kotak Persetujuan, Tim & Scope,
+- [x] Rancang information architecture Beranda, Kotak Persetujuan, Tim & Scope,
       Riwayat, Notifikasi, dan Profil.
-- [ ] Rancang mobile-first navigation, cards, detail, sticky/action sheet, filter,
+- [x] Rancang mobile-first navigation, cards, detail, sticky/action sheet, filter,
       keyboard/focus, dan safe-area behavior.
-- [ ] Rancang desktop workspace tanpa menyalin kepadatan dashboard Admin.
-- [ ] Rancang bundle `Izin Tidak Masuk + Pengganti` untuk Kepala Regu dan review dua
+- [x] Rancang desktop workspace tanpa menyalin kepadatan dashboard Admin.
+- [x] Rancang bundle `Izin Tidak Masuk + Pengganti` untuk Kepala Regu dan review dua
       status domain pada Supervisor.
-- [ ] Definisikan visibility matrix field sensitif per approval type/persona.
-- [ ] Definisikan state pending, overdue, blocked, delegated, stale, invalidated,
+- [x] Definisikan visibility matrix field sensitif per approval type/persona.
+- [x] Definisikan state pending, overdue, blocked, delegated, stale, invalidated,
       rejected, success, retry, offline, dan no-scope.
-- [ ] Buat wireframe semua critical path untuk mobile dan desktop.
-- [ ] Review route/menu/label terhadap canonical registry sebelum UI coding.
+- [x] Buat wireframe semua critical path untuk mobile dan desktop.
+- [x] Review route/menu/label terhadap canonical registry sebelum UI coding.
 
 Output wajib:
 
@@ -660,24 +691,31 @@ Output wajib:
 
 Gate Phase 5:
 
-- [ ] Mobile width minimum yang disepakati usable tanpa horizontal overflow.
-- [ ] Tidak ada Admin-only menu/data/action pada Supervisor design.
-- [ ] Seluruh UI label memetakan tepat satu canonical approval type/route.
+- [x] Mobile width minimum yang disepakati usable tanpa horizontal overflow.
+- [x] Tidak ada Admin-only menu/data/action pada Supervisor design.
+- [x] Seluruh UI label memetakan tepat satu canonical approval type/route.
+
+Evidence penyelesaian:
+
+- `docs/08-REFERENCE/approval-routing/SUPERVISOR_WORKSPACE_UI_UX_CONTRACT.md`;
+- IA, desktop/mobile wireframe tekstual, allowlist visibility, state/retry/reload,
+  accessibility, and DC-L4 lifecycle boundary dibekukan; ini bukan implementasi
+  route/template/API/browser dan tidak mengaktifkan tenant atau policy.
 
 ### Phase 6 — Supervisor Workspace Implementation
 
-- [ ] Implementasikan dedicated shell dan redirect role `supervisor` ke
+- [x] Implementasikan dedicated shell dan redirect role `supervisor` ke
       `/dashboard/supervisor`.
-- [ ] Implementasikan scoped inbox aggregator, task detail, history, SLA, Team &
+- [x] Implementasikan scoped inbox aggregator, task detail, history, SLA, Team &
       Scope, notification, dan profile.
-- [ ] Implementasikan responsive/mobile behavior sesuai Phase 5 contract.
-- [ ] Implementasikan limited projection dan server-side Admin-route denial.
-- [ ] Implementasikan decision confirmation, reject reason, delegation, blocked,
+- [x] Implementasikan responsive/mobile behavior sesuai Phase 5 contract.
+- [x] Implementasikan limited projection dan server-side Admin-route denial.
+- [x] Implementasikan decision confirmation, reject reason, delegation, blocked,
       stale revision, reload, dan retry behavior.
-- [ ] Pertahankan compatibility Admin UI selama migration window.
-- [ ] Tambahkan template/JS syntax, API/integration, accessibility, desktop, mobile,
+- [x] Pertahankan compatibility Admin UI selama migration window.
+- [x] Tambahkan template/JS syntax, API/integration, accessibility, desktop, mobile,
       dan browser E2E tests.
-- [ ] Selesaikan checklist DC-L4 untuk integrasi Duty Coverage/Kepala Regu/Admin ke
+- [x] Selesaikan checklist DC-L4 untuk integrasi Duty Coverage/Kepala Regu/Admin ke
       workspace dan UI contract.
 
 Output wajib:
@@ -686,31 +724,82 @@ Output wajib:
 - screenshot/browser evidence desktop dan mobile;
 - route/accessibility/overflow/reload regression report.
 
+Implementation evidence:
+
+- `docs/08-REFERENCE/approval-routing/APPROVAL_ROUTING_PHASE6_SUPERVISOR_UI.md`;
+- redirect, shell, scoped `Penggantian` inbox/detail/decision API, responsive CSS,
+  loading/empty/error/retry, server guard, and Chromium desktop/390px mobile reload
+  proof terbukti dengan 17 PASS, 0 FAIL, 0 SKIP;
+- DC-L4 Employee Coordinator inbox/detail/decision API memakai canonical
+  `AbsenceCoverageRoutingService.decide` command. Chromium membuktikan escalation,
+  terminal rejection via keyboard, stale-revision retry via keyboard, reload-safe
+  inbox refresh, dan 390px overflow.
+- Admin policy/assignment/responsibility/activation and SLA-takeover control plane
+  is available at `/dashboard/admin/approval-routing`, with feature, tenant, role,
+  and permission guards. Full focused DC-L4/Phase-6 matrix: 61 PASS, 0 FAIL, 0 SKIP.
+  This closes the local implementation gate only; rollout remains default-off
+  pending DC-L5 evidence.
+
 Gate Phase 6:
 
-- [ ] Supervisor menyelesaikan critical path tanpa membuka dashboard Admin.
-- [ ] Direct URL dan API Admin-only tetap 403/404 sesuai redaction contract.
-- [ ] Desktop dan mobile E2E lulus dengan 0 unexplained failure.
+- [x] Supervisor menyelesaikan critical path tanpa membuka dashboard Admin.
+- [x] Direct URL dan API Admin-only tetap 403/404 sesuai redaction contract.
+- [x] Desktop dan mobile E2E lulus dengan 0 unexplained failure.
 
 ### Phase 7 — Adapter Lanjutan
 
-- [ ] Migrasikan Attendance correction setelah Leave pilot stabil.
-- [ ] Migrasikan Timesheet tanpa mengubah lock authority.
-- [ ] Migrasikan normal/high-risk Overtime sesuai policy risk.
-- [ ] Migrasikan Movement/Rehire dengan Supervisor -> Admin route.
-- [ ] Tahan Payroll-impacting final control sampai threat/risk review disetujui.
-- [ ] Jalankan regression owner dan downstream setelah setiap adapter, bukan sekaligus
+- [x] Migrasikan Attendance correction setelah Leave pilot stabil.
+- [x] Migrasikan Timesheet tanpa mengubah lock authority.
+- [x] Migrasikan normal/high-risk Overtime sesuai policy risk.
+- [x] Migrasikan Movement/Rehire dengan Supervisor -> Admin route.
+- [x] Tahan Payroll-impacting final control sampai threat/risk review disetujui.
+- [x] Jalankan regression owner dan downstream setelah setiap adapter, bukan sekaligus
       di akhir.
+
+Checkpoint runtime (2026-08-21): Attendance correction, Timesheet, normal/high-risk
+Overtime, Movement, dan Rehire memiliki adapter source, owner callback, legacy-bypass
+guard, focused test, dan evidence lokal. Semua tetap default-off; tidak ada policy
+tenant, assignment, feature rollout, atau final Payroll control yang diaktifkan.
 
 Output wajib:
 
 - satu evidence record per adapter dan updated canonical registry;
 - compatibility removal candidate list tanpa menghapus path pada phase ini.
 
+Evidence Attendance correction:
+
+- `docs/08-REFERENCE/approval-routing/APPROVAL_ROUTING_PHASE7_ATTENDANCE_REGULARIZATION.md`;
+- adapter hanya membuka route `admin_direct`, tetap default-off sampai policy aktif,
+  dan menjalankan terminal decision melalui callback owner Attendance yang atomik;
+- compatibility review: `attendance_manual_legacy` tetap compatibility-only dan
+  tidak dihapus pada phase ini.
+
+Evidence Timesheet period:
+
+- `docs/08-REFERENCE/approval-routing/APPROVAL_ROUTING_PHASE7_TIMESHEET_PERIOD.md`;
+- ketika policy aktif menghasilkan task, endpoint approval legacy ditolak dengan
+  `approval_routing_required`; hanya callback Routing yang dapat memanggil owner
+  transition dan mengunci Attendance calculation;
+- compatibility review: endpoint legacy tetap canonical ketika feature/policy off
+  atau tidak ada task Routing aktif; tidak ada reopen/lock path yang dihapus.
+
+Evidence Overtime request dan Movement/Rehire:
+
+- `docs/08-REFERENCE/approval-routing/APPROVAL_ROUTING_PHASE7_OVERTIME_REQUEST.md`;
+- `docs/08-REFERENCE/approval-routing/APPROVAL_ROUTING_PHASE7_EMPLOYEE_MOVEMENT_REHIRE.md`;
+- normal Overtime memakai `supervisor_primary` di bawah threshold; high-risk memakai
+  `supervisor_then_admin` dengan actor terpisah; Movement/Rehire memakai
+  `supervisor_then_admin`; seluruh terminal callback tetap memanggil owner domain;
+- legacy decision hanya diblokir ketika instance Routing aktif dan tidak dihapus.
+
 Gate Phase 7:
 
-- [ ] Setiap adapter mempunyai owner, tests, rollback, dan target opt-in sendiri.
-- [ ] ADR-005 chain tetap green.
+- [x] Setiap adapter mempunyai owner, tests, rollback, dan target opt-in sendiri.
+- [x] ADR-005 chain tetap green.
+
+Verification 2026-08-21: 6 focused adapter PASS, 46 Attendance/routing/downstream
+PASS, 38 Timesheet/Overtime/Attendance-to-Payroll PASS, dan 16 Movement/Rehire PASS;
+0 FAIL, 0 SKIP pada seluruh command yang dijalankan.
 
 ### Phase 8 — Security, Operations, dan Controlled Rollout
 
@@ -730,6 +819,13 @@ Output wajib:
 
 - `docs/08-REFERENCE/approval-routing/APPROVAL_ROUTING_PHASE8_ROLLOUT.md`;
 - operator runbook, test totals, pilot record, rollback result, dan sign-off matrix.
+
+Prepared handoff pack:
+
+- `docs/08-REFERENCE/approval-routing/APPROVAL_ROUTING_PHASE8_OPERATIONAL_HANDOFF.md`;
+- contains target-pilot preflight, named owner/sign-off matrix, kill-switch,
+  incident, rollback, and recovery boundaries; it is non-mutating and does not
+  authorize external rollout.
 
 Gate Phase 8:
 

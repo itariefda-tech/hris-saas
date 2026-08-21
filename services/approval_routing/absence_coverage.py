@@ -220,6 +220,250 @@ class LeaveAbsenceApprovalAdapter:
         return command
 
 
+class DutyCoveragePlannedApprovalAdapter:
+    """Routes planned Coverage decisions without owning case or Roster state."""
+
+    def __init__(
+        self,
+        conn: sqlite3.Connection,
+        tenant_id: int,
+        *,
+        feature_enabled: bool,
+        identity_secret: str,
+    ):
+        from services.duty_coverage import DutyCoveragePlannedService
+
+        self.conn = conn
+        self.conn.row_factory = sqlite3.Row
+        self.tenant_id = int(tenant_id)
+        self.routing = ApprovalRoutingService(conn, tenant_id, feature_enabled=feature_enabled)
+        self.planned = DutyCoveragePlannedService(
+            conn, tenant_id, identity_secret=identity_secret
+        )
+
+    @staticmethod
+    def material(case: Mapping[str, object]) -> dict:
+        return {
+            "case_key": str(case.get("case_key") or ""),
+            "mode": str(case.get("mode") or ""),
+            "status": str(case.get("status") or ""),
+            "duty_date": str(case.get("duty_date") or ""),
+            "site_id": int(case.get("site_id") or 0),
+            "client_id": int(case.get("client_id") or 0),
+            "absent_employee_id": int(case.get("absent_employee_id") or 0),
+            "replacement_employee_id": int(case.get("replacement_employee_id") or 0),
+            "original_roster_id": int(case.get("original_roster_id") or 0),
+        }
+
+    def start(self, case_key: str, *, actor: Mapping[str, object] | object) -> dict:
+        case = self.planned._planned_case(case_key)
+        result = self.routing.create_instance(
+            approval_type="duty_coverage_planned",
+            domain_reference=str(case["case_key"]),
+            domain_status=str(case["status"]),
+            domain_revision=int(case["revision"]),
+            material_payload=self.material(case),
+            on_date=str(case["duty_date"]),
+            actor=actor,
+            requester_user_id=int(case.get("absent_employee_user_id") or 0) or None,
+            client_id=int(case.get("client_id") or 0) or None,
+            site_id=int(case.get("site_id") or 0) or None,
+        )
+        if result.get("routed") and not result.get("replayed"):
+            task = result["task"]
+            self._enqueue(
+                case,
+                event_key=f"approval-routing:{task['task_key']}:assigned",
+                recipients=[int(task["steps"][0]["assigned_user_id"])],
+                title="Penggantian menunggu keputusan",
+                message="Task Penggantian terjadwal menunggu keputusan Anda.",
+            )
+        return result
+
+    def list_for_supervisor(self, *, actor: Mapping[str, object] | object) -> list[dict]:
+        actor_value = self._require_supervisor(actor)
+        rows = self.conn.execute(
+            """
+            SELECT i.task_key
+            FROM approval_instances i
+            JOIN approval_steps s ON s.instance_id = i.id AND s.tenant_id = i.tenant_id
+            WHERE i.tenant_id = ? AND i.approval_type = 'duty_coverage_planned'
+              AND i.routing_status IN ('ACTIVE', 'BLOCKED')
+              AND s.sequence = i.current_step_sequence AND s.status = 'PENDING'
+              AND s.assigned_user_id = ?
+            ORDER BY i.sla_due_at, i.created_at, i.id
+            """,
+            (self.tenant_id, actor_value.user_id),
+        ).fetchall()
+        return [self.detail_for_supervisor(str(row["task_key"]), actor=actor_value) for row in rows]
+
+    def detail_for_supervisor(
+        self, task_key: str, *, actor: Mapping[str, object] | object
+    ) -> dict:
+        actor_value = self._require_supervisor(actor)
+        task = self.routing.repository.task(task_key)
+        if (
+            not task
+            or task["approval_type"] != "duty_coverage_planned"
+            or not any(
+                step["status"] == "PENDING"
+                and int(step["assigned_user_id"] or 0) == actor_value.user_id
+                for step in task["steps"]
+            )
+        ):
+            raise ApprovalRoutingError("approval_task_not_found", "Task Penggantian tidak ditemukan.", 404)
+        case = self.planned._planned_case(str(task["domain_reference"]))
+        return {
+            "task_key": task["task_key"],
+            "approval_type": "duty_coverage_planned",
+            "label": "Penggantian",
+            "routing_status": task["routing_status"],
+            "routing_revision": task["revision"],
+            "domain_revision": case["revision"],
+            "scope": {"client_id": case["client_id"], "site_id": case["site_id"]},
+            "duty_date": case["duty_date"],
+            "case_key": case["case_key"],
+            "case_status": case["status"],
+            "due_at": task["sla_due_at"],
+            "action_available": str(case["status"]) == "PENDING_APPROVAL",
+            "reload_safe": True,
+        }
+
+    def decide(
+        self,
+        task_key: str,
+        *,
+        decision: str,
+        expected_routing_revision: int,
+        expected_domain_revision: int,
+        request_key: str,
+        actor: Mapping[str, object] | object,
+        reason_code: str | None = None,
+        note: str | None = None,
+    ) -> dict:
+        task = self.routing.repository.task(task_key)
+        if not task or task["approval_type"] != "duty_coverage_planned":
+            raise ApprovalRoutingError("approval_task_not_found", "Task Penggantian tidak ditemukan.", 404)
+        self._require_decision_actor(task, actor)
+        case_key = str(task["domain_reference"])
+
+        def command(_conn: sqlite3.Connection, routing_decision: str) -> dict:
+            payload = {
+                "command": "approve" if routing_decision == "APPROVE" else "reject",
+                "expected_revision": expected_domain_revision,
+                "request_key": request_key,
+            }
+            if routing_decision == "REJECT":
+                payload["reason_note"] = note or reason_code or "Rejected by approval routing."
+            try:
+                result = self.planned.decide(
+                    case_key,
+                    payload,
+                    actor_user_id=self.routing._actor(actor).user_id,
+                    actor_role=self.routing._actor(actor).role,
+                )
+            except Exception as exc:
+                if hasattr(exc, "code"):
+                    raise ApprovalRoutingError(exc.code, str(exc), getattr(exc, "http_status", 409)) from exc
+                raise
+            case = result["case"]
+            return {
+                "committed": True,
+                "domain_status": str(case["status"]),
+                "domain_revision": int(case["revision"]),
+                "material_checksum": material_checksum(self.material(case)),
+            }
+
+        result = self.routing.decide(
+            task_key,
+            decision=decision,
+            expected_routing_revision=expected_routing_revision,
+            expected_domain_revision=expected_domain_revision,
+            request_key=request_key,
+            actor=actor,
+            reason_code=reason_code,
+            note=note,
+            domain_command=command,
+        )
+        if not result.get("replayed"):
+            case = self.planned._planned_case(case_key)
+            self.routing.check_consistency(
+                task_key,
+                domain_status=str(case["status"]),
+                domain_revision=int(case["revision"]),
+                material_checksum_value=material_checksum(self.material(case)),
+            )
+            self._enqueue(
+                case,
+                event_key=f"approval-routing:{task_key}:completed",
+                recipients=[int(case.get("created_by_user_id") or 0)],
+                title="Keputusan Penggantian telah dicatat",
+                message="Keputusan planned Penggantian telah diproses.",
+            )
+        return result
+
+    def _require_supervisor(self, actor: Mapping[str, object] | object):
+        actor_value = self.routing._actor(actor)
+        if actor_value.role != "supervisor":
+            raise ApprovalRoutingError(
+                "approval_permission_denied",
+                "Hanya Supervisor yang dapat mengakses task Penggantian.",
+                403,
+            )
+        self.routing._require_permission(actor_value, "approval.workspace.view")
+        self.routing._require_permission(actor_value, "approval.routine.decide")
+        self.routing._require_permission(actor_value, "duty_coverage.approve")
+        return actor_value
+
+    def _require_decision_actor(
+        self, task: Mapping[str, object], actor: Mapping[str, object] | object
+    ):
+        actor_value = self.routing._actor(actor)
+        self.routing._require_permission(actor_value, "approval.routine.decide")
+        self.routing._require_permission(actor_value, "duty_coverage.approve")
+        current_step = next(
+            (
+                step
+                for step in task["steps"]
+                if int(step["sequence"]) == int(task["current_step_sequence"])
+            ),
+            None,
+        )
+        expected_roles = {
+            "SUPERVISOR": {"supervisor"},
+            "ADMIN": {"hr_superadmin", "manager_operational", "admin_asistent"},
+        }
+        if (
+            not current_step
+            or actor_value.role not in expected_roles.get(current_step["step_type"], set())
+        ):
+            raise ApprovalRoutingError(
+                "approval_permission_denied",
+                "Persona actor tidak cocok dengan step Penggantian saat ini.",
+                403,
+            )
+        return actor_value
+
+    def _enqueue(
+        self,
+        case: Mapping[str, object],
+        *,
+        event_key: str,
+        recipients: list[int],
+        title: str,
+        message: str,
+    ) -> None:
+        from services.duty_coverage import DutyCoverageNotificationOutboxService
+
+        DutyCoverageNotificationOutboxService(self.conn, self.tenant_id).enqueue(
+            case_id=int(case["id"]),
+            event_key=event_key,
+            recipients=recipients,
+            title=title,
+            message=message,
+        )
+
+
 class CoordinatorResponsibilityService:
     """Contextual responsibility: the coordinator remains an Employee user."""
 
@@ -628,6 +872,35 @@ class AbsenceCoverageRoutingService:
         result["coverage_required"] = True
         return result
 
+    def list_for_coordinator(self, *, actor: Mapping[str, object] | object) -> list[dict]:
+        actor_value = self.routing._actor(actor)
+        rows = self.conn.execute(
+            """
+            SELECT link_key FROM leave_duty_coverage_links
+            WHERE tenant_id = ? AND coordinator_user_id = ?
+              AND status = 'PENDING_COORDINATOR'
+            ORDER BY duty_date, id
+            """,
+            (self.tenant_id, actor_value.user_id),
+        ).fetchall()
+        results = []
+        for row in rows:
+            link, task, _actor = self._authorized(str(row["link_key"]), actor)
+            results.append(
+                {
+                    "link_key": link["link_key"],
+                    "task_key": task["task_key"],
+                    "status": link["status"],
+                    "duty_date": link["duty_date"],
+                    "case_key": self._case_for_link(link)["case_key"] if link.get("duty_coverage_case_id") else None,
+                    "routing_revision": task["revision"],
+                    "link_revision": link["revision"],
+                    "action_available": link["status"] == "PENDING_COORDINATOR",
+                    "reload_safe": True,
+                }
+            )
+        return results
+
     def decide(
         self,
         link_key: str,
@@ -885,6 +1158,30 @@ class AbsenceCoverageRoutingService:
                     "notification_intent": ["next_approver", "requester"],
                 },
             )
+            if case:
+                refreshed_task = self.routing.repository.task(task["task_key"])
+                recipients = {
+                    int(link.get("coordinator_user_id") or 0),
+                    int(refreshed_task.get("requester_user_id") or 0)
+                    if refreshed_task
+                    else 0,
+                }
+                if refreshed_task:
+                    recipients.update(
+                        int(step.get("assigned_user_id") or 0)
+                        for step in refreshed_task["steps"]
+                        if step["status"] == "PENDING"
+                    )
+                from services.duty_coverage import DutyCoverageNotificationOutboxService
+
+                outbox = DutyCoverageNotificationOutboxService(self.conn, self.tenant_id).enqueue(
+                    case_id=int(case["id"]),
+                    event_key=f"absence-coverage:{link_key}:{target_status}",
+                    recipients=recipients,
+                    title="Status Penggantian diperbarui",
+                    message="Keputusan Kepala Regu untuk Penggantian telah dicatat.",
+                )
+                result["notification_outbox"] = outbox
             self.conn.execute(f"RELEASE SAVEPOINT {savepoint}")
             return result
         except Exception:
@@ -1095,3 +1392,92 @@ __all__ = [
     "LeaveAbsenceApprovalAdapter",
     "ensure_phase3_schema",
 ]
+
+class DirectLeaveSupervisorApprovalAdapter:
+    """Routes a Leave request directly to Supervisor without a coordinator layer."""
+
+    approval_type = "leave_absence"
+
+    def __init__(self, conn: sqlite3.Connection, tenant_id: int, *, feature_enabled: bool):
+        self.conn = conn
+        self.conn.row_factory = sqlite3.Row
+        self.tenant_id = int(tenant_id)
+        self.leave = LeaveAbsenceApprovalAdapter(conn, tenant_id)
+        self.routing = ApprovalRoutingService(conn, tenant_id, feature_enabled=feature_enabled)
+
+    def start(self, leave_request_id: int, *, actor: Mapping[str, object] | object) -> dict:
+        leave = self.leave.prepare_reference(leave_request_id)
+        if str(leave.get("status") or "").lower() != "pending":
+            raise ApprovalRoutingError(
+                "approval_domain_not_actionable", "Hanya Leave pending yang dapat dirutekan.", 409
+            )
+        site_id = int(leave.get("site_id_snapshot") or leave.get("site_id") or 0) or None
+        client_id = int(leave.get("client_id_snapshot") or leave.get("client_id") or 0) or None
+        if not site_id or not client_id:
+            raise ApprovalRoutingError(
+                "approval_invalid_payload", "Snapshot Client/Site Leave belum lengkap.", 422
+            )
+        policy = self.routing.resolve_policy(
+            self.approval_type,
+            on_date=str(leave.get("date_from") or ""),
+            client_id=client_id,
+            site_id=site_id,
+        )
+        if not policy.get("resolved"):
+            return {"routed": False, "route_key": "legacy_current", "reason": policy["reason"]}
+        if str(policy["route_key"]) != "supervisor_primary":
+            return {
+                "routed": False,
+                "route_key": str(policy["route_key"]),
+                "reason": "route_not_direct_supervisor",
+            }
+        return self.routing.create_instance(
+            approval_type=self.approval_type,
+            domain_reference=str(leave["approval_reference"]),
+            domain_status="pending",
+            domain_revision=int(leave["approval_revision"]),
+            material_payload=self.leave.material(leave),
+            on_date=str(leave["date_from"]),
+            actor=actor,
+            requester_user_id=int(leave.get("employee_user_id") or 0) or None,
+            client_id=client_id,
+            site_id=site_id,
+        )
+
+    def decide(
+        self,
+        task_key: str,
+        *,
+        decision: str,
+        expected_routing_revision: int,
+        expected_domain_revision: int,
+        request_key: str,
+        actor: Mapping[str, object] | object,
+        reason_code: str | None = None,
+        note: str | None = None,
+    ) -> dict:
+        task = self.routing.repository.task(task_key)
+        if not task or task["approval_type"] != self.approval_type:
+            raise ApprovalRoutingError("approval_task_not_found", "Task Izin Tidak Masuk tidak ditemukan.", 404)
+        leave = self.conn.execute(
+            "SELECT id FROM leave_requests WHERE approval_reference = ?",
+            (str(task["domain_reference"]),),
+        ).fetchone()
+        if not leave:
+            raise ApprovalRoutingError("approval_task_not_found", "Pengajuan Leave tidak ditemukan.", 404)
+        return self.routing.decide(
+            task_key,
+            decision=decision,
+            expected_routing_revision=expected_routing_revision,
+            expected_domain_revision=expected_domain_revision,
+            request_key=request_key,
+            actor=actor,
+            reason_code=reason_code,
+            note=note,
+            domain_command=self.leave.decision_command(
+                int(leave["id"]),
+                expected_revision=expected_domain_revision,
+                actor=actor,
+                note=note,
+            ),
+        )

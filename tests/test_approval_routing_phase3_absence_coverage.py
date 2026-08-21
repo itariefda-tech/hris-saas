@@ -320,6 +320,7 @@ def test_phase3_coordinator_selects_canonical_replacement_and_advances_atomicall
     assert result["leave_status"] == "pending"
     assert result["routing"]["next_action"] == "WAITING_NEXT_STEP"
     assert replay["replayed"] is True
+    assert result["notification_outbox"]["inserted"] == 3
     linked = conn.execute(
         "SELECT * FROM leave_duty_coverage_links WHERE link_key = ?", (started["link_key"],)
     ).fetchone()
@@ -332,6 +333,10 @@ def test_phase3_coordinator_selects_canonical_replacement_and_advances_atomicall
     ).fetchone()
     assert case["status"] == "PENDING_APPROVAL"
     assert case["replacement_employee_id"] == fixtures["available"]["employee_id"]
+    assert conn.execute(
+        "SELECT COUNT(*) FROM duty_coverage_notification_outbox WHERE case_id = ?",
+        (linked["duty_coverage_case_id"],),
+    ).fetchone()[0] == 3
     assert conn.execute("SELECT status FROM leave_requests WHERE id = ?", (leave_id,)).fetchone()[0] == "pending"
     assert conn.execute(
         "SELECT status FROM approval_steps WHERE instance_id = ? AND sequence = 1",
@@ -572,4 +577,66 @@ def test_phase3_feature_off_and_non_coordinator_policy_write_nothing(duty_covera
     assert conn.execute(
         "SELECT approval_reference FROM leave_requests WHERE id = ?", (leave_id,)
     ).fetchone()[0] is None
+    conn.close()
+
+
+def test_dc_l3_coordinator_cannot_select_self_as_canonical_replacement(
+    duty_coverage_app,
+):
+    _, db_path, contexts, tenant_a, _ = duty_coverage_app
+    context = contexts[tenant_a]
+    conn, coordinator, responsibility, leave_id, fixtures = _setup(db_path, context)
+    candidate = fixtures["available"]
+    conn.execute(
+        """
+        UPDATE duty_coverage_coordinator_assignments
+        SET employee_id = ?, user_id = ?, assignment_id = ?
+        WHERE id = ?
+        """,
+        (
+            candidate["employee_id"],
+            candidate["user_id"],
+            candidate["assignment_id"],
+            responsibility["id"],
+        ),
+    )
+    conn.commit()
+    service = _service(conn, context)
+    started = service.start(
+        leave_id, request_key="dc-l3-self-replacement-start", actor=_requester(context)
+    )
+    actor = _actor(
+        candidate["user_id"],
+        tenant_a,
+        "employee",
+        "approval.routine.decide",
+        "leave.approve",
+    )
+    preview = service.candidates(started["link_key"], actor=actor, query="Available")
+    selected = preview["candidates"][0]
+    detail = service.detail(started["link_key"])["link"]
+    with pytest.raises(ApprovalRoutingError) as denied:
+        service.decide(
+            started["link_key"],
+            {
+                "action": "APPROVE_WITH_REPLACEMENT",
+                "candidate_key": selected["candidate_key"],
+                "freshness_token": selected["freshness_token"],
+                "consent_method": "phone",
+                "consent_note": "Tidak boleh tersimpan.",
+                "expected_link_revision": detail["revision"],
+                "expected_routing_revision": detail["routing_revision"],
+                "request_key": "dc-l3-self-replacement-decision",
+            },
+            actor=actor,
+        )
+    assert denied.value.code == "approval_separation_of_duties_denied"
+    link = conn.execute(
+        "SELECT status, revision FROM leave_duty_coverage_links WHERE link_key = ?",
+        (started["link_key"],),
+    ).fetchone()
+    assert tuple(link) == ("PENDING_COORDINATOR", 1)
+    assert conn.execute(
+        "SELECT status FROM leave_requests WHERE id = ?", (leave_id,)
+    ).fetchone()[0] == "pending"
     conn.close()

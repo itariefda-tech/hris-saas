@@ -1,0 +1,10 @@
+{% extends "dashboard/base.html" %}
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='css/supervisor_workspace.css') }}">{% endblock %}
+{% block body %}
+<section class="supervisor-workspace" data-coordinator-workspace data-api-base="{{ url_for('employee_duty_coverage.approval_list_api') }}" data-csrf-token="{{ csrf_token }}">
+  <header class="supervisor-workspace__header"><div><p class="supervisor-workspace__eyebrow">Persetujuan Regu</p><h1>Penggantian</h1><p>Task izin terjadwal pada scope tanggung jawab Anda.</p></div></header>
+  <div class="supervisor-workspace__grid"><section class="supervisor-panel"><div class="supervisor-panel__title"><h2>Perlu tindakan saya</h2></div><div class="supervisor-task-list" data-coordinator-list>{% for task in tasks %}<button class="supervisor-task" type="button" data-coordinator-task="{{ task.link_key }}"><strong>Penggantian</strong><span>{{ task.duty_date }} · {{ task.status }}</span><span>{{ task.case_key or 'Coverage tidak diperlukan' }}</span></button>{% else %}<div class="supervisor-state"><strong>Belum ada tugas</strong><p>Tidak ada task Kepala Regu yang efektif untuk Anda.</p></div>{% endfor %}</div></section><section class="supervisor-panel supervisor-detail" data-coordinator-detail><div class="supervisor-state"><strong>Pilih tugas</strong><p>Pilih task untuk memilih pengganti atau mencatat keputusan.</p></div></section></div>
+  <p class="supervisor-toast" data-coordinator-toast hidden role="status"></p>
+</section>
+<script src="{{ url_for('static', filename='js/employee_duty_coverage_approvals.js') }}" defer></script>
+{% endblock %}

@@ -782,6 +782,88 @@ class ApprovalRoutingService:
         )
         return self.repository.policy(policy_key) or {}
 
+    def preview_policy_readiness(
+        self,
+        policy_key: str,
+        *,
+        actor: Mapping[str, object] | object,
+    ) -> dict:
+        """Validate a draft policy's targets without activating it or creating tasks."""
+        self._require_enabled()
+        actor_user = self._actor(actor)
+        self._require_admin_actor(actor_user)
+        self._require_permission(actor_user, "approval.routing.manage")
+        policy = self.repository.policy(policy_key)
+        if not policy:
+            raise ApprovalRoutingError(
+                "approval_task_not_found", "Policy Approval Routing tidak ditemukan.", 404
+            )
+        if policy["status"] != "DRAFT":
+            raise ApprovalRoutingError(
+                "approval_domain_not_actionable", "Preview hanya tersedia untuk draft policy.", 409
+            )
+        target_steps = []
+        issues = []
+        for step_type in ROUTE_STEPS[policy["route_key"]]:
+            if step_type == "COORDINATOR":
+                target_steps.append(
+                    {
+                        "step_type": "COORDINATOR",
+                        "assignment_key": None,
+                        "user_id": None,
+                        "status": "REQUIRES_EFFECTIVE_RESPONSIBILITY",
+                    }
+                )
+                continue
+            try:
+                resolved = self._resolved_assignments(
+                    approval_type=policy["approval_type"],
+                    scope_type=policy["scope_type"],
+                    scope_id=policy["scope_id"],
+                    step_type=step_type,
+                    on_date=policy["effective_from"],
+                )
+            except ApprovalRoutingError as error:
+                issues.append(
+                    {
+                        "step_type": step_type,
+                        "code": error.code,
+                        "message": error.message,
+                    }
+                )
+                continue
+            primary = resolved["primary"]
+            target_steps.append(
+                {
+                    "step_type": step_type,
+                    "assignment_key": primary["assignment_key"],
+                    "user_id": int(primary["user_id"]),
+                    "status": "READY",
+                    "backup_count": len(resolved["backups"]),
+                }
+            )
+        return {
+            "dry_run": True,
+            "ready": not issues,
+            "policy": {
+                "policy_key": policy["policy_key"],
+                "approval_type": policy["approval_type"],
+                "scope_type": policy["scope_type"],
+                "scope_id": policy["scope_id"],
+                "route_key": policy["route_key"],
+                "effective_from": policy["effective_from"],
+                "status": policy["status"],
+            },
+            "route_context": (
+                "after_coordinator"
+                if "COORDINATOR" in ROUTE_STEPS[policy["route_key"]]
+                else "direct"
+            ),
+            "target_steps": target_steps,
+            "issues": issues,
+            "activation_effect": "No policy, assignment, task, or domain record was changed.",
+        }
+
     def deactivate_policy(
         self,
         policy_key: str,

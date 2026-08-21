@@ -1,0 +1,79 @@
+{% extends "dashboard/base.html" %}
+{% block title %}Supervisor Workspace{% endblock %}
+{% block head_extra %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/supervisor_workspace.css') }}">
+{% endblock %}
+{% block body %}
+<section class="supervisor-workspace" data-supervisor-workspace data-api-base="{{ url_for('supervisor_api.approval_list') }}" data-csrf-token="{{ csrf_token }}" aria-busy="false">
+  <header class="supervisor-workspace__header">
+    <div>
+      <p class="supervisor-workspace__eyebrow">Supervisor Workspace</p>
+      <h1>Kotak Persetujuan</h1>
+      <p>Hanya Izin Tidak Masuk dan Penggantian yang memerlukan tindakan Anda pada scope yang ditugaskan.</p>
+    </div>
+    <a class="btn secondary" href="{{ url_for('supervisor.approval_list') }}">Muat ulang</a>
+  </header>
+  <div class="supervisor-workspace__summary" aria-live="polite">
+    <span><strong data-supervisor-count>{{ tasks|length }}</strong> perlu tindakan</span>
+    <span data-supervisor-summary>Menampilkan task aktif yang ditugaskan kepada Anda</span>
+    <span data-supervisor-overdue>0 melewati SLA</span>
+    <span data-supervisor-blocked>0 diblokir</span>
+  </div>
+  <section class="supervisor-history" aria-labelledby="supervisor-history-title">
+    <div class="supervisor-history__header"><div><h2 id="supervisor-history-title">Riwayat saya</h2><p>Keputusan yang Anda catat. Takeover dan delegasi hanya tampil sebagai status/audit; action tetap berada pada Admin.</p></div><button type="button" class="btn secondary" data-supervisor-history-toggle aria-expanded="false">Tampilkan riwayat</button></div>
+    <div data-supervisor-history hidden></div>
+  </section>
+  <section class="supervisor-toolbar" aria-label="Filter kotak persetujuan">
+    <label>Jenis approval
+      <select data-supervisor-type-filter>
+        <option value="">Semua</option>
+        <option value="leave_absence">Izin Tidak Masuk</option>
+        <option value="duty_coverage_planned">Penggantian</option>
+      </select>
+    </label>
+    <label>Status SLA
+      <select data-supervisor-sla-filter>
+        <option value="ALL">Semua SLA</option>
+        <option value="OVERDUE">Melewati SLA</option>
+      </select>
+    </label>
+    <button type="button" class="btn secondary" data-supervisor-clear-filter>Reset filter</button>
+  </section>
+  <div class="supervisor-workspace__grid">
+    <section class="supervisor-panel" aria-labelledby="supervisor-inbox-title">
+      <div class="supervisor-panel__title"><h2 id="supervisor-inbox-title">Perlu tindakan saya</h2></div>
+      <div class="supervisor-task-list" data-supervisor-list aria-live="polite" aria-busy="false">
+        {% if tasks %}
+          {% for task in tasks %}
+          <button type="button" class="supervisor-task" data-supervisor-task="{{ task.task_key }}">
+            <strong>{{ task.label }}</strong>
+            <span>{{ task.date_from or task.duty_date }} · Site #{{ task.scope.site_id }}</span>
+            <span>{{ task.domain_status or task.case_status }} · SLA {{ task.due_at|display_datetime }}</span>
+          </button>
+          {% endfor %}
+        {% else %}
+          <div class="supervisor-state"><strong>Belum ada tugas</strong><p>Tidak ada task approval yang ditugaskan kepada Anda.</p></div>
+        {% endif %}
+      </div>
+    </section>
+    <section class="supervisor-panel supervisor-detail" aria-live="polite" data-supervisor-detail tabindex="-1">
+      <div class="supervisor-state"><strong>Pilih tugas</strong><p>Pilih satu tugas untuk melihat detail dan mengambil keputusan.</p></div>
+    </section>
+  </div>
+  <dialog class="supervisor-dialog" data-supervisor-dialog aria-labelledby="supervisor-dialog-title">
+    <form method="dialog" data-supervisor-decision-form>
+      <h2 id="supervisor-dialog-title">Konfirmasi keputusan</h2>
+      <p data-supervisor-dialog-copy></p>
+      <label data-supervisor-reason-wrap hidden>Alasan penolakan
+        <input name="reason_code" maxlength="64" pattern="[A-Z][A-Z0-9_]{2,63}" placeholder="REASON_CODE">
+      </label>
+      <label data-supervisor-note-wrap hidden>Catatan
+        <textarea name="note" maxlength="500"></textarea>
+      </label>
+      <div class="supervisor-dialog__actions"><button value="cancel" class="btn secondary">Batal</button><button value="confirm" class="btn" data-supervisor-confirm>Konfirmasi</button></div>
+    </form>
+  </dialog>
+  <p class="supervisor-toast" data-supervisor-toast hidden role="status" aria-live="polite"></p>
+</section>
+<script src="{{ url_for('static', filename='js/supervisor_workspace.js') }}" defer></script>
+{% endblock %}

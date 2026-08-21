@@ -1509,6 +1509,12 @@ def create_app() -> Flask:
         return ""
 
     app.register_blueprint(admin_bp())
+    app.register_blueprint(supervisor_bp())
+    app.register_blueprint(supervisor_api_bp())
+    app.register_blueprint(employee_duty_coverage_bp())
+    app.register_blueprint(approval_routing_admin_bp())
+    app.register_blueprint(attendance_regularization_approval_bp())
+    app.register_blueprint(timesheet_period_approval_bp())
     from organization import organization_bp
 
     app.register_blueprint(organization_bp())
@@ -5926,6 +5932,16 @@ def create_app() -> Flask:
             return jsonify(ok=False, message="Timesheet tidak ditemukan."), 404
         if not _approver_can_handle(user, existing.get("employee_email") or ""):
             return _json_forbidden()
+        conn = _db_connect()
+        try:
+            if _timesheet_has_active_routing_with_conn(conn, timesheet_id):
+                return jsonify(
+                    ok=False,
+                    code="approval_routing_required",
+                    message="Timesheet ini wajib diputuskan melalui Approval Routing.",
+                ), 409
+        finally:
+            conn.close()
         data = _get_json()
         try:
             payload = _transition_timesheet(
@@ -6086,6 +6102,15 @@ def create_app() -> Flask:
                 return forbidden
             if not _approver_can_handle(user, existing.get("employee_email") or ""):
                 return _json_forbidden()
+            conn = _db_connect()
+            try:
+                if _overtime_has_active_routing_with_conn(conn, request_id):
+                    return jsonify(
+                        ok=False, code="approval_routing_required",
+                        message="Lembur ini wajib diputuskan melalui Approval Routing.",
+                    ), 409
+            finally:
+                conn.close()
         else:
             denied = _require_self_or_admin_scope(
                 user,
@@ -10473,6 +10498,16 @@ def create_app() -> Flask:
             return _json_forbidden()
         if action == "reject" and not note:
             return jsonify(ok=False, message="Alasan penolakan wajib diisi."), 400
+        conn = _db_connect()
+        try:
+            if _leave_has_active_routing_with_conn(conn, request_id):
+                return jsonify(
+                    ok=False,
+                    code="approval_routing_required",
+                    message="Leave ini wajib diputuskan melalui Approval Routing.",
+                ), 409
+        finally:
+            conn.close()
 
         status = "rejected" if action == "reject" else "approved"
         setup_message = ""
@@ -10541,6 +10576,16 @@ def create_app() -> Flask:
             return _json_forbidden()
         if not note:
             return jsonify(ok=False, message="Alasan penolakan wajib diisi."), 400
+        conn = _db_connect()
+        try:
+            if _leave_has_active_routing_with_conn(conn, request_id):
+                return jsonify(
+                    ok=False,
+                    code="approval_routing_required",
+                    message="Leave ini wajib diputuskan melalui Approval Routing.",
+                ), 409
+        finally:
+            conn.close()
 
         updated = _update_leave_request_status(
             request_id=request_id,
@@ -10670,6 +10715,8 @@ def _validate_login(data: Dict[str, str]) -> AuthResult:
         target = "/dashboard/owner"
     elif user.role in CLIENT_ROLES:
         target = "/dashboard/client"
+    elif user.role == "supervisor":
+        target = "/dashboard/supervisor"
     elif user.role in ADMIN_ROLES:
         target = "/dashboard/admin"
     elif _employee_dashboard_enterprise_enabled(user):
@@ -35479,6 +35526,7 @@ def _ensure_attendance_calculation_schema(conn: sqlite3.Connection) -> None:
             work_date TEXT NOT NULL,
             source_system TEXT NOT NULL,
             status TEXT NOT NULL DEFAULT 'draft',
+            approval_revision INTEGER NOT NULL DEFAULT 1,
             lifecycle_status TEXT NOT NULL DEFAULT 'draft',
             scheduled_start TEXT,
             scheduled_end TEXT,
@@ -35567,6 +35615,7 @@ def _ensure_timesheet_schema(conn: sqlite3.Connection) -> None:
             rejected_at TEXT,
             rejection_reason TEXT,
             locked_at TEXT,
+            approval_revision INTEGER NOT NULL DEFAULT 1,
             reopened_from_id INTEGER,
             reopened_by_user_id INTEGER,
             reopened_by_email TEXT,
@@ -35579,6 +35628,16 @@ def _ensure_timesheet_schema(conn: sqlite3.Connection) -> None:
             FOREIGN KEY (reopened_from_id) REFERENCES timesheets(id) ON DELETE RESTRICT
         )
         """
+    )
+    _ensure_column(
+        conn,
+        "timesheets",
+        "approval_revision",
+        "approval_revision INTEGER NOT NULL DEFAULT 1",
+    )
+    conn.execute(
+        "UPDATE timesheets SET approval_revision = 1 "
+        "WHERE approval_revision IS NULL OR approval_revision < 1"
     )
     conn.execute(
         """
@@ -35744,6 +35803,12 @@ def _ensure_overtime_schema(conn: sqlite3.Connection) -> None:
             FOREIGN KEY (timesheet_entry_id) REFERENCES timesheet_entries(id) ON DELETE RESTRICT
         )
         """
+    )
+    _ensure_column(
+        conn,
+        "overtime_requests",
+        "approval_revision",
+        "approval_revision INTEGER NOT NULL DEFAULT 1",
     )
     conn.execute(
         """
@@ -37447,16 +37512,95 @@ def _canonical_timesheet_generate(
         conn.close()
 
 
+def _timesheet_approval_routing_runtime_with_conn(
+    conn: sqlite3.Connection,
+    actor: User,
+):
+    if not has_app_context() or not _bool_setting(
+        current_app.config.get(APPROVAL_ROUTING_ENABLED_CONFIG), False
+    ):
+        return None
+    tenant_id = _timesheet_actor_tenant_id(actor)
+    if not tenant_id:
+        return None
+    from services.approval_routing import TimesheetPeriodApprovalAdapter
+
+    return TimesheetPeriodApprovalAdapter(conn, int(tenant_id), feature_enabled=True), {
+        "user_id": int(actor.id), "tenant_id": int(tenant_id), "role": actor.role,
+        "permissions": set(),
+    }
+
+
+def _start_timesheet_approval_routing_with_conn(
+    conn: sqlite3.Connection,
+    *,
+    timesheet_id: int,
+    actor: User,
+) -> dict | None:
+    runtime = _timesheet_approval_routing_runtime_with_conn(conn, actor)
+    if not runtime:
+        return None
+    adapter, routing_actor = runtime
+    return adapter.start(timesheet_id, actor=routing_actor)
+
+
+def _timesheet_has_active_routing_with_conn(conn: sqlite3.Connection, timesheet_id: int) -> bool:
+    row = conn.execute(
+        "SELECT tenant_id, timesheet_key FROM timesheets WHERE id = ? AND is_active = 1",
+        (int(timesheet_id),),
+    ).fetchone()
+    if not row:
+        return False
+    active = conn.execute(
+        """SELECT 1 FROM approval_instances WHERE tenant_id = ?
+           AND approval_type = 'timesheet_period' AND domain_reference = ?
+           AND routing_status IN ('ACTIVE', 'BLOCKED') LIMIT 1""",
+        (int(row["tenant_id"]), str(row["timesheet_key"])),
+    ).fetchone()
+    return active is not None
+
+
+def _timesheet_routing_decision_command(timesheet: dict, *, actor: User, note: str | None):
+    timesheet_id = int(timesheet.get("id") or 0)
+    expected_revision = int(timesheet.get("approval_revision") or 1)
+
+    def command(conn: sqlite3.Connection, decision: str) -> dict:
+        current = conn.execute(
+            "SELECT approval_revision FROM timesheets WHERE id = ? AND is_active = 1",
+            (timesheet_id,),
+        ).fetchone()
+        if not current or int(current["approval_revision"] or 0) != expected_revision:
+            from services.approval_routing import ApprovalRoutingError
+            raise ApprovalRoutingError("approval_stale_revision", "Timesheet telah berubah. Muat ulang sebelum memutuskan.", 409)
+        updated = _transition_timesheet(
+            timesheet_id, action="APPROVE" if decision == "APPROVE" else "REJECT",
+            actor=actor, note=note, conn=conn, commit=False,
+        )
+        from services.approval_routing.foundation import material_checksum
+        from services.approval_routing.timesheet_period import TimesheetPeriodApprovalAdapter
+        return {
+            "committed": True, "domain_status": str(updated["status"]),
+            "domain_revision": int(updated["approval_revision"]),
+            "material_checksum": material_checksum(TimesheetPeriodApprovalAdapter.material(updated)),
+        }
+
+    return command
+
+
 def _transition_timesheet(
     timesheet_id: int,
     *,
     action: str,
     actor: User,
     note: str | None = None,
+    conn: sqlite3.Connection | None = None,
+    commit: bool = True,
 ) -> dict:
     action_key = str(action or "").strip().upper()
     note_value = str(note or "").strip()
-    conn = _db_connect()
+    owns_connection = conn is None
+    if conn is None:
+        conn = _db_connect()
     try:
         _ensure_timesheet_schema(conn)
         row = conn.execute(
@@ -37518,7 +37662,7 @@ def _transition_timesheet(
                 """,
                 (now, now, timesheet_id),
             )
-        fields = ["status = ?", "updated_at = ?"]
+        fields = ["status = ?", "approval_revision = approval_revision + 1", "updated_at = ?"]
         values: list[object] = [target, now]
         if action_key == "SUBMIT":
             fields.extend(["submitted_by_user_id = ?", "submitted_by_email = ?", "submitted_at = ?"])
@@ -37557,14 +37701,18 @@ def _transition_timesheet(
             actor=actor,
             note=note_value or None,
         )
-        conn.commit()
+        if action_key == "SUBMIT":
+            _start_timesheet_approval_routing_with_conn(conn, timesheet_id=timesheet_id, actor=actor)
+        if commit:
+            conn.commit()
         updated = conn.execute("SELECT * FROM timesheets WHERE id = ?", (timesheet_id,)).fetchone()
         return _timesheet_row_payload(conn, updated)
     except Exception:
         conn.rollback()
         raise
     finally:
-        conn.close()
+        if owns_connection:
+            conn.close()
 
 
 def _timesheet_data_quality_report(sample_limit: int = 25) -> dict:
@@ -38154,6 +38302,12 @@ def _create_overtime_request(
             note=reason_value,
         )
         _evaluate_overtime_request_with_conn(conn, request_row, actor=actor)
+        if submit:
+            _start_overtime_approval_routing_with_conn(
+                conn,
+                request_key=str(request_row["request_key"]),
+                actor=actor,
+            )
         conn.commit()
         result = _overtime_request_payload(
             conn,
@@ -38166,6 +38320,75 @@ def _create_overtime_request(
         raise
     finally:
         conn.close()
+
+
+def _overtime_approval_routing_runtime_with_conn(conn: sqlite3.Connection, actor: User):
+    if not has_app_context() or not _bool_setting(
+        current_app.config.get(APPROVAL_ROUTING_ENABLED_CONFIG), False
+    ):
+        return None
+    tenant_id = _timesheet_actor_tenant_id(actor)
+    if not tenant_id:
+        return None
+    from services.approval_routing import OvertimeRequestApprovalAdapter
+
+    return OvertimeRequestApprovalAdapter(conn, int(tenant_id), feature_enabled=True), {
+        "user_id": int(actor.id), "tenant_id": int(tenant_id), "role": actor.role,
+        "permissions": set(),
+    }
+
+
+def _start_overtime_approval_routing_with_conn(
+    conn: sqlite3.Connection, *, request_key: str, actor: User
+) -> dict | None:
+    runtime = _overtime_approval_routing_runtime_with_conn(conn, actor)
+    if not runtime:
+        return None
+    adapter, routing_actor = runtime
+    return adapter.start(request_key, actor=routing_actor)
+
+
+def _overtime_has_active_routing_with_conn(conn: sqlite3.Connection, request_id: int) -> bool:
+    row = conn.execute(
+        "SELECT tenant_id, request_key FROM overtime_requests WHERE id = ?", (int(request_id),)
+    ).fetchone()
+    if not row:
+        return False
+    return conn.execute(
+        """SELECT 1 FROM approval_instances WHERE tenant_id = ? AND approval_type = 'overtime_request'
+           AND domain_reference = ? AND routing_status IN ('ACTIVE', 'BLOCKED') LIMIT 1""",
+        (int(row["tenant_id"]), str(row["request_key"])),
+    ).fetchone() is not None
+
+
+def _overtime_routing_decision_command(request_row: dict, *, actor: User, note: str | None):
+    request_id = int(request_row.get("id") or 0)
+    expected_revision = int(request_row.get("approval_revision") or 1)
+
+    def command(conn: sqlite3.Connection, decision: str) -> dict:
+        current = conn.execute(
+            "SELECT approval_revision FROM overtime_requests WHERE id = ?", (request_id,)
+        ).fetchone()
+        if not current or int(current["approval_revision"] or 0) != expected_revision:
+            from services.approval_routing import ApprovalRoutingError
+
+            raise ApprovalRoutingError(
+                "approval_stale_revision", "Request Lembur telah berubah. Muat ulang sebelum memutuskan.", 409
+            )
+        updated = _transition_overtime_request(
+            request_id, action="APPROVE" if decision == "APPROVE" else "REJECT",
+            actor=actor, note=note, conn=conn, commit=False,
+        )
+        from services.approval_routing.foundation import material_checksum
+        from services.approval_routing.overtime_request import OvertimeRequestApprovalAdapter
+
+        return {
+            "committed": True, "domain_status": str(updated["status"]),
+            "domain_revision": int(updated["approval_revision"]),
+            "material_checksum": material_checksum(OvertimeRequestApprovalAdapter.material(updated)),
+        }
+
+    return command
 
 
 def _get_overtime_request(request_id: int, actor: User | None = None) -> dict | None:
@@ -38243,10 +38466,14 @@ def _transition_overtime_request(
     action: str,
     actor: User,
     note: str | None = None,
+    conn: sqlite3.Connection | None = None,
+    commit: bool = True,
 ) -> dict:
     action_key = str(action or "").strip().upper()
     note_value = str(note or "").strip()
-    conn = _db_connect()
+    owns_connection = conn is None
+    if conn is None:
+        conn = _db_connect()
     try:
         _ensure_overtime_schema(conn)
         row = conn.execute("SELECT * FROM overtime_requests WHERE id = ?", (request_id,)).fetchone()
@@ -38282,7 +38509,7 @@ def _transition_overtime_request(
                 """,
                 (now, calculation["id"]),
             )
-        fields = ["status = ?", "updated_at = ?"]
+        fields = ["status = ?", "approval_revision = approval_revision + 1", "updated_at = ?"]
         values: list[object] = [target, now]
         if action_key == "SUBMIT":
             fields.extend(["submitted_by_user_id = ?", "submitted_by_email = ?", "submitted_at = ?"])
@@ -38311,14 +38538,23 @@ def _transition_overtime_request(
             note=note_value or None,
             metadata={"calculation_id": calculation["id"] if calculation else None},
         )
-        conn.commit()
+        if action_key == "SUBMIT":
+            updated_request = conn.execute(
+                "SELECT request_key FROM overtime_requests WHERE id = ?", (request_id,)
+            ).fetchone()
+            _start_overtime_approval_routing_with_conn(
+                conn, request_key=str(updated_request["request_key"]), actor=actor
+            )
+        if commit:
+            conn.commit()
         updated = conn.execute("SELECT * FROM overtime_requests WHERE id = ?", (request_id,)).fetchone()
         return _overtime_request_payload(conn, updated)
     except Exception:
         conn.rollback()
         raise
     finally:
-        conn.close()
+        if owns_connection:
+            conn.close()
 
 
 def _overtime_period_state(timesheet_id: int) -> dict:
@@ -39651,8 +39887,13 @@ def _ensure_attendance_correction_schema(conn: sqlite3.Connection) -> None:
         ("reviewed_by_email", "reviewed_by_email TEXT"),
         ("review_note", "review_note TEXT"),
         ("updated_at", "updated_at TEXT"),
+        ("approval_revision", "approval_revision INTEGER NOT NULL DEFAULT 1"),
     ):
         _ensure_column(conn, "attendance_correction_requests", column, definition)
+    conn.execute(
+        "UPDATE attendance_correction_requests SET approval_revision = 1 "
+        "WHERE approval_revision IS NULL OR approval_revision < 1"
+    )
     conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_att_corr_key ON attendance_correction_requests(correction_key)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_att_corr_employee_date ON attendance_correction_requests(employee_id, work_date)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_att_corr_status ON attendance_correction_requests(status, work_date)")
@@ -39832,6 +40073,12 @@ def _create_attendance_correction_request(payload: dict, actor: User | None = No
             after_json=after_payload,
             note=reason,
         )
+        if submit:
+            _start_attendance_regularization_routing_with_conn(
+                conn,
+                correction_key=correction_key,
+                employee_user_id=employee_user_id,
+            )
         conn.commit()
         return _attendance_correction_by_id(request_id) or {}
     finally:
@@ -40138,12 +40385,16 @@ def _transition_attendance_correction_request(
     action: str,
     actor: User | None = None,
     note: str | None = None,
+    conn: sqlite3.Connection | None = None,
+    commit: bool = True,
 ) -> dict:
     action_key = str(action or "").strip().upper()
     if action_key not in {"SUBMIT", "APPROVE", "REJECT", "CANCEL"}:
         raise ValueError("Aksi koreksi tidak valid.")
     target_by_action = {"SUBMIT": "PENDING", "APPROVE": "APPROVED", "REJECT": "REJECTED", "CANCEL": "CANCELLED"}
-    conn = _db_connect()
+    owns_connection = conn is None
+    if conn is None:
+        conn = _db_connect()
     try:
         _ensure_attendance_correction_schema(conn)
         row = conn.execute("SELECT * FROM attendance_correction_requests WHERE id = ?", (int(request_id),)).fetchone()
@@ -40170,7 +40421,7 @@ def _transition_attendance_correction_request(
         conn.execute(
             f"""
             UPDATE attendance_correction_requests
-            SET status = ?, updated_at = ?
+            SET status = ?, approval_revision = approval_revision + 1, updated_at = ?
                 {review_fields}
             WHERE id = ?
             """,
@@ -40190,10 +40441,100 @@ def _transition_attendance_correction_request(
             after_json=after,
             note=note,
         )
-        conn.commit()
+        if commit:
+            conn.commit()
         return after
     finally:
-        conn.close()
+        if owns_connection:
+            conn.close()
+
+
+def _attendance_regularization_routing_runtime_with_conn(
+    conn: sqlite3.Connection,
+    employee_user_id: int | None,
+):
+    if not has_app_context() or not _bool_setting(
+        current_app.config.get(APPROVAL_ROUTING_ENABLED_CONFIG), False
+    ):
+        return None
+    user = conn.execute(
+        "SELECT id, tenant_id, role, is_active FROM users WHERE id = ?",
+        (int(employee_user_id or 0),),
+    ).fetchone()
+    if not user or int(user["is_active"] or 0) != 1 or int(user["tenant_id"] or 0) <= 0:
+        return None
+    from services.approval_routing import AttendanceRegularizationApprovalAdapter
+
+    tenant_id = int(user["tenant_id"])
+    return AttendanceRegularizationApprovalAdapter(
+        conn, tenant_id, feature_enabled=True
+    ), {
+        "user_id": int(user["id"]),
+        "tenant_id": tenant_id,
+        "role": str(user["role"] or "").strip().lower(),
+        "permissions": set(),
+    }
+
+
+def _start_attendance_regularization_routing_with_conn(
+    conn: sqlite3.Connection,
+    *,
+    correction_key: str,
+    employee_user_id: int | None,
+) -> dict | None:
+    runtime = _attendance_regularization_routing_runtime_with_conn(conn, employee_user_id)
+    if not runtime:
+        return None
+    adapter, actor = runtime
+    return adapter.start(correction_key, actor=actor)
+
+
+def _attendance_regularization_decision_command(
+    correction: dict,
+    *,
+    actor: User,
+    note: str | None,
+):
+    request_id = int(correction.get("id") or 0)
+    expected_revision = int(correction.get("approval_revision") or 1)
+
+    def command(conn: sqlite3.Connection, decision: str) -> dict:
+        action = "APPROVE" if decision == "APPROVE" else "REJECT"
+        current = conn.execute(
+            "SELECT approval_revision FROM attendance_correction_requests WHERE id = ?",
+            (request_id,),
+        ).fetchone()
+        if not current or int(current["approval_revision"] or 0) != expected_revision:
+            from services.approval_routing import ApprovalRoutingError
+
+            raise ApprovalRoutingError(
+                "approval_stale_revision",
+                "Koreksi Kehadiran telah berubah. Muat ulang sebelum memutuskan.",
+                409,
+            )
+        updated = _transition_attendance_correction_request(
+            request_id,
+            action=action,
+            actor=actor,
+            note=note,
+            conn=conn,
+            commit=False,
+        )
+        from services.approval_routing.attendance_regularization import (
+            AttendanceRegularizationApprovalAdapter,
+        )
+        from services.approval_routing.foundation import material_checksum
+
+        return {
+            "committed": True,
+            "domain_status": str(updated["status"]),
+            "domain_revision": int(updated["approval_revision"]),
+            "material_checksum": material_checksum(
+                AttendanceRegularizationApprovalAdapter.material(updated)
+            ),
+        }
+
+    return command
 
 
 def _attendance_correction_data_quality_report(sample_limit: int = 25) -> dict:
@@ -41255,6 +41596,7 @@ def _ensure_employee_core7_phase2_schema(conn: sqlite3.Connection) -> None:
             created_by_user_id INTEGER,
             updated_at TEXT,
             updated_by_user_id INTEGER,
+            approval_revision INTEGER NOT NULL DEFAULT 1,
             deleted_at TEXT,
             deleted_by INTEGER,
             delete_reason TEXT,
@@ -42383,6 +42725,12 @@ def _ensure_employee_movement_status_rehire_schema(conn: sqlite3.Connection) -> 
             UNIQUE(movement_request_id, field_name)
         )
         """
+    )
+    _ensure_column(
+        conn,
+        "employee_movement_requests",
+        "approval_revision",
+        "approval_revision INTEGER NOT NULL DEFAULT 1",
     )
     conn.execute(
         """
@@ -50836,10 +51184,12 @@ def _leave_approval_routing_runtime_with_conn(
         not user
         or int(_row_get(user, "is_active") or 0) != 1
         or tenant_id <= 0
-        or not _duty_coverage_feature_enabled(tenant_id)
     ):
         return None
-    from services.approval_routing import AbsenceCoverageRoutingService
+    from services.approval_routing import (
+        AbsenceCoverageRoutingService,
+        DirectLeaveSupervisorApprovalAdapter,
+    )
 
     service = AbsenceCoverageRoutingService(
         conn,
@@ -50856,12 +51206,39 @@ def _leave_approval_routing_runtime_with_conn(
     return service, actor
 
 
+def _leave_has_active_routing_with_conn(conn: sqlite3.Connection, request_id: int) -> bool:
+    leave = conn.execute(
+        """
+        SELECT e.tenant_id, lr.approval_reference
+        FROM leave_requests lr
+        JOIN employees e ON e.id = lr.employee_id
+        WHERE lr.id = ?
+        """,
+        (int(request_id),),
+    ).fetchone()
+    if not leave or not leave["approval_reference"]:
+        return False
+    active = conn.execute(
+        """
+        SELECT 1
+        FROM approval_instances
+        WHERE tenant_id = ? AND approval_type = 'leave_absence'
+          AND domain_reference = ? AND routing_status IN ('ACTIVE', 'BLOCKED')
+        LIMIT 1
+        """,
+        (int(leave["tenant_id"]), str(leave["approval_reference"])),
+    ).fetchone()
+    return active is not None
+
+
 def _start_leave_approval_routing_with_conn(
     conn: sqlite3.Connection,
     *,
     request_id: int,
     employee_user_id: int,
 ) -> dict | None:
+    from services.approval_routing import DirectLeaveSupervisorApprovalAdapter
+
     runtime = _leave_approval_routing_runtime_with_conn(conn, employee_user_id)
     if not runtime:
         return None
@@ -50871,10 +51248,21 @@ def _start_leave_approval_routing_with_conn(
         (int(request_id),),
     ).fetchone()
     revision = int(_row_get(row, "approval_revision") or 1)
+    leave = service.leave.load(int(request_id))
+    client_id = int(leave.get("client_id_snapshot") or leave.get("client_id") or 0) or None
+    site_id = int(leave.get("site_id_snapshot") or leave.get("site_id") or 0) or None
+    policy = service.routing.resolve_policy(
+        "leave_absence", on_date=str(leave.get("date_from") or ""),
+        client_id=client_id, site_id=site_id,
+    )
+    if policy.get("resolved") and str(policy["route_key"]) == "supervisor_primary":
+        return DirectLeaveSupervisorApprovalAdapter(
+            conn, int(actor["tenant_id"]), feature_enabled=True
+        ).start(int(request_id), actor=actor)
+    if not _duty_coverage_feature_enabled(int(actor["tenant_id"])):
+        return {"routed": False, "route_key": "legacy_current", "reason": "duty_coverage_disabled"}
     return service.start(
-        int(request_id),
-        request_key=f"leave-submit:{int(request_id)}:r{revision}",
-        actor=actor,
+        int(request_id), request_key=f"leave-submit:{int(request_id)}:r{revision}", actor=actor,
     )
 
 
@@ -74184,6 +74572,33 @@ def admin_bp() -> Blueprint:
             "permissions": permissions,
         }
 
+    def _employee_approval_routing_submit(service, actor: dict, request_id: int, *, rehire: bool) -> dict:
+        result = service.submit_request(actor, request_id)
+        if not _bool_setting(current_app.config.get(APPROVAL_ROUTING_ENABLED_CONFIG), False):
+            return result
+        tenant_id = int(result.get("tenant_id") or actor.get("tenant_id") or 0)
+        if not tenant_id:
+            return result
+        from services.approval_routing import EmployeeMovementApprovalAdapter, EmployeeRehireApprovalAdapter
+
+        adapter_type = EmployeeRehireApprovalAdapter if rehire else EmployeeMovementApprovalAdapter
+        adapter = adapter_type(service.conn, tenant_id, feature_enabled=True)
+        adapter.start(int(result["id"]), actor=actor)
+        return result
+
+    def _employee_approval_routing_legacy_guard(service, request_id: int, *, rehire: bool) -> None:
+        row = service._request_row(request_id)
+        if not _bool_setting(current_app.config.get(APPROVAL_ROUTING_ENABLED_CONFIG), False):
+            return
+        approval_type = "employee_rehire" if rehire else "employee_movement"
+        active = service.conn.execute(
+            """SELECT 1 FROM approval_instances WHERE tenant_id = ? AND approval_type = ?
+               AND domain_reference = ? AND routing_status IN ('ACTIVE', 'BLOCKED') LIMIT 1""",
+            (int(row.get("tenant_id") or 0), approval_type, str(row.get("movement_number") or "")),
+        ).fetchone()
+        if active:
+            raise ValueError("approval_routing_required")
+
     def _employee_core7_audit_hook(user: User):
         def _hook(event: dict) -> None:
             _audit_sensitive_route_event(
@@ -74816,7 +75231,7 @@ def admin_bp() -> Blueprint:
     @bp.route("/employees/movements/<int:movement_id>/submit", methods=["POST"])
     def employees_movement_submit(movement_id: int):
         return _employee_movement_response(
-            lambda service, actor: service.submit_request(actor, movement_id),
+            lambda service, actor: _employee_approval_routing_submit(service, actor, movement_id, rehire=False),
             permission_keys=["employee_movement.create"],
             idempotency_scope=f"movement:{movement_id}:submit",
         )
@@ -74824,7 +75239,7 @@ def admin_bp() -> Blueprint:
     @bp.route("/employees/movements/<int:movement_id>/approve", methods=["POST"])
     def employees_movement_approve(movement_id: int):
         return _employee_movement_response(
-            lambda service, actor: service.approve_request(actor, movement_id),
+            lambda service, actor: (_employee_approval_routing_legacy_guard(service, movement_id, rehire=False), service.approve_request(actor, movement_id))[1],
             permission_keys=["employee_movement.approve"],
             idempotency_scope=f"movement:{movement_id}:approve",
         )
@@ -74834,7 +75249,7 @@ def admin_bp() -> Blueprint:
         payload = request.get_json(silent=True) or {}
         reason = payload.get("reason") or payload.get("rejection_reason") or ""
         return _employee_movement_response(
-            lambda service, actor: service.reject_request(actor, movement_id, reason),
+            lambda service, actor: (_employee_approval_routing_legacy_guard(service, movement_id, rehire=False), service.reject_request(actor, movement_id, reason))[1],
             permission_keys=["employee_movement.approve"],
             idempotency_scope=f"movement:{movement_id}:reject",
         )
@@ -74909,7 +75324,7 @@ def admin_bp() -> Blueprint:
     @bp.route("/employees/rehire-requests/<int:rehire_id>/submit", methods=["POST"])
     def employees_rehire_submit(rehire_id: int):
         return _employee_rehire_response(
-            lambda service, actor: service.submit_request(actor, rehire_id),
+            lambda service, actor: _employee_approval_routing_submit(service, actor, rehire_id, rehire=True),
             permission_keys=["employee_movement.create"],
             idempotency_scope=f"rehire:{rehire_id}:submit",
         )
@@ -74917,7 +75332,7 @@ def admin_bp() -> Blueprint:
     @bp.route("/employees/rehire-requests/<int:rehire_id>/approve", methods=["POST"])
     def employees_rehire_approve(rehire_id: int):
         return _employee_rehire_response(
-            lambda service, actor: service.approve_request(actor, rehire_id),
+            lambda service, actor: (_employee_approval_routing_legacy_guard(service, rehire_id, rehire=True), service.approve_request(actor, rehire_id))[1],
             permission_keys=["employee_movement.approve"],
             idempotency_scope=f"rehire:{rehire_id}:approve",
         )
@@ -74927,7 +75342,7 @@ def admin_bp() -> Blueprint:
         payload = request.get_json(silent=True) or {}
         reason = payload.get("reason") or payload.get("rejection_reason") or ""
         return _employee_rehire_response(
-            lambda service, actor: service.reject_request(actor, rehire_id, reason),
+            lambda service, actor: (_employee_approval_routing_legacy_guard(service, rehire_id, rehire=True), service.reject_request(actor, rehire_id, reason))[1],
             permission_keys=["employee_movement.approve"],
             idempotency_scope=f"rehire:{rehire_id}:reject",
         )
@@ -78479,6 +78894,699 @@ def admin_bp() -> Blueprint:
         except sqlite3.IntegrityError:
             flash("Site tidak dapat dihapus karena masih memiliki data terkait.")
         return redirect(url_for("organization.locations"))
+
+    return bp
+
+
+def supervisor_bp() -> Blueprint:
+    bp = Blueprint("supervisor", __name__, url_prefix="/dashboard/supervisor")
+
+    @bp.route("", methods=["GET"])
+    @bp.route("/home", methods=["GET"])
+    def home():
+        user = _current_user()
+        if not user or user.role != "supervisor":
+            abort(403)
+        availability = _supervisor_workspace_availability(user)
+        if not availability["ready"]:
+            return render_template(
+                "dashboard/supervisor_workspace_unavailable.html",
+                user=user,
+                availability=availability,
+            )
+        return redirect(url_for("supervisor.approval_list"))
+
+    @bp.route("/approvals", methods=["GET"])
+    def approval_list():
+        inbox, _adapters, actor = _supervisor_approval_runtime()
+        try:
+            tasks = inbox.list_for_supervisor(actor=actor)["tasks"]
+            return render_template(
+                "dashboard/supervisor_workspace.html",
+                user=_current_user(),
+                tasks=tasks,
+                active="approvals",
+            )
+        finally:
+            inbox.conn.close()
+
+    @bp.route("/approvals/<task_key>", methods=["GET"])
+    def approval_detail(task_key: str):
+        return redirect(url_for("supervisor.approval_list", task=task_key))
+
+    return bp
+
+
+def _supervisor_workspace_availability(user: User) -> dict:
+    tenant_id = _resolve_tenant_id_for_user(user)
+    if not tenant_id:
+        return {
+            "ready": False,
+            "code": "tenant_unavailable",
+            "message": "Workspace Persetujuan belum tersedia karena konteks tenant akun belum lengkap.",
+        }
+    if not _bool_setting(current_app.config.get(APPROVAL_ROUTING_ENABLED_CONFIG), False):
+        return {
+            "ready": False,
+            "code": "routing_disabled",
+            "message": "Workspace Persetujuan belum diaktifkan oleh Admin untuk tenant ini.",
+        }
+    required = {"approval.workspace.view", "approval.routine.decide"}
+    granted = {key for key in required if _tenant_user_has_permission(user, key)}
+    domain_permissions = {
+        key
+        for key in ("leave.approve", "duty_coverage.approve")
+        if _tenant_user_has_permission(user, key)
+    }
+    if granted != required or not domain_permissions:
+        return {
+            "ready": False,
+            "code": "workspace_permission_missing",
+            "message": "Akses Workspace Persetujuan belum dilengkapi oleh Admin tenant.",
+        }
+    return {"ready": True, "code": "ready", "message": "Workspace Persetujuan siap."}
+
+
+def _supervisor_approval_runtime():
+    user = _current_user()
+    tenant_id = _resolve_tenant_id_for_user(user)
+    if not user or user.role != "supervisor":
+        abort(403)
+    if not tenant_id or not _bool_setting(current_app.config.get(APPROVAL_ROUTING_ENABLED_CONFIG), False):
+        abort(404)
+    permission_keys = {
+        key
+        for key in (
+            "approval.workspace.view",
+            "approval.routine.decide",
+            "leave.approve",
+            "duty_coverage.approve",
+        )
+        if _tenant_user_has_permission(user, key)
+    }
+    if not {"approval.workspace.view", "approval.routine.decide"} <= permission_keys:
+        abort(403)
+    if not permission_keys & {"leave.approve", "duty_coverage.approve"}:
+        abort(403)
+    from services.approval_routing import DirectLeaveSupervisorApprovalAdapter, DutyCoveragePlannedApprovalAdapter, SupervisorApprovalInbox
+
+    conn = _db_connect()
+    actor = {
+        "user_id": int(user.id), "tenant_id": int(tenant_id),
+        "role": user.role, "permissions": permission_keys,
+    }
+    return SupervisorApprovalInbox(conn, int(tenant_id), feature_enabled=True), {
+        "leave_absence": DirectLeaveSupervisorApprovalAdapter(conn, int(tenant_id), feature_enabled=True),
+        "duty_coverage_planned": DutyCoveragePlannedApprovalAdapter(conn, int(tenant_id), feature_enabled=True, identity_secret=str(current_app.secret_key or "")),
+    }, actor
+
+
+def supervisor_api_bp() -> Blueprint:
+    bp = Blueprint("supervisor_api", __name__, url_prefix="/api/supervisor")
+
+    def _error(error):
+        from services.approval_routing import ApprovalRoutingError
+        if isinstance(error, ApprovalRoutingError):
+            return jsonify(ok=False, code=error.code, message=error.message), error.http_status
+        return jsonify(ok=False, code="approval_internal_failure", message="Permintaan Persetujuan gagal."), 500
+
+    @bp.route("/approvals/summary", methods=["GET"])
+    def approval_summary():
+        inbox, _adapters, actor = _supervisor_approval_runtime()
+        try:
+            return jsonify(ok=True, data=inbox.summary_for_supervisor(actor=actor)), 200
+        except Exception as error:
+            return _error(error)
+        finally:
+            inbox.conn.close()
+
+    @bp.route("/approvals/history", methods=["GET"])
+    def approval_history():
+        inbox, _adapters, actor = _supervisor_approval_runtime()
+        try:
+            return jsonify(ok=True, data=inbox.history_for_supervisor(
+                actor=actor, limit=request.args.get("limit") or 25, offset=request.args.get("offset") or 0
+            )), 200
+        except Exception as error:
+            return _error(error)
+        finally:
+            inbox.conn.close()
+
+    @bp.route("/approvals", methods=["GET"])
+    def approval_list():
+        inbox, _adapters, actor = _supervisor_approval_runtime()
+        try:
+            return jsonify(ok=True, data=inbox.list_for_supervisor(
+                actor=actor,
+                approval_type=request.args.get("approval_type"),
+                routing_status=request.args.get("routing_status"),
+                client_id=request.args.get("client_id"),
+                site_id=request.args.get("site_id"),
+                sla_state=request.args.get("sla_state"),
+                limit=request.args.get("limit") or 50,
+                offset=request.args.get("offset") or 0,
+            )), 200
+        except Exception as error:
+            return _error(error)
+        finally:
+            inbox.conn.close()
+
+    @bp.route("/approvals/<task_key>", methods=["GET"])
+    def approval_detail(task_key: str):
+        inbox, _adapters, actor = _supervisor_approval_runtime()
+        try:
+            return jsonify(ok=True, data=inbox.detail_for_supervisor(task_key, actor=actor)), 200
+        except Exception as error:
+            return _error(error)
+        finally:
+            inbox.conn.close()
+
+    @bp.route("/approvals/<task_key>/decision", methods=["POST"])
+    def approval_decision(task_key: str):
+        inbox, adapters, actor = _supervisor_approval_runtime()
+        try:
+            payload = _get_json()
+            task = inbox.detail_for_supervisor(task_key, actor=actor)
+            adapter = adapters[task["approval_type"]]
+            result = adapter.decide(
+                task_key, decision=str(payload.get("decision") or ""),
+                expected_routing_revision=payload.get("expected_routing_revision"),
+                expected_domain_revision=payload.get("expected_domain_revision"),
+                request_key=str(payload.get("request_key") or ""),
+                reason_code=payload.get("reason_code"), note=payload.get("note"), actor=actor,
+            )
+            inbox.conn.commit()
+            return jsonify(ok=True, data=result), 200
+        except Exception as error:
+            inbox.conn.rollback()
+            return _error(error)
+        finally:
+            inbox.conn.close()
+
+    return bp
+
+
+def _timesheet_period_admin_runtime():
+    user = _current_user()
+    tenant_id = _resolve_tenant_id_for_user(user)
+    if not user or user.role not in {"hr_superadmin", "manager_operational", "admin_asistent"}:
+        abort(403)
+    if not tenant_id or not _bool_setting(current_app.config.get(APPROVAL_ROUTING_ENABLED_CONFIG), False):
+        abort(404)
+    permissions = {
+        key for key in ("approval.routine.decide", "timesheet.approve")
+        if _tenant_user_has_permission(user, key)
+    }
+    if len(permissions) != 2:
+        abort(403)
+    from services.approval_routing import TimesheetPeriodApprovalAdapter
+    return TimesheetPeriodApprovalAdapter(_db_connect(), int(tenant_id), feature_enabled=True), user, {
+        "user_id": int(user.id), "tenant_id": int(tenant_id), "role": user.role, "permissions": permissions,
+    }
+
+
+def timesheet_period_approval_bp() -> Blueprint:
+    bp = Blueprint("timesheet_period_approval", __name__, url_prefix="/api/admin/timesheets/approvals")
+
+    def error_response(error):
+        from services.approval_routing import ApprovalRoutingError
+        if isinstance(error, ApprovalRoutingError):
+            return jsonify(ok=False, code=error.code, message=error.message), error.http_status
+        return jsonify(ok=False, code="approval_internal_failure", message="Persetujuan Timesheet gagal."), 500
+
+    def task_payload(adapter, task_key, actor):
+        task = adapter.routing.repository.task(task_key)
+        if not task or task["approval_type"] != "timesheet_period" or not any(
+            step["status"] == "PENDING" and int(step["assigned_user_id"] or 0) == int(actor["user_id"])
+            for step in task["steps"]
+        ):
+            from services.approval_routing import ApprovalRoutingError
+            raise ApprovalRoutingError("approval_task_not_found", "Task Timesheet tidak ditemukan.", 404)
+        row = adapter.conn.execute("SELECT id FROM timesheets WHERE timesheet_key = ? AND tenant_id = ? AND is_active = 1", (task["domain_reference"], adapter.tenant_id)).fetchone()
+        if not row:
+            from services.approval_routing import ApprovalRoutingError
+            raise ApprovalRoutingError("approval_task_not_found", "Timesheet tidak ditemukan.", 404)
+        sheet = adapter.load(int(row["id"]))
+        return {"task_key": task["task_key"], "approval_type": task["approval_type"], "label": "Timesheet", "routing_status": task["routing_status"], "routing_revision": task["revision"], "domain_revision": task["domain_revision"], "period_start": sheet["period_start"], "period_end": sheet["period_end"], "status": sheet["status"]}
+
+    @bp.route("", methods=["GET"])
+    def list_api():
+        adapter, _user, actor = _timesheet_period_admin_runtime()
+        try:
+            rows = adapter.conn.execute("""SELECT i.task_key FROM approval_instances i JOIN approval_steps s ON s.instance_id = i.id AND s.tenant_id = i.tenant_id WHERE i.tenant_id = ? AND i.approval_type = 'timesheet_period' AND i.routing_status IN ('ACTIVE', 'BLOCKED') AND s.sequence = i.current_step_sequence AND s.status = 'PENDING' AND s.assigned_user_id = ? ORDER BY i.sla_due_at, i.id""", (adapter.tenant_id, int(actor["user_id"]))).fetchall()
+            return jsonify(ok=True, data={"tasks": [task_payload(adapter, row["task_key"], actor) for row in rows]}), 200
+        except Exception as error:
+            return error_response(error)
+        finally:
+            adapter.conn.close()
+
+    @bp.route("/<task_key>/decision", methods=["POST"])
+    def decision_api(task_key: str):
+        adapter, user, actor = _timesheet_period_admin_runtime()
+        try:
+            task_payload(adapter, task_key, actor)
+            payload = _get_json()
+            result = adapter.decide(task_key, decision=str(payload.get("decision") or ""), expected_routing_revision=payload.get("expected_routing_revision"), expected_domain_revision=payload.get("expected_domain_revision"), request_key=str(payload.get("request_key") or ""), reason_code=payload.get("reason_code"), note=payload.get("note"), actor=actor, domain_command_factory=lambda sheet: _timesheet_routing_decision_command(sheet, actor=user, note=payload.get("note")))
+            adapter.conn.commit()
+            return jsonify(ok=True, data=result), 200
+        except Exception as error:
+            adapter.conn.rollback()
+            return error_response(error)
+        finally:
+            adapter.conn.close()
+
+    return bp
+
+
+def _attendance_regularization_admin_runtime():
+    user = _current_user()
+    tenant_id = _resolve_tenant_id_for_user(user)
+    if not user or user.role not in {"hr_superadmin", "manager_operational", "admin_asistent"}:
+        abort(403)
+    if not tenant_id or not _bool_setting(current_app.config.get(APPROVAL_ROUTING_ENABLED_CONFIG), False):
+        abort(404)
+    permissions = {
+        key for key in ("approval.routine.decide", "attendance.regularization.approve")
+        if _tenant_user_has_permission(user, key)
+    }
+    if len(permissions) != 2:
+        abort(403)
+    from services.approval_routing import AttendanceRegularizationApprovalAdapter
+
+    return AttendanceRegularizationApprovalAdapter(_db_connect(), int(tenant_id), feature_enabled=True), user, {
+        "user_id": int(user.id), "tenant_id": int(tenant_id), "role": user.role,
+        "permissions": permissions,
+    }
+
+
+def attendance_regularization_approval_bp() -> Blueprint:
+    bp = Blueprint("attendance_regularization_approval", __name__, url_prefix="/api/admin/attendance-regularizations/approvals")
+
+    def error_response(error):
+        from services.approval_routing import ApprovalRoutingError
+        if isinstance(error, ApprovalRoutingError):
+            return jsonify(ok=False, code=error.code, message=error.message), error.http_status
+        return jsonify(ok=False, code="approval_internal_failure", message="Persetujuan Koreksi Kehadiran gagal."), 500
+
+    def task_payload(adapter, task_key, actor):
+        task = adapter.routing.repository.task(task_key)
+        if not task or task["approval_type"] != "attendance_regularization" or not any(
+            step["status"] == "PENDING" and int(step["assigned_user_id"] or 0) == int(actor["user_id"])
+            for step in task["steps"]
+        ):
+            from services.approval_routing import ApprovalRoutingError
+            raise ApprovalRoutingError("approval_task_not_found", "Task Koreksi Kehadiran tidak ditemukan.", 404)
+        correction = adapter.load(str(task["domain_reference"]))
+        return {
+            "task_key": task["task_key"], "approval_type": task["approval_type"],
+            "label": "Koreksi Kehadiran", "routing_status": task["routing_status"],
+            "routing_revision": task["revision"], "domain_revision": task["domain_revision"],
+            "work_date": correction["work_date"], "correction_type": correction["correction_type"],
+            "status": correction["status"], "reason": correction["reason"],
+        }
+
+    @bp.route("", methods=["GET"])
+    def list_api():
+        adapter, _user, actor = _attendance_regularization_admin_runtime()
+        try:
+            rows = adapter.conn.execute(
+                """SELECT i.task_key FROM approval_instances i JOIN approval_steps s
+                   ON s.instance_id = i.id AND s.tenant_id = i.tenant_id
+                   WHERE i.tenant_id = ? AND i.approval_type = 'attendance_regularization'
+                     AND i.routing_status IN ('ACTIVE', 'BLOCKED')
+                     AND s.sequence = i.current_step_sequence AND s.status = 'PENDING'
+                     AND s.assigned_user_id = ? ORDER BY i.sla_due_at, i.id""",
+                (adapter.tenant_id, int(actor["user_id"])),
+            ).fetchall()
+            return jsonify(ok=True, data={"tasks": [task_payload(adapter, row["task_key"], actor) for row in rows]}), 200
+        except Exception as error:
+            return error_response(error)
+        finally:
+            adapter.conn.close()
+
+    @bp.route("/<task_key>/decision", methods=["POST"])
+    def decision_api(task_key: str):
+        adapter, user, actor = _attendance_regularization_admin_runtime()
+        try:
+            task_payload(adapter, task_key, actor)
+            payload = _get_json()
+            result = adapter.decide(
+                task_key, decision=str(payload.get("decision") or ""),
+                expected_routing_revision=payload.get("expected_routing_revision"),
+                expected_domain_revision=payload.get("expected_domain_revision"),
+                request_key=str(payload.get("request_key") or ""), reason_code=payload.get("reason_code"),
+                note=payload.get("note"), actor=actor,
+                domain_command_factory=lambda correction: _attendance_regularization_decision_command(
+                    correction, actor=user, note=payload.get("note")
+                ),
+            )
+            adapter.conn.commit()
+            return jsonify(ok=True, data=result), 200
+        except Exception as error:
+            adapter.conn.rollback()
+            return error_response(error)
+        finally:
+            adapter.conn.close()
+
+    return bp
+
+
+def _employee_duty_coverage_runtime():
+    user = _current_user()
+    tenant_id = _resolve_tenant_id_for_user(user)
+    if not user or user.role != "employee":
+        abort(403)
+    if (
+        not tenant_id
+        or not _bool_setting(current_app.config.get(APPROVAL_ROUTING_ENABLED_CONFIG), False)
+        or not _duty_coverage_feature_enabled(int(tenant_id))
+        or not _tenant_user_has_permission(user, "approval.routine.decide")
+        or not _tenant_user_has_permission(user, "leave.approve")
+    ):
+        abort(404)
+    from services.approval_routing import AbsenceCoverageRoutingService
+    conn = _db_connect()
+    return AbsenceCoverageRoutingService(
+        conn, int(tenant_id), feature_enabled=True, identity_secret=str(current_app.secret_key or "")
+    ), {
+        "user_id": int(user.id), "tenant_id": int(tenant_id), "role": user.role,
+        "permissions": {"approval.routine.decide", "leave.approve"},
+    }
+
+
+def employee_duty_coverage_bp() -> Blueprint:
+    bp = Blueprint("employee_duty_coverage", __name__)
+
+    @bp.route("/dashboard/employee/duty-coverage/approvals", methods=["GET"])
+    def approval_list():
+        service, actor = _employee_duty_coverage_runtime()
+        try:
+            return render_template("dashboard/employee_duty_coverage_approvals.html", user=_current_user(), tasks=service.list_for_coordinator(actor=actor))
+        finally:
+            service.conn.close()
+
+    @bp.route("/api/employee/duty-coverage/approvals", methods=["GET"])
+    def approval_list_api():
+        service, actor = _employee_duty_coverage_runtime()
+        try:
+            return jsonify(ok=True, data={"tasks": service.list_for_coordinator(actor=actor)}), 200
+        finally:
+            service.conn.close()
+
+    @bp.route("/api/employee/duty-coverage/approvals/<link_key>", methods=["GET"])
+    def approval_detail_api(link_key: str):
+        service, actor = _employee_duty_coverage_runtime()
+        try:
+            service._authorized(link_key, actor)
+            return jsonify(ok=True, data=service.detail(link_key)), 200
+        except Exception as error:
+            from services.approval_routing import ApprovalRoutingError
+            if isinstance(error, ApprovalRoutingError):
+                return jsonify(ok=False, code=error.code, message=error.message), error.http_status
+            return jsonify(ok=False, code="approval_internal_failure"), 500
+        finally:
+            service.conn.close()
+
+    @bp.route("/api/employee/duty-coverage/approvals/<link_key>/candidates", methods=["GET"])
+    def approval_candidates_api(link_key: str):
+        service, actor = _employee_duty_coverage_runtime()
+        try:
+            return jsonify(
+                ok=True,
+                data=service.candidates(link_key, actor=actor, query=str(request.args.get("q") or "")),
+            ), 200
+        except Exception as error:
+            from services.approval_routing import ApprovalRoutingError
+            if isinstance(error, ApprovalRoutingError):
+                return jsonify(ok=False, code=error.code, message=error.message), error.http_status
+            return jsonify(ok=False, code="approval_internal_failure"), 500
+        finally:
+            service.conn.close()
+
+    @bp.route("/api/employee/duty-coverage/approvals/<link_key>/decision", methods=["POST"])
+    def approval_decision_api(link_key: str):
+        service, actor = _employee_duty_coverage_runtime()
+        try:
+            result = service.decide(link_key, _get_json(), actor=actor)
+            service.conn.commit()
+            return jsonify(ok=True, data=result), 200
+        except Exception as error:
+            service.conn.rollback()
+            from services.approval_routing import ApprovalRoutingError
+            if isinstance(error, ApprovalRoutingError):
+                return jsonify(ok=False, code=error.code, message=error.message), error.http_status
+            return jsonify(ok=False, code="approval_internal_failure"), 500
+        finally:
+            service.conn.close()
+
+    return bp
+
+
+def _approval_routing_admin_runtime():
+    user = _current_user()
+    tenant_id = _resolve_tenant_id_for_user(user)
+    if not user or user.role not in {"hr_superadmin", "manager_operational", "admin_asistent"}:
+        abort(403)
+    if not tenant_id or not _bool_setting(current_app.config.get(APPROVAL_ROUTING_ENABLED_CONFIG), False):
+        abort(404)
+    permission_keys = {
+        key
+        for key in ("approval.routing.manage", "approval.takeover")
+        if _tenant_user_has_permission(user, key)
+    }
+    if "approval.routing.manage" not in permission_keys:
+        abort(403)
+    from services.approval_routing import ApprovalRoutingService, CoordinatorResponsibilityService
+
+    conn = _db_connect()
+    actor = {
+        "user_id": int(user.id),
+        "tenant_id": int(tenant_id),
+        "role": user.role,
+        "permissions": permission_keys,
+    }
+    return (
+        ApprovalRoutingService(conn, int(tenant_id), feature_enabled=True),
+        CoordinatorResponsibilityService(conn, int(tenant_id), feature_enabled=True),
+        actor,
+    )
+
+
+def approval_routing_admin_bp() -> Blueprint:
+    bp = Blueprint("approval_routing_admin", __name__, url_prefix="/dashboard/admin/approval-routing")
+    managed_types = frozenset({"leave_absence", "duty_coverage_planned"})
+
+    def _error(error):
+        from services.approval_routing import ApprovalRoutingError
+        if isinstance(error, ApprovalRoutingError):
+            return jsonify(ok=False, code=error.code, message=error.message), error.http_status
+        return jsonify(ok=False, code="approval_internal_failure", message="Operasi Approval Routing gagal."), 500
+
+    def _managed_type(payload: dict) -> str:
+        approval_type = str(
+            payload.get("approval_type") or "duty_coverage_planned"
+        ).strip()
+        if approval_type not in managed_types:
+            from services.approval_routing import ApprovalRoutingError
+
+            raise ApprovalRoutingError(
+                "approval_invalid_payload", "Approval type control plane tidak tersedia.", 422
+            )
+        if approval_type == "duty_coverage_planned" and not _duty_coverage_feature_enabled(
+            _resolve_tenant_id_for_user(_current_user())
+        ):
+            from services.approval_routing import ApprovalRoutingError
+
+            raise ApprovalRoutingError(
+                "approval_feature_disabled", "Duty Coverage belum diaktifkan untuk tenant ini.", 404
+            )
+        return approval_type
+
+    def _validate_managed_policy(payload: dict) -> str:
+        approval_type = _managed_type(payload)
+        route_key = str(payload.get("route_key") or "").strip()
+        if approval_type == "leave_absence":
+            supported_routes = {"supervisor_primary", "coordinator_then_supervisor"}
+            if route_key not in supported_routes:
+                from services.approval_routing import ApprovalRoutingError
+
+                raise ApprovalRoutingError(
+                    "approval_invalid_payload",
+                    "Control plane Leave saat ini hanya mendukung Supervisor langsung atau Kepala Regu lalu Supervisor.",
+                    422,
+                )
+            if route_key == "coordinator_then_supervisor" and not _duty_coverage_feature_enabled(
+                _resolve_tenant_id_for_user(_current_user())
+            ):
+                from services.approval_routing import ApprovalRoutingError
+
+                raise ApprovalRoutingError(
+                    "approval_feature_disabled",
+                    "Route Leave melalui Kepala Regu memerlukan Duty Coverage aktif.",
+                    404,
+                )
+        return approval_type
+
+    def _overview(service):
+        policies = [
+            dict(row)
+            for row in service.conn.execute(
+                """
+                SELECT policy_key, approval_type, scope_type, scope_id, route_key,
+                       sla_minutes, takeover_after_sla, version, effective_from,
+                       effective_to, status
+                FROM approval_routing_policies
+                WHERE tenant_id = ? AND approval_type IN ('leave_absence', 'duty_coverage_planned')
+                ORDER BY id DESC
+                """,
+                (service.tenant_id,),
+            ).fetchall()
+        ]
+        responsibilities = [
+            dict(row)
+            for row in service.conn.execute(
+                """
+                SELECT responsibility_key, scope_type, scope_id, employee_id, user_id,
+                       assignment_id, effective_from, effective_to, status
+                FROM duty_coverage_coordinator_assignments
+                WHERE tenant_id = ?
+                ORDER BY id DESC
+                """,
+                (service.tenant_id,),
+            ).fetchall()
+        ]
+        takeovers = [
+            dict(row)
+            for row in service.conn.execute(
+                """
+                SELECT task_key, routing_status, revision, takeover_after_at,
+                       current_step_sequence
+                FROM approval_instances
+                WHERE tenant_id = ? AND approval_type IN ('leave_absence', 'duty_coverage_planned')
+                  AND routing_status IN ('ACTIVE', 'BLOCKED')
+                  AND takeover_after_at IS NOT NULL
+                ORDER BY takeover_after_at, id
+                """,
+                (service.tenant_id,),
+            ).fetchall()
+        ]
+        return {"policies": policies, "responsibilities": responsibilities, "takeovers": takeovers}
+
+    @bp.route("", methods=["GET"])
+    def page():
+        service, _responsibility, _actor = _approval_routing_admin_runtime()
+        try:
+            return render_template("dashboard/admin_approval_routing.html", user=_current_user())
+        finally:
+            service.conn.close()
+
+    @bp.route("/api", methods=["GET"])
+    def overview_api():
+        service, _responsibility, _actor = _approval_routing_admin_runtime()
+        try:
+            return jsonify(ok=True, data=_overview(service)), 200
+        finally:
+            service.conn.close()
+
+    @bp.route("/api/policies", methods=["POST"])
+    def create_policy_api():
+        service, _responsibility, actor = _approval_routing_admin_runtime()
+        try:
+            payload = dict(_get_json())
+            payload["approval_type"] = _validate_managed_policy(payload)
+            result = service.create_policy(payload, actor=actor)
+            service.conn.commit()
+            return jsonify(ok=True, data=result), 201
+        except Exception as error:
+            service.conn.rollback()
+            return _error(error)
+        finally:
+            service.conn.close()
+
+    @bp.route("/api/policies/<policy_key>/activate", methods=["POST"])
+    def activate_policy_api(policy_key: str):
+        service, _responsibility, actor = _approval_routing_admin_runtime()
+        try:
+            policy = service.repository.policy(policy_key)
+            if policy:
+                _validate_managed_policy(
+                    {"approval_type": policy["approval_type"], "route_key": policy["route_key"]}
+                )
+            result = service.activate_policy(policy_key, actor=actor)
+            service.conn.commit()
+            return jsonify(ok=True, data=result), 200
+        except Exception as error:
+            service.conn.rollback()
+            return _error(error)
+        finally:
+            service.conn.close()
+
+    @bp.route("/api/policies/<policy_key>/preview", methods=["GET"])
+    def preview_policy_api(policy_key: str):
+        service, _responsibility, actor = _approval_routing_admin_runtime()
+        try:
+            result = service.preview_policy_readiness(policy_key, actor=actor)
+            return jsonify(ok=True, data=result), 200
+        except Exception as error:
+            return _error(error)
+        finally:
+            service.conn.close()
+
+    @bp.route("/api/assignments", methods=["POST"])
+    def create_assignment_api():
+        service, _responsibility, actor = _approval_routing_admin_runtime()
+        try:
+            payload = dict(_get_json())
+            payload["approval_type"] = _managed_type(payload)
+            payload.setdefault("assignment_role", "PRIMARY")
+            payload.setdefault("priority", 0)
+            result = service.create_assignment(payload, actor=actor)
+            service.conn.commit()
+            return jsonify(ok=True, data=result), 201
+        except Exception as error:
+            service.conn.rollback()
+            return _error(error)
+        finally:
+            service.conn.close()
+
+    @bp.route("/api/responsibilities", methods=["POST"])
+    def create_responsibility_api():
+        service, responsibility, actor = _approval_routing_admin_runtime()
+        try:
+            if not _duty_coverage_feature_enabled(_resolve_tenant_id_for_user(_current_user())):
+                from services.approval_routing import ApprovalRoutingError
+
+                raise ApprovalRoutingError(
+                    "approval_feature_disabled", "Duty Coverage belum diaktifkan untuk tenant ini.", 404
+                )
+            result = responsibility.create(_get_json(), actor=actor)
+            service.conn.commit()
+            return jsonify(ok=True, data=result), 201
+        except Exception as error:
+            service.conn.rollback()
+            return _error(error)
+        finally:
+            service.conn.close()
+
+    @bp.route("/api/tasks/<task_key>/takeover", methods=["POST"])
+    def takeover_api(task_key: str):
+        service, _responsibility, actor = _approval_routing_admin_runtime()
+        try:
+            payload = _get_json()
+            result = service.takeover(
+                task_key,
+                expected_routing_revision=int(payload.get("expected_routing_revision") or 0),
+                reason_code=str(payload.get("reason_code") or ""),
+                note=str(payload.get("note") or ""),
+                actor=actor,
+            )
+            service.conn.commit()
+            return jsonify(ok=True, data=result), 200
+        except Exception as error:
+            service.conn.rollback()
+            return _error(error)
+        finally:
+            service.conn.close()
 
     return bp
 
