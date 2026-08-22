@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: repository
 owner: platform
-last_verified: 2026-08-20
+last_verified: 2026-08-22
 verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/legacy-documentation/root-architecture.md
@@ -41,7 +41,13 @@ Current active concerns are limited to:
   eksternal, atau final Payroll control; ADR-005 dan canonical Roster authority tetap
   dipertahankan.
 - Assignment & Deployment canonicalization after the completed Phase 0 audit.
-- Employee import XLSX create-only; Phase 0–10 and Phase 11 local rollout gates are complete, while target-environment rollout evidence remains external.
+- Employee import XLSX remains create-only, but validated rows now enter a 30-day
+  tenant-scoped review buffer. Upload never creates Employee rows; an authorized
+  reviewer filters/selects candidates, may discard an entire unpromoted batch to
+  repair and re-upload its workbook, and promotes only `NEEDS_REVIEW` candidates
+  atomically per Employee Draft. Discard removes private staging but never Employee
+  rows and retains a safe batch tombstone. Local service, route, migration, reload, and Chrome
+  E2E evidence are complete; target-environment rollout evidence remains external.
 - Rotation & Crew external pilot evidence; RCR-0 through RCR-5 and local disposable rehearsal are complete.
 - Duty Coverage Phase 0–9 and the Phase 10 controlled local tenant-19 rollout are
   complete through atomic planned

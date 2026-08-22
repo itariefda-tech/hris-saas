@@ -438,15 +438,16 @@ class AssignmentService:
                 "Tenant Site tidak cocok dengan tenant Client.",
                 details={"site_id": site_id, "site_tenant_id": site_tenant_id, "client_tenant_id": client_tenant_id},
             )
+        resolved_tenant_id = site_tenant_id or client_tenant_id
         for source, row in (("user", user), ("employee", employee)):
             row_tenant_id = self._optional_int((row or {}).get("tenant_id"), f"{source}.tenant_id")
-            if site_tenant_id and row_tenant_id and site_tenant_id != row_tenant_id:
+            if resolved_tenant_id and row_tenant_id and row_tenant_id != resolved_tenant_id:
                 raise EmployeeValidationError(
                     f"{source.title()} assignment tidak berada dalam tenant Site.",
                     details={
                         "field": f"{source}_id",
                         "site_id": site_id,
-                        "site_tenant_id": site_tenant_id,
+                        "site_tenant_id": resolved_tenant_id,
                         f"{source}_tenant_id": row_tenant_id,
                     },
                 )
@@ -461,7 +462,7 @@ class AssignmentService:
             self.compatibility_warnings.append(ASSIGNMENT_WORK_MODE_DEPRECATION_WARNING)
 
         return {
-            "tenant_id": site_tenant_id,
+            "tenant_id": resolved_tenant_id,
             "employee_id": employee_id,
             "employee_user_id": employee_user_id,
             "client_id": site.get("client_id"),

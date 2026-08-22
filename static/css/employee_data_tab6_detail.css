@@ -416,11 +416,15 @@ html[data-theme="light"] .employee-document-upload-badge {
 /* Employee create rhythm: Add Employee parent binder tab -> child tab */
 #employee-create-form {
   display: grid;
-  gap: 16px;
+  gap: 0;
 }
 
 .employee-create-parent-tabs {
   margin-bottom: 0;
+}
+
+.employee-create-binder {
+  min-width: 0;
 }
 
 .employee-create-parent-tab {
@@ -428,8 +432,8 @@ html[data-theme="light"] .employee-document-upload-badge {
   cursor: pointer;
 }
 
-.employee-create-parent-tab.hr-binder-tab {
-  min-width: max-content;
+.employee-create-binder-panel {
+  min-width: 0;
 }
 
 .employee-create-parent-panel { display: grid; gap: 12px; }
@@ -479,8 +483,9 @@ html[data-theme="light"] .employee-document-upload-badge {
 }
 
 .employee-create-child-tabs {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
   gap: 8px;
 }
 
@@ -489,7 +494,10 @@ html[data-theme="light"] .employee-document-upload-badge {
   isolation: isolate;
   display: grid;
   align-items: center;
-  min-width: 0;
+  width: 220px;
+  min-width: 220px;
+  max-width: 100%;
+  flex: 0 0 220px;
   min-height: 56px;
   padding: 12px;
   overflow: hidden;
@@ -627,8 +635,7 @@ html[data-theme="light"] .employee-create-child-tab.is-active::after {
 }
 
 @media (max-width: 900px) {
-  .employee-child-tabs,
-  .employee-create-child-tabs {
+  .employee-child-tabs {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
@@ -664,7 +671,6 @@ html[data-theme="light"] .employee-create-child-tab.is-active::after {
   }
 
   .employee-child-tabs,
-  .employee-create-child-tabs,
   .employee-data-grid,
   .employee-inline-editor,
   .employee-record-card,

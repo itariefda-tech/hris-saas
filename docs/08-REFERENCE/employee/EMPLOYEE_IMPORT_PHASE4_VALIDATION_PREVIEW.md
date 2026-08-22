@@ -1,7 +1,7 @@
 ---
 title: Employee Import XLSX Phase 4 Validation and Preview
 document_type: execution-evidence
-status: COMPLETE
+status: HISTORICAL
 module: employee
 last_verified: 2026-08-14
 code_references:

@@ -3,6 +3,7 @@ from __future__ import annotations
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from io import BytesIO
+import json
 import sqlite3
 import threading
 from itertools import count
@@ -58,7 +59,7 @@ def _login(client, user_id=550):
         session["csrf_token"] = "phase5-csrf"
 
 
-def _ready_batch(app, count=2, *, child_sheet=None):
+def _ready_batch(app, count=2, *, child_sheet=None, fallback_contacts=False, duplicate_names=False):
     sequence = next(_BATCH_SEQUENCE)
     with app.test_client() as client:
         _login(client)
@@ -67,10 +68,12 @@ def _ready_batch(app, count=2, *, child_sheet=None):
         workbook = load_workbook(BytesIO(template.data))
         for index in range(count):
             number = f"P5-{sequence:04d}-{index:04d}"
+            full_name = "Phase Five Duplicate" if duplicate_names else f"Phase Five {index}"
+            join_date = f"202{1 + index}-01-07" if duplicate_names else None
             workbook["Employees"].append(
-                [number, f"Phase Five {index}", f"p5-{number}@example.test",
-                 f"0812{sequence:04d}{index:04d}",
-                 "male", "single", None, None, None, None, "Indonesia", None, None, "permanent",
+                [number, full_name, None if fallback_contacts else f"p5-{number}@example.test",
+                 None if fallback_contacts else f"0812{sequence:04d}{index:04d}",
+                 "male", None if fallback_contacts else "single", None, join_date, None, None, "Indonesia", None, None, "permanent",
                  None, None, None, None, None, None, None, None, None, None, None, None, False])
             workbook["Addresses"].append(
                 [number, "registered", f"Jl. Phase 5 No {index}", "DKI", "Jakarta", None, None,
@@ -139,6 +142,148 @@ def test_phase5_http_commit_is_atomic_draft_reload_safe_and_side_effect_free(pha
     conn.close()
 
 
+def test_review_buffer_enabled_route_stages_without_employee_and_blocks_legacy_commit(phase5_app):
+    app, db_path, _storage = phase5_app
+    app.config["EMPLOYEE_IMPORT_REVIEW_BUFFER_ENABLED"] = True
+    batch_id = _ready_batch(app, 1)
+    conn = _connect(db_path)
+    assert conn.execute(
+        "SELECT review_status FROM employee_import_batches WHERE batch_id=?", (batch_id,)
+    ).fetchone()[0] == "STAGED"
+    assert conn.execute(
+        "SELECT COUNT(*) FROM employee_import_candidates WHERE batch_id=?", (batch_id,)
+    ).fetchone()[0] == 1
+    before = conn.execute("SELECT COUNT(*) FROM employees").fetchone()[0]
+    conn.close()
+
+    with app.test_client() as client:
+        _login(client)
+        response = client.post(
+            f"/dashboard/admin/employees/import/batches/{batch_id}/commit",
+            json={"confirmed": True, "warnings_acknowledged": True},
+            headers={"X-CSRF-Token": "phase5-csrf", "Idempotency-Key": "buffer-route-cutover-01"},
+        )
+    assert response.status_code == 409
+    assert response.get_json()["code"] == "employee_import_buffer_conflict"
+    conn = _connect(db_path)
+    assert conn.execute("SELECT COUNT(*) FROM employees").fetchone()[0] == before
+    conn.close()
+
+
+def test_review_buffer_bulk_approval_isolated_replay_safe_filterable_and_rejectable(phase5_app):
+    app, db_path, _storage = phase5_app
+    app.config["EMPLOYEE_IMPORT_REVIEW_BUFFER_ENABLED"] = True
+    batch_id = _ready_batch(app, 2)
+    with app.test_client() as client:
+        _login(client)
+        listed = client.get(
+            f"/dashboard/admin/employees/import/candidates?batch_id={batch_id}&status=NEEDS_REVIEW"
+        )
+        assert listed.status_code == 200
+        candidates = listed.get_json()["items"]
+        assert len(candidates) == 2
+
+    conn = _connect(db_path)
+    failed_id = candidates[0]["candidate_id"]
+    payload = json.loads(conn.execute(
+        "SELECT payload_json FROM employee_import_candidates WHERE candidate_id=?", (failed_id,)
+    ).fetchone()[0])
+    payload["full_name"] = ""
+    conn.execute(
+        "UPDATE employee_import_candidates SET payload_json=? WHERE candidate_id=?",
+        (json.dumps(payload, separators=(",", ":")), failed_id),
+    )
+    before = conn.execute("SELECT COUNT(*) FROM employees").fetchone()[0]
+    conn.commit(); conn.close()
+
+    request_body = {"batch_id": batch_id, "candidate_ids": [item["candidate_id"] for item in candidates]}
+    with app.test_client() as client:
+        _login(client)
+        approved = client.post(
+            "/dashboard/admin/employees/import/candidates/approve",
+            json=request_body,
+            headers={"X-CSRF-Token": "phase5-csrf", "Idempotency-Key": "buffer-bulk-approval-01"},
+        )
+        assert approved.status_code == 200, approved.get_data(as_text=True)
+        result = approved.get_json()
+        assert (result["imported_count"], result["failed_count"]) == (1, 1)
+        replay = client.post(
+            "/dashboard/admin/employees/import/candidates/approve",
+            json=request_body,
+            headers={"X-CSRF-Token": "phase5-csrf", "Idempotency-Key": "buffer-bulk-approval-01"},
+        )
+        assert replay.status_code == 200
+        assert replay.get_json()["replay"] is True
+
+        failed_list = client.get(
+            f"/dashboard/admin/employees/import/candidates?batch_id={batch_id}&status=FAILED&issue=error"
+        )
+        assert failed_list.status_code == 200
+        assert failed_list.get_json()["total"] == 1
+        rejected = client.post(
+            "/dashboard/admin/employees/import/candidates/reject",
+            json={"candidate_ids": [failed_id], "reason": "Data sumber harus diperbaiki"},
+            headers={"X-CSRF-Token": "phase5-csrf"},
+        )
+        assert rejected.status_code == 200
+        assert rejected.get_json()["rejected_count"] == 1
+
+    conn = _connect(db_path)
+    assert conn.execute("SELECT COUNT(*) FROM employees").fetchone()[0] == before + 1
+    assert conn.execute(
+        "SELECT COUNT(*) FROM employee_import_created_records WHERE batch_id=?", (batch_id,)
+    ).fetchone()[0] == 1
+    assert conn.execute(
+        "SELECT COUNT(*) FROM employee_import_approval_runs WHERE batch_id=?", (batch_id,)
+    ).fetchone()[0] == 1
+    states = {
+        row["status"] for row in conn.execute(
+            "SELECT status FROM employee_import_candidates WHERE batch_id=?", (batch_id,)
+        ).fetchall()
+    }
+    assert states == {"IMPORTED", "REJECTED"}
+    assert conn.execute(
+        "SELECT review_status FROM employee_import_batches WHERE batch_id=?", (batch_id,)
+    ).fetchone()[0] == "COMPLETED"
+    assert conn.execute(
+        "SELECT COUNT(*) FROM audit_logs WHERE action='EMPLOYEE_IMPORT_CANDIDATE_APPROVED'"
+    ).fetchone()[0] == 1
+    conn.close()
+
+
+def test_review_buffer_expired_candidate_is_visible_but_not_approvable(phase5_app):
+    app, db_path, _storage = phase5_app
+    app.config["EMPLOYEE_IMPORT_REVIEW_BUFFER_ENABLED"] = True
+    batch_id = _ready_batch(app, 1)
+    conn = _connect(db_path)
+    candidate = conn.execute(
+        "SELECT candidate_id FROM employee_import_candidates WHERE batch_id=?", (batch_id,),
+    ).fetchone()
+    conn.execute(
+        "UPDATE employee_import_candidates SET expires_at='2020-01-01T00:00:00Z' WHERE candidate_id=?",
+        (candidate["candidate_id"],),
+    )
+    before = conn.execute("SELECT COUNT(*) FROM employees").fetchone()[0]
+    conn.commit(); conn.close()
+
+    with app.test_client() as client:
+        _login(client)
+        listed = client.get(f"/dashboard/admin/employees/import/candidates?batch_id={batch_id}")
+        assert listed.status_code == 200
+        assert listed.get_json()["items"][0]["expired"] is True
+        approved = client.post(
+            "/dashboard/admin/employees/import/candidates/approve",
+            json={"batch_id": batch_id, "candidate_ids": [candidate["candidate_id"]]},
+            headers={"X-CSRF-Token": "phase5-csrf", "Idempotency-Key": "expired-buffer-candidate-01"},
+        )
+        assert approved.status_code == 409
+        assert "kedaluwarsa" in approved.get_json()["message"]
+
+    conn = _connect(db_path)
+    assert conn.execute("SELECT COUNT(*) FROM employees").fetchone()[0] == before
+    conn.close()
+
+
 def test_phase5_replay_same_or_new_key_never_duplicates(phase5_app):
     app, db_path, storage = phase5_app
     batch_id = _ready_batch(app, 1)
@@ -153,6 +298,47 @@ def test_phase5_replay_same_or_new_key_never_duplicates(phase5_app):
     assert same["replay"] is True and same["idempotency_key_match"] is True
     assert different["replay"] is True and different["idempotency_key_match"] is False
     assert conn.execute("SELECT COUNT(*) FROM employee_import_created_records WHERE batch_id=?", (batch_id,)).fetchone()[0] == 1
+    conn.close()
+
+
+def test_phase5_commit_accepts_acknowledged_incomplete_contact_warnings(phase5_app):
+    app, db_path, storage = phase5_app
+    batch_id = _ready_batch(app, 1, fallback_contacts=True)
+    conn = _connect(db_path)
+    batch = conn.execute(
+        "SELECT status,error_count,warning_count FROM employee_import_batches WHERE batch_id=?", (batch_id,)
+    ).fetchone()
+    assert (batch["status"], batch["error_count"], batch["warning_count"]) == ("READY", 0, 3)
+    result = _service(conn, storage).commit(
+        ACTOR, tenant_id=1, batch_id=batch_id, idempotency_key="fallback-contact-key-01",
+        confirmed=True, warnings_acknowledged=True,
+    )
+    employee_id = result["created_records"][0]["employee_id"]
+    row = conn.execute("SELECT email,no_hp,status_nikah FROM employees WHERE id=?", (employee_id,)).fetchone()
+    assert row["email"].endswith("@example.invalid")
+    assert row["no_hp"].startswith("000")
+    assert row["status_nikah"] == "unknown"
+    conn.close()
+
+
+def test_phase5_commit_keeps_only_latest_join_date_for_duplicate_name(phase5_app):
+    app, db_path, storage = phase5_app
+    batch_id = _ready_batch(app, 2, duplicate_names=True)
+    conn = _connect(db_path)
+    batch = conn.execute(
+        "SELECT status,error_count,warning_count FROM employee_import_batches WHERE batch_id=?", (batch_id,)
+    ).fetchone()
+    assert (batch["status"], batch["error_count"], batch["warning_count"]) == ("READY", 0, 1)
+    result = _service(conn, storage).commit(
+        ACTOR, tenant_id=1, batch_id=batch_id, idempotency_key="duplicate-name-key-01",
+        confirmed=True, warnings_acknowledged=True,
+    )
+    assert result["created_count"] == 1
+    row = conn.execute(
+        "SELECT e.employee_number FROM employees e JOIN employee_import_created_records r ON r.employee_id=e.id WHERE r.batch_id=?",
+        (batch_id,),
+    ).fetchone()
+    assert row["employee_number"].endswith("0001")
     conn.close()
 
 

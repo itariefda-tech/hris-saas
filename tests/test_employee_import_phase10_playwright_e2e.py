@@ -39,6 +39,8 @@ class _ServerThread(threading.Thread):
 def _launch_chromium(playwright):
     candidates = [
         shutil.which("google-chrome"), shutil.which("chromium"), shutil.which("msedge"),
+        r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+        r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
     ]
     for candidate in candidates:
         if candidate and Path(candidate).is_file():
@@ -64,10 +66,11 @@ def _append(worksheet, **values):
 
 def _fill_template(source: Path, target: Path, *, number: str, valid: bool = True):
     workbook = load_workbook(source)
+    phone_suffix = sum((index + 1) * ord(char) for index, char in enumerate(number)) % 100_000_000
     _append(
         workbook["Employees"], employee_number=number,
         full_name=f"Playwright {number}" if valid else None,
-        work_email=f"{number.lower()}@example.test", primary_phone="081288881010",
+        work_email=f"{number.lower()}@example.test", primary_phone=f"0812{phone_suffix:08d}",
         gender="male", marital_status="single", nationality="Indonesia",
         employment_type="permanent", example_only=False,
     )
@@ -111,6 +114,7 @@ def phase10_browser(tmp_path, monkeypatch):
         TESTING=True,
         EMPLOYEE_IMPORT_STORAGE_ROOT=str(storage),
         EMPLOYEE_IMPORT_XLSX_CREATE_ONLY_ENABLED=True,
+        EMPLOYEE_IMPORT_REVIEW_BUFFER_ENABLED=True,
     )
     presensi._set_owner_console_independent_features(
         {presensi.EMPLOYEE_IMPORT_FEATURE_FLAG: True}, tenant_a
@@ -120,8 +124,179 @@ def phase10_browser(tmp_path, monkeypatch):
     server.stop()
 
 
+@pytest.fixture()
+def phase10_review_buffer_browser(tmp_path, monkeypatch):
+    db_path = tmp_path / "review-buffer-browser.db"
+    storage = tmp_path / "private"
+    monkeypatch.setattr(presensi, "DB_PATH", str(db_path))
+    monkeypatch.setenv("FLASK_SECRET", "review-buffer-playwright-secret")
+    monkeypatch.setattr(presensi, "_company_profile_onboarding_gate_denial", lambda *_a, **_k: None)
+    presensi._init_db()
+    tenant_id = presensi._provision_tenant_foundation(
+        tenant_name="Review Buffer Browser",
+        organization_type=presensi.TENANT_ORG_OUTSOURCING,
+        selected_package=presensi.SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE,
+    )["tenant_id"]
+    presensi._create_user(
+        "Review Buffer Admin", "review-buffer@test.local", "hr_superadmin", "secret123",
+        tenant_id=tenant_id, tier="enterprise",
+    )
+    application = presensi.create_app()
+    application.config.update(
+        TESTING=True,
+        EMPLOYEE_IMPORT_STORAGE_ROOT=str(storage),
+        EMPLOYEE_IMPORT_XLSX_CREATE_ONLY_ENABLED=True,
+        EMPLOYEE_IMPORT_REVIEW_BUFFER_ENABLED=True,
+    )
+    presensi._set_owner_console_independent_features(
+        {presensi.EMPLOYEE_IMPORT_FEATURE_FLAG: True}, tenant_id,
+    )
+    port = _free_port(); server = _ServerThread(application, port); server.start()
+    yield application, db_path, f"http://127.0.0.1:{port}", tmp_path
+    server.stop()
+
+
 @pytest.mark.skipif(sync_playwright is None, reason="Playwright is not installed")
-def test_phase10_browser_download_blocker_retry_commit_reload_mobile_and_cross_tenant(phase10_browser):
+def test_review_buffer_browser_upload_select_approve_reload_and_persistence(phase10_review_buffer_browser):
+    _, db_path, base_url, tmp_path = phase10_review_buffer_browser
+    with sync_playwright() as playwright:
+        browser = _launch_chromium(playwright)
+        context = browser.new_context(base_url=base_url, viewport={"width": 1440, "height": 1000})
+        _login(context, base_url, "review-buffer@test.local")
+        page = context.new_page(); page_errors = []
+        page.on("pageerror", lambda error: page_errors.append(str(error)))
+        page.goto(f"{base_url}/dashboard/admin/employees/import", wait_until="networkidle")
+
+        template_path = tmp_path / "review-buffer-template.xlsx"
+        template_response = context.request.get(
+            f"{base_url}/dashboard/admin/employees/import/template.xlsx"
+        )
+        assert template_response.status == 200
+        template_path.write_bytes(template_response.body())
+        upload_path = tmp_path / "review-buffer-filled.xlsx"
+        _fill_template(template_path, upload_path, number="BUFFER-PW-001")
+
+        page.locator("[data-import-file]").set_input_files(upload_path)
+        page.locator("[data-import-upload-button]").click()
+        page.locator("[data-import-status]").filter(has_text="Kandidat masuk review buffer").wait_for(timeout=30000)
+        batch_id = page.evaluate("new URL(location.href).searchParams.get('batch_id')")
+        assert batch_id
+        conn = sqlite3.connect(db_path)
+        assert conn.execute("SELECT COUNT(*) FROM employees WHERE employee_number='BUFFER-PW-001'").fetchone()[0] == 0
+        assert conn.execute(
+            "SELECT COUNT(*) FROM employee_import_candidates WHERE batch_id=? AND status='NEEDS_REVIEW'",
+            (batch_id,),
+        ).fetchone()[0] == 1
+        conn.close()
+
+        page.locator('[data-import-view-tab="buffer"]').click()
+        page.locator("[data-buffer-body]").get_by_text("BUFFER-PW-001", exact=True).wait_for()
+        assert page.locator("[data-buffer-pagination-actions]").is_hidden()
+        page.locator("[data-buffer-select]").check()
+        assert page.locator("[data-buffer-selected-count]").inner_text() == "1"
+        page.locator("[data-buffer-approve]").click()
+        page.locator("[data-buffer-approve-confirm]").check()
+        page.locator("[data-buffer-approve-submit]").click()
+        page.locator("[data-buffer-operation-result]").filter(has_text="1 kandidat menjadi Employee Draft").wait_for(timeout=30000)
+        page.locator("[data-buffer-body]").get_by_text("Sudah Masuk", exact=True).wait_for()
+
+        page.reload(wait_until="networkidle")
+        page.locator("[data-buffer-body]").get_by_text("BUFFER-PW-001", exact=True).wait_for()
+        assert page.locator("[data-buffer-body]").get_by_text("Sudah Masuk", exact=True).is_visible()
+        conn = sqlite3.connect(db_path)
+        assert conn.execute(
+            "SELECT COUNT(*) FROM employees WHERE employee_number='BUFFER-PW-001' AND is_active=0"
+        ).fetchone()[0] == 1
+        assert conn.execute(
+            "SELECT COUNT(*) FROM employee_import_candidates WHERE batch_id=? AND status='IMPORTED'",
+            (batch_id,),
+        ).fetchone()[0] == 1
+        conn.close()
+        assert page_errors == []
+        browser.close()
+
+
+@pytest.mark.skipif(sync_playwright is None, reason="Playwright is not installed")
+def test_review_buffer_browser_discard_batch_cleans_staging_and_survives_reload(
+    phase10_review_buffer_browser,
+):
+    _, db_path, base_url, tmp_path = phase10_review_buffer_browser
+    with sync_playwright() as playwright:
+        browser = _launch_chromium(playwright)
+        context = browser.new_context(base_url=base_url, viewport={"width": 1440, "height": 1000})
+        _login(context, base_url, "review-buffer@test.local")
+        page = context.new_page(); page_errors = []
+        page.on("pageerror", lambda error: page_errors.append(str(error)))
+        page.goto(f"{base_url}/dashboard/admin/employees/import", wait_until="networkidle")
+
+        template_path = tmp_path / "review-buffer-discard-template.xlsx"
+        template_response = context.request.get(
+            f"{base_url}/dashboard/admin/employees/import/template.xlsx"
+        )
+        assert template_response.status == 200
+        template_path.write_bytes(template_response.body())
+        upload_path = tmp_path / "review-buffer-discard-filled.xlsx"
+        _fill_template(template_path, upload_path, number="BUFFER-PW-DISCARD")
+
+        page.locator("[data-import-file]").set_input_files(upload_path)
+        page.locator("[data-import-upload-button]").click()
+        page.locator("[data-import-status]").filter(has_text="Kandidat masuk review buffer").wait_for(timeout=30000)
+        batch_id = page.evaluate("new URL(location.href).searchParams.get('batch_id')")
+        assert batch_id
+        # Reopen the workspace without batch_id, matching an operator who returns
+        # directly to the Review Buffer tab after the upload page was closed.
+        page.goto(f"{base_url}/dashboard/admin/employees/import?view=buffer", wait_until="networkidle")
+        page.locator("[data-buffer-body]").get_by_text("BUFFER-PW-DISCARD", exact=True).wait_for()
+        discard_button = page.locator("[data-buffer-discard]")
+        assert discard_button.is_enabled()
+        discard_button.click()
+        assert page.locator("[data-buffer-discard-submit]").is_disabled()
+        page.locator("[data-buffer-discard-confirm]").check()
+        with page.expect_response(lambda response: response.url.endswith("/buffer/discard")) as discard_response:
+            page.locator("[data-buffer-discard-submit]").click()
+        assert discard_response.value.status == 200, discard_response.value.text()
+        page.locator("[data-buffer-operation-result]").filter(
+            has_text="1 kandidat dan hasil validasi batch telah dihapus"
+        ).wait_for(timeout=30000)
+        assert "Review buffer telah dihapus" in page.locator("[data-import-status]").inner_text()
+        assert page.locator("[data-buffer-empty]").is_visible()
+        assert discard_button.is_disabled()
+
+        conn = sqlite3.connect(db_path)
+        conn.row_factory = sqlite3.Row
+        batch = conn.execute(
+            "SELECT review_status,storage_key,file_cleaned_at FROM employee_import_batches WHERE batch_id=?",
+            (batch_id,),
+        ).fetchone()
+        assert batch["review_status"] == "DISCARDED" and batch["file_cleaned_at"]
+        assert conn.execute(
+            "SELECT COUNT(*) FROM employee_import_candidates WHERE batch_id=?", (batch_id,)
+        ).fetchone()[0] == 0
+        assert conn.execute(
+            "SELECT COUNT(*) FROM employee_import_issues WHERE batch_id=?", (batch_id,)
+        ).fetchone()[0] == 0
+        assert conn.execute(
+            """SELECT COUNT(*) FROM employee_import_batch_events
+                 WHERE batch_id=? AND action='REVIEW_BUFFER_DISCARDED'""",
+            (batch_id,),
+        ).fetchone()[0] == 1
+        assert conn.execute(
+            "SELECT COUNT(*) FROM employees WHERE employee_number='BUFFER-PW-DISCARD'"
+        ).fetchone()[0] == 0
+        assert not (tmp_path / "private" / batch["storage_key"]).exists()
+        conn.close()
+
+        page.reload(wait_until="networkidle")
+        page.locator("[data-buffer-empty]").wait_for()
+        assert "Review buffer telah dihapus" in page.locator("[data-import-status]").inner_text()
+        assert page.locator("[data-buffer-empty]").is_visible()
+        assert page.locator("[data-buffer-discard]").is_disabled()
+        assert page_errors == []
+        browser.close()
+
+
+@pytest.mark.skipif(sync_playwright is None, reason="Playwright is not installed")
+def test_phase10_browser_download_blocker_retry_review_reload_mobile_and_cross_tenant(phase10_browser):
     _, db_path, base_url, tmp_path = phase10_browser
     with sync_playwright() as playwright:
         browser = _launch_chromium(playwright)
@@ -148,20 +323,20 @@ def test_phase10_browser_download_blocker_retry_commit_reload_mobile_and_cross_t
 
         page.locator("[data-import-file]").set_input_files(invalid_path)
         page.locator("[data-import-upload-button]").click()
-        page.locator("[data-import-status]").filter(has_text="Validasi menemukan blocker").wait_for()
+        page.locator("[data-import-status]").filter(has_text="Workbook belum dapat distaging").wait_for()
         assert page.locator("[data-import-issues-panel]").is_visible()
-        assert "REQUIRED_FIELD_MISSING" in page.locator("[data-import-issues-body]").inner_text()
+        assert "DOMAIN_VALIDATION_FAILED" in page.locator("[data-import-issues-body]").inner_text()
 
         page.locator("[data-import-reset]").click()
         page.locator("[data-import-file]").set_input_files(valid_path)
         upload_pattern = "**/dashboard/admin/employees/import/batches"
         page.route(upload_pattern, lambda route: route.abort())
         page.locator("[data-import-upload-button]").click()
-        page.locator("[data-import-error-title]").filter(has_text="Gangguan jaringan").wait_for()
+        page.locator("[data-import-error-title]").filter(has_text="Upload ditolak").wait_for()
         assert page.locator("[data-import-retry-upload]").is_visible()
         page.unroute(upload_pattern)
         page.locator("[data-import-retry-upload]").click()
-        page.locator("[data-import-status]").filter(has_text="Batch siap di-commit").wait_for()
+        page.locator("[data-import-status]").filter(has_text="Kandidat masuk review buffer").wait_for()
         batch_url = page.url
         assert "batch_id=" in batch_url
         assert page.locator("[data-import-preview-body]").get_by_text("PW-P10-001", exact=True).is_visible()
@@ -169,30 +344,31 @@ def test_phase10_browser_download_blocker_retry_commit_reload_mobile_and_cross_t
         page.go_back(wait_until="networkidle")
         page.locator("[data-import-status]").filter(has_text="Belum ada batch").wait_for()
         page.go_forward(wait_until="networkidle")
-        page.locator("[data-import-status]").filter(has_text="Batch siap di-commit").wait_for()
+        page.locator("[data-import-status]").filter(has_text="Kandidat masuk review buffer").wait_for()
 
-        page.locator("[data-import-open-confirm]").click()
-        assert page.locator("[data-import-final-confirm]").evaluate(
+        page.locator('[data-import-view-tab="buffer"]').click()
+        page.locator("[data-buffer-body]").get_by_text("PW-P10-001", exact=True).wait_for()
+        page.locator("[data-buffer-select]").check()
+        page.locator("[data-buffer-approve]").click()
+        assert page.locator("[data-buffer-approve-confirm]").evaluate(
             "el => document.activeElement === el"
         )
         page.keyboard.press("Escape")
-        assert not page.locator("[data-import-confirm-dialog]").evaluate("el => el.open")
-        page.locator("[data-import-open-confirm]").click()
-        page.locator("[data-import-final-confirm]").check()
-        page.locator("[data-import-confirm-commit]").evaluate("el => { el.click(); el.click(); }")
-        page.locator("[data-import-status]").filter(has_text="Commit berhasil").wait_for(timeout=30000)
-        assert page.locator("[data-import-result-body]").get_by_text("PW-P10-001", exact=True).is_visible()
+        assert not page.locator("[data-buffer-approve-dialog]").evaluate("el => el.open")
+        page.locator("[data-buffer-approve]").click()
+        page.locator("[data-buffer-approve-confirm]").check()
+        page.locator("[data-buffer-approve-submit]").evaluate("el => { el.click(); el.click(); }")
+        page.locator("[data-buffer-operation-result]").filter(has_text="1 kandidat menjadi Employee Draft").wait_for(timeout=30000)
+        page.locator("[data-buffer-body]").get_by_text("Sudah Masuk", exact=True).wait_for()
         page.evaluate("localStorage.setItem('theme', 'dark')")
         page.reload(wait_until="networkidle")
-        page.locator("[data-import-status]").filter(has_text="Commit berhasil").wait_for()
+        page.locator("[data-buffer-body]").get_by_text("Sudah Masuk", exact=True).wait_for()
         assert page.locator("html").get_attribute("data-theme") == "dark"
         page.screenshot(path=tmp_path / "phase10-success-dark.png", full_page=True)
 
         page.reload(wait_until="networkidle")
-        page.locator("[data-import-status]").filter(has_text="Commit berhasil").wait_for()
-        assert page.locator("[data-import-result-body]").get_by_text("PW-P10-001", exact=True).is_visible()
-        page.locator("[data-import-result-body] a").click()
-        page.wait_for_url("**/dashboard/admin/employees/*")
+        page.locator("[data-buffer-body]").get_by_text("PW-P10-001", exact=True).wait_for()
+        page.goto(f"{base_url}/dashboard/admin/employees", wait_until="networkidle")
         assert "PW-P10-001" in page.locator("body").inner_text()
 
         page.goto(batch_url, wait_until="networkidle")
@@ -203,17 +379,18 @@ def test_phase10_browser_download_blocker_retry_commit_reload_mobile_and_cross_t
         page.set_viewport_size({"width": 390, "height": 844})
         page.reload(wait_until="networkidle")
         assert page.locator("html").get_attribute("data-theme") == "light"
-        page.locator("[data-import-result-panel]").wait_for()
+        page.locator('[data-import-view-tab="buffer"]').click()
+        page.locator('[data-import-view-panel="buffer"]').wait_for()
         no_body_overflow = page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
         assert no_body_overflow
-        assert page.locator("[data-import-result-panel] .employee-import-table-wrap").is_visible()
+        assert page.locator('[data-import-view-panel="buffer"] .employee-import-table-wrap').is_visible()
         page.screenshot(path=tmp_path / "phase10-success-mobile-light.png", full_page=True)
         page.set_viewport_size({"width": 768, "height": 1024})
         page.reload(wait_until="networkidle")
         assert page.evaluate(
             "document.documentElement.scrollWidth <= document.documentElement.clientWidth"
         )
-        assert page.locator("[data-import-result-panel]").is_visible()
+        assert page.locator('[data-import-view-panel="buffer"]').is_visible()
 
         other = browser.new_context(base_url=base_url, viewport={"width": 900, "height": 800})
         _login(other, base_url, "phase10-b@test.local")
@@ -233,7 +410,7 @@ def test_phase10_browser_download_blocker_retry_commit_reload_mobile_and_cross_t
 
 
 @pytest.mark.skipif(sync_playwright is None, reason="Playwright is not installed")
-def test_phase10_browser_warning_two_tab_idempotency_and_expired_state(phase10_browser):
+def test_phase10_browser_warning_two_tab_stale_state_and_file_expiry_buffer_survival(phase10_browser):
     _, db_path, base_url, tmp_path = phase10_browser
     with sync_playwright() as playwright:
         browser = _launch_chromium(playwright)
@@ -248,7 +425,7 @@ def test_phase10_browser_warning_two_tab_idempotency_and_expired_state(phase10_b
         _fill_template(template_path, warning_file, number="PW-P10-WARN", valid=True)
         page_one.locator("[data-import-file]").set_input_files(warning_file)
         page_one.locator("[data-import-upload-button]").click()
-        page_one.locator("[data-import-status]").filter(has_text="Batch siap di-commit").wait_for()
+        page_one.locator("[data-import-status]").filter(has_text="Kandidat masuk review buffer").wait_for()
         batch_url = page_one.url
         batch_id = batch_url.split("batch_id=", 1)[1]
 
@@ -264,32 +441,34 @@ def test_phase10_browser_warning_two_tab_idempotency_and_expired_state(phase10_b
             "UPDATE employee_import_batches SET issue_count=1,warning_count=1 WHERE batch_id=?",
             (batch_id,),
         )
+        conn.execute(
+            "UPDATE employee_import_candidates SET warning_count=1 WHERE batch_id=?",
+            (batch_id,),
+        )
         conn.commit(); conn.close()
         page_one.reload(wait_until="networkidle")
-        page_one.locator("[data-import-warning-ack-wrap]").wait_for()
-        page_one.locator("[data-import-open-confirm]").click()
-        page_one.locator("[data-import-final-confirm]").check()
-        page_one.locator("[data-import-confirm-commit]").click()
-        page_one.locator("[data-import-error-title]").filter(has_text="Warning belum diakui").wait_for()
-        page_one.locator("[data-import-warning-ack]").check()
-
+        page_one.locator('[data-import-view-tab="buffer"]').click()
+        warning_row = page_one.locator("[data-buffer-body]").filter(has_text="PW-P10-WARN")
+        assert "1 warning" in warning_row.inner_text()
+        warning_row.locator("[data-buffer-select]").check()
         page_two = context.new_page(); page_two.goto(batch_url, wait_until="networkidle")
-        page_two.locator("[data-import-warning-ack]").check()
-        for page in (page_one, page_two):
-            page.locator("[data-import-open-confirm]").click()
-            page.locator("[data-import-final-confirm]").check()
-        with page_one.expect_response("**/commit"):
-            page_one.locator("[data-import-confirm-commit]").click()
-            page_two.locator("[data-import-confirm-commit]").click()
-        page_one.locator("[data-import-status]").filter(has_text="Commit berhasil").wait_for(timeout=30000)
-        page_two.locator("[data-import-status]").filter(has_text="Commit berhasil").wait_for(timeout=30000)
+        page_two.locator('[data-import-view-tab="buffer"]').click()
+        page_two.locator("[data-buffer-body]").filter(has_text="PW-P10-WARN").locator("[data-buffer-select]").check()
+        page_one.locator("[data-buffer-approve]").click()
+        page_one.locator("[data-buffer-approve-confirm]").check()
+        page_one.locator("[data-buffer-approve-submit]").click()
+        page_one.locator("[data-buffer-operation-result]").filter(has_text="1 kandidat menjadi Employee Draft").wait_for(timeout=30000)
+        page_two.reload(wait_until="networkidle")
+        page_two.locator("[data-buffer-body]").get_by_text("Sudah Masuk", exact=True).wait_for()
+        assert page_two.locator("[data-buffer-body]").filter(has_text="PW-P10-WARN").locator("[data-buffer-select]").is_disabled()
 
         expired_file = tmp_path / "expired.xlsx"
         _fill_template(template_path, expired_file, number="PW-P10-EXPIRED", valid=True)
+        page_one.locator('[data-import-view-tab="upload"]').click()
         page_one.locator("[data-import-reset]").click()
         page_one.locator("[data-import-file]").set_input_files(expired_file)
         page_one.locator("[data-import-upload-button]").click()
-        page_one.locator("[data-import-status]").filter(has_text="Batch siap di-commit").wait_for()
+        page_one.locator("[data-import-status]").filter(has_text="Kandidat masuk review buffer").wait_for()
         expired_id = page_one.url.split("batch_id=", 1)[1]
         conn = sqlite3.connect(db_path)
         conn.execute(
@@ -298,10 +477,17 @@ def test_phase10_browser_warning_two_tab_idempotency_and_expired_state(phase10_b
         )
         conn.commit(); conn.close()
         page_one.reload(wait_until="networkidle")
-        page_one.locator("[data-import-status]").filter(has_text="Batch kedaluwarsa").wait_for()
+        page_one.locator("[data-import-status]").filter(has_text="Kandidat masuk review buffer").wait_for()
+        page_one.locator('[data-import-view-tab="buffer"]').click()
+        expired_row = page_one.locator("[data-buffer-body]").filter(has_text="PW-P10-EXPIRED")
+        expired_row.locator("[data-buffer-select]").check()
+        page_one.locator("[data-buffer-approve]").click()
+        page_one.locator("[data-buffer-approve-confirm]").check()
+        page_one.locator("[data-buffer-approve-submit]").click()
+        page_one.locator("[data-buffer-operation-result]").filter(has_text="1 kandidat menjadi Employee Draft").wait_for(timeout=30000)
 
         conn = sqlite3.connect(db_path)
         assert conn.execute("SELECT COUNT(*) FROM employees WHERE employee_number='PW-P10-WARN'").fetchone()[0] == 1
-        assert conn.execute("SELECT COUNT(*) FROM employees WHERE employee_number='PW-P10-EXPIRED'").fetchone()[0] == 0
+        assert conn.execute("SELECT COUNT(*) FROM employees WHERE employee_number='PW-P10-EXPIRED'").fetchone()[0] == 1
         conn.close()
         context.close(); browser.close()

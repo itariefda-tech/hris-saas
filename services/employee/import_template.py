@@ -36,6 +36,7 @@ from .validation import (
     COMPLIANCE_TYPE_VALUES,
     EMPLOYMENT_TYPE_VALUES,
     GENDER_VALUES,
+    BLOOD_TYPE_VALUES,
     MARITAL_STATUS_VALUES,
     PAYMENT_METHOD_VALUES,
 )
@@ -98,7 +99,10 @@ RESTRICTED_SHEETS = frozenset(
 
 STATIC_REFERENCES: Mapping[str, tuple[tuple[str, str], ...]] = {
     "address_type": tuple((value, value.replace("_", " ").title()) for value in sorted(ADDRESS_TYPE_VALUES)),
-    "blood_type": (("A", "A"), ("B", "B"), ("AB", "AB"), ("O", "O"), ("unknown", "Tidak diketahui")),
+    "blood_type": tuple(
+        (value.casefold() if value == "UNKNOWN" else value, value if value != "UNKNOWN" else "Tidak diketahui")
+        for value in sorted(BLOOD_TYPE_VALUES)
+    ),
     "compliance_type": tuple(
         (value, value.replace("_", " ").upper()) for value in sorted(COMPLIANCE_TYPE_VALUES)
     ),

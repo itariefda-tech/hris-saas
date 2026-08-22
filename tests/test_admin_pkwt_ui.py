@@ -26,6 +26,8 @@ def test_pkwt_template_renders_workspace_and_api_loader():
     )
     assert "data-pkwt-root" in html
     assert "Buat draft PKWT" in html
+    assert 'class="pkwt-form pkwt-create-form"' in html
+    assert ".pkwt-create-form{grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}" in html
     assert 'data-pkwt-tab="list"' in html
     assert 'data-pkwt-tab="create"' in html
     assert 'class="hr-settings-shell"' in html

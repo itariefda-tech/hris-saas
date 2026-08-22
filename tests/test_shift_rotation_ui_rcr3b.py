@@ -47,6 +47,26 @@ def test_rcr3b_read_model_and_page_are_tenant_scoped_and_server_rendered(r1b_db)
     assert "admin.roster_rotation_template_create" in partial
     assert "admin.roster_rotation_preview" in partial
     assert "admin.roster_rotation_apply" in partial
+    assert 'class="rotation-layout rotation-crews-layout"' in partial
+    assert 'class="rotation-layout rotation-template-layout"' in partial
+    assert 'class="rotation-form-grid rotation-template-form-grid"' in partial
+    assert 'class="rotation-form-grid rotation-crew-form-grid"' in partial
+    assert 'class="rotation-form-grid rotation-membership-form-grid"' in partial
+    assert 'class="rotation-form-grid rotation-generate-form-grid"' in partial
+    assert 'class="form-row rotation-form-span-2"' not in partial
+
+    styles = Path("static/css/dashboard.css").read_text(encoding="utf-8")
+    assert ".rotation-template-layout,\n.rotation-crews-layout {\n  grid-template-columns: 1fr;\n}" in styles
+    assert ".rotation-crews-layout > .rotation-stack {\n  display: contents;\n}" in styles
+    assert ".rotation-crew-list-card { order: 2; }" in styles
+    assert ".rotation-membership-form-card { order: 3; }" in styles
+    assert ".rotation-crew-form-grid {\n  grid-template-columns: repeat(4, minmax(0, 1fr));\n}" in styles
+    assert ".rotation-membership-form-grid {\n  grid-template-columns: repeat(3, minmax(0, 1fr));\n}" in styles
+    assert ".rotation-generate-form-grid {\n  grid-template-columns: repeat(4, minmax(0, 1fr));\n}" in styles
+    assert ".rotation-template-form-grid {\n  grid-template-columns: repeat(4, minmax(0, 1fr));\n}" in styles
+    assert ".rotation-form-grid > .form-row {\n  grid-template-columns: 1fr;\n  gap: 6px;" in styles
+    assert ".tab-btn.rotation-binder-tab.active" in styles
+    assert "rgba(246, 211, 139, .72)" in styles
 
 
 def test_rcr3b_persisted_preview_is_required_before_apply_control_is_rendered(r1b_db):

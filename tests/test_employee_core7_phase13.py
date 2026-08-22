@@ -120,7 +120,140 @@ def test_phase13_indexes_query_plan_and_accessibility_smoke(phase13_db):
     assert response.status_code == 200
     assert 'aria-label="Filter pegawai"' in html
     assert 'aria-label="Cari employee"' in html
+    assert 'data-employee-export-open' in html
+    assert 'data-employee-export-modal' in html
+    assert '>CSV</a>' in html
+    assert '>XLSX</a>' in html
+    assert 'employee-primary-actions' not in html
     assert "@media (max-width: 760px)" in html
+
+
+def test_employee_list_counts_records_missing_required_core_profile_fields(phase13_db):
+    conn = sqlite3.connect(phase13_db)
+    conn.execute(
+        """INSERT INTO employees
+           (id, nik, name, email, no_hp, address, gender, status_nikah, is_active, created_at, tenant_id, employee_number)
+           VALUES (9132, 'EMP-13-INCOMPLETE', 'Incomplete Employee', 'pending-import+employee@example.invalid', '000123456789', 'Jl Test', 'Laki-laki', 'unknown', 1, CURRENT_TIMESTAMP, 1, 'EMP-13-INCOMPLETE')"""
+    )
+    conn.commit()
+    conn.close()
+
+    app = presensi.create_app(); app.config.update(TESTING=True)
+    with app.test_client() as client:
+        _login(client)
+        response = client.get("/dashboard/admin/employees")
+
+    html = response.get_data(as_text=True)
+    assert response.status_code == 200
+    assert "Perlu dilengkapi" in html
+    assert 'title="Employee dengan data wajib yang belum lengkap"' in html
+    assert 'employee-month-kpi--action' not in html
+    assert ">1</strong>" in html
+    assert "See details" not in html
+
+    with app.test_client() as client:
+        _login(client)
+        filtered = client.get("/dashboard/admin/employees?profile_completeness=incomplete")
+
+    filtered_html = filtered.get_data(as_text=True)
+    assert filtered.status_code == 200
+    assert "Incomplete Employee" in filtered_html
+    assert "Phase Thirteen" not in filtered_html
+    assert 'name="profile_completeness"' in filtered_html
+    assert 'value="incomplete" selected' in filtered_html
+
+    with app.test_client() as client:
+        _login(client)
+        exported = client.get("/dashboard/admin/employees/export.csv?profile_completeness=incomplete")
+
+    exported_csv = exported.get_data(as_text=True)
+    assert exported.status_code == 200
+    assert "Incomplete Employee" in exported_csv
+    assert "Phase Thirteen" not in exported_csv
+
+
+def test_assignment_workspace_is_tenant_scoped_and_hides_foreign_records(phase13_db):
+    conn = sqlite3.connect(phase13_db)
+    conn.execute(
+        "INSERT INTO users (id, email, name, role, password_hash, is_active, tenant_id, created_at) VALUES (915, 'employee13@test.local', 'Own Tenant Employee', 'employee', 'hash', 1, 1, CURRENT_TIMESTAMP)"
+    )
+    conn.execute(
+        "INSERT INTO assignments (id, tenant_id, employee_id, employee_user_id, client_id, site_id, start_date, status, created_at) VALUES (91503, 1, 9131, 915, 91301, 91302, '2026-08-01', 'ACTIVE', CURRENT_TIMESTAMP)"
+    )
+    conn.execute(
+        "INSERT INTO tenants (id, name, slug, organization_type, status, created_at) VALUES (2, 'Foreign', 'foreign', 'company', 'active', CURRENT_TIMESTAMP)"
+    )
+    conn.execute(
+        "INSERT INTO users (id, email, name, role, password_hash, is_active, tenant_id, created_at) VALUES (914, 'foreign.employee@test.local', 'Foreign Tenant Employee', 'employee', 'hash', 1, 2, CURRENT_TIMESTAMP)"
+    )
+    conn.execute(
+        "INSERT INTO employees (id, nik, name, email, no_hp, address, gender, status_nikah, is_active, tenant_id, created_at) VALUES (9141, 'FOREIGN-001', 'Foreign Tenant Employee', 'foreign.employee@test.local', '0814000000', 'Jl Foreign', 'male', 'single', 1, 2, CURRENT_TIMESTAMP)"
+    )
+    conn.execute(
+        "INSERT INTO clients (id, tenant_id, name, address, office_email, office_phone, pic_name, pic_title, pic_phone, is_active, created_at) VALUES (91401, 2, 'Foreign Client', 'Jl Foreign', 'foreign.client@test.local', '021', 'PIC', 'HR', '0814', 1, CURRENT_TIMESTAMP)"
+    )
+    conn.execute(
+        "INSERT INTO sites (id, tenant_id, client_id, name, timezone, is_active, created_at) VALUES (91402, 2, 91401, 'Foreign Site', 'Asia/Jakarta', 1, CURRENT_TIMESTAMP)"
+    )
+    conn.execute(
+        "INSERT INTO assignments (id, tenant_id, employee_id, employee_user_id, client_id, site_id, start_date, status, created_at) VALUES (91403, 2, 9141, 914, 91401, 91402, '2026-08-01', 'ACTIVE', CURRENT_TIMESTAMP)"
+    )
+    conn.execute(
+        "INSERT INTO assignments (id, tenant_id, employee_id, employee_user_id, client_id, site_id, start_date, status, created_at) VALUES (91404, 1, 9141, 914, 91401, 91402, '2026-08-01', 'ACTIVE', CURRENT_TIMESTAMP)"
+    )
+    conn.commit()
+    conn.close()
+
+    app = presensi.create_app(); app.config.update(TESTING=True)
+    with app.test_client() as client:
+        _login(client)
+        listed = client.get("/dashboard/admin/assignments")
+        create = client.get("/dashboard/admin/assignments?tab=create")
+        pkwt = client.get("/dashboard/admin/pkwt")
+        denied_create = client.post(
+            "/dashboard/admin/assignments/create",
+            data={
+                "csrf_token": "csrf-p13",
+                "employee_user_id": "914",
+                "site_id": "91402",
+                "start_date": "01-08-2026",
+                "status": "ACTIVE",
+            },
+        )
+        denied_update = client.post(
+            "/dashboard/admin/assignments/91403/update",
+            data={
+                "csrf_token": "csrf-p13",
+                "employee_user_id": "915",
+                "site_id": "91302",
+                "start_date": "01-08-2026",
+                "status": "ACTIVE",
+            },
+        )
+        denied_end = client.post("/dashboard/admin/assignments/91403/end", data={"csrf_token": "csrf-p13"})
+        denied_delete = client.post("/dashboard/admin/assignments/91403/delete", data={"csrf_token": "csrf-p13"})
+        denied_corrupt_end = client.post("/dashboard/admin/assignments/91404/end", data={"csrf_token": "csrf-p13"})
+
+    assert listed.status_code == 200
+    assert create.status_code == 200
+    assert pkwt.status_code == 200
+    assert "Own Tenant Employee" in listed.get_data(as_text=True)
+    assert "Own Tenant Employee" in create.get_data(as_text=True)
+    assert "Foreign Tenant Employee" not in listed.get_data(as_text=True)
+    assert "Foreign Tenant Employee" not in create.get_data(as_text=True)
+    assert "Foreign Tenant Employee" not in pkwt.get_data(as_text=True)
+    assert denied_create.status_code == 403
+    assert denied_update.status_code == 404
+    assert denied_end.status_code == 404
+    assert denied_delete.status_code == 404
+    assert denied_corrupt_end.status_code == 404
+
+    conn = sqlite3.connect(phase13_db)
+    statuses = dict(conn.execute("SELECT id, status FROM assignments WHERE id IN (91403, 91404, 91503)").fetchall())
+    foreign_count = conn.execute("SELECT COUNT(*) FROM assignments WHERE tenant_id = 2").fetchone()[0]
+    conn.close()
+    assert statuses == {91403: "ACTIVE", 91404: "ACTIVE", 91503: "ACTIVE"}
+    assert foreign_count == 1
 
 
 def test_assignment_and_roster_navigation_only_live_in_hr_management_binder(phase13_db):
@@ -180,7 +313,7 @@ def test_employee_data_tab6_dedicated_detail_has_six_binder_tabs_and_lazy_state(
     assert 'data-active-tab="additional-information"' in legacy_documents.get_data(as_text=True)
 
 
-def test_employee_sidebar_page_opens_employee_data_tab6_binder(phase13_db):
+def test_employee_sidebar_defaults_to_list_without_duplicate_parent_navigation(phase13_db):
     app = presensi.create_app(); app.config.update(TESTING=True)
     with app.test_client() as client:
         _login(client)
@@ -190,12 +323,27 @@ def test_employee_sidebar_page_opens_employee_data_tab6_binder(phase13_db):
     create_html = create_response.get_data(as_text=True)
     assert list_response.status_code == 200
     assert create_response.status_code == 200
-    assert 'aria-label="Employee Management Parent Tabs"' in list_html
+    assert 'aria-label="Employee Management Parent Tabs"' not in list_html
+    assert 'aria-label="Employee Management Parent Tabs"' not in create_html
+    assert "Employee Management</h3>" not in list_html
+    assert "Pilih employee dari daftar untuk membuka enam binder Employee Data." not in list_html
     assert 'href="/dashboard/admin/employees" aria-current="page"' in list_html
     assert 'href="/dashboard/admin/employees/create"' in list_html
-    assert 'aria-label="Employee Management Parent Tabs"' in create_html
-    assert 'href="/dashboard/admin/employees/create" aria-current="page"' in create_html
+    dashboard_css = (Path(__file__).resolve().parents[1] / "static" / "css" / "dashboard.css").read_text(encoding="utf-8")
+    employee_create_css = (Path(__file__).resolve().parents[1] / "static" / "css" / "employee_data_tab6_detail.css").read_text(encoding="utf-8")
+    assert ".nav-disclosure.active > .nav-parent-button.active" not in dashboard_css
+    assert "box-shadow: 0 4px 0 0 #d4af37" in dashboard_css
+    assert ".nav-child-link[aria-current=\"page\"]" in dashboard_css
+    assert "border-left:3px solid var(--accent)" in dashboard_css
+    assert "border-left-color:#b7791f" in dashboard_css
+    assert "background:linear-gradient(90deg, rgba(212,175,55,.22), rgba(180,83,9,.08))" in dashboard_css
+    assert "color:#6f4300" in dashboard_css
+    assert "#employee-create-form {\n  display: grid;\n  gap: 0;" in employee_create_css
+    assert ".employee-create-child-tabs {\n  display: flex;\n  flex-wrap: wrap;" in employee_create_css
+    assert "width: 220px;\n  min-width: 220px;\n  max-width: 100%;\n  flex: 0 0 220px;" in employee_create_css
+    assert 'class="card hr-binder employee-create-binder"' in create_html
     assert 'aria-label="Add Employee Parent Tabs"' in create_html
+    assert 'class="hr-binder-panel employee-create-binder-panel"' in create_html
     assert create_html.count('data-employee-create-parent-tab="') == 6
     assert create_html.count('data-employee-create-parent-panel="') == 6
     assert create_html.count('data-employee-create-child-tab="') == 14

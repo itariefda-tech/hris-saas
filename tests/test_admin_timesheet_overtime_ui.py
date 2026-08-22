@@ -29,8 +29,13 @@ def test_admin_timesheet_overtime_ui_is_available_in_hr_management(tmp_path, mon
     assert 'data-workspace-mode="timesheet"' in timesheet_html
     assert 'data-workspace-mode="overtime"' in overtime_html
     assert "data-tso-generate-form" in timesheet_html
+    assert 'grid-template-columns:minmax(220px,1.4fr) repeat(2,minmax(150px,.7fr)) repeat(2,max-content)' in timesheet_html
+    assert '<button class="btn secondary" type="button" data-tso-refresh>Refresh</button>' in timesheet_html
+    assert "Refresh daftar" not in timesheet_html
     assert '<form class="tso-form-grid" data-tso-policy-form>' not in timesheet_html
-    assert '<form class="tso-form-grid" data-tso-policy-form>' in overtime_html
+    assert '<form class="tso-form-grid tso-overtime-policy-grid" data-tso-policy-form>' in overtime_html
+    assert ".tso-overtime-policy-grid { grid-template-columns:repeat(4,minmax(0,1fr)); }" in overtime_html
+    assert ".tso-overtime-policy-grid .tso-actions { grid-column:1 / -1; justify-content:flex-end; }" in overtime_html
     assert "Generate Canonical Timesheet" not in overtime_html
     assert "/api/timesheets/generate" in timesheet_html
     assert "/api/overtime/requests" in overtime_html
@@ -49,6 +54,7 @@ def test_admin_timesheet_overtime_tab_and_contract_markers_exist():
     assert "admin.timesheets" in tabs
     assert "admin.overtime" in tabs
     assert "Canonical Timesheet" in page
+    assert ".tso-card-head .tso-actions { flex:0 0 auto; flex-wrap:nowrap; }" in page
     assert "Overtime Policy" in page
     assert "Lock periode Overtime" in page
     assert ".tso-layout.has-detail" in page

@@ -1,7 +1,7 @@
 ---
 title: Employee Import Phase 8 Restricted Template v2
 document_type: security-evidence
-status: COMPLETE
+status: HISTORICAL
 module: employee
 last_verified: 2026-08-15
 ---

@@ -4,13 +4,17 @@ document_type: execution
 status: ACTIVE
 module: employee
 concern: employee-import-xlsx
-last_verified: 2026-08-16
+last_verified: 2026-08-22
 verified_against_commit: worktree
 supersedes: []
 code_references:
   - services/employee/create_service.py
   - services/employee/import_parser.py
   - services/employee/import_template.py
+  - services/employee/import_buffer.py
+  - services/employee/import_approval.py
+  - migrations/20260822_employee_import_review_buffer.sql
+  - tests/test_employee_import_review_buffer_phase1.py
   - tests/test_employee_import_phase1_create_coordinator.py
   - tests/test_employee_import_phase2_secure_parser.py
   - tests/test_employee_import_phase3_template_generator.py
@@ -20,7 +24,7 @@ code_references:
 
 Tanggal keputusan: 2026-08-12
 
-Status: **Phase 11 local gates complete; external rollout evidence required**
+Status: **Review Buffer local implementation complete; tenant UAT recommended**
 
 Scope: Employee Master Data / Employee Data Tab 6
 
@@ -45,7 +49,10 @@ Daftar Employee
 -> Validasi dan preview tanpa persistence Employee
 -> Perbaiki file jika ada blocker
 -> Konfirmasi warning bila ada
--> Commit create-only secara atomik
+-> Simpan kandidat pada review buffer tanpa mutation Employee
+-> Admin filter, reject, menghapus seluruh batch buffer yang belum dipromosikan,
+   atau menyetujui kandidat secara bulk
+-> Revalidasi dan promote kandidat terpilih secara atomik per Employee
 -> Tampilkan hasil dan audit trail
 -> Employee baru muncul sebagai draft setelah reload
 ```
@@ -57,15 +64,21 @@ Keputusan berikut bukan open question saat implementasi:
 1. Import hanya `create-only`.
 2. Import tidak mendukung update, overwrite, merge, upsert, atau revive employee
    yang pernah dihapus.
-3. Workbook harus berasal dari aplikasi dan lolos verifikasi manifest/signature.
+3. Workbook harus memakai contract resmi aplikasi. Pada jalur Review Buffer,
+   ketidaksesuaian tenant manifest atau signature aplikasi diperlakukan sebagai warning
+   agar kandidat tetap dapat ditinjau; seluruh data tetap diikat dan divalidasi ulang
+   terhadap tenant session actor sebelum promotion. Jalur non-buffer tetap mewajibkan
+   manifest/signature yang cocok.
 4. Tenant selalu berasal dari session actor, tidak pernah dipercaya dari cell XLSX.
 5. Semua employee hasil import dibuat sebagai Employee Master berstatus `draft`.
 6. Import tidak membuat atau mengaktifkan `users`, password, invitation, assignment,
    deployment, shift, roster, work mode, attendance readiness, maupun payroll run.
 7. Import tidak memanggil route create existing secara internal karena route tersebut
    memiliki side effect operational readiness.
-8. Satu batch menggunakan prinsip all-or-nothing. Tidak ada opsi "import baris yang
-   valid saja" pada versi pertama.
+8. Keputusan 2026-08-22 menggantikan commit batch langsung: validasi menghasilkan
+   kandidat buffer, hanya kandidat `NEEDS_REVIEW` yang dapat disetujui, dan promotion
+   bersifat atomic per kandidat agar kegagalan satu kandidat tidak membuat Employee
+   parsial maupun menggagalkan kandidat terpilih lainnya.
 9. Preview tidak boleh menulis Employee Master atau child records.
 10. Commit wajib mengulang validasi yang dapat berubah akibat concurrency.
 11. Dokumen/file employee tidak diambil dari path, URL, base64, atau embedded object
@@ -73,6 +86,13 @@ Keputusan berikut bukan open question saat implementasi:
 12. Field Assignment & Deployment bukan bagian import Employee Master.
 13. Export daftar employee existing tetap fitur berbeda dari download template import.
 14. Implementasi dilakukan bertahap dan setiap fase memiliki go/no-go gate.
+15. Reject adalah status auditable, bukan hard delete langsung; retensi default buffer
+    adalah 30 hari. Existing committed Employee tidak dipindahkan secara retroaktif.
+
+Amendment 2026-08-22 supersedes references below that describe direct browser commit,
+whole-batch all-or-nothing mutation, or preview-to-Employee promotion. Those passages
+remain historical Phase 0–11 evidence. Current authority is validation -> review buffer
+-> selected per-candidate atomic promotion.
 
 ## 3. Source of Truth dan Urutan Baca Wajib
 
@@ -296,8 +316,12 @@ Workbook memiliki sheet `__Manifest` yang `veryHidden` dan berisi:
 - `signature`
 
 `signature` adalah HMAC server-side atas seluruh metadata contract penting. Hidden
-sheet bukan security boundary; signature wajib diverifikasi. Template tenant lain,
-template kedaluwarsa, signature berubah, atau versi tidak didukung adalah blocker.
+sheet bukan security boundary; signature tetap diverifikasi. Pada jalur non-buffer,
+template tenant lain atau signature berubah adalah blocker. Pada jalur Review Buffer,
+keduanya menjadi warning terukur: tenant dari workbook tidak pernah dipercaya,
+kandidat selalu diikat ke tenant session actor, dan reference/domain data divalidasi
+ulang terhadap tenant aktif. Template kedaluwarsa, contract/versi tidak didukung,
+struktur rusak, tipe cell tidak aman, dan pelanggaran resource limit tetap blocker.
 
 Template berlaku maksimal 30 hari. Jika reference snapshot berubah, validasi boleh
 menampilkan `REFERENCE_SNAPSHOT_STALE` dan meminta download ulang apabila perubahan
@@ -1918,6 +1942,13 @@ Fitur belum selesai hanya karena file dapat di-upload. Done apabila:
 - [x] Targeted, regression, security, concurrency, load, dan browser E2E lulus.
 - [ ] Backup/restore dan kill switch direhearsal.
 - [x] Audit/metrics dapat dipakai investigasi.
+- [x] Upload menghasilkan candidate buffer tanpa mutation Employee.
+- [x] Hanya kandidat `NEEDS_REVIEW` yang dapat dipilih untuk approval.
+- [x] Bulk approval atomic per kandidat, idempotent, dan failure-isolated.
+- [x] Bulk reject bersifat soft/auditable dan memperbarui lifecycle batch.
+- [x] Whole-batch discard membersihkan kandidat/child/issue/preview/file privat,
+  mempertahankan tombstone audit aman, dan menolak batch `APPROVING`/`IMPORTED`.
+- [x] Review Buffer filter/checkbox/reload/browser persistence lulus lokal.
 - [ ] Dokumentasi handover dan known limitation diperbarui.
 
 ## 28. Checklist Agent per Fase
@@ -1960,19 +1991,21 @@ secara sepihak:
 - mengimpor salary/base pay;
 - menerima document binaries atau link dari workbook;
 - menaikkan hard limit di atas hasil load test;
-- mengubah partial commit/chunked background processing;
-- menerima template pihak ketiga atau versi lama tanpa signature;
+- mengubah promotion atomic per kandidat menjadi background/chunked processing;
+- menerima workbook pihak ketiga, contract/versi lama, atau struktur arbitrer; toleransi
+  Review Buffer hanya berlaku untuk mismatch tenant/signature pada contract resmi dan
+  tidak mengubah sumber tenant maupun validasi domain aktif;
 - memperluas import kepada client admin/site admin;
 - mengubah permission/security model di luar permission additive fitur;
 - melakukan schema cleanup/destructive migration pada root employee legacy.
 
 ## 30. Prioritas Eksekusi Berikutnya
 
-Phase 0 sampai Phase 10 dan seluruh gate lokal Phase 11 telah selesai. Prioritas
-tertinggi berikutnya adalah melanjutkan **Phase 11 — Controlled Rollout dan
-Handover** pada target nyata. Persetujuan umum pengguna sudah diterima; eksekusi
-memerlukan exact environment/tenant, credentials atau deployment channel, change
-window, backup owner, incident owner, serta Product/HR sign-off. Add On/Medical tetap
-atomic, tenant-safe, redacted, memakai staging TTL 24 jam, dan tidak membuat document
-record/file. Purge permanen Medical Notes tetap menunggu keputusan produk/legal dan
-tidak boleh diselundupkan melalui rollout.
+Phase 0–11 dan Review Buffer Phase 1–5 telah selesai pada development lokal. Prioritas
+tertinggi berikutnya adalah UAT tenant-scoped untuk memeriksa filter kandidat, alasan
+reject, whole-batch discard, selection state, bulk approval, dan hasil Employee Draft
+bersama operator HR.
+External rollout tetap memerlukan exact environment/tenant, backup dan incident owner,
+change window, serta Product/HR sign-off. Existing committed Employee tidak dibersihkan
+atau dipindahkan oleh Review Buffer. Purge permanen Medical Notes tetap keputusan
+produk/legal terpisah.

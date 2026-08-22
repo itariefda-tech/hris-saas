@@ -1432,6 +1432,13 @@ def test_shift_workmode_phase7_roster_ui_markers():
     assert "data-roster-ui" in roster_template
     assert "data-roster-form" in roster_template
     assert "admin.rosters_save" in roster_template
+    assert 'class="roster-form-grid roster-daily-form-grid"' in roster_template
+    assert 'class="roster-filter-grid roster-holiday-form-grid roster-list-filter-grid"' in roster_template
+    assert ".roster-daily-form-grid { grid-template-columns:repeat(5, minmax(0, 1fr)); align-items:start; }" in roster_template
+    assert ".roster-list-filter-grid { grid-template-columns:repeat(3, minmax(0, 1fr)) max-content; }" in roster_template
+    assert ".roster-list-filter-grid .btn-row { align-self:end; flex-wrap:nowrap; gap:6px; width:max-content; }" in roster_template
+    assert "display:inline-flex; align-items:center; justify-content:center;" in roster_template
+    assert ".roster-daily-form-grid .form-row { grid-template-columns:1fr; gap:6px; align-content:start; }" in roster_template
     assert "Office" in roster_template
     assert "Visit" in roster_template
     assert "Remote" in roster_template
@@ -1590,6 +1597,13 @@ def test_shift_workmode_phase7b_bulk_ui_markers():
     assert "data-roster-copy" in roster_template
     assert "data-roster-import" in roster_template
     assert "data-roster-lock" in roster_template
+    assert 'class="card roster-filter-grid roster-holiday-form-grid roster-bulk-filter-grid"' in roster_template
+    assert '.roster-bulk-filter-grid { grid-template-columns:minmax(220px, 1fr) minmax(280px, 1fr) max-content; }' in roster_template
+    assert 'class="roster-form-grid roster-holiday-form-grid roster-bulk-schedule-grid"' in roster_template
+    assert roster_template.count('class="roster-form-grid roster-holiday-form-grid"') >= 1
+    assert '.roster-holiday-form-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:10px; align-items:start; }' in roster_template
+    assert '.roster-bulk-schedule-grid { grid-template-columns:repeat(5, minmax(0, 1fr)); }' in roster_template
+    assert '.roster-holiday-form-grid .form-row { grid-template-columns:1fr; gap:6px; align-content:start; }' in roster_template
     assert "admin.rosters_bulk_generate" in roster_template
     assert "admin.rosters_copy" in roster_template
     assert "admin.rosters_import" in roster_template

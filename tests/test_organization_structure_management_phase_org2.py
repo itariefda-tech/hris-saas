@@ -292,6 +292,18 @@ def test_organization_structure_admin_routes_expose_services(organization_db):
     assert masked_grades.get_json()["data"][0]["minimum_salary"] is None
 
 
+def test_organization_structure_form_uses_holiday_style_compact_fields_with_wide_description():
+    root = Path(presensi.__file__).resolve().parent
+    template = (root / "templates/organization/structure/index.html").read_text(encoding="utf-8")
+    dashboard_css = (root / "static/css/dashboard.css").read_text(encoding="utf-8")
+
+    assert 'class="form-row organization-form-wide"' in template
+    assert ".organization-form.form-grid{\n  grid-template-columns:repeat(auto-fit, minmax(220px, 1fr));" in dashboard_css
+    assert ".organization-form.form-grid .form-row{\n  grid-template-columns:1fr;\n  gap:6px;" in dashboard_css
+    assert ".organization-form.form-grid .organization-form-wide{\n  min-width:0;" in dashboard_css
+    assert "@media (max-width:720px){" in dashboard_css
+
+
 def test_organization_unit_service_validates_hierarchy_tenant_and_duplicates(organization_db):
     conn = sqlite3.connect(organization_db)
     conn.row_factory = sqlite3.Row

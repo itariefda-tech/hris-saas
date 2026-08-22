@@ -1177,7 +1177,11 @@ def create_app() -> Flask:
     @app.cli.command("employee-import-cleanup")
     def employee_import_cleanup_command() -> None:
         """Delete expired private Employee import staging files idempotently."""
-        from services.employee import EmployeeImportValidationService, employee_import_manifest_secret
+        from services.employee import (
+            EmployeeImportBufferService,
+            EmployeeImportValidationService,
+            employee_import_manifest_secret,
+        )
 
         conn = _db_connect()
         try:
@@ -1186,9 +1190,14 @@ def create_app() -> Flask:
                 storage_root=_employee_import_storage_root(),
                 manifest_secret=employee_import_manifest_secret(app.secret_key),
             ).cleanup_expired()
+            purged = EmployeeImportBufferService(conn).cleanup_expired_payloads()
         finally:
             conn.close()
-        click.echo(json.dumps({"ok": True, "expired_batches_cleaned": removed}, ensure_ascii=True))
+        click.echo(json.dumps({
+            "ok": True,
+            "expired_batches_cleaned": removed,
+            "expired_candidate_payloads_purged": purged,
+        }, ensure_ascii=True))
 
     @app.cli.command("employee-import-stale-report")
     @click.option("--stale-minutes", default=15, show_default=True, type=click.IntRange(5, 1440))
@@ -24124,6 +24133,62 @@ def _tenant_scope_allows_site(user: User | None, site_id: int | None) -> bool:
     return bool(user_tenant_id and site_tenant_id and user_tenant_id == site_tenant_id)
 
 
+def _tenant_scope_allows_employee_user(user: User | None, employee_user_id: int | None) -> bool:
+    if not user or not employee_user_id:
+        return False
+    if user.role in OWNER_ROLES:
+        return True
+    employee_user = _get_user_by_id(int(employee_user_id))
+    if not employee_user or _row_get(employee_user, "role") != "employee":
+        return False
+    user_tenant_id = _resolve_tenant_id_for_user(user)
+    employee_tenant_id = _row_get(employee_user, "tenant_id")
+    return bool(
+        user_tenant_id
+        and employee_tenant_id
+        and int(user_tenant_id) == int(employee_tenant_id)
+    )
+
+
+def _tenant_scope_allows_assignment(user: User | None, assignment: dict | sqlite3.Row | None) -> bool:
+    if not user or not assignment:
+        return False
+    if user.role in OWNER_ROLES:
+        return True
+    user_tenant_id = _resolve_tenant_id_for_user(user)
+    assignment_tenant_id = _resolve_tenant_id_for_assignment(assignment)
+    if not (
+        user_tenant_id
+        and assignment_tenant_id
+        and int(user_tenant_id) == int(assignment_tenant_id)
+    ):
+        return False
+
+    employee_user_id = int(_row_get(assignment, "employee_user_id") or 0)
+    site_id = int(_row_get(assignment, "site_id") or 0)
+    if not _tenant_scope_allows_employee_user(user, employee_user_id):
+        return False
+    if not _tenant_scope_allows_site(user, site_id):
+        return False
+
+    site = _get_site_by_id(site_id)
+    assignment_client_id = int(_row_get(assignment, "client_id") or 0)
+    site_client_id = int(_row_get(site, "client_id") or 0) if site else 0
+    if assignment_client_id and (
+        assignment_client_id != site_client_id
+        or not _tenant_scope_allows_client(user, assignment_client_id)
+    ):
+        return False
+
+    employee_id = int(_row_get(assignment, "employee_id") or 0)
+    if employee_id:
+        employee = _employee_by_id(employee_id)
+        employee_tenant_id = int(_row_get(employee, "tenant_id") or 0) if employee else 0
+        if employee_tenant_id != int(assignment_tenant_id):
+            return False
+    return True
+
+
 def _provision_tenant(
     name: str,
     organization_type: str = TENANT_ORG_OUTSOURCING,
@@ -28330,11 +28395,10 @@ def _delete_client_contact(contact_id: int) -> None:
         conn.close()
 
 
-def _list_employee_users() -> list[dict]:
+def _list_employee_users(tenant_id: int | None = None) -> list[dict]:
     conn = _db_connect()
     try:
-        cur = conn.execute(
-            """
+        query = """
             SELECT
                 u.id,
                 u.name,
@@ -28345,6 +28409,7 @@ def _list_employee_users() -> list[dict]:
                         SELECT a.client_id
                         FROM assignments a
                         WHERE a.employee_user_id = u.id
+                          AND (u.tenant_id IS NULL OR a.tenant_id = u.tenant_id)
                           AND upper(COALESCE(a.status, 'ACTIVE')) = 'ACTIVE'
                           AND (a.end_date IS NULL OR a.end_date = '' OR a.end_date >= date('now'))
                         ORDER BY a.start_date DESC, a.id DESC
@@ -28357,6 +28422,7 @@ def _list_employee_users() -> list[dict]:
                         SELECT a.site_id
                         FROM assignments a
                         WHERE a.employee_user_id = u.id
+                          AND (u.tenant_id IS NULL OR a.tenant_id = u.tenant_id)
                           AND upper(COALESCE(a.status, 'ACTIVE')) = 'ACTIVE'
                           AND (a.end_date IS NULL OR a.end_date = '' OR a.end_date >= date('now'))
                         ORDER BY a.start_date DESC, a.id DESC
@@ -28366,15 +28432,19 @@ def _list_employee_users() -> list[dict]:
                 ) AS site_id
             FROM users u
             WHERE u.role = 'employee'
-            ORDER BY name, email
-            """
-        )
+        """
+        params: list[object] = []
+        if tenant_id is not None:
+            query += " AND u.tenant_id = ?"
+            params.append(int(tenant_id))
+        query += " ORDER BY name, email"
+        cur = conn.execute(query, tuple(params))
         return [dict(row) for row in cur.fetchall()]
     finally:
         conn.close()
 
 
-def _list_assignments_by_client(client_id: int) -> list[dict]:
+def _list_assignments_by_client(client_id: int, tenant_id: int | None = None) -> list[dict]:
     conn = _db_connect()
     try:
         if not _table_exists(conn, "assignments"):
@@ -28383,6 +28453,8 @@ def _list_assignments_by_client(client_id: int) -> list[dict]:
             """
             SELECT
                 a.id,
+                a.tenant_id,
+                a.employee_id,
                 a.employee_user_id,
                 u.name AS employee_name,
                 u.email AS employee_email,
@@ -28405,10 +28477,20 @@ def _list_assignments_by_client(client_id: int) -> list[dict]:
             JOIN users u ON u.id = a.employee_user_id
             JOIN sites s ON s.id = a.site_id
             LEFT JOIN clients c ON c.id = s.client_id
+            LEFT JOIN clients assignment_client ON assignment_client.id = a.client_id
+            LEFT JOIN employees e ON e.id = a.employee_id
             WHERE s.client_id = ?
+              AND (? IS NULL OR (
+                    a.tenant_id = ?
+                AND a.tenant_id = COALESCE(s.tenant_id, c.tenant_id)
+                AND u.tenant_id = a.tenant_id
+                AND (c.id IS NULL OR c.tenant_id = a.tenant_id)
+                AND (a.client_id IS NULL OR (assignment_client.id IS NOT NULL AND assignment_client.tenant_id = a.tenant_id AND a.client_id = s.client_id))
+                AND (a.employee_id IS NULL OR (e.id IS NOT NULL AND e.tenant_id = a.tenant_id))
+              ))
             ORDER BY a.created_at DESC
             """,
-            (client_id,),
+            (client_id, tenant_id, tenant_id),
         )
         return [dict(row) for row in cur.fetchall()]
     finally:
@@ -28420,6 +28502,7 @@ def _list_assignments(
     offset: int = 0,
     employee_email: str | None = None,
     client_id: int | None = None,
+    tenant_id: int | None = None,
     status: str | None = None,
 ) -> list[dict]:
     start = time.perf_counter()
@@ -28432,6 +28515,8 @@ def _list_assignments(
         base_query = """
             SELECT
                 a.id,
+                a.tenant_id,
+                a.employee_id,
                 a.employee_user_id,
                 u.name AS employee_name,
                 u.email AS employee_email,
@@ -28454,6 +28539,8 @@ def _list_assignments(
             JOIN users u ON u.id = a.employee_user_id
             JOIN sites s ON s.id = a.site_id
             LEFT JOIN clients c ON c.id = s.client_id
+            LEFT JOIN clients assignment_client ON assignment_client.id = a.client_id
+            LEFT JOIN employees e ON e.id = a.employee_id
         """
         clauses = []
         params: list = []
@@ -28463,6 +28550,18 @@ def _list_assignments(
         if client_id:
             clauses.append("s.client_id = ?")
             params.append(client_id)
+        if tenant_id is not None:
+            clauses.extend(
+                [
+                    "a.tenant_id = ?",
+                    "u.tenant_id = a.tenant_id",
+                    "COALESCE(s.tenant_id, c.tenant_id) = a.tenant_id",
+                    "(c.id IS NULL OR c.tenant_id = a.tenant_id)",
+                    "(a.client_id IS NULL OR (assignment_client.id IS NOT NULL AND assignment_client.tenant_id = a.tenant_id AND a.client_id = s.client_id))",
+                    "(a.employee_id IS NULL OR (e.id IS NOT NULL AND e.tenant_id = a.tenant_id))",
+                ]
+            )
+            params.append(int(tenant_id))
         if status:
             clauses.append("a.status = ?")
             params.append(status)
@@ -71229,7 +71328,10 @@ def admin_bp() -> Blueprint:
             flash("Client tidak berada dalam tenant Anda.")
             return redirect(url_for("organization.clients"))
         sites = _list_sites_by_client(client_id)
-        assignments = _list_assignments_by_client(client_id)
+        assignments = _list_assignments_by_client(
+            client_id,
+            tenant_id=_resolve_tenant_id_for_client(client_id),
+        )
         policies = _list_policies_by_client(client_id)
         contacts = _list_client_contacts(client_id)
         today = _today_key()
@@ -71491,12 +71593,12 @@ def admin_bp() -> Blueprint:
         user = _current_user()
         client_scope = _client_admin_client_id(user)
         tenant_id = _resolve_tenant_id_for_user(user)
-        assignments = _list_assignments(client_id=client_scope) if client_scope else _list_assignments()
-        sites = _list_sites_by_client(client_scope) if client_scope else _list_sites()
+        assignments = _list_assignments(client_id=client_scope, tenant_id=tenant_id)
+        sites = _list_sites_for_user_scope(user, client_scope=client_scope)
         return render_template(
             "dashboard/admin_assignments.html",
             user=user,
-            employees=_list_employee_users(),
+            employees=_list_employee_users(tenant_id=tenant_id),
             sites=sites,
             assignments=assignments,
             assignment_work_mode_options=_list_operational_work_mode_policies(tenant_id, include_global=True) if tenant_id else _list_operational_work_mode_policies(),
@@ -72964,9 +73066,7 @@ def admin_bp() -> Blueprint:
             abort(403)
         tenant_id = _resolve_tenant_id_for_user(user)
         employees = _list_employees(tenant_id=tenant_id) if tenant_id else _list_employees()
-        assignments = _list_assignments()
-        if tenant_id:
-            assignments = [row for row in assignments if int(row.get("tenant_id") or tenant_id) == int(tenant_id)]
+        assignments = _list_assignments(tenant_id=tenant_id)
         return render_template("dashboard/admin_pkwt.html", user=user, employees=employees, assignments=assignments)
 
     @bp.route("/overtime", methods=["GET"])
@@ -73161,6 +73261,8 @@ def admin_bp() -> Blueprint:
         except ValueError:
             flash("Pegawai atau site tidak valid.")
             return redirect(url_for("admin.assignments", tab="create"))
+        if not _tenant_scope_allows_employee_user(user, employee_id) or not _tenant_scope_allows_site(user, site_id):
+            abort(403)
         if user and user.role == "client_admin":
             _require_client_admin_site(user, site_id)
         if status not in {"ACTIVE", "ENDED"}:
@@ -73256,6 +73358,10 @@ def admin_bp() -> Blueprint:
         if not current:
             flash("Assignment tidak ditemukan.")
             return redirect(url_for("admin.assignments"))
+        if not _tenant_scope_allows_assignment(user, current):
+            abort(404)
+        if not _tenant_scope_allows_employee_user(user, employee_id) or not _tenant_scope_allows_site(user, site_id):
+            abort(403)
         if user and user.role == "client_admin":
             _require_client_admin_site(user, current.get("site_id"))
 
@@ -73351,6 +73457,8 @@ def admin_bp() -> Blueprint:
         user = _current_user()
         _require_hr_or_client_admin(user)
         current = _get_assignment_by_id(assignment_id)
+        if not current or not _tenant_scope_allows_assignment(user, current):
+            abort(404)
         if user and user.role == "client_admin":
             _require_client_admin_site(user, current.get("site_id") if current else None)
         _end_assignment(assignment_id)
@@ -73376,6 +73484,8 @@ def admin_bp() -> Blueprint:
         if not current:
             flash("Assignment tidak ditemukan.")
             return redirect(url_for("admin.assignments"))
+        if not _tenant_scope_allows_assignment(user, current):
+            abort(404)
         if user and user.role == "client_admin":
             _require_client_admin_site(user, current.get("site_id"))
         _archive_assignment(assignment_id, actor=user, reason="admin_delete_compat_route")
@@ -73711,11 +73821,13 @@ def admin_bp() -> Blueprint:
             "department_id": request.args.get("department_id", ""), "position_id": request.args.get("position_id", ""),
             "job_level_id": request.args.get("job_level_id", ""), "site_id": request.args.get("site_id", ""),
             "join_from": request.args.get("join_from", ""), "join_to": request.args.get("join_to", ""),
+            "profile_completeness": request.args.get("profile_completeness", ""),
             "contract_expiry_days": request.args.get("contract_expiry_days", ""), "compliance_expiry_days": request.args.get("compliance_expiry_days", ""),
             "sort": request.args.get("sort", "name"), "direction": request.args.get("direction", "asc"),
         }
         page = max(1, request.args.get("page", 1, type=int))
         per_page = request.args.get("per_page", 25, type=int)
+        client_scope = _client_admin_client_id(user)
         conn = _db_connect()
         try:
             _ensure_employee_core7_phase10_schema(conn)
@@ -73728,6 +73840,11 @@ def admin_bp() -> Blueprint:
                 actor_payload, tenant_id=tenant_id,
                 filters={"sort": "name", "direction": "asc"}, page=1, per_page=100, export_all=True,
             )
+            incomplete_directory = None if client_scope else EmployeeDirectoryService(conn).search(
+                actor_payload, tenant_id=tenant_id,
+                filters={"profile_completeness": "incomplete", "sort": "name", "direction": "asc"},
+                page=1, per_page=1,
+            )
             departments = conn.execute("SELECT id, name FROM departments WHERE deleted_at IS NULL ORDER BY name").fetchall()
             positions = conn.execute("SELECT id, name FROM positions WHERE deleted_at IS NULL ORDER BY name").fetchall()
             job_levels = conn.execute("SELECT id, name FROM job_levels WHERE deleted_at IS NULL ORDER BY level_number, name").fetchall()
@@ -73735,7 +73852,6 @@ def admin_bp() -> Blueprint:
             conn.close()
         employees = directory["items"]
         overview_employees = overview_directory["items"]
-        client_scope = _client_admin_client_id(user)
         if client_scope:
             today = _today_key()
             assignments = _list_active_assignments(today)
@@ -73822,6 +73938,37 @@ def admin_bp() -> Blueprint:
             or str(employee.get("directory_employment_type") or employee.get("employment_type") or "").strip().lower()
             in {"probation", "contract"}
         )
+
+        def missing_required_employee_fields(item):
+            """Return the non-sensitive core fields still required by Employee create."""
+            work_email = str(item.get("directory_work_email") or item.get("work_email") or item.get("email") or "").strip()
+            primary_phone = str(item.get("directory_phone") or item.get("no_hp") or "").strip()
+            marital_status = str(item.get("directory_marital_status") or item.get("status_nikah") or "").strip()
+            fields = {
+                "NIP": item.get("directory_employee_number") or item.get("employee_number") or item.get("nik"),
+                "Nama": item.get("directory_full_name") or item.get("full_name") or item.get("name"),
+                "Email kerja": None if work_email.lower().endswith("@example.invalid") else work_email,
+                "Telepon": None if primary_phone.startswith("000") else primary_phone,
+                "Gender": item.get("directory_gender") or item.get("gender"),
+                "Status pernikahan": None if marital_status.lower() == "unknown" else marital_status,
+                "Alamat terdaftar": bool(item.get("directory_has_registered_address")) or item.get("address"),
+            }
+            return [label for label, value in fields.items() if not str(value or "").strip()]
+
+        incomplete_employee_count = (
+            int(incomplete_directory["total"])
+            if incomplete_directory is not None
+            else sum(int(bool(employee.get("directory_is_profile_incomplete"))) for employee in overview_employees)
+        )
+        for employee in overview_employees:
+            missing_fields = missing_required_employee_fields(employee)
+            employee["missing_required_fields"] = missing_fields
+            employee["is_profile_incomplete"] = bool(employee.get("directory_is_profile_incomplete"))
+        for employee in employees:
+            missing_fields = missing_required_employee_fields(employee)
+            employee["missing_required_fields"] = missing_fields
+            employee["is_profile_incomplete"] = bool(employee.get("directory_is_profile_incomplete"))
+
         employee_overview = {
             "period_label": f"{calendar.month_name[period_start.month]} {period_start.year}",
             "total_employees": len(overview_employees),
@@ -73829,6 +73976,7 @@ def admin_bp() -> Blueprint:
             "leaving": leaving_count,
             "active": active_count,
             "probation_contract": probation_contract_count,
+            "incomplete": incomplete_employee_count,
         }
         ho_status = _internal_ho_scope_status(tenant_id, create=False) if tenant_id else {}
         ho_enabled = bool(ho_status.get("enabled"))
@@ -73887,7 +74035,7 @@ def admin_bp() -> Blueprint:
             key: request.args.get(key, "")
             for key in (
                 "q", "status", "site_id", "department_id", "position_id",
-                "job_level_id", "join_from", "join_to", "contract_expiry_days",
+                "job_level_id", "join_from", "join_to", "profile_completeness", "contract_expiry_days",
                 "compliance_expiry_days", "sort", "direction",
             )
         }
@@ -74008,7 +74156,16 @@ def admin_bp() -> Blueprint:
             conn,
             storage_root=storage_root,
             manifest_secret=employee_import_manifest_secret(current_app.secret_key),
+            review_buffer_enabled=_employee_import_review_buffer_enabled(),
         )
+
+    def _employee_import_review_buffer_enabled():
+        configured = current_app.config.get("EMPLOYEE_IMPORT_REVIEW_BUFFER_ENABLED")
+        if configured is None:
+            return not bool(current_app.config.get("TESTING"))
+        if isinstance(configured, str):
+            return configured.strip().lower() in {"1", "true", "yes", "on"}
+        return bool(configured)
 
     def _employee_import_phase4_context():
         user = _current_user()
@@ -74176,6 +74333,7 @@ def admin_bp() -> Blueprint:
                 storage_root=current_app.config.get("EMPLOYEE_IMPORT_STORAGE_ROOT")
                 or os.path.join(current_app.instance_path, "private", "employee-imports"),
                 manifest_secret=employee_import_manifest_secret(current_app.secret_key),
+                require_review_buffer=_employee_import_review_buffer_enabled(),
             )
             result = service.commit(
                 _employee_core7_actor_payload(user, _effective_permissions_for(user)),
@@ -74216,6 +74374,162 @@ def admin_bp() -> Blueprint:
             return jsonify(exc.to_dict()), exc.status_code
         finally:
             conn.close()
+        return jsonify({"ok": True, **result})
+
+    @bp.route("/employees/import/candidates", methods=["GET"])
+    def employees_import_candidates():
+        from services.employee import EmployeeImportBufferService, EmployeeServiceError
+
+        user, tenant_id, denied = _employee_import_phase4_context()
+        if denied:
+            return denied
+        if not _employee_import_review_buffer_enabled():
+            return jsonify({
+                "ok": False,
+                "code": "EMPLOYEE_IMPORT_REVIEW_BUFFER_DISABLED",
+                "message": "Review buffer import Employee sedang dinonaktifkan.",
+                "details": {},
+            }), 404
+        conn = _db_connect()
+        try:
+            result = EmployeeImportBufferService(conn).list_candidates(
+                _employee_core7_actor_payload(user, _effective_permissions_for(user)),
+                tenant_id=tenant_id,
+                batch_id=str(request.args.get("batch_id") or "").strip() or None,
+                status=str(request.args.get("status") or "").strip() or None,
+                search=str(request.args.get("search") or "").strip() or None,
+                join_date_from=str(request.args.get("join_date_from") or "").strip() or None,
+                join_date_to=str(request.args.get("join_date_to") or "").strip() or None,
+                issue_filter=str(request.args.get("issue") or "").strip() or None,
+                page=request.args.get("page", 1, type=int),
+                per_page=request.args.get("per_page", 50, type=int),
+            )
+        except EmployeeServiceError as exc:
+            return jsonify(exc.to_dict()), exc.status_code
+        finally:
+            conn.close()
+        return jsonify({"ok": True, **result})
+
+    @bp.route("/employees/import/candidates/reject", methods=["POST"])
+    def employees_import_candidates_reject():
+        from services.employee import EmployeeImportBufferService, EmployeeServiceError
+
+        user, tenant_id, denied = _employee_import_phase4_context()
+        if denied:
+            return denied
+        if not _employee_import_review_buffer_enabled():
+            return jsonify({
+                "ok": False,
+                "code": "EMPLOYEE_IMPORT_REVIEW_BUFFER_DISABLED",
+                "message": "Review buffer import Employee sedang dinonaktifkan.",
+                "details": {},
+            }), 404
+        payload = request.get_json(silent=True) or {}
+        conn = _db_connect()
+        try:
+            result = EmployeeImportBufferService(conn).reject_candidates(
+                _employee_core7_actor_payload(user, _effective_permissions_for(user)),
+                tenant_id=tenant_id,
+                candidate_ids=payload.get("candidate_ids") or [],
+                reason=payload.get("reason") or "",
+            )
+        except EmployeeServiceError as exc:
+            return jsonify(exc.to_dict()), exc.status_code
+        finally:
+            conn.close()
+        _audit_sensitive_route_event(
+            "employee_import_candidates_rejected", user,
+            target_resource="employee_import_candidate", action="bulk_reject",
+            entity_type="employee_import_candidate", entity_id=None, tenant_id=tenant_id,
+            extra={"rejected_count": result["rejected_count"]}, severity="high",
+        )
+        return jsonify({"ok": True, **result})
+
+    @bp.route("/employees/import/batches/<batch_id>/buffer/discard", methods=["POST"])
+    def employees_import_batch_buffer_discard(batch_id: str):
+        from services.employee import EmployeeImportBufferService, EmployeeServiceError
+
+        user, tenant_id, denied = _employee_import_phase4_context()
+        if denied:
+            return denied
+        if not _employee_import_review_buffer_enabled():
+            return jsonify({
+                "ok": False,
+                "code": "EMPLOYEE_IMPORT_REVIEW_BUFFER_DISABLED",
+                "message": "Review buffer import Employee sedang dinonaktifkan.",
+                "details": {},
+            }), 404
+        conn = _db_connect()
+        try:
+            result = EmployeeImportBufferService(
+                conn,
+                storage_root=current_app.config.get("EMPLOYEE_IMPORT_STORAGE_ROOT")
+                or os.path.join(current_app.instance_path, "private", "employee-imports"),
+            ).discard_batch(
+                _employee_core7_actor_payload(user, _effective_permissions_for(user)),
+                tenant_id=tenant_id,
+                batch_id=str(batch_id or "").strip(),
+            )
+        except EmployeeServiceError as exc:
+            return jsonify(exc.to_dict()), exc.status_code
+        finally:
+            conn.close()
+        _audit_sensitive_route_event(
+            "employee_import_review_buffer_discarded", user,
+            target_resource="employee_import_batch", action="discard_review_buffer",
+            entity_type="employee_import_batch", entity_id=None, tenant_id=tenant_id,
+            extra={
+                "discarded_count": result["discarded_count"],
+                "already_discarded": result["already_discarded"],
+                "file_deleted": result["file_deleted"],
+            }, severity="high",
+        )
+        return jsonify({"ok": True, **result})
+
+    @bp.route("/employees/import/candidates/approve", methods=["POST"])
+    def employees_import_candidates_approve():
+        from services.employee import (
+            EmployeeImportApprovalService, EmployeeServiceError, employee_import_manifest_secret,
+        )
+
+        user, tenant_id, denied = _employee_import_phase4_context()
+        if denied:
+            return denied
+        if not _employee_import_feature_enabled(tenant_id) or not _employee_import_review_buffer_enabled():
+            return jsonify({
+                "ok": False,
+                "code": "EMPLOYEE_IMPORT_REVIEW_BUFFER_DISABLED",
+                "message": "Approval review buffer Employee sedang dinonaktifkan.",
+                "details": {},
+            }), 404
+        payload = request.get_json(silent=True) or {}
+        conn = _db_connect()
+        try:
+            result = EmployeeImportApprovalService(
+                conn,
+                storage_root=current_app.config.get("EMPLOYEE_IMPORT_STORAGE_ROOT")
+                or os.path.join(current_app.instance_path, "private", "employee-imports"),
+                manifest_secret=employee_import_manifest_secret(current_app.secret_key),
+            ).approve_candidates(
+                _employee_core7_actor_payload(user, _effective_permissions_for(user)),
+                tenant_id=tenant_id,
+                batch_id=str(payload.get("batch_id") or ""),
+                candidate_ids=payload.get("candidate_ids") or [],
+                idempotency_key=str(request.headers.get("Idempotency-Key") or ""),
+            )
+        except EmployeeServiceError as exc:
+            return jsonify(exc.to_dict()), exc.status_code
+        finally:
+            conn.close()
+        _audit_sensitive_route_event(
+            "employee_import_candidates_approved", user,
+            target_resource="employee_import_candidate", action="bulk_approve",
+            entity_type="employee_import_approval_run", entity_id=None, tenant_id=tenant_id,
+            extra={
+                "run_id": result["run_id"], "selected_count": result["selected_count"],
+                "imported_count": result["imported_count"], "failed_count": result["failed_count"],
+            }, severity="high",
+        )
         return jsonify({"ok": True, **result})
 
     @bp.route("/employees/<int:employee_id>", methods=["GET"])

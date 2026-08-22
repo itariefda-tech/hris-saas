@@ -45,13 +45,11 @@
   {% if can_approve_movement %}
   {% set workflow_summary = workflow_analytics.summary or {} %}
   <div class="tab-panel" id="tab-workflow-analytics">
-    <form class="movement-filter-form" method="get" action="{{ url_for('admin.approvals') }}">
-      <label class="form-row"><span>Dari</span><input class="input" type="date" name="workflow_date_from" value="{{ workflow_analytics.period.date_from }}" /></label>
-      <label class="form-row"><span>Sampai</span><input class="input" type="date" name="workflow_date_to" value="{{ workflow_analytics.period.date_to }}" /></label>
-      <div class="movement-filter-actions">
-        <button class="btn secondary" type="submit">Terapkan Periode</button>
-        {% if can_export_workflow %}<a class="btn" href="{{ url_for('admin.employees_workflow_analytics_export', date_from=workflow_analytics.period.date_from, date_to=workflow_analytics.period.date_to) }}">Export Audit CSV</a>{% endif %}
-      </div>
+    <form class="workflow-analytics-period-form" method="get" action="{{ url_for('admin.approvals') }}" aria-label="Filter periode Workflow Analytics">
+      <label class="workflow-analytics-period-field"><span>Dari</span><input class="input" type="date" name="workflow_date_from" value="{{ workflow_analytics.period.date_from }}" /></label>
+      <label class="workflow-analytics-period-field"><span>Sampai</span><input class="input" type="date" name="workflow_date_to" value="{{ workflow_analytics.period.date_to }}" /></label>
+      <button class="btn secondary" type="submit">Apply</button>
+      {% if can_export_workflow %}<a class="btn" href="{{ url_for('admin.employees_workflow_analytics_export', date_from=workflow_analytics.period.date_from, date_to=workflow_analytics.period.date_to) }}">Export Audit CSV</a>{% endif %}
     </form>
     <div class="workflow-analytics-kpis">
       <article><span>Total Request</span><strong>{{ workflow_summary.total or 0 }}</strong></article>

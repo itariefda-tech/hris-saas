@@ -63,6 +63,28 @@ class EmployeeCore7Repository:
     def search_directory(self, *, tenant_id: int | None, filters: dict, page: int = 1, per_page: int = 25, export_all: bool = False) -> dict:
         clauses = ["e.deleted_at IS NULL"]
         params: list[object] = []
+        profile_incomplete_clause = """
+            (
+                NULLIF(trim(COALESCE(NULLIF(ee.employee_number, ''), NULLIF(e.employee_number, ''), NULLIF(e.nik, ''), '')), '') IS NULL
+                OR NULLIF(trim(COALESCE(NULLIF(e.full_name, ''), NULLIF(e.name, ''), '')), '') IS NULL
+                OR NULLIF(trim(COALESCE(NULLIF(ee.work_email, ''), NULLIF(e.email, ''), '')), '') IS NULL
+                OR lower(trim(COALESCE(NULLIF(ee.work_email, ''), NULLIF(e.email, ''), ''))) LIKE '%@example.invalid'
+                OR NULLIF(trim(COALESCE(NULLIF(pp.primary_phone, ''), NULLIF(e.no_hp, ''), '')), '') IS NULL
+                OR trim(COALESCE(NULLIF(pp.primary_phone, ''), NULLIF(e.no_hp, ''), '')) LIKE '000%'
+                OR NULLIF(trim(COALESCE(NULLIF(pp.gender, ''), NULLIF(e.gender, ''), '')), '') IS NULL
+                OR NULLIF(trim(COALESCE(NULLIF(pp.marital_status, ''), NULLIF(e.status_nikah, ''), '')), '') IS NULL
+                OR lower(trim(COALESCE(NULLIF(pp.marital_status, ''), NULLIF(e.status_nikah, ''), ''))) = 'unknown'
+                OR (
+                    NOT EXISTS(
+                        SELECT 1 FROM employee_addresses ea
+                        WHERE ea.employee_id = e.id AND ea.address_type = 'registered'
+                          AND ea.is_primary = 1 AND ea.deleted_at IS NULL
+                          AND NULLIF(trim(ea.address_line), '') IS NOT NULL
+                    )
+                    AND NULLIF(trim(COALESCE(e.address, '')), '') IS NULL
+                )
+            )
+        """
         if tenant_id is not None:
             clauses.append("COALESCE(ee.tenant_id,e.tenant_id)=?")
             params.append(tenant_id)
@@ -74,6 +96,8 @@ class EmployeeCore7Repository:
         if filters.get("status"):
             clauses.append("COALESCE(ee.employment_status, CASE WHEN e.is_active=1 THEN 'active' ELSE 'inactive' END)=?")
             params.append(filters["status"])
+        if filters.get("profile_completeness") == "incomplete":
+            clauses.append(profile_incomplete_clause)
         for key, column in (("department_id", "ee.department_id"), ("position_id", "ee.position_id"), ("job_level_id", "ee.job_level_id"), ("site_id", "e.site_id")):
             if filters.get(key):
                 clauses.append(f"{column}=?")
@@ -100,7 +124,20 @@ class EmployeeCore7Repository:
         sql = f"""
             SELECT e.*, COALESCE(ee.employee_number,e.employee_number,e.nik) AS directory_employee_number,
                    COALESCE(e.full_name,e.name) AS directory_full_name,
-                   COALESCE(pp.primary_phone,e.no_hp) AS directory_phone,
+                   COALESCE(NULLIF(ee.work_email,''),e.email) AS directory_work_email,
+                   COALESCE(NULLIF(pp.primary_phone,''),e.no_hp) AS directory_phone,
+                   COALESCE(NULLIF(pp.gender,''),e.gender) AS directory_gender,
+                   COALESCE(NULLIF(pp.marital_status,''),e.status_nikah) AS directory_marital_status,
+                   EXISTS(
+                       SELECT 1
+                       FROM employee_addresses ea
+                       WHERE ea.employee_id = e.id
+                         AND ea.address_type = 'registered'
+                         AND ea.is_primary = 1
+                         AND ea.deleted_at IS NULL
+                         AND NULLIF(trim(ea.address_line), '') IS NOT NULL
+                   ) AS directory_has_registered_address,
+                   CASE WHEN {profile_incomplete_clause} THEN 1 ELSE 0 END AS directory_is_profile_incomplete,
                    COALESCE(ee.employment_status,CASE WHEN e.is_active=1 THEN 'active' ELSE 'inactive' END) AS directory_status,
                    ee.department_id AS directory_department_id, ee.position_id AS directory_position_id,
                    ee.job_level_id AS directory_job_level_id,

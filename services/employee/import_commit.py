@@ -20,12 +20,17 @@ from .core_service import (
     LegalComplianceService, PayrollFinanceService, PersonalProfileService,
 )
 from .errors import (
-    EmployeeCreateConflict, EmployeeCreateInvariantError, EmployeeServiceError,
+    EmployeeCreateConflict, EmployeeCreateInvariantError, EmployeeImportBufferConflict, EmployeeServiceError,
     EmployeeServiceForbidden, EmployeeServiceNotFound, EmployeeValidationError,
 )
 from .import_parser import EmployeeImportParserError, ParsedEmployeeWorkbook, parse_employee_import_xlsx
 from .import_template import EmployeeImportReferenceResolver, reference_snapshot_hash
-from .import_validation import EmployeeImportValidationService, ensure_employee_import_phase4_schema
+from .import_validation import (
+    EmployeeImportValidationService, ensure_employee_import_phase4_schema,
+    import_compatibility_value_is_valid,
+    prepare_import_child_payload,
+    prepare_import_employee_command,
+)
 from .permissions import EmployeeActor, EmployeePermissionChecker
 
 
@@ -83,12 +88,14 @@ class CommitResult:
 class EmployeeImportCommitService:
     def __init__(self, conn: sqlite3.Connection, *, storage_root: str | Path,
                  manifest_secret: bytes, clock=None,
-                 failure_hook: Callable[[str, int | None], None] | None = None):
+                 failure_hook: Callable[[str, int | None], None] | None = None,
+                 require_review_buffer: bool = False):
         self.conn = conn
         self.root = Path(storage_root).resolve()
         self.secret = manifest_secret
         self.clock = clock or (lambda: datetime.now(timezone.utc))
         self.failure_hook = failure_hook
+        self.require_review_buffer = bool(require_review_buffer)
         ensure_employee_import_phase4_schema(conn)
 
     def commit(self, actor: object, *, tenant_id: int, batch_id: str,
@@ -106,6 +113,11 @@ class EmployeeImportCommitService:
             raise EmployeeValidationError("Warning preview wajib diakui sebelum commit.",
                                           details={"field": "warnings_acknowledged"})
         batch = self._batch(batch_id, tenant_id, int(user.user_id or 0))
+        if self.require_review_buffer and str(batch["review_status"] or "NOT_STAGED") != "NOT_STAGED":
+            raise EmployeeImportBufferConflict(
+                "Batch berada di review buffer; setujui kandidat terpilih dari workspace buffer.",
+                details={"review_status": batch["review_status"]},
+            )
         replay = self._replay(batch, key)
         if replay is not None:
             self._cleanup_file(batch_id, batch["storage_key"])
@@ -145,7 +157,7 @@ class EmployeeImportCommitService:
             claimed_batch = self._batch(batch_id, tenant_id, int(user.user_id or 0))
             payload = self._read_staged(claimed_batch)
             parsed = self._revalidate(claimed_batch, payload, tenant_id, now, user, validator)
-            commands = self._commands(parsed)
+            commands = self._commands(parsed, tenant_id)
             hierarchy = self._hierarchy_plan(parsed, tenant_id)
             coordinator = EmployeeCreateCoordinator(
                 self.conn, failure_hook=lambda stage, employee_id: self._employee_failure(stage, employee_id))
@@ -261,9 +273,10 @@ class EmployeeImportCommitService:
             raise EmployeeValidationError("Reference berubah sejak preview; validasi ulang diperlukan.",
                                           details={"code": "REFERENCE_SNAPSHOT_STALE"})
         issues = validator._validate_domain(parsed, actor, tenant_id)
-        if issues:
+        blocking_issues = [issue for issue in issues if issue.severity == "error"]
+        if blocking_issues:
             raise EmployeeValidationError("Batch tidak lagi valid untuk commit.",
-                                          details={"code": issues[0].code})
+                                          details={"code": blocking_issues[0].code})
         unsupported = [sheet.name for sheet in parsed.sheets
                        if sheet.rows and sheet.name not in SUPPORTED_DATA_SHEETS
                        and sheet.name not in {"Instructions", "References"}]
@@ -502,7 +515,15 @@ class EmployeeImportCommitService:
             legal_service.upsert_record(actor, created_by_number[number], values)
             document_number = str(values.get("document_number") or "").strip()
             compliance_type = str(values.get("compliance_type") or "").strip().casefold()
-            if document_number and compliance_type in {"ktp", "npwp", "bpjs_kesehatan", "bpjs_tk"}:
+            compatibility_fields = {
+                "ktp": None, "npwp": "tax_number", "bpjs_kesehatan": "bpjs_health_number", "bpjs_tk": "bpjs_employment_number",
+            }
+            compatibility_field = compatibility_fields.get(compliance_type)
+            if document_number and compliance_type == "ktp":
+                compatibility.setdefault(number, {})[compliance_type] = document_number
+            elif document_number and compatibility_field and import_compatibility_value_is_valid(
+                compatibility_field, document_number
+            ):
                 compatibility.setdefault(number, {})[compliance_type] = document_number
             counts[number]["legal_compliance"] += 1
         for number, mirrors in compatibility.items():
@@ -566,10 +587,10 @@ class EmployeeImportCommitService:
                          "unsupported_columns": populated})
 
     @staticmethod
-    def _commands(parsed: ParsedEmployeeWorkbook):
+    def _commands(parsed: ParsedEmployeeWorkbook, tenant_id: int):
         addresses: dict[str, dict[str, Any]] = {}
         for row in parsed.sheet("Addresses").rows:
-            values = row.to_dict()
+            values, _warnings = prepare_import_child_payload("Addresses", row.to_dict())
             if values.get("address_type") == "registered" and values.get("is_primary") is True:
                 addresses[str(values["employee_number"]).casefold()] = {
                     key: value for key, value in values.items() if key != "employee_number"}
@@ -579,6 +600,7 @@ class EmployeeImportCommitService:
         for row in parsed.sheet("Employees").rows:
             values = {key: value for key, value in row.to_dict().items() if key not in excluded}
             number = str(values["employee_number"])
+            values, _warnings = prepare_import_employee_command(values, tenant_id=tenant_id)
             values["registered_address"] = addresses[number.casefold()]
             commands.append((row.row_number, number,
                              validate_draft_employee_create_command(values)))

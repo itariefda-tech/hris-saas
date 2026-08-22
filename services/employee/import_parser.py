@@ -500,6 +500,21 @@ class ParsedSheet:
 
 
 @dataclass(frozen=True)
+class DuplicateEmployeeNameResolution:
+    """A deterministic, privacy-safe record of a duplicate-name import decision."""
+
+    discarded_row_number: int
+    kept_row_number: int
+
+
+@dataclass(frozen=True)
+class SupersededEmployeeImportCandidate:
+    employee_row: NeutralSheetRow
+    kept_row_number: int
+    child_rows: tuple[tuple[str, NeutralSheetRow], ...] = ()
+
+
+@dataclass(frozen=True)
 class EmployeeImportManifest:
     template_kind: str
     template_version: str
@@ -542,12 +557,110 @@ class ParsedEmployeeWorkbook:
     preflight: XlsxPreflightReport
     parse_seconds: float
     non_empty_cells: int
+    duplicate_name_resolutions: tuple[DuplicateEmployeeNameResolution, ...] = ()
+    superseded_candidates: tuple[SupersededEmployeeImportCandidate, ...] = ()
 
     def sheet(self, name: str) -> ParsedSheet:
         for sheet in self.sheets:
             if sheet.name == name:
                 return sheet
         raise KeyError(name)
+
+
+def _normalised_full_name(value: NeutralValue) -> str:
+    return " ".join(str(value or "").split()).casefold()
+
+
+def _keep_latest_join_date_for_duplicate_names(
+    sheets: list[ParsedSheet],
+) -> tuple[
+    list[ParsedSheet],
+    tuple[DuplicateEmployeeNameResolution, ...],
+    tuple[SupersededEmployeeImportCandidate, ...],
+]:
+    """Keep one employee per normalized name and retain its latest join date.
+
+    This deliberately handles exact normalized names only. Fuzzy name matching would
+    risk merging different people and is therefore outside the import contract.
+    """
+
+    employee_sheet = next((sheet for sheet in sheets if sheet.name == "Employees"), None)
+    if employee_sheet is None:
+        return sheets, (), ()
+
+    grouped: dict[str, list[NeutralSheetRow]] = {}
+    for row in employee_sheet.rows:
+        normalized_name = _normalised_full_name(row.to_dict().get("full_name"))
+        if normalized_name:
+            grouped.setdefault(normalized_name, []).append(row)
+
+    kept_rows: set[int] = set()
+    discarded_numbers: set[str] = set()
+    kept_numbers: set[str] = set()
+    resolutions: list[DuplicateEmployeeNameResolution] = []
+    discarded_rows: list[tuple[NeutralSheetRow, int, str, str]] = []
+    for rows in grouped.values():
+        if len(rows) == 1:
+            kept_rows.add(rows[0].row_number)
+            continue
+        kept = max(
+            rows,
+            key=lambda row: (
+                row.to_dict().get("join_date") if isinstance(row.to_dict().get("join_date"), date) else date.min,
+                row.row_number,
+            ),
+        )
+        kept_rows.add(kept.row_number)
+        kept_number = str(kept.to_dict().get("employee_number") or "").strip().casefold()
+        if kept_number:
+            kept_numbers.add(kept_number)
+        for row in rows:
+            if row.row_number == kept.row_number:
+                continue
+            discarded_number = str(row.to_dict().get("employee_number") or "").strip().casefold()
+            if discarded_number:
+                discarded_numbers.add(discarded_number)
+            discarded_rows.append((row, kept.row_number, discarded_number, kept_number))
+            resolutions.append(DuplicateEmployeeNameResolution(
+                discarded_row_number=row.row_number,
+                kept_row_number=kept.row_number,
+            ))
+
+    if not resolutions:
+        return sheets, (), ()
+    child_numbers_to_discard = discarded_numbers - kept_numbers
+    superseded: list[SupersededEmployeeImportCandidate] = []
+    for row, kept_row_number, discarded_number, kept_number in discarded_rows:
+        child_rows: list[tuple[str, NeutralSheetRow]] = []
+        if discarded_number and discarded_number != kept_number:
+            for sheet in sheets:
+                if sheet.name in {"Instructions", "References", "Employees"}:
+                    continue
+                for child_row in sheet.rows:
+                    child_number = str(child_row.to_dict().get("employee_number") or "").strip().casefold()
+                    if child_number == discarded_number:
+                        child_rows.append((sheet.name, child_row))
+        superseded.append(SupersededEmployeeImportCandidate(
+            employee_row=row,
+            kept_row_number=kept_row_number,
+            child_rows=tuple(child_rows),
+        ))
+    normalized_sheets: list[ParsedSheet] = []
+    for sheet in sheets:
+        if sheet.name == "Employees":
+            rows = tuple(
+                row for row in sheet.rows
+                if row.row_number in kept_rows or not _normalised_full_name(row.to_dict().get("full_name"))
+            )
+        elif child_numbers_to_discard:
+            rows = tuple(
+                row for row in sheet.rows
+                if str(row.to_dict().get("employee_number") or "").strip().casefold() not in child_numbers_to_discard
+            )
+        else:
+            rows = sheet.rows
+        normalized_sheets.append(ParsedSheet(sheet.name, sheet.headers, rows))
+    return normalized_sheets, tuple(resolutions), tuple(superseded)
 
 
 def _fail(
@@ -839,6 +952,16 @@ def sign_employee_import_manifest(values: Mapping[str, object], secret: bytes) -
     return hmac.new(secret, canonical_manifest_payload(values), "sha256").hexdigest()
 
 
+def employee_import_manifest_signature_matches(
+    manifest: EmployeeImportManifest, secret: bytes,
+) -> bool:
+    expected = sign_employee_import_manifest(manifest.signed_mapping(), secret)
+    return bool(
+        re.fullmatch(r"[0-9a-f]{64}", manifest.signature)
+        and hmac.compare_digest(expected, manifest.signature)
+    )
+
+
 def _parse_manifest(rows: tuple[NeutralSheetRow, ...]) -> EmployeeImportManifest:
     values: dict[str, object] = {}
     for row in rows:
@@ -888,12 +1011,9 @@ def verify_employee_import_manifest(
     expected_tenant_id: int,
     contract: WorkbookContract = EMPLOYEE_IMPORT_V1_CONTRACT,
     now: datetime | None = None,
+    allow_tenant_mismatch: bool = False,
+    allow_signature_mismatch: bool = False,
 ) -> None:
-    expected_signature = sign_employee_import_manifest(manifest.signed_mapping(), secret)
-    if not re.fullmatch(r"[0-9a-f]{64}", manifest.signature) or not hmac.compare_digest(
-        expected_signature, manifest.signature
-    ):
-        _fail("TEMPLATE_SIGNATURE_INVALID", "Signature template tidak valid.")
     if manifest.template_kind != contract.template_kind:
         _fail("TEMPLATE_VERSION_UNSUPPORTED", "Jenis template tidak didukung.")
     if (
@@ -901,8 +1021,10 @@ def verify_employee_import_manifest(
         or manifest.schema_contract_version != contract.schema_contract_version
     ):
         _fail("TEMPLATE_VERSION_UNSUPPORTED", "Versi template tidak didukung.")
-    if manifest.tenant_id != int(expected_tenant_id):
+    if manifest.tenant_id != int(expected_tenant_id) and not allow_tenant_mismatch:
         _fail("TEMPLATE_TENANT_MISMATCH", "Template tidak berlaku untuk tenant aktif.")
+    if not employee_import_manifest_signature_matches(manifest, secret) and not allow_signature_mismatch:
+        _fail("TEMPLATE_SIGNATURE_INVALID", "Signature template tidak valid.")
     if not re.fullmatch(r"[0-9a-f]{64}", manifest.reference_snapshot_hash):
         _fail("TEMPLATE_MANIFEST_INVALID", "Reference snapshot hash tidak valid.")
     if not re.fullmatch(r"[A-Za-z0-9_-]{16,128}", manifest.nonce):
@@ -1141,6 +1263,8 @@ def parse_employee_import_xlsx(
     contract: WorkbookContract | None = None,
     limits: EmployeeImportParserLimits = DEFAULT_LIMITS,
     now: datetime | None = None,
+    allow_tenant_mismatch: bool = False,
+    allow_signature_mismatch: bool = False,
 ) -> ParsedEmployeeWorkbook:
     """Return a deterministic neutral payload after file and manifest verification."""
 
@@ -1237,14 +1361,19 @@ def parse_employee_import_xlsx(
             expected_tenant_id=expected_tenant_id,
             contract=contract,
             now=now,
+            allow_tenant_mismatch=allow_tenant_mismatch,
+            allow_signature_mismatch=allow_signature_mismatch,
         )
         _check_deadline(started_at, limits)
+        parsed_sheets, duplicate_name_resolutions, superseded_candidates = _keep_latest_join_date_for_duplicate_names(parsed_sheets)
         return ParsedEmployeeWorkbook(
             manifest=manifest,
             sheets=tuple(parsed_sheets),
             preflight=preflight,
             parse_seconds=round(time.monotonic() - started_at, 6),
             non_empty_cells=non_empty_cells,
+            duplicate_name_resolutions=duplicate_name_resolutions,
+            superseded_candidates=superseded_candidates,
         )
     except EmployeeImportParserError:
         raise

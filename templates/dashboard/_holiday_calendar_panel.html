@@ -7,7 +7,7 @@
     </div>
     <button class="btn secondary" type="button" data-holiday-refresh>Refresh</button>
   </div>
-  <form class="form-grid" data-holiday-form>
+  <form class="form-grid holiday-calendar-form" data-holiday-form>
     <input type="hidden" name="id" />
     <div class="field-group">
       <label class="label" for="holidayName">Nama holiday</label>
@@ -36,7 +36,7 @@
     <div class="field-group">
       <label class="label" for="holidayClient">Client</label>
       <select class="input" id="holidayClient" name="client_id">
-        <option value="">Tenant/global scope</option>
+        <option value="">Global scope</option>
         {% for client in clients %}
         <option value="{{ client.id }}">{{ client.name }}</option>
         {% endfor %}

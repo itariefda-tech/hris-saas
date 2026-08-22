@@ -49,8 +49,8 @@ Phase: 1 - Finalize Data Contract
 | birth_place | string | no | no | none | no | sensitive | HR/employee | employee_personal_profiles |
 | birth_date | date | no | no | date | no | sensitive | HR/employee | employee_personal_profiles |
 | religion | string/reference | no | no | master/reference | no | sensitive | HR/employee | employee_personal_profiles |
-| blood_type | enum | no | no | A/B/AB/O/unknown | no | sensitive | HR/employee | employee_personal_profiles |
-| marital_status | enum | no | no | single/married/divorced/widowed | no | sensitive | HR/employee | employee_personal_profiles |
+| blood_type | enum | no | no | A/A+/A-/B/B+/B-/AB/AB+/AB-/O/O+/O-/unknown | no | sensitive | HR/employee | employee_personal_profiles |
+| marital_status | enum | no | no | single/married/divorced/widowed/unknown | no | sensitive | HR/employee | employee_personal_profiles |
 | nationality | string/reference | no | no | country/reference | no | internal | HR/employee | employee_personal_profiles |
 | personal_email | email | no | no | email | tenant scoped optional | sensitive | HR/employee | employee_personal_profiles |
 | primary_phone | string | yes | yes | phone | tenant scoped optional | internal | HR/employee | employee_personal_profiles |

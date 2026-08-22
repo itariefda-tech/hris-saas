@@ -224,6 +224,43 @@ def test_phase2_valid_workbook_is_typed_deterministic_and_keeps_leading_zero():
     assert first.non_empty_cells > 0
 
 
+def test_phase2_duplicate_normalized_name_keeps_latest_join_date_and_its_children():
+    payload = _workbook_bytes(
+        employees=[
+            {
+                "employee_number": "OLD-001",
+                "full_name": "  Nama  Sama ",
+                "join_date": "2021-01-07",
+                "example_only": "no",
+            },
+            {
+                "employee_number": "NEW-001",
+                "full_name": "nama sama",
+                "join_date": "2026-01-07",
+                "example_only": "no",
+            },
+        ],
+        child_rows={
+            "Addresses": [
+                {"employee_number": "OLD-001", "address_type": "registered", "example_only": "no"},
+                {"employee_number": "NEW-001", "address_type": "registered", "example_only": "no"},
+            ],
+        },
+    )
+
+    parsed = _parse(payload)
+
+    assert [row.to_dict()["employee_number"] for row in parsed.sheet("Employees").rows] == ["NEW-001"]
+    assert [row.to_dict()["employee_number"] for row in parsed.sheet("Addresses").rows] == ["NEW-001"]
+    assert [(item.discarded_row_number, item.kept_row_number) for item in parsed.duplicate_name_resolutions] == [(2, 3)]
+    assert [item.employee_row.to_dict()["employee_number"] for item in parsed.superseded_candidates] == ["OLD-001"]
+    assert [
+        child.to_dict()["employee_number"]
+        for item in parsed.superseded_candidates
+        for _sheet_name, child in item.child_rows
+    ] == ["OLD-001"]
+
+
 def test_phase2_integer_decimal_and_date_cells_are_typed():
     payload = _workbook_bytes(
         child_rows={
@@ -421,6 +458,45 @@ def test_phase2_rejects_merged_header():
 def test_phase2_manifest_signature_tenant_version_and_expiry():
     tampered = _workbook_bytes(manifest_overrides={"tenant_id": 999})
     _assert_code("TEMPLATE_TENANT_MISMATCH", lambda: _parse(tampered))
+
+    # Tenant scope must remain the actionable first failure even if the workbook
+    # was signed by another application environment.  This does not accept the
+    # workbook: a same-tenant file still reaches and must pass HMAC verification.
+    _assert_code(
+        "TEMPLATE_TENANT_MISMATCH",
+        lambda: _parse(tampered, secret=b"different-valid-length-manifest-secret"),
+    )
+
+    accepted = parse_employee_import_xlsx(
+        tampered,
+        filename="employee-import.xlsx",
+        secret=HMAC_SECRET,
+        expected_tenant_id=TENANT_ID,
+        now=NOW,
+        allow_tenant_mismatch=True,
+    )
+    assert accepted.manifest.tenant_id == 999
+    _assert_code(
+        "TEMPLATE_SIGNATURE_INVALID",
+        lambda: parse_employee_import_xlsx(
+            tampered,
+            filename="employee-import.xlsx",
+            secret=b"different-valid-length-manifest-secret",
+            expected_tenant_id=TENANT_ID,
+            now=NOW,
+            allow_tenant_mismatch=True,
+        ),
+    )
+    foreign_environment = parse_employee_import_xlsx(
+        tampered,
+        filename="employee-import.xlsx",
+        secret=b"different-valid-length-manifest-secret",
+        expected_tenant_id=TENANT_ID,
+        now=NOW,
+        allow_tenant_mismatch=True,
+        allow_signature_mismatch=True,
+    )
+    assert foreign_environment.manifest.tenant_id == 999
 
     unsupported = _workbook_bytes(manifest_overrides={"template_version": "2"})
     _assert_code("TEMPLATE_VERSION_UNSUPPORTED", lambda: _parse(unsupported))

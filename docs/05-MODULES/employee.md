@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: employee
 owner: employee
-last_verified: 2026-08-16
+last_verified: 2026-08-22
 verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/completed-roadmaps/workforce-saas-core/82-EMPLOYEE_DATA_ROADMAP.md
@@ -17,15 +17,19 @@ code_references:
   - services/employee/import_template.py
   - services/employee/import_validation.py
   - services/employee/import_commit.py
+  - services/employee/import_buffer.py
+  - services/employee/import_approval.py
   - services/employee/import_operations.py
   - services/employee/validation.py
   - services/employee/permissions.py
   - migrations/20260710_employee_core7_phase2.sql
+  - migrations/20260822_employee_import_review_buffer.sql
   - tests/test_employee_core7_phase13.py
   - tests/test_employee_import_phase2_secure_parser.py
   - tests/test_employee_import_phase3_template_generator.py
   - tests/test_employee_import_phase10_ui_operations.py
   - tests/test_employee_import_phase10_playwright_e2e.py
+  - tests/test_employee_import_review_buffer_phase1.py
   - tests/test_employee_import_phase11_controlled_rollout.py
 ---
 
@@ -36,6 +40,13 @@ Employee owns canonical person identity, personal profile, address, family/emerg
 `services/employee/` is the preferred business boundary. Internal relations use `employee_id`; `employee_number` is the business identifier. Sensitive data requires permission-aware masking and server validation. History/lifecycle rows are additive; a UI status toggle cannot replace movement/rehire ownership.
 
 Assignment is a separate downstream domain. Payroll profile data is not Payroll calculation authority. Status is `PARTIAL` because the broad runtime/test foundation exists while downstream convergence and environment-specific manual evidence remain bounded.
+
+The Employee sidebar owns top-level navigation to List Employee, Add Employee,
+Import XLSX, and Movement & Status. Those child links are the only parent navigation;
+the List, Add, and Lookup workspaces do not repeat an Employee Management header or
+parent tab strip. Internal tabs that organize a single form or workflow remain owned
+by that workspace. The Add Employee parent tabs use the shared `hr-binder` shell;
+its child tabs remain local to the form section they organize.
 
 Employee import XLSX remains create-only and template-bound. Phase 0–10 are complete:
 the field/storage contract is frozen, draft aggregate creation has one atomic service
@@ -58,6 +69,25 @@ Financial identifiers accept Excel's single leading text-prefix apostrophe and
 remove it before canonical validation/storage; unsupported characters remain blockers.
 Validation rejects duplicate normalized `work_email` and `primary_phone` identities
 inside the workbook before atomic commit starts.
+For exact normalized duplicate `full_name` values, import keeps only the row with the
+latest `join_date` (a later spreadsheet row breaks an equal-date tie), excludes child
+rows for discarded employee numbers, and records an actionable preview warning. This
+is intentionally not fuzzy person matching and does not merge existing Employees.
+An approved 2026-08-22 workflow amendment introduces a tenant-scoped review buffer.
+Validated XLSX rows become review candidates before they may create Employee Drafts.
+The runtime upload path stages candidate/child payloads for 30 days and never creates
+Employee rows. Exact normalized duplicate names retain the latest `join_date` as
+`NEEDS_REVIEW`; older rows remain visible as `SUPERSEDED`. Reviewers can filter,
+select, soft-reject, discard an entire unpromoted batch, or approve candidates in bulk.
+Whole-batch discard is tenant-scoped and is denied while approval is processing or
+after any Employee has been created. It deletes candidate/child payloads, validation
+preview/issues, and the private XLSX while retaining a safe batch tombstone; it never
+deletes Employee. Approval revalidates and promotes
+each selected candidate in its own atomic transaction through the canonical Employee
+coordinator; failure isolation, idempotency, audit events, reload persistence, tenant
+isolation, and Chrome E2E are covered. Only `NEEDS_REVIEW` is approvable. Created
+records remain draft/inactive with no User, Assignment, Attendance, or Payroll side
+effect. Existing committed Employee rows are not retroactively moved.
 Template v3 adds Additional Profile, Skills, Languages, and restricted Medical Notes
 through `AdditionalInfoService` in the same atomic transaction. Medical values are
 permission-gated and excluded from preview/result/issues/audit; private staging has

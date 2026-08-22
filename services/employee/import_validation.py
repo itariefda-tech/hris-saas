@@ -19,7 +19,18 @@ from openpyxl import Workbook
 
 from .create_service import validate_draft_employee_create_command
 from .errors import EmployeeServiceForbidden, EmployeeServiceNotFound, EmployeeValidationError
-from .import_parser import EmployeeImportParserError, ParsedEmployeeWorkbook, parse_employee_import_xlsx
+from .import_parser import (
+    EmployeeImportParserError,
+    ParsedEmployeeWorkbook,
+    employee_import_manifest_signature_matches,
+    parse_employee_import_xlsx,
+)
+from .import_buffer import (
+    CandidateChildDraft,
+    EmployeeImportBufferService,
+    EmployeeImportCandidateDraft,
+    ensure_employee_import_review_buffer_schema,
+)
 from .import_template import (
     EmployeeImportReferenceResolver,
     REQUIRED_COLUMNS,
@@ -39,6 +50,7 @@ IMPORT_PERMISSIONS = {"manage_employees", "manage_employees_add", "employee.mana
 ACTIVE_STATES = {"UPLOADED", "VALIDATING", "INVALID", "READY"}
 TERMINAL_STATES = {"INVALID", "READY", "EXPIRED"}
 DEFAULT_EXPIRY_HOURS = 24
+IMPORT_FALLBACK_EMAIL_DOMAIN = "example.invalid"
 SENSITIVE_COLUMNS = {
     "work_email", "personal_email", "primary_phone", "secondary_phone", "phone_number",
     "alternate_phone", "address_line", "document_number", "account_number",
@@ -59,6 +71,72 @@ SHEET_VALIDATORS = {
     "Skills": validate_skill,
     "Languages": validate_language,
 }
+
+
+def prepare_import_employee_command(values: Mapping[str, Any], *, tenant_id: int) -> tuple[dict[str, Any], list[ImportIssue]]:
+    """Fill legacy NOT NULL compatibility fields without inventing contact data.
+
+    The generated values are reserved, deterministic placeholders.  They are only
+    used for imports whose source workbook omits the value and every substitution
+    is retained as an actionable preview warning.
+    """
+    command = dict(values)
+    employee_number = str(command.get("employee_number") or "").strip()
+    digest = sha256(f"{int(tenant_id)}:{employee_number}".encode("utf-8")).hexdigest()
+    warnings: list[ImportIssue] = []
+
+    if not str(command.get("work_email") or "").strip():
+        command["work_email"] = f"pending-import+{digest[:24]}@{IMPORT_FALLBACK_EMAIL_DOMAIN}"
+        warnings.append(ImportIssue(
+            "IMPORT_FALLBACK_WORK_EMAIL",
+            "work_email kosong; placeholder non-kontak dibuat dan wajib diganti sebelum Employee diaktifkan.",
+            severity="warning", sheet="Employees", column="work_email",
+        ))
+    if not str(command.get("primary_phone") or "").strip():
+        command["primary_phone"] = f"000{int(digest[:12], 16) % 10**12:012d}"
+        warnings.append(ImportIssue(
+            "IMPORT_FALLBACK_PRIMARY_PHONE",
+            "primary_phone kosong; placeholder non-kontak dibuat dan wajib diganti sebelum Employee diaktifkan.",
+            severity="warning", sheet="Employees", column="primary_phone",
+        ))
+    if not str(command.get("marital_status") or "").strip():
+        command["marital_status"] = "unknown"
+        warnings.append(ImportIssue(
+            "IMPORT_FALLBACK_MARITAL_STATUS",
+            "marital_status kosong; status unknown disimpan dan wajib dilengkapi sebelum Employee diaktifkan.",
+            severity="warning", sheet="Employees", column="marital_status",
+        ))
+    return command, warnings
+
+
+def prepare_import_child_payload(
+    sheet_name: str, values: Mapping[str, Any],
+) -> tuple[dict[str, Any], list[ImportIssue]]:
+    """Normalize safe legacy child values and return actionable warnings."""
+
+    command = dict(values)
+    warnings: list[ImportIssue] = []
+    if (
+        sheet_name == "Addresses"
+        and str(command.get("address_type") or "").strip().casefold() == "registered"
+        and command.get("is_same_as_registered") is True
+    ):
+        command["is_same_as_registered"] = False
+        warnings.append(ImportIssue(
+            "IMPORT_REGISTERED_ADDRESS_SELF_COPY_NORMALIZED",
+            "Alamat registered tidak dapat menjadi salinan dirinya sendiri; nilai dinormalisasi menjadi false.",
+            severity="warning", sheet="Addresses", column="is_same_as_registered",
+        ))
+    return command, warnings
+
+
+def import_compatibility_value_is_valid(field: str, value: object) -> bool:
+    """Check a Legal Compliance value before mirroring it to Payroll Finance."""
+    try:
+        validate_payroll_finance_profile({field: value, "verification_status": "unverified"})
+    except EmployeeValidationError:
+        return False
+    return True
 
 
 def ensure_employee_import_phase4_schema(conn: sqlite3.Connection) -> None:
@@ -108,6 +186,7 @@ def ensure_employee_import_phase4_schema(conn: sqlite3.Connection) -> None:
             ON employee_import_issues(tenant_id, batch_id, severity, sheet_name, row_number);
         """
     )
+    ensure_employee_import_review_buffer_schema(conn)
     columns = {row[1] for row in conn.execute("PRAGMA table_info(employee_import_batches)")}
     if "preview_json" not in columns:
         conn.execute("ALTER TABLE employee_import_batches ADD COLUMN preview_json TEXT NOT NULL DEFAULT '[]'")
@@ -160,11 +239,12 @@ class ImportIssue:
 
 class EmployeeImportValidationService:
     def __init__(self, conn: sqlite3.Connection, *, storage_root: str | Path, manifest_secret: bytes,
-                 clock=None):
+                 clock=None, review_buffer_enabled: bool = False):
         self.conn = conn
         self.root = Path(storage_root).resolve()
         self.secret = manifest_secret
         self.clock = clock or (lambda: datetime.now(timezone.utc))
+        self.review_buffer_enabled = bool(review_buffer_enabled)
         ensure_employee_import_phase4_schema(conn)
 
     def upload_and_validate(self, actor: object, *, tenant_id: int, filename: str,
@@ -202,10 +282,16 @@ class EmployeeImportValidationService:
             raise
         self._set_status(batch_id, "VALIDATING", timestamp)
         try:
-            parsed = parse_employee_import_xlsx(payload, filename=safe_name, content_type=content_type,
-                                                secret=self.secret, expected_tenant_id=int(tenant_id), now=now)
+            parsed = parse_employee_import_xlsx(
+                payload, filename=safe_name, content_type=content_type,
+                secret=self.secret, expected_tenant_id=int(tenant_id), now=now,
+                allow_tenant_mismatch=self.review_buffer_enabled,
+                allow_signature_mismatch=self.review_buffer_enabled,
+            )
             issues = self._validate_domain(parsed, user, int(tenant_id))
             self._finish(batch_id, parsed, issues, now)
+            if self.review_buffer_enabled:
+                self._stage_review_candidates(user, int(tenant_id), batch_id, parsed, issues)
         except EmployeeImportParserError as exc:
             details = exc.details
             issue = ImportIssue(exc.code, exc.message, sheet=details.get("sheet") or "__Workbook",
@@ -232,11 +318,112 @@ class EmployeeImportValidationService:
         result["issues_url"] = f"/dashboard/admin/employees/import/batches/{row['batch_id']}/issues"
         result["error_workbook_url"] = f"/dashboard/admin/employees/import/batches/{row['batch_id']}/errors.xlsx"
         result["result_url"] = f"/dashboard/admin/employees/import/batches/{row['batch_id']}/result"
+        result["review_url"] = f"/dashboard/admin/employees/import?batch_id={row['batch_id']}&view=buffer"
         result["preview"] = json.loads(row["preview_json"] or "[]")
+        review_rows = self.conn.execute(
+            """SELECT status,COUNT(*) AS total FROM employee_import_candidates
+                 WHERE tenant_id=? AND batch_id=? GROUP BY status""",
+            (int(tenant_id), row["batch_id"]),
+        ).fetchall()
+        result["review_summary"] = {item["status"]: int(item["total"]) for item in review_rows}
         for private_field in ("preview_json", "storage_key", "id", "claim_token", "idempotency_key",
                               "commit_result_json"):
             result.pop(private_field, None)
         return result
+
+    def _stage_review_candidates(
+        self,
+        actor: EmployeeActor,
+        tenant_id: int,
+        batch_id: str,
+        parsed: ParsedEmployeeWorkbook,
+        issues: list[ImportIssue],
+    ) -> None:
+        sheet_map = {sheet.name: sheet for sheet in parsed.sheets}
+        child_rows_by_number: dict[str, list[tuple[str, Any]]] = {}
+        for sheet in parsed.sheets:
+            if sheet.name in {"Instructions", "References", "Employees"}:
+                continue
+            for row in sheet.rows:
+                number = str(row.to_dict().get("employee_number") or "").strip().casefold()
+                if number:
+                    child_rows_by_number.setdefault(number, []).append((sheet.name, row))
+
+        known_locations = {
+            (sheet.name, row.row_number)
+            for sheet in parsed.sheets
+            for row in sheet.rows
+            if sheet.name not in {"Instructions", "References"}
+        }
+        global_issues = [
+            issue for issue in issues
+            if issue.row is None or (str(issue.sheet or ""), int(issue.row or 0)) not in known_locations
+            and str(issue.sheet or "") not in {"Employees"}
+        ]
+
+        drafts: list[EmployeeImportCandidateDraft] = []
+        for employee_row in sheet_map["Employees"].rows:
+            raw_values = employee_row.to_dict()
+            values, _fallback_warnings = prepare_import_employee_command(raw_values, tenant_id=tenant_id)
+            number = str(values.get("employee_number") or "").strip()
+            related_children = child_rows_by_number.get(number.casefold(), [])
+            locations = {("Employees", employee_row.row_number)} | {
+                (sheet_name, child_row.row_number) for sheet_name, child_row in related_children
+            }
+            candidate_issues = [
+                issue for issue in issues
+                if issue in global_issues or (str(issue.sheet or ""), int(issue.row or 0)) in locations
+            ]
+            error_count = sum(issue.severity == "error" for issue in candidate_issues)
+            warning_count = sum(issue.severity == "warning" for issue in candidate_issues)
+            join_date = values.get("join_date") if isinstance(values.get("join_date"), date) else None
+            drafts.append(EmployeeImportCandidateDraft(
+                source_row_number=employee_row.row_number,
+                employee_number=number,
+                full_name=str(values.get("full_name") or ""),
+                join_date=join_date,
+                payload=values,
+                children=tuple(CandidateChildDraft(
+                    sheet_name=sheet_name,
+                    source_row_number=child_row.row_number,
+                    payload=prepare_import_child_payload(sheet_name, child_row.to_dict())[0],
+                ) for sheet_name, child_row in related_children),
+                warning_count=warning_count,
+                error_count=error_count,
+                status="BLOCKED" if error_count else "NEEDS_REVIEW",
+            ))
+
+        for superseded in parsed.superseded_candidates:
+            values, _fallback_warnings = prepare_import_employee_command(
+                superseded.employee_row.to_dict(), tenant_id=tenant_id,
+            )
+            duplicate_warnings = [
+                issue for issue in issues
+                if issue.code == "DUPLICATE_NAME_LATEST_JOIN_DATE_SELECTED"
+                and issue.row == superseded.employee_row.row_number
+            ]
+            join_date = values.get("join_date") if isinstance(values.get("join_date"), date) else None
+            drafts.append(EmployeeImportCandidateDraft(
+                source_row_number=superseded.employee_row.row_number,
+                employee_number=str(values.get("employee_number") or "").strip(),
+                full_name=str(values.get("full_name") or ""),
+                join_date=join_date,
+                payload=values,
+                children=tuple(CandidateChildDraft(
+                    sheet_name=sheet_name,
+                    source_row_number=child_row.row_number,
+                    payload=prepare_import_child_payload(sheet_name, child_row.to_dict())[0],
+                ) for sheet_name, child_row in superseded.child_rows),
+                warning_count=max(1, len(duplicate_warnings)),
+                error_count=0,
+                status="SUPERSEDED",
+            ))
+
+        EmployeeImportBufferService(
+            self.conn, clock=self.clock,
+        ).stage_batch_candidates(
+            actor, tenant_id=tenant_id, batch_id=batch_id, candidates=drafts,
+        )
 
     def list_issues(self, actor: object, *, tenant_id: int, batch_id: str, page: int = 1,
                     per_page: int = 50, severity: str | None = None) -> dict[str, Any]:
@@ -292,6 +479,33 @@ class EmployeeImportValidationService:
                          tenant_id: int) -> list[ImportIssue]:
         issues: list[ImportIssue] = []
         sheet_map = {sheet.name: sheet for sheet in parsed.sheets}
+        if parsed.manifest.tenant_id != int(tenant_id):
+            issues.append(ImportIssue(
+                "TEMPLATE_TENANT_MISMATCH_ACCEPTED",
+                "Template berasal dari tenant lain; data divalidasi ulang dan akan masuk hanya ke tenant aktif.",
+                severity="warning",
+                sheet="__Workbook",
+                row=1,
+                column="structure",
+            ))
+        if not employee_import_manifest_signature_matches(parsed.manifest, self.secret):
+            issues.append(ImportIssue(
+                "TEMPLATE_SIGNATURE_MISMATCH_ACCEPTED",
+                "Signature berasal dari konfigurasi aplikasi lain; workbook divalidasi penuh sebelum masuk buffer.",
+                severity="warning",
+                sheet="__Workbook",
+                row=1,
+                column="structure",
+            ))
+        for resolution in parsed.duplicate_name_resolutions:
+            issues.append(ImportIssue(
+                "DUPLICATE_NAME_LATEST_JOIN_DATE_SELECTED",
+                "Nama yang sama di workbook disaring; data dengan tanggal bergabung paling akhir dipertahankan.",
+                severity="warning",
+                sheet="Employees",
+                row=resolution.discarded_row_number,
+                column="full_name",
+            ))
         restricted_present = any(sheet_map.get(name) and sheet_map[name].rows
                                  for name in RESTRICTED_SHEETS)
         if restricted_present and not actor.has_any(EMPLOYEE_RESTRICTED_PERMISSIONS):
@@ -305,7 +519,8 @@ class EmployeeImportValidationService:
         current_refs = EmployeeImportReferenceResolver(self.conn).resolve(tenant_id=tenant_id)
         if reference_snapshot_hash(current_refs) != parsed.manifest.reference_snapshot_hash:
             issues.append(ImportIssue("REFERENCE_SNAPSHOT_STALE",
-                                      "Reference template sudah berubah; unduh template terbaru.",
+                                      "Reference template berbeda; semua kode divalidasi ulang terhadap tenant aktif.",
+                                      severity="warning" if self.review_buffer_enabled else "error",
                                       sheet="References", row=1, column="code"))
         references: dict[str, set[str]] = {}
         for item in current_refs:
@@ -322,7 +537,12 @@ class EmployeeImportValidationService:
         seen_primary_phones: dict[str, int] = {}
         known_batch = set()
         for row in employee_rows:
-            values = row.to_dict()
+            values, row_warnings = prepare_import_employee_command(row.to_dict(), tenant_id=tenant_id)
+            for warning in row_warnings:
+                issues.append(ImportIssue(
+                    warning.code, warning.message, severity=warning.severity,
+                    sheet=warning.sheet, row=row.row_number, column=warning.column,
+                ))
             number = str(values.get("employee_number") or "").strip()
             folded = number.casefold()
             if not number:
@@ -352,7 +572,7 @@ class EmployeeImportValidationService:
                         sheet="Employees", row=row.row_number, column="primary_phone"))
                 else:
                     seen_primary_phones[primary_phone] = row.row_number
-            for column in REQUIRED_COLUMNS["Employees"]:
+            for column in REQUIRED_COLUMNS["Employees"] - {"work_email", "primary_phone", "marital_status"}:
                 if values.get(column) is None:
                     issues.append(ImportIssue("REQUIRED_FIELD_MISSING", f"{column} wajib diisi.",
                                               sheet="Employees", row=row.row_number, column=column))
@@ -393,7 +613,12 @@ class EmployeeImportValidationService:
             if sheet_name in {"Instructions", "References", "Employees"}:
                 continue
             for row in sheet.rows:
-                values = row.to_dict()
+                values, child_warnings = prepare_import_child_payload(sheet_name, row.to_dict())
+                for warning in child_warnings:
+                    issues.append(ImportIssue(
+                        warning.code, warning.message, severity=warning.severity,
+                        sheet=warning.sheet, row=row.row_number, column=warning.column,
+                    ))
                 number = str(values.get("employee_number") or "").strip().casefold()
                 for column in REQUIRED_COLUMNS.get(sheet_name, ()):
                     if values.get(column) is None:
@@ -426,6 +651,25 @@ class EmployeeImportValidationService:
                     issues.append(ImportIssue("CHILD_FIELD_INVALID", exc.message, sheet=sheet_name,
                                               row=row.row_number,
                                               column=str(exc.details.get("field") or "row")))
+                if sheet_name == "Legal_Compliance":
+                    compatibility_fields = {
+                        "npwp": "tax_number",
+                        "bpjs_kesehatan": "bpjs_health_number",
+                        "bpjs_tk": "bpjs_employment_number",
+                    }
+                    compatibility_field = compatibility_fields.get(
+                        str(values.get("compliance_type") or "").strip().casefold()
+                    )
+                    document_number = values.get("document_number")
+                    if compatibility_field and document_number and not import_compatibility_value_is_valid(
+                        compatibility_field, document_number
+                    ):
+                        issues.append(ImportIssue(
+                            "IMPORT_COMPATIBILITY_MIRROR_DEFERRED",
+                            f"{compatibility_field} tidak valid untuk Payroll Finance; data legal disimpan tanpa mirror dan wajib dilengkapi.",
+                            severity="warning", sheet=sheet_name, row=row.row_number,
+                            column="document_number",
+                        ))
                 if sheet_name == "Addresses":
                     addresses.setdefault(number, []).append(values)
                 elif sheet_name == "Family_Members":
@@ -542,7 +786,7 @@ class EmployeeImportValidationService:
                             sheet=sheet_name, row=row.row_number, column="language_name"))
                     language_keys.add(key)
         for row in employee_rows:
-            values = row.to_dict()
+            values, _warnings = prepare_import_employee_command(row.to_dict(), tenant_id=tenant_id)
             number = str(values.get("employee_number") or "").strip().casefold()
             registered = [item for item in addresses.get(number, [])
                           if item.get("address_type") == "registered" and item.get("is_primary") is True]

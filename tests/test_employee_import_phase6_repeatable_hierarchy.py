@@ -157,6 +157,46 @@ def test_phase6_commits_repeatable_children_and_resolves_existing_and_batch_hier
     conn.close()
 
 
+def test_review_buffer_bulk_approval_orders_intra_batch_hierarchy_dependencies(phase6_app):
+    app, path, _storage = phase6_app
+    app.config["EMPLOYEE_IMPORT_REVIEW_BUFFER_ENABLED"] = True
+    batch, first, second = _upload(app)
+    assert batch["status"] == "READY"
+    conn = _connect(path)
+    candidates = conn.execute(
+        """SELECT candidate_id,employee_number FROM employee_import_candidates
+             WHERE batch_id=? ORDER BY source_row_number""", (batch["batch_id"],),
+    ).fetchall()
+    assert [row["employee_number"] for row in candidates] == [first, second]
+    conn.close()
+
+    with app.test_client() as client:
+        _login(client)
+        approved = client.post(
+            "/dashboard/admin/employees/import/candidates/approve",
+            json={
+                "batch_id": batch["batch_id"],
+                "candidate_ids": [row["candidate_id"] for row in candidates],
+            },
+            headers={"X-CSRF-Token": "phase6-csrf", "Idempotency-Key": "phase6-buffer-hierarchy-01"},
+        )
+        assert approved.status_code == 200, approved.get_data(as_text=True)
+        assert (approved.get_json()["imported_count"], approved.get_json()["failed_count"]) == (2, 0)
+
+    conn = _connect(path)
+    employees = {
+        row["employee_number"]: dict(row) for row in conn.execute(
+            """SELECT e.employee_number,e.id,em.supervisor_employee_id,em.manager_employee_id
+                 FROM employees e JOIN employee_employments em ON em.employee_id=e.id
+                WHERE e.employee_number IN (?,?)""", (first, second),
+        ).fetchall()
+    }
+    assert employees[first]["supervisor_employee_id"] == 800
+    assert employees[first]["manager_employee_id"] == employees[second]["id"]
+    assert employees[second]["supervisor_employee_id"] == 800
+    conn.close()
+
+
 @pytest.mark.parametrize(("mode", "expected_code"), [
     ("cycle", "HIERARCHY_CYCLE"),
     ("cross", "REFERENCE_NOT_FOUND"),

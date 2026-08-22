@@ -1,7 +1,7 @@
 ---
 title: Employee Import Phase 7 Education and Experience
 document_type: evidence
-status: COMPLETE
+status: HISTORICAL
 module: employee
 last_verified: 2026-08-15
 ---

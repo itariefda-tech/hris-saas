@@ -39,6 +39,11 @@ class EmployeeCreateConflict(EmployeeServiceError):
     code = "employee_create_conflict"
 
 
+class EmployeeImportBufferConflict(EmployeeServiceError):
+    status_code = 409
+    code = "employee_import_buffer_conflict"
+
+
 class EmployeeCreateInvariantError(EmployeeServiceError):
     status_code = 500
     code = "employee_create_invariant_error"

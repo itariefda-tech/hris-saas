@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 from io import BytesIO
+import json
+import os
 import sqlite3
 import time
 import tracemalloc
@@ -12,7 +14,7 @@ import pytest
 import app as presensi
 
 from services.employee import (
-    EmployeeImportTemplateGenerator,
+    EmployeeImportBufferConflict, EmployeeImportCommitService, EmployeeImportTemplateGenerator,
     EmployeeImportValidationService,
     EmployeeServiceNotFound,
     employee_import_manifest_secret,
@@ -68,7 +70,9 @@ def _workbook(template, *, duplicate=False, bad_reference=False):
         employee[4] = "not-a-gender"
     workbook["Employees"].append(employee)
     if duplicate:
-        workbook["Employees"].append(employee)
+        duplicate_employee = list(employee)
+        duplicate_employee[1] = "Nama Import Kedua"
+        workbook["Employees"].append(duplicate_employee)
     workbook["Addresses"].append(
         ["EMP-0041", "registered", "Jl. Aman 1", "DKI", "Jakarta", None, None,
          "10110", True, False, False])
@@ -100,6 +104,190 @@ def test_valid_preview_is_ready_reload_safe_and_never_mutates_employee(phase4):
     assert _counts(conn) == before
 
 
+def test_missing_legacy_contacts_become_actionable_warnings_with_safe_fallbacks(phase4):
+    conn, service, template = phase4
+    workbook = load_workbook(BytesIO(template.payload))
+    workbook["Employees"].append([
+        "EMP-0042", "Nama Fallback", None, None, "male", None,
+        None, None, None, "A+", "Indonesia", None, None, "permanent",
+        None, None, None, None, None, None, None, None, None, None, None, None, False,
+    ])
+    workbook["Addresses"].append(
+        ["EMP-0042", "registered", "Jl. Aman 2", "DKI", "Jakarta", None, None,
+         "10110", True, False, False]
+    )
+    output = BytesIO(); workbook.save(output); workbook.close()
+
+    result = service.upload_and_validate(
+        ACTOR, tenant_id=TENANT, filename=template.filename,
+        content_type=XLSX_CONTENT_TYPE, payload=output.getvalue(),
+    )
+    issues = service.list_issues(ACTOR, tenant_id=TENANT, batch_id=result["batch_id"], per_page=100)["items"]
+
+    assert result["status"] == "READY"
+    assert result["error_count"] == 0
+    assert result["warning_count"] == 3
+    assert {item["code"] for item in issues} == {
+        "IMPORT_FALLBACK_WORK_EMAIL",
+        "IMPORT_FALLBACK_PRIMARY_PHONE",
+        "IMPORT_FALLBACK_MARITAL_STATUS",
+    }
+    assert _counts(conn) == (0, 0, 0, 0)
+
+
+def test_duplicate_name_preview_keeps_latest_join_date_and_records_warning(phase4):
+    conn, service, template = phase4
+    workbook = load_workbook(BytesIO(template.payload))
+    older = [
+        "EMP-OLD", "Nama Sama", "old@example.test", "081234567890", "male", "single", None, "2021-01-07",
+        None, None, "Indonesia", None, None, "permanent", None, None, None, None, None, None, None, None,
+        None, None, None, None, False,
+    ]
+    newer = [
+        "EMP-NEW", "  nama sama  ", "new@example.test", "081234567891", "male", "single", None, "2026-01-07",
+        None, None, "Indonesia", None, None, "permanent", None, None, None, None, None, None, None, None,
+        None, None, None, None, False,
+    ]
+    workbook["Employees"].append(older)
+    workbook["Employees"].append(newer)
+    workbook["Addresses"].append(["EMP-OLD", "registered", "Jl. Lama", "DKI", "Jakarta", None, None, "10110", True, False, False])
+    workbook["Addresses"].append(["EMP-NEW", "registered", "Jl. Baru", "DKI", "Jakarta", None, None, "10110", True, False, False])
+    output = BytesIO(); workbook.save(output); workbook.close()
+
+    result = service.upload_and_validate(
+        ACTOR, tenant_id=TENANT, filename=template.filename,
+        content_type=XLSX_CONTENT_TYPE, payload=output.getvalue(),
+    )
+    issues = service.list_issues(ACTOR, tenant_id=TENANT, batch_id=result["batch_id"], per_page=100)["items"]
+
+    assert result["status"] == "READY"
+    assert result["employee_count"] == 1
+    assert result["child_count"] == 1
+    assert result["warning_count"] == 1
+    assert issues[0]["code"] == "DUPLICATE_NAME_LATEST_JOIN_DATE_SELECTED"
+    assert _counts(conn) == (0, 0, 0, 0)
+
+
+def test_review_buffer_cutover_stages_candidates_and_blocks_direct_commit(phase4):
+    conn, legacy_service, template = phase4
+    service = EmployeeImportValidationService(
+        conn,
+        storage_root=legacy_service.root,
+        manifest_secret=SECRET,
+        clock=lambda: NOW,
+        review_buffer_enabled=True,
+    )
+    result = service.upload_and_validate(
+        ACTOR, tenant_id=TENANT, filename=template.filename,
+        content_type=XLSX_CONTENT_TYPE, payload=_workbook(template),
+    )
+
+    assert result["status"] == "READY"
+    assert result["review_status"] == "STAGED"
+    assert result["review_summary"] == {"NEEDS_REVIEW": 1}
+    assert conn.execute(
+        "SELECT COUNT(*) FROM employee_import_candidates WHERE tenant_id=? AND batch_id=?",
+        (TENANT, result["batch_id"]),
+    ).fetchone()[0] == 1
+    assert _counts(conn) == (0, 0, 0, 0)
+
+    with pytest.raises(EmployeeImportBufferConflict):
+        EmployeeImportCommitService(
+            conn, storage_root=legacy_service.root, manifest_secret=SECRET,
+            clock=lambda: NOW, require_review_buffer=True,
+        ).commit(
+            ACTOR, tenant_id=TENANT, batch_id=result["batch_id"],
+            idempotency_key="review-buffer-block-01", confirmed=True,
+            warnings_acknowledged=True,
+        )
+    assert _counts(conn) == (0, 0, 0, 0)
+
+
+def test_review_buffer_accepts_valid_cross_tenant_template_as_warning(phase4):
+    conn, legacy_service, _template = phase4
+    conn.execute("INSERT INTO tenants VALUES(42,'phase-4-source','active')")
+    source_actor = {**ACTOR, "tenant_id": 42}
+    source_template = EmployeeImportTemplateGenerator(
+        conn, manifest_secret=employee_import_manifest_secret("phase4-other-app-secret"), clock=lambda: NOW,
+        nonce_factory=lambda: "phase4_cross_tenant_nonce_01",
+    ).generate(source_actor, tenant_id=42)
+    service = EmployeeImportValidationService(
+        conn, storage_root=legacy_service.root, manifest_secret=SECRET,
+        clock=lambda: NOW, review_buffer_enabled=True,
+    )
+    workbook = load_workbook(BytesIO(_workbook(source_template)))
+    workbook["Addresses"]["J3"] = True
+    output = BytesIO(); workbook.save(output); workbook.close()
+
+    result = service.upload_and_validate(
+        ACTOR, tenant_id=TENANT, filename=source_template.filename,
+        content_type=XLSX_CONTENT_TYPE, payload=output.getvalue(),
+    )
+    issues = service.list_issues(
+        ACTOR, tenant_id=TENANT, batch_id=result["batch_id"], per_page=100,
+    )["items"]
+
+    assert result["status"] == "READY"
+    assert result["review_status"] == "STAGED"
+    assert result["employee_count"] == 1
+    assert result["error_count"] == 0
+    assert {item["code"] for item in issues} == {
+        "TEMPLATE_TENANT_MISMATCH_ACCEPTED",
+        "TEMPLATE_SIGNATURE_MISMATCH_ACCEPTED",
+        "IMPORT_REGISTERED_ADDRESS_SELF_COPY_NORMALIZED",
+    }
+    assert {item["severity"] for item in issues} == {"warning"}
+    assert conn.execute(
+        "SELECT COUNT(*) FROM employee_import_candidates WHERE tenant_id=? AND batch_id=?",
+        (TENANT, result["batch_id"]),
+    ).fetchone()[0] == 1
+    child = conn.execute(
+        """SELECT payload_json FROM employee_import_candidate_children
+             WHERE tenant_id=? AND batch_id=? AND sheet_name='Addresses'""",
+        (TENANT, result["batch_id"]),
+    ).fetchone()
+    assert json.loads(child["payload_json"])["is_same_as_registered"] is False
+    assert _counts(conn) == (0, 0, 0, 0)
+
+
+def test_review_buffer_keeps_latest_name_candidate_and_exposes_older_as_superseded(phase4):
+    conn, legacy_service, template = phase4
+    workbook = load_workbook(BytesIO(template.payload))
+    for number, name, join_date, phone in (
+        ("EMP-OLD", "Nama Sama", "2021-01-07", "081234567890"),
+        ("EMP-NEW", " nama sama ", "2026-01-07", "081234567891"),
+    ):
+        workbook["Employees"].append([
+            number, name, f"{number.lower()}@example.test", phone, "male", "single", None, join_date,
+            None, None, "Indonesia", None, None, "permanent", None, None, None, None, None, None,
+            None, None, None, None, None, None, False,
+        ])
+        workbook["Addresses"].append([
+            number, "registered", f"Jl. {number}", "DKI", "Jakarta", None, None,
+            "10110", True, False, False,
+        ])
+    output = BytesIO(); workbook.save(output); workbook.close()
+
+    result = EmployeeImportValidationService(
+        conn, storage_root=legacy_service.root, manifest_secret=SECRET,
+        clock=lambda: NOW, review_buffer_enabled=True,
+    ).upload_and_validate(
+        ACTOR, tenant_id=TENANT, filename=template.filename,
+        content_type=XLSX_CONTENT_TYPE, payload=output.getvalue(),
+    )
+    rows = conn.execute(
+        """SELECT employee_number,status,join_date FROM employee_import_candidates
+             WHERE tenant_id=? AND batch_id=? ORDER BY source_row_number""",
+        (TENANT, result["batch_id"]),
+    ).fetchall()
+
+    assert [(row["employee_number"], row["status"]) for row in rows] == [
+        ("EMP-OLD", "SUPERSEDED"), ("EMP-NEW", "NEEDS_REVIEW"),
+    ]
+    assert result["review_summary"] == {"NEEDS_REVIEW": 1, "SUPERSEDED": 1}
+    assert _counts(conn) == (0, 0, 0, 0)
+
+
 def test_invalid_preview_persists_stable_safe_issues_and_error_workbook(phase4):
     conn, service, template = phase4
     before = _counts(conn)
@@ -125,6 +313,7 @@ def test_validation_blocks_duplicate_normalized_identity_before_commit(phase4):
                 None, None, None, None, None, None, None, None, None, None, None, None, False]
     duplicate = list(employee)
     duplicate[0] = "EMP-0042"
+    duplicate[1] = "Nama Lain"
     duplicate[2] = "IMPORT@example.test"
     duplicate[3] = "0812 3456 7890"
     workbook["Employees"].append(employee)
@@ -157,7 +346,9 @@ def test_batch_and_file_are_actor_tenant_scoped_and_cleanup_is_idempotent(phase4
     batch_id = result["batch_id"]
     row = conn.execute("SELECT storage_key FROM employee_import_batches WHERE batch_id=?", (batch_id,)).fetchone()
     staged = service._storage_path(row["storage_key"])
-    assert staged.exists() and staged.stat().st_mode & 0o077 == 0
+    assert staged.exists()
+    if os.name != "nt":
+        assert staged.stat().st_mode & 0o077 == 0
     with pytest.raises(EmployeeServiceNotFound):
         service.get_batch({**ACTOR, "id": 10}, tenant_id=TENANT, batch_id=batch_id)
     conn.execute("UPDATE employee_import_batches SET expires_at=? WHERE batch_id=?",

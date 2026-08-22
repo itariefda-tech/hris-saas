@@ -11,6 +11,7 @@
     <button class="tab-btn hr-binder-tab employee-create-parent-tab" type="button" role="tab" aria-selected="false" data-employee-create-parent-tab="additional-information" aria-controls="employee-create-parent-panel-additional-information"><span class="hr-binder-tab__index">06</span><span class="hr-binder-tab__label">Additional</span></button>
   </nav>
 
+  <div class="hr-binder-panel employee-create-binder-panel">
   <section id="employee-create-parent-panel-personal" class="employee-create-parent-panel is-active" role="tabpanel" data-employee-create-parent-panel="personal">
     <div class="employee-create-card">
       <nav class="employee-create-child-tabs" role="tablist" aria-label="Personal Child Tabs" data-employee-create-child-group="personal">
@@ -323,6 +324,7 @@
   <div class="employee-create-actions">
     <button type="submit" class="btn">{{ form_submit_label or 'Save Employee' }}</button>
     <a href="{{ url_for('admin.employees') }}" class="btn secondary">Cancel</a>
+  </div>
   </div>
 </form>
 <dialog class="employee-nip-dialog" data-employee-nip-dialog aria-labelledby="employee-nip-dialog-title" data-employee-id="{{ employee.id if employee and employee.id else '' }}">

@@ -1,7 +1,7 @@
 ---
 title: Employee Import XLSX Phase 6 Repeatable and Hierarchy
 document_type: execution-evidence
-status: COMPLETE
+status: HISTORICAL
 module: employee
 last_verified: 2026-08-15
 code_references:

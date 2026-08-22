@@ -162,7 +162,34 @@ def test_phase10_list_toolbar_and_workspace_are_separate_accessible_and_single_i
     assert "Import Employee dari XLSX" not in html
     assert "Kembali ke List" not in html
     assert ">Unduh Template<" in html and "Unduh Template v3" not in html
+    assert 'class="employee-import-hero card"' not in html
+    assert "Employee · Create-only · Review buffer" not in html
     assert "employee_import_phase10.css" in html
+    assert 'class="card hr-binder employee-import-binder"' in html
+    assert 'class="employee-import-binder-toolbar"' in html
+    assert 'class="employee-import-binder-actions"' in html
+    assert 'class="tabs hr-binder-tabs employee-import-tabs"' in html
+    assert 'data-import-view-tab="upload"' in html
+    assert 'data-import-view-tab="buffer"' in html
+    assert "data-import-buffer-ready" not in html
+    assert "data-import-open-buffer" not in html
+    assert "Kandidat siap direview" not in html
+    assert 'data-buffer-refresh hidden' in html
+    assert 'data-buffer-filter-reset hidden' in html
+    assert ">Apply<" in html
+    assert ">Terapkan<" not in html
+    assert "data-buffer-pagination-actions hidden" in html
+    assert 'id="employee-import-panel-upload"' in html
+    assert 'id="employee-import-panel-buffer"' in html
+    assert 'class="hr-binder-tab__index">01<' in html
+    assert 'class="hr-binder-tab__index">02<' in html
+    assert "Review Buffer" in html
+    assert "data-buffer-select-visible" in html
+    assert "data-buffer-approve" in html and "data-buffer-reject" in html
+    assert "data-buffer-discard" in html and "Hapus Buffer Batch Ini" in html
+    assert "data-buffer-discard-dialog" in html and "data-discard-url-template" in html
+    assert "data-import-open-confirm" not in html
+    assert "Commit Employee draft" not in html
     assert 'data-initial-batch-id="opaque-batch"' in restored.get_data(as_text=True)
 
 

@@ -8,7 +8,10 @@ from .errors import EmployeeValidationError
 
 
 GENDER_VALUES = {"male", "female"}
-MARITAL_STATUS_VALUES = {"single", "married", "divorced", "widowed"}
+MARITAL_STATUS_VALUES = {"single", "married", "divorced", "widowed", "unknown"}
+BLOOD_TYPE_VALUES = frozenset({
+    "A", "A+", "A-", "B", "B+", "B-", "AB", "AB+", "AB-", "O", "O+", "O-", "UNKNOWN",
+})
 EMPLOYMENT_STATUS_VALUES = {
     "draft",
     "active",
@@ -422,7 +425,7 @@ def validate_personal_profile(payload: dict) -> PersonalProfilePayload:
     blood_type = clean_text(payload.get("blood_type"))
     if blood_type:
         blood_type = blood_type.upper()
-        if blood_type not in {"A", "B", "AB", "O", "unknown"}:
+        if blood_type not in BLOOD_TYPE_VALUES:
             raise EmployeeValidationError("Golongan darah tidak valid.", details={"field": "blood_type"})
     return PersonalProfilePayload(
         gender=gender,

@@ -104,6 +104,9 @@ def test_holiday_calendar_page_and_api_crud(tmp_path, monkeypatch):
     assert "Schedule Rules" in page_html
     assert "Holiday Calendar" in page_html
     assert 'data-holiday-form' in page_html
+    assert 'class="form-grid holiday-calendar-form"' in page_html
+    assert "Global scope" in page_html
+    assert "Tenant/global scope" not in page_html
     assert 'shift_tab=holiday-calendar' in page_html
     assert create_response.status_code == 201
     assert created["scope"] == "site"
@@ -114,6 +117,9 @@ def test_holiday_calendar_page_and_api_crud(tmp_path, monkeypatch):
     assert update_response.get_json()["data"]["pay_status"] == "premium"
     assert archive_response.status_code == 200
     assert archived["status"] == "archived"
+
+    styles = (Path(__file__).resolve().parents[1] / "static" / "css" / "dashboard.css").read_text(encoding="utf-8")
+    assert ".holiday-calendar-form{\n  grid-template-columns:repeat(5, minmax(0, 1fr));\n}" in styles
 
 
 def test_recurring_holiday_is_used_by_attendance_processing(tmp_path, monkeypatch):

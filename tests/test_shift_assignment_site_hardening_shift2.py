@@ -218,6 +218,22 @@ def test_r1f_shift_input_is_not_an_assignment_tenant_authority(shift2_db):
         conn.close()
 
 
+def test_assignment_tenant_scope_falls_back_to_client_and_remains_fail_closed(shift2_db):
+    conn = presensi._db_connect()
+    try:
+        conn.execute("UPDATE sites SET tenant_id = NULL WHERE id = 8101")
+        service = AssignmentService(conn)
+        with pytest.raises(EmployeeValidationError, match="tenant Site"):
+            service.create_assignment(
+                _assignment_payload(employee_user_id=8201, start_date="2026-09-01")
+            )
+        accepted = service.create_assignment(_assignment_payload())
+    finally:
+        conn.close()
+
+    assert accepted["tenant_id"] == shift2_db["tenant_a"]
+
+
 def test_shift2_rejects_inactive_site_and_invalid_period(shift2_db):
     conn = presensi._db_connect()
     try:

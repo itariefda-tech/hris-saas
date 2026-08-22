@@ -1,7 +1,7 @@
 ---
 title: Employee Import XLSX Phase 5 Core Batch Commit
 document_type: execution-evidence
-status: COMPLETE
+status: HISTORICAL
 module: employee
 last_verified: 2026-08-15
 code_references:

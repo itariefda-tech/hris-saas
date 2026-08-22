@@ -93,6 +93,10 @@ def test_workflow_analytics_json_and_csv_export(rehire_phase6_db):
     assert csv_rows[1][1] == draft["movement_number"]
     page_html = page.get_data(as_text=True)
     assert "Workflow Analytics" in page_html
+    assert 'class="workflow-analytics-period-form"' in page_html
+    assert 'aria-label="Filter periode Workflow Analytics"' in page_html
+    assert ">Apply</button>" in page_html
+    assert "Terapkan Periode" not in page_html
     assert "Export Audit CSV" in page_html
     assert "Rata-rata Approval" in page_html
 
@@ -100,7 +104,13 @@ def test_workflow_analytics_json_and_csv_export(rehire_phase6_db):
 def test_stage9_reporting_is_documented_as_read_only_ui():
     root = Path(presensi.__file__).resolve().parent
     template = (root / "templates/dashboard/admin_approvals.html").read_text(encoding="utf-8")
+    dashboard_css = (root / "static/css/dashboard.css").read_text(encoding="utf-8")
     assert 'data-tab="workflow-analytics"' in template
     assert "workflow_analytics.summary" in template
     assert "workflow_analytics.trend" in template
     assert "workflow_analytics.approvers" in template
+    assert 'class="workflow-analytics-period-form"' in template
+    assert ">Apply</button>" in template
+    assert "Terapkan Periode" not in template
+    assert ".workflow-analytics-period-form {" in dashboard_css
+    assert "grid-template-columns: repeat(2, minmax(180px, 1fr)) max-content max-content;" in dashboard_css

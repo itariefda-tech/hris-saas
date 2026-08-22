@@ -17,6 +17,7 @@ from .import_parser import (
     EmployeeImportParserLimits,
     ParsedEmployeeWorkbook,
     ParsedSheet,
+    SupersededEmployeeImportCandidate,
     WorkbookContract,
     canonical_manifest_payload,
     parse_employee_import_xlsx,
@@ -40,7 +41,14 @@ from .import_validation import (
     ensure_employee_import_phase4_schema,
 )
 from .import_commit import CommitResult, EmployeeImportCommitService
+from .import_buffer import (
+    CandidateChildDraft,
+    EmployeeImportBufferService,
+    EmployeeImportCandidateDraft,
+    ensure_employee_import_review_buffer_schema,
+)
 from .import_operations import EmployeeImportOperationsService
+from .import_approval import EmployeeImportApprovalService
 
 from .core_service import (
     AdditionalInfoService,
@@ -63,6 +71,7 @@ from .core_service import (
 from .errors import (
     EmployeeCreateConflict,
     EmployeeCreateInvariantError,
+    EmployeeImportBufferConflict,
     EmployeeServiceError,
     EmployeeServiceForbidden,
     EmployeeServiceNotFound,
@@ -91,7 +100,11 @@ __all__ = [
     "EmployeeImportTemplateResult",
     "EmployeeImportValidationService",
     "EmployeeImportCommitService",
+    "EmployeeImportBufferService",
+    "EmployeeImportCandidateDraft",
+    "CandidateChildDraft",
     "EmployeeImportOperationsService",
+    "EmployeeImportApprovalService",
     "CommitResult",
     "ImportIssue",
     "EmployeeService",
@@ -100,6 +113,7 @@ __all__ = [
     "MovementService",
     "ParsedEmployeeWorkbook",
     "ParsedSheet",
+    "SupersededEmployeeImportCandidate",
     "PayrollFinanceService",
     "PersonalProfileService",
     "RehireService",
@@ -113,6 +127,7 @@ __all__ = [
     "employee_import_contract_hash",
     "employee_import_manifest_secret",
     "ensure_employee_import_phase4_schema",
+    "ensure_employee_import_review_buffer_schema",
     "normalize_employee_phone",
     "parse_employee_import_xlsx",
     "preflight_employee_import_xlsx",
@@ -122,6 +137,7 @@ __all__ = [
     "verify_employee_import_manifest",
     "EmployeeCreateConflict",
     "EmployeeCreateInvariantError",
+    "EmployeeImportBufferConflict",
     "EmployeeServiceError",
     "EmployeeServiceForbidden",
     "EmployeeServiceNotFound",

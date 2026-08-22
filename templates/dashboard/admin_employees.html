@@ -11,7 +11,6 @@
   .employee-toolbar--actions { justify-content: space-between; }
   .employee-toolbar-controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
   .employee-toolbar--actions > .employee-toolbar-controls { justify-content: flex-end; margin-left: auto; }
-  .employee-primary-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .employee-search-form { display: flex; align-items: center; gap: 8px; }
   .employee-export-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .employee-search-input { min-width: 260px; min-height: 34px; padding: 7px 10px; font-size: 13px; }
@@ -42,8 +41,8 @@
   .employee-month-kpi { display: grid; align-content: center; gap: 7px; min-height: 74px; padding: 12px 14px; border-right: 1px solid var(--border); }
   .employee-month-kpi span { color: var(--muted); font-size: 12px; font-weight: 700; line-height: 1.2; }
   .employee-month-kpi strong { color: var(--text); font-size: 20px; font-weight: 800; line-height: 1.1; }
-  .employee-month-details { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 74px; padding: 12px 14px; color: var(--accent); font-size: 13px; font-weight: 800; text-decoration: none; white-space: nowrap; }
-  .employee-month-details:hover, .employee-month-details:focus-visible { background: rgba(56,189,248,.10); outline: none; }
+  .employee-month-kpi--warning { background: rgba(245,158,11,.08); }
+  .employee-month-kpi--warning strong { color: #d97706; }
   .employee-table-wrap { margin-top: 10px; overflow-x: auto; }
   .employee-status-badge { display: inline-flex; align-items: center; padding: 4px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; background: rgba(148,163,184,.16); color: var(--muted); }
   .employee-status-badge.is-active, .employee-status-badge.is-permanent { background: rgba(34,197,94,.16); color: #16a34a; }
@@ -79,6 +78,9 @@
   .employee-modal-close:hover, .employee-modal-close:focus-visible { background: rgba(148,163,184,.14); color: var(--text); outline: none; }
   .employee-modal-body { display: grid; gap: 16px; padding: 18px; }
   .employee-modal-footer { display: flex; align-items: center; justify-content: flex-end; gap: 10px; padding: 14px 18px 18px; }
+  .employee-export-modal { width: min(100%, 440px); }
+  .employee-export-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .employee-export-options .btn { justify-content: center; min-height: 42px; }
   .employee-resign-warning { display: grid; grid-template-columns: auto 1fr; gap: 12px; padding: 14px; border-radius: 8px; background: #fff1c9; color: #4b3f1d; }
   .employee-resign-warning-icon { color: #eab308; font-size: 22px; line-height: 1; }
   .employee-resign-warning strong { display: block; margin-bottom: 6px; }
@@ -100,29 +102,20 @@
   html[data-theme="light"] .employee-column-selector-panel { background: var(--card-light); box-shadow: 0 16px 36px rgba(15,23,42,.14); }
   html[data-theme="light"] .employee-month-overview { background: var(--card-light); box-shadow: 0 12px 28px rgba(15,23,42,.08); }
   html[data-theme="light"] .employee-month-kpi strong { color: var(--ink); }
-  html[data-theme="light"] .employee-month-details:hover, html[data-theme="light"] .employee-month-details:focus-visible { background: rgba(37,99,235,.08); }
+  html[data-theme="light"] .employee-month-kpi--warning { background: rgba(245,158,11,.10); }
   html[data-theme="light"] .employee-action-menu { background: var(--card-light); box-shadow: 0 16px 36px rgba(15,23,42,.14); }
   html[data-theme="light"] .employee-action-menu a, html[data-theme="light"] .employee-action-menu button { color: var(--ink); }
   html[data-theme="light"] .employee-action-menu .employee-action-delete { color: #dc2626; }
   html[data-theme="light"] .employee-modal-card { background: var(--card-light); box-shadow: 0 28px 80px rgba(15,23,42,.24); }
   html[data-theme="light"] .employee-modal-header h3 { color: var(--ink); }
   @media (max-width: 760px) { .employee-toolbar-controls, .employee-filter-shell, .employee-search-form { width: 100%; } .employee-search-input { flex: 1 1 auto; min-width: 0; } .employee-filter-panel { left: 0; right: auto; grid-template-columns: 1fr; } .employee-filter-categories { border-right: 0; border-bottom: 1px solid var(--border); } .employee-filter-actions { justify-content: stretch; } .employee-filter-actions .btn { flex: 1 1 0; } }
-  @media (max-width: 960px) { .employee-month-overview { grid-template-columns: repeat(2, minmax(0, 1fr)); } .employee-month-kpi:nth-child(2n) { border-right: 0; } .employee-month-details { grid-column: 1 / -1; border-top: 1px solid var(--border); } }
-  @media (max-width: 640px) { .employee-column-selector-panel { left: 0; right: auto; } .employee-month-overview { grid-template-columns: 1fr; } .employee-month-kpi { border-right: 0; border-bottom: 1px solid var(--border); } .employee-resign-grid { grid-template-columns: 1fr; } }
+  @media (max-width: 960px) { .employee-month-overview { grid-template-columns: repeat(2, minmax(0, 1fr)); } .employee-month-kpi:nth-child(2n) { border-right: 0; } }
+  @media (max-width: 640px) { .employee-column-selector-panel { left: 0; right: auto; } .employee-month-overview { grid-template-columns: 1fr; } .employee-month-kpi { border-right: 0; border-bottom: 1px solid var(--border); } .employee-resign-grid, .employee-export-options { grid-template-columns: 1fr; } }
 </style>
 
 <div class="employee-list-shell">
-  {% set employee_management_tab = "list" %}
-  <div class="card">
-    {% include "dashboard/employees/_list_binder.html" %}
-  </div>
   <div class="card">
       <div class="employee-toolbar employee-toolbar--actions">
-        <div class="employee-primary-actions" aria-label="Employee create action">
-          {% if permissions.get("manage_employees_add") or user.role in ["owner", "hr_superadmin"] %}
-          <a class="btn" href="{{ url_for('admin.employees_create_form') }}">Add Employee</a>
-          {% endif %}
-        </div>
         <div class="employee-toolbar-controls">
           <div class="employee-filter-shell" data-employee-filter>
             <button class="btn secondary employee-filter-trigger" type="button" data-employee-filter-toggle aria-expanded="false" aria-controls="employee-filter-panel">
@@ -154,6 +147,10 @@
                 </button>
                 <button class="employee-filter-category" type="button" role="tab" aria-selected="false" data-employee-filter-category="join-date" aria-controls="employee-filter-section-join-date">
                   <span>Join date</span>
+                  <span class="employee-filter-arrow" aria-hidden="true">›</span>
+                </button>
+                <button class="employee-filter-category" type="button" role="tab" aria-selected="false" data-employee-filter-category="completeness" aria-controls="employee-filter-section-completeness">
+                  <span>Kelengkapan data</span>
                   <span class="employee-filter-arrow" aria-hidden="true">›</span>
                 </button>
               </div>
@@ -216,6 +213,14 @@
                     <input class="input" type="date" name="join_to" value="{{ request.args.get('join_to', '') }}" />
                   </label>
                 </section>
+                <section class="employee-filter-section" id="employee-filter-section-completeness" role="tabpanel" data-employee-filter-section="completeness" hidden>
+                  <label class="form-row">Kelengkapan data
+                    <select class="input" name="profile_completeness">
+                      <option value="">Semua employee</option>
+                      <option value="incomplete" {% if request.args.get('profile_completeness') == 'incomplete' %}selected{% endif %}>Perlu dilengkapi</option>
+                    </select>
+                  </label>
+                </section>
               </div>
               <div class="employee-filter-actions">
                 <a class="btn secondary" href="{{ url_for('admin.employees') }}">Reset</a>
@@ -245,7 +250,7 @@
             </div>
           </div>
           <form class="employee-search-form" method="get" role="search" aria-label="Cari employee">
-            {% for key in ["status", "site_id", "department_id", "position_id", "job_level_id", "join_from", "join_to"] %}
+            {% for key in ["status", "site_id", "department_id", "position_id", "job_level_id", "join_from", "join_to", "profile_completeness"] %}
             {% if request.args.get(key) %}
             <input type="hidden" name="{{ key }}" value="{{ request.args.get(key) }}" />
             {% endif %}
@@ -256,8 +261,7 @@
             </button>
           </form>
           <div class="employee-export-actions" aria-label="Employee export actions">
-            <a class="btn secondary" href="{{ url_for('admin.employees_export', export_format='csv', q=request.args.get('q'), status=request.args.get('status'), site_id=request.args.get('site_id'), department_id=request.args.get('department_id'), position_id=request.args.get('position_id'), job_level_id=request.args.get('job_level_id'), join_from=request.args.get('join_from'), join_to=request.args.get('join_to'), sort=request.args.get('sort'), direction=request.args.get('direction')) }}">Export CSV</a>
-            <a class="btn secondary" href="{{ url_for('admin.employees_export', export_format='xlsx', q=request.args.get('q'), status=request.args.get('status'), site_id=request.args.get('site_id'), department_id=request.args.get('department_id'), position_id=request.args.get('position_id'), job_level_id=request.args.get('job_level_id'), join_from=request.args.get('join_from'), join_to=request.args.get('join_to'), sort=request.args.get('sort'), direction=request.args.get('direction')) }}">Export XLSX</a>
+            <button class="btn secondary" type="button" data-employee-export-open aria-haspopup="dialog" aria-controls="employee-export-modal">Export</button>
           </div>
         </div>
       </div>
@@ -288,10 +292,10 @@
           <span>Probation/Contract</span>
           <strong>{{ overview.probation_contract|default(0) }}</strong>
         </div>
-        <a class="employee-month-details" href="#employee-list-table">
-          <span>See details</span>
-          <span aria-hidden="true">→</span>
-        </a>
+        <div class="employee-month-kpi employee-month-kpi--warning" title="Employee dengan data wajib yang belum lengkap">
+          <span>Perlu dilengkapi</span>
+          <strong>{{ overview.incomplete|default(0) }}</strong>
+        </div>
       </section>
 
       <div class="employee-table-wrap" id="employee-list-table">
@@ -315,7 +319,7 @@
               <td data-column-key="nip">{{ employee.directory_employee_number or employee.employee_number or employee.nik or "-" }}</td>
               <td data-column-key="name">
                 <div>{{ employee_name }}</div>
-                <div class="muted">{{ employee.work_email or employee.email or employee.directory_phone or "-" }}</div>
+                <div class="muted">{{ employee.directory_work_email or employee.work_email or employee.email or employee.directory_phone or "-" }}</div>
               </td>
               <td data-column-key="department">{{ employee.directory_department_name or employee.department_name or employee.department or employee.directory_department_id or employee.department_id or "-" }}</td>
               <td data-column-key="position">{{ employee.directory_position_name or employee.position_name or employee.position or employee.directory_position_id or employee.position_id or "-" }}</td>
@@ -370,18 +374,34 @@
           {% set start_page = pagination.page - 2 if pagination.page > 2 else 1 %}
           {% set end_page = pagination.page + 3 if pagination.page + 2 < pagination.pages else pagination.pages + 1 %}
           {% if pagination.page > 1 %}
-          <a class="btn secondary" href="{{ url_for('admin.employees', page=pagination.page - 1, per_page=pagination.per_page, q=request.args.get('q'), status=request.args.get('status'), department_id=request.args.get('department_id'), position_id=request.args.get('position_id'), job_level_id=request.args.get('job_level_id'), site_id=request.args.get('site_id'), join_from=request.args.get('join_from'), join_to=request.args.get('join_to')) }}">Previous</a>
+          <a class="btn secondary" href="{{ url_for('admin.employees', page=pagination.page - 1, per_page=pagination.per_page, q=request.args.get('q'), status=request.args.get('status'), department_id=request.args.get('department_id'), position_id=request.args.get('position_id'), job_level_id=request.args.get('job_level_id'), site_id=request.args.get('site_id'), join_from=request.args.get('join_from'), join_to=request.args.get('join_to'), profile_completeness=request.args.get('profile_completeness')) }}">Previous</a>
           {% endif %}
           {% for page_num in range(start_page, end_page) %}
-          <a class="btn secondary{% if page_num == pagination.page %} active{% endif %}" {% if page_num == pagination.page %}aria-current="page"{% endif %} href="{{ url_for('admin.employees', page=page_num, per_page=pagination.per_page, q=request.args.get('q'), status=request.args.get('status'), department_id=request.args.get('department_id'), position_id=request.args.get('position_id'), job_level_id=request.args.get('job_level_id'), site_id=request.args.get('site_id'), join_from=request.args.get('join_from'), join_to=request.args.get('join_to')) }}">{{ page_num }}</a>
+          <a class="btn secondary{% if page_num == pagination.page %} active{% endif %}" {% if page_num == pagination.page %}aria-current="page"{% endif %} href="{{ url_for('admin.employees', page=page_num, per_page=pagination.per_page, q=request.args.get('q'), status=request.args.get('status'), department_id=request.args.get('department_id'), position_id=request.args.get('position_id'), job_level_id=request.args.get('job_level_id'), site_id=request.args.get('site_id'), join_from=request.args.get('join_from'), join_to=request.args.get('join_to'), profile_completeness=request.args.get('profile_completeness')) }}">{{ page_num }}</a>
           {% endfor %}
           {% if pagination.page < pagination.pages %}
-          <a class="btn secondary" href="{{ url_for('admin.employees', page=pagination.page + 1, per_page=pagination.per_page, q=request.args.get('q'), status=request.args.get('status'), department_id=request.args.get('department_id'), position_id=request.args.get('position_id'), job_level_id=request.args.get('job_level_id'), site_id=request.args.get('site_id'), join_from=request.args.get('join_from'), join_to=request.args.get('join_to')) }}">Next</a>
+          <a class="btn secondary" href="{{ url_for('admin.employees', page=pagination.page + 1, per_page=pagination.per_page, q=request.args.get('q'), status=request.args.get('status'), department_id=request.args.get('department_id'), position_id=request.args.get('position_id'), job_level_id=request.args.get('job_level_id'), site_id=request.args.get('site_id'), join_from=request.args.get('join_from'), join_to=request.args.get('join_to'), profile_completeness=request.args.get('profile_completeness')) }}">Next</a>
           {% endif %}
         </nav>
         {% endif %}
       </div>
   </div>
+</div>
+
+<div class="employee-modal-backdrop" id="employee-export-modal" data-employee-export-modal hidden aria-hidden="true">
+  <section class="employee-modal-card employee-export-modal" role="dialog" aria-modal="true" aria-labelledby="employee-export-title">
+    <div class="employee-modal-header">
+      <h3 id="employee-export-title">Export Employee</h3>
+      <button class="employee-modal-close" type="button" data-employee-export-close aria-label="Tutup pilihan export">&times;</button>
+    </div>
+    <div class="employee-modal-body">
+      <p>Pilih format file. Filter Employee yang aktif akan ikut diterapkan.</p>
+      <div class="employee-export-options" aria-label="Pilihan format export">
+        <a class="btn secondary" href="{{ url_for('admin.employees_export', export_format='csv', q=request.args.get('q'), status=request.args.get('status'), site_id=request.args.get('site_id'), department_id=request.args.get('department_id'), position_id=request.args.get('position_id'), job_level_id=request.args.get('job_level_id'), join_from=request.args.get('join_from'), join_to=request.args.get('join_to'), profile_completeness=request.args.get('profile_completeness'), sort=request.args.get('sort'), direction=request.args.get('direction')) }}">CSV</a>
+        <a class="btn secondary" href="{{ url_for('admin.employees_export', export_format='xlsx', q=request.args.get('q'), status=request.args.get('status'), site_id=request.args.get('site_id'), department_id=request.args.get('department_id'), position_id=request.args.get('position_id'), job_level_id=request.args.get('job_level_id'), join_from=request.args.get('join_from'), join_to=request.args.get('join_to'), profile_completeness=request.args.get('profile_completeness'), sort=request.args.get('sort'), direction=request.args.get('direction')) }}">XLSX</a>
+      </div>
+    </div>
+  </section>
 </div>
 
 <div class="employee-modal-backdrop" data-resign-confirm-modal hidden aria-hidden="true">
@@ -730,6 +750,23 @@
       modal.setAttribute('aria-hidden', isOpen ? 'false' : 'true');
     };
 
+    const exportModal = document.querySelector('[data-employee-export-modal]');
+    const exportOpen = document.querySelector('[data-employee-export-open]');
+    const closeExportModal = () => {
+      setModalOpen(exportModal, false);
+      exportOpen?.focus();
+    };
+    exportOpen?.addEventListener('click', () => {
+      setModalOpen(exportModal, true);
+      exportModal?.querySelector('.employee-export-options a')?.focus();
+    });
+    document.querySelectorAll('[data-employee-export-close]').forEach((button) => {
+      button.addEventListener('click', closeExportModal);
+    });
+    exportModal?.addEventListener('click', (event) => {
+      if (event.target === exportModal) closeExportModal();
+    });
+
     const normalizeNumber = (value) => {
       const raw = String(value || '').trim().replace(/[^\d,.\-]/g, '');
       if (!raw || raw === '-' || raw === '.' || raw === ',') return 0;
@@ -885,6 +922,7 @@
     document.addEventListener('keydown', (event) => {
       if (event.key !== 'Escape') return;
       closeActionMenus();
+      if (exportModal && !exportModal.hidden) closeExportModal();
       setModalOpen(resignConfirmModal, false);
       setModalOpen(resignFormModal, false);
     });

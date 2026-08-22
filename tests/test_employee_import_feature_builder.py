@@ -43,6 +43,8 @@ def _launch_chromium(playwright):
         shutil.which("google-chrome"),
         shutil.which("chromium"),
         shutil.which("msedge"),
+        r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+        r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
     ]
     for candidate in candidates:
         if candidate and Path(candidate).is_file():
