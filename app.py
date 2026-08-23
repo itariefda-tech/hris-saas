@@ -47703,6 +47703,273 @@ def _employee_by_id(employee_id: str | int | None) -> dict | None:
     return None
 
 
+def _employee_edit_form_data(
+    conn: sqlite3.Connection,
+    employee_id: int,
+    legacy_employee: dict,
+) -> dict:
+    """Hydrate the legacy edit form from the canonical Employee aggregate."""
+
+    data = dict(legacy_employee)
+
+    def row_from(table: str, *, order_by: str = "id DESC") -> dict:
+        if not _table_exists(conn, table):
+            return {}
+        columns = _table_columns(conn, table)
+        deleted_clause = " AND deleted_at IS NULL" if "deleted_at" in columns else ""
+        row = conn.execute(
+            f"SELECT * FROM {table} WHERE employee_id=?{deleted_clause} "
+            f"ORDER BY {order_by} LIMIT 1",
+            (employee_id,),
+        ).fetchone()
+        return dict(row) if row else {}
+
+    def apply(source: dict, mapping: dict[str, str]) -> None:
+        for target, source_key in mapping.items():
+            value = source.get(source_key)
+            if value is not None and value != "":
+                data[target] = value
+
+    root = conn.execute(
+        "SELECT * FROM employees WHERE id=? AND deleted_at IS NULL LIMIT 1",
+        (employee_id,),
+    ).fetchone()
+    root_data = dict(root) if root else {}
+    apply(root_data, {
+        "employee_number": "employee_number",
+        "name": "full_name",
+        "email": "email",
+        "phone": "no_hp",
+        "no_hp": "no_hp",
+        "address": "address",
+        "gender": "gender",
+        "marital_status": "status_nikah",
+        "status_nikah": "status_nikah",
+        "notes": "notes",
+        "site_id": "site_id",
+        "client_id": "client_id",
+        "workforce_scope": "workforce_scope",
+    })
+    data["employee_number"] = (
+        root_data.get("employee_number") or root_data.get("nik")
+        or data.get("employee_number") or data.get("nik")
+    )
+    data["name"] = root_data.get("full_name") or root_data.get("name") or data.get("name")
+
+    personal = row_from("employee_personal_profiles")
+    apply(personal, {
+        "gender": "gender",
+        "marital_status": "marital_status",
+        "status_nikah": "marital_status",
+        "birth_place": "birth_place",
+        "birth_date": "birth_date",
+        "religion": "religion",
+        "blood_type": "blood_type",
+        "nationality": "nationality",
+        "email": "personal_email",
+        "phone": "primary_phone",
+        "no_hp": "primary_phone",
+        "secondary_phone": "secondary_phone",
+        "national_id_number": "national_id_number",
+        "tax_number": "tax_number",
+    })
+    if data.get("religion"):
+        data["religion"] = str(data["religion"]).strip().lower()
+
+    address = row_from(
+        "employee_addresses",
+        order_by="is_primary DESC, CASE WHEN address_type='registered' THEN 0 ELSE 1 END, id DESC",
+    )
+    apply(address, {
+        "address": "address_line",
+        "province": "province",
+        "city": "city",
+        "district": "district",
+        "village": "subdistrict",
+        "postal_code": "postal_code",
+    })
+
+    emergency = row_from(
+        "employee_emergency_contacts",
+        order_by="is_primary DESC, priority_order ASC, id ASC",
+    )
+    apply(emergency, {
+        "emergency_contact_name": "full_name",
+        "emergency_contact_relation": "relationship",
+        "emergency_contact_phone": "phone_number",
+    })
+    family = row_from("employee_family_members", order_by="sort_order ASC, id ASC")
+    apply(family, {
+        "family_contact_name": "full_name",
+        "family_contact_relation": "relationship",
+        "family_contact_phone": "phone_number",
+    })
+    if _table_exists(conn, "employee_family_members"):
+        dependent_count = conn.execute(
+            """SELECT COUNT(*) FROM employee_family_members
+                 WHERE employee_id=? AND deleted_at IS NULL AND is_dependent=1""",
+            (employee_id,),
+        ).fetchone()[0]
+        data["number_of_dependents"] = int(dependent_count or 0)
+
+    employment = row_from("employee_employments")
+    apply(employment, {
+        "employment_status": "employment_status",
+        "employment_type": "employment_type",
+        "join_date": "join_date",
+        "hire_date": "join_date",
+        "first_join_date": "join_date",
+        "last_working_date": "last_working_date",
+        "exit_reason": "exit_reason",
+        "department_name": "department_name",
+        "position_name": "position_name",
+        "job_level_name": "job_level_name",
+        "project_or_division_name": "project_or_division_name",
+        "supervisor_employee_id": "supervisor_employee_id",
+        "email": "work_email",
+        "phone": "work_phone",
+        "no_hp": "work_phone",
+    })
+    # The unified Add/Edit form owns one primary email and phone. Prefer Personal
+    # when both canonical profiles exist; saving converges Personal and Employment.
+    apply(personal, {
+        "email": "personal_email",
+        "phone": "primary_phone",
+        "no_hp": "primary_phone",
+    })
+
+    education = row_from(
+        "employee_educations",
+        order_by="COALESCE(graduation_year, 0) DESC, sort_order ASC, id DESC",
+    )
+    apply(education, {
+        "education_degree": "education_level",
+        "education_level": "education_level",
+        "school_name": "institution_name",
+        "institution_name": "institution_name",
+        "major": "major",
+        "graduation_year": "graduation_year",
+        "education_notes": "notes",
+    })
+    experience = row_from(
+        "employee_work_experiences",
+        order_by="is_current DESC, COALESCE(start_date, '') DESC, sort_order ASC, id DESC",
+    )
+    apply(experience, {
+        "company_name": "company_name",
+        "position_name_exp": "position_name",
+        "industry": "industry",
+        "work_experience_start_date": "start_date",
+        "work_experience_end_date": "end_date",
+        "work_experience_is_current": "is_current",
+        "job_description": "job_description",
+        "reason_for_leaving": "reason_for_leaving",
+        "reference_contact": "reference_contact",
+    })
+    certification = row_from(
+        "employee_certifications",
+        order_by="COALESCE(issue_date, '') DESC, sort_order ASC, id DESC",
+    )
+    apply(certification, {"certification_name": "certification_name"})
+    if certification.get("issue_date"):
+        data["certification_year"] = str(certification["issue_date"])[:4]
+
+    payroll = row_from("employee_payroll_finance_profiles")
+    apply(payroll, {
+        "tax_number": "tax_number",
+        "ptkp_status": "ptkp_status",
+        "bpjs_health_number": "bpjs_health_number",
+        "bpjs_pension_number": "bpjs_employment_number",
+    })
+    if data.get("ptkp_status"):
+        data["ptkp_status"] = str(data["ptkp_status"]).strip().lower().replace("/", "")
+    bank = row_from("employee_bank_accounts", order_by="is_primary DESC, id DESC")
+    apply(bank, {
+        "bank_name": "bank_name",
+        "bank_branch": "bank_branch",
+        "account_number": "account_number",
+        "account_holder_name": "account_holder_name",
+    })
+
+    if _table_exists(conn, "employee_compliance_records"):
+        compliance_rows = conn.execute(
+            """SELECT * FROM employee_compliance_records
+                 WHERE employee_id=? AND deleted_at IS NULL
+                 ORDER BY id DESC""",
+            (employee_id,),
+        ).fetchall()
+        compliance = {}
+        for item in compliance_rows:
+            record = dict(item)
+            compliance.setdefault(str(record.get("compliance_type") or ""), record)
+        compliance_mapping = {
+            "kta": "kta_number",
+            "skck": "skck_number",
+            "sim_a": "sim_number",
+            "passport": "passport_number",
+        }
+        for compliance_type, target in compliance_mapping.items():
+            value = (compliance.get(compliance_type) or {}).get("document_number")
+            if value not in (None, ""):
+                data[target] = value
+        visa = compliance.get("visa") or {}
+        if visa.get("expiry_date"):
+            data["visa_expiry_date"] = visa["expiry_date"]
+        expiring_record = next(
+            (record for record in compliance.values() if record.get("expiry_date")),
+            None,
+        )
+        if expiring_record:
+            data["document_expiry_date"] = expiring_record["expiry_date"]
+
+    additional = row_from("employee_additional_profiles")
+    apply(additional, {
+        "shirt_size": "shirt_size",
+        "shoe_size": "shoe_size",
+        "height": "height_cm",
+        "weight": "weight_kg",
+        "notes": "general_notes",
+    })
+    if data.get("shirt_size"):
+        data["shirt_size"] = str(data["shirt_size"]).strip().lower()
+    for measurement in ("height", "weight"):
+        value = data.get(measurement)
+        if isinstance(value, (int, float)):
+            data[measurement] = f"{value:g}"
+    medical = row_from("employee_medical_notes")
+    apply(medical, {"medical_notes": "medical_condition_notes"})
+
+    for table, target, column in (
+        ("employee_skills", "skills", "skill_name"),
+        ("employee_languages", "languages", "language_name"),
+    ):
+        if not _table_exists(conn, table):
+            continue
+        values = [
+            str(row[column]).strip()
+            for row in conn.execute(
+                f"""SELECT {column} FROM {table}
+                       WHERE employee_id=? AND deleted_at IS NULL
+                       ORDER BY sort_order ASC, id ASC""",
+                (employee_id,),
+            ).fetchall()
+            if row[column]
+        ]
+        if values:
+            data[target] = ", ".join(values)
+
+    document = row_from("employee_documents", order_by="id DESC")
+    apply(document, {
+        "document_type": "document_type",
+        "document_name": "document_name",
+        "document_number": "document_number",
+        "issued_date": "issued_date",
+        "expiry_date": "expiry_date",
+        "document_notes": "notes",
+    })
+    return data
+
+
 def _normalize_addon_key(value: object) -> str:
     key = str(value or "").strip().lower().replace("-", "_")
     return ADDON_FEATURE_ALIASES.get(key, key)
@@ -74070,7 +74337,7 @@ def admin_bp() -> Blueprint:
     @bp.route("/employees/import/template.xlsx", methods=["GET"])
     def employees_import_template_download():
         from services.employee import (
-            EMPLOYEE_IMPORT_V3_CONTRACT,
+            EMPLOYEE_IMPORT_V4_CONTRACT,
             EmployeeImportTemplateGenerator,
             EmployeeServiceError,
             employee_import_manifest_secret,
@@ -74107,7 +74374,7 @@ def admin_bp() -> Blueprint:
             result = EmployeeImportTemplateGenerator(
                 conn,
                 manifest_secret=employee_import_manifest_secret(current_app.secret_key),
-                contract=EMPLOYEE_IMPORT_V3_CONTRACT,
+                contract=EMPLOYEE_IMPORT_V4_CONTRACT,
             ).generate(
                 _employee_core7_actor_payload(user, permissions),
                 tenant_id=int(tenant_id),
@@ -74121,13 +74388,13 @@ def admin_bp() -> Blueprint:
             "employee_import_template_download",
             user,
             target_resource="employee_import_template",
-            action="download_template_v3",
+            action="download_template_v4",
             entity_type="employee_import_template",
             entity_id=int(tenant_id),
             tenant_id=int(tenant_id),
             extra={
-                "template_version": EMPLOYEE_IMPORT_V3_CONTRACT.template_version,
-                "schema_contract_version": EMPLOYEE_IMPORT_V3_CONTRACT.schema_contract_version,
+                "template_version": EMPLOYEE_IMPORT_V4_CONTRACT.template_version,
+                "schema_contract_version": EMPLOYEE_IMPORT_V4_CONTRACT.schema_contract_version,
                 "contract_hash": result.contract_hash,
                 "reference_snapshot_hash": result.reference_snapshot_hash,
                 "reference_count": result.reference_count,
@@ -74776,12 +75043,12 @@ def admin_bp() -> Blueprint:
         is_active = 1 if request.form.get("is_active") == "1" else 0
         if error:
             flash(error)
-            return redirect(url_for("admin.employees"))
+            return redirect(url_for("admin.employees_edit", employee_id=employee_id))
         target_tenant_id = _resolve_tenant_id_for_user(user)
         payload, scope_error = _resolve_employee_workforce_scope_payload(target_tenant_id, payload)
         if scope_error:
             flash(scope_error)
-            return redirect(url_for("admin.employees"))
+            return redirect(url_for("admin.employees_edit", employee_id=employee_id))
         conflict = _employee_conflict(
             payload["email"],
             payload["employee_number"],
@@ -74791,7 +75058,7 @@ def admin_bp() -> Blueprint:
         )
         if conflict:
             flash(conflict)
-            return redirect(url_for("admin.employees"))
+            return redirect(url_for("admin.employees_edit", employee_id=employee_id))
         update_scope = payload.get("workforce_scope") == WORKFORCE_SCOPE_INTERNAL_HO
         _update_employee(
             employee_id=employee_id,
@@ -74876,7 +75143,7 @@ def admin_bp() -> Blueprint:
             flash("Data pegawai berhasil diperbarui dan assignment Internal HO tersambung.")
         else:
             flash("Data pegawai berhasil diperbarui.")
-        return redirect(url_for("admin.employees"))
+        return redirect(url_for("admin.employees_detail", employee_id=employee_id))
 
     def _employee_core7_actor_payload(user: User, permissions: dict[str, bool]) -> dict:
         return {
@@ -76687,7 +76954,7 @@ def admin_bp() -> Blueprint:
             user,
             allowed_roles=ADMIN_ROLES,
             module_key=MODULE_EMPLOYEE,
-            permission_keys=["view_employees", "manage_employees"],
+            permission_keys=["manage_employees", "manage_employees_actions"],
         )
         if denied:
             return denied
@@ -76702,11 +76969,24 @@ def admin_bp() -> Blueprint:
             if not employee_data:
                 flash("Employee tidak ditemukan.")
                 return redirect(url_for("admin.employees"))
+
+            employee_data = _employee_edit_form_data(conn, employee_id, employee_data)
                 
             # Dapatkan data tambahan untuk autocomplete
             departments = conn.execute("SELECT id, name FROM departments WHERE deleted_at IS NULL ORDER BY name").fetchall()
             positions = conn.execute("SELECT id, name FROM positions WHERE deleted_at IS NULL ORDER BY name").fetchall()
             job_levels = conn.execute("SELECT id, name FROM job_levels WHERE deleted_at IS NULL ORDER BY level_number, name").fetchall()
+
+            def _edit_options(rows, current_name):
+                options = [{"id": row["id"], "name": row["name"]} for row in rows]
+                current = str(current_name or "").strip()
+                if current and all(str(item["name"] or "").casefold() != current.casefold() for item in options):
+                    options.append({"id": None, "name": current})
+                return options
+
+            department_options = _edit_options(departments, employee_data.get("department_name"))
+            position_options = _edit_options(positions, employee_data.get("position_name"))
+            job_level_options = _edit_options(job_levels, employee_data.get("job_level_name"))
             
             sites = _list_sites_for_user_scope(user)
             
@@ -76721,9 +77001,9 @@ def admin_bp() -> Blueprint:
                 "dashboard/admin_employee_edit.html",
                 user=user,
                 employee=employee_data,  # Data employee untuk di-edit
-                departments=[{"id": dept["id"], "name": dept["name"]} for dept in departments],
-                positions=[{"id": pos["id"], "name": pos["name"]} for pos in positions],
-                job_levels=[{"id": level["id"], "name": level["name"]} for level in job_levels],
+                departments=department_options,
+                positions=position_options,
+                job_levels=job_level_options,
                 sites=sites,
                 permissions=permissions,
                 form_action=url_for("admin.employees_update", employee_id=employee_id),

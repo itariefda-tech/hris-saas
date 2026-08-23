@@ -73,33 +73,42 @@ SHEET_VALIDATORS = {
 }
 
 
-def prepare_import_employee_command(values: Mapping[str, Any], *, tenant_id: int) -> tuple[dict[str, Any], list[ImportIssue]]:
-    """Fill legacy NOT NULL compatibility fields without inventing contact data.
+def employee_import_display_column(column: str, template_version: str) -> str:
+    if template_version == "4":
+        return {"work_email": "email", "primary_phone": "phone"}.get(column, column)
+    return column
+
+
+def prepare_import_employee_command(
+    values: Mapping[str, Any], *, tenant_id: int, allow_legacy_fallback: bool = True,
+) -> tuple[dict[str, Any], list[ImportIssue]]:
+    """Normalize legacy workbooks while keeping v4 required fields strict.
 
     The generated values are reserved, deterministic placeholders.  They are only
-    used for imports whose source workbook omits the value and every substitution
-    is retained as an actionable preview warning.
+    used for v1-v3 imports whose source workbook omits the value and every
+    substitution is retained as an actionable preview warning. V4 never inserts
+    these placeholders because its required fields match Add Employee.
     """
     command = dict(values)
     employee_number = str(command.get("employee_number") or "").strip()
     digest = sha256(f"{int(tenant_id)}:{employee_number}".encode("utf-8")).hexdigest()
     warnings: list[ImportIssue] = []
 
-    if not str(command.get("work_email") or "").strip():
+    if allow_legacy_fallback and not str(command.get("work_email") or "").strip():
         command["work_email"] = f"pending-import+{digest[:24]}@{IMPORT_FALLBACK_EMAIL_DOMAIN}"
         warnings.append(ImportIssue(
             "IMPORT_FALLBACK_WORK_EMAIL",
             "work_email kosong; placeholder non-kontak dibuat dan wajib diganti sebelum Employee diaktifkan.",
             severity="warning", sheet="Employees", column="work_email",
         ))
-    if not str(command.get("primary_phone") or "").strip():
+    if allow_legacy_fallback and not str(command.get("primary_phone") or "").strip():
         command["primary_phone"] = f"000{int(digest[:12], 16) % 10**12:012d}"
         warnings.append(ImportIssue(
             "IMPORT_FALLBACK_PRIMARY_PHONE",
             "primary_phone kosong; placeholder non-kontak dibuat dan wajib diganti sebelum Employee diaktifkan.",
             severity="warning", sheet="Employees", column="primary_phone",
         ))
-    if not str(command.get("marital_status") or "").strip():
+    if allow_legacy_fallback and not str(command.get("marital_status") or "").strip():
         command["marital_status"] = "unknown"
         warnings.append(ImportIssue(
             "IMPORT_FALLBACK_MARITAL_STATUS",
@@ -364,7 +373,10 @@ class EmployeeImportValidationService:
         drafts: list[EmployeeImportCandidateDraft] = []
         for employee_row in sheet_map["Employees"].rows:
             raw_values = employee_row.to_dict()
-            values, _fallback_warnings = prepare_import_employee_command(raw_values, tenant_id=tenant_id)
+            values, _fallback_warnings = prepare_import_employee_command(
+                raw_values, tenant_id=tenant_id,
+                allow_legacy_fallback=parsed.manifest.template_version != "4",
+            )
             number = str(values.get("employee_number") or "").strip()
             related_children = child_rows_by_number.get(number.casefold(), [])
             locations = {("Employees", employee_row.row_number)} | {
@@ -396,6 +408,7 @@ class EmployeeImportValidationService:
         for superseded in parsed.superseded_candidates:
             values, _fallback_warnings = prepare_import_employee_command(
                 superseded.employee_row.to_dict(), tenant_id=tenant_id,
+                allow_legacy_fallback=parsed.manifest.template_version != "4",
             )
             duplicate_warnings = [
                 issue for issue in issues
@@ -537,7 +550,10 @@ class EmployeeImportValidationService:
         seen_primary_phones: dict[str, int] = {}
         known_batch = set()
         for row in employee_rows:
-            values, row_warnings = prepare_import_employee_command(row.to_dict(), tenant_id=tenant_id)
+            values, row_warnings = prepare_import_employee_command(
+                row.to_dict(), tenant_id=tenant_id,
+                allow_legacy_fallback=parsed.manifest.template_version != "4",
+            )
             for warning in row_warnings:
                 issues.append(ImportIssue(
                     warning.code, warning.message, severity=warning.severity,
@@ -557,25 +573,42 @@ class EmployeeImportValidationService:
             work_email = str(values.get("work_email") or "").strip().casefold()
             if work_email:
                 if work_email in seen_work_emails:
+                    display_column = employee_import_display_column(
+                        "work_email", parsed.manifest.template_version,
+                    )
                     issues.append(ImportIssue(
                         "DUPLICATE_IDENTITY_IN_BATCH",
-                        "work_email duplikat dalam workbook.",
-                        sheet="Employees", row=row.row_number, column="work_email"))
+                        f"{display_column} duplikat dalam workbook.",
+                        sheet="Employees", row=row.row_number,
+                        column=display_column))
                 else:
                     seen_work_emails[work_email] = row.row_number
             primary_phone = re.sub(r"\D", "", str(values.get("primary_phone") or ""))
             if primary_phone:
                 if primary_phone in seen_primary_phones:
+                    display_column = employee_import_display_column(
+                        "primary_phone", parsed.manifest.template_version,
+                    )
                     issues.append(ImportIssue(
                         "DUPLICATE_IDENTITY_IN_BATCH",
-                        "primary_phone duplikat dalam workbook.",
-                        sheet="Employees", row=row.row_number, column="primary_phone"))
+                        f"{display_column} duplikat dalam workbook.",
+                        sheet="Employees", row=row.row_number,
+                        column=display_column))
                 else:
                     seen_primary_phones[primary_phone] = row.row_number
-            for column in REQUIRED_COLUMNS["Employees"] - {"work_email", "primary_phone", "marital_status"}:
+            legacy_fallback_fields = (
+                {"work_email", "primary_phone", "marital_status"}
+                if parsed.manifest.template_version != "4" else set()
+            )
+            for column in REQUIRED_COLUMNS["Employees"] - legacy_fallback_fields:
                 if values.get(column) is None:
-                    issues.append(ImportIssue("REQUIRED_FIELD_MISSING", f"{column} wajib diisi.",
-                                              sheet="Employees", row=row.row_number, column=column))
+                    display_column = employee_import_display_column(
+                        column, parsed.manifest.template_version,
+                    )
+                    issues.append(ImportIssue(
+                        "REQUIRED_FIELD_MISSING", f"{display_column} wajib diisi.",
+                        sheet="Employees", row=row.row_number, column=display_column,
+                    ))
             self._check_refs(values, row.row_number, "Employees", references, issues)
             for column in ("supervisor_employee_number", "manager_employee_number"):
                 target = str(values.get(column) or "").strip().casefold()
@@ -786,7 +819,10 @@ class EmployeeImportValidationService:
                             sheet=sheet_name, row=row.row_number, column="language_name"))
                     language_keys.add(key)
         for row in employee_rows:
-            values, _warnings = prepare_import_employee_command(row.to_dict(), tenant_id=tenant_id)
+            values, _warnings = prepare_import_employee_command(
+                row.to_dict(), tenant_id=tenant_id,
+                allow_legacy_fallback=parsed.manifest.template_version != "4",
+            )
             number = str(values.get("employee_number") or "").strip().casefold()
             registered = [item for item in addresses.get(number, [])
                           if item.get("address_type") == "registered" and item.get("is_primary") is True]
@@ -794,6 +830,11 @@ class EmployeeImportValidationService:
                 issues.append(ImportIssue("PRIMARY_REGISTERED_ADDRESS_REQUIRED",
                                           "Employee wajib memiliki tepat satu alamat registered primary.",
                                           sheet="Employees", row=row.row_number, column="employee_number"))
+                continue
+            if any(values.get(column) is None for column in REQUIRED_COLUMNS["Employees"]):
+                # The row already has one precise REQUIRED_FIELD_MISSING issue per
+                # absent template field; avoid a second, canonical-name error from
+                # the aggregate validator.
                 continue
             command = dict(values)
             command.pop("position_code", None); command.pop("job_level_code", None)
@@ -807,6 +848,7 @@ class EmployeeImportValidationService:
                 validate_draft_employee_create_command(command)
             except EmployeeValidationError as exc:
                 field = str(exc.details.get("field") or "employee")
+                field = employee_import_display_column(field, parsed.manifest.template_version)
                 issues.append(ImportIssue("EMPLOYEE_FIELD_INVALID", exc.message, sheet="Employees",
                                           row=row.row_number, column=field))
         self._append_hierarchy_cycle_issue(employee_rows, tenant_id, issues)

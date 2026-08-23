@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: repository
 owner: platform
-last_verified: 2026-08-22
+last_verified: 2026-08-23
 verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/legacy-documentation/root-architecture.md
@@ -48,6 +48,10 @@ Current active concerns are limited to:
   atomically per Employee Draft. Discard removes private staging but never Employee
   rows and retains a safe batch tombstone. Local service, route, migration, reload, and Chrome
   E2E evidence are complete; target-environment rollout evidence remains external.
+  The default download is template v4: `email` and `phone` match Add Employee,
+  ambiguous `personal_email` is absent, required contact and marital fields no longer
+  receive fallback placeholders, workbook-side validation catches common entry errors,
+  and manifest values are forced to text. Signed v1-v3 workbooks remain compatible.
 - Rotation & Crew external pilot evidence; RCR-0 through RCR-5 and local disposable rehearsal are complete.
 - Duty Coverage Phase 0–9 and the Phase 10 controlled local tenant-19 rollout are
   complete through atomic planned

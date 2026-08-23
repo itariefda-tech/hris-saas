@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: employee
 owner: employee
-last_verified: 2026-08-22
+last_verified: 2026-08-23
 verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/completed-roadmaps/workforce-saas-core/82-EMPLOYEE_DATA_ROADMAP.md
@@ -47,6 +47,18 @@ the List, Add, and Lookup workspaces do not repeat an Employee Management header
 parent tab strip. Internal tabs that organize a single form or workflow remain owned
 by that workspace. The Add Employee parent tabs use the shared `hr-binder` shell;
 its child tabs remain local to the form section they organize.
+
+Employee Detail and the standalone Edit Employee form read the same canonical
+Employee aggregate. Edit hydration starts from the root compatibility row and then
+overlays canonical Personal, Address, Family/Emergency, Employment, latest
+Education/Experience/Certification, Payroll-Finance, Compliance, Additional,
+Medical, Skill, Language, and Document data. Consequently, a value visible in Detail
+is prefilled in the corresponding Edit field. For repeatable collections the compact
+Edit form intentionally shows the primary or latest record; the complete collection
+remains owned by Detail. The unified Edit email and phone fields prefer Personal when
+Personal and Employment contacts differ, and a successful save converges both
+canonical profiles before redirecting to Employee Detail. Assignment/deployment
+ownership remains separate and is not inferred from editable profile fields.
 
 Employee import XLSX remains create-only and template-bound. Phase 0–10 are complete:
 the field/storage contract is frozen, draft aggregate creation has one atomic service
@@ -103,3 +115,13 @@ with actual pre-pilot SQLite backup, disposable restore verification, zero alert
 and no operational provisioning side effect. Staging/production rollout and native
 target-environment backup proof remain external gates in
 `docs/06-EXECUTION/active-roadmaps/import_data_emplyee.md`.
+
+The default download now uses template v4. Its primary contact columns are `email`
+and `phone`, matching Add Employee; the parser maps them to canonical `work_email`
+and `primary_phone` before domain validation. `personal_email` is absent from v4
+because the Add Employee create flow exposes one required email and the old two-email
+workbook was operationally ambiguous. V4 requires email, phone, and marital status
+without compatibility placeholders, reports issues using v4 column names, adds
+workbook-side entry validation and clearer partial-row instructions, and stores signed
+manifest values explicitly as text. V1-v3 parsing and legacy fallback behavior remain
+available only for existing signed workbooks.

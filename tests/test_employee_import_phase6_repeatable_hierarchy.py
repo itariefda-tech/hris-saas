@@ -58,6 +58,11 @@ def _login(client):
         session["csrf_token"] = "phase6-csrf"
 
 
+def _append(worksheet, **values):
+    headers = [cell.value for cell in worksheet[1]]
+    worksheet.append([values.get(header) for header in headers])
+
+
 def _upload(app, *, cycle=False, cross_tenant=False, duplicate_primary=False,
             duplicate_family=False, duplicate_contract=False, contract_count=2):
     sequence = next(_SEQUENCE); first = f"P6-{sequence:03d}-A"; second = f"P6-{sequence:03d}-B"
@@ -71,10 +76,13 @@ def _upload(app, *, cycle=False, cross_tenant=False, duplicate_primary=False,
         second_supervisor = first if cycle else "EXISTING-SUP"
         for index, (number, supervisor, manager) in enumerate(
             ((first, first_supervisor, first_manager), (second, second_supervisor, None))):
-            workbook["Employees"].append(
-                [number, f"Phase Six {index}", f"{number.lower()}@example.test", f"08126666{sequence:03d}{index}",
-                 "male", "single", None, None, None, None, "Indonesia", None, None, "permanent",
-                 None, None, None, None, None, None, None, None, None, supervisor, manager, None, False])
+            _append(
+                workbook["Employees"], employee_number=number, full_name=f"Phase Six {index}",
+                email=f"{number.lower()}@example.test", phone=f"08126666{sequence:03d}{index}",
+                gender="male", marital_status="single", nationality="Indonesia",
+                employment_type="permanent", supervisor_employee_number=supervisor,
+                manager_employee_number=manager, example_only=False,
+            )
             workbook["Addresses"].append(
                 [number, "registered", "Jl Phase 6", "DKI", "Jakarta", None, None,
                  "10110", True, False, False])

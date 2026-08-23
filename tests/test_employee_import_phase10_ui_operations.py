@@ -76,7 +76,7 @@ def _valid_workbook(application, *, number="P10-001"):
     workbook = load_workbook(BytesIO(template.data))
     _append(
         workbook["Employees"], employee_number=number, full_name=f"Employee {number}",
-        work_email=f"{number.lower()}@example.test", primary_phone="081200001010",
+        email=f"{number.lower()}@example.test", phone="081200001010",
         gender="male", marital_status="single", nationality="Indonesia",
         employment_type="permanent", example_only=False,
     )
@@ -99,8 +99,8 @@ def _calibrated_workbook(application, employee_count):
         number = f"P10-LOAD-{employee_count:03d}-{index:04d}"
         _append(
             workbook["Employees"], employee_number=number, full_name=f"Load Employee {index}",
-            work_email=f"load-{employee_count}-{index}@example.test",
-            primary_phone=f"0812{employee_count:03d}{index:04d}", gender="male",
+            email=f"load-{employee_count}-{index}@example.test",
+            phone=f"0812{employee_count:03d}{index:04d}", gender="male",
             marital_status="single", nationality="Indonesia", employment_type="permanent",
             example_only=False,
         )
@@ -150,10 +150,10 @@ def test_phase10_list_toolbar_and_workspace_are_separate_accessible_and_single_i
         restored = client.get("/dashboard/admin/employees/import?batch_id=opaque-batch")
     assert employee_list.status_code == workspace.status_code == restored.status_code == 200
     list_html = employee_list.get_data(as_text=True)
-    assert "employee-primary-actions" in list_html
+    assert "employee-toolbar--actions" in list_html
     assert "Add Employee" in list_html
     assert "Unduh Template Import" not in list_html
-    assert list_html.index("employee-primary-actions") < list_html.index("data-employee-filter")
+    assert list_html.index("employee-toolbar--actions") < list_html.index("data-employee-filter")
     html = workspace.get_data(as_text=True)
     assert html.count("employee_import_phase10.js") == 1
     assert "data-employee-import-root" in html

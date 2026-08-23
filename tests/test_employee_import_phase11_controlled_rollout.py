@@ -85,8 +85,8 @@ def _filled_workbook(template_payload: bytes, employee_count: int) -> bytes:
         append("Employees", employee_headers, {
             "employee_number": number,
             "full_name": f"Phase 11 Pilot {index + 1}",
-            "work_email": f"p11-pilot-{index + 1}@example.test",
-            "primary_phone": f"0812555{index + 1:04d}",
+            "email": f"p11-pilot-{index + 1}@example.test",
+            "phone": f"0812555{index + 1:04d}",
             "gender": "male",
             "marital_status": "single",
             "nationality": "Indonesia",

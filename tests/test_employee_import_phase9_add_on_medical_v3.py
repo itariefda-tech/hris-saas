@@ -14,6 +14,7 @@ from services.employee import (
     EMPLOYEE_IMPORT_V2_CONTRACT,
     EMPLOYEE_IMPORT_V3_CONTRACT,
     EmployeeImportCommitService,
+    EmployeeImportTemplateGenerator,
     EmployeeImportValidationService,
     EmployeeServiceError,
     EmployeeServiceForbidden,
@@ -99,12 +100,17 @@ def _append(worksheet, **values):
 
 def _workbook(application, *, duplicate_add_on=False, invalid_physical=False,
               invalid_medical=False, duplicate_repeatable=False):
-    with application.test_client() as client:
-        _login(client)
-        template = client.get("/dashboard/admin/employees/import/template.xlsx")
-        assert template.status_code == 200
-        filename = template.headers["Content-Disposition"].split('filename="', 1)[1].rstrip('"')
-    workbook = load_workbook(BytesIO(template.data))
+    conn = _connect(presensi.DB_PATH)
+    try:
+        template = EmployeeImportTemplateGenerator(
+            conn,
+            manifest_secret=employee_import_manifest_secret(SECRET_TEXT),
+            contract=EMPLOYEE_IMPORT_V3_CONTRACT,
+        ).generate(ACTOR, tenant_id=1)
+    finally:
+        conn.close()
+    filename = template.filename
+    workbook = load_workbook(BytesIO(template.payload))
     assert workbook.sheetnames == list(EMPLOYEE_IMPORT_V3_CONTRACT.sheet_names)
     number = "P9-001"
     _append(

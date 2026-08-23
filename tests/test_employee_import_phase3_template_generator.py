@@ -15,6 +15,7 @@ import pytest
 import app as presensi
 from services.employee import (
     EMPLOYEE_IMPORT_V1_CONTRACT,
+    EMPLOYEE_IMPORT_V4_CONTRACT,
     EmployeeImportTemplateGenerator,
     EmployeeServiceForbidden,
     EmployeeValidationError,
@@ -196,6 +197,59 @@ def test_phase3_golden_contract_round_trips_through_phase2_parser(template_conn)
     with zipfile.ZipFile(BytesIO(result.payload)) as archive:
         names = tuple(name.casefold() for name in archive.namelist())
     assert not any("vbaproject" in name or "/activex/" in name or "/embeddings/" in name for name in names)
+
+
+def test_template_v4_matches_add_employee_primary_contact_names_and_normalizes(template_conn):
+    result = _result(template_conn, contract=EMPLOYEE_IMPORT_V4_CONTRACT)
+    workbook = load_workbook(BytesIO(result.payload), data_only=False, keep_links=False)
+    try:
+        headers = tuple(cell.value for cell in workbook["Employees"][1])
+        assert "email" in headers and "phone" in headers
+        assert "work_email" not in headers
+        assert "primary_phone" not in headers
+        assert "personal_email" not in headers
+        assert workbook["__Manifest"].sheet_state == "veryHidden"
+        manifest_values = {
+            row[0].value: row[1]
+            for row in workbook["__Manifest"].iter_rows(min_row=2)
+            if row[0].value
+        }
+        assert manifest_values["generated_at"].data_type == "s"
+        assert manifest_values["expires_at"].data_type == "s"
+        _append = lambda worksheet, values: worksheet.append(
+            [values.get(cell.value) for cell in worksheet[1]]
+        )
+        _append(workbook["Employees"], {
+            "employee_number": "V4-001",
+            "full_name": "Employee V4",
+            "email": "employee.v4@example.test",
+            "phone": "081234567890",
+            "gender": "male",
+            "marital_status": "single",
+            "example_only": "no",
+        })
+        _append(workbook["Addresses"], {
+            "employee_number": "V4-001",
+            "address_type": "registered",
+            "address_line": "Alamat V4",
+            "is_primary": "yes",
+            "is_same_as_registered": "no",
+            "example_only": "no",
+        })
+        output = BytesIO()
+        workbook.save(output)
+    finally:
+        workbook.close()
+
+    parsed = parse_employee_import_xlsx(
+        output.getvalue(), filename=result.filename, content_type=XLSX_CONTENT_TYPE,
+        secret=MANIFEST_SECRET, expected_tenant_id=TENANT_ID, now=NOW,
+    )
+    employee = parsed.sheet("Employees").rows[0].to_dict()
+    assert parsed.manifest.template_version == "4"
+    assert employee["work_email"] == "employee.v4@example.test"
+    assert employee["primary_phone"] == "081234567890"
+    assert "email" not in employee and "phone" not in employee
 
 
 def test_phase3_references_are_active_exact_tenant_and_exclude_restricted_values(template_conn):
@@ -462,7 +516,7 @@ def test_phase3_download_endpoint_is_tenant_bound_no_store_and_audited(phase3_ro
     assert response.headers["Pragma"] == "no-cache"
     assert response.headers["X-Content-Type-Options"] == "nosniff"
     assert response.headers["Content-Disposition"].startswith(
-        'attachment; filename="employee_import_template_default-operator_v3_'
+        'attachment; filename="employee_import_template_default-operator_v4_'
     )
     filename = response.headers["Content-Disposition"].split('filename="', 1)[1].rstrip('"')
     parsed = parse_employee_import_xlsx(
@@ -491,7 +545,7 @@ def test_phase3_download_endpoint_is_tenant_bound_no_store_and_audited(phase3_ro
     details = json.loads(audit["details_json"])
     assert details["severity"] == "high"
     assert details["tenant_id"] == 1
-    assert details["template_version"] == "3"
+    assert details["template_version"] == "4"
     serialized = json.dumps(details)
     assert "signature" not in serialized
     assert "nonce" not in serialized

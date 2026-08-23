@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import secrets
 import sqlite3
+from types import SimpleNamespace
 from typing import Any, Mapping, Sequence
 
 from .create_service import EmployeeCreateCoordinator
@@ -28,8 +29,9 @@ APPROVAL_KEY_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{7,199}")
 
 
 class _BufferedCandidateWorkbook:
-    def __init__(self, sheets: Sequence[ParsedSheet]):
+    def __init__(self, sheets: Sequence[ParsedSheet], *, template_version: str):
         self.sheets = tuple(sheets)
+        self.manifest = SimpleNamespace(template_version=str(template_version))
 
     def sheet(self, name: str) -> ParsedSheet:
         for sheet in self.sheets:
@@ -363,7 +365,16 @@ class EmployeeImportApprovalService:
             ParsedSheet(name=name, headers=(), rows=tuple(rows[name]))
             for name in sorted(rows)
         ]
-        return _BufferedCandidateWorkbook(sheets)
+        batch = self.conn.execute(
+            """SELECT template_version FROM employee_import_batches
+                 WHERE tenant_id=? AND batch_id=?""",
+            (candidate["tenant_id"], candidate["batch_id"]),
+        ).fetchone()
+        if batch is None:
+            raise EmployeeServiceNotFound("Batch kandidat tidak ditemukan.")
+        return _BufferedCandidateWorkbook(
+            sheets, template_version=str(batch["template_version"]),
+        )
 
     @staticmethod
     def _neutral_row(row_number: int, payload: Mapping[str, Any]) -> NeutralSheetRow:

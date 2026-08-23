@@ -14,7 +14,12 @@ from openpyxl import load_workbook
 import pytest
 
 import app as presensi
-from services.employee import EmployeeImportCommitService, employee_import_manifest_secret
+from services.employee import (
+    EMPLOYEE_IMPORT_V1_CONTRACT,
+    EmployeeImportCommitService,
+    EmployeeImportTemplateGenerator,
+    employee_import_manifest_secret,
+)
 from services.employee.errors import EmployeeServiceError
 
 
@@ -59,22 +64,44 @@ def _login(client, user_id=550):
         session["csrf_token"] = "phase5-csrf"
 
 
+def _append(worksheet, **values):
+    headers = [cell.value for cell in worksheet[1]]
+    worksheet.append([values.get(header) for header in headers])
+
+
 def _ready_batch(app, count=2, *, child_sheet=None, fallback_contacts=False, duplicate_names=False):
     sequence = next(_BATCH_SEQUENCE)
     with app.test_client() as client:
         _login(client)
-        template = client.get("/dashboard/admin/employees/import/template.xlsx")
-        filename = template.headers["Content-Disposition"].split('filename="', 1)[1].rstrip('"')
-        workbook = load_workbook(BytesIO(template.data))
+        if fallback_contacts:
+            conn = sqlite3.connect(presensi.DB_PATH)
+            conn.row_factory = sqlite3.Row
+            legacy = EmployeeImportTemplateGenerator(
+                conn,
+                manifest_secret=employee_import_manifest_secret(APPLICATION_SECRET),
+                contract=EMPLOYEE_IMPORT_V1_CONTRACT,
+            ).generate(ACTOR, tenant_id=1)
+            conn.close()
+            filename, payload = legacy.filename, legacy.payload
+        else:
+            template = client.get("/dashboard/admin/employees/import/template.xlsx")
+            filename = template.headers["Content-Disposition"].split('filename="', 1)[1].rstrip('"')
+            payload = template.data
+        workbook = load_workbook(BytesIO(payload))
         for index in range(count):
             number = f"P5-{sequence:04d}-{index:04d}"
             full_name = "Phase Five Duplicate" if duplicate_names else f"Phase Five {index}"
             join_date = f"202{1 + index}-01-07" if duplicate_names else None
-            workbook["Employees"].append(
-                [number, full_name, None if fallback_contacts else f"p5-{number}@example.test",
-                 None if fallback_contacts else f"0812{sequence:04d}{index:04d}",
-                 "male", None if fallback_contacts else "single", None, join_date, None, None, "Indonesia", None, None, "permanent",
-                 None, None, None, None, None, None, None, None, None, None, None, None, False])
+            _append(
+                workbook["Employees"], employee_number=number, full_name=full_name,
+                email=None if fallback_contacts else f"p5-{number}@example.test",
+                phone=None if fallback_contacts else f"0812{sequence:04d}{index:04d}",
+                work_email=None if fallback_contacts else f"p5-{number}@example.test",
+                primary_phone=None if fallback_contacts else f"0812{sequence:04d}{index:04d}",
+                gender="male", marital_status=None if fallback_contacts else "single",
+                join_date=join_date, nationality="Indonesia", employment_type="permanent",
+                example_only=False,
+            )
             workbook["Addresses"].append(
                 [number, "registered", f"Jl. Phase 5 No {index}", "DKI", "Jakarta", None, None,
                  "10110", True, False, False])

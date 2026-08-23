@@ -45,16 +45,23 @@ def _login(client):
         session["csrf_token"] = "phase7-csrf"
 
 
+def _append(worksheet, **values):
+    headers = [cell.value for cell in worksheet[1]]
+    worksheet.append([values.get(header) for header in headers])
+
+
 def _upload(app, *, invalid=None, duplicate=None):
     with app.test_client() as client:
         _login(client)
         template = client.get("/dashboard/admin/employees/import/template.xlsx")
         filename = template.headers["Content-Disposition"].split('filename="', 1)[1].rstrip('"')
         workbook = load_workbook(BytesIO(template.data)); number = "P7-001"
-        workbook["Employees"].append(
-            [number, "Phase Seven", "phase7.employee@example.test", "081277700001", "male", "single",
-             None, None, None, None, "Indonesia", None, None, "permanent", None, None, None, None,
-             None, None, None, None, None, None, None, None, False])
+        _append(
+            workbook["Employees"], employee_number=number, full_name="Phase Seven",
+            email="phase7.employee@example.test", phone="081277700001", gender="male",
+            marital_status="single", nationality="Indonesia", employment_type="permanent",
+            example_only=False,
+        )
         workbook["Addresses"].append(
             [number, "registered", "Jl Phase 7", "DKI", "Jakarta", None, None, "10110", True, False, False])
         education = [number, "bachelor", "Universitas Satu", "Informatika", 2014, 2018, 3.7,

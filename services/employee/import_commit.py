@@ -600,7 +600,10 @@ class EmployeeImportCommitService:
         for row in parsed.sheet("Employees").rows:
             values = {key: value for key, value in row.to_dict().items() if key not in excluded}
             number = str(values["employee_number"])
-            values, _warnings = prepare_import_employee_command(values, tenant_id=tenant_id)
+            values, _warnings = prepare_import_employee_command(
+                values, tenant_id=tenant_id,
+                allow_legacy_fallback=parsed.manifest.template_version != "4",
+            )
             values["registered_address"] = addresses[number.casefold()]
             commands.append((row.row_number, number,
                              validate_draft_employee_create_command(values)))

@@ -93,6 +93,22 @@ REQUIRED_COLUMNS: Mapping[str, frozenset[str]] = {
     "Skills": frozenset({"employee_number", "skill_name"}),
     "Languages": frozenset({"employee_number", "language_name"}),
 }
+
+
+def required_columns_for_contract(
+    contract: WorkbookContract, sheet_name: str,
+) -> frozenset[str]:
+    """Return template-facing required names without changing canonical validation."""
+
+    required = REQUIRED_COLUMNS.get(sheet_name, frozenset())
+    if contract.template_version == "4" and sheet_name == "Employees":
+        return frozenset(
+            "email" if field == "work_email" else "phone" if field == "primary_phone" else field
+            for field in required
+        )
+    return required
+
+
 RESTRICTED_SHEETS = frozenset(
     {"Bank_Accounts", "Payroll_Finance", "Legal_Compliance", "Medical_Notes"}
 )
@@ -212,7 +228,8 @@ def employee_import_contract_hash(
             for sheet in contract.sheets
         ],
         "required_columns": {
-            name: sorted(columns) for name, columns in sorted(REQUIRED_COLUMNS.items())
+            name: sorted(required_columns_for_contract(contract, name))
+            for name in sorted(REQUIRED_COLUMNS)
             if name in contract.sheet_names
         },
         "restricted_sheets": sorted(name for name in RESTRICTED_SHEETS
@@ -502,7 +519,7 @@ class EmployeeImportTemplateGenerator:
         workbook = Workbook()
         workbook.remove(workbook.active)
         workbook.properties.creator = "HRIS SaaS"
-        workbook.properties.title = "Employee Import Template v1"
+        workbook.properties.title = f"Employee Import Template v{self.contract.template_version}"
         workbook.properties.subject = "Create-only Employee Master import"
         workbook.properties.description = "Template resmi aplikasi; bukan export data Employee."
         workbook.properties.created = generated_at.replace(tzinfo=None)
@@ -547,7 +564,7 @@ class EmployeeImportTemplateGenerator:
             elif sheet_contract.name in RESTRICTED_SHEETS:
                 cell.fill = _RESTRICTED_FILL
                 cell.font = Font(color="7F2411", bold=True)
-            elif column.name in REQUIRED_COLUMNS.get(sheet_contract.name, frozenset()):
+            elif column.name in required_columns_for_contract(self.contract, sheet_contract.name):
                 cell.fill = _REQUIRED_FILL
                 cell.font = Font(color="7F6000", bold=True)
             elif sheet_contract.category not in {"metadata", "manifest"}:
@@ -558,7 +575,7 @@ class EmployeeImportTemplateGenerator:
             cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
             cell.border = _CELL_BORDER
             cell.protection = Protection(locked=True)
-            required = column.name in REQUIRED_COLUMNS.get(sheet_contract.name, frozenset())
+            required = column.name in required_columns_for_contract(self.contract, sheet_contract.name)
             sensitivity = "restricted" if sheet_contract.name in RESTRICTED_SHEETS else "standard"
             requirement = "required" if required else "optional"
             marker = " System marker; jangan diubah." if column.name == "example_only" else ""
@@ -572,7 +589,7 @@ class EmployeeImportTemplateGenerator:
             )
 
     def _write_instructions(self, worksheet, generated_at: datetime) -> None:
-        rows = (
+        rows = [
             ("Tujuan", "Template resmi create-only untuk membuat Employee Master berstatus draft."),
             ("Wajib", "Gunakan file ini; jangan rename, tambah, hapus, atau geser sheet/header."),
             ("Format", "Tanggal YYYY-MM-DD, boolean yes/no, decimal memakai titik, identity tetap text."),
@@ -582,7 +599,13 @@ class EmployeeImportTemplateGenerator:
             ("Status hasil", "Employee dibuat inactive dengan employment draft; tidak membuat user/assignment."),
             ("Batas", "Maksimal 500 employee dan 2.500 child row per workbook."),
             ("Dibuat", generated_at.isoformat().replace("+00:00", "Z")),
-        )
+        ]
+        if self.contract.template_version == "4":
+            rows[2:2] = [
+                ("Field wajib", "Employees: employee_number, full_name, email, phone, gender, marital_status. Alamat registered primary wajib tepat satu per Employee."),
+                ("Email dan telepon", "email adalah email utama seperti pada Add Employee; phone adalah nomor telepon utama. Template v4 tidak meminta personal_email terpisah."),
+                ("Sheet opsional", "Isi satu row hanya jika seluruh kolom wajib pada sheet tersebut tersedia; jangan mengirim row setengah lengkap."),
+            ]
         for row in rows:
             worksheet.append(row)
         worksheet.auto_filter.ref = f"A1:B{worksheet.max_row}"
@@ -632,7 +655,9 @@ class EmployeeImportTemplateGenerator:
                 value = value.astimezone(timezone.utc).isoformat(timespec="seconds").replace(
                     "+00:00", "Z"
                 )
-            worksheet.append((key, value))
+            row_index = worksheet.max_row + 1
+            self._set_text(worksheet.cell(row_index, 1), key)
+            self._set_text(worksheet.cell(row_index, 2), str(value))
         worksheet.column_dimensions["A"].width = 32
         worksheet.column_dimensions["B"].width = 76
 
@@ -654,7 +679,7 @@ class EmployeeImportTemplateGenerator:
                 fill = _SYSTEM_FILL
             elif sheet_contract.name in RESTRICTED_SHEETS:
                 fill = _RESTRICTED_FILL
-            elif column.name in REQUIRED_COLUMNS.get(sheet_contract.name, frozenset()):
+            elif column.name in required_columns_for_contract(self.contract, sheet_contract.name):
                 fill = _REQUIRED_FILL
             else:
                 fill = _OPTIONAL_FILL
@@ -685,9 +710,8 @@ class EmployeeImportTemplateGenerator:
             validation = DataValidation(
                 type="list",
                 formula1=f"'References'!$B${cell_range[0]}:$B${cell_range[1]}",
-                allow_blank=column.name not in REQUIRED_COLUMNS.get(
-                    sheet_contract.name,
-                    frozenset(),
+                allow_blank=column.name not in required_columns_for_contract(
+                    self.contract, sheet_contract.name,
                 ),
             )
             validation.error = "Pilih kode yang tersedia pada sheet References."
@@ -701,6 +725,9 @@ class EmployeeImportTemplateGenerator:
                 f"{get_column_letter(column_index)}2:{get_column_letter(column_index)}{DATA_ROW_END}"
             )
 
+        if self.contract.template_version == "4" and sheet_contract.name == "Employees":
+            self._add_v4_primary_field_validations(worksheet, sheet_contract)
+
         worksheet.auto_filter.ref = f"A1:{get_column_letter(len(sheet_contract.columns))}2"
         worksheet.protection.sheet = True
         worksheet.protection.set_password(TEMPLATE_PROTECTION_PASSWORD)
@@ -709,6 +736,46 @@ class EmployeeImportTemplateGenerator:
         worksheet.protection.deleteRows = False
         worksheet.protection.selectLockedCells = False
         worksheet.protection.selectUnlockedCells = True
+
+    @staticmethod
+    def _add_v4_primary_field_validations(worksheet, sheet_contract) -> None:
+        columns = {column.name: index for index, column in enumerate(sheet_contract.columns, 1)}
+        rules = {
+            "employee_number": (1, 64, "NIP wajib 1-64 karakter."),
+            "full_name": (2, 200, "Nama lengkap wajib 2-200 karakter."),
+            "phone": (8, 32, "Telepon utama wajib diisi 8-32 karakter."),
+        }
+        for field, (minimum, maximum, message) in rules.items():
+            letter = get_column_letter(columns[field])
+            validation = DataValidation(
+                type="textLength", operator="between", formula1=str(minimum),
+                formula2=str(maximum), allow_blank=False,
+            )
+            validation.error = message
+            validation.errorTitle = "Field wajib tidak valid"
+            validation.showErrorMessage = True
+            validation.prompt = message
+            validation.showInputMessage = True
+            worksheet.add_data_validation(validation)
+            validation.add(f"{letter}2:{letter}{DATA_ROW_END}")
+
+        email_letter = get_column_letter(columns["email"])
+        email_validation = DataValidation(
+            type="custom",
+            formula1=(
+                f'=AND({email_letter}2<>"",LEN({email_letter}2)<=320,'
+                f'ISNUMBER(SEARCH("@",{email_letter}2)),'
+                f'ISNUMBER(SEARCH(".",{email_letter}2,SEARCH("@",{email_letter}2)+2)))'
+            ),
+            allow_blank=False,
+        )
+        email_validation.error = "Email utama wajib diisi dengan format email yang valid."
+        email_validation.errorTitle = "Email tidak valid"
+        email_validation.showErrorMessage = True
+        email_validation.prompt = "Gunakan email utama yang sama maknanya dengan field Email pada Add Employee."
+        email_validation.showInputMessage = True
+        worksheet.add_data_validation(email_validation)
+        email_validation.add(f"{email_letter}2:{email_letter}{DATA_ROW_END}")
 
     @staticmethod
     def _set_text(cell, value: str) -> None:
@@ -755,6 +822,8 @@ class EmployeeImportTemplateGenerator:
             "full_name": "Contoh Employee",
             "work_email": "contoh.employee@example.invalid",
             "primary_phone": "081200000001",
+            "email": "contoh.employee@example.invalid",
+            "phone": "081200000001",
             "gender": "male",
             "marital_status": "single",
             "employment_type": "permanent",

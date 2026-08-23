@@ -479,6 +479,31 @@ EMPLOYEE_IMPORT_V3_CONTRACT = WorkbookContract(
     sheets=tuple(_v3_sheets),
 )
 
+# V4 uses the same language as Add Employee for the primary contact fields.
+# Downstream services still receive canonical work_email/primary_phone keys after
+# parser normalization. personal_email is deliberately omitted from this bulk
+# create template to remove the ambiguous choice between two email columns.
+_v4_sheets = list(EMPLOYEE_IMPORT_V3_CONTRACT.sheets)
+_v4_employee_columns: list[ColumnContract] = []
+for _column in EMPLOYEE_IMPORT_V3_CONTRACT.sheet("Employees").columns:
+    if _column.name == "work_email":
+        _v4_employee_columns.append(ColumnContract("email", "text"))
+    elif _column.name == "primary_phone":
+        _v4_employee_columns.append(ColumnContract("phone", "text"))
+    elif _column.name == "personal_email":
+        continue
+    else:
+        _v4_employee_columns.append(_column)
+_v4_sheets[
+    next(index for index, sheet in enumerate(_v4_sheets) if sheet.name == "Employees")
+] = SheetContract("Employees", tuple(_v4_employee_columns), "employee")
+EMPLOYEE_IMPORT_V4_CONTRACT = WorkbookContract(
+    template_kind="employee_create_only",
+    template_version="4",
+    schema_contract_version="employee_import_v4",
+    sheets=tuple(_v4_sheets),
+)
+
 
 NeutralValue = Union[str, int, Decimal, bool, date, None]
 
@@ -661,6 +686,28 @@ def _keep_latest_join_date_for_duplicate_names(
             rows = sheet.rows
         normalized_sheets.append(ParsedSheet(sheet.name, sheet.headers, rows))
     return normalized_sheets, tuple(resolutions), tuple(superseded)
+
+
+def _normalize_contract_aliases(
+    sheets: list[ParsedSheet], contract: WorkbookContract,
+) -> list[ParsedSheet]:
+    """Translate v4 Add Employee labels to canonical Employee command keys."""
+
+    if contract.template_version != "4":
+        return sheets
+    normalized: list[ParsedSheet] = []
+    for sheet in sheets:
+        if sheet.name != "Employees":
+            normalized.append(sheet)
+            continue
+        rows: list[NeutralSheetRow] = []
+        for row in sheet.rows:
+            values = row.to_dict()
+            values["work_email"] = values.pop("email", None)
+            values["primary_phone"] = values.pop("phone", None)
+            rows.append(NeutralSheetRow(row.row_number, tuple(values.items())))
+        normalized.append(ParsedSheet(sheet.name, sheet.headers, tuple(rows)))
+    return normalized
 
 
 def _fail(
@@ -1292,8 +1339,19 @@ def parse_employee_import_xlsx(
             )
         actual_sheet_names = tuple(workbook.sheetnames)
         if contract is None:
-            if actual_sheet_names == EMPLOYEE_IMPORT_V3_CONTRACT.sheet_names:
-                contract = EMPLOYEE_IMPORT_V3_CONTRACT
+            if actual_sheet_names == EMPLOYEE_IMPORT_V4_CONTRACT.sheet_names:
+                declared_version = next(
+                    (
+                        str(row[1].value).strip()
+                        for row in workbook["__Manifest"].iter_rows(min_row=2, max_col=2)
+                        if str(row[0].value or "").strip() == "template_version"
+                    ),
+                    "",
+                )
+                if declared_version == "4":
+                    contract = EMPLOYEE_IMPORT_V4_CONTRACT
+                else:
+                    contract = EMPLOYEE_IMPORT_V3_CONTRACT
             elif actual_sheet_names == EMPLOYEE_IMPORT_V2_CONTRACT.sheet_names:
                 contract = EMPLOYEE_IMPORT_V2_CONTRACT
             else:
@@ -1365,6 +1423,7 @@ def parse_employee_import_xlsx(
             allow_signature_mismatch=allow_signature_mismatch,
         )
         _check_deadline(started_at, limits)
+        parsed_sheets = _normalize_contract_aliases(parsed_sheets, contract)
         parsed_sheets, duplicate_name_resolutions, superseded_candidates = _keep_latest_join_date_for_duplicate_names(parsed_sheets)
         return ParsedEmployeeWorkbook(
             manifest=manifest,

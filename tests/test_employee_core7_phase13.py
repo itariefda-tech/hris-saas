@@ -313,6 +313,144 @@ def test_employee_data_tab6_dedicated_detail_has_six_binder_tabs_and_lazy_state(
     assert 'data-active-tab="additional-information"' in legacy_documents.get_data(as_text=True)
 
 
+def test_employee_edit_hydrates_values_shown_by_canonical_detail(phase13_db):
+    conn = sqlite3.connect(phase13_db)
+    for table in (
+        "employee_personal_profiles", "employee_addresses", "employee_employments",
+        "employee_educations", "employee_payroll_finance_profiles", "employee_bank_accounts",
+        "employee_additional_profiles", "employee_skills", "employee_languages",
+    ):
+        conn.execute(f"DELETE FROM {table} WHERE employee_id=9131")
+    conn.execute(
+        """INSERT INTO employee_personal_profiles (
+               employee_id,gender,birth_place,birth_date,religion,blood_type,
+               marital_status,nationality,personal_email,primary_phone,secondary_phone,
+               national_id_number,tax_number,created_at)
+             VALUES (9131,'female','Bandung','1992-03-04','islam','AB','married',
+                     'Indonesia','canonical.personal@test.local','08135550001','08135550002',
+                     '3273000000000001','099999999999999',CURRENT_TIMESTAMP)"""
+    )
+    conn.execute(
+        """INSERT INTO employee_addresses (
+               employee_id,address_type,address_line,province,city,district,subdistrict,
+               postal_code,is_primary,created_at)
+             VALUES (9131,'registered','Jl Canonical Detail','Jawa Barat','Bandung',
+                     'Coblong','Dago','40135',1,CURRENT_TIMESTAMP)"""
+    )
+    conn.execute(
+        """INSERT INTO employee_employments (
+               employee_id,tenant_id,employee_number,employment_status,employment_type,
+               join_date,work_email,work_phone,department_name,position_name,job_level_name,
+               project_or_division_name,created_at)
+             VALUES (9131,1,'EMP-13','active','permanent','2026-02-01',
+                     'canonical.work@test.local','08135550003','Operations','Supervisor',
+                     'Senior','Project Canonical',CURRENT_TIMESTAMP)"""
+    )
+    conn.execute(
+        """INSERT INTO employee_educations (
+               employee_id,education_level,institution_name,major,graduation_year,notes,created_at)
+             VALUES (9131,'bachelor','Universitas Canonical','Informatika',2014,
+                     'Lulus detail',CURRENT_TIMESTAMP)"""
+    )
+    conn.execute(
+        """INSERT INTO employee_payroll_finance_profiles (
+               employee_id,tax_number,ptkp_status,bpjs_health_number,
+               bpjs_employment_number,created_at)
+             VALUES (9131,'099999999999999','K/1','000111222333','998877665544',
+                     CURRENT_TIMESTAMP)"""
+    )
+    conn.execute(
+        """INSERT INTO employee_bank_accounts (
+               employee_id,bank_name,bank_branch,account_number,account_holder_name,
+               is_primary,created_at)
+             VALUES (9131,'Bank Canonical','Bandung','1234567890','Phase Thirteen',
+                     1,CURRENT_TIMESTAMP)"""
+    )
+    conn.execute(
+        """INSERT INTO employee_additional_profiles (
+               employee_id,shirt_size,shoe_size,height_cm,weight_kg,general_notes,created_at)
+             VALUES (9131,'L','42',170,65,'Catatan canonical',CURRENT_TIMESTAMP)"""
+    )
+    conn.execute(
+        "INSERT INTO employee_skills (employee_id,skill_name,sort_order,created_at) VALUES (9131,'Python',1,CURRENT_TIMESTAMP)"
+    )
+    conn.execute(
+        "INSERT INTO employee_languages (employee_id,language_name,sort_order,created_at) VALUES (9131,'English',1,CURRENT_TIMESTAMP)"
+    )
+    conn.commit()
+    conn.close()
+
+    app = presensi.create_app(); app.config.update(TESTING=True)
+    with app.test_client() as client:
+        _login(client)
+        detail = client.get("/dashboard/admin/employees/9131/personal")
+        edit = client.get("/dashboard/admin/employees/9131/edit")
+
+    assert detail.status_code == 200
+    assert detail.get_json()["data"]["personal"]["personal_email"] == "canonical.personal@test.local"
+    assert edit.status_code == 200
+    html = edit.get_data(as_text=True)
+    expected = (
+        'value="canonical.personal@test.local"',
+        'value="08135550001"',
+        'value="Bandung"',
+        'value="1992-03-04"',
+        '>Jl Canonical Detail</textarea>',
+        'value="2026-02-01"',
+        'value="Operations"',
+        'value="Supervisor"',
+        'value="Universitas Canonical"',
+        'value="Bank Canonical"',
+        'value="1234567890"',
+        'value="Python"',
+        'value="English"',
+        'value="170"',
+        'value="65"',
+        '<option value="k1" selected>',
+        '<option value="l" selected>',
+    )
+    missing = [value for value in expected if value not in html]
+    assert not missing, missing
+    assert '<option value="female" selected>' in html
+    assert '<option value="married" selected>' in html
+
+    with app.test_client() as client:
+        _login(client)
+        saved = client.post(
+            "/dashboard/admin/employees/9131/update",
+            data={
+                "csrf_token": "csrf-p13",
+                "employee_number": "EMP-13",
+                "name": "Phase Thirteen",
+                "email": "synced.edit@test.local",
+                "phone": "08135550999",
+                "address": "Jl Canonical Detail Updated",
+                "gender": "female",
+                "marital_status": "married",
+                "birth_place": "Bandung",
+                "birth_date": "1992-03-04",
+                "religion": "islam",
+                "blood_type": "AB",
+                "nationality": "Indonesia",
+                "is_active": "1",
+            },
+            follow_redirects=False,
+        )
+        detail_after_save = client.get("/dashboard/admin/employees/9131/personal")
+        edit_after_save = client.get("/dashboard/admin/employees/9131/edit")
+
+    assert saved.status_code == 302
+    assert saved.headers["Location"].endswith("/dashboard/admin/employees/9131")
+    assert detail_after_save.status_code == 200
+    personal_after_save = detail_after_save.get_json()["data"]["personal"]
+    assert personal_after_save["personal_email"] == "synced.edit@test.local"
+    assert personal_after_save["primary_phone"] == "08135550999"
+    edit_after_save_html = edit_after_save.get_data(as_text=True)
+    assert 'value="synced.edit@test.local"' in edit_after_save_html
+    assert 'value="08135550999"' in edit_after_save_html
+    assert '>Jl Canonical Detail Updated</textarea>' in edit_after_save_html
+
+
 def test_employee_sidebar_defaults_to_list_without_duplicate_parent_navigation(phase13_db):
     app = presensi.create_app(); app.config.update(TESTING=True)
     with app.test_client() as client:

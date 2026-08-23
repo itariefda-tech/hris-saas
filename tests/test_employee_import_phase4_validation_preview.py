@@ -14,6 +14,7 @@ import pytest
 import app as presensi
 
 from services.employee import (
+    EMPLOYEE_IMPORT_V4_CONTRACT,
     EmployeeImportBufferConflict, EmployeeImportCommitService, EmployeeImportTemplateGenerator,
     EmployeeImportValidationService,
     EmployeeServiceNotFound,
@@ -132,6 +133,57 @@ def test_missing_legacy_contacts_become_actionable_warnings_with_safe_fallbacks(
         "IMPORT_FALLBACK_PRIMARY_PHONE",
         "IMPORT_FALLBACK_MARITAL_STATUS",
     }
+    assert _counts(conn) == (0, 0, 0, 0)
+
+
+def test_v4_missing_add_employee_required_contacts_are_blocking_errors(phase4):
+    conn, service, _template = phase4
+    template = EmployeeImportTemplateGenerator(
+        conn, manifest_secret=SECRET, clock=lambda: NOW,
+        nonce_factory=lambda: "phase4_v4_nonce_000000001",
+        contract=EMPLOYEE_IMPORT_V4_CONTRACT,
+    ).generate(ACTOR, tenant_id=TENANT)
+    workbook = load_workbook(BytesIO(template.payload))
+    headers = [cell.value for cell in workbook["Employees"][1]]
+    workbook["Employees"].append([
+        {
+            "employee_number": "EMP-V4-MISSING",
+            "full_name": "Nama Wajib V4",
+            "gender": "male",
+            "example_only": "no",
+        }.get(header)
+        for header in headers
+    ])
+    address_headers = [cell.value for cell in workbook["Addresses"][1]]
+    workbook["Addresses"].append([
+        {
+            "employee_number": "EMP-V4-MISSING",
+            "address_type": "registered",
+            "address_line": "Jl. V4",
+            "is_primary": "yes",
+            "is_same_as_registered": "no",
+            "example_only": "no",
+        }.get(header)
+        for header in address_headers
+    ])
+    output = BytesIO(); workbook.save(output); workbook.close()
+
+    result = service.upload_and_validate(
+        ACTOR, tenant_id=TENANT, filename=template.filename,
+        content_type=XLSX_CONTENT_TYPE, payload=output.getvalue(),
+    )
+    issues = service.list_issues(
+        ACTOR, tenant_id=TENANT, batch_id=result["batch_id"], per_page=100,
+    )["items"]
+
+    assert result["status"] == "INVALID"
+    assert result["error_count"] >= 3
+    required = {
+        item["column"] for item in issues
+        if item["code"] == "REQUIRED_FIELD_MISSING"
+    }
+    assert {"email", "phone", "marital_status"} <= required
+    assert not any(item["code"].startswith("IMPORT_FALLBACK_") for item in issues)
     assert _counts(conn) == (0, 0, 0, 0)
 
 

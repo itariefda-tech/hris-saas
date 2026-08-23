@@ -70,7 +70,7 @@ def _fill_template(source: Path, target: Path, *, number: str, valid: bool = Tru
     _append(
         workbook["Employees"], employee_number=number,
         full_name=f"Playwright {number}" if valid else None,
-        work_email=f"{number.lower()}@example.test", primary_phone=f"0812{phone_suffix:08d}",
+        email=f"{number.lower()}@example.test", phone=f"0812{phone_suffix:08d}",
         gender="male", marital_status="single", nationality="Indonesia",
         employment_type="permanent", example_only=False,
     )

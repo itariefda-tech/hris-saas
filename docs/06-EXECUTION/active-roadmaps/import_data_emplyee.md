@@ -4,7 +4,7 @@ document_type: execution
 status: ACTIVE
 module: employee
 concern: employee-import-xlsx
-last_verified: 2026-08-22
+last_verified: 2026-08-23
 verified_against_commit: worktree
 supersedes: []
 code_references:
@@ -24,7 +24,7 @@ code_references:
 
 Tanggal keputusan: 2026-08-12
 
-Status: **Review Buffer local implementation complete; tenant UAT recommended**
+Status: **Review Buffer and validator-aligned template v4 locally complete; tenant UAT recommended**
 
 Scope: Employee Master Data / Employee Data Tab 6
 
@@ -88,6 +88,11 @@ Keputusan berikut bukan open question saat implementasi:
 14. Implementasi dilakukan bertahap dan setiap fase memiliki go/no-go gate.
 15. Reject adalah status auditable, bukan hard delete langsung; retensi default buffer
     adalah 30 hari. Existing committed Employee tidak dipindahkan secara retroaktif.
+16. Template v4 memakai `email` dan `phone` seperti Add Employee, menghapus kolom
+    `personal_email` yang ambigu dari template baru, lalu menormalisasi kedua nama
+    tersebut ke owner canonical sebelum validasi/persistence.
+17. Field wajib v4 tidak boleh diganti placeholder. Workbook v1-v3 tetap diterima
+    melalui compatibility path lama agar file signed yang sudah beredar tidak rusak.
 
 Amendment 2026-08-22 supersedes references below that describe direct browser commit,
 whole-batch all-or-nothing mutation, or preview-to-Employee promotion. Those passages
