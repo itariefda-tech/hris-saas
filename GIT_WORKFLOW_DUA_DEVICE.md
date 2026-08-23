@@ -144,15 +144,98 @@ push. Jangan memilih semua `ours` atau `theirs` secara buta.
 
 ## Promosi ke Main
 
-`dev` tidak perlu selalu sama dengan `main`. Ketika milestone telah diterima:
+`dev` tidak perlu selalu sama dengan `main`. `main` adalah source yang diambil
+oleh [`deploy.sh`](deploy.sh), sehingga push ke `dev` saja tidak mengubah aplikasi
+web. Promosikan hanya ketika milestone telah diterima dan quality gate yang relevan
+telah lulus.
 
 ```text
 dev lengkap
 -> test dan regression hijau
 -> review milestone
--> pull request dev ke main
--> merge
+-> promosi dev ke main
+-> deploy dari main
 ```
+
+Pull request `dev` ke `main` tetap menjadi jalur review yang disarankan. Untuk
+promosi fast-forward yang telah disetujui pada workflow single-operator, gunakan
+perintah berikut. `--ff-only` harus berhasil; bila gagal, berhenti dan periksa
+perbedaan branch, jangan membuat merge paksa atau force-push.
+
+```bash
+# Dari checkout repository lokal, setelah test relevan lulus.
+git switch dev
+git fetch origin
+git pull --rebase origin dev
+git status
+
+# Jalankan test sesuai perubahan, contoh Employee Import.
+.venv/bin/python -m pytest -q tests/test_employee_import_phase3_template_generator.py
+git diff --check
+
+# Promosikan commit dev yang sudah diuji ke source branch deployment.
+git switch main
+git pull --ff-only origin main
+git merge --ff-only origin/dev
+git push origin main
+
+# Kembali ke branch kerja sehari-hari.
+git switch dev
+git status
+```
+
+Sebelum deploy, pastikan commit target `main` dan `dev` telah sesuai bila memang
+rilis dimaksudkan mencakup seluruh isi `dev`:
+
+```bash
+git ls-remote origin refs/heads/main refs/heads/dev
+```
+
+Kedua baris harus menunjukkan SHA yang sama. Jika tidak, deploy tetap akan memakai
+SHA `main`, bukan perubahan yang baru berada di `dev`.
+
+## Deploy Aplikasi Web dari Main
+
+Deploy adalah tindakan external environment dan hanya dilakukan oleh operator yang
+berwenang setelah `main` berisi commit yang telah disetujui. Jangan mengubah
+[`deploy.sh`](deploy.sh) agar mengambil `dev`: script tersebut dengan sengaja
+menjalankan `git checkout main` dan `git pull --ff-only origin main`.
+
+Di server, periksa dahulu bahwa checkout deployment tidak memiliki perubahan lokal.
+Jangan menghapus atau reset perubahan server bila statusnya kotor; hentikan dan
+telusuri asal perubahan tersebut.
+
+```bash
+ssh <operator>@<server>
+cd /opt/hris-saas
+git status --short --branch
+
+# Lanjutkan hanya jika working tree bersih dan target adalah origin/main.
+bash ./deploy.sh
+```
+
+Script deploy membuat backup database bila database sudah ada, menarik `main`,
+build image Docker baru, mengganti container, lalu menjalankan health check lokal.
+Sesudah perintah berhasil, verifikasi commit dan service:
+
+```bash
+cd /opt/hris-saas
+git rev-parse --short HEAD
+git rev-parse --short origin/main
+docker ps --filter "name=hris-saas"
+curl -fsSI http://127.0.0.1:5010/
+```
+
+SHA `HEAD` dan `origin/main` harus sama. Setelah itu lakukan UAT pada aplikasi web
+untuk alur yang diubah. Misalnya untuk Employee Import template v4, unduh template
+baru melalui akun admin dan pastikan nama file mengandung `_v4_`. Endpoint download
+template memakai respons `no-store`, sehingga hasil v3 setelah deploy yang benar
+adalah indikasi source/container lama atau target branch yang salah, bukan cache
+browser biasa.
+
+Jangan menjalankan `git reset --hard`, `git clean`, `git push --force`, atau rollback
+database sebagai bagian dari deploy normal. Rollback aplikasi atau restore database
+memerlukan keputusan eksplisit, target yang teridentifikasi, dan recovery plan.
 
 Alert GitHub **dev had recent pushes** aman diabaikan selama pekerjaan masih dalam
 tahap development. Alert tersebut bukan instruksi untuk menarik perubahan ke device
