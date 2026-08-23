@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: repository
 owner: platform
-last_verified: 2026-08-23
+last_verified: 2026-08-24
 verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/legacy-documentation/root-architecture.md
@@ -52,6 +52,12 @@ Current active concerns are limited to:
   ambiguous `personal_email` is absent, required contact and marital fields no longer
   receive fallback placeholders, workbook-side validation catches common entry errors,
   and manifest values are forced to text. Signed v1-v3 workbooks remain compatible.
+  A filled v4 operational workbook subsequently exposed a false-rejection boundary:
+  missing worksheet dimensions and materialized blank styled rows can be rejected
+  before otherwise valid domain data is evaluated. External rollout is therefore HOLD
+  while roadmap Phase 12–18 audits template completeness/clarity, hardens generator and
+  parser accounting without weakening security, proves cross-editor compatibility, and
+  completes controlled tenant UAT with synthetic/non-production data.
 - Rotation & Crew external pilot evidence; RCR-0 through RCR-5 and local disposable rehearsal are complete.
 - Duty Coverage Phase 0–9 and the Phase 10 controlled local tenant-19 rollout are
   complete through atomic planned

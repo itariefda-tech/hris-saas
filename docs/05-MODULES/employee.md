@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: employee
 owner: employee
-last_verified: 2026-08-23
+last_verified: 2026-08-24
 verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/completed-roadmaps/workforce-saas-core/82-EMPLOYEE_DATA_ROADMAP.md
@@ -125,3 +125,14 @@ without compatibility placeholders, reports issues using v4 column names, adds
 workbook-side entry validation and clearer partial-row instructions, and stores signed
 manifest values explicitly as text. V1-v3 parsing and legacy fallback behavior remain
 available only for existing signed workbooks.
+
+An operationally filled v4 workbook proved a remaining compatibility boundary rather
+than a domain-data defect: worksheet dimensions may be absent and spreadsheet/editor
+processing may materialize large numbers of blank styled rows/cells. The current
+parser can reject that structure before otherwise valid rows reach domain validation.
+External rollout is therefore HOLD. The single active Employee Import roadmap now
+contains Phase 12–18 for forensic non-PII reproduction, field/wording completeness,
+generator workbook UX, physical-versus-effective parser limits, actionable issue UX,
+cross-editor/security/performance regression, and controlled tenant UAT. Safe
+formatting tolerance must never weaken formula/macro, tenant, permission, signature,
+reference, identity, restricted-data, or business-value validation.
