@@ -166,11 +166,18 @@
     const id = `employee-detail-${name}-${Math.random().toString(36).slice(2)}`;
     const raw = values[name];
     if (type === "select") {
+      const employmentStatus = name === "employment_status" ? String(raw || "draft").toLowerCase() : "";
+      if (name === "employment_status" && employmentStatus === "draft") {
+        return `<label class="form-row" for="${id}"><span class="label">${label(name)}</span><select class="input" id="${id}" disabled><option selected>Draft</option></select><input type="hidden" name="${name}" value="draft"><small class="muted">Simpan Employment tidak mengaktifkan Employee. Gunakan aksi Aktifkan Employee setelah readiness terpenuhi.</small></label>`;
+      }
       const protectedEmploymentStatus = name === "employment_status" && ["inactive", "resigned", "terminated", "retired", "blacklisted"].includes(String(raw || "").toLowerCase());
       if (protectedEmploymentStatus) {
         return `<label class="form-row" for="${id}"><span class="label">${label(name)}</span><select class="input" id="${id}" disabled><option selected>${escapeHtml(label(String(raw)))}</option></select><input type="hidden" name="${name}" value="${escapeHtml(raw)}"><small class="muted">Gunakan Movement &amp; Status atau Rehire untuk mengubah status ini.</small></label>`;
       }
-      const opts = options.map(([value, text]) => `<option value="${escapeHtml(value)}"${String(raw ?? "") === String(value) ? " selected" : ""}>${escapeHtml(text)}</option>`).join("");
+      const selectableOptions = name === "employment_status"
+        ? options.filter(([value]) => value !== "draft")
+        : options;
+      const opts = selectableOptions.map(([value, text]) => `<option value="${escapeHtml(value)}"${String(raw ?? "") === String(value) ? " selected" : ""}>${escapeHtml(text)}</option>`).join("");
       return `<label class="form-row" for="${id}"><span class="label">${label(name)}</span><select class="input" id="${id}" name="${name}">${opts}</select></label>`;
     }
     if (type === "checkbox") {
@@ -268,6 +275,43 @@
     const config = (formConfigs[tabKey] || []).find((item) => item.action === action);
     return config ? renderForm(config, panel, data) : "";
   }
+  function activationPanel(data) {
+    const readiness = data.activation_readiness || {};
+    const completeness = readiness.completeness || {};
+    const account = readiness.account || {};
+    const blockers = readiness.blockers || [];
+    const blockerHtml = blockers.length
+      ? `<ul class="employee-readiness-blockers">${blockers.map((item) => `<li>${escapeHtml(item.message || item.code)}</li>`).join("")}</ul>`
+      : '<div class="alert success">Readiness profile dan seluruh field kritis sudah memenuhi syarat.</div>';
+    if (readiness.root_is_active && readiness.assignment_eligible) {
+      return `<section class="employee-data-section employee-activation-panel"><h4>Activation Readiness</h4>${readonlyGrid([
+        ["Lifecycle", readiness.employment_status],
+        ["Completeness", `${completeness.percent || 0}% (${completeness.done || 0}/${completeness.total || 6})`],
+        ["Account", account.status || "not_available"],
+        ["Status", "Employee aktif"],
+      ])}</section>`;
+    }
+    const disabled = readiness.ready_for_activation ? "" : " disabled";
+    return `<section class="employee-data-section employee-activation-panel">
+      <h4>Activation Readiness</h4>
+      ${readonlyGrid([
+        ["Lifecycle saat ini", readiness.employment_status],
+        ["Root active", readiness.root_is_active ? "Ya" : "Tidak"],
+        ["Completeness", `${completeness.percent || 0}% (${completeness.done || 0}/${completeness.total || 6}; minimum 3/6)`],
+        ["Critical fields", readiness.critical_fields_complete ? "Lengkap" : "Belum lengkap"],
+        ["Account", account.status || "not_available"],
+      ])}
+      ${blockerHtml}
+      <form class="employee-inline-editor" data-detail-form data-action="activation">
+        <h4>Aktifkan Employee</h4>
+        <input type="hidden" name="expected_readiness_version" value="${escapeHtml(readiness.readiness_version || "")}">
+        <label class="form-row"><span class="label">Target Status</span><select class="input" name="target_status"${disabled}><option value="active">Active</option><option value="probation">Probation</option><option value="contract">Contract</option><option value="permanent">Permanent</option></select></label>
+        <label class="form-row"><span class="label">Alasan Aktivasi</span><input class="input" name="reason" type="text" maxlength="500" placeholder="Opsional, tanpa data sensitif"${disabled}></label>
+        <div class="employee-editor-status" role="status" data-editor-status></div>
+        <div class="employee-editor-actions"><button class="btn primary" type="submit"${disabled}>Aktifkan Employee</button></div>
+      </form>
+    </section>`;
+  }
   function renderDetailSection(key, section, data, panel) {
     if (key === "employment") {
       const employment = data.employment || {};
@@ -279,6 +323,7 @@
             ["Ket NonAktif", employment.exit_reason || employment.migration_notes],
           ])}</div>
           ${formByAction(key, "employment", data, panel)}
+          ${activationPanel(data)}
           ${formByAction(key, "contract", data, panel)}
           ${renderRecords(key, data, panel)}
         `;

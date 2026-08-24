@@ -19,6 +19,7 @@
     bufferBatchId: null,
     bufferSummary: {},
     selected: new Map(),
+    pendingSelectionIds: new Set(),
     busy: false,
     approvalKey: null,
     view: 'upload',
@@ -76,6 +77,9 @@
     else url.searchParams.delete('batch_id');
     if (state.view === 'buffer') url.searchParams.set('view', 'buffer');
     else url.searchParams.delete('view');
+    const selected = [...state.selected.keys()].slice(0, 50);
+    if (selected.length) url.searchParams.set('selected', selected.join(','));
+    else url.searchParams.delete('selected');
     history[`${mode}State`]({ batchId: state.batch?.batch_id || '', view: state.view }, '', url);
   };
   const switchView = (view, { updateHistory = true } = {}) => {
@@ -118,6 +122,28 @@
       expiry.textContent = batch.buffer_expires_at ? `Buffer disimpan sampai ${batch.buffer_expires_at}.` : '';
     }
   };
+  const renderValidationSummary = (batch) => {
+    const summary = root.querySelector('[data-import-validation-summary]');
+    if (!summary) return;
+    summary.hidden = false;
+    const values = {
+      errors: Number(batch.error_count || 0),
+      warnings: Number(batch.operator_warning_count ?? batch.warning_count ?? 0),
+      normalizations: Number(batch.parser_normalization_count || 0),
+    };
+    summary.querySelectorAll('[data-import-summary]').forEach((node) => {
+      node.textContent = String(values[node.dataset.importSummary] ?? 0);
+    });
+  };
+  const renderNormalizationNotice = (batch) => {
+    const notice = root.querySelector('[data-import-normalization-notice]');
+    const message = root.querySelector('[data-import-normalization-message]');
+    const summary = batch.normalization_summary || {};
+    const count = Number(summary.count ?? batch.parser_normalization_count ?? 0);
+    if (!notice || !message) return;
+    notice.hidden = !count;
+    message.textContent = summary.message || `${count} normalisasi teknis aman diterapkan; nilai data bisnis tidak diubah.`;
+  };
   const renderPreview = (batch) => {
     const panel = root.querySelector('[data-import-preview-panel]');
     const body = root.querySelector('[data-import-preview-body]');
@@ -130,16 +156,38 @@
   };
   const renderIssues = async () => {
     const batch = state.batch;
-    if (!batch || !batch.issue_count) { setHidden('[data-import-issues-panel]', true); return; }
+    const operatorIssueCount = Number(batch?.operator_issue_count ?? batch?.issue_count ?? 0);
+    if (!batch || !operatorIssueCount) { setHidden('[data-import-issues-panel]', true); return; }
     const severity = root.querySelector('[data-import-issue-severity]')?.value || '';
+    const sheet = root.querySelector('[data-import-issue-sheet]')?.value.trim() || '';
+    const code = root.querySelector('[data-import-issue-code]')?.value.trim() || '';
     const perPage = Number(root.querySelector('[data-import-issue-page-size]')?.value || 10);
     const params = new URLSearchParams({ page: String(state.issuePage), per_page: String(perPage) });
     if (severity) params.set('severity', severity);
+    if (sheet) params.set('sheet', sheet);
+    if (code) params.set('code', code);
     const result = await api(`${batch.issues_url}?${params}`);
     const body = root.querySelector('[data-import-issues-body]');
-    body.innerHTML = result.items.map((item) => `<tr><td><span class="employee-status-badge is-${escapeHtml(item.severity)}">${escapeHtml(item.severity)}</span></td><td>${escapeHtml(item.code)}</td><td>${escapeHtml(item.sheet || '-')}</td><td>${escapeHtml(item.row || '-')}</td><td>${escapeHtml(item.column || '-')}</td><td>${escapeHtml(item.message)}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">Tidak ada issue pada filter ini.</td></tr>';
+    body.innerHTML = result.items.map((item) => {
+      const location = [item.sheet || 'Workbook', item.row ? `baris ${item.row}` : '', item.column || ''].filter(Boolean).join(' · ');
+      return `<tr><td><span class="employee-status-badge is-${escapeHtml(item.severity)}">${escapeHtml(item.severity)}</span></td><td>${escapeHtml(location)}</td><td>${escapeHtml(item.field_label || 'Struktur workbook')}</td><td>${escapeHtml(item.code)}</td><td>${escapeHtml(item.message)}</td><td>${escapeHtml(item.recommended_action || '-')}</td></tr>`;
+    }).join('') || '<tr><td colspan="6" class="muted">Tidak ada issue pada filter ini.</td></tr>';
     root.querySelector('[data-import-issues-panel]').hidden = false;
-    root.querySelector('[data-import-error-workbook]').href = batch.error_workbook_url;
+    const reportQuery = new URLSearchParams();
+    if (severity) reportQuery.set('severity', severity);
+    if (sheet) reportQuery.set('sheet', sheet);
+    if (code) reportQuery.set('code', code);
+    const suffix = reportQuery.size ? `?${reportQuery}` : '';
+    root.querySelector('[data-import-error-workbook]').href = `${batch.error_workbook_url}${suffix}`;
+    root.querySelector('[data-import-error-csv]').href = `${batch.error_csv_url}${suffix}`;
+    const freshTemplate = root.querySelector('[data-import-download-fresh]');
+    freshTemplate.hidden = !batch.template_refresh_recommended;
+    freshTemplate.href = root.dataset.templateUrl;
+    const acknowledgement = root.querySelector('[data-import-warning-ack]');
+    const acknowledgementInput = root.querySelector('[data-import-warning-ack-input]');
+    acknowledgement.hidden = !Number(batch.operator_warning_count ?? batch.warning_count ?? 0);
+    acknowledgementInput.checked = Boolean(batch.warnings_acknowledged);
+    acknowledgementInput.disabled = Boolean(batch.warnings_acknowledged);
     root.querySelector('[data-import-issue-summary]').textContent = `${result.total} issue · page ${result.page}`;
     root.querySelector('[data-import-issues-prev]').disabled = result.page <= 1;
     root.querySelector('[data-import-issues-next]').disabled = result.page * result.per_page >= result.total;
@@ -148,6 +196,8 @@
     state.batch = batch;
     clearError();
     renderMetrics(batch);
+    renderValidationSummary(batch);
+    renderNormalizationNotice(batch);
     renderPreview(batch);
     await renderIssues();
     const counts = batch.review_summary || {};
@@ -228,6 +278,9 @@
     const batchIds = Array.isArray(result.batch_ids) ? result.batch_ids : [];
     state.bufferBatchId = batchIds.length === 1 ? batchIds[0] : null;
     if (state.batch) state.batch.review_summary = result.summary || {};
+    state.bufferItems.filter((item) => state.pendingSelectionIds.has(item.candidate_id) && item.status === 'NEEDS_REVIEW' && !item.expired)
+      .forEach((item) => state.selected.set(item.candidate_id, item));
+    state.pendingSelectionIds.clear();
     Object.entries(result.summary || {}).forEach(([status, total]) => {
       const node = root.querySelector(`[data-buffer-summary="${status}"]`);
       if (node) node.textContent = String(total);
@@ -260,6 +313,7 @@
       }
       if (checkbox.checked) state.selected.set(item.candidate_id, item); else state.selected.delete(item.candidate_id);
       state.approvalKey = null;
+      updateUrl('replace');
       updateBulkActions();
     }));
     updateBulkActions();
@@ -336,10 +390,10 @@
     finally { setBusy(false); updateBulkActions(); updateDiscardAction(); }
   };
   const resetWorkspace = ({ updateHistory = true } = {}) => {
-    state.batch = null; state.issuePage = 1; state.selected.clear(); state.bufferBatchId = null;
+    state.batch = null; state.issuePage = 1; state.selected.clear(); state.pendingSelectionIds.clear(); state.bufferBatchId = null;
     state.bufferSummary = {}; clearError(); form?.reset();
     root.querySelector('[data-import-file-name]').textContent = 'Belum ada file dipilih';
-    ['[data-import-preview-panel]', '[data-import-issues-panel]', '[data-import-metrics]', '[data-import-expiry]'].forEach((selector) => setHidden(selector, true));
+    ['[data-import-preview-panel]', '[data-import-issues-panel]', '[data-import-metrics]', '[data-import-expiry]', '[data-import-validation-summary]', '[data-import-normalization-notice]'].forEach((selector) => setHidden(selector, true));
     retryUpload.hidden = true;
     setStatus('empty', mutationsEnabled ? 'Belum ada batch' : 'Import dinonaktifkan', mutationsEnabled ? 'Pilih template yang sudah diisi untuk memulai.' : 'Buffer lama tetap dapat dibuka read-only.');
     activateStep('upload');
@@ -362,7 +416,20 @@
   });
   root.querySelectorAll('[data-import-view-tab]').forEach((tab) => tab.addEventListener('click', () => switchView(tab.dataset.importViewTab)));
   root.querySelector('[data-import-issue-severity]')?.addEventListener('change', () => { state.issuePage = 1; renderIssues().catch((error) => showError('Issue gagal dimuat', error.message)); });
+  ['[data-import-issue-sheet]', '[data-import-issue-code]'].forEach((selector) => root.querySelector(selector)?.addEventListener('change', () => { state.issuePage = 1; renderIssues().catch((error) => showError('Issue gagal dimuat', error.message)); }));
   root.querySelector('[data-import-issue-page-size]')?.addEventListener('change', () => { state.issuePage = 1; renderIssues().catch((error) => showError('Issue gagal dimuat', error.message)); });
+  root.querySelector('[data-import-warning-ack-input]')?.addEventListener('change', async (event) => {
+    if (!event.target.checked || !state.batch?.batch_id) return;
+    try {
+      state.batch = await api(`/dashboard/admin/employees/import/batches/${encodeURIComponent(state.batch.batch_id)}/warnings/acknowledgement`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}),
+      });
+      await renderIssues();
+    } catch (error) {
+      event.target.checked = false;
+      showError('Acknowledgement gagal disimpan', error.message);
+    }
+  });
   root.querySelector('[data-import-issues-prev]')?.addEventListener('click', () => { state.issuePage = Math.max(1, state.issuePage - 1); renderIssues(); });
   root.querySelector('[data-import-issues-next]')?.addEventListener('click', () => { state.issuePage += 1; renderIssues(); });
   root.querySelector('[data-buffer-filter-form]')?.addEventListener('submit', (event) => { event.preventDefault(); state.bufferPage = 1; state.selected.clear(); loadBuffer(); });
@@ -377,6 +444,7 @@
       ready.filter((item) => item.batch_id === batchId).forEach((item) => state.selected.set(item.candidate_id, item));
     } else ready.forEach((item) => state.selected.delete(item.candidate_id));
     state.approvalKey = null;
+    updateUrl('replace');
     root.querySelectorAll('[data-buffer-select]').forEach((checkbox) => {
       checkbox.checked = state.selected.has(checkbox.dataset.bufferSelect);
     });
@@ -406,6 +474,8 @@
   window.addEventListener('popstate', async () => {
     const url = new URL(window.location.href);
     const batchId = url.searchParams.get('batch_id') || '';
+    state.selected.clear();
+    state.pendingSelectionIds = new Set((url.searchParams.get('selected') || '').split(',').filter((value) => /^[A-Za-z0-9_-]{1,128}$/.test(value)));
     if (batchId) await loadBatch(batchId);
     else resetWorkspace({ updateHistory: false });
     switchView(url.searchParams.get('view') === 'buffer' ? 'buffer' : 'upload', { updateHistory: false });
@@ -413,6 +483,7 @@
   window.addEventListener('beforeunload', (event) => { if (!state.busy) return; event.preventDefault(); event.returnValue = ''; });
 
   const initialUrl = new URL(window.location.href);
+  state.pendingSelectionIds = new Set((initialUrl.searchParams.get('selected') || '').split(',').filter((value) => /^[A-Za-z0-9_-]{1,128}$/.test(value)));
   const initialBatch = root.dataset.initialBatchId || initialUrl.searchParams.get('batch_id') || '';
   if (initialBatch) loadBatch(initialBatch);
   else resetWorkspace({ updateHistory: false });

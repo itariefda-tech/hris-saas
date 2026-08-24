@@ -1,0 +1,124 @@
+{
+  "contract_version": "assignment_employee_readiness_phase_a_v1",
+  "threshold_percent": 40,
+  "first_passing_discrete_percent": 50,
+  "score_model": {
+    "rounding": "round(completed_sections * 100 / 6)",
+    "sections": [
+      "personal",
+      "employment",
+      "education_experience",
+      "payroll_finance",
+      "legal_compliance",
+      "additional_information"
+    ]
+  },
+  "eligible_statuses": [
+    "active",
+    "probation",
+    "contract",
+    "permanent"
+  ],
+  "ineligible_statuses": [
+    "draft",
+    "suspended",
+    "inactive",
+    "resigned",
+    "terminated",
+    "retired",
+    "blacklisted"
+  ],
+  "critical_fields": [
+    "tenant_id",
+    "employee_number",
+    "full_name",
+    "canonical_email",
+    "primary_phone",
+    "primary_registered_address",
+    "join_date",
+    "department_id",
+    "position_id"
+  ],
+  "cases": [
+    {
+      "key": "manual_draft_complete",
+      "employment_status": "draft",
+      "completeness_percent": 100,
+      "critical_fields_complete": true,
+      "account_exists": true,
+      "deleted_or_archived": false,
+      "expected_candidate": false,
+      "expected_reason": "employment_status_not_eligible"
+    },
+    {
+      "key": "active_below_threshold",
+      "employment_status": "active",
+      "completeness_percent": 33,
+      "critical_fields_complete": true,
+      "account_exists": true,
+      "deleted_or_archived": false,
+      "expected_candidate": false,
+      "expected_reason": "profile_completeness_below_threshold"
+    },
+    {
+      "key": "active_missing_critical_field",
+      "employment_status": "active",
+      "completeness_percent": 83,
+      "critical_fields_complete": false,
+      "account_exists": true,
+      "deleted_or_archived": false,
+      "expected_candidate": false,
+      "expected_reason": "critical_field_incomplete"
+    },
+    {
+      "key": "active_ready_without_account",
+      "employment_status": "active",
+      "completeness_percent": 50,
+      "critical_fields_complete": true,
+      "account_exists": false,
+      "deleted_or_archived": false,
+      "expected_candidate": true,
+      "expected_reason": "ready"
+    },
+    {
+      "key": "active_ready_with_account",
+      "employment_status": "active",
+      "completeness_percent": 50,
+      "critical_fields_complete": true,
+      "account_exists": true,
+      "deleted_or_archived": false,
+      "expected_candidate": true,
+      "expected_reason": "ready"
+    },
+    {
+      "key": "probation_ready_without_account",
+      "employment_status": "probation",
+      "completeness_percent": 67,
+      "critical_fields_complete": true,
+      "account_exists": false,
+      "deleted_or_archived": false,
+      "expected_candidate": true,
+      "expected_reason": "ready"
+    },
+    {
+      "key": "suspended_complete",
+      "employment_status": "suspended",
+      "completeness_percent": 100,
+      "critical_fields_complete": true,
+      "account_exists": true,
+      "deleted_or_archived": false,
+      "expected_candidate": false,
+      "expected_reason": "employment_status_not_eligible"
+    },
+    {
+      "key": "active_archived",
+      "employment_status": "active",
+      "completeness_percent": 100,
+      "critical_fields_complete": true,
+      "account_exists": true,
+      "deleted_or_archived": true,
+      "expected_candidate": false,
+      "expected_reason": "employee_not_current"
+    }
+  ]
+}

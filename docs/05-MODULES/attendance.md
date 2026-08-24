@@ -4,8 +4,8 @@ document_type: canonical
 status: ACTIVE
 module: attendance
 owner: attendance
-last_verified: 2026-08-10
-verified_against_commit: 92ddc03
+last_verified: 2026-08-24
+verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/legacy-documentation/attendance-payroll/ATTENDANCE_ARCHITECTURE.md
   - docs/90-ARCHIVE/superseded-audits/attendance-payroll/ATTENDANCE_CORE_ENTERPRISE_ALIGNMENT_AUDIT_2026-08-02.md
@@ -23,3 +23,9 @@ Daily schedule/work-mode context is consumed from the Shift & Work Mode owner. A
 
 Status is `PARTIAL`: local automated flows exist, but physical GPS/camera/device behavior, deployment scheduler registration, and target-environment operations require separate evidence.
 
+Assignment Phase E membuat resolver context Employee-first. Login User hanya dapat
+masuk melalui exact dated Assignment account link; email tidak dapat membentuk
+Employee identity. Work Plan kemudian membaca `employee_rosters` melalui
+`employee_id`. Account tetap prerequisite aksi Attendance, sedangkan Employee legal
+dan PKWT tidak bergantung pada User. Schedule authority tetap roster-only sesuai
+ADR-004 dan output canonical tetap `attendance_events -> attendance_calculations`.

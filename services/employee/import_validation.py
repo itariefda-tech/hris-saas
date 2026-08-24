@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
+import csv
 from hashlib import sha256
-from io import BytesIO
+from io import BytesIO, StringIO
 import json
 import os
 from pathlib import Path
@@ -33,8 +34,10 @@ from .import_buffer import (
 )
 from .import_template import (
     EmployeeImportReferenceResolver,
+    FIELD_LABELS,
     REQUIRED_COLUMNS,
     RESTRICTED_SHEETS,
+    SHEET_PURPOSES,
     reference_snapshot_hash,
 )
 from .permissions import EmployeeActor, EMPLOYEE_RESTRICTED_PERMISSIONS
@@ -50,11 +53,16 @@ IMPORT_PERMISSIONS = {"manage_employees", "manage_employees_add", "employee.mana
 ACTIVE_STATES = {"UPLOADED", "VALIDATING", "INVALID", "READY"}
 TERMINAL_STATES = {"INVALID", "READY", "EXPIRED"}
 DEFAULT_EXPIRY_HOURS = 24
+MAX_COLLECTED_IMPORT_ISSUES = 5_000
 IMPORT_FALLBACK_EMAIL_DOMAIN = "example.invalid"
 SENSITIVE_COLUMNS = {
     "work_email", "personal_email", "primary_phone", "secondary_phone", "phone_number",
     "alternate_phone", "address_line", "document_number", "account_number",
 }
+TECHNICAL_NORMALIZATION_CODES = frozenset({
+    "WORKSHEET_DIMENSION_RECONSTRUCTED",
+    "EMPTY_FORMATTED_ROWS_IGNORED",
+})
 SHEET_VALIDATORS = {
     "Addresses": validate_address,
     "Family_Members": validate_family_member,
@@ -184,6 +192,7 @@ def ensure_employee_import_phase4_schema(conn: sqlite3.Connection) -> None:
             row_number INTEGER,
             column_name TEXT,
             safe_message TEXT NOT NULL,
+            recommended_action TEXT NOT NULL DEFAULT '',
             created_at TEXT NOT NULL,
             FOREIGN KEY(batch_id) REFERENCES employee_import_batches(batch_id) ON DELETE CASCADE
         );
@@ -211,10 +220,28 @@ def ensure_employee_import_phase4_schema(conn: sqlite3.Connection) -> None:
         "validation_duration_ms": "validation_duration_ms REAL",
         "commit_duration_ms": "commit_duration_ms REAL",
         "transaction_duration_ms": "transaction_duration_ms REAL",
+        "parser_duration_ms": "parser_duration_ms REAL",
+        "parser_physical_rows": "parser_physical_rows INTEGER NOT NULL DEFAULT 0",
+        "parser_physical_cells": "parser_physical_cells INTEGER NOT NULL DEFAULT 0",
+        "parser_effective_rows": "parser_effective_rows INTEGER NOT NULL DEFAULT 0",
+        "parser_effective_cells": "parser_effective_cells INTEGER NOT NULL DEFAULT 0",
+        "parser_employee_rows": "parser_employee_rows INTEGER NOT NULL DEFAULT 0",
+        "parser_child_rows": "parser_child_rows INTEGER NOT NULL DEFAULT 0",
+        "parser_normalization_count": "parser_normalization_count INTEGER NOT NULL DEFAULT 0",
+        "parser_rejection_class": "parser_rejection_class TEXT",
+        "warnings_acknowledged_at": "warnings_acknowledged_at TEXT",
+        "warnings_acknowledged_by_user_id": "warnings_acknowledged_by_user_id INTEGER",
     }
     for name, definition in additive_columns.items():
         if name not in columns:
             conn.execute(f"ALTER TABLE employee_import_batches ADD COLUMN {definition}")
+    issue_columns = {
+        row[1] for row in conn.execute("PRAGMA table_info(employee_import_issues)")
+    }
+    if "recommended_action" not in issue_columns:
+        conn.execute(
+            "ALTER TABLE employee_import_issues ADD COLUMN recommended_action TEXT NOT NULL DEFAULT ''"
+        )
     conn.executescript(
         """
         CREATE TABLE IF NOT EXISTS employee_import_created_records (
@@ -244,6 +271,70 @@ class ImportIssue:
     sheet: str | None = None
     row: int | None = None
     column: str | None = None
+    recommended_action: str | None = None
+
+
+def _recommended_action_for_issue(issue: ImportIssue) -> str:
+    if issue.recommended_action:
+        return issue.recommended_action
+    if issue.code in TECHNICAL_NORMALIZATION_CODES:
+        return "Tidak perlu memperbaiki nilai data; normalisasi hanya memulihkan metadata workbook di memori."
+    if issue.code == "RESTRICTED_PERMISSION_REQUIRED":
+        return "Minta permission Employee sensitif kepada administrator, lalu validasi ulang batch."
+    if issue.code in {"REFERENCE_NOT_FOUND", "REFERENCE_SNAPSHOT_STALE"}:
+        return "Pilih kode aktif dari References pada template terbaru, lalu unggah ulang."
+    if issue.code.startswith("TEMPLATE_") or issue.sheet == "__Workbook":
+        return "Unduh template resmi terbaru dan salin hanya nilai data sebelum mengunggah ulang."
+    if issue.code == "EMPLOYEE_ALREADY_EXISTS":
+        return (
+            "Employee Number ini sudah terdaftar pada tenant aktif. Hapus baris bila Employee existing "
+            "bukan target import create-only; gunakan Employee Number baru hanya untuk Employee baru. "
+            "Perubahan Employee existing harus memakai workflow update terpisah."
+        )
+    if "DUPLICATE" in issue.code:
+        return "Periksa identitas yang ditunjukkan, hapus atau koreksi duplikasi, lalu unggah ulang."
+    if issue.severity == "warning":
+        return "Tinjau warning dan koreksi bila diperlukan sebelum menyetujui kandidat."
+    location = f" pada {issue.sheet}.{issue.column}" if issue.sheet and issue.column else ""
+    return f"Perbaiki nilai{location} sesuai aturan template, lalu unggah dan validasi ulang."
+
+
+class BoundedImportIssueList(list[ImportIssue]):
+    """Bound issue persistence without hiding that further issues were truncated."""
+
+    def __init__(self, maximum: int = MAX_COLLECTED_IMPORT_ISSUES):
+        super().__init__()
+        self.maximum = max(2, int(maximum))
+        self.truncated_count = 0
+        self._finalized = False
+
+    def append(self, issue: ImportIssue) -> None:
+        if self._finalized:
+            raise RuntimeError("Issue collection is already finalized.")
+        if len(self) < self.maximum - 1:
+            super().append(issue)
+        else:
+            self.truncated_count += 1
+
+    def finalize(self) -> list[ImportIssue]:
+        if self._finalized:
+            return self
+        self._finalized = True
+        if self.truncated_count:
+            super().append(ImportIssue(
+                "ISSUE_COLLECTION_LIMIT_REACHED",
+                (
+                    f"{self.truncated_count} issue tambahan tidak ditampilkan agar laporan tetap "
+                    "bounded; perbaiki issue yang tersedia lalu validasi ulang."
+                ),
+                sheet="__Workbook",
+                row=1,
+                column="validation",
+                recommended_action=(
+                    "Perbaiki issue yang sudah ditampilkan, lalu unggah ulang untuk melihat sisa issue."
+                ),
+            ))
+        return self
 
 
 class EmployeeImportValidationService:
@@ -304,12 +395,16 @@ class EmployeeImportValidationService:
         except EmployeeImportParserError as exc:
             details = exc.details
             issue = ImportIssue(exc.code, exc.message, sheet=details.get("sheet") or "__Workbook",
-                                row=details.get("row") or 1, column=details.get("column") or "structure")
-            self._finish(batch_id, None, [issue], now)
+                                row=details.get("row") or 1, column=details.get("column") or "structure",
+                                recommended_action=exc.recommended_action)
+            self._finish(
+                batch_id, None, [issue], now,
+                parser_rejection_class=exc.rejection_class,
+            )
         except EmployeeValidationError as exc:
             issue = ImportIssue("DOMAIN_VALIDATION_FAILED", exc.message, sheet="__Workbook",
                                 row=1, column=str(exc.details.get("field") or "domain"))
-            self._finish(batch_id, None, [issue], now)
+            self._finish(batch_id, None, [issue], now, parser_rejection_class="domain")
         duration_ms = round((time.perf_counter() - validation_started) * 1000, 3)
         self.conn.execute(
             "UPDATE employee_import_batches SET validation_duration_ms=? WHERE batch_id=?",
@@ -326,9 +421,40 @@ class EmployeeImportValidationService:
         result["batch_id"] = row["batch_id"]
         result["issues_url"] = f"/dashboard/admin/employees/import/batches/{row['batch_id']}/issues"
         result["error_workbook_url"] = f"/dashboard/admin/employees/import/batches/{row['batch_id']}/errors.xlsx"
+        result["error_csv_url"] = f"/dashboard/admin/employees/import/batches/{row['batch_id']}/errors.csv"
         result["result_url"] = f"/dashboard/admin/employees/import/batches/{row['batch_id']}/result"
         result["review_url"] = f"/dashboard/admin/employees/import?batch_id={row['batch_id']}&view=buffer"
         result["preview"] = json.loads(row["preview_json"] or "[]")
+        issue_codes = {
+            item[0] for item in self.conn.execute(
+                "SELECT code FROM employee_import_issues WHERE tenant_id=? AND batch_id=?",
+                (int(tenant_id), row["batch_id"]),
+            ).fetchall()
+        }
+        normalization_summary = self._normalization_summary(
+            tenant_id=int(tenant_id), batch_id=row["batch_id"],
+            parser_normalization_count=int(row["parser_normalization_count"] or 0),
+        )
+        operator_counts = self._operator_issue_counts(
+            tenant_id=int(tenant_id), batch_id=row["batch_id"],
+        )
+        # Keep the historical counters for audit compatibility, while the operator
+        # contract separates accepted parser repairs from actionable issues.
+        result["operator_warning_count"] = operator_counts["warning"]
+        result["operator_issue_count"] = operator_counts["error"] + operator_counts["warning"]
+        result["normalization_summary"] = normalization_summary
+        if "REFERENCE_SNAPSHOT_STALE" in issue_codes:
+            result["reference_status"] = "Perlu ditinjau: reference template berubah; data sudah diperiksa terhadap tenant aktif."
+        elif row["template_version"] is None:
+            result["reference_status"] = "Belum tersedia karena workbook belum dapat dibaca sampai contract template."
+        else:
+            result["reference_status"] = "Sesuai saat validasi terhadap reference tenant aktif."
+        result["template_refresh_recommended"] = bool(
+            row["status"] == "EXPIRED"
+            or issue_codes.intersection({"TEMPLATE_EXPIRED", "TEMPLATE_VERSION_UNSUPPORTED", "REFERENCE_SNAPSHOT_STALE"})
+        )
+        result["warnings_acknowledged"] = bool(row["warnings_acknowledged_at"])
+        result["warnings_acknowledged_at"] = row["warnings_acknowledged_at"]
         review_rows = self.conn.execute(
             """SELECT status,COUNT(*) AS total FROM employee_import_candidates
                  WHERE tenant_id=? AND batch_id=? GROUP BY status""",
@@ -439,40 +565,171 @@ class EmployeeImportValidationService:
         )
 
     def list_issues(self, actor: object, *, tenant_id: int, batch_id: str, page: int = 1,
-                    per_page: int = 50, severity: str | None = None) -> dict[str, Any]:
+                    per_page: int = 50, severity: str | None = None,
+                    sheet: str | None = None, column: str | None = None,
+                    code: str | None = None, include_normalizations: bool = False) -> dict[str, Any]:
         user = self._authorize(actor, tenant_id)
         self._batch_row(batch_id, tenant_id, int(user.user_id or 0))
         page, per_page = max(1, int(page)), min(100, max(1, int(per_page)))
-        clauses, params = ["tenant_id = ?", "batch_id = ?"], [int(tenant_id), batch_id]
-        if severity in {"error", "warning"}:
-            clauses.append("severity = ?")
-            params.append(severity)
-        where = " AND ".join(clauses)
+        where, params = self._issue_where(
+            tenant_id=tenant_id, batch_id=batch_id, severity=severity, sheet=sheet,
+            column=column, code=code, include_normalizations=include_normalizations,
+        )
         total = int(self.conn.execute(f"SELECT COUNT(*) FROM employee_import_issues WHERE {where}", params).fetchone()[0])
         rows = self.conn.execute(
-            f"""SELECT severity,code,sheet_name AS sheet,row_number AS row,column_name AS column,safe_message AS message
+            f"""SELECT severity,code,sheet_name AS sheet,row_number AS row,column_name AS column,
+                       safe_message AS message,recommended_action
                 FROM employee_import_issues WHERE {where}
                 ORDER BY CASE severity WHEN 'error' THEN 0 ELSE 1 END, sheet_name, row_number, id
                 LIMIT ? OFFSET ?""", (*params, per_page, (page - 1) * per_page)).fetchall()
-        return {"ok": True, "items": [dict(row) for row in rows], "page": page,
+        return {"ok": True, "items": [self._issue_payload(row) for row in rows], "page": page,
                 "per_page": per_page, "total": total}
 
-    def error_workbook(self, actor: object, *, tenant_id: int, batch_id: str) -> bytes:
+    def error_workbook(self, actor: object, *, tenant_id: int, batch_id: str,
+                       severity: str | None = None, sheet: str | None = None,
+                       code: str | None = None) -> bytes:
         # Export all issues without introducing an N+1 query.
         user = self._authorize(actor, tenant_id)
         self._batch_row(batch_id, tenant_id, int(user.user_id or 0))
+        where, params = self._issue_where(
+            tenant_id=tenant_id, batch_id=batch_id, severity=severity, sheet=sheet,
+            code=code, include_normalizations=False,
+        )
         rows = self.conn.execute(
-            """SELECT severity,code,sheet_name,row_number,column_name,safe_message
-               FROM employee_import_issues WHERE tenant_id=? AND batch_id=? ORDER BY id""",
-            (int(tenant_id), batch_id)).fetchall()
+            """SELECT severity,code,sheet_name,row_number,column_name,safe_message,recommended_action
+               FROM employee_import_issues WHERE """ + where + " ORDER BY id",
+            params).fetchall()
         workbook = Workbook(write_only=True)
         sheet = workbook.create_sheet("Validation_Issues")
-        sheet.append(["severity", "code", "sheet", "row", "column", "message"])
+        sheet.append(["severity", "code", "sheet", "row", "column", "field_label", "message", "recommended_action"])
         for row in rows:
-            sheet.append([self._escape_formula(value) for value in row])
+            payload = self._issue_payload(row)
+            sheet.append([self._escape_formula(payload[key]) for key in (
+                "severity", "code", "sheet", "row", "column", "field_label", "message", "recommended_action",
+            )])
         output = BytesIO()
         workbook.save(output)
         return output.getvalue()
+
+    def error_csv(self, actor: object, *, tenant_id: int, batch_id: str,
+                  severity: str | None = None, sheet: str | None = None,
+                  code: str | None = None) -> bytes:
+        """Return a formula-safe, value-redacted error report for lightweight repair work."""
+        user = self._authorize(actor, tenant_id)
+        self._batch_row(batch_id, tenant_id, int(user.user_id or 0))
+        where, params = self._issue_where(
+            tenant_id=tenant_id, batch_id=batch_id, severity=severity, sheet=sheet,
+            code=code, include_normalizations=False,
+        )
+        rows = self.conn.execute(
+            """SELECT severity,code,sheet_name,row_number,column_name,safe_message,recommended_action
+               FROM employee_import_issues WHERE """ + where + " ORDER BY id",
+            params,
+        ).fetchall()
+        # utf-8-sig makes Excel open Indonesian text safely without mutating workbook data.
+        text = StringIO()
+        writer = csv.DictWriter(
+            text,
+            fieldnames=["severity", "code", "sheet", "row", "column", "field_label", "message", "recommended_action"],
+            lineterminator="\n",
+        )
+        writer.writeheader()
+        for row in rows:
+            payload = self._issue_payload(row)
+            writer.writerow({key: self._escape_formula(payload[key]) for key in writer.fieldnames})
+        return text.getvalue().encode("utf-8-sig")
+
+    def acknowledge_warnings(self, actor: object, *, tenant_id: int, batch_id: str) -> dict[str, Any]:
+        """Persist an operator acknowledgement only; it never changes Employee or candidate data."""
+        user = self._authorize(actor, tenant_id)
+        self._batch_row(batch_id, tenant_id, int(user.user_id or 0))
+        timestamp = self._iso(self._now())
+        self.conn.execute(
+            """UPDATE employee_import_batches
+               SET warnings_acknowledged_at=COALESCE(warnings_acknowledged_at, ?),
+                   warnings_acknowledged_by_user_id=COALESCE(warnings_acknowledged_by_user_id, ?),
+                   updated_at=?
+               WHERE batch_id=? AND tenant_id=?""",
+            (timestamp, int(user.user_id or 0), timestamp, batch_id, int(tenant_id)),
+        )
+        self.conn.commit()
+        return self.get_batch(actor, tenant_id=tenant_id, batch_id=batch_id)
+
+    @staticmethod
+    def _issue_payload(row: Mapping[str, Any]) -> dict[str, Any]:
+        payload = dict(row)
+        payload["sheet"] = payload.get("sheet", payload.pop("sheet_name", None))
+        payload["row"] = payload.get("row", payload.pop("row_number", None))
+        payload["column"] = payload.get("column", payload.pop("column_name", None))
+        payload["message"] = payload.get("message", payload.pop("safe_message", ""))
+        column = str(payload.get("column") or "")
+        payload["field_label"] = FIELD_LABELS.get(
+            column, column.replace("_", " ").strip().title() if column else "Struktur workbook",
+        )
+        payload["sheet_label"] = SHEET_PURPOSES.get(str(payload.get("sheet") or ""), payload.get("sheet") or "Workbook")
+        return payload
+
+    @staticmethod
+    def _issue_where(*, tenant_id: int, batch_id: str, severity: str | None = None,
+                     sheet: str | None = None, column: str | None = None,
+                     code: str | None = None, include_normalizations: bool = False) -> tuple[str, list[Any]]:
+        clauses, params = ["tenant_id = ?", "batch_id = ?"], [int(tenant_id), batch_id]
+        if not include_normalizations:
+            placeholders = ",".join("?" for _ in TECHNICAL_NORMALIZATION_CODES)
+            clauses.append(f"code NOT IN ({placeholders})")
+            params.extend(sorted(TECHNICAL_NORMALIZATION_CODES))
+        for value, column_name in ((severity, "severity"), (sheet, "sheet_name"),
+                                   (column, "column_name"), (code, "code")):
+            normalized = str(value or "").strip()
+            if not normalized:
+                continue
+            if column_name == "severity" and normalized not in {"error", "warning"}:
+                continue
+            if column_name != "severity" and not re.fullmatch(r"[A-Za-z0-9_ -]{1,80}", normalized):
+                continue
+            clauses.append(f"{column_name} = ?")
+            params.append(normalized)
+        return " AND ".join(clauses), params
+
+    def _operator_issue_counts(self, *, tenant_id: int, batch_id: str) -> dict[str, int]:
+        placeholders = ",".join("?" for _ in TECHNICAL_NORMALIZATION_CODES)
+        rows = self.conn.execute(
+            f"""SELECT severity, COUNT(*) AS total
+                FROM employee_import_issues
+                WHERE tenant_id=? AND batch_id=? AND code NOT IN ({placeholders})
+                GROUP BY severity""",
+            (tenant_id, batch_id, *sorted(TECHNICAL_NORMALIZATION_CODES)),
+        ).fetchall()
+        counts = {"error": 0, "warning": 0}
+        counts.update({str(row["severity"]): int(row["total"]) for row in rows})
+        return counts
+
+    def _normalization_summary(
+        self, *, tenant_id: int, batch_id: str, parser_normalization_count: int,
+    ) -> dict[str, Any]:
+        placeholders = ",".join("?" for _ in TECHNICAL_NORMALIZATION_CODES)
+        rows = self.conn.execute(
+            f"""SELECT code, COUNT(*) AS total, COUNT(DISTINCT COALESCE(sheet_name, '')) AS sheet_count
+                FROM employee_import_issues
+                WHERE tenant_id=? AND batch_id=? AND code IN ({placeholders})
+                GROUP BY code ORDER BY code""",
+            (tenant_id, batch_id, *sorted(TECHNICAL_NORMALIZATION_CODES)),
+        ).fetchall()
+        persisted_count = sum(int(item["total"]) for item in rows)
+        sheet_count = sum(int(item["sheet_count"]) for item in rows)
+        count = max(int(parser_normalization_count), persisted_count)
+        return {
+            "count": count,
+            "sheet_count": sheet_count,
+            "codes": [str(item["code"]) for item in rows],
+            "accepted": bool(count),
+            "message": (
+                f"{count} normalisasi teknis aman diterapkan"
+                + (f" pada {sheet_count} sheet" if sheet_count else "")
+                + "; nilai data bisnis tidak diubah dan file tetap dapat diproses."
+                if count else "Tidak ada normalisasi teknis."
+            ),
+        }
 
     def cleanup_expired(self, *, now: datetime | None = None) -> int:
         current = self._iso(now or self._now())
@@ -490,7 +747,17 @@ class EmployeeImportValidationService:
 
     def _validate_domain(self, parsed: ParsedEmployeeWorkbook, actor: EmployeeActor,
                          tenant_id: int) -> list[ImportIssue]:
-        issues: list[ImportIssue] = []
+        issues = BoundedImportIssueList()
+        for warning in parsed.warnings:
+            issues.append(ImportIssue(
+                warning.code,
+                warning.message,
+                severity=warning.severity,
+                sheet=warning.sheet,
+                row=warning.row,
+                column=warning.column,
+                recommended_action=warning.recommended_action,
+            ))
         sheet_map = {sheet.name: sheet for sheet in parsed.sheets}
         if parsed.manifest.tenant_id != int(tenant_id):
             issues.append(ImportIssue(
@@ -624,8 +891,11 @@ class EmployeeImportValidationService:
                     AND lower(employee_number) IN ({placeholders})""", (tenant_id, *known_batch)).fetchall()
             existing = {str(row[0]).casefold() for row in rows}
         for folded in existing:
-            issues.append(ImportIssue("EMPLOYEE_ALREADY_EXISTS", "employee_number sudah digunakan tenant ini.",
-                                      sheet="Employees", row=seen[folded], column="employee_number"))
+            issues.append(ImportIssue(
+                "EMPLOYEE_ALREADY_EXISTS",
+                "Employee Number sudah terdaftar pada tenant aktif; import hanya membuat Employee baru dan tidak akan menimpa data existing.",
+                sheet="Employees", row=seen[folded], column="employee_number",
+            ))
         addresses: dict[str, list[Mapping[str, Any]]] = {}
         family_keys: set[tuple[str, str, str, str]] = set()
         emergency_priorities: set[tuple[str, int]] = set()
@@ -852,7 +1122,7 @@ class EmployeeImportValidationService:
                 issues.append(ImportIssue("EMPLOYEE_FIELD_INVALID", exc.message, sheet="Employees",
                                           row=row.row_number, column=field))
         self._append_hierarchy_cycle_issue(employee_rows, tenant_id, issues)
-        return issues
+        return issues.finalize()
 
     def _append_hierarchy_cycle_issue(self, employee_rows, tenant_id, issues):
         employment_columns = {
@@ -910,28 +1180,42 @@ class EmployeeImportValidationService:
                 issues.append(ImportIssue("REFERENCE_NOT_FOUND", f"{column} tidak ada pada reference aktif.",
                                           sheet=sheet_name, row=row_number, column=column))
 
-    def _finish(self, batch_id, parsed, issues, now):
+    def _finish(self, batch_id, parsed, issues, now, *, parser_rejection_class=None):
         timestamp = self._iso(now)
         self.conn.execute("DELETE FROM employee_import_issues WHERE batch_id=?", (batch_id,))
         for issue in issues:
             self.conn.execute(
                 """INSERT INTO employee_import_issues
-                   (tenant_id,batch_id,severity,code,sheet_name,row_number,column_name,safe_message,created_at)
-                   SELECT tenant_id,?,?,?,?,?,?,?,? FROM employee_import_batches WHERE batch_id=?""",
+                   (tenant_id,batch_id,severity,code,sheet_name,row_number,column_name,safe_message,
+                    recommended_action,created_at)
+                   SELECT tenant_id,?,?,?,?,?,?,?,?,? FROM employee_import_batches WHERE batch_id=?""",
                 (batch_id, issue.severity, issue.code, issue.sheet, issue.row, issue.column,
-                 issue.message, timestamp, batch_id))
+                 issue.message, _recommended_action_for_issue(issue), timestamp, batch_id))
         employee_count = len(parsed.sheet("Employees").rows) if parsed else 0
         child_count = sum(len(sheet.rows) for sheet in parsed.sheets if sheet.name not in {"Instructions", "References", "Employees"}) if parsed else 0
         errors = sum(issue.severity == "error" for issue in issues)
         warnings = sum(issue.severity == "warning" for issue in issues)
         preview = self._masked_preview(parsed) if parsed else []
+        parser_stats = parsed.stats if parsed else None
         self.conn.execute(
             """UPDATE employee_import_batches SET status=?,template_version=?,reference_snapshot_hash=?,
-               employee_count=?,child_count=?,issue_count=?,error_count=?,warning_count=?,preview_json=?,updated_at=?,validated_at=?
+               employee_count=?,child_count=?,issue_count=?,error_count=?,warning_count=?,preview_json=?,
+               parser_duration_ms=?,parser_physical_rows=?,parser_physical_cells=?,parser_effective_rows=?,
+               parser_effective_cells=?,parser_employee_rows=?,parser_child_rows=?,parser_normalization_count=?,
+               parser_rejection_class=?,updated_at=?,validated_at=?
                WHERE batch_id=?""",
             ("INVALID" if errors else "READY", parsed.manifest.template_version if parsed else None,
              parsed.manifest.reference_snapshot_hash if parsed else None, employee_count, child_count,
              len(issues), errors, warnings, json.dumps(preview, ensure_ascii=False, separators=(",", ":")),
+             round(parsed.parse_seconds * 1000, 3) if parsed else None,
+             parser_stats.physical_rows if parser_stats else 0,
+             parser_stats.physical_cells if parser_stats else 0,
+             parser_stats.effective_rows if parser_stats else 0,
+             parser_stats.effective_cells if parser_stats else 0,
+             parser_stats.employee_rows if parser_stats else 0,
+             parser_stats.child_rows if parser_stats else 0,
+             parser_stats.safe_normalization_count if parser_stats else 0,
+             parser_stats.rejection_class if parser_stats else parser_rejection_class,
              timestamp, timestamp, batch_id))
         self.conn.commit()
 

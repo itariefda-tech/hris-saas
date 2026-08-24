@@ -1,0 +1,24 @@
+{
+  "purpose": "Synthetic non-PII Phase 12 parser forensic cases",
+  "template_version": "4",
+  "employee_number": "PH12-SYN-001",
+  "full_name": "Synthetic Phase Twelve Employee",
+  "email": "phase12.synthetic@example.test",
+  "phone": "081200001212",
+  "address_line": "Synthetic Address Phase Twelve",
+  "cases": {
+    "missing_dimension": {
+      "mutation": "remove worksheet dimension XML from every worksheet",
+      "expected_class": "physical_structure_before_domain_validation"
+    },
+    "blank_styled_rows": {
+      "mutation": "append blank styled row 3002 to Employees worksheet",
+      "expected_class": "physical_structure_before_effective_row_validation"
+    }
+  },
+  "safety": {
+    "contains_real_employee_data": false,
+    "contains_credentials": false,
+    "contains_restricted_values": false
+  }
+}

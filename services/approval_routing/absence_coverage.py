@@ -519,8 +519,10 @@ class CoordinatorResponsibilityService:
                    lower(u.email) AS user_email, a.id AS assignment_id,
                    a.client_id, a.site_id, a.start_date, a.end_date, a.status
             FROM employees e
-            JOIN users u ON u.id = ? AND lower(u.email) = lower(e.email)
-            JOIN assignments a ON a.id = ? AND a.employee_user_id = u.id
+            JOIN users u ON u.id = ?
+            JOIN assignments a ON a.id = ?
+                AND a.employee_id = e.id
+                AND a.employee_user_id = u.id
             WHERE e.id = ?
             """,
             (user_id, assignment_id, employee_id),
@@ -612,7 +614,9 @@ class CoordinatorResponsibilityService:
                 """
                 SELECT r.* FROM duty_coverage_coordinator_assignments r
                 JOIN users u ON u.id = r.user_id AND u.tenant_id = r.tenant_id AND u.is_active = 1
-                JOIN assignments a ON a.id = r.assignment_id AND a.employee_user_id = r.user_id
+                JOIN assignments a ON a.id = r.assignment_id
+                    AND a.employee_id = r.employee_id
+                    AND a.employee_user_id = r.user_id
                 WHERE r.tenant_id = ? AND r.scope_type = ? AND r.scope_id = ?
                   AND r.status = 'ACTIVE' AND r.effective_from <= ?
                   AND (r.effective_to IS NULL OR r.effective_to >= ?)

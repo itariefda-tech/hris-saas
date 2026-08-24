@@ -11,21 +11,32 @@ code_references:
   - services/employee/create_service.py
   - services/employee/import_parser.py
   - services/employee/import_template.py
+  - services/employee/import_validation.py
   - services/employee/import_buffer.py
   - services/employee/import_approval.py
   - migrations/20260822_employee_import_review_buffer.sql
+  - migrations/20260824_employee_import_phase15.sql
   - tests/test_employee_import_review_buffer_phase1.py
   - tests/test_employee_import_phase1_create_coordinator.py
   - tests/test_employee_import_phase2_secure_parser.py
   - tests/test_employee_import_phase3_template_generator.py
+  - tests/test_employee_import_phase12_forensic_audit.py
+  - tests/test_employee_import_phase13_contract.py
+  - tests/test_employee_import_phase14_generator_ux.py
+  - tests/test_employee_import_phase15_parser_resilience.py
+  - docs/08-REFERENCE/employee/EMPLOYEE_IMPORT_PHASE13_FIELD_CONTRACT.md
+  - docs/08-REFERENCE/employee/EMPLOYEE_IMPORT_PHASE14_GENERATOR_UX.md
+  - docs/08-REFERENCE/employee/EMPLOYEE_IMPORT_PHASE15_PARSER_RESILIENCE.md
+  - docs/08-REFERENCE/employee/EMPLOYEE_IMPORT_PHASE12_FORENSIC_AUDIT.md
 ---
 
 # Roadmap Import Data Employee via Template XLSX
 
 Tanggal keputusan: 2026-08-12
 
-Status: **Template v4 quality and validator-resilience hardening Phase 12–18 planned;
-external rollout HOLD until mandatory gates complete**
+Status: **Phase 12, Phase 15, and Phase 16 complete; Phase 13 copy review, Phase 14 partial
+manual review, and Phase 17 manual editor evidence IN_REVIEW; Phase 18 local rehearsal complete but target UAT IN_REVIEW; external rollout HOLD until mandatory
+gates complete**
 
 Scope: Employee Master Data / Employee Data Tab 6
 
@@ -1266,7 +1277,7 @@ Status roadmap saat dokumen ini dibuat:
 - [x] Phase 8 selesai dan restricted Bank/Payroll Finance/Legal terbukti atomic, redacted, dan non-transaksional.
 - [x] Phase 9–10 selesai lokal dan Phase 11 local controlled pilot mempunyai evidence.
 - [!] External rollout Phase 11 ditahan sampai template/validator hardening selesai.
-- [ ] Phase 12–18 direncanakan untuk audit, kelengkapan, usability, resilience,
+- [x] Phase 12 audit selesai; Phase 13–18 direncanakan untuk kelengkapan, usability, resilience,
       compatibility, security regression, dan tenant UAT.
 
 ### 23.2 Master Phase Tracker
@@ -1283,13 +1294,13 @@ Status roadmap saat dokumen ini dibuat:
 - [x] **Phase 9 — Add On dan Medical**
 - [x] **Phase 10 — UI/E2E dan Operational Hardening**
 - [!] **Phase 11 — Controlled Rollout dan Handover (HOLD; external evidence required)**
-- [ ] **Phase 12 — Template and Validator Forensic Audit / Contract Freeze**
-- [ ] **Phase 13 — Field Completeness, Vocabulary, and Instruction Contract**
-- [ ] **Phase 14 — Template Generator Engineering and Workbook UX**
-- [ ] **Phase 15 — Parser/Validator Resilience and Error Taxonomy**
-- [ ] **Phase 16 — Actionable Error UX and Repair Guidance**
-- [ ] **Phase 17 — Compatibility, Security, Performance, and Regression Gate**
-- [ ] **Phase 18 — Tenant UAT and Controlled Release Resumption**
+- [x] **Phase 12 — Template and Validator Forensic Audit / Contract Freeze** — COMPLETE 2026-08-24
+- [-] **Phase 13 — Field Completeness, Vocabulary, and Instruction Contract** — IN_REVIEW 2026-08-24
+- [-] **Phase 14 — Template Generator Engineering and Workbook UX** — IN_REVIEW 2026-08-24
+- [x] **Phase 15 — Parser/Validator Resilience and Error Taxonomy** — COMPLETE 2026-08-24
+- [x] **Phase 16 — Actionable Error UX and Repair Guidance** — COMPLETE 2026-08-24
+- [-] **Phase 17 — Compatibility, Security, Performance, and Regression Gate** — IN_REVIEW 2026-08-24
+- [-] **Phase 18 — Tenant UAT and Controlled Release Resumption** — IN_REVIEW (local rehearsal complete; target UAT HOLD)
 
 Phase berikutnya tidak boleh dimulai sebelum seluruh mandatory gate phase sebelumnya
 `[x]`, kecuali dokumen ini mencatat dependency yang benar-benar independen, alasan
@@ -1297,6 +1308,14 @@ parallel work, dan konfirmasi bahwa tidak ada contract yang belum freeze. Phase 
 adalah hardening dependency yang ditemukan setelah Phase 11 local pilot; karena itu
 work tersebut boleh berjalan sementara external rollout Phase 11 tetap HOLD. External
 rollout tidak boleh dilanjutkan sebelum Phase 12–18 selesai.
+
+Perbaikan handoff Employee -> Assignment dimiliki oleh
+[Assignment and Deployment roadmap](assignment-deployment.md). Phase 12–17 template
+dan validator boleh berjalan independen karena tetap berakhir pada exact Employee
+Draft tanpa provisioning. Assignment Phase A–F sudah selesai lokal dan handoff
+Import Review -> Draft -> explicit activation -> Assignment candidate terbukti.
+Cross-module gate ini selesai, tetapi tidak menggantikan Phase 12–17 maupun target
+tenant UAT/sign-off sebelum Phase 18 menyatakan external rollout siap.
 
 ### Phase 0 — Re-Audit dan Contract Freeze
 
@@ -1777,7 +1796,7 @@ untuk mempercepat delivery jika evidence belum tersedia.
 
 ### Phase 12 — Template and Validator Forensic Audit / Contract Freeze
 
-Status: `[ ] PLANNED`
+Status: `[x] COMPLETE — 2026-08-24`
 
 Tujuan: membuktikan seluruh sumber false rejection dan ambiguity dari generator,
 workbook yang telah diisi, parser, validator, reference resolution, serta UI issue
@@ -1786,111 +1805,117 @@ melakukan mutation Employee.
 
 Checklist audit:
 
-- [ ] Trace penuh `Unduh Template -> generator -> XLSX -> spreadsheet editor ->
+- [x] Trace penuh `Unduh Template -> generator -> XLSX -> spreadsheet editor ->
       upload -> parser -> validator -> issue report -> Review Buffer`.
-- [ ] Audit workbook hasil generator langsung dan workbook setelah round-trip editor,
+- [x] Audit workbook hasil generator langsung dan workbook setelah round-trip editor,
       tanpa menganggap file dapat dibuka sebagai bukti bahwa file importable.
-- [ ] Reproduksi temuan workbook operasional: worksheet dimension hilang, blank styled
+- [x] Reproduksi temuan workbook operasional: worksheet dimension hilang, blank styled
       rows/cells termaterialisasi, parser menerima `max_row/max_column=None`, lalu
       false reject terjadi sebelum domain validation.
-- [ ] Buat fixture sintetis yang mereproduksi struktur temuan tanpa menyalin nama,
+- [x] Buat fixture sintetis yang mereproduksi struktur temuan tanpa menyalin nama,
       email, telepon, bank, legal, medical, atau PII user ke repository.
-- [ ] Catat baseline physical row/cell, effective row/cell, ZIP size, XML size,
+- [x] Catat baseline physical row/cell, effective row/cell, ZIP size, XML size,
       parse duration, memory, error code, dan UI message.
-- [ ] Inventaris semua sheet/header v1–v4 dan klasifikasikan `supported`, `required`,
+- [x] Inventaris semua sheet/header v1–v4 dan klasifikasikan `supported`, `required`,
       `optional`, `system-derived`, `restricted`, `deferred`, dan `forbidden`.
-- [ ] Cross-check setiap supported field terhadap Add Employee, Employee Detail/Edit,
+- [x] Cross-check setiap supported field terhadap Add Employee, Employee Detail/Edit,
       canonical service, table/column, validator, permission, masking, dan commit owner.
-- [ ] Audit kolom yang namanya mirip tetapi owner/maknanya berbeda, termasuk contact,
+- [x] Audit kolom yang namanya mirip tetapi owner/maknanya berbeda, termasuk contact,
       employment, legal, finance, organization, dan Assignment/Deployment fields.
-- [ ] Audit example row, partial row, blank row, copied formula, leading zero, locale
+- [x] Audit example row, partial row, blank row, copied formula, leading zero, locale
       date/decimal, boolean, dropdown/reference, dan paste-from-web behavior.
-- [ ] Audit terminology UI, endpoint, filename, audit action, docs, dan help text agar
+- [x] Audit terminology UI, endpoint, filename, audit action, docs, dan help text agar
       `Unduh Template` tidak pernah disamakan dengan `Export Data`.
-- [ ] Bekukan principle `formatting-tolerant, data-strict, security-strict`: noise
+- [x] Bekukan principle `formatting-tolerant, data-strict, security-strict`: noise
       kosmetik yang aman boleh dinormalisasi; nilai bisnis tidak boleh diperbaiki
       diam-diam.
-- [ ] Tetapkan daftar behavior yang auto-normalized, warning-only, row blocker, batch
+- [x] Tetapkan daftar behavior yang auto-normalized, warning-only, row blocker, batch
       blocker, dan security blocker.
-- [ ] Laporkan documentation drift antara generator/parser/test/runtime sebelum coding.
+- [x] Laporkan documentation drift antara generator/parser/test/runtime sebelum coding.
 
 Mandatory gate Phase 12:
 
-- [ ] Synthetic fixture mereproduksi false rejection secara deterministik.
-- [ ] Tidak ada PII atau workbook user yang masuk Git, log, screenshot, atau fixture.
-- [ ] Field/owner/validator matrix tidak memiliki status `UNKNOWN` untuk kolom aktif.
-- [ ] Istilah `Template Download` dan `Employee Export` mempunyai contract terpisah.
-- [ ] Security limit yang akan dipertahankan dan noise yang boleh diabaikan sudah freeze.
-- [ ] Scope Phase 13–18 dan non-scope disetujui tanpa mengubah create-only/draft-only.
+- [x] Synthetic fixture mereproduksi false rejection secara deterministik.
+- [x] Tidak ada PII atau workbook user yang masuk Git, log, screenshot, atau fixture.
+- [x] Field/owner/validator matrix tidak memiliki status `UNKNOWN` untuk kolom aktif.
+- [x] Istilah `Template Download` dan `Employee Export` mempunyai contract terpisah.
+- [x] Security limit yang akan dipertahankan dan noise yang boleh diabaikan sudah freeze.
+- [x] Scope Phase 13–18 dan non-scope disetujui tanpa mengubah create-only/draft-only.
 
 Evidence penyelesaian:
 
-- [ ] Tambahkan reference audit khusus Phase 12, synthetic fixtures, command/result,
+- [x] Tambahkan reference audit khusus Phase 12, synthetic fixtures, command/result,
       baseline metrics, drift list, keputusan contract, reviewer, dan risiko tersisa.
 
 ### Phase 13 — Field Completeness, Vocabulary, and Instruction Contract
 
-Status: `[ ] PLANNED`
+Status: `[-] IN_REVIEW — 2026-08-24`
 
 Tujuan: membuat template lengkap, mudah dipahami, tidak menyesatkan, dan memiliki satu
 makna untuk setiap kolom sebelum generator/validator diubah.
 
 Checklist contract dan kelengkapan:
 
-- [ ] Bandingkan field template dengan Add Employee field-by-field; perbedaan wajib
+- [x] Bandingkan field template dengan Add Employee field-by-field; perbedaan wajib
       mempunyai alasan canonical, bukan karena field terlupa atau nama legacy.
-- [ ] Pastikan satu data concept hanya memiliki satu workbook owner; jangan hadirkan
+- [x] Pastikan satu data concept hanya memiliki satu workbook owner; jangan hadirkan
       dua kolom email/telepon/legal identifier yang membuat operator memilih secara
       ambigu.
-- [ ] Pastikan field Employee tidak menyerap Client, Site, Branch, Assignment,
+- [x] Pastikan field Employee tidak menyerap Client, Site, Branch, Assignment,
       Deployment, Shift, Roster, Attendance, Payroll run, atau status operasional.
-- [ ] Pastikan required template sama dengan required create/commit contract, termasuk
+- [x] Pastikan required template sama dengan required create/commit contract, termasuk
       conditional requirement yang benar-benar dapat dijelaskan kepada operator.
-- [ ] Definisikan header canonical, label Bahasa Indonesia, deskripsi, format, panjang,
+- [x] Definisikan header canonical, label Bahasa Indonesia, deskripsi, format, panjang,
       contoh valid, allowed values, sensitivity, dan corrective action setiap kolom.
-- [ ] Definisikan sheet purpose, cardinality, parent key, duplicate rule, ordering,
+- [x] Definisikan sheet purpose, cardinality, parent key, duplicate rule, ordering,
       permission, serta kapan sheet boleh seluruhnya kosong.
-- [ ] Instruksi wajib menjelaskan `employee_number` sebagai parent key semua child
+- [x] Instruksi wajib menjelaskan `employee_number` sebagai parent key semua child
       sheet dan melarang penggunaan database ID.
-- [ ] Instruksi wajib membedakan: kosongkan seluruh row yang tidak dipakai, jangan
+- [x] Instruksi wajib membedakan: kosongkan seluruh row yang tidak dipakai, jangan
       membuat partial row, jangan rename/reorder sheet/header, dan jangan paste formula.
-- [ ] Instruksi wajib menjelaskan preservation leading zero untuk NIP, telepon,
+- [x] Instruksi wajib menjelaskan preservation leading zero untuk NIP, telepon,
       KTP/NPWP/BPJS, postal code, certificate, dan rekening.
-- [ ] Gunakan contoh sintetis tunggal dengan `example_only=yes`; jelaskan bahwa row
+- [x] Gunakan contoh sintetis tunggal dengan `example_only=yes`; jelaskan bahwa row
       tersebut otomatis diabaikan dan tidak perlu dihapus.
-- [ ] Jelaskan kode warna `required`, `optional`, `restricted`, dan `system`, termasuk
+- [x] Jelaskan kode warna `required`, `optional`, `restricted`, dan `system`, termasuk
       arti bahwa optional bukan berarti bebas format.
-- [ ] `References` menampilkan code exact dan label manusia; input tetap code, bukan
+- [x] `References` menampilkan code exact dan label manusia; input tetap code, bukan
       pencocokan nama bebas.
-- [ ] Restricted sheet mempunyai privacy notice dan permission prerequisite tanpa
+- [x] Restricted sheet mempunyai privacy notice dan permission prerequisite tanpa
       menampilkan nilai restricted pada preview/error report.
-- [ ] Manifest/version/changelog template dapat diidentifikasi operator tanpa membuka
+- [x] Manifest/version/changelog template dapat diidentifikasi operator tanpa membuka
       atau mengedit `__Manifest`.
-- [ ] Filename selalu menyertakan tenant slug, versi, dan tanggal sehingga template
+- [x] Filename selalu menyertakan tenant slug, versi, dan tanggal sehingga template
       lama tidak mudah tertukar.
-- [ ] Susun quick-start pada `Instructions`: download fresh -> isi Employees -> isi
+- [x] Susun quick-start pada `Instructions`: download fresh -> isi Employees -> isi
       child dengan NIP sama -> validate locally via Excel rules -> upload -> review.
-- [ ] Review wording bersama perspektif HR operator non-teknis; hapus istilah teknis
+- [!] Review wording bersama perspektif HR operator non-teknis; hapus istilah teknis
       yang tidak dibutuhkan untuk mengisi data.
 
 Mandatory gate Phase 13:
 
-- [ ] Semua kolom aktif mempunyai owner, label, definisi, format, contoh, validator,
+- [x] Semua kolom aktif mempunyai owner, label, definisi, format, contoh, validator,
       storage/commit mapping, permission, dan test expectation.
-- [ ] Tidak ada label, contoh, atau instruksi yang dapat ditafsirkan sebagai update,
+- [x] Tidak ada label, contoh, atau instruksi yang dapat ditafsirkan sebagai update,
       activation, provisioning, Assignment, atau Payroll transaction.
-- [ ] Add Employee parity dan intentional differences terdokumentasi eksplisit.
-- [ ] Product/HR reviewer dapat menjelaskan alur pengisian tanpa membaca source code.
-- [ ] Contract change/versioning decision selesai sebelum generator implementation.
+- [x] Add Employee parity dan intentional differences terdokumentasi eksplisit.
+- [!] Product/HR reviewer dapat menjelaskan alur pengisian tanpa membaca source code.
+- [x] Contract change/versioning decision selesai sebelum generator implementation.
 
 Evidence penyelesaian:
 
-- [ ] Simpan field matrix final, copy review, ambiguity register, decision log, dan
-      sign-off reviewer pada reference document Phase 13.
+- [x] Simpan field matrix final, draft copy review, ambiguity register, dan decision
+      log pada reference document Phase 13; sign-off Product/HR masih pending.
 
 ### Phase 14 — Template Generator Engineering and Workbook UX
 
-Status: `[ ] PLANNED`
+Status: `[-] IN_REVIEW — 2026-08-24`
+
+Phase ini dijalankan atas instruksi pengguna setelah technical field contract Phase 13
+freeze. Pekerjaan generator independen dari wording sign-off: tidak ada header,
+storage owner, validator authority, atau business policy yang belum diputuskan. Review
+Product/HR Phase 13 tetap mandatory sebelum release dan tidak dianggap selesai hanya
+karena automated generator gate Phase 14 hijau.
 
 Tujuan: menghasilkan workbook yang tepat secara machine contract sekaligus nyaman
 diisi manusia, stabil setelah save ulang, dan tidak menciptakan struktur kosong yang
@@ -1898,54 +1923,61 @@ memicu false resource-limit rejection.
 
 Checklist generator dan workbook:
 
-- [ ] Generator menulis worksheet dimension valid dan deterministik untuk output awal.
-- [ ] Jangan materialisasi ribuan blank cell/row hanya untuk style, protection, number
+- [x] Generator menulis worksheet dimension valid dan deterministik untuk output awal.
+- [x] Jangan materialisasi ribuan blank cell/row hanya untuk style, protection, number
       format, atau data validation; gunakan range/column metadata yang tidak membuat
       effective data palsu.
-- [ ] Pertahankan maksimal row entry resmi tanpa menghasilkan workbook bengkak atau
+- [x] Pertahankan maksimal row entry resmi tanpa menghasilkan workbook bengkak atau
       membuat parser menghitung semua blank formatted rows sebagai data.
-- [ ] Header freeze, filter, width, wrap, contrast, comments, required marker, dan
+- [x] Header freeze, filter, width, wrap, contrast, comments, required marker, dan
       restricted marker usable pada desktop serta tidak menutupi nilai.
-- [ ] Number format text diterapkan pada identifier yang memerlukan leading zero;
+- [x] Number format text diterapkan pada identifier yang memerlukan leading zero;
       date/integer/decimal/boolean memakai format yang konsisten dengan parser.
-- [ ] Data validation dropdown dibangun dari exact tenant References dan menampilkan
+- [x] Data validation dropdown dibangun dari exact tenant References dan menampilkan
       pesan koreksi yang spesifik.
-- [ ] V4 primary-field rules mencegah email/phone/marital-status kosong dan memberi
+- [x] V4 primary-field rules mencegah email/phone/marital-status kosong dan memberi
       instruksi perbaikan sebelum upload.
-- [ ] Required/optional validation hanya diterapkan pada row yang sedang dipakai;
+- [x] Required/optional validation hanya diterapkan pada row yang sedang dipakai;
       blank unused rows tidak memunculkan alert menyesatkan saat workbook dibuka.
-- [ ] Sheet `Instructions`, `References`, dan `__Manifest` tetap protected sesuai
+- [x] Sheet `Instructions`, `References`, dan `__Manifest` tetap protected sesuai
       boundary; data sheet tetap dapat diisi tanpa membuka protection secara global.
-- [ ] Manifest HMAC, tenant binding, expiry, reference snapshot, no-store response,
+- [x] Manifest HMAC, tenant binding, expiry, reference snapshot, no-store response,
       safe filename, dan audit download dipertahankan.
-- [ ] Template tidak memakai macro, external link, embedded object, hidden source data,
+- [x] Template tidak memakai macro, external link, embedded object, hidden source data,
       formula authority, atau database ID.
-- [ ] Generator menyediakan satu synthetic example row per contract yang parser skip
+- [x] Generator menyediakan satu synthetic example row per contract yang parser skip
       secara deterministik.
-- [ ] Tambahkan generation self-check pada automated test: output langsung harus
+- [x] Tambahkan generation self-check pada automated test: output langsung harus
       round-trip melalui parser dan menghasilkan zero domain error untuk fixture valid.
-- [ ] Ukur ukuran file, generation time, peak memory, XML entries, physical/effective
+- [x] Ukur ukuran file, generation time, peak memory, XML entries, physical/effective
       dimensions, validation count, dan reference scaling.
-- [ ] Buktikan perubahan visual tidak mengubah header order, manifest payload,
+- [x] Buktikan perubahan visual tidak mengubah header order, manifest payload,
       signature input, atau semantic cell values.
 
 Mandatory gate Phase 14:
 
-- [ ] Fresh template dari endpoint dapat dibuka, diisi, disimpan, dan diparse ulang.
-- [ ] Blank template serta fixture 32 Employee sintetis lolos parser sesuai contract.
-- [ ] Template tidak materialize blank data melebihi design budget.
-- [ ] Data validation, protection, comments, formatting, and leading-zero behavior
+- [x] Fresh template dari endpoint dapat dibuka, diisi, disimpan, dan diparse ulang.
+- [x] Blank template serta fixture 32 Employee sintetis lolos parser sesuai contract.
+- [x] Template tidak materialize blank data melebihi design budget.
+- [!] Data validation, protection, comments, formatting, and leading-zero behavior
       terbukti melalui assertions dan manual spreadsheet inspection.
-- [ ] Existing Employee Export endpoint/output tidak berubah.
+- [x] Existing Employee Export endpoint/output tidak berubah.
 
 Evidence penyelesaian:
 
-- [ ] Catat golden hashes/contracts, screenshots non-PII, workbook metrics, test result,
-      manual compatibility result, dan known limitation Phase 14.
+- [!] Golden contract, workbook metrics, automated test result, dan known limitation
+      sudah dicatat. Pengguna mengonfirmasi download dan kenyamanan membuka workbook
+      `PASS`; validasi manual `SKIPPED`, sedangkan screenshot, editor/version,
+      leading-zero save/reopen, dan LibreOffice masih pending.
 
 ### Phase 15 — Parser/Validator Resilience and Error Taxonomy
 
-Status: `[ ] PLANNED`
+Status: `[x] COMPLETE — 2026-08-24`
+
+Phase ini dijalankan atas instruksi eksplisit pengguna setelah pengguna mengonfirmasi
+download/open workbook nyaman dan memilih menunda validasi manual Phase 14. Parser
+hardening independen karena sheet/header/value contract sudah freeze; keputusan ini
+tidak menutup Product/HR atau manual release gate Phase 13–14.
 
 Tujuan: menghilangkan false rejection akibat metadata/formatting aman tanpa melemahkan
 formula, macro, tenant, permission, signature, reference, identity, dan resource
@@ -1953,58 +1985,58 @@ security controls.
 
 Checklist parser/validator:
 
-- [ ] Tangani `worksheet.max_row/max_column=None` secara eksplisit; jangan mengubahnya
+- [x] Tangani `worksheet.max_row/max_column=None` secara eksplisit; jangan mengubahnya
       menjadi generic `XLSX_CORRUPT` melalui `TypeError` internal.
-- [ ] Pisahkan `physical_rows/cells`, `effective_rows/cells`, `employee_rows`, dan
+- [x] Pisahkan `physical_rows/cells`, `effective_rows/cells`, `employee_rows`, dan
       `child_rows` pada statistik dan limit enforcement.
-- [ ] Terapkan total import limit pada effective non-empty rows; blank styled rows/cells
+- [x] Terapkan total import limit pada effective non-empty rows; blank styled rows/cells
       tidak dihitung sebagai business data.
-- [ ] Tambahkan structural node/ZIP/XML/time limits terpisah agar blank styled noise
+- [x] Tambahkan structural node/ZIP/XML/time limits terpisah agar blank styled noise
       tidak menjadi jalan bypass DoS.
-- [ ] Enforce maksimal row index dan kolom kontrak berdasarkan sel berisi, termasuk
+- [x] Enforce maksimal row index dan kolom kontrak berdasarkan sel berisi, termasuk
       ketika worksheet dimension hilang atau salah.
-- [ ] Tolak non-empty cell di luar header/column contract; jangan silently ignore
+- [x] Tolak non-empty cell di luar header/column contract; jangan silently ignore
       trailing data ketika dimension tidak tersedia.
-- [ ] Auto-normalize hanya metadata aman di memory; uploaded source dan manifest
+- [x] Auto-normalize hanya metadata aman di memory; uploaded source dan manifest
       signature tidak ditulis ulang oleh validator.
-- [ ] Tambahkan warning stabil `WORKSHEET_DIMENSION_RECONSTRUCTED` dan
+- [x] Tambahkan warning stabil `WORKSHEET_DIMENSION_RECONSTRUCTED` dan
       `EMPTY_FORMATTED_ROWS_IGNORED` dengan physical/effective count yang tidak memuat
       PII.
-- [ ] Pertahankan batch blocker untuk sheet/header/version/expiry/type yang salah,
+- [x] Pertahankan batch blocker untuk sheet/header/version/expiry/type yang salah,
       formula, macro, unsafe relationship, tenant/security boundary, dan true resource
       excess.
-- [ ] Pertahankan row/domain blocker untuk required field, invalid type/value,
+- [x] Pertahankan row/domain blocker untuk required field, invalid type/value,
       duplicate identity, orphan child, invalid reference, hierarchy self/cycle, dan
       restricted permission.
-- [ ] Validator tidak membuat placeholder v4 dan tidak mengubah email, phone, marital
+- [x] Validator tidak membuat placeholder v4 dan tidak mengubah email, phone, marital
       status, NIP, reference, date, bank, legal, atau medical value.
-- [ ] Kumpulkan row-level issue secara bounded agar operator dapat memperbaiki banyak
+- [x] Kumpulkan row-level issue secara bounded agar operator dapat memperbaiki banyak
       error dalam satu siklus; security/structure blocker tetap fail-fast.
-- [ ] Setiap issue mempunyai stable code, severity, sheet, row, column, safe message,
+- [x] Setiap issue mempunyai stable code, severity, sheet, row, column, safe message,
       dan recommended action.
-- [ ] Current tenant reference dan identity tetap direvalidasi saat upload/approval;
+- [x] Current tenant reference dan identity tetap direvalidasi saat upload/approval;
       toleransi formatting tidak menjadi toleransi business data.
-- [ ] Preserve signed v1–v3 compatibility dan exact v4 behavior; perubahan semantic
+- [x] Preserve signed v1–v3 compatibility dan exact v4 behavior; perubahan semantic
       contract memerlukan version bump, bukan fallback tersembunyi.
-- [ ] Tambahkan parser telemetry untuk safe normalization count, duration, effective
+- [x] Tambahkan parser telemetry untuk safe normalization count, duration, effective
       dimensions, dan rejection class tanpa raw values.
 
 Mandatory gate Phase 15:
 
-- [ ] Reproduction fixture yang sebelumnya false-reject menjadi READY atau warning-only.
-- [ ] Malicious/unsupported corpus tetap menghasilkan blocker yang sama atau lebih kuat.
-- [ ] True row/cell/batch limit tidak dapat dibypass dengan sparse dimension atau style.
-- [ ] Zero mutation Employee pada parser/validation dan zero rewrite uploaded workbook.
-- [ ] Error taxonomy/API contract backward-compatible atau migration/versioning-nya jelas.
+- [x] Reproduction fixture yang sebelumnya false-reject menjadi READY atau warning-only.
+- [x] Malicious/unsupported corpus tetap menghasilkan blocker yang sama atau lebih kuat.
+- [x] True row/cell/batch limit tidak dapat dibypass dengan sparse dimension atau style.
+- [x] Zero mutation Employee pada parser/validation dan zero rewrite uploaded workbook.
+- [x] Error taxonomy/API contract backward-compatible atau migration/versioning-nya jelas.
 
 Evidence penyelesaian:
 
-- [ ] Catat parser stats before/after, security diff, issue-code contract, targeted and
+- [x] Catat parser stats before/after, security diff, issue-code contract, targeted and
       hostile-corpus results, performance, reviewer, dan residual risk.
 
 ### Phase 16 — Actionable Error UX and Repair Guidance
 
-Status: `[ ] PLANNED`
+Status: `[x] COMPLETE`
 
 Tujuan: membuat operator memahami apa yang salah, di mana lokasinya, cara memperbaiki,
 dan kapan harus download template baru tanpa melihat PII restricted atau pesan teknis
@@ -2012,95 +2044,95 @@ yang tidak actionable.
 
 Checklist UI/error report:
 
-- [ ] Pisahkan summary `Error wajib diperbaiki`, `Warning dapat ditinjau`, dan
+- [x] Pisahkan summary `Error wajib diperbaiki`, `Warning dapat ditinjau`, dan
       `Normalisasi teknis aman`.
-- [ ] Tampilkan detected template version, employee/child count, error/warning count,
+- [x] Tampilkan detected template version, employee/child count, error/warning count,
       dan status reference tanpa membuka `__Manifest`.
-- [ ] Issue table/card memuat sheet, row, column, label manusia, code, penyebab, dan
+- [x] Issue table/card memuat sheet, row, column, label manusia, code, penyebab, dan
       langkah perbaikan; nilai sensitive tidak ditampilkan.
-- [ ] Generic `XLSX_CORRUPT` hanya dipakai untuk kerusakan yang benar-benar tidak dapat
+- [x] Generic `XLSX_CORRUPT` hanya dipakai untuk kerusakan yang benar-benar tidak dapat
       dibaca; dimension/blank-style case mempunyai pesan khusus.
-- [ ] Mapping tindakan minimum: edit cell, hapus partial row, pilih reference aktif,
+- [x] Mapping tindakan minimum: edit cell, hapus partial row, pilih reference aktif,
       perbaiki duplicate, minta permission, atau download template fresh.
-- [ ] Error report XLSX/CSV aman dari formula injection dan tidak menyalin restricted
+- [x] Error report XLSX/CSV aman dari formula injection dan tidak menyalin restricted
       value; report dapat difilter menurut sheet/severity/code.
-- [ ] Tombol approval/commit disabled bila blocker ada dan tidak memberi fake success.
-- [ ] Warning acknowledgement eksplisit tetapi tidak berulang setelah reload.
-- [ ] Flow discard/re-upload/retry menjelaskan bahwa Employee existing tidak dihapus
+- [x] Tombol approval/commit disabled bila blocker ada dan tidak memberi fake success.
+- [x] Warning acknowledgement eksplisit tetapi tidak berulang setelah reload.
+- [x] Flow discard/re-upload/retry menjelaskan bahwa Employee existing tidak dihapus
       dan batch yang sudah dipromosikan tidak dapat dibuang.
-- [ ] Expired/stale/unsupported template menawarkan `Unduh Template Baru`; wording
+- [x] Expired/stale/unsupported template menawarkan `Unduh Template Baru`; wording
       tidak menyarankan edit manifest atau copy seluruh sheet lama secara buta.
-- [ ] Empty/loading/validating/invalid/ready/retry/offline/stale states konsisten pada
+- [x] Empty/loading/validating/invalid/ready/retry/offline/stale states konsisten pada
       desktop/mobile dan dapat dinavigasi keyboard/screen reader.
-- [ ] Dukungan operasional memiliki troubleshooting matrix berdasarkan stable code,
+- [x] Dukungan operasional memiliki troubleshooting matrix berdasarkan stable code,
       bukan berdasarkan screenshot PII.
 
 Mandatory gate Phase 16:
 
-- [ ] Operator dapat menemukan dan memperbaiki synthetic issue tanpa membaca log/server.
-- [ ] Browser E2E membuktikan warning-only batch dapat lanjut dan blocker tidak dapat
+- [x] Operator dapat menemukan dan memperbaiki synthetic issue tanpa membaca log/server.
+- [x] Browser E2E membuktikan warning-only batch dapat lanjut dan blocker tidak dapat
       dilanjutkan.
-- [ ] Reload/back/forward mempertahankan issue, acknowledgement, dan selection state.
-- [ ] Restricted/cross-tenant data tidak bocor melalui UI, report, telemetry, atau audit.
-- [ ] Label template/export tidak ambigu pada sidebar, workspace, dialog, dan help.
+- [x] Reload/back/forward mempertahankan issue, acknowledgement, dan selection state.
+- [x] Restricted/cross-tenant data tidak bocor melalui UI, report, telemetry, atau audit.
+- [x] Label template/export tidak ambigu pada sidebar, workspace, dialog, dan help.
 
 Evidence penyelesaian:
 
-- [ ] Catat Playwright result, accessibility checks, screenshots/video non-PII,
+- [x] Catat Playwright result, accessibility checks, screenshots/video non-PII,
       redaction proof, operator walkthrough, dan residual usability gap.
 
 ### Phase 17 — Compatibility, Security, Performance, and Regression Gate
 
-Status: `[ ] PLANNED`
+Status: `[-] IN_REVIEW — automated local gates complete; Excel/LibreOffice evidence pending`
 
 Tujuan: membuktikan template dan validator bekerja sebagai satu contract pada variasi
 editor dan workload nyata tanpa regression pada Employee/import/downstream.
 
 Checklist verification:
 
-- [ ] Golden direct-generator template v1–v4 round-trip parser/validator.
-- [ ] Round-trip openpyxl tanpa semantic value, manifest, validation, atau protection
+- [x] Golden direct-generator template v1–v4 round-trip parser/validator.
+- [x] Round-trip openpyxl tanpa semantic value, manifest, validation, atau protection
       drift.
-- [ ] Excel macOS manual save/reopen/upload evidence.
-- [ ] Excel Windows manual save/reopen/upload evidence.
-- [ ] LibreOffice compatibility evidence atau known-incompatible decision dengan pesan
+- [!] Excel macOS manual save/reopen/upload evidence.
+- [!] Excel Windows manual save/reopen/upload evidence.
+- [!] LibreOffice compatibility evidence atau known-incompatible decision dengan pesan
       yang jelas sebelum operator mengisi data.
-- [ ] Synthetic reproduction: missing dimension + puluhan ribu blank styled rows/cells
+- [x] Synthetic reproduction: missing dimension + puluhan ribu blank styled rows/cells
       tetap bounded, warning-only, dan menghasilkan exact imported row count.
-- [ ] Synthetic 32-Employee multi-sheet fixture mengikuti shape operasional tetapi tidak
+- [x] Synthetic 32-Employee multi-sheet fixture mengikuti shape operasional tetapi tidak
       membawa PII user.
-- [ ] Boundary 500 Employee, 2.500 child, 10 MiB, 100.000 non-empty cells, column/text,
+- [x] Boundary 500 Employee, 2.500 child, 10 MiB, 100.000 non-empty cells, column/text,
       ZIP/XML, compression, memory, dan parse timeout diuji.
-- [ ] Over-limit 501 Employee, 2.501 child, non-empty row di luar range, trailing unknown
+- [x] Over-limit 501 Employee, 2.501 child, non-empty row di luar range, trailing unknown
       cell, sparse dimension, serta oversized styled-node corpus ditolak.
-- [ ] Hostile corpus formula/macro/external link/encryption/path traversal/ZIP bomb/
+- [x] Hostile corpus formula/macro/external link/encryption/path traversal/ZIP bomb/
       malformed XML/duplicate header/manifest tamper tetap ditolak.
-- [ ] Tenant/signature/expiry/reference/restricted-permission/duplicate/hierarchy tests
+- [x] Tenant/signature/expiry/reference/restricted-permission/duplicate/hierarchy tests
       lulus tanpa assertion yang dilemahkan.
-- [ ] Nilai workbook sebelum/sesudah safe normalization dibuktikan semantic-identical;
+- [x] Nilai workbook sebelum/sesudah safe normalization dibuktikan semantic-identical;
       tidak perlu binary-identical.
-- [ ] Targeted unit, service, API, database, Review Buffer, commit, regression,
+- [x] Targeted unit, service, API, database, Review Buffer, commit, regression,
       downstream, browser E2E, docs, compile, dan diff checks lulus.
-- [ ] Benchmark mencatat PASS/FAIL/SKIP, duration, peak memory, physical/effective count,
+- [x] Benchmark mencatat PASS/FAIL/SKIP, duration, peak memory, physical/effective count,
       dan variance; threshold tidak dinaikkan hanya agar test hijau.
 
 Mandatory gate Phase 17:
 
-- [ ] Zero unexplained failure/skip pada mandatory suite.
-- [ ] Security boundary dan data-integrity assertion tetap sama atau lebih kuat.
-- [ ] Semua supported editor memiliki evidence; unsupported editor diumumkan sebelum
+- [x] Zero unexplained failure/skip pada mandatory automated suite.
+- [x] Security boundary dan data-integrity assertion tetap sama atau lebih kuat.
+- [!] Semua supported editor memiliki evidence; unsupported editor diumumkan sebelum
       download/pengisian, bukan setelah upload gagal.
-- [ ] 32-Employee and maximum-load fixtures menghasilkan count/persistence exact.
-- [ ] Canonical docs, runbook, issue catalog, and release notes sinkron dengan runtime.
+- [x] 32-Employee and maximum-load fixtures menghasilkan count/persistence exact.
+- [x] Canonical docs, runbook, issue catalog, and release notes sinkron dengan runtime.
 
 Evidence penyelesaian:
 
-- [ ] Simpan compatibility matrix, command/result lengkap, benchmark, hostile-corpus
+- [x] Simpan compatibility matrix, command/result lengkap, benchmark, hostile-corpus
       result, screenshots non-PII, known limitations, dan go/no-go recommendation.
 
 ### Phase 18 — Tenant UAT and Controlled Release Resumption
 
-Status: `[ ] PLANNED`
+Status: `[-] IN_REVIEW — local synthetic rehearsal complete; target UAT HOLD`
 
 Tujuan: membuktikan operator HR dapat memakai fresh template secara benar pada target
 tenant yang terkontrol sebelum external rollout Phase 11 dilanjutkan.
@@ -2120,6 +2152,13 @@ Checklist UAT/release:
       developer pada setiap field; catat pertanyaan dan titik ambiguity aktual.
 - [ ] Verifikasi template filename/version, reference freshness, issue guidance,
       no-provisioning, no-assignment, no-attendance, no-payroll, dan no partial write.
+- [ ] Setelah exact Employee Draft result dibuktikan, jalankan handoff sebagai aksi
+      terpisah: lengkapi synthetic Employee sampai readiness canonical, lakukan
+      aktivasi eksplisit, lalu buktikan Employee eligible muncul di Assignment setelah
+      reload tanpa Import membuat User atau Assignment secara diam-diam.
+- [ ] Buktikan Employee `draft` tetap tidak menjadi kandidat Assignment walaupun
+      completeness tinggi, dan Employee di bawah threshold/critical-field gate
+      memperoleh corrective reason yang jelas.
 - [ ] Review metrics error rate, warning rate, normalization rate, duration, retry,
       discard, candidate approval, audit, cleanup, and alerts.
 - [ ] Jalankan kill switch, backup/restore rehearsal pada resource disposable/target
@@ -2131,6 +2170,9 @@ Checklist UAT/release:
 Mandatory gate Phase 18:
 
 - [ ] Semua Phase 12–17 `[x]` dan evidence dapat ditelusuri.
+- [x] Assignment remediation Phase A–F pada
+      [roadmap canonical](assignment-deployment.md#phased-remediation-plan) lulus untuk
+      handoff Draft -> explicit activation -> Assignment candidate.
 - [ ] UAT fresh template lulus tanpa manual workbook repair di luar instruksi resmi.
 - [ ] Tidak ada false rejection, silent normalization nilai bisnis, PII leak, partial
       write, atau side effect operasional.
@@ -2142,6 +2184,11 @@ Evidence penyelesaian:
 - [ ] Catat target/commit/template version, anonymized scenario/result, batch size,
       metrics, operator feedback, backup/kill-switch result, sign-off, residual risk,
       dan final GO/HOLD/ROLLBACK decision.
+
+Local rehearsal evidence: [Employee Import Phase 18 local UAT rehearsal](../../08-REFERENCE/employee/EMPLOYEE_IMPORT_PHASE18_LOCAL_UAT_REHEARSAL.md).
+Arahan pengguna untuk melanjutkan Phase 18 hanya melewati urutan kerja manual secara
+sementara; arahan tersebut tidak mengubah checklist target di atas menjadi lulus dan
+tidak mengizinkan rollout eksternal.
 
 ### 23.3 Execution Log
 
@@ -2180,6 +2227,23 @@ menghapus history lama; koreksi ditambahkan sebagai baris baru.
 | 2026-08-16 | Phase 11 | TENANT_FEATURE_BUILDER_COMPLETE | Exact tenant allowlist environment diganti dengan toggle database package-independent di `Owner Console -> Tool Builder -> Fitur Independen`. Penyimpanan fitur memakai tombol dan payload terpisah dari paket/add-on, default tenant off, global emergency switch tetap berlaku, perubahan diaudit, dan tenant development `19` dimigrasikan aktif. | `app.py`; `templates/dashboard/owner_console.html`; `static/js/owner_console.js`; launcher Mac/Windows; `tests/test_employee_import_feature_builder.py`; seluruh fixture import Phase 3–11; canonical Employee dan runbook Phase 10/11 | Targeted feature/rollout 8 passed/47.93s termasuk browser reload; final Employee Import + Employee Core Phase 2–13 + PKWT + Owner settings + API access 212 passed/768.37s, 0 failed/0 skipped; Python/JS syntax, shell syntax, diff check, tenant 19 workspace/template smoke lulus | Global switch masih wajib dikelola per environment; staging/production, native backup/restore, operator feedback, incident owner, dan Product/HR sign-off tetap external gate | Codex self-review / user approval |
 | 2026-08-16 | Phase 11 | DEVELOPMENT_CONTROLLED_PILOT_COMPLETE | Tenant development `19` menjalankan batch canonical `0S7dcgAL1bJNhGzm5CvcPbuPnljTx9yo`: 25 Employee sintetis, 125 child, seluruh root inactive dan Employment draft, tanpa partial write atau provisioning operasional. Backup aktual diambil sebelum mutation. | Database development lokal; backup gitignored `backups/presensi_employee_import_phase11_tenant19_pre_pilot_20260816T0046Z.sqlite3`; `docs/08-REFERENCE/employee/EMPLOYEE_IMPORT_PHASE11_ROLLOUT_HANDOVER.md` | Upload 201, commit 200/COMMITTED; validation 199.098 ms, commit 289.854 ms, transaction 288.716 ms; issue/error/warning/alert/stale/cleanup due 0; trace 25; commit audit 1; replay tetap 25; kill switch mutation 404 dan history/result 200; user/pending assignment/assignment/attendance/payroll side effect 0; backup integrity `ok`; restore disposable integrity `ok`, FK 0, counts match | Controlled pilot development selesai. Staging/production nyata, native target backup/restore, incident owner, operator target, dan Product/HR sign-off pascapilot masih mandatory sebelum Phase 11 full go-live dinyatakan COMPLETE | Codex self-review / user approval menjalankan tenant 19 |
 | 2026-08-24 | Phase 12–18 | ROADMAP_DEFINED | Hardening template download/generator dan validator ditambahkan setelah workbook operasional membuktikan false rejection pada missing worksheet dimension serta blank styled rows/cells, sementara semantic data v4 lolos domain validation. External rollout Phase 11 ditempatkan HOLD. Belum ada runtime implementation. | `docs/00-CURRENT_STATE.md`; `docs/03-MODULE_STATUS.md`; `docs/05-MODULES/employee.md`; `docs/06-EXECUTION/README.md`; `docs/06-EXECUTION/active-roadmaps/import_data_emplyee.md` | Documentation validator: 325 Markdown passed; broken links 0; duplicate authority/roadmap 0; metadata/stale-reference violations 0; `git diff --check` passed. Runtime/test checkbox tetap `[ ]`. | Synthetic non-PII reproduction, implementation, cross-editor evidence, regression, dan tenant UAT masih pending | Codex / user instruction |
+| 2026-08-24 | Phase 12 | COMPLETE | Forensic trace, v1–v4 sheet/field inventory, owner/validator matrix, Template Download vs Employee Export boundary, security/resource limit freeze, behavior classification, documentation drift, dan synthetic missing-dimension/blank-styled-row reproduction selesai. Tidak ada parser/generator behavior change pada Phase 12. | `docs/08-REFERENCE/employee/EMPLOYEE_IMPORT_PHASE12_FORENSIC_AUDIT.md`; `tests/test_employee_import_phase12_forensic_audit.py`; `tests/fixtures/employee_import/phase12_forensic_cases.json`; `services/employee/import_parser.py`; `services/employee/import_template.py`; `services/employee/import_validation.py`; `app.py` | Targeted Phase 12 forensic gate 5 passed, 0 failed, 0 skipped; Import Phase 1–12 regression gate 156 passed, 0 failed, 0 skipped; valid v4 baseline 55,453 bytes/80 ZIP entries/242,938 uncompressed/488 non-empty cells; AST/diff/docs static gate lulus dengan 332 Markdown dan documentation test 1 passed | Phase 13 field completeness/vocabulary/instruction contract menjadi langkah berikutnya; external rollout tetap HOLD dan structural tolerance tetap deferred ke Phase 15 | Codex / user instruction to execute Phase 12 |
+| 2026-08-24 | Phase 13 | IN_REVIEW | Field/owner/cardinality/validator/permission matrix v4 disusun; Add Employee parity dan intentional differences dibuktikan; Instructions diperjelas untuk parent key, blank/partial row, leading zero, exact references, warna, restricted data, create-only, dan Template vs Export. Header/semantic contract v4 tidak berubah; Product/HR copy review masih pending. | `docs/08-REFERENCE/employee/EMPLOYEE_IMPORT_PHASE13_FIELD_CONTRACT.md`; `services/employee/import_template.py`; `tests/test_employee_import_phase13_contract.py`; `templates/dashboard/partials/employee_create_form.html` | Phase 13 contract gate 4 passed, 0 failed, 0 skipped; Import Phase 1–13 regression gate 160 passed, 0 failed, 0 skipped; schema contract hash v4 tetap; AST/docs static gate lulus dengan 333 Markdown, documentation test 1 passed, dan diff check lulus | Selesaikan review Product/HR copy; setelah disetujui lanjut Phase 14 generator UX. External rollout tetap HOLD | Codex / user instruction to execute Phase 13 |
+| 2026-08-24 | Phase 14 | IN_REVIEW | Generator v4 mempertahankan contract hash, menampilkan version/changelog dan corrective header comments, menjaga identifier sebagai text, menerapkan blank-row-aware validation, serta mencakup filter/validation sampai row 3001 tanpa materialisasi blank XML. Blank workbook, 32 Employee + Address, dan semua child example sintetis round-trip tanpa mutation Employee. | `services/employee/import_template.py`; `tests/test_employee_import_phase14_generator_ux.py`; `docs/08-REFERENCE/employee/EMPLOYEE_IMPORT_PHASE14_GENERATOR_UX.md` | Phase 14 targeted 5 passed; generator/contract/forensic focused gate 27 passed; Import Phase 1–14 regression 165 passed; seluruhnya 0 failed/0 skipped. Fresh v4 62,751 bytes, 80 ZIP entries, 276,723 uncompressed bytes, 82,818 worksheet XML bytes, physical data row maksimum 2, generation observation 1.268419s/1,639,937 peak bytes | Product/HR copy sign-off dan manual validation/save-reopen lintas editor tetap pending; external rollout HOLD | Codex / user instruction to execute Phase 14 |
+| 2026-08-24 | Phase 14 manual review | PARTIAL_PASS | Pengguna mengonfirmasi template dapat diunduh dan dibuka dengan nyaman, lalu secara eksplisit memilih menunda validasi manual sebelum melanjutkan Phase 15. | `docs/08-REFERENCE/employee/EMPLOYEE_IMPORT_PHASE14_GENERATOR_UX.md`; tanpa code/data change | Download `PASS`; kenyamanan membuka workbook `PASS`; manual validation `SKIPPED` | Editor/version, screenshot, dropdown/error validation, protection, leading-zero save/reopen, Product/HR copy, dan LibreOffice belum dibuktikan; Phase 14 tetap IN_REVIEW | User manual report / Codex recording |
+| 2026-08-24 | Phase 15 | COMPLETE | Parser memisahkan physical/effective accounting, merekonstruksi dimension hanya di memory, mengabaikan blank formatted noise dengan warning, menolak sparse/out-of-contract data, mempertahankan security/domain blockers, membatasi issue, serta menambah rejection taxonomy, corrective action, dan telemetry batch secara additive. | `services/employee/import_parser.py`; `services/employee/import_validation.py`; `services/employee/__init__.py`; `migrations/20260824_employee_import_phase15.sql`; `tests/test_employee_import_phase12_forensic_audit.py`; `tests/test_employee_import_phase15_parser_resilience.py`; `docs/08-REFERENCE/employee/EMPLOYEE_IMPORT_PHASE15_PARSER_RESILIENCE.md` | Phase 15 targeted 7 passed; focused parser/validation/forensic 58 passed; final non-browser Import Phase 1–15 176 passed/1 browser deselected; browser gate terpisah 5 passed; total disjoint 181 passed, 0 failed, 0 skipped. Browser attempt awal terblokir permission localhost lalu rerun hijau. Migration direhearse pada SQLite disposable; source bytes dan zero Employee mutation terbukti; 335 Markdown/documentation test lulus | Phase 13 Product/HR dan Phase 14 manual validation/cross-editor tetap open; Phase 16 actionable UX dan Phase 17 compatibility/security/performance masih pending; external rollout HOLD | Codex / user instruction to skip manual validation and execute Phase 15 |
+| 2026-08-24 | Phase 16 | COMPLETE | UI memperlihatkan summary error/warning/normalisasi, telemetry batch aman, lokasi dan label issue, stable code, penyebab/action redacted, filter issue/report, XLSX/CSV formula-safe, fresh-template guidance, acknowledgement warning persisten, dan selection URL history terbatas. Tidak ada mutation Employee/candidate dari acknowledgement. | `services/employee/import_validation.py`; `app.py`; `templates/dashboard/admin_employee_import.html`; `static/js/employee_import_phase10.js`; `static/css/employee_import_phase10.css`; `migrations/20260824_employee_import_phase16.sql`; `tests/test_employee_import_phase16_actionable_error_ux.py`; `tests/test_employee_import_phase10_playwright_e2e.py`; `docs/08-REFERENCE/employee/EMPLOYEE_IMPORT_PHASE16_ACTIONABLE_ERROR_UX.md` | Service/API/static focused 11 passed, Chromium warning+blocker/retry/reload/mobile/cross-tenant 2 passed/125.92s, 0 fail/skip; SQLite migration rehearsal, zero Employee mutation, report redaction/formula escape, acknowledgement/selection reload, screenshot synthetic, syntax/compile/diff checks lulus | Phase 13 Product/HR dan Phase 14 manual/cross-editor masih release gate; Phase 17 compatibility/security/performance dan Phase 18 UAT tetap pending; external rollout HOLD | Codex / user instruction to execute Phase 16 |
+| 2026-08-24 | Phase 17 | IN_REVIEW | v1–v4 generator/openpyxl/parser semantic round-trip, 32 Employee + seluruh 14 child sheet, missing dimension + 20.000 blank styled rows, hostile/resource/identity/reference/review-buffer regression, dan Chromium suite dibuktikan pada disposable resources. Tidak ada runtime policy/deploy change. | `tests/test_employee_import_phase17_compatibility_gate.py`; existing Phase 2/4/5/10/12/14/15/16 tests; `docs/08-REFERENCE/employee/EMPLOYEE_IMPORT_PHASE17_COMPATIBILITY_GATE.md` | Focused 6 passed/16.91s; full non-browser 173 passed, 4 deselected/500.75s; Chromium 4 passed/172.27s; disjoint 177 passed, 0 fail/skip | Excel macOS, Excel Windows, LibreOffice compatibility/unsupported decision, Phase 13 Product/HR and Phase 14 manual evidence belum tersedia; Phase 17 belum COMPLETE dan Phase 18/external rollout HOLD | Codex / user instruction to execute Phase 17 |
+| 2026-08-24 | Import operator remediation | COMPLETE_LOCAL | Temuan Papertech v4 diterapkan tanpa mengubah policy create-only atau workbook input: `WORKSHEET_DIMENSION_RECONSTRUCTED`/`EMPTY_FORMATTED_ROWS_IGNORED` tetap diaudit tetapi dikelompokkan menjadi satu normalisasi aman dan dikeluarkan dari daftar/laporan perbaikan default. `EMPLOYEE_ALREADY_EXISTS` kini menerangkan konflik tenant aktif, tindakan remove-from-create-file, dan jalur update terpisah tanpa membuka identifier existing. | `services/employee/import_validation.py`; `app.py`; `templates/dashboard/admin_employee_import.html`; `static/js/employee_import_phase10.js`; `tests/test_employee_import_phase15_parser_resilience.py`; `tests/test_employee_import_phase16_actionable_error_ux.py`; `docs/08-REFERENCE/employee/EMPLOYEE_IMPORT_PHASE17_COMPATIBILITY_GATE.md` | Focused Phase 15–17 remediation 17 passed, 0 failed; syntax Python dan `git diff --check` lulus. | UAT file Papertech tetap perlu diunggah ulang secara manual; Phase 13/14/17 manual evidence tetap release gate dan external rollout HOLD. | Codex / user instruction to implement module remediation |
+| 2026-08-24 | Papertech create-only file remediation | COMPLETE_LOCAL | Berdasarkan laporan empat `EMPLOYEE_ALREADY_EXISTS`, salinan workbook create-only dibuat tanpa menyentuh workbook sumber atau data tenant. Empat Employee kandidat pada baris 4–7 dan 40 child-row terkait pada sembilan sheet dikeluarkan secara konsisten; hasil memuat 28 Employee dan 300 child-row. | Artefak lokal user `32_papertech_v4-ujicoba01_create_only_ready.xlsx`; laporan error `employee_import_errors_EPmKQ_3KqkwK.xlsx` | Source checksum tetap identik; tidak ada identifier kandidat tersisa pada Employee maupun child sheet; parser v4 structural verification `accepted`, tanpa warning, dan tidak memutasi database. | Upload ulang tetap wajib untuk validasi domain terhadap tenant aktif pada saat itu; jangan gunakan file create-only ini untuk mengubah empat Employee existing. | Codex / user instruction to fix four reported errors |
+| 2026-08-24 | Phase 18 | LOCAL_REHEARSAL_COMPLETE / IN_REVIEW | Pengguna mengizinkan kelanjutan meski review manual terdahulu sementara dianggap cukup. Rehearsal disposable membuktikan default-off/exact tenant, kill switch, pilot fresh-template 25 Employee synthetic + backup/restore, serta handoff Import Draft -> explicit activation -> Assignment. | `tests/test_employee_import_phase11_controlled_rollout.py`; `tests/test_assignment_phase_f_regression.py`; `docs/08-REFERENCE/employee/EMPLOYEE_IMPORT_PHASE18_LOCAL_UAT_REHEARSAL.md` | Pilot/backup-restore 1 passed/22.95s; handoff end-to-end 1 passed/23.16s; mutation hanya pada SQLite sementara, tanpa target/deploy/data operasional. | Target non-production, operator/reviewer, change window, backup/incident owner, recovery target-native, walkthrough, dan Product/HR/Operations/Security sign-off belum diberikan; keputusan wajib HOLD dan Phase 18 belum COMPLETE. | Codex / user instruction to continue Phase 18 |
+| 2026-08-24 | Phase 18 dependency | CROSS_MODULE_GATE_DEFINED | Handoff Employee Draft hasil import ke Assignment dipisahkan dari import mutation: Draft tetap tidak eligible; readiness >=40% plus critical fields dan explicit activation diperlukan; Assignment remediation dimiliki roadmap Assignment. | `docs/06-EXECUTION/active-roadmaps/assignment-deployment.md`; `docs/06-EXECUTION/active-roadmaps/import_data_emplyee.md` | Read-only trace membuktikan Employment Active hanya mengubah employment row sementara selector Assignment masih membaca User; documentation validator 325 Markdown passed, broken links/duplicate authority/duplicate roadmap/metadata/stale-reference violations 0; targeted pytest 1 passed; `git diff --check` passed | Runtime/schema/data belum diubah; Assignment Phase A–F dan downstream regression wajib selesai sebelum Phase 18 GO | Codex / user approval to record plan |
+| 2026-08-24 | Phase 18 dependency | ASSIGNMENT_PHASE_A_COMPLETE | Cross-module readiness contract dibekukan: Draft tidak eligible; canonical completeness memakai enam section existing dengan threshold 40%/first passing score 50% plus critical-field gate; activation eksplisit tanpa provisioning; `employee_id` menjadi target Assignment identity. | `docs/08-REFERENCE/assignment/ASSIGNMENT_EMPLOYEE_READINESS_PHASE_A.md`; `tests/fixtures/assignment/employee_readiness_phase_a.json`; `tests/test_assignment_employee_readiness_phase_a.py`; `docs/06-EXECUTION/active-roadmaps/assignment-deployment.md` | Read-only data audit dan SQLite integrity/FK check lulus; synthetic characterization + Assignment/Employee dependency regression 23 passed in 172.70s; documentation validator 326 Markdown dan documentation test 1 passed | Runtime belum berubah; Phase B–F tetap mandatory sebelum Phase 18 GO | Codex / user instruction to execute and record Phase A |
+| 2026-08-24 | Phase 18 dependency | ASSIGNMENT_PHASE_B_COMPLETE | Shared Employee readiness dan explicit atomic activation diimplementasikan. Save Employment/root edit tidak dapat mengaktifkan Draft; Employment/root/history disinkronkan tanpa User, credential, Assignment, Attendance, atau Payroll side effect. | `services/employee/readiness.py`; `app.py`; `static/js/employee_data_tab6_detail.js`; `tests/test_employee_readiness_phase_b.py`; `docs/08-REFERENCE/assignment/ASSIGNMENT_EMPLOYEE_READINESS_PHASE_B.md` | Targeted/dependency/lifecycle/import regression 79 passed, 0 failed, 0 skipped; Python compile, JavaScript syntax, diff check, 327 Markdown, dan documentation test lulus | Assignment selector/create, legacy Admin Create provisioning, identity migration, downstream convergence, dan Phase C–F tetap mandatory sebelum Phase 18 GO | Codex / user instruction to execute Phase B |
+| 2026-08-24 | Phase 18 dependency | ASSIGNMENT_PHASE_C_COMPLETE | Assignment service/repository dikonvergensikan ke Employee-first dan migration runner tenant-safe direhearse pada SQLite disposable. Mapping ambigu memblokir/rollback, User relation menjadi optional, history/pending bridge dipertahankan, serta FK/tenant/overlap guard terbukti. | `services/assignment.py`; `services/assignment_identity_migration.py`; `migrations/20260824_assignment_employee_identity_phase_c.sql`; `tests/test_assignment_identity_phase_c.py`; `docs/08-REFERENCE/assignment/ASSIGNMENT_IDENTITY_PHASE_C.md` | Final Phase A–C/Assignment/SHIFT-R1H/PKWT/Organization/Movement dependency gate 39 passed, 0 failed, 0 skipped; 328 Markdown dan documentation test lulus; tidak ada database non-disposable atau deployment yang dimutasi | Selector/API Phase D, downstream Phase E, dan final regression/UAT Phase F tetap mandatory sebelum Phase 18 GO | Codex / user instruction to execute and record Phase C |
+| 2026-08-24 | Phase 18 dependency | ASSIGNMENT_PHASE_D_COMPLETE | Assignment selector, candidate API, Create/Edit input, backend eligibility, list, dan reload dikonvergensikan ke Employee ID. Employee eligible tanpa User tampil dan dapat disimpan tanpa provisioning; Draft/incomplete mendapat corrective reason dan tampered input ditolak. | `services/employee/readiness.py`; `app.py`; `templates/dashboard/admin_assignments.html`; `tests/test_assignment_ui_phase_d.py`; `docs/08-REFERENCE/assignment/ASSIGNMENT_UI_PHASE_D.md` | Final Phase A–D/tenant/schema/PKWT/Organization/Movement/UI dependency gate 61 passed, 0 failed, 0 skipped; 329 Markdown dan documentation test lulus; tidak ada database non-disposable atau deployment yang dimutasi | PKWT/downstream Phase E dan final regression/UAT/browser Phase F tetap mandatory sebelum Phase 18 GO | Codex / user instruction to execute and record Phase D |
+| 2026-08-24 | Phase 18 dependency | ASSIGNMENT_PHASE_E_COMPLETE | PKWT exact Employee ID + period containment, downstream Organization/Approval/Attendance/Work Plan Employee-first, dan Timesheet/Overtime/Payroll authority ADR-005 dibuktikan tanpa email identity fallback baru. | `services/pkwt.py`; `services/organization.py`; `services/approval_routing/absence_coverage.py`; `app.py`; affected tests; `docs/08-REFERENCE/assignment/ASSIGNMENT_DOWNSTREAM_PHASE_E.md` | Combined Phase A–E/domain/downstream 112 passed, 0 failed, 0 skipped; 330 Markdown/documentation test lulus; seluruh mutation test memakai SQLite disposable dan tidak ada migration/deployment non-disposable | Final regression/UAT/browser Phase F tetap mandatory sebelum Phase 18 GO | Codex / user instruction to execute and record Phase E |
+| 2026-08-24 | Phase 18 dependency | ASSIGNMENT_PHASE_F_COMPLETE | Final Chromium hard-reload, concurrency, migration/history, optional User, no-side-effect, dan Import Review -> Draft -> explicit activation -> Assignment candidate handoff terbukti. | `tests/test_assignment_phase_f_regression.py`; `tests/test_assignment_phase_f_browser_e2e.py`; `docs/08-REFERENCE/assignment/ASSIGNMENT_PHASE_F_COMPLETION.md`; `docs/06-EXECUTION/active-roadmaps/assignment-deployment.md` | Combined Phase A–F/dependency/downstream 122 passed, 0 failed, 0 skipped; 331 Markdown/documentation gate lulus; seluruh mutation memakai disposable SQLite | Cross-module Assignment gate Phase 18 selesai; Phase 12–17, target tenant UAT, backup/incident owner, dan sign-off tetap mandatory sebelum rollout | Codex / user instruction to execute and record Phase F |
 
 ### 23.4 Aturan Memperbarui Tracker
 
@@ -2377,13 +2441,16 @@ Fitur belum selesai hanya karena file dapat di-upload. Done apabila:
 - [x] Whole-batch discard membersihkan kandidat/child/issue/preview/file privat,
   mempertahankan tombstone audit aman, dan menolak batch `APPROVING`/`IMPORTED`.
 - [x] Review Buffer filter/checkbox/reload/browser persistence lulus lokal.
-- [ ] Dokumentasi handover dan known limitation diperbarui.
-- [ ] Phase 12 forensic audit dan non-PII reproduction fixture selesai.
-- [ ] Seluruh field template aktif lengkap, jelas, tidak ambigu, dan memiliki owner.
-- [ ] Template generator menghasilkan workbook ringan, valid, dan editor-round-trip safe.
-- [ ] Missing dimension/blank styled noise tidak menyebabkan false rejection.
-- [ ] Physical/effective limit terpisah tanpa melemahkan DoS/security boundary.
-- [ ] Error/warning/normalization mempunyai tindakan perbaikan yang jelas dan redacted.
+- [x] Dokumentasi handover dan known limitation diperbarui.
+- [x] Phase 12 forensic audit dan non-PII reproduction fixture selesai.
+- [!] Seluruh field template aktif memiliki technical owner/contract; Product/HR wording
+  sign-off masih pending.
+- [!] Template generator ringan dan automated round-trip safe; manual validation dan
+  cross-editor evidence masih pending.
+- [x] Missing dimension/blank styled noise tidak menyebabkan false rejection.
+- [x] Physical/effective limit terpisah tanpa melemahkan DoS/security boundary.
+- [x] Error/warning/normalization mempunyai backend action yang redacted dan presentasi
+  operator actionable, filter/report aman, acknowledgement/reload, serta browser proof.
 - [ ] Cross-editor, hostile corpus, maximum load, downstream, dan browser gate lulus.
 - [ ] Tenant UAT fresh template selesai tanpa manual repair di luar instruksi resmi.
 - [ ] Phase 11 external rollout hanya resume setelah Phase 12–18 dan sign-off selesai.
@@ -2438,13 +2505,24 @@ secara sepihak:
 
 ## 30. Prioritas Eksekusi Berikutnya
 
-Phase 0–11 dan Review Buffer Phase 1–5 memiliki evidence development lokal, tetapi
-temuan workbook operasional membuktikan false rejection pada boundary template/parser.
-Prioritas `BLOCKER / data-integrity and rollout safety` berikutnya adalah Phase 12:
-forensic audit, synthetic non-PII reproduction, field/owner contract freeze, serta
-baseline physical-versus-effective workbook metrics.
+Phase 0–12 dan Review Buffer Phase 1–5 memiliki evidence development lokal. Phase 13
+technical field/instruction contract serta Phase 14 automated generator/UX gate juga
+sudah hijau secara lokal, tetapi keduanya tetap IN_REVIEW karena Product/HR copy dan
+manual validation/save-reopen lintas editor belum lengkap. Pengguna telah
+mengonfirmasi download dan kenyamanan membuka workbook, tetapi menandai validasi
+manual `SKIPPED` sebelum menginstruksikan Phase 15.
 
-Setelah Phase 12, kerjakan Phase 13–17 secara berurutan sebelum Phase 18 tenant UAT.
+Phase 15 parser/validator resilience dan Phase 16 actionable repair UX selesai: missing
+dimension/blank formatting menjadi accepted normalisasi teknis yang dikelompokkan satu
+kali dan dikeluarkan dari laporan perbaikan operator, sedangkan sparse/out-of-contract value,
+formula, security boundary, dan true resource excess tetap blocker. Operator kini dapat
+memfilter issue, memakai report aman, dan menyimpan acknowledgement tanpa membuka
+manifest atau log server. Konflik `EMPLOYEE_ALREADY_EXISTS` tetap create-only dan
+mengarahkan perubahan Employee existing ke workflow update terpisah. Prioritas `data-integrity / operational quality` berikutnya
+adalah penutupan manual Phase 17: Excel macOS, Excel Windows, serta LibreOffice atau
+keputusan explicit unsupported. Review Product/HR/manual spreadsheet Phase 13–14 tetap
+release gate dan tidak tertutup oleh progres teknis ini. Phase 17 harus COMPLETE
+sebelum Phase 18 tenant UAT.
 External rollout Phase 11 tetap HOLD sampai seluruh mandatory gate Phase 12–18,
 backup/incident owner, change window, dan Product/HR/Operations/Security sign-off
 selesai. Existing committed Employee tidak dibersihkan atau dipindahkan oleh hardening

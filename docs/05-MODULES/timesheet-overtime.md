@@ -4,8 +4,8 @@ document_type: canonical
 status: ACTIVE
 module: timesheet-overtime
 owner: time-review
-last_verified: 2026-08-10
-verified_against_commit: 92ddc03
+last_verified: 2026-08-24
+verified_against_commit: worktree
 supersedes:
   - docs/08-REFERENCE/attendance-payroll/PAYROLL_ATTENDANCE_CUTOFF_FLOW.md
 code_references:
@@ -20,3 +20,6 @@ Timesheet owns reviewed/approved/locked attendance periods and entries. Overtime
 
 Payroll must not bypass required approvals or locks. Status is `PARTIAL` until target-environment operational handling of review, approval, lock, retry, and rollback is evidenced.
 
+Assignment Phase E membuktikan Timesheet key dan lookup memakai canonical
+`employee_id`; `employee_user_id`/email yang tersimpan hanya snapshot/account
+metadata dan bukan sumber Assignment identity atau Payroll authority.

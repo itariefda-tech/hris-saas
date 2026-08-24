@@ -23,6 +23,7 @@ import zipfile
 from defusedxml import ElementTree as SafeElementTree
 from defusedxml.common import DefusedXmlException
 from openpyxl import load_workbook
+from openpyxl.utils.cell import column_index_from_string, range_boundaries
 from openpyxl.utils.exceptions import InvalidFileException
 
 
@@ -104,6 +105,47 @@ _ALLOWED_RELATIONSHIP_SUFFIXES = {
     "vmlDrawing",
 }
 
+_CELL_COORDINATE_RE = re.compile(r"^([A-Za-z]{1,3})([1-9][0-9]*)$")
+
+
+def _parser_rejection_class(code: str) -> str:
+    if code in {"FILE_TOO_LARGE", "XLSX_RESOURCE_LIMIT_EXCEEDED"}:
+        return "resource"
+    if code in {
+        "XLSX_ENCRYPTED",
+        "XLSX_UNSAFE_CONTENT",
+        "FORMULA_NOT_ALLOWED",
+        "TEMPLATE_TENANT_MISMATCH",
+        "TEMPLATE_SIGNATURE_INVALID",
+    }:
+        return "security"
+    if code in {"CELL_TYPE_INVALID"}:
+        return "cell_type"
+    if code.startswith("TEMPLATE_"):
+        return "template_contract"
+    if code.startswith("SHEET_") or code in {
+        "HEADER_MISMATCH",
+        "CELL_OUTSIDE_CONTRACT",
+        "WORKSHEET_STRUCTURE_INVALID",
+    }:
+        return "workbook_structure"
+    if code in {"FILE_TYPE_UNSUPPORTED", "XLSX_CORRUPT"}:
+        return "file_structure"
+    return "parser"
+
+
+def _parser_recommended_action(code: str) -> str:
+    rejection_class = _parser_rejection_class(code)
+    if rejection_class == "resource":
+        return "Kurangi data atau struktur workbook, lalu unggah ulang memakai template resmi yang baru."
+    if rejection_class == "security":
+        return "Hapus formula, macro, link, atau komponen aktif; gunakan template resmi tanpa mengubah manifest."
+    if rejection_class == "cell_type":
+        return "Perbaiki format cell sesuai komentar header, simpan, lalu unggah ulang."
+    if rejection_class in {"template_contract", "workbook_structure"}:
+        return "Unduh template resmi terbaru dan salin hanya nilai data ke kolom yang tersedia."
+    return "Unduh ulang template resmi; bila tetap gagal, laporkan file tanpa menyalin data sensitif ke pesan."
+
 
 class EmployeeImportParserError(Exception):
     """Structured parser failure that never embeds an untrusted cell value."""
@@ -119,10 +161,13 @@ class EmployeeImportParserError(Exception):
         row: int | None = None,
         column: str | None = None,
         details: Mapping[str, Any] | None = None,
+        recommended_action: str | None = None,
     ):
         super().__init__(message)
         self.code = code
         self.message = message
+        self.rejection_class = _parser_rejection_class(code)
+        self.recommended_action = recommended_action or _parser_recommended_action(code)
         safe_details: dict[str, Any] = dict(details or {})
         if sheet is not None:
             safe_details["sheet"] = sheet
@@ -138,6 +183,8 @@ class EmployeeImportParserError(Exception):
             "code": self.code,
             "message": self.message,
             "details": dict(self.details),
+            "rejection_class": self.rejection_class,
+            "recommended_action": self.recommended_action,
         }
 
 
@@ -154,6 +201,12 @@ class EmployeeImportParserLimits:
     max_total_rows: int = 4000
     max_columns: int = 64
     max_non_empty_cells: int = 100_000
+    max_structural_rows_per_sheet: int = 10_000
+    max_total_structural_rows: int = 50_000
+    max_structural_cells_per_sheet: int = 200_000
+    max_total_structural_cells: int = 300_000
+    max_structural_row_index: int = 10_000
+    max_structural_column_index: int = 256
     max_text_length: int = 10_000
     max_employee_rows: int = 500
     max_child_rows: int = 2_500
@@ -573,6 +626,59 @@ class XlsxPreflightReport:
     zip_entry_count: int
     total_uncompressed_bytes: int
     maximum_compression_ratio: float
+    worksheet_structures: tuple["WorksheetXmlStats", ...] = ()
+
+
+@dataclass(frozen=True)
+class WorksheetXmlStats:
+    archive_path: str
+    dimension_ref: str | None
+    dimension_reconstructed: bool
+    row_nodes: int
+    cell_nodes: int
+    empty_formatted_rows: int
+    maximum_row_index: int
+    maximum_column_index: int
+
+
+@dataclass(frozen=True)
+class WorksheetParseStats:
+    sheet: str
+    physical_rows: int
+    physical_cells: int
+    effective_rows: int
+    effective_cells: int
+    maximum_effective_row: int
+    maximum_effective_column: int
+    dimension_reconstructed: bool
+    empty_formatted_rows_ignored: int
+
+
+@dataclass(frozen=True)
+class EmployeeImportParserWarning:
+    code: str
+    message: str
+    sheet: str
+    row: int = 1
+    column: str = "structure"
+    severity: str = "warning"
+    recommended_action: str = "Tidak perlu mengubah nilai data; gunakan template resmi baru bila warning berulang."
+    details: tuple[tuple[str, int], ...] = ()
+
+
+@dataclass(frozen=True)
+class EmployeeImportParserStats:
+    physical_rows: int
+    physical_cells: int
+    effective_rows: int
+    effective_cells: int
+    employee_rows: int
+    child_rows: int
+    safe_normalization_count: int
+    reconstructed_dimension_sheets: int
+    empty_formatted_rows_ignored: int
+    rejection_class: str
+    sheets: tuple[WorksheetParseStats, ...]
 
 
 @dataclass(frozen=True)
@@ -582,6 +688,8 @@ class ParsedEmployeeWorkbook:
     preflight: XlsxPreflightReport
     parse_seconds: float
     non_empty_cells: int
+    stats: EmployeeImportParserStats
+    warnings: tuple[EmployeeImportParserWarning, ...] = ()
     duplicate_name_resolutions: tuple[DuplicateEmployeeNameResolution, ...] = ()
     superseded_candidates: tuple[SupersededEmployeeImportCandidate, ...] = ()
 
@@ -718,6 +826,7 @@ def _fail(
     row: int | None = None,
     column: str | None = None,
     details: Mapping[str, Any] | None = None,
+    recommended_action: str | None = None,
 ) -> None:
     raise EmployeeImportParserError(
         code,
@@ -726,6 +835,7 @@ def _fail(
         row=row,
         column=column,
         details=details,
+        recommended_action=recommended_action,
     )
 
 
@@ -815,7 +925,10 @@ def _inspect_worksheet_xml(
     *,
     started_at: float,
     limits: EmployeeImportParserLimits,
-) -> None:
+) -> tuple[WorksheetXmlStats, ...]:
+    structures: list[WorksheetXmlStats] = []
+    total_row_nodes = 0
+    total_cell_nodes = 0
     for name in names:
         _check_deadline(started_at, limits)
         lowered = name.casefold()
@@ -828,6 +941,152 @@ def _inspect_worksheet_xml(
                 "Merged cell tidak didukung pada workbook import.",
                 details={"reason": "merged_cell"},
             )
+        if root.findall(".//{*}f"):
+            _fail(
+                "FORMULA_NOT_ALLOWED",
+                "Formula tidak diizinkan pada workbook import.",
+                details={"unsafe_component": "worksheet_formula"},
+            )
+
+        dimension_node = root.find("./{*}dimension")
+        dimension_ref = (
+            str(dimension_node.attrib.get("ref") or "").strip()
+            if dimension_node is not None
+            else None
+        ) or None
+        dimension_bounds: tuple[int, int, int, int] | None = None
+        if dimension_ref:
+            try:
+                dimension_bounds = range_boundaries(dimension_ref)
+            except (TypeError, ValueError):
+                dimension_bounds = None
+
+        row_nodes = root.findall(".//{*}sheetData/{*}row")
+        row_count = len(row_nodes)
+        cell_count = 0
+        empty_formatted_rows = 0
+        maximum_row_index = 0
+        maximum_column_index = 0
+        for row_node in row_nodes:
+            _check_deadline(started_at, limits)
+            row_reference = str(row_node.attrib.get("r") or "").strip()
+            parsed_row_reference: int | None = None
+            if row_reference:
+                try:
+                    parsed_row_reference = int(row_reference)
+                except ValueError:
+                    _fail(
+                        "WORKSHEET_STRUCTURE_INVALID",
+                        "Nomor row worksheet tidak valid.",
+                        details={"unsafe_component": "row_reference"},
+                    )
+                if parsed_row_reference <= 0:
+                    _fail(
+                        "WORKSHEET_STRUCTURE_INVALID",
+                        "Nomor row worksheet tidak valid.",
+                        details={"unsafe_component": "row_reference"},
+                    )
+                maximum_row_index = max(maximum_row_index, parsed_row_reference)
+            cells = row_node.findall("./{*}c")
+            cell_count += len(cells)
+            row_has_value = False
+            for cell_node in cells:
+                coordinate = str(cell_node.attrib.get("r") or "").strip()
+                match = _CELL_COORDINATE_RE.fullmatch(coordinate)
+                if not match:
+                    _fail(
+                        "WORKSHEET_STRUCTURE_INVALID",
+                        "Koordinat cell worksheet tidak valid.",
+                        details={"unsafe_component": "cell_reference"},
+                    )
+                try:
+                    column_index = column_index_from_string(match.group(1))
+                except ValueError:
+                    _fail(
+                        "WORKSHEET_STRUCTURE_INVALID",
+                        "Koordinat cell worksheet tidak valid.",
+                        details={"unsafe_component": "cell_reference"},
+                    )
+                row_index = int(match.group(2))
+                if parsed_row_reference is not None and row_index != parsed_row_reference:
+                    _fail(
+                        "WORKSHEET_STRUCTURE_INVALID",
+                        "Koordinat cell tidak sesuai dengan row worksheet.",
+                        details={"unsafe_component": "cell_row_mismatch"},
+                    )
+                maximum_column_index = max(maximum_column_index, column_index)
+                maximum_row_index = max(maximum_row_index, row_index)
+                value_node = cell_node.find("./{*}v")
+                inline_text_nodes = cell_node.findall(".//{*}is//{*}t")
+                if (
+                    value_node is not None
+                    and value_node.text is not None
+                    and value_node.text.strip() != ""
+                ) or any((node.text or "").strip() for node in inline_text_nodes):
+                    row_has_value = True
+            if not row_has_value:
+                empty_formatted_rows += 1
+
+        total_row_nodes += row_count
+        total_cell_nodes += cell_count
+        if row_count > limits.max_structural_rows_per_sheet:
+            _fail(
+                "XLSX_RESOURCE_LIMIT_EXCEEDED",
+                "Jumlah node row worksheet melewati batas struktural aman.",
+                details={"limit": "structural_rows_per_sheet"},
+            )
+        if cell_count > limits.max_structural_cells_per_sheet:
+            _fail(
+                "XLSX_RESOURCE_LIMIT_EXCEEDED",
+                "Jumlah node cell worksheet melewati batas struktural aman.",
+                details={"limit": "structural_cells_per_sheet"},
+            )
+        if maximum_row_index > limits.max_structural_row_index:
+            _fail(
+                "XLSX_RESOURCE_LIMIT_EXCEEDED",
+                "Indeks row worksheet melewati batas struktural aman.",
+                details={"limit": "structural_row_index"},
+            )
+        if maximum_column_index > limits.max_structural_column_index:
+            _fail(
+                "XLSX_RESOURCE_LIMIT_EXCEEDED",
+                "Indeks kolom worksheet melewati batas struktural aman.",
+                details={"limit": "structural_column_index"},
+            )
+        if total_row_nodes > limits.max_total_structural_rows:
+            _fail(
+                "XLSX_RESOURCE_LIMIT_EXCEEDED",
+                "Total node row workbook melewati batas struktural aman.",
+                details={"limit": "total_structural_rows"},
+            )
+        if total_cell_nodes > limits.max_total_structural_cells:
+            _fail(
+                "XLSX_RESOURCE_LIMIT_EXCEEDED",
+                "Total node cell workbook melewati batas struktural aman.",
+                details={"limit": "total_structural_cells"},
+            )
+
+        dimension_reconstructed = dimension_bounds is None
+        if dimension_bounds is not None:
+            minimum_column, minimum_row, declared_max_column, declared_max_row = dimension_bounds
+            if (
+                minimum_column != 1
+                or minimum_row != 1
+                or declared_max_row != maximum_row_index
+                or declared_max_column != maximum_column_index
+            ):
+                dimension_reconstructed = True
+        structures.append(WorksheetXmlStats(
+            archive_path=name,
+            dimension_ref=dimension_ref,
+            dimension_reconstructed=dimension_reconstructed,
+            row_nodes=row_count,
+            cell_nodes=cell_count,
+            empty_formatted_rows=empty_formatted_rows,
+            maximum_row_index=maximum_row_index,
+            maximum_column_index=maximum_column_index,
+        ))
+    return tuple(structures)
 
 
 def preflight_employee_import_xlsx(
@@ -929,7 +1188,9 @@ def preflight_employee_import_xlsx(
                 _fail("XLSX_CORRUPT", "Struktur minimum workbook tidak lengkap.")
             _inspect_content_types(archive, started_at=started_at, limits=limits)
             _inspect_relationships(archive, names, started_at=started_at, limits=limits)
-            _inspect_worksheet_xml(archive, names, started_at=started_at, limits=limits)
+            worksheet_structures = _inspect_worksheet_xml(
+                archive, names, started_at=started_at, limits=limits,
+            )
             _check_deadline(started_at, limits)
     except EmployeeImportParserError:
         raise
@@ -942,6 +1203,7 @@ def preflight_employee_import_xlsx(
         zip_entry_count=len(infos),
         total_uncompressed_bytes=total_uncompressed,
         maximum_compression_ratio=round(maximum_ratio, 4),
+        worksheet_structures=worksheet_structures,
     )
 
 
@@ -1231,16 +1493,22 @@ def _parse_sheet(
     worksheet: Any,
     sheet_contract: SheetContract,
     *,
+    structure: WorksheetXmlStats,
     limits: EmployeeImportParserLimits,
     started_at: float,
-) -> tuple[ParsedSheet, int, int]:
-    if worksheet.max_row > limits.max_rows_per_sheet or worksheet.max_column > limits.max_columns:
+) -> tuple[ParsedSheet, WorksheetParseStats]:
+    if len(sheet_contract.columns) > limits.max_columns:
         _fail(
             "XLSX_RESOURCE_LIMIT_EXCEEDED",
-            "Dimensi sheet melewati batas aman.",
+            "Jumlah kolom kontrak sheet melewati batas aman.",
             sheet=sheet_contract.name,
-            details={"limit": "sheet_dimension"},
+            details={"limit": "contract_columns"},
         )
+    # ReadOnlyWorksheet trusts the optional OOXML <dimension> metadata. Resetting
+    # only the in-memory bounds makes iteration follow actual row/cell nodes and
+    # avoids both a None comparison and a forged/overstated dimension range. The
+    # uploaded bytes and signed manifest are never rewritten.
+    worksheet.reset_dimensions()
     iterator = worksheet.iter_rows()
     try:
         header_cells = next(iterator)
@@ -1271,33 +1539,98 @@ def _parse_sheet(
         )
 
     parsed_rows: list[NeutralSheetRow] = []
-    non_empty_cells = len(expected_headers)
-    physical_rows = 1
+    effective_cells = len(expected_headers)
+    effective_rows = 1
+    maximum_effective_row = 1
+    maximum_effective_column = len(expected_headers)
     for cells in iterator:
         _check_deadline(started_at, limits)
-        physical_rows += 1
         normalized: list[tuple[str, NeutralValue]] = []
         row_non_empty = 0
-        for column, cell in zip(sheet_contract.columns, cells):
+        row_number: int | None = None
+        for index, column in enumerate(sheet_contract.columns):
+            cell = cells[index] if index < len(cells) else None
+            if cell is None:
+                value = None
+                normalized.append((column.name, value))
+                continue
             value = _normalize_cell(cell, column, sheet_name=sheet_contract.name, limits=limits)
             if value is not None:
                 row_non_empty += 1
+                row_number = int(cell.row)
+                maximum_effective_column = max(maximum_effective_column, index + 1)
             normalized.append((column.name, value))
-        non_empty_cells += row_non_empty
-        if non_empty_cells > limits.max_non_empty_cells:
+        for index, cell in enumerate(cells[len(sheet_contract.columns):], start=len(sheet_contract.columns) + 1):
+            if cell.data_type == "f":
+                _fail(
+                    "FORMULA_NOT_ALLOWED",
+                    "Formula tidak diizinkan pada workbook import.",
+                    sheet=sheet_contract.name,
+                    row=getattr(cell, "row", None),
+                    column=getattr(cell, "column_letter", None),
+                )
+            if cell.data_type == "e":
+                _fail(
+                    "XLSX_UNSAFE_CONTENT",
+                    "Cell error tidak didukung pada workbook import.",
+                    sheet=sheet_contract.name,
+                    row=getattr(cell, "row", None),
+                    column=getattr(cell, "column_letter", None),
+                )
+            value = cell.value
+            if isinstance(value, str):
+                value = value.strip()
+            if value not in {None, ""}:
+                _fail(
+                    "CELL_OUTSIDE_CONTRACT",
+                    "Cell berisi ditemukan di luar kolom kontrak sheet.",
+                    sheet=sheet_contract.name,
+                    row=getattr(cell, "row", None),
+                    column=getattr(cell, "column_letter", str(index)),
+                )
+        effective_cells += row_non_empty
+        if effective_cells > limits.max_non_empty_cells:
             _fail(
                 "XLSX_RESOURCE_LIMIT_EXCEEDED",
                 "Jumlah cell terisi melewati batas aman.",
+                sheet=sheet_contract.name,
                 details={"limit": "non_empty_cells"},
             )
         if row_non_empty == 0:
             continue
+        if row_number is None:
+            _fail(
+                "WORKSHEET_STRUCTURE_INVALID",
+                "Nomor row berisi tidak dapat ditentukan.",
+                sheet=sheet_contract.name,
+            )
+        if row_number > limits.max_rows_per_sheet:
+            _fail(
+                "XLSX_RESOURCE_LIMIT_EXCEEDED",
+                "Row berisi melewati batas input sheet.",
+                sheet=sheet_contract.name,
+                row=row_number,
+                details={"limit": "effective_row_index"},
+            )
+        effective_rows += 1
+        maximum_effective_row = max(maximum_effective_row, row_number)
         values = dict(normalized)
         if values.get("example_only") is True:
             continue
         normalized_without_marker = tuple(item for item in normalized if item[0] != "example_only")
-        parsed_rows.append(NeutralSheetRow(cells[0].row, normalized_without_marker))
-    return ParsedSheet(sheet_contract.name, expected_headers, tuple(parsed_rows)), non_empty_cells, physical_rows
+        parsed_rows.append(NeutralSheetRow(row_number, normalized_without_marker))
+    stats = WorksheetParseStats(
+        sheet=sheet_contract.name,
+        physical_rows=structure.row_nodes,
+        physical_cells=structure.cell_nodes,
+        effective_rows=effective_rows,
+        effective_cells=effective_cells,
+        maximum_effective_row=maximum_effective_row,
+        maximum_effective_column=maximum_effective_column,
+        dimension_reconstructed=structure.dimension_reconstructed,
+        empty_formatted_rows_ignored=structure.empty_formatted_rows,
+    )
+    return ParsedSheet(sheet_contract.name, expected_headers, tuple(parsed_rows)), stats
 
 
 def parse_employee_import_xlsx(
@@ -1340,6 +1673,7 @@ def parse_employee_import_xlsx(
         actual_sheet_names = tuple(workbook.sheetnames)
         if contract is None:
             if actual_sheet_names == EMPLOYEE_IMPORT_V4_CONTRACT.sheet_names:
+                workbook["__Manifest"].reset_dimensions()
                 declared_version = next(
                     (
                         str(row[1].value).strip()
@@ -1370,26 +1704,80 @@ def parse_employee_import_xlsx(
             _fail("TEMPLATE_MANIFEST_INVALID", "Sheet manifest wajib veryHidden.")
 
         parsed_sheets: list[ParsedSheet] = []
-        non_empty_cells = 0
-        total_physical_rows = 0
+        sheet_parse_stats: list[WorksheetParseStats] = []
+        parser_warnings: list[EmployeeImportParserWarning] = []
+        effective_cells = 0
+        total_effective_rows = 0
         employee_rows = 0
         child_rows = 0
         manifest_rows: tuple[NeutralSheetRow, ...] | None = None
+        structures_by_path = {
+            item.archive_path: item for item in preflight.worksheet_structures
+        }
         for sheet_contract in contract.sheets:
-            parsed, sheet_cells, sheet_physical_rows = _parse_sheet(
-                workbook[sheet_contract.name],
+            worksheet = workbook[sheet_contract.name]
+            worksheet_path = str(getattr(worksheet, "_worksheet_path", ""))
+            structure = structures_by_path.get(worksheet_path)
+            if structure is None:
+                _fail(
+                    "WORKSHEET_STRUCTURE_INVALID",
+                    "Worksheet tidak memiliki XML source yang dapat diverifikasi.",
+                    sheet=sheet_contract.name,
+                )
+            parsed, parsed_stats = _parse_sheet(
+                worksheet,
                 sheet_contract,
+                structure=structure,
                 limits=limits,
                 started_at=started_at,
             )
-            non_empty_cells += sheet_cells
-            total_physical_rows += sheet_physical_rows
-            if non_empty_cells > limits.max_non_empty_cells or total_physical_rows > limits.max_total_rows:
+            sheet_parse_stats.append(parsed_stats)
+            effective_cells += parsed_stats.effective_cells
+            total_effective_rows += parsed_stats.effective_rows
+            if effective_cells > limits.max_non_empty_cells:
                 _fail(
                     "XLSX_RESOURCE_LIMIT_EXCEEDED",
-                    "Total row atau cell workbook melewati batas aman.",
-                    details={"limit": "workbook_dimensions"},
+                    "Total cell berisi workbook melewati batas aman.",
+                    details={"limit": "non_empty_cells"},
                 )
+            if total_effective_rows > limits.max_total_rows:
+                _fail(
+                    "XLSX_RESOURCE_LIMIT_EXCEEDED",
+                    "Total row berisi workbook melewati batas aman.",
+                    details={"limit": "effective_rows"},
+                )
+            if parsed_stats.dimension_reconstructed:
+                parser_warnings.append(EmployeeImportParserWarning(
+                    code="WORKSHEET_DIMENSION_RECONSTRUCTED",
+                    message=(
+                        "Metadata dimension worksheet direkonstruksi di memory dari cell aktual; "
+                        f"nilai workbook tidak diubah (physical rows {parsed_stats.physical_rows}; "
+                        f"effective rows {parsed_stats.effective_rows})."
+                    ),
+                    sheet=sheet_contract.name,
+                    recommended_action=(
+                        "Tidak perlu mengubah nilai data; gunakan template resmi baru bila editor "
+                        "terus menghapus atau mengecilkan dimension worksheet."
+                    ),
+                    details=(("physical_rows", parsed_stats.physical_rows),
+                             ("effective_rows", parsed_stats.effective_rows)),
+                ))
+            if parsed_stats.empty_formatted_rows_ignored:
+                parser_warnings.append(EmployeeImportParserWarning(
+                    code="EMPTY_FORMATTED_ROWS_IGNORED",
+                    message=(
+                        f"{parsed_stats.empty_formatted_rows_ignored} row kosong berformat "
+                        "diabaikan sebagai metadata visual; tidak dihitung sebagai data bisnis "
+                        f"(physical rows {parsed_stats.physical_rows}; effective rows "
+                        f"{parsed_stats.effective_rows})."
+                    ),
+                    sheet=sheet_contract.name,
+                    recommended_action=(
+                        "Tidak perlu menghapus row bila workbook valid; gunakan template resmi baru "
+                        "jika jumlah row kosong terus bertambah setelah save."
+                    ),
+                    details=(("ignored_rows", parsed_stats.empty_formatted_rows_ignored),),
+                ))
             if sheet_contract.category == "employee":
                 employee_rows += len(parsed.rows)
             elif sheet_contract.category == "child":
@@ -1425,12 +1813,31 @@ def parse_employee_import_xlsx(
         _check_deadline(started_at, limits)
         parsed_sheets = _normalize_contract_aliases(parsed_sheets, contract)
         parsed_sheets, duplicate_name_resolutions, superseded_candidates = _keep_latest_join_date_for_duplicate_names(parsed_sheets)
+        physical_rows = sum(item.physical_rows for item in sheet_parse_stats)
+        physical_cells = sum(item.physical_cells for item in sheet_parse_stats)
+        empty_formatted_rows = sum(item.empty_formatted_rows_ignored for item in sheet_parse_stats)
+        reconstructed_sheets = sum(item.dimension_reconstructed for item in sheet_parse_stats)
+        parser_stats = EmployeeImportParserStats(
+            physical_rows=physical_rows,
+            physical_cells=physical_cells,
+            effective_rows=total_effective_rows,
+            effective_cells=effective_cells,
+            employee_rows=employee_rows,
+            child_rows=child_rows,
+            safe_normalization_count=len(parser_warnings),
+            reconstructed_dimension_sheets=reconstructed_sheets,
+            empty_formatted_rows_ignored=empty_formatted_rows,
+            rejection_class="accepted",
+            sheets=tuple(sheet_parse_stats),
+        )
         return ParsedEmployeeWorkbook(
             manifest=manifest,
             sheets=tuple(parsed_sheets),
             preflight=preflight,
             parse_seconds=round(time.monotonic() - started_at, 6),
-            non_empty_cells=non_empty_cells,
+            non_empty_cells=effective_cells,
+            stats=parser_stats,
+            warnings=tuple(parser_warnings),
             duplicate_name_resolutions=duplicate_name_resolutions,
             superseded_candidates=superseded_candidates,
         )

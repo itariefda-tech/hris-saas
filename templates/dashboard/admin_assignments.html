@@ -1,7 +1,7 @@
 {% extends "dashboard/base.html" %}
 {% set active = "assignments" %}
 {% set heading = "HR Management" %}
-{% set subtitle = "Attendance policies, assignment, shift, dan work schedule" %}
+{% set subtitle = "Employee deployment ke client/site dengan readiness yang terukur" %}
 
 {% block body %}
 {% set assignment_tab = request.args.get('tab') or 'list' %}
@@ -20,12 +20,19 @@
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
     <div class="form-row">
       <label class="label" for="assignment-employee">Pegawai :</label>
-      <select class="input" id="assignment-employee" name="employee_user_id" required>
+      <select class="input" id="assignment-employee" name="employee_id" required>
         <option value="" selected>Pilih pegawai</option>
         {% for e in employees %}
-        <option value="{{ e.id }}">{{ e.name or e.email }} ({{ e.email }})</option>
+        <option value="{{ e.employee_id }}">
+          {{ e.full_name or e.employee_number }} · {{ e.employee_number or '-' }} ·
+          {{ e.employment_status|upper }} · {{ e.completeness.percent }}% ·
+          {% if e.account.status == 'active' %}Akun aktif{% elif e.account.status == 'not_available' %}Akun belum tersedia{% elif e.account.status == 'inactive' %}Akun nonaktif{% else %}Akun ambigu{% endif %}
+        </option>
         {% endfor %}
       </select>
+      {% if not employees %}
+      <span class="muted">Belum ada Employee yang memenuhi readiness Assignment.</span>
+      {% endif %}
     </div>
     <div class="form-row">
       <label class="label" for="assignment-site">Site :</label>
@@ -61,6 +68,27 @@
       </div>
     </div>
     </form>
+    {% if excluded_employees %}
+    <details class="card" style="margin-top: 16px;">
+      <summary><strong>{{ excluded_employees|length }} Employee belum eligible</strong></summary>
+      <div class="stack" style="margin-top: 12px;">
+        {% for e in excluded_employees %}
+        <div class="form-row" data-assignment-excluded-employee="{{ e.employee_id }}">
+          <strong>{{ e.full_name or e.employee_number }} · {{ e.employee_number or '-' }}</strong>
+          <span class="muted">
+            {{ e.employment_status|upper }} · {{ e.completeness.done }}/{{ e.completeness.total }} section
+            · {% if e.account.status == 'active' %}Akun aktif{% elif e.account.status == 'not_available' %}Akun belum tersedia{% elif e.account.status == 'inactive' %}Akun nonaktif{% else %}Akun ambigu{% endif %}
+          </span>
+          <ul>
+            {% for reason in e.exclusion_reasons %}
+            <li>{{ reason.message }}</li>
+            {% endfor %}
+          </ul>
+        </div>
+        {% endfor %}
+      </div>
+    </details>
+    {% endif %}
 </div>
 {% else %}
 <div class="card" id="assignment-list">
@@ -83,6 +111,10 @@
           <div class="attendance-cell-pair">
             <div class="attendance-cell-main">
               <strong>{{ a.employee_name or a.employee_email }}</strong>
+            </div>
+            <div class="attendance-cell-sub">
+              {{ a.employee_number or '-' }} · {{ (a.employment_status or 'draft')|upper }} ·
+              {% if a.account_status == 'active' %}Akun aktif{% elif a.account_status == 'not_available' %}Akun belum tersedia{% else %}Akun nonaktif{% endif %}
             </div>
             <div class="attendance-cell-sub">
               <strong>{{ a.start_date|ddmmyyyy }}{% if a.end_date %} - {{ a.end_date|ddmmyyyy }}{% endif %}</strong>
@@ -149,10 +181,21 @@
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
         <div class="form-row">
           <label class="label" for="assignment-employee-{{ a.id }}">Pegawai</label>
-          <select class="input" id="assignment-employee-{{ a.id }}" name="employee_user_id" required>
-            {% for e in employees %}
-            <option value="{{ e.id }}" {% if a.employee_user_id == e.id %}selected{% endif %}>{{ e.name or e.email }} ({{ e.email }})</option>
+          <select class="input" id="assignment-employee-{{ a.id }}" name="employee_id" required>
+            {% set current_employee = namespace(found=false) %}
+            {% for e in employee_readiness %}
+            {% if a.employee_id == e.employee_id %}{% set current_employee.found = true %}{% endif %}
+            <option value="{{ e.employee_id }}"
+              {% if a.employee_id == e.employee_id %}selected{% endif %}
+              {% if not e.assignment_eligible and a.employee_id != e.employee_id %}disabled{% endif %}>
+              {{ e.full_name or e.employee_number }} · {{ e.employee_number or '-' }} ·
+              {{ e.employment_status|upper }} · {{ e.completeness.percent }}%
+              {% if not e.assignment_eligible %} · perlu perhatian{% endif %}
+            </option>
             {% endfor %}
+            {% if not current_employee.found and a.employee_id %}
+            <option value="{{ a.employee_id }}" selected>{{ a.employee_name or a.employee_number }} · record existing</option>
+            {% endif %}
           </select>
         </div>
         <div class="form-row">

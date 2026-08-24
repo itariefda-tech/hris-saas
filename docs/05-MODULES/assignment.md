@@ -4,13 +4,21 @@ document_type: canonical
 status: ACTIVE
 module: assignment
 owner: assignment
-last_verified: 2026-08-10
-verified_against_commit: 92ddc03
+last_verified: 2026-08-24
+verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/superseded-audits/assignment/ASSIGNMENT_DEPLOYMENT_CURRENT_STATE_AUDIT.md
   - docs/90-ARCHIVE/completed-roadmaps/integration/ASSIGNMENT_DATA_CONTRACT_IDENTITY_PLAN.md
 code_references:
   - services/assignment.py
+  - services/assignment_identity_migration.py
+  - services/employee/readiness.py
+  - tests/test_assignment_employee_readiness_phase_a.py
+  - tests/test_employee_readiness_phase_b.py
+  - tests/test_assignment_identity_phase_c.py
+  - tests/test_assignment_ui_phase_d.py
+  - tests/test_assignment_phase_f_regression.py
+  - tests/test_assignment_phase_f_browser_e2e.py
   - tests/test_assignment_data_quality_report.py
 ---
 
@@ -20,5 +28,37 @@ Assignment owns tenant-scoped, dated deployment of an employee to client/site/pr
 
 Employee owns identity/lifecycle and Organization owns structure. Movement may initiate assignment effects but does not replace the canonical assignment record. Work-plan and Attendance consumers must resolve through the governed assignment/roster contract.
 
-Status is `PARTIAL`. Phase 0 audit is complete, but lifecycle states, pending convergence, UI/API completeness, consumer migration, and E2E persistence remain in the single active roadmap.
+Status is `PARTIAL`. Phase A–F implementation and local UAT are complete; the remaining
+boundary is non-disposable migration, target-environment smoke, operator sign-off, and
+deployment evidence.
 
+Employee Readiness Phase A–B, canonical identity Phase C, Employee-owned UI/API
+Phase D, downstream convergence Phase E, serta regression/local UAT Phase F selesai lokal pada
+2026-08-24. Audit awal menemukan Employee dapat terlihat `active` melalui Employment
+tetapi tetap tidak muncul di Assignment karena selector dan create contract saat itu
+masih User-owned. Contract canonical sekarang membekukan
+Draft/ineligible exclusion, completeness v1 enam section dengan threshold 40% dan
+critical-field hard gate, explicit activation tanpa provisioning, `employee_id`
+sebagai Assignment identity canonical, serta account User sebagai compatibility
+relation terpisah. Phase B telah membuat readiness runtime, aksi aktivasi atomic,
+history, concurrency guard, dan UI blocker tanpa User/Assignment side effect. Phase C
+membuat service/repository Employee-first, menyediakan tenant-safe migration runner,
+merehearse `employee_id` mandatory/`employee_user_id` optional, serta membekukan
+pending bridge retirement metrics tanpa mutation non-disposable. Phase D mengganti
+selector/form/create/update/list/reload menjadi Employee ID contract, menampilkan
+readiness serta corrective reasons, dan mempertahankan Employee tanpa User tanpa
+provisioning otomatis. Phase E menghapus fallback email PKWT, membekukan containment
+periode, mengubah Organization/Approval Routing/Attendance/Work Plan consumer menjadi
+Employee-first, dan membuktikan Timesheet/Overtime/Payroll tetap memakai authority
+chain ADR-005. Phase F kemudian membuktikan Draft 100% tetap tersembunyi,
+activation muncul setelah hard reload, Employee dengan/tanpa User tidak duplicate,
+concurrent activation tetap single-transition, serta Import Review -> Draft ->
+activation -> Assignment handoff. Final combined gate adalah 122 passed, 0 failed,
+0 skipped. Cutover database non-disposable dan deployment tetap operasi terpisah.
+Evidence:
+[Phase A](../08-REFERENCE/assignment/ASSIGNMENT_EMPLOYEE_READINESS_PHASE_A.md),
+[Phase B](../08-REFERENCE/assignment/ASSIGNMENT_EMPLOYEE_READINESS_PHASE_B.md), dan
+[Phase C](../08-REFERENCE/assignment/ASSIGNMENT_IDENTITY_PHASE_C.md), serta
+[Phase D](../08-REFERENCE/assignment/ASSIGNMENT_UI_PHASE_D.md), dan
+[Phase E](../08-REFERENCE/assignment/ASSIGNMENT_DOWNSTREAM_PHASE_E.md), dan
+[Phase F](../08-REFERENCE/assignment/ASSIGNMENT_PHASE_F_COMPLETION.md).

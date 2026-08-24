@@ -12,6 +12,7 @@ supersedes:
   - docs/90-ARCHIVE/completed-roadmaps/employee/EMPLOYEE_MOVEMENT_STATUS_REHIRE_ROADMAP.md
 code_references:
   - services/employee/core_service.py
+  - services/employee/readiness.py
   - services/employee/create_service.py
   - services/employee/import_parser.py
   - services/employee/import_template.py
@@ -24,6 +25,8 @@ code_references:
   - services/employee/permissions.py
   - migrations/20260710_employee_core7_phase2.sql
   - migrations/20260822_employee_import_review_buffer.sql
+  - migrations/20260824_employee_import_phase15.sql
+  - migrations/20260824_employee_import_phase16.sql
   - tests/test_employee_core7_phase13.py
   - tests/test_employee_import_phase2_secure_parser.py
   - tests/test_employee_import_phase3_template_generator.py
@@ -31,6 +34,12 @@ code_references:
   - tests/test_employee_import_phase10_playwright_e2e.py
   - tests/test_employee_import_review_buffer_phase1.py
   - tests/test_employee_import_phase11_controlled_rollout.py
+  - tests/test_employee_import_phase12_forensic_audit.py
+  - tests/test_employee_import_phase13_contract.py
+  - tests/test_employee_import_phase14_generator_ux.py
+  - tests/test_employee_import_phase15_parser_resilience.py
+  - tests/test_employee_import_phase16_actionable_error_ux.py
+  - tests/test_employee_import_phase17_compatibility_gate.py
 ---
 
 # Employee
@@ -40,6 +49,21 @@ Employee owns canonical person identity, personal profile, address, family/emerg
 `services/employee/` is the preferred business boundary. Internal relations use `employee_id`; `employee_number` is the business identifier. Sensitive data requires permission-aware masking and server validation. History/lifecycle rows are additive; a UI status toggle cannot replace movement/rehire ownership.
 
 Assignment is a separate downstream domain. Payroll profile data is not Payroll calculation authority. Status is `PARTIAL` because the broad runtime/test foundation exists while downstream convergence and environment-specific manual evidence remain bounded.
+
+Assignment Employee Readiness/identity/UI Phase A–D pada 2026-08-24 membuktikan bahwa
+editor Employment dapat menampilkan status `active` tanpa menyinkronkan compatibility
+`employees.is_active` atau menyediakan User, sementara Assignment masih memilih User.
+Shared readiness sekarang menyatukan completeness Summary, critical-field hard gate,
+account information, dan explicit activation. Draft -> eligible melalui Save
+Employment atau root edit ditolak; activation menyinkronkan Employment/root/history
+secara atomic tanpa provisioning. Assignment sekarang memakai Employee ID untuk
+selector, Create/Edit, backend eligibility, list, dan reload; Employee tanpa User tetap
+didukung. Phase E mengonvergensikan PKWT dan downstream utama; Phase F membuktikan
+Draft 100% tetap hidden, explicit activation setelah hard reload, concurrent
+single-transition, dan Import Review -> Draft -> activation -> Assignment handoff.
+Combined gate 122 passed tanpa auto User/credential/Attendance/Payroll side effect.
+Directory incomplete filter, legacy Admin Create provisioning behavior, serta
+non-disposable migration/deployment tetap menjadi boundary terpisah.
 
 The Employee sidebar owns top-level navigation to List Employee, Add Employee,
 Import XLSX, and Movement & Status. Those child links are the only parent navigation;
@@ -126,13 +150,84 @@ workbook-side entry validation and clearer partial-row instructions, and stores 
 manifest values explicitly as text. V1-v3 parsing and legacy fallback behavior remain
 available only for existing signed workbooks.
 
-An operationally filled v4 workbook proved a remaining compatibility boundary rather
-than a domain-data defect: worksheet dimensions may be absent and spreadsheet/editor
-processing may materialize large numbers of blank styled rows/cells. The current
-parser can reject that structure before otherwise valid rows reach domain validation.
-External rollout is therefore HOLD. The single active Employee Import roadmap now
+An operationally filled v4 workbook proved a compatibility boundary rather than a
+domain-data defect: worksheet dimensions may be absent and spreadsheet/editor
+processing may materialize large numbers of blank styled rows/cells. Phase 15 now
+normalizes only that safe structural metadata in memory and retains strict
+value/security/resource validation. Accepted normalizations are grouped into one
+safe operator status rather than listed in repair reports; their audit records remain
+available to the API. `EMPLOYEE_ALREADY_EXISTS` remains a create-only blocker and
+explains that an existing Employee must be removed from the create file or changed
+through the separate update workflow. External rollout remains HOLD.
+The single active Employee Import roadmap now
 contains Phase 12–18 for forensic non-PII reproduction, field/wording completeness,
 generator workbook UX, physical-versus-effective parser limits, actionable issue UX,
 cross-editor/security/performance regression, and controlled tenant UAT. Safe
 formatting tolerance must never weaken formula/macro, tenant, permission, signature,
 reference, identity, restricted-data, or business-value validation.
+
+Phase 12 forensic audit now has a deterministic non-PII reproduction for missing
+worksheet dimensions and materialized blank styled rows. The field/owner/validator
+matrix for v1–v4 is frozen; its rejection observations are historical evidence for
+the behavior that Phase 15 subsequently replaced. Evidence: [Employee
+Import Phase 12 forensic audit](../08-REFERENCE/employee/EMPLOYEE_IMPORT_PHASE12_FORENSIC_AUDIT.md).
+
+Phase 13 technical contract review now records v4 parity with Add Employee, one
+owner/cardinality/validator/permission policy per sheet, exact parent-key and
+reference vocabulary, restricted-data wording, and operator-safe Instructions. Header
+and semantic v4 contract remain unchanged; Product/HR copy review is still pending
+before Phase 13 is marked release-ready. Evidence: [Employee Import Phase 13 field
+contract](../08-REFERENCE/employee/EMPLOYEE_IMPORT_PHASE13_FIELD_CONTRACT.md).
+
+Phase 14 local generator engineering now keeps fresh data sheets bounded to header plus
+one synthetic example while exposing the official row-3001 filter/validation range
+without materializing blank XML rows or cells. Version/changelog, human-readable header
+comments, exact-reference correction, blank-row-aware primary validation, text formats,
+and leading-zero guidance are visible without changing the v4 sheet/header/manifest
+contract. Blank, 32-Employee, and all-child synthetic fixtures round-trip with zero
+Employee mutation; the full Import Phase 1–14 regression is green. Status remains
+IN_REVIEW because the user confirmed download/open comfort but skipped manual
+validation, and Product/HR wording plus Excel/LibreOffice save/reopen evidence are not
+yet signed off. Evidence: [Employee Import Phase 14 generator UX](../08-REFERENCE/employee/EMPLOYEE_IMPORT_PHASE14_GENERATOR_UX.md).
+
+Phase 15 parser resilience is complete locally. The secure preflight now measures XML
+row/cell nodes independently from effective non-empty data, reconstructs absent/wrong
+worksheet dimensions only in memory, ignores value-less formatted rows with stable
+warnings, and rejects non-empty sparse rows or cells outside the contract. Parser
+telemetry records physical/effective/Employee/child counts, normalization, duration,
+and rejection class without raw values. Validation issues are bounded and gain an
+additive recommended action; source workbook bytes remain unchanged and validation
+still performs zero Employee mutation. Formula/macro/link, signature/tenant, type,
+reference/identity/permission, domain, and true structural/resource blockers remain
+fail-closed. Final Import Phase 1–15 gates are 176 non-browser plus 5 browser tests,
+all passing on disposable resources. Evidence: [Employee Import Phase 15 parser
+resilience](../08-REFERENCE/employee/EMPLOYEE_IMPORT_PHASE15_PARSER_RESILIENCE.md).
+
+Phase 16 actionable repair UX is complete locally. The import workspace separates
+blocker, warning, and safe-normalization summaries; exposes safe template/reference
+telemetry; gives sheet/row/column, human label, stable code, cause, and repair action;
+and supplies filtered XLSX/CSV reports guarded against formula injection. Technical
+normalization records are excluded from those repair reports and presented once as an
+accepted no-value-change notice. Warning
+acknowledgement is actor/batch-scoped and survives reload without changing Employee or
+candidate data; eligible Review Buffer selection has opaque, bounded URL restoration.
+Browser proof covers acknowledgement/reload, warning continuation, blocker/retry,
+mobile, and cross-tenant denial. Phase 13 Product/HR copy and Phase 14 manual
+cross-editor evidence remain release gates; Phase 17 remains next. Evidence: [Employee
+Import Phase 16 actionable error UX](../08-REFERENCE/employee/EMPLOYEE_IMPORT_PHASE16_ACTIONABLE_ERROR_UX.md).
+
+Phase 17 automated compatibility/security/performance gates are green locally:
+generator and openpyxl semantic round-trips for v1–v4, a 32-Employee all-child-sheet
+fixture, 20.000 styled blank rows with missing dimensions, existing hostile/resource
+corpora, 173 non-browser tests, and four Chromium tests passed on disposable resources.
+It is IN_REVIEW rather than complete because Excel macOS, Excel Windows, and
+LibreOffice evidence (or an approved unsupported-editor decision) is required before
+operator download can claim supported-editor coverage. Evidence: [Employee Import
+Phase 17 compatibility gate](../08-REFERENCE/employee/EMPLOYEE_IMPORT_PHASE17_COMPATIBILITY_GATE.md).
+
+Phase 18 local UAT rehearsal proves the controlled synthetic pilot, feature default-off
+and kill switch, SQLite backup/restore, and the separate Import Draft -> explicit
+activation -> Assignment handoff. It does not authorize target mutation or external
+rollout: a named non-production target, operator/reviewer, change window, backup and
+incident owners, target-native recovery evidence, and Product/HR/Operations/Security
+sign-off remain mandatory. Evidence: [Employee Import Phase 18 local UAT rehearsal](../08-REFERENCE/employee/EMPLOYEE_IMPORT_PHASE18_LOCAL_UAT_REHEARSAL.md).

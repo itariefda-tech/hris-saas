@@ -10,6 +10,7 @@ from repositories.employee import EmployeeCore7Repository
 
 from .errors import EmployeeServiceForbidden, EmployeeServiceNotFound, EmployeeValidationError
 from .permissions import EMPLOYEE_GLOBAL_ROLES, EmployeeActor, EmployeePermissionChecker
+from .readiness import EMPLOYEE_ACTIVATION_STATUSES, EmployeeReadinessService
 from .validation import (
     validate_address,
     validate_additional_profile,
@@ -455,14 +456,11 @@ class EmployeeSummaryService(_BaseEmployeeService):
             ORDER BY date(expiry_date), id LIMIT 5
             """, (employee_id,)
         ).fetchall()]
-        checks = {
-            "personal": bool(data["employee_number"] and data["full_name"] and data["gender"] and data["primary_phone"] and data["address_count"] and data["emergency_count"]),
-            "employment": bool(data["employment_status"] and data["join_date"] and data["position_id"] and data["department_id"]),
-            "education_experience": bool(data["education_count"]),
-            "payroll_finance": bool(data["primary_bank_count"]),
-            "legal_compliance": bool(data["compliance_count"]),
-            "additional_information": bool(data["additional_count"] and data["document_count"]),
-        }
+        readiness = EmployeeReadinessService(
+            self.conn,
+            permission_checker=self.permission_checker,
+        ).evaluate(actor, employee_id)
+        checks = readiness["sections"]
         labels = {
             "personal": "Lengkapi identitas, telepon, alamat, dan kontak darurat.",
             "employment": "Lengkapi status, tanggal masuk, departemen, dan jabatan.",
@@ -471,12 +469,19 @@ class EmployeeSummaryService(_BaseEmployeeService):
             "legal_compliance": "Tambahkan minimal satu data legal/compliance.",
             "additional_information": "Lengkapi Add On dan unggah minimal satu dokumen employee.",
         }
-        done = sum(checks.values())
         return {
             "employee": {"employee_number": data["employee_number"], "full_name": data["full_name"], "employment_status": data["employment_status"]},
-            "completeness": {"percent": round(done * 100 / len(checks)), "done": done, "total": len(checks)},
+            "completeness": {
+                key: readiness["completeness"][key]
+                for key in ("percent", "done", "total")
+            },
             "tabs": {key: {"complete": value, "label": "Complete" if value else "Incomplete"} for key, value in checks.items()},
             "missing_required": [{"section": key, "action": labels[key]} for key, value in checks.items() if not value],
+            "activation_readiness": {
+                "ready": readiness["ready_for_activation"],
+                "critical_fields_complete": readiness["critical_fields_complete"],
+                "blocker_count": len(readiness["blockers"]),
+            },
             "active_contract": ({"contract_number": data["active_contract_number"], "contract_type": data["active_contract_type"], "start_date": data["active_contract_start_date"], "end_date": data["active_contract_end_date"]} if data["active_contract_number"] or data["active_contract_type"] else None),
             "expiring_compliance": expiring,
             "latest_education": data["latest_education"],
@@ -830,6 +835,10 @@ class EmploymentService(_BaseEmployeeService):
             "employment": employment,
             "contracts": contracts,
             "histories": histories,
+            "activation_readiness": EmployeeReadinessService(
+                self.conn,
+                permission_checker=self.permission_checker,
+            ).evaluate(actor, employee_id),
             "completion": {
                 "has_employment": bool(employment),
                 "has_contract": bool(contracts),
@@ -850,6 +859,27 @@ class EmploymentService(_BaseEmployeeService):
         before = self._employment_row(employee_id)
         before_status = str((before or {}).get("employment_status") or "").strip().lower()
         after_status = str(clean.employment_status or "").strip().lower()
+        if not allow_lifecycle_transition and after_status in EMPLOYEE_ACTIVATION_STATUSES:
+            if before_status in {"", "draft"}:
+                raise EmployeeValidationError(
+                    "Aktivasi Employee wajib melalui aksi Aktifkan Employee setelah readiness diperiksa.",
+                    details={
+                        "field": "employment_status",
+                        "before_status": before_status or None,
+                        "after_status": after_status,
+                        "required_flow": "employee_activation",
+                    },
+                )
+        if not allow_lifecycle_transition and before_status in EMPLOYEE_ACTIVATION_STATUSES and after_status == "draft":
+            raise EmployeeValidationError(
+                "Employee operasional tidak dapat dikembalikan menjadi Draft melalui editor Employment.",
+                details={
+                    "field": "employment_status",
+                    "before_status": before_status,
+                    "after_status": after_status,
+                    "required_flow": "employee_movement",
+                },
+            )
         if not allow_lifecycle_transition and before_status != after_status:
             protected_transition = before_status in EMPLOYMENT_EXIT_STATUSES or after_status in EMPLOYMENT_EXIT_STATUSES
             if protected_transition:

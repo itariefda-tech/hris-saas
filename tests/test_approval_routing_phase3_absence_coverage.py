@@ -58,12 +58,19 @@ def _add_coordinator(conn, context):
     assignment = conn.execute(
         """
         INSERT INTO assignments(
-          employee_user_id, client_id, site_id, branch_id, job_title,
+          employee_id, employee_user_id, tenant_id, client_id, site_id, branch_id, job_title,
           start_date, status, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, 'Security Officer', '2026-01-01', 'ACTIVE',
+        ) VALUES (?, ?, ?, ?, ?, ?, 'Security Officer', '2026-01-01', 'ACTIVE',
                   CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
         """,
-        (user_id, context["client_id"], context["site_id"], context["site_id"]),
+        (
+            int(employee.lastrowid),
+            user_id,
+            context["tenant_id"],
+            context["client_id"],
+            context["site_id"],
+            context["site_id"],
+        ),
     )
     return {
         "user_id": user_id,

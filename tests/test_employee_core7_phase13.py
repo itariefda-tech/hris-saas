@@ -214,7 +214,7 @@ def test_assignment_workspace_is_tenant_scoped_and_hides_foreign_records(phase13
             "/dashboard/admin/assignments/create",
             data={
                 "csrf_token": "csrf-p13",
-                "employee_user_id": "914",
+                "employee_id": "9141",
                 "site_id": "91402",
                 "start_date": "01-08-2026",
                 "status": "ACTIVE",
@@ -224,7 +224,7 @@ def test_assignment_workspace_is_tenant_scoped_and_hides_foreign_records(phase13
             "/dashboard/admin/assignments/91403/update",
             data={
                 "csrf_token": "csrf-p13",
-                "employee_user_id": "915",
+                "employee_id": "9131",
                 "site_id": "91302",
                 "start_date": "01-08-2026",
                 "status": "ACTIVE",
@@ -237,8 +237,8 @@ def test_assignment_workspace_is_tenant_scoped_and_hides_foreign_records(phase13
     assert listed.status_code == 200
     assert create.status_code == 200
     assert pkwt.status_code == 200
-    assert "Own Tenant Employee" in listed.get_data(as_text=True)
-    assert "Own Tenant Employee" in create.get_data(as_text=True)
+    assert "Phase Thirteen" in listed.get_data(as_text=True)
+    assert "Phase Thirteen" in create.get_data(as_text=True)
     assert "Foreign Tenant Employee" not in listed.get_data(as_text=True)
     assert "Foreign Tenant Employee" not in create.get_data(as_text=True)
     assert "Foreign Tenant Employee" not in pkwt.get_data(as_text=True)

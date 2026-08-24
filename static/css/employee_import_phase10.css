@@ -35,7 +35,19 @@
 .employee-import-metrics div { padding: 9px; border-radius: 8px; background: rgba(148,163,184,.08); }
 .employee-import-metrics dt { color: var(--muted); font-size: 11px; }
 .employee-import-metrics dd { margin: 4px 0 0; color: var(--text); font-weight: 800; }
+.employee-import-metrics .employee-import-metric-wide { overflow-wrap: anywhere; font-size: 12px; line-height: 1.4; }
 .employee-import-expiry { margin: 0; color: var(--muted); font-size: 12px; }
+.employee-import-validation-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.employee-import-summary-card { display: grid; gap: 7px; padding: 14px 16px; }
+.employee-import-summary-card > span { color: var(--muted); font-size: 12px; font-weight: 800; }
+.employee-import-summary-card > strong { color: var(--text); font-size: 25px; line-height: 1; }
+.employee-import-summary-card > p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.45; }
+.employee-import-summary-card.is-error { border-color: rgba(239,68,68,.42); }
+.employee-import-summary-card.is-error > strong { color: #ef4444; }
+.employee-import-summary-card.is-warning { border-color: rgba(245,158,11,.42); }
+.employee-import-summary-card.is-warning > strong { color: #d97706; }
+.employee-import-summary-card.is-normalization { border-color: rgba(56,189,248,.42); }
+.employee-import-summary-card.is-normalization > strong { color: var(--accent); }
 .employee-import-error-summary { padding: 14px 16px; border: 1px solid rgba(239,68,68,.45); border-radius: 10px; background: rgba(239,68,68,.10); color: #ef4444; }
 .employee-import-error-summary p { margin: 5px 0 0; }
 .employee-import-table-wrap { max-width: 100%; overflow: auto; }
@@ -46,6 +58,7 @@
 .employee-import-issue-toolbar { display: flex; gap: 12px; flex-wrap: wrap; }
 .employee-import-issue-toolbar label { display: grid; gap: 5px; color: var(--muted); font-size: 12px; }
 .employee-import-issue-toolbar .input { min-width: 130px; }
+.employee-import-report-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .employee-import-pagination { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--muted); }
 .employee-import-pagination div { display: flex; gap: 8px; }
 .employee-import-pagination [hidden] { display: none !important; }
@@ -58,7 +71,7 @@
 .employee-import-dialog__actions { display: flex; justify-content: flex-end; gap: 8px; padding: 14px 20px 20px; }
 html[data-theme="light"] .employee-import-steps, html[data-theme="light"] .employee-import-dialog { background: var(--card-light); }
 html[data-theme="light"] .employee-import-section-head h3, html[data-theme="light"] .employee-import-status-card h3, html[data-theme="light"] .employee-import-dropzone strong, html[data-theme="light"] .employee-import-metrics dd { color: var(--ink); }
-@media (max-width: 800px) { .employee-import-layout { grid-template-columns: 1fr; } .employee-import-section-head { align-items: stretch; flex-direction: column; } .employee-import-upload-actions .btn { flex: 1 1 auto; } }
+@media (max-width: 800px) { .employee-import-layout, .employee-import-validation-summary { grid-template-columns: 1fr; } .employee-import-section-head { align-items: stretch; flex-direction: column; } .employee-import-upload-actions .btn, .employee-import-report-actions .btn { flex: 1 1 auto; } }
 @media (max-width: 900px) { main.content .employee-import-workspace .card, main.content .employee-import-workspace .table-wrap { min-width: 0; } main.content .employee-import-workspace .card { overflow: visible; } main.content .employee-import-workspace .employee-import-table-wrap { overflow-x: auto; } }
 @media (max-width: 560px) { .employee-import-steps { grid-template-columns: repeat(2, 1fr); } .employee-import-step:nth-child(2) { border-right: 0; } .employee-import-step:nth-child(-n+2) { border-bottom: 1px solid var(--border); } .employee-import-metrics { grid-template-columns: 1fr 1fr; } .employee-import-pagination { align-items: stretch; flex-direction: column; } .employee-import-pagination div, .employee-import-pagination .btn { width: 100%; } .employee-import-dialog__actions { flex-direction: column-reverse; } .employee-import-dialog__actions .btn { width: 100%; } }
 @media (max-width: 680px) { .employee-import-binder-toolbar { flex-direction: column; } .employee-import-binder-actions { justify-content: flex-end; padding: 10px 12px 12px; } .employee-import-binder-actions .btn { width: 100%; } }

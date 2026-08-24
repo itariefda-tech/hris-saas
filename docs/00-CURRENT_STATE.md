@@ -40,7 +40,24 @@ Current active concerns are limited to:
   terhubung ke owner domain masing-masing. Tidak ada policy tenant aktif, rollout
   eksternal, atau final Payroll control; ADR-005 dan canonical Roster authority tetap
   dipertahankan.
-- Assignment & Deployment canonicalization after the completed Phase 0 audit.
+- Assignment & Deployment canonicalization: Phase 0 plus Employee Readiness Phase A–B,
+  canonical identity Phase C, Employee-owned UI/API Phase D, and PKWT/downstream
+  convergence Phase E, plus regression/local UAT Phase F are complete locally.
+  Shared readiness drives Summary
+  and explicit atomic activation; Assignment service/repository are Employee-first,
+  legacy User input is a measured adapter, and a tenant-safe schema runner has rehearsed
+  mandatory `employee_id`, optional User relation, FK/tenant/overlap guards, atomic
+  ambiguity rollback, and pending bridge preservation on disposable data. No
+  non-disposable migration was run. Assignment selector/form/create/update/list/reload
+  now use Employee ID, expose safe eligibility corrections, and retain Employee without
+  User. PKWT now requires exact Assignment Employee ID and contained Assignment/
+  employment periods. Attendance account linkage, Work Plan, Organization reporting,
+  and coordinator routing are Employee-first; Timesheet/Overtime/Payroll retain the
+  ADR-005 authority chain. Chromium hard-reload, concurrent activation, migration/
+  history preservation, Employee with/without User, and Import Review -> Draft ->
+  activation -> Assignment handoff are proven in a final 122-pass gate. The remaining
+  boundary is non-disposable migration, target-environment smoke/sign-off, and deploy,
+  which require separate explicit authorization.
 - Employee import XLSX remains create-only, but validated rows now enter a 30-day
   tenant-scoped review buffer. Upload never creates Employee rows; an authorized
   reviewer filters/selects candidates, may discard an entire unpromoted batch to
@@ -52,12 +69,38 @@ Current active concerns are limited to:
   ambiguous `personal_email` is absent, required contact and marital fields no longer
   receive fallback placeholders, workbook-side validation catches common entry errors,
   and manifest values are forced to text. Signed v1-v3 workbooks remain compatible.
-  A filled v4 operational workbook subsequently exposed a false-rejection boundary:
-  missing worksheet dimensions and materialized blank styled rows can be rejected
-  before otherwise valid domain data is evaluated. External rollout is therefore HOLD
-  while roadmap Phase 12–18 audits template completeness/clarity, hardens generator and
-  parser accounting without weakening security, proves cross-editor compatibility, and
-  completes controlled tenant UAT with synthetic/non-production data.
+  A filled v4 operational workbook exposed a false-rejection boundary: missing
+  worksheet dimensions and materialized blank styled rows were rejected before valid
+  domain data was evaluated. External rollout remains HOLD while Phase 12 forensic
+  audit records a deterministic synthetic reproduction and
+  frozen v1–v4 field/owner/validator matrix. Phase 13 technical field/vocabulary/
+  instruction contract now records Add Employee parity, exact parent/reference rules,
+  restricted-data wording, and operator-safe workbook Instructions; Product/HR copy
+  review is pending. Phase 14 local generator engineering is also technically green:
+  fresh v4 workbooks keep only header plus example as physical rows, expose the official
+  row-3001 entry/filter range without materializing blank cells, preserve leading-zero
+  identifiers, and round-trip a 32-Employee synthetic fixture with zero domain error.
+  The user has confirmed download/open comfort but explicitly skipped manual
+  validation, so Phase 14 remains IN_REVIEW. Phase 15 parser resilience is complete
+  locally: dimensions are reconstructed only in memory, blank formatted noise is
+  warning-only, physical/effective/Employee/child accounting and parser telemetry are
+  separate, and sparse/out-of-contract values plus security/resource excess remain
+  blockers. Phase 16 actionable repair UX is now complete locally: the workspace
+  separates blocker/warning/safe-normalization summaries. Accepted parser
+  normalizations are now grouped as one non-actionable status and excluded from the
+  operator error report, while all audit rows remain retained. Existing Employee
+  collisions explicitly preserve the create-only contract and direct updates to a
+  separate workflow. The workspace shows safe issue location, label, cause and repair action, supports filtered formula-safe XLSX/CSV reports,
+  offers a fresh template for stale/expired/unsupported cases, and persists warning
+  acknowledgement without Employee mutation. Phase 17 automated compatibility,
+  security, performance, full non-browser, and Chromium gates are green locally,
+  including v1–v4/openpyxl semantics, 32 Employee/full child-sheet, and 20.000
+  styled-row noise fixtures. It remains IN_REVIEW until Excel macOS/Windows and
+  LibreOffice compatibility evidence (or a supported-product decision) is recorded.
+  Phase 18 local synthetic rehearsal is complete, including controlled pilot,
+  backup/restore, kill switch, and the Import Draft -> explicit activation ->
+  Assignment handoff. Target UAT and external rollout remain HOLD pending a named
+  non-production target, owners, target-native recovery proof, and sign-off.
 - Rotation & Crew external pilot evidence; RCR-0 through RCR-5 and local disposable rehearsal are complete.
 - Duty Coverage Phase 0–9 and the Phase 10 controlled local tenant-19 rollout are
   complete through atomic planned

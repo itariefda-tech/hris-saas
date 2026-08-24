@@ -175,7 +175,7 @@ def test_stage2_attendance_context_reports_scope_mismatch_without_writing(attend
         conn.close()
 
 
-def test_stage2_attendance_context_uses_legacy_user_email_as_compatibility(attendance_context_db):
+def test_stage2_attendance_context_uses_assignment_account_link_not_email(attendance_context_db):
     conn = presensi._db_connect()
     try:
         _seed_employee_assignment_pair(conn)
@@ -184,14 +184,69 @@ def test_stage2_attendance_context_uses_legacy_user_email_as_compatibility(atten
         payload = presensi._resolve_attendance_context_with_conn(
             conn,
             user_id=9100,
-            employee_email="attendance.stage2@test.local",
+            employee_email="wrong-email-must-not-resolve@test.local",
             work_date="2026-08-18",
         )
 
         assert payload["ready"] is True
         assert payload["identity"]["employee_id"] == 9200
-        assert payload["identity"]["source"] == "user_email"
+        assert payload["identity"]["source"] == "employee_id"
         assert payload["assignment"]["assignment_id"] == 9601
+    finally:
+        conn.close()
+
+
+def test_stage2_email_alone_cannot_establish_canonical_employee_identity(attendance_context_db):
+    conn = presensi._db_connect()
+    try:
+        _seed_employee_assignment_pair(conn)
+        conn.commit()
+
+        identity = presensi._attendance_context_identity_with_conn(
+            conn,
+            employee_email="attendance.stage2@test.local",
+        )
+
+        assert identity["employee_id"] is None
+        assert {item["code"] for item in identity["blockers"]} == {"employee_unresolved"}
+    finally:
+        conn.close()
+
+
+def test_stage2_attendance_rejects_unlinked_login_account(attendance_context_db):
+    conn = presensi._db_connect()
+    try:
+        _seed_employee_assignment_pair(conn)
+        conn.execute(
+            """
+            INSERT INTO users (
+                id, email, name, role, password_hash, is_active,
+                tenant_id, client_id, site_id, created_at
+            ) VALUES (?, ?, ?, 'employee', 'hash', 1, ?, ?, ?, ?)
+            """,
+            (
+                9101,
+                "other-account@test.local",
+                "Other Account",
+                9300,
+                9400,
+                9501,
+                presensi._now_ts(),
+            ),
+        )
+        conn.commit()
+
+        payload = presensi._resolve_attendance_context_with_conn(
+            conn,
+            employee_id=9200,
+            user_id=9101,
+            work_date="2026-08-18",
+        )
+
+        assert payload["ready"] is False
+        assert "assignment_account_mismatch" in {
+            item["code"] for item in payload["blockers"]
+        }
     finally:
         conn.close()
 

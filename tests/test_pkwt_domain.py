@@ -24,6 +24,7 @@ def _db():
       CREATE TABLE clients(id INTEGER PRIMARY KEY,name TEXT);
       CREATE TABLE sites(id INTEGER PRIMARY KEY,name TEXT);
       CREATE TABLE assignments(id INTEGER PRIMARY KEY,employee_id INTEGER,employee_user_id INTEGER,client_id INTEGER,site_id INTEGER,job_title TEXT,start_date TEXT,end_date TEXT,status TEXT,archived_at TEXT,tenant_id INTEGER);
+      CREATE TABLE employee_employment_periods(id INTEGER PRIMARY KEY,employee_id INTEGER,start_date TEXT,end_date TEXT,status TEXT,deleted_at TEXT);
       CREATE TABLE employee_contracts(id INTEGER PRIMARY KEY AUTOINCREMENT,employee_id INTEGER NOT NULL,employment_id INTEGER,contract_number TEXT,contract_type TEXT,contract_status TEXT NOT NULL DEFAULT 'draft',start_date TEXT,end_date TEXT,document_id INTEGER,notes TEXT,is_active INTEGER DEFAULT 0,migration_source TEXT DEFAULT 'service',created_at TEXT NOT NULL,created_by_user_id INTEGER,updated_at TEXT,updated_by_user_id INTEGER,deleted_at TEXT,deleted_by INTEGER,delete_reason TEXT);
     """)
     conn.execute("INSERT INTO employees VALUES(1,'EMP-1','EMP-1','Budi','Budi','budi@example.test','Jl. Mawar','3201',7,NULL)")
@@ -31,6 +32,7 @@ def _db():
     conn.execute("INSERT INTO clients VALUES(20,'Project A')")
     conn.execute("INSERT INTO sites VALUES(30,'Jakarta')")
     conn.execute("INSERT INTO assignments VALUES(40,1,10,20,30,'Guard','2026-01-01',NULL,'ACTIVE',NULL,7)")
+    conn.execute("INSERT INTO employee_employment_periods VALUES(50,1,'2026-01-01',NULL,'ACTIVE',NULL)")
     return conn
 
 
@@ -150,3 +152,111 @@ def test_reference_workbook_is_readable(tmp_path):
             "placement": "Test Site",
         }
     ]
+
+
+def test_pkwt_assignment_identity_never_falls_back_to_matching_email():
+    conn = _db()
+    conn.execute("INSERT INTO employees VALUES(2,'EMP-2','EMP-2','Sari','Sari','sari@example.test','Jl. Melati','3202',7,NULL)")
+    conn.execute("UPDATE assignments SET employee_id=2 WHERE id=40")
+
+    with pytest.raises(pkwt.PKWTError, match="ASSIGNMENT_EMPLOYEE_MISMATCH"):
+        pkwt.create_contract(
+            conn,
+            {
+                "employee_id": 1,
+                "assignment_id": 40,
+                "start_date": "2026-01-01",
+                "end_date": "2026-12-31",
+            },
+            ACTOR,
+        )
+
+
+@pytest.mark.parametrize(
+    ("assignment_start", "assignment_end", "contract_start", "contract_end"),
+    [
+        ("2026-02-01", None, "2026-01-01", "2026-12-31"),
+        ("2026-01-01", "2026-11-30", "2026-01-01", "2026-12-31"),
+    ],
+)
+def test_pkwt_period_must_be_contained_by_assignment(
+    assignment_start, assignment_end, contract_start, contract_end
+):
+    conn = _db()
+    conn.execute(
+        "UPDATE assignments SET start_date=?, end_date=? WHERE id=40",
+        (assignment_start, assignment_end),
+    )
+
+    with pytest.raises(pkwt.PKWTError, match="PKWT_ASSIGNMENT_PERIOD_MISMATCH"):
+        pkwt.create_contract(
+            conn,
+            {
+                "employee_id": 1,
+                "assignment_id": 40,
+                "start_date": contract_start,
+                "end_date": contract_end,
+            },
+            ACTOR,
+        )
+
+
+def test_pkwt_period_must_be_contained_by_one_employment_period():
+    conn = _db()
+    conn.execute(
+        "UPDATE employee_employment_periods SET end_date='2026-06-30' WHERE id=50"
+    )
+
+    with pytest.raises(pkwt.PKWTError, match="PKWT_EMPLOYMENT_PERIOD_MISMATCH"):
+        pkwt.create_contract(
+            conn,
+            {
+                "employee_id": 1,
+                "assignment_id": 40,
+                "start_date": "2026-01-01",
+                "end_date": "2026-12-31",
+            },
+            ACTOR,
+        )
+
+
+def test_historical_pkwt_remains_readable_after_assignment_ends():
+    conn = _db()
+    created = pkwt.create_contract(
+        conn,
+        {
+            "employee_id": 1,
+            "assignment_id": 40,
+            "contract_number": "PKWT-HISTORY",
+            "agreement_date": "2026-01-01",
+            "start_date": "2026-01-01",
+            "end_date": "2026-12-31",
+        },
+        ACTOR,
+    )
+    conn.execute(
+        "UPDATE assignments SET status='ENDED', end_date='2026-12-31' WHERE id=40"
+    )
+
+    assert pkwt.get_contract(conn, created["id"])["assignment"]["id"] == 40
+
+
+def test_pkwt_legal_identity_does_not_require_user_account():
+    conn = _db()
+    conn.execute("UPDATE assignments SET employee_user_id=NULL WHERE id=40")
+
+    created = pkwt.create_contract(
+        conn,
+        {
+            "employee_id": 1,
+            "assignment_id": 40,
+            "contract_number": "PKWT-NO-ACCOUNT",
+            "agreement_date": "2026-01-01",
+            "start_date": "2026-01-01",
+            "end_date": "2026-12-31",
+        },
+        ACTOR,
+    )
+
+    assert created["employee_id"] == 1
+    assert created["assignment_id"] == 40

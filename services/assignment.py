@@ -117,23 +117,55 @@ class AssignmentRepository:
         ).fetchall()
         return [int(row["employee_id"]) for row in rows]
 
+    def employment_work_emails(self, employee_id: int) -> list[str]:
+        if not _table_exists(self.conn, "employee_employments"):
+            return []
+        deleted_filter = (
+            "AND deleted_at IS NULL"
+            if "deleted_at" in _table_columns(self.conn, "employee_employments")
+            else ""
+        )
+        rows = self.conn.execute(
+            f"""
+            SELECT DISTINCT lower(trim(work_email)) AS work_email
+            FROM employee_employments
+            WHERE employee_id = ?
+              AND work_email IS NOT NULL
+              AND trim(work_email) <> ''
+              {deleted_filter}
+            ORDER BY work_email
+            """,
+            (employee_id,),
+        ).fetchall()
+        return [str(row["work_email"]) for row in rows]
+
+    def employee_user_id_is_nullable(self) -> bool:
+        rows = self.conn.execute("PRAGMA table_info(assignments)").fetchall()
+        for row in rows:
+            if str(row[1]) == "employee_user_id":
+                return int(row[3] or 0) == 0
+        return False
+
     def end_other_active_assignments(
         self,
         *,
         assignment_id: int | None,
-        employee_user_id: int,
-        employee_id: int | None,
+        employee_user_id: int | None,
+        employee_id: int,
         end_date: str,
     ) -> None:
         next_start = date.fromisoformat(end_date)
         previous_end = (next_start - timedelta(days=1)).isoformat()
         clauses = ["upper(COALESCE(status, 'ACTIVE')) = 'ACTIVE'"]
         params: list[Any] = [previous_end, _now_ts()]
-        identity_clauses = ["employee_user_id = ?"]
-        identity_params: list[Any] = [employee_user_id]
-        if employee_id is not None and "employee_id" in self.columns():
+        identity_clauses: list[str] = []
+        identity_params: list[Any] = []
+        if "employee_id" in self.columns():
             identity_clauses.append("employee_id = ?")
             identity_params.append(employee_id)
+        if employee_user_id is not None:
+            identity_clauses.append("(employee_id IS NULL AND employee_user_id = ?)")
+            identity_params.append(employee_user_id)
         clauses.append(f"({' OR '.join(identity_clauses)})")
         params.extend(identity_params)
         clauses.append("start_date < ?")
@@ -154,16 +186,19 @@ class AssignmentRepository:
         self,
         *,
         assignment_id: int | None,
-        employee_user_id: int,
-        employee_id: int | None,
+        employee_user_id: int | None,
+        employee_id: int,
         start_date: str,
     ) -> dict | None:
         columns = self.columns()
-        identity_clauses = ["employee_user_id = ?"]
-        params: list[Any] = [employee_user_id]
-        if employee_id is not None and "employee_id" in columns:
+        identity_clauses: list[str] = []
+        params: list[Any] = []
+        if "employee_id" in columns:
             identity_clauses.append("employee_id = ?")
             params.append(employee_id)
+        if employee_user_id is not None:
+            identity_clauses.append("(employee_id IS NULL AND employee_user_id = ?)")
+            params.append(employee_user_id)
         clauses = [
             "upper(COALESCE(status, 'ACTIVE')) = 'ACTIVE'",
             f"({' OR '.join(identity_clauses)})",
@@ -189,16 +224,19 @@ class AssignmentRepository:
         self,
         *,
         assignment_id: int | None,
-        employee_user_id: int,
-        employee_id: int | None,
+        employee_user_id: int | None,
+        employee_id: int,
         start_date: str,
     ) -> str | None:
         columns = self.columns()
-        identity_clauses = ["employee_user_id = ?"]
-        params: list[Any] = [employee_user_id]
-        if employee_id is not None and "employee_id" in columns:
+        identity_clauses: list[str] = []
+        params: list[Any] = []
+        if "employee_id" in columns:
             identity_clauses.append("employee_id = ?")
             params.append(employee_id)
+        if employee_user_id is not None:
+            identity_clauses.append("(employee_id IS NULL AND employee_user_id = ?)")
+            params.append(employee_user_id)
         clauses = [
             "upper(COALESCE(status, 'ACTIVE')) = 'ACTIVE'",
             f"({' OR '.join(identity_clauses)})",
@@ -233,7 +271,7 @@ class AssignmentRepository:
             "updated_at",
         ]
         values: list[Any] = [
-            payload["employee_user_id"],
+            payload.get("employee_user_id"),
             payload.get("client_id"),
             payload["site_id"],
             payload.get("branch_id"),
@@ -272,7 +310,7 @@ class AssignmentRepository:
             "updated_at = ?",
         ]
         values: list[Any] = [
-            payload["employee_user_id"],
+            payload.get("employee_user_id"),
             payload.get("client_id"),
             payload["site_id"],
             payload.get("branch_id"),
@@ -410,9 +448,9 @@ class AssignmentService:
         if str(site.get("deleted_at") or "").strip():
             raise EmployeeValidationError("Site assignment sudah diarsipkan.", details={"field": "site_id", "site_id": site_id})
 
-        employee_user_id, employee_id = self._resolve_identity(payload)
-        user = self.repo.user(employee_user_id)
-        employee = self.repo.employee(employee_id) if employee_id else None
+        employee_id, employee_user_id = self._resolve_identity(payload)
+        user = self.repo.user(employee_user_id) if employee_user_id else None
+        employee = self.repo.employee(employee_id)
         status = str(payload.get("status") or "ACTIVE").strip().upper()
         if status not in ASSIGNMENT_STATUSES:
             raise EmployeeValidationError("Status assignment tidak valid.", details={"status": status})
@@ -514,14 +552,6 @@ class AssignmentService:
         if employee_user_id and not user:
             raise EmployeeValidationError("User assignment tidak ditemukan.", details={"field": "employee_user_id", "employee_user_id": employee_user_id})
 
-        if employee and not user:
-            email = str(employee.get("email") or "").strip()
-            users = self.repo.users_by_email(email)
-            if len(users) != 1:
-                raise EmployeeValidationError("Employee tidak punya user compatibility yang unambiguous.", details={"field": "employee_id", "employee_id": employee_id})
-            user = users[0]
-            employee_user_id = int(user["id"])
-
         if user and not employee:
             email = str(user.get("email") or "").strip()
             employees = self.repo.employees_by_email(email)
@@ -534,19 +564,62 @@ class AssignmentService:
                     employee_id = int(employment_employee_ids[0])
                     employee = self.repo.employee(employee_id)
 
-        if not employee_user_id:
-            raise EmployeeValidationError("employee_user_id atau employee_id wajib diisi.", details={"fields": ["employee_user_id", "employee_id"]})
+            if employee:
+                self.compatibility_warnings.append(
+                    "employee_user_id diterima melalui compatibility adapter; kirim employee_id sebagai identity canonical."
+                )
+
+        if not employee_id or not employee:
+            raise EmployeeValidationError(
+                "employee_id canonical wajib diisi atau harus dapat dipetakan secara tunggal dari employee_user_id.",
+                details={"fields": ["employee_id", "employee_user_id"]},
+            )
+
+        if employee and not user:
+            employee_emails = {
+                str(employee.get("email") or "").strip().lower(),
+                *self.repo.employment_work_emails(int(employee_id)),
+            }
+            employee_emails.discard("")
+            users_by_id: dict[int, dict] = {}
+            for email in employee_emails:
+                for candidate in self.repo.users_by_email(email):
+                    users_by_id[int(candidate["id"])] = candidate
+            employee_tenant_id = self._optional_int(employee.get("tenant_id"), "employee.tenant_id")
+            candidates = []
+            for candidate in users_by_id.values():
+                user_tenant_id = self._optional_int(candidate.get("tenant_id"), "user.tenant_id")
+                if employee_tenant_id and user_tenant_id and employee_tenant_id != user_tenant_id:
+                    continue
+                candidates.append(candidate)
+            if len(candidates) == 1:
+                user = candidates[0]
+                employee_user_id = int(user["id"])
+            elif len(candidates) > 1:
+                self.compatibility_warnings.append(
+                    "Lebih dari satu User cocok dengan Employee; employee_user_id dibiarkan kosong dan tidak ditebak."
+                )
+
+        if employee_user_id is None and not self.repo.employee_user_id_is_nullable():
+            raise EmployeeValidationError(
+                "Schema Assignment belum menerima Employee tanpa User. Jalankan dan verifikasi migration Phase C terlebih dahulu.",
+                details={"field": "employee_user_id", "migration_required": True},
+            )
 
         if employee and user:
-            employee_email = str(employee.get("email") or "").strip().lower()
             user_email = str(user.get("email") or "").strip().lower()
-            if employee_email and user_email and employee_email != user_email:
+            employee_emails = {
+                str(employee.get("email") or "").strip().lower(),
+                *self.repo.employment_work_emails(int(employee_id)),
+            }
+            employee_emails.discard("")
+            if employee_emails and user_email and user_email not in employee_emails:
                 raise EmployeeValidationError(
                     "employee_id tidak cocok dengan employee_user_id.",
                     details={"employee_id": employee_id, "employee_user_id": employee_user_id},
                 )
 
-        return int(employee_user_id), int(employee_id) if employee_id else None
+        return int(employee_id), int(employee_user_id) if employee_user_id else None
 
     def _assert_not_stale(self, current: dict, expected_updated_at: str | None) -> None:
         if expected_updated_at is None:

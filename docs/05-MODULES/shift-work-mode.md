@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: shift-work-mode
 owner: scheduling
-last_verified: 2026-08-17
+last_verified: 2026-08-24
 verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/completed-roadmaps/workforce-saas-core/79-shift-workmode-payroll-roadmap.md
@@ -44,6 +44,11 @@ resolution, snapshots, and review/audit contracts. `employee_rosters` is the dat
 schedule authority. Runtime resolution is roster-only: Assignment and legacy Site
 Shift availability are not schedule fallbacks. Dated Assignment remains a separate
 eligibility/context owner for authoring workflows.
+
+Assignment Phase E mengubah Work Plan read resolver agar memilih Roster dengan
+canonical `employee_id`; `employee_user_id` hanya compatibility/account metadata.
+Perubahan ini tidak menambah schedule fallback dan tidak mengubah authority
+`employee_rosters` pada ADR-004.
 
 Rotation/Crew is a deterministic planning tool: template and effective membership produce preview/checksum/batch output, which applies into the canonical roster with existing-data precedence and tenant/site scope. It cannot become a second schedule authority.
 

@@ -4,8 +4,8 @@ document_type: canonical
 status: ACTIVE
 module: pkwt
 owner: hr-contracts
-last_verified: 2026-08-10
-verified_against_commit: 92ddc03
+last_verified: 2026-08-24
+verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/superseded-audits/hr/pkwt/PKWT_CURRENT_STATE_AUDIT.md
   - docs/90-ARCHIVE/completed-roadmaps/hr/pkwt/PKWT_IMPLEMENTATION_ROADMAP.md
@@ -21,3 +21,18 @@ PKWT owns fixed-term employment contract data, validation, audit trail, document
 
 Status is `PARTIAL`: service/migration/test foundations exist; import, notification, document, and UI claims must be verified against runtime consumers before expansion.
 
+Assignment convergence Phase E membekukan `employees.id` sebagai identitas legal
+PKWT. `employee_contracts.employee_id` harus sama persis dengan
+`assignments.employee_id`; email dan `employee_user_id` tidak boleh menjadi fallback.
+Draft dapat disimpan sebelum tanggal lengkap, tetapi setelah `start_date` dan
+`end_date` terisi, seluruh rentang PKWT harus berada di dalam satu periode Assignment
+dan satu `employee_employment_periods` yang canonical. Aktivasi mengulang validasi
+identity, status Assignment, dan periode. Historical PKWT tetap terbaca setelah
+Assignment berakhir. User account tidak diperlukan untuk identitas legal PKWT dan
+tetap menjadi concern login/Attendance terpisah.
+
+Contract tersebut ikut lulus combined Phase F regression/local UAT tanpa mengubah
+PKWT menjadi account-dependent atau melemahkan period containment.
+
+Evidence: [Assignment downstream Phase E](../08-REFERENCE/assignment/ASSIGNMENT_DOWNSTREAM_PHASE_E.md)
+dan [Assignment completion Phase F](../08-REFERENCE/assignment/ASSIGNMENT_PHASE_F_COMPLETION.md).

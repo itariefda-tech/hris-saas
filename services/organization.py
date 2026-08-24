@@ -626,11 +626,8 @@ class OrganizationChartService(_BaseOrganizationService):
             str(row[1])
             for row in self.conn.execute("PRAGMA table_info(assignments)").fetchall()
         }
-        employee_join = ""
-        employee_select = "a.employee_id"
         if "employee_id" not in assignment_columns:
-            employee_join = "LEFT JOIN users u ON u.id = a.employee_user_id LEFT JOIN employees e ON lower(e.email) = lower(u.email)"
-            employee_select = "e.id AS employee_id"
+            return {}
         tenant_filter = ""
         params: list[object] = []
         if actor_user.role not in EMPLOYEE_GLOBAL_ROLES and actor_user.tenant_id is not None and "tenant_id" in assignment_columns:
@@ -640,7 +637,7 @@ class OrganizationChartService(_BaseOrganizationService):
             f"""
             SELECT
                 a.id AS assignment_id,
-                {employee_select},
+                a.employee_id,
                 a.employee_user_id,
                 a.site_id,
                 a.client_id,
@@ -654,7 +651,6 @@ class OrganizationChartService(_BaseOrganizationService):
                 c.name AS client_name,
                 NULL AS shift_name
             FROM assignments a
-            {employee_join}
             LEFT JOIN sites s ON s.id = a.site_id
             LEFT JOIN clients c ON c.id = a.client_id
             WHERE upper(COALESCE(a.status, 'ACTIVE')) = 'ACTIVE'

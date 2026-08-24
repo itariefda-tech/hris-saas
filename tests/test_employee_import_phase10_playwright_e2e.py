@@ -447,10 +447,26 @@ def test_phase10_browser_warning_two_tab_stale_state_and_file_expiry_buffer_surv
         )
         conn.commit(); conn.close()
         page_one.reload(wait_until="networkidle")
+        acknowledgement = page_one.locator("[data-import-warning-ack-input]")
+        assert acknowledgement.is_visible() and not acknowledgement.is_checked()
+        with page_one.expect_response("**/warnings/acknowledgement") as acknowledgement_response:
+            acknowledgement.check()
+        assert acknowledgement_response.value.status == 200
+        page_one.reload(wait_until="networkidle")
+        assert page_one.locator("[data-import-warning-ack-input]").is_checked()
+        assert page_one.locator("[data-import-warning-ack-input]").is_disabled()
+        phase16_screenshot = tmp_path / "phase16-warning-acknowledged.png"
+        page_one.screenshot(path=phase16_screenshot, full_page=True)
+        assert phase16_screenshot.stat().st_size > 0
         page_one.locator('[data-import-view-tab="buffer"]').click()
         warning_row = page_one.locator("[data-buffer-body]").filter(has_text="PW-P10-WARN")
         assert "1 warning" in warning_row.inner_text()
         warning_row.locator("[data-buffer-select]").check()
+        assert "selected=" in page_one.url
+        page_one.reload(wait_until="networkidle")
+        page_one.locator('[data-import-view-tab="buffer"]').click()
+        warning_row = page_one.locator("[data-buffer-body]").filter(has_text="PW-P10-WARN")
+        assert warning_row.locator("[data-buffer-select]").is_checked()
         page_two = context.new_page(); page_two.goto(batch_url, wait_until="networkidle")
         page_two.locator('[data-import-view-tab="buffer"]').click()
         page_two.locator("[data-buffer-body]").filter(has_text="PW-P10-WARN").locator("[data-buffer-select]").check()

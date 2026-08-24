@@ -258,9 +258,22 @@ def test_phase10_issue_filter_and_pagination_contract(phase10_app):
         warnings = client.get(
             f"/dashboard/admin/employees/import/batches/{batch['batch_id']}/issues?page=2&per_page=5&severity=warning"
         ).get_json()
+        exact = client.get(
+            f"/dashboard/admin/employees/import/batches/{batch['batch_id']}/issues?sheet=Employees&code=CODE_00"
+        ).get_json()
+        csv_report = client.get(
+            f"/dashboard/admin/employees/import/batches/{batch['batch_id']}/errors.csv?severity=warning&code=CODE_00"
+        )
+        acknowledgement = client.post(
+            f"/dashboard/admin/employees/import/batches/{batch['batch_id']}/warnings/acknowledgement",
+            json={}, headers={"X-CSRF-Token": "phase10-csrf"},
+        )
     assert first["total"] == 23 and len(first["items"]) == 10
     assert warnings["total"] == 8 and len(warnings["items"]) == 3
     assert {item["severity"] for item in warnings["items"]} == {"warning"}
+    assert exact["total"] == 1 and exact["items"][0]["field_label"] == "NIP / Employee Number"
+    assert csv_report.status_code == 200 and b"severity,code" in csv_report.data
+    assert acknowledgement.status_code == 200 and acknowledgement.get_json()["warnings_acknowledged"] is True
 
 
 def test_phase10_stale_committing_dry_run_safe_recovery_and_cli(phase10_app):

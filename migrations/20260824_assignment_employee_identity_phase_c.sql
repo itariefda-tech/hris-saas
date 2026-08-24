@@ -1,0 +1,24 @@
+-- Assignment Phase C — canonical Employee identity
+-- Runtime implementation: services.assignment_identity_migration.AssignmentIdentityMigration
+--
+-- This file intentionally does not contain executable backfill SQL. Email-based
+-- identity mapping must be tenant-scoped and exactly-one; ambiguous/unresolved rows
+-- are remediation blockers and must never be resolved with MIN(id) or another guess.
+--
+-- Rehearsal/cutover contract:
+-- 1. Take and verify an external SQLite backup.
+-- 2. Run AssignmentIdentityMigration.inventory() and resolve every blocker.
+-- 3. Run AssignmentIdentityMigration.apply() on a disposable copy first.
+-- 4. Verify schema, foreign keys, tenant guards, overlap guards, row counts, and
+--    downstream regression before scheduling any non-disposable cutover.
+-- 5. Recovery is restore of the verified pre-cutover backup. The implementation
+--    performs backfill + table rebuild + guards in one SQLite transaction.
+--
+-- Target state:
+-- - assignments.employee_id INTEGER NOT NULL -> employees(id) ON DELETE RESTRICT
+-- - assignments.employee_user_id INTEGER NULL -> users(id) ON DELETE SET NULL
+-- - assignments.tenant_id INTEGER NOT NULL
+-- - employee/site/client tenant guards
+-- - employee/date active-period overlap guards
+-- - pending_employee_assignments keeps immutable history and receives an optional
+--   employee_id plus identity_resolution_status for measured convergence.

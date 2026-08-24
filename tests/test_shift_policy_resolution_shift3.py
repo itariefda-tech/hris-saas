@@ -128,9 +128,9 @@ def _insert_assignment(
         cur = conn.execute(
             """
             INSERT INTO assignments (
-                tenant_id, employee_user_id, client_id, site_id, branch_id,
+                tenant_id, employee_id, employee_user_id, client_id, site_id, branch_id,
                 shift_id, start_date, end_date, status, created_at, updated_at
-            ) VALUES (?, 9101, 9101, 9101, 9101, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, 9102, 9101, 9101, 9101, 9101, ?, ?, ?, ?, ?, ?)
             """,
             (
                 tenant_id,
@@ -307,6 +307,34 @@ def test_shift3_roster_override_has_explicit_provenance(shift3_db):
     assert plan["resolution_provenance"]["strategy"] == "employee_roster_business_date"
     assert plan["resolution_provenance"]["roster_id"] == roster_id
     assert plan["ready"] is True
+
+
+def test_shift3_work_plan_resolves_by_employee_without_user_compatibility(shift3_db):
+    assignment_id = _insert_assignment(
+        tenant_id=shift3_db["tenant_a"],
+        shift_id=shift3_db["shift_a"],
+    )
+    roster_id = _insert_roster(
+        tenant_id=shift3_db["tenant_a"],
+        shift_id=shift3_db["shift_a"],
+        roster_date="2026-03-02",
+        assignment_id=assignment_id,
+    )
+    conn = presensi._db_connect()
+    try:
+        plan = presensi._resolve_employee_work_plan_with_conn(
+            conn,
+            None,
+            "2026-03-02",
+            employee_id=9102,
+        )
+    finally:
+        conn.close()
+
+    assert plan["ready"] is True
+    assert plan["employee_id"] == 9102
+    assert plan["employee_user_id"] is None
+    assert plan["resolution_provenance"]["roster_id"] == roster_id
 
 
 def test_shift3_does_not_use_site_default_as_live_resolver_fallback(shift3_db):

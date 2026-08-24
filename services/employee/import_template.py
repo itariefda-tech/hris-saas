@@ -164,6 +164,61 @@ FIELD_REFERENCE_TYPES: Mapping[str, str] = {
     "is_current": "yes_no",
 }
 
+IDENTIFIER_TEXT_FIELDS = frozenset({
+    "employee_number",
+    "supervisor_employee_number",
+    "manager_employee_number",
+    "phone",
+    "primary_phone",
+    "secondary_phone",
+    "work_phone",
+    "phone_number",
+    "alternate_phone",
+    "postal_code",
+    "contract_number",
+    "certificate_number",
+    "bank_code",
+    "account_number",
+    "document_number",
+    "notification_hook_key",
+})
+
+FIELD_LABELS: Mapping[str, str] = {
+    "employee_number": "NIP / Employee Number",
+    "full_name": "Nama Lengkap",
+    "email": "Email Utama",
+    "work_email": "Email Utama",
+    "phone": "Telepon Utama",
+    "primary_phone": "Telepon Utama",
+    "gender": "Jenis Kelamin",
+    "marital_status": "Status Pernikahan",
+    "address_line": "Alamat Lengkap",
+    "is_primary": "Data Utama",
+    "is_same_as_registered": "Sama dengan Alamat Terdaftar",
+    "example_only": "Penanda Contoh Sistem",
+}
+
+SHEET_PURPOSES: Mapping[str, str] = {
+    "Employees": "satu row identitas Employee Master",
+    "Addresses": "alamat registered/domicile/other milik Employee",
+    "Family_Members": "anggota keluarga berulang milik Employee",
+    "Emergency_Contacts": "kontak darurat berulang milik Employee",
+    "Contracts": "riwayat kontrak draft/inactive milik Employee",
+    "Educations": "riwayat pendidikan berulang milik Employee",
+    "Work_Experiences": "riwayat pengalaman kerja berulang milik Employee",
+    "Certifications": "sertifikasi berulang milik Employee",
+    "Bank_Accounts": "rekening bank restricted milik Employee",
+    "Payroll_Finance": "profil payroll-finance non-transaksional milik Employee",
+    "Legal_Compliance": "identitas legal/compliance restricted milik Employee",
+    "Additional_Profile": "profil tambahan milik Employee",
+    "Medical_Notes": "catatan medis restricted milik Employee",
+    "Skills": "skill berulang milik Employee",
+    "Languages": "bahasa berulang milik Employee",
+    "Instructions": "panduan operator template",
+    "References": "kode exact aktif untuk tenant template",
+    "__Manifest": "manifest signature sistem; jangan diedit",
+}
+
 _HEADER_FILL = PatternFill("solid", fgColor="1F4E78")
 _REQUIRED_FILL = PatternFill("solid", fgColor="FFF2CC")
 _OPTIONAL_FILL = PatternFill("solid", fgColor="E2F0D9")
@@ -554,6 +609,16 @@ class EmployeeImportTemplateGenerator:
     def _write_header(self, worksheet, sheet_contract) -> None:
         worksheet.freeze_panes = "A2"
         worksheet.sheet_view.showGridLines = False
+        worksheet.sheet_view.zoomScale = 90
+        worksheet.sheet_view.zoomScaleNormal = 100
+        if sheet_contract.name in RESTRICTED_SHEETS:
+            worksheet.sheet_properties.tabColor = "F4B084"
+        elif sheet_contract.name == "Employees":
+            worksheet.sheet_properties.tabColor = "5B9BD5"
+        elif sheet_contract.category == "child":
+            worksheet.sheet_properties.tabColor = "A9D18E"
+        else:
+            worksheet.sheet_properties.tabColor = "A5A5A5"
         worksheet.row_dimensions[1].height = 34
         for index, column in enumerate(sheet_contract.columns, 1):
             cell = worksheet.cell(1, index, column.name)
@@ -578,9 +643,40 @@ class EmployeeImportTemplateGenerator:
             required = column.name in required_columns_for_contract(self.contract, sheet_contract.name)
             sensitivity = "restricted" if sheet_contract.name in RESTRICTED_SHEETS else "standard"
             requirement = "required" if required else "optional"
-            marker = " System marker; jangan diubah." if column.name == "example_only" else ""
+            label = FIELD_LABELS.get(
+                column.name,
+                column.name.replace("_", " ").title(),
+            )
+            purpose = SHEET_PURPOSES.get(sheet_contract.name, "data Employee")
+            if column.name in IDENTIFIER_TEXT_FIELDS:
+                format_help = "Text; pertahankan angka 0 di depan dan jangan gunakan formula"
+            elif column.name in FIELD_REFERENCE_TYPES:
+                format_help = "Gunakan code exact dari sheet References"
+            elif column.value_type == "date":
+                format_help = "Tanggal YYYY-MM-DD"
+            elif column.value_type == "boolean":
+                format_help = "Boolean yes/no"
+            elif column.value_type == "integer":
+                format_help = "Bilangan bulat"
+            elif column.value_type == "decimal":
+                format_help = "Decimal memakai titik"
+            else:
+                format_help = "Text sesuai definisi field"
+            if column.name == "example_only":
+                corrective_action = (
+                    "Row contoh memakai yes dan otomatis diabaikan; row data gunakan no atau kosong."
+                )
+                requirement = "system"
+            elif required:
+                corrective_action = "Isi field ini saat row digunakan; jangan membuat partial row."
+            else:
+                corrective_action = "Boleh kosong; bila diisi tetap wajib mengikuti format."
             cell.comment = Comment(
-                f"Tipe: {column.value_type}. Status: {requirement}. Sensitivitas: {sensitivity}.{marker}",
+                (
+                    f"Label: {label}. Sheet: {purpose}. Tipe: {column.value_type}. "
+                    f"Status: {requirement}. Sensitivitas: {sensitivity}. "
+                    f"Format: {format_help}. Perbaikan: {corrective_action}"
+                ),
                 "HRIS SaaS",
             )
             worksheet.column_dimensions[get_column_letter(index)].width = min(
@@ -590,21 +686,30 @@ class EmployeeImportTemplateGenerator:
 
     def _write_instructions(self, worksheet, generated_at: datetime) -> None:
         rows = [
-            ("Tujuan", "Template resmi create-only untuk membuat Employee Master berstatus draft."),
-            ("Wajib", "Gunakan file ini; jangan rename, tambah, hapus, atau geser sheet/header."),
-            ("Format", "Tanggal YYYY-MM-DD, boolean yes/no, decimal memakai titik, identity tetap text."),
-            ("Contoh", "Baris EXAMPLE_ONLY=yes selalu diabaikan dan boleh dihapus sebelum upload."),
-            ("Keamanan", "Macro, formula, hyperlink sebagai data, image, dan embedded object dilarang."),
-            ("Create-only", "Employee existing tidak akan di-update, merge, revive, atau overwrite."),
-            ("Status hasil", "Employee dibuat inactive dengan employment draft; tidak membuat user/assignment."),
+            ("Tujuan", "Template resmi create-only untuk membuat Employee Master berstatus draft; file ini bukan Export Data Employee."),
+            ("Template", f"Employee Import Template v{self.contract.template_version}; contract {self.contract.schema_contract_version}."),
+            ("Quick start", "Unduh template fresh -> isi Employees -> isi child sheet bila perlu -> simpan sebagai XLSX -> upload -> review kandidat. Jangan edit __Manifest."),
+            ("Wajib", "Gunakan file ini; jangan rename, tambah, hapus, atau geser sheet/header. Jangan upload hasil Export Data Employee."),
+            ("Parent key", "employee_number adalah NIP/business key dan wajib sama persis pada Employees serta setiap child sheet. Jangan gunakan database ID, email, atau nama sebagai parent key."),
+            ("Baris kosong", "Kosongkan seluruh row yang tidak dipakai. Jangan membuat partial row: jika satu child row diisi, semua kolom wajib sheet tersebut harus diisi."),
+            ("Format", "Tanggal YYYY-MM-DD, boolean yes/no, decimal memakai titik. Identifier tetap format Text agar angka 0 di depan tidak hilang."),
+            ("Leading zero", "Pertahankan 0 di depan untuk NIP, telepon, KTP/NPWP/BPJS, kode pos, sertifikat, dan rekening; jangan mengubahnya menjadi angka atau formula."),
+            ("Contoh", "Baris dengan example_only=yes adalah contoh sintetis, otomatis diabaikan validator, dan tidak perlu dihapus. Gunakan baris baru dengan example_only=no untuk data nyata."),
+            ("Warna", "Kuning = required; hijau = optional; merah muda = restricted/permission khusus; biru = system marker. Optional tetap wajib mengikuti format dan reference yang ditentukan."),
+            ("References", "Untuk kolom berkode, gunakan code exact dari sheet References; label manusia hanya informasi. Jangan mengetik pencocokan nama bebas."),
+            ("Restricted", "Bank_Accounts, Payroll_Finance, Legal_Compliance, dan Medical_Notes memuat data restricted; hanya isi bila berwenang. Nilainya tidak ditampilkan pada preview/error report."),
+            ("Keamanan", "Macro, formula, hyperlink sebagai data, image, dan embedded object dilarang. Jangan membuka atau mengubah __Manifest."),
+            ("Create-only", "Employee existing tidak akan di-update, merge, revive, atau overwrite. Import tidak mengaktifkan Employee dan tidak membuat user, assignment, shift, roster, attendance, atau payroll run."),
+            ("Status hasil", "Kandidat yang disetujui dibuat sebagai Employee inactive dengan employment draft; aktivasi dilakukan terpisah melalui workflow Employee."),
             ("Batas", "Maksimal 500 employee dan 2.500 child row per workbook."),
             ("Dibuat", generated_at.isoformat().replace("+00:00", "Z")),
         ]
         if self.contract.template_version == "4":
-            rows[2:2] = [
+            rows[3:3] = [
                 ("Field wajib", "Employees: employee_number, full_name, email, phone, gender, marital_status. Alamat registered primary wajib tepat satu per Employee."),
                 ("Email dan telepon", "email adalah email utama seperti pada Add Employee; phone adalah nomor telepon utama. Template v4 tidak meminta personal_email terpisah."),
-                ("Sheet opsional", "Isi satu row hanya jika seluruh kolom wajib pada sheet tersebut tersedia; jangan mengirim row setengah lengkap."),
+                ("Sheet opsional", "Employees wajib diisi. Child sheet boleh seluruhnya kosong, tetapi setiap row yang dipakai harus memiliki employee_number parent dan seluruh field wajib sheet tersebut."),
+                ("Perubahan v4", "Primary contact memakai header email dan phone seperti Add Employee; personal_email tidak dipakai agar tidak ambigu."),
             ]
         for row in rows:
             worksheet.append(row)
@@ -718,6 +823,7 @@ class EmployeeImportTemplateGenerator:
             validation.errorTitle = "Nilai tidak valid"
             validation.prompt = "Gunakan dropdown atau kode exact dari sheet References."
             validation.promptTitle = "Reference canonical"
+            validation.errorStyle = "stop"
             validation.showErrorMessage = True
             validation.showInputMessage = True
             worksheet.add_data_validation(validation)
@@ -728,7 +834,9 @@ class EmployeeImportTemplateGenerator:
         if self.contract.template_version == "4" and sheet_contract.name == "Employees":
             self._add_v4_primary_field_validations(worksheet, sheet_contract)
 
-        worksheet.auto_filter.ref = f"A1:{get_column_letter(len(sheet_contract.columns))}2"
+        worksheet.auto_filter.ref = (
+            f"A1:{get_column_letter(len(sheet_contract.columns))}{DATA_ROW_END}"
+        )
         worksheet.protection.sheet = True
         worksheet.protection.set_password(TEMPLATE_PROTECTION_PASSWORD)
         worksheet.protection.autoFilter = False
@@ -740,6 +848,11 @@ class EmployeeImportTemplateGenerator:
     @staticmethod
     def _add_v4_primary_field_validations(worksheet, sheet_contract) -> None:
         columns = {column.name: index for index, column in enumerate(sheet_contract.columns, 1)}
+        data_column_indexes = [
+            index for name, index in columns.items() if name != "example_only"
+        ]
+        last_data_letter = get_column_letter(max(data_column_indexes))
+        blank_row_formula = f"COUNTA($A2:${last_data_letter}2)=0"
         rules = {
             "employee_number": (1, 64, "NIP wajib 1-64 karakter."),
             "full_name": (2, 200, "Nama lengkap wajib 2-200 karakter."),
@@ -748,13 +861,18 @@ class EmployeeImportTemplateGenerator:
         for field, (minimum, maximum, message) in rules.items():
             letter = get_column_letter(columns[field])
             validation = DataValidation(
-                type="textLength", operator="between", formula1=str(minimum),
-                formula2=str(maximum), allow_blank=False,
+                type="custom",
+                formula1=(
+                    f'=OR({blank_row_formula},AND({letter}2<>"",'
+                    f"LEN({letter}2)>={minimum},LEN({letter}2)<={maximum}))"
+                ),
+                allow_blank=True,
             )
             validation.error = message
             validation.errorTitle = "Field wajib tidak valid"
+            validation.errorStyle = "stop"
             validation.showErrorMessage = True
-            validation.prompt = message
+            validation.prompt = f"{message} Row yang sepenuhnya kosong boleh dibiarkan."
             validation.showInputMessage = True
             worksheet.add_data_validation(validation)
             validation.add(f"{letter}2:{letter}{DATA_ROW_END}")
@@ -763,16 +881,19 @@ class EmployeeImportTemplateGenerator:
         email_validation = DataValidation(
             type="custom",
             formula1=(
-                f'=AND({email_letter}2<>"",LEN({email_letter}2)<=320,'
-                f'ISNUMBER(SEARCH("@",{email_letter}2)),'
-                f'ISNUMBER(SEARCH(".",{email_letter}2,SEARCH("@",{email_letter}2)+2)))'
+                f'=OR({blank_row_formula},AND({email_letter}2<>"",'
+                f'LEN({email_letter}2)<=320,ISNUMBER(SEARCH("@",{email_letter}2)),'
+                f'ISNUMBER(SEARCH(".",{email_letter}2,SEARCH("@",{email_letter}2)+2))))'
             ),
-            allow_blank=False,
+            allow_blank=True,
         )
         email_validation.error = "Email utama wajib diisi dengan format email yang valid."
         email_validation.errorTitle = "Email tidak valid"
+        email_validation.errorStyle = "stop"
         email_validation.showErrorMessage = True
-        email_validation.prompt = "Gunakan email utama yang sama maknanya dengan field Email pada Add Employee."
+        email_validation.prompt = (
+            "Gunakan email utama seperti field Email pada Add Employee; row kosong boleh dibiarkan."
+        )
         email_validation.showInputMessage = True
         worksheet.add_data_validation(email_validation)
         email_validation.add(f"{email_letter}2:{email_letter}{DATA_ROW_END}")
@@ -833,15 +954,39 @@ class EmployeeImportTemplateGenerator:
             "phone_number": "081200000002",
             "contract_number": "CONTOH-001",
             "contract_type": "contract",
+            "start_date": "2026-01-01",
+            "end_date": "2026-12-31",
+            "education_level": "sarjana",
             "institution_name": "Institusi Contoh",
+            "major": "Bidang Contoh",
+            "start_year": 2020,
+            "graduation_year": 2024,
+            "gpa": 3.5,
             "company_name": "Perusahaan Contoh",
+            "position_name": "Posisi Contoh",
             "certification_name": "Sertifikasi Contoh",
+            "issuing_organization": "Organisasi Contoh",
+            "issue_date": "2026-01-01",
+            "expiry_date": "2027-01-01",
+            "bank_name_fallback": "Bank Contoh",
+            "account_number": "000123456789",
+            "account_holder_name": "Contoh Employee",
             "payment_method": "bank_transfer",
             "currency": "IDR",
             "compliance_type": "ktp",
             "document_number": "0000000000000000",
+            "shirt_size": "M",
+            "pants_size": "M",
+            "jacket_size": "M",
+            "shoe_size": "40",
+            "helmet_size": "M",
+            "height_cm": 170.0,
+            "weight_kg": 65.0,
+            "medical_clearance_status": "fit",
             "skill_name": "Komunikasi",
+            "skill_level": "advanced",
             "language_name": "Bahasa Indonesia",
+            "language_level": "native",
             "is_primary": "yes",
             "is_same_as_registered": "no",
             "example_only": "yes",

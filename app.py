@@ -14471,17 +14471,27 @@ def _list_expired_assignments(today: str) -> list[dict]:
             SELECT
                 a.id,
                 a.employee_user_id,
-                u.name AS employee_name,
-                u.email AS employee_email,
+                COALESCE(NULLIF(e.full_name, ''), NULLIF(e.name, ''), u.name) AS employee_name,
+                COALESCE(NULLIF(ee.work_email, ''), NULLIF(e.email, ''), u.email) AS employee_email,
+                COALESCE(NULLIF(ee.employee_number, ''), NULLIF(e.employee_number, ''), NULLIF(e.nik, '')) AS employee_number,
+                lower(COALESCE(NULLIF(ee.employment_status, ''), 'draft')) AS employment_status,
+                CASE
+                    WHEN u.id IS NULL THEN 'not_available'
+                    WHEN COALESCE(u.is_active, 0) = 1 THEN 'active'
+                    ELSE 'inactive'
+                END AS account_status,
                 a.site_id,
                 s.client_id,
                 s.name AS site_name,
                 COALESCE(c.name, s.client_name) AS client_name,
                 a.end_date
             FROM assignments a
-            JOIN users u ON u.id = a.employee_user_id
+            LEFT JOIN users u ON u.id = a.employee_user_id
             JOIN sites s ON s.id = a.site_id
             LEFT JOIN clients c ON c.id = s.client_id
+            LEFT JOIN employees e ON e.id = a.employee_id
+            LEFT JOIN employee_employments ee
+              ON ee.employee_id = e.id AND ee.deleted_at IS NULL
             WHERE upper(COALESCE(a.status, 'ACTIVE')) = 'ACTIVE'
               AND a.end_date IS NOT NULL
               AND a.end_date != ''
@@ -24150,6 +24160,23 @@ def _tenant_scope_allows_employee_user(user: User | None, employee_user_id: int 
     )
 
 
+def _tenant_scope_allows_employee(user: User | None, employee_id: int | None) -> bool:
+    if not user or not employee_id:
+        return False
+    if user.role in OWNER_ROLES:
+        return True
+    employee = _employee_by_id(int(employee_id))
+    if not employee:
+        return False
+    user_tenant_id = _resolve_tenant_id_for_user(user)
+    employee_tenant_id = _row_get(employee, "tenant_id")
+    return bool(
+        user_tenant_id
+        and employee_tenant_id
+        and int(user_tenant_id) == int(employee_tenant_id)
+    )
+
+
 def _tenant_scope_allows_assignment(user: User | None, assignment: dict | sqlite3.Row | None) -> bool:
     if not user or not assignment:
         return False
@@ -24165,8 +24192,14 @@ def _tenant_scope_allows_assignment(user: User | None, assignment: dict | sqlite
         return False
 
     employee_user_id = int(_row_get(assignment, "employee_user_id") or 0)
+    employee_id = int(_row_get(assignment, "employee_id") or 0)
     site_id = int(_row_get(assignment, "site_id") or 0)
-    if not _tenant_scope_allows_employee_user(user, employee_user_id):
+    if employee_id:
+        if not _tenant_scope_allows_employee(user, employee_id):
+            return False
+    elif not _tenant_scope_allows_employee_user(user, employee_user_id):
+        return False
+    if employee_user_id and not _tenant_scope_allows_employee_user(user, employee_user_id):
         return False
     if not _tenant_scope_allows_site(user, site_id):
         return False
@@ -24180,7 +24213,6 @@ def _tenant_scope_allows_assignment(user: User | None, assignment: dict | sqlite
     ):
         return False
 
-    employee_id = int(_row_get(assignment, "employee_id") or 0)
     if employee_id:
         employee = _employee_by_id(employee_id)
         employee_tenant_id = int(_row_get(employee, "tenant_id") or 0) if employee else 0
@@ -26677,8 +26709,22 @@ def _sync_employee_data_tab6_post_create(employee_id: int, payload: dict, user: 
         position_id = _resolve_position_id_by_name(conn, payload.get("position_name"))
         job_level_id = _resolve_job_level_id_by_name(conn, payload.get("job_level_name"))
 
+        current_employment = conn.execute(
+            """
+            SELECT employment_status
+            FROM employee_employments
+            WHERE employee_id=? AND deleted_at IS NULL
+            LIMIT 1
+            """,
+            (employee_id,),
+        ).fetchone()
+        current_employment_status = (
+            str(current_employment["employment_status"] or "").strip().lower()
+            if current_employment
+            else ""
+        )
         employment_payload = {
-            "employment_status": payload.get("employment_status") or "draft",
+            "employment_status": payload.get("employment_status") or current_employment_status or "draft",
             "employment_type": payload.get("employment_type"),
             "join_date": payload.get("join_date"),
             "last_working_date": payload.get("last_working_date"),
@@ -28444,6 +28490,46 @@ def _list_employee_users(tenant_id: int | None = None) -> list[dict]:
         conn.close()
 
 
+def _assignment_employee_actor_payload(user: User | None) -> dict:
+    permissions = _effective_permissions_for(user)
+    return {
+        "id": user.id if user else None,
+        "role": user.role if user else "",
+        "tenant_id": _resolve_tenant_id_for_user(user),
+        "permissions": permissions,
+    }
+
+
+def _assignment_employee_candidates(
+    user: User | None,
+    *,
+    tenant_id: int | None,
+) -> list[dict]:
+    from services.employee import EmployeeReadinessService
+
+    conn = _db_connect()
+    try:
+        return EmployeeReadinessService(conn).list_assignment_candidates(
+            _assignment_employee_actor_payload(user),
+            tenant_id=tenant_id,
+        )
+    finally:
+        conn.close()
+
+
+def _assert_assignment_employee_eligible(user: User | None, employee_id: int) -> dict:
+    from services.employee import EmployeeReadinessService
+
+    conn = _db_connect()
+    try:
+        return EmployeeReadinessService(conn).assert_assignment_eligible(
+            _assignment_employee_actor_payload(user),
+            employee_id,
+        )
+    finally:
+        conn.close()
+
+
 def _list_assignments_by_client(client_id: int, tenant_id: int | None = None) -> list[dict]:
     conn = _db_connect()
     try:
@@ -28456,8 +28542,15 @@ def _list_assignments_by_client(client_id: int, tenant_id: int | None = None) ->
                 a.tenant_id,
                 a.employee_id,
                 a.employee_user_id,
-                u.name AS employee_name,
-                u.email AS employee_email,
+                COALESCE(NULLIF(e.full_name, ''), NULLIF(e.name, ''), u.name) AS employee_name,
+                COALESCE(NULLIF(ee.work_email, ''), NULLIF(e.email, ''), u.email) AS employee_email,
+                COALESCE(NULLIF(ee.employee_number, ''), NULLIF(e.employee_number, ''), NULLIF(e.nik, '')) AS employee_number,
+                lower(COALESCE(NULLIF(ee.employment_status, ''), 'draft')) AS employment_status,
+                CASE
+                    WHEN u.id IS NULL THEN 'not_available'
+                    WHEN COALESCE(u.is_active, 0) = 1 THEN 'active'
+                    ELSE 'inactive'
+                END AS account_status,
                 a.site_id,
                 s.name AS site_name,
                 COALESCE(c.name, s.client_name) AS client_name,
@@ -28474,16 +28567,18 @@ def _list_assignments_by_client(client_id: int, tenant_id: int | None = None) ->
                 a.created_at,
                 a.updated_at
             FROM assignments a
-            JOIN users u ON u.id = a.employee_user_id
+            LEFT JOIN users u ON u.id = a.employee_user_id
             JOIN sites s ON s.id = a.site_id
             LEFT JOIN clients c ON c.id = s.client_id
             LEFT JOIN clients assignment_client ON assignment_client.id = a.client_id
             LEFT JOIN employees e ON e.id = a.employee_id
+            LEFT JOIN employee_employments ee
+              ON ee.employee_id = e.id AND ee.deleted_at IS NULL
             WHERE s.client_id = ?
               AND (? IS NULL OR (
                     a.tenant_id = ?
                 AND a.tenant_id = COALESCE(s.tenant_id, c.tenant_id)
-                AND u.tenant_id = a.tenant_id
+                AND (a.employee_user_id IS NULL OR (u.id IS NOT NULL AND u.tenant_id = a.tenant_id))
                 AND (c.id IS NULL OR c.tenant_id = a.tenant_id)
                 AND (a.client_id IS NULL OR (assignment_client.id IS NOT NULL AND assignment_client.tenant_id = a.tenant_id AND a.client_id = s.client_id))
                 AND (a.employee_id IS NULL OR (e.id IS NOT NULL AND e.tenant_id = a.tenant_id))
@@ -28518,8 +28613,15 @@ def _list_assignments(
                 a.tenant_id,
                 a.employee_id,
                 a.employee_user_id,
-                u.name AS employee_name,
-                u.email AS employee_email,
+                COALESCE(NULLIF(e.full_name, ''), NULLIF(e.name, ''), u.name) AS employee_name,
+                COALESCE(NULLIF(ee.work_email, ''), NULLIF(e.email, ''), u.email) AS employee_email,
+                COALESCE(NULLIF(ee.employee_number, ''), NULLIF(e.employee_number, ''), NULLIF(e.nik, '')) AS employee_number,
+                lower(COALESCE(NULLIF(ee.employment_status, ''), 'draft')) AS employment_status,
+                CASE
+                    WHEN u.id IS NULL THEN 'not_available'
+                    WHEN COALESCE(u.is_active, 0) = 1 THEN 'active'
+                    ELSE 'inactive'
+                END AS account_status,
                 a.site_id,
                 s.name AS site_name,
                 COALESCE(c.name, s.client_name) AS client_name,
@@ -28536,16 +28638,18 @@ def _list_assignments(
                 a.created_at,
                 a.updated_at
             FROM assignments a
-            JOIN users u ON u.id = a.employee_user_id
+            LEFT JOIN users u ON u.id = a.employee_user_id
             JOIN sites s ON s.id = a.site_id
             LEFT JOIN clients c ON c.id = s.client_id
             LEFT JOIN clients assignment_client ON assignment_client.id = a.client_id
             LEFT JOIN employees e ON e.id = a.employee_id
+            LEFT JOIN employee_employments ee
+              ON ee.employee_id = e.id AND ee.deleted_at IS NULL
         """
         clauses = []
         params: list = []
         if employee_email:
-            clauses.append("lower(u.email) LIKE ?")
+            clauses.append("lower(COALESCE(NULLIF(ee.work_email, ''), NULLIF(e.email, ''), u.email, '')) LIKE ?")
             params.append(f"%{employee_email.strip().lower()}%")
         if client_id:
             clauses.append("s.client_id = ?")
@@ -28554,7 +28658,7 @@ def _list_assignments(
             clauses.extend(
                 [
                     "a.tenant_id = ?",
-                    "u.tenant_id = a.tenant_id",
+                    "(a.employee_user_id IS NULL OR (u.id IS NOT NULL AND u.tenant_id = a.tenant_id))",
                     "COALESCE(s.tenant_id, c.tenant_id) = a.tenant_id",
                     "(c.id IS NULL OR c.tenant_id = a.tenant_id)",
                     "(a.client_id IS NULL OR (assignment_client.id IS NOT NULL AND assignment_client.tenant_id = a.tenant_id AND a.client_id = s.client_id))",
@@ -29691,6 +29795,28 @@ def _ensure_admin_employee_operational_ready(
         }
     client_id = int(site.get("client_id") or 0) or None
     resolved_tenant_id = tenant_id or int(site.get("tenant_id") or 0) or None
+    conn = _db_connect()
+    try:
+        employee_row = conn.execute(
+            "SELECT id, tenant_id FROM employees WHERE lower(email) = lower(?) ORDER BY id",
+            (payload["email"],),
+        ).fetchall()
+    finally:
+        conn.close()
+    if len(employee_row) != 1:
+        return {
+            "ok": False,
+            "reason": "employee_identity_not_unique",
+            "message": "Pegawai dibuat, tetapi identity Employee tidak tunggal. Assignment otomatis diblokir untuk remediasi.",
+        }
+    canonical_employee_id = int(employee_row[0]["id"])
+    employee_tenant_id = int(employee_row[0]["tenant_id"] or 0) or None
+    if resolved_tenant_id and employee_tenant_id and resolved_tenant_id != employee_tenant_id:
+        return {
+            "ok": False,
+            "reason": "employee_tenant_mismatch",
+            "message": "Pegawai dibuat, tetapi tenant Employee tidak cocok dengan site. Assignment otomatis diblokir.",
+        }
     existing_user = _get_user_by_email(payload["email"])
     created_user = False
     temporary_password = (os.environ.get("EMPLOYEE_INITIAL_PASSWORD") or "employee123").strip() or "employee123"
@@ -29730,6 +29856,7 @@ def _ensure_admin_employee_operational_ready(
             summary=f"Assignment otomatis dibuat dari tambah pegawai untuk {payload['email']}.",
             portal="admin_employee_create",
             extra_details={"source": "admin_employee_auto_activation"},
+            employee_id=canonical_employee_id,
         )
     _set_employee_operational_scope(
         payload["email"],
@@ -29741,6 +29868,7 @@ def _ensure_admin_employee_operational_ready(
     return {
         "ok": True,
         "employee_user_id": employee_user_id,
+        "employee_id": canonical_employee_id,
         "created_user": created_user,
         "assignment_id": assignment_id or int(active_assignment.get("id") or 0),
         "temporary_password": temporary_password if created_user else None,
@@ -31140,7 +31268,7 @@ def _update_policy(
 
 
 def _create_assignment(
-    employee_user_id: int,
+    employee_user_id: int | None,
     site_id: int,
     shift_id: int | None,
     job_title: str | None,
@@ -31149,11 +31277,12 @@ def _create_assignment(
     status: str,
     work_mode_policy_id: int | None = None,
     default_work_mode: str | None = None,
+    employee_id: int | None = None,
 ) -> int:
     conn = _db_connect()
     try:
         conn.execute("BEGIN IMMEDIATE")
-        return _create_assignment_with_conn(
+        assignment_id = _create_assignment_with_conn(
             conn,
             employee_user_id=employee_user_id,
             site_id=site_id,
@@ -31164,16 +31293,21 @@ def _create_assignment(
             status=status,
             work_mode_policy_id=work_mode_policy_id,
             default_work_mode=default_work_mode,
+            employee_id=employee_id,
         )
-    finally:
         conn.commit()
+        return assignment_id
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
         conn.close()
 
 
 def _create_assignment_with_conn(
     conn: sqlite3.Connection,
     *,
-    employee_user_id: int,
+    employee_user_id: int | None,
     site_id: int,
     shift_id: int | None,
     job_title: str | None,
@@ -31182,6 +31316,7 @@ def _create_assignment_with_conn(
     status: str,
     work_mode_policy_id: int | None = None,
     default_work_mode: str | None = None,
+    employee_id: int | None = None,
 ) -> int:
     from services.assignment import AssignmentService
 
@@ -31189,6 +31324,7 @@ def _create_assignment_with_conn(
     row = service.create_assignment(
         {
             "employee_user_id": employee_user_id,
+            "employee_id": employee_id,
             "site_id": site_id,
             "shift_id": shift_id,
             "job_title": job_title,
@@ -31205,7 +31341,7 @@ def _create_assignment_with_conn(
 def _create_assignment_with_log(
     *,
     actor: User | None,
-    employee_user_id: int,
+    employee_user_id: int | None,
     site_id: int,
     shift_id: int | None,
     job_title: str | None,
@@ -31217,6 +31353,7 @@ def _create_assignment_with_log(
     work_mode_policy_id: int | None = None,
     default_work_mode: str | None = None,
     extra_details: dict | None = None,
+    employee_id: int | None = None,
 ) -> int:
     assignment_id = _create_assignment(
         employee_user_id=employee_user_id,
@@ -31228,9 +31365,11 @@ def _create_assignment_with_log(
         status=status,
         work_mode_policy_id=work_mode_policy_id,
         default_work_mode=default_work_mode,
+        employee_id=employee_id,
     )
     details: dict = {
         "employee_user_id": employee_user_id,
+        "employee_id": employee_id,
         "site_id": site_id,
         "shift_id": None,
         "job_title": job_title,
@@ -31549,7 +31688,7 @@ def _delete_pending_assignments_for_email(email: str, site_id: int | None = None
 
 def _update_assignment(
     assignment_id: int,
-    employee_user_id: int,
+    employee_user_id: int | None,
     site_id: int,
     shift_id: int | None,
     job_title: str | None,
@@ -31558,6 +31697,7 @@ def _update_assignment(
     status: str,
     work_mode_policy_id: int | None = None,
     default_work_mode: str | None = None,
+    employee_id: int | None = None,
 ) -> None:
     conn = _db_connect()
     try:
@@ -31568,6 +31708,7 @@ def _update_assignment(
             assignment_id,
             {
                 "employee_user_id": employee_user_id,
+                "employee_id": employee_id,
                 "site_id": site_id,
                 "shift_id": shift_id,
                 "job_title": job_title,
@@ -31578,8 +31719,11 @@ def _update_assignment(
                 "default_work_mode": None,
             },
         )
-    finally:
         conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
         conn.close()
 
 
@@ -33847,11 +33991,12 @@ def _assignment_data_quality_report(sample_limit: int = 25) -> dict:
                     SELECT a.id AS assignment_id, a.employee_user_id
                     FROM assignments a
                     LEFT JOIN users u ON u.id = a.employee_user_id
-                    WHERE u.id IS NULL
+                    WHERE a.employee_user_id IS NOT NULL
+                      AND u.id IS NULL
                     ORDER BY a.id
                     """,
                 ),
-                "Existing assignment rows must keep a valid compatibility user bridge.",
+                "When employee_user_id is present it must resolve; Employee-owned Assignment may leave this compatibility bridge empty after Phase C.",
             )
 
         if {"assignments", "users", "employees"}.issubset(existing_tables):
@@ -33866,16 +34011,14 @@ def _assignment_data_quality_report(sample_limit: int = 25) -> dict:
                         a.id AS assignment_id,
                         a.employee_user_id,
                         lower(u.email) AS user_email,
-                        COUNT(DISTINCT e.id) AS employee_matches
+                        0 AS employee_matches
                     FROM assignments a
                     JOIN users u ON u.id = a.employee_user_id
-                    LEFT JOIN employees e ON lower(e.email) = lower(u.email)
-                    GROUP BY a.id, a.employee_user_id, lower(u.email)
-                    HAVING COUNT(DISTINCT e.id) <> 1
+                    WHERE a.employee_id IS NULL
                     ORDER BY a.id
                     """,
                 ),
-                "Each assignment user email should map to exactly one employee email before canonical employee_id backfill.",
+                "Every Assignment must carry canonical employee_id after deterministic root/work-email backfill.",
             )
             if "employee_id" in _table_columns(conn, "assignments"):
                 add_check(
@@ -33900,7 +34043,26 @@ def _assignment_data_quality_report(sample_limit: int = 25) -> dict:
                     "blocker",
                     fetch_all(
                         conn,
-                        """
+                        f"""
+                        SELECT
+                            a.id AS assignment_id,
+                            a.employee_id,
+                            a.employee_user_id,
+                            lower(e.email) AS employee_email,
+                            lower(u.email) AS user_email
+                        FROM assignments a
+                        JOIN users u ON u.id = a.employee_user_id
+                        JOIN employees e ON e.id = a.employee_id
+                        WHERE lower(e.email) <> lower(u.email)
+                          AND NOT EXISTS (
+                              SELECT 1
+                              FROM employee_employments ee
+                              WHERE ee.employee_id = e.id
+                                AND lower(ee.work_email) = lower(u.email)
+                                {employment_deleted_filter}
+                          )
+                        ORDER BY a.id
+                        """ if "employee_employments" in existing_tables else """
                         SELECT
                             a.id AS assignment_id,
                             a.employee_id,
@@ -34108,45 +34270,34 @@ def _attendance_context_identity_with_conn(
             result["user_id"] = int(_row_get(user_row, "id") or 0) or None
             result["user_email"] = (_row_get(user_row, "email") or "").strip().lower() or None
 
-    email_candidates = [
-        (employee_email or "").strip().lower(),
-        (result.get("user_email") or "").strip().lower(),
-    ]
-    email_key = next((item for item in email_candidates if item), "")
-
-    if not employee_row and email_key:
-        rows = conn.execute(
-            """
-            SELECT *
-            FROM employees
-            WHERE lower(email) = ?
-            ORDER BY id
-            """,
-            (email_key,),
-        ).fetchall()
-        if len(rows) == 1:
-            employee_row = rows[0]
-            result["source"] = "user_email" if result.get("user_email") else "employee_email"
-        elif len(rows) > 1:
-            blockers.append({"code": "employee_identity_ambiguous", "message": "Email employee memetakan lebih dari satu employee."})
-        elif _table_exists(conn, "employee_employments"):
-            deleted_filter = "AND ee.deleted_at IS NULL" if "deleted_at" in _table_columns(conn, "employee_employments") else ""
-            employment_rows = conn.execute(
+    if not employee_row and user_id and _table_exists(conn, "assignments"):
+        assignment_columns = _table_columns(conn, "assignments")
+        if "employee_id" in assignment_columns:
+            archived_filter = (
+                "AND a.archived_at IS NULL"
+                if "archived_at" in assignment_columns
+                else ""
+            )
+            rows = conn.execute(
                 f"""
                 SELECT DISTINCT e.*
-                FROM employee_employments ee
-                JOIN employees e ON e.id = ee.employee_id
-                WHERE lower(ee.work_email) = ?
-                  {deleted_filter}
+                FROM assignments a
+                JOIN employees e ON e.id = a.employee_id
+                WHERE a.employee_user_id = ?
+                  AND a.employee_id IS NOT NULL
+                  {archived_filter}
                 ORDER BY e.id
                 """,
-                (email_key,),
+                (int(user_id),),
             ).fetchall()
-            if len(employment_rows) == 1:
-                employee_row = employment_rows[0]
-                result["source"] = "employment_work_email"
-            elif len(employment_rows) > 1:
-                blockers.append({"code": "employment_identity_ambiguous", "message": "Work email employment memetakan lebih dari satu employee."})
+            if len(rows) == 1:
+                employee_row = rows[0]
+                result["source"] = "assignment_user_link"
+            elif len(rows) > 1:
+                blockers.append({
+                    "code": "assignment_account_identity_ambiguous",
+                    "message": "Akun tertaut ke lebih dari satu Employee canonical.",
+                })
 
     if employee_row:
         result.update(
@@ -34157,26 +34308,8 @@ def _attendance_context_identity_with_conn(
                 "employee_active": int(_row_get(employee_row, "is_active", 1) or 0),
             }
         )
-        if result.get("user_email") and result.get("employee_email") and result["user_email"] != result["employee_email"]:
-            blockers.append({"code": "employee_user_email_conflict", "message": "employee_id tidak cocok dengan user/email compatibility."})
     else:
         blockers.append({"code": "employee_unresolved", "message": "Canonical employee_id tidak dapat di-resolve."})
-
-    if not result.get("user_id") and result.get("employee_email") and _table_exists(conn, "users"):
-        user_rows = conn.execute(
-            """
-            SELECT *
-            FROM users
-            WHERE lower(email) = ?
-            ORDER BY id
-            """,
-            (result["employee_email"],),
-        ).fetchall()
-        if len(user_rows) == 1:
-            result["user_id"] = int(_row_get(user_rows[0], "id") or 0) or None
-            result["user_email"] = (_row_get(user_rows[0], "email") or "").strip().lower() or None
-        elif len(user_rows) > 1:
-            warnings.append({"code": "user_compatibility_ambiguous", "message": "Employee memiliki lebih dari satu user compatibility."})
 
     return result
 
@@ -34232,21 +34365,8 @@ def _attendance_assignment_context_with_conn(
     queries: list[tuple[str, tuple]] = []
     if employee_id and "employee_id" in assignment_columns:
         queries.append((f"{base_select} WHERE a.employee_id = ? {date_filter} {order_by}", (int(employee_id), work_date, work_date)))
-    if user_id:
+    elif user_id:
         queries.append((f"{base_select} WHERE a.employee_user_id = ? {date_filter} {order_by}", (int(user_id), work_date, work_date)))
-    if employee_email and _table_exists(conn, "users"):
-        queries.append(
-            (
-                f"""
-                {base_select}
-                JOIN users au ON au.id = a.employee_user_id
-                WHERE lower(au.email) = ?
-                {date_filter}
-                {order_by}
-                """,
-                ((employee_email or "").strip().lower(), work_date, work_date),
-            )
-        )
     for query, params in queries:
         row = conn.execute(query, params).fetchone()
         if row:
@@ -34334,9 +34454,22 @@ def _resolve_attendance_context_with_conn(
     target_date = _normalize_date_input(work_date) or _today_key()
     blockers: list[dict[str, str]] = []
     warnings: list[dict[str, str]] = []
+    pre_resolved_assignment = None
+    canonical_input_employee_id = int(employee_id or 0) or None
+    if not canonical_input_employee_id and user_id:
+        pre_resolved_assignment = _attendance_assignment_context_with_conn(
+            conn,
+            employee_id=None,
+            user_id=int(user_id),
+            employee_email=None,
+            work_date=target_date,
+        )
+        canonical_input_employee_id = int(
+            _row_get(pre_resolved_assignment, "employee_id") or 0
+        ) or None
     identity = _attendance_context_identity_with_conn(
         conn,
-        employee_id=employee_id,
+        employee_id=canonical_input_employee_id,
         user_id=user_id,
         employee_email=employee_email,
     )
@@ -34346,9 +34479,9 @@ def _resolve_attendance_context_with_conn(
     compatibility_user_id = int(identity.get("user_id") or user_id or 0) or None
     canonical_email = identity.get("employee_email") or (employee_email or "").strip().lower() or None
 
-    assignment = None
+    assignment = pre_resolved_assignment
     assignment_context = None
-    if canonical_employee_id:
+    if canonical_employee_id and not assignment:
         assignment = _attendance_assignment_context_with_conn(
             conn,
             employee_id=canonical_employee_id,
@@ -34368,14 +34501,29 @@ def _resolve_attendance_context_with_conn(
 
     if assignment_context and canonical_employee_id and assignment_context.get("employee_id") and int(assignment_context["employee_id"]) != canonical_employee_id:
         blockers.append({"code": "assignment_employee_mismatch", "message": "Assignment employee_id tidak cocok dengan canonical employee."})
+    if (
+        assignment_context
+        and compatibility_user_id
+        and int(assignment_context.get("employee_user_id") or 0)
+        != compatibility_user_id
+    ):
+        blockers.append({
+            "code": "assignment_account_mismatch",
+            "message": "Akun login tidak tertaut ke Assignment Employee canonical.",
+        })
 
     work_plan = None
-    if compatibility_user_id:
-        work_plan = _resolve_employee_work_plan_with_conn(conn, compatibility_user_id, target_date)
+    if canonical_employee_id:
+        work_plan = _resolve_employee_work_plan_with_conn(
+            conn,
+            compatibility_user_id,
+            target_date,
+            employee_id=canonical_employee_id,
+        )
         if not work_plan.get("ready"):
             warnings.append({"code": "schedule_unresolved", "message": "Work plan belum lengkap untuk tanggal ini."})
     else:
-        warnings.append({"code": "work_plan_requires_user_compatibility", "message": "Resolver work plan existing masih membutuhkan employee_user_id."})
+        warnings.append({"code": "work_plan_requires_employee_identity", "message": "Resolver work plan membutuhkan Employee canonical."})
 
     return {
         "ready": not blockers,
@@ -54220,12 +54368,14 @@ def _shift_snapshot_from_row(row: sqlite3.Row | dict | None) -> dict:
 
 def _resolve_employee_work_plan_with_conn(
     conn: sqlite3.Connection,
-    employee_user_id: int,
+    employee_user_id: int | None,
     date_key: str | None,
+    *,
+    employee_id: int | None = None,
 ) -> dict:
     target_date = _normalize_date_input(date_key) or _today_key()
     missing_plan = {
-        "employee_user_id": employee_user_id,
+        "employee_user_id": int(employee_user_id or 0) or None,
         "date": target_date,
         "source": "missing",
         "resolution_reason": "work_plan_missing",
@@ -54256,19 +54406,36 @@ def _resolve_employee_work_plan_with_conn(
         "attendance_policy": _owner_platform_default_attendance_policy(),
         "break_schedule": None,
     }
-    if not employee_user_id or not _table_exists(conn, "users"):
+    canonical_employee_id = int(employee_id or 0) or None
+    compatibility_user_id = int(employee_user_id or 0) or None
+    if not canonical_employee_id and not compatibility_user_id:
         return missing_plan
-    user_row = conn.execute(
-        "SELECT id, tenant_id FROM users WHERE id = ?",
-        (employee_user_id,),
-    ).fetchone()
-    if not user_row:
+    user_row = None
+    if compatibility_user_id and _table_exists(conn, "users"):
+        user_row = conn.execute(
+            "SELECT id, tenant_id FROM users WHERE id = ?",
+            (compatibility_user_id,),
+        ).fetchone()
+    if compatibility_user_id and not user_row:
         return {
             **missing_plan,
             "resolution_reason": "employee_user_missing",
             "blockers": [{"code": "employee_user_missing", "message": "Akun employee tidak ditemukan."}],
         }
+    employee_row = None
+    if canonical_employee_id and _table_exists(conn, "employees"):
+        employee_row = conn.execute(
+            "SELECT id, tenant_id FROM employees WHERE id = ?",
+            (canonical_employee_id,),
+        ).fetchone()
+        if not employee_row:
+            return {
+                **missing_plan,
+                "resolution_reason": "employee_missing",
+                "blockers": [{"code": "employee_missing", "message": "Employee canonical tidak ditemukan."}],
+            }
     user_tenant_id = int(_row_get(user_row, "tenant_id") or 0) or None
+    canonical_employee_tenant_id = int(_row_get(employee_row, "tenant_id") or 0) or None
     missing_plan = {
         **missing_plan,
         "resolution_reason": "employee_roster_missing",
@@ -54284,13 +54451,15 @@ def _resolve_employee_work_plan_with_conn(
             "code": "employee_roster_missing",
             "message": "Employee belum memiliki roster pada tanggal kerja ini.",
         }],
-        "tenant_id": user_tenant_id,
+        "tenant_id": canonical_employee_tenant_id or user_tenant_id,
     }
 
     roster = None
     if _table_exists(conn, "employee_rosters"):
+        roster_identity_clause = "r.employee_id = ?" if canonical_employee_id else "r.employee_user_id = ?"
+        roster_identity_value = canonical_employee_id or compatibility_user_id
         roster = conn.execute(
-            """
+            f"""
             SELECT
                 r.*,
                 e.id AS employee_row_id,
@@ -54315,16 +54484,16 @@ def _resolve_employee_work_plan_with_conn(
             LEFT JOIN employees e ON e.id = r.employee_id
             LEFT JOIN sites s ON s.id = r.site_id
             LEFT JOIN shifts sh ON sh.id = r.shift_id
-            WHERE r.employee_user_id = ?
+            WHERE {roster_identity_clause}
               AND r.roster_date = ?
               AND lower(COALESCE(r.status, 'scheduled')) NOT IN ('cancelled', 'deleted')
             ORDER BY r.id DESC
             LIMIT 1
             """,
-            (employee_user_id, target_date),
+            (roster_identity_value, target_date),
         ).fetchone()
     if roster:
-        tenant_id = int(_row_get(roster, "tenant_id") or _row_get(roster, "site_tenant_id") or user_tenant_id or 0) or None
+        tenant_id = int(_row_get(roster, "tenant_id") or _row_get(roster, "site_tenant_id") or canonical_employee_tenant_id or user_tenant_id or 0) or None
         site_id = int(_row_get(roster, "site_id") or 0) or None
         client_id = int(_row_get(roster, "client_id") or 0) or None
         shift = _shift_snapshot_from_row(
@@ -54347,17 +54516,19 @@ def _resolve_employee_work_plan_with_conn(
             blockers.append({"code": "site_inactive", "message": "Site pada roster sudah tidak aktif."})
         site_tenant_id = int(_row_get(roster, "site_tenant_id") or 0) or None
         roster_tenant_id = int(_row_get(roster, "tenant_id") or 0) or None
-        employee_tenant_id = int(_row_get(roster, "employee_tenant_id") or 0) or None
+        roster_employee_tenant_id = int(_row_get(roster, "employee_tenant_id") or 0) or None
         if not _row_get(roster, "employee_row_id"):
             blockers.append({
                 "code": "employee_unresolved",
                 "message": "Roster belum terhubung ke Employee canonical.",
             })
-        if user_tenant_id and any(
-            value and value != user_tenant_id
+        identity_tenant_id = canonical_employee_tenant_id or user_tenant_id
+        if identity_tenant_id and any(
+            value and value != identity_tenant_id
             for value in (
                 tenant_id,
-                employee_tenant_id,
+                canonical_employee_tenant_id,
+                roster_employee_tenant_id,
                 site_tenant_id,
                 roster_tenant_id,
             )
@@ -54572,18 +54743,24 @@ def _resolve_employee_work_plan_context_with_conn(
         user_id=employee_user_id,
     )
     user_id = int(identity.get("user_id") or employee_user_id or 0) or None
-    if not user_id:
+    canonical_employee_id = int(identity.get("employee_id") or employee_id or 0) or None
+    if not canonical_employee_id:
         plan = {
-            "employee_user_id": None,
-            "employee_id": identity.get("employee_id"),
+            "employee_user_id": user_id,
+            "employee_id": None,
             "date": _normalize_date_input(date_key) or _today_key(),
             "source": "missing",
             "ready": False,
-            "blockers": [{"code": "user_compatibility_unresolved", "message": "Work plan existing masih membutuhkan employee_user_id."}],
+            "blockers": [{"code": "employee_identity_unresolved", "message": "Work plan membutuhkan Employee canonical."}],
         }
     else:
-        plan = _resolve_employee_work_plan_with_conn(conn, user_id, date_key)
-        plan["employee_id"] = int(identity.get("employee_id") or plan.get("employee_id") or 0) or None
+        plan = _resolve_employee_work_plan_with_conn(
+            conn,
+            user_id,
+            date_key,
+            employee_id=canonical_employee_id,
+        )
+        plan["employee_id"] = canonical_employee_id
     plan["identity"] = {
         "employee_id": int(identity.get("employee_id") or 0) or None,
         "employee_user_id": user_id,
@@ -58574,6 +58751,16 @@ def _shift_r1h_table_indexes_with_conn(conn: sqlite3.Connection, table: str) -> 
     ]
 
 
+def _assignment_phase_c_schema_active_with_conn(conn: sqlite3.Connection) -> bool:
+    if not _table_exists(conn, "assignments"):
+        return False
+    columns = {
+        str(row["name"]): int(row["notnull"] or 0)
+        for row in conn.execute("PRAGMA table_info(assignments)").fetchall()
+    }
+    return columns.get("employee_id") == 1 and columns.get("employee_user_id") == 0
+
+
 def _shift_r1h_rebuild_table_with_conn(
     conn: sqlite3.Connection,
     table: str,
@@ -58684,6 +58871,10 @@ def _shift_r1h_cleanup_with_conn(
     apply_changes: bool = False,
     expected_source_checksum: str | None = None,
 ) -> dict:
+    if _assignment_phase_c_schema_active_with_conn(conn):
+        raise ValueError(
+            "SHIFT-R1H tidak boleh direplay setelah Assignment Phase C aktif; schema canonical Employee harus dipertahankan."
+        )
     gate = _shift_r1h_zero_use_gate_with_conn(conn)
     before = _shift_r1h_schema_snapshot_with_conn(conn)
     if not gate["ready"]:
@@ -58758,6 +58949,10 @@ def _shift_r1h_cleanup_with_conn(
 
 
 def _shift_r1h_rollback_with_conn(conn: sqlite3.Connection) -> dict:
+    if _assignment_phase_c_schema_active_with_conn(conn):
+        raise ValueError(
+            "Rollback SHIFT-R1H diblokir karena Assignment Phase C sudah aktif. Gunakan recovery backup Phase C."
+        )
     migration = conn.execute(
         "SELECT * FROM shift_r1h_schema_migrations WHERE migration_key = ?",
         (SHIFT_R1H_MIGRATION_KEY,),
@@ -60316,21 +60511,22 @@ def _attendance_summary_diff(baseline: dict, candidate: dict) -> dict:
 
 
 def _canonical_payroll_authority(
+    employee_id: int,
     employee_email: str,
     period: str,
     *,
     actor: User | None = None,
 ) -> dict:
     """Resolve the immutable DS-3/DS-4 authority required by DS-5 Payroll."""
-    email_key = str(employee_email or "").strip().lower()
-    employee = _employee_by_email(email_key, only_active=False)
-    if not employee:
+    canonical_employee_id = int(employee_id or 0)
+    if not canonical_employee_id:
         raise ValueError("payroll_employee_not_found")
+    email_key = str(employee_email or "").strip().lower()
     pay_cycle = _resolve_pay_cycle(email_key, period)
     if pay_cycle.get("cutoff_status") == "OPEN":
         raise ValueError("payroll_attendance_cutoff_not_reached")
     timesheet = _approved_timesheet_for_period(
-        employee_id=int(employee["id"]),
+        employee_id=canonical_employee_id,
         period_start=pay_cycle["period_start"],
         period_end=pay_cycle["period_end"],
         actor=actor,
@@ -60376,7 +60572,7 @@ def _canonical_payroll_authority(
     return {
         "contract_version": PAYROLL_SOURCE_VERSION,
         "official_calculation_source": "approved_timesheet_and_overtime",
-        "employee_id": int(employee["id"]),
+        "employee_id": canonical_employee_id,
         "employee_email": email_key,
         "period": pay_cycle["period"],
         "period_start": pay_cycle["period_start"],
@@ -60824,7 +61020,9 @@ def _create_payroll_record(
 
         # Calculate payroll
         canonical_authority = (
-            _canonical_payroll_authority(employee_email, period, actor=actor)
+            _canonical_payroll_authority(
+                int(employee["id"]), employee_email, period, actor=actor
+            )
             if require_canonical
             else None
         )
@@ -71858,17 +72056,43 @@ def admin_bp() -> Blueprint:
     @bp.route("/assignments", methods=["GET"])
     def assignments():
         user = _current_user()
+        _require_hr_or_client_admin(user)
         client_scope = _client_admin_client_id(user)
         tenant_id = _resolve_tenant_id_for_user(user)
         assignments = _list_assignments(client_id=client_scope, tenant_id=tenant_id)
         sites = _list_sites_for_user_scope(user, client_scope=client_scope)
+        employee_readiness = _assignment_employee_candidates(user, tenant_id=tenant_id)
         return render_template(
             "dashboard/admin_assignments.html",
             user=user,
-            employees=_list_employee_users(tenant_id=tenant_id),
+            employees=[
+                employee
+                for employee in employee_readiness
+                if employee["assignment_eligible"]
+            ],
+            employee_readiness=employee_readiness,
+            excluded_employees=[
+                employee
+                for employee in employee_readiness
+                if not employee["assignment_eligible"]
+            ],
             sites=sites,
             assignments=assignments,
             assignment_work_mode_options=_list_operational_work_mode_policies(tenant_id, include_global=True) if tenant_id else _list_operational_work_mode_policies(),
+        )
+
+    @bp.route("/assignments/employee-candidates", methods=["GET"])
+    def assignments_employee_candidates():
+        user = _current_user()
+        _require_hr_or_client_admin(user)
+        tenant_id = _resolve_tenant_id_for_user(user)
+        rows = _assignment_employee_candidates(user, tenant_id=tenant_id)
+        return jsonify(
+            ok=True,
+            data={
+                "eligible": [row for row in rows if row["assignment_eligible"]],
+                "excluded": [row for row in rows if not row["assignment_eligible"]],
+            },
         )
 
     def _duty_coverage_record_security_denial(
@@ -73504,9 +73728,11 @@ def admin_bp() -> Blueprint:
 
     @bp.route("/assignments/create", methods=["POST"])
     def assignments_create():
+        from services.employee import EmployeeServiceError
+
         user = _current_user()
         _require_hr_or_client_admin(user)
-        employee_id_raw = (request.form.get("employee_user_id") or "").strip()
+        employee_id_raw = (request.form.get("employee_id") or "").strip()
         site_id_raw = (request.form.get("site_id") or "").strip()
         job_title = (request.form.get("job_title") or "").strip()
         start_date = (request.form.get("start_date") or "").strip()
@@ -73528,7 +73754,7 @@ def admin_bp() -> Blueprint:
         except ValueError:
             flash("Pegawai atau site tidak valid.")
             return redirect(url_for("admin.assignments", tab="create"))
-        if not _tenant_scope_allows_employee_user(user, employee_id) or not _tenant_scope_allows_site(user, site_id):
+        if not _tenant_scope_allows_employee(user, employee_id) or not _tenant_scope_allows_site(user, site_id):
             abort(403)
         if user and user.role == "client_admin":
             _require_client_admin_site(user, site_id)
@@ -73553,20 +73779,26 @@ def admin_bp() -> Blueprint:
             return redirect(url_for("admin.assignments", tab="create"))
         assignment_defaults = assignment_defaults or {}
 
-        assignment_id = _create_assignment_with_log(
-            actor=user,
-            employee_user_id=employee_id,
-            site_id=site_id,
-            shift_id=assignment_defaults.get("shift_id"),
-            job_title=job_title or None,
-            start_date=normalized_start,
-            end_date=normalized_end,
-            status=status,
-            summary=f"Assignment dibuat untuk user_id {employee_id} ke site_id {site_id}.",
-            portal="admin_dashboard",
-            work_mode_policy_id=assignment_defaults.get("work_mode_policy_id"),
-            default_work_mode=assignment_defaults.get("default_work_mode"),
-        )
+        try:
+            _assert_assignment_employee_eligible(user, employee_id)
+            assignment_id = _create_assignment_with_log(
+                actor=user,
+                employee_user_id=None,
+                employee_id=employee_id,
+                site_id=site_id,
+                shift_id=assignment_defaults.get("shift_id"),
+                job_title=job_title or None,
+                start_date=normalized_start,
+                end_date=normalized_end,
+                status=status,
+                summary=f"Assignment dibuat untuk employee_id {employee_id} ke site_id {site_id}.",
+                portal="admin_dashboard",
+                work_mode_policy_id=assignment_defaults.get("work_mode_policy_id"),
+                default_work_mode=assignment_defaults.get("default_work_mode"),
+            )
+        except EmployeeServiceError as exc:
+            flash(exc.message)
+            return redirect(url_for("admin.assignments", tab="create"))
         if shift_deprecation_warning:
             flash(shift_deprecation_warning)
         flash("Assignment berhasil ditambahkan.")
@@ -73574,9 +73806,11 @@ def admin_bp() -> Blueprint:
 
     @bp.route("/assignments/<int:assignment_id>/update", methods=["POST"])
     def assignments_update(assignment_id: int):
+        from services.employee import EmployeeServiceError
+
         user = _current_user()
         _require_hr_or_client_admin(user)
-        employee_id_raw = (request.form.get("employee_user_id") or "").strip()
+        employee_id_raw = (request.form.get("employee_id") or "").strip()
         site_id_raw = (request.form.get("site_id") or "").strip()
         job_title = (request.form.get("job_title") or "").strip()
         start_date = (request.form.get("start_date") or "").strip()
@@ -73627,14 +73861,21 @@ def admin_bp() -> Blueprint:
             return redirect(url_for("admin.assignments"))
         if not _tenant_scope_allows_assignment(user, current):
             abort(404)
-        if not _tenant_scope_allows_employee_user(user, employee_id) or not _tenant_scope_allows_site(user, site_id):
+        if not _tenant_scope_allows_employee(user, employee_id) or not _tenant_scope_allows_site(user, site_id):
             abort(403)
         if user and user.role == "client_admin":
             _require_client_admin_site(user, current.get("site_id"))
 
+        current_employee_id = int(current.get("employee_id") or 0)
+        if current_employee_id != employee_id:
+            try:
+                _assert_assignment_employee_eligible(user, employee_id)
+            except EmployeeServiceError as exc:
+                flash(exc.message)
+                return redirect(url_for("admin.assignments"))
+
         if status == "ACTIVE":
             current_status = (current.get("status") or "").upper()
-            current_employee_id = int(current.get("employee_user_id") or 0)
             current_site_id = int(current.get("site_id") or 0)
             current_start_date_raw = (current.get("start_date") or "").strip()
             current_start_date = _normalize_date_input(current_start_date_raw) or current_start_date_raw
@@ -73654,7 +73895,7 @@ def admin_bp() -> Blueprint:
                         entity_id=assignment_id,
                         action="END",
                         actor=user,
-                        summary=f"Assignment ditutup untuk user_id {current_employee_id}.",
+                        summary=f"Assignment ditutup untuk employee_id {current_employee_id}.",
                         details={
                             "before": current,
                             "end_date": normalized_start,
@@ -73662,14 +73903,15 @@ def admin_bp() -> Blueprint:
                     )
                 new_assignment_id = _create_assignment_with_log(
                     actor=user,
-                    employee_user_id=employee_id,
+                    employee_user_id=None,
+                    employee_id=employee_id,
                     site_id=site_id,
                     shift_id=assignment_defaults.get("shift_id"),
                     job_title=job_title or None,
                     start_date=normalized_start,
                     end_date=normalized_end,
                     status=status,
-                    summary=f"Assignment baru dibuat untuk user_id {employee_id} ke site_id {site_id}.",
+                    summary=f"Assignment baru dibuat untuk employee_id {employee_id} ke site_id {site_id}.",
                     portal="admin_dashboard",
                     work_mode_policy_id=assignment_defaults.get("work_mode_policy_id"),
                     default_work_mode=assignment_defaults.get("default_work_mode"),
@@ -73680,29 +73922,34 @@ def admin_bp() -> Blueprint:
                 flash("Assignment baru dibuat (history tersimpan).")
                 return redirect(url_for("admin.assignments"))
 
-        _update_assignment(
-            assignment_id=assignment_id,
-            employee_user_id=employee_id,
-            site_id=site_id,
-            shift_id=assignment_defaults.get("shift_id"),
-            job_title=job_title or None,
-            start_date=normalized_start,
-            end_date=normalized_end,
-            status=status,
-            work_mode_policy_id=None,
-            default_work_mode=None,
-        )
+        try:
+            _update_assignment(
+                assignment_id=assignment_id,
+                employee_user_id=None,
+                employee_id=employee_id,
+                site_id=site_id,
+                shift_id=assignment_defaults.get("shift_id"),
+                job_title=job_title or None,
+                start_date=normalized_start,
+                end_date=normalized_end,
+                status=status,
+                work_mode_policy_id=None,
+                default_work_mode=None,
+            )
+        except EmployeeServiceError as exc:
+            flash(exc.message)
+            return redirect(url_for("admin.assignments"))
         preserved_legacy_shift_id = current.get("shift_id")
         _log_audit_event(
             entity_type="assignment",
             entity_id=assignment_id,
             action="UPDATE",
             actor=user,
-            summary=f"Assignment diperbarui untuk user_id {employee_id}.",
+            summary=f"Assignment diperbarui untuk employee_id {employee_id}.",
             details={
                 "before": current,
                 "after": {
-                    "employee_user_id": employee_id,
+                    "employee_id": employee_id,
                     "site_id": site_id,
                     "shift_id": preserved_legacy_shift_id,
                     "work_mode_policy_id": None,
@@ -74548,7 +74795,9 @@ def admin_bp() -> Blueprint:
             result = _employee_import_phase4_service(conn, user, tenant_id).list_issues(
                 _employee_core7_actor_payload(user, _effective_permissions_for(user)), tenant_id=tenant_id,
                 batch_id=batch_id, page=request.args.get("page", 1, type=int),
-                per_page=request.args.get("per_page", 50, type=int), severity=request.args.get("severity"))
+                per_page=request.args.get("per_page", 50, type=int), severity=request.args.get("severity"),
+                sheet=request.args.get("sheet"), column=request.args.get("column"), code=request.args.get("code"),
+                include_normalizations=request.args.get("include_normalizations") == "1")
         except EmployeeServiceError as exc:
             return jsonify(exc.to_dict()), exc.status_code
         finally:
@@ -74566,7 +74815,8 @@ def admin_bp() -> Blueprint:
         try:
             payload = _employee_import_phase4_service(conn, user, tenant_id).error_workbook(
                 _employee_core7_actor_payload(user, _effective_permissions_for(user)),
-                tenant_id=tenant_id, batch_id=batch_id)
+                tenant_id=tenant_id, batch_id=batch_id, severity=request.args.get("severity"),
+                sheet=request.args.get("sheet"), code=request.args.get("code"))
         except EmployeeServiceError as exc:
             return jsonify(exc.to_dict()), exc.status_code
         finally:
@@ -74574,6 +74824,43 @@ def admin_bp() -> Blueprint:
         return Response(payload, mimetype=XLSX_CONTENT_TYPE,
                         headers={"Content-Disposition": f'attachment; filename="employee_import_errors_{batch_id[:12]}.xlsx"',
                                  "Cache-Control": "no-store, private"})
+
+    @bp.route("/employees/import/batches/<batch_id>/errors.csv", methods=["GET"])
+    def employees_import_batch_errors_csv(batch_id: str):
+        from services.employee import EmployeeServiceError
+        user, tenant_id, denied = _employee_import_phase4_context()
+        if denied:
+            return denied
+        conn = _db_connect()
+        try:
+            payload = _employee_import_phase4_service(conn, user, tenant_id).error_csv(
+                _employee_core7_actor_payload(user, _effective_permissions_for(user)),
+                tenant_id=tenant_id, batch_id=batch_id, severity=request.args.get("severity"),
+                sheet=request.args.get("sheet"), code=request.args.get("code"))
+        except EmployeeServiceError as exc:
+            return jsonify(exc.to_dict()), exc.status_code
+        finally:
+            conn.close()
+        return Response(payload, mimetype="text/csv; charset=utf-8",
+                        headers={"Content-Disposition": f'attachment; filename="employee_import_errors_{batch_id[:12]}.csv"',
+                                 "Cache-Control": "no-store, private"})
+
+    @bp.route("/employees/import/batches/<batch_id>/warnings/acknowledgement", methods=["POST"])
+    def employees_import_batch_acknowledge_warnings(batch_id: str):
+        from services.employee import EmployeeServiceError
+        user, tenant_id, denied = _employee_import_phase4_context()
+        if denied:
+            return denied
+        conn = _db_connect()
+        try:
+            result = _employee_import_phase4_service(conn, user, tenant_id).acknowledge_warnings(
+                _employee_core7_actor_payload(user, _effective_permissions_for(user)),
+                tenant_id=tenant_id, batch_id=batch_id)
+        except EmployeeServiceError as exc:
+            return jsonify(exc.to_dict()), exc.status_code
+        finally:
+            conn.close()
+        return jsonify(result)
 
     @bp.route("/employees/import/batches/<batch_id>/commit", methods=["POST"])
     def employees_import_batch_commit(batch_id: str):
@@ -74863,6 +75150,7 @@ def admin_bp() -> Blueprint:
             },
             "employment": {
                 "employment": url_for("admin.employees_employment_update", employee_id=employee_id),
+                "activation": url_for("admin.employees_activate", employee_id=employee_id),
                 "contract": url_for("admin.employees_employment_contract_create", employee_id=employee_id),
             },
             "education-experience": {
@@ -75060,6 +75348,9 @@ def admin_bp() -> Blueprint:
             flash(conflict)
             return redirect(url_for("admin.employees_edit", employee_id=employee_id))
         update_scope = payload.get("workforce_scope") == WORKFORCE_SCOPE_INTERNAL_HO
+        if int(_row_get(before, "is_active") or 0) == 0 and is_active == 1:
+            flash("Employee Draft/nonaktif tidak dapat diaktifkan dari form edit. Periksa readiness lalu gunakan Aktifkan Employee.")
+            return redirect(url_for("admin.employees_detail", employee_id=employee_id, tab="employment"))
         _update_employee(
             employee_id=employee_id,
             employee_number=payload["employee_number"],
@@ -76211,6 +76502,79 @@ def admin_bp() -> Blueprint:
             for event in audit_events:
                 audit_hook(event)
             return jsonify(ok=True, data=row), 200
+        except Exception as exc:
+            conn.rollback()
+            return _employee_core7_error_response(exc)
+        finally:
+            conn.close()
+
+    @bp.route("/employees/<int:employee_id>/activation-readiness", methods=["GET"])
+    def employees_activation_readiness(employee_id: int):
+        from services.employee import EmployeeReadinessService
+
+        user = _current_user()
+        _require_admin(user)
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_EMPLOYEE,
+            permission_keys=["manage_employees", "manage_employees_view"],
+        )
+        if denied:
+            return denied
+        permissions = _effective_permissions_for(user)
+        conn = _db_connect()
+        try:
+            _ensure_employee_core7_phase10_schema(conn)
+            readiness = EmployeeReadinessService(conn).evaluate(
+                _employee_core7_actor_payload(user, permissions),
+                employee_id,
+            )
+            return jsonify(ok=True, data=readiness), 200
+        except Exception as exc:
+            return _employee_core7_error_response(exc)
+        finally:
+            conn.close()
+
+    @bp.route("/employees/<int:employee_id>/activate", methods=["POST"])
+    def employees_activate(employee_id: int):
+        from services.employee import EmployeeReadinessService
+
+        user = _current_user()
+        _require_admin(user)
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_EMPLOYEE,
+            permission_keys=["manage_employees", "manage_employees_actions"],
+        )
+        if denied:
+            return denied
+        payload = request.get_json(silent=True) or {}
+        permissions = _effective_permissions_for(user)
+        conn = _db_connect()
+        audit_events: list[dict] = []
+        try:
+            _ensure_employee_core7_phase10_schema(conn)
+            # Schema guards may open a transaction. Persist only additive schema
+            # work before taking the write lock used by the activation CAS.
+            conn.commit()
+            conn.execute("BEGIN IMMEDIATE")
+            result = EmployeeReadinessService(
+                conn,
+                audit_hook=audit_events.append,
+            ).activate(
+                _employee_core7_actor_payload(user, permissions),
+                employee_id,
+                target_status=payload.get("target_status") or "active",
+                expected_readiness_version=payload.get("expected_readiness_version"),
+                reason=payload.get("reason"),
+            )
+            conn.commit()
+            audit_hook = _employee_core7_audit_hook(user)
+            for event in audit_events:
+                audit_hook(event)
+            return jsonify(ok=True, data=result), 200
         except Exception as exc:
             conn.rollback()
             return _employee_core7_error_response(exc)
