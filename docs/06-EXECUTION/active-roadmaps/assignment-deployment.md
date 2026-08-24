@@ -236,8 +236,8 @@ Expected UI matrix:
 - [ ] Rehearse dan jalankan cutover migration pada target non-disposable hanya setelah
       backup terverifikasi, preview inventory bersih, change window, recovery owner,
       dan persetujuan eksplisit tersedia.
-- [ ] Jalankan deployment/target-environment smoke serta operator sign-off sebagai
-      release operation terpisah; local Phase F tidak memberi otorisasi deploy.
+- [x] Code deployment dan HTTP/database smoke pada target online selesai untuk commit
+      `04f2401`; operator sign-off tetap terpisah.
 
 ## Dependencies
 
@@ -286,3 +286,4 @@ governance, serta [Employee Import Phase 18](import_data_emplyee.md#phase-18--te
 | 2026-08-24 | PHASE_D_COMPLETE | Assignment workspace mengambil Employee readiness tenant-safe, Create/Edit mengirim Employee ID, backend menolak tampered ineligible identity, list memakai Employee dengan optional User relation, dan exclusion/account state ditampilkan tanpa raw critical PII. Final Phase A–D/downstream regression 61 passed; 329 Markdown dan documentation test lulus. | Local UI, route/API, query, test, and documentation implementation; no non-disposable migration, external mutation, or deployment. |
 | 2026-08-24 | PHASE_E_COMPLETE | PKWT memakai exact Employee ID dan period containment; Organization/Approval/Attendance/Work Plan consumer Employee-first; Timesheet/Overtime/Payroll authority chain tetap canonical tanpa email identity fallback. Combined Phase A–E/domain/downstream gate 112 passed, 0 failed, 0 skipped; 330 Markdown dan documentation test lulus. | Local service/runtime/test/documentation changes on disposable data only; no non-disposable migration, external mutation, or deployment. |
 | 2026-08-24 | PHASE_F_COMPLETE | Chromium membuktikan Draft 100% tetap hidden, explicit activation muncul setelah hard reload, serta Assignment Employee dengan/tanpa User tidak duplicate. Concurrent activation menghasilkan tepat satu transition; Import Review -> Draft -> activation -> candidate -> Assignment terbukti end-to-end. Combined Phase A–F/dependency/downstream gate 122 passed, 0 failed, 0 skipped. | Local test/documentation completion on disposable SQLite only; no non-disposable migration, commit, push, external mutation, or deployment. |
+| 2026-08-24 | CODE_DEPLOYED_MIGRATION_HOLD | Commit `04f2401` dideploy ke target online setelah backup SQLite konsisten, image rehearsal pada salinan database, dan health smoke. Local/public HTTP 200, runtime error marker 0, integrity `ok`, count Employee 32/Assignment 0/pending 0/User 3 tidak berubah, serta Import Phase 15/16 additive schema tersedia. Production memiliki 430 FK violation existing pada child Employee; rehearsal tidak menambah violation. | Code online pada `main@04f2401`. Assignment identity migration tidak diterapkan karena global FK validation akan gagal; `employee_user_id` production masih mandatory sehingga Employee tanpa User belum boleh dianggap Assignment-ready pada target. |

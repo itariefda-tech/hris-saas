@@ -101,6 +101,10 @@ Current active concerns are limited to:
   backup/restore, kill switch, and the Import Draft -> explicit activation ->
   Assignment handoff. Target UAT and external rollout remain HOLD pending a named
   non-production target, owners, target-native recovery proof, and sign-off.
+  Code commit `04f2401` is online and passed HTTP/database smoke, but production
+  Assignment identity cutover is intentionally held: 430 pre-existing Employee-child
+  foreign-key violations must be audited before the global-FK-validated migration can
+  make the User relation optional.
 - Rotation & Crew external pilot evidence; RCR-0 through RCR-5 and local disposable rehearsal are complete.
 - Duty Coverage Phase 0–9 and the Phase 10 controlled local tenant-19 rollout are
   complete through atomic planned
