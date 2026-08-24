@@ -226,6 +226,10 @@ konsisten melalui native backup API. Container baru harus lulus health check lok
 Jika gate gagal, script mengembalikan image aplikasi sebelumnya dan mempertahankan
 backup; database tidak di-restore otomatis. Migration/cutover domain juga tidak
 dijalankan otomatis oleh deploy normal.
+
+`.gitignore` dan `.dockerignore` melindungi `.env`, database, upload, dan backup.
+Data runtime produksi berada di `/opt/hris-saas-data` dan di-mount ke container;
+`git pull` maupun `docker build` tidak boleh menjadi mekanisme penyimpanan data.
 Sesudah perintah berhasil, verifikasi commit dan service:
 
 ```bash

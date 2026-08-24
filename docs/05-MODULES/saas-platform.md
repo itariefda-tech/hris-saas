@@ -33,6 +33,9 @@ Script menolak checkout kotor/deploy paralel, memakai SQLite native backup yang
 divalidasi, memberi immutable image per commit, melakukan health/database gate, dan
 memulihkan image aplikasi sebelumnya bila release baru gagal. Restore database dan
 migration/cutover domain tetap tindakan terpisah yang membutuhkan keputusan eksplisit.
+Build context Docker dibatasi oleh `.dockerignore`; `.env`, database, upload, backup,
+test, dan dokumentasi tidak disalin ke image. Data produksi tetap berada di mount
+`/opt/hris-saas-data`, bukan di checkout Git.
 
 Approval Routing Phase 0–7 menyediakan local implementation additive dan default-off berupa
 registry approval type/route/permission tunggal, policy ber-version dengan

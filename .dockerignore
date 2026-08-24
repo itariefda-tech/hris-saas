@@ -1,40 +1,53 @@
-.git
+# Source-control and local configuration
+.git/
 .gitignore
-.dockerignore
+.env
+.env.*
+!.env.example
 
+# Persistent/runtime data (mounted separately by deploy.sh)
+backups/
+presensi.db
+*.db-shm
+*.db-wal
+*.db-journal
+*.sqlite
+*.sqlite3
+*.sqlite3-shm
+*.sqlite3-wal
+static/uploads/
+uploads/
+instance/private/
+
+# Local tooling and generated artifacts
+.venv/
+venv/
 __pycache__/
+.pytest_cache/
 *.pyc
 *.pyo
-*.pyd
-.venv/
-.venv*/
-venv/
-
+*.log
+*.tmp
 node_modules/
 mobile-capacitor/
 android-capacitor/
+.vscode/
+.idea/
+docs/
+tests/
 
-.env
-*.log
-*.tmp
+# Other local-only artifacts
+*.pyd
 *.bak
 *.orig
-*.sqlite
-*.sqlite3
-presensi.db
-app.db
-static/uploads/
-
 *.exe
 *.msi
 *.dmg
 *.pkg
-
 _find.py
 _pipver.py
 check_masib.py
 clear_attendance.py
-dump_users.py
 getgit.py
 verify_clear.py
 scripts/show_attendance_debug.py
