@@ -11,6 +11,7 @@ supersedes:
   - docs/90-ARCHIVE/legacy-documentation/workforce-saas-core/00-product-positioning.md
 code_references:
   - app.py
+  - deploy.sh
   - services/approval_routing/
   - migrations/20260817_approval_routing_phase2.sql
   - tests/test_approval_routing_phase2_foundation.py
@@ -26,6 +27,12 @@ Active persistence includes tenants, clients, sites, package/subscription/module
 Company Profile completion can gate tenant admin workflows. Tests must establish it before interpreting a redirect as a module failure. Package/module enablement never replaces permission and tenant-resource checks.
 
 Status is `PARTIAL`: local runtime foundations are broad, while production billing/provider orchestration, hosted workers/schedulers, PostgreSQL equivalence, and deployment observability require external evidence.
+
+Production deployment dari `main` memakai `deploy.sh` executable yang versioned.
+Script menolak checkout kotor/deploy paralel, memakai SQLite native backup yang
+divalidasi, memberi immutable image per commit, melakukan health/database gate, dan
+memulihkan image aplikasi sebelumnya bila release baru gagal. Restore database dan
+migration/cutover domain tetap tindakan terpisah yang membutuhkan keputusan eksplisit.
 
 Approval Routing Phase 0–7 menyediakan local implementation additive dan default-off berupa
 registry approval type/route/permission tunggal, policy ber-version dengan

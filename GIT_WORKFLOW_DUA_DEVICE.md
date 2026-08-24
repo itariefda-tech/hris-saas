@@ -211,11 +211,21 @@ cd /opt/hris-saas
 git status --short --branch
 
 # Lanjutkan hanya jika working tree bersih dan target adalah origin/main.
-bash ./deploy.sh
+./deploy.sh
 ```
 
-Script deploy membuat backup database bila database sudah ada, menarik `main`,
-build image Docker baru, mengganti container, lalu menjalankan health check lokal.
+Executable bit `deploy.sh` tersimpan di Git (`100755`), jadi operator tidak perlu
+menjalankan `chmod` pada setiap deploy. Jika server tetap menampilkan permission
+yang berbeda, hentikan dan periksa cara checkout/mount filesystem; jangan menjadikan
+`chmod` berulang sebagai prosedur normal.
+
+Script deploy menolak working tree kotor dan deployment paralel, menarik `main`
+dengan fast-forward only, membangun image bertag commit, lalu membuat backup SQLite
+konsisten melalui native backup API. Container baru harus lulus health check lokal,
+`integrity_check`, dan tidak boleh menambah foreign-key violation dibanding backup.
+Jika gate gagal, script mengembalikan image aplikasi sebelumnya dan mempertahankan
+backup; database tidak di-restore otomatis. Migration/cutover domain juga tidak
+dijalankan otomatis oleh deploy normal.
 Sesudah perintah berhasil, verifikasi commit dan service:
 
 ```bash
@@ -233,9 +243,10 @@ template memakai respons `no-store`, sehingga hasil v3 setelah deploy yang benar
 adalah indikasi source/container lama atau target branch yang salah, bukan cache
 browser biasa.
 
-Jangan menjalankan `git reset --hard`, `git clean`, `git push --force`, atau rollback
-database sebagai bagian dari deploy normal. Rollback aplikasi atau restore database
-memerlukan keputusan eksplisit, target yang teridentifikasi, dan recovery plan.
+Jangan menjalankan `git reset --hard`, `git clean`, `git push --force`, atau restore
+database sebagai bagian dari deploy normal. Rollback image otomatis hanya terjadi
+ketika release baru gagal gate; restore database tetap memerlukan keputusan eksplisit,
+target yang teridentifikasi, dan recovery plan.
 
 Alert GitHub **dev had recent pushes** aman diabaikan selama pekerjaan masih dalam
 tahap development. Alert tersebut bukan instruksi untuk menarik perubahan ke device
