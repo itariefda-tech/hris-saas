@@ -100,6 +100,28 @@ class EmployeeCore7Repository:
                   )
             )
         """
+        account_state_expression = f"""
+            CASE
+                WHEN NOT ({registered_account_clause}) THEN 'unregistered'
+                WHEN EXISTS(
+                    SELECT 1 FROM users account_user
+                    WHERE account_user.tenant_id = COALESCE(ee.tenant_id,e.tenant_id)
+                      AND account_user.role='employee'
+                      AND lower(trim(account_user.email))=lower(trim(COALESCE(NULLIF(ee.work_email,''),NULLIF(e.email,''),'')))
+                      AND COALESCE(account_user.is_active,0)=0
+                ) THEN 'registered_disabled'
+                WHEN EXISTS(
+                    SELECT 1 FROM users account_user
+                    WHERE account_user.tenant_id = COALESCE(ee.tenant_id,e.tenant_id)
+                      AND account_user.role='employee'
+                      AND lower(trim(account_user.email))=lower(trim(COALESCE(NULLIF(ee.work_email,''),NULLIF(e.email,''),'')))
+                      AND COALESCE(account_user.is_active,0)=1
+                      AND COALESCE(account_user.must_change_password,0)=0
+                      AND NULLIF(trim(COALESCE(account_user.selfie_path,'')),'') IS NOT NULL
+                ) THEN 'registered_ready'
+                ELSE 'registered_setup_pending'
+            END
+        """
         if tenant_id is not None:
             clauses.append("COALESCE(ee.tenant_id,e.tenant_id)=?")
             params.append(tenant_id)
@@ -118,6 +140,9 @@ class EmployeeCore7Repository:
             clauses.append(registered_account_clause)
         elif account_registration == "unregistered":
             clauses.append(f"NOT ({registered_account_clause})")
+        elif account_registration in {"registered_setup_pending", "registered_ready", "registered_disabled"}:
+            clauses.append(f"({account_state_expression})=?")
+            params.append(account_registration)
         for key, column in (("department_id", "ee.department_id"), ("position_id", "ee.position_id"), ("job_level_id", "ee.job_level_id"), ("site_id", "e.site_id")):
             if filters.get(key):
                 clauses.append(f"{column}=?")
@@ -141,6 +166,21 @@ class EmployeeCore7Repository:
         sort = sort_map.get(filters.get("sort"), sort_map["name"])
         direction = "DESC" if str(filters.get("direction") or "asc").lower() == "desc" else "ASC"
         total = int(self.conn.execute(f"SELECT COUNT(*) FROM employees e LEFT JOIN employee_employments ee ON ee.employee_id=e.id AND ee.deleted_at IS NULL LEFT JOIN employee_personal_profiles pp ON pp.employee_id=e.id AND pp.deleted_at IS NULL WHERE {where}", tuple(params)).fetchone()[0])
+        has_assisted_provisioning = self.conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='employee_account_provisionings'"
+        ).fetchone() is not None
+        assisted_projection = (
+            """
+            (SELECT p.id FROM employee_account_provisionings p
+             WHERE p.employee_id=e.id AND p.tenant_id=COALESCE(ee.tenant_id,e.tenant_id)
+             LIMIT 1) AS directory_assisted_provisioning_id,
+            (SELECT p.credential_expires_at FROM employee_account_provisionings p
+             WHERE p.employee_id=e.id AND p.tenant_id=COALESCE(ee.tenant_id,e.tenant_id)
+             LIMIT 1) AS directory_credential_expires_at,
+            """
+            if has_assisted_provisioning
+            else "NULL AS directory_assisted_provisioning_id, NULL AS directory_credential_expires_at,"
+        )
         sql = f"""
             SELECT e.*, COALESCE(ee.employee_number,e.employee_number,e.nik) AS directory_employee_number,
                    COALESCE(e.full_name,e.name) AS directory_full_name,
@@ -158,6 +198,8 @@ class EmployeeCore7Repository:
                          AND NULLIF(trim(ea.address_line), '') IS NOT NULL
                    ) AS directory_has_registered_address,
                    CASE WHEN {profile_incomplete_clause} THEN 1 ELSE 0 END AS directory_is_profile_incomplete,
+                   ({account_state_expression}) AS directory_account_state,
+                   {assisted_projection}
                    COALESCE(ee.employment_status,CASE WHEN e.is_active=1 THEN 'active' ELSE 'inactive' END) AS directory_status,
                    ee.department_id AS directory_department_id, ee.position_id AS directory_position_id,
                    ee.job_level_id AS directory_job_level_id,

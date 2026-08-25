@@ -25,6 +25,7 @@ code_references:
   - services/employee/bulk_movement.py
   - services/employee/lifecycle_service.py
   - services/employee/bulk_lifecycle.py
+  - services/account_provisioning.py
   - services/employee/validation.py
   - services/employee/permissions.py
   - migrations/20260710_employee_core7_phase2.sql
@@ -97,7 +98,9 @@ batch/version/digest/token-hash/idempotency/audit persistence dan atomic individ
 Movement `DRAFT`; Submit/Approve/Apply dan downstream tidak dibypass. Phase J
 menambahkan execute Resign dan `Nonaktifkan / Arsipkan` maksimum 20 Employee dengan
 typed confirmation, stale/version recheck, replay, reload history, dan all-or-none
-rollback. Assisted account tetap preview read-only.
+rollback. Pada boundary Phase J assisted account masih preview-only; Phase K kemudian
+menambahkan execute assisted account yang tetap terpisah dari Employee lifecycle dan
+downstream domain.
 
 Single dan bulk Resign memakai `ResignationService` yang sama dengan transaksi dimiliki
 caller. Server menghitung grid finansial per Employee, menulis resignation `completed`
@@ -112,14 +115,26 @@ concern terpisah.
 
 Contract Extension belum ditawarkan pada common-form karena membutuhkan detail kontrak
 per Employee. Permission Resign memerlukan dedicated bulk permission plus Employee
-action authority; Archive memerlukan dedicated permission; assisted account default-off
-untuk role biasa dan tetap read-only.
+action authority; Archive memerlukan dedicated permission; assisted account memakai
+dedicated `employee_account.provision` dan tetap default-off untuk role biasa.
 
-Admin-assisted Employee account provisioning mutation belum tersedia pada runtime.
-Registrasi mandiri saat ini meminta password dan selfie dalam satu request,
-sedangkan `must_change_password` hanya menampilkan peringatan dan belum menjadi route/API
-gate. Existing single-row Movement memakai request/approval owner canonical. Single dan
-bulk Resign kini memakai shared lifecycle owner; single dan bulk Admin Archive memakai
+Admin-assisted Employee account provisioning sekarang tersedia secara lokal melalui
+Platform/Auth owner. Execute membuat exact-tenant User role Employee hanya untuk
+lifecycle login-eligible dan canonical work email yang valid, menggunakan password
+sementara acak 16 karakter dengan expiry 72 jam. Plaintext hanya dikembalikan pada
+response sukses pertama dengan `no-store`, tidak dipersist, dan ditampilkan lewat
+reveal/copy satu Employee per satu Employee. Reissue yang auditable mencabut credential
+dan session lama; password existing tidak dapat dibaca. Status Directory membedakan
+`Unregistered`, `Registered - Setup pending`, `Registered - Ready`, dan
+`Registered - Disabled`.
+
+Registrasi mandiri tetap meminta password dan selfie dalam satu request. Assisted User
+`Setup pending` belum boleh masuk dashboard: login ditolak server-side, termasuk bila
+credential sudah kedaluwarsa, sampai Phase L menyediakan onboarding-only photo/password
+gate. Provisioning tidak mengaktifkan Employee dan tidak membuat Assignment, PKWT,
+Attendance, atau Payroll. Existing single-row Movement memakai request/approval owner
+canonical. Single dan bulk Resign kini memakai shared lifecycle owner; single dan bulk
+Admin Archive memakai
 canonical soft Archive dan tidak menghapus history. Karena itu bulk action tidak
 dibangun sebagai loop browser atas endpoint lama. Rancangan bertahap, security decision,
 dan acceptance gate tercatat pada [Assignment & Deployment — planned Employee bulk
@@ -130,8 +145,11 @@ legacy provisioning convergence telah dibekukan. Phase H dibuktikan oleh 49 test
 Phase I oleh 96 tests. Phase J selesai pada 2026-08-25 dengan final gate 100
 service/API/database/dependency/Chromium tests: shared Resign owner, financial/impact
 preview, lifecycle/account effect, dependency-safe soft Archive, atomic rollback,
-idempotent replay, dan no-hard-delete terbukti. Phase K assisted provisioning menjadi
-langkah berikutnya; account mutation tetap HOLD sampai Phase K–L selesai.
+idempotent replay, dan no-hard-delete terbukti. Phase K selesai lokal pada 2026-08-25
+dengan final Phase H–K/downstream gate 49 PASS: migration additive, guard tenant/role/
+email, atomicity, one-time credential, reissue/session revocation, expiry denial, status
+projection, reload tanpa secret, dan Chromium reveal/copy terbukti. External account
+mutation/deployment tetap HOLD sampai Phase L–M selesai.
 
 Employee Detail and the standalone Edit Employee form read the same canonical
 Employee aggregate. Edit hydration starts from the root compatibility row and then

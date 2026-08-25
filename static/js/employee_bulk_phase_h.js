@@ -20,6 +20,10 @@
   const lifecyclePreviewUrl = root.dataset.lifecyclePreviewUrl || '';
   const lifecycleExecuteUrl = root.dataset.lifecycleExecuteUrl || '';
   const lifecycleBatchDetailTemplate = root.dataset.lifecycleBatchDetailTemplate || '';
+  const accountPreviewUrl = root.dataset.accountPreviewUrl || '';
+  const accountExecuteUrl = root.dataset.accountExecuteUrl || '';
+  const accountBatchDetailTemplate = root.dataset.accountBatchDetailTemplate || '';
+  const accountReissueTemplate = root.dataset.accountReissueTemplate || '';
   const csrfToken = root.dataset.csrfToken || document.querySelector('meta[name="csrf-token"]')?.content || '';
   const modal = document.querySelector('[data-employee-bulk-preview-modal]');
   const modalTitle = modal?.querySelector('[data-employee-bulk-preview-title]');
@@ -50,11 +54,19 @@
   const lifecycleConfirm = modal?.querySelector('[data-employee-bulk-lifecycle-confirm]');
   const lifecycleExecute = modal?.querySelector('[data-employee-bulk-lifecycle-execute]');
   const lifecycleRefresh = modal?.querySelector('[data-employee-bulk-lifecycle-refresh]');
+  const accountModal = document.querySelector('[data-employee-account-modal]');
+  const accountForm = accountModal?.querySelector('[data-employee-account-form]');
+  const accountFormState = accountModal?.querySelector('[data-employee-account-form-state]');
+  const accountExecutePanel = modal?.querySelector('[data-employee-account-execute-panel]');
+  const accountExecute = modal?.querySelector('[data-employee-account-execute]');
+  const accountRefresh = modal?.querySelector('[data-employee-account-refresh]');
   let selecting = false;
   let requestPending = false;
   let lastFocused = null;
   let currentMovementBatch = null;
   let currentLifecycleBatch = null;
+  let currentAccountBatch = null;
+  let oneTimeCredentials = [];
 
   const selectedIds = () => checkboxes.filter((checkbox) => checkbox.checked).map((checkbox) => Number(checkbox.value));
   const selectedRows = () => Array.from(root.querySelectorAll('[data-employee-bulk-row]')).filter((row) => row.querySelector('[data-employee-bulk-checkbox]')?.checked);
@@ -123,6 +135,8 @@
     if (open) {
       modal.querySelector('[data-employee-bulk-preview-close]')?.focus();
     } else {
+      oneTimeCredentials = [];
+      modalList?.replaceChildren();
       lastFocused?.focus?.();
     }
   };
@@ -214,6 +228,20 @@
     if (lifecycleState) lifecycleState.textContent = '';
   };
 
+  const setAccountModalOpen = (open) => {
+    if (!accountModal || !accountForm) return;
+    accountModal.hidden = !open;
+    accountModal.setAttribute('aria-hidden', open ? 'false' : 'true');
+    document.body.style.overflow = open ? 'hidden' : '';
+    if (!open) {
+      lastFocused?.focus?.();
+      return;
+    }
+    accountForm.reset();
+    if (accountFormState) accountFormState.textContent = '';
+    accountForm.querySelector('[name="private_delivery_acknowledged"]')?.focus();
+  };
+
   const targetKeysForType = (type) => ({
     PROMOTION: ['position', 'job-level'],
     DEMOTION: ['position', 'job-level'],
@@ -287,6 +315,7 @@
     if (modalTitle) modalTitle.textContent = `Preview ${data.action_label || 'aksi kolektif'}`;
     const isMovementPhaseI = data.phase === 'I' && data.action === 'movement';
     const isLifecyclePhaseJ = data.phase === 'J' && ['resign', 'archive'].includes(data.action);
+    const isAccountPhaseK = data.phase === 'K' && data.action === 'account_provision';
     if (isMovementPhaseI) {
       modalState.textContent = `Preview tersimpan sebagai batch ${data.batch_id} dan berlaku sampai ${data.preview_expires_at}. Draft hanya dapat dibuat bila seluruh baris eligible.`;
       if (phaseNote) phaseNote.textContent = 'Preview Phase I menyimpan metadata batch/audit, tetapi belum mengubah Employee atau membuat Movement. Execute hanya membuat Draft; workflow Submit, Approve, dan Apply tetap terpisah.';
@@ -297,6 +326,7 @@
         idempotencyKey: null,
       };
       currentLifecycleBatch = null;
+      currentAccountBatch = null;
     } else if (isLifecyclePhaseJ) {
       modalState.textContent = `Preview lifecycle tersimpan sebagai batch ${data.batch_id} dan berlaku sampai ${data.preview_expires_at}. Seluruh baris harus eligible agar transaksi dapat dijalankan.`;
       if (phaseNote) phaseNote.textContent = data.action === 'resign'
@@ -311,11 +341,24 @@
         idempotencyKey: null,
       };
       currentMovementBatch = null;
+      currentAccountBatch = null;
+    } else if (isAccountPhaseK) {
+      modalState.textContent = `Preview provisioning tersimpan sebagai batch ${data.batch_id} dan berlaku sampai ${data.preview_expires_at}. Password hanya tersedia sekali setelah execute berhasil.`;
+      if (phaseNote) phaseNote.textContent = 'Phase K: akun dibuat sebagai Registered - Setup pending dengan password unik maksimal 72 jam. Akses tetap dikunci sampai Phase L; Employee, Assignment, PKWT, Attendance, dan Payroll tidak diubah.';
+      currentAccountBatch = {
+        batchId: data.batch_id,
+        previewToken: data.preview_token,
+        previewDigest: data.preview_digest,
+        idempotencyKey: null,
+      };
+      currentMovementBatch = null;
+      currentLifecycleBatch = null;
     } else {
       modalState.textContent = `Batas aksi ${data.limit}; hasil ini read-only dan tombol eksekusi belum tersedia pada Phase H.`;
       if (phaseNote) phaseNote.textContent = 'Preview Phase H hanya membaca kesiapan data dan tidak mengubah Employee, akun, Assignment, Attendance, atau Payroll.';
       currentMovementBatch = null;
       currentLifecycleBatch = null;
+      currentAccountBatch = null;
     }
     modalSummary.hidden = false;
     const counts = {
@@ -392,6 +435,13 @@
       lifecycleExecute.textContent = data.action === 'archive' ? 'Arsipkan seluruh Employee' : 'Proses seluruh Resign';
     }
     if (lifecycleRefresh) lifecycleRefresh.hidden = true;
+    if (accountExecutePanel) accountExecutePanel.hidden = !isAccountPhaseK || !data.execute_available;
+    if (accountExecute) {
+      accountExecute.disabled = !isAccountPhaseK || !data.execute_available;
+      accountExecute.hidden = false;
+      accountExecute.textContent = `Daftarkan ${data.eligible_count || 0} akun eligible`;
+    }
+    if (accountRefresh) accountRefresh.hidden = true;
   };
 
   const previewAction = async (action, trigger) => {
@@ -406,8 +456,10 @@
     if (modalSummary) modalSummary.hidden = true;
     if (movementExecutePanel) movementExecutePanel.hidden = true;
     if (lifecycleExecutePanel) lifecycleExecutePanel.hidden = true;
+    if (accountExecutePanel) accountExecutePanel.hidden = true;
     currentMovementBatch = null;
     currentLifecycleBatch = null;
+    currentAccountBatch = null;
     modalList?.replaceChildren();
     setModalOpen(true);
     try {
@@ -496,6 +548,167 @@
       setModalOpen(true);
     } catch (error) {
       if (lifecycleState) lifecycleState.textContent = error?.message || 'Preview lifecycle gagal.';
+    } finally {
+      requestPending = false;
+      syncSelection();
+    }
+  };
+
+  const previewAccount = async () => {
+    const employeeIds = selectedIds();
+    const acknowledged = accountForm?.querySelector('[name="private_delivery_acknowledged"]')?.checked === true;
+    if (!employeeIds.length || requestPending || !accountPreviewUrl) return;
+    if (!acknowledged) {
+      if (accountFormState) accountFormState.textContent = 'Konfirmasi penyampaian kredensial melalui jalur privat wajib dicentang.';
+      return;
+    }
+    requestPending = true;
+    syncSelection();
+    if (accountFormState) accountFormState.textContent = 'Memeriksa email, lifecycle, tenant, dan status akun Employee terpilih…';
+    try {
+      const response = await fetch(accountPreviewUrl, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
+        body: JSON.stringify({ employee_ids: employeeIds, private_delivery_acknowledged: true }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || !payload.ok) throw new Error(payload.message || 'Preview provisioning akun tidak dapat dibuat.');
+      setAccountModalOpen(false);
+      renderPreview(payload.data || {});
+      setModalOpen(true);
+    } catch (error) {
+      if (accountFormState) accountFormState.textContent = error?.message || 'Preview provisioning akun gagal.';
+    } finally {
+      requestPending = false;
+      syncSelection();
+    }
+  };
+
+  const renderCredentialCards = (credentials, heading) => {
+    if (!modalList) return;
+    oneTimeCredentials = Array.isArray(credentials) ? credentials.map((item) => ({ ...item })) : [];
+    modalList.replaceChildren();
+    oneTimeCredentials.forEach((item, index) => {
+      const card = document.createElement('article');
+      card.className = 'employee-account-credential';
+      appendText(card, 'strong', item.full_name || item.employee_number || `Employee ${item.employee_id}`);
+      appendText(card, 'small', `${item.employee_number || '-'} · ${item.work_email || '-'}`);
+      appendText(card, 'small', `Berlaku sampai ${item.credential_expires_at || '-'} · akses masih Setup pending`);
+      const secret = document.createElement('code');
+      secret.hidden = true;
+      secret.setAttribute('aria-live', 'polite');
+      card.appendChild(secret);
+      const reveal = document.createElement('button');
+      reveal.className = 'btn secondary';
+      reveal.type = 'button';
+      reveal.textContent = 'Tampilkan & salin';
+      reveal.addEventListener('click', async () => {
+        const password = oneTimeCredentials[index]?.temporary_password || '';
+        if (!password) {
+          reveal.textContent = 'Password tidak tersedia — buat ulang';
+          reveal.disabled = true;
+          return;
+        }
+        secret.textContent = password;
+        secret.hidden = false;
+        try {
+          await navigator.clipboard.writeText(password);
+          reveal.textContent = 'Tersalin — tetap tampil di sesi ini';
+        } catch (_error) {
+          reveal.textContent = 'Ditampilkan — salin manual';
+        }
+      });
+      card.appendChild(reveal);
+      modalList.appendChild(card);
+    });
+    if (!oneTimeCredentials.length) {
+      appendText(modalList, 'p', 'Tidak ada password baru pada response ini. Jika response sebelumnya hilang, gunakan Buat ulang password sementara per Employee.');
+    }
+    if (modalTitle) modalTitle.textContent = heading;
+  };
+
+  const renderAccountExecution = (data) => {
+    if (!modalState) return;
+    const credentials = data.credentials || [];
+    modalState.textContent = `${data.created_count || credentials.length} akun dibuat sebagai Registered - Setup pending. Password tidak disimpan dan hanya tersedia pada response sukses ini.`;
+    if (phaseNote) phaseNote.textContent = 'Sampaikan satu per satu melalui jalur privat. Akses dashboard tetap dikunci sampai onboarding Phase L selesai.';
+    renderCredentialCards(credentials, 'Akun berhasil didaftarkan');
+    if (modalSummary) modalSummary.hidden = true;
+    if (accountExecutePanel) accountExecutePanel.hidden = false;
+    if (accountExecute) accountExecute.hidden = true;
+    if (accountRefresh) accountRefresh.hidden = false;
+  };
+
+  const executeAccount = async () => {
+    if (!currentAccountBatch || requestPending || !accountExecuteUrl) return;
+    if (!window.confirm('Daftarkan seluruh akun eligible sekarang? Setiap password bersifat unik, berlaku maksimal 72 jam, dan harus disampaikan melalui jalur privat.')) return;
+    requestPending = true;
+    if (accountExecute) accountExecute.disabled = true;
+    currentAccountBatch.idempotencyKey ||= globalThis.crypto?.randomUUID?.() || `account-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+    if (modalState) modalState.textContent = 'Mendaftarkan akun secara atomic…';
+    try {
+      const response = await fetch(accountExecuteUrl, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRF-Token': csrfToken,
+          'Idempotency-Key': currentAccountBatch.idempotencyKey,
+        },
+        body: JSON.stringify({ preview_token: currentAccountBatch.previewToken, preview_digest: currentAccountBatch.previewDigest }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || !payload.ok) throw new Error(payload.message || 'Provisioning akun tidak dapat dijalankan.');
+      renderAccountExecution(payload.data || {});
+    } catch (error) {
+      if (modalState) modalState.textContent = error?.message || 'Provisioning gagal; tidak ada akun parsial.';
+      if (accountExecute) accountExecute.disabled = false;
+    } finally {
+      requestPending = false;
+      syncSelection();
+    }
+  };
+
+  const reissueAccount = async (button) => {
+    if (requestPending || !accountReissueTemplate) return;
+    const employeeId = Number(button.dataset.employeeId || 0);
+    if (!employeeId) return;
+    const name = button.dataset.employeeName || button.dataset.employeeNumber || 'Employee ini';
+    if (!window.confirm(`Buat ulang password sementara untuk ${name}? Password sebelumnya langsung tidak berlaku dan seluruh sesi aktif akun tersebut akan dicabut.`)) return;
+    requestPending = true;
+    lastFocused = button;
+    oneTimeCredentials = [];
+    if (modalTitle) modalTitle.textContent = 'Membuat ulang password sementara';
+    if (modalState) modalState.textContent = 'Memproses dan mencabut password sementara sebelumnya…';
+    if (modalSummary) modalSummary.hidden = true;
+    if (movementExecutePanel) movementExecutePanel.hidden = true;
+    if (lifecycleExecutePanel) lifecycleExecutePanel.hidden = true;
+    if (accountExecutePanel) accountExecutePanel.hidden = true;
+    modalList?.replaceChildren();
+    setModalOpen(true);
+    const url = accountReissueTemplate.replace('__EMPLOYEE_ID__', String(employeeId));
+    const idempotencyKey = globalThis.crypto?.randomUUID?.() || `reissue-${employeeId}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+    try {
+      const response = await fetch(url, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRF-Token': csrfToken,
+          'Idempotency-Key': idempotencyKey,
+        },
+        body: '{}',
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || !payload.ok) throw new Error(payload.message || 'Password sementara tidak dapat dibuat ulang.');
+      const result = payload.data || {};
+      if (modalState) modalState.textContent = 'Password sebelumnya dan sesi aktif telah dicabut. Password baru hanya tersedia pada response ini.';
+      if (phaseNote) phaseNote.textContent = 'Sampaikan password baru melalui jalur privat. Employee tetap berstatus Setup pending sampai onboarding Phase L.';
+      renderCredentialCards([result], 'Password sementara berhasil dibuat ulang');
+    } catch (error) {
+      if (modalTitle) modalTitle.textContent = 'Buat ulang password gagal';
+      if (modalState) modalState.textContent = error?.message || 'Password sementara tidak dapat dibuat ulang.';
     } finally {
       requestPending = false;
       syncSelection();
@@ -683,6 +896,12 @@
         setLifecycleModalOpen(true, action);
         return;
       }
+      if (action === 'account_provision') {
+        closeMenu();
+        lastFocused = button;
+        setAccountModalOpen(true);
+        return;
+      }
       previewAction(action, button);
     });
   });
@@ -754,6 +973,22 @@
   lifecycleExecute?.addEventListener('click', executeLifecycle);
   lifecycleRefresh?.addEventListener('click', refreshLifecycleBatch);
 
+  accountForm?.addEventListener('submit', (event) => {
+    event.preventDefault();
+    previewAccount();
+  });
+  document.querySelectorAll('[data-employee-account-close]').forEach((button) => {
+    button.addEventListener('click', () => setAccountModalOpen(false));
+  });
+  accountModal?.addEventListener('click', (event) => {
+    if (event.target === accountModal) setAccountModalOpen(false);
+  });
+  accountExecute?.addEventListener('click', executeAccount);
+  accountRefresh?.addEventListener('click', () => window.location.reload());
+  root.querySelectorAll('[data-employee-account-reissue]').forEach((button) => {
+    button.addEventListener('click', () => reissueAccount(button));
+  });
+
   document.querySelectorAll('[data-employee-bulk-preview-close]').forEach((button) => {
     button.addEventListener('click', () => setModalOpen(false));
   });
@@ -772,6 +1007,10 @@
     }
     if (lifecycleModal && !lifecycleModal.hidden) {
       setLifecycleModalOpen(false);
+      return;
+    }
+    if (accountModal && !accountModal.hidden) {
+      setAccountModalOpen(false);
       return;
     }
     if (modal && !modal.hidden) {

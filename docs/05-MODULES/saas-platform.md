@@ -13,6 +13,7 @@ code_references:
   - app.py
   - deploy.sh
   - services/approval_routing/
+  - services/account_provisioning.py
   - migrations/20260817_approval_routing_phase2.sql
   - tests/test_approval_routing_phase2_foundation.py
   - tests/test_workforce_saas_phase2_3_baseline.py
@@ -28,14 +29,17 @@ Company Profile completion can gate tenant admin workflows. Tests must establish
 
 Status is `PARTIAL`: local runtime foundations are broad, while production billing/provider orchestration, hosted workers/schedulers, PostgreSQL equivalence, and deployment observability require external evidence.
 
-Employee assisted-account Phase G membekukan Platform/Auth sebagai future credential
-dan first-login onboarding owner. Unique expiring temporary credential dan audited
-reissue disetujui; reissue menghasilkan kode baru serta merevoke kode/session lama,
-bukan membaca plaintext password. Shared Employee password, reversible password
-storage, dan password retrieval API dilarang. Phase H kini menyediakan Employee-owned
-selection serta read-only identity/account eligibility preview; Platform/Auth belum
-membuat credential atau mengubah onboarding. Credential mutation tetap menunggu Phase
-K–L dan regression gate.
+Employee assisted-account Phase K kini mempunyai Platform/Auth credential owner secara
+lokal. Service membuat exact-tenant User Employee melalui atomic batch dengan password
+acak unik 16 karakter yang berlaku 72 jam, mengembalikan plaintext sekali dengan
+response `no-store`, dan hanya menyimpan hash/expiry/revision/audit metadata. Audited
+reissue menghasilkan kode baru, merevoke kode dan session lama, dan tidak membaca
+password existing. Shared Employee password, reversible password storage, dan password
+retrieval API dilarang. Employee-owned selection/eligibility tetap memasok identity
+snapshot; provisioning tidak mengambil alih Employee lifecycle atau Assignment.
+Assisted account login tetap fail-closed sampai Platform/Auth Phase L menyediakan
+onboarding-only photo/password gate. Non-disposable migration, deployment, dan external
+account mutation tetap HOLD sampai Phase L–M dan explicit approval.
 
 Production deployment dari `main` memakai `deploy.sh` executable yang versioned.
 Script menolak checkout kotor/deploy paralel, memakai SQLite native backup yang

@@ -1330,8 +1330,12 @@ def create_app() -> Flask:
             return None
         user = _current_user()
         if user:
-            _touch_user_session(session.get("session_record_id"))
-            return None
+            if _touch_user_session(session.get("session_record_id")):
+                return None
+            session.clear()
+            if request.path.startswith("/api/"):
+                return jsonify(ok=False, message="Session sudah dicabut."), 401
+            return redirect(url_for("index"))
         session.clear()
         if request.path.startswith("/api/"):
             return jsonify(ok=False, message="Session sudah berakhir."), 401
@@ -10677,6 +10681,37 @@ def _record_login_attempt(identifier: str, ip_address: str | None, success: bool
         conn.close()
 
 
+def _assisted_account_login_denial(user_id: int) -> str | None:
+    """Fail closed until the Phase L onboarding-only route gate is available."""
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "employee_account_provisionings"):
+            return None
+        row = conn.execute(
+            """
+            SELECT status,credential_expires_at
+            FROM employee_account_provisionings
+            WHERE user_id=?
+            LIMIT 1
+            """,
+            (user_id,),
+        ).fetchone()
+        if not row or str(row["status"] or "").upper() != "SETUP_PENDING":
+            return None
+        try:
+            expires_at = datetime.fromisoformat(str(row["credential_expires_at"] or ""))
+            if expires_at.tzinfo is None:
+                expires_at = expires_at.replace(tzinfo=timezone.utc)
+            expired = datetime.now(timezone.utc) >= expires_at.astimezone(timezone.utc)
+        except ValueError:
+            expired = True
+        if expired:
+            return "Password sementara sudah kedaluwarsa. Hubungi admin untuk membuat kode baru."
+        return "Akun sudah terdaftar, tetapi akses masih dikunci sampai onboarding foto dan penggantian password tersedia."
+    finally:
+        conn.close()
+
+
 def _validate_login(data: Dict[str, str]) -> AuthResult:
     login_type = (data.get("login_type") or "email").strip().lower()
     identifier = (data.get("identifier") or data.get("email") or data.get("phone") or "").strip()
@@ -10707,6 +10742,9 @@ def _validate_login(data: Dict[str, str]) -> AuthResult:
         return AuthResult(False, "Akun tidak aktif.")
     if not check_password_hash(row["password_hash"], password):
         return AuthResult(False, "Password salah.")
+    assisted_denial = _assisted_account_login_denial(int(row["id"]))
+    if assisted_denial:
+        return AuthResult(False, assisted_denial)
     if row["role"] == "employee":
         employee = _employee_by_email(email, only_active=False)
         if employee and int(employee.get("is_active") or 0) != 1:
@@ -12621,6 +12659,10 @@ def _permission_for_admin_endpoint(endpoint: str | None) -> str | None:
         "admin.employees_bulk_lifecycle_preview": "manage_employees_view",
         "admin.employees_bulk_lifecycle_execute": "manage_employees_actions",
         "admin.employees_bulk_lifecycle_batch_detail": "manage_employees_view",
+        "admin.employees_bulk_account_preview": "employee_account.provision",
+        "admin.employees_bulk_account_execute": "employee_account.provision",
+        "admin.employees_bulk_account_batch_detail": "employee_account.provision",
+        "admin.employees_account_reissue": "employee_account.provision",
         "admin.employees_create": "manage_employees_add",
         "admin.employees_update": "manage_employees_actions",
         "admin.employees_resign": "manage_employees_actions",
@@ -23012,16 +23054,18 @@ def _record_user_session(user: User | None) -> dict | None:
         conn.close()
 
 
-def _touch_user_session(session_id: int | None) -> None:
+def _touch_user_session(session_id: int | None) -> bool:
     if not session_id:
-        return
+        return True
     conn = _db_connect()
     try:
-        if _table_exists(conn, "user_sessions"):
-            conn.execute(
-                "UPDATE user_sessions SET last_seen_at = ? WHERE id = ? AND status = 'active'",
-                (_now_ts(), session_id),
-            )
+        if not _table_exists(conn, "user_sessions"):
+            return True
+        updated = conn.execute(
+            "UPDATE user_sessions SET last_seen_at = ? WHERE id = ? AND status = 'active'",
+            (_now_ts(), session_id),
+        )
+        return int(updated.rowcount or 0) == 1
     finally:
         conn.commit()
         conn.close()
@@ -74118,6 +74162,7 @@ def admin_bp() -> Blueprint:
     @bp.route("/employees", methods=["GET"])
     def employees():
         from services.employee import EmployeeDirectoryService
+        from services.account_provisioning import ensure_employee_account_phase_k_schema
 
         user = _current_user()
         permissions = _effective_permissions_for(user)
@@ -74138,6 +74183,7 @@ def admin_bp() -> Blueprint:
         conn = _db_connect()
         try:
             _ensure_employee_core7_phase10_schema(conn)
+            ensure_employee_account_phase_k_schema(conn)
             actor_payload = _employee_core7_actor_payload(user, permissions)
             directory = EmployeeDirectoryService(conn).search(
                 actor_payload, tenant_id=tenant_id,
@@ -74166,6 +74212,7 @@ def admin_bp() -> Blueprint:
                 f"SELECT id, name FROM job_levels WHERE deleted_at IS NULL {master_scope_sql} ORDER BY level_number, name",
                 master_scope_params,
             ).fetchall()
+            conn.commit()
         finally:
             conn.close()
         employees = directory["items"]
@@ -74359,6 +74406,18 @@ def admin_bp() -> Blueprint:
                     "admin.employees_bulk_lifecycle_batch_detail",
                     batch_id=0,
                 ).replace("/0", "/__BATCH_ID__"),
+            },
+            employee_bulk_account_urls={
+                "preview": url_for("admin.employees_bulk_account_preview"),
+                "execute": url_for("admin.employees_bulk_account_execute"),
+                "batch_detail_template": url_for(
+                    "admin.employees_bulk_account_batch_detail",
+                    batch_id=0,
+                ).replace("/0", "/__BATCH_ID__"),
+                "reissue_template": url_for(
+                    "admin.employees_account_reissue",
+                    employee_id=0,
+                ).replace("/0/", "/__EMPLOYEE_ID__/"),
             },
         )
 
@@ -74751,6 +74810,262 @@ def admin_bp() -> Blueprint:
         finally:
             conn.close()
         return jsonify(ok=True, data=result)
+
+    @bp.route("/employees/bulk/account/preview", methods=["POST"])
+    def employees_bulk_account_preview():
+        from services.account_provisioning import (
+            EmployeeBulkAccountCoordinator,
+            ensure_employee_account_phase_k_schema,
+        )
+        from services.employee import EmployeeServiceError
+
+        user = _current_user()
+        _require_admin(user)
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_EMPLOYEE,
+            permission_keys=["employee_account.provision"],
+        )
+        if denied:
+            return denied
+        tenant_id = _resolve_tenant_id_for_user(user)
+        if not tenant_id:
+            return jsonify(ok=False, code="tenant_context_required", message="Tenant context wajib untuk provisioning akun."), 403
+        payload = request.get_json(silent=True) or {}
+        permissions = _effective_permissions_for(user)
+        conn = _db_connect()
+        try:
+            _ensure_employee_movement_status_rehire_schema(conn)
+            ensure_employee_account_phase_k_schema(conn)
+            result = EmployeeBulkAccountCoordinator(
+                conn,
+                password_hasher=_generate_password_hash,
+            ).preview(
+                _employee_core7_actor_payload(user, permissions),
+                tenant_id=int(tenant_id),
+                employee_ids=payload.get("employee_ids"),
+                private_delivery_acknowledged=payload.get("private_delivery_acknowledged"),
+            )
+            conn.commit()
+        except EmployeeServiceError as exc:
+            conn.rollback()
+            return jsonify(exc.to_dict()), exc.status_code
+        except Exception as exc:
+            conn.rollback()
+            return _employee_core7_error_response(exc)
+        finally:
+            conn.close()
+        _audit_sensitive_route_event(
+            "employee_bulk_account_preview",
+            user,
+            target_resource=f"employee_bulk_batch:{result['batch_id']}",
+            action="employee_bulk_account_preview",
+            entity_type="employee_bulk_batch",
+            entity_id=int(result["batch_id"]),
+            tenant_id=int(tenant_id),
+            after_state={
+                "selected_count": result["selected_count"],
+                "eligible_count": result["eligible_count"],
+                "blocked_count": result["blocked_count"],
+                "unchanged_count": result["unchanged_count"],
+                "private_delivery_acknowledged": True,
+            },
+            severity="high",
+        )
+        return jsonify(ok=True, data=result)
+
+    @bp.route("/employees/bulk/account/execute", methods=["POST"])
+    def employees_bulk_account_execute():
+        from services.account_provisioning import (
+            EmployeeBulkAccountCoordinator,
+            ensure_employee_account_phase_k_schema,
+        )
+        from services.employee import EmployeeBulkConflict, EmployeeServiceError
+
+        user = _current_user()
+        _require_admin(user)
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_EMPLOYEE,
+            permission_keys=["employee_account.provision"],
+        )
+        if denied:
+            return denied
+        tenant_id = _resolve_tenant_id_for_user(user)
+        if not tenant_id:
+            return jsonify(ok=False, code="tenant_context_required", message="Tenant context wajib untuk provisioning akun."), 403
+        payload = request.get_json(silent=True) or {}
+        permissions = _effective_permissions_for(user)
+        audits: list[dict] = []
+        conn = _db_connect()
+        try:
+            _ensure_employee_movement_status_rehire_schema(conn)
+            ensure_employee_account_phase_k_schema(conn)
+            result = EmployeeBulkAccountCoordinator(
+                conn,
+                password_hasher=_generate_password_hash,
+                audit_hook=audits.append,
+            ).execute(
+                _employee_core7_actor_payload(user, permissions),
+                tenant_id=int(tenant_id),
+                preview_token=payload.get("preview_token"),
+                preview_digest=payload.get("preview_digest"),
+                idempotency_key=request.headers.get("Idempotency-Key") or "",
+            )
+            conn.commit()
+        except EmployeeBulkConflict as exc:
+            if exc.details.get("persist_failure"):
+                conn.commit()
+            else:
+                conn.rollback()
+            return jsonify(exc.to_dict()), exc.status_code
+        except EmployeeServiceError as exc:
+            conn.rollback()
+            return jsonify(exc.to_dict()), exc.status_code
+        except Exception as exc:
+            conn.rollback()
+            return _employee_core7_error_response(exc)
+        finally:
+            conn.close()
+        audit_hook = _employee_core7_audit_hook(user)
+        for event in audits:
+            audit_hook(event)
+        _audit_sensitive_route_event(
+            "employee_bulk_account_execute",
+            user,
+            target_resource=f"employee_bulk_batch:{result['batch_id']}",
+            action="employee_bulk_account_execute",
+            entity_type="employee_bulk_batch",
+            entity_id=int(result["batch_id"]),
+            tenant_id=int(tenant_id),
+            after_state={
+                "batch_status": result["batch_status"],
+                "created_count": result["created_count"],
+                "unchanged_count": result["unchanged_count"],
+                "credentials_persisted": False,
+                "access_locked_until_phase_l": True,
+                "idempotent_replay": bool(result.get("idempotent_replay")),
+            },
+            severity="critical",
+        )
+        response = jsonify(ok=True, data=result)
+        response.headers["Cache-Control"] = "no-store, private"
+        response.headers["Pragma"] = "no-cache"
+        return response, 201 if not result.get("idempotent_replay") else 200
+
+    @bp.route("/employees/bulk/account/batches/<int:batch_id>", methods=["GET"])
+    def employees_bulk_account_batch_detail(batch_id: int):
+        from services.account_provisioning import (
+            EmployeeBulkAccountCoordinator,
+            ensure_employee_account_phase_k_schema,
+        )
+        from services.employee import EmployeeServiceError
+
+        user = _current_user()
+        _require_admin(user)
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_EMPLOYEE,
+            permission_keys=["employee_account.provision"],
+        )
+        if denied:
+            return denied
+        tenant_id = _resolve_tenant_id_for_user(user)
+        if not tenant_id:
+            return jsonify(ok=False, code="tenant_context_required", message="Tenant context wajib untuk provisioning akun."), 403
+        conn = _db_connect()
+        try:
+            ensure_employee_account_phase_k_schema(conn)
+            result = EmployeeBulkAccountCoordinator(
+                conn,
+                password_hasher=_generate_password_hash,
+            ).get_batch(
+                _employee_core7_actor_payload(user, _effective_permissions_for(user)),
+                tenant_id=int(tenant_id),
+                batch_id=batch_id,
+            )
+        except EmployeeServiceError as exc:
+            return jsonify(exc.to_dict()), exc.status_code
+        except Exception as exc:
+            return _employee_core7_error_response(exc)
+        finally:
+            conn.close()
+        response = jsonify(ok=True, data=result)
+        response.headers["Cache-Control"] = "no-store, private"
+        return response
+
+    @bp.route("/employees/<int:employee_id>/account/reissue", methods=["POST"])
+    def employees_account_reissue(employee_id: int):
+        from services.account_provisioning import (
+            AccountProvisioningService,
+            ensure_employee_account_phase_k_schema,
+        )
+        from services.employee import EmployeeServiceError
+
+        user = _current_user()
+        _require_admin(user)
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_EMPLOYEE,
+            permission_keys=["employee_account.provision"],
+        )
+        if denied:
+            return denied
+        tenant_id = _resolve_tenant_id_for_user(user)
+        if not tenant_id:
+            return jsonify(ok=False, code="tenant_context_required", message="Tenant context wajib untuk reissue."), 403
+        audits: list[dict] = []
+        conn = _db_connect()
+        try:
+            ensure_employee_account_phase_k_schema(conn)
+            result = AccountProvisioningService(
+                conn,
+                password_hasher=_generate_password_hash,
+                audit_hook=audits.append,
+            ).reissue(
+                _employee_core7_actor_payload(user, _effective_permissions_for(user)),
+                tenant_id=int(tenant_id),
+                employee_id=employee_id,
+                idempotency_key=request.headers.get("Idempotency-Key") or "",
+            )
+            conn.commit()
+        except EmployeeServiceError as exc:
+            conn.rollback()
+            return jsonify(exc.to_dict()), exc.status_code
+        except Exception as exc:
+            conn.rollback()
+            return _employee_core7_error_response(exc)
+        finally:
+            conn.close()
+        audit_hook = _employee_core7_audit_hook(user)
+        for event in audits:
+            audit_hook(event)
+        _audit_sensitive_route_event(
+            "employee_account_reissue",
+            user,
+            target_resource=f"employee:{employee_id}",
+            action="employee_temporary_credential_reissue",
+            entity_type="employee",
+            entity_id=employee_id,
+            tenant_id=int(tenant_id),
+            after_state={
+                "user_id": result["user_id"],
+                "credential_issue_id": result["credential_issue_id"],
+                "credential_version": result["credential_version"],
+                "credential_expires_at": result["credential_expires_at"],
+                "credential_one_time": bool(result["credential_one_time"]),
+                "sessions_revoked": not result.get("idempotent_replay", False),
+            },
+            severity="critical",
+        )
+        response = jsonify(ok=True, data=result)
+        response.headers["Cache-Control"] = "no-store, private"
+        response.headers["Pragma"] = "no-cache"
+        return response, 201 if not result.get("idempotent_replay") else 200
 
     @bp.route("/employees/export.<export_format>", methods=["GET"])
     def employees_export(export_format: str):

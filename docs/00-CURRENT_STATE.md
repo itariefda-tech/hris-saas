@@ -105,19 +105,24 @@ Current active concerns are limited to:
   Assignment identity cutover is intentionally held: 430 pre-existing Employee-child
   foreign-key violations must be audited before the global-FK-validated migration can
   make the User relation optional.
-- Employee bulk selection Phase H, Movement Phase I, dan Resign/Archive Phase J selesai
-  secara lokal. Runtime mempunyai current-page `Pilih`, persisted/versioned/idempotent
+- Employee bulk selection Phase H, Movement Phase I, Resign/Archive Phase J, dan
+  assisted account provisioning Phase K selesai secara lokal. Runtime mempunyai
+  current-page `Pilih`, persisted/versioned/idempotent
   batch, atomic canonical Movement `DRAFT`, shared single/bulk Resign transaction owner,
   financial/impact preview, lifecycle/account disable, serta dependency-safe soft
-  Archive dengan typed confirmation. Hard delete tidak tersedia pada Admin List
-  Employee dan child/history tetap dipertahankan. Assisted account provisioning masih
-  belum mempunyai execute endpoint. Unique expiring temporary credential, repeatable
-  audited reissue, dan first-login photo/password gate tetap frozen untuk Phase K–L.
-  Admin may generate a new usable temporary code but may never read an existing
-  Employee password. Legacy Add Employee/Internal HO auto-provisioning remains a
-  measured convergence target and is not revived as the new owner. Legacy Client
+  Archive dengan typed confirmation. Phase K menambah Platform/Auth-owned atomic
+  provisioning, exact tenant/role/email guard, password sementara unik 16 karakter
+  yang berlaku 72 jam dan hanya tampil sekali, audited reissue dengan session
+  revocation, serta status `Unregistered`, `Setup pending`, `Ready`, dan `Disabled`.
+  Login assisted account tetap fail-closed sampai onboarding photo/password Phase L
+  tersedia. Hard delete tidak tersedia pada Admin List Employee dan child/history tetap
+  dipertahankan. Admin dapat membuat kode baru tetapi tidak pernah membaca password
+  existing. Final local Phase H–K/downstream gate adalah 49 PASS. Auto-provisioning
+  legacy pada Add Employee/Internal HO tetap menjadi convergence target yang terukur
+  dan tidak dihidupkan sebagai owner baru. Legacy Client
   Dashboard removal juga belum dikonvergensikan ke archive owner dan tetap menjadi
-  concern terpisah, bukan alasan memperluas Phase J diam-diam.
+  concern terpisah. Tidak ada migration non-disposable, deployment, atau external
+  account mutation yang dilakukan untuk Phase K.
 - Rotation & Crew external pilot evidence; RCR-0 through RCR-5 and local disposable rehearsal are complete.
 - Duty Coverage Phase 0–9 and the Phase 10 controlled local tenant-19 rollout are
   complete through atomic planned

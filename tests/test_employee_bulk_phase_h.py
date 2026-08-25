@@ -309,7 +309,7 @@ def employee_bulk_phase_h_browser(employee_bulk_phase_h_db):
 
 
 @pytest.mark.skipif(sync_playwright is None, reason="Playwright is not installed")
-def test_phase_h_browser_desktop_selection_and_read_only_preview(employee_bulk_phase_h_browser):
+def test_phase_h_browser_desktop_selection_and_phase_k_preview_boundary(employee_bulk_phase_h_browser):
     base_url = employee_bulk_phase_h_browser["base_url"]
     db_path = employee_bulk_phase_h_browser["db"]["path"]
     before = _database_snapshot(db_path)
@@ -333,6 +333,10 @@ def test_phase_h_browser_desktop_selection_and_read_only_preview(employee_bulk_p
 
         page.locator("[data-employee-bulk-menu-toggle]").click()
         page.get_by_role("menuitem", name="Preview Daftarkan Akun").click()
+        account_modal = page.locator("[data-employee-account-modal]")
+        assert account_modal.is_visible()
+        account_modal.locator('[name="private_delivery_acknowledged"]').check()
+        account_modal.get_by_role("button", name="Buat Preview Akun").click()
         page.locator("[data-employee-bulk-preview-title]").get_by_text(
             "Preview Daftarkan akun oleh Admin", exact=True
         ).wait_for()
@@ -340,7 +344,8 @@ def test_phase_h_browser_desktop_selection_and_read_only_preview(employee_bulk_p
         assert summary.locator('[data-preview-count="selected"]').inner_text() == "2"
         assert summary.locator('[data-preview-count="eligible"]').inner_text() == "1"
         assert summary.locator('[data-preview-count="unchanged"]').inner_text() == "1"
-        assert page.get_by_text("tombol eksekusi belum tersedia", exact=False).is_visible()
+        assert page.get_by_text("Akses tetap dikunci sampai Phase L", exact=False).is_visible()
+        assert page.locator("[data-employee-account-execute]").is_enabled()
         assert not page_errors
         context.close()
         browser.close()

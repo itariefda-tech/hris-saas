@@ -14,6 +14,7 @@ code_references:
   - services/assignment.py
   - services/assignment_identity_migration.py
   - services/employee/readiness.py
+  - services/account_provisioning.py
   - app.py
   - tests/test_assignment_employee_readiness_phase_a.py
   - tests/test_employee_readiness_phase_b.py
@@ -22,6 +23,7 @@ code_references:
   - tests/test_assignment_phase_f_regression.py
   - tests/test_assignment_phase_f_browser_e2e.py
   - tests/test_assignment_data_quality_report.py
+  - tests/test_employee_account_phase_k.py
 ---
 
 # Assignment and Deployment Active Roadmap
@@ -233,7 +235,7 @@ Expected UI matrix:
 
 ## Planned extension — Employee multi-select and admin-assisted account provisioning
 
-Status: **PHASE_J_COMPLETE / PHASE_K_READY**. Phase G membekukan contract pada
+Status: **PHASE_K_COMPLETE / PHASE_L_READY**. Phase G membekukan contract pada
 [evidence Phase G](../../08-REFERENCE/employee/EMPLOYEE_BULK_ASSISTED_ACCOUNT_PHASE_G.md)
 dan Phase H membuktikan selection serta preview read-only pada
 [evidence Phase H](../../08-REFERENCE/employee/EMPLOYEE_BULK_ASSISTED_ACCOUNT_PHASE_H.md).
@@ -432,11 +434,15 @@ First-login flow untuk assisted account:
 
 #### Phase K — Assisted account provisioning
 
-- [ ] Implement platform-owned provisioning service, exact tenant/role/email guards,
+- [x] **COMPLETE — 2026-08-25.** Platform/Auth owner, additive persistence,
+      one-time credential UX, fail-closed pre-Phase-L login lock, dan verification
+      tercatat pada
+      [evidence Phase K](../../08-REFERENCE/employee/EMPLOYEE_BULK_ASSISTED_ACCOUNT_PHASE_K.md).
+- [x] Implement platform-owned provisioning service, exact tenant/role/email guards,
       random expiring credential, one-time result, reset/reissue, dan status projection.
-- [ ] Pastikan provisioning tidak mengaktifkan Employee atau membuat Assignment/PKWT,
+- [x] Pastikan provisioning tidak mengaktifkan Employee atau membuat Assignment/PKWT,
       Attendance, maupun Payroll data.
-- [ ] Implement account modal, blocker preview, acknowledgement, result summary, dan
+- [x] Implement account modal, blocker preview, acknowledgement, result summary, dan
       private one-by-one copy UX.
 
 #### Phase L — First-login onboarding gate
@@ -538,3 +544,4 @@ governance, serta [Employee Import Phase 18](import_data_emplyee.md#phase-18--te
 | 2026-08-25 | EMPLOYEE_BULK_ASSISTED_ACCOUNT_PHASE_H_COMPLETE | List Employee memperoleh mode `Pilih` current-page, checkbox pengganti row menu, collective `⋮`, selected count, mobile fixed action bar, reset warning, serta preview tenant-safe untuk Movement/Resign/archive/account provisioning. Endpoint mengembalikan `read_only=true` dan `execute_available=false`; permission sensitif default-off dan Resign memerlukan dual authority. Service/API/Chromium serta dependency regression final 49 passed. | Local UI/route/service/permission/test/documentation only pada resource disposable. Tidak ada schema/migration, execute endpoint, User/credential/Employee/Assignment/PKWT/Attendance/Payroll mutation, push `main`, atau deployment. Phase I batch coordinator + Movement Draft menjadi rekomendasi berikutnya. |
 | 2026-08-25 | EMPLOYEE_BULK_ASSISTED_ACCOUNT_PHASE_I_COMPLETE | Additive batch/item/event persistence, hashed preview token, digest/version/expiry, actor-bound idempotent execute, reload history, dan common Movement form terhubung ke canonical `MovementService`. Dua Employee menghasilkan dua individual `DRAFT` secara atomic; stale/conflict/tamper/duplicate/second-row failure ditolak tanpa partial Draft. Final service/API/dependency/Chromium gate 96 passed. | Local runtime/schema migration file/test/documentation pada SQLite disposable saja. Submit/Approve/Apply, Employee/Assignment/PKWT/User/credential/Attendance/Payroll tidak dimutasi; tidak ada migration non-disposable, push `main`, atau deployment. Phase J Resign/archive owner refactor menjadi rekomendasi berikutnya. |
 | 2026-08-25 | EMPLOYEE_BULK_ASSISTED_ACCOUNT_PHASE_J_COMPLETE | Single dan bulk Resign memakai shared canonical transaction owner; grid finansial per Employee, server total, Assignment/account/lifecycle impact, typed confirmation, idempotency, reload history, dan all-or-none rollback tersedia. Archive hanya soft-delete Employee Draft/inactive yang bebas dependency, menyimpan lifecycle event, mempertahankan child/history, dan tidak mengekspos hard delete. Final Phase J/dependency/Chromium gate 100 passed. | Local runtime/additive migration file/test/documentation pada SQLite disposable saja. Tidak ada non-disposable migration, assisted-account/User credential creation, first-login gate, push `main`, atau deployment. Legacy Client Dashboard removal dicatat sebagai convergence concern terpisah; Phase K provisioning menjadi rekomendasi berikutnya. |
+| 2026-08-25 | EMPLOYEE_BULK_ASSISTED_ACCOUNT_PHASE_K_COMPLETE | Platform/Auth assisted provisioning membuat exact-tenant User Employee secara atomic dengan random password unik 16 karakter/72 jam, hashed one-time result, actor-bound preview/idempotency, audited reissue, session revocation, empat status Directory, serta private reveal/copy UX. Login assisted account tetap fail-closed sampai Phase L. Final Phase H–K dan downstream gate 49 passed, 0 failed, 0 skipped. | Local runtime/additive migration/test/documentation pada SQLite disposable saja. Tidak ada Employee lifecycle, Assignment/PKWT, Attendance/Payroll mutation, non-disposable migration, push, deployment, atau external account mutation. Phase L onboarding-only photo/password gate menjadi blocker berikutnya sebelum rollout. |
