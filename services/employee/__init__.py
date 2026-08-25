@@ -59,6 +59,10 @@ from .readiness import (
     EMPLOYEE_CRITICAL_FIELDS,
     EmployeeReadinessService,
 )
+from .bulk_preview import (
+    EMPLOYEE_BULK_PREVIEW_ACTIONS,
+    EmployeeBulkPreviewService,
+)
 
 from .core_service import (
     AdditionalInfoService,
@@ -119,6 +123,8 @@ __all__ = [
     "EmployeeImportOperationsService",
     "EmployeeImportApprovalService",
     "EmployeeReadinessService",
+    "EMPLOYEE_BULK_PREVIEW_ACTIONS",
+    "EmployeeBulkPreviewService",
     "CommitResult",
     "ImportIssue",
     "EmployeeService",

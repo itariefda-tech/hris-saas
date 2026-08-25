@@ -11020,6 +11020,9 @@ ROLE_PERMISSION_KEYS = [
     "employee_movement.apply",
     "employee_movement.cancel",
     "employee_workflow.export",
+    "employee.resign.bulk",
+    "employee.archive.bulk",
+    "employee_account.provision",
     "duty_coverage.view",
     "duty_coverage.coordinate",
     "duty_coverage.approve",
@@ -11083,6 +11086,9 @@ ROLE_PERMISSION_LABELS = {
     "employee_movement.apply": "Movement/Rehire: Applier",
     "employee_movement.cancel": "Movement/Rehire: Cancel Semua Request",
     "employee_workflow.export": "Movement/Rehire: Export Audit",
+    "employee.resign.bulk": "Employees: Preview/Proses Resign Massal",
+    "employee.archive.bulk": "Employees: Preview/Arsip Massal",
+    "employee_account.provision": "Employees: Daftarkan Akun oleh Admin",
     "duty_coverage.view": "Penggantian: Lihat",
     "duty_coverage.coordinate": "Penggantian: Koordinasi",
     "duty_coverage.approve": "Penggantian: Approve Terencana",
@@ -12417,6 +12423,12 @@ def _default_role_permissions(role: str) -> dict[str, bool]:
     if role == "hr_superadmin":
         defaults["impersonate_support_access"] = False
         return defaults
+    for key in {
+        "employee.resign.bulk",
+        "employee.archive.bulk",
+        "employee_account.provision",
+    }:
+        defaults[key] = False
     for key in approval_routing_keys:
         defaults[key] = False
     for key in duty_coverage_keys:
@@ -12602,6 +12614,7 @@ def _permission_for_admin_endpoint(endpoint: str | None) -> str | None:
         "admin.organization_structure_position_status": "manage_employees_actions",
         "admin.organization_structure_chart": "manage_employees_view",
         "admin.employees": "manage_employees_view",
+        "admin.employees_bulk_preview": "manage_employees_view",
         "admin.employees_create": "manage_employees_add",
         "admin.employees_update": "manage_employees_actions",
         "admin.employees_resign": "manage_employees_actions",
@@ -74512,6 +74525,16 @@ def admin_bp() -> Blueprint:
             employee["attendance_readiness"] = readiness
             if not readiness.get("ready"):
                 has_readiness_blockers = True
+        workflow_override = bool(user and user.role in {"owner", "hr_superadmin"})
+        employee_bulk_capabilities = {
+            "movement": workflow_override or bool(permissions.get("employee_movement.create")),
+            "resign": workflow_override or (
+                bool(permissions.get("employee.resign.bulk"))
+                and bool(permissions.get("manage_employees_actions"))
+            ),
+            "archive": workflow_override or bool(permissions.get("employee.archive.bulk")),
+            "account_provision": workflow_override or bool(permissions.get("employee_account.provision")),
+        }
         return render_template(
             "dashboard/admin_employees.html",
             user=user,
@@ -74529,7 +74552,47 @@ def admin_bp() -> Blueprint:
             positions=[{"id": row["id"], "name": row["name"]} for row in positions],
             job_levels=[{"id": row["id"], "name": row["name"]} for row in job_levels],
             employee_import_enabled=_employee_import_feature_enabled(tenant_id),
+            employee_bulk_capabilities=employee_bulk_capabilities,
+            employee_bulk_preview_url=url_for("admin.employees_bulk_preview"),
         )
+
+    @bp.route("/employees/bulk/preview", methods=["POST"])
+    def employees_bulk_preview():
+        from services.employee import EmployeeBulkPreviewService, EmployeeServiceError
+
+        user = _current_user()
+        _require_admin(user)
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_EMPLOYEE,
+            permission_keys=["manage_employees", "manage_employees_view"],
+        )
+        if denied:
+            return denied
+        tenant_id = _resolve_tenant_id_for_user(user)
+        if not tenant_id:
+            return jsonify({
+                "ok": False,
+                "code": "tenant_context_required",
+                "message": "Tenant context wajib dipilih sebelum preview Employee.",
+                "details": {},
+            }), 403
+        payload = request.get_json(silent=True) or {}
+        permissions = _effective_permissions_for(user)
+        conn = _db_connect()
+        try:
+            result = EmployeeBulkPreviewService(conn).preview(
+                _employee_core7_actor_payload(user, permissions),
+                tenant_id=int(tenant_id),
+                action=payload.get("action"),
+                employee_ids=payload.get("employee_ids"),
+            )
+        except EmployeeServiceError as exc:
+            return jsonify(exc.to_dict()), exc.status_code
+        finally:
+            conn.close()
+        return jsonify({"ok": True, "data": result})
 
     @bp.route("/employees/export.<export_format>", methods=["GET"])
     def employees_export(export_format: str):

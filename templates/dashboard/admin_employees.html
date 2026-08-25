@@ -13,6 +13,34 @@
   .employee-toolbar--actions > .employee-toolbar-controls { justify-content: flex-end; margin-left: auto; }
   .employee-search-form { display: flex; align-items: center; gap: 8px; }
   .employee-export-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .employee-bulk-toolbar { position: relative; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .employee-bulk-count { display: inline-flex; align-items: center; min-height: 34px; padding: 7px 10px; border: 1px solid var(--border); border-radius: 8px; background: rgba(56,189,248,.10); color: var(--text); font-size: 13px; font-weight: 800; }
+  .employee-bulk-menu-shell { position: relative; display: inline-flex; }
+  .employee-bulk-menu { position: absolute; top: calc(100% + 7px); right: 0; z-index: 70; display: grid; min-width: 230px; overflow: hidden; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); box-shadow: 0 16px 36px rgba(0,0,0,.28); }
+  .employee-bulk-menu[hidden], [data-employee-bulk-hidden][hidden], [data-employee-bulk-normal][hidden] { display: none !important; }
+  .employee-bulk-menu button { display: flex; align-items: center; width: 100%; min-height: 38px; padding: 9px 12px; border: 0; border-bottom: 1px solid var(--border); background: transparent; color: var(--text); font: inherit; font-size: 13px; font-weight: 750; text-align: left; cursor: pointer; }
+  .employee-bulk-menu button:last-child { border-bottom: 0; }
+  .employee-bulk-menu button:hover, .employee-bulk-menu button:focus-visible { background: rgba(56,189,248,.12); outline: none; }
+  .employee-bulk-menu button[data-employee-bulk-action="archive"] { color: #ef4444; }
+  .employee-bulk-checkbox { display: inline-flex; align-items: center; justify-content: flex-end; min-width: 34px; min-height: 34px; }
+  .employee-bulk-checkbox input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+  .employee-bulk-selection-label { display: inline-flex; align-items: center; justify-content: flex-end; gap: 7px; }
+  .employee-bulk-preview-card { width: min(100%, 980px); }
+  .employee-bulk-phase-note { margin: 0; padding: 11px 13px; border: 1px solid rgba(56,189,248,.28); border-radius: 8px; background: rgba(56,189,248,.10); color: var(--text); font-size: 13px; }
+  .employee-bulk-preview-summary { display: grid; grid-template-columns: repeat(4, minmax(120px, 1fr)); gap: 10px; }
+  .employee-bulk-preview-stat { display: grid; gap: 4px; padding: 11px; border: 1px solid var(--border); border-radius: 8px; background: rgba(148,163,184,.08); }
+  .employee-bulk-preview-stat span { color: var(--muted); font-size: 12px; }
+  .employee-bulk-preview-stat strong { color: var(--text); font-size: 19px; }
+  .employee-bulk-preview-state { min-height: 22px; margin: 0; color: var(--muted); font-size: 13px; }
+  .employee-bulk-preview-list { display: grid; gap: 9px; }
+  .employee-bulk-preview-item { display: grid; grid-template-columns: minmax(180px, .9fr) minmax(120px, .4fr) minmax(220px, 1.2fr); gap: 12px; align-items: start; padding: 12px; border: 1px solid var(--border); border-radius: 8px; }
+  .employee-bulk-preview-item strong { display: block; color: var(--text); }
+  .employee-bulk-preview-item small { display: block; margin-top: 3px; color: var(--muted); }
+  .employee-bulk-outcome { display: inline-flex; width: fit-content; padding: 4px 8px; border-radius: 999px; background: rgba(34,197,94,.14); color: #16a34a; font-size: 12px; font-weight: 800; }
+  .employee-bulk-outcome.is-blocked { background: rgba(239,68,68,.14); color: #ef4444; }
+  .employee-bulk-outcome.is-unchanged { background: rgba(245,158,11,.16); color: #d97706; }
+  .employee-bulk-reasons { display: grid; gap: 5px; color: var(--muted); font-size: 12px; }
+  .employee-bulk-reasons p { margin: 0; }
   .employee-search-input { min-width: 260px; min-height: 34px; padding: 7px 10px; font-size: 13px; }
   .employee-search-trigger { min-width: 38px; min-height: 34px; justify-content: center; padding: 7px 10px; font-size: 15px; line-height: 1; }
   .employee-filter-shell { position: relative; }
@@ -110,10 +138,24 @@
   html[data-theme="light"] .employee-modal-header h3 { color: var(--ink); }
   @media (max-width: 760px) { .employee-toolbar-controls, .employee-filter-shell, .employee-search-form { width: 100%; } .employee-search-input { flex: 1 1 auto; min-width: 0; } .employee-filter-panel { left: 0; right: auto; grid-template-columns: 1fr; } .employee-filter-categories { border-right: 0; border-bottom: 1px solid var(--border); } .employee-filter-actions { justify-content: stretch; } .employee-filter-actions .btn { flex: 1 1 0; } }
   @media (max-width: 960px) { .employee-month-overview { grid-template-columns: repeat(2, minmax(0, 1fr)); } .employee-month-kpi:nth-child(2n) { border-right: 0; } }
-  @media (max-width: 640px) { .employee-column-selector-panel { left: 0; right: auto; } .employee-month-overview { grid-template-columns: 1fr; } .employee-month-kpi { border-right: 0; border-bottom: 1px solid var(--border); } .employee-resign-grid, .employee-export-options { grid-template-columns: 1fr; } }
+  @media (max-width: 640px) {
+    .employee-column-selector-panel { left: 0; right: auto; }
+    .employee-month-overview { grid-template-columns: 1fr; }
+    .employee-month-kpi { border-right: 0; border-bottom: 1px solid var(--border); }
+    .employee-resign-grid, .employee-export-options, .employee-bulk-preview-summary { grid-template-columns: 1fr; }
+    .employee-bulk-toolbar.is-selecting { position: fixed; left: 10px; right: 10px; bottom: 10px; z-index: 105; justify-content: center; padding: 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); box-shadow: 0 16px 38px rgba(0,0,0,.34); }
+    .employee-bulk-toolbar.is-selecting .btn { min-width: 44px; min-height: 44px; }
+    .employee-bulk-menu { position: fixed; left: 10px; right: 10px; top: auto; bottom: 66px; min-width: 0; }
+    .employee-bulk-preview-item { grid-template-columns: 1fr; }
+  }
 </style>
 
-<div class="employee-list-shell">
+<div
+  class="employee-list-shell"
+  data-employee-bulk-root
+  data-preview-url="{{ employee_bulk_preview_url }}"
+  data-csrf-token="{{ csrf_token }}"
+>
   <div class="card">
       <div class="employee-toolbar employee-toolbar--actions">
         <div class="employee-toolbar-controls">
@@ -276,6 +318,23 @@
           <div class="employee-export-actions" aria-label="Employee export actions">
             <button class="btn secondary" type="button" data-employee-export-open aria-haspopup="dialog" aria-controls="employee-export-modal">Export</button>
           </div>
+          {% if employee_bulk_capabilities and (employee_bulk_capabilities.movement or employee_bulk_capabilities.resign or employee_bulk_capabilities.archive or employee_bulk_capabilities.account_provision) %}
+          <div class="employee-bulk-toolbar" data-employee-bulk-toolbar aria-label="Aksi kolektif Employee">
+            <button class="btn secondary" type="button" data-employee-bulk-toggle>Pilih</button>
+            <span class="employee-bulk-count" data-employee-bulk-count data-employee-bulk-hidden hidden aria-live="polite">0 dipilih</span>
+            <div class="employee-bulk-menu-shell" data-employee-bulk-hidden hidden>
+              <button class="btn secondary employee-action-trigger" type="button" data-employee-bulk-menu-toggle aria-expanded="false" aria-controls="employee-bulk-action-menu" aria-label="Buka aksi untuk Employee terpilih" disabled>
+                <span class="employee-action-icon" aria-hidden="true">⋮</span>
+              </button>
+              <div class="employee-bulk-menu" id="employee-bulk-action-menu" data-employee-bulk-menu role="menu" hidden>
+                {% if employee_bulk_capabilities.movement %}<button type="button" role="menuitem" data-employee-bulk-action="movement">Preview Movement</button>{% endif %}
+                {% if employee_bulk_capabilities.resign %}<button type="button" role="menuitem" data-employee-bulk-action="resign">Preview Resign</button>{% endif %}
+                {% if employee_bulk_capabilities.archive %}<button type="button" role="menuitem" data-employee-bulk-action="archive">Preview Nonaktifkan / Arsipkan</button>{% endif %}
+                {% if employee_bulk_capabilities.account_provision %}<button type="button" role="menuitem" data-employee-bulk-action="account_provision">Preview Daftarkan Akun</button>{% endif %}
+              </div>
+            </div>
+          </div>
+          {% endif %}
         </div>
       </div>
 
@@ -321,14 +380,20 @@
               <th data-column-key="position">Position</th>
               <th data-column-key="status">Status</th>
               <th data-column-key="join-date">Tanggal Bergabung</th>
-              <th>Actions</th>
+              <th>
+                <span data-employee-bulk-normal>Actions</span>
+                <label class="employee-bulk-selection-label" data-employee-bulk-hidden hidden>
+                  <span>Pilih semua</span>
+                  <input type="checkbox" data-employee-bulk-select-all aria-label="Pilih semua Employee pada halaman ini" />
+                </label>
+              </th>
             </tr>
           </thead>
           <tbody>
             {% for employee in employees %}
             {% set employee_name = employee.directory_full_name or employee.full_name or employee.name or "-" %}
             {% set employee_status = employee.directory_status or employee.employment_status or ("active" if employee.is_active else "inactive") %}
-            <tr>
+            <tr data-employee-bulk-row data-employee-id="{{ employee.id }}">
               <td data-column-key="nip">{{ employee.directory_employee_number or employee.employee_number or employee.nik or "-" }}</td>
               <td data-column-key="name">
                 <div>{{ employee_name }}</div>
@@ -339,7 +404,7 @@
               <td data-column-key="status"><span class="employee-status-badge is-{{ employee_status }}">{{ employee_status|replace("_", " ")|title }}</span></td>
               <td data-column-key="join-date">{{ employee.directory_join_date or employee.join_date or employee.hire_date or employee.created_at or "-" }}</td>
               <td>
-                <div class="employee-actions">
+                <div class="employee-actions" data-employee-bulk-normal>
                   <div class="employee-row-action" data-employee-row-action>
                     <button
                       class="btn secondary employee-action-trigger"
@@ -374,6 +439,9 @@
                     </div>
                   </div>
                 </div>
+                <label class="employee-bulk-checkbox" data-employee-bulk-hidden hidden>
+                  <input type="checkbox" data-employee-bulk-checkbox value="{{ employee.id }}" aria-label="Pilih {{ employee_name }}" />
+                </label>
               </td>
             </tr>
             {% else %}
@@ -407,6 +475,29 @@
         {% endif %}
       </div>
   </div>
+</div>
+
+<div class="employee-modal-backdrop" data-employee-bulk-preview-modal hidden aria-hidden="true">
+  <section class="employee-modal-card employee-bulk-preview-card" role="dialog" aria-modal="true" aria-labelledby="employee-bulk-preview-title">
+    <div class="employee-modal-header">
+      <h3 id="employee-bulk-preview-title" data-employee-bulk-preview-title>Preview aksi kolektif</h3>
+      <button class="employee-modal-close" type="button" data-employee-bulk-preview-close aria-label="Tutup preview aksi kolektif">&times;</button>
+    </div>
+    <div class="employee-modal-body">
+      <p class="employee-bulk-phase-note"><strong>Preview Phase H.</strong> Pemeriksaan ini hanya membaca kesiapan data dan tidak mengubah Employee, akun, Assignment, Attendance, atau Payroll.</p>
+      <p class="employee-bulk-preview-state" data-employee-bulk-preview-state aria-live="polite">Menunggu pilihan aksi.</p>
+      <div class="employee-bulk-preview-summary" data-employee-bulk-preview-summary hidden>
+        <div class="employee-bulk-preview-stat"><span>Dipilih</span><strong data-preview-count="selected">0</strong></div>
+        <div class="employee-bulk-preview-stat"><span>Dapat dilanjutkan</span><strong data-preview-count="eligible">0</strong></div>
+        <div class="employee-bulk-preview-stat"><span>Diblokir</span><strong data-preview-count="blocked">0</strong></div>
+        <div class="employee-bulk-preview-stat"><span>Tidak berubah</span><strong data-preview-count="unchanged">0</strong></div>
+      </div>
+      <div class="employee-bulk-preview-list" data-employee-bulk-preview-list></div>
+    </div>
+    <div class="employee-modal-footer">
+      <button class="btn secondary" type="button" data-employee-bulk-preview-close>Tutup preview</button>
+    </div>
+  </section>
 </div>
 
 <div class="employee-modal-backdrop" id="employee-export-modal" data-employee-export-modal hidden aria-hidden="true">
@@ -949,4 +1040,5 @@
     });
   })();
 </script>
+<script src="{{ url_for('static', filename='js/employee_bulk_phase_h.js') }}"></script>
 {% endblock %}

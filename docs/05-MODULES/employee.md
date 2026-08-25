@@ -81,8 +81,15 @@ pagination, dan export CSV/XLSX. Menu aksi per baris memakai tombol ikon tiga ti
 vertikal dengan accessible name yang menyebut Employee terkait; ikon gear tidak
 digunakan karena menu tersebut berisi aksi record, bukan pengaturan.
 
-Bulk selection dan admin-assisted Employee account provisioning belum tersedia pada
-runtime. Registrasi mandiri saat ini meminta password dan selfie dalam satu request,
+Bulk selection Phase H tersedia sebagai current-page `Pilih` mode dengan checkbox,
+selected count, collective action menu, mobile fixed action bar, serta tenant/RBAC-safe
+read-only preview untuk Movement, Resign, archive, dan assisted account. Preview tidak
+mempunyai execute endpoint dan tidak mengubah Employee/User/credential/Assignment atau
+downstream data. Permission Resign memerlukan dedicated bulk permission plus Employee
+action authority; permission archive dan assisted account default-off untuk role biasa.
+
+Admin-assisted Employee account provisioning mutation belum tersedia pada runtime.
+Registrasi mandiri saat ini meminta password dan selfie dalam satu request,
 sedangkan `must_change_password` hanya menampilkan peringatan dan belum menjadi route/API
 gate. Existing single-row Movement sudah memakai request/approval owner canonical;
 Resign langsung mengubah lifecycle serta menonaktifkan User; tombol Delete hanya
@@ -92,8 +99,10 @@ dan acceptance gate tercatat pada [Assignment & Deployment — planned Employee 
 selection](../06-EXECUTION/active-roadmaps/assignment-deployment.md#planned-extension--employee-multi-select-and-admin-assisted-account-provisioning).
 Phase G selesai pada 2026-08-25: unique temporary credential, repeatable audited
 reissue tanpa plaintext retrieval, selection/action semantics, first-login gate, serta
-legacy provisioning convergence telah dibekukan. Runtime tetap belum berubah dan Phase
-H read-only selection/preview menjadi langkah berikutnya.
+legacy provisioning convergence telah dibekukan. Phase H selesai pada 2026-08-25 dan
+dibuktikan oleh 49 service/API/dependency/Chromium tests tanpa mutation. Phase I batch
+coordinator dan canonical Movement Draft menjadi langkah berikutnya; Resign/archive/
+account execution tetap HOLD.
 
 Employee Detail and the standalone Edit Employee form read the same canonical
 Employee aggregate. Edit hydration starts from the root compatibility row and then
