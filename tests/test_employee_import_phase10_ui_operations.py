@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from io import BytesIO
 import json
+from pathlib import Path
 import sqlite3
 import time
 import tracemalloc
@@ -187,7 +188,11 @@ def test_phase10_list_toolbar_and_workspace_are_separate_accessible_and_single_i
     assert "data-buffer-select-visible" in html
     assert "data-buffer-approve" in html and "data-buffer-reject" in html
     assert "data-buffer-discard" in html and "Hapus Buffer Batch Ini" in html
-    assert "data-buffer-discard-dialog" in html and "data-discard-url-template" in html
+    assert "data-buffer-discard-guidance" in html and "data-discard-url-template" in html
+    assert "data-buffer-discard-dialog" not in html
+    script = (Path(presensi.__file__).parent / "static/js/employee_import_phase10.js").read_text()
+    assert "Yakin ingin menghapus Review Buffer batch ini?" in script
+    assert "Employee yang sudah tersimpan tidak akan dihapus" in script
     assert "data-import-open-confirm" not in html
     assert "Commit Employee draft" not in html
     assert 'data-initial-batch-id="opaque-batch"' in restored.get_data(as_text=True)

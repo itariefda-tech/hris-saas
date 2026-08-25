@@ -203,6 +203,10 @@ def test_review_buffer_browser_upload_select_approve_reload_and_persistence(phas
         page.reload(wait_until="networkidle")
         page.locator("[data-buffer-body]").get_by_text("BUFFER-PW-001", exact=True).wait_for()
         assert page.locator("[data-buffer-body]").get_by_text("Sudah Masuk", exact=True).is_visible()
+        assert page.locator("[data-buffer-discard]").is_disabled()
+        assert "1 kandidat sudah menjadi Employee Draft" in page.locator(
+            "[data-buffer-discard-guidance]"
+        ).inner_text()
         conn = sqlite3.connect(db_path)
         assert conn.execute(
             "SELECT COUNT(*) FROM employees WHERE employee_number='BUFFER-PW-001' AND is_active=0"
@@ -249,11 +253,23 @@ def test_review_buffer_browser_discard_batch_cleans_staging_and_survives_reload(
         page.locator("[data-buffer-body]").get_by_text("BUFFER-PW-DISCARD", exact=True).wait_for()
         discard_button = page.locator("[data-buffer-discard]")
         assert discard_button.is_enabled()
+        confirmation_messages = []
+        page.once(
+            "dialog",
+            lambda dialog: (confirmation_messages.append(dialog.message), dialog.dismiss()),
+        )
         discard_button.click()
-        assert page.locator("[data-buffer-discard-submit]").is_disabled()
-        page.locator("[data-buffer-discard-confirm]").check()
+        assert confirmation_messages
+        assert "Yakin ingin menghapus Review Buffer batch ini?" in confirmation_messages[0]
+        conn = sqlite3.connect(db_path)
+        assert conn.execute(
+            "SELECT COUNT(*) FROM employee_import_candidates WHERE batch_id=?", (batch_id,)
+        ).fetchone()[0] == 1
+        conn.close()
+
+        page.once("dialog", lambda dialog: dialog.accept())
         with page.expect_response(lambda response: response.url.endswith("/buffer/discard")) as discard_response:
-            page.locator("[data-buffer-discard-submit]").click()
+            discard_button.click()
         assert discard_response.value.status == 200, discard_response.value.text()
         page.locator("[data-buffer-operation-result]").filter(
             has_text="1 kandidat dan hasil validasi batch telah dihapus"

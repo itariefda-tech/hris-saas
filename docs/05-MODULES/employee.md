@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: employee
 owner: employee
-last_verified: 2026-08-24
+last_verified: 2026-08-25
 verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/completed-roadmaps/workforce-saas-core/82-EMPLOYEE_DATA_ROADMAP.md
@@ -124,6 +124,10 @@ coordinator; failure isolation, idempotency, audit events, reload persistence, t
 isolation, and Chrome E2E are covered. Only `NEEDS_REVIEW` is approvable. Created
 records remain draft/inactive with no User, Assignment, Attendance, or Payroll side
 effect. Existing committed Employee rows are not retroactively moved.
+Discardable batch memakai konfirmasi browser standar yang menyebut dampak permanen
+dan jalur Batal. Batch `APPROVING`/`IMPORTED` tetap tidak dapat dihapus dan UI
+menjelaskan bahwa riwayatnya dipertahankan untuk audit, sehingga tombol nonaktif tidak
+lagi terlihat seperti kegagalan tanpa alasan.
 Template v3 adds Additional Profile, Skills, Languages, and restricted Medical Notes
 through `AdditionalInfoService` in the same atomic transaction. Medical values are
 permission-gated and excluded from preview/result/issues/audit; private staging has

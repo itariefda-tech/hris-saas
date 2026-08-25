@@ -11,6 +11,13 @@
   const statusBox = root.querySelector('[data-import-status]');
   const errorSummary = root.querySelector('[data-import-error-summary]');
   const mutationsEnabled = root.dataset.mutationsEnabled === 'true';
+  const discardConfirmation = [
+    'Yakin ingin menghapus Review Buffer batch ini?',
+    '',
+    'Seluruh kandidat yang belum diimport, hasil validasi, dan file privat batch akan dihapus permanen. Employee yang sudah tersimpan tidak akan dihapus.',
+    '',
+    'Tindakan ini tidak dapat dibatalkan.',
+  ].join('\n');
   const state = {
     batch: null,
     issuePage: 1,
@@ -250,17 +257,29 @@
   })[status] || status;
   const updateDiscardAction = () => {
     const button = root.querySelector('[data-buffer-discard]');
+    const guidance = root.querySelector('[data-buffer-discard-guidance]');
     if (!button) return;
     const counts = state.batch?.review_summary || state.bufferSummary || {};
     const batchId = state.batch?.batch_id || state.bufferBatchId;
     const hasCandidates = Object.values(counts).some((value) => Number(value) > 0);
-    const unsafe = Number(counts.IMPORTED || 0) > 0 || Number(counts.APPROVING || 0) > 0;
+    const importedCount = Number(counts.IMPORTED || 0);
+    const approvingCount = Number(counts.APPROVING || 0);
+    const unsafe = importedCount > 0 || approvingCount > 0;
     const canDiscard = Boolean(batchId) && hasCandidates && !unsafe
       && state.batch?.review_status !== 'DISCARDED';
     button.disabled = state.busy || !canDiscard;
     button.title = canDiscard
       ? 'Hapus seluruh hasil Review Buffer untuk batch yang sedang dibuka.'
       : (unsafe ? 'Batch yang sedang diproses atau sudah menghasilkan Employee tidak dapat dihapus.' : 'Buka satu batch Review Buffer yang belum diimport.');
+    if (!guidance) return;
+    guidance.hidden = !unsafe;
+    if (importedCount > 0) {
+      guidance.textContent = `${importedCount} kandidat sudah menjadi Employee Draft. Riwayat batch dipertahankan untuk audit dan tidak dapat dihapus dari Review Buffer.`;
+    } else if (approvingCount > 0) {
+      guidance.textContent = `${approvingCount} kandidat sedang diproses. Tunggu proses selesai sebelum melakukan tindakan lain pada batch.`;
+    } else {
+      guidance.textContent = '';
+    }
   };
   const updateBulkActions = () => {
     const count = state.selected.size;
@@ -373,7 +392,6 @@
   const discardBatch = async () => {
     const batchId = state.batch?.batch_id || state.bufferBatchId;
     if (!batchId || state.busy) return;
-    root.querySelector('[data-buffer-discard-dialog]')?.close();
     setBusy(true);
     try {
       const endpoint = root.dataset.discardUrlTemplate.replace('__BATCH_ID__', encodeURIComponent(batchId));
@@ -459,18 +477,11 @@
   const rejectDialog = root.querySelector('[data-buffer-reject-dialog]');
   root.querySelector('[data-buffer-reject]')?.addEventListener('click', () => { root.querySelector('[data-buffer-reject-reason]').value = ''; rejectDialog?.showModal(); root.querySelector('[data-buffer-reject-reason]')?.focus(); });
   root.querySelector('[data-buffer-reject-submit]')?.addEventListener('click', rejectSelected);
-  const discardDialog = root.querySelector('[data-buffer-discard-dialog]');
-  const discardConfirm = root.querySelector('[data-buffer-discard-confirm]');
-  const discardSubmit = root.querySelector('[data-buffer-discard-submit]');
   root.querySelector('[data-buffer-discard]')?.addEventListener('click', () => {
     if (!(state.batch?.batch_id || state.bufferBatchId)) return;
-    discardConfirm.checked = false;
-    discardSubmit.disabled = true;
-    discardDialog?.showModal();
-    discardConfirm?.focus();
+    if (!window.confirm(discardConfirmation)) return;
+    discardBatch();
   });
-  discardConfirm?.addEventListener('change', () => { discardSubmit.disabled = !discardConfirm.checked; });
-  discardSubmit?.addEventListener('click', discardBatch);
   window.addEventListener('popstate', async () => {
     const url = new URL(window.location.href);
     const batchId = url.searchParams.get('batch_id') || '';
