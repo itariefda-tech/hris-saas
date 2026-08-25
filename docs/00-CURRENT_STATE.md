@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: repository
 owner: platform
-last_verified: 2026-08-24
+last_verified: 2026-08-25
 verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/legacy-documentation/root-architecture.md
@@ -105,6 +105,14 @@ Current active concerns are limited to:
   Assignment identity cutover is intentionally held: 430 pre-existing Employee-child
   foreign-key violations must be audited before the global-FK-validated migration can
   make the User relation optional.
+- Employee bulk selection and assisted account Phase G contract is complete as
+  documentation/audit only. `Pilih` mode, bounded Movement/Resign/archive/account
+  preview, unique expiring temporary credential, repeatable audited reissue, and a
+  first-login photo/password gate are frozen. Runtime still has no selection/bulk
+  endpoint or enforced onboarding gate; Phase H read-only selection/preview is next.
+  Admin may generate a new usable temporary code but may never read an existing
+  Employee password. Legacy Add Employee/Internal HO auto-provisioning remains a
+  measured convergence target and is not revived as the new owner.
 - Rotation & Crew external pilot evidence; RCR-0 through RCR-5 and local disposable rehearsal are complete.
 - Duty Coverage Phase 0–9 and the Phase 10 controlled local tenant-19 rollout are
   complete through atomic planned

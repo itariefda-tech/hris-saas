@@ -233,9 +233,10 @@ Expected UI matrix:
 
 ## Planned extension — Employee multi-select and admin-assisted account provisioning
 
-Status: **PLAN_RECORDED / IMPLEMENTATION_HOLD**. Bagian ini adalah rancangan dan belum
-memberi authority untuk membuat User, mengubah lifecycle Employee, atau menjalankan
-bulk mutation pada environment mana pun.
+Status: **PHASE_G_COMPLETE / PHASE_H_READY**. Phase G membekukan contract pada
+[evidence Phase G](../../08-REFERENCE/employee/EMPLOYEE_BULK_ASSISTED_ACCOUNT_PHASE_G.md),
+tetapi belum memberi authority untuk membuat User, mengubah lifecycle Employee, atau
+menjalankan bulk mutation pada environment mana pun.
 
 ### Runtime audit and design boundary
 
@@ -381,11 +382,17 @@ First-login flow untuk assisted account:
 
 #### Phase G — Contract freeze and security decision
 
+- [x] **COMPLETE — 2026-08-25.** Runtime audit, security/account decision, legacy
+      convergence, dan frozen contract tercatat pada
+      [evidence Phase G](../../08-REFERENCE/employee/EMPLOYEE_BULK_ASSISTED_ACCOUNT_PHASE_G.md).
 - [x] Rekam runtime audit, proposed selection UX, action owner, dan first-login gap.
-- [ ] Setujui unique temporary credential dan larangan shared `test1234`.
-- [ ] Bekukan batch limits, all-or-none semantics, state labels, permissions, dan modal
-      copy bersama Product/HR/Security.
-- [ ] Inventarisasi legacy auto-provisioning consumer dan tentukan convergence path;
+- [x] Unique temporary credential dan larangan shared `test1234` disetujui. Admin dapat
+      selalu memperoleh kode usable melalui audited reissue yang merevoke kode lama;
+      plaintext password existing tidak dapat dibaca kembali.
+- [x] Bekukan batch limits, all-or-none semantics, state labels, permissions, modal,
+      dan first-login gate sebagai technical contract. External Product/HR/Security
+      rollout sign-off tetap gate Phase M.
+- [x] Inventarisasi legacy auto-provisioning consumer dan tentukan convergence path;
       jangan membuat provisioning owner paralel.
 
 #### Phase H — Selection UI and read-only preview foundation
@@ -515,3 +522,4 @@ governance, serta [Employee Import Phase 18](import_data_emplyee.md#phase-18--te
 | 2026-08-25 | EMPLOYEE_ROW_ACTION_MENU_ICON_COMPLETE_LOCAL | Tombol teks `Actions` pada setiap baris List Employee diganti menjadi simbol tiga titik vertikal `⋮`, dengan target klik 34x34 px, `aria-haspopup=menu`, relasi `aria-controls`, dan accessible name tenant-safe yang menyebut Employee terkait. Isi menu dan seluruh action endpoint tetap tidak berubah. | Local template/test/documentation only; belum dipromosikan ke `main` atau dideploy. Regression Employee dan Chromium menu interaction 12 passed, 0 failed, 0 skipped. |
 | 2026-08-25 | EMPLOYEE_ROW_ACTION_MENU_ICON_DEPLOYED_ONLINE | Commit `4f50c9a00636` dipromosikan `dev` -> `main` dan dideploy sebagai immutable image `hris-saas-app:4f50c9a00636`. Runtime template memuat ikon `⋮`, accessible name `Buka opsi untuk ...`, serta `aria-haspopup=menu`; HTTP lokal dan publik merespons 200 dengan nol marker traceback/exception/critical/fatal pada log pascadeploy. | Deployment code-only selesai tanpa migration/cutover atau mutation data. Count sebelum/sesudah tetap Employee 48, User 8, Assignment 4, dan Roster 0; SQLite integrity `ok` serta 878 foreign-key violation existing tidak bertambah. Siap untuk UAT browser online. |
 | 2026-08-25 | EMPLOYEE_BULK_ASSISTED_ACCOUNT_PLAN_RECORDED | Rancangan `Pilih` mode, checkbox pengganti row menu, collective `⋮`, bounded preview/execute untuk Movement/Resign/archive/account provisioning, serta first-login photo/password gate direkam sebagai Phase G–M. Audit membuktikan endpoint lama tidak aman untuk di-loop: Movement adalah request workflow, Resign langsung mutasi lifecycle/User, Delete hanya root deactivation, dan `must_change_password` belum menjadi access gate. | Documentation/design only; tidak ada runtime/schema/User/credential/Employee mutation atau deployment. Implementation HOLD sampai unique temporary credential disetujui; shared `test1234` ditolak dari production design. |
+| 2026-08-25 | EMPLOYEE_BULK_ASSISTED_ACCOUNT_PHASE_G_COMPLETE | Product owner menyetujui unique temporary credential. Kebutuhan admin untuk memperoleh kode setelah tampilan awal dibekukan sebagai repeatable audited reissue: setiap reissue menghasilkan kode baru, merevoke kode/session lama, dan tidak pernah membaca plaintext password existing. Batch limits, atomic semantics, permissions, account states, first-login photo/password gate, serta convergence dua legacy auto-provisioning path dibekukan pada evidence Phase G. | Documentation/audit only; tidak ada runtime/schema/permission/User/credential/Employee/Assignment mutation atau deployment. Phase H selection UI dan read-only preview siap menjadi langkah berikutnya; mutation tetap HOLD. |

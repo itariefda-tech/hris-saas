@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: saas-platform
 owner: platform
-last_verified: 2026-08-20
+last_verified: 2026-08-25
 verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/completed-roadmaps/SAAS_TRANSFORMATION_ROADMAP.md
@@ -27,6 +27,14 @@ Active persistence includes tenants, clients, sites, package/subscription/module
 Company Profile completion can gate tenant admin workflows. Tests must establish it before interpreting a redirect as a module failure. Package/module enablement never replaces permission and tenant-resource checks.
 
 Status is `PARTIAL`: local runtime foundations are broad, while production billing/provider orchestration, hosted workers/schedulers, PostgreSQL equivalence, and deployment observability require external evidence.
+
+Employee assisted-account Phase G membekukan Platform/Auth sebagai future credential
+dan first-login onboarding owner. Unique expiring temporary credential dan audited
+reissue disetujui; reissue menghasilkan kode baru serta merevoke kode/session lama,
+bukan membaca plaintext password. Shared Employee password, reversible password
+storage, dan password retrieval API dilarang. Runtime provisioning/onboarding belum
+berubah; Phase H berikutnya hanya selection UI serta read-only preview, sementara
+credential mutation menunggu Phase K–L dan regression gate.
 
 Production deployment dari `main` memakai `deploy.sh` executable yang versioned.
 Script menolak checkout kotor/deploy paralel, memakai SQLite native backup yang

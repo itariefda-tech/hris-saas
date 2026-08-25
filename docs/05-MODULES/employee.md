@@ -90,6 +90,10 @@ menonaktifkan root Employee dan bukan hard delete. Karena itu bulk action tidak 
 dibangun sebagai loop browser atas endpoint lama. Rancangan bertahap, security decision,
 dan acceptance gate tercatat pada [Assignment & Deployment — planned Employee bulk
 selection](../06-EXECUTION/active-roadmaps/assignment-deployment.md#planned-extension--employee-multi-select-and-admin-assisted-account-provisioning).
+Phase G selesai pada 2026-08-25: unique temporary credential, repeatable audited
+reissue tanpa plaintext retrieval, selection/action semantics, first-login gate, serta
+legacy provisioning convergence telah dibekukan. Runtime tetap belum berubah dan Phase
+H read-only selection/preview menjadi langkah berikutnya.
 
 Employee Detail and the standalone Edit Employee form read the same canonical
 Employee aggregate. Edit hydration starts from the root compatibility row and then
