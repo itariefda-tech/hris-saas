@@ -85,6 +85,21 @@ class EmployeeCore7Repository:
                 )
             )
         """
+        registered_account_clause = """
+            EXISTS(
+                SELECT 1
+                FROM users account_user
+                WHERE account_user.tenant_id = COALESCE(ee.tenant_id, e.tenant_id)
+                  AND account_user.role = 'employee'
+                  AND NULLIF(
+                      trim(COALESCE(NULLIF(ee.work_email, ''), NULLIF(e.email, ''), '')),
+                      ''
+                  ) IS NOT NULL
+                  AND lower(trim(account_user.email)) = lower(
+                      trim(COALESCE(NULLIF(ee.work_email, ''), NULLIF(e.email, ''), ''))
+                  )
+            )
+        """
         if tenant_id is not None:
             clauses.append("COALESCE(ee.tenant_id,e.tenant_id)=?")
             params.append(tenant_id)
@@ -98,6 +113,11 @@ class EmployeeCore7Repository:
             params.append(filters["status"])
         if filters.get("profile_completeness") == "incomplete":
             clauses.append(profile_incomplete_clause)
+        account_registration = str(filters.get("account_registration") or "").strip().lower()
+        if account_registration == "registered":
+            clauses.append(registered_account_clause)
+        elif account_registration == "unregistered":
+            clauses.append(f"NOT ({registered_account_clause})")
         for key, column in (("department_id", "ee.department_id"), ("position_id", "ee.position_id"), ("job_level_id", "ee.job_level_id"), ("site_id", "e.site_id")):
             if filters.get(key):
                 clauses.append(f"{column}=?")

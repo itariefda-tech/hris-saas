@@ -129,6 +129,10 @@
                   <span>Status</span>
                   <span class="employee-filter-arrow" aria-hidden="true">›</span>
                 </button>
+                <button class="employee-filter-category" type="button" role="tab" aria-selected="false" data-employee-filter-category="account-registration" aria-controls="employee-filter-section-account-registration">
+                  <span>Status Akun</span>
+                  <span class="employee-filter-arrow" aria-hidden="true">›</span>
+                </button>
                 <button class="employee-filter-category" type="button" role="tab" aria-selected="false" data-employee-filter-category="branch" aria-controls="employee-filter-section-branch">
                   <span>Branch</span>
                   <span class="employee-filter-arrow" aria-hidden="true">›</span>
@@ -162,6 +166,15 @@
                       {% for status in ["active", "inactive", "probation", "contract", "permanent", "resigned", "terminated"] %}
                       <option value="{{ status }}" {% if request.args.get('status') == status %}selected{% endif %}>{{ status|replace('_', ' ')|title }}</option>
                       {% endfor %}
+                    </select>
+                  </label>
+                </section>
+                <section class="employee-filter-section" id="employee-filter-section-account-registration" role="tabpanel" data-employee-filter-section="account-registration" hidden>
+                  <label class="form-row">Status Akun
+                    <select class="input" name="account_registration">
+                      <option value="">Semua status akun</option>
+                      <option value="registered" {% if request.args.get('account_registration') == 'registered' %}selected{% endif %}>Registered</option>
+                      <option value="unregistered" {% if request.args.get('account_registration') == 'unregistered' %}selected{% endif %}>Unregistered</option>
                     </select>
                   </label>
                 </section>
@@ -250,7 +263,7 @@
             </div>
           </div>
           <form class="employee-search-form" method="get" role="search" aria-label="Cari employee">
-            {% for key in ["status", "site_id", "department_id", "position_id", "job_level_id", "join_from", "join_to", "profile_completeness"] %}
+            {% for key in ["status", "site_id", "department_id", "position_id", "job_level_id", "join_from", "join_to", "profile_completeness", "account_registration"] %}
             {% if request.args.get(key) %}
             <input type="hidden" name="{{ key }}" value="{{ request.args.get(key) }}" />
             {% endif %}
@@ -374,13 +387,13 @@
           {% set start_page = pagination.page - 2 if pagination.page > 2 else 1 %}
           {% set end_page = pagination.page + 3 if pagination.page + 2 < pagination.pages else pagination.pages + 1 %}
           {% if pagination.page > 1 %}
-          <a class="btn secondary" href="{{ url_for('admin.employees', page=pagination.page - 1, per_page=pagination.per_page, q=request.args.get('q'), status=request.args.get('status'), department_id=request.args.get('department_id'), position_id=request.args.get('position_id'), job_level_id=request.args.get('job_level_id'), site_id=request.args.get('site_id'), join_from=request.args.get('join_from'), join_to=request.args.get('join_to'), profile_completeness=request.args.get('profile_completeness')) }}">Previous</a>
+          <a class="btn secondary" href="{{ url_for('admin.employees', page=pagination.page - 1, per_page=pagination.per_page, q=request.args.get('q'), status=request.args.get('status'), department_id=request.args.get('department_id'), position_id=request.args.get('position_id'), job_level_id=request.args.get('job_level_id'), site_id=request.args.get('site_id'), join_from=request.args.get('join_from'), join_to=request.args.get('join_to'), profile_completeness=request.args.get('profile_completeness'), account_registration=request.args.get('account_registration')) }}">Previous</a>
           {% endif %}
           {% for page_num in range(start_page, end_page) %}
-          <a class="btn secondary{% if page_num == pagination.page %} active{% endif %}" {% if page_num == pagination.page %}aria-current="page"{% endif %} href="{{ url_for('admin.employees', page=page_num, per_page=pagination.per_page, q=request.args.get('q'), status=request.args.get('status'), department_id=request.args.get('department_id'), position_id=request.args.get('position_id'), job_level_id=request.args.get('job_level_id'), site_id=request.args.get('site_id'), join_from=request.args.get('join_from'), join_to=request.args.get('join_to'), profile_completeness=request.args.get('profile_completeness')) }}">{{ page_num }}</a>
+          <a class="btn secondary{% if page_num == pagination.page %} active{% endif %}" {% if page_num == pagination.page %}aria-current="page"{% endif %} href="{{ url_for('admin.employees', page=page_num, per_page=pagination.per_page, q=request.args.get('q'), status=request.args.get('status'), department_id=request.args.get('department_id'), position_id=request.args.get('position_id'), job_level_id=request.args.get('job_level_id'), site_id=request.args.get('site_id'), join_from=request.args.get('join_from'), join_to=request.args.get('join_to'), profile_completeness=request.args.get('profile_completeness'), account_registration=request.args.get('account_registration')) }}">{{ page_num }}</a>
           {% endfor %}
           {% if pagination.page < pagination.pages %}
-          <a class="btn secondary" href="{{ url_for('admin.employees', page=pagination.page + 1, per_page=pagination.per_page, q=request.args.get('q'), status=request.args.get('status'), department_id=request.args.get('department_id'), position_id=request.args.get('position_id'), job_level_id=request.args.get('job_level_id'), site_id=request.args.get('site_id'), join_from=request.args.get('join_from'), join_to=request.args.get('join_to'), profile_completeness=request.args.get('profile_completeness')) }}">Next</a>
+          <a class="btn secondary" href="{{ url_for('admin.employees', page=pagination.page + 1, per_page=pagination.per_page, q=request.args.get('q'), status=request.args.get('status'), department_id=request.args.get('department_id'), position_id=request.args.get('position_id'), job_level_id=request.args.get('job_level_id'), site_id=request.args.get('site_id'), join_from=request.args.get('join_from'), join_to=request.args.get('join_to'), profile_completeness=request.args.get('profile_completeness'), account_registration=request.args.get('account_registration')) }}">Next</a>
           {% endif %}
         </nav>
         {% endif %}
@@ -397,8 +410,8 @@
     <div class="employee-modal-body">
       <p>Pilih format file. Filter Employee yang aktif akan ikut diterapkan.</p>
       <div class="employee-export-options" aria-label="Pilihan format export">
-        <a class="btn secondary" href="{{ url_for('admin.employees_export', export_format='csv', q=request.args.get('q'), status=request.args.get('status'), site_id=request.args.get('site_id'), department_id=request.args.get('department_id'), position_id=request.args.get('position_id'), job_level_id=request.args.get('job_level_id'), join_from=request.args.get('join_from'), join_to=request.args.get('join_to'), profile_completeness=request.args.get('profile_completeness'), sort=request.args.get('sort'), direction=request.args.get('direction')) }}">CSV</a>
-        <a class="btn secondary" href="{{ url_for('admin.employees_export', export_format='xlsx', q=request.args.get('q'), status=request.args.get('status'), site_id=request.args.get('site_id'), department_id=request.args.get('department_id'), position_id=request.args.get('position_id'), job_level_id=request.args.get('job_level_id'), join_from=request.args.get('join_from'), join_to=request.args.get('join_to'), profile_completeness=request.args.get('profile_completeness'), sort=request.args.get('sort'), direction=request.args.get('direction')) }}">XLSX</a>
+        <a class="btn secondary" href="{{ url_for('admin.employees_export', export_format='csv', q=request.args.get('q'), status=request.args.get('status'), site_id=request.args.get('site_id'), department_id=request.args.get('department_id'), position_id=request.args.get('position_id'), job_level_id=request.args.get('job_level_id'), join_from=request.args.get('join_from'), join_to=request.args.get('join_to'), profile_completeness=request.args.get('profile_completeness'), account_registration=request.args.get('account_registration'), sort=request.args.get('sort'), direction=request.args.get('direction')) }}">CSV</a>
+        <a class="btn secondary" href="{{ url_for('admin.employees_export', export_format='xlsx', q=request.args.get('q'), status=request.args.get('status'), site_id=request.args.get('site_id'), department_id=request.args.get('department_id'), position_id=request.args.get('position_id'), job_level_id=request.args.get('job_level_id'), join_from=request.args.get('join_from'), join_to=request.args.get('join_to'), profile_completeness=request.args.get('profile_completeness'), account_registration=request.args.get('account_registration'), sort=request.args.get('sort'), direction=request.args.get('direction')) }}">XLSX</a>
       </div>
     </div>
   </section>

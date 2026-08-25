@@ -172,6 +172,85 @@ def test_employee_list_counts_records_missing_required_core_profile_fields(phase
     assert "Phase Thirteen" not in exported_csv
 
 
+def test_employee_list_filters_registered_and_unregistered_accounts_tenant_safely(phase13_db):
+    conn = sqlite3.connect(phase13_db)
+    conn.execute(
+        "INSERT INTO users (id,email,name,role,password_hash,is_active,tenant_id,created_at) "
+        "VALUES (915,'employee13@test.local','Registered Employee','employee','hash',0,1,CURRENT_TIMESTAMP)"
+    )
+    conn.execute(
+        "INSERT INTO tenants (id,name,slug,organization_type,status,created_at) "
+        "VALUES (2,'Foreign Account Tenant','foreign-account','company','active',CURRENT_TIMESTAMP)"
+    )
+    conn.execute(
+        """INSERT INTO employees
+           (id,nik,name,email,no_hp,address,gender,status_nikah,is_active,created_at,tenant_id,employee_number)
+           VALUES (9132,'EMP-13-UNREGISTERED','Tenant-safe Unregistered','unregistered13@test.local',
+                   '0813131314','Jl Test','Laki-laki','Belum Menikah',1,CURRENT_TIMESTAMP,1,'EMP-13-UNREGISTERED')"""
+    )
+    conn.execute(
+        "INSERT INTO users (id,email,name,role,password_hash,is_active,tenant_id,created_at) "
+        "VALUES (916,'unregistered13@test.local','Foreign Matching Account','employee','hash',1,2,CURRENT_TIMESTAMP)"
+    )
+    conn.execute(
+        """INSERT INTO employees
+           (id,nik,name,email,no_hp,address,gender,status_nikah,is_active,created_at,tenant_id,employee_number)
+           VALUES (9133,'EMP-13-WRONG-ROLE','Wrong-role Unregistered','wrong-role13@test.local',
+                   '0813131315','Jl Test','Laki-laki','Belum Menikah',1,CURRENT_TIMESTAMP,1,'EMP-13-WRONG-ROLE')"""
+    )
+    conn.execute(
+        "INSERT INTO users (id,email,name,role,password_hash,is_active,tenant_id,created_at) "
+        "VALUES (917,'wrong-role13@test.local','Wrong Role Account','client_admin','hash',1,1,CURRENT_TIMESTAMP)"
+    )
+    conn.commit()
+    conn.close()
+
+    app = presensi.create_app(); app.config.update(TESTING=True)
+    with app.test_client() as client:
+        _login(client)
+        registered = client.get("/dashboard/admin/employees?account_registration=registered")
+        unregistered = client.get("/dashboard/admin/employees?account_registration=unregistered")
+        invalid = client.get("/dashboard/admin/employees?account_registration=unsupported")
+        searched = client.get(
+            "/dashboard/admin/employees?q=Phase&account_registration=registered"
+        )
+        exported = client.get(
+            "/dashboard/admin/employees/export.csv?account_registration=unregistered"
+        )
+
+    registered_html = registered.get_data(as_text=True)
+    unregistered_html = unregistered.get_data(as_text=True)
+    invalid_html = invalid.get_data(as_text=True)
+    searched_html = searched.get_data(as_text=True)
+    exported_csv = exported.get_data(as_text=True)
+
+    assert registered.status_code == 200
+    assert "Phase Thirteen" in registered_html
+    assert "Tenant-safe Unregistered" not in registered_html
+    assert "Wrong-role Unregistered" not in registered_html
+    assert 'value="registered" selected' in registered_html
+
+    assert unregistered.status_code == 200
+    assert "Phase Thirteen" not in unregistered_html
+    assert "Tenant-safe Unregistered" in unregistered_html
+    assert "Wrong-role Unregistered" in unregistered_html
+    assert 'value="unregistered" selected' in unregistered_html
+
+    assert invalid.status_code == 200
+    assert "Phase Thirteen" in invalid_html
+    assert "Tenant-safe Unregistered" in invalid_html
+    assert 'name="account_registration"' in invalid_html
+
+    assert searched.status_code == 200
+    assert 'type="hidden" name="account_registration" value="registered"' in searched_html
+    assert "Phase Thirteen" in searched_html
+
+    assert exported.status_code == 200
+    assert "Phase Thirteen" not in exported_csv
+    assert "Tenant-safe Unregistered" in exported_csv
+    assert "Wrong-role Unregistered" in exported_csv
+
+
 def test_assignment_workspace_is_tenant_scoped_and_hides_foreign_records(phase13_db):
     conn = sqlite3.connect(phase13_db)
     conn.execute(

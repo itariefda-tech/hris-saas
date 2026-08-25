@@ -72,6 +72,13 @@ parent tab strip. Internal tabs that organize a single form or workflow remain o
 by that workspace. The Add Employee parent tabs use the shared `hr-binder` shell;
 its child tabs remain local to the form section they organize.
 
+List Employee menyediakan filter `Status Akun` dengan pilihan `Registered` dan
+`Unregistered`. `Registered` berarti terdapat User ber-role `employee` dengan tenant
+yang sama dan email persis sama dengan work email canonical Employee; status aktif
+atau nonaktif User tidak dicampur ke makna registrasi. User dari tenant berbeda atau
+role selain Employee tidak dianggap terdaftar. Filter dipertahankan pada search,
+pagination, dan export CSV/XLSX.
+
 Employee Detail and the standalone Edit Employee form read the same canonical
 Employee aggregate. Edit hydration starts from the root compatibility row and then
 overlays canonical Personal, Address, Family/Emergency, Employment, latest

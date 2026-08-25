@@ -74336,6 +74336,7 @@ def admin_bp() -> Blueprint:
             "job_level_id": request.args.get("job_level_id", ""), "site_id": request.args.get("site_id", ""),
             "join_from": request.args.get("join_from", ""), "join_to": request.args.get("join_to", ""),
             "profile_completeness": request.args.get("profile_completeness", ""),
+            "account_registration": request.args.get("account_registration", ""),
             "contract_expiry_days": request.args.get("contract_expiry_days", ""), "compliance_expiry_days": request.args.get("compliance_expiry_days", ""),
             "sort": request.args.get("sort", "name"), "direction": request.args.get("direction", "asc"),
         }
@@ -74549,7 +74550,7 @@ def admin_bp() -> Blueprint:
             key: request.args.get(key, "")
             for key in (
                 "q", "status", "site_id", "department_id", "position_id",
-                "job_level_id", "join_from", "join_to", "profile_completeness", "contract_expiry_days",
+                "job_level_id", "join_from", "join_to", "profile_completeness", "account_registration", "contract_expiry_days",
                 "compliance_expiry_days", "sort", "direction",
             )
         }
