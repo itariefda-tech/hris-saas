@@ -17,6 +17,9 @@
   const movementPreviewUrl = root.dataset.movementPreviewUrl || '';
   const movementExecuteUrl = root.dataset.movementExecuteUrl || '';
   const movementBatchDetailTemplate = root.dataset.movementBatchDetailTemplate || '';
+  const lifecyclePreviewUrl = root.dataset.lifecyclePreviewUrl || '';
+  const lifecycleExecuteUrl = root.dataset.lifecycleExecuteUrl || '';
+  const lifecycleBatchDetailTemplate = root.dataset.lifecycleBatchDetailTemplate || '';
   const csrfToken = root.dataset.csrfToken || document.querySelector('meta[name="csrf-token"]')?.content || '';
   const modal = document.querySelector('[data-employee-bulk-preview-modal]');
   const modalTitle = modal?.querySelector('[data-employee-bulk-preview-title]');
@@ -33,12 +36,28 @@
   const movementType = movementForm?.querySelector('[data-bulk-movement-type]');
   const movementTargets = movementForm?.querySelector('[data-bulk-movement-targets]');
   const movementFormState = movementForm?.querySelector('[data-bulk-movement-form-state]');
+  const lifecycleModal = document.querySelector('[data-employee-bulk-lifecycle-modal]');
+  const lifecycleForm = lifecycleModal?.querySelector('[data-employee-bulk-lifecycle-form]');
+  const lifecycleTitle = lifecycleModal?.querySelector('[data-employee-bulk-lifecycle-title]');
+  const lifecycleNote = lifecycleModal?.querySelector('[data-employee-bulk-lifecycle-note]');
+  const lifecycleAction = lifecycleModal?.querySelector('[data-employee-bulk-lifecycle-action]');
+  const lifecycleState = lifecycleModal?.querySelector('[data-employee-bulk-lifecycle-state]');
+  const resignFields = lifecycleModal?.querySelector('[data-employee-bulk-resign-fields]');
+  const archiveFields = lifecycleModal?.querySelector('[data-employee-bulk-archive-fields]');
+  const financialBody = lifecycleModal?.querySelector('[data-employee-bulk-financial-body]');
+  const lifecycleExecutePanel = modal?.querySelector('[data-employee-bulk-lifecycle-execute-panel]');
+  const lifecycleConfirmLabel = modal?.querySelector('[data-employee-bulk-lifecycle-confirm-label]');
+  const lifecycleConfirm = modal?.querySelector('[data-employee-bulk-lifecycle-confirm]');
+  const lifecycleExecute = modal?.querySelector('[data-employee-bulk-lifecycle-execute]');
+  const lifecycleRefresh = modal?.querySelector('[data-employee-bulk-lifecycle-refresh]');
   let selecting = false;
   let requestPending = false;
   let lastFocused = null;
   let currentMovementBatch = null;
+  let currentLifecycleBatch = null;
 
   const selectedIds = () => checkboxes.filter((checkbox) => checkbox.checked).map((checkbox) => Number(checkbox.value));
+  const selectedRows = () => Array.from(root.querySelectorAll('[data-employee-bulk-row]')).filter((row) => row.querySelector('[data-employee-bulk-checkbox]')?.checked);
 
   const closeMenu = () => {
     if (!menu || !menuToggle) return;
@@ -122,6 +141,79 @@
     }
   };
 
+  const financialInput = (employeeId, field) => {
+    const input = document.createElement('input');
+    input.className = 'input';
+    input.type = 'number';
+    input.min = '0';
+    input.step = '0.01';
+    input.value = '0';
+    input.dataset.employeeId = String(employeeId);
+    input.dataset.financialField = field;
+    return input;
+  };
+
+  const refreshFinancialTotal = (row) => {
+    const value = (field) => Math.max(Number(row.querySelector(`[data-financial-field="${field}"]`)?.value || 0), 0);
+    const total = value('merit_pay') + value('severance') + value('compensation_pay') + (value('time_off_compensation') * value('amount_per_day'));
+    const target = row.querySelector('[data-financial-total]');
+    if (target) target.textContent = new Intl.NumberFormat('id-ID').format(total);
+  };
+
+  const renderFinancialRows = () => {
+    if (!financialBody) return;
+    financialBody.replaceChildren();
+    selectedRows().forEach((employeeRow) => {
+      const employeeId = Number(employeeRow.dataset.employeeId);
+      const row = document.createElement('tr');
+      row.dataset.financialEmployee = String(employeeId);
+      const identity = document.createElement('td');
+      appendText(identity, 'strong', employeeRow.dataset.employeeName || '-');
+      appendText(identity, 'small', employeeRow.dataset.employeeNumber || '-');
+      row.appendChild(identity);
+      ['merit_pay', 'severance', 'compensation_pay', 'time_off_compensation', 'amount_per_day'].forEach((field) => {
+        const cell = document.createElement('td');
+        const input = financialInput(employeeId, field);
+        input.addEventListener('input', () => refreshFinancialTotal(row));
+        cell.appendChild(input);
+        row.appendChild(cell);
+      });
+      const total = document.createElement('td');
+      total.dataset.financialTotal = '';
+      total.textContent = '0';
+      row.appendChild(total);
+      financialBody.appendChild(row);
+    });
+  };
+
+  const setLifecycleModalOpen = (open, action = '') => {
+    if (!lifecycleModal || !lifecycleForm) return;
+    lifecycleModal.hidden = !open;
+    lifecycleModal.setAttribute('aria-hidden', open ? 'false' : 'true');
+    document.body.style.overflow = open ? 'hidden' : '';
+    if (!open) {
+      lastFocused?.focus?.();
+      return;
+    }
+    lifecycleForm.reset();
+    if (lifecycleAction) lifecycleAction.value = action;
+    if (resignFields) resignFields.hidden = action !== 'resign';
+    if (archiveFields) archiveFields.hidden = action !== 'archive';
+    if (lifecycleTitle) lifecycleTitle.textContent = action === 'resign' ? 'Siapkan Resign Employee terpilih' : 'Siapkan Nonaktifkan / Arsipkan';
+    if (lifecycleNote) lifecycleNote.textContent = action === 'resign'
+      ? 'Resign akan menutup Assignment aktif, menonaktifkan akun, memperbarui lifecycle/history, dan menyimpan nilai finansial berbeda untuk setiap Employee.'
+      : 'Archive adalah soft archive untuk Draft/inactive tanpa dependency. Hard delete tidak digunakan.';
+    if (action === 'resign') {
+      const dateInput = lifecycleForm.querySelector('[name="resign_date"]');
+      if (dateInput) dateInput.value = new Date().toISOString().slice(0, 10);
+      renderFinancialRows();
+      dateInput?.focus();
+    } else {
+      lifecycleForm.querySelector('[name="archive_reason"]')?.focus();
+    }
+    if (lifecycleState) lifecycleState.textContent = '';
+  };
+
   const targetKeysForType = (type) => ({
     PROMOTION: ['position', 'job-level'],
     DEMOTION: ['position', 'job-level'],
@@ -194,6 +286,7 @@
     if (!modal || !modalList || !modalSummary || !modalState) return;
     if (modalTitle) modalTitle.textContent = `Preview ${data.action_label || 'aksi kolektif'}`;
     const isMovementPhaseI = data.phase === 'I' && data.action === 'movement';
+    const isLifecyclePhaseJ = data.phase === 'J' && ['resign', 'archive'].includes(data.action);
     if (isMovementPhaseI) {
       modalState.textContent = `Preview tersimpan sebagai batch ${data.batch_id} dan berlaku sampai ${data.preview_expires_at}. Draft hanya dapat dibuat bila seluruh baris eligible.`;
       if (phaseNote) phaseNote.textContent = 'Preview Phase I menyimpan metadata batch/audit, tetapi belum mengubah Employee atau membuat Movement. Execute hanya membuat Draft; workflow Submit, Approve, dan Apply tetap terpisah.';
@@ -203,10 +296,26 @@
         previewDigest: data.preview_digest,
         idempotencyKey: null,
       };
+      currentLifecycleBatch = null;
+    } else if (isLifecyclePhaseJ) {
+      modalState.textContent = `Preview lifecycle tersimpan sebagai batch ${data.batch_id} dan berlaku sampai ${data.preview_expires_at}. Seluruh baris harus eligible agar transaksi dapat dijalankan.`;
+      if (phaseNote) phaseNote.textContent = data.action === 'resign'
+        ? 'Phase J: Resign akan mengubah lifecycle, menutup Assignment aktif, dan menonaktifkan akun secara atomic. Nilai finansial berasal dari grid per Employee.'
+        : 'Phase J: Archive memakai soft archive dan mempertahankan seluruh riwayat. Hard delete tidak tersedia.';
+      currentLifecycleBatch = {
+        batchId: data.batch_id,
+        action: data.action,
+        previewToken: data.preview_token,
+        previewDigest: data.preview_digest,
+        typedConfirmation: data.typed_confirmation,
+        idempotencyKey: null,
+      };
+      currentMovementBatch = null;
     } else {
       modalState.textContent = `Batas aksi ${data.limit}; hasil ini read-only dan tombol eksekusi belum tersedia pada Phase H.`;
       if (phaseNote) phaseNote.textContent = 'Preview Phase H hanya membaca kesiapan data dan tidak mengubah Employee, akun, Assignment, Attendance, atau Payroll.';
       currentMovementBatch = null;
+      currentLifecycleBatch = null;
     }
     modalSummary.hidden = false;
     const counts = {
@@ -249,6 +358,15 @@
           `Target: ${movementItems.map((movementItem) => `${movementItem.field_name}: ${movementItem.before_display || '-'} → ${movementItem.after_display || movementItem.after_value || '-'}`).join('; ')}`
         );
       }
+      const lifecyclePreview = item.preview || {};
+      if (isLifecyclePhaseJ && data.action === 'resign') {
+        const impact = lifecyclePreview.impact || {};
+        appendText(reasons, 'p', `Total finansial: Rp ${new Intl.NumberFormat('id-ID').format(lifecyclePreview.total_amount || 0)}.`);
+        appendText(reasons, 'p', `Dampak: ${impact.active_assignments_to_end || 0} Assignment ditutup; akun ${impact.account_will_disable ? 'dinonaktifkan' : 'tidak aktif/tidak tersedia'}; ${impact.payroll_records_for_review || 0} record Payroll ditandai untuk review.`);
+      }
+      if (isLifecyclePhaseJ && data.action === 'archive') {
+        appendText(reasons, 'p', 'Soft archive: root Employee disembunyikan tanpa menghapus child/history.');
+      }
       modalList.appendChild(card);
     });
     if (movementExecutePanel) movementExecutePanel.hidden = !isMovementPhaseI || !data.execute_available;
@@ -261,6 +379,19 @@
       movementExecute.hidden = false;
     }
     if (movementRefresh) movementRefresh.hidden = true;
+    if (lifecycleExecutePanel) lifecycleExecutePanel.hidden = !isLifecyclePhaseJ || !data.execute_available;
+    if (lifecycleConfirm) {
+      lifecycleConfirm.value = '';
+      lifecycleConfirm.placeholder = data.typed_confirmation || '';
+      lifecycleConfirm.closest('label').hidden = false;
+    }
+    if (lifecycleConfirmLabel) lifecycleConfirmLabel.textContent = `Ketik persis: ${data.typed_confirmation || '-'}`;
+    if (lifecycleExecute) {
+      lifecycleExecute.disabled = true;
+      lifecycleExecute.hidden = false;
+      lifecycleExecute.textContent = data.action === 'archive' ? 'Arsipkan seluruh Employee' : 'Proses seluruh Resign';
+    }
+    if (lifecycleRefresh) lifecycleRefresh.hidden = true;
   };
 
   const previewAction = async (action, trigger) => {
@@ -274,7 +405,9 @@
     if (modalState) modalState.textContent = 'Memuat preview eligibility…';
     if (modalSummary) modalSummary.hidden = true;
     if (movementExecutePanel) movementExecutePanel.hidden = true;
+    if (lifecycleExecutePanel) lifecycleExecutePanel.hidden = true;
     currentMovementBatch = null;
+    currentLifecycleBatch = null;
     modalList?.replaceChildren();
     setModalOpen(true);
     try {
@@ -330,6 +463,112 @@
       syncSelection();
     }
   };
+
+  const financialPayload = () => {
+    const result = {};
+    financialBody?.querySelectorAll('[data-financial-employee]').forEach((row) => {
+      const values = {};
+      row.querySelectorAll('[data-financial-field]').forEach((input) => {
+        values[input.dataset.financialField] = input.value || '0';
+      });
+      result[row.dataset.financialEmployee] = values;
+    });
+    return result;
+  };
+
+  const previewLifecycle = async (action, request) => {
+    const employeeIds = selectedIds();
+    if (!employeeIds.length || requestPending || !lifecyclePreviewUrl) return;
+    requestPending = true;
+    syncSelection();
+    if (lifecycleState) lifecycleState.textContent = 'Memeriksa eligibility, dependency, dan versi data seluruh Employee…';
+    try {
+      const response = await fetch(lifecyclePreviewUrl, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
+        body: JSON.stringify({ action, employee_ids: employeeIds, request }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || !payload.ok) throw new Error(payload.message || 'Preview lifecycle tidak dapat dibuat.');
+      setLifecycleModalOpen(false);
+      renderPreview(payload.data || {});
+      setModalOpen(true);
+    } catch (error) {
+      if (lifecycleState) lifecycleState.textContent = error?.message || 'Preview lifecycle gagal.';
+    } finally {
+      requestPending = false;
+      syncSelection();
+    }
+  };
+
+  const renderLifecycleExecution = (data) => {
+    if (!modalList || !modalState) return;
+    modalState.textContent = `${data.completed_count || 0} Employee selesai diproses secara atomic dalam batch ${data.batch_id}. Hard delete tidak digunakan.`;
+    if (modalTitle) modalTitle.textContent = data.action === 'archive' ? 'Employee berhasil diarsipkan' : 'Resign berhasil diproses';
+    if (phaseNote) phaseNote.textContent = data.action === 'archive'
+      ? 'Seluruh Employee diproses dengan soft archive; data dan history tetap dipertahankan.'
+      : 'Lifecycle, Assignment aktif, akun, employment period, history, dan resignation record telah diperbarui dalam satu transaksi.';
+    modalList.replaceChildren();
+    (data.results || []).forEach((item) => {
+      const card = document.createElement('article');
+      card.className = 'employee-bulk-preview-item';
+      const identity = document.createElement('div');
+      appendText(identity, 'strong', item.employee_number || `Employee ${item.employee_id}`);
+      appendText(identity, 'small', `Employee ID ${item.employee_id}`);
+      card.appendChild(identity);
+      appendText(card, 'span', data.action === 'archive' ? 'ARCHIVED' : 'RESIGNED', 'employee-bulk-outcome');
+      const details = document.createElement('div');
+      details.className = 'employee-bulk-reasons';
+      appendText(details, 'p', data.action === 'archive'
+        ? `Soft archive event ${item.lifecycle_event_id || '-'}.`
+        : `Resignation ${item.resignation_id || '-'} · Total Rp ${new Intl.NumberFormat('id-ID').format(item.total_amount || 0)}.`);
+      card.appendChild(details);
+      modalList.appendChild(card);
+    });
+    if (modalSummary) modalSummary.hidden = true;
+    if (lifecycleExecutePanel) lifecycleExecutePanel.hidden = false;
+    if (lifecycleConfirm) lifecycleConfirm.closest('label').hidden = true;
+    if (lifecycleExecute) lifecycleExecute.hidden = true;
+    if (lifecycleRefresh) lifecycleRefresh.hidden = false;
+  };
+
+  const executeLifecycle = async () => {
+    if (!currentLifecycleBatch || requestPending || !lifecycleExecuteUrl) return;
+    if (lifecycleConfirm?.value.trim() !== currentLifecycleBatch.typedConfirmation) return;
+    if (!window.confirm('Jalankan seluruh perubahan lifecycle secara atomic? Perubahan akan dibatalkan seluruhnya bila satu Employee gagal.')) return;
+    requestPending = true;
+    if (lifecycleExecute) lifecycleExecute.disabled = true;
+    currentLifecycleBatch.idempotencyKey ||= globalThis.crypto?.randomUUID?.() || `lifecycle-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+    if (modalState) modalState.textContent = 'Menjalankan transaksi lifecycle atomic…';
+    try {
+      const response = await fetch(lifecycleExecuteUrl, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRF-Token': csrfToken,
+          'Idempotency-Key': currentLifecycleBatch.idempotencyKey,
+        },
+        body: JSON.stringify({
+          preview_token: currentLifecycleBatch.previewToken,
+          preview_digest: currentLifecycleBatch.previewDigest,
+          typed_confirmation: lifecycleConfirm.value.trim(),
+        }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || !payload.ok) throw new Error(payload.message || 'Aksi lifecycle tidak dapat dijalankan.');
+      renderLifecycleExecution(payload.data || {});
+    } catch (error) {
+      if (modalState) modalState.textContent = error?.message || 'Transaksi gagal; tidak ada hasil parsial.';
+      if (lifecycleExecute) lifecycleExecute.disabled = false;
+    } finally {
+      requestPending = false;
+      syncSelection();
+    }
+  };
+
+  const refreshLifecycleBatch = () => window.location.reload();
 
   const renderMovementExecution = (data) => {
     if (!modalList || !modalState) return;
@@ -438,6 +677,12 @@
         setMovementModalOpen(true);
         return;
       }
+      if (['resign', 'archive'].includes(action)) {
+        closeMenu();
+        lastFocused = button;
+        setLifecycleModalOpen(true, action);
+        return;
+      }
       previewAction(action, button);
     });
   });
@@ -473,6 +718,42 @@
   movementExecute?.addEventListener('click', executeMovement);
   movementRefresh?.addEventListener('click', refreshMovementBatch);
 
+  lifecycleForm?.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const data = new FormData(lifecycleForm);
+    const action = String(data.get('action') || '');
+    if (action === 'resign') {
+      if (!data.get('resign_date') || !data.get('reason')) {
+        if (lifecycleState) lifecycleState.textContent = 'Resign Date dan Reason wajib diisi.';
+        return;
+      }
+      previewLifecycle(action, {
+        resign_date: data.get('resign_date'),
+        reason: data.get('reason'),
+        notes: data.get('notes'),
+        financial_by_employee: financialPayload(),
+      });
+      return;
+    }
+    const reason = String(data.get('archive_reason') || '').trim();
+    if (reason.length < 5) {
+      if (lifecycleState) lifecycleState.textContent = 'Alasan archive minimal 5 karakter.';
+      return;
+    }
+    previewLifecycle('archive', { reason });
+  });
+  document.querySelectorAll('[data-employee-bulk-lifecycle-close]').forEach((button) => {
+    button.addEventListener('click', () => setLifecycleModalOpen(false));
+  });
+  lifecycleModal?.addEventListener('click', (event) => {
+    if (event.target === lifecycleModal) setLifecycleModalOpen(false);
+  });
+  lifecycleConfirm?.addEventListener('input', () => {
+    if (lifecycleExecute) lifecycleExecute.disabled = lifecycleConfirm.value.trim() !== currentLifecycleBatch?.typedConfirmation || requestPending;
+  });
+  lifecycleExecute?.addEventListener('click', executeLifecycle);
+  lifecycleRefresh?.addEventListener('click', refreshLifecycleBatch);
+
   document.querySelectorAll('[data-employee-bulk-preview-close]').forEach((button) => {
     button.addEventListener('click', () => setModalOpen(false));
   });
@@ -487,6 +768,10 @@
     if (event.key !== 'Escape') return;
     if (movementModal && !movementModal.hidden) {
       setMovementModalOpen(false);
+      return;
+    }
+    if (lifecycleModal && !lifecycleModal.hidden) {
+      setLifecycleModalOpen(false);
       return;
     }
     if (modal && !modal.hidden) {

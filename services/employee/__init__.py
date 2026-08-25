@@ -67,6 +67,11 @@ from .bulk_movement import (
     EmployeeBulkMovementCoordinator,
     ensure_employee_bulk_phase_i_schema,
 )
+from .bulk_lifecycle import (
+    EmployeeBulkLifecycleCoordinator,
+    ensure_employee_bulk_phase_j_schema,
+)
+from .lifecycle_service import EmployeeArchiveService, ResignationService
 
 from .core_service import (
     AdditionalInfoService,
@@ -132,7 +137,11 @@ __all__ = [
     "EMPLOYEE_BULK_PREVIEW_ACTIONS",
     "EmployeeBulkPreviewService",
     "EmployeeBulkMovementCoordinator",
+    "EmployeeBulkLifecycleCoordinator",
+    "EmployeeArchiveService",
+    "ResignationService",
     "ensure_employee_bulk_phase_i_schema",
+    "ensure_employee_bulk_phase_j_schema",
     "CommitResult",
     "ImportIssue",
     "EmployeeService",

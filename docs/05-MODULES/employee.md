@@ -23,6 +23,8 @@ code_references:
   - services/employee/import_operations.py
   - services/employee/bulk_preview.py
   - services/employee/bulk_movement.py
+  - services/employee/lifecycle_service.py
+  - services/employee/bulk_lifecycle.py
   - services/employee/validation.py
   - services/employee/permissions.py
   - migrations/20260710_employee_core7_phase2.sql
@@ -30,6 +32,7 @@ code_references:
   - migrations/20260824_employee_import_phase15.sql
   - migrations/20260824_employee_import_phase16.sql
   - migrations/20260825_employee_bulk_phase_i.sql
+  - migrations/20260825_employee_bulk_phase_j.sql
   - tests/test_employee_core7_phase13.py
   - tests/test_employee_import_phase2_secure_parser.py
   - tests/test_employee_import_phase3_template_generator.py
@@ -43,6 +46,7 @@ code_references:
   - tests/test_employee_import_phase15_parser_resilience.py
   - tests/test_employee_import_phase16_actionable_error_ux.py
   - tests/test_employee_import_phase17_compatibility_gate.py
+  - tests/test_employee_bulk_phase_j.py
   - tests/test_employee_bulk_phase_h.py
   - tests/test_employee_bulk_phase_i.py
 ---
@@ -88,32 +92,46 @@ digunakan karena menu tersebut berisi aksi record, bukan pengaturan.
 
 Bulk selection Phase H tersedia sebagai current-page `Pilih` mode dengan checkbox,
 selected count, collective action menu, mobile fixed action bar, serta tenant/RBAC-safe
-read-only preview untuk Movement, Resign, archive, dan assisted account. Phase I
-menambahkan batch/version/digest/token-hash/idempotency/audit persistence dan execute
-khusus Movement. Execute membuat individual canonical Movement `DRAFT` secara atomic;
-tidak men-submit, approve, apply, mengubah Employee/Assignment, atau menyentuh downstream.
+preview untuk Movement, Resign, archive, dan assisted account. Phase I menambahkan
+batch/version/digest/token-hash/idempotency/audit persistence dan atomic individual
+Movement `DRAFT`; Submit/Approve/Apply dan downstream tidak dibypass. Phase J
+menambahkan execute Resign dan `Nonaktifkan / Arsipkan` maksimum 20 Employee dengan
+typed confirmation, stale/version recheck, replay, reload history, dan all-or-none
+rollback. Assisted account tetap preview read-only.
+
+Single dan bulk Resign memakai `ResignationService` yang sama dengan transaksi dimiliki
+caller. Server menghitung grid finansial per Employee, menulis resignation `completed`
+dan Employment history, mengakhiri Assignment aktif, serta menonaktifkan exact-tenant
+User Employee. Immediate Resign tidak menerima tanggal masa depan; gunakan Movement
+effective-date untuk perubahan terjadwal. Payroll hanya dihitung sebagai impact review
+dan tidak dimutasi. Archive hanya untuk Draft/inactive tanpa active Assignment, account
+conflict, open Movement/Resign, Attendance, atau Payroll dependency; root ditandai
+archived sedangkan child/history dipertahankan. Admin List Employee tidak menyediakan
+hard delete. Legacy Client Dashboard removal belum dikonvergensikan dan tetap menjadi
+concern terpisah.
+
 Contract Extension belum ditawarkan pada common-form karena membutuhkan detail kontrak
 per Employee. Permission Resign memerlukan dedicated bulk permission plus Employee
-action authority; permission archive dan assisted account default-off untuk role biasa,
-dan ketiga action itu tetap read-only.
+action authority; Archive memerlukan dedicated permission; assisted account default-off
+untuk role biasa dan tetap read-only.
 
 Admin-assisted Employee account provisioning mutation belum tersedia pada runtime.
 Registrasi mandiri saat ini meminta password dan selfie dalam satu request,
 sedangkan `must_change_password` hanya menampilkan peringatan dan belum menjadi route/API
-gate. Existing single-row Movement sudah memakai request/approval owner canonical;
-Resign langsung mengubah lifecycle serta menonaktifkan User; tombol Delete hanya
-menonaktifkan root Employee dan bukan hard delete. Karena itu bulk action tidak boleh
+gate. Existing single-row Movement memakai request/approval owner canonical. Single dan
+bulk Resign kini memakai shared lifecycle owner; single dan bulk Admin Archive memakai
+canonical soft Archive dan tidak menghapus history. Karena itu bulk action tidak
 dibangun sebagai loop browser atas endpoint lama. Rancangan bertahap, security decision,
 dan acceptance gate tercatat pada [Assignment & Deployment — planned Employee bulk
 selection](../06-EXECUTION/active-roadmaps/assignment-deployment.md#planned-extension--employee-multi-select-and-admin-assisted-account-provisioning).
 Phase G selesai pada 2026-08-25: unique temporary credential, repeatable audited
 reissue tanpa plaintext retrieval, selection/action semantics, first-login gate, serta
-legacy provisioning convergence telah dibekukan. Phase H selesai pada 2026-08-25 dan
-dibuktikan oleh 49 service/API/dependency/Chromium tests tanpa mutation. Phase I selesai
-pada 2026-08-25 dengan 96 service/API/dependency/Chromium tests: migration additive,
-stale/conflict/expiry, atomic rollback, replay, reload/history, dan dua individual Draft
-tanpa apply terbukti. Phase J Resign/archive owner refactor menjadi langkah berikutnya;
-Resign/archive/account execution tetap HOLD sampai phase masing-masing selesai.
+legacy provisioning convergence telah dibekukan. Phase H dibuktikan oleh 49 tests dan
+Phase I oleh 96 tests. Phase J selesai pada 2026-08-25 dengan final gate 100
+service/API/database/dependency/Chromium tests: shared Resign owner, financial/impact
+preview, lifecycle/account effect, dependency-safe soft Archive, atomic rollback,
+idempotent replay, dan no-hard-delete terbukti. Phase K assisted provisioning menjadi
+langkah berikutnya; account mutation tetap HOLD sampai Phase K–L selesai.
 
 Employee Detail and the standalone Edit Employee form read the same canonical
 Employee aggregate. Edit hydration starts from the root compatibility row and then

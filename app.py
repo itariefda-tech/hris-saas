@@ -12618,10 +12618,13 @@ def _permission_for_admin_endpoint(endpoint: str | None) -> str | None:
         "admin.employees_bulk_movement_preview": "employee_movement.create",
         "admin.employees_bulk_movement_execute": "employee_movement.create",
         "admin.employees_bulk_movement_batch_detail": "employee_movement.create",
+        "admin.employees_bulk_lifecycle_preview": "manage_employees_view",
+        "admin.employees_bulk_lifecycle_execute": "manage_employees_actions",
+        "admin.employees_bulk_lifecycle_batch_detail": "manage_employees_view",
         "admin.employees_create": "manage_employees_add",
         "admin.employees_update": "manage_employees_actions",
         "admin.employees_resign": "manage_employees_actions",
-        "admin.employees_delete": "manage_employees_actions",
+        "admin.employees_delete": "employee.archive.bulk",
         "admin.employees_movement_status_page": "manage_employees_view",
         "admin.employees_movement_list": "manage_employees_view",
         "admin.employees_movement_create": "employee_movement.create",
@@ -27382,258 +27385,31 @@ def _delete_employee(employee_id: int) -> None:
         conn.close()
 
 
-def _parse_employee_money_amount(value: object) -> float:
-    raw = str(value or "").strip()
-    if not raw:
-        return 0.0
-    cleaned = re.sub(r"[^\d,.\-]", "", raw)
-    if not cleaned or cleaned in {"-", ".", ","}:
-        return 0.0
-    if "," in cleaned and "." in cleaned:
-        if cleaned.rfind(",") > cleaned.rfind("."):
-            cleaned = cleaned.replace(".", "").replace(",", ".")
-        else:
-            cleaned = cleaned.replace(",", "")
-    elif "," in cleaned:
-        parts = cleaned.split(",")
-        if len(parts) > 1 and all(len(part) == 3 for part in parts[1:]):
-            cleaned = "".join(parts)
-        else:
-            cleaned = cleaned.replace(",", ".")
-    elif cleaned.count(".") > 1:
-        cleaned = cleaned.replace(".", "")
-    try:
-        return max(float(cleaned), 0.0)
-    except ValueError:
-        return 0.0
-
-
-def _parse_employee_date(value: object) -> date | None:
-    raw = str(value or "").strip()
-    if not raw:
-        return None
-    for fmt in ("%Y-%m-%d", "%Y-%m-%d %H:%M:%S", "%d-%m-%Y", "%d/%m/%Y"):
-        try:
-            return datetime.strptime(raw[:19], fmt).date()
-        except ValueError:
-            continue
-    try:
-        return datetime.fromisoformat(raw.replace("Z", "+00:00")).date()
-    except ValueError:
-        return None
-
-
-def _employee_length_of_service_text(join_date: object, resign_date: object) -> str:
-    start = _parse_employee_date(join_date)
-    end = _parse_employee_date(resign_date)
-    if not start or not end or end < start:
-        return "0 Day"
-    total_months = (end.year - start.year) * 12 + (end.month - start.month)
-    if end.day < start.day:
-        total_months -= 1
-    total_months = max(total_months, 0)
-    anchor_year = start.year + ((start.month - 1 + total_months) // 12)
-    anchor_month = ((start.month - 1 + total_months) % 12) + 1
-    anchor_day = min(start.day, calendar.monthrange(anchor_year, anchor_month)[1])
-    anchor = date(anchor_year, anchor_month, anchor_day)
-    days = max((end - anchor).days, 0)
-    years, months = divmod(total_months, 12)
-    parts: list[str] = []
-    if years:
-        parts.append(f"{years} Year" + ("" if years == 1 else "s"))
-    if months:
-        parts.append(f"{months} Month" + ("" if months == 1 else "s"))
-    if days or not parts:
-        parts.append(f"{days} Day" + ("" if days == 1 else "s"))
-    return " ".join(parts)
-
-
 def _create_employee_resignation(employee_id: int, form: dict, actor: User | None) -> dict:
+    from services.employee import ResignationService, ensure_employee_bulk_phase_j_schema
+
     conn = _db_connect()
+    audit_events: list[dict] = []
     try:
-        _ensure_employee_core7_phase10_schema(conn)
-        employee_row = conn.execute(
-            """
-            SELECT
-                e.id,
-                e.email,
-                e.is_active,
-                COALESCE(e.full_name, e.name) AS employee_name,
-                COALESCE(ee.employee_number, e.employee_number, e.nik) AS employee_number,
-                COALESCE(ee.job_level_name, CAST(ee.job_level_id AS TEXT), '') AS job_level,
-                COALESCE(ee.join_date, e.created_at) AS join_date,
-                COALESCE(ee.tenant_id, e.tenant_id) AS tenant_id,
-                COALESCE(ee.employment_status, CASE WHEN e.is_active = 1 THEN 'active' ELSE 'inactive' END) AS employment_status
-            FROM employees e
-            LEFT JOIN employee_employments ee ON ee.employee_id = e.id AND ee.deleted_at IS NULL
-            WHERE e.id = ? AND e.deleted_at IS NULL
-            LIMIT 1
-            """,
-            (employee_id,),
-        ).fetchone()
-        if not employee_row:
-            raise ValueError("Pegawai tidak ditemukan.")
-        employee = dict(employee_row)
-        if str(employee.get("employment_status") or "").strip().lower() == "resigned":
-            raise ValueError("Employee ini sudah berstatus resigned.")
-        existing = conn.execute(
-            """
-            SELECT id
-            FROM employee_resignations
-            WHERE employee_id = ?
-              AND deleted_at IS NULL
-              AND COALESCE(status, 'submitted') IN ('submitted', 'approved', 'completed')
-            LIMIT 1
-            """,
-            (employee_id,),
-        ).fetchone()
-        if existing:
-            raise ValueError("Resignation employee ini sudah tercatat.")
-
-        resign_date = (form.get("resign_date") or "").strip()
-        if not _parse_employee_date(resign_date):
-            raise ValueError("Resign Date wajib diisi dengan tanggal valid.")
-        reason = (form.get("reason") or "").strip()
-        if not reason:
-            raise ValueError("Reason wajib dipilih.")
-
-        merit_pay = _parse_employee_money_amount(form.get("merit_pay"))
-        severance = _parse_employee_money_amount(form.get("severance"))
-        compensation_pay = _parse_employee_money_amount(form.get("compensation_pay"))
-        time_off_compensation = _parse_employee_money_amount(form.get("time_off_compensation"))
-        amount_per_day = _parse_employee_money_amount(form.get("amount_per_day"))
-        submitted_total = _parse_employee_money_amount(form.get("total_amount"))
-        calculated_total = merit_pay + severance + compensation_pay + (time_off_compensation * amount_per_day)
-        total_amount = submitted_total if submitted_total > 0 else calculated_total
-        join_date = employee.get("join_date") or ""
-        length_of_service = _employee_length_of_service_text(join_date, resign_date)
-        now = _now_ts()
-        actor_id = getattr(actor, "id", None) if actor else None
-        cursor = conn.execute(
-            """
-            INSERT INTO employee_resignations (
-                employee_id, tenant_id, employee_number, employee_name, job_level,
-                join_date, resign_date, length_of_service, reason,
-                merit_pay, severance, compensation_pay, time_off_compensation,
-                amount_per_day, total_amount, notes, status,
-                created_at, created_by_user_id, updated_at, updated_by_user_id
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'submitted', ?, ?, ?, ?)
-            """,
-            (
-                employee_id,
-                employee.get("tenant_id"),
-                employee.get("employee_number"),
-                employee.get("employee_name"),
-                employee.get("job_level"),
-                join_date,
-                resign_date,
-                length_of_service,
-                reason,
-                merit_pay,
-                severance,
-                compensation_pay,
-                time_off_compensation,
-                amount_per_day,
-                total_amount,
-                (form.get("notes") or "").strip(),
-                now,
-                actor_id,
-                now,
-                actor_id,
-            ),
+        _ensure_employee_movement_status_rehire_schema(conn)
+        ensure_employee_bulk_phase_j_schema(conn)
+        if not actor:
+            raise ValueError("Actor resignation tidak valid.")
+        result = ResignationService(conn, audit_hook=audit_events.append).execute(
+            _employee_core7_actor_payload(actor, _effective_permissions_for(actor)),
+            employee_id,
+            dict(form),
+            source="admin_employee_resign_single",
         )
-        conn.execute(
-            """
-            INSERT INTO employee_employments (
-                employee_id, tenant_id, employee_number, employment_status,
-                join_date, last_working_date, exit_reason, work_email,
-                migration_source, created_at, created_by_user_id, updated_at, updated_by_user_id
-            ) VALUES (?, ?, ?, 'resigned', ?, ?, ?, ?, 'resignation_module', ?, ?, ?, ?)
-            ON CONFLICT(employee_id) DO UPDATE SET
-                employment_status = excluded.employment_status,
-                last_working_date = excluded.last_working_date,
-                exit_reason = excluded.exit_reason,
-                updated_at = excluded.updated_at,
-                updated_by_user_id = excluded.updated_by_user_id
-            """,
-            (
-                employee_id,
-                employee.get("tenant_id"),
-                employee.get("employee_number") or f"EMP-{employee_id}",
-                join_date,
-                resign_date,
-                reason,
-                employee.get("email"),
-                now,
-                actor_id,
-                now,
-                actor_id,
-            ),
-        )
-        employee_columns = _table_columns(conn, "employees")
-        employee_updates = ["is_active = 0"]
-        employee_params: list[object] = []
-        if "updated_at" in employee_columns:
-            employee_updates.append("updated_at = ?")
-            employee_params.append(now)
-        if "updated_by_user_id" in employee_columns:
-            employee_updates.append("updated_by_user_id = ?")
-            employee_params.append(actor_id)
-        employee_params.append(employee_id)
-        conn.execute(f"UPDATE employees SET {', '.join(employee_updates)} WHERE id = ?", tuple(employee_params))
-
-        email = str(employee.get("email") or "").strip().lower()
-        if email and _table_exists(conn, "users"):
-            user_columns = _table_columns(conn, "users")
-            user_updates = ["is_active = 0"]
-            user_params: list[object] = []
-            if "updated_at" in user_columns:
-                user_updates.append("updated_at = ?")
-                user_params.append(now)
-            user_params.append(email)
-            conn.execute(
-                f"UPDATE users SET {', '.join(user_updates)} WHERE lower(email) = ? AND role = 'employee'",
-                tuple(user_params),
-            )
-        if actor:
-            from services.employee import EmploymentService
-
-            lifecycle_actor = _employee_core7_actor_payload(actor, _effective_permissions_for(actor))
-            EmploymentService(conn).apply_status_lifecycle(
-                lifecycle_actor,
-                employee_id,
-                before_status=employee.get("employment_status"),
-                after_status="resigned",
-                effective_date=resign_date,
-                reason=reason,
-            )
         conn.commit()
-        return {
-            **employee,
-            "resignation_id": cursor.lastrowid,
-            "resign_date": resign_date,
-            "reason": reason,
-            "length_of_service": length_of_service,
-            "total_amount": total_amount,
-        }
+        audit_hook = _employee_core7_audit_hook(actor)
+        for event in audit_events:
+            audit_hook(event)
+        return result
     except Exception:
         conn.rollback()
         raise
     finally:
-        conn.close()
-
-
-def _hard_delete_employee(employee_id: int, employee_user_id: int) -> None:
-    """Permanently delete employee and all related data."""
-    conn = _db_connect()
-    try:
-        # Delete from employees table
-        conn.execute("DELETE FROM employees WHERE id = ?", (employee_id,))
-        # Delete from users table
-        if employee_user_id:
-            conn.execute("DELETE FROM users WHERE id = ?", (employee_user_id,))
-    finally:
-        conn.commit()
         conn.close()
 
 
@@ -74576,6 +74352,14 @@ def admin_bp() -> Blueprint:
                     batch_id=0,
                 ).replace("/0", "/__BATCH_ID__"),
             },
+            employee_bulk_lifecycle_urls={
+                "preview": url_for("admin.employees_bulk_lifecycle_preview"),
+                "execute": url_for("admin.employees_bulk_lifecycle_execute"),
+                "batch_detail_template": url_for(
+                    "admin.employees_bulk_lifecycle_batch_detail",
+                    batch_id=0,
+                ).replace("/0", "/__BATCH_ID__"),
+            },
         )
 
     @bp.route("/employees/bulk/preview", methods=["POST"])
@@ -74778,6 +74562,184 @@ def admin_bp() -> Blueprint:
             _ensure_employee_movement_status_rehire_schema(conn)
             ensure_employee_bulk_phase_i_schema(conn)
             result = EmployeeBulkMovementCoordinator(conn).get_batch(
+                _employee_core7_actor_payload(user, permissions),
+                tenant_id=int(tenant_id),
+                batch_id=batch_id,
+            )
+        except EmployeeServiceError as exc:
+            return jsonify(exc.to_dict()), exc.status_code
+        except Exception as exc:
+            return _employee_core7_error_response(exc)
+        finally:
+            conn.close()
+        return jsonify(ok=True, data=result)
+
+    @bp.route("/employees/bulk/lifecycle/preview", methods=["POST"])
+    def employees_bulk_lifecycle_preview():
+        from services.employee import (
+            EmployeeBulkLifecycleCoordinator,
+            EmployeeServiceError,
+            ensure_employee_bulk_phase_j_schema,
+        )
+
+        user = _current_user()
+        _require_admin(user)
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_EMPLOYEE,
+            permission_keys=["manage_employees_view", "manage_employees_actions"],
+        )
+        if denied:
+            return denied
+        tenant_id = _resolve_tenant_id_for_user(user)
+        if not tenant_id:
+            return jsonify(ok=False, code="tenant_context_required", message="Tenant context wajib untuk preview lifecycle."), 403
+        payload = request.get_json(silent=True) or {}
+        permissions = _effective_permissions_for(user)
+        conn = _db_connect()
+        try:
+            _ensure_employee_movement_status_rehire_schema(conn)
+            ensure_employee_bulk_phase_j_schema(conn)
+            result = EmployeeBulkLifecycleCoordinator(conn).preview(
+                _employee_core7_actor_payload(user, permissions),
+                tenant_id=int(tenant_id),
+                action=payload.get("action"),
+                employee_ids=payload.get("employee_ids"),
+                request_payload=payload.get("request"),
+            )
+            conn.commit()
+        except EmployeeServiceError as exc:
+            conn.rollback()
+            return jsonify(exc.to_dict()), exc.status_code
+        except Exception as exc:
+            conn.rollback()
+            return _employee_core7_error_response(exc)
+        finally:
+            conn.close()
+        _audit_sensitive_route_event(
+            "employee_bulk_lifecycle_preview",
+            user,
+            target_resource=f"employee_bulk_batch:{result['batch_id']}",
+            action=f"employee_bulk_{result['action']}_preview",
+            entity_type="employee_bulk_batch",
+            entity_id=int(result["batch_id"]),
+            tenant_id=int(tenant_id),
+            after_state={
+                "action": result["action"],
+                "selected_count": result["selected_count"],
+                "eligible_count": result["eligible_count"],
+                "blocked_count": result["blocked_count"],
+                "preview_digest": result["preview_digest"],
+            },
+            severity="critical" if result["action"] == "archive" else "high",
+        )
+        return jsonify(ok=True, data=result)
+
+    @bp.route("/employees/bulk/lifecycle/execute", methods=["POST"])
+    def employees_bulk_lifecycle_execute():
+        from services.employee import (
+            EmployeeBulkConflict,
+            EmployeeBulkLifecycleCoordinator,
+            EmployeeServiceError,
+            ensure_employee_bulk_phase_j_schema,
+        )
+
+        user = _current_user()
+        _require_admin(user)
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_EMPLOYEE,
+            permission_keys=["manage_employees_actions", "employee.resign.bulk", "employee.archive.bulk"],
+        )
+        if denied:
+            return denied
+        tenant_id = _resolve_tenant_id_for_user(user)
+        if not tenant_id:
+            return jsonify(ok=False, code="tenant_context_required", message="Tenant context wajib untuk lifecycle."), 403
+        payload = request.get_json(silent=True) or {}
+        permissions = _effective_permissions_for(user)
+        audit_events: list[dict] = []
+        conn = _db_connect()
+        try:
+            _ensure_employee_movement_status_rehire_schema(conn)
+            ensure_employee_bulk_phase_j_schema(conn)
+            result = EmployeeBulkLifecycleCoordinator(
+                conn,
+                audit_hook=audit_events.append,
+            ).execute(
+                _employee_core7_actor_payload(user, permissions),
+                tenant_id=int(tenant_id),
+                preview_token=payload.get("preview_token"),
+                preview_digest=payload.get("preview_digest"),
+                idempotency_key=request.headers.get("Idempotency-Key") or "",
+                typed_confirmation=payload.get("typed_confirmation"),
+            )
+            conn.commit()
+        except EmployeeBulkConflict as exc:
+            if exc.details.get("persist_failure"):
+                conn.commit()
+            else:
+                conn.rollback()
+            return jsonify(exc.to_dict()), exc.status_code
+        except EmployeeServiceError as exc:
+            conn.rollback()
+            return jsonify(exc.to_dict()), exc.status_code
+        except Exception as exc:
+            conn.rollback()
+            return _employee_core7_error_response(exc)
+        finally:
+            conn.close()
+        audit_hook = _employee_core7_audit_hook(user)
+        for event in audit_events:
+            audit_hook(event)
+        _audit_sensitive_route_event(
+            "employee_bulk_lifecycle_execute",
+            user,
+            target_resource=f"employee_bulk_batch:{result['batch_id']}",
+            action=f"employee_bulk_{result['action']}_execute",
+            entity_type="employee_bulk_batch",
+            entity_id=int(result["batch_id"]),
+            tenant_id=int(tenant_id),
+            after_state={
+                "action": result["action"],
+                "batch_status": result["batch_status"],
+                "completed_count": result["completed_count"],
+                "idempotent_replay": bool(result.get("idempotent_replay")),
+                "hard_delete_used": False,
+            },
+            severity="critical" if result["action"] == "archive" else "high",
+        )
+        return jsonify(ok=True, data=result), 201 if not result.get("idempotent_replay") else 200
+
+    @bp.route("/employees/bulk/lifecycle/batches/<int:batch_id>", methods=["GET"])
+    def employees_bulk_lifecycle_batch_detail(batch_id: int):
+        from services.employee import (
+            EmployeeBulkLifecycleCoordinator,
+            EmployeeServiceError,
+            ensure_employee_bulk_phase_j_schema,
+        )
+
+        user = _current_user()
+        _require_admin(user)
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_EMPLOYEE,
+            permission_keys=["manage_employees_view", "manage_employees_actions"],
+        )
+        if denied:
+            return denied
+        tenant_id = _resolve_tenant_id_for_user(user)
+        if not tenant_id:
+            return jsonify(ok=False, code="tenant_context_required", message="Tenant context wajib untuk lifecycle."), 403
+        permissions = _effective_permissions_for(user)
+        conn = _db_connect()
+        try:
+            _ensure_employee_movement_status_rehire_schema(conn)
+            ensure_employee_bulk_phase_j_schema(conn)
+            result = EmployeeBulkLifecycleCoordinator(conn).get_batch(
                 _employee_core7_actor_payload(user, permissions),
                 tenant_id=int(tenant_id),
                 batch_id=batch_id,
@@ -77893,6 +77855,8 @@ def admin_bp() -> Blueprint:
 
     @bp.route("/employees/<int:employee_id>/resign", methods=["POST"])
     def employees_resign(employee_id: int):
+        from services.employee import EmployeeServiceError
+
         user = _current_user()
         _require_admin(user)
         denied = _require_enterprise_route_guard(
@@ -77905,7 +77869,7 @@ def admin_bp() -> Blueprint:
             return denied
         try:
             resignation = _create_employee_resignation(employee_id, request.form, user)
-        except ValueError as exc:
+        except (ValueError, EmployeeServiceError) as exc:
             flash(str(exc))
             return redirect(url_for("admin.employees"))
         except sqlite3.Error as exc:
@@ -77923,7 +77887,7 @@ def admin_bp() -> Blueprint:
                 "employee_id": employee_id,
                 "resign_date": resignation.get("resign_date"),
                 "reason": resignation.get("reason"),
-                "status": "submitted",
+                "status": resignation.get("status"),
                 "employment_status": "resigned",
             },
         )
@@ -77948,46 +77912,63 @@ def admin_bp() -> Blueprint:
 
     @bp.route("/employees/<int:employee_id>/delete", methods=["POST"])
     def employees_delete(employee_id: int):
+        from services.employee import (
+            EmployeeArchiveService,
+            EmployeeServiceError,
+            ensure_employee_bulk_phase_j_schema,
+        )
+
         user = _current_user()
         _require_admin(user)
         denied = _require_enterprise_route_guard(
             user,
             allowed_roles=ADMIN_ROLES,
             module_key=MODULE_EMPLOYEE,
-            permission_keys=["manage_employees", "manage_employees_actions"],
+            permission_keys=["employee.archive.bulk"],
         )
         if denied:
             return denied
-        employee = _employee_by_id(employee_id)
-        if not employee:
-            flash("Pegawai tidak ditemukan.")
+        reason = str(request.form.get("archive_reason") or "").strip()
+        permissions = _effective_permissions_for(user)
+        audit_events: list[dict] = []
+        conn = _db_connect()
+        try:
+            _ensure_employee_movement_status_rehire_schema(conn)
+            ensure_employee_bulk_phase_j_schema(conn)
+            archived = EmployeeArchiveService(conn, audit_hook=audit_events.append).execute(
+                _employee_core7_actor_payload(user, permissions),
+                employee_id,
+                reason=reason,
+            )
+            conn.commit()
+        except EmployeeServiceError as exc:
+            conn.rollback()
+            flash(exc.message)
             return redirect(url_for("admin.employees"))
-        employee_email = employee.get("email") or ""
-        user_row = _get_user_by_email(employee_email)
-        employee_user_id = int(_row_get(user_row, "id") or 0) if user_row else 0
-        _delete_employee(employee_id)
-        _log_audit_event(
-            entity_type="employee",
-            entity_id=employee_id,
-            action="DELETE",
-            actor=user,
-            summary=f"Pegawai {employee_email} dihapus dari admin.",
-            details={
-                "email": employee_email,
-                "soft_deleted": True,
-            },
-        )
+        except Exception as exc:
+            conn.rollback()
+            flash(f"Employee tidak dapat diarsipkan: {exc}")
+            return redirect(url_for("admin.employees"))
+        finally:
+            conn.close()
+        audit_hook = _employee_core7_audit_hook(user)
+        for event in audit_events:
+            audit_hook(event)
         _audit_sensitive_route_event(
-            "employee_delete",
+            "employee_archive",
             user,
-            target_resource=employee_email,
-            action="admin_employee_delete",
+            target_resource=f"employee:{employee_id}",
+            action="admin_employee_archive",
             entity_type="employee",
             entity_id=employee_id,
-            before_state=employee,
+            after_state={
+                "archived_at": archived.get("archived_at"),
+                "lifecycle_event_id": archived.get("lifecycle_event_id"),
+                "hard_delete_used": False,
+            },
             severity="critical",
         )
-        flash("Pegawai dinonaktifkan. Data tetap tersimpan.")
+        flash("Employee berhasil dinonaktifkan dan diarsipkan. Seluruh riwayat tetap tersimpan.")
         return redirect(url_for("admin.employees"))
 
     @bp.route("/employees/<int:employee_id>/hard-delete", methods=["POST"])
@@ -78002,40 +77983,17 @@ def admin_bp() -> Blueprint:
         )
         if denied:
             return denied
-        employee = _employee_by_id(employee_id)
-        if not employee:
-            flash("Pegawai tidak ditemukan.")
-            return redirect(url_for("admin.employees"))
-        employee_email = employee.get("email") or ""
-        user_row = _get_user_by_email(employee_email)
-        employee_user_id = int(_row_get(user_row, "id") or 0) if user_row else 0
-
-        # Hard delete: remove from employees table and users table
-        _hard_delete_employee(employee_id, employee_user_id)
-
-        _log_audit_event(
-            entity_type="employee",
-            entity_id=employee_id,
-            action="HARD_DELETE",
-            actor=user,
-            summary=f"Pegawai {employee_email} dihapus permanen dari admin.",
-            details={
-                "email": employee_email,
-                "hard_deleted": True,
-                "user_id_deleted": employee_user_id,
-            },
-        )
         _audit_sensitive_route_event(
-            "employee_hard_delete",
+            "employee_hard_delete_blocked",
             user,
-            target_resource=employee_email,
-            action="admin_employee_hard_delete",
+            target_resource=f"employee:{employee_id}",
+            action="admin_employee_hard_delete_blocked",
             entity_type="employee",
             entity_id=employee_id,
-            before_state=employee,
+            after_state={"blocked": True, "required_flow": "employee_archive"},
             severity="critical",
         )
-        flash("Pegawai dihapus permanen. Semua data terkait ikut terhapus.")
+        flash("Hard delete Employee dinonaktifkan. Gunakan Nonaktifkan / Arsipkan agar riwayat tetap aman.")
         return redirect(url_for("admin.employees"))
 
     @bp.route("/attendance", methods=["GET"])

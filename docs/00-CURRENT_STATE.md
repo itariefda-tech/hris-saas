@@ -105,18 +105,19 @@ Current active concerns are limited to:
   Assignment identity cutover is intentionally held: 430 pre-existing Employee-child
   foreign-key violations must be audited before the global-FK-validated migration can
   make the User relation optional.
-- Employee bulk selection Phase H and Movement Phase I are complete locally. Runtime
-  has current-page `Pilih`, tenant/RBAC-safe read-only previews for all four planned
-  actions, plus persisted/versioned/idempotent batch execution for Movement only.
-  Movement execute atomically creates individual canonical requests that remain
-  `DRAFT`; Submit/Approve/Apply and Employee/Assignment/downstream state are not
-  bypassed. Resign, archive, and account provisioning still have no execute endpoint.
-  Unique expiring
-  temporary credential, repeatable audited reissue, and first-login photo/password
-  gate remain frozen for later phases; Phase J Resign/archive transaction ownership is next.
+- Employee bulk selection Phase H, Movement Phase I, dan Resign/Archive Phase J selesai
+  secara lokal. Runtime mempunyai current-page `Pilih`, persisted/versioned/idempotent
+  batch, atomic canonical Movement `DRAFT`, shared single/bulk Resign transaction owner,
+  financial/impact preview, lifecycle/account disable, serta dependency-safe soft
+  Archive dengan typed confirmation. Hard delete tidak tersedia pada Admin List
+  Employee dan child/history tetap dipertahankan. Assisted account provisioning masih
+  belum mempunyai execute endpoint. Unique expiring temporary credential, repeatable
+  audited reissue, dan first-login photo/password gate tetap frozen untuk Phase K–L.
   Admin may generate a new usable temporary code but may never read an existing
   Employee password. Legacy Add Employee/Internal HO auto-provisioning remains a
-  measured convergence target and is not revived as the new owner.
+  measured convergence target and is not revived as the new owner. Legacy Client
+  Dashboard removal juga belum dikonvergensikan ke archive owner dan tetap menjadi
+  concern terpisah, bukan alasan memperluas Phase J diam-diam.
 - Rotation & Crew external pilot evidence; RCR-0 through RCR-5 and local disposable rehearsal are complete.
 - Duty Coverage Phase 0–9 and the Phase 10 controlled local tenant-19 rollout are
   complete through atomic planned

@@ -1021,7 +1021,15 @@ class EmploymentService(_BaseEmployeeService):
             return None
 
         employee = self.conn.execute(
-            "SELECT email, tenant_id FROM employees WHERE id = ? LIMIT 1",
+            """
+            SELECT COALESCE(NULLIF(ee.work_email,''),e.email) AS email,
+                   COALESCE(ee.tenant_id,e.tenant_id) AS tenant_id
+            FROM employees e
+            LEFT JOIN employee_employments ee
+              ON ee.employee_id=e.id AND ee.deleted_at IS NULL
+            WHERE e.id=? AND e.deleted_at IS NULL
+            LIMIT 1
+            """,
             (employee_id,),
         ).fetchone()
         email = str(employee["email"] or "").strip() if employee else ""
@@ -1136,6 +1144,120 @@ class EmploymentService(_BaseEmployeeService):
             "accounts_deactivated": account_count,
             "eligible_for_rehire": bool(eligible_for_rehire),
         }
+
+    def apply_exit_status(
+        self,
+        actor: Any,
+        employee_id: int,
+        *,
+        exit_status: str,
+        effective_date: str,
+        reason: str,
+        change_type: str = "employment_exit",
+    ) -> dict:
+        """Apply one canonical exit transition inside the caller transaction."""
+        tenant_id = self._employee_tenant_id(employee_id)
+        actor_user = self.permission_checker.assert_can_manage(
+            actor,
+            employee_tenant_id=tenant_id,
+        )
+        after_status = str(exit_status or "").strip().lower()
+        if after_status not in EMPLOYMENT_EXIT_STATUSES:
+            raise EmployeeValidationError(
+                "Status keluar Employee tidak valid.",
+                details={"field": "exit_status", "after_status": after_status},
+            )
+        try:
+            date.fromisoformat(str(effective_date or "").strip())
+        except ValueError as exc:
+            raise EmployeeValidationError(
+                "Tanggal efektif keluar tidak valid.",
+                details={"field": "effective_date"},
+            ) from exc
+        reason_text = str(reason or "").strip()
+        if not reason_text:
+            raise EmployeeValidationError(
+                "Alasan keluar Employee wajib diisi.",
+                details={"field": "reason"},
+            )
+        before = self._employment_row(employee_id) or {}
+        before_status = str(before.get("employment_status") or "").strip().lower()
+        if before_status == after_status:
+            raise EmployeeValidationError(
+                f"Employee sudah berstatus {after_status}.",
+                details={"employee_id": employee_id, "employment_status": after_status},
+            )
+        self.validate_lifecycle_transition(before_status, after_status)
+        now = datetime.now().isoformat(timespec="seconds")
+        if before:
+            self.conn.execute(
+                """
+                UPDATE employee_employments
+                SET employment_status=?, last_working_date=?, exit_reason=?,
+                    updated_at=?, updated_by_user_id=?
+                WHERE employee_id=? AND deleted_at IS NULL
+                """,
+                (
+                    after_status,
+                    str(effective_date).strip(),
+                    reason_text,
+                    now,
+                    actor_user.user_id,
+                    employee_id,
+                ),
+            )
+        else:
+            employee = self.conn.execute(
+                "SELECT employee_number,nik,email FROM employees WHERE id=?",
+                (employee_id,),
+            ).fetchone()
+            self.conn.execute(
+                """
+                INSERT INTO employee_employments (
+                    employee_id,tenant_id,employee_number,employment_status,
+                    last_working_date,exit_reason,work_email,migration_source,
+                    created_at,created_by_user_id,updated_at,updated_by_user_id
+                ) VALUES (?,?,?,?,?,?,?,'employee_lifecycle_service',?,?,?,?)
+                """,
+                (
+                    employee_id,
+                    tenant_id,
+                    (employee["employee_number"] or employee["nik"] or f"EMP-{employee_id}") if employee else f"EMP-{employee_id}",
+                    after_status,
+                    str(effective_date).strip(),
+                    reason_text,
+                    employee["email"] if employee else None,
+                    now,
+                    actor_user.user_id,
+                    now,
+                    actor_user.user_id,
+                ),
+            )
+        effects = self.apply_status_lifecycle(
+            actor_user,
+            employee_id,
+            before_status=before_status,
+            after_status=after_status,
+            effective_date=str(effective_date).strip(),
+            reason=reason_text,
+        ) or {}
+        after = self._employment_row(employee_id) or {}
+        self._write_history(
+            actor_user,
+            employee_id,
+            int(after["id"]) if after.get("id") is not None else None,
+            change_type,
+            before or None,
+            after,
+        )
+        self._emit_audit(
+            actor_user,
+            "employee_employment_exit",
+            employee_id,
+            before or None,
+            {"employment": after, "effects": effects},
+        )
+        return {"employment": after, "effects": effects}
 
     def create_contract(self, actor: Any, employee_id: int, payload: dict) -> dict:
         tenant_id = self._employee_tenant_id(employee_id)

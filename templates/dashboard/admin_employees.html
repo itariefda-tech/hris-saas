@@ -42,6 +42,11 @@
   .employee-bulk-reasons { display: grid; gap: 5px; color: var(--muted); font-size: 12px; }
   .employee-bulk-reasons p { margin: 0; }
   .employee-bulk-movement-form { display: grid; gap: 14px; }
+  .employee-bulk-lifecycle-form { display: grid; gap: 14px; }
+  .employee-bulk-lifecycle-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px; }
+  .employee-bulk-financial-grid { overflow-x: auto; margin-top: 14px; }
+  .employee-bulk-financial-grid input { min-width: 112px; }
+  .employee-bulk-typed-confirmation { display: grid; gap: 7px; margin-top: 12px; }
   .employee-bulk-movement-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   .employee-bulk-movement-grid .form-row { grid-template-columns: 1fr; gap: 7px; }
   .employee-bulk-movement-grid .form-row--wide { grid-column: 1 / -1; }
@@ -152,7 +157,7 @@
     .employee-column-selector-panel { left: 0; right: auto; }
     .employee-month-overview { grid-template-columns: 1fr; }
     .employee-month-kpi { border-right: 0; border-bottom: 1px solid var(--border); }
-    .employee-resign-grid, .employee-export-options, .employee-bulk-preview-summary, .employee-bulk-movement-grid, .employee-bulk-movement-targets { grid-template-columns: 1fr; }
+    .employee-resign-grid, .employee-export-options, .employee-bulk-preview-summary, .employee-bulk-movement-grid, .employee-bulk-movement-targets, .employee-bulk-lifecycle-grid { grid-template-columns: 1fr; }
     .employee-bulk-toolbar.is-selecting { position: fixed; left: 10px; right: 10px; bottom: 10px; z-index: 105; justify-content: center; padding: 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); box-shadow: 0 16px 38px rgba(0,0,0,.34); }
     .employee-bulk-toolbar.is-selecting .btn { min-width: 44px; min-height: 44px; }
     .employee-bulk-menu { position: fixed; left: 10px; right: 10px; top: auto; bottom: 66px; min-width: 0; }
@@ -167,6 +172,9 @@
   data-movement-preview-url="{{ employee_bulk_movement_urls.preview }}"
   data-movement-execute-url="{{ employee_bulk_movement_urls.execute }}"
   data-movement-batch-detail-template="{{ employee_bulk_movement_urls.batch_detail_template }}"
+  data-lifecycle-preview-url="{{ employee_bulk_lifecycle_urls.preview }}"
+  data-lifecycle-execute-url="{{ employee_bulk_lifecycle_urls.execute }}"
+  data-lifecycle-batch-detail-template="{{ employee_bulk_lifecycle_urls.batch_detail_template }}"
   data-csrf-token="{{ csrf_token }}"
 >
   <div class="card">
@@ -406,7 +414,7 @@
             {% for employee in employees %}
             {% set employee_name = employee.directory_full_name or employee.full_name or employee.name or "-" %}
             {% set employee_status = employee.directory_status or employee.employment_status or ("active" if employee.is_active else "inactive") %}
-            <tr data-employee-bulk-row data-employee-id="{{ employee.id }}">
+            <tr data-employee-bulk-row data-employee-id="{{ employee.id }}" data-employee-number="{{ employee.directory_employee_number or employee.employee_number or employee.nik or '-' }}" data-employee-name="{{ employee_name }}">
               <td data-column-key="nip">{{ employee.directory_employee_number or employee.employee_number or employee.nik or "-" }}</td>
               <td data-column-key="name">
                 <div>{{ employee_name }}</div>
@@ -445,10 +453,11 @@
                         data-job-level="{{ employee.directory_job_level_name or employee.job_level_name or employee.directory_job_level_id or employee.job_level_id or '-' }}"
                         data-join-date="{{ employee.directory_join_date or employee.join_date or employee.hire_date or employee.created_at or '' }}"
                       >Resign</button>
-                      <form method="post" action="{{ url_for('admin.employees_delete', employee_id=employee.id) }}" data-employee-delete-form data-employee-name="{{ employee_name }}">
+                      {% if employee_bulk_capabilities.archive %}<form method="post" action="{{ url_for('admin.employees_delete', employee_id=employee.id) }}" data-employee-delete-form data-employee-name="{{ employee_name }}">
                         <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-                        <button class="employee-action-delete" type="submit" role="menuitem">Delete</button>
-                      </form>
+                        <input type="hidden" name="archive_reason" value="" data-employee-archive-reason />
+                        <button class="employee-action-delete" type="submit" role="menuitem">Nonaktifkan / Arsipkan</button>
+                      </form>{% endif %}
                     </div>
                   </div>
                 </div>
@@ -566,6 +575,52 @@
   </section>
 </div>
 
+<div class="employee-modal-backdrop" data-employee-bulk-lifecycle-modal hidden aria-hidden="true">
+  <section class="employee-modal-card employee-bulk-preview-card" role="dialog" aria-modal="true" aria-labelledby="employee-bulk-lifecycle-title">
+    <form class="employee-bulk-lifecycle-form" data-employee-bulk-lifecycle-form>
+      <div class="employee-modal-header">
+        <h3 id="employee-bulk-lifecycle-title" data-employee-bulk-lifecycle-title>Siapkan aksi lifecycle</h3>
+        <button class="employee-modal-close" type="button" data-employee-bulk-lifecycle-close aria-label="Tutup form lifecycle">&times;</button>
+      </div>
+      <div class="employee-modal-body">
+        <p class="employee-bulk-phase-note" data-employee-bulk-lifecycle-note></p>
+        <input type="hidden" name="action" data-employee-bulk-lifecycle-action />
+        <div data-employee-bulk-resign-fields hidden>
+          <div class="employee-bulk-lifecycle-grid">
+            <label class="form-row"><span>Resign Date</span><input class="input" type="date" name="resign_date" /></label>
+            <label class="form-row"><span>Reason</span>
+              <select class="input" name="reason">
+                <option value="">Pilih alasan</option>
+                <option>Mengundurkan Diri Tanpa Tekanan</option>
+                <option>Mengundurkan Diri Dengan Kesepakatan</option>
+                <option>Kontrak Berakhir</option><option>Pensiun</option>
+                <option>Tidak Lanjut Probation</option><option>Lainnya</option>
+              </select>
+            </label>
+            <label class="form-row form-row--wide"><span>Notes (opsional)</span><textarea class="input" name="notes" rows="2"></textarea></label>
+          </div>
+          <p class="muted">Nilai finansial wajib dikonfirmasi per Employee. Nilai nol tetap menjadi keputusan eksplisit.</p>
+          <div class="employee-bulk-financial-grid">
+            <table class="table">
+              <thead><tr><th>Employee</th><th>Merit Pay</th><th>Severance</th><th>Compensation</th><th>Time Off</th><th>Amount/Day</th><th>Total</th></tr></thead>
+              <tbody data-employee-bulk-financial-body></tbody>
+            </table>
+          </div>
+        </div>
+        <div data-employee-bulk-archive-fields hidden>
+          <label class="form-row"><span>Alasan Nonaktifkan / Arsipkan</span><textarea class="input" name="archive_reason" rows="4" minlength="5" placeholder="Jelaskan alasan data Draft/inactive ini diarsipkan"></textarea></label>
+          <div class="employee-resign-warning">Archive hanya diizinkan untuk Employee Draft/inactive tanpa Assignment aktif, Movement/Resign terbuka, Attendance/Payroll, atau akun aktif. Data tidak dihapus permanen.</div>
+        </div>
+        <p class="employee-bulk-preview-state" data-employee-bulk-lifecycle-state aria-live="polite"></p>
+      </div>
+      <div class="employee-modal-footer">
+        <button class="btn secondary" type="button" data-employee-bulk-lifecycle-close>Batal</button>
+        <button class="btn" type="submit">Buat Preview</button>
+      </div>
+    </form>
+  </section>
+</div>
+
 <div class="employee-modal-backdrop" data-employee-bulk-preview-modal hidden aria-hidden="true">
   <section class="employee-modal-card employee-bulk-preview-card" role="dialog" aria-modal="true" aria-labelledby="employee-bulk-preview-title">
     <div class="employee-modal-header">
@@ -590,6 +645,16 @@
         <div class="employee-bulk-execute-actions">
           <button class="btn secondary" type="button" data-employee-bulk-movement-refresh hidden>Muat ulang status batch</button>
           <button class="btn" type="button" data-employee-bulk-movement-execute disabled>Buat semua Movement Draft</button>
+        </div>
+      </div>
+      <div class="employee-bulk-execute-panel" data-employee-bulk-lifecycle-execute-panel hidden>
+        <label class="employee-bulk-typed-confirmation">
+          <span data-employee-bulk-lifecycle-confirm-label>Ketik konfirmasi untuk melanjutkan.</span>
+          <input class="input" type="text" autocomplete="off" data-employee-bulk-lifecycle-confirm />
+        </label>
+        <div class="employee-bulk-execute-actions">
+          <button class="btn secondary" type="button" data-employee-bulk-lifecycle-refresh hidden>Muat ulang daftar Employee</button>
+          <button class="btn employee-resign-submit" type="button" data-employee-bulk-lifecycle-execute disabled>Jalankan aksi</button>
         </div>
       </div>
     </div>
@@ -725,28 +790,7 @@
           </label>
         </div>
 
-        <div class="employee-resign-assets">
-          <table class="table">
-            <thead>
-              <tr>
-                <th>No</th>
-                <th>Asset Category</th>
-                <th>Serial Number</th>
-                <th>Description</th>
-                <th>Date Loaned</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td>1</td>
-                <td>LAPTOP</td>
-                <td>A-LAP-2019/0021</td>
-                <td>-</td>
-                <td>2019-09-01</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+        <p class="employee-bulk-phase-note">Data aset tidak ditampilkan sebagai contoh statis. Pemeriksaan pengembalian aset harus menggunakan data asset-management canonical ketika integrasi tersedia.</p>
 
         <label class="form-row">
           <span>Notes</span>
@@ -1119,9 +1163,20 @@
     document.querySelectorAll('[data-employee-delete-form]').forEach((form) => {
       form.addEventListener('submit', (event) => {
         const employeeName = form.getAttribute('data-employee-name') || 'employee ini';
-        if (!confirm(`Delete ${employeeName}? Data akan dinonaktifkan dan tetap tersimpan.`)) {
-          event.preventDefault();
+        event.preventDefault();
+        const reason = window.prompt(`Tuliskan alasan menonaktifkan dan mengarsipkan ${employeeName}. Data dan riwayat tetap tersimpan.`);
+        if (reason === null) return;
+        if (reason.trim().length < 5) {
+          window.alert('Alasan archive minimal 5 karakter.');
+          return;
         }
+        if (!confirm(`Yakin nonaktifkan dan arsipkan ${employeeName}? Employee aktif atau yang memiliki dependency operasional akan ditolak.`)) {
+          event.preventDefault();
+          return;
+        }
+        const reasonInput = form.querySelector('[data-employee-archive-reason]');
+        if (reasonInput) reasonInput.value = reason.trim();
+        form.submit();
       });
     });
 

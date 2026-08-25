@@ -233,29 +233,29 @@ Expected UI matrix:
 
 ## Planned extension — Employee multi-select and admin-assisted account provisioning
 
-Status: **PHASE_H_COMPLETE / PHASE_I_READY**. Phase G membekukan contract pada
+Status: **PHASE_J_COMPLETE / PHASE_K_READY**. Phase G membekukan contract pada
 [evidence Phase G](../../08-REFERENCE/employee/EMPLOYEE_BULK_ASSISTED_ACCOUNT_PHASE_G.md)
 dan Phase H membuktikan selection serta preview read-only pada
 [evidence Phase H](../../08-REFERENCE/employee/EMPLOYEE_BULK_ASSISTED_ACCOUNT_PHASE_H.md).
-Belum ada authority untuk membuat User, mengubah lifecycle Employee, atau menjalankan
-bulk mutation pada environment mana pun.
+Phase I membuktikan atomic Movement Draft dan Phase J membuktikan canonical Resign serta
+soft Archive pada resource lokal disposable. Belum ada authority untuk membuat User
+atau menjalankan migration/deployment pada environment non-disposable.
 
 ### Runtime audit and design boundary
 
 - List Employee mempunyai toolbar Filter/Column/Search/Export, menu aksi `⋮` per baris,
-  mode `Pilih` current-page, dan endpoint preview read-only. Execute endpoint, batch
-  persistence, dan mutation belum tersedia.
+  mode `Pilih` current-page, preview, persisted batch history, serta execute untuk
+  Movement Draft, Resign, dan soft Archive. Assisted account masih preview read-only.
 - Movement memiliki canonical request service, permission, conflict check, dan jalur
   Draft -> Submit -> Approve -> Apply. Bulk Movement harus membuat request Draft dan
   tidak boleh langsung mengubah Employee.
-- Resign existing langsung menulis resignation/lifecycle, menonaktifkan Employee, dan
-  menonaktifkan User dalam satu single-Employee transaction. Bulk Resign memerlukan
-  coordinator atomic; loop endpoint dari browser dilarang karena dapat menghasilkan
-  partial cohort.
-- Delete existing adalah soft deactivation `employees.is_active=0`, bukan hard delete,
-  dan belum menyatukan status Employment/User/dependency. Bulk tidak boleh menyalin
-  helper ini. Label product harus menjadi `Nonaktifkan / Arsipkan`; hard delete tidak
-  tersedia dalam bulk menu.
+- Single dan bulk Resign memakai canonical `ResignationService` dengan transaction
+  dimiliki caller. Bulk coordinator all-or-none menulis resignation/history, menutup
+  Assignment aktif, dan menonaktifkan exact-tenant User Employee.
+- Admin List Employee memakai `Nonaktifkan / Arsipkan` dan canonical soft Archive untuk
+  single maupun bulk. Active/open/dependency state diblokir dan hard delete tidak
+  tersedia. Legacy Client Dashboard removal tetap concern terpisah yang belum
+  dikonvergensikan pada phase ini.
 - Signup existing mewajibkan password dan selfie sebelum User dibuat. User mempunyai
   `must_change_password` dan `selfie_path`, tetapi flag password saat ini hanya menjadi
   banner dan belum membatasi route/API. First-login onboarding gate wajib dibuat
@@ -420,11 +420,14 @@ First-login flow untuk assisted account:
 
 #### Phase J — Resign and archive safety
 
-- [ ] Refactor resignation owner agar single dan batch memakai shared transaction dan
+- [x] **COMPLETE — 2026-08-25.** Canonical owner, migration, atomicity, security,
+      privacy, reload, dan Chromium evidence tercatat pada
+      [evidence Phase J](../../08-REFERENCE/employee/EMPLOYEE_BULK_ASSISTED_ACCOUNT_PHASE_J.md).
+- [x] Refactor resignation owner agar single dan batch memakai shared transaction dan
       contract yang sama.
-- [ ] Implement financial grid, impact preview, typed confirmation, account disable,
+- [x] Implement financial grid, impact preview, typed confirmation, account disable,
       lifecycle/history/audit, dan atomic rollback.
-- [ ] Ganti ambiguous Delete bulk label dengan `Nonaktifkan / Arsipkan`; blokir active
+- [x] Ganti ambiguous Delete bulk label dengan `Nonaktifkan / Arsipkan`; blokir active
       dependencies dan jangan expose hard delete.
 
 #### Phase K — Assisted account provisioning
@@ -534,3 +537,4 @@ governance, serta [Employee Import Phase 18](import_data_emplyee.md#phase-18--te
 | 2026-08-25 | EMPLOYEE_BULK_ASSISTED_ACCOUNT_PHASE_G_COMPLETE | Product owner menyetujui unique temporary credential. Kebutuhan admin untuk memperoleh kode setelah tampilan awal dibekukan sebagai repeatable audited reissue: setiap reissue menghasilkan kode baru, merevoke kode/session lama, dan tidak pernah membaca plaintext password existing. Batch limits, atomic semantics, permissions, account states, first-login photo/password gate, serta convergence dua legacy auto-provisioning path dibekukan pada evidence Phase G. | Documentation/audit only; tidak ada runtime/schema/permission/User/credential/Employee/Assignment mutation atau deployment. Phase H selection UI dan read-only preview siap menjadi langkah berikutnya; mutation tetap HOLD. |
 | 2026-08-25 | EMPLOYEE_BULK_ASSISTED_ACCOUNT_PHASE_H_COMPLETE | List Employee memperoleh mode `Pilih` current-page, checkbox pengganti row menu, collective `⋮`, selected count, mobile fixed action bar, reset warning, serta preview tenant-safe untuk Movement/Resign/archive/account provisioning. Endpoint mengembalikan `read_only=true` dan `execute_available=false`; permission sensitif default-off dan Resign memerlukan dual authority. Service/API/Chromium serta dependency regression final 49 passed. | Local UI/route/service/permission/test/documentation only pada resource disposable. Tidak ada schema/migration, execute endpoint, User/credential/Employee/Assignment/PKWT/Attendance/Payroll mutation, push `main`, atau deployment. Phase I batch coordinator + Movement Draft menjadi rekomendasi berikutnya. |
 | 2026-08-25 | EMPLOYEE_BULK_ASSISTED_ACCOUNT_PHASE_I_COMPLETE | Additive batch/item/event persistence, hashed preview token, digest/version/expiry, actor-bound idempotent execute, reload history, dan common Movement form terhubung ke canonical `MovementService`. Dua Employee menghasilkan dua individual `DRAFT` secara atomic; stale/conflict/tamper/duplicate/second-row failure ditolak tanpa partial Draft. Final service/API/dependency/Chromium gate 96 passed. | Local runtime/schema migration file/test/documentation pada SQLite disposable saja. Submit/Approve/Apply, Employee/Assignment/PKWT/User/credential/Attendance/Payroll tidak dimutasi; tidak ada migration non-disposable, push `main`, atau deployment. Phase J Resign/archive owner refactor menjadi rekomendasi berikutnya. |
+| 2026-08-25 | EMPLOYEE_BULK_ASSISTED_ACCOUNT_PHASE_J_COMPLETE | Single dan bulk Resign memakai shared canonical transaction owner; grid finansial per Employee, server total, Assignment/account/lifecycle impact, typed confirmation, idempotency, reload history, dan all-or-none rollback tersedia. Archive hanya soft-delete Employee Draft/inactive yang bebas dependency, menyimpan lifecycle event, mempertahankan child/history, dan tidak mengekspos hard delete. Final Phase J/dependency/Chromium gate 100 passed. | Local runtime/additive migration file/test/documentation pada SQLite disposable saja. Tidak ada non-disposable migration, assisted-account/User credential creation, first-login gate, push `main`, atau deployment. Legacy Client Dashboard removal dicatat sebagai convergence concern terpisah; Phase K provisioning menjadi rekomendasi berikutnya. |
