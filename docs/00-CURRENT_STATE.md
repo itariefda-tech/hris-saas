@@ -126,7 +126,7 @@ Current active concerns are limited to:
   existing. Phase M technical closeout selesai lokal pada 2026-08-26 dengan satu run
   unik 83 PASS, 0 FAIL, 0 SKIP yang mencakup Phase H–M, Chromium desktop/mobile + hard
   reload, Assignment/PKWT, Attendance→Payroll, migration/backup/restore disposable,
-  serta scan retensi password/log. Commit `c03bfe0` dipromosikan ke `main` dan
+  serta scan retensi password/log. Commit `e521c4d` dipromosikan ke `main` dan
   dideploy online pada 2026-08-26 melalui `deploy.sh`: SQLite backup konsisten,
   local/public HTTP 200, integrity `ok`, dan FK baseline 878 tidak bertambah.
   Deploy tidak menjalankan migration/cutover domain; additive table assisted account

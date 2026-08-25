@@ -166,7 +166,7 @@ approval tetap diperlukan. Phase M technical closeout selesai lokal pada 2026-08
 83 test unik Phase H–M/Assignment/PKWT/Attendance/Payroll lulus tanpa fail/skip,
 termasuk Chromium desktop/mobile + hard reload, disposable pre-migration backup,
 repeatable K/L migration, integrity/FK validation, restore rehearsal, race/rollback/
-idempotency, dan dynamic password/log retention scan. Code release `main@c03bfe0`
+idempotency, dan dynamic password/log retention scan. Code release `main@e521c4d`
 dideploy online pada 2026-08-26 melalui guardrail backup/health/integrity/FK-delta;
 tidak ada migration/cutover domain atau account mutation dilakukan oleh deployment.
 Alur UAT assisted account kini dapat dijalankan oleh operator berwenang dengan data
