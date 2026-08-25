@@ -14,15 +14,29 @@
   const menuToggle = root.querySelector('[data-employee-bulk-menu-toggle]');
   const menu = root.querySelector('[data-employee-bulk-menu]');
   const previewUrl = root.dataset.previewUrl || '';
+  const movementPreviewUrl = root.dataset.movementPreviewUrl || '';
+  const movementExecuteUrl = root.dataset.movementExecuteUrl || '';
+  const movementBatchDetailTemplate = root.dataset.movementBatchDetailTemplate || '';
   const csrfToken = root.dataset.csrfToken || document.querySelector('meta[name="csrf-token"]')?.content || '';
   const modal = document.querySelector('[data-employee-bulk-preview-modal]');
   const modalTitle = modal?.querySelector('[data-employee-bulk-preview-title]');
   const modalState = modal?.querySelector('[data-employee-bulk-preview-state]');
   const modalSummary = modal?.querySelector('[data-employee-bulk-preview-summary]');
   const modalList = modal?.querySelector('[data-employee-bulk-preview-list]');
+  const phaseNote = modal?.querySelector('[data-employee-bulk-phase-note]');
+  const movementExecutePanel = modal?.querySelector('[data-employee-bulk-movement-execute-panel]');
+  const movementAck = modal?.querySelector('[data-employee-bulk-movement-ack]');
+  const movementExecute = modal?.querySelector('[data-employee-bulk-movement-execute]');
+  const movementRefresh = modal?.querySelector('[data-employee-bulk-movement-refresh]');
+  const movementModal = document.querySelector('[data-employee-bulk-movement-modal]');
+  const movementForm = movementModal?.querySelector('[data-employee-bulk-movement-form]');
+  const movementType = movementForm?.querySelector('[data-bulk-movement-type]');
+  const movementTargets = movementForm?.querySelector('[data-bulk-movement-targets]');
+  const movementFormState = movementForm?.querySelector('[data-bulk-movement-form-state]');
   let selecting = false;
   let requestPending = false;
   let lastFocused = null;
+  let currentMovementBatch = null;
 
   const selectedIds = () => checkboxes.filter((checkbox) => checkbox.checked).map((checkbox) => Number(checkbox.value));
 
@@ -94,6 +108,74 @@
     }
   };
 
+  const setMovementModalOpen = (open) => {
+    if (!movementModal) return;
+    movementModal.hidden = !open;
+    movementModal.setAttribute('aria-hidden', open ? 'false' : 'true');
+    document.body.style.overflow = open ? 'hidden' : '';
+    if (open) {
+      const dateInput = movementForm?.querySelector('[name="effective_date"]');
+      if (dateInput && !dateInput.value) dateInput.value = new Date().toISOString().slice(0, 10);
+      movementType?.focus();
+    } else {
+      lastFocused?.focus?.();
+    }
+  };
+
+  const targetKeysForType = (type) => ({
+    PROMOTION: ['position', 'job-level'],
+    DEMOTION: ['position', 'job-level'],
+    MUTATION: ['department', 'position'],
+    ROTATION: ['department', 'position'],
+    EMPLOYMENT_STATUS_CHANGE: ['employment-status'],
+  }[type] || []);
+
+  const syncMovementTargets = () => {
+    if (!movementTargets) return;
+    const visible = new Set(targetKeysForType(movementType?.value || ''));
+    movementTargets.hidden = visible.size === 0;
+    movementTargets.querySelectorAll('[data-movement-target]').forEach((field) => {
+      const enabled = visible.has(field.dataset.movementTarget || '');
+      field.hidden = !enabled;
+      field.querySelectorAll('select,input').forEach((input) => {
+        input.disabled = !enabled;
+        if (!enabled) input.value = '';
+      });
+    });
+  };
+
+  const selectedOptionItem = (fieldName, selector) => {
+    const input = movementForm?.querySelector(selector);
+    if (!input?.value) return null;
+    const option = input.options?.[input.selectedIndex];
+    return {
+      field_name: fieldName,
+      after_value: input.value,
+      after_display: option?.textContent?.trim() || input.value,
+      value_type: 'integer',
+    };
+  };
+
+  const buildMovementItems = (type) => {
+    if (['PROMOTION', 'DEMOTION'].includes(type)) {
+      return [
+        selectedOptionItem('position_id', '[name="position_id"]'),
+        selectedOptionItem('job_level_id', '[name="job_level_id"]'),
+      ].filter(Boolean);
+    }
+    if (['MUTATION', 'ROTATION'].includes(type)) {
+      return [
+        selectedOptionItem('department_id', '[name="department_id"]'),
+        selectedOptionItem('position_id', '[name="position_id"]'),
+      ].filter(Boolean);
+    }
+    if (type === 'EMPLOYMENT_STATUS_CHANGE') {
+      const input = movementForm?.querySelector('[name="employment_status"]');
+      return input?.value ? [{ field_name: 'employment_status', after_value: input.value, after_display: input.options[input.selectedIndex]?.textContent?.trim() || input.value, value_type: 'text' }] : [];
+    }
+    return [];
+  };
+
   const statusLabel = (outcome) => ({
     eligible: 'Dapat dilanjutkan',
     blocked: 'Diblokir',
@@ -111,7 +193,21 @@
   const renderPreview = (data) => {
     if (!modal || !modalList || !modalSummary || !modalState) return;
     if (modalTitle) modalTitle.textContent = `Preview ${data.action_label || 'aksi kolektif'}`;
-    modalState.textContent = `Batas aksi ${data.limit}; hasil ini read-only dan tombol eksekusi belum tersedia pada Phase H.`;
+    const isMovementPhaseI = data.phase === 'I' && data.action === 'movement';
+    if (isMovementPhaseI) {
+      modalState.textContent = `Preview tersimpan sebagai batch ${data.batch_id} dan berlaku sampai ${data.preview_expires_at}. Draft hanya dapat dibuat bila seluruh baris eligible.`;
+      if (phaseNote) phaseNote.textContent = 'Preview Phase I menyimpan metadata batch/audit, tetapi belum mengubah Employee atau membuat Movement. Execute hanya membuat Draft; workflow Submit, Approve, dan Apply tetap terpisah.';
+      currentMovementBatch = {
+        batchId: data.batch_id,
+        previewToken: data.preview_token,
+        previewDigest: data.preview_digest,
+        idempotencyKey: null,
+      };
+    } else {
+      modalState.textContent = `Batas aksi ${data.limit}; hasil ini read-only dan tombol eksekusi belum tersedia pada Phase H.`;
+      if (phaseNote) phaseNote.textContent = 'Preview Phase H hanya membaca kesiapan data dan tidak mengubah Employee, akun, Assignment, Attendance, atau Payroll.';
+      currentMovementBatch = null;
+    }
     modalSummary.hidden = false;
     const counts = {
       selected: data.selected_count,
@@ -145,8 +241,26 @@
         issues.forEach((issue) => appendText(reasons, 'p', `• ${issue.message || issue.code || 'Perlu ditinjau'}`));
       }
       card.appendChild(reasons);
+      const movementItems = item.movement_preview?.items || [];
+      if (movementItems.length) {
+        appendText(
+          reasons,
+          'p',
+          `Target: ${movementItems.map((movementItem) => `${movementItem.field_name}: ${movementItem.before_display || '-'} → ${movementItem.after_display || movementItem.after_value || '-'}`).join('; ')}`
+        );
+      }
       modalList.appendChild(card);
     });
+    if (movementExecutePanel) movementExecutePanel.hidden = !isMovementPhaseI || !data.execute_available;
+    if (movementAck) {
+      movementAck.checked = false;
+      movementAck.closest('label').hidden = false;
+    }
+    if (movementExecute) {
+      movementExecute.disabled = true;
+      movementExecute.hidden = false;
+    }
+    if (movementRefresh) movementRefresh.hidden = true;
   };
 
   const previewAction = async (action, trigger) => {
@@ -159,6 +273,8 @@
     if (modalTitle) modalTitle.textContent = 'Memeriksa Employee terpilih';
     if (modalState) modalState.textContent = 'Memuat preview eligibility…';
     if (modalSummary) modalSummary.hidden = true;
+    if (movementExecutePanel) movementExecutePanel.hidden = true;
+    currentMovementBatch = null;
     modalList?.replaceChildren();
     setModalOpen(true);
     try {
@@ -185,6 +301,113 @@
     }
   };
 
+  const previewMovement = async (movement) => {
+    const employeeIds = selectedIds();
+    if (!employeeIds.length || requestPending || !movementPreviewUrl) return;
+    requestPending = true;
+    syncSelection();
+    if (movementFormState) movementFormState.textContent = 'Memeriksa Movement untuk seluruh Employee terpilih…';
+    try {
+      const response = await fetch(movementPreviewUrl, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRF-Token': csrfToken,
+        },
+        body: JSON.stringify({ employee_ids: employeeIds, movement }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || !payload.ok) throw new Error(payload.message || 'Preview Movement tidak dapat dibuat.');
+      setMovementModalOpen(false);
+      lastFocused = movementForm?.querySelector('button[type="submit"]') || lastFocused;
+      renderPreview(payload.data || {});
+      setModalOpen(true);
+    } catch (error) {
+      if (movementFormState) movementFormState.textContent = error?.message || 'Preview Movement gagal.';
+    } finally {
+      requestPending = false;
+      syncSelection();
+    }
+  };
+
+  const renderMovementExecution = (data) => {
+    if (!modalList || !modalState) return;
+    modalState.textContent = `${data.created_count || 0} Movement Draft berhasil dibuat dalam batch ${data.batch_id}. Tidak ada request yang di-submit, approve, atau apply otomatis.`;
+    if (modalTitle) modalTitle.textContent = 'Movement Draft berhasil dibuat';
+    if (phaseNote) phaseNote.textContent = 'Phase I selesai untuk batch ini. Setiap hasil tetap berstatus Draft dan dapat ditinjau pada workspace Movement & Status.';
+    modalList.replaceChildren();
+    (data.requests || []).forEach((item) => {
+      const card = document.createElement('article');
+      card.className = 'employee-bulk-preview-item';
+      const identity = document.createElement('div');
+      appendText(identity, 'strong', item.movement_number || `Movement ${item.movement_request_id}`);
+      appendText(identity, 'small', `Employee ID ${item.employee_id}`);
+      card.appendChild(identity);
+      appendText(card, 'span', item.request_status || 'DRAFT', 'employee-bulk-outcome');
+      const details = document.createElement('div');
+      details.className = 'employee-bulk-reasons';
+      appendText(details, 'p', 'Draft menunggu review dan Submit melalui workflow Movement.');
+      card.appendChild(details);
+      modalList.appendChild(card);
+    });
+    if (modalSummary) modalSummary.hidden = true;
+    if (movementExecutePanel) movementExecutePanel.hidden = false;
+    if (movementAck) movementAck.closest('label').hidden = true;
+    if (movementExecute) movementExecute.hidden = true;
+    if (movementRefresh) movementRefresh.hidden = false;
+  };
+
+  const executeMovement = async () => {
+    if (!currentMovementBatch || requestPending || !movementExecuteUrl || !movementAck?.checked) return;
+    if (!window.confirm('Buat seluruh Movement sebagai Draft? Submit, Approve, dan Apply tidak dijalankan otomatis.')) return;
+    requestPending = true;
+    if (movementExecute) movementExecute.disabled = true;
+    if (modalState) modalState.textContent = 'Membuat Movement Draft secara atomic…';
+    currentMovementBatch.idempotencyKey ||= (
+      globalThis.crypto?.randomUUID?.()
+      || `movement-${Date.now()}-${Math.random().toString(16).slice(2)}`
+    );
+    try {
+      const response = await fetch(movementExecuteUrl, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRF-Token': csrfToken,
+          'Idempotency-Key': currentMovementBatch.idempotencyKey,
+        },
+        body: JSON.stringify({
+          preview_token: currentMovementBatch.previewToken,
+          preview_digest: currentMovementBatch.previewDigest,
+        }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || !payload.ok) throw new Error(payload.message || 'Movement Draft tidak dapat dibuat.');
+      renderMovementExecution(payload.data || {});
+    } catch (error) {
+      if (modalState) modalState.textContent = error?.message || 'Pembuatan Movement Draft gagal; tidak ada Draft parsial.';
+      if (movementExecute) movementExecute.disabled = false;
+    } finally {
+      requestPending = false;
+      syncSelection();
+    }
+  };
+
+  const refreshMovementBatch = async () => {
+    if (!currentMovementBatch?.batchId || !movementBatchDetailTemplate) return;
+    const url = movementBatchDetailTemplate.replace('__BATCH_ID__', String(currentMovementBatch.batchId));
+    try {
+      const response = await fetch(url, { credentials: 'same-origin' });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || !payload.ok) throw new Error(payload.message || 'Status batch tidak dapat dimuat.');
+      const data = payload.data || {};
+      if (modalState) modalState.textContent = `Status batch ${data.batch_id}: ${data.batch_status}. Event audit: ${(data.events || []).length}.`;
+    } catch (error) {
+      if (modalState) modalState.textContent = error?.message || 'Status batch tidak dapat dimuat.';
+    }
+  };
+
   toggle.addEventListener('click', () => {
     if (selecting) {
       leaveSelection();
@@ -206,8 +429,49 @@
     if (!menu.hidden) menu.querySelector('button')?.focus();
   });
   menu?.querySelectorAll('[data-employee-bulk-action]').forEach((button) => {
-    button.addEventListener('click', () => previewAction(button.dataset.employeeBulkAction || '', button));
+    button.addEventListener('click', () => {
+      const action = button.dataset.employeeBulkAction || '';
+      if (action === 'movement') {
+        closeMenu();
+        lastFocused = button;
+        if (movementFormState) movementFormState.textContent = '';
+        setMovementModalOpen(true);
+        return;
+      }
+      previewAction(action, button);
+    });
   });
+
+  movementType?.addEventListener('change', syncMovementTargets);
+  movementForm?.addEventListener('submit', (event) => {
+    event.preventDefault();
+    if (!movementForm.reportValidity()) return;
+    const data = new FormData(movementForm);
+    const type = String(data.get('movement_type') || '');
+    const items = buildMovementItems(type);
+    if (!items.length) {
+      if (movementFormState) movementFormState.textContent = 'Pilih minimal satu target perubahan yang sesuai dengan Movement type.';
+      return;
+    }
+    previewMovement({
+      movement_type: type,
+      effective_date: data.get('effective_date'),
+      reason: data.get('reason'),
+      notes: data.get('notes'),
+      items,
+    });
+  });
+  document.querySelectorAll('[data-employee-bulk-movement-close]').forEach((button) => {
+    button.addEventListener('click', () => setMovementModalOpen(false));
+  });
+  movementModal?.addEventListener('click', (event) => {
+    if (event.target === movementModal) setMovementModalOpen(false);
+  });
+  movementAck?.addEventListener('change', () => {
+    if (movementExecute) movementExecute.disabled = !movementAck.checked || requestPending;
+  });
+  movementExecute?.addEventListener('click', executeMovement);
+  movementRefresh?.addEventListener('click', refreshMovementBatch);
 
   document.querySelectorAll('[data-employee-bulk-preview-close]').forEach((button) => {
     button.addEventListener('click', () => setModalOpen(false));
@@ -221,6 +485,10 @@
   });
   document.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape') return;
+    if (movementModal && !movementModal.hidden) {
+      setMovementModalOpen(false);
+      return;
+    }
     if (modal && !modal.hidden) {
       setModalOpen(false);
       return;
@@ -247,5 +515,6 @@
     event.returnValue = '';
   });
 
+  syncMovementTargets();
   applyMode(false);
 })();

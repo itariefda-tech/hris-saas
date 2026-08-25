@@ -105,12 +105,15 @@ Current active concerns are limited to:
   Assignment identity cutover is intentionally held: 430 pre-existing Employee-child
   foreign-key violations must be audited before the global-FK-validated migration can
   make the User relation optional.
-- Employee bulk selection and assisted account Phase H is complete locally. Runtime
-  now has current-page `Pilih` mode and a tenant/RBAC-safe read-only preview endpoint
-  for Movement, Resign, archive, and account provisioning. It has no execute endpoint,
-  batch persistence, credential mutation, or enforced onboarding gate. Unique expiring
+- Employee bulk selection Phase H and Movement Phase I are complete locally. Runtime
+  has current-page `Pilih`, tenant/RBAC-safe read-only previews for all four planned
+  actions, plus persisted/versioned/idempotent batch execution for Movement only.
+  Movement execute atomically creates individual canonical requests that remain
+  `DRAFT`; Submit/Approve/Apply and Employee/Assignment/downstream state are not
+  bypassed. Resign, archive, and account provisioning still have no execute endpoint.
+  Unique expiring
   temporary credential, repeatable audited reissue, and first-login photo/password
-  gate remain frozen for later phases; Phase I batch coordinator + Movement Draft is next.
+  gate remain frozen for later phases; Phase J Resign/archive transaction ownership is next.
   Admin may generate a new usable temporary code but may never read an existing
   Employee password. Legacy Add Employee/Internal HO auto-provisioning remains a
   measured convergence target and is not revived as the new owner.

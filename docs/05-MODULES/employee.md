@@ -21,12 +21,15 @@ code_references:
   - services/employee/import_buffer.py
   - services/employee/import_approval.py
   - services/employee/import_operations.py
+  - services/employee/bulk_preview.py
+  - services/employee/bulk_movement.py
   - services/employee/validation.py
   - services/employee/permissions.py
   - migrations/20260710_employee_core7_phase2.sql
   - migrations/20260822_employee_import_review_buffer.sql
   - migrations/20260824_employee_import_phase15.sql
   - migrations/20260824_employee_import_phase16.sql
+  - migrations/20260825_employee_bulk_phase_i.sql
   - tests/test_employee_core7_phase13.py
   - tests/test_employee_import_phase2_secure_parser.py
   - tests/test_employee_import_phase3_template_generator.py
@@ -40,6 +43,8 @@ code_references:
   - tests/test_employee_import_phase15_parser_resilience.py
   - tests/test_employee_import_phase16_actionable_error_ux.py
   - tests/test_employee_import_phase17_compatibility_gate.py
+  - tests/test_employee_bulk_phase_h.py
+  - tests/test_employee_bulk_phase_i.py
 ---
 
 # Employee
@@ -83,10 +88,14 @@ digunakan karena menu tersebut berisi aksi record, bukan pengaturan.
 
 Bulk selection Phase H tersedia sebagai current-page `Pilih` mode dengan checkbox,
 selected count, collective action menu, mobile fixed action bar, serta tenant/RBAC-safe
-read-only preview untuk Movement, Resign, archive, dan assisted account. Preview tidak
-mempunyai execute endpoint dan tidak mengubah Employee/User/credential/Assignment atau
-downstream data. Permission Resign memerlukan dedicated bulk permission plus Employee
-action authority; permission archive dan assisted account default-off untuk role biasa.
+read-only preview untuk Movement, Resign, archive, dan assisted account. Phase I
+menambahkan batch/version/digest/token-hash/idempotency/audit persistence dan execute
+khusus Movement. Execute membuat individual canonical Movement `DRAFT` secara atomic;
+tidak men-submit, approve, apply, mengubah Employee/Assignment, atau menyentuh downstream.
+Contract Extension belum ditawarkan pada common-form karena membutuhkan detail kontrak
+per Employee. Permission Resign memerlukan dedicated bulk permission plus Employee
+action authority; permission archive dan assisted account default-off untuk role biasa,
+dan ketiga action itu tetap read-only.
 
 Admin-assisted Employee account provisioning mutation belum tersedia pada runtime.
 Registrasi mandiri saat ini meminta password dan selfie dalam satu request,
@@ -100,9 +109,11 @@ selection](../06-EXECUTION/active-roadmaps/assignment-deployment.md#planned-exte
 Phase G selesai pada 2026-08-25: unique temporary credential, repeatable audited
 reissue tanpa plaintext retrieval, selection/action semantics, first-login gate, serta
 legacy provisioning convergence telah dibekukan. Phase H selesai pada 2026-08-25 dan
-dibuktikan oleh 49 service/API/dependency/Chromium tests tanpa mutation. Phase I batch
-coordinator dan canonical Movement Draft menjadi langkah berikutnya; Resign/archive/
-account execution tetap HOLD.
+dibuktikan oleh 49 service/API/dependency/Chromium tests tanpa mutation. Phase I selesai
+pada 2026-08-25 dengan 96 service/API/dependency/Chromium tests: migration additive,
+stale/conflict/expiry, atomic rollback, replay, reload/history, dan dua individual Draft
+tanpa apply terbukti. Phase J Resign/archive owner refactor menjadi langkah berikutnya;
+Resign/archive/account execution tetap HOLD sampai phase masing-masing selesai.
 
 Employee Detail and the standalone Edit Employee form read the same canonical
 Employee aggregate. Edit hydration starts from the root compatibility row and then

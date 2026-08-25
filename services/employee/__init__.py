@@ -63,6 +63,10 @@ from .bulk_preview import (
     EMPLOYEE_BULK_PREVIEW_ACTIONS,
     EmployeeBulkPreviewService,
 )
+from .bulk_movement import (
+    EmployeeBulkMovementCoordinator,
+    ensure_employee_bulk_phase_i_schema,
+)
 
 from .core_service import (
     AdditionalInfoService,
@@ -85,6 +89,7 @@ from .core_service import (
 from .errors import (
     EmployeeCreateConflict,
     EmployeeCreateInvariantError,
+    EmployeeBulkConflict,
     EmployeeImportBufferConflict,
     EmployeeReadinessConflict,
     EmployeeServiceError,
@@ -123,8 +128,11 @@ __all__ = [
     "EmployeeImportOperationsService",
     "EmployeeImportApprovalService",
     "EmployeeReadinessService",
+    "EmployeeBulkConflict",
     "EMPLOYEE_BULK_PREVIEW_ACTIONS",
     "EmployeeBulkPreviewService",
+    "EmployeeBulkMovementCoordinator",
+    "ensure_employee_bulk_phase_i_schema",
     "CommitResult",
     "ImportIssue",
     "EmployeeService",

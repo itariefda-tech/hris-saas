@@ -410,10 +410,13 @@ First-login flow untuk assisted account:
 
 #### Phase I — Batch coordinator and Movement
 
-- [ ] Tambahkan additive batch/idempotency/audit persistence dan migration rehearsal.
-- [ ] Buat Movement preview dan atomic individual Draft creation melalui canonical
+- [x] **COMPLETE — 2026-08-25.** Runtime, migration, atomicity, security, reload,
+      history, dan Chromium evidence tercatat pada
+      [evidence Phase I](../../08-REFERENCE/employee/EMPLOYEE_BULK_ASSISTED_ACCOUNT_PHASE_I.md).
+- [x] Tambahkan additive batch/idempotency/audit persistence dan migration rehearsal.
+- [x] Buat Movement preview dan atomic individual Draft creation melalui canonical
       Movement service; approval/apply existing tidak dibypass.
-- [ ] Buktikan conflict, stale preview, duplicate request, rollback, reload, dan history.
+- [x] Buktikan conflict, stale preview, duplicate request, rollback, reload, dan history.
 
 #### Phase J — Resign and archive safety
 
@@ -530,3 +533,4 @@ governance, serta [Employee Import Phase 18](import_data_emplyee.md#phase-18--te
 | 2026-08-25 | EMPLOYEE_BULK_ASSISTED_ACCOUNT_PLAN_RECORDED | Rancangan `Pilih` mode, checkbox pengganti row menu, collective `⋮`, bounded preview/execute untuk Movement/Resign/archive/account provisioning, serta first-login photo/password gate direkam sebagai Phase G–M. Audit membuktikan endpoint lama tidak aman untuk di-loop: Movement adalah request workflow, Resign langsung mutasi lifecycle/User, Delete hanya root deactivation, dan `must_change_password` belum menjadi access gate. | Documentation/design only; tidak ada runtime/schema/User/credential/Employee mutation atau deployment. Implementation HOLD sampai unique temporary credential disetujui; shared `test1234` ditolak dari production design. |
 | 2026-08-25 | EMPLOYEE_BULK_ASSISTED_ACCOUNT_PHASE_G_COMPLETE | Product owner menyetujui unique temporary credential. Kebutuhan admin untuk memperoleh kode setelah tampilan awal dibekukan sebagai repeatable audited reissue: setiap reissue menghasilkan kode baru, merevoke kode/session lama, dan tidak pernah membaca plaintext password existing. Batch limits, atomic semantics, permissions, account states, first-login photo/password gate, serta convergence dua legacy auto-provisioning path dibekukan pada evidence Phase G. | Documentation/audit only; tidak ada runtime/schema/permission/User/credential/Employee/Assignment mutation atau deployment. Phase H selection UI dan read-only preview siap menjadi langkah berikutnya; mutation tetap HOLD. |
 | 2026-08-25 | EMPLOYEE_BULK_ASSISTED_ACCOUNT_PHASE_H_COMPLETE | List Employee memperoleh mode `Pilih` current-page, checkbox pengganti row menu, collective `⋮`, selected count, mobile fixed action bar, reset warning, serta preview tenant-safe untuk Movement/Resign/archive/account provisioning. Endpoint mengembalikan `read_only=true` dan `execute_available=false`; permission sensitif default-off dan Resign memerlukan dual authority. Service/API/Chromium serta dependency regression final 49 passed. | Local UI/route/service/permission/test/documentation only pada resource disposable. Tidak ada schema/migration, execute endpoint, User/credential/Employee/Assignment/PKWT/Attendance/Payroll mutation, push `main`, atau deployment. Phase I batch coordinator + Movement Draft menjadi rekomendasi berikutnya. |
+| 2026-08-25 | EMPLOYEE_BULK_ASSISTED_ACCOUNT_PHASE_I_COMPLETE | Additive batch/item/event persistence, hashed preview token, digest/version/expiry, actor-bound idempotent execute, reload history, dan common Movement form terhubung ke canonical `MovementService`. Dua Employee menghasilkan dua individual `DRAFT` secara atomic; stale/conflict/tamper/duplicate/second-row failure ditolak tanpa partial Draft. Final service/API/dependency/Chromium gate 96 passed. | Local runtime/schema migration file/test/documentation pada SQLite disposable saja. Submit/Approve/Apply, Employee/Assignment/PKWT/User/credential/Attendance/Payroll tidak dimutasi; tidak ada migration non-disposable, push `main`, atau deployment. Phase J Resign/archive owner refactor menjadi rekomendasi berikutnya. |

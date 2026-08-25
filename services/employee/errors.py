@@ -49,6 +49,11 @@ class EmployeeReadinessConflict(EmployeeServiceError):
     code = "employee_readiness_conflict"
 
 
+class EmployeeBulkConflict(EmployeeServiceError):
+    status_code = 409
+    code = "employee_bulk_conflict"
+
+
 class EmployeeCreateInvariantError(EmployeeServiceError):
     status_code = 500
     code = "employee_create_invariant_error"

@@ -1546,7 +1546,7 @@ class MovementService(_BaseEmployeeService):
                 details={"movement_request_id": int(row["id"]), "movement_number": row["movement_number"], "field": row["field_name"]},
             )
 
-    def create_request(self, actor: Any, payload: dict) -> dict:
+    def _prepare_request(self, actor: Any, payload: dict) -> dict:
         employee_id = int(payload.get("employee_id") or 0)
         if employee_id <= 0:
             raise EmployeeValidationError("Employee wajib dipilih.", details={"field": "employee_id"})
@@ -1572,6 +1572,58 @@ class MovementService(_BaseEmployeeService):
             **self._movement_structure_guard(items),
             **self._assignment_conflict_payload(employee_id, assignment_payload),
         }
+        return {
+            "actor_user": actor_user,
+            "tenant_id": tenant_id,
+            "employee_id": employee_id,
+            "movement_type": movement_type,
+            "effective_date": effective_date,
+            "reason": reason,
+            "notes": payload.get("notes"),
+            "supporting_document_id": payload.get("supporting_document_id"),
+            "current_snapshot": current_for_items,
+            "items": items,
+            "before_snapshot": before_snapshot,
+            "after_snapshot": after_snapshot,
+            "conflict_check": conflict_check,
+        }
+
+    def preview_request(self, actor: Any, payload: dict) -> dict:
+        """Validate and normalize a Movement Draft without writing any row."""
+        prepared = self._prepare_request(actor, payload)
+        return {
+            "tenant_id": prepared["tenant_id"],
+            "employee_id": prepared["employee_id"],
+            "movement_type": prepared["movement_type"],
+            "effective_date": prepared["effective_date"],
+            "reason": prepared["reason"],
+            "notes": prepared["notes"],
+            "supporting_document_id": prepared["supporting_document_id"],
+            "items": prepared["items"],
+            "before_snapshot": prepared["before_snapshot"],
+            "after_snapshot": prepared["after_snapshot"],
+            "conflict_check": prepared["conflict_check"],
+        }
+
+    def create_request(
+        self,
+        actor: Any,
+        payload: dict,
+        *,
+        source: str = "employee_movement_service",
+    ) -> dict:
+        prepared = self._prepare_request(actor, payload)
+        actor_user = prepared["actor_user"]
+        tenant_id = prepared["tenant_id"]
+        employee_id = prepared["employee_id"]
+        movement_type = prepared["movement_type"]
+        effective_date = prepared["effective_date"]
+        reason = prepared["reason"]
+        items = prepared["items"]
+        before_snapshot = prepared["before_snapshot"]
+        after_snapshot = prepared["after_snapshot"]
+        conflict_check = prepared["conflict_check"]
+        current_for_items = prepared["current_snapshot"]
         movement_number = str(payload.get("movement_number") or "").strip() or self._generate_movement_number(tenant_id, employee_id)
         cur = self.conn.execute(
             """
@@ -1582,7 +1634,7 @@ class MovementService(_BaseEmployeeService):
                 baseline_snapshot_json, before_snapshot_json, after_snapshot_json,
                 conflict_check_json, source, created_at, created_by_user_id,
                 updated_at, updated_by_user_id
-            ) VALUES (?, ?, ?, ?, 'DRAFT', NULL, NULL, ?, ?, ?, ?, ?, ?, ?, ?, 'employee_movement_service', CURRENT_TIMESTAMP, ?, CURRENT_TIMESTAMP, ?)
+            ) VALUES (?, ?, ?, ?, 'DRAFT', NULL, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, ?, CURRENT_TIMESTAMP, ?)
             """,
             (
                 tenant_id,
@@ -1591,12 +1643,13 @@ class MovementService(_BaseEmployeeService):
                 movement_type,
                 effective_date,
                 reason,
-                payload.get("notes"),
-                payload.get("supporting_document_id"),
+                prepared["notes"],
+                prepared["supporting_document_id"],
                 self._json_dump(current_for_items),
                 self._json_dump(before_snapshot),
                 self._json_dump(after_snapshot),
                 self._json_dump(conflict_check),
+                str(source or "employee_movement_service")[:100],
                 actor_user.user_id,
                 actor_user.user_id,
             ),

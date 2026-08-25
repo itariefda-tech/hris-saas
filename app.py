@@ -12615,6 +12615,9 @@ def _permission_for_admin_endpoint(endpoint: str | None) -> str | None:
         "admin.organization_structure_chart": "manage_employees_view",
         "admin.employees": "manage_employees_view",
         "admin.employees_bulk_preview": "manage_employees_view",
+        "admin.employees_bulk_movement_preview": "employee_movement.create",
+        "admin.employees_bulk_movement_execute": "employee_movement.create",
+        "admin.employees_bulk_movement_batch_detail": "employee_movement.create",
         "admin.employees_create": "manage_employees_add",
         "admin.employees_update": "manage_employees_actions",
         "admin.employees_resign": "manage_employees_actions",
@@ -74373,9 +74376,20 @@ def admin_bp() -> Blueprint:
                 filters={"profile_completeness": "incomplete", "sort": "name", "direction": "asc"},
                 page=1, per_page=1,
             )
-            departments = conn.execute("SELECT id, name FROM departments WHERE deleted_at IS NULL ORDER BY name").fetchall()
-            positions = conn.execute("SELECT id, name FROM positions WHERE deleted_at IS NULL ORDER BY name").fetchall()
-            job_levels = conn.execute("SELECT id, name FROM job_levels WHERE deleted_at IS NULL ORDER BY level_number, name").fetchall()
+            master_scope_sql = "AND COALESCE(tenant_id, ?) = ?" if tenant_id is not None else ""
+            master_scope_params = (tenant_id, tenant_id) if tenant_id is not None else ()
+            departments = conn.execute(
+                f"SELECT id, name FROM departments WHERE deleted_at IS NULL {master_scope_sql} ORDER BY name",
+                master_scope_params,
+            ).fetchall()
+            positions = conn.execute(
+                f"SELECT id, name FROM positions WHERE deleted_at IS NULL {master_scope_sql} ORDER BY name",
+                master_scope_params,
+            ).fetchall()
+            job_levels = conn.execute(
+                f"SELECT id, name FROM job_levels WHERE deleted_at IS NULL {master_scope_sql} ORDER BY level_number, name",
+                master_scope_params,
+            ).fetchall()
         finally:
             conn.close()
         employees = directory["items"]
@@ -74554,6 +74568,14 @@ def admin_bp() -> Blueprint:
             employee_import_enabled=_employee_import_feature_enabled(tenant_id),
             employee_bulk_capabilities=employee_bulk_capabilities,
             employee_bulk_preview_url=url_for("admin.employees_bulk_preview"),
+            employee_bulk_movement_urls={
+                "preview": url_for("admin.employees_bulk_movement_preview"),
+                "execute": url_for("admin.employees_bulk_movement_execute"),
+                "batch_detail_template": url_for(
+                    "admin.employees_bulk_movement_batch_detail",
+                    batch_id=0,
+                ).replace("/0", "/__BATCH_ID__"),
+            },
         )
 
     @bp.route("/employees/bulk/preview", methods=["POST"])
@@ -74593,6 +74615,180 @@ def admin_bp() -> Blueprint:
         finally:
             conn.close()
         return jsonify({"ok": True, "data": result})
+
+    @bp.route("/employees/bulk/movement/preview", methods=["POST"])
+    def employees_bulk_movement_preview():
+        from services.employee import (
+            EmployeeBulkMovementCoordinator,
+            EmployeeServiceError,
+            ensure_employee_bulk_phase_i_schema,
+        )
+
+        user = _current_user()
+        _require_admin(user)
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_EMPLOYEE,
+            permission_keys=["employee_movement.create"],
+        )
+        if denied:
+            return denied
+        tenant_id = _resolve_tenant_id_for_user(user)
+        if not tenant_id:
+            return jsonify(ok=False, code="tenant_context_required", message="Tenant context wajib untuk preview Movement."), 403
+        payload = request.get_json(silent=True) or {}
+        permissions = _effective_permissions_for(user)
+        conn = _db_connect()
+        try:
+            _ensure_employee_movement_status_rehire_schema(conn)
+            ensure_employee_bulk_phase_i_schema(conn)
+            result = EmployeeBulkMovementCoordinator(conn).preview(
+                _employee_core7_actor_payload(user, permissions),
+                tenant_id=int(tenant_id),
+                employee_ids=payload.get("employee_ids"),
+                movement=payload.get("movement"),
+            )
+            conn.commit()
+        except EmployeeServiceError as exc:
+            conn.rollback()
+            return jsonify(exc.to_dict()), exc.status_code
+        except Exception as exc:
+            conn.rollback()
+            return _employee_core7_error_response(exc)
+        finally:
+            conn.close()
+        _audit_sensitive_route_event(
+            "employee_bulk_movement_preview",
+            user,
+            target_resource=f"employee_bulk_batch:{result['batch_id']}",
+            action="employee_bulk_movement_preview",
+            entity_type="employee_bulk_batch",
+            entity_id=int(result["batch_id"]),
+            tenant_id=int(tenant_id),
+            after_state={
+                "selected_count": result["selected_count"],
+                "eligible_count": result["eligible_count"],
+                "blocked_count": result["blocked_count"],
+                "preview_digest": result["preview_digest"],
+            },
+            severity="high",
+        )
+        return jsonify(ok=True, data=result)
+
+    @bp.route("/employees/bulk/movement/execute", methods=["POST"])
+    def employees_bulk_movement_execute():
+        from services.employee import (
+            EmployeeBulkConflict,
+            EmployeeBulkMovementCoordinator,
+            EmployeeServiceError,
+            ensure_employee_bulk_phase_i_schema,
+        )
+
+        user = _current_user()
+        _require_admin(user)
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_EMPLOYEE,
+            permission_keys=["employee_movement.create"],
+        )
+        if denied:
+            return denied
+        tenant_id = _resolve_tenant_id_for_user(user)
+        if not tenant_id:
+            return jsonify(ok=False, code="tenant_context_required", message="Tenant context wajib untuk Movement."), 403
+        payload = request.get_json(silent=True) or {}
+        permissions = _effective_permissions_for(user)
+        movement_audit_events: list[dict] = []
+        conn = _db_connect()
+        try:
+            _ensure_employee_movement_status_rehire_schema(conn)
+            ensure_employee_bulk_phase_i_schema(conn)
+            result = EmployeeBulkMovementCoordinator(
+                conn,
+                audit_hook=movement_audit_events.append,
+            ).execute(
+                _employee_core7_actor_payload(user, permissions),
+                tenant_id=int(tenant_id),
+                preview_token=payload.get("preview_token"),
+                preview_digest=payload.get("preview_digest"),
+                idempotency_key=request.headers.get("Idempotency-Key") or "",
+            )
+            conn.commit()
+        except EmployeeBulkConflict as exc:
+            if exc.details.get("persist_failure"):
+                conn.commit()
+            else:
+                conn.rollback()
+            return jsonify(exc.to_dict()), exc.status_code
+        except EmployeeServiceError as exc:
+            conn.rollback()
+            return jsonify(exc.to_dict()), exc.status_code
+        except Exception as exc:
+            conn.rollback()
+            return _employee_core7_error_response(exc)
+        finally:
+            conn.close()
+        audit_hook = _employee_core7_audit_hook(user)
+        for event in movement_audit_events:
+            audit_hook(event)
+        _audit_sensitive_route_event(
+            "employee_bulk_movement_execute",
+            user,
+            target_resource=f"employee_bulk_batch:{result['batch_id']}",
+            action="employee_bulk_movement_execute",
+            entity_type="employee_bulk_batch",
+            entity_id=int(result["batch_id"]),
+            tenant_id=int(tenant_id),
+            after_state={
+                "batch_status": result["batch_status"],
+                "created_count": result["created_count"],
+                "movement_request_ids": [item["movement_request_id"] for item in result["requests"]],
+                "idempotent_replay": bool(result.get("idempotent_replay")),
+            },
+            severity="high",
+        )
+        return jsonify(ok=True, data=result), 201 if not result.get("idempotent_replay") else 200
+
+    @bp.route("/employees/bulk/movement/batches/<int:batch_id>", methods=["GET"])
+    def employees_bulk_movement_batch_detail(batch_id: int):
+        from services.employee import (
+            EmployeeBulkMovementCoordinator,
+            EmployeeServiceError,
+            ensure_employee_bulk_phase_i_schema,
+        )
+
+        user = _current_user()
+        _require_admin(user)
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_EMPLOYEE,
+            permission_keys=["employee_movement.create"],
+        )
+        if denied:
+            return denied
+        tenant_id = _resolve_tenant_id_for_user(user)
+        if not tenant_id:
+            return jsonify(ok=False, code="tenant_context_required", message="Tenant context wajib untuk Movement."), 403
+        permissions = _effective_permissions_for(user)
+        conn = _db_connect()
+        try:
+            _ensure_employee_movement_status_rehire_schema(conn)
+            ensure_employee_bulk_phase_i_schema(conn)
+            result = EmployeeBulkMovementCoordinator(conn).get_batch(
+                _employee_core7_actor_payload(user, permissions),
+                tenant_id=int(tenant_id),
+                batch_id=batch_id,
+            )
+        except EmployeeServiceError as exc:
+            return jsonify(exc.to_dict()), exc.status_code
+        except Exception as exc:
+            return _employee_core7_error_response(exc)
+        finally:
+            conn.close()
+        return jsonify(ok=True, data=result)
 
     @bp.route("/employees/export.<export_format>", methods=["GET"])
     def employees_export(export_format: str):
