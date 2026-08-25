@@ -77,7 +77,9 @@ List Employee menyediakan filter `Status Akun` dengan pilihan `Registered` dan
 yang sama dan email persis sama dengan work email canonical Employee; status aktif
 atau nonaktif User tidak dicampur ke makna registrasi. User dari tenant berbeda atau
 role selain Employee tidak dianggap terdaftar. Filter dipertahankan pada search,
-pagination, dan export CSV/XLSX.
+pagination, dan export CSV/XLSX. Menu aksi per baris memakai tombol ikon tiga titik
+vertikal dengan accessible name yang menyebut Employee terkait; ikon gear tidak
+digunakan karena menu tersebut berisi aksi record, bukan pengaturan.
 
 Employee Detail and the standalone Edit Employee form read the same canonical
 Employee aggregate. Edit hydration starts from the root compatibility row and then

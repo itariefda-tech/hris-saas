@@ -50,8 +50,8 @@
   .employee-status-badge.is-probation, .employee-status-badge.is-contract { background: rgba(245,158,11,.16); color: #d97706; }
   .employee-actions { display: flex; justify-content: flex-end; }
   .employee-row-action { position: relative; display: inline-flex; }
-  .employee-action-trigger { min-height: 34px; gap: 8px; padding: 7px 11px; color: var(--accent); font-size: 13px; font-weight: 800; }
-  .employee-action-chevron { font-size: 12px; line-height: 1; }
+  .employee-action-trigger { width: 34px; min-width: 34px; height: 34px; min-height: 34px; justify-content: center; padding: 0; color: var(--accent); }
+  .employee-action-icon { display: inline-flex; align-items: center; justify-content: center; font-size: 22px; font-weight: 900; line-height: 1; transform: translateY(-1px); }
   .employee-action-menu { position: absolute; top: calc(100% + 6px); right: 0; z-index: 35; display: grid; min-width: 146px; overflow: hidden; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); box-shadow: 0 16px 36px rgba(0,0,0,.24); }
   .employee-action-menu.is-floating { position: fixed; top: 0; right: auto; z-index: 80; }
   .employee-action-menu[hidden] { display: none; }
@@ -341,11 +341,19 @@
               <td>
                 <div class="employee-actions">
                   <div class="employee-row-action" data-employee-row-action>
-                    <button class="btn secondary employee-action-trigger" type="button" data-employee-action-toggle aria-expanded="false" aria-label="Open employee actions for {{ employee_name }}">
-                      <span>Actions</span>
-                      <span class="employee-action-chevron" aria-hidden="true">▼</span>
+                    <button
+                      class="btn secondary employee-action-trigger"
+                      type="button"
+                      data-employee-action-toggle
+                      aria-expanded="false"
+                      aria-haspopup="menu"
+                      aria-controls="employee-action-menu-{{ employee.id }}"
+                      aria-label="Buka opsi untuk {{ employee_name }}"
+                      title="Opsi {{ employee_name }}"
+                    >
+                      <span class="employee-action-icon" aria-hidden="true">⋮</span>
                     </button>
-                    <div class="employee-action-menu" data-employee-action-menu role="menu" hidden>
+                    <div class="employee-action-menu" id="employee-action-menu-{{ employee.id }}" data-employee-action-menu role="menu" hidden>
                       <a href="{{ url_for('admin.employees_detail', employee_id=employee.id) }}" role="menuitem">Detail</a>
                       <a href="{{ url_for('admin.employees_edit', employee_id=employee.id) }}" role="menuitem">Edit</a>
                       <a href="{{ url_for('admin.employees_movement_status_page', employee_id=employee.id) }}" role="menuitem">Create Movement</a>

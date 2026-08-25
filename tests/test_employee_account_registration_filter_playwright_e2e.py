@@ -108,6 +108,20 @@ def test_employee_account_registration_filter_browser_apply_and_reload(
             page.locator('select[name="account_registration"]').input_value()
             == "unregistered"
         )
+        page.keyboard.press("Escape")
+        employee_row = page.locator("tbody tr").filter(
+            has_text="Unregistered Browser Employee"
+        )
+        action_toggle = employee_row.locator("[data-employee-action-toggle]")
+        assert action_toggle.inner_text().strip() == "⋮"
+        assert (
+            action_toggle.get_attribute("aria-label")
+            == "Buka opsi untuk Unregistered Browser Employee"
+        )
+        assert action_toggle.get_attribute("aria-haspopup") == "menu"
+        action_toggle.click()
+        assert action_toggle.get_attribute("aria-expanded") == "true"
+        assert employee_row.locator("[data-employee-action-menu]").is_visible()
         assert not page_errors
         context.close()
         browser.close()
