@@ -126,8 +126,12 @@ Current active concerns are limited to:
   existing. Phase M technical closeout selesai lokal pada 2026-08-26 dengan satu run
   unik 83 PASS, 0 FAIL, 0 SKIP yang mencakup Phase H–M, Chromium desktop/mobile + hard
   reload, Assignment/PKWT, Attendance→Payroll, migration/backup/restore disposable,
-  serta scan retensi password/log. Controlled target UAT dan rollout tetap HOLD karena
-  membutuhkan target-native recovery evidence, owner/sign-off, dan persetujuan eksplisit.
+  serta scan retensi password/log. Commit `c03bfe0` dipromosikan ke `main` dan
+  dideploy online pada 2026-08-26 melalui `deploy.sh`: SQLite backup konsisten,
+  local/public HTTP 200, integrity `ok`, dan FK baseline 878 tidak bertambah.
+  Deploy tidak menjalankan migration/cutover domain; additive table assisted account
+  dibuat hanya saat alur pertama dipakai. Controlled UAT tetap membutuhkan operator
+  dan sign-off, tetapi code release untuk UAT sudah tersedia online.
   Auto-provisioning
   legacy pada Add Employee/Internal HO tetap menjadi convergence target yang terukur
   dan tidak dihidupkan sebagai owner baru. Legacy Client

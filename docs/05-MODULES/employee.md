@@ -166,8 +166,11 @@ approval tetap diperlukan. Phase M technical closeout selesai lokal pada 2026-08
 83 test unik Phase H–M/Assignment/PKWT/Attendance/Payroll lulus tanpa fail/skip,
 termasuk Chromium desktop/mobile + hard reload, disposable pre-migration backup,
 repeatable K/L migration, integrity/FK validation, restore rehearsal, race/rollback/
-idempotency, dan dynamic password/log retention scan. Controlled target UAT dan rollout
-tetap terpisah serta belum diotorisasi.
+idempotency, dan dynamic password/log retention scan. Code release `main@c03bfe0`
+dideploy online pada 2026-08-26 melalui guardrail backup/health/integrity/FK-delta;
+tidak ada migration/cutover domain atau account mutation dilakukan oleh deployment.
+Alur UAT assisted account kini dapat dijalankan oleh operator berwenang dengan data
+yang sudah berada pada scope tenant.
 
 Employee Detail and the standalone Edit Employee form read the same canonical
 Employee aggregate. Edit hydration starts from the root compatibility row and then

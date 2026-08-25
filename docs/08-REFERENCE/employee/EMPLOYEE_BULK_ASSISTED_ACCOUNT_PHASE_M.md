@@ -96,11 +96,17 @@ Result: `83 passed in 970.88s`, zero failure, zero skip.
 
 ## External boundary and next decision
 
-Controlled target UAT dan rollout belum dijalankan karena belum ada target, change
-window, named backup/recovery/incident owner, maupun Product/HR/Security/Operations
-sign-off pada task ini. Langkah tersebut berpotensi menyentuh non-disposable data dan
-external account state sehingga tetap membutuhkan explicit user authorization.
+Code release kemudian dideploy online pada 2026-08-26 setelah explicit user
+authorization. `dev` dan `main` dipromosikan fast-forward ke `c03bfe0`; VPS menjalankan
+image immutable `hris-saas-app:c03bfe073df8`. `deploy.sh` membuat backup SQLite konsisten
+`presensi-c03bfe073df8-20260826-051738.db`, health lokal/publik HTTP 200, integrity `ok`,
+dan FK violation tetap baseline 878. Log pascadeploy tidak memuat marker
+traceback/exception/critical/fatal.
 
-Checkpoint aman berikutnya adalah menyiapkan paket UAT/rollout untuk target yang
-ditentukan. Jangan menjalankan migration, membuat external Employee account, atau deploy
-sebelum target-native backup/restore proof dan approval lengkap tersedia.
+Deployment tidak menjalankan migration/cutover domain atau membuat User/Employee.
+Tabel Phase K/L belum dibuat pada database sebelum first use, sesuai desain additive/lazy.
+Checkpoint berikutnya adalah controlled online UAT oleh operator berwenang: pilih Employee
+yang lifecycle login-eligible pada tenant scope, lakukan provision secara sadar, simpan
+temporary credential melalui kanal privat, lalu uji first login foto referensi dan forced
+password change. Jangan menggunakan data yang tidak berwenang atau menjalankan restore/
+migration manual tanpa recovery decision terpisah.

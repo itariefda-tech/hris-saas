@@ -52,6 +52,12 @@ audit/event payload, atau captured log. Controlled target UAT, non-disposable mi
 deployment, dan external account mutation tetap memerlukan target-native recovery proof,
 named owner/sign-off, serta explicit approval.
 
+Code release `main@c03bfe0` dideploy online pada 2026-08-26 melalui `deploy.sh`.
+Script membuat backup SQLite konsisten, menjalankan health lokal/publik, dan memastikan
+integrity `ok` serta FK violation tidak melebihi baseline 878. Tidak ada migration/cutover
+domain atau User/Employee mutation dalam deployment; assisted-account table tetap
+additive/lazy sampai alur UAT pertama yang berwenang dijalankan.
+
 Production deployment dari `main` memakai `deploy.sh` executable yang versioned.
 Script menolak checkout kotor/deploy paralel, memakai SQLite native backup yang
 divalidasi, memberi immutable image per commit, melakukan health/database gate, dan
