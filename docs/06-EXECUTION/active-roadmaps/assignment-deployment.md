@@ -238,6 +238,13 @@ Expected UI matrix:
       dan persetujuan eksplisit tersedia.
 - [x] Code deployment dan HTTP/database smoke pada target online selesai untuk commit
       `04f2401`; operator sign-off tetap terpisah.
+- [ ] Tutup dead-end remediation aktivasi Employee Draft yang dikonfirmasi pada target
+      online: Employment Detail harus menyediakan pilihan Organization Unit/Department
+      dan Position tenant-scoped, memvalidasi relasi/status referensi di backend, serta
+      memberi tautan tindakan ke Organization Structure ketika master belum tersedia.
+- [ ] Setelah master Organization dibuat oleh owner tenant, petakan Department dan
+      Position ke Draft secara terukur; jangan menganggap registrasi User sebagai
+      pengganti Employee activation readiness.
 
 ## Dependencies
 
@@ -261,6 +268,13 @@ governance, serta [Employee Import Phase 18](import_data_emplyee.md#phase-18--te
 
 ## Blockers
 
+- Target online tenant terkait belum mempunyai master Department maupun Position.
+  Seluruh 28 Employee Draft tidak memiliki `department_id` dan `position_id`; 24 Draft
+  hanya terhalang dua referensi tersebut, sedangkan 4 juga masih di bawah completeness
+  40%. Satu Draft sudah mempunyai User account aktif tetapi tetap benar diblokir karena
+  account bersifat informasional dan bukan activation gate. UI Employment saat ini
+  meminta raw numeric ID tanpa master selector/link remediation, sehingga workflow
+  operator menjadi dead-end walaupun backend readiness bekerja sesuai policy.
 - Employee activation, Employee-first service/schema, dan selector/create/list/reload
   sudah satu contract lokal; cutover database non-disposable belum dilakukan.
 - Legacy Admin Create meneruskan Employee ID canonical, tetapi behavior auto-provision
@@ -289,3 +303,4 @@ governance, serta [Employee Import Phase 18](import_data_emplyee.md#phase-18--te
 | 2026-08-24 | CODE_DEPLOYED_MIGRATION_HOLD | Commit `04f2401` dideploy ke target online setelah backup SQLite konsisten, image rehearsal pada salinan database, dan health smoke. Local/public HTTP 200, runtime error marker 0, integrity `ok`, count Employee 32/Assignment 0/pending 0/User 3 tidak berubah, serta Import Phase 15/16 additive schema tersedia. Production memiliki 430 FK violation existing pada child Employee; rehearsal tidak menambah violation. | Code online pada `main@04f2401`. Assignment identity migration tidak diterapkan karena global FK validation akan gagal; `employee_user_id` production masih mandatory sehingga Employee tanpa User belum boleh dianggap Assignment-ready pada target. |
 | 2026-08-24 | DEPLOY_SCRIPT_HARDENED | `deploy.sh` dipastikan versioned executable (`100755`) sehingga tidak memerlukan `chmod` berulang. Deploy guardrail memakai checkout bersih/lock, immutable image tag, SQLite native backup plus integrity/FK-delta gate, bounded health retry, dan automatic application-image rollback. | Deployment script only; tidak menjalankan Assignment migration, restore database, atau mutation Employee/Assignment. |
 | 2026-08-24 | DEPLOY_DATA_BOUNDARY_HARDENED | `.gitignore` kini mengecualikan seluruh backup/runtime data, backup SQLite lama yang terlacak dilepas dari index tanpa menghapus file lokal, dan `.dockerignore` mencegah `.env`, database, upload, backup, test, serta docs masuk build context/image. | Deployment/data-boundary only; data produksi tetap di `/opt/hris-saas-data` dan tidak disentuh `git pull` atau `docker build`. |
+| 2026-08-24 | PRODUCTION_DRAFT_ACTIVATION_DEAD_END_CONFIRMED | Read-only target audit menemukan 28 Draft seluruhnya kehilangan `department_id` dan `position_id`, sementara master Department/Position berjumlah nol. Sebanyak 24 Draft hanya terhalang dua referensi itu, 4 juga di bawah completeness 40%, dan satu Draft dengan User aktif tetap diblokir sesuai contract. Root cause operasional adalah prerequisite Organization belum tersedia ditambah Employment UI memakai raw ID tanpa tenant-scoped selector/remediation link; bukan kegagalan activation transaction atau kebutuhan registrasi User. | Evidence/documentation only; tidak ada mutation Employee/User/Organization, migration, activation, Assignment, atau deploy. |
