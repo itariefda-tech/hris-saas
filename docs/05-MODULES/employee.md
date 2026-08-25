@@ -129,9 +129,15 @@ dan session lama; password existing tidak dapat dibaca. Status Directory membeda
 `Registered - Disabled`.
 
 Registrasi mandiri tetap meminta password dan selfie dalam satu request. Assisted User
-`Setup pending` belum boleh masuk dashboard: login ditolak server-side, termasuk bila
-credential sudah kedaluwarsa, sampai Phase L menyediakan onboarding-only photo/password
-gate. Provisioning tidak mengaktifkan Employee dan tidak membuat Assignment, PKWT,
+`Setup pending` yang memakai credential valid sekarang diarahkan ke gate server-side
+`/account/setup`; semua route/API operasional tetap ditolak sampai foto referensi dan
+forced password change selesai. Foto dapat berasal dari camera atau upload dan dicatat
+sebagai referensi profil, bukan biometric verification atau Attendance proof. Completion
+mengonsumsi credential aktif, mengubah provisioning menjadi `READY`, mencabut sesi lama,
+membuat session record dan CSRF baru, lalu membuka dashboard. Credential expired,
+identity/tenant mismatch, disabled User, concurrent session lama, direct bypass, serta
+password reset yang belum menyelesaikan gate tetap fail closed. Provisioning tidak
+mengaktifkan Employee dan tidak membuat Assignment, PKWT,
 Attendance, atau Payroll. Existing single-row Movement memakai request/approval owner
 canonical. Single dan bulk Resign kini memakai shared lifecycle owner; single dan bulk
 Admin Archive memakai
@@ -149,7 +155,19 @@ idempotent replay, dan no-hard-delete terbukti. Phase K selesai lokal pada 2026-
 dengan final Phase H–K/downstream gate 49 PASS: migration additive, guard tenant/role/
 email, atomicity, one-time credential, reissue/session revocation, expiry denial, status
 projection, reload tanpa secret, dan Chromium reveal/copy terbukti. External account
-mutation/deployment tetap HOLD sampai Phase L–M selesai.
+mutation/deployment tetap HOLD. Phase L selesai lokal pada 2026-08-25 dengan targeted
+Phase K–L/auth/downstream gate 20 PASS: additive event persistence, onboarding-only
+allowlist, image-content validation, reference-photo source audit, forced password
+change, credential consumption, state completion, session/CSRF regeneration, logout
+revocation, concurrent-login latest-session behavior, reset/expiry/disabled/cross-tenant
+denial, reissue preservation, dan Chromium mobile upload-to-dashboard terbukti. Phase M
+full regression, recovery rehearsal, secret scan, controlled UAT, dan explicit rollout
+approval tetap diperlukan. Phase M technical closeout selesai lokal pada 2026-08-26:
+83 test unik Phase H–M/Assignment/PKWT/Attendance/Payroll lulus tanpa fail/skip,
+termasuk Chromium desktop/mobile + hard reload, disposable pre-migration backup,
+repeatable K/L migration, integrity/FK validation, restore rehearsal, race/rollback/
+idempotency, dan dynamic password/log retention scan. Controlled target UAT dan rollout
+tetap terpisah serta belum diotorisasi.
 
 Employee Detail and the standalone Edit Employee form read the same canonical
 Employee aggregate. Edit hydration starts from the root compatibility row and then

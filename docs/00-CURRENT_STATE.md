@@ -105,8 +105,9 @@ Current active concerns are limited to:
   Assignment identity cutover is intentionally held: 430 pre-existing Employee-child
   foreign-key violations must be audited before the global-FK-validated migration can
   make the User relation optional.
-- Employee bulk selection Phase H, Movement Phase I, Resign/Archive Phase J, dan
-  assisted account provisioning Phase K selesai secara lokal. Runtime mempunyai
+- Employee bulk selection Phase H, Movement Phase I, Resign/Archive Phase J,
+  assisted account provisioning Phase K, dan first-login onboarding gate Phase L
+  selesai secara lokal. Runtime mempunyai
   current-page `Pilih`, persisted/versioned/idempotent
   batch, atomic canonical Movement `DRAFT`, shared single/bulk Resign transaction owner,
   financial/impact preview, lifecycle/account disable, serta dependency-safe soft
@@ -114,15 +115,25 @@ Current active concerns are limited to:
   provisioning, exact tenant/role/email guard, password sementara unik 16 karakter
   yang berlaku 72 jam dan hanya tampil sekali, audited reissue dengan session
   revocation, serta status `Unregistered`, `Setup pending`, `Ready`, dan `Disabled`.
-  Login assisted account tetap fail-closed sampai onboarding photo/password Phase L
-  tersedia. Hard delete tidak tersedia pada Admin List Employee dan child/history tetap
+  Assisted account `Setup pending` kini hanya dapat membuka `/account/setup`, status,
+  photo, password, asset, dan logout. Foto referensi camera/upload wajib mendahului
+  forced password change; completion mengonsumsi credential, mengubah provisioning
+  menjadi `READY`, mencabut sesi lama, membuat sesi/CSRF baru, lalu membuka dashboard.
+  Direct URL/API, expiry, tenant/identity mismatch, disabled User, concurrent login,
+  dan reset tanpa completion tetap fail closed. Foto tersebut bukan verifikasi
+  biometrik atau bukti Attendance. Hard delete tidak tersedia pada Admin List Employee dan child/history tetap
   dipertahankan. Admin dapat membuat kode baru tetapi tidak pernah membaca password
-  existing. Final local Phase H–K/downstream gate adalah 49 PASS. Auto-provisioning
+  existing. Phase M technical closeout selesai lokal pada 2026-08-26 dengan satu run
+  unik 83 PASS, 0 FAIL, 0 SKIP yang mencakup Phase H–M, Chromium desktop/mobile + hard
+  reload, Assignment/PKWT, Attendance→Payroll, migration/backup/restore disposable,
+  serta scan retensi password/log. Controlled target UAT dan rollout tetap HOLD karena
+  membutuhkan target-native recovery evidence, owner/sign-off, dan persetujuan eksplisit.
+  Auto-provisioning
   legacy pada Add Employee/Internal HO tetap menjadi convergence target yang terukur
   dan tidak dihidupkan sebagai owner baru. Legacy Client
   Dashboard removal juga belum dikonvergensikan ke archive owner dan tetap menjadi
   concern terpisah. Tidak ada migration non-disposable, deployment, atau external
-  account mutation yang dilakukan untuk Phase K.
+  account mutation yang dilakukan untuk Phase L.
 - Rotation & Crew external pilot evidence; RCR-0 through RCR-5 and local disposable rehearsal are complete.
 - Duty Coverage Phase 0–9 and the Phase 10 controlled local tenant-19 rollout are
   complete through atomic planned

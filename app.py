@@ -1326,6 +1326,11 @@ def create_app() -> Flask:
 
     @app.before_request
     def _enforce_active_user():
+        api_like_request = request.path.startswith("/api/") or request.endpoint in {
+            "employee_account_onboarding_status",
+            "employee_account_onboarding_photo",
+            "employee_account_onboarding_password",
+        }
         if not session.get("user"):
             return None
         user = _current_user()
@@ -1333,13 +1338,67 @@ def create_app() -> Flask:
             if _touch_user_session(session.get("session_record_id")):
                 return None
             session.clear()
-            if request.path.startswith("/api/"):
+            if api_like_request:
                 return jsonify(ok=False, message="Session sudah dicabut."), 401
             return redirect(url_for("index"))
         session.clear()
-        if request.path.startswith("/api/"):
+        if api_like_request:
             return jsonify(ok=False, message="Session sudah berakhir."), 401
         return redirect(url_for("index"))
+
+    @app.before_request
+    def _enforce_assisted_account_onboarding():
+        user = _current_user()
+        if not user or user.role != "employee":
+            return None
+        onboarding = _assisted_account_onboarding_state(user.id)
+        if not onboarding:
+            session.pop("employee_account_onboarding", None)
+            return None
+        access_state = str(onboarding.get("access_state") or "")
+        if access_state == "READY":
+            session.pop("employee_account_onboarding", None)
+            return None
+        if access_state != "SETUP_PENDING":
+            session_id = session.get("session_record_id")
+            if session_id:
+                _revoke_user_session(int(session_id))
+            session.clear()
+            message = (
+                "Password sementara sudah kedaluwarsa. Hubungi admin untuk membuat kode baru."
+                if access_state == "EXPIRED"
+                else "Akun onboarding tidak valid atau tidak aktif. Hubungi admin."
+            )
+            if request.path.startswith("/api/") or request.endpoint in {
+                "employee_account_onboarding_status",
+                "employee_account_onboarding_photo",
+                "employee_account_onboarding_password",
+            }:
+                return jsonify(ok=False, code="onboarding_access_denied", message=message), 401
+            return redirect(url_for("index", onboarding_error="1"))
+        session["employee_account_onboarding"] = {
+            "provisioning_id": onboarding["provisioning_id"],
+            "credential_version": onboarding.get("credential_version"),
+        }
+        allowed_endpoints = {
+            "employee_account_onboarding",
+            "employee_account_onboarding_status",
+            "employee_account_onboarding_photo",
+            "employee_account_onboarding_password",
+            "logout",
+            "static",
+            "uploaded_file",
+        }
+        if request.endpoint in allowed_endpoints:
+            return None
+        if request.path.startswith("/api/"):
+            return jsonify(
+                ok=False,
+                code="employee_account_onboarding_required",
+                message="Selesaikan foto referensi dan penggantian password sebelum membuka fitur operasional.",
+                next_url=url_for("employee_account_onboarding"),
+            ), 423
+        return redirect(url_for("employee_account_onboarding"))
 
     @app.before_request
     def _perf_request_start():
@@ -1552,7 +1611,10 @@ def create_app() -> Flask:
         _record_login_attempt(identifier, request.remote_addr, result.ok)
         if result.ok:
             user = _current_user()
-            session_record = _record_user_session(user)
+            session_record = _record_user_session(
+                user,
+                revoke_existing=bool(user and session.get("employee_account_onboarding")),
+            )
             _log_audit_event(
                 entity_type="auth",
                 entity_id=user.id if user else None,
@@ -1860,6 +1922,229 @@ def create_app() -> Flask:
         result = _handle_payment_webhook(raw_body, signature)
         status_code = int(result.pop("status_code", 200))
         return jsonify(result), status_code
+
+    @app.route("/account/setup", methods=["GET"])
+    def employee_account_onboarding():
+        from services.account_onboarding import (
+            AccountOnboardingService,
+            ensure_employee_account_phase_l_schema,
+        )
+
+        user = _current_user()
+        if not user or user.role != "employee":
+            return redirect(url_for("index"))
+        conn = _db_connect()
+        try:
+            ensure_employee_account_phase_l_schema(conn)
+            onboarding = AccountOnboardingService(
+                conn,
+                password_hasher=_generate_password_hash,
+                password_checker=check_password_hash,
+            ).state(user.id)
+            conn.commit()
+        finally:
+            conn.close()
+        if not onboarding:
+            return redirect(url_for("dashboard_employee"))
+        if onboarding.get("ready"):
+            target = (
+                url_for("dashboard_employee_enterprise")
+                if _employee_dashboard_enterprise_enabled(user)
+                else url_for("dashboard_employee")
+            )
+            return redirect(target)
+        return render_template(
+            "account_onboarding.html",
+            user=user,
+            onboarding=onboarding,
+            csrf_token=_ensure_csrf_token(),
+        )
+
+    @app.route("/account/setup/status", methods=["GET"])
+    def employee_account_onboarding_status():
+        user = _current_user()
+        if not user or user.role != "employee":
+            return _json_forbidden()
+        onboarding = _assisted_account_onboarding_state(user.id)
+        if not onboarding:
+            return jsonify(ok=False, message="Assisted account onboarding tidak ditemukan."), 404
+        response = jsonify(ok=True, data=onboarding)
+        response.headers["Cache-Control"] = "no-store, private"
+        return response
+
+    @app.route("/account/setup/photo", methods=["POST"])
+    def employee_account_onboarding_photo():
+        from services.account_onboarding import (
+            AccountOnboardingService,
+            ensure_employee_account_phase_l_schema,
+        )
+        from services.employee import EmployeeServiceError
+
+        user = _current_user()
+        if not user or user.role != "employee":
+            return _json_forbidden()
+        photo = request.files.get("photo")
+        if not photo or not photo.filename:
+            return jsonify(ok=False, message="Foto referensi wajib dipilih."), 400
+        capture_source = str(request.form.get("capture_source") or "").strip().lower()
+        try:
+            _validate_reference_photo_upload(photo)
+        except ValueError as exc:
+            return jsonify(ok=False, message=str(exc)), 400
+        actor = {
+            "id": user.id,
+            "role": user.role,
+            "tenant_id": _resolve_tenant_id_for_user(user),
+            "permissions": {},
+        }
+        previous_photo_path = user.selfie_path
+        conn = _db_connect()
+        saved_path = None
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            ensure_employee_account_phase_l_schema(conn)
+            service = AccountOnboardingService(
+                conn,
+                password_hasher=_generate_password_hash,
+                password_checker=check_password_hash,
+            )
+            service.pending_state(actor)
+            saved_path = _save_upload(photo, "uploads/profiles", 10 * 1024 * 1024)
+            result = service.record_photo(
+                actor,
+                selfie_path=saved_path,
+                capture_source=capture_source,
+            )
+            conn.commit()
+        except EmployeeServiceError as exc:
+            conn.rollback()
+            if saved_path:
+                _delete_uploaded_file(saved_path)
+            return jsonify(exc.to_dict()), exc.status_code
+        except Exception:
+            conn.rollback()
+            if saved_path:
+                _delete_uploaded_file(saved_path)
+            current_app.logger.exception("Assisted account onboarding photo failed")
+            return jsonify(ok=False, message="Foto referensi tidak dapat disimpan."), 500
+        finally:
+            conn.close()
+        if previous_photo_path and previous_photo_path != saved_path:
+            _delete_uploaded_file(previous_photo_path)
+        refreshed = _get_user_by_id(user.id)
+        if refreshed:
+            _persist_user(_user_row_to_user(refreshed, user.theme))
+        _log_audit_event(
+            entity_type="employee_account_onboarding",
+            entity_id=result["provisioning_id"],
+            action="ONBOARDING_REFERENCE_PHOTO_RECORDED",
+            actor=user,
+            summary="Foto referensi onboarding disimpan.",
+            details={
+                "employee_id": result["employee_id"],
+                "capture_source": capture_source,
+                "biometric_verified": False,
+            },
+        )
+        response = jsonify(
+            ok=True,
+            message="Foto referensi tersimpan. Lanjutkan penggantian password.",
+            data={
+                "photo_complete": True,
+                "password_complete": result["password_complete"],
+                "capture_source": result["capture_source"],
+                "biometric_verified": False,
+                "photo_url": _public_upload_url(saved_path),
+            },
+        )
+        response.headers["Cache-Control"] = "no-store, private"
+        return response
+
+    @app.route("/account/setup/password", methods=["POST"])
+    def employee_account_onboarding_password():
+        from services.account_onboarding import (
+            AccountOnboardingService,
+            ensure_employee_account_phase_l_schema,
+        )
+        from services.employee import EmployeeServiceError
+
+        user = _current_user()
+        if not user or user.role != "employee":
+            return _json_forbidden()
+        data = _get_json()
+        actor = {
+            "id": user.id,
+            "role": user.role,
+            "tenant_id": _resolve_tenant_id_for_user(user),
+            "permissions": {},
+        }
+        conn = _db_connect()
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            ensure_employee_account_phase_l_schema(conn)
+            result = AccountOnboardingService(
+                conn,
+                password_hasher=_generate_password_hash,
+                password_checker=check_password_hash,
+            ).change_password(
+                actor,
+                current_password=str(data.get("current_password") or ""),
+                new_password=str(data.get("new_password") or ""),
+                new_password2=str(data.get("new_password2") or ""),
+            )
+            conn.commit()
+        except EmployeeServiceError as exc:
+            conn.rollback()
+            return jsonify(exc.to_dict()), exc.status_code
+        except Exception:
+            conn.rollback()
+            current_app.logger.exception("Assisted account onboarding password failed")
+            return jsonify(ok=False, message="Password onboarding tidak dapat diperbarui."), 500
+        finally:
+            conn.close()
+
+        _revoke_active_user_sessions(user.id, reason="ONBOARDING_COMPLETED")
+        refreshed_row = _get_user_by_id(user.id)
+        refreshed_user = _user_row_to_user(refreshed_row, user.theme) if refreshed_row else None
+        session.clear()
+        if not refreshed_user:
+            return jsonify(ok=False, message="Akun tidak ditemukan setelah onboarding."), 500
+        _persist_user(refreshed_user)
+        _ensure_csrf_token()
+        try:
+            new_session = _record_user_session(refreshed_user)
+        except Exception:
+            session.clear()
+            current_app.logger.exception("Assisted account onboarding session regeneration failed")
+            return jsonify(ok=False, message="Onboarding selesai, tetapi sesi baru gagal dibuat. Silakan login kembali."), 500
+        if not new_session:
+            session.clear()
+            return jsonify(ok=False, message="Onboarding selesai, tetapi sesi baru gagal dibuat. Silakan login kembali."), 500
+        target = (
+            url_for("dashboard_employee_enterprise")
+            if _employee_dashboard_enterprise_enabled(refreshed_user)
+            else url_for("dashboard_employee")
+        )
+        _log_audit_event(
+            entity_type="employee_account_onboarding",
+            entity_id=result["provisioning_id"],
+            action="ONBOARDING_COMPLETED",
+            actor=refreshed_user,
+            summary="Onboarding foto dan password selesai.",
+            details={
+                "employee_id": result["employee_id"],
+                "biometric_verified": False,
+                "session_regenerated": bool(new_session),
+            },
+        )
+        response = jsonify(
+            ok=True,
+            message="Onboarding selesai. Akun siap digunakan.",
+            next_url=target,
+            data={"ready": True, "session_regenerated": bool(new_session)},
+        )
+        response.headers["Cache-Control"] = "no-store, private"
+        return response
 
     @app.route("/api/auth/change_password", methods=["POST"])
     def change_password():
@@ -4791,7 +5076,14 @@ def create_app() -> Flask:
 
     @app.route("/logout", methods=["POST"])
     def logout():
-        session.clear()
+        session_id = session.get("session_record_id")
+        try:
+            if session_id:
+                _revoke_user_session(int(session_id))
+        except Exception:
+            current_app.logger.exception("Session revocation failed during logout")
+        finally:
+            session.clear()
         return redirect("/")
 
     @app.route("/api/attendance/proof", methods=["GET"])
@@ -10681,35 +10973,38 @@ def _record_login_attempt(identifier: str, ip_address: str | None, success: bool
         conn.close()
 
 
-def _assisted_account_login_denial(user_id: int) -> str | None:
-    """Fail closed until the Phase L onboarding-only route gate is available."""
+def _assisted_account_onboarding_state(user_id: int) -> dict | None:
+    from services.account_onboarding import (
+        AccountOnboardingService,
+        ensure_employee_account_phase_l_schema,
+    )
+
     conn = _db_connect()
     try:
         if not _table_exists(conn, "employee_account_provisionings"):
             return None
-        row = conn.execute(
-            """
-            SELECT status,credential_expires_at
-            FROM employee_account_provisionings
-            WHERE user_id=?
-            LIMIT 1
-            """,
-            (user_id,),
-        ).fetchone()
-        if not row or str(row["status"] or "").upper() != "SETUP_PENDING":
-            return None
-        try:
-            expires_at = datetime.fromisoformat(str(row["credential_expires_at"] or ""))
-            if expires_at.tzinfo is None:
-                expires_at = expires_at.replace(tzinfo=timezone.utc)
-            expired = datetime.now(timezone.utc) >= expires_at.astimezone(timezone.utc)
-        except ValueError:
-            expired = True
-        if expired:
-            return "Password sementara sudah kedaluwarsa. Hubungi admin untuk membuat kode baru."
-        return "Akun sudah terdaftar, tetapi akses masih dikunci sampai onboarding foto dan penggantian password tersedia."
+        if not _table_exists(conn, "employee_account_onboarding_events"):
+            ensure_employee_account_phase_l_schema(conn)
+        state = AccountOnboardingService(
+            conn,
+            password_hasher=_generate_password_hash,
+            password_checker=check_password_hash,
+        ).state(user_id)
+        conn.commit()
+        return state
     finally:
         conn.close()
+
+
+def _assisted_account_login_denial(state: dict | None) -> str | None:
+    if not state:
+        return None
+    access_state = str(state.get("access_state") or "")
+    if access_state == "EXPIRED":
+        return "Password sementara sudah kedaluwarsa. Hubungi admin untuk membuat kode baru."
+    if access_state in {"INVALID_IDENTITY", "INCONSISTENT", "DISABLED"}:
+        return "Akun onboarding tidak valid atau tidak aktif. Hubungi admin."
+    return None
 
 
 def _validate_login(data: Dict[str, str]) -> AuthResult:
@@ -10742,7 +11037,8 @@ def _validate_login(data: Dict[str, str]) -> AuthResult:
         return AuthResult(False, "Akun tidak aktif.")
     if not check_password_hash(row["password_hash"], password):
         return AuthResult(False, "Password salah.")
-    assisted_denial = _assisted_account_login_denial(int(row["id"]))
+    assisted_state = _assisted_account_onboarding_state(int(row["id"]))
+    assisted_denial = _assisted_account_login_denial(assisted_state)
     if assisted_denial:
         return AuthResult(False, assisted_denial)
     if row["role"] == "employee":
@@ -10757,6 +11053,17 @@ def _validate_login(data: Dict[str, str]) -> AuthResult:
     theme = _normalize_enabled_theme(theme)
     user = _user_row_to_user(row, theme)
     _persist_user(user)
+
+    if assisted_state and assisted_state.get("access_state") == "SETUP_PENDING":
+        session["employee_account_onboarding"] = {
+            "provisioning_id": assisted_state["provisioning_id"],
+            "credential_version": assisted_state.get("credential_version"),
+        }
+        return AuthResult(
+            True,
+            "Login berhasil. Selesaikan foto referensi dan penggantian password.",
+            url_for("employee_account_onboarding"),
+        )
 
     if user.role in OWNER_ROLES:
         target = "/dashboard/owner"
@@ -16803,6 +17110,34 @@ def _validate_upload(file_obj, max_size: int) -> None:
         size = 0
     if size and size > max_size:
         raise ValueError("Ukuran file maksimal 10MB.")
+
+
+def _validate_reference_photo_upload(file_obj, max_size: int = 10 * 1024 * 1024) -> None:
+    _validate_upload(file_obj, max_size)
+    allowed_mimes = {"image/jpeg", "image/png", "image/webp"}
+    mime = str(file_obj.mimetype or "").lower()
+    if mime not in allowed_mimes:
+        raise ValueError("Foto referensi harus JPEG, PNG, atau WebP.")
+    try:
+        from PIL import Image  # type: ignore
+
+        file_obj.stream.seek(0)
+        with Image.open(file_obj.stream) as image:
+            image.verify()
+        file_obj.stream.seek(0)
+        with Image.open(file_obj.stream) as image:
+            width, height = image.size
+        file_obj.stream.seek(0)
+    except Exception as exc:
+        try:
+            file_obj.stream.seek(0)
+        except Exception:
+            pass
+        raise ValueError("Isi file bukan gambar yang valid.") from exc
+    if width < 64 or height < 64:
+        raise ValueError("Resolusi foto minimal 64x64 piksel.")
+    if width > 8000 or height > 8000:
+        raise ValueError("Resolusi foto terlalu besar.")
 
 
 def _upload_sha256(file_obj) -> str:
@@ -23011,7 +23346,7 @@ def _session_fingerprint(user: User, ip_address: str | None, user_agent: str | N
     return _hash_token(source)
 
 
-def _record_user_session(user: User | None) -> dict | None:
+def _record_user_session(user: User | None, *, revoke_existing: bool = False) -> dict | None:
     if not user:
         return None
     ip_address = None
@@ -23026,6 +23361,15 @@ def _record_user_session(user: User | None) -> dict | None:
     try:
         if not _table_exists(conn, "user_sessions"):
             return None
+        if revoke_existing:
+            conn.execute(
+                """
+                UPDATE user_sessions
+                SET status='revoked',revoked_at=?,last_seen_at=?
+                WHERE user_id=? AND status='active'
+                """,
+                (now, now, user.id),
+            )
         conn.execute(
             """
             INSERT INTO user_sessions (
@@ -23066,6 +23410,26 @@ def _touch_user_session(session_id: int | None) -> bool:
             (_now_ts(), session_id),
         )
         return int(updated.rowcount or 0) == 1
+    finally:
+        conn.commit()
+        conn.close()
+
+
+def _revoke_active_user_sessions(user_id: int, *, reason: str = "SECURITY_ROTATION") -> int:
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "user_sessions"):
+            return 0
+        now = _now_ts()
+        updated = conn.execute(
+            """
+            UPDATE user_sessions
+            SET status='revoked',revoked_at=?,last_seen_at=?
+            WHERE user_id=? AND status='active'
+            """,
+            (now, now, user_id),
+        )
+        return int(updated.rowcount or 0)
     finally:
         conn.commit()
         conn.close()

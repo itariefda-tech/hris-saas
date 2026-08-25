@@ -37,9 +37,20 @@ reissue menghasilkan kode baru, merevoke kode dan session lama, dan tidak membac
 password existing. Shared Employee password, reversible password storage, dan password
 retrieval API dilarang. Employee-owned selection/eligibility tetap memasok identity
 snapshot; provisioning tidak mengambil alih Employee lifecycle atau Assignment.
-Assisted account login tetap fail-closed sampai Platform/Auth Phase L menyediakan
-onboarding-only photo/password gate. Non-disposable migration, deployment, dan external
-account mutation tetap HOLD sampai Phase L–M dan explicit approval.
+Platform/Auth Phase L kini menyediakan onboarding-only allowlist untuk assisted User
+`SETUP_PENDING`. First landing meminta reference photo via camera/upload sebelum forced
+password change; completion mengonsumsi credential, menandai provisioning `READY`,
+mencabut sesi aktif, dan membuat session record serta CSRF baru. Direct operational
+URL/API, expired credential, invalid tenant/identity, disabled User, stale concurrent
+session, serta password reset tanpa completion ditolak server-side. Reference photo
+tidak dicatat sebagai biometric verification atau Attendance proof. Non-disposable
+migration, deployment, dan external account mutation tetap HOLD sampai Phase M evidence
+dan explicit approval. Phase M technical evidence kini lengkap lokal: 83 test unik
+Phase H–M plus Assignment/PKWT/Attendance/Payroll lulus, pre-migration backup dan restore
+disposable terbukti, dan password sementara/final tidak tertahan pada database dump,
+audit/event payload, atau captured log. Controlled target UAT, non-disposable migration,
+deployment, dan external account mutation tetap memerlukan target-native recovery proof,
+named owner/sign-off, serta explicit approval.
 
 Production deployment dari `main` memakai `deploy.sh` executable yang versioned.
 Script menolak checkout kotor/deploy paralel, memakai SQLite native backup yang

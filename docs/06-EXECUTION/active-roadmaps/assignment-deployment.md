@@ -447,20 +447,29 @@ First-login flow untuk assisted account:
 
 #### Phase L — First-login onboarding gate
 
-- [ ] Implement onboarding-only server gate, selfie/camera-or-upload first landing,
+- [x] **COMPLETE — 2026-08-25.** Onboarding allowlist, reference-photo/password
+      completion, session rotation, fail-closed security cases, dan Chromium evidence
+      tercatat pada
+      [evidence Phase L](../../08-REFERENCE/employee/EMPLOYEE_BULK_ASSISTED_ACCOUNT_PHASE_L.md).
+- [x] Implement onboarding-only server gate, selfie/camera-or-upload first landing,
       forced password change, completion state, session regeneration, dan logout.
-- [ ] Pastikan direct URL/API bypass, expired credential, missing/invalid photo,
+- [x] Pastikan direct URL/API bypass, expired credential, missing/invalid photo,
       cross-tenant access, concurrent login, reset, dan disabled User fail closed.
-- [ ] Bedakan uploaded profile reference dari biometric verification/attendance proof.
+- [x] Bedakan uploaded profile reference dari biometric verification/attendance proof.
 
 #### Phase M — Regression, UAT, rollout, and documentation
 
-- [ ] Jalankan unit/service/API/database/integration/security/downstream regression,
+- [x] **TECHNICAL CLOSEOUT COMPLETE LOCAL — 2026-08-26.** Full regression,
+      recovery rehearsal, secret-retention scan, dan documentation evidence tercatat
+      pada [evidence Phase M](../../08-REFERENCE/employee/EMPLOYEE_BULK_ASSISTED_ACCOUNT_PHASE_M.md).
+- [x] Jalankan unit/service/API/database/integration/security/downstream regression,
       Chromium desktop/mobile, migration/backup/restore rehearsal, dan password-log scan.
-- [ ] Buktikan reload, idempotency, race, rollback, Assignment/PKWT independence,
+- [x] Buktikan reload, idempotency, race, rollback, Assignment/PKWT independence,
       Attendance/Payroll non-side-effect, serta no plaintext secret retention.
-- [ ] Update canonical Employee/SaaS Platform docs, lakukan controlled UAT, lalu deploy
-      hanya dengan explicit approval dan target-native recovery evidence.
+- [x] Update canonical Employee/SaaS Platform docs dan evidence technical closeout.
+- [ ] Jalankan controlled UAT pada target yang disetujui, lalu deploy hanya dengan
+      explicit approval dan target-native recovery evidence. Tidak termasuk dalam
+      local technical closeout ini.
 
 ## Remaining work
 
@@ -545,3 +554,5 @@ governance, serta [Employee Import Phase 18](import_data_emplyee.md#phase-18--te
 | 2026-08-25 | EMPLOYEE_BULK_ASSISTED_ACCOUNT_PHASE_I_COMPLETE | Additive batch/item/event persistence, hashed preview token, digest/version/expiry, actor-bound idempotent execute, reload history, dan common Movement form terhubung ke canonical `MovementService`. Dua Employee menghasilkan dua individual `DRAFT` secara atomic; stale/conflict/tamper/duplicate/second-row failure ditolak tanpa partial Draft. Final service/API/dependency/Chromium gate 96 passed. | Local runtime/schema migration file/test/documentation pada SQLite disposable saja. Submit/Approve/Apply, Employee/Assignment/PKWT/User/credential/Attendance/Payroll tidak dimutasi; tidak ada migration non-disposable, push `main`, atau deployment. Phase J Resign/archive owner refactor menjadi rekomendasi berikutnya. |
 | 2026-08-25 | EMPLOYEE_BULK_ASSISTED_ACCOUNT_PHASE_J_COMPLETE | Single dan bulk Resign memakai shared canonical transaction owner; grid finansial per Employee, server total, Assignment/account/lifecycle impact, typed confirmation, idempotency, reload history, dan all-or-none rollback tersedia. Archive hanya soft-delete Employee Draft/inactive yang bebas dependency, menyimpan lifecycle event, mempertahankan child/history, dan tidak mengekspos hard delete. Final Phase J/dependency/Chromium gate 100 passed. | Local runtime/additive migration file/test/documentation pada SQLite disposable saja. Tidak ada non-disposable migration, assisted-account/User credential creation, first-login gate, push `main`, atau deployment. Legacy Client Dashboard removal dicatat sebagai convergence concern terpisah; Phase K provisioning menjadi rekomendasi berikutnya. |
 | 2026-08-25 | EMPLOYEE_BULK_ASSISTED_ACCOUNT_PHASE_K_COMPLETE | Platform/Auth assisted provisioning membuat exact-tenant User Employee secara atomic dengan random password unik 16 karakter/72 jam, hashed one-time result, actor-bound preview/idempotency, audited reissue, session revocation, empat status Directory, serta private reveal/copy UX. Login assisted account tetap fail-closed sampai Phase L. Final Phase H–K dan downstream gate 49 passed, 0 failed, 0 skipped. | Local runtime/additive migration/test/documentation pada SQLite disposable saja. Tidak ada Employee lifecycle, Assignment/PKWT, Attendance/Payroll mutation, non-disposable migration, push, deployment, atau external account mutation. Phase L onboarding-only photo/password gate menjadi blocker berikutnya sebelum rollout. |
+| 2026-08-25 | EMPLOYEE_BULK_ASSISTED_ACCOUNT_PHASE_L_COMPLETE | Assisted `SETUP_PENDING` login diarahkan ke onboarding-only server allowlist. Camera/upload reference photo wajib sebelum forced password change; completion mengonsumsi credential, menandai `READY`, mencabut sesi aktif, meregenerasi session record/CSRF, lalu membuka dashboard. Direct URL/API, invalid photo/source, expiry, tenant/identity mismatch, disabled User, concurrent stale session, reset tanpa completion, dan reissue terbukti fail closed. Foto tidak diklaim sebagai biometric verification atau Attendance proof. Targeted Phase K–L/auth/downstream gate 20 passed, 0 failed, 0 skipped. | Local runtime/additive migration/test/documentation pada SQLite dan upload root disposable saja. Tidak ada Employee lifecycle, Assignment/PKWT/Attendance/Payroll side effect, non-disposable migration, external account mutation, push `main`, atau deployment. Phase M full regression/recovery/UAT menjadi gate berikutnya. |
+| 2026-08-26 | EMPLOYEE_BULK_ASSISTED_ACCOUNT_PHASE_M_TECHNICAL_CLOSEOUT_LOCAL | Satu run unik Phase H–M + Assignment Phase F + PKWT + Attendance downstream + Attendance/Payroll integration + Payroll source menghasilkan 83 PASS, 0 FAIL, 0 SKIP. Chromium desktop/mobile membuktikan upload, hard reload, forced password, session rotation, dan dashboard handoff. Disposable rehearsal membuktikan pre-migration backup, migration K/L repeatable, unchanged operational snapshot, integrity/FK bersih, dan restore. Dynamic scan membuktikan temporary/final password tidak masuk dump, audit/event, atau log. | Technical local closeout only. Tidak ada non-disposable migration, external User/account mutation, controlled target UAT, push `main`, deployment, atau infrastructure change. UAT/rollout tetap HOLD sampai target, recovery owner, Product/HR/Security/Operations sign-off, dan explicit approval tersedia. |

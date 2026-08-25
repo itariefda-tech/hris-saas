@@ -370,7 +370,7 @@ def test_phase_k_expired_temporary_credential_fails_closed(employee_account_phas
     assert "kedaluwarsa" in response.get_json()["message"]
 
 
-def test_phase_k_api_one_time_result_login_lock_batch_reload_and_reissue(employee_account_phase_k_db):
+def test_phase_k_api_one_time_result_phase_l_handoff_batch_reload_and_reissue(employee_account_phase_k_db):
     data = employee_account_phase_k_db
     application = presensi.create_app()
     application.config.update(TESTING=True)
@@ -410,8 +410,12 @@ def test_phase_k_api_one_time_result_login_lock_batch_reload_and_reissue(employe
             "login_type": "email",
         },
     )
-    assert login.status_code == 400
-    assert "akses masih dikunci" in login.get_json()["message"]
+    assert login.status_code == 200
+    assert login.get_json()["next_url"].endswith("/account/setup")
+    assert login_client.get("/dashboard/pegawai").status_code == 302
+    blocked_api = login_client.get("/api/attendance/proof?action=checkin&method=gps")
+    assert blocked_api.status_code == 423
+    assert blocked_api.get_json()["code"] == "employee_account_onboarding_required"
     batch_detail = client.get(
         f"/dashboard/admin/employees/bulk/account/batches/{preview['batch_id']}"
     )

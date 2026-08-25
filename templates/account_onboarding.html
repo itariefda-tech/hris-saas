@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="id" data-theme="{{ user.theme|default('light') }}">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta name="csrf-token" content="{{ csrf_token }}" />
+  <title>Aktivasi Akun - {{ hris_brand_title or "HRIS PRO" }}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}?v={{ boot_id|default('') }}" />
+  <style>
+    .onboarding-shell{min-height:100%;padding:clamp(16px,4vw,42px);display:grid;place-items:center;overflow:visible}
+    .onboarding-card{width:min(980px,100%);padding:clamp(18px,3vw,34px);border:1px solid var(--stroke);border-radius:26px;background:var(--card);box-shadow:var(--shadow);backdrop-filter:blur(18px)}
+    .onboarding-head{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;margin-bottom:24px}
+    .onboarding-brand{display:flex;align-items:center;gap:12px}.onboarding-brand img{width:46px;height:46px;border-radius:14px;object-fit:cover}
+    .onboarding-head h1{font-size:clamp(24px,4vw,34px);margin:0 0 6px}.onboarding-head p,.onboarding-muted{color:var(--muted);margin:0;line-height:1.55}
+    .onboarding-user{margin-top:7px;font-size:14px;color:var(--muted)}
+    .onboarding-grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+    .onboarding-step{border:1px solid var(--stroke);border-radius:20px;background:var(--card2);padding:20px;min-width:0}
+    .onboarding-step-head{display:flex;gap:12px;align-items:flex-start;margin-bottom:16px}.onboarding-number{display:grid;place-items:center;flex:0 0 32px;height:32px;border-radius:50%;background:var(--btnBg);color:var(--btnText);font-weight:800}
+    .onboarding-step h2{font-size:20px;margin:3px 0 5px}.onboarding-status{display:inline-flex;margin-top:8px;padding:5px 10px;border-radius:999px;border:1px solid var(--stroke);font-size:12px;font-weight:700;color:var(--muted)}
+    .onboarding-status.is-complete{color:#15803d;background:rgba(34,197,94,.13);border-color:rgba(34,197,94,.35)}
+    .onboarding-camera{position:relative;display:grid;place-items:center;aspect-ratio:4/3;margin-bottom:12px;border-radius:16px;overflow:hidden;background:rgba(15,23,42,.88);border:1px solid var(--stroke)}
+    .onboarding-camera video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}.onboarding-camera-placeholder{position:absolute;color:#cbd5e1;text-align:center;padding:24px;line-height:1.5}
+    .onboarding-camera.is-live .onboarding-camera-placeholder{display:none}.onboarding-camera canvas{display:none}
+    .onboarding-actions{display:flex;flex-wrap:wrap;gap:9px}.onboarding-actions .btn{width:auto;min-width:130px;margin:0;padding:11px 15px}
+    .onboarding-upload{position:relative;overflow:hidden}.onboarding-upload input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%}
+    .onboarding-form{display:grid;gap:13px}.onboarding-form label{font-weight:650;font-size:14px}.onboarding-form input{width:100%;margin-top:7px;padding:13px 14px;border:1px solid var(--stroke);border-radius:13px;background:var(--field);color:var(--text);font:inherit;outline:0}.onboarding-form input:focus{box-shadow:var(--focus)}
+    .onboarding-form .btn{margin:2px 0 0}.onboarding-form .btn:disabled,.onboarding-actions .btn:disabled{opacity:.5;cursor:not-allowed}
+    .onboarding-note{margin-top:14px;padding:12px 14px;border-radius:14px;background:rgba(56,189,248,.10);border:1px solid rgba(56,189,248,.26);color:var(--muted);font-size:13px;line-height:1.55}
+    .onboarding-alert{display:none;margin:16px 0 0;padding:12px 14px;border-radius:14px;line-height:1.45}.onboarding-alert.is-visible{display:block}.onboarding-alert.is-error{color:#be123c;background:rgba(244,63,94,.12);border:1px solid rgba(244,63,94,.3)}.onboarding-alert.is-success{color:#15803d;background:rgba(34,197,94,.12);border:1px solid rgba(34,197,94,.3)}
+    .onboarding-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:20px;padding-top:18px;border-top:1px solid var(--stroke)}.onboarding-footer form{margin:0}.onboarding-footer .btn{width:auto;margin:0}
+    .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+    @media (max-width:760px){.onboarding-grid{grid-template-columns:1fr}.onboarding-head{display:block}.onboarding-brand{margin-bottom:13px}.onboarding-actions .btn{flex:1 1 145px}.onboarding-footer{align-items:flex-start;flex-direction:column}.onboarding-footer form,.onboarding-footer .btn{width:100%}}
+  </style>
+</head>
+<body>
+  <main class="onboarding-shell">
+    <section
+      class="onboarding-card"
+      aria-labelledby="onboardingTitle"
+      data-account-onboarding
+      data-photo-complete="{{ 1 if onboarding.photo_complete else 0 }}"
+      data-photo-url="{{ url_for('employee_account_onboarding_photo') }}"
+      data-password-url="{{ url_for('employee_account_onboarding_password') }}"
+    >
+      <header class="onboarding-head">
+        <div>
+          <h1 id="onboardingTitle">Aktivasi akun Employee</h1>
+          <p>Selesaikan dua langkah keamanan sebelum membuka dashboard operasional.</p>
+          <div class="onboarding-user">{{ user.name or onboarding.name }} · {{ user.email }}</div>
+        </div>
+        <div class="onboarding-brand" aria-label="{{ hris_brand_title or 'HRIS PRO' }}">
+          <img src="/static/img/gmi_logo.gif" alt="" />
+          <strong>{{ hris_brand_title or "HRIS PRO" }}</strong>
+        </div>
+      </header>
+
+      <div class="onboarding-grid">
+        <section class="onboarding-step" aria-labelledby="photoStepTitle">
+          <div class="onboarding-step-head">
+            <span class="onboarding-number" aria-hidden="true">1</span>
+            <div>
+              <h2 id="photoStepTitle">Foto referensi</h2>
+              <p class="onboarding-muted">Ambil selfie langsung atau unggah gambar wajah yang jelas.</p>
+              <span class="onboarding-status{% if onboarding.photo_complete %} is-complete{% endif %}" data-photo-status>{{ "Sudah tersimpan" if onboarding.photo_complete else "Belum selesai" }}</span>
+            </div>
+          </div>
+          <div class="onboarding-camera" data-camera-frame>
+            <video data-camera-video playsinline autoplay muted aria-label="Pratinjau kamera"></video>
+            <canvas data-camera-canvas aria-hidden="true"></canvas>
+            <div class="onboarding-camera-placeholder" data-camera-placeholder>Kamera belum aktif.<br />Izinkan akses kamera atau pilih unggah foto.</div>
+          </div>
+          <div class="onboarding-actions">
+            <button class="btn secondary" type="button" data-camera-start>Aktifkan kamera</button>
+            <button class="btn" type="button" data-camera-capture disabled>Ambil selfie</button>
+            <label class="btn secondary onboarding-upload">Unggah foto
+              <input type="file" accept="image/jpeg,image/png,image/webp" capture="user" data-photo-input aria-label="Unggah foto referensi" />
+            </label>
+          </div>
+          <div class="onboarding-note">Foto ini adalah <strong>foto referensi profil</strong>. Penyimpanan ini bukan verifikasi biometrik dan bukan bukti presensi.</div>
+        </section>
+
+        <section class="onboarding-step" aria-labelledby="passwordStepTitle">
+          <div class="onboarding-step-head">
+            <span class="onboarding-number" aria-hidden="true">2</span>
+            <div>
+              <h2 id="passwordStepTitle">Ganti password</h2>
+              <p class="onboarding-muted">Gunakan password sementara saat ini, lalu buat password pribadi.</p>
+              <span class="onboarding-status" data-password-status>{{ "Siap dilanjutkan" if onboarding.photo_complete else "Menunggu foto" }}</span>
+            </div>
+          </div>
+          <form class="onboarding-form" data-password-form autocomplete="off">
+            <label>Password sementara
+              <input type="password" name="current_password" required autocomplete="current-password" />
+            </label>
+            <label>Password baru
+              <input type="password" name="new_password" required minlength="8" autocomplete="new-password" aria-describedby="passwordHint" />
+            </label>
+            <label>Ulangi password baru
+              <input type="password" name="new_password2" required minlength="8" autocomplete="new-password" />
+            </label>
+            <p class="onboarding-muted" id="passwordHint">Minimal 8 karakter dan harus berbeda dari password sementara.</p>
+            <button class="btn" type="submit" data-password-submit{% if not onboarding.photo_complete %} disabled{% endif %}>Selesaikan aktivasi</button>
+          </form>
+        </section>
+      </div>
+
+      <div class="onboarding-alert" role="status" aria-live="polite" data-onboarding-alert></div>
+      <footer class="onboarding-footer">
+        <p class="onboarding-muted">Akses dashboard tetap terkunci sampai kedua langkah berhasil.</p>
+        <form method="post" action="{{ url_for('logout') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+          <button class="btn secondary" type="submit">Keluar</button>
+        </form>
+      </footer>
+    </section>
+  </main>
+  <script src="{{ url_for('static', filename='js/account_onboarding.js') }}?v={{ boot_id|default('') }}" defer></script>
+</body>
+</html>
