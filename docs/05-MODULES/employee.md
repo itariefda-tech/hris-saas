@@ -81,6 +81,16 @@ pagination, dan export CSV/XLSX. Menu aksi per baris memakai tombol ikon tiga ti
 vertikal dengan accessible name yang menyebut Employee terkait; ikon gear tidak
 digunakan karena menu tersebut berisi aksi record, bukan pengaturan.
 
+Bulk selection dan admin-assisted Employee account provisioning belum tersedia pada
+runtime. Registrasi mandiri saat ini meminta password dan selfie dalam satu request,
+sedangkan `must_change_password` hanya menampilkan peringatan dan belum menjadi route/API
+gate. Existing single-row Movement sudah memakai request/approval owner canonical;
+Resign langsung mengubah lifecycle serta menonaktifkan User; tombol Delete hanya
+menonaktifkan root Employee dan bukan hard delete. Karena itu bulk action tidak boleh
+dibangun sebagai loop browser atas endpoint lama. Rancangan bertahap, security decision,
+dan acceptance gate tercatat pada [Assignment & Deployment — planned Employee bulk
+selection](../06-EXECUTION/active-roadmaps/assignment-deployment.md#planned-extension--employee-multi-select-and-admin-assisted-account-provisioning).
+
 Employee Detail and the standalone Edit Employee form read the same canonical
 Employee aggregate. Edit hydration starts from the root compatibility row and then
 overlays canonical Personal, Address, Family/Emergency, Employment, latest

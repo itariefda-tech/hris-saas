@@ -231,6 +231,212 @@ Expected UI matrix:
       dibuktikan sebelum Employee Import Phase 18 melepaskan external rollout.
 - [x] Update canonical Employee/Assignment/PKWT documentation setelah runtime terbukti.
 
+## Planned extension — Employee multi-select and admin-assisted account provisioning
+
+Status: **PLAN_RECORDED / IMPLEMENTATION_HOLD**. Bagian ini adalah rancangan dan belum
+memberi authority untuk membuat User, mengubah lifecycle Employee, atau menjalankan
+bulk mutation pada environment mana pun.
+
+### Runtime audit and design boundary
+
+- List Employee sudah mempunyai toolbar Filter/Column/Search/Export dan menu aksi `⋮`
+  per baris, tetapi belum mempunyai selection state atau bulk endpoint.
+- Movement memiliki canonical request service, permission, conflict check, dan jalur
+  Draft -> Submit -> Approve -> Apply. Bulk Movement harus membuat request Draft dan
+  tidak boleh langsung mengubah Employee.
+- Resign existing langsung menulis resignation/lifecycle, menonaktifkan Employee, dan
+  menonaktifkan User dalam satu single-Employee transaction. Bulk Resign memerlukan
+  coordinator atomic; loop endpoint dari browser dilarang karena dapat menghasilkan
+  partial cohort.
+- Delete existing adalah soft deactivation `employees.is_active=0`, bukan hard delete,
+  dan belum menyatukan status Employment/User/dependency. Bulk tidak boleh menyalin
+  helper ini. Label product harus menjadi `Nonaktifkan / Arsipkan`; hard delete tidak
+  tersedia dalam bulk menu.
+- Signup existing mewajibkan password dan selfie sebelum User dibuat. User mempunyai
+  `must_change_password` dan `selfie_path`, tetapi flag password saat ini hanya menjadi
+  banner dan belum membatasi route/API. First-login onboarding gate wajib dibuat
+  sebelum assisted provisioning diaktifkan.
+- Email User saat ini unik secara global. Backend wajib menolak email kosong/tidak
+  valid, duplicate, role non-Employee, atau User tenant lain tanpa menebak/re-parenting.
+- Legacy helper yang membuat User dengan shared initial password tidak boleh menjadi
+  owner baru atau disalin. Assisted provisioning harus menjadi satu platform-owned
+  service dan menjadi convergence target terukur untuk provisioning Employee.
+
+### UX contract
+
+Label entry mode yang dipilih adalah **`Pilih`**, bukan `Bulk`, karena menjelaskan aksi
+operator tanpa jargon. Toolbar dan kolom terakhir mempunyai dua state:
+
+```text
+Normal
+[Filter] [Column] [Search] [Export] [Pilih]
+... | Actions: [⋮]
+
+Selection mode
+[Filter] [Column] [Search] [Export] [Batal pilih] [3 dipilih] [⋮]
+... | Pilih:   [ ]
+```
+
+- Klik `Pilih` mengaktifkan selection mode tanpa mutation.
+- Menu `⋮` per baris disembunyikan, bukan hanya di-disable, lalu diganti checkbox pada
+  sel yang sama. Keluar selection mode mengembalikan menu per baris.
+- Header `Actions` berubah menjadi checkbox `Pilih semua di halaman ini`; tidak ada
+  `select all filtered results` pada versi pertama.
+- Menu kolektif `⋮` tampil di sebelah `Batal pilih`, disabled ketika nol pilihan, dan
+  mempunyai accessible name `Aksi untuk N Employee terpilih`.
+- Selection dibatasi halaman aktif, maksimum 50 Employee untuk Movement/provisioning
+  dan 20 untuk Resign/archive. Search, filter, pagination, atau reload menghapus
+  selection; UI meminta konfirmasi bila pilihan belum kosong.
+- Desktop dan mobile menampilkan selected-count yang selalu terlihat. Mobile memakai
+  sticky action bar agar operator tidak harus kembali ke atas tabel.
+- Menu hanya menampilkan action yang diizinkan permission actor. Hidden/disabled UI
+  bukan authorization; seluruh eligibility dihitung ulang di backend.
+
+### Bulk action contract
+
+| Option | Canonical behavior | Confirmation and atomicity | Explicit exclusions |
+| --- | --- | --- | --- |
+| `Buat Movement` | Satu common form untuk type, effective date, reason, dan target values; menghasilkan satu individual Movement **Draft** per Employee melalui canonical service. | Preview semua conflict/field change; create all-or-none dengan batch ID. Submit/Approve/Apply tetap workflow existing. | Tidak auto-submit, approve, apply, membuat Assignment, atau mengubah Employee langsung. |
+| `Proses Resign` | Wizard common resign date/reason lalu grid nilai finansial per Employee; memakai resignation/lifecycle owner yang direfactor agar menerima shared transaction. | Preview dampak Assignment/User/payroll, typed confirmation `RESIGN N EMPLOYEE`, all-or-none, maksimum 20. | Tidak boleh memakai nilai finansial satu Employee secara diam-diam untuk semua; tidak boleh partial tanpa result yang auditable. |
+| `Nonaktifkan / Arsipkan` | Hanya Employee Draft/inactive yang tidak memiliki dependency operasional yang memblokir; memakai lifecycle/archive service, bukan hard delete. | Preview blocker, typed confirmation `ARSIPKAN N EMPLOYEE`, all-or-none, maksimum 20. | Active Assignment, Attendance/Payroll dependency, open Movement/Resign, dan hard delete diblokir; operator diarahkan ke Movement/Resign. |
+| `Daftarkan akun oleh Admin` | Membuat User role `employee` dari exact canonical Employee work email dan tenant melalui platform-owned provisioning service. Account menjadi `Registered - Setup pending`. | Preview eligible/blocker, explicit acknowledgement, all-or-none, idempotent, maksimum 50. Temporary credential ditampilkan sekali per Employee. | Tidak mengaktifkan Draft Employee, membuat Assignment/PKWT, mengubah site, atau menyentuh Attendance/Payroll. Existing User tidak di-reset atau diambil alih. |
+
+Permission minimum:
+
+- Movement: existing `employee_movement.create`;
+- Resign: dedicated `employee.resign.bulk` plus existing Employee action authority;
+- Archive: dedicated `employee.archive.bulk`;
+- assisted account: new `employee_account.provision`;
+- preview dan execute memakai permission, tenant, Employee scope, CSRF, dan
+  idempotency checks yang sama.
+
+### Assisted account and first-login contract
+
+Modal konfirmasi yang direncanakan:
+
+> Anda akan membuat akun untuk N Employee. Mereka tidak perlu melakukan registrasi
+> mandiri. Akun langsung tercatat sebagai Registered, tetapi akses operasional tetap
+> dikunci sampai Employee mengambil/mengunggah foto dan mengganti password pada login
+> pertama. Assignment dan PKWT tidak dibuat oleh proses ini.
+
+Operator wajib mencentang `Saya akan menyampaikan kredensial melalui jalur privat`
+sebelum tombol `Daftarkan akun` aktif.
+
+Credential policy yang direkomendasikan dan menjadi security gate:
+
+- shared password `test1234` **ditolak untuk production design** karena predictable,
+  dapat dipakai lintas akun, dan memungkinkan account takeover sebelum Employee login;
+- setiap Employee memperoleh random temporary password minimal 12 karakter atau
+  one-time setup credential yang unik, berlaku maksimum 72 jam, dan dapat diregenerate;
+- plaintext hanya tersedia pada response sukses satu kali untuk copy individual,
+  tidak disimpan di database, log, audit, CSV/XLSX, atau dokumentasi;
+- password disimpan sebagai hash, `must_change_password=1`, login tetap rate-limited,
+  dan reset/reissue merevoke credential sebelumnya;
+- kehilangan response tidak memerlukan membaca password lama; admin memakai action
+  `Buat ulang password sementara` yang auditable.
+
+State account yang tampil pada Directory:
+
+| State | Meaning |
+| --- | --- |
+| `Unregistered` | Tidak ada User employee tenant-safe. |
+| `Registered - Setup pending` | User sudah dibuat, tetapi photo/password onboarding belum lengkap. |
+| `Registered - Ready` | Password awal sudah diganti dan reference photo tersedia. |
+| `Registered - Disabled` | User ada tetapi nonaktif; tidak dicampur dengan Unregistered. |
+
+First-login flow untuk assisted account:
+
+1. Employee login menggunakan email dan temporary credential unik.
+2. Session masuk onboarding-only mode. Semua dashboard/operational API selain
+   onboarding, password update, profile-photo upload, dan logout ditolak server-side.
+3. Landing pertama menampilkan `Ambil Selfie` pada mobile dan `Ambil / Unggah Foto`
+   pada desktop. Account tetap Registered walaupun foto belum tersedia.
+4. File melewati existing image validation; source/capture mode dan actor/time dicatat.
+   Upload desktop belum berarti biometric verification dan harus ditandai demikian.
+5. Employee mengganti temporary password. Completion memerlukan photo tersedia dan
+   `must_change_password=0`.
+6. Setelah state menjadi `Registered - Ready`, session diregenerate dan Employee baru
+   diarahkan ke dashboard normal.
+
+### Backend, persistence, and audit contract
+
+- Platform/Auth menjadi owner credential dan onboarding; Employee service hanya
+  menyediakan tenant-scoped identity/readiness snapshot. Relasi memakai `employee_id`,
+  bukan email sebagai identity internal.
+- Tambahkan additive provisioning/batch persistence yang menyimpan batch ID, action,
+  actor, tenant, selected Employee IDs, preview digest, row version, child status,
+  expiry, dan audit timestamps; tidak pernah menyimpan plaintext credential.
+- API dipisahkan menjadi `preview` dan `execute`. Execute membawa opaque preview token,
+  idempotency key, CSRF, serta expected version dan selalu mengulang authorization,
+  tenant scope, eligibility, dan concurrency check.
+- Semua command memakai bounded transaction sesuai matrix. Response membedakan
+  `eligible`, `blocked`, `created`, `unchanged/idempotent`, dan `failed` tanpa fake
+  success atau hidden partial mutation.
+- Audit mencatat actor, tenant, batch, Employee/User ID, action, before/after state,
+  reason, result, dan credential expiry; password/selfie bytes tidak masuk audit.
+- Rollback/recovery, migration rehearsal, dan target backup proof wajib selesai pada
+  disposable database sebelum external deployment.
+
+### Phased execution checklist
+
+#### Phase G — Contract freeze and security decision
+
+- [x] Rekam runtime audit, proposed selection UX, action owner, dan first-login gap.
+- [ ] Setujui unique temporary credential dan larangan shared `test1234`.
+- [ ] Bekukan batch limits, all-or-none semantics, state labels, permissions, dan modal
+      copy bersama Product/HR/Security.
+- [ ] Inventarisasi legacy auto-provisioning consumer dan tentukan convergence path;
+      jangan membuat provisioning owner paralel.
+
+#### Phase H — Selection UI and read-only preview foundation
+
+- [ ] Implement `Pilih`/`Batal pilih`, row/header checkbox, selected count, collective
+      menu, keyboard/focus behavior, mobile sticky bar, dan selection reset warning.
+- [ ] Implement tenant-safe preview contracts tanpa mutation untuk empat action.
+- [ ] Tambahkan RBAC/tenant/eligibility tests dan Chromium desktop/mobile coverage.
+
+#### Phase I — Batch coordinator and Movement
+
+- [ ] Tambahkan additive batch/idempotency/audit persistence dan migration rehearsal.
+- [ ] Buat Movement preview dan atomic individual Draft creation melalui canonical
+      Movement service; approval/apply existing tidak dibypass.
+- [ ] Buktikan conflict, stale preview, duplicate request, rollback, reload, dan history.
+
+#### Phase J — Resign and archive safety
+
+- [ ] Refactor resignation owner agar single dan batch memakai shared transaction dan
+      contract yang sama.
+- [ ] Implement financial grid, impact preview, typed confirmation, account disable,
+      lifecycle/history/audit, dan atomic rollback.
+- [ ] Ganti ambiguous Delete bulk label dengan `Nonaktifkan / Arsipkan`; blokir active
+      dependencies dan jangan expose hard delete.
+
+#### Phase K — Assisted account provisioning
+
+- [ ] Implement platform-owned provisioning service, exact tenant/role/email guards,
+      random expiring credential, one-time result, reset/reissue, dan status projection.
+- [ ] Pastikan provisioning tidak mengaktifkan Employee atau membuat Assignment/PKWT,
+      Attendance, maupun Payroll data.
+- [ ] Implement account modal, blocker preview, acknowledgement, result summary, dan
+      private one-by-one copy UX.
+
+#### Phase L — First-login onboarding gate
+
+- [ ] Implement onboarding-only server gate, selfie/camera-or-upload first landing,
+      forced password change, completion state, session regeneration, dan logout.
+- [ ] Pastikan direct URL/API bypass, expired credential, missing/invalid photo,
+      cross-tenant access, concurrent login, reset, dan disabled User fail closed.
+- [ ] Bedakan uploaded profile reference dari biometric verification/attendance proof.
+
+#### Phase M — Regression, UAT, rollout, and documentation
+
+- [ ] Jalankan unit/service/API/database/integration/security/downstream regression,
+      Chromium desktop/mobile, migration/backup/restore rehearsal, dan password-log scan.
+- [ ] Buktikan reload, idempotency, race, rollback, Assignment/PKWT independence,
+      Attendance/Payroll non-side-effect, serta no plaintext secret retention.
+- [ ] Update canonical Employee/SaaS Platform docs, lakukan controlled UAT, lalu deploy
+      hanya dengan explicit approval dan target-native recovery evidence.
+
 ## Remaining work
 
 - [ ] Rehearse dan jalankan cutover migration pada target non-disposable hanya setelah
@@ -308,3 +514,4 @@ governance, serta [Employee Import Phase 18](import_data_emplyee.md#phase-18--te
 | 2026-08-25 | ACCOUNT_REGISTRATION_FILTER_DEPLOYED_ONLINE | Commit aplikasi `f108dd4aa79e` dipromosikan `dev` -> `main` dan dideploy sebagai immutable image `hris-saas-app:f108dd4aa79e`. Source runtime memuat filter `account_registration` dan UI `Status Akun`; HTTP container/lokal/publik masing-masing merespons 200 serta log 10 menit terakhir tidak mempunyai marker traceback/exception/critical/fatal. | Deployment code-only selesai tanpa migration/cutover atau mutation data. Count sesudah deploy tetap Employee 32, User 8, Assignment 4, dan Roster 0; SQLite integrity `ok`, sedangkan 878 foreign-key violation existing tidak bertambah dari baseline deploy. Siap untuk UAT browser pada List Employee. |
 | 2026-08-25 | EMPLOYEE_ROW_ACTION_MENU_ICON_COMPLETE_LOCAL | Tombol teks `Actions` pada setiap baris List Employee diganti menjadi simbol tiga titik vertikal `⋮`, dengan target klik 34x34 px, `aria-haspopup=menu`, relasi `aria-controls`, dan accessible name tenant-safe yang menyebut Employee terkait. Isi menu dan seluruh action endpoint tetap tidak berubah. | Local template/test/documentation only; belum dipromosikan ke `main` atau dideploy. Regression Employee dan Chromium menu interaction 12 passed, 0 failed, 0 skipped. |
 | 2026-08-25 | EMPLOYEE_ROW_ACTION_MENU_ICON_DEPLOYED_ONLINE | Commit `4f50c9a00636` dipromosikan `dev` -> `main` dan dideploy sebagai immutable image `hris-saas-app:4f50c9a00636`. Runtime template memuat ikon `⋮`, accessible name `Buka opsi untuk ...`, serta `aria-haspopup=menu`; HTTP lokal dan publik merespons 200 dengan nol marker traceback/exception/critical/fatal pada log pascadeploy. | Deployment code-only selesai tanpa migration/cutover atau mutation data. Count sebelum/sesudah tetap Employee 48, User 8, Assignment 4, dan Roster 0; SQLite integrity `ok` serta 878 foreign-key violation existing tidak bertambah. Siap untuk UAT browser online. |
+| 2026-08-25 | EMPLOYEE_BULK_ASSISTED_ACCOUNT_PLAN_RECORDED | Rancangan `Pilih` mode, checkbox pengganti row menu, collective `⋮`, bounded preview/execute untuk Movement/Resign/archive/account provisioning, serta first-login photo/password gate direkam sebagai Phase G–M. Audit membuktikan endpoint lama tidak aman untuk di-loop: Movement adalah request workflow, Resign langsung mutasi lifecycle/User, Delete hanya root deactivation, dan `must_change_password` belum menjadi access gate. | Documentation/design only; tidak ada runtime/schema/User/credential/Employee mutation atau deployment. Implementation HOLD sampai unique temporary credential disetujui; shared `test1234` ditolak dari production design. |
