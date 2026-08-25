@@ -332,7 +332,7 @@ def test_phase_h_browser_desktop_selection_and_phase_k_preview_boundary(employee
         assert page.locator("[data-employee-bulk-count]").inner_text() == "2 dipilih"
 
         page.locator("[data-employee-bulk-menu-toggle]").click()
-        page.get_by_role("menuitem", name="Preview Daftarkan Akun").click()
+        page.get_by_role("menuitem", name="Daftarkan Akun").click()
         account_modal = page.locator("[data-employee-account-modal]")
         assert account_modal.is_visible()
         account_modal.locator('[name="private_delivery_acknowledged"]').check()

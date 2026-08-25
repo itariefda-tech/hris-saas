@@ -548,7 +548,7 @@ def test_phase_k_browser_preview_execute_reveal_reload_and_reissue(
         page.get_by_role("button", name="Pilih", exact=True).click()
         employee_row.locator("[data-employee-bulk-checkbox]").check()
         page.locator("[data-employee-bulk-menu-toggle]").click()
-        page.get_by_role("menuitem", name="Preview Daftarkan Akun").click()
+        page.get_by_role("menuitem", name="Daftarkan Akun").click()
         account_modal = page.locator("[data-employee-account-modal]")
         assert account_modal.is_visible()
         account_modal.get_by_role("button", name="Buat Preview Akun").click()

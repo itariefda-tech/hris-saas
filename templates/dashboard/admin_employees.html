@@ -328,7 +328,7 @@
                 ("position", "Position"),
                 ("status", "Status"),
                 ("account-state", "Status Akun"),
-                ("join-date", "Tanggal Bergabung")
+                ("join-date", "Tgl gabung")
               ] %}
               {% for column_key, column_label in column_selector_options %}
               <label class="employee-column-option">
@@ -361,10 +361,10 @@
                 <span class="employee-action-icon" aria-hidden="true">⋮</span>
               </button>
               <div class="employee-bulk-menu" id="employee-bulk-action-menu" data-employee-bulk-menu role="menu" hidden>
-                {% if employee_bulk_capabilities.movement %}<button type="button" role="menuitem" data-employee-bulk-action="movement">Preview Movement</button>{% endif %}
-                {% if employee_bulk_capabilities.resign %}<button type="button" role="menuitem" data-employee-bulk-action="resign">Preview Resign</button>{% endif %}
-                {% if employee_bulk_capabilities.archive %}<button type="button" role="menuitem" data-employee-bulk-action="archive">Preview Nonaktifkan / Arsipkan</button>{% endif %}
-                {% if employee_bulk_capabilities.account_provision %}<button type="button" role="menuitem" data-employee-bulk-action="account_provision">Preview Daftarkan Akun</button>{% endif %}
+                {% if employee_bulk_capabilities.movement %}<button type="button" role="menuitem" data-employee-bulk-action="movement">Movement</button>{% endif %}
+                {% if employee_bulk_capabilities.resign %}<button type="button" role="menuitem" data-employee-bulk-action="resign">Resign</button>{% endif %}
+                {% if employee_bulk_capabilities.archive %}<button type="button" role="menuitem" data-employee-bulk-action="archive">Nonaktifkan / Arsipkan</button>{% endif %}
+                {% if employee_bulk_capabilities.account_provision %}<button type="button" role="menuitem" data-employee-bulk-action="account_provision">Daftarkan Akun</button>{% endif %}
               </div>
             </div>
           </div>
@@ -414,11 +414,11 @@
               <th data-column-key="position">Position</th>
               <th data-column-key="status">Status</th>
               <th data-column-key="account-state">Status Akun</th>
-              <th data-column-key="join-date">Tanggal Bergabung</th>
+              <th data-column-key="join-date">Tgl gabung</th>
               <th>
                 <span data-employee-bulk-normal>Actions</span>
                 <label class="employee-bulk-selection-label" data-employee-bulk-hidden hidden>
-                  <span>Pilih semua</span>
+                  <span>Semua</span>
                   <input type="checkbox" data-employee-bulk-select-all aria-label="Pilih semua Employee pada halaman ini" />
                 </label>
               </th>
