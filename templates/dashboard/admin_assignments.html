@@ -115,9 +115,7 @@
             <div class="attendance-cell-sub">
               {{ a.employee_number or '-' }} · {{ (a.employment_status or 'draft')|upper }} ·
               {% if a.account_status == 'active' %}Akun aktif{% elif a.account_status == 'not_available' %}Akun belum tersedia{% else %}Akun nonaktif{% endif %}
-            </div>
-            <div class="attendance-cell-sub">
-              <strong>{{ a.start_date|ddmmyyyy }}{% if a.end_date %} - {{ a.end_date|ddmmyyyy }}{% endif %}</strong>
+              <span class="assignment-period"> · {{ a.start_date|ddmmyyyy }}{% if a.end_date %} - {{ a.end_date|ddmmyyyy }}{% endif %}</span>
             </div>
           </div>
         </td>

@@ -968,19 +968,27 @@ html[data-theme="light"] .sidebar .nav .nav-child-link[aria-current="page"]::bef
 }
 .assignment-table th:nth-child(1),
 .assignment-table td:nth-child(1){
-  width:32%;
+  width:38%;
 }
 .assignment-table th:nth-child(2),
 .assignment-table td:nth-child(2){
-  width:30%;
+  width:28%;
 }
 .assignment-table th:nth-child(3),
 .assignment-table td:nth-child(3){
-  width:24%;
+  width:26%;
 }
 .assignment-table th:nth-child(4),
 .assignment-table td:nth-child(4){
-  width:14%;
+  width:8%;
+  min-width:72px;
+  white-space:nowrap;
+}
+.assignment-table .attendance-cell-sub {
+  line-height:1.3;
+}
+.assignment-table .assignment-period {
+  white-space:nowrap;
 }
 .site-list-table{
   table-layout:fixed;
