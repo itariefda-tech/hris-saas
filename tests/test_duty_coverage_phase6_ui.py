@@ -61,7 +61,18 @@ def test_roster_child_tabs_and_global_replacement_label_follow_workspace_contrac
     body = response.get_data(as_text=True)
     assert ">Daftar Roster</span>" not in body
     assert ">Roster Harian</span>" in body
-    assert ">Bulk Shift</span>" in body
+    workflow_tabs = [
+        ">Roster Harian</span>",
+        ">Rotasi &amp; Regu</span>",
+        ">Salin Roster</span>",
+        ">Shift Massal</span>",
+        ">Import Roster</span>",
+        ">Finalisasi</span>",
+        ">Penggantian</span>",
+    ]
+    assert [body.index(label) for label in workflow_tabs] == sorted(
+        body.index(label) for label in workflow_tabs
+    )
     assert ">Penggantian</span>" in body
     assert "roster_tab=duty-coverage" in body
     assert body.index('<section class="card" data-roster-form>') < body.index(
@@ -76,6 +87,11 @@ def test_roster_child_tabs_and_global_replacement_label_follow_workspace_contrac
     assert " roster</span>" in body
     assert ">Apply</button>" in body
     assert "Daftar Roster" in body
+    assert "Salin pola roster dari periode sebelumnya" in body
+    assert "Unggah roster yang sudah disiapkan dalam file CSV" in body
+    assert "Periksa kesiapan lalu kunci roster untuk operasional" in body
+    assert "Belum difinalisasi" in body
+    assert "Sumber · Roster Harian" in body
 
     legacy_body = legacy.get_data(as_text=True)
     assert legacy.status_code == 200

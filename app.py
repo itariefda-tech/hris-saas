@@ -13008,6 +13008,7 @@ def _permission_for_admin_endpoint(endpoint: str | None) -> str | None:
         "admin.rosters_bulk_apply": "manage_project",
         "admin.rosters_copy": "manage_project",
         "admin.rosters_import": "manage_project",
+        "admin.rosters_import_template": "manage_project",
         "admin.rosters_lock": "manage_project",
         "admin.roster_rotation_template_create": "manage_schedule",
         "admin.roster_rotation_template_days": "manage_schedule",
@@ -15532,6 +15533,7 @@ def _admin_endpoint_menu_key(endpoint: str | None) -> str | None:
         "admin.rosters_bulk_apply": "rosters",
         "admin.rosters_copy": "rosters",
         "admin.rosters_import": "rosters",
+        "admin.rosters_import_template": "rosters",
         "admin.rosters_lock": "rosters",
         "admin.roster_rotation_template_create": "rosters",
         "admin.roster_rotation_template_days": "rosters",
@@ -55234,9 +55236,15 @@ def _list_employee_rosters(
                 sh.is_off_day,
                 wmp.name AS work_mode_name,
                 wmp.key AS work_mode_key,
-                wmpv.version AS work_mode_policy_version
+                wmpv.version AS work_mode_policy_version,
+                approver.name AS approved_by_name,
+                approver.email AS approved_by_email,
+                updater.name AS updated_by_name,
+                updater.email AS updated_by_email
             FROM employee_rosters r
             JOIN users u ON u.id = r.employee_user_id
+            LEFT JOIN users approver ON approver.id = r.approved_by_user_id
+            LEFT JOIN users updater ON updater.id = r.updated_by_user_id
             LEFT JOIN sites s ON s.id = r.site_id
             LEFT JOIN clients c ON c.id = r.client_id
             LEFT JOIN shifts sh ON sh.id = r.shift_id
@@ -58729,6 +58737,7 @@ def _roster_copy_from_form(form: dict, actor: User | None = None) -> dict:
         if int(row.get("employee_id") or 0) in employee_set
     }
     copied = 0
+    target_dates: list[str] = []
     errors: list[str] = []
     for employee_id in employee_ids:
         for source_date in source_dates:
@@ -58759,9 +58768,16 @@ def _roster_copy_from_form(form: dict, actor: User | None = None) -> dict:
             try:
                 _upsert_employee_roster(payload or {}, actor)
                 copied += 1
+                target_dates.append(target_date)
             except ValueError as err:
                 errors.append(f"Employee {employee_id} {target_date}: {err}")
-    return {"processed": copied, "errors": errors[:5], "error_count": len(errors)}
+    return {
+        "processed": copied,
+        "errors": errors[:5],
+        "error_count": len(errors),
+        "target_from": min(target_dates) if target_dates else target_start_key,
+        "target_to": max(target_dates) if target_dates else target_start_key,
+    }
 
 
 def _roster_import_csv_from_file(file_storage, actor: User | None = None) -> dict:
@@ -58794,6 +58810,7 @@ def _roster_import_csv_from_file(file_storage, actor: User | None = None) -> dic
         int(item["employee_id"]): item for item in employee_options
     }
     imported = 0
+    imported_dates: list[str] = []
     errors: list[str] = []
     for idx, row in enumerate(reader, start=2):
         employee_raw = (row.get("employee_id") or "").strip()
@@ -58837,9 +58854,16 @@ def _roster_import_csv_from_file(file_storage, actor: User | None = None) -> dic
         try:
             _upsert_employee_roster(payload or {}, actor)
             imported += 1
+            imported_dates.append(str((payload or {}).get("roster_date") or ""))
         except ValueError as err:
             errors.append(f"Baris {idx}: {err}")
-    return {"processed": imported, "errors": errors[:5], "error_count": len(errors)}
+    return {
+        "processed": imported,
+        "errors": errors[:5],
+        "error_count": len(errors),
+        "target_from": min(imported_dates) if imported_dates else None,
+        "target_to": max(imported_dates) if imported_dates else None,
+    }
 
 
 def _work_mode_roster_publish_readiness(
@@ -58902,7 +58926,7 @@ def _work_mode_roster_publish_readiness(
                     "code": "work_mode_snapshot_invalid",
                     "roster_id": int(row["id"]),
                     "message": f"{row['employee_name'] or 'Employee'} · {row['roster_date']}: {snapshot_error}",
-                    "action": "Buka Create / Update dan simpan ulang Roster dengan Work Mode aktif.",
+                "action": "Buka Roster Harian dan simpan ulang Roster dengan Work Mode aktif.",
                 })
         return {
             "ready": not blockers,
@@ -73894,13 +73918,44 @@ def admin_bp() -> Blueprint:
         month_key = (request.form.get("month") or _today_key()[:7]).strip()
         try:
             result = _roster_copy_from_form(request.form, user)
-            message = f"Copy roster selesai: {result['processed']} jadwal diproses."
+            message = f"Salin roster selesai: {result['processed']} jadwal diproses."
             if result["error_count"]:
                 message += f" {result['error_count']} gagal. " + "; ".join(result["errors"])
             flash(message)
+            return redirect(
+                url_for(
+                    "admin.rosters",
+                    roster_tab="daily",
+                    month=result["target_from"][:7],
+                )
+            )
         except ValueError as err:
             flash(str(err))
         return redirect(url_for("admin.rosters", roster_tab="copy", month=month_key))
+
+    @bp.route("/rosters/import-template", methods=["GET"])
+    def rosters_import_template():
+        user = _current_user()
+        _require_hr_or_client_admin(user)
+        output = io.StringIO()
+        writer = csv.writer(output)
+        writer.writerow(
+            [
+                "employee_id",
+                "roster_date",
+                "shift_id",
+                "work_mode_policy_id",
+                "status",
+                "notes",
+            ]
+        )
+        return Response(
+            output.getvalue(),
+            mimetype="text/csv; charset=utf-8",
+            headers={
+                "Content-Disposition": 'attachment; filename="template_import_roster.csv"'
+            },
+        )
 
     @bp.route("/rosters/import", methods=["POST"])
     def rosters_import():
@@ -73913,6 +73968,14 @@ def admin_bp() -> Blueprint:
             if result["error_count"]:
                 message += f" {result['error_count']} gagal. " + "; ".join(result["errors"])
             flash(message)
+            if result.get("target_from"):
+                return redirect(
+                    url_for(
+                        "admin.rosters",
+                        roster_tab="daily",
+                        month=result["target_from"][:7],
+                    )
+                )
         except (UnicodeDecodeError, ValueError) as err:
             flash(str(err))
         return redirect(url_for("admin.rosters", roster_tab="import", month=month_key))
@@ -73961,7 +74024,7 @@ def admin_bp() -> Blueprint:
                 actor=user,
             )
             if locked:
-                flash(f"Roster dikunci: {locked} jadwal.")
+                flash(f"Finalisasi selesai: {locked} roster dikunci.")
             else:
                 flash(
                     "Seluruh Roster pada scope dan periode ini sudah terkunci "

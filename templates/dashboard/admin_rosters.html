@@ -40,6 +40,8 @@
   .roster-mode-label { font-weight:700; }
   .roster-status { display:inline-flex; align-items:center; min-height:24px; border-radius:999px; padding:0 8px; font-size:11px; font-weight:700; background:rgba(34,197,94,.12); color:#86efac; }
   .roster-status.is-cancelled { background:rgba(245,158,11,.14); color:#fbbf24; }
+  .roster-status.is-locked { background:rgba(59,130,246,.16); color:#93c5fd; }
+  .roster-proof { display:grid; gap:3px; }
   @media (max-width: 980px) {
     .roster-filter-grid:not(.roster-holiday-form-grid),
     .roster-form-grid:not(.roster-daily-form-grid):not(.roster-holiday-form-grid),
@@ -74,16 +76,16 @@
 
   <nav class="tabs hr-management-child-tabs" aria-label="Work Schedule Tabs">
     {% if user.role != 'client_admin' %}
-    <a class="tab-btn hr-management-child-tab {% if roster_tab in ['daily', 'list'] %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='daily', month=month_key) }}" {% if roster_tab in ['daily', 'list'] %}aria-current="page"{% endif %}><span>Roster Harian</span></a>
+    <a class="tab-btn hr-management-child-tab {% if roster_tab in ['daily', 'list'] %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='daily', month=month_key) }}" title="Atur dan periksa roster per employee dan tanggal" {% if roster_tab in ['daily', 'list'] %}aria-current="page"{% endif %}><span>Roster Harian</span></a>
     {% endif %}
-    <a class="tab-btn hr-management-child-tab {% if roster_tab == 'rotation' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='rotation', rotation_view='templates') }}" {% if roster_tab == 'rotation' %}aria-current="page"{% endif %}><span>Rotasi &amp; Regu</span></a>
+    <a class="tab-btn hr-management-child-tab {% if roster_tab == 'rotation' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='rotation', rotation_view='templates') }}" title="Generate roster dari pola shift dan pembagian regu" {% if roster_tab == 'rotation' %}aria-current="page"{% endif %}><span>Rotasi &amp; Regu</span></a>
     {% if user.role != 'client_admin' %}
-    <a class="tab-btn hr-management-child-tab {% if roster_tab == 'bulk' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='bulk', month=month_key) }}" {% if roster_tab == 'bulk' %}aria-current="page"{% endif %}><span>Bulk Shift</span></a>
-    <a class="tab-btn hr-management-child-tab {% if roster_tab == 'copy' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='copy', month=month_key) }}" {% if roster_tab == 'copy' %}aria-current="page"{% endif %}><span>Copy Roster</span></a>
-    <a class="tab-btn hr-management-child-tab {% if roster_tab == 'import' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='import', month=month_key) }}" {% if roster_tab == 'import' %}aria-current="page"{% endif %}><span>Import CSV</span></a>
-    <a class="tab-btn hr-management-child-tab {% if roster_tab == 'lock' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='lock', month=month_key, site_id=filters.site_id or '', employee_user_id=filters.employee_user_id or '') }}" {% if roster_tab == 'lock' %}aria-current="page"{% endif %}><span>Lock Roster</span></a>
+    <a class="tab-btn hr-management-child-tab {% if roster_tab == 'copy' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='copy', month=month_key) }}" title="Salin pola roster dari periode sebelumnya" {% if roster_tab == 'copy' %}aria-current="page"{% endif %}><span>Salin Roster</span></a>
+    <a class="tab-btn hr-management-child-tab {% if roster_tab == 'bulk' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='bulk', month=month_key) }}" title="Atur shift banyak employee sekaligus" {% if roster_tab == 'bulk' %}aria-current="page"{% endif %}><span>Shift Massal</span></a>
+    <a class="tab-btn hr-management-child-tab {% if roster_tab == 'import' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='import', month=month_key) }}" title="Unggah roster yang sudah disiapkan dalam file CSV" {% if roster_tab == 'import' %}aria-current="page"{% endif %}><span>Import Roster</span></a>
+    <a class="tab-btn hr-management-child-tab {% if roster_tab == 'lock' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='lock', month=month_key, site_id=filters.site_id or '', employee_user_id=filters.employee_user_id or '') }}" title="Periksa kesiapan lalu kunci roster untuk operasional" {% if roster_tab == 'lock' %}aria-current="page"{% endif %}><span>Finalisasi</span></a>
     {% if duty_coverage_ui.feature.enabled and duty_coverage_ui.permissions.view %}
-    <a class="tab-btn hr-management-child-tab {% if roster_tab == 'duty-coverage' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='duty-coverage', month=month_key) }}" {% if roster_tab == 'duty-coverage' %}aria-current="page"{% endif %}><span>Penggantian</span></a>
+    <a class="tab-btn hr-management-child-tab {% if roster_tab == 'duty-coverage' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='duty-coverage', month=month_key) }}" title="Kelola employee pengganti saat roster tidak dapat dijalankan" {% if roster_tab == 'duty-coverage' %}aria-current="page"{% endif %}><span>Penggantian</span></a>
     {% endif %}
     {% endif %}
   </nav>
@@ -183,7 +185,7 @@
       <table class="table table-wide" aria-label="Roster list">
         <thead>
           <tr>
-            <th>Tanggal<br><span class="attendance-head-sub">Status</span></th>
+            <th>Tanggal<br><span class="attendance-head-sub">Status &amp; finalisasi</span></th>
             <th>Employee<br><span class="attendance-head-sub">Site</span></th>
             <th>Shift<br><span class="attendance-head-sub">Jam</span></th>
             <th>Work Mode<br><span class="attendance-head-sub">Source</span></th>
@@ -199,7 +201,15 @@
             <td>
               <div class="attendance-cell-pair">
                 <div class="attendance-cell-main"><strong>{{ row.roster_date|ddmmyyyy }}</strong></div>
-                <div class="attendance-cell-sub"><span class="roster-status {% if row.status == 'cancelled' %}is-cancelled{% endif %}">{{ row.status|title }}</span></div>
+                <div class="attendance-cell-sub roster-proof">
+                  <span class="roster-status {% if row.status == 'cancelled' %}is-cancelled{% endif %}">{{ row.status|title }}</span>
+                  {% if row.locked_at %}
+                  <span class="roster-status is-locked">Final · Locked</span>
+                  <span>Dikunci {{ row.locked_at }}{% if row.approved_by_name or row.approved_by_email %} · {{ row.approved_by_name or row.approved_by_email }}{% endif %}</span>
+                  {% else %}
+                  <span>Belum difinalisasi</span>
+                  {% endif %}
+                </div>
               </div>
             </td>
             <td>
@@ -217,7 +227,8 @@
             <td>
               <div class="attendance-cell-pair">
                 <div class="attendance-cell-main roster-mode-label">{% if (row.work_mode or row.work_mode_key) == "CLIENT_VISIT" %}Visit{% elif (row.work_mode or row.work_mode_key) == "REMOTE" %}Remote{% else %}Office{% endif %}</div>
-                <div class="attendance-cell-sub"><strong>Roster · {{ row.source or "manual" }}</strong> · v{{ row.work_mode_policy_version or "-" }} · #{{ row.work_mode_policy_version_id or "-" }}</div>
+                <div class="attendance-cell-sub"><strong>Sumber · {% if row.source == "copy" %}Salin Roster{% elif row.source == "import" %}Import Roster{% elif row.source == "rotation_template" %}Rotasi &amp; Regu{% elif row.source == "bulk_employee_shift" %}Shift Massal{% elif row.source == "duty_coverage" %}Penggantian{% else %}Roster Harian{% endif %}</strong> · v{{ row.work_mode_policy_version or "-" }} · #{{ row.work_mode_policy_version_id or "-" }}</div>
+                <div class="attendance-cell-sub">Dicatat {{ row.updated_at or row.created_at }}{% if row.updated_by_name or row.updated_by_email %} · {{ row.updated_by_name or row.updated_by_email }}{% endif %}</div>
               </div>
             </td>
             <td>{{ row.notes or "-" }}</td>
@@ -264,7 +275,7 @@
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
       <input type="hidden" name="month" value="{{ month_key }}" />
       <input type="hidden" name="site_filter_id" value="{{ bulk_filters.site_id or '' }}" />
-      <div style="font-weight:700;">Bulk Employee Shift · Dry-run</div>
+      <div style="font-weight:700;">Shift Massal · Preview</div>
       <div class="muted">Site hanya digunakan untuk filter dan konteks lokasi. Setiap hasil tetap dibuat sebagai record Employee/tanggal individual.</div>
       <label class="roster-bulk-option">
         <input type="checkbox" data-r1g-select-all />
@@ -373,7 +384,8 @@
     <form class="card roster-tool-card" method="post" action="{{ url_for('admin.rosters_copy') }}" data-roster-copy>
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
       <input type="hidden" name="month" value="{{ month_key }}" />
-      <div style="font-weight:700;">Copy Roster</div>
+      <div style="font-weight:700;">Salin Roster</div>
+      <div class="muted">Gunakan roster periode sebelumnya sebagai pola untuk periode tujuan pada employee yang dipilih.</div>
       <div class="roster-holiday-form-grid">
         <div class="form-row">
           <label class="label" for="copy-employee-ids">Employee</label>
@@ -397,7 +409,7 @@
         </div>
       </div>
       <div class="btn-row">
-        <button class="btn secondary" type="submit">Copy</button>
+        <button class="btn secondary" type="submit">Salin Roster</button>
       </div>
     </form>
 
@@ -405,14 +417,19 @@
     <form class="card roster-tool-card" method="post" action="{{ url_for('admin.rosters_import') }}" enctype="multipart/form-data" data-roster-import>
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
       <input type="hidden" name="month" value="{{ month_key }}" />
-      <div style="font-weight:700;">Import CSV</div>
+      <div style="font-weight:700;">Import Roster</div>
+      <div class="muted">Gunakan ketika roster sudah disiapkan di luar sistem dan perlu dimasukkan melalui file CSV.</div>
+      <div class="btn-row">
+        <a class="btn secondary" href="{{ url_for('admin.rosters_import_template') }}">Download Template CSV</a>
+      </div>
       <div class="form-row">
         <label class="label" for="roster-csv">CSV</label>
         <input class="input" id="roster-csv" type="file" name="roster_csv" accept=".csv,text/csv" required />
       </div>
       <div class="muted">Kolom: employee_id, roster_date, shift_id, work_mode_policy_id, status, notes.</div>
+      <div class="muted">Isi satu baris untuk setiap employee dan tanggal. Setelah import berhasil, hasil langsung dibuka di Roster Harian.</div>
       <div class="btn-row">
-        <button class="btn secondary" type="submit">Import</button>
+        <button class="btn secondary" type="submit">Import Roster</button>
       </div>
     </form>
 
@@ -420,9 +437,9 @@
     <section class="card roster-tool-card" data-work-mode-publish-readiness aria-live="polite">
       <div class="card-header-actions">
         <div>
-          <strong>Publish Readiness</strong>
-          <div class="muted">Authority: Roster Employee · {{ publish_readiness.target_count }} target pada periode ini.</div>
-          <div class="muted">Locked {{ publish_readiness.locked_count or 0 }} · Belum locked {{ publish_readiness.unlocked_count or 0 }}</div>
+          <strong>Kesiapan Finalisasi</strong>
+          <div class="muted">Sumber jadwal: Roster Employee · {{ publish_readiness.target_count }} target pada periode ini.</div>
+          <div class="muted">Sudah dikunci {{ publish_readiness.locked_count or 0 }} · Belum dikunci {{ publish_readiness.unlocked_count or 0 }}</div>
         </div>
         <span class="badge {{ 'approved' if publish_readiness.ready else 'pending' }}">
           {{ 'Siap dikunci' if publish_readiness.ready else publish_readiness.blocker_count ~ ' blocker' }}
@@ -446,12 +463,13 @@
       {% else %}
       <div class="alert success" role="status">Seluruh target memiliki snapshot Work Mode dan policy version yang valid.</div>
       {% endif %}
-      <div class="muted">Readiness dihitung ulang saat tombol Lock diklik berdasarkan Site, Employee, dan tanggal pada form.</div>
+      <div class="muted">Kesiapan dihitung ulang saat tombol Finalisasi diklik berdasarkan Site, Employee, dan tanggal pada form.</div>
     </section>
     <form class="card roster-tool-card" method="post" action="{{ url_for('admin.rosters_lock') }}" data-roster-lock>
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
       <input type="hidden" name="month" value="{{ month_key }}" />
-      <div style="font-weight:700;">Lock Roster</div>
+      <div style="font-weight:700;">Finalisasi Roster</div>
+      <div class="muted">Kunci roster yang sudah siap agar menjadi jadwal operasional dan tidak berubah tanpa proses yang sesuai.</div>
       <div class="roster-form-grid roster-holiday-form-grid">
         <div class="form-row">
           <label class="label" for="lock-site">Site</label>
@@ -481,7 +499,7 @@
         </div>
       </div>
       <div class="btn-row">
-        <button class="btn danger" type="submit">Lock</button>
+        <button class="btn danger" type="submit">Finalisasi</button>
       </div>
     </form>
   {% endif %}
