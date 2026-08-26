@@ -72380,6 +72380,7 @@ def admin_bp() -> Blueprint:
                 "filter_month": filter_month,
                 "filter_year": filter_year,
             },
+            assignment_filter_years=range(date.today().year + 5, date.today().year - 16, -1),
             assignment_work_mode_options=_list_operational_work_mode_policies(tenant_id, include_global=True) if tenant_id else _list_operational_work_mode_policies(),
         )
 
