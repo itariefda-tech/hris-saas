@@ -81,7 +81,10 @@ def test_rcr3b_read_model_and_page_are_tenant_scoped_and_server_rendered(r1b_db)
     assert ".rotation-template-form-grid {\n  grid-template-columns: repeat(4, minmax(0, 1fr));\n}" in styles
     assert ".rotation-form-grid > .form-row {\n  grid-template-columns: 1fr;\n  gap: 6px;" in styles
     assert ".tab-btn.rotation-binder-tab.active" in styles
-    assert "rgba(246, 211, 139, .72)" in styles
+    assert "html[data-theme=\"light\"] .tab-btn.rotation-binder-tab.active" in styles
+    assert "rgba(14,165,233,.16), rgba(34,197,94,.1) 52%, rgba(250,204,21,.12)" in styles
+    assert "rgba(246, 211, 139, .72)" not in styles
+    assert "rgba(222, 169, 82, .56)" not in styles
 
 
 def test_rcr3b_persisted_preview_is_required_before_apply_control_is_rendered(r1b_db):

@@ -27,6 +27,21 @@ def test_phase6_operational_launchers_load_duty_coverage_global_switch():
         assert "DUTY_COVERAGE_ENABLED" in source
 
 
+def test_phase6_dialog_cancel_controls_bypass_required_field_validation():
+    root = Path(presensi.__file__).resolve().parent
+    template = (root / "templates/dashboard/_duty_coverage_workspace.html").read_text(
+        encoding="utf-8"
+    )
+    script = (root / "static/js/duty_coverage_phase6.js").read_text(
+        encoding="utf-8"
+    )
+
+    assert template.count('type="button" data-dc-close-dialog') == 4
+    assert 'event.target.closest("[data-dc-close-dialog]")' in script
+    assert 'event.target === dialog' in script
+    assert 'dialog.close("cancel")' in script
+
+
 def test_roster_child_tabs_and_global_replacement_label_follow_workspace_contract(
     duty_coverage_app,
 ):
@@ -49,8 +64,12 @@ def test_roster_child_tabs_and_global_replacement_label_follow_workspace_contrac
     assert ">Bulk Shift</span>" in body
     assert ">Penggantian</span>" in body
     assert "roster_tab=duty-coverage" in body
-    assert body.index("data-roster-form") < body.index("roster-list-filter")
-    assert body.index("roster-list-filter") < body.index("roster-list-table")
+    assert body.index('<section class="card" data-roster-form>') < body.index(
+        '<section class="card roster-list-filter">'
+    )
+    assert body.index('<section class="card roster-list-filter">') < body.index(
+        '<section class="card roster-list-table">'
+    )
     assert "Daftar Roster" in body
 
     legacy_body = legacy.get_data(as_text=True)

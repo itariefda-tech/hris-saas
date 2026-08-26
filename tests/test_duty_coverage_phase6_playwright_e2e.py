@@ -75,6 +75,16 @@ def test_phase6_browser_planned_flow_reload_history_mobile_dark_and_accessibilit
         assert create.locator('[name="leave_request_id"]').input_value() == str(leave_id)
         page.keyboard.press("Escape")
         assert not create.evaluate("el => el.open")
+
+        page.locator("[data-dc-open-create]").click()
+        create.locator('[name="reason_note"]').fill("")
+        create.get_by_role("button", name="Tutup dialog").click()
+        assert not create.evaluate("el => el.open")
+
+        page.locator("[data-dc-open-create]").click()
+        create.get_by_role("button", name="Batal").click()
+        assert not create.evaluate("el => el.open")
+
         page.locator("[data-dc-open-create]").click()
         create.locator('[name="reason_note"]').fill("Pengganti untuk Leave approved.")
         create.get_by_role("button", name="Buat Kasus").click()
