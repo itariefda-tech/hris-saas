@@ -1,4 +1,6 @@
+from concurrent.futures import ThreadPoolExecutor
 import sqlite3
+import threading
 
 import pytest
 
@@ -291,6 +293,178 @@ def test_phase_d_create_userless_employee_persists_and_reloads_without_provision
     assert employee_users == 1
     assert presensi._list_assignments_by_client(811, tenant_id=1)[0]["employee_id"] == 81101
     assert presensi._list_expired_assignments("2026-08-26")[0]["employee_name"] == "Eligible No Account"
+
+
+def test_assignment_list_filters_client_site_and_effective_period(
+    assignment_phase_d_db,
+):
+    conn = sqlite3.connect(assignment_phase_d_db)
+    try:
+        conn.execute(
+            """
+            INSERT INTO sites (
+                id, client_id, name, address, is_active, tenant_id, created_at
+            ) VALUES (812, 811, 'Phase D Site Two', 'Synthetic Address', 1, 1, CURRENT_TIMESTAMP)
+            """
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        _login(client)
+        first = _post_assignment(
+            client,
+            81101,
+            site_id="811",
+            start_date="2026-01-15",
+            end_date="2026-02-15",
+        )
+        second = _post_assignment(
+            client,
+            81102,
+            site_id="812",
+            start_date="2026-08-01",
+            end_date="2026-08-31",
+        )
+        client_scope = client.get(
+            "/dashboard/admin/assignments?tab=list&scope=client&client_id=811"
+        )
+        site_missing = client.get(
+            "/dashboard/admin/assignments?tab=list&scope=site&client_id=811"
+        )
+        site_scope = client.get(
+            "/dashboard/admin/assignments?tab=list&scope=site&client_id=811&site_id=812"
+        )
+        date_scope = client.get(
+            "/dashboard/admin/assignments?tab=list&scope=client&client_id=811&date_mode=date&filter_date=2026-02-01"
+        )
+        month_scope = client.get(
+            "/dashboard/admin/assignments?tab=list&scope=client&client_id=811&date_mode=month&filter_month=2026-08"
+        )
+        year_scope = client.get(
+            "/dashboard/admin/assignments?tab=list&scope=client&client_id=811&date_mode=year&filter_year=2025"
+        )
+
+    assert first.status_code == 302
+    assert second.status_code == 302
+    client_html = client_scope.get_data(as_text=True)
+    assert "Eligible No Account" in client_html
+    assert "Eligible With Account" in client_html
+    assert 'name="scope" value="client" checked' in client_html
+    assert 'name="date_mode" value="month"' in client_html
+    assert 'name="date_mode" value="year"' in client_html
+
+    missing_html = site_missing.get_data(as_text=True)
+    assert "Pilih site setelah client" in missing_html
+    assert 'data-assignment-employee-id="81101"' not in missing_html
+    assert 'data-assignment-employee-id="81102"' not in missing_html
+
+    site_html = site_scope.get_data(as_text=True)
+    assert 'data-assignment-employee-id="81101"' not in site_html
+    assert 'data-assignment-employee-id="81102"' in site_html
+
+    date_html = date_scope.get_data(as_text=True)
+    assert 'data-assignment-employee-id="81101"' in date_html
+    assert 'data-assignment-employee-id="81102"' not in date_html
+
+    month_html = month_scope.get_data(as_text=True)
+    assert 'data-assignment-employee-id="81101"' not in month_html
+    assert 'data-assignment-employee-id="81102"' in month_html
+
+    year_html = year_scope.get_data(as_text=True)
+    assert 'data-assignment-employee-id="81101"' not in year_html
+    assert 'data-assignment-employee-id="81102"' not in year_html
+
+
+def test_create_selector_excludes_active_assignment_and_reallows_ended_history(
+    assignment_phase_d_db,
+):
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        _login(client)
+        created = _post_assignment(client, 81101)
+        selector = client.get("/dashboard/admin/assignments?tab=create")
+        candidates = client.get(
+            "/dashboard/admin/assignments/employee-candidates"
+        ).get_json()["data"]
+        duplicate = _post_assignment(client, 81101)
+        with client.session_transaction() as session:
+            messages = [message for _category, message in session.get("_flashes", [])]
+
+    assert created.status_code == 302
+    assert '<option value="81101">' not in selector.get_data(as_text=True)
+    assert 81101 not in {row["employee_id"] for row in candidates["eligible"]}
+    excluded = next(row for row in candidates["excluded"] if row["employee_id"] == 81101)
+    assert excluded["assignment_eligible"] is True
+    assert excluded["assignment_available"] is False
+    assert excluded["has_active_assignment"] is True
+    assert {
+        reason["code"] for reason in excluded["exclusion_reasons"]
+    } >= {"employee_already_has_active_assignment"}
+    assert duplicate.status_code == 302
+    assert any("sudah memiliki Assignment aktif" in message for message in messages)
+
+    conn = sqlite3.connect(assignment_phase_d_db)
+    try:
+        assert conn.execute("SELECT COUNT(*) FROM assignments").fetchone()[0] == 1
+        conn.execute(
+            "UPDATE assignments SET status='ENDED', end_date='2026-08-25' WHERE employee_id=81101"
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    with flask_app.test_client() as client:
+        _login(client)
+        after_end = client.get(
+            "/dashboard/admin/assignments/employee-candidates"
+        ).get_json()["data"]
+
+    restored = next(row for row in after_end["eligible"] if row["employee_id"] == 81101)
+    assert restored["assignment_available"] is True
+    assert restored["has_active_assignment"] is False
+
+
+def test_concurrent_create_for_same_employee_persists_only_one_assignment(
+    assignment_phase_d_db,
+):
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    barrier = threading.Barrier(2)
+
+    def create_from_separate_session() -> tuple[int, tuple[str, ...]]:
+        with flask_app.test_client() as client:
+            _login(client)
+            barrier.wait(timeout=10)
+            response = _post_assignment(client, 81101)
+            with client.session_transaction() as session:
+                messages = tuple(
+                    message for _category, message in session.get("_flashes", [])
+                )
+            return response.status_code, messages
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        outcomes = list(
+            executor.map(lambda _index: create_from_separate_session(), range(2))
+        )
+
+    assert [status for status, _messages in outcomes] == [302, 302]
+    flattened_messages = [message for _status, messages in outcomes for message in messages]
+    assert sum("Assignment berhasil ditambahkan" in message for message in flattened_messages) == 1
+    assert sum("sudah memiliki Assignment aktif" in message for message in flattened_messages) == 1
+
+    conn = sqlite3.connect(assignment_phase_d_db)
+    try:
+        rows = conn.execute(
+            "SELECT employee_id, status FROM assignments WHERE employee_id=81101"
+        ).fetchall()
+    finally:
+        conn.close()
+    assert rows == [(81101, "ACTIVE")]
 
 
 def test_phase_d_backend_rejects_tampered_ineligible_employee(assignment_phase_d_db):

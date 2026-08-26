@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: assignment
 owner: assignment
-last_verified: 2026-08-24
+last_verified: 2026-08-26
 verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/superseded-audits/assignment/ASSIGNMENT_DEPLOYMENT_CURRENT_STATE_AUDIT.md
@@ -31,6 +31,18 @@ Employee owns identity/lifecycle and Organization owns structure. Movement may i
 Status is `PARTIAL`. Phase A–F implementation and local UAT are complete; the remaining
 boundary is non-disposable migration, target-environment smoke, operator sign-off, and
 deployment evidence.
+
+Selector Tambah Assignment hanya menampilkan Employee yang memenuhi readiness dan belum
+memiliki Assignment `ACTIVE` yang masih berlaku atau terjadwal. Validasi yang sama
+diulang saat submit untuk menutup stale form/race. Assignment `ENDED` atau `ARCHIVED`
+tetap menjadi history dan tidak mengunci Employee dari Assignment baru.
+
+Tab Daftar Assignment memakai filter server-side tenant-safe. Scope `Client` mewajibkan
+Client dan mengunci Site sehingga seluruh Assignment pada site milik Client tersebut
+ditampilkan. Scope `Site` mewajibkan Client terlebih dahulu, lalu hanya menerima Site
+yang benar-benar dimiliki Client terpilih. Filter periode Tanggal, Bulan, dan Tahun
+memakai overlap periode efektif `start_date` sampai `end_date`, bukan `created_at`;
+Assignment tanpa `end_date` diperlakukan masih terbuka untuk evaluasi periode.
 
 Employee Readiness Phase A–B, canonical identity Phase C, Employee-owned UI/API
 Phase D, downstream convergence Phase E, serta regression/local UAT Phase F selesai lokal pada

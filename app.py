@@ -28797,8 +28797,11 @@ def _list_assignments(
     offset: int = 0,
     employee_email: str | None = None,
     client_id: int | None = None,
+    site_id: int | None = None,
     tenant_id: int | None = None,
     status: str | None = None,
+    period_start: str | None = None,
+    period_end: str | None = None,
 ) -> list[dict]:
     start = time.perf_counter()
     if limit is None and ADMIN_LIST_LIMIT > 0:
@@ -28822,6 +28825,7 @@ def _list_assignments(
                     WHEN COALESCE(u.is_active, 0) = 1 THEN 'active'
                     ELSE 'inactive'
                 END AS account_status,
+                s.client_id,
                 a.site_id,
                 s.name AS site_name,
                 COALESCE(c.name, s.client_name) AS client_name,
@@ -28854,6 +28858,9 @@ def _list_assignments(
         if client_id:
             clauses.append("s.client_id = ?")
             params.append(client_id)
+        if site_id:
+            clauses.append("a.site_id = ?")
+            params.append(site_id)
         if tenant_id is not None:
             clauses.extend(
                 [
@@ -28869,6 +28876,14 @@ def _list_assignments(
         if status:
             clauses.append("a.status = ?")
             params.append(status)
+        if period_start and period_end:
+            clauses.extend(
+                [
+                    "date(a.start_date) <= date(?)",
+                    "date(COALESCE(NULLIF(a.end_date, ''), '9999-12-31')) >= date(?)",
+                ]
+            )
+            params.extend([period_end, period_start])
         if clauses:
             base_query += " WHERE " + " AND ".join(clauses)
         base_query += " ORDER BY a.created_at DESC"
@@ -31478,10 +31493,21 @@ def _create_assignment(
     work_mode_policy_id: int | None = None,
     default_work_mode: str | None = None,
     employee_id: int | None = None,
+    require_employee_available: bool = False,
+    availability_actor: User | None = None,
 ) -> int:
     conn = _db_connect()
     try:
         conn.execute("BEGIN IMMEDIATE")
+        if require_employee_available:
+            if employee_id is None:
+                raise ValueError("employee_id wajib untuk availability guard.")
+            from services.employee import EmployeeReadinessService
+
+            EmployeeReadinessService(conn).assert_assignment_available(
+                _assignment_employee_actor_payload(availability_actor),
+                int(employee_id),
+            )
         assignment_id = _create_assignment_with_conn(
             conn,
             employee_user_id=employee_user_id,
@@ -31554,6 +31580,7 @@ def _create_assignment_with_log(
     default_work_mode: str | None = None,
     extra_details: dict | None = None,
     employee_id: int | None = None,
+    require_employee_available: bool = False,
 ) -> int:
     assignment_id = _create_assignment(
         employee_user_id=employee_user_id,
@@ -31566,6 +31593,8 @@ def _create_assignment_with_log(
         work_mode_policy_id=work_mode_policy_id,
         default_work_mode=default_work_mode,
         employee_id=employee_id,
+        require_employee_available=require_employee_available,
+        availability_actor=actor,
     )
     details: dict = {
         "employee_user_id": employee_user_id,
@@ -72259,8 +72288,71 @@ def admin_bp() -> Blueprint:
         _require_hr_or_client_admin(user)
         client_scope = _client_admin_client_id(user)
         tenant_id = _resolve_tenant_id_for_user(user)
-        assignments = _list_assignments(client_id=client_scope, tenant_id=tenant_id)
         sites = _list_sites_for_user_scope(user, client_scope=client_scope)
+        clients = _list_clients_for_tenant(tenant_id)
+        if client_scope:
+            clients = [client for client in clients if int(client.get("id") or 0) == client_scope]
+
+        list_scope = (request.args.get("scope") or "client").strip().lower()
+        if list_scope not in {"client", "site"}:
+            list_scope = "client"
+        selected_client_id = client_scope
+        selected_site_id = None
+        try:
+            requested_client_id = int((request.args.get("client_id") or "").strip() or 0) or None
+            requested_site_id = int((request.args.get("site_id") or "").strip() or 0) or None
+        except ValueError:
+            requested_client_id = None
+            requested_site_id = None
+        allowed_client_ids = {int(client["id"]) for client in clients}
+        allowed_sites = {int(site["id"]): site for site in sites}
+        if not client_scope and requested_client_id in allowed_client_ids:
+            selected_client_id = requested_client_id
+        elif not client_scope and len(allowed_client_ids) == 1:
+            selected_client_id = next(iter(allowed_client_ids))
+        if list_scope == "site" and selected_client_id and requested_site_id in allowed_sites:
+            selected_site = allowed_sites[requested_site_id]
+            if int(selected_site.get("client_id") or 0) == int(selected_client_id):
+                selected_site_id = requested_site_id
+
+        date_mode = (request.args.get("date_mode") or "date").strip().lower()
+        if date_mode not in {"date", "month", "year"}:
+            date_mode = "date"
+        period_start = None
+        period_end = None
+        filter_date = (request.args.get("filter_date") or "").strip()
+        filter_month = (request.args.get("filter_month") or "").strip()
+        filter_year = (request.args.get("filter_year") or "").strip()
+        try:
+            if date_mode == "date" and filter_date:
+                selected_date = date.fromisoformat(filter_date)
+                period_start = period_end = selected_date.isoformat()
+            elif date_mode == "month" and re.fullmatch(r"\d{4}-\d{2}", filter_month):
+                year_value, month_value = (int(value) for value in filter_month.split("-"))
+                period_start = date(year_value, month_value, 1).isoformat()
+                period_end = date(
+                    year_value,
+                    month_value,
+                    calendar.monthrange(year_value, month_value)[1],
+                ).isoformat()
+            elif date_mode == "year" and re.fullmatch(r"\d{4}", filter_year):
+                year_value = int(filter_year)
+                period_start = date(year_value, 1, 1).isoformat()
+                period_end = date(year_value, 12, 31).isoformat()
+        except ValueError:
+            period_start = None
+            period_end = None
+
+        can_list_assignments = bool(
+            selected_client_id and (list_scope == "client" or selected_site_id)
+        )
+        assignments = _list_assignments(
+            client_id=selected_client_id,
+            site_id=selected_site_id,
+            tenant_id=tenant_id,
+            period_start=period_start,
+            period_end=period_end,
+        ) if can_list_assignments else []
         employee_readiness = _assignment_employee_candidates(user, tenant_id=tenant_id)
         return render_template(
             "dashboard/admin_assignments.html",
@@ -72268,16 +72360,26 @@ def admin_bp() -> Blueprint:
             employees=[
                 employee
                 for employee in employee_readiness
-                if employee["assignment_eligible"]
+                if employee["assignment_available"]
             ],
             employee_readiness=employee_readiness,
             excluded_employees=[
                 employee
                 for employee in employee_readiness
-                if not employee["assignment_eligible"]
+                if not employee["assignment_available"]
             ],
+            clients=clients,
             sites=sites,
             assignments=assignments,
+            assignment_filters={
+                "scope": list_scope,
+                "client_id": selected_client_id,
+                "site_id": selected_site_id,
+                "date_mode": date_mode,
+                "filter_date": filter_date,
+                "filter_month": filter_month,
+                "filter_year": filter_year,
+            },
             assignment_work_mode_options=_list_operational_work_mode_policies(tenant_id, include_global=True) if tenant_id else _list_operational_work_mode_policies(),
         )
 
@@ -72290,8 +72392,8 @@ def admin_bp() -> Blueprint:
         return jsonify(
             ok=True,
             data={
-                "eligible": [row for row in rows if row["assignment_eligible"]],
-                "excluded": [row for row in rows if not row["assignment_eligible"]],
+                "eligible": [row for row in rows if row["assignment_available"]],
+                "excluded": [row for row in rows if not row["assignment_available"]],
             },
         )
 
@@ -73980,7 +74082,6 @@ def admin_bp() -> Blueprint:
         assignment_defaults = assignment_defaults or {}
 
         try:
-            _assert_assignment_employee_eligible(user, employee_id)
             assignment_id = _create_assignment_with_log(
                 actor=user,
                 employee_user_id=None,
@@ -73995,6 +74096,7 @@ def admin_bp() -> Blueprint:
                 portal="admin_dashboard",
                 work_mode_policy_id=assignment_defaults.get("work_mode_policy_id"),
                 default_work_mode=assignment_defaults.get("default_work_mode"),
+                require_employee_available=True,
             )
         except EmployeeServiceError as exc:
             flash(exc.message)

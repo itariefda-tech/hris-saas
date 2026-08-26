@@ -4,6 +4,7 @@ import hashlib
 import json
 import re
 import sqlite3
+from datetime import date
 from typing import Any, Callable
 
 from .errors import (
@@ -80,6 +81,9 @@ class EmployeeReadinessService:
         tenant_id: int | None,
     ) -> list[dict]:
         self.permission_checker.assert_can_view(actor, employee_tenant_id=tenant_id)
+        active_employee_ids, active_legacy_accounts = self._active_assignment_identities(
+            tenant_id=tenant_id,
+        )
         query = """
             SELECT
                 e.id AS employee_id,
@@ -93,6 +97,13 @@ class EmployeeReadinessService:
                     NULLIF(e.employee_number, ''),
                     NULLIF(e.nik, '')
                 ) AS employee_number,
+                lower(trim(COALESCE(
+                    (SELECT NULLIF(ee.work_email, '')
+                     FROM employee_employments ee
+                     WHERE ee.employee_id=e.id AND ee.deleted_at IS NULL
+                     ORDER BY ee.id DESC LIMIT 1),
+                    NULLIF(e.email, '')
+                ))) AS canonical_email,
                 t.name AS tenant_name
             FROM employees e
             LEFT JOIN tenants t ON t.id=e.tenant_id
@@ -107,7 +118,15 @@ class EmployeeReadinessService:
         candidates: list[dict] = []
         for row in rows:
             identity = dict(row)
-            readiness = self._snapshot(int(identity["employee_id"]))
+            canonical_email = str(identity.pop("canonical_email", "") or "").strip().lower()
+            employee_id = int(identity["employee_id"])
+            employee_tenant_id = identity.get("tenant_id")
+            has_active_assignment = employee_id in active_employee_ids or (
+                employee_tenant_id is not None
+                and canonical_email
+                and (int(employee_tenant_id), canonical_email) in active_legacy_accounts
+            )
+            readiness = self._snapshot(employee_id)
             exclusion_reasons = list(readiness["blockers"])
             if not readiness["assignment_eligible"]:
                 status = str(readiness["employment_status"] or "draft")
@@ -127,6 +146,14 @@ class EmployeeReadinessService:
                             "message": "Employee belum aktif pada Employee Master.",
                         }
                     )
+            if has_active_assignment:
+                exclusion_reasons.append(
+                    {
+                        "code": "employee_already_has_active_assignment",
+                        "field": "employee_id",
+                        "message": "Employee sudah memiliki Assignment aktif atau terjadwal.",
+                    }
+                )
             candidates.append(
                 {
                     **identity,
@@ -135,12 +162,101 @@ class EmployeeReadinessService:
                     "completeness": readiness["completeness"],
                     "account": readiness["account"],
                     "assignment_eligible": readiness["assignment_eligible"],
+                    "assignment_available": bool(
+                        readiness["assignment_eligible"] and not has_active_assignment
+                    ),
+                    "has_active_assignment": has_active_assignment,
                     "needs_attention": readiness["needs_attention"],
                     "exclusion_reasons": exclusion_reasons,
                     "readiness_version": readiness["readiness_version"],
                 }
             )
         return candidates
+
+    def assert_assignment_available(self, actor: Any, employee_id: int) -> dict:
+        readiness = self.assert_assignment_eligible(actor, employee_id)
+        identity = self.conn.execute(
+            """
+            SELECT
+                e.tenant_id,
+                lower(trim(COALESCE(
+                    (SELECT NULLIF(ee.work_email, '')
+                     FROM employee_employments ee
+                     WHERE ee.employee_id=e.id AND ee.deleted_at IS NULL
+                     ORDER BY ee.id DESC LIMIT 1),
+                    NULLIF(e.email, '')
+                ))) AS canonical_email
+            FROM employees e
+            WHERE e.id=?
+            """,
+            (employee_id,),
+        ).fetchone()
+        tenant_id = identity["tenant_id"] if identity else None
+        canonical_email = str(identity["canonical_email"] or "").strip().lower() if identity else ""
+        active_employee_ids, active_legacy_accounts = self._active_assignment_identities(
+            tenant_id=int(tenant_id) if tenant_id is not None else None,
+        )
+        has_active_assignment = employee_id in active_employee_ids or (
+            tenant_id is not None
+            and canonical_email
+            and (int(tenant_id), canonical_email) in active_legacy_accounts
+        )
+        if has_active_assignment:
+            raise EmployeeValidationError(
+                "Employee sudah memiliki Assignment aktif atau terjadwal.",
+                details={
+                    "field": "employee_id",
+                    "employee_id": employee_id,
+                    "code": "employee_already_has_active_assignment",
+                    "required_action": "end_or_update_existing_assignment",
+                },
+            )
+        return readiness
+
+    def _active_assignment_identities(
+        self,
+        *,
+        tenant_id: int | None,
+    ) -> tuple[set[int], set[tuple[int, str]]]:
+        if not self.conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='assignments'"
+        ).fetchone():
+            return set(), set()
+        query = """
+            SELECT
+                a.employee_id,
+                a.tenant_id,
+                u.tenant_id AS user_tenant_id,
+                u.role AS user_role,
+                lower(trim(u.email)) AS user_email
+            FROM assignments a
+            LEFT JOIN users u ON u.id=a.employee_user_id
+            WHERE upper(COALESCE(a.status, 'ACTIVE'))='ACTIVE'
+              AND (a.end_date IS NULL OR trim(a.end_date)='' OR a.end_date>=?)
+        """
+        params: list[object] = [date.today().isoformat()]
+        if tenant_id is not None:
+            query += " AND a.tenant_id=?"
+            params.append(int(tenant_id))
+        rows = self.conn.execute(query, tuple(params)).fetchall()
+        employee_ids: set[int] = set()
+        legacy_accounts: set[tuple[int, str]] = set()
+        for row in rows:
+            if row["employee_id"] is not None:
+                employee_ids.add(int(row["employee_id"]))
+                continue
+            assignment_tenant_id = row["tenant_id"]
+            user_tenant_id = row["user_tenant_id"]
+            user_email = str(row["user_email"] or "").strip().lower()
+            if (
+                assignment_tenant_id is not None
+                and user_tenant_id is not None
+                and int(assignment_tenant_id) == int(user_tenant_id)
+                and str(row["user_role"] or "").lower() == "employee"
+                and user_email
+            ):
+                legacy_accounts.add((int(assignment_tenant_id), user_email))
+        return employee_ids, legacy_accounts
 
     def assert_assignment_eligible(self, actor: Any, employee_id: int) -> dict:
         readiness = self.evaluate(actor, employee_id)

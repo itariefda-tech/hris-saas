@@ -448,6 +448,15 @@ class AssignmentService:
         if str(site.get("deleted_at") or "").strip():
             raise EmployeeValidationError("Site assignment sudah diarsipkan.", details={"field": "site_id", "site_id": site_id})
 
+        # Deprecation warnings are ordered before identity compatibility warnings
+        # so callers can reliably surface the retired scheduling-owner contract.
+        if "shift_id" in payload:
+            self.compatibility_warnings.append(ASSIGNMENT_SHIFT_DEPRECATION_WARNING)
+        if payload.get("work_mode_policy_id") not in (None, "") or str(
+            payload.get("default_work_mode") or ""
+        ).strip():
+            self.compatibility_warnings.append(ASSIGNMENT_WORK_MODE_DEPRECATION_WARNING)
+
         employee_id, employee_user_id = self._resolve_identity(payload)
         user = self.repo.user(employee_user_id) if employee_user_id else None
         employee = self.repo.employee(employee_id)
@@ -489,15 +498,6 @@ class AssignmentService:
                         f"{source}_tenant_id": row_tenant_id,
                     },
                 )
-
-        # SHIFT-R1H: Assignment is no longer a schedule owner. Old clients may
-        # still submit the removed field during the compatibility window.
-        if "shift_id" in payload:
-            self.compatibility_warnings.append(ASSIGNMENT_SHIFT_DEPRECATION_WARNING)
-        if payload.get("work_mode_policy_id") not in (None, "") or str(
-            payload.get("default_work_mode") or ""
-        ).strip():
-            self.compatibility_warnings.append(ASSIGNMENT_WORK_MODE_DEPRECATION_WARNING)
 
         return {
             "tenant_id": resolved_tenant_id,
