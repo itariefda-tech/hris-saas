@@ -60,21 +60,27 @@ def test_roster_child_tabs_and_global_replacement_label_follow_workspace_contrac
     assert response.status_code == 200
     body = response.get_data(as_text=True)
     assert ">Daftar Roster</span>" not in body
-    assert ">Create / Update</span>" in body
+    assert ">Roster Harian</span>" in body
     assert ">Bulk Shift</span>" in body
     assert ">Penggantian</span>" in body
     assert "roster_tab=duty-coverage" in body
     assert body.index('<section class="card" data-roster-form>') < body.index(
-        '<section class="card roster-list-filter">'
+        '<section class="card roster-list-panel">'
     )
-    assert body.index('<section class="card roster-list-filter">') < body.index(
-        '<section class="card roster-list-table">'
+    assert body.count('<section class="card roster-list-panel">') == 1
+    assert '<div class="table-wrap roster-list-table">' in body
+    assert body.index("roster-list-filter-grid") < body.index(
+        '<div class="table-wrap roster-list-table">'
     )
+    assert "{{ rosters|length }}" not in body
+    assert " roster</span>" in body
+    assert ">Apply</button>" in body
     assert "Daftar Roster" in body
 
     legacy_body = legacy.get_data(as_text=True)
     assert legacy.status_code == 200
     assert "data-roster-form" in legacy_body
+    assert "roster-list-panel" in legacy_body
     assert "roster-list-table" in legacy_body
 
 

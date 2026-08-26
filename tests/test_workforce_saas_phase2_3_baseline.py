@@ -1435,7 +1435,8 @@ def test_shift_workmode_phase7_roster_ui_markers():
     assert 'class="roster-form-grid roster-daily-form-grid"' in roster_template
     assert 'class="roster-filter-grid roster-holiday-form-grid roster-list-filter-grid"' in roster_template
     assert ".roster-daily-form-grid { grid-template-columns:repeat(5, minmax(0, 1fr)); align-items:start; }" in roster_template
-    assert ".roster-list-filter-grid { grid-template-columns:repeat(3, minmax(0, 1fr)) max-content; }" in roster_template
+    assert ".roster-list-panel { display:grid; gap:14px; }" in roster_template
+    assert ".roster-list-filter-grid { grid-template-columns:repeat(3, minmax(0, 1fr)) max-content; padding-bottom:14px;" in roster_template
     assert ".roster-list-filter-grid .btn-row { align-self:end; flex-wrap:nowrap; gap:6px; width:max-content; }" in roster_template
     assert "display:inline-flex; align-items:center; justify-content:center;" in roster_template
     assert ".roster-daily-form-grid .form-row { grid-template-columns:1fr; gap:6px; align-content:start; }" in roster_template
@@ -1444,6 +1445,13 @@ def test_shift_workmode_phase7_roster_ui_markers():
     assert "Remote" in roster_template
     assert "HYBRID" not in roster_template
     assert "MOBILE" not in roster_template
+    assert ">Roster Harian</span>" in roster_template
+    assert ">Atur Roster Harian<" in roster_template
+    assert 'class="card roster-list-panel"' in roster_template
+    assert '{{ rosters|length }} roster' in roster_template
+    assert ">Apply</button>" in roster_template
+    assert "Belum ada roster pada filter yang dipilih." in roster_template
+    assert "Create / Update" not in roster_template
 
 
 def test_shift_workmode_phase7b_bulk_copy_import_and_lock_helpers(workforce_saas_baseline_db):
