@@ -4390,6 +4390,10 @@ html[data-theme="light"] .hr-settings-shell .tab-btn.live-report-child-tab.activ
   align-content: start;
 }
 
+.rotation-field-help {
+  line-height: 1.45;
+}
+
 .rotation-crew-form-grid {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }

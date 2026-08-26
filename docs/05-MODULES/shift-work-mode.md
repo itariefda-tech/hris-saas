@@ -56,6 +56,10 @@ Crew identity dapat dikoreksi melalui menu aksi `⋮` yang hanya mengubah nama d
 kode tanpa mengubah template, scope, phase offset, atau periode efektif. Hapus Crew
 hanya tersedia untuk record zero-use; backend menolak penghapusan ketika Crew sudah
 memiliki history membership atau pernah direferensikan preview/batch Rotation.
+Form Crew tidak mengekspos istilah teknis phase offset. Operator memilih
+`Jadwal pada Tanggal Mulai` sebagai Hari Pola 1–N lengkap dengan nama Shift dan
+urutan kemunculannya; UI menerjemahkan pilihan tersebut ke offset internal 0-based
+tanpa mengubah persistence atau perhitungan Rotation canonical.
 
 Status is `PARTIAL`: RCR-0 through RCR-5 and a local disposable rehearsal are
 complete; external pilot evidence remains pending. Duty Coverage Phase 0

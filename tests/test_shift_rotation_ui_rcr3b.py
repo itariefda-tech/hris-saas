@@ -31,6 +31,9 @@ def test_rcr3b_read_model_and_page_are_tenant_scoped_and_server_rendered(r1b_db)
         response = client.get(
             "/dashboard/admin/rosters?roster_tab=rotation&rotation_view=templates"
         )
+        crews_response = client.get(
+            "/dashboard/admin/rosters?roster_tab=rotation&rotation_view=crews"
+        )
 
     assert response.status_code == 200
     html = response.get_data(as_text=True)
@@ -41,6 +44,11 @@ def test_rcr3b_read_model_and_page_are_tenant_scoped_and_server_rendered(r1b_db)
     assert "RCR2 3 Shift 4 Regu" in html
     assert "R1B Tenant B" not in html
     assert "roster_rotation.js" in html
+    crews_html = crews_response.get_data(as_text=True)
+    assert "Jadwal pada Tanggal Mulai" in crews_html
+    assert "Phase Offset" not in crews_html
+    assert "Pilih template terlebih dahulu" in crews_html
+    assert "Mulai Hari 1 · R1B Day · hari ke-1" in crews_html
 
     partial = Path("templates/dashboard/_roster_rotation.html").read_text(encoding="utf-8")
     assert 'style="' not in partial
@@ -54,6 +62,13 @@ def test_rcr3b_read_model_and_page_are_tenant_scoped_and_server_rendered(r1b_db)
     assert 'class="rotation-form-grid rotation-membership-form-grid"' in partial
     assert 'class="rotation-form-grid rotation-generate-form-grid"' in partial
     assert 'class="form-row rotation-form-span-2"' not in partial
+    assert "data-rotation-crew-template" in partial
+    assert "data-rotation-start-position" in partial
+
+    script = Path("static/js/roster_rotation.js").read_text(encoding="utf-8")
+    assert 'option.value = String(index)' in script
+    assert '"Hari " + (index + 1)' in script
+    assert '" · hari ke-"' in script
 
     styles = Path("static/css/dashboard.css").read_text(encoding="utf-8")
     assert ".rotation-template-layout,\n.rotation-crews-layout {\n  grid-template-columns: 1fr;\n}" in styles
@@ -180,7 +195,10 @@ def test_rcr3b_browser_wizard_previews_applies_reloads_and_stays_responsive(r1b_
             crew.locator('[name="name"]').fill("Regu Browser")
             crew.locator('[name="code"]').fill("REGU-BROWSER")
             crew.locator('[name="template_id"]').select_option(label="Browser 2/2 Rotation · v1")
-            crew.locator('[name="phase_offset_days"]').fill("0")
+            start_position = crew.locator('[name="phase_offset_days"]')
+            assert "Hari 1 · R1B Day · hari ke-1" in start_position.locator("option").first.text_content()
+            assert "Hari 2 · R1B Day · hari ke-2" in start_position.locator("option").nth(1).text_content()
+            start_position.select_option("0")
             crew.locator('[name="client_id"]').select_option("91100")
             crew.locator('[name="site_id"]').select_option("91200")
             crew.locator('[name="effective_from"]').fill("2026-09-01")

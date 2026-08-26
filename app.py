@@ -58158,7 +58158,27 @@ def _shift_rotation_ui_context(
                 row for row in crew_rows
                 if int(row["client_id"] or 0) == client_scope_id
             ]
-        crews = [dict(row) for row in crew_rows]
+        template_by_id = {int(item["id"]): item for item in templates}
+        crews = []
+        for row in crew_rows:
+            crew = dict(row)
+            pattern = template_by_id.get(int(crew["template_id"]), {}).get("days") or []
+            offset = int(crew.get("phase_offset_days") or 0)
+            if offset < len(pattern):
+                start_day = pattern[offset]
+                shift_id = int(start_day.get("shift_id") or 0)
+                occurrence = sum(
+                    1
+                    for day in pattern[: offset + 1]
+                    if int(day.get("shift_id") or 0) == shift_id
+                )
+                crew["start_position_label"] = (
+                    f"Hari {offset + 1} · {start_day.get('shift_name') or start_day.get('shift_code') or 'Shift'}"
+                    f" · hari ke-{occurrence}"
+                )
+            else:
+                crew["start_position_label"] = f"Hari pola {offset + 1}"
+            crews.append(crew)
         context["crews"] = crews
         context["active_crews"] = [item for item in crews if item["status"] == "active"]
 
