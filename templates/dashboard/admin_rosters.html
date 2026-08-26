@@ -490,6 +490,40 @@
       boxes.forEach((box) => { box.checked = selectAll.checked; });
     });
   })();
+  (function () {
+    const modals = Array.from(document.querySelectorAll(".modal"));
+    const menus = Array.from(document.querySelectorAll("[data-rotation-crew-menu]"));
+    document.querySelectorAll("[data-modal-open]").forEach((button) => {
+      button.addEventListener("click", () => {
+        const modal = document.getElementById(button.getAttribute("data-modal-open"));
+        if (!modal) return;
+        modal.setAttribute("aria-hidden", "false");
+        modal.classList.add("show");
+        menus.forEach((menu) => menu.removeAttribute("open"));
+      });
+    });
+    document.querySelectorAll("[data-modal-close]").forEach((button) => {
+      button.addEventListener("click", () => {
+        const modal = button.closest(".modal");
+        if (!modal) return;
+        modal.setAttribute("aria-hidden", "true");
+        modal.classList.remove("show");
+      });
+    });
+    modals.forEach((modal) => {
+      modal.addEventListener("click", (event) => {
+        if (event.target !== modal) return;
+        modal.setAttribute("aria-hidden", "true");
+        modal.classList.remove("show");
+      });
+    });
+    menus.forEach((menu) => {
+      menu.addEventListener("toggle", () => {
+        if (!menu.open) return;
+        menus.forEach((other) => { if (other !== menu) other.removeAttribute("open"); });
+      });
+    });
+  })();
 </script>
 {% if roster_tab == "duty-coverage" and duty_coverage_ui.feature.enabled and duty_coverage_ui.permissions.view %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/duty_coverage_phase6.css') }}?v={{ boot_id|default('') }}" />

@@ -11110,6 +11110,8 @@ CLIENT_ADMIN_ROTATION_ENDPOINTS = {
     "admin.roster_rotation_template_version",
     "admin.roster_rotation_template_archive",
     "admin.roster_rotation_crew_create",
+    "admin.roster_rotation_crew_update",
+    "admin.roster_rotation_crew_delete",
     "admin.roster_rotation_membership_create",
     "admin.roster_rotation_membership_end",
     "admin.roster_rotation_preview",
@@ -13013,6 +13015,8 @@ def _permission_for_admin_endpoint(endpoint: str | None) -> str | None:
         "admin.roster_rotation_template_version": "manage_schedule",
         "admin.roster_rotation_template_archive": "manage_schedule",
         "admin.roster_rotation_crew_create": "manage_schedule",
+        "admin.roster_rotation_crew_update": "manage_schedule",
+        "admin.roster_rotation_crew_delete": "manage_schedule",
         "admin.roster_rotation_membership_create": "manage_schedule",
         "admin.roster_rotation_membership_end": "manage_schedule",
         "admin.roster_rotation_preview": "manage_schedule",
@@ -15535,6 +15539,8 @@ def _admin_endpoint_menu_key(endpoint: str | None) -> str | None:
         "admin.roster_rotation_template_version": "rosters",
         "admin.roster_rotation_template_archive": "rosters",
         "admin.roster_rotation_crew_create": "rosters",
+        "admin.roster_rotation_crew_update": "rosters",
+        "admin.roster_rotation_crew_delete": "rosters",
         "admin.roster_rotation_membership_create": "rosters",
         "admin.roster_rotation_membership_end": "rosters",
         "admin.roster_rotation_preview": "rosters",
@@ -56819,6 +56825,139 @@ def _create_shift_crew(
     return crew_id
 
 
+def _update_shift_crew_identity(
+    crew_id: int,
+    *,
+    name: str,
+    code: str,
+    actor: User,
+) -> None:
+    normalized_name = _clean_company_profile_text(name, 120)
+    normalized_code = _shift_code_from_name(code or normalized_name)
+    if not normalized_name:
+        raise ValueError("Nama crew/regu wajib diisi.")
+    conn = _db_connect()
+    try:
+        _shift_rotation_require_schema_with_conn(conn)
+        crew = conn.execute("SELECT * FROM shift_crews WHERE id = ?", (crew_id,)).fetchone()
+        if not crew:
+            raise ValueError("Crew/regu tidak ditemukan.")
+        tenant_id = _shift_rotation_actor_tenant(actor, crew["tenant_id"])
+        _shift_rotation_require_actor_client_scope(actor, crew["client_id"])
+        duplicate = conn.execute(
+            """
+            SELECT id
+            FROM shift_crews
+            WHERE id != ? AND tenant_id = ? AND site_id = ?
+              AND code = ? AND effective_from = ?
+            LIMIT 1
+            """,
+            (
+                crew_id,
+                tenant_id,
+                int(crew["site_id"]),
+                normalized_code,
+                crew["effective_from"],
+            ),
+        ).fetchone()
+        if duplicate:
+            raise ValueError("Kode crew/regu sudah digunakan pada Site dan periode ini.")
+        before = {"name": crew["name"], "code": crew["code"]}
+        conn.execute(
+            """
+            UPDATE shift_crews
+            SET name = ?, code = ?, updated_by_user_id = ?, updated_at = ?
+            WHERE id = ?
+            """,
+            (normalized_name, normalized_code, actor.id, _now_ts(), crew_id),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    _log_audit_event(
+        entity_type="shift_crew",
+        entity_id=crew_id,
+        action="UPDATE",
+        actor=actor,
+        summary="Identitas Crew/regu diperbarui.",
+        details={
+            "tenant_id": tenant_id,
+            "client_id": int(crew["client_id"]),
+            "site_id": int(crew["site_id"]),
+            "before": before,
+            "after": {"name": normalized_name, "code": normalized_code},
+        },
+    )
+
+
+def _delete_unused_shift_crew(crew_id: int, actor: User) -> None:
+    conn = _db_connect()
+    try:
+        _shift_rotation_require_schema_with_conn(conn)
+        crew = conn.execute("SELECT * FROM shift_crews WHERE id = ?", (crew_id,)).fetchone()
+        if not crew:
+            raise ValueError("Crew/regu tidak ditemukan.")
+        tenant_id = _shift_rotation_actor_tenant(actor, crew["tenant_id"])
+        _shift_rotation_require_actor_client_scope(actor, crew["client_id"])
+        membership_count = int(
+            conn.execute(
+                "SELECT COUNT(*) FROM shift_crew_memberships WHERE crew_id = ?",
+                (crew_id,),
+            ).fetchone()[0]
+        )
+        if membership_count:
+            raise ValueError(
+                "Crew/regu tidak dapat dihapus karena sudah memiliki riwayat membership."
+            )
+        if _table_exists(conn, "shift_r1g_bulk_batches"):
+            batch_rows = conn.execute(
+                """
+                SELECT request_json
+                FROM shift_r1g_bulk_batches
+                WHERE tenant_id = ? AND operation_type = 'rotation_generate'
+                """,
+                (tenant_id,),
+            ).fetchall()
+            for row in batch_rows:
+                try:
+                    request_payload = json.loads(row["request_json"] or "{}")
+                except (TypeError, ValueError):
+                    request_payload = {}
+                if crew_id in {
+                    int(value)
+                    for value in request_payload.get("crew_ids", [])
+                    if str(value).isdigit()
+                }:
+                    raise ValueError(
+                        "Crew/regu tidak dapat dihapus karena sudah memiliki riwayat preview/batch."
+                    )
+        details = {
+            "tenant_id": tenant_id,
+            "client_id": int(crew["client_id"]),
+            "site_id": int(crew["site_id"]),
+            "deleted": {
+                "name": crew["name"],
+                "code": crew["code"],
+                "template_id": int(crew["template_id"]),
+                "phase_offset_days": int(crew["phase_offset_days"]),
+                "effective_from": crew["effective_from"],
+                "effective_to": crew["effective_to"],
+            },
+        }
+        conn.execute("DELETE FROM shift_crews WHERE id = ?", (crew_id,))
+        conn.commit()
+    finally:
+        conn.close()
+    _log_audit_event(
+        entity_type="shift_crew",
+        entity_id=crew_id,
+        action="DELETE",
+        actor=actor,
+        summary="Crew/regu zero-use dihapus.",
+        details=details,
+    )
+
+
 def _add_shift_crew_membership(
     *,
     crew_id: int,
@@ -73627,6 +73766,33 @@ def admin_bp() -> Blueprint:
                 crew_id=crew_id if "crew_id" in locals() else "",
             )
         )
+
+    @bp.route("/rosters/rotations/crews/<int:crew_id>/update", methods=["POST"])
+    def roster_rotation_crew_update(crew_id: int):
+        user = _current_user()
+        _require_hr_or_client_admin(user)
+        try:
+            _update_shift_crew_identity(
+                crew_id,
+                name=request.form.get("name") or "",
+                code=request.form.get("code") or "",
+                actor=user,
+            )
+            flash("Crew/regu berhasil diperbarui.")
+        except ValueError as err:
+            flash(str(err))
+        return redirect(url_for("admin.rosters", roster_tab="rotation", rotation_view="crews"))
+
+    @bp.route("/rosters/rotations/crews/<int:crew_id>/delete", methods=["POST"])
+    def roster_rotation_crew_delete(crew_id: int):
+        user = _current_user()
+        _require_hr_or_client_admin(user)
+        try:
+            _delete_unused_shift_crew(crew_id, user)
+            flash("Crew/regu zero-use berhasil dihapus.")
+        except ValueError as err:
+            flash(str(err))
+        return redirect(url_for("admin.rosters", roster_tab="rotation", rotation_view="crews"))
 
     @bp.route("/rosters/rotations/memberships/create", methods=["POST"])
     def roster_rotation_membership_create():

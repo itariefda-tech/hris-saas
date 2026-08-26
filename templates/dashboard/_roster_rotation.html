@@ -186,8 +186,8 @@
     <div class="rotation-stack">
       <section class="card rotation-card rotation-crew-list-card">
         <div class="section-head"><div><h3>Daftar Crew</h3><p>Ringkasan phase, template, scope, dan anggota aktif.</p></div></div>
-        <div class="table-wrap"><table class="table" aria-label="Daftar crew rotasi"><thead><tr><th>Crew</th><th>Template / Phase</th><th>Scope</th><th>Anggota</th></tr></thead><tbody>
-          {% for crew in rotation.crews %}<tr><td><strong>{{ crew.name }}</strong><br><span class="muted">{{ crew.code }} · {{ crew.status }}</span></td><td>{{ crew.template_name }} v{{ crew.template_version }}<br><span class="muted">Offset {{ crew.phase_offset_days }}</span></td><td>{{ crew.client_name }}<br><span class="muted">{{ crew.site_name }}</span></td><td><strong>{{ crew.active_membership_count or 0 }}</strong><br><span class="muted">aktif</span></td></tr>{% else %}<tr><td colspan="4" class="muted">Belum ada Crew.</td></tr>{% endfor %}
+        <div class="table-wrap"><table class="table" aria-label="Daftar crew rotasi"><thead><tr><th>Crew</th><th>Template / Phase</th><th>Scope</th><th>Anggota</th><th>Aksi</th></tr></thead><tbody>
+          {% for crew in rotation.crews %}<tr><td><strong>{{ crew.name }}</strong><br><span class="muted">{{ crew.code }} · {{ crew.status }}</span></td><td>{{ crew.template_name }} v{{ crew.template_version }}<br><span class="muted">Offset {{ crew.phase_offset_days }}</span></td><td>{{ crew.client_name }}<br><span class="muted">{{ crew.site_name }}</span></td><td><strong>{{ crew.active_membership_count or 0 }}</strong><br><span class="muted">aktif</span></td><td><details class="dropdown" data-rotation-crew-menu><summary class="btn secondary icon-btn" aria-label="Aksi {{ crew.name }}"><span></span><span></span><span></span></summary><div class="dropdown-menu"><button class="btn secondary" type="button" data-modal-open="rotation-crew-edit-{{ crew.id }}">Edit</button><form method="post" action="{{ url_for('admin.roster_rotation_crew_delete', crew_id=crew.id) }}" onsubmit="return confirm('Hapus Crew zero-use ini? Crew yang memiliki membership atau batch akan ditolak.');"><input type="hidden" name="csrf_token" value="{{ csrf_token }}" /><button class="btn danger" type="submit">Hapus</button></form></div></details></td></tr>{% else %}<tr><td colspan="5" class="muted">Belum ada Crew.</td></tr>{% endfor %}
         </tbody></table></div>
       </section>
       <section class="card rotation-card rotation-membership-list-card">
@@ -198,6 +198,21 @@
       </section>
     </div>
   </div>
+
+  {% for crew in rotation.crews %}
+  <div class="modal" id="rotation-crew-edit-{{ crew.id }}" aria-hidden="true">
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="rotation-crew-edit-title-{{ crew.id }}">
+      <div class="modal-title" id="rotation-crew-edit-title-{{ crew.id }}">Edit Crew / Regu</div>
+      <form class="stack" method="post" action="{{ url_for('admin.roster_rotation_crew_update', crew_id=crew.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <div class="form-row"><label class="label" for="rotation-crew-edit-name-{{ crew.id }}">Nama Regu</label><input class="input" id="rotation-crew-edit-name-{{ crew.id }}" name="name" value="{{ crew.name }}" required /></div>
+        <div class="form-row"><label class="label" for="rotation-crew-edit-code-{{ crew.id }}">Kode</label><input class="input" id="rotation-crew-edit-code-{{ crew.id }}" name="code" value="{{ crew.code }}" required /></div>
+        <div class="muted">Template, scope, phase offset, dan periode tetap dipertahankan.</div>
+        <div class="btn-row"><button class="btn primary" type="submit">Simpan</button><button class="btn secondary" type="button" data-modal-close>Tutup</button></div>
+      </form>
+    </div>
+  </div>
+  {% endfor %}
 
   {% elif rotation_view == 'generate' %}
   <div class="rotation-generate-layout">

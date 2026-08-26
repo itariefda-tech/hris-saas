@@ -52,6 +52,11 @@ Perubahan ini tidak menambah schedule fallback dan tidak mengubah authority
 
 Rotation/Crew is a deterministic planning tool: template and effective membership produce preview/checksum/batch output, which applies into the canonical roster with existing-data precedence and tenant/site scope. It cannot become a second schedule authority.
 
+Crew identity dapat dikoreksi melalui menu aksi `⋮` yang hanya mengubah nama dan
+kode tanpa mengubah template, scope, phase offset, atau periode efektif. Hapus Crew
+hanya tersedia untuk record zero-use; backend menolak penghapusan ketika Crew sudah
+memiliki history membership atau pernah direferensikan preview/batch Rotation.
+
 Status is `PARTIAL`: RCR-0 through RCR-5 and a local disposable rehearsal are
 complete; external pilot evidence remains pending. Duty Coverage Phase 0
 contract freeze, Phase 1 additive foundation, Phase 2 read-only candidate preview,
