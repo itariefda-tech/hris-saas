@@ -361,6 +361,7 @@
         <div>
           <strong>Publish Readiness</strong>
           <div class="muted">Authority: Roster Employee · {{ publish_readiness.target_count }} target pada periode ini.</div>
+          <div class="muted">Locked {{ publish_readiness.locked_count or 0 }} · Belum locked {{ publish_readiness.unlocked_count or 0 }}</div>
         </div>
         <span class="badge {{ 'approved' if publish_readiness.ready else 'pending' }}">
           {{ 'Siap dikunci' if publish_readiness.ready else publish_readiness.blocker_count ~ ' blocker' }}

@@ -1563,6 +1563,16 @@ def test_shift_workmode_phase7b_bulk_copy_import_and_lock_helpers(workforce_saas
     imported = presensi._roster_import_csv_from_file(CsvFile(), actor)
     assert imported["processed"] == 1
 
+    before_lock = presensi._work_mode_roster_publish_readiness(
+        tenant_id=tenant_id,
+        site_id=10,
+        employee_user_id=None,
+        date_from="2026-07-01",
+        date_to="2026-07-10",
+    )
+    assert before_lock["ready"] is True
+    assert before_lock["locked_count"] == 0
+    assert before_lock["unlocked_count"] >= 5
     locked = presensi._lock_employee_rosters(
         tenant_id=tenant_id,
         site_id=10,
@@ -1571,6 +1581,59 @@ def test_shift_workmode_phase7b_bulk_copy_import_and_lock_helpers(workforce_saas
         actor=actor,
     )
     assert locked >= 5
+    after_lock = presensi._work_mode_roster_publish_readiness(
+        tenant_id=tenant_id,
+        site_id=10,
+        employee_user_id=None,
+        date_from="2026-07-01",
+        date_to="2026-07-10",
+    )
+    assert after_lock["ready"] is True
+    assert after_lock["locked_count"] == after_lock["target_count"]
+    assert after_lock["unlocked_count"] == 0
+
+    conn = sqlite3.connect(workforce_saas_baseline_db)
+    try:
+        conn.execute(
+            """
+            UPDATE tenant_settings
+            SET company_profile_required = 0, company_profile_completed = 1
+            WHERE tenant_id = ?
+            """,
+            (tenant_id,),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        _session_user(
+            client,
+            user_id=200,
+            email="global-admin@test.local",
+            role="hr_superadmin",
+            tenant_id=tenant_id,
+        )
+        repeated_lock = client.post(
+            "/dashboard/admin/rosters/lock",
+            data={
+                "csrf_token": "csrf-workforce-saas-baseline",
+                "month": "2026-05",
+                "site_id": "10",
+                "employee_user_id": "",
+                "date_from": "2026-07-01",
+                "date_to": "2026-07-10",
+            },
+            follow_redirects=False,
+        )
+        with client.session_transaction() as session:
+            messages = [message for _category, message in session.get("_flashes", [])]
+
+    assert repeated_lock.status_code == 302
+    assert "month=2026-07" in repeated_lock.headers["Location"]
+    assert any("sudah terkunci" in message for message in messages)
     payload, error = presensi._roster_payload_from_values(
         employee_id=3000,
         employee_user_id=300,

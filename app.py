@@ -58887,6 +58887,8 @@ def _work_mode_roster_publish_readiness(
         return {
             "ready": not blockers,
             "target_count": len(rows),
+            "locked_count": sum(1 for row in rows if row["locked_at"]),
+            "unlocked_count": sum(1 for row in rows if not row["locked_at"]),
             "blocker_count": len(blockers),
             "blockers": blockers,
             "authority": "employee_rosters",
@@ -73899,7 +73901,12 @@ def admin_bp() -> Blueprint:
     def rosters_lock():
         user = _current_user()
         _require_hr_or_client_admin(user)
-        month_key = (request.form.get("month") or _today_key()[:7]).strip()
+        submitted_date_from = (request.form.get("date_from") or "").strip()
+        month_key = (
+            submitted_date_from[:7]
+            if re.fullmatch(r"\d{4}-\d{2}-\d{2}", submitted_date_from)
+            else (request.form.get("month") or _today_key()[:7]).strip()
+        )
         tenant_id = _resolve_tenant_id_for_user(user)
         site_raw = (request.form.get("site_id") or "").strip()
         employee_raw = (request.form.get("employee_user_id") or "").strip()
@@ -73933,7 +73940,13 @@ def admin_bp() -> Blueprint:
                 date_to=request.form.get("date_to") or "",
                 actor=user,
             )
-            flash(f"Roster dikunci: {locked} jadwal.")
+            if locked:
+                flash(f"Roster dikunci: {locked} jadwal.")
+            else:
+                flash(
+                    "Seluruh Roster pada scope dan periode ini sudah terkunci "
+                    f"({publish_readiness.get('locked_count') or 0} jadwal)."
+                )
         except ValueError as err:
             flash(str(err))
         return redirect(url_for("admin.rosters", roster_tab="lock", month=month_key, site_id=site_id or "", employee_user_id=employee_user_id or ""))
