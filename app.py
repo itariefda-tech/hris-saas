@@ -73510,6 +73510,14 @@ def admin_bp() -> Blueprint:
         user = _current_user()
         _require_hr_or_client_admin(user)
         roster_tab = (request.args.get("roster_tab") or "daily").strip().lower()
+        daily_view = (request.args.get("daily_view") or "list").strip().lower()
+        if roster_tab in {"copy", "import"}:
+            daily_view = roster_tab
+            roster_tab = "daily"
+        elif roster_tab == "list":
+            roster_tab = "daily"
+        if daily_view not in {"list", "copy", "import"}:
+            daily_view = "list"
         client_scope = _client_admin_client_id(user)
         tenant_id = _resolve_tenant_id_for_user(user)
         month_key, date_from, date_to = _roster_month_bounds(request.args.get("month"))
@@ -73621,7 +73629,9 @@ def admin_bp() -> Blueprint:
         return render_template(
             "dashboard/admin_rosters.html",
             user=user,
+            roster_tab=roster_tab,
             month_key=month_key,
+            daily_view=daily_view,
             date_from=date_from,
             date_to=date_to,
             filters={"site_id": site_id, "employee_user_id": employee_user_id},
@@ -73931,7 +73941,14 @@ def admin_bp() -> Blueprint:
             )
         except ValueError as err:
             flash(str(err))
-        return redirect(url_for("admin.rosters", roster_tab="copy", month=month_key))
+        return redirect(
+            url_for(
+                "admin.rosters",
+                roster_tab="daily",
+                daily_view="copy",
+                month=month_key,
+            )
+        )
 
     @bp.route("/rosters/import-template", methods=["GET"])
     def rosters_import_template():
@@ -73978,7 +73995,14 @@ def admin_bp() -> Blueprint:
                 )
         except (UnicodeDecodeError, ValueError) as err:
             flash(str(err))
-        return redirect(url_for("admin.rosters", roster_tab="import", month=month_key))
+        return redirect(
+            url_for(
+                "admin.rosters",
+                roster_tab="daily",
+                daily_view="import",
+                month=month_key,
+            )
+        )
 
     @bp.route("/rosters/lock", methods=["POST"])
     def rosters_lock():

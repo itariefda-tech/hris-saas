@@ -56,6 +56,47 @@ def phase6_browser(duty_coverage_app):
 
 
 @pytest.mark.skipif(sync_playwright is None, reason="Playwright is not installed")
+def test_roster_daily_child_workflow_defaults_and_keeps_daily_form(phase6_browser):
+    _, _, context, _, _, base_url = phase6_browser
+    with sync_playwright() as playwright:
+        browser = _launch_chromium(playwright)
+        session = browser.new_context(viewport={"width": 1440, "height": 960})
+        _browser_login(session, base_url, context["manager_email"])
+        page = session.new_page()
+        page.goto(
+            f"{base_url}/dashboard/admin/rosters?roster_tab=daily&month=2026-08",
+            wait_until="networkidle",
+        )
+
+        parent_tabs = page.get_by_role("navigation", name="Work Schedule Tabs")
+        daily_tabs = page.get_by_role("navigation", name="Roster Harian")
+        assert parent_tabs.get_by_role("link", name="Salin Roster").count() == 0
+        assert parent_tabs.get_by_role("link", name="Import Roster").count() == 0
+        assert daily_tabs.get_by_role("link", name="Daftar Roster").get_attribute("aria-current") == "page"
+        assert page.locator("[data-roster-form]").is_visible()
+        assert page.locator(".roster-list-panel").is_visible()
+
+        daily_tabs.get_by_role("link", name="Salin Roster").click()
+        page.wait_for_load_state("networkidle")
+        assert "daily_view=copy" in page.url
+        assert page.locator("[data-roster-form]").is_visible()
+        assert page.locator("[data-roster-copy]").is_visible()
+        assert page.locator(".roster-list-panel").count() == 0
+
+        page.get_by_role("navigation", name="Roster Harian").get_by_role(
+            "link", name="Import Roster"
+        ).click()
+        page.wait_for_load_state("networkidle")
+        assert "daily_view=import" in page.url
+        assert page.locator("[data-roster-form]").is_visible()
+        assert page.locator("[data-roster-import]").is_visible()
+        assert page.get_by_role("link", name="Download Template CSV").is_visible()
+
+        session.close()
+        browser.close()
+
+
+@pytest.mark.skipif(sync_playwright is None, reason="Playwright is not installed")
 def test_phase6_browser_planned_flow_reload_history_mobile_dark_and_accessibility(phase6_browser, tmp_path):
     _, db_path, context, leave_id, _, base_url = phase6_browser
     with sync_playwright() as playwright:

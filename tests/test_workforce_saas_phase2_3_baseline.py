@@ -1452,11 +1452,18 @@ def test_shift_workmode_phase7_roster_ui_markers():
     assert ">Apply</button>" in roster_template
     assert "Belum ada roster pada filter yang dipilih." in roster_template
     assert "Create / Update" not in roster_template
-    assert roster_template.index(">Roster Harian</span>") < roster_template.index(">Rotasi &amp; Regu</span>")
-    assert roster_template.index(">Rotasi &amp; Regu</span>") < roster_template.index(">Salin Roster</span>")
-    assert roster_template.index(">Salin Roster</span>") < roster_template.index(">Shift Massal</span>")
-    assert roster_template.index(">Shift Massal</span>") < roster_template.index(">Import Roster</span>")
-    assert roster_template.index(">Import Roster</span>") < roster_template.index(">Finalisasi</span>")
+    parent_nav = roster_template.split('aria-label="Work Schedule Tabs"', 1)[1].split("</nav>", 1)[0]
+    assert parent_nav.index(">Roster Harian</span>") < parent_nav.index(">Rotasi &amp; Regu</span>")
+    assert parent_nav.index(">Rotasi &amp; Regu</span>") < parent_nav.index(">Shift Massal</span>")
+    assert parent_nav.index(">Shift Massal</span>") < parent_nav.index(">Finalisasi</span>")
+    assert ">Salin Roster</span>" not in parent_nav
+    assert ">Import Roster</span>" not in parent_nav
+    daily_nav = roster_template.split('aria-label="Roster Harian"', 1)[1].split("</nav>", 1)[0]
+    assert daily_nav.index(">Daftar Roster</span>") < daily_nav.index(">Salin Roster</span>")
+    assert daily_nav.index(">Salin Roster</span>") < daily_nav.index(">Import Roster</span>")
+    assert "daily_view == 'list'" in daily_nav
+    assert "daily_view == 'copy'" in daily_nav
+    assert "daily_view == 'import'" in daily_nav
     assert "Gunakan roster periode sebelumnya sebagai pola" in roster_template
     assert "roster sudah disiapkan di luar sistem" in roster_template
     assert "Kunci roster yang sudah siap" in roster_template
