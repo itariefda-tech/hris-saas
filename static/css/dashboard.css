@@ -4339,6 +4339,38 @@ html[data-theme="light"] .hr-settings-shell .tab-btn.live-report-child-tab.activ
 .rotation-membership-form-card { order: 3; }
 .rotation-membership-list-card { order: 4; }
 
+.rotation-membership-table {
+  min-width: 860px;
+}
+
+.rotation-membership-table :is(th, td) {
+  padding-block: 8px;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.rotation-membership-table th:first-child,
+.rotation-membership-table td:first-child {
+  width: 32%;
+}
+
+.rotation-membership-table th:nth-child(2),
+.rotation-membership-table td:nth-child(2) {
+  width: 24%;
+}
+
+.rotation-membership-table th:nth-child(3),
+.rotation-membership-table td:nth-child(3) {
+  width: 18%;
+}
+
+.rotation-membership-action {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
 .rotation-generate-layout {
   grid-template-columns: 1fr;
   align-items: start;
@@ -4503,8 +4535,21 @@ html[data-theme="light"] .rotation-pattern span {
 }
 
 .rotation-end-form {
-  grid-template-columns: minmax(135px, 1fr) auto;
-  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 0;
+}
+
+.rotation-end-form .input {
+  width: 142px;
+  min-width: 142px;
+}
+
+.rotation-end-form .btn {
+  width: auto;
+  min-width: 0;
+  padding-inline: 10px;
 }
 
 .sr-only {
