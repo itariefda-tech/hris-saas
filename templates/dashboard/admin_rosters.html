@@ -384,6 +384,7 @@
       {% else %}
       <div class="alert success" role="status">Seluruh target memiliki snapshot Work Mode dan policy version yang valid.</div>
       {% endif %}
+      <div class="muted">Readiness dihitung ulang saat tombol Lock diklik berdasarkan Site, Employee, dan tanggal pada form.</div>
     </section>
     <form class="card roster-tool-card" method="post" action="{{ url_for('admin.rosters_lock') }}" data-roster-lock>
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
@@ -418,7 +419,7 @@
         </div>
       </div>
       <div class="btn-row">
-        <button class="btn danger" type="submit" {% if not publish_readiness.ready %}disabled aria-disabled="true" title="Selesaikan blocker publish terlebih dahulu"{% endif %}>Lock</button>
+        <button class="btn danger" type="submit">Lock</button>
       </div>
     </form>
   {% endif %}

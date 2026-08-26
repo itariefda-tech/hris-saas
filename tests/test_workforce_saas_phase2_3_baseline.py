@@ -1608,6 +1608,8 @@ def test_shift_workmode_phase7b_bulk_ui_markers():
     assert "admin.rosters_copy" in roster_template
     assert "admin.rosters_import" in roster_template
     assert "admin.rosters_lock" in roster_template
+    assert "Readiness dihitung ulang saat tombol Lock diklik" in roster_template
+    assert "{% if not publish_readiness.ready %}disabled" not in roster_template
 
 
 def test_shift_workmode_phase8_employee_v2_readiness_work_plan_summary(workforce_saas_baseline_db):
