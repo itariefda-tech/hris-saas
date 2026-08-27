@@ -505,6 +505,35 @@
         <button class="btn danger" type="submit">Finalisasi</button>
       </div>
     </form>
+    <section class="card roster-tool-card" data-roster-attendance-coverage>
+      <div class="card-header-actions">
+        <div>
+          <strong>Coverage Roster → Attendance per Site</strong>
+          <div class="muted">Bukti event nyata pada {{ attendance_coverage.date_from|ddmmyyyy }}–{{ attendance_coverage.date_to|ddmmyyyy }}. Gap perlu dibaca sesuai jam operasional; sistem tidak membuat Attendance sintetis.</div>
+        </div>
+        <span class="badge {{ 'pending' if attendance_coverage.summary.provenance_mismatch_count or attendance_coverage.summary.publication_missing_days else 'approved' }}">
+          {{ attendance_coverage.summary.evidenced_employee_days }}/{{ attendance_coverage.summary.expected_employee_days }} employee-day terbukti
+        </span>
+      </div>
+      <div class="table-wrap">
+        <table class="table table-wide" aria-label="Coverage Roster ke Attendance per site">
+          <thead><tr><th>Site</th><th>Publication</th><th>Coverage event</th><th>Gap</th><th>Alert provenance</th></tr></thead>
+          <tbody>
+            {% for item in attendance_coverage.sites %}
+            <tr>
+              <td><strong>{{ item.site_name }}</strong><br><span class="muted">{{ item.scheduled_days }} hari kerja terjadwal</span></td>
+              <td>{{ item.published_days }} hari tercakup<br><span class="muted">{{ item.publication_missing_days }} hari belum dipublikasikan</span></td>
+              <td><strong>{{ item.evidenced_employee_days }}/{{ item.expected_employee_days }}</strong> employee-day</td>
+              <td><span class="badge {{ 'pending' if item.gap_employee_days else 'approved' }}">{{ item.gap_employee_days }} belum ada bukti</span></td>
+              <td><span class="badge {{ 'pending' if item.provenance_mismatch_count else 'approved' }}">{{ item.provenance_mismatch_count }} mismatch</span></td>
+            </tr>
+            {% else %}
+            <tr><td colspan="5" class="muted">Belum ada hari kerja Roster pada scope dan periode ini.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
     <section class="card roster-tool-card" data-roster-publication-history>
       <div class="card-header-actions">
         <div>

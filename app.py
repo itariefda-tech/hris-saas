@@ -613,12 +613,13 @@ def create_app() -> Flask:
 
     @app.cli.command("roster-publication-monitor-process")
     @click.option("--tenant-id", type=int, required=True)
+    @click.option("--work-date", default=None, help="Tanggal Attendance YYYY-MM-DD yang ikut diperiksa.")
     @click.option("--json-output", is_flag=True)
     def roster_publication_monitor_process_command(
-        tenant_id: int, json_output: bool
+        tenant_id: int, work_date: str | None, json_output: bool
     ) -> None:
         """Run drift monitoring and notify schedule operators idempotently."""
-        payload = _process_roster_publication_monitor(tenant_id)
+        payload = _process_roster_publication_monitor(tenant_id, work_date=work_date)
         if json_output:
             click.echo(json.dumps(payload, ensure_ascii=True, indent=2))
         else:
@@ -59442,16 +59443,43 @@ def _roster_publication_drift_report(tenant_id: int) -> dict:
     }
 
 
-def _process_roster_publication_monitor(tenant_id: int) -> dict:
+def _process_roster_publication_monitor(
+    tenant_id: int, *, work_date: str | None = None
+) -> dict:
     report = _roster_publication_drift_report(tenant_id)
+    coverage = None
+    operational_alerts: list[dict] = []
+    if work_date:
+        coverage = _roster_attendance_coverage_dashboard(
+            tenant_id=tenant_id, date_from=work_date, date_to=work_date
+        )
+        operational_alerts = [
+            {
+                "site_id": row["site_id"],
+                "site_name": row["site_name"],
+                "provenance_mismatch_count": row["provenance_mismatch_count"],
+                "publication_missing_days": row["publication_missing_days"],
+            }
+            for row in coverage["sites"]
+            if row["provenance_mismatch_count"]
+            or (
+                _roster_publication_gate_enabled(tenant_id)
+                and row["publication_missing_days"]
+            )
+        ]
     fingerprint = hashlib.sha256(
-        json.dumps(report["issues"], sort_keys=True, separators=(",", ":")).encode("utf-8")
+        json.dumps(
+            {"drift": report["issues"], "operational": operational_alerts},
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode("utf-8")
     ).hexdigest()
     setting_key = _tenant_app_setting_key(tenant_id, "roster_publication_monitor_state")
     previous = _get_app_setting(setting_key, {})
     previous = previous if isinstance(previous, dict) else {}
     notifications_created = 0
-    if report["issues"] and previous.get("notified_fingerprint") != fingerprint:
+    has_alert = bool(report["issues"] or operational_alerts)
+    if has_alert and previous.get("notified_fingerprint") != fingerprint:
         conn = _db_connect()
         try:
             _ensure_notifications_table(conn)
@@ -59464,16 +59492,26 @@ def _process_roster_publication_monitor(tenant_id: int) -> dict:
                 """,
                 (tenant_id,),
             ).fetchall()
+            parts = []
+            if report["issues"]:
+                parts.append(f"{len(report['issues'])} publication mengalami drift")
+            if operational_alerts:
+                mismatch_count = sum(item["provenance_mismatch_count"] for item in operational_alerts)
+                missing_days = sum(item["publication_missing_days"] for item in operational_alerts)
+                if mismatch_count:
+                    parts.append(f"{mismatch_count} event memiliki provenance tidak cocok")
+                if missing_days:
+                    parts.append(f"{missing_days} hari/site belum memiliki publication")
             message = (
-                f"{len(report['issues'])} publication Work Schedule mengalami drift. "
-                "Buka Finalisasi dan lakukan Finalisasi Ulang sebelum Attendance berjalan."
+                "Work Schedule perlu ditangani: " + "; ".join(parts) + ". "
+                "Buka Finalisasi dan periksa dashboard coverage sebelum Attendance dilanjutkan."
             )
             now = _now_ts()
             for recipient in recipients:
                 conn.execute(
                     """
                     INSERT INTO notifications(user_id,title,message,notification_type,type,is_read,created_at)
-                    VALUES (?, 'Drift Work Schedule terdeteksi', ?, 'error', 'error', 0, ?)
+                    VALUES (?, 'Alert Roster → Attendance', ?, 'error', 'error', 0, ?)
                     """,
                     (int(recipient["id"]), message, now),
                 )
@@ -59484,37 +59522,60 @@ def _process_roster_publication_monitor(tenant_id: int) -> dict:
     state = {
         "last_checked_at": report["generated_at"],
         "last_fingerprint": fingerprint,
-        "issue_count": report["issue_count"],
+        "issue_count": report["issue_count"] + len(operational_alerts),
         "notified_fingerprint": (
             fingerprint
-            if report["issues"] and notifications_created
+            if has_alert and notifications_created
             else previous.get("notified_fingerprint")
-            if report["issues"]
+            if has_alert
             else None
         ),
     }
     _set_app_setting(setting_key, state)
-    return {**report, "notifications_created": notifications_created, "state": state}
+    return {
+        **report,
+        "ok": not has_alert,
+        "issue_count": report["issue_count"] + len(operational_alerts),
+        "operational_alerts": operational_alerts,
+        "coverage": coverage,
+        "notifications_created": notifications_created,
+        "state": state,
+    }
 
 
 def _roster_attendance_chain_verification(
-    *, tenant_id: int, site_id: int, work_date: str
+    *,
+    tenant_id: int,
+    site_id: int,
+    work_date: str,
+    _conn: sqlite3.Connection | None = None,
 ) -> dict:
     date_key = _normalize_date_input(work_date)
     if not date_key:
         raise ValueError("work_date tidak valid.")
-    conn = _db_connect()
+    owns_connection = _conn is None
+    conn = _conn or _db_connect()
     try:
         _ensure_shift_workmode_payroll_schema(conn)
         _ensure_attendance_event_contract_schema(conn)
         publication = conn.execute(
             """
-            SELECT * FROM roster_publications
-            WHERE tenant_id=? AND site_id=? AND status='PUBLISHED'
-              AND ? BETWEEN date_from AND date_to
-            ORDER BY published_at DESC, id DESC LIMIT 1
+            SELECT p.* FROM roster_publications p
+            WHERE p.tenant_id=? AND p.status='PUBLISHED'
+              AND ? BETWEEN p.date_from AND p.date_to
+              AND (
+                p.site_id=? OR (
+                  p.site_id IS NULL AND EXISTS (
+                    SELECT 1 FROM roster_publication_items pi
+                    JOIN employee_rosters pr ON pr.id=pi.roster_id
+                    WHERE pi.publication_id=p.id AND pi.roster_date=? AND pr.site_id=?
+                  )
+                )
+              )
+            ORDER BY CASE WHEN p.site_id=? THEN 0 ELSE 1 END,
+                     p.published_at DESC, p.id DESC LIMIT 1
             """,
-            (tenant_id, site_id, date_key),
+            (tenant_id, date_key, site_id, date_key, site_id, site_id),
         ).fetchone()
         if not publication:
             return {
@@ -59531,10 +59592,13 @@ def _roster_attendance_chain_verification(
             """
             SELECT DISTINCT i.employee_id
             FROM roster_publication_items i
+            JOIN employee_rosters r ON r.id=i.roster_id
+            LEFT JOIN shifts sh ON sh.id=i.shift_id
             WHERE i.publication_id=? AND i.roster_date=?
+              AND r.site_id=? AND COALESCE(sh.is_off_day, 0)=0
             ORDER BY i.employee_id
             """,
-            (int(publication["id"]), date_key),
+            (int(publication["id"]), date_key, site_id),
         ).fetchall()
         expected_employee_ids = [int(row["employee_id"]) for row in expected_rows]
         rows = conn.execute(
@@ -59544,18 +59608,29 @@ def _roster_attendance_chain_verification(
             WHERE e.tenant_id=? AND e.site_id=? AND e.work_date=?
               AND EXISTS (
                   SELECT 1 FROM roster_publication_items i
+                  JOIN employee_rosters r ON r.id=i.roster_id
+                  LEFT JOIN shifts sh ON sh.id=i.shift_id
                   WHERE i.publication_id=? AND i.roster_date=?
-                    AND i.employee_id=e.employee_id
+                    AND i.employee_id=e.employee_id AND r.site_id=?
+                    AND COALESCE(sh.is_off_day, 0)=0
               )
             ORDER BY e.id
             """,
-            (tenant_id, site_id, date_key, int(publication["id"]), date_key),
+            (tenant_id, site_id, date_key, int(publication["id"]), date_key, site_id),
         ).fetchall()
         matched = [row for row in rows if row["roster_publication_key"] == publication["publication_key"]]
         mismatched = [row for row in rows if row["roster_publication_key"] != publication["publication_key"]]
         evidenced_employee_ids = sorted({int(row["employee_id"]) for row in matched})
         missing_employee_ids = sorted(set(expected_employee_ids) - set(evidenced_employee_ids))
-        status = "WAITING_ATTENDANCE" if not rows else "PROVENANCE_MISMATCH" if mismatched else "EVIDENCE_RECORDED"
+        status = (
+            "EVIDENCE_RECORDED"
+            if not expected_employee_ids
+            else "WAITING_ATTENDANCE"
+            if not rows
+            else "PROVENANCE_MISMATCH"
+            if mismatched
+            else "EVIDENCE_RECORDED"
+        )
         return {
             "status": status,
             "tenant_id": tenant_id,
@@ -59573,7 +59648,112 @@ def _roster_attendance_chain_verification(
             "mismatched_event_ids": [int(row["id"]) for row in mismatched],
         }
     finally:
+        if owns_connection:
+            conn.close()
+
+
+def _roster_attendance_coverage_dashboard(
+    *,
+    tenant_id: int,
+    date_from: str,
+    date_to: str,
+    allowed_site_ids: set[int] | None = None,
+) -> dict:
+    """Aggregate real publication-to-Attendance evidence per site."""
+    date_keys = _date_keys_between(date_from, date_to, limit_days=370)
+    empty_summary = {
+        "site_count": 0,
+        "expected_employee_days": 0,
+        "evidenced_employee_days": 0,
+        "gap_employee_days": 0,
+        "provenance_mismatch_count": 0,
+        "publication_missing_days": 0,
+    }
+    if allowed_site_ids is not None and not allowed_site_ids:
+        return {
+            "date_from": date_keys[0],
+            "date_to": date_keys[-1],
+            "sites": [],
+            "summary": empty_summary,
+        }
+    conn = _db_connect()
+    try:
+        _ensure_shift_workmode_payroll_schema(conn)
+        params: list[object] = [tenant_id, date_keys[0], date_keys[-1]]
+        scope = ""
+        if allowed_site_ids is not None:
+            placeholders = ",".join("?" for _ in allowed_site_ids)
+            scope = f" AND r.site_id IN ({placeholders})"
+            params.extend(sorted(allowed_site_ids))
+        _ensure_attendance_event_contract_schema(conn)
+        site_dates = conn.execute(
+            f"""
+            SELECT DISTINCT r.site_id, r.roster_date,
+                   COALESCE(s.name, 'Site #' || r.site_id) AS site_name
+            FROM employee_rosters r
+            LEFT JOIN sites s ON s.id=r.site_id
+            LEFT JOIN shifts sh ON sh.id=r.shift_id
+            WHERE r.tenant_id=? AND r.roster_date BETWEEN ? AND ?
+              AND r.site_id IS NOT NULL
+              AND lower(COALESCE(r.status, 'scheduled')) NOT IN ('cancelled', 'deleted')
+              AND COALESCE(sh.is_off_day, 0)=0{scope}
+            ORDER BY site_name, r.roster_date
+            """,
+            tuple(params),
+        ).fetchall()
+        site_rows: dict[int, dict] = {}
+        for site_date in site_dates:
+            site_id = int(site_date["site_id"])
+            row = site_rows.setdefault(
+                site_id,
+                {
+                    "site_id": site_id,
+                    "site_name": site_date["site_name"],
+                    "scheduled_days": 0,
+                    "published_days": 0,
+                    "publication_missing_days": 0,
+                    "expected_employee_days": 0,
+                    "evidenced_employee_days": 0,
+                    "gap_employee_days": 0,
+                    "provenance_mismatch_count": 0,
+                    "statuses": [],
+                },
+            )
+            result = _roster_attendance_chain_verification(
+                tenant_id=tenant_id,
+                site_id=site_id,
+                work_date=site_date["roster_date"],
+                _conn=conn,
+            )
+            row["scheduled_days"] += 1
+            row["statuses"].append(
+                {"work_date": site_date["roster_date"], "status": result["status"]}
+            )
+            if result["status"] == "PUBLICATION_MISSING":
+                row["publication_missing_days"] += 1
+                continue
+            row["published_days"] += 1
+            row["expected_employee_days"] += result["expected_employee_count"]
+            row["evidenced_employee_days"] += result.get("evidenced_employee_count", 0)
+            row["gap_employee_days"] += result.get("missing_employee_count", 0)
+            row["provenance_mismatch_count"] += result["mismatched_event_count"]
+    finally:
         conn.close()
+    sites = list(site_rows.values())
+    summary = {
+        "site_count": len(sites),
+        "expected_employee_days": sum(row["expected_employee_days"] for row in sites),
+        "evidenced_employee_days": sum(row["evidenced_employee_days"] for row in sites),
+        "gap_employee_days": sum(row["gap_employee_days"] for row in sites),
+        "provenance_mismatch_count": sum(row["provenance_mismatch_count"] for row in sites),
+        "publication_missing_days": sum(row["publication_missing_days"] for row in sites),
+    }
+    return {
+        "date_from": date_keys[0],
+        "date_to": date_keys[-1],
+        "sites": sites,
+        "summary": summary,
+    }
 
 
 def _publish_employee_rosters(
@@ -74430,6 +74610,22 @@ def admin_bp() -> Blueprint:
             ),
             None,
         )
+        attendance_coverage = (
+            _roster_attendance_coverage_dashboard(
+                tenant_id=tenant_id,
+                date_from=date_from,
+                date_to=date_to,
+                allowed_site_ids=(
+                    {site_id}
+                    if site_id
+                    else allowed_site_ids
+                    if user and user.role == "client_admin"
+                    else None
+                ),
+            )
+            if tenant_id and roster_tab == "lock"
+            else None
+        )
         return render_template(
             "dashboard/admin_rosters.html",
             user=user,
@@ -74458,6 +74654,7 @@ def admin_bp() -> Blueprint:
             publish_readiness=publish_readiness,
             roster_publications=roster_publications,
             active_roster_publication=active_roster_publication,
+            attendance_coverage=attendance_coverage,
             roster_publication_gate_enabled=_roster_publication_gate_enabled(tenant_id),
             duty_coverage_ui=duty_coverage_ui,
         )

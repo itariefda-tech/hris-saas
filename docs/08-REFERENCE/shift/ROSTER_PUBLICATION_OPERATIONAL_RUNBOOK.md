@@ -20,11 +20,14 @@ untuk traceability.
 Jalankan setiap 10 menit per tenant yang publication gate-nya aktif:
 
 ```bash
-docker exec hris-saas flask roster-publication-monitor-process --tenant-id 5 --json-output
+docker exec hris-saas flask roster-publication-monitor-process \
+  --tenant-id 5 --work-date 2026-09-01 --json-output
 ```
 
-Exit `0` berarti sehat. Exit non-zero berarti drift ditemukan dan notifikasi in-app
-sudah dibuat secara idempotent untuk HR/Schedule operator.
+Exit `0` berarti sehat. Exit non-zero berarti drift, publication missing saat gate
+aktif, atau Attendance provenance mismatch ditemukan. Notifikasi in-app dibuat
+secara idempotent untuk HR/Schedule operator; replay state yang sama tidak membuat
+duplikasi.
 
 ## Verify Roster to Attendance
 
@@ -45,6 +48,19 @@ Status:
 `evidenced_employee_count` menunjukkan Employee yang sudah memiliki event dengan
 publication key aktif. `missing_employee_count` adalah cakupan yang belum memiliki
 bukti event pada tanggal pemeriksaan, bukan otomatis kegagalan sebelum jam kerja.
+Off-day tidak masuk denominator dan publication lintas-site tetap di-resolve melalui
+item Roster milik site, bukan menjadi schedule authority baru.
+
+## Dashboard Coverage per Site
+
+Buka `Work Schedule → Finalisasi`. Tabel `Coverage Roster → Attendance per Site`
+menampilkan hari kerja terjadwal, hari yang tercakup publication, employee-day yang
+memiliki event dengan publication key aktif, gap bukti, dan provenance mismatch.
+
+- `belum dipublikasikan` harus ditutup melalui Finalisasi/backfill terkontrol;
+- `belum ada bukti` harus dibaca sesuai jam operasional dan tidak otomatis incident;
+- `mismatch` adalah alert: hentikan UAT/check-in lanjutan dan investigasi writer;
+- dashboard dan verifier tidak pernah membuat Attendance sintetis.
 
 ## Revision SOP
 

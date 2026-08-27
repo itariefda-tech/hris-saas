@@ -279,7 +279,7 @@ def test_p0_publication_is_atomic_idempotent_and_gates_attendance(duty_coverage_
 
 
 def test_p2_chain_verifier_waits_without_fake_attendance(duty_coverage_app):
-    _, db_path, contexts, tenant_id, _ = duty_coverage_app
+    application, db_path, contexts, tenant_id, _ = duty_coverage_app
     context = contexts[tenant_id]
     _prepare_phase2(db_path, context, create_case=False)
     conn = sqlite3.connect(db_path)
@@ -326,6 +326,16 @@ def test_p2_chain_verifier_waits_without_fake_attendance(duty_coverage_app):
     )
     assert mismatch["status"] == "PROVENANCE_MISMATCH"
     assert mismatch["publication_key"] == publication["publication_key"]
+    first_alert = presensi._process_roster_publication_monitor(
+        tenant_id, work_date="2026-08-20"
+    )
+    repeated_alert = presensi._process_roster_publication_monitor(
+        tenant_id, work_date="2026-08-20"
+    )
+    assert first_alert["ok"] is False
+    assert first_alert["operational_alerts"][0]["provenance_mismatch_count"] == 1
+    assert first_alert["notifications_created"] >= 1
+    assert repeated_alert["notifications_created"] == 0
 
     conn = sqlite3.connect(db_path)
     conn.execute("DELETE FROM attendance_events")
@@ -354,6 +364,60 @@ def test_p2_chain_verifier_waits_without_fake_attendance(duty_coverage_app):
     assert evidenced["status"] == "EVIDENCE_RECORDED"
     assert evidenced["evidenced_employee_count"] == 1
     assert evidenced["missing_employee_count"] == 0
+    coverage = presensi._roster_attendance_coverage_dashboard(
+        tenant_id=tenant_id,
+        date_from="2026-08-20",
+        date_to="2026-08-20",
+    )
+    assert coverage["summary"] == {
+        "site_count": 1,
+        "expected_employee_days": 1,
+        "evidenced_employee_days": 1,
+        "gap_employee_days": 0,
+        "provenance_mismatch_count": 0,
+        "publication_missing_days": 0,
+    }
+
+    conn = sqlite3.connect(db_path)
+    conn.execute("UPDATE roster_publications SET site_id=NULL WHERE id=?", (publication["id"],))
+    conn.commit()
+    conn.close()
+    all_site_publication = presensi._roster_attendance_chain_verification(
+        tenant_id=tenant_id, site_id=context["site_id"], work_date="2026-08-20"
+    )
+    assert all_site_publication["status"] == "EVIDENCE_RECORDED"
+
+    conn = sqlite3.connect(db_path)
+    conn.execute(
+        "UPDATE shifts SET is_off_day=1 WHERE id=(SELECT shift_id FROM employee_rosters WHERE id=?)",
+        (context["roster_id"],),
+    )
+    conn.commit()
+    conn.close()
+    off_day = presensi._roster_attendance_chain_verification(
+        tenant_id=tenant_id, site_id=context["site_id"], work_date="2026-08-20"
+    )
+    assert off_day["status"] == "EVIDENCE_RECORDED"
+    assert off_day["expected_employee_count"] == 0
+    assert off_day["missing_employee_count"] == 0
+
+    conn = sqlite3.connect(db_path)
+    conn.execute(
+        "UPDATE shifts SET is_off_day=0 WHERE id=(SELECT shift_id FROM employee_rosters WHERE id=?)",
+        (context["roster_id"],),
+    )
+    conn.commit()
+    conn.close()
+
+    with application.test_client() as client:
+        _login(client, context, role="hr_superadmin")
+        dashboard = client.get(
+            "/dashboard/admin/rosters?roster_tab=lock&month=2026-08"
+        )
+    dashboard_html = dashboard.get_data(as_text=True)
+    assert dashboard.status_code == 200
+    assert "Coverage Roster → Attendance per Site" in dashboard_html
+    assert "1/1 employee-day terbukti" in dashboard_html
 
 
 def test_p0_migration_is_repeatable_on_disposable_database(tmp_path):

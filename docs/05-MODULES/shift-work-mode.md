@@ -65,6 +65,11 @@ Roster canonical terhadap checksum item publication aktif. Perubahan yang sah
 ditutup melalui republication atomik; publication lama menjadi `SUPERSEDED`.
 Runbook monitoring, chain verification, revision, dan sign-off berada di
 `docs/08-REFERENCE/shift/ROSTER_PUBLICATION_OPERATIONAL_RUNBOOK.md`.
+P2 menyediakan dashboard employee-day coverage/gap per site pada Finalisasi.
+Off-day tidak menuntut event Attendance, publication scope semua-site tetap
+di-resolve melalui item Roster site terkait, dan monitor bertanggal mengirim alert
+in-app idempotent untuk drift, missing publication saat gate aktif, serta provenance
+mismatch.
 
 Rotation/Crew is a deterministic planning tool: template and effective membership produce preview/checksum/batch output, which applies into the canonical roster with existing-data precedence and tenant/site scope. It cannot become a second schedule authority.
 

@@ -49,3 +49,8 @@ membedakan `WAITING_ATTENDANCE`, `EVIDENCE_RECORDED`, `PROVENANCE_MISMATCH`, ser
 `PUBLICATION_MISSING`. Drift monitor terjadwal membuat notifikasi in-app idempotent
 untuk operator jadwal; prosedur revisi dan sign-off tetap menggunakan owner Roster
 dan Attendance masing-masing.
+
+Dashboard Finalisasi mengagregasi expected/evidenced/gap sebagai employee-day kerja
+per site. Off-day dikecualikan. `WAITING_ATTENDANCE` tetap informasi operasional yang
+harus dibaca sesuai waktu shift, sedangkan provenance mismatch menjadi alert dan
+tidak diperbaiki dengan event sintetis.
