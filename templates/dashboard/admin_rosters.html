@@ -25,6 +25,16 @@
   .roster-list-filter-grid { grid-template-columns:repeat(3, minmax(0, 1fr)) max-content; padding-bottom:14px; border-bottom:1px solid rgba(148,163,184,.22); }
   .roster-list-filter-grid .btn-row { align-self:end; flex-wrap:nowrap; gap:6px; width:max-content; }
   .roster-list-filter-grid .btn-row > .btn { display:inline-flex; align-items:center; justify-content:center; flex:0 0 auto; width:auto; min-width:0; padding-inline:12px; text-align:center; }
+  .roster-list-table table { table-layout:fixed; min-width:920px; }
+  .roster-list-table th:nth-child(1), .roster-list-table td:nth-child(1) { width:15%; }
+  .roster-list-table th:nth-child(2), .roster-list-table td:nth-child(2) { width:21%; }
+  .roster-list-table th:nth-child(3), .roster-list-table td:nth-child(3) { width:15%; }
+  .roster-list-table th:nth-child(4), .roster-list-table td:nth-child(4) { width:calc(49% - 78px); }
+  .roster-list-table th:last-child, .roster-list-table td:last-child { width:78px; padding-inline:8px; text-align:center; }
+  .roster-row-actions { display:flex; align-items:center; justify-content:center; gap:6px; }
+  .roster-row-actions form { margin:0; display:contents; }
+  .roster-action-btn.btn { display:inline-flex; align-items:center; justify-content:center; flex:0 0 32px; width:32px; min-width:32px; height:32px; padding:0; border-radius:8px; }
+  .roster-action-btn svg { width:16px; height:16px; }
   .roster-bulk-schedule-grid { grid-template-columns:repeat(5, minmax(0, 1fr)); }
   .roster-holiday-form-grid .btn-row > .btn,
   .roster-tool-card > .btn-row > .btn { flex:0 0 auto; width:auto; min-width:140px; }
@@ -234,13 +244,12 @@
             <th>Employee<br><span class="attendance-head-sub">Site</span></th>
             <th>Shift<br><span class="attendance-head-sub">Jam</span></th>
             <th>Work Mode<br><span class="attendance-head-sub">Source</span></th>
-            <th>Notes</th>
             <th>Aksi</th>
           </tr>
         </thead>
         <tbody>
           {% if not rosters %}
-          <tr><td colspan="6" class="muted">Belum ada roster pada filter yang dipilih.</td></tr>
+          <tr><td colspan="5" class="muted">Belum ada roster pada filter yang dipilih.</td></tr>
           {% endif %}
           {% for row in rosters %}
           <tr>
@@ -277,17 +286,18 @@
                 <div class="attendance-cell-sub">Dicatat {{ row.updated_at or row.created_at }}{% if row.updated_by_name or row.updated_by_email %} · {{ row.updated_by_name or row.updated_by_email }}{% endif %}</div>
               </div>
             </td>
-            <td>{{ row.notes or "-" }}</td>
             <td>
               {% if row.locked_at %}
               <span class="muted">Final<br />Gunakan Finalisasi Ulang</span>
               {% elif row.source == "duty_coverage" %}
               <span class="muted">Kelola dari<br />Penggantian</span>
               {% else %}
-              <div class="btn-row">
+              <div class="roster-row-actions">
                 <button
-                  class="btn secondary"
+                  class="btn secondary roster-action-btn"
                   type="button"
+                  aria-label="Edit roster {{ row.employee_name or row.employee_email }} pada {{ row.roster_date|ddmmyyyy }}"
+                  title="Edit roster"
                   data-roster-edit
                   data-roster-edit-url="{{ url_for('admin.rosters_edit', roster_id=row.id) }}"
                   data-roster-id="{{ row.id }}"
@@ -298,12 +308,12 @@
                   data-roster-status="{{ row.status }}"
                   data-roster-notes="{{ (row.notes or '')|e }}"
                   data-roster-updated-at="{{ row.updated_at or '' }}"
-                >Edit</button>
+                ><svg viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"><path d="M14.7 5.2a4 4 0 0 0-5.4 5.3L4.2 15.7a2.1 2.1 0 1 0 3 3l5.1-5.2a4 4 0 0 0 5.4-5.3l-2.8 2.7-2.2-2.2 2-3.5Z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
                 <form method="post" action="{{ url_for('admin.rosters_delete', roster_id=row.id) }}" onsubmit="return confirm('Hapus roster {{ row.employee_name or row.employee_email }} pada {{ row.roster_date|ddmmyyyy }}? Tindakan ini tidak dapat dibatalkan.');">
                   <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
                   <input type="hidden" name="month" value="{{ month_key }}" />
                   <input type="hidden" name="expected_updated_at" value="{{ row.updated_at or '' }}" />
-                  <button class="btn danger" type="submit">Hapus</button>
+                  <button class="btn danger roster-action-btn" type="submit" aria-label="Hapus roster {{ row.employee_name or row.employee_email }} pada {{ row.roster_date|ddmmyyyy }}" title="Hapus roster"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"><path d="M5 7h14M10 11v5M14 11v5M9 7V4h6v3m-8 0 1 13h8l1-13" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
                 </form>
               </div>
               {% endif %}

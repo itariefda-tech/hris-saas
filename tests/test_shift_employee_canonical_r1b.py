@@ -200,6 +200,23 @@ def test_r1b_roster_daily_template_includes_three_employee_uat_guide():
     assert 'Attendance snapshot' in template
 
 
+def test_r1b_roster_list_uses_compact_accessible_icon_actions_without_notes_column():
+    template = (
+        Path(presensi.__file__).resolve().parent
+        / "templates"
+        / "dashboard"
+        / "admin_rosters.html"
+    ).read_text()
+    assert '<th>Notes</th>' not in template
+    assert 'colspan="5"' in template
+    assert 'roster-row-actions' in template
+    assert template.count('roster-action-btn') >= 3
+    assert 'aria-label="Edit roster' in template
+    assert 'aria-label="Hapus roster' in template
+    assert '.roster-action-btn.btn' in template
+    assert '.roster-list-table th:last-child' in template
+
+
 def test_r1b_canonical_create_without_operational_context(r1b_db):
     roster_id = presensi._upsert_employee_roster(_payload(), _actor())
     conn = presensi._db_connect()
