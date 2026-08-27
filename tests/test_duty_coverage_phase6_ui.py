@@ -27,6 +27,21 @@ def test_phase6_operational_launchers_load_duty_coverage_global_switch():
         assert "DUTY_COVERAGE_ENABLED" in source
 
 
+def test_phase6_dialog_cancel_controls_bypass_required_field_validation():
+    root = Path(presensi.__file__).resolve().parent
+    template = (root / "templates/dashboard/_duty_coverage_workspace.html").read_text(
+        encoding="utf-8"
+    )
+    script = (root / "static/js/duty_coverage_phase6.js").read_text(
+        encoding="utf-8"
+    )
+
+    assert template.count('type="button" data-dc-close-dialog') == 4
+    assert 'event.target.closest("[data-dc-close-dialog]")' in script
+    assert 'event.target === dialog' in script
+    assert 'dialog.close("cancel")' in script
+
+
 def test_roster_child_tabs_and_global_replacement_label_follow_workspace_contract(
     duty_coverage_app,
 ):
@@ -41,22 +56,68 @@ def test_roster_child_tabs_and_global_replacement_label_follow_workspace_contrac
         legacy = client.get(
             "/dashboard/admin/rosters?roster_tab=list&month=2026-08"
         )
+        copy_child = client.get(
+            "/dashboard/admin/rosters?roster_tab=daily&daily_view=copy&month=2026-08"
+        )
+        import_legacy = client.get(
+            "/dashboard/admin/rosters?roster_tab=import&month=2026-08"
+        )
 
     assert response.status_code == 200
     body = response.get_data(as_text=True)
-    assert ">Daftar Roster</span>" not in body
-    assert ">Create / Update</span>" in body
-    assert ">Bulk Shift</span>" in body
+    assert ">Roster Harian</span>" in body
+    parent_nav = body.split('aria-label="Work Schedule Tabs"', 1)[1].split("</nav>", 1)[0]
+    parent_tabs = [
+        ">Roster Harian</span>",
+        ">Rotasi &amp; Regu</span>",
+        ">Shift Massal</span>",
+        ">Finalisasi</span>",
+        ">Penggantian</span>",
+    ]
+    assert [parent_nav.index(label) for label in parent_tabs] == sorted(
+        parent_nav.index(label) for label in parent_tabs
+    )
+    assert ">Salin Roster</span>" not in parent_nav
+    assert ">Import Roster</span>" not in parent_nav
+    daily_nav = body.split('aria-label="Roster Harian"', 1)[1].split("</nav>", 1)[0]
+    daily_tabs = [">Daftar Roster</span>", ">Salin Roster</span>", ">Import Roster</span>"]
+    assert [daily_nav.index(label) for label in daily_tabs] == sorted(
+        daily_nav.index(label) for label in daily_tabs
+    )
+    assert 'daily_view=list' in daily_nav
+    assert 'daily_view=copy' in daily_nav
+    assert 'daily_view=import' in daily_nav
+    assert daily_nav.index("active") < daily_nav.index(">Daftar Roster</span>")
     assert ">Penggantian</span>" in body
     assert "roster_tab=duty-coverage" in body
-    assert body.index("data-roster-form") < body.index("roster-list-filter")
-    assert body.index("roster-list-filter") < body.index("roster-list-table")
+    assert body.index('<section class="card" data-roster-form>') < body.index(
+        '<section class="card roster-list-panel">'
+    )
+    assert body.count('<section class="card roster-list-panel">') == 1
+    assert '<div class="table-wrap roster-list-table">' in body
+    assert body.index("roster-list-filter-grid") < body.index(
+        '<div class="table-wrap roster-list-table">'
+    )
+    assert "{{ rosters|length }}" not in body
+    assert " roster</span>" in body
+    assert ">Apply</button>" in body
     assert "Daftar Roster" in body
+    assert "Periksa kesiapan lalu kunci roster untuk operasional" in body
+    assert "Belum difinalisasi" in body
+    assert "Sumber · Roster Harian" in body
 
     legacy_body = legacy.get_data(as_text=True)
     assert legacy.status_code == 200
     assert "data-roster-form" in legacy_body
+    assert "roster-list-panel" in legacy_body
     assert "roster-list-table" in legacy_body
+    assert copy_child.status_code == 200
+    assert "data-roster-form" in copy_child.get_data(as_text=True)
+    assert "data-roster-copy" in copy_child.get_data(as_text=True)
+    assert '<section class="card roster-list-panel">' not in copy_child.get_data(as_text=True)
+    assert import_legacy.status_code == 200
+    assert "data-roster-form" in import_legacy.get_data(as_text=True)
+    assert "data-roster-import" in import_legacy.get_data(as_text=True)
 
 
 def test_phase6_workspace_is_feature_and_permission_gated_and_case_list_is_presentable(

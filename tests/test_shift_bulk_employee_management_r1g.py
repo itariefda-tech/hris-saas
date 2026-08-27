@@ -338,7 +338,7 @@ def test_r1g_ui_is_employee_centric_with_preview_and_apply():
         / "admin_rosters.html"
     ).read_text(encoding="utf-8")
     bulk_section = template.split('{% elif roster_tab == "bulk" %}', 1)[1].split(
-        '{% elif roster_tab == "copy" %}', 1
+        '{% elif roster_tab == "lock" %}', 1
     )[0]
 
     for marker in (
@@ -353,8 +353,8 @@ def test_r1g_ui_is_employee_centric_with_preview_and_apply():
         assert marker in bulk_section
     assert 'name="assignment_ids"' not in bulk_section
     assert "Default assignment" not in bulk_section
-    copy_section = template.split('{% elif roster_tab == "copy" %}', 1)[1].split(
-        '{% elif roster_tab == "import" %}', 1
+    copy_section = template.split('{% elif daily_view == "copy" %}', 1)[1].split(
+        '{% elif daily_view == "import" %}', 1
     )[0]
     assert 'name="employee_ids"' in copy_section
     assert 'name="assignment_ids"' not in copy_section

@@ -59,3 +59,24 @@ def test_admin_timesheet_overtime_tab_and_contract_markers_exist():
     assert "Lock periode Overtime" in page
     assert ".tso-layout.has-detail" in page
     assert "detail.hidden = false" in page
+
+
+def test_hr_management_tabs_follow_operational_lifecycle_order():
+    root = Path(presensi.__file__).resolve().parent
+    tabs = (root / "templates/dashboard/_hr_management_tabs.html").read_text(
+        encoding="utf-8"
+    )
+
+    labels = [
+        ">Assignment</span>",
+        ">PKWT</span>",
+        ">Policies</span>",
+        ">Schedule Rules</span>",
+        ">Work Schedule</span>",
+        ">Timesheet</span>",
+        ">Overtime</span>",
+    ]
+    assert [tabs.index(label) for label in labels] == sorted(
+        tabs.index(label) for label in labels
+    )
+    assert tabs.count("{% set hr_tab.index = hr_tab.index + 1 %}") == len(labels)

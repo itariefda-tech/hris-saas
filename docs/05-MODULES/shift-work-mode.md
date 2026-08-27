@@ -50,7 +50,32 @@ canonical `employee_id`; `employee_user_id` hanya compatibility/account metadata
 Perubahan ini tidak menambah schedule fallback dan tidak mengubah authority
 `employee_rosters` pada ADR-004.
 
+Finalisasi Work Schedule memiliki publication evidence additive melalui
+`roster_publications` dan `roster_publication_items`. Record tersebut menyimpan
+scope, periode, jumlah Employee/Roster, workday/off-day, actor, waktu, item Roster,
+dan checksum, tetapi tidak menggantikan authority `employee_rosters`. Finalisasi
+memvalidasi kelengkapan Assignment aktif × tanggal, Employee/account aktif, Shift,
+dan snapshot Work Mode sebelum lock dan publication dibuat atomik. Attendance
+publication gate dikendalikan per tenant dan default compatibility/off sampai
+locked Roster historis selesai dibackfill serta diverifikasi.
+
+Publication detail menyediakan snapshot item, actor, checksum, export CSV, banner
+periode aktif, dan CTA Finalisasi Ulang. Drift monitoring membandingkan setiap
+Roster canonical terhadap checksum item publication aktif. Perubahan yang sah
+ditutup melalui republication atomik; publication lama menjadi `SUPERSEDED`.
+Runbook monitoring, chain verification, revision, dan sign-off berada di
+`docs/08-REFERENCE/shift/ROSTER_PUBLICATION_OPERATIONAL_RUNBOOK.md`.
+
 Rotation/Crew is a deterministic planning tool: template and effective membership produce preview/checksum/batch output, which applies into the canonical roster with existing-data precedence and tenant/site scope. It cannot become a second schedule authority.
+
+Crew identity dapat dikoreksi melalui menu aksi `⋮` yang hanya mengubah nama dan
+kode tanpa mengubah template, scope, phase offset, atau periode efektif. Hapus Crew
+hanya tersedia untuk record zero-use; backend menolak penghapusan ketika Crew sudah
+memiliki history membership atau pernah direferensikan preview/batch Rotation.
+Form Crew tidak mengekspos istilah teknis phase offset. Operator memilih
+`Jadwal pada Tanggal Mulai` sebagai Hari Pola 1–N lengkap dengan nama Shift dan
+urutan kemunculannya; UI menerjemahkan pilihan tersebut ke offset internal 0-based
+tanpa mengubah persistence atau perhitungan Rotation canonical.
 
 Status is `PARTIAL`: RCR-0 through RCR-5 and a local disposable rehearsal are
 complete; external pilot evidence remains pending. Duty Coverage Phase 0

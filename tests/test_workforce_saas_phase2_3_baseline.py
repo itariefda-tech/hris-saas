@@ -1435,7 +1435,8 @@ def test_shift_workmode_phase7_roster_ui_markers():
     assert 'class="roster-form-grid roster-daily-form-grid"' in roster_template
     assert 'class="roster-filter-grid roster-holiday-form-grid roster-list-filter-grid"' in roster_template
     assert ".roster-daily-form-grid { grid-template-columns:repeat(5, minmax(0, 1fr)); align-items:start; }" in roster_template
-    assert ".roster-list-filter-grid { grid-template-columns:repeat(3, minmax(0, 1fr)) max-content; }" in roster_template
+    assert ".roster-list-panel { display:grid; gap:14px; }" in roster_template
+    assert ".roster-list-filter-grid { grid-template-columns:repeat(3, minmax(0, 1fr)) max-content; padding-bottom:14px;" in roster_template
     assert ".roster-list-filter-grid .btn-row { align-self:end; flex-wrap:nowrap; gap:6px; width:max-content; }" in roster_template
     assert "display:inline-flex; align-items:center; justify-content:center;" in roster_template
     assert ".roster-daily-form-grid .form-row { grid-template-columns:1fr; gap:6px; align-content:start; }" in roster_template
@@ -1444,6 +1445,35 @@ def test_shift_workmode_phase7_roster_ui_markers():
     assert "Remote" in roster_template
     assert "HYBRID" not in roster_template
     assert "MOBILE" not in roster_template
+    assert ">Roster Harian</span>" in roster_template
+    assert ">Atur Roster Harian<" in roster_template
+    assert 'class="card roster-list-panel"' in roster_template
+    assert '{{ rosters|length }} roster' in roster_template
+    assert ">Apply</button>" in roster_template
+    assert "Belum ada roster pada filter yang dipilih." in roster_template
+    assert "Create / Update" not in roster_template
+    parent_nav = roster_template.split('aria-label="Work Schedule Tabs"', 1)[1].split("</nav>", 1)[0]
+    assert parent_nav.index(">Roster Harian</span>") < parent_nav.index(">Rotasi &amp; Regu</span>")
+    assert parent_nav.index(">Rotasi &amp; Regu</span>") < parent_nav.index(">Shift Massal</span>")
+    assert parent_nav.index(">Shift Massal</span>") < parent_nav.index(">Finalisasi</span>")
+    assert ">Salin Roster</span>" not in parent_nav
+    assert ">Import Roster</span>" not in parent_nav
+    daily_nav = roster_template.split('aria-label="Roster Harian"', 1)[1].split("</nav>", 1)[0]
+    assert daily_nav.index(">Daftar Roster</span>") < daily_nav.index(">Salin Roster</span>")
+    assert daily_nav.index(">Salin Roster</span>") < daily_nav.index(">Import Roster</span>")
+    assert "daily_view == 'list'" in daily_nav
+    assert "daily_view == 'copy'" in daily_nav
+    assert "daily_view == 'import'" in daily_nav
+    assert "Gunakan roster periode sebelumnya sebagai pola" in roster_template
+    assert "roster sudah disiapkan di luar sistem" in roster_template
+    assert "Kunci roster yang sudah siap" in roster_template
+    assert "Kesiapan Finalisasi" in roster_template
+    assert "Sudah dikunci" in roster_template
+    assert "tombol Finalisasi diklik" in roster_template
+    assert ">Copy Roster</span>" not in roster_template
+    assert ">Bulk Shift</span>" not in roster_template
+    assert ">Import CSV</span>" not in roster_template
+    assert ">Lock Roster</span>" not in roster_template
 
 
 def test_shift_workmode_phase7b_bulk_copy_import_and_lock_helpers(workforce_saas_baseline_db):
@@ -1550,6 +1580,8 @@ def test_shift_workmode_phase7b_bulk_copy_import_and_lock_helpers(workforce_saas
         actor,
     )
     assert copied["processed"] == 2
+    assert copied["target_from"] == "2026-07-08"
+    assert copied["target_to"] == "2026-07-09"
 
     class CsvFile:
         filename = "roster.csv"
@@ -1562,7 +1594,31 @@ def test_shift_workmode_phase7b_bulk_copy_import_and_lock_helpers(workforce_saas
 
     imported = presensi._roster_import_csv_from_file(CsvFile(), actor)
     assert imported["processed"] == 1
+    assert imported["target_from"] == "2026-07-10"
+    assert imported["target_to"] == "2026-07-10"
 
+    evidence = presensi._list_employee_rosters(
+        tenant_id=tenant_id,
+        employee_id=3000,
+        date_from="2026-07-08",
+        date_to="2026-07-10",
+    )
+    assert [(row["roster_date"], row["source"]) for row in evidence] == [
+        ("2026-07-08", "copy"),
+        ("2026-07-09", "copy"),
+        ("2026-07-10", "import"),
+    ]
+
+    before_lock = presensi._work_mode_roster_publish_readiness(
+        tenant_id=tenant_id,
+        site_id=10,
+        employee_user_id=None,
+        date_from="2026-07-01",
+        date_to="2026-07-10",
+    )
+    assert before_lock["ready"] is True
+    assert before_lock["locked_count"] == 0
+    assert before_lock["unlocked_count"] >= 5
     locked = presensi._lock_employee_rosters(
         tenant_id=tenant_id,
         site_id=10,
@@ -1571,6 +1627,123 @@ def test_shift_workmode_phase7b_bulk_copy_import_and_lock_helpers(workforce_saas
         actor=actor,
     )
     assert locked >= 5
+    after_lock = presensi._work_mode_roster_publish_readiness(
+        tenant_id=tenant_id,
+        site_id=10,
+        employee_user_id=None,
+        date_from="2026-07-01",
+        date_to="2026-07-10",
+    )
+    assert after_lock["ready"] is True
+    assert after_lock["locked_count"] == after_lock["target_count"]
+    assert after_lock["unlocked_count"] == 0
+    backfilled = presensi._publish_employee_rosters(
+        tenant_id=tenant_id,
+        site_id=10,
+        employee_user_id=300,
+        date_from="2026-07-10",
+        date_to="2026-07-10",
+        actor=actor,
+        allow_locked_backfill=True,
+    )
+    assert backfilled["status"] == "PUBLISHED"
+
+    conn = sqlite3.connect(workforce_saas_baseline_db)
+    try:
+        conn.execute(
+            """
+            UPDATE tenant_settings
+            SET company_profile_required = 0, company_profile_completed = 1
+            WHERE tenant_id = ?
+            """,
+            (tenant_id,),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        _session_user(
+            client,
+            user_id=200,
+            email="global-admin@test.local",
+            role="hr_superadmin",
+            tenant_id=tenant_id,
+        )
+        repeated_lock = client.post(
+            "/dashboard/admin/rosters/lock",
+            data={
+                "csrf_token": "csrf-workforce-saas-baseline",
+                "month": "2026-05",
+                "site_id": "10",
+                "employee_user_id": "300",
+                "date_from": "2026-07-10",
+                "date_to": "2026-07-10",
+            },
+            follow_redirects=False,
+        )
+        with client.session_transaction() as session:
+            messages = [message for _category, message in session.get("_flashes", [])]
+        copied_route = client.post(
+            "/dashboard/admin/rosters/copy",
+            data={
+                "csrf_token": "csrf-workforce-saas-baseline",
+                "month": "2026-07",
+                "employee_ids": "3000",
+                "source_from": "2026-07-08",
+                "source_to": "2026-07-09",
+                "target_from": "2026-08-01",
+            },
+            follow_redirects=False,
+        )
+        imported_route = client.post(
+            "/dashboard/admin/rosters/import",
+            data={
+                "csrf_token": "csrf-workforce-saas-baseline",
+                "month": "2026-07",
+                "roster_csv": (
+                    io.BytesIO(
+                        (
+                            "employee_id,roster_date,shift_id,work_mode_policy_id,status,notes\n"
+                            f"3000,2026-08-03,{day_shift_id},{office_policy['id']},scheduled,Route import\n"
+                        ).encode("utf-8")
+                    ),
+                    "roster.csv",
+                ),
+            },
+            content_type="multipart/form-data",
+            follow_redirects=False,
+        )
+        template_download = client.get("/dashboard/admin/rosters/import-template")
+        roster_evidence = client.get(
+            "/dashboard/admin/rosters?roster_tab=daily&month=2026-07&site_id=10"
+        )
+
+    assert repeated_lock.status_code == 302
+    assert "month=2026-07" in repeated_lock.headers["Location"]
+    assert any("publication sudah ada" in message for message in messages)
+    assert copied_route.status_code == 302
+    assert "roster_tab=daily" in copied_route.headers["Location"]
+    assert "month=2026-08" in copied_route.headers["Location"]
+    assert imported_route.status_code == 302
+    assert "roster_tab=daily" in imported_route.headers["Location"]
+    assert "month=2026-08" in imported_route.headers["Location"]
+    assert template_download.status_code == 200
+    assert template_download.mimetype == "text/csv"
+    assert "template_import_roster.csv" in template_download.headers["Content-Disposition"]
+    assert template_download.get_data(as_text=True).strip() == (
+        "employee_id,roster_date,shift_id,work_mode_policy_id,status,notes"
+    )
+    roster_html = roster_evidence.get_data(as_text=True)
+    assert roster_evidence.status_code == 200
+    assert "Final · Locked" in roster_html
+    assert "Dikunci " in roster_html
+    assert "Global Admin" in roster_html
+    assert "Sumber · Salin Roster" in roster_html
+    assert "Sumber · Import Roster" in roster_html
+    assert "Dicatat " in roster_html
     payload, error = presensi._roster_payload_from_values(
         employee_id=3000,
         employee_user_id=300,
@@ -1607,7 +1780,18 @@ def test_shift_workmode_phase7b_bulk_ui_markers():
     assert "admin.rosters_bulk_generate" in roster_template
     assert "admin.rosters_copy" in roster_template
     assert "admin.rosters_import" in roster_template
+    assert "admin.rosters_import_template" in roster_template
     assert "admin.rosters_lock" in roster_template
+    assert "Kesiapan dihitung ulang saat tombol Finalisasi diklik" in roster_template
+    assert "Download Template CSV" in roster_template
+    assert "Final · Locked" in roster_template
+    assert "Belum difinalisasi" in roster_template
+    assert "approved_by_name" in roster_template
+    assert "updated_by_name" in roster_template
+    assert "Riwayat Publikasi Work Schedule" in roster_template
+    assert "Siap Attendance" in roster_template
+    assert "data-roster-publication-history" in roster_template
+    assert "{% if not publish_readiness.ready %}disabled" not in roster_template
 
 
 def test_shift_workmode_phase8_employee_v2_readiness_work_plan_summary(workforce_saas_baseline_db):

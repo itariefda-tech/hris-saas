@@ -51,7 +51,18 @@
   .employee-account-credential { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--border); border-radius: 9px; background: color-mix(in srgb, var(--panel) 92%, transparent); }
   .employee-account-credential code { display: inline-block; min-height: 20px; overflow-wrap: anywhere; }
   .employee-account-credential code[hidden] { display: none !important; }
-  .employee-account-state { white-space: nowrap; }
+  .employee-account-state {
+    display: -webkit-box;
+    max-width: 170px;
+    overflow: hidden;
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
   .employee-bulk-movement-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   .employee-bulk-movement-grid .form-row { grid-template-columns: 1fr; gap: 7px; }
   .employee-bulk-movement-grid .form-row--wide { grid-column: 1 / -1; }
@@ -92,11 +103,25 @@
   .employee-month-kpi--warning { background: rgba(245,158,11,.08); }
   .employee-month-kpi--warning strong { color: #d97706; }
   .employee-table-wrap { margin-top: 10px; overflow-x: auto; }
+<<<<<<< HEAD
   .employee-table-wrap [data-column-key="department"] { width: calc(22% - 5px); }
+=======
+  .employee-table-wrap table { min-width: 1080px; table-layout: fixed; }
+  .employee-table-wrap [data-column-key="nip"] { width: 12%; white-space: nowrap; }
+  .employee-table-wrap [data-column-key="name"] { width: 27%; }
+  .employee-table-wrap [data-column-key="department"] { width: 10%; }
+  .employee-table-wrap [data-column-key="position"] { width: 12%; }
+  .employee-table-wrap [data-column-key="status"] { width: 8%; }
+  .employee-table-wrap [data-column-key="account-state"] { width: 15%; }
+  .employee-table-wrap [data-column-key="join-date"] { width: 10%; white-space: nowrap; }
+  .employee-table-wrap th:last-child, .employee-table-wrap td:last-child { width: 6%; min-width: 68px; white-space: nowrap; }
+  .employee-table-wrap .employee-status-badge { white-space: nowrap; }
+>>>>>>> dev
   .employee-status-badge { display: inline-flex; align-items: center; padding: 4px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; background: rgba(148,163,184,.16); color: var(--muted); }
   .employee-status-badge.is-active, .employee-status-badge.is-permanent { background: rgba(34,197,94,.16); color: #16a34a; }
   .employee-status-badge.is-inactive, .employee-status-badge.is-resigned, .employee-status-badge.is-terminated { background: rgba(239,68,68,.14); color: #ef4444; }
   .employee-status-badge.is-probation, .employee-status-badge.is-contract { background: rgba(245,158,11,.16); color: #d97706; }
+  .employee-account-state { display: inline-block; max-width: 16ch; color: var(--text); font-size: 12px; font-weight: 600; line-height: 1.35; white-space: normal; overflow-wrap: break-word; }
   .employee-actions { display: flex; justify-content: flex-end; }
   .employee-row-action { position: relative; display: inline-flex; }
   .employee-action-trigger { width: 34px; min-width: 34px; height: 34px; min-height: 34px; justify-content: center; padding: 0; color: var(--accent); }
@@ -417,7 +442,7 @@
               <th data-column-key="account-state">Status Akun</th>
               <th data-column-key="join-date">Tgl gabung</th>
               <th>
-                <span data-employee-bulk-normal>Actions</span>
+                <span data-employee-bulk-normal>Action</span>
                 <label class="employee-bulk-selection-label" data-employee-bulk-hidden hidden>
                   <span>Semua</span>
                   <input type="checkbox" data-employee-bulk-select-all aria-label="Pilih semua Employee pada halaman ini" />
@@ -445,7 +470,7 @@
               <td data-column-key="department">{{ employee.directory_department_name or employee.department_name or employee.department or employee.directory_department_id or employee.department_id or "-" }}</td>
               <td data-column-key="position">{{ employee.directory_position_name or employee.position_name or employee.position or employee.directory_position_id or employee.position_id or "-" }}</td>
               <td data-column-key="status"><span class="employee-status-badge is-{{ employee_status }}">{{ employee_status|replace("_", " ")|title }}</span></td>
-              <td data-column-key="account-state"><span class="employee-status-badge employee-account-state is-{{ employee_account_state }}">{{ employee_account_labels.get(employee_account_state, employee_account_state|replace("_", " ")|title) }}</span></td>
+              <td data-column-key="account-state"><span class="employee-account-state">{{ employee_account_labels.get(employee_account_state, employee_account_state|replace("_", " ")|title) }}</span></td>
               <td data-column-key="join-date">{{ employee.directory_join_date or employee.join_date or employee.hire_date or employee.created_at or "-" }}</td>
               <td>
                 <div class="employee-actions" data-employee-bulk-normal>

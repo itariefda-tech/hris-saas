@@ -3,6 +3,23 @@
 {% set heading = "HR Management" %}
 {% set subtitle = "Employee deployment ke client/site dengan readiness yang terukur" %}
 
+{% block head_extra %}
+<style>
+  .assignment-list-filter { display:grid; gap:14px; margin-bottom:16px; }
+  .assignment-filter-row { display:grid; grid-template-columns:minmax(250px, .75fr) minmax(220px, 1fr) minmax(220px, 1fr); gap:12px; align-items:end; }
+  .assignment-filter-toggle { min-width:0; margin:0; padding:10px 12px; border:1px solid var(--border); border-radius:10px; }
+  .assignment-filter-toggle label { display:inline-flex; align-items:center; gap:5px; margin-right:12px; }
+  .assignment-filter-control { min-width:0; }
+  .assignment-filter-actions { justify-content:flex-start; flex-wrap:nowrap; width:max-content; margin-top:0; }
+  .assignment-filter-actions > .btn { flex:0 0 auto; width:auto; min-width:76px; padding-inline:14px; }
+  .assignment-filter-empty { padding:12px 0; }
+  @media (max-width: 900px) { .assignment-filter-row { grid-template-columns:minmax(220px, .8fr) minmax(0, 1fr); } }
+  @media (max-width: 620px) {
+    .assignment-filter-row { grid-template-columns:1fr; }
+  }
+</style>
+{% endblock %}
+
 {% block body %}
 {% set assignment_tab = request.args.get('tab') or 'list' %}
 <div class="hr-settings-shell">
@@ -70,7 +87,7 @@
     </form>
     {% if excluded_employees %}
     <details class="card" style="margin-top: 16px;">
-      <summary><strong>{{ excluded_employees|length }} Employee belum eligible</strong></summary>
+      <summary><strong>{{ excluded_employees|length }} Employee tidak tersedia untuk Assignment baru</strong></summary>
       <div class="stack" style="margin-top: 12px;">
         {% for e in excluded_employees %}
         <div class="form-row" data-assignment-excluded-employee="{{ e.employee_id }}">
@@ -92,6 +109,64 @@
 </div>
 {% else %}
 <div class="card" id="assignment-list">
+  <form class="assignment-list-filter" method="get" action="{{ url_for('admin.assignments') }}" data-assignment-list-filter>
+    <input type="hidden" name="tab" value="list" />
+    <div class="assignment-filter-row">
+      <fieldset class="assignment-filter-toggle">
+        <legend class="label">Scope</legend>
+        <label><input type="radio" name="scope" value="client" {% if assignment_filters.scope == 'client' %}checked{% endif %} /> Client</label>
+        <label><input type="radio" name="scope" value="site" {% if assignment_filters.scope == 'site' %}checked{% endif %} /> Site</label>
+      </fieldset>
+      <div class="assignment-filter-control">
+        <select class="input" id="assignment-filter-client" name="client_id" required aria-label="Pilih client" data-assignment-filter-client {% if user.role == 'client_admin' %}disabled{% endif %}>
+          <option value="">Pilih client</option>
+          {% for client in clients %}
+          <option value="{{ client.id }}" {% if assignment_filters.client_id == client.id %}selected{% endif %}>{{ client.name }}</option>
+          {% endfor %}
+        </select>
+        {% if user.role == 'client_admin' and assignment_filters.client_id %}<input type="hidden" name="client_id" value="{{ assignment_filters.client_id }}" />{% endif %}
+      </div>
+      <div class="assignment-filter-control" data-assignment-site-row {% if assignment_filters.scope != 'site' %}hidden{% endif %}>
+        <select class="input" id="assignment-filter-site" name="site_id" aria-label="Pilih site" data-assignment-filter-site>
+          <option value="">Pilih site</option>
+          {% for site in sites %}
+          <option value="{{ site.id }}" data-client-id="{{ site.client_id or '' }}" {% if assignment_filters.site_id == site.id %}selected{% endif %}>{{ site.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+    </div>
+    <div class="assignment-filter-row">
+      <fieldset class="assignment-filter-toggle">
+        <legend class="label">Periode</legend>
+        <label><input type="radio" name="date_mode" value="date" {% if assignment_filters.date_mode == 'date' %}checked{% endif %} /> Tanggal</label>
+        <label><input type="radio" name="date_mode" value="month" {% if assignment_filters.date_mode == 'month' %}checked{% endif %} /> Bulan</label>
+        <label><input type="radio" name="date_mode" value="year" {% if assignment_filters.date_mode == 'year' %}checked{% endif %} /> Tahun</label>
+      </fieldset>
+      <div class="assignment-filter-control assignment-date-filter" data-assignment-date-mode="date" {% if assignment_filters.date_mode != 'date' %}hidden{% endif %}>
+        <input class="input" id="assignment-filter-date" type="date" name="filter_date" aria-label="Pilih tanggal" value="{{ assignment_filters.filter_date }}" />
+      </div>
+      <div class="assignment-filter-control assignment-date-filter" data-assignment-date-mode="month" {% if assignment_filters.date_mode != 'month' %}hidden{% endif %}>
+        <input class="input" id="assignment-filter-month" type="month" name="filter_month" aria-label="Pilih bulan" value="{{ assignment_filters.filter_month }}" />
+      </div>
+      <div class="assignment-filter-control assignment-date-filter" data-assignment-date-mode="year" {% if assignment_filters.date_mode != 'year' %}hidden{% endif %}>
+        <select class="input" id="assignment-filter-year" name="filter_year" aria-label="Pilih tahun">
+          <option value="">Pilih tahun</option>
+          {% for year in assignment_filter_years %}
+          <option value="{{ year }}" {% if assignment_filters.filter_year == year|string %}selected{% endif %}>{{ year }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="btn-row assignment-filter-actions">
+        <button class="btn primary" type="submit">Apply</button>
+        <a class="btn secondary" href="{{ url_for('admin.assignments', tab='list') }}">Reset</a>
+      </div>
+    </div>
+  </form>
+  {% if not assignment_filters.client_id %}
+  <div class="muted assignment-filter-empty">Pilih client untuk menampilkan assignment.</div>
+  {% elif assignment_filters.scope == 'site' and not assignment_filters.site_id %}
+  <div class="muted assignment-filter-empty">Pilih site setelah client untuk menampilkan assignment pada scope site.</div>
+  {% endif %}
   <table class="table table-wide assignment-table" aria-label="Daftar assignment">
     <thead>
       <tr>
@@ -106,7 +181,7 @@
       <tr><td colspan="4" class="muted">Belum ada assignment.</td></tr>
       {% endif %}
       {% for a in assignments %}
-      <tr>
+      <tr data-assignment-row="{{ a.id }}" data-assignment-employee-id="{{ a.employee_id or '' }}" data-assignment-client-id="{{ a.client_id or '' }}" data-assignment-site-id="{{ a.site_id or '' }}">
         <td>
           <div class="attendance-cell-pair">
             <div class="attendance-cell-main">
@@ -115,9 +190,7 @@
             <div class="attendance-cell-sub">
               {{ a.employee_number or '-' }} · {{ (a.employment_status or 'draft')|upper }} ·
               {% if a.account_status == 'active' %}Akun aktif{% elif a.account_status == 'not_available' %}Akun belum tersedia{% else %}Akun nonaktif{% endif %}
-            </div>
-            <div class="attendance-cell-sub">
-              <strong>{{ a.start_date|ddmmyyyy }}{% if a.end_date %} - {{ a.end_date|ddmmyyyy }}{% endif %}</strong>
+              <span class="assignment-period"> · {{ a.start_date|ddmmyyyy }}{% if a.end_date %} - {{ a.end_date|ddmmyyyy }}{% endif %}</span>
             </div>
           </div>
         </td>
@@ -257,6 +330,42 @@
         if (startInput) startInput.value = toIsoDate(startInput.value);
         if (endInput) endInput.value = toIsoDate(endInput.value);
       });
+    }
+    const listFilter = document.querySelector("[data-assignment-list-filter]");
+    if (listFilter) {
+      const clientSelect = listFilter.querySelector("[data-assignment-filter-client]");
+      const siteSelect = listFilter.querySelector("[data-assignment-filter-site]");
+      const siteRow = listFilter.querySelector("[data-assignment-site-row]");
+      const scopeInputs = listFilter.querySelectorAll('input[name="scope"]');
+      const dateModeInputs = listFilter.querySelectorAll('input[name="date_mode"]');
+      const syncSite = () => {
+        const scope = listFilter.querySelector('input[name="scope"]:checked')?.value || "client";
+        const clientId = clientSelect?.value || "";
+        if (siteRow) siteRow.hidden = scope !== "site";
+        if (siteSelect) {
+          siteSelect.disabled = scope !== "site" || !clientId;
+          siteSelect.required = scope === "site";
+          siteSelect.querySelectorAll("option[data-client-id]").forEach((option) => {
+            option.hidden = !clientId || option.dataset.clientId !== clientId;
+          });
+          const selected = siteSelect.options[siteSelect.selectedIndex];
+          if (scope !== "site" || !selected || selected.dataset.clientId !== clientId) siteSelect.value = "";
+        }
+      };
+      const syncDateMode = () => {
+        const mode = listFilter.querySelector('input[name="date_mode"]:checked')?.value || "date";
+        listFilter.querySelectorAll("[data-assignment-date-mode]").forEach((row) => {
+          const active = row.dataset.assignmentDateMode === mode;
+          row.hidden = !active;
+          const input = row.querySelector("input");
+          if (input) input.disabled = !active;
+        });
+      };
+      clientSelect?.addEventListener("change", syncSite);
+      scopeInputs.forEach((input) => input.addEventListener("change", syncSite));
+      dateModeInputs.forEach((input) => input.addEventListener("change", syncDateMode));
+      syncSite();
+      syncDateMode();
     }
     const openButtons = document.querySelectorAll("[data-modal-open]");
     const closeButtons = document.querySelectorAll("[data-modal-close]");

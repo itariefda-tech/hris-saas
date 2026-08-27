@@ -364,6 +364,113 @@ def test_rcr1_effective_membership_requires_assignment_and_blocks_overlap(r1b_db
     }
 
 
+def test_rcr1_crew_identity_edit_and_zero_use_delete_are_tenant_safe(r1b_db):
+    _apply_schema()
+    template_id, _ = _active_template()
+    editable_crew = presensi._create_shift_crew(
+        tenant_id=91000,
+        client_id=91100,
+        site_id=91200,
+        template_id=template_id,
+        name="Regu Typo",
+        code="REGU-TYPO",
+        phase_offset_days=1,
+        effective_from="2026-09-01",
+        actor=_actor_a(),
+    )
+    removable_crew = presensi._create_shift_crew(
+        tenant_id=91000,
+        client_id=91100,
+        site_id=91200,
+        template_id=template_id,
+        name="Regu Zero Use",
+        code="REGU-ZERO",
+        phase_offset_days=2,
+        effective_from="2026-09-01",
+        actor=_actor_a(),
+    )
+
+    presensi._update_shift_crew_identity(
+        editable_crew,
+        name="Regu III",
+        code="REGU-III",
+        actor=_actor_a(),
+    )
+    with pytest.raises(ValueError, match="scope tenant"):
+        presensi._update_shift_crew_identity(
+            editable_crew,
+            name="Foreign Edit",
+            code="FOREIGN-EDIT",
+            actor=_actor_b(),
+        )
+    with pytest.raises(ValueError, match="sudah digunakan"):
+        presensi._update_shift_crew_identity(
+            removable_crew,
+            name="Duplicate Code",
+            code="REGU-III",
+            actor=_actor_a(),
+        )
+
+    presensi._delete_unused_shift_crew(removable_crew, _actor_a())
+    membership_id = presensi._add_shift_crew_membership(
+        crew_id=editable_crew,
+        employee_id=91300,
+        assignment_id=91600,
+        role="leader",
+        effective_from="2026-09-01",
+        actor=_actor_a(),
+    )
+    with pytest.raises(ValueError, match="riwayat membership"):
+        presensi._delete_unused_shift_crew(editable_crew, _actor_a())
+
+    conn = presensi._db_connect()
+    try:
+        edited = conn.execute(
+            "SELECT name, code FROM shift_crews WHERE id = ?",
+            (editable_crew,),
+        ).fetchone()
+        removed = conn.execute(
+            "SELECT id FROM shift_crews WHERE id = ?",
+            (removable_crew,),
+        ).fetchone()
+        membership = conn.execute(
+            "SELECT crew_id FROM shift_crew_memberships WHERE id = ?",
+            (membership_id,),
+        ).fetchone()
+        audit_actions = [
+            row["action"]
+            for row in conn.execute(
+                """
+                SELECT action FROM audit_logs
+                WHERE entity_type = 'shift_crew' AND entity_id IN (?, ?)
+                ORDER BY id
+                """,
+                (editable_crew, removable_crew),
+            ).fetchall()
+        ]
+    finally:
+        conn.close()
+
+    assert dict(edited) == {"name": "Regu III", "code": "REGU_III"}
+    assert removed is None
+    assert membership["crew_id"] == editable_crew
+    assert audit_actions == ["CREATE", "CREATE", "UPDATE", "DELETE"]
+
+
+def test_rcr1_crew_action_ui_has_menu_edit_modal_and_delete_guard():
+    template = open(
+        "templates/dashboard/_roster_rotation.html",
+        encoding="utf-8",
+    ).read()
+
+    assert "<th>Aksi</th>" in template
+    assert "data-rotation-crew-menu" in template
+    assert 'data-modal-open="rotation-crew-edit-' in template
+    assert "admin.roster_rotation_crew_update" in template
+    assert "admin.roster_rotation_crew_delete" in template
+    assert "Crew yang memiliki membership atau batch akan ditolak" in template
+
+
 def test_rcr1_tenant_scope_fails_closed_for_template_shift_and_actor(r1b_db):
     _apply_schema()
 

@@ -49,7 +49,7 @@
 
   <dialog class="dc-dialog" data-dc-create-dialog aria-labelledby="dc-create-title">
     <form method="dialog" class="dc-dialog-card" data-dc-create-form>
-      <header><div><span class="dc-kicker">CREATE</span><h3 id="dc-create-title">Buat Kasus Penggantian</h3></div><button class="dc-icon-button" value="cancel" aria-label="Tutup dialog">×</button></header>
+      <header><div><span class="dc-kicker">CREATE</span><h3 id="dc-create-title">Buat Kasus Penggantian</h3></div><button class="dc-icon-button" type="button" data-dc-close-dialog aria-label="Tutup dialog">×</button></header>
       <div class="dc-form-grid">
         <label>Mode
           <select class="input" name="mode" required>
@@ -83,17 +83,17 @@
         </label>
       </div>
       <div class="alert danger" data-dc-create-error role="alert" hidden></div>
-      <footer><button class="btn secondary" value="cancel">Batal</button><button class="btn primary" type="submit" value="default">Buat Kasus</button></footer>
+      <footer><button class="btn secondary" type="button" data-dc-close-dialog>Batal</button><button class="btn primary" type="submit" value="default">Buat Kasus</button></footer>
     </form>
   </dialog>
 
   <dialog class="dc-dialog" data-dc-action-dialog aria-labelledby="dc-action-title">
     <form method="dialog" class="dc-dialog-card" data-dc-action-form>
-      <header><h3 id="dc-action-title" data-dc-action-title>Konfirmasi Aksi</h3><button class="dc-icon-button" value="cancel" aria-label="Tutup dialog">×</button></header>
+      <header><h3 id="dc-action-title" data-dc-action-title>Konfirmasi Aksi</h3><button class="dc-icon-button" type="button" data-dc-close-dialog aria-label="Tutup dialog">×</button></header>
       <p data-dc-action-message></p>
       <div data-dc-action-fields></div>
       <div class="alert danger" data-dc-action-error role="alert" hidden></div>
-      <footer><button class="btn secondary" value="cancel">Batal</button><button class="btn primary" type="submit" value="default" data-dc-action-submit>Lanjutkan</button></footer>
+      <footer><button class="btn secondary" type="button" data-dc-close-dialog>Batal</button><button class="btn primary" type="submit" value="default" data-dc-action-submit>Lanjutkan</button></footer>
     </form>
   </dialog>
 </section>

@@ -41,6 +41,12 @@
       statuses: ["APPLIED", "REVIEWED", "REVIEW_REJECTED", "CLOSED", "REJECTED", "CANCELLED", "EXPIRED"],
     },
   };
+
+  [createDialog, actionDialog].forEach(dialog => {
+    dialog.addEventListener("click", event => {
+      if (event.target === dialog || event.target.closest("[data-dc-close-dialog]")) dialog.close("cancel");
+    });
+  });
   if (!binderContracts[state.binder]) state.binder = "needs_action";
 
   function escapeHtml(value) {
@@ -418,7 +424,6 @@
   updateCreateMode();
 
   createForm.addEventListener("submit", async event => {
-    if (event.submitter?.value === "cancel") return;
     event.preventDefault();
     const data = new FormData(createForm);
     const emergency = data.get("mode") === "emergency";
@@ -443,7 +448,6 @@
   });
 
   actionForm.addEventListener("submit", async event => {
-    if (event.submitter?.value === "cancel") return;
     event.preventDefault();
     const errorNode = actionForm.querySelector("[data-dc-action-error]");
     errorNode.hidden = true;

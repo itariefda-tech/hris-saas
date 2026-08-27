@@ -29,3 +29,23 @@ Employee identity. Work Plan kemudian membaca `employee_rosters` melalui
 `employee_id`. Account tetap prerequisite aksi Attendance, sedangkan Employee legal
 dan PKWT tidak bergantung pada User. Schedule authority tetap roster-only sesuai
 ADR-004 dan output canonical tetap `attendance_events -> attendance_calculations`.
+
+Untuk tenant yang telah menyelesaikan publication cutover, Work Plan hanya ready
+jika Roster locked tercakup `roster_publications` berstatus `PUBLISHED` dan checksum
+item masih cocok. Roster tanpa bukti publication menghasilkan
+`roster_not_published`; perubahan setelah publication menghasilkan
+`roster_publication_drift`. Gate default compatibility/off agar tenant lama tidak
+mendadak kehilangan akses Attendance sebelum backfill terkontrol selesai.
+
+Work Plan resolution provenance membawa `publication_id`, `publication_key`, waktu
+publication, dan checksum Roster. Canonical Attendance writer menyalin key tersebut
+ke `attendance_events.roster_publication_key` serta tetap menyimpan full Work Plan
+snapshot. Dengan demikian setiap event dapat ditelusuri ke Work Schedule resmi
+tanpa menjadikan publication table sebagai schedule authority baru.
+
+P2 menambahkan verifier read-only untuk membandingkan event nyata pada tenant/site/
+tanggal dengan publication aktif. Verifier tidak membuat Attendance sintetis dan
+membedakan `WAITING_ATTENDANCE`, `EVIDENCE_RECORDED`, `PROVENANCE_MISMATCH`, serta
+`PUBLICATION_MISSING`. Drift monitor terjadwal membuat notifikasi in-app idempotent
+untuk operator jadwal; prosedur revisi dan sign-off tetap menggunakan owner Roster
+dan Attendance masing-masing.
