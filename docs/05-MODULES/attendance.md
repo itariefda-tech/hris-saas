@@ -54,3 +54,8 @@ Dashboard Finalisasi mengagregasi expected/evidenced/gap sebagai employee-day ke
 per site. Off-day dikecualikan. `WAITING_ATTENDANCE` tetap informasi operasional yang
 harus dibaca sesuai waktu shift, sedangkan provenance mismatch menjadi alert dan
 tidak diperbaiki dengan event sintetis.
+
+Target online memiliki satu publication aktif dengan 960 item Roster, sementara
+`attendance_events` masih kosong. Verifier untuk hari kerja publication menghasilkan
+`WAITING_ATTENDANCE` dengan nol mismatch; kondisi ini adalah bukti pre-check-in,
+bukan bukti physical-device Attendance.

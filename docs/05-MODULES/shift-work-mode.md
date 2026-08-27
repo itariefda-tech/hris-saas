@@ -71,6 +71,11 @@ di-resolve melalui item Roster site terkait, dan monitor bertanggal mengirim ale
 in-app idempotent untuk drift, missing publication saat gate aktif, serta provenance
 mismatch.
 
+Target rollout 2026-08-27 menempatkan P2 pada release `main@2a2cb24`. Systemd timer
+10 menit aktif untuk tenant publication target dan run awal sukses. Chromium publik
+membuktikan Admin dapat membuka dashboard Finalisasi, detail, dan export evidence;
+Owner tetap ditolak dari route Roster tenant. Check-in fisik belum tersedia.
+
 Rotation/Crew is a deterministic planning tool: template and effective membership produce preview/checksum/batch output, which applies into the canonical roster with existing-data precedence and tenant/site scope. It cannot become a second schedule authority.
 
 Crew identity dapat dikoreksi melalui menu aksi `⋮` yang hanya mengubah nama dan

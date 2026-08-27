@@ -51,8 +51,29 @@ Result: **32 PASS, 0 FAIL, 0 SKIP** in 279.69 seconds.
 
 Additional syntax gate: `.venv/bin/python -m py_compile app.py` — PASS.
 
+## Target rollout and UAT
+
+Release `main@2a2cb24` was deployed through `deploy.sh` after a consistent SQLite
+backup. The deploy gate reported HTTP health success, `integrity=ok`, and the same
+878 pre-existing foreign-key violations before and after startup.
+
+Target evidence:
+
+- publication schema and `attendance_events.roster_publication_key` are present;
+- one active publication contains 960 immutable items for the September window;
+- the 10-minute systemd monitor is enabled/active and its first run exited `0`;
+- authorized Admin login, Finalisasi coverage dashboard, publication detail, and
+  CSV export passed against the public URL;
+- authorized Owner login and console passed, while the tenant Roster route returned
+  `403` as designed;
+- credential drift was repaired only after explicit authorization: a consistent
+  backup preceded one bounded `hr_superadmin` alignment, six old sessions were
+  revoked, and one audit event was recorded;
+- post-UAT database integrity remains `ok`, FK baseline remains 878, publication
+  count remains one, item count remains 960, and Attendance event count remains zero.
+
 ## Remaining external boundary
 
-Hosted scheduler registration, real device check-in, target notification delivery,
-and operator sign-off require explicit target-environment authorization. Local code
-and disposable evidence must not be represented as production proof.
+The verifier returns `WAITING_ATTENDANCE` for the published workday because no real
+Attendance event exists. A physical-device Employee check-in and PIC site sign-off
+remain necessary; no synthetic event was created to close this evidence gap.
