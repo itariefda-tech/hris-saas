@@ -344,7 +344,7 @@
       currentAccountBatch = null;
     } else if (isAccountPhaseK) {
       modalState.textContent = `Preview provisioning tersimpan sebagai batch ${data.batch_id} dan berlaku sampai ${data.preview_expires_at}. Password hanya tersedia sekali setelah execute berhasil.`;
-      if (phaseNote) phaseNote.textContent = 'Phase K: akun dibuat sebagai Registered - Setup pending dengan password unik maksimal 72 jam. Akses tetap dikunci sampai Phase L; Employee, Assignment, PKWT, Attendance, dan Payroll tidak diubah.';
+      if (phaseNote) phaseNote.textContent = 'Akun baru berstatus Registered - Setup pending dengan password unik yang berlaku maksimal 72 jam. Employee menyelesaikan foto referensi dan mengganti password saat login pertama sebelum dapat membuka dashboard. Employee, Assignment, PKWT, Attendance, dan Payroll tidak diubah.';
       currentAccountBatch = {
         batchId: data.batch_id,
         previewToken: data.preview_token,
@@ -632,7 +632,7 @@
     if (!modalState) return;
     const credentials = data.credentials || [];
     modalState.textContent = `${data.created_count || credentials.length} akun dibuat sebagai Registered - Setup pending. Password tidak disimpan dan hanya tersedia pada response sukses ini.`;
-    if (phaseNote) phaseNote.textContent = 'Sampaikan satu per satu melalui jalur privat. Akses dashboard tetap dikunci sampai onboarding Phase L selesai.';
+    if (phaseNote) phaseNote.textContent = 'Sampaikan satu per satu melalui jalur privat. Akses dashboard tersedia setelah Employee menyelesaikan foto referensi dan penggantian password saat login pertama.';
     renderCredentialCards(credentials, 'Akun berhasil didaftarkan');
     if (modalSummary) modalSummary.hidden = true;
     if (accountExecutePanel) accountExecutePanel.hidden = false;
@@ -704,7 +704,7 @@
       if (!response.ok || !payload.ok) throw new Error(payload.message || 'Password sementara tidak dapat dibuat ulang.');
       const result = payload.data || {};
       if (modalState) modalState.textContent = 'Password sebelumnya dan sesi aktif telah dicabut. Password baru hanya tersedia pada response ini.';
-      if (phaseNote) phaseNote.textContent = 'Sampaikan password baru melalui jalur privat. Employee tetap berstatus Setup pending sampai onboarding Phase L.';
+      if (phaseNote) phaseNote.textContent = 'Sampaikan password baru melalui jalur privat. Employee tetap berstatus Setup pending sampai foto referensi dan penggantian password saat login pertama selesai.';
       renderCredentialCards([result], 'Password sementara berhasil dibuat ulang');
     } catch (error) {
       if (modalTitle) modalTitle.textContent = 'Buat ulang password gagal';

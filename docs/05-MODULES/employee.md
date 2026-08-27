@@ -134,6 +134,10 @@ dan session lama; password existing tidak dapat dibaca. Status Directory membeda
 `Unregistered`, `Registered - Setup pending`, `Registered - Ready`, dan
 `Registered - Disabled`.
 
+Istilah fase implementasi tidak ditampilkan pada UI operator. Copy publik menjelaskan
+status akun, masa berlaku password sementara, dan kewajiban login pertama dengan bahasa
+operasional yang kontekstual.
+
 Registrasi mandiri tetap meminta password dan selfie dalam satu request. Assisted User
 `Setup pending` yang memakai credential valid sekarang diarahkan ke gate server-side
 `/account/setup`; semua route/API operasional tetap ditolak sampai foto referensi dan
