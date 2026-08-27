@@ -304,6 +304,50 @@ def test_phase_b_explicit_activation_is_atomic_audited_and_has_no_provisioning_s
     }
 
 
+def test_phase_b_edit_form_cannot_silently_deactivate_active_employee(employee_readiness_phase_b_db):
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        _login(client)
+        readiness = client.get(
+            "/dashboard/admin/employees/80101/activation-readiness"
+        ).get_json()["data"]
+        activated = client.post(
+            "/dashboard/admin/employees/80101/activate",
+            json={
+                "target_status": "active",
+                "expected_readiness_version": readiness["readiness_version"],
+            },
+            headers={"X-CSRF-Token": "csrf-phase-b"},
+        )
+        deactivation_bypass = client.post(
+            "/dashboard/admin/employees/80101/update",
+            data={
+                "csrf_token": "csrf-phase-b",
+                "employee_number": "PHB-READY",
+                "name": "Ready Employee",
+                "email": "ready.employee@example.test",
+                "phone": "081800000001",
+                "address": "Synthetic Registered Address",
+                "gender": "male",
+                "marital_status": "single",
+                "is_active": "0",
+            },
+            follow_redirects=False,
+        )
+
+    assert activated.status_code == 200
+    assert deactivation_bypass.status_code == 302
+    assert "tab=employment" in deactivation_bypass.headers["Location"]
+    assert _state(employee_readiness_phase_b_db) == {
+        "root_is_active": 1,
+        "employment_status": "active",
+        "employee_users": 0,
+        "assignments": 0,
+        "activation_histories": 1,
+    }
+
+
 def test_phase_b_activation_rejects_blockers_and_stale_readiness(employee_readiness_phase_b_db):
     flask_app = presensi.create_app()
     flask_app.config.update(TESTING=True)

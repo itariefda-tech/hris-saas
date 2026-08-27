@@ -77669,6 +77669,7 @@ def admin_bp() -> Blueprint:
             return denied
         before = _employee_by_id(employee_id)
         payload, error = _parse_employee_form(request.form or {})
+        current_is_active = int(_row_get(before, "is_active") or 0)
         is_active = 1 if request.form.get("is_active") == "1" else 0
         if error:
             flash(error)
@@ -77689,8 +77690,11 @@ def admin_bp() -> Blueprint:
             flash(conflict)
             return redirect(url_for("admin.employees_edit", employee_id=employee_id))
         update_scope = payload.get("workforce_scope") == WORKFORCE_SCOPE_INTERNAL_HO
-        if int(_row_get(before, "is_active") or 0) == 0 and is_active == 1:
+        if current_is_active == 0 and is_active == 1:
             flash("Employee Draft/nonaktif tidak dapat diaktifkan dari form edit. Periksa readiness lalu gunakan Aktifkan Employee.")
+            return redirect(url_for("admin.employees_detail", employee_id=employee_id, tab="employment"))
+        if current_is_active == 1 and is_active == 0:
+            flash("Employee aktif tidak dapat dinonaktifkan dari form edit. Gunakan flow lifecycle Employee yang sesuai.")
             return redirect(url_for("admin.employees_detail", employee_id=employee_id, tab="employment"))
         _update_employee(
             employee_id=employee_id,

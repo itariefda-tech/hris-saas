@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: employee
 owner: employee
-last_verified: 2026-08-25
+last_verified: 2026-08-27
 verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/completed-roadmaps/workforce-saas-core/82-EMPLOYEE_DATA_ROADMAP.md
@@ -74,6 +74,12 @@ single-transition, dan Import Review -> Draft -> activation -> Assignment handof
 Combined gate 122 passed tanpa auto User/credential/Attendance/Payroll side effect.
 Directory incomplete filter, legacy Admin Create provisioning behavior, serta
 non-disposable migration/deployment tetap menjadi boundary terpisah.
+
+Compatibility form Edit Employee tidak boleh mengubah root `employees.is_active`
+ke arah mana pun. Aktivasi tetap hanya melalui readiness/`Aktifkan Employee`, dan
+penonaktifan wajib melalui lifecycle Employee yang sesuai. Guard ini mencegah status
+Employment yang tampak aktif tetapi root identity nonaktif, yang dapat memblokir
+provisioning akun secara tepat namun membingungkan operator.
 
 The Employee sidebar owns top-level navigation to List Employee, Add Employee,
 Import XLSX, and Movement & Status. Those child links are the only parent navigation;
