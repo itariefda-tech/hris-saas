@@ -1,6 +1,6 @@
 {% extends "dashboard/base.html" %}
 {% set active = "rosters" %}
-{% set heading = "Bukti Publikasi Work Schedule" %}
+{% set heading = "Publikasi Work Schedule Tersimpan" %}
 {% set subtitle = publication.publication_key %}
 {% block body %}
 <div class="roster-shell">
@@ -18,7 +18,7 @@
     <p class="muted">Dipublikasikan {{ publication.published_at }} oleh {{ publication.published_by_name or publication.published_by_email or "System" }} · checksum {{ publication.source_checksum }}</p>
     {% if not publication.consistency.ok %}<div class="alert danger">Drift terdeteksi: {{ publication.consistency.issue_count }} roster tidak cocok dengan snapshot publication.</div>{% endif %}
     <div class="btn-row">
-      <a class="btn secondary" href="{{ url_for('admin.roster_publication_export', publication_key=publication.publication_key) }}">Export Bukti CSV</a>
+      <a class="btn secondary" href="{{ url_for('admin.roster_publication_export', publication_key=publication.publication_key) }}">Export Data Tersimpan (CSV)</a>
       <a class="btn primary" href="{{ url_for('admin.rosters', roster_tab='lock', month=publication.date_from[:7], site_id=publication.site_id or '') }}">Finalisasi Ulang</a>
       <a class="btn secondary" href="{{ url_for('admin.rosters', roster_tab='daily', month=publication.date_from[:7], site_id=publication.site_id or '') }}">Lihat Roster</a>
     </div>

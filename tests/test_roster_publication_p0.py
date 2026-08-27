@@ -199,7 +199,7 @@ def test_p0_publication_is_atomic_idempotent_and_gates_attendance(duty_coverage_
             f"&site_id={context['site_id']}"
         )
     assert detail.status_code == 200
-    assert "Export Bukti CSV" in detail.get_data(as_text=True)
+    assert "Export Data Tersimpan (CSV)" in detail.get_data(as_text=True)
     assert exported.status_code == 200
     assert "work_schedule_" in exported.headers["Content-Disposition"]
     assert published["publication_key"] in exported.get_data(as_text=True)
@@ -417,7 +417,7 @@ def test_p2_chain_verifier_waits_without_fake_attendance(duty_coverage_app):
     dashboard_html = dashboard.get_data(as_text=True)
     assert dashboard.status_code == 200
     assert "Coverage Roster → Attendance per Site" in dashboard_html
-    assert "1/1 employee-day terbukti" in dashboard_html
+    assert "1/1 employee-day tercatat" in dashboard_html
 
 
 def test_p0_migration_is_repeatable_on_disposable_database(tmp_path):
