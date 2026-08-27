@@ -51,12 +51,6 @@
   .roster-status.is-cancelled { background:rgba(245,158,11,.14); color:#fbbf24; }
   .roster-status.is-locked { background:rgba(59,130,246,.16); color:#93c5fd; }
   .roster-proof { display:grid; gap:3px; }
-  .roster-uat-guide { display:grid; gap:12px; margin-top:12px; }
-  .roster-uat-guide__head { display:flex; gap:12px; justify-content:space-between; align-items:flex-start; }
-  .roster-uat-guide__badge { display:inline-flex; flex:0 0 auto; align-items:center; min-height:26px; border-radius:999px; padding:0 9px; font-size:11px; font-weight:700; background:rgba(59,130,246,.16); color:#93c5fd; }
-  .roster-uat-guide__steps { margin:0; padding-left:22px; display:grid; gap:8px; }
-  .roster-uat-guide__steps strong { color:#f8fafc; }
-  .roster-uat-guide__result { padding:10px 12px; border:1px solid rgba(34,197,94,.28); border-radius:8px; background:rgba(34,197,94,.08); }
   @media (max-width: 980px) {
     .roster-filter-grid:not(.roster-holiday-form-grid),
     .roster-form-grid:not(.roster-daily-form-grid):not(.roster-holiday-form-grid),
@@ -74,7 +68,6 @@
     .roster-list-filter-grid { grid-template-columns:1fr; }
     .roster-list-head { align-items:stretch; flex-direction:column; }
     .roster-list-count { align-self:flex-start; }
-    .roster-uat-guide__head { align-items:flex-start; flex-direction:column; }
   }
 </style>
 
@@ -156,25 +149,6 @@
         <button class="btn primary" type="submit">Simpan Roster</button>
       </div>
     </form>
-  </section>
-
-  <section class="card roster-uat-guide" data-roster-uat-guide aria-labelledby="roster-uat-guide-title">
-    <header class="roster-uat-guide__head">
-      <div>
-        <h3 id="roster-uat-guide-title">Panduan UAT · 3 Employee untuk Roster Harian</h3>
-        <p class="muted">Gunakan tiga Employee uji khusus pada satu site. Jangan memakai Employee operasional atau tanggal yang sudah dipublikasikan.</p>
-      </div>
-      <span class="roster-uat-guide__badge">Tanpa data otomatis</span>
-    </header>
-    <ol class="roster-uat-guide__steps">
-      <li><strong>Siapkan tiga Employee uji.</strong> Buat Employee 1, 2, dan 3 melalui menu Employee, lalu pastikan masing-masing memiliki Assignment aktif pada site yang sama dan dapat dipilih di field Assignment.</li>
-      <li><strong>Buat tiga roster.</strong> Pilih satu tanggal uji dalam periode ini, lalu simpan satu roster Scheduled untuk setiap Employee dengan Shift dan Work Mode eksplisit.</li>
-      <li><strong>Periksa daftar.</strong> Buka <em>Daftar Roster</em>, filter site/tanggal bila diperlukan, dan pastikan ketiga roster tampil dengan employee, shift, work mode, serta status yang benar setelah reload.</li>
-      <li><strong>Uji Edit pada Employee 1.</strong> Ubah shift atau notes, simpan, lalu reload. Hasil yang benar: data berubah satu kali dan audit perubahan tersimpan.</li>
-      <li><strong>Uji Hapus pada Employee 2.</strong> Hapus roster dan konfirmasi dialog. Hasil yang benar: baris hilang setelah reload, sementara audit hapus tetap ada.</li>
-      <li><strong>Uji proteksi pada Employee 3.</strong> Finalisasi roster, lalu pastikan tombol Edit/Hapus tidak tersedia. Jika dilakukan check-in uji sehingga Attendance snapshot tercatat, perubahan roster juga harus ditolak oleh server.</li>
-    </ol>
-    <div class="roster-uat-guide__result"><strong>Hasil lulus:</strong> hanya roster pre-Final dan tanpa snapshot Attendance yang dapat diedit atau dihapus; roster Final maupun yang sudah dipakai Attendance tetap terlindungi.</div>
   </section>
 
   <nav class="tabs rotation-binder-tabs roster-daily-binder-tabs" aria-label="Roster Harian">
