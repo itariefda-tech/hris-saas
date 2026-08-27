@@ -611,6 +611,42 @@ def create_app() -> Flask:
             click.echo(f"Issues: {payload['issue_count']}")
         raise SystemExit(1 if payload["issue_count"] else 0)
 
+    @app.cli.command("roster-publication-monitor-process")
+    @click.option("--tenant-id", type=int, required=True)
+    @click.option("--json-output", is_flag=True)
+    def roster_publication_monitor_process_command(
+        tenant_id: int, json_output: bool
+    ) -> None:
+        """Run drift monitoring and notify schedule operators idempotently."""
+        payload = _process_roster_publication_monitor(tenant_id)
+        if json_output:
+            click.echo(json.dumps(payload, ensure_ascii=True, indent=2))
+        else:
+            click.echo(f"Status: {'OK' if payload['ok'] else 'DRIFT'}")
+            click.echo(f"Notifications: {payload['notifications_created']}")
+        raise SystemExit(1 if payload["issue_count"] else 0)
+
+    @app.cli.command("roster-attendance-chain-verify")
+    @click.option("--tenant-id", type=int, required=True)
+    @click.option("--site-id", type=int, required=True)
+    @click.option("--work-date", required=True)
+    @click.option("--json-output", is_flag=True)
+    def roster_attendance_chain_verify_command(
+        tenant_id: int, site_id: int, work_date: str, json_output: bool
+    ) -> None:
+        """Verify real Attendance events against the active Work Schedule publication."""
+        payload = _roster_attendance_chain_verification(
+            tenant_id=tenant_id, site_id=site_id, work_date=work_date
+        )
+        if json_output:
+            click.echo(json.dumps(payload, ensure_ascii=True, indent=2))
+        else:
+            click.echo(f"Status: {payload['status']}")
+            click.echo(f"Expected employees: {payload['expected_employee_count']}")
+            click.echo(f"Attendance events: {payload['attendance_event_count']}")
+            click.echo(f"Matched publication: {payload['matched_event_count']}")
+        raise SystemExit(1 if payload["status"] == "PROVENANCE_MISMATCH" else 0)
+
     @app.cli.command("shift-r1c-rollback")
     @click.option("--tenant-id", type=int, required=True, help="Tenant pemilik batch.")
     @click.option("--batch-key", required=True, help="Batch apply yang akan di-rollback.")
@@ -59404,6 +59440,140 @@ def _roster_publication_drift_report(tenant_id: int) -> dict:
         "ok": not issues,
         "issues": issues,
     }
+
+
+def _process_roster_publication_monitor(tenant_id: int) -> dict:
+    report = _roster_publication_drift_report(tenant_id)
+    fingerprint = hashlib.sha256(
+        json.dumps(report["issues"], sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+    setting_key = _tenant_app_setting_key(tenant_id, "roster_publication_monitor_state")
+    previous = _get_app_setting(setting_key, {})
+    previous = previous if isinstance(previous, dict) else {}
+    notifications_created = 0
+    if report["issues"] and previous.get("notified_fingerprint") != fingerprint:
+        conn = _db_connect()
+        try:
+            _ensure_notifications_table(conn)
+            recipients = conn.execute(
+                """
+                SELECT id FROM users
+                WHERE tenant_id=? AND is_active=1
+                  AND role IN ('hr_superadmin', 'manager_operational', 'supervisor')
+                ORDER BY id
+                """,
+                (tenant_id,),
+            ).fetchall()
+            message = (
+                f"{len(report['issues'])} publication Work Schedule mengalami drift. "
+                "Buka Finalisasi dan lakukan Finalisasi Ulang sebelum Attendance berjalan."
+            )
+            now = _now_ts()
+            for recipient in recipients:
+                conn.execute(
+                    """
+                    INSERT INTO notifications(user_id,title,message,notification_type,type,is_read,created_at)
+                    VALUES (?, 'Drift Work Schedule terdeteksi', ?, 'error', 'error', 0, ?)
+                    """,
+                    (int(recipient["id"]), message, now),
+                )
+                notifications_created += 1
+            conn.commit()
+        finally:
+            conn.close()
+    state = {
+        "last_checked_at": report["generated_at"],
+        "last_fingerprint": fingerprint,
+        "issue_count": report["issue_count"],
+        "notified_fingerprint": (
+            fingerprint
+            if report["issues"] and notifications_created
+            else previous.get("notified_fingerprint")
+            if report["issues"]
+            else None
+        ),
+    }
+    _set_app_setting(setting_key, state)
+    return {**report, "notifications_created": notifications_created, "state": state}
+
+
+def _roster_attendance_chain_verification(
+    *, tenant_id: int, site_id: int, work_date: str
+) -> dict:
+    date_key = _normalize_date_input(work_date)
+    if not date_key:
+        raise ValueError("work_date tidak valid.")
+    conn = _db_connect()
+    try:
+        _ensure_shift_workmode_payroll_schema(conn)
+        _ensure_attendance_event_contract_schema(conn)
+        publication = conn.execute(
+            """
+            SELECT * FROM roster_publications
+            WHERE tenant_id=? AND site_id=? AND status='PUBLISHED'
+              AND ? BETWEEN date_from AND date_to
+            ORDER BY published_at DESC, id DESC LIMIT 1
+            """,
+            (tenant_id, site_id, date_key),
+        ).fetchone()
+        if not publication:
+            return {
+                "status": "PUBLICATION_MISSING",
+                "tenant_id": tenant_id,
+                "site_id": site_id,
+                "work_date": date_key,
+                "expected_employee_count": 0,
+                "attendance_event_count": 0,
+                "matched_event_count": 0,
+                "mismatched_event_count": 0,
+            }
+        expected_rows = conn.execute(
+            """
+            SELECT DISTINCT i.employee_id
+            FROM roster_publication_items i
+            WHERE i.publication_id=? AND i.roster_date=?
+            ORDER BY i.employee_id
+            """,
+            (int(publication["id"]), date_key),
+        ).fetchall()
+        expected_employee_ids = [int(row["employee_id"]) for row in expected_rows]
+        rows = conn.execute(
+            """
+            SELECT e.id, e.employee_id, e.event_type, e.roster_publication_key
+            FROM attendance_events e
+            WHERE e.tenant_id=? AND e.site_id=? AND e.work_date=?
+              AND EXISTS (
+                  SELECT 1 FROM roster_publication_items i
+                  WHERE i.publication_id=? AND i.roster_date=?
+                    AND i.employee_id=e.employee_id
+              )
+            ORDER BY e.id
+            """,
+            (tenant_id, site_id, date_key, int(publication["id"]), date_key),
+        ).fetchall()
+        matched = [row for row in rows if row["roster_publication_key"] == publication["publication_key"]]
+        mismatched = [row for row in rows if row["roster_publication_key"] != publication["publication_key"]]
+        evidenced_employee_ids = sorted({int(row["employee_id"]) for row in matched})
+        missing_employee_ids = sorted(set(expected_employee_ids) - set(evidenced_employee_ids))
+        status = "WAITING_ATTENDANCE" if not rows else "PROVENANCE_MISMATCH" if mismatched else "EVIDENCE_RECORDED"
+        return {
+            "status": status,
+            "tenant_id": tenant_id,
+            "site_id": site_id,
+            "work_date": date_key,
+            "publication_key": publication["publication_key"],
+            "expected_employee_count": len(expected_employee_ids),
+            "evidenced_employee_count": len(evidenced_employee_ids),
+            "missing_employee_count": len(missing_employee_ids),
+            "attendance_event_count": len(rows),
+            "matched_event_count": len(matched),
+            "mismatched_event_count": len(mismatched),
+            "evidenced_employee_ids": evidenced_employee_ids,
+            "missing_employee_ids": missing_employee_ids,
+            "mismatched_event_ids": [int(row["id"]) for row in mismatched],
+        }
+    finally:
+        conn.close()
 
 
 def _publish_employee_rosters(

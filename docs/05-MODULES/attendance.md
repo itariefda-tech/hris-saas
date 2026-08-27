@@ -42,3 +42,10 @@ publication, dan checksum Roster. Canonical Attendance writer menyalin key terse
 ke `attendance_events.roster_publication_key` serta tetap menyimpan full Work Plan
 snapshot. Dengan demikian setiap event dapat ditelusuri ke Work Schedule resmi
 tanpa menjadikan publication table sebagai schedule authority baru.
+
+P2 menambahkan verifier read-only untuk membandingkan event nyata pada tenant/site/
+tanggal dengan publication aktif. Verifier tidak membuat Attendance sintetis dan
+membedakan `WAITING_ATTENDANCE`, `EVIDENCE_RECORDED`, `PROVENANCE_MISMATCH`, serta
+`PUBLICATION_MISSING`. Drift monitor terjadwal membuat notifikasi in-app idempotent
+untuk operator jadwal; prosedur revisi dan sign-off tetap menggunakan owner Roster
+dan Attendance masing-masing.

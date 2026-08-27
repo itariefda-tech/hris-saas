@@ -63,6 +63,8 @@ Publication detail menyediakan snapshot item, actor, checksum, export CSV, banne
 periode aktif, dan CTA Finalisasi Ulang. Drift monitoring membandingkan setiap
 Roster canonical terhadap checksum item publication aktif. Perubahan yang sah
 ditutup melalui republication atomik; publication lama menjadi `SUPERSEDED`.
+Runbook monitoring, chain verification, revision, dan sign-off berada di
+`docs/08-REFERENCE/shift/ROSTER_PUBLICATION_OPERATIONAL_RUNBOOK.md`.
 
 Rotation/Crew is a deterministic planning tool: template and effective membership produce preview/checksum/batch output, which applies into the canonical roster with existing-data precedence and tenant/site scope. It cannot become a second schedule authority.
 

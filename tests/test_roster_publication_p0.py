@@ -160,6 +160,14 @@ def test_p0_publication_is_atomic_idempotent_and_gates_attendance(duty_coverage_
     ).fetchone()
     conn.close()
     assert persisted_event["roster_publication_key"] == published["publication_key"]
+    chain = presensi._roster_attendance_chain_verification(
+        tenant_id=tenant_id,
+        site_id=context["site_id"],
+        work_date="2026-08-20",
+    )
+    assert chain["status"] == "EVIDENCE_RECORDED"
+    assert chain["matched_event_count"] == 1
+    assert chain["mismatched_event_count"] == 0
 
     history = presensi._list_roster_publications(tenant_id, site_id=context["site_id"])
     assert len(history) == 1
@@ -228,6 +236,10 @@ def test_p0_publication_is_atomic_idempotent_and_gates_attendance(duty_coverage_
     drift_report = presensi._roster_publication_drift_report(tenant_id)
     assert drift_report["ok"] is False
     assert drift_report["issues"][0]["publication_key"] == published["publication_key"]
+    first_monitor = presensi._process_roster_publication_monitor(tenant_id)
+    second_monitor = presensi._process_roster_publication_monitor(tenant_id)
+    assert first_monitor["notifications_created"] >= 1
+    assert second_monitor["notifications_created"] == 0
 
     revised = presensi._publish_employee_rosters(
         tenant_id=tenant_id,
@@ -251,6 +263,97 @@ def test_p0_publication_is_atomic_idempotent_and_gates_attendance(duty_coverage_
     assert presensi._resolve_employee_work_plan(
         context["employee_user_id"], "2026-08-20"
     )["ready"] is True
+    assert presensi._roster_publication_drift_report(tenant_id)["ok"] is True
+    recovered_monitor = presensi._process_roster_publication_monitor(tenant_id)
+    assert recovered_monitor["state"]["notified_fingerprint"] is None
+
+    conn = sqlite3.connect(db_path)
+    conn.execute(
+        "UPDATE employee_rosters SET notes='drift-again', updated_at='2099-01-02 00:00:00' WHERE id = ?",
+        (context["roster_id"],),
+    )
+    conn.commit()
+    conn.close()
+    recurring_monitor = presensi._process_roster_publication_monitor(tenant_id)
+    assert recurring_monitor["notifications_created"] >= 1
+
+
+def test_p2_chain_verifier_waits_without_fake_attendance(duty_coverage_app):
+    _, db_path, contexts, tenant_id, _ = duty_coverage_app
+    context = contexts[tenant_id]
+    _prepare_phase2(db_path, context, create_case=False)
+    conn = sqlite3.connect(db_path)
+    _insert_assignment(conn, context, context["employee_id"], context["employee_user_id"])
+    conn.commit()
+    conn.close()
+    publication = presensi._publish_employee_rosters(
+        tenant_id=tenant_id,
+        site_id=context["site_id"],
+        employee_user_id=context["employee_user_id"],
+        date_from="2026-08-20",
+        date_to="2026-08-20",
+        actor=_actor(context),
+    )
+    waiting = presensi._roster_attendance_chain_verification(
+        tenant_id=tenant_id, site_id=context["site_id"], work_date="2026-08-20"
+    )
+    assert waiting["status"] == "WAITING_ATTENDANCE"
+    assert waiting["attendance_event_count"] == 0
+    assert waiting["evidenced_employee_count"] == 0
+    assert waiting["missing_employee_count"] == 1
+
+    conn = sqlite3.connect(db_path)
+    conn.row_factory = sqlite3.Row
+    event = presensi._attendance_event_contract_from_payload(
+        {
+            "event_type": "checkin",
+            "event_source": "self_service",
+            "event_time": "2026-08-20 07:00:00",
+            "work_date": "2026-08-20",
+            "source_request_id": "p2-mismatch",
+            "tenant_id": tenant_id,
+            "site_id": context["site_id"],
+            "employee_id": context["employee_id"],
+            "employee_user_id": context["employee_user_id"],
+            "roster_publication_key": "wrong-publication",
+        }
+    )
+    presensi._insert_attendance_event_contract_with_conn(conn, event)
+    conn.commit()
+    conn.close()
+    mismatch = presensi._roster_attendance_chain_verification(
+        tenant_id=tenant_id, site_id=context["site_id"], work_date="2026-08-20"
+    )
+    assert mismatch["status"] == "PROVENANCE_MISMATCH"
+    assert mismatch["publication_key"] == publication["publication_key"]
+
+    conn = sqlite3.connect(db_path)
+    conn.execute("DELETE FROM attendance_events")
+    conn.commit()
+    conn.row_factory = sqlite3.Row
+    event = presensi._attendance_event_contract_from_payload(
+        {
+            "event_type": "checkin",
+            "event_source": "self_service",
+            "event_time": "2026-08-20 07:00:00",
+            "work_date": "2026-08-20",
+            "source_request_id": "p2-matched",
+            "tenant_id": tenant_id,
+            "site_id": context["site_id"],
+            "employee_id": context["employee_id"],
+            "employee_user_id": context["employee_user_id"],
+            "roster_publication_key": publication["publication_key"],
+        }
+    )
+    presensi._insert_attendance_event_contract_with_conn(conn, event)
+    conn.commit()
+    conn.close()
+    evidenced = presensi._roster_attendance_chain_verification(
+        tenant_id=tenant_id, site_id=context["site_id"], work_date="2026-08-20"
+    )
+    assert evidenced["status"] == "EVIDENCE_RECORDED"
+    assert evidenced["evidenced_employee_count"] == 1
+    assert evidenced["missing_employee_count"] == 0
 
 
 def test_p0_migration_is_repeatable_on_disposable_database(tmp_path):
