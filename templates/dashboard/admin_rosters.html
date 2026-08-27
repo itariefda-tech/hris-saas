@@ -209,11 +209,12 @@
             <th>Shift<br><span class="attendance-head-sub">Jam</span></th>
             <th>Work Mode<br><span class="attendance-head-sub">Source</span></th>
             <th>Notes</th>
+            <th>Aksi</th>
           </tr>
         </thead>
         <tbody>
           {% if not rosters %}
-          <tr><td colspan="5" class="muted">Belum ada roster pada filter yang dipilih.</td></tr>
+          <tr><td colspan="6" class="muted">Belum ada roster pada filter yang dipilih.</td></tr>
           {% endif %}
           {% for row in rosters %}
           <tr>
@@ -251,12 +252,105 @@
               </div>
             </td>
             <td>{{ row.notes or "-" }}</td>
+            <td>
+              {% if row.locked_at %}
+              <span class="muted">Final<br />Gunakan Finalisasi Ulang</span>
+              {% elif row.source == "duty_coverage" %}
+              <span class="muted">Kelola dari<br />Penggantian</span>
+              {% else %}
+              <div class="btn-row">
+                <button
+                  class="btn secondary"
+                  type="button"
+                  data-roster-edit
+                  data-roster-edit-url="{{ url_for('admin.rosters_edit', roster_id=row.id) }}"
+                  data-roster-id="{{ row.id }}"
+                  data-roster-assignment-id="{{ row.assignment_id or '' }}"
+                  data-roster-date="{{ row.roster_date }}"
+                  data-roster-shift-id="{{ row.shift_id or '' }}"
+                  data-roster-work-mode-policy-id="{{ row.work_mode_policy_id or '' }}"
+                  data-roster-status="{{ row.status }}"
+                  data-roster-notes="{{ (row.notes or '')|e }}"
+                  data-roster-updated-at="{{ row.updated_at or '' }}"
+                >Edit</button>
+                <form method="post" action="{{ url_for('admin.rosters_delete', roster_id=row.id) }}" onsubmit="return confirm('Hapus roster {{ row.employee_name or row.employee_email }} pada {{ row.roster_date|ddmmyyyy }}? Tindakan ini tidak dapat dibatalkan.');">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                  <input type="hidden" name="month" value="{{ month_key }}" />
+                  <input type="hidden" name="expected_updated_at" value="{{ row.updated_at or '' }}" />
+                  <button class="btn danger" type="submit">Hapus</button>
+                </form>
+              </div>
+              {% endif %}
+            </td>
           </tr>
           {% endfor %}
         </tbody>
       </table>
     </div>
   </section>
+
+  <div class="modal" id="rosterEditModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="rosterEditModalTitle">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div>
+          <h3 id="rosterEditModalTitle">Edit Roster Harian</h3>
+          <div class="panel-sub">Perubahan hanya tersedia sebelum roster difinalisasi atau dipakai Attendance.</div>
+        </div>
+        <button class="mini-btn" type="button" data-modal-close aria-label="Tutup">×</button>
+      </div>
+      <form class="roster-form-grid roster-daily-form-grid" id="rosterEditForm" method="post">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <input type="hidden" name="month" value="{{ month_key }}" />
+        <input type="hidden" name="expected_updated_at" id="roster-edit-updated-at" />
+        <div class="form-row">
+          <label class="label" for="roster-edit-assignment">Assignment</label>
+          <select class="input" id="roster-edit-assignment" name="assignment_id" required>
+            <option value="">Pilih assignment aktif</option>
+            {% for item in assignments %}
+            <option value="{{ item.assignment_id }}">{{ item.employee_name or item.employee_email }} · {{ item.site_name or "-" }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-row">
+          <label class="label" for="roster-edit-date">Tanggal</label>
+          <input class="input" id="roster-edit-date" type="date" name="roster_date" required />
+        </div>
+        <div class="form-row">
+          <label class="label" for="roster-edit-shift">Shift</label>
+          <select class="input" id="roster-edit-shift" name="shift_id" required>
+            <option value="">Pilih Shift</option>
+            {% for sh in shift_options %}
+            <option value="{{ sh.id }}">{{ sh.name }}{% if sh.code %} · {{ sh.code }}{% endif %}{% if sh.is_off_day %} · Off Day{% endif %}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-row">
+          <label class="label" for="roster-edit-work-mode">Work Mode</label>
+          <select class="input" id="roster-edit-work-mode" name="work_mode_policy_id" required>
+            <option value="">Pilih Work Mode</option>
+            {% for wm in work_mode_options %}
+            <option value="{{ wm.id }}">{% if wm.key == "ONSITE" %}Office{% elif wm.key == "CLIENT_VISIT" %}Visit{% elif wm.key == "REMOTE" %}Remote{% else %}{{ wm.name }}{% endif %}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-row">
+          <label class="label" for="roster-edit-status">Status</label>
+          <select class="input" id="roster-edit-status" name="status">
+            <option value="scheduled">Scheduled</option>
+            <option value="cancelled">Cancelled</option>
+          </select>
+        </div>
+        <div class="form-row full">
+          <label class="label" for="roster-edit-notes">Notes</label>
+          <input class="input" id="roster-edit-notes" name="notes" maxlength="500" />
+        </div>
+        <div class="btn-row full">
+          <button class="btn secondary" type="button" data-modal-close>Batal</button>
+          <button class="btn primary" type="submit">Simpan Perubahan</button>
+        </div>
+      </form>
+    </div>
+  </div>
 
   {% elif daily_view == "copy" %}
     <form class="card roster-tool-card" method="post" action="{{ url_for('admin.rosters_copy') }}" data-roster-copy>
@@ -610,6 +704,34 @@
       menu.addEventListener("toggle", () => {
         if (!menu.open) return;
         menus.forEach((other) => { if (other !== menu) other.removeAttribute("open"); });
+      });
+    });
+  })();
+  (function () {
+    const modal = document.getElementById("rosterEditModal");
+    const form = document.getElementById("rosterEditForm");
+    if (!modal || !form) return;
+    const fields = {
+      assignment: document.getElementById("roster-edit-assignment"),
+      date: document.getElementById("roster-edit-date"),
+      shift: document.getElementById("roster-edit-shift"),
+      workMode: document.getElementById("roster-edit-work-mode"),
+      status: document.getElementById("roster-edit-status"),
+      notes: document.getElementById("roster-edit-notes"),
+      updatedAt: document.getElementById("roster-edit-updated-at"),
+    };
+    document.querySelectorAll("[data-roster-edit]").forEach((button) => {
+      button.addEventListener("click", () => {
+        form.action = button.dataset.rosterEditUrl || "";
+        fields.assignment.value = button.dataset.rosterAssignmentId || "";
+        fields.date.value = button.dataset.rosterDate || "";
+        fields.shift.value = button.dataset.rosterShiftId || "";
+        fields.workMode.value = button.dataset.rosterWorkModePolicyId || "";
+        fields.status.value = button.dataset.rosterStatus || "scheduled";
+        fields.notes.value = button.dataset.rosterNotes || "";
+        fields.updatedAt.value = button.dataset.rosterUpdatedAt || "";
+        modal.setAttribute("aria-hidden", "false");
+        modal.classList.add("show");
       });
     });
   })();

@@ -45,6 +45,12 @@ schedule authority. Runtime resolution is roster-only: Assignment and legacy Sit
 Shift availability are not schedule fallbacks. Dated Assignment remains a separate
 eligibility/context owner for authoring workflows.
 
+Daftar Roster menyediakan Edit dan Hapus hanya untuk roster yang belum Final,
+belum dipakai oleh snapshot Attendance, dan bukan hasil flow `Penggantian`.
+Edit memakai version check dan dapat memindahkan tanggal typo tanpa membuat duplikasi;
+hapus menyimpan audit snapshot. Roster Final tetap harus melalui Finalisasi Ulang atau
+owner correction yang sesuai agar bukti publikasi dan downstream tetap konsisten.
+
 Assignment Phase E mengubah Work Plan read resolver agar memilih Roster dengan
 canonical `employee_id`; `employee_user_id` hanya compatibility/account metadata.
 Perubahan ini tidak menambah schedule fallback dan tidak mengubah authority

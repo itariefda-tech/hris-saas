@@ -430,6 +430,74 @@ def test_r1b_locked_nonmanual_and_attendance_snapshot_overwrite_guards(r1b_db):
     assert locked_id and import_id
 
 
+def test_r1b_roster_list_edit_moves_date_and_delete_preserves_final_rosters(r1b_db):
+    roster_id = presensi._upsert_employee_roster(
+        _payload(date="2026-08-31"),
+        _actor(),
+    )
+    conn = presensi._db_connect()
+    try:
+        before = conn.execute(
+            "SELECT updated_at FROM employee_rosters WHERE id=?",
+            (roster_id,),
+        ).fetchone()
+    finally:
+        conn.close()
+
+    presensi._update_employee_roster_by_id(
+        roster_id,
+        _payload(
+            date="2026-09-01",
+            shift_id=91501,
+            notes="Corrected roster date",
+            expected_updated_at=before["updated_at"],
+        ),
+        _actor(),
+    )
+    conn = presensi._db_connect()
+    try:
+        moved = conn.execute(
+            "SELECT roster_date, shift_id, notes, updated_at FROM employee_rosters WHERE id=?",
+            (roster_id,),
+        ).fetchone()
+        audit = conn.execute(
+            "SELECT action FROM audit_logs WHERE entity_type='employee_roster' AND entity_id=? ORDER BY id DESC LIMIT 1",
+            (roster_id,),
+        ).fetchone()
+    finally:
+        conn.close()
+    assert tuple(moved[:3]) == ("2026-09-01", 91501, "Corrected roster date")
+    assert audit["action"] == "UPDATE"
+
+    deleted = presensi._delete_employee_roster_by_id(
+        roster_id,
+        expected_updated_at=moved["updated_at"],
+        actor=_actor(),
+    )
+    assert deleted["roster_date"] == "2026-09-01"
+    conn = presensi._db_connect()
+    try:
+        assert conn.execute("SELECT COUNT(*) FROM employee_rosters WHERE id=?", (roster_id,)).fetchone()[0] == 0
+        delete_audit = conn.execute(
+            "SELECT action FROM audit_logs WHERE entity_type='employee_roster' AND entity_id=? ORDER BY id DESC LIMIT 1",
+            (roster_id,),
+        ).fetchone()
+    finally:
+        conn.close()
+    assert delete_audit["action"] == "DELETE"
+
+    final_id = presensi._upsert_employee_roster(_payload(date="2026-09-02"), _actor())
+    presensi._lock_employee_rosters(
+        tenant_id=91000,
+        employee_user_id=91400,
+        date_from="2026-09-02",
+        date_to="2026-09-02",
+        actor=_actor(),
+    )
+    with pytest.raises(ValueError, match="Final"):
+        presensi._delete_employee_roster_by_id(final_id, actor=_actor())
+
+
 def test_r1b_schedule_sync_is_employee_centric_idempotent_and_no_fallback(r1b_db):
     conn = presensi._db_connect()
     try:

@@ -13124,6 +13124,8 @@ def _permission_for_admin_endpoint(endpoint: str | None) -> str | None:
         "admin.roster_publication_detail": "manage_schedule",
         "admin.roster_publication_export": "manage_schedule",
         "admin.rosters_save": "manage_project",
+        "admin.rosters_edit": "manage_project",
+        "admin.rosters_delete": "manage_project",
         "admin.rosters_bulk_generate": "manage_project",
         "admin.rosters_bulk_apply": "manage_project",
         "admin.rosters_copy": "manage_project",
@@ -15651,6 +15653,8 @@ def _admin_endpoint_menu_key(endpoint: str | None) -> str | None:
         "admin.roster_publication_detail": "rosters",
         "admin.roster_publication_export": "rosters",
         "admin.rosters_save": "rosters",
+        "admin.rosters_edit": "rosters",
+        "admin.rosters_delete": "rosters",
         "admin.rosters_bulk_generate": "rosters",
         "admin.rosters_bulk_apply": "rosters",
         "admin.rosters_copy": "rosters",
@@ -56023,6 +56027,166 @@ def _upsert_employee_roster(payload: dict, actor: User | None = None) -> int:
         conn.close()
 
 
+def _assert_employee_roster_mutation_scope(
+    roster: sqlite3.Row | dict,
+    actor: User | None,
+) -> None:
+    if not actor or actor.role in OWNER_ROLES:
+        return
+    roster_tenant_id = int(_row_get(roster, "tenant_id") or 0) or None
+    actor_tenant_id = _resolve_tenant_id_for_user(actor)
+    if not actor_tenant_id or actor_tenant_id != roster_tenant_id:
+        raise ValueError("Actor tidak memiliki scope tenant untuk Employee roster.")
+    if actor.role in CLIENT_ROLES and actor.client_id:
+        roster_client_id = int(_row_get(roster, "client_id") or 0) or None
+        if roster_client_id != int(actor.client_id):
+            raise ValueError("Actor tidak memiliki scope Client untuk Employee roster.")
+
+
+def _employee_roster_by_id_with_conn(conn: sqlite3.Connection, roster_id: int) -> sqlite3.Row:
+    roster = conn.execute(
+        "SELECT * FROM employee_rosters WHERE id = ? LIMIT 1",
+        (roster_id,),
+    ).fetchone()
+    if not roster:
+        raise ValueError("Roster tidak ditemukan.")
+    return roster
+
+
+def _assert_employee_roster_is_mutable_with_conn(
+    conn: sqlite3.Connection,
+    roster: sqlite3.Row | dict,
+    *,
+    expected_updated_at: object = None,
+) -> None:
+    if _row_get(roster, "locked_at"):
+        raise ValueError("Roster sudah Final dan tidak dapat diubah dari Daftar Roster.")
+    if str(_row_get(roster, "source") or "").strip().lower() == "duty_coverage":
+        raise ValueError("Roster Penggantian harus ditangani melalui flow Penggantian.")
+    expected = str(expected_updated_at or "").strip()
+    if expected and expected != str(_row_get(roster, "updated_at") or ""):
+        raise ValueError("Roster berubah sejak terakhir dibuka. Muat ulang sebelum melanjutkan.")
+    if _roster_has_attendance_snapshot_with_conn(conn, roster):
+        raise ValueError("Roster sudah digunakan oleh Attendance snapshot dan tidak dapat diubah.")
+
+
+def _update_employee_roster_by_id(
+    roster_id: int,
+    payload: dict,
+    actor: User | None = None,
+) -> int:
+    conn = _db_connect()
+    try:
+        _ensure_shift_workmode_payroll_schema(conn)
+        existing = _employee_roster_by_id_with_conn(conn, roster_id)
+        _assert_employee_roster_mutation_scope(existing, actor)
+        _assert_employee_roster_is_mutable_with_conn(
+            conn,
+            existing,
+            expected_updated_at=payload.get("expected_updated_at"),
+        )
+        payload = _validate_employee_roster_payload_with_conn(conn, payload)
+        _assert_employee_roster_mutation_scope(payload, actor)
+        duplicate = conn.execute(
+            """
+            SELECT id FROM employee_rosters
+            WHERE tenant_id = ? AND employee_id = ? AND roster_date = ? AND id <> ?
+            LIMIT 1
+            """,
+            (payload["tenant_id"], payload["employee_id"], payload["roster_date"], roster_id),
+        ).fetchone()
+        if duplicate:
+            raise ValueError("Employee sudah memiliki roster pada tanggal tujuan.")
+        compatibility_duplicate = conn.execute(
+            """
+            SELECT id FROM employee_rosters
+            WHERE employee_user_id = ? AND roster_date = ? AND id <> ?
+            LIMIT 1
+            """,
+            (payload["employee_user_id"], payload["roster_date"], roster_id),
+        ).fetchone()
+        if compatibility_duplicate:
+            raise ValueError("Akun Employee sudah memiliki roster pada tanggal tujuan.")
+        now = _now_ts()
+        conn.execute(
+            """
+            UPDATE employee_rosters
+            SET tenant_id = ?, employee_id = ?, employee_user_id = ?, assignment_id = ?,
+                client_id = ?, site_id = ?, shift_id = ?, work_mode_policy_id = ?,
+                work_mode_policy_version_id = ?, work_mode = ?, work_mode_policy_snapshot = ?,
+                work_mode_resolution_provenance = ?, published_at = ?, roster_date = ?,
+                status = ?, source = 'manual', notes = ?, updated_by_user_id = ?, updated_at = ?
+            WHERE id = ?
+            """,
+            (
+                payload["tenant_id"], payload["employee_id"], payload["employee_user_id"],
+                payload.get("assignment_id"), payload.get("client_id"), payload.get("site_id"),
+                payload["shift_id"], payload["work_mode_policy_id"],
+                payload["work_mode_policy_version_id"], payload["work_mode"],
+                payload["work_mode_policy_snapshot"], payload["work_mode_resolution_provenance"],
+                payload["published_at"], payload["roster_date"], payload["status"],
+                payload.get("notes"), actor.id if actor else payload.get("updated_by_user_id"),
+                now, roster_id,
+            ),
+        )
+        conn.commit()
+        _log_audit_event(
+            entity_type="employee_roster",
+            entity_id=roster_id,
+            action="UPDATE",
+            actor=actor,
+            summary="Roster harian Employee diubah dari Daftar Roster.",
+            details={
+                "tenant_id": payload["tenant_id"],
+                "employee_id": payload["employee_id"],
+                "roster_date": payload["roster_date"],
+                "before": dict(existing),
+                "after": payload,
+            },
+        )
+        return roster_id
+    finally:
+        conn.commit()
+        conn.close()
+
+
+def _delete_employee_roster_by_id(
+    roster_id: int,
+    *,
+    expected_updated_at: object = None,
+    actor: User | None = None,
+) -> dict:
+    conn = _db_connect()
+    try:
+        _ensure_shift_workmode_payroll_schema(conn)
+        existing = _employee_roster_by_id_with_conn(conn, roster_id)
+        _assert_employee_roster_mutation_scope(existing, actor)
+        _assert_employee_roster_is_mutable_with_conn(
+            conn,
+            existing,
+            expected_updated_at=expected_updated_at,
+        )
+        conn.execute("DELETE FROM employee_rosters WHERE id = ?", (roster_id,))
+        conn.commit()
+        _log_audit_event(
+            entity_type="employee_roster",
+            entity_id=roster_id,
+            action="DELETE",
+            actor=actor,
+            summary="Roster harian Employee dihapus dari Daftar Roster.",
+            details={
+                "tenant_id": _row_get(existing, "tenant_id"),
+                "employee_id": _row_get(existing, "employee_id"),
+                "roster_date": _row_get(existing, "roster_date"),
+                "before": dict(existing),
+            },
+        )
+        return dict(existing)
+    finally:
+        conn.commit()
+        conn.close()
+
+
 def _date_keys_between(date_from: str, date_to: str, *, limit_days: int = 370) -> list[str]:
     start_key = _normalize_date_input(date_from)
     end_key = _normalize_date_input(date_to)
@@ -74734,6 +74898,39 @@ def admin_bp() -> Blueprint:
                 employee_user_id=payload.get("employee_user_id") or "",
             )
         )
+
+    @bp.route("/rosters/<int:roster_id>/edit", methods=["POST"])
+    def rosters_edit(roster_id: int):
+        user = _current_user()
+        _require_hr_or_client_admin(user)
+        month_key = (request.form.get("month") or _today_key()[:7]).strip()
+        payload, error = _roster_payload_from_form(request.form, user)
+        if error:
+            flash(error)
+            return redirect(url_for("admin.rosters", roster_tab="daily", daily_view="list", month=month_key))
+        try:
+            _update_employee_roster_by_id(roster_id, payload or {}, user)
+            flash("Roster harian berhasil diperbarui.")
+            month_key = str((payload or {}).get("roster_date") or month_key)[:7]
+        except ValueError as err:
+            flash(str(err))
+        return redirect(url_for("admin.rosters", roster_tab="daily", daily_view="list", month=month_key))
+
+    @bp.route("/rosters/<int:roster_id>/delete", methods=["POST"])
+    def rosters_delete(roster_id: int):
+        user = _current_user()
+        _require_hr_or_client_admin(user)
+        month_key = (request.form.get("month") or _today_key()[:7]).strip()
+        try:
+            _delete_employee_roster_by_id(
+                roster_id,
+                expected_updated_at=request.form.get("expected_updated_at"),
+                actor=user,
+            )
+            flash("Roster harian berhasil dihapus.")
+        except ValueError as err:
+            flash(str(err))
+        return redirect(url_for("admin.rosters", roster_tab="daily", daily_view="list", month=month_key))
 
     @bp.route("/rosters/bulk-generate", methods=["POST"])
     def rosters_bulk_generate():
