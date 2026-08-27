@@ -36,3 +36,9 @@ item masih cocok. Roster tanpa bukti publication menghasilkan
 `roster_not_published`; perubahan setelah publication menghasilkan
 `roster_publication_drift`. Gate default compatibility/off agar tenant lama tidak
 mendadak kehilangan akses Attendance sebelum backfill terkontrol selesai.
+
+Work Plan resolution provenance membawa `publication_id`, `publication_key`, waktu
+publication, dan checksum Roster. Canonical Attendance writer menyalin key tersebut
+ke `attendance_events.roster_publication_key` serta tetap menyimpan full Work Plan
+snapshot. Dengan demikian setiap event dapat ditelusuri ke Work Schedule resmi
+tanpa menjadikan publication table sebagai schedule authority baru.

@@ -154,6 +154,15 @@
   </nav>
 
   {% if daily_view == "list" %}
+  {% if active_roster_publication %}
+  <section class="alert {{ 'success' if active_roster_publication.consistency.ok else 'danger' }}" data-roster-publication-banner>
+    <strong>Work Schedule {{ month_key }} {{ 'sudah aktif' if active_roster_publication.consistency.ok else 'perlu Finalisasi Ulang' }}</strong><br />
+    {{ active_roster_publication.employee_count }} employee · {{ active_roster_publication.roster_count }} roster · berlaku {{ active_roster_publication.date_from|ddmmyyyy }}–{{ active_roster_publication.date_to|ddmmyyyy }}.
+    <a href="{{ url_for('admin.roster_publication_detail', publication_key=active_roster_publication.publication_key) }}">Lihat bukti</a>
+  </section>
+  {% else %}
+  <section class="alert {{ 'danger' if roster_publication_gate_enabled else 'info' }}" data-roster-publication-banner><strong>Work Schedule periode ini belum dipublikasikan.</strong> {{ 'Attendance gate tidak memiliki bukti periode aktif.' if roster_publication_gate_enabled else 'Tenant masih dalam mode compatibility; lakukan publication sebelum gate diaktifkan.' }}</section>
+  {% endif %}
   <section class="card roster-list-panel">
     <header class="roster-list-head">
       <div>
@@ -516,7 +525,7 @@
               <td>{{ item.client_name or "Semua client" }}<br><span class="muted">{{ item.site_name or "Semua site" }}</span></td>
               <td><strong>{{ item.employee_count }} employee · {{ item.roster_count }} roster</strong><br><span class="muted">{{ item.workday_count }} kerja · {{ item.offday_count }} off · checksum {{ item.source_checksum[:12] }}</span></td>
               <td><span class="badge {{ 'approved' if item.status == 'PUBLISHED' else 'pending' }}">{{ 'Siap Attendance' if item.status == 'PUBLISHED' else 'Digantikan' }}</span><br><span class="muted">{{ item.locked_count }} locked · {{ item.approved_count }} approved</span></td>
-              <td>{{ item.published_at }}<br><span class="muted">{{ item.published_by_name or item.published_by_email or "System" }}</span></td>
+              <td>{{ item.published_at }}<br><span class="muted">{{ item.published_by_name or item.published_by_email or "System" }}</span><br><a href="{{ url_for('admin.roster_publication_detail', publication_key=item.publication_key) }}">Detail</a> · <a href="{{ url_for('admin.roster_publication_export', publication_key=item.publication_key) }}">Export</a>{% if not item.consistency.ok %} · <a href="{{ url_for('admin.rosters', roster_tab='lock', month=item.date_from[:7], site_id=item.site_id or '') }}">Finalisasi Ulang</a>{% endif %}</td>
             </tr>
             {% else %}
             <tr><td colspan="5" class="muted">Belum ada publication record. Roster locked lama perlu backfill terkontrol sebelum Attendance gate diaktifkan.</td></tr>

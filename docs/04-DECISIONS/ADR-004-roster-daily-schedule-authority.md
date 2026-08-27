@@ -42,6 +42,12 @@ Finalisasi baru harus atomik: completeness validation, lock/approval Roster,
 publication record, immutable item snapshot, dan checksum tersimpan dalam satu
 transaksi. Publication drift membuat Work Plan tidak ready ketika gate tenant aktif.
 
+Publication key dibawa oleh Work Plan resolution provenance dan disimpan eksplisit
+pada canonical `attendance_events.roster_publication_key`. Bukti publikasi dapat
+dilihat dan diekspor, sementara consistency report mendeteksi missing/drifted Roster.
+Republication membuat record baru dan menandai publication sebelumnya
+`SUPERSEDED`; snapshot historis tidak ditimpa.
+
 ## Prohibited Legacy Paths
 
 - a parallel rotation schedule table used directly by Attendance;

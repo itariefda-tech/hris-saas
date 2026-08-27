@@ -59,6 +59,11 @@ dan snapshot Work Mode sebelum lock dan publication dibuat atomik. Attendance
 publication gate dikendalikan per tenant dan default compatibility/off sampai
 locked Roster historis selesai dibackfill serta diverifikasi.
 
+Publication detail menyediakan snapshot item, actor, checksum, export CSV, banner
+periode aktif, dan CTA Finalisasi Ulang. Drift monitoring membandingkan setiap
+Roster canonical terhadap checksum item publication aktif. Perubahan yang sah
+ditutup melalui republication atomik; publication lama menjadi `SUPERSEDED`.
+
 Rotation/Crew is a deterministic planning tool: template and effective membership produce preview/checksum/batch output, which applies into the canonical roster with existing-data precedence and tenant/site scope. It cannot become a second schedule authority.
 
 Crew identity dapat dikoreksi melalui menu aksi `⋮` yang hanya mengubah nama dan

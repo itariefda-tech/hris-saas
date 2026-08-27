@@ -126,6 +126,40 @@ def test_p0_publication_is_atomic_idempotent_and_gates_attendance(duty_coverage_
     assert after["source"] == "roster"
     assert after["ready"] is True
     assert after["resolution_provenance"]["publication_gate_enabled"] is True
+    assert after["resolution_provenance"]["publication_key"] == published["publication_key"]
+
+    conn = sqlite3.connect(db_path)
+    conn.row_factory = sqlite3.Row
+    context_snapshot = {
+        "identity": {
+            "employee_id": context["employee_id"],
+            "user_id": context["employee_user_id"],
+            "employee_email": "publication@test.local",
+        },
+        "assignment": {
+            "tenant_id": tenant_id,
+            "client_id": context["client_id"],
+            "site_id": context["site_id"],
+        },
+        "work_plan_contract": presensi._work_plan_contract(after),
+    }
+    event = presensi._attendance_event_contract_from_payload(
+        {
+            "event_type": "checkin",
+            "event_source": "self_service",
+            "event_time": "2026-08-20 07:00:00",
+            "work_date": "2026-08-20",
+            "source_request_id": "publication-provenance-test",
+        },
+        context=context_snapshot,
+    )
+    event_id = presensi._insert_attendance_event_contract_with_conn(conn, event)
+    conn.commit()
+    persisted_event = conn.execute(
+        "SELECT roster_publication_key FROM attendance_events WHERE id=?", (event_id,)
+    ).fetchone()
+    conn.close()
+    assert persisted_event["roster_publication_key"] == published["publication_key"]
 
     history = presensi._list_roster_publications(tenant_id, site_id=context["site_id"])
     assert len(history) == 1
@@ -143,6 +177,25 @@ def test_p0_publication_is_atomic_idempotent_and_gates_attendance(duty_coverage_
     assert "Riwayat Publikasi Work Schedule" in history_html
     assert published["publication_key"] in history_html
     assert "Siap Attendance" in history_html
+
+    with application.test_client() as client:
+        _login(client, context, role="hr_superadmin")
+        detail = client.get(
+            f"/dashboard/admin/rosters/publications/{published['publication_key']}"
+        )
+        exported = client.get(
+            f"/dashboard/admin/rosters/publications/{published['publication_key']}/export.csv"
+        )
+        daily = client.get(
+            "/dashboard/admin/rosters?roster_tab=daily&month=2026-08"
+            f"&site_id={context['site_id']}"
+        )
+    assert detail.status_code == 200
+    assert "Export Bukti CSV" in detail.get_data(as_text=True)
+    assert exported.status_code == 200
+    assert "work_schedule_" in exported.headers["Content-Disposition"]
+    assert published["publication_key"] in exported.get_data(as_text=True)
+    assert "Work Schedule 2026-08 sudah aktif" in daily.get_data(as_text=True)
 
     conn = sqlite3.connect(db_path)
     conn.row_factory = sqlite3.Row
@@ -172,6 +225,9 @@ def test_p0_publication_is_atomic_idempotent_and_gates_attendance(duty_coverage_
     )
     assert drift["ready"] is False
     assert {item["code"] for item in drift["blockers"]} == {"roster_publication_drift"}
+    drift_report = presensi._roster_publication_drift_report(tenant_id)
+    assert drift_report["ok"] is False
+    assert drift_report["issues"][0]["publication_key"] == published["publication_key"]
 
     revised = presensi._publish_employee_rosters(
         tenant_id=tenant_id,
@@ -214,6 +270,23 @@ def test_p0_migration_is_repeatable_on_disposable_database(tmp_path):
         ).fetchall()
     }
     assert {"roster_publications", "roster_publication_items"} <= tables
+    assert conn.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+    conn.close()
+
+
+def test_p1_attendance_provenance_migration_rehearsal(tmp_path, monkeypatch):
+    db_path = tmp_path / "publication-p1.db"
+    monkeypatch.setattr(presensi, "DB_PATH", str(db_path))
+    presensi._init_db()
+    conn = sqlite3.connect(db_path)
+    columns = {
+        row[1] for row in conn.execute("PRAGMA table_info(attendance_events)").fetchall()
+    }
+    assert "roster_publication_key" in columns
+    indexes = {
+        row[1] for row in conn.execute("PRAGMA index_list(attendance_events)").fetchall()
+    }
+    assert "idx_attendance_events_publication" in indexes
     assert conn.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
     conn.close()
 
