@@ -4288,6 +4288,10 @@ html[data-theme="light"] .hr-settings-shell .tab-btn.live-report-child-tab.activ
   margin: 4px 0;
 }
 
+.rotation-intro > div > p {
+  margin: 0;
+}
+
 .tabs.rotation-binder-tabs {
   display: flex;
   gap: 8px;

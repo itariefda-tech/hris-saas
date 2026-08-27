@@ -442,9 +442,9 @@ def test_rcr4b_client_admin_browser_transfer_preview_apply_reload_persists(r1b_d
                 crew_form.locator('[name="template_id"]').select_option(label="RCR4B Browser Transfer · v1")
                 start_position = crew_form.get_by_label("Jadwal pada Tanggal Mulai")
                 assert start_position.locator("option").first.text_content() == (
-                    "Hari 1 · RCR4B Overnight · hari ke-1"
+                    "RCR4B Overnight · urutan 1"
                 )
-                start_position.select_option(label="Hari 1 · RCR4B Overnight · hari ke-1")
+                start_position.select_option(label="RCR4B Overnight · urutan 1")
                 crew_form.locator('[name="client_id"]').select_option("91100")
                 crew_form.locator('[name="site_id"]').select_option(site_id)
                 crew_form.locator('[name="effective_from"]').fill(start)

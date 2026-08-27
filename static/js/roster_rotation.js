@@ -38,9 +38,8 @@
         occurrenceByShift[shiftKey] = (occurrenceByShift[shiftKey] || 0) + 1;
         var option = document.createElement("option");
         option.value = String(index);
-        option.textContent = "Hari " + (index + 1) + " · "
-          + (day.shift_name || day.shift_code || "Shift") + " · hari ke-"
-          + occurrenceByShift[shiftKey];
+        option.textContent = (day.shift_name || day.shift_code || "Shift")
+          + " · urutan " + occurrenceByShift[shiftKey];
         positionSelect.appendChild(option);
       });
     }

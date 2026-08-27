@@ -1,9 +1,7 @@
 {% set rotation_view = request.args.get('rotation_view') or 'templates' %}
 <section class="rotation-shell" data-rotation-ui>
-  <div class="rotation-intro" aria-labelledby="rotation-page-title">
+  <div class="rotation-intro">
     <div>
-      <div class="hr-binder-eyebrow">Roster Automation</div>
-      <h3 id="rotation-page-title" tabindex="-1">Rotasi &amp; Regu</h3>
       <p class="muted">Susun pola berulang, anggota regu efektif, lalu preview sebelum membuat roster individual.</p>
     </div>
     <span class="badge info">Maks. 31 hari per batch</span>
@@ -160,7 +158,7 @@
           <div class="form-row"><label class="label" for="rotation-crew-name">Nama Regu</label><input class="input" id="rotation-crew-name" name="name" placeholder="Regu I" required /></div>
           <div class="form-row"><label class="label" for="rotation-crew-code">Kode</label><input class="input" id="rotation-crew-code" name="code" placeholder="REGU-I" required /></div>
           <div class="form-row"><label class="label" for="rotation-crew-template">Template Aktif</label><select class="input" id="rotation-crew-template" name="template_id" required data-rotation-crew-template><option value="">Pilih template</option>{% for template in rotation.active_templates %}<option value="{{ template.id }}" data-pattern='{{ template.days|tojson }}'>{{ template.name }} · v{{ template.version }}</option>{% endfor %}</select></div>
-          <div class="form-row"><label class="label" for="rotation-crew-phase">Jadwal pada Tanggal Mulai</label><select class="input" id="rotation-crew-phase" name="phase_offset_days" required data-rotation-start-position><option value="">Pilih template terlebih dahulu</option></select><span class="muted rotation-field-help">Pilih posisi pola yang berlaku tepat pada tanggal efektif Crew. Sistem menyimpan offset internal secara otomatis.</span></div>
+          <div class="form-row"><label class="label" for="rotation-crew-phase">Jadwal pada Tanggal Mulai</label><select class="input" id="rotation-crew-phase" name="phase_offset_days" required data-rotation-start-position><option value="">Pilih template terlebih dahulu</option></select></div>
           <div class="form-row"><label class="label" for="rotation-crew-client">Client</label><select class="input" id="rotation-crew-client" name="client_id" required><option value="">Pilih client</option>{% for client in rotation_clients %}<option value="{{ client.id }}">{{ client.name }}</option>{% endfor %}</select></div>
           <div class="form-row"><label class="label" for="rotation-crew-site">Site</label><select class="input" id="rotation-crew-site" name="site_id" required><option value="">Pilih site</option>{% for site in rotation_sites %}<option value="{{ site.id }}">{{ site.client_name or '-' }} · {{ site.name }}</option>{% endfor %}</select></div>
           <div class="form-row"><label class="label" for="rotation-crew-start">Efektif Mulai</label><input class="input" id="rotation-crew-start" type="date" name="effective_from" required /></div>

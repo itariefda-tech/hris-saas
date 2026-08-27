@@ -58407,11 +58407,11 @@ def _shift_rotation_ui_context(
                     if int(day.get("shift_id") or 0) == shift_id
                 )
                 crew["start_position_label"] = (
-                    f"Hari {offset + 1} · {start_day.get('shift_name') or start_day.get('shift_code') or 'Shift'}"
-                    f" · hari ke-{occurrence}"
+                    f"{start_day.get('shift_name') or start_day.get('shift_code') or 'Shift'}"
+                    f" · urutan {occurrence}"
                 )
             else:
-                crew["start_position_label"] = f"Hari pola {offset + 1}"
+                crew["start_position_label"] = f"Posisi pola {offset + 1}"
             crews.append(crew)
         context["crews"] = crews
         context["active_crews"] = [item for item in crews if item["status"] == "active"]
