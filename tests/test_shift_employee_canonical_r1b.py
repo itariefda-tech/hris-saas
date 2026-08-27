@@ -1,6 +1,7 @@
 import io
 import json
 import sqlite3
+from pathlib import Path
 
 import pytest
 
@@ -181,6 +182,22 @@ def _payload(employee_id=91300, date="2026-08-01", shift_id=91500, **extra):
         "notes": "R1B explicit schedule",
         **extra,
     }
+
+
+def test_r1b_roster_daily_template_includes_three_employee_uat_guide():
+    template = (
+        Path(presensi.__file__).resolve().parent
+        / "templates"
+        / "dashboard"
+        / "admin_rosters.html"
+    ).read_text()
+    assert 'data-roster-uat-guide' in template
+    assert 'Panduan UAT · 3 Employee untuk Roster Harian' in template
+    assert 'Tanpa data otomatis' in template
+    assert 'Uji Edit pada Employee 1.' in template
+    assert 'Uji Hapus pada Employee 2.' in template
+    assert 'Uji proteksi pada Employee 3.' in template
+    assert 'Attendance snapshot' in template
 
 
 def test_r1b_canonical_create_without_operational_context(r1b_db):

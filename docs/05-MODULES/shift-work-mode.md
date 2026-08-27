@@ -50,6 +50,10 @@ belum dipakai oleh snapshot Attendance, dan bukan hasil flow `Penggantian`.
 Edit memakai version check dan dapat memindahkan tanggal typo tanpa membuat duplikasi;
 hapus menyimpan audit snapshot. Roster Final tetap harus melalui Finalisasi Ulang atau
 owner correction yang sesuai agar bukti publikasi dan downstream tetap konsisten.
+Form Roster Harian juga menampilkan panduan UAT tiga Employee yang bersifat read-only:
+operator menyiapkan tiga Employee uji ber-Assignment aktif pada satu site, lalu
+memverifikasi create/list, Edit, Hapus, serta penolakan setelah Final atau snapshot
+Attendance. Panduan tidak membuat Employee, Assignment, ataupun Roster otomatis.
 
 Assignment Phase E mengubah Work Plan read resolver agar memilih Roster dengan
 canonical `employee_id`; `employee_user_id` hanya compatibility/account metadata.
