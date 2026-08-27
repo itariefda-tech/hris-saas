@@ -50,6 +50,15 @@ canonical `employee_id`; `employee_user_id` hanya compatibility/account metadata
 Perubahan ini tidak menambah schedule fallback dan tidak mengubah authority
 `employee_rosters` pada ADR-004.
 
+Finalisasi Work Schedule memiliki publication evidence additive melalui
+`roster_publications` dan `roster_publication_items`. Record tersebut menyimpan
+scope, periode, jumlah Employee/Roster, workday/off-day, actor, waktu, item Roster,
+dan checksum, tetapi tidak menggantikan authority `employee_rosters`. Finalisasi
+memvalidasi kelengkapan Assignment aktif × tanggal, Employee/account aktif, Shift,
+dan snapshot Work Mode sebelum lock dan publication dibuat atomik. Attendance
+publication gate dikendalikan per tenant dan default compatibility/off sampai
+locked Roster historis selesai dibackfill serta diverifikasi.
+
 Rotation/Crew is a deterministic planning tool: template and effective membership produce preview/checksum/batch output, which applies into the canonical roster with existing-data precedence and tenant/site scope. It cannot become a second schedule authority.
 
 Crew identity dapat dikoreksi melalui menu aksi `⋮` yang hanya mengubah nama dan

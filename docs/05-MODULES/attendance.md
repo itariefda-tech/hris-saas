@@ -29,3 +29,10 @@ Employee identity. Work Plan kemudian membaca `employee_rosters` melalui
 `employee_id`. Account tetap prerequisite aksi Attendance, sedangkan Employee legal
 dan PKWT tidak bergantung pada User. Schedule authority tetap roster-only sesuai
 ADR-004 dan output canonical tetap `attendance_events -> attendance_calculations`.
+
+Untuk tenant yang telah menyelesaikan publication cutover, Work Plan hanya ready
+jika Roster locked tercakup `roster_publications` berstatus `PUBLISHED` dan checksum
+item masih cocok. Roster tanpa bukti publication menghasilkan
+`roster_not_published`; perubahan setelah publication menghasilkan
+`roster_publication_drift`. Gate default compatibility/off agar tenant lama tidak
+mendadak kehilangan akses Attendance sebelum backfill terkontrol selesai.

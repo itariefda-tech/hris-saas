@@ -1637,6 +1637,16 @@ def test_shift_workmode_phase7b_bulk_copy_import_and_lock_helpers(workforce_saas
     assert after_lock["ready"] is True
     assert after_lock["locked_count"] == after_lock["target_count"]
     assert after_lock["unlocked_count"] == 0
+    backfilled = presensi._publish_employee_rosters(
+        tenant_id=tenant_id,
+        site_id=10,
+        employee_user_id=300,
+        date_from="2026-07-10",
+        date_to="2026-07-10",
+        actor=actor,
+        allow_locked_backfill=True,
+    )
+    assert backfilled["status"] == "PUBLISHED"
 
     conn = sqlite3.connect(workforce_saas_baseline_db)
     try:
@@ -1668,8 +1678,8 @@ def test_shift_workmode_phase7b_bulk_copy_import_and_lock_helpers(workforce_saas
                 "csrf_token": "csrf-workforce-saas-baseline",
                 "month": "2026-05",
                 "site_id": "10",
-                "employee_user_id": "",
-                "date_from": "2026-07-01",
+                "employee_user_id": "300",
+                "date_from": "2026-07-10",
                 "date_to": "2026-07-10",
             },
             follow_redirects=False,
@@ -1713,7 +1723,7 @@ def test_shift_workmode_phase7b_bulk_copy_import_and_lock_helpers(workforce_saas
 
     assert repeated_lock.status_code == 302
     assert "month=2026-07" in repeated_lock.headers["Location"]
-    assert any("sudah terkunci" in message for message in messages)
+    assert any("publication sudah ada" in message for message in messages)
     assert copied_route.status_code == 302
     assert "roster_tab=daily" in copied_route.headers["Location"]
     assert "month=2026-08" in copied_route.headers["Location"]
@@ -1778,6 +1788,9 @@ def test_shift_workmode_phase7b_bulk_ui_markers():
     assert "Belum difinalisasi" in roster_template
     assert "approved_by_name" in roster_template
     assert "updated_by_name" in roster_template
+    assert "Riwayat Publikasi Work Schedule" in roster_template
+    assert "Siap Attendance" in roster_template
+    assert "data-roster-publication-history" in roster_template
     assert "{% if not publish_readiness.ready %}disabled" not in roster_template
 
 

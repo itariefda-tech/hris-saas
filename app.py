@@ -530,6 +530,71 @@ def create_app() -> Flask:
                 click.echo(f"{key}: {value}")
         raise SystemExit(1 if payload.get("status") in {"blocked", "failed"} else 0)
 
+    @app.cli.command("roster-publication-backfill")
+    @click.option("--tenant-id", type=int, required=True)
+    @click.option("--site-id", type=int, required=True)
+    @click.option("--date-from", required=True)
+    @click.option("--date-to", required=True)
+    @click.option("--actor-user-id", type=int, required=True)
+    @click.option("--apply", "apply_changes", is_flag=True)
+    @click.option("--expected-checksum", default=None)
+    @click.option("--enable-gate", is_flag=True)
+    @click.option("--json-output", is_flag=True)
+    def roster_publication_backfill_command(
+        tenant_id: int,
+        site_id: int,
+        date_from: str,
+        date_to: str,
+        actor_user_id: int,
+        apply_changes: bool,
+        expected_checksum: str | None,
+        enable_gate: bool,
+        json_output: bool,
+    ) -> None:
+        """Dry-run or backfill locked Roster into publication evidence."""
+        row = _get_user_by_id(actor_user_id)
+        if not row or int(_row_get(row, "tenant_id") or 0) != tenant_id:
+            raise click.ClickException("Actor user tidak ditemukan pada tenant target.")
+        if apply_changes and not expected_checksum:
+            raise click.ClickException("--expected-checksum wajib untuk apply.")
+        actor = User(
+            id=int(row["id"]),
+            email=row["email"],
+            role=row["role"],
+            name=row["name"],
+            tier=_row_get(row, "tier"),
+            tenant_id=tenant_id,
+            client_id=_row_get(row, "client_id"),
+            site_id=_row_get(row, "site_id"),
+        )
+        try:
+            payload = _publish_employee_rosters(
+                tenant_id=tenant_id,
+                site_id=site_id,
+                employee_user_id=None,
+                date_from=date_from,
+                date_to=date_to,
+                actor=actor,
+                allow_locked_backfill=True,
+                dry_run=not apply_changes,
+                expected_source_checksum=expected_checksum,
+            )
+            if apply_changes and enable_gate:
+                _set_app_setting(
+                    _tenant_app_setting_key(tenant_id, ROSTER_PUBLICATION_GATE_SETTING),
+                    True,
+                )
+                payload["publication_gate_enabled"] = True
+        except ValueError as exc:
+            raise click.ClickException(str(exc)) from exc
+        if json_output:
+            click.echo(json.dumps(payload, ensure_ascii=True, indent=2))
+        else:
+            click.echo(f"Status: {payload.get('status')}")
+            click.echo(f"Roster: {payload.get('roster_count', 0)}")
+            click.echo(f"Employee: {payload.get('employee_count', 0)}")
+            click.echo(f"Source checksum: {payload.get('source_checksum')}")
+
     @app.cli.command("shift-r1c-rollback")
     @click.option("--tenant-id", type=int, required=True, help="Tenant pemilik batch.")
     @click.option("--batch-key", required=True, help="Batch apply yang akan di-rollback.")
@@ -41607,6 +41672,64 @@ def _ensure_shift_workmode_payroll_schema(conn: sqlite3.Connection) -> None:
 
     conn.execute(
         """
+        CREATE TABLE IF NOT EXISTS roster_publications (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            publication_key TEXT NOT NULL UNIQUE,
+            tenant_id INTEGER NOT NULL,
+            client_id INTEGER,
+            site_id INTEGER,
+            employee_user_id INTEGER,
+            date_from TEXT NOT NULL,
+            date_to TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'PUBLISHED',
+            employee_count INTEGER NOT NULL DEFAULT 0,
+            roster_count INTEGER NOT NULL DEFAULT 0,
+            workday_count INTEGER NOT NULL DEFAULT 0,
+            offday_count INTEGER NOT NULL DEFAULT 0,
+            locked_count INTEGER NOT NULL DEFAULT 0,
+            approved_count INTEGER NOT NULL DEFAULT 0,
+            source_checksum TEXT NOT NULL,
+            summary_json TEXT NOT NULL,
+            published_by_user_id INTEGER,
+            published_at TEXT NOT NULL,
+            superseded_at TEXT,
+            superseded_by_publication_id INTEGER,
+            created_at TEXT NOT NULL,
+            FOREIGN KEY (published_by_user_id) REFERENCES users(id) ON DELETE SET NULL,
+            FOREIGN KEY (superseded_by_publication_id) REFERENCES roster_publications(id) ON DELETE SET NULL
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS roster_publication_items (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            publication_id INTEGER NOT NULL,
+            roster_id INTEGER NOT NULL,
+            employee_id INTEGER NOT NULL,
+            roster_date TEXT NOT NULL,
+            shift_id INTEGER,
+            work_mode_policy_version_id INTEGER,
+            roster_updated_at TEXT,
+            roster_checksum TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            UNIQUE(publication_id, roster_id),
+            FOREIGN KEY (publication_id) REFERENCES roster_publications(id) ON DELETE RESTRICT,
+            FOREIGN KEY (roster_id) REFERENCES employee_rosters(id) ON DELETE RESTRICT
+        )
+        """
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_roster_publications_scope_period "
+        "ON roster_publications(tenant_id, site_id, date_from, date_to, status)"
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_roster_publication_items_roster "
+        "ON roster_publication_items(roster_id, publication_id)"
+    )
+
+    conn.execute(
+        """
         CREATE TABLE IF NOT EXISTS shift_r1c_migration_batches (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             batch_key TEXT NOT NULL UNIQUE,
@@ -54747,6 +54870,31 @@ def _resolve_employee_work_plan_with_conn(
             }
         )
         blockers = []
+        if _roster_publication_gate_enabled(
+            int(_row_get(roster, "tenant_id") or _row_get(roster, "site_tenant_id") or 0) or None
+        ):
+            publication_item = conn.execute(
+                """
+                SELECT i.roster_checksum, p.publication_key, p.published_at
+                FROM roster_publication_items i
+                JOIN roster_publications p ON p.id = i.publication_id
+                WHERE i.roster_id = ? AND p.status = 'PUBLISHED'
+                  AND ? BETWEEN p.date_from AND p.date_to
+                ORDER BY p.published_at DESC, p.id DESC
+                LIMIT 1
+                """,
+                (int(_row_get(roster, "id") or 0), target_date),
+            ).fetchone()
+            if not _row_get(roster, "locked_at") or not publication_item:
+                blockers.append({
+                    "code": "roster_not_published",
+                    "message": "Jadwal tersedia tetapi belum difinalisasi untuk Attendance.",
+                })
+            elif publication_item["roster_checksum"] != _roster_publication_checksum(dict(roster)):
+                blockers.append({
+                    "code": "roster_publication_drift",
+                    "message": "Roster berubah setelah publikasi dan wajib direvisi melalui Finalisasi.",
+                })
         if site_id and not _row_get(roster, "site_row_id"):
             blockers.append({"code": "site_missing", "message": "Site pada roster tidak ditemukan."})
         elif site_id and int(_row_get(roster, "site_is_active", 1) or 0) != 1:
@@ -54826,6 +54974,7 @@ def _resolve_employee_work_plan_with_conn(
                 "authoritative_source": "employee_rosters",
                 "roster_id": int(_row_get(roster, "id") or 0) or None,
                 "roster_source": _row_get(roster, "source"),
+                "publication_gate_enabled": _roster_publication_gate_enabled(tenant_id),
                 "employee_id": int(_row_get(roster, "employee_id") or 0) or None,
                 "business_date": target_date,
                 "assignment_id": int(_row_get(roster, "assignment_id") or 0) or None,
@@ -59032,6 +59181,338 @@ def _lock_employee_rosters(
         return locked
     finally:
         conn.commit()
+        conn.close()
+
+
+ROSTER_PUBLICATION_GATE_SETTING = "roster_publication_gate_enabled"
+
+
+def _roster_publication_gate_enabled(tenant_id: int | None) -> bool:
+    if not tenant_id:
+        return False
+    return _bool_setting(
+        _get_app_setting(
+            _tenant_app_setting_key(tenant_id, ROSTER_PUBLICATION_GATE_SETTING),
+            False,
+        ),
+        False,
+    )
+
+
+def _roster_publication_checksum(row: dict) -> str:
+    payload = {
+        "roster_id": int(row.get("id") or 0),
+        "employee_id": int(row.get("employee_id") or 0),
+        "employee_user_id": int(row.get("employee_user_id") or 0) or None,
+        "assignment_id": int(row.get("assignment_id") or 0) or None,
+        "client_id": int(row.get("client_id") or 0) or None,
+        "site_id": int(row.get("site_id") or 0) or None,
+        "roster_date": row.get("roster_date"),
+        "shift_id": int(row.get("shift_id") or 0) or None,
+        "work_mode_policy_id": int(row.get("work_mode_policy_id") or 0) or None,
+        "work_mode_policy_version_id": int(row.get("work_mode_policy_version_id") or 0) or None,
+        "work_mode": row.get("work_mode"),
+        "status": row.get("status"),
+        "source": row.get("source"),
+        "source_reference": row.get("source_reference"),
+        "notes": row.get("notes"),
+        "locked_at": row.get("locked_at"),
+        "approved_at": row.get("approved_at"),
+        "updated_at": row.get("updated_at"),
+    }
+    return hashlib.sha256(
+        json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+
+
+def _list_roster_publications(
+    tenant_id: int | None,
+    *,
+    site_id: int | None = None,
+    limit: int = 50,
+) -> list[dict]:
+    conn = _db_connect()
+    try:
+        _ensure_shift_workmode_payroll_schema(conn)
+        clauses = ["p.tenant_id = ?"]
+        params: list[object] = [tenant_id]
+        if site_id:
+            clauses.append("p.site_id = ?")
+            params.append(site_id)
+        params.append(max(1, min(int(limit), 200)))
+        rows = conn.execute(
+            f"""
+            SELECT p.*, s.name AS site_name, c.name AS client_name,
+                   u.name AS published_by_name, u.email AS published_by_email
+            FROM roster_publications p
+            LEFT JOIN sites s ON s.id = p.site_id
+            LEFT JOIN clients c ON c.id = p.client_id
+            LEFT JOIN users u ON u.id = p.published_by_user_id
+            WHERE {' AND '.join(clauses)}
+            ORDER BY p.published_at DESC, p.id DESC
+            LIMIT ?
+            """,
+            tuple(params),
+        ).fetchall()
+        publications = []
+        for row in rows:
+            item = dict(row)
+            try:
+                item["summary"] = json.loads(item.get("summary_json") or "{}")
+            except (TypeError, ValueError):
+                item["summary"] = {}
+            publications.append(item)
+        return publications
+    finally:
+        conn.close()
+
+
+def _publish_employee_rosters(
+    *,
+    tenant_id: int,
+    site_id: int | None,
+    employee_user_id: int | None,
+    date_from: str,
+    date_to: str,
+    actor: User,
+    allow_locked_backfill: bool = False,
+    dry_run: bool = False,
+    expected_source_checksum: str | None = None,
+) -> dict:
+    date_keys = _date_keys_between(date_from, date_to, limit_days=370)
+    conn = _db_connect()
+    conn.row_factory = sqlite3.Row
+    try:
+        _ensure_shift_workmode_payroll_schema(conn)
+        conn.commit()
+        conn.execute("BEGIN IMMEDIATE")
+        clauses = [
+            "r.tenant_id = ?",
+            "r.roster_date BETWEEN ? AND ?",
+            "lower(COALESCE(r.status, 'scheduled')) NOT IN ('cancelled', 'deleted')",
+        ]
+        params: list[object] = [tenant_id, date_keys[0], date_keys[-1]]
+        if site_id:
+            clauses.append("r.site_id = ?")
+            params.append(site_id)
+        if employee_user_id:
+            clauses.append("r.employee_user_id = ?")
+            params.append(employee_user_id)
+        rows = [
+            dict(row)
+            for row in conn.execute(
+                f"""
+                SELECT r.*, sh.is_off_day
+                FROM employee_rosters r
+                LEFT JOIN shifts sh ON sh.id = r.shift_id
+                WHERE {' AND '.join(clauses)}
+                ORDER BY r.roster_date, r.employee_id, r.id
+                """,
+                tuple(params),
+            ).fetchall()
+        ]
+        had_locked_rosters = any(row.get("locked_at") for row in rows)
+        if not rows:
+            raise ValueError("Tidak ada roster aktif pada scope dan periode finalisasi.")
+        expected_dates = set(date_keys)
+        roster_by_employee: dict[int, set[str]] = {}
+        expected_by_employee: dict[int, set[str]] = {}
+        blockers: list[str] = []
+        assignment_clauses = [
+            "a.tenant_id = ?",
+            "UPPER(COALESCE(a.status, 'ACTIVE')) = 'ACTIVE'",
+            "a.archived_at IS NULL",
+            "a.start_date <= ?",
+            "(a.end_date IS NULL OR a.end_date >= ?)",
+        ]
+        assignment_params: list[object] = [tenant_id, date_keys[-1], date_keys[0]]
+        if site_id:
+            assignment_clauses.append("a.site_id = ?")
+            assignment_params.append(site_id)
+        if employee_user_id:
+            assignment_clauses.append("a.employee_user_id = ?")
+            assignment_params.append(employee_user_id)
+        assignments = conn.execute(
+            f"""
+            SELECT a.employee_id, a.employee_user_id, a.start_date, a.end_date,
+                   e.is_active AS employee_is_active,
+                   u.is_active AS account_is_active
+            FROM assignments a
+            LEFT JOIN employees e ON e.id = a.employee_id
+            LEFT JOIN users u ON u.id = a.employee_user_id
+            WHERE {' AND '.join(assignment_clauses)}
+            """,
+            tuple(assignment_params),
+        ).fetchall()
+        for assignment in assignments:
+            canonical_id = int(assignment["employee_id"] or 0)
+            if not canonical_id:
+                blockers.append(
+                    f"Assignment employee_user #{assignment['employee_user_id']} belum terhubung ke Employee canonical."
+                )
+                continue
+            if int(assignment["employee_is_active"] or 0) != 1:
+                blockers.append(f"Employee #{canonical_id} tidak aktif pada periode finalisasi.")
+            if int(assignment["account_is_active"] or 0) != 1:
+                blockers.append(f"Akun Attendance Employee #{canonical_id} tidak aktif.")
+            active_dates = {
+                date_key for date_key in date_keys
+                if date_key >= assignment["start_date"]
+                and (not assignment["end_date"] or date_key <= assignment["end_date"])
+            }
+            expected_by_employee.setdefault(canonical_id, set()).update(active_dates)
+        for row in rows:
+            employee_id = int(row.get("employee_id") or 0)
+            if not employee_id:
+                blockers.append(f"Roster #{row['id']} belum terhubung ke Employee canonical.")
+                continue
+            roster_by_employee.setdefault(employee_id, set()).add(row["roster_date"])
+            policy, error = _work_mode_policy_from_roster_snapshot(row)
+            if not policy:
+                blockers.append(f"Roster #{row['id']}: {error}")
+            if not row.get("shift_id"):
+                blockers.append(f"Roster #{row['id']} belum memiliki shift.")
+        if not expected_by_employee:
+            blockers.append("Tidak ada Assignment aktif pada scope dan periode finalisasi.")
+        for employee_id, required_dates in expected_by_employee.items():
+            covered_dates = roster_by_employee.get(employee_id, set())
+            missing = sorted(required_dates - covered_dates)
+            if missing:
+                blockers.append(
+                    f"Employee #{employee_id} belum memiliki roster untuk {len(missing)} tanggal."
+                )
+        unexpected_employees = sorted(set(roster_by_employee) - set(expected_by_employee))
+        if unexpected_employees:
+            blockers.append(
+                f"{len(unexpected_employees)} employee memiliki roster tanpa Assignment aktif pada periode ini."
+            )
+        if blockers:
+            raise ValueError("Finalisasi diblokir: " + "; ".join(blockers[:10]))
+
+        now = _now_ts()
+        for row in rows:
+            if not row.get("locked_at"):
+                row["locked_at"] = now
+                row["approved_at"] = row.get("approved_at") or now
+                row["updated_at"] = now
+        row_checksums = [_roster_publication_checksum(row) for row in rows]
+        source_checksum = hashlib.sha256("".join(row_checksums).encode("utf-8")).hexdigest()
+        existing = conn.execute(
+            """
+            SELECT * FROM roster_publications
+            WHERE tenant_id = ? AND COALESCE(site_id, 0) = COALESCE(?, 0)
+              AND COALESCE(employee_user_id, 0) = COALESCE(?, 0)
+              AND date_from = ? AND date_to = ? AND status = 'PUBLISHED'
+            ORDER BY id DESC LIMIT 1
+            """,
+            (tenant_id, site_id, employee_user_id, date_keys[0], date_keys[-1]),
+        ).fetchone()
+        if existing and existing["source_checksum"] == source_checksum:
+            return {**dict(existing), "idempotent_replay": True}
+        if had_locked_rosters and not existing and not allow_locked_backfill:
+            raise ValueError("Scope berisi roster locked tanpa publication record. Jalankan backfill terkontrol.")
+
+        publication_key = f"rsp-{secrets.token_hex(12)}"
+        client_ids = {int(row.get("client_id") or 0) for row in rows if row.get("client_id")}
+        site_ids = {int(row.get("site_id") or 0) for row in rows if row.get("site_id")}
+        summary = {
+            "employee_count": len(expected_by_employee),
+            "roster_count": len(rows),
+            "workday_count": sum(1 for row in rows if not int(row.get("is_off_day") or 0)),
+            "offday_count": sum(1 for row in rows if int(row.get("is_off_day") or 0)),
+            "date_from": date_keys[0],
+            "date_to": date_keys[-1],
+        }
+        if dry_run:
+            conn.rollback()
+            return {
+                "status": "DRY_RUN",
+                "source_checksum": source_checksum,
+                "locked_backfill": had_locked_rosters,
+                **summary,
+            }
+        if expected_source_checksum is not None and expected_source_checksum != source_checksum:
+            raise ValueError("Checksum roster berubah sejak dry-run. Jalankan dry-run ulang.")
+        conn.execute(
+            f"""
+            UPDATE employee_rosters
+            SET locked_at = COALESCE(locked_at, ?), approved_at = COALESCE(approved_at, ?),
+                approved_by_user_id = COALESCE(approved_by_user_id, ?),
+                updated_by_user_id = CASE WHEN locked_at IS NULL THEN ? ELSE updated_by_user_id END,
+                updated_at = CASE WHEN locked_at IS NULL THEN ? ELSE updated_at END
+            WHERE {' AND '.join(clause.replace('r.', '') for clause in clauses)}
+            """,
+            (now, now, actor.id, actor.id, now, *params),
+        )
+        cur = conn.execute(
+            """
+            INSERT INTO roster_publications(
+                publication_key, tenant_id, client_id, site_id, employee_user_id,
+                date_from, date_to, status, employee_count, roster_count,
+                workday_count, offday_count, locked_count, approved_count,
+                source_checksum, summary_json, published_by_user_id, published_at, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, 'PUBLISHED', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                publication_key, tenant_id,
+                next(iter(client_ids)) if len(client_ids) == 1 else None,
+                next(iter(site_ids)) if len(site_ids) == 1 else site_id,
+                employee_user_id, date_keys[0], date_keys[-1],
+                summary["employee_count"], summary["roster_count"],
+                summary["workday_count"], summary["offday_count"],
+                len(rows), len(rows), source_checksum,
+                json.dumps(summary, sort_keys=True), actor.id, now, now,
+            ),
+        )
+        publication_id = int(cur.lastrowid)
+        if existing:
+            conn.execute(
+                """
+                UPDATE roster_publications
+                SET status='SUPERSEDED', superseded_at=?, superseded_by_publication_id=?
+                WHERE id=? AND status='PUBLISHED'
+                """,
+                (now, publication_id, int(existing["id"])),
+            )
+        conn.executemany(
+            """
+            INSERT INTO roster_publication_items(
+                publication_id, roster_id, employee_id, roster_date, shift_id,
+                work_mode_policy_version_id, roster_updated_at, roster_checksum, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            [
+                (
+                    publication_id, row["id"], row["employee_id"], row["roster_date"],
+                    row.get("shift_id"), row.get("work_mode_policy_version_id"),
+                    row.get("updated_at"), checksum, now,
+                )
+                for row, checksum in zip(rows, row_checksums)
+            ],
+        )
+        conn.commit()
+        _log_audit_event(
+            entity_type="roster_publication",
+            entity_id=publication_id,
+            action="PUBLISH",
+            actor=actor,
+            summary="Work Schedule dipublikasikan.",
+            details={"tenant_id": tenant_id, "site_id": site_id, **summary, "publication_key": publication_key},
+        )
+        return {
+            "id": publication_id,
+            "publication_key": publication_key,
+            "status": "PUBLISHED",
+            "published_at": now,
+            "source_checksum": source_checksum,
+            **summary,
+            "idempotent_replay": False,
+            "superseded_publication_id": int(existing["id"]) if existing else None,
+        }
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
         conn.close()
 
 
@@ -73626,6 +74107,11 @@ def admin_bp() -> Blueprint:
                 if str(row.get("status") or "").lower() == "scheduled"
             ],
         }
+        roster_publications = _list_roster_publications(
+            tenant_id,
+            site_id=site_id,
+            limit=50,
+        ) if tenant_id else []
         return render_template(
             "dashboard/admin_rosters.html",
             user=user,
@@ -73652,6 +74138,8 @@ def admin_bp() -> Blueprint:
             work_mode_options=_list_operational_work_mode_policies(tenant_id, include_global=True) if tenant_id else _list_operational_work_mode_policies(),
             site_shift_availability=site_shift_availability,
             publish_readiness=publish_readiness,
+            roster_publications=roster_publications,
+            roster_publication_gate_enabled=_roster_publication_gate_enabled(tenant_id),
             duty_coverage_ui=duty_coverage_ui,
         )
 
@@ -74039,7 +74527,7 @@ def admin_bp() -> Blueprint:
                     f"{blocker.get('message') or 'Roster belum siap dikunci.'} "
                     f"{blocker.get('action') or ''}".strip()
                 )
-            locked = _lock_employee_rosters(
+            publication = _publish_employee_rosters(
                 tenant_id=tenant_id,
                 site_id=site_id,
                 employee_user_id=employee_user_id,
@@ -74047,13 +74535,11 @@ def admin_bp() -> Blueprint:
                 date_to=request.form.get("date_to") or "",
                 actor=user,
             )
-            if locked:
-                flash(f"Finalisasi selesai: {locked} roster dikunci.")
-            else:
-                flash(
-                    "Seluruh Roster pada scope dan periode ini sudah terkunci "
-                    f"({publish_readiness.get('locked_count') or 0} jadwal)."
-                )
+            replay = " · publication sudah ada" if publication.get("idempotent_replay") else ""
+            flash(
+                f"Finalisasi selesai: {publication['roster_count']} roster dipublikasikan "
+                f"({publication['publication_key']}){replay}."
+            )
         except ValueError as err:
             flash(str(err))
         return redirect(url_for("admin.rosters", roster_tab="lock", month=month_key, site_id=site_id or "", employee_user_id=employee_user_id or ""))

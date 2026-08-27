@@ -457,6 +457,7 @@
       <div class="alert success" role="status">Seluruh target memiliki snapshot Work Mode dan policy version yang valid.</div>
       {% endif %}
       <div class="muted">Kesiapan dihitung ulang saat tombol Finalisasi diklik berdasarkan Site, Employee, dan tanggal pada form.</div>
+      <div class="muted">Roster locked tanpa publication record belum menjadi bukti Work Schedule aktif dan harus melalui backfill terkontrol.</div>
     </section>
     <form class="card roster-tool-card" method="post" action="{{ url_for('admin.rosters_lock') }}" data-roster-lock>
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
@@ -495,6 +496,35 @@
         <button class="btn danger" type="submit">Finalisasi</button>
       </div>
     </form>
+    <section class="card roster-tool-card" data-roster-publication-history>
+      <div class="card-header-actions">
+        <div>
+          <strong>Riwayat Publikasi Work Schedule</strong>
+          <div class="muted">Bukti resmi bahwa roster periode telah dikunci dan siap dikonsumsi Attendance.</div>
+        </div>
+        <span class="badge {{ 'approved' if roster_publication_gate_enabled else 'pending' }}">
+          Attendance gate {{ 'aktif' if roster_publication_gate_enabled else 'compatibility' }}
+        </span>
+      </div>
+      <div class="table-wrap">
+        <table class="table table-wide" aria-label="Riwayat publikasi Work Schedule">
+          <thead><tr><th>Periode</th><th>Scope</th><th>Bukti</th><th>Status Attendance</th><th>Publikasi</th></tr></thead>
+          <tbody>
+            {% for item in roster_publications %}
+            <tr>
+              <td><strong>{{ item.date_from|ddmmyyyy }} – {{ item.date_to|ddmmyyyy }}</strong><br><span class="muted">{{ item.publication_key }}</span></td>
+              <td>{{ item.client_name or "Semua client" }}<br><span class="muted">{{ item.site_name or "Semua site" }}</span></td>
+              <td><strong>{{ item.employee_count }} employee · {{ item.roster_count }} roster</strong><br><span class="muted">{{ item.workday_count }} kerja · {{ item.offday_count }} off · checksum {{ item.source_checksum[:12] }}</span></td>
+              <td><span class="badge {{ 'approved' if item.status == 'PUBLISHED' else 'pending' }}">{{ 'Siap Attendance' if item.status == 'PUBLISHED' else 'Digantikan' }}</span><br><span class="muted">{{ item.locked_count }} locked · {{ item.approved_count }} approved</span></td>
+              <td>{{ item.published_at }}<br><span class="muted">{{ item.published_by_name or item.published_by_email or "System" }}</span></td>
+            </tr>
+            {% else %}
+            <tr><td colspan="5" class="muted">Belum ada publication record. Roster locked lama perlu backfill terkontrol sebelum Attendance gate diaktifkan.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
   {% endif %}
 
 </div>
