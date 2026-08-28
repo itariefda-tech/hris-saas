@@ -68,7 +68,20 @@
   .roster-readiness-trigger.btn { display:inline-grid; place-items:center; flex:0 0 36px; width:36px; min-width:36px; height:36px; padding:0; border-radius:50%; font-size:18px; font-weight:800; }
   .roster-readiness-trigger.is-ready { color:var(--accent2); }
   .roster-readiness-trigger.is-blocked { color:#f59e0b; }
-  .roster-readiness-modal-card { width:min(860px, calc(100vw - 32px)); }
+  .roster-readiness-modal-card { width:min(1040px, calc(100vw - 32px)); }
+  .roster-readiness-summary,
+  .roster-readiness-blocker { border:1px solid var(--border); border-radius:12px; padding:14px; }
+  .roster-readiness-summary { display:grid; gap:5px; }
+  .roster-readiness-summary.is-ready { border-color:rgba(34,197,94,.42); }
+  .roster-readiness-summary.is-blocked { border-color:rgba(245,158,11,.48); }
+  .roster-readiness-summary strong { font-size:16px; }
+  .roster-readiness-summary p,
+  .roster-readiness-blocker p { margin:0; line-height:1.45; }
+  .roster-readiness-blocker { display:grid; grid-template-columns:minmax(0, 1fr) minmax(240px, .85fr); gap:20px; align-items:start; }
+  .roster-readiness-blocker h4 { margin:3px 0 6px; font-size:14px; }
+  .roster-readiness-kicker { color:var(--muted); font-size:12px; font-weight:700; }
+  .roster-readiness-action { display:grid; gap:9px; }
+  .roster-readiness-action .btn { justify-self:start; }
   @media (max-width: 980px) {
     .roster-filter-grid:not(.roster-holiday-form-grid),
     .roster-form-grid:not(.roster-daily-form-grid):not(.roster-holiday-form-grid),
@@ -86,6 +99,7 @@
     .roster-list-filter-grid { grid-template-columns:1fr; }
     .roster-list-head { align-items:stretch; flex-direction:column; }
     .roster-list-count { align-self:flex-start; }
+    .roster-readiness-blocker { grid-template-columns:1fr; gap:14px; }
   }
 </style>
 
@@ -583,25 +597,42 @@
           </div>
           <button class="mini-btn" type="button" data-modal-close aria-label="Tutup">×</button>
         </div>
-        <div class="muted">Sumber jadwal: Roster Employee · {{ publish_readiness.target_count }} target pada periode ini.</div>
-        <div class="muted">Sudah dikunci {{ publish_readiness.locked_count or 0 }} · Belum dikunci {{ publish_readiness.unlocked_count or 0 }}</div>
-        {% if publish_readiness.blockers %}
-        <div class="table-wrap">
-          <table class="table" aria-label="Work Mode publish blockers">
-            <thead><tr><th>Reason Code</th><th>Masalah</th><th>Tindakan</th></tr></thead>
-            <tbody>
-              {% for blocker in publish_readiness.blockers %}
-              <tr>
-                <td><code>{{ blocker.code }}</code></td>
-                <td>{{ blocker.message }}</td>
-                <td>{{ blocker.action }}</td>
-              </tr>
-              {% endfor %}
-            </tbody>
-          </table>
-        </div>
+        {% if publish_readiness.ready %}
+        <section class="roster-readiness-summary is-ready" role="status">
+          <strong>Siap difinalisasi</strong>
+          <p>{{ publish_readiness.target_count }} roster aktif pada periode ini sudah memiliki Work Mode yang valid dan dapat dikunci.</p>
+          <span class="muted">Sudah dikunci {{ publish_readiness.locked_count or 0 }} · Belum dikunci {{ publish_readiness.unlocked_count or 0 }}</span>
+        </section>
         {% else %}
-        <div class="alert success" role="status">Seluruh target memiliki snapshot Work Mode dan policy version yang valid.</div>
+        <section class="roster-readiness-summary is-blocked" role="status">
+          <strong>Belum siap untuk difinalisasi</strong>
+          <p>{{ publish_readiness.blocker_count }} hal perlu diselesaikan sebelum roster dapat dikunci dan dipublikasikan.</p>
+          <span class="muted">Saat ini ada {{ publish_readiness.target_count }} roster aktif pada scope dan periode yang dipilih.</span>
+        </section>
+        {% for blocker in publish_readiness.blockers %}
+        <section class="roster-readiness-blocker">
+          <div>
+            <span class="roster-readiness-kicker">Mengapa belum siap</span>
+            {% if blocker.code == "roster_publish_target_empty" %}
+            <h4>Belum ada roster yang dapat difinalisasi</h4>
+            <p>Artinya, sistem tidak menemukan roster berstatus Scheduled pada periode, Site, dan Employee yang saat ini dipilih.</p>
+            {% else %}
+            <h4>Roster perlu diperbaiki</h4>
+            <p>{{ blocker.message }}</p>
+            {% endif %}
+          </div>
+          <div class="roster-readiness-action">
+            <span class="roster-readiness-kicker">Agar status menjadi siap</span>
+            {% if blocker.code == "roster_publish_target_empty" %}
+            <p>Buat minimal satu roster Scheduled untuk periode yang sama, lalu kembali ke Finalisasi dan gunakan Site serta Employee yang sesuai.</p>
+            <a class="btn primary" href="{{ url_for('admin.rosters', roster_tab='daily', daily_view='list', month=month_key, site_id=filters.site_id or '', employee_user_id=filters.employee_user_id or '') }}">Buka Roster Harian</a>
+            {% else %}
+            <p>{{ blocker.action }}</p>
+            <a class="btn secondary" href="{{ url_for('admin.rosters', roster_tab='daily', daily_view='list', month=month_key, site_id=filters.site_id or '', employee_user_id=filters.employee_user_id or '') }}">Periksa Roster Harian</a>
+            {% endif %}
+          </div>
+        </section>
+        {% endfor %}
         {% endif %}
         <div class="muted">Kesiapan dihitung ulang saat tombol Finalisasi diklik berdasarkan Site, Employee, dan tanggal pada form.</div>
         <div class="muted">Roster locked tanpa publication record belum tercatat sebagai Work Schedule aktif dan harus melalui backfill terkontrol.</div>
