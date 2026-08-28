@@ -76,7 +76,7 @@
         {% endif %}
         {% if permissions.get("manage_policies") and menu_visibility.get("policies", true) %}
         {# admin.rosters route marker: roster management remains under HR Management routes. #}
-        <a href="{{ url_for('admin.policies') }}" class="{% if active == 'policies' %}active{% endif %}" title="HR Management">
+        <a href="{{ url_for('admin.assignments', tab='list') }}" class="{% if active in ['policies', 'assignments', 'rosters'] %}active{% endif %}" title="HR Management">
           <span class="nav-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none"><path d="M4 6h16v4H4V6Zm0 6h10v6H4v-6Zm12 0h4v6h-4v-6Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
           </span>
