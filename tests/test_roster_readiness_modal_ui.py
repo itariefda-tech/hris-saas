@@ -20,3 +20,16 @@ def test_roster_readiness_details_are_restricted_to_owner_modal():
     assert "Belum ada roster yang dapat difinalisasi" in template
     assert "Artinya, sistem tidak menemukan roster berstatus Scheduled" in template
     assert "Buka Roster Harian" in template
+
+
+def test_finalization_page_compacts_coverage_and_publication_history():
+    root = Path(presensi.__file__).resolve().parent
+    template = (root / "templates/dashboard/admin_rosters.html").read_text(encoding="utf-8")
+
+    assert "sistem tidak membuat Attendance sintetis" not in template
+    assert "roster-publication-header" in template
+    assert "roster-publication-table" in template
+    assert "<th>Periode</th><th>Scope</th><th>Data Tersimpan</th><th>Status Attendance</th><th>Publikasi</th><th>Aksi</th>" in template
+    assert "roster-attendance-status" in template
+    assert "roster-publication-actions" in template
+    assert "checksum {{ item.source_checksum[:12] }}" not in template

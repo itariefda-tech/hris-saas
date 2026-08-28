@@ -82,6 +82,18 @@
   .roster-readiness-kicker { color:var(--muted); font-size:12px; font-weight:700; }
   .roster-readiness-action { display:grid; gap:9px; }
   .roster-readiness-action .btn { justify-self:start; }
+  .roster-publication-header { display:flex; width:100%; justify-content:space-between; align-items:flex-start; gap:12px; }
+  .roster-publication-header > .badge { flex:0 0 auto; }
+  .roster-publication-table { min-width:1080px; }
+  .roster-publication-table th:nth-child(1), .roster-publication-table td:nth-child(1) { width:15%; }
+  .roster-publication-table th:nth-child(2), .roster-publication-table td:nth-child(2) { width:27%; }
+  .roster-publication-table th:nth-child(3), .roster-publication-table td:nth-child(3) { width:21%; }
+  .roster-publication-table th:nth-child(4), .roster-publication-table td:nth-child(4) { width:17%; }
+  .roster-publication-table th:nth-child(5), .roster-publication-table td:nth-child(5) { width:13%; }
+  .roster-publication-table th:nth-child(6), .roster-publication-table td:nth-child(6) { width:7%; min-width:76px; }
+  .roster-attendance-status { color:#166534; font-weight:700; }
+  .roster-attendance-status.is-superseded { color:#a16207; }
+  .roster-publication-actions { line-height:1.55; white-space:nowrap; }
   @media (max-width: 980px) {
     .roster-filter-grid:not(.roster-holiday-form-grid),
     .roster-form-grid:not(.roster-daily-form-grid):not(.roster-holiday-form-grid),
@@ -687,7 +699,7 @@
       <div class="card-header-actions">
         <div>
           <strong>Coverage Roster → Attendance per Site</strong>
-          <div class="muted">Event Attendance tercatat pada {{ attendance_coverage.date_from|ddmmyyyy }}–{{ attendance_coverage.date_to|ddmmyyyy }}. Gap perlu dibaca sesuai jam operasional; sistem tidak membuat Attendance sintetis.</div>
+          <div class="muted">Event Attendance tercatat pada {{ attendance_coverage.date_from|ddmmyyyy }}–{{ attendance_coverage.date_to|ddmmyyyy }}. Gap perlu dibaca sesuai jam operasional.</div>
         </div>
         <span class="badge {{ 'pending' if attendance_coverage.summary.provenance_mismatch_count or attendance_coverage.summary.publication_missing_days else 'approved' }}">
           {{ attendance_coverage.summary.evidenced_employee_days }}/{{ attendance_coverage.summary.expected_employee_days }} employee-day tercatat
@@ -713,7 +725,7 @@
       </div>
     </section>
     <section class="card roster-tool-card" data-roster-publication-history>
-      <div class="card-header-actions">
+      <div class="card-header-actions roster-publication-header">
         <div>
           <strong>Riwayat Publikasi Work Schedule</strong>
           <div class="muted">Catatan resmi bahwa roster periode telah dikunci dan siap dikonsumsi Attendance.</div>
@@ -723,19 +735,20 @@
         </span>
       </div>
       <div class="table-wrap">
-        <table class="table table-wide" aria-label="Riwayat publikasi Work Schedule">
-          <thead><tr><th>Periode</th><th>Scope</th><th>Data Tersimpan</th><th>Status Attendance</th><th>Publikasi</th></tr></thead>
+        <table class="table table-wide roster-publication-table" aria-label="Riwayat publikasi Work Schedule">
+          <thead><tr><th>Periode</th><th>Scope</th><th>Data Tersimpan</th><th>Status Attendance</th><th>Publikasi</th><th>Aksi</th></tr></thead>
           <tbody>
             {% for item in roster_publications %}
             <tr>
-              <td><strong>{{ item.date_from|ddmmyyyy }} – {{ item.date_to|ddmmyyyy }}</strong><br><span class="muted">{{ item.publication_key }}</span></td>
+              <td><strong>{{ item.date_from|ddmmyyyy }}</strong><br><span class="muted">s/d {{ item.date_to|ddmmyyyy }}</span></td>
               <td>{{ item.client_name or "Semua client" }}<br><span class="muted">{{ item.site_name or "Semua site" }}</span></td>
-              <td><strong>{{ item.employee_count }} employee · {{ item.roster_count }} roster</strong><br><span class="muted">{{ item.workday_count }} kerja · {{ item.offday_count }} off · checksum {{ item.source_checksum[:12] }}</span></td>
-              <td><span class="badge {{ 'approved' if item.status == 'PUBLISHED' else 'pending' }}">{{ 'Siap Attendance' if item.status == 'PUBLISHED' else 'Digantikan' }}</span><br><span class="muted">{{ item.locked_count }} locked · {{ item.approved_count }} approved</span></td>
-              <td>{{ item.published_at }}<br><span class="muted">{{ item.published_by_name or item.published_by_email or "System" }}</span><br><a href="{{ url_for('admin.roster_publication_detail', publication_key=item.publication_key) }}">Detail</a> · <a href="{{ url_for('admin.roster_publication_export', publication_key=item.publication_key) }}">Export</a>{% if not item.consistency.ok %} · <a href="{{ url_for('admin.rosters', roster_tab='lock', month=item.date_from[:7], site_id=item.site_id or '') }}">Finalisasi Ulang</a>{% endif %}</td>
+              <td><strong>{{ item.employee_count }} employee · {{ item.roster_count }} roster</strong><br><span class="muted">{{ item.workday_count }} kerja · {{ item.offday_count }} off</span></td>
+              <td><span class="roster-attendance-status {{ 'is-superseded' if item.status != 'PUBLISHED' else '' }}">{{ 'Siap Attendance' if item.status == 'PUBLISHED' else 'Digantikan' }}</span><br><span class="muted">{{ item.locked_count }} locked · {{ item.approved_count }} approved</span></td>
+              <td>{{ item.published_at }}<br><span class="muted">{{ item.published_by_name or item.published_by_email or "System" }}</span>{% if not item.consistency.ok %}<br><a href="{{ url_for('admin.rosters', roster_tab='lock', month=item.date_from[:7], site_id=item.site_id or '') }}">Finalisasi Ulang</a>{% endif %}</td>
+              <td class="roster-publication-actions"><a href="{{ url_for('admin.roster_publication_detail', publication_key=item.publication_key) }}">Detail</a><br><a href="{{ url_for('admin.roster_publication_export', publication_key=item.publication_key) }}">Export</a></td>
             </tr>
             {% else %}
-            <tr><td colspan="5" class="muted">Belum ada publication record. Roster locked lama perlu backfill terkontrol sebelum Attendance gate diaktifkan.</td></tr>
+            <tr><td colspan="6" class="muted">Belum ada publication record. Roster locked lama perlu backfill terkontrol sebelum Attendance gate diaktifkan.</td></tr>
             {% endfor %}
           </tbody>
         </table>
