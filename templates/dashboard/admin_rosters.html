@@ -82,6 +82,9 @@
   .roster-readiness-kicker { color:var(--muted); font-size:12px; font-weight:700; }
   .roster-readiness-action { display:grid; gap:9px; }
   .roster-readiness-action .btn { justify-self:start; }
+  .roster-panel-header { display:flex; width:100%; justify-content:space-between; align-items:flex-start; gap:12px; }
+  .roster-panel-header > .badge,
+  .roster-panel-header > .roster-readiness-trigger { flex:0 0 auto; margin-left:auto; }
   .roster-publication-header { display:flex; width:100%; justify-content:space-between; align-items:flex-start; gap:12px; }
   .roster-publication-header > .badge { flex:0 0 auto; }
   .roster-publication-table { min-width:1080px; }
@@ -654,7 +657,7 @@
     <form class="card roster-tool-card" method="post" action="{{ url_for('admin.rosters_lock') }}" data-roster-lock>
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
       <input type="hidden" name="month" value="{{ month_key }}" />
-      <div class="card-header-actions">
+      <div class="card-header-actions roster-panel-header">
         <div>
           <div style="font-weight:700;">Finalisasi Roster</div>
           <div class="muted">Kunci roster yang sudah siap agar menjadi jadwal operasional dan tidak berubah tanpa proses yang sesuai.</div>
@@ -696,7 +699,7 @@
       </div>
     </form>
     <section class="card roster-tool-card" data-roster-attendance-coverage>
-      <div class="card-header-actions">
+      <div class="card-header-actions roster-panel-header">
         <div>
           <strong>Coverage Roster → Attendance per Site</strong>
           <div class="muted">Event Attendance tercatat pada {{ attendance_coverage.date_from|ddmmyyyy }}–{{ attendance_coverage.date_to|ddmmyyyy }}. Gap perlu dibaca sesuai jam operasional.</div>

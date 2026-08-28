@@ -28,6 +28,8 @@ def test_finalization_page_compacts_coverage_and_publication_history():
 
     assert "sistem tidak membuat Attendance sintetis" not in template
     assert "roster-publication-header" in template
+    assert "roster-panel-header" in template
+    assert "roster-panel-header > .roster-readiness-trigger" in template
     assert "roster-publication-table" in template
     assert "<th>Periode</th><th>Scope</th><th>Data Tersimpan</th><th>Status Attendance</th><th>Publikasi</th><th>Aksi</th>" in template
     assert "roster-attendance-status" in template
