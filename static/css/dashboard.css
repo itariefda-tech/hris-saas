@@ -2474,13 +2474,32 @@ html[data-theme="light"] .calendar-stat-grid div{
 .shift-table td{
   padding: 10px 2px;
 }
+.shift-table{
+  table-layout:fixed;
+  min-width:720px;
+}
+.shift-table .shift-col-name{
+  width:28%;
+}
+.shift-table .shift-col-code{
+  width:11%;
+}
+.shift-table .shift-col-time{
+  width:15%;
+}
+.shift-table .shift-col-grace{
+  width:10%;
+}
+.shift-table .shift-col-minimum{
+  width:13%;
+}
 .shift-table .shift-col-status{
-  width: 110px;
-  white-space: nowrap;
+  width:auto;
 }
 .shift-table .shift-col-actions{
-  width: 190px;
+  width:84px;
   white-space: nowrap;
+  text-align:center;
 }
 .shift-table .shift-actions{
   display: inline-flex;

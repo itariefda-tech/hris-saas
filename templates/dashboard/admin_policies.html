@@ -38,8 +38,10 @@
   .work-rules-checks .check { align-items:flex-start; gap:8px; font-size:12px; line-height:1.35; }
   .shift-status-group { border:1px solid var(--border); border-radius:10px; padding:10px 12px 12px; background:var(--surface-subtle, rgba(148, 163, 184, .06)); }
   .shift-status-group legend { padding:0 6px; color:var(--muted); font-size:12px; font-weight:700; }
-  .shift-table-actions { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+  .shift-table-actions { display:flex; align-items:center; justify-content:center; gap:6px; flex-wrap:nowrap; }
   .shift-table-actions form { margin:0; }
+  .shift-action-btn.btn { display:inline-flex; align-items:center; justify-content:center; flex:0 0 32px; width:32px; min-width:32px; height:32px; padding:0; border-radius:8px; }
+  .shift-action-btn svg { width:16px; height:16px; }
   .shift-table td { vertical-align:middle; }
   .work-rules-list { display:grid; gap:10px; }
   .work-rules-row { border:1px solid rgba(255,255,255,.08); border-radius:8px; padding:12px; background:rgba(255,255,255,.02); display:grid; gap:8px; min-width:0; }
@@ -152,9 +154,18 @@
       </form>
       <div class="table-wrap">
         <table class="table shift-table" aria-label="Daftar shift">
+          <colgroup>
+            <col class="shift-col-name" />
+            <col class="shift-col-code" />
+            <col class="shift-col-time" />
+            <col class="shift-col-grace" />
+            <col class="shift-col-minimum" />
+            <col class="shift-col-status" />
+            <col class="shift-col-actions" />
+          </colgroup>
           <thead>
             <tr>
-              <th>Nama</th>
+              <th>Nama Shift</th>
               <th>Kode</th>
               <th>Jam</th>
               <th>Grace</th>
@@ -180,13 +191,17 @@
                   {% if sh.is_overnight %}<span class="work-rules-badge warn">Overnight</span>{% endif %}
                 </div>
               </td>
-              <td>
+              <td class="shift-col-actions">
                 {% if not is_global %}
                 <div class="shift-table-actions">
-                  <button class="btn secondary" type="button" data-modal-open="shift-edit-{{ sh.id }}">Edit</button>
+                  <button class="btn secondary shift-action-btn" type="button" data-modal-open="shift-edit-{{ sh.id }}" aria-label="Edit shift {{ sh.name }}" title="Edit shift">
+                    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"><path d="m4 16.5-.7 4.2 4.2-.7L18.4 9.1a2.6 2.6 0 0 0-3.6-3.6L4 16.5Z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="m13.4 6.9 3.7 3.7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+                  </button>
                   <form method="post" action="{{ url_for('admin.settings_shift_master_delete', shift_id=sh.id) }}" onsubmit="return confirm('Hapus shift ini? Shift yang masih digunakan tidak dapat dihapus.');">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-                    <button class="btn danger" type="submit">Hapus</button>
+                    <button class="btn danger shift-action-btn" type="submit" aria-label="Hapus shift {{ sh.name }}" title="Hapus shift">
+                      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"><path d="M5 7h14M10 11v5M14 11v5M9 7V4h6v3m-8 0 1 13h8l1-13" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    </button>
                   </form>
                 </div>
                 {% else %}
@@ -347,7 +362,7 @@
     </div>
     <div class="form-row">
       <label class="label" for="policy-from">Berlaku Mulai</label>
-      <input class="input" id="policy-from" type="text" name="effective_from" placeholder="DD-MM-YYYY" required data-policy-date />
+      <input class="input" id="policy-from" type="date" name="effective_from" aria-label="Pilih tanggal mulai policy" required data-policy-date />
     </div>
     <div class="form-row" data-policy-expiry>
       <span class="label">Batas Waktu Policy</span>
@@ -356,7 +371,7 @@
     </div>
     <div class="form-row policy-expiry-field" data-policy-expiry-field hidden>
       <label class="label" for="policy-to">Berlaku Sampai (opsional)</label>
-      <input class="input" id="policy-to" type="text" name="effective_to" placeholder="DD-MM-YYYY" data-policy-date disabled />
+      <input class="input" id="policy-to" type="date" name="effective_to" aria-label="Pilih tanggal selesai policy" data-policy-date disabled />
     </div>
     <div class="form-row">
       <label class="label" for="policy-gps">Allow GPS</label>
@@ -545,7 +560,7 @@
         </div>
           <div class="form-row">
             <label class="label" for="policy-from-{{ p.id }}">Berlaku Mulai</label>
-            <input class="input" id="policy-from-{{ p.id }}" type="text" name="effective_from" value="{{ p.effective_from|ddmmyyyy }}" placeholder="DD-MM-YYYY" required data-policy-date />
+            <input class="input" id="policy-from-{{ p.id }}" type="date" name="effective_from" value="{{ p.effective_from }}" aria-label="Pilih tanggal mulai policy" required data-policy-date />
           </div>
           <div class="form-row" data-policy-expiry>
             <span class="label">Batas Waktu Policy</span>
@@ -554,7 +569,7 @@
           </div>
           <div class="form-row policy-expiry-field" data-policy-expiry-field {% if not p.effective_to %}hidden{% endif %}>
             <label class="label" for="policy-to-{{ p.id }}">Berlaku Sampai (opsional)</label>
-            <input class="input" id="policy-to-{{ p.id }}" type="text" name="effective_to" value="{{ p.effective_to|ddmmyyyy or '' }}" placeholder="DD-MM-YYYY" data-policy-date {% if not p.effective_to %}disabled{% endif %} />
+            <input class="input" id="policy-to-{{ p.id }}" type="date" name="effective_to" value="{{ p.effective_to or '' }}" aria-label="Pilih tanggal selesai policy" data-policy-date {% if not p.effective_to %}disabled{% endif %} />
         </div>
         <div class="form-row">
           <label class="label" for="policy-gps-{{ p.id }}">Allow GPS</label>
@@ -655,11 +670,11 @@
     </div>
     <div class="form-row">
       <label class="label" for="leave-policy-from">Berlaku Mulai</label>
-      <input class="input" id="leave-policy-from" type="text" name="effective_from" placeholder="DD-MM-YYYY" required data-policy-date />
+      <input class="input" id="leave-policy-from" type="date" name="effective_from" aria-label="Pilih tanggal mulai leave policy" required data-policy-date />
     </div>
     <div class="form-row">
       <label class="label" for="leave-policy-to">Berlaku Sampai</label>
-      <input class="input" id="leave-policy-to" type="text" name="effective_to" placeholder="DD-MM-YYYY" data-policy-date />
+      <input class="input" id="leave-policy-to" type="date" name="effective_to" aria-label="Pilih tanggal selesai leave policy" data-policy-date />
     </div>
     <div class="form-row">
       <label class="label" for="leave-policy-enabled">Leave Request</label>
@@ -779,11 +794,11 @@
         </div>
         <div class="form-row">
           <label class="label" for="leave-policy-from-{{ policy.id }}">Berlaku Mulai</label>
-          <input class="input" id="leave-policy-from-{{ policy.id }}" type="text" name="effective_from" value="{{ policy.effective_from|ddmmyyyy }}" placeholder="DD-MM-YYYY" required data-policy-date />
+          <input class="input" id="leave-policy-from-{{ policy.id }}" type="date" name="effective_from" value="{{ policy.effective_from }}" aria-label="Pilih tanggal mulai leave policy" required data-policy-date />
         </div>
         <div class="form-row">
           <label class="label" for="leave-policy-to-{{ policy.id }}">Berlaku Sampai</label>
-          <input class="input" id="leave-policy-to-{{ policy.id }}" type="text" name="effective_to" value="{{ policy.effective_to|ddmmyyyy or '' }}" placeholder="DD-MM-YYYY" data-policy-date />
+          <input class="input" id="leave-policy-to-{{ policy.id }}" type="date" name="effective_to" value="{{ policy.effective_to or '' }}" aria-label="Pilih tanggal selesai leave policy" data-policy-date />
         </div>
         <div class="form-row">
           <label class="label" for="leave-policy-enabled-{{ policy.id }}">Leave Request</label>

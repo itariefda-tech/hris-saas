@@ -1172,6 +1172,7 @@ def test_shift_workmode_phase5_minimum_work_defaults_off_and_delete_ui():
     )
     root = Path(presensi.__file__).resolve().parent
     policies_template = (root / "templates" / "dashboard" / "admin_policies.html").read_text(encoding="utf-8")
+    dashboard_styles = (root / "static" / "css" / "dashboard.css").read_text(encoding="utf-8")
 
     assert error is None
     assert payload["minimum_work_minutes"] == 0
@@ -1179,7 +1180,13 @@ def test_shift_workmode_phase5_minimum_work_defaults_off_and_delete_ui():
     assert "settings_shift_master_delete" in policies_template
     assert 'class="table shift-table"' in policies_template
     assert "<th>Action</th>" in policies_template
-    assert ">Hapus</button>" in policies_template
+    assert '<col class="shift-col-name" />' in policies_template
+    assert '<col class="shift-col-actions" />' in policies_template
+    assert "shift-action-btn" in policies_template
+    assert 'aria-label="Edit shift {{ sh.name }}"' in policies_template
+    assert 'aria-label="Hapus shift {{ sh.name }}"' in policies_template
+    assert ".shift-table .shift-col-name{\n  width:28%;" in dashboard_styles
+    assert ".shift-table .shift-col-actions{\n  width:84px;" in dashboard_styles
 
 
 def test_shift_workmode_phase5_admin_settings_ui_markers():

@@ -25,6 +25,8 @@
   .roster-list-filter-grid { grid-template-columns:repeat(3, minmax(0, 1fr)) max-content; padding-bottom:14px; border-bottom:1px solid rgba(148,163,184,.22); }
   .roster-list-filter-grid .btn-row { align-self:end; flex-wrap:nowrap; gap:6px; width:max-content; }
   .roster-list-filter-grid .btn-row > .btn { display:inline-flex; align-items:center; justify-content:center; flex:0 0 auto; width:auto; min-width:0; padding-inline:12px; text-align:center; }
+  .roster-month-picker { min-width:172px; cursor:pointer; }
+  .roster-month-picker::-webkit-calendar-picker-indicator { cursor:pointer; }
   /* Fit the list to its panel; the fixed table layout keeps each field readable without a desktop-only horizontal scroll. */
   .roster-list-table table { width:100%; table-layout:fixed; min-width:0; }
   .roster-list-table col:nth-child(1) { width:19%; } /* Tanggal, status, dan lock */
@@ -255,8 +257,8 @@
     <form class="roster-filter-grid roster-holiday-form-grid roster-list-filter-grid" method="get" action="{{ url_for('admin.rosters') }}">
       <input type="hidden" name="roster_tab" value="daily" />
       <div class="form-row">
-        <label class="label" for="roster-month">Bulan</label>
-        <input class="input" id="roster-month" type="month" name="month" value="{{ month_key }}" />
+        <label class="label" for="roster-month">Pilih Bulan</label>
+        <input class="input roster-month-picker" id="roster-month" type="month" name="month" value="{{ month_key }}" aria-label="Pilih bulan roster" />
       </div>
       <div class="form-row">
         <label class="label" for="roster-site-filter">Site</label>

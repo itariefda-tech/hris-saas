@@ -105,6 +105,8 @@ def test_policy_expiry_is_opt_in_and_empty_value_returns_to_off():
     assert 'name="expiry_enabled" value="0" data-policy-expiry-value' in source
     assert 'data-policy-expiry-field hidden' in source
     assert 'name="effective_to"' in source
+    assert 'id="policy-from" type="date" name="effective_from"' in source
+    assert 'id="policy-to" type="date" name="effective_to"' in source
     assert "Default OFF — policy berlaku sampai diganti." not in source
     assert "Jika dibiarkan kosong saat submit" not in source
     assert "if (!input.value.trim()) applyExpiryState(false);" in source
