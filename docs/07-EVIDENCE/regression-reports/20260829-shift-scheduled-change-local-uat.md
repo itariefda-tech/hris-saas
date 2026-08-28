@@ -51,7 +51,11 @@ Dedicated test command:
 .venv/bin/python -m pytest -q tests/test_shift_scheduled_change_v1.py
 ```
 
-Result: 9 PASS, 0 FAIL, 0 SKIP in 70.46 seconds.
+Initial result: 9 PASS, 0 FAIL, 0 SKIP in 70.46 seconds. A follow-up production
+preflight exposed a historical non-zero FK baseline, so the migration guard was
+aligned with the canonical deploy invariant: capture before, reject only newly
+introduced violations, and report before/after counts. The added disposable baseline
+test passed; the dedicated suite became 10 PASS, 0 FAIL, 0 SKIP.
 
 Proven behavior:
 
@@ -80,7 +84,9 @@ Result: 65 PASS, 0 FAIL, 3 DESELECTED in 301.45 seconds. The three deselected te
 are existing browser cases; the new workflow Chromium case passed in the dedicated
 controlled UAT above.
 
-Checkpoint total: 74 unique PASS, 0 FAIL. Static gates also passed for Python syntax,
+Checkpoint total: 75 unique PASS, 0 FAIL. A focused follow-up Rotation/Publication
+gate passed 51 tests with 0 failures and 1 existing browser case deselected. Static
+gates also passed for Python syntax,
 JavaScript syntax, diff whitespace, documentation links, and migration SQL presence.
 
 ## Remaining boundary

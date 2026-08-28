@@ -209,6 +209,39 @@ def test_scheduled_change_sql_migration_is_repeatable_on_disposable_database(r1b
         conn.close()
 
 
+def test_scheduled_change_migration_preserves_preexisting_fk_baseline(r1b_db):
+    conn = presensi._db_connect()
+    try:
+        conn.execute("PRAGMA foreign_keys = OFF")
+        conn.execute(
+            """
+            CREATE TABLE legacy_scheduled_change_fk_fixture (
+                id INTEGER PRIMARY KEY,
+                tenant_id INTEGER NOT NULL,
+                FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE RESTRICT
+            )
+            """
+        )
+        conn.execute(
+            "INSERT INTO legacy_scheduled_change_fk_fixture (id, tenant_id) VALUES (1, 99999999)"
+        )
+        conn.commit()
+        conn.execute("PRAGMA foreign_keys = ON")
+        preflight = presensi._shift_scheduled_change_migration_preflight_with_conn(conn)
+        result = presensi._shift_scheduled_change_apply_migration_with_conn(
+            conn,
+            apply_changes=True,
+            expected_source_checksum=preflight["source_checksum"],
+        )
+        violations = conn.execute("PRAGMA foreign_key_check").fetchall()
+    finally:
+        conn.close()
+    assert result["foreign_key_violations"] == []
+    assert result["foreign_key_violation_count_before"] == 1
+    assert result["foreign_key_violation_count_after"] == 1
+    assert len(violations) == 1
+
+
 def test_scheduled_swap_preview_approval_atomic_apply_and_replay(r1b_db):
     setup = _setup_swap()
     preview = presensi._shift_scheduled_change_create_preview(

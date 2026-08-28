@@ -107,6 +107,11 @@ deployment Client/Site, sehingga perpindahan lintas Site ditolak sampai Assignme
 efektif diperbarui lebih dahulu. Attendance tetap hanya membaca hasil akhirnya dari
 `employee_rosters`.
 
+Migration additive Perubahan Terjadwal mencatat FK baseline sebelum transaksi dan
+menolak apply bila schema baru menambah violation. Baseline historis yang sudah ada
+tidak dibersihkan atau dianggap milik migration ini; pola guard sama dengan deployment
+database validation dan tetap melaporkan jumlah sebelum/sesudah.
+
 Crew identity dapat dikoreksi melalui menu aksi `⋮` yang hanya mengubah nama dan
 kode tanpa mengubah template, scope, phase offset, atau periode efektif. Hapus Crew
 hanya tersedia untuk record zero-use; backend menolak penghapusan ketika Crew sudah

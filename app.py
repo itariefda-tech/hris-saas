@@ -56539,12 +56539,21 @@ def _shift_scheduled_change_apply_migration_with_conn(
     if expected_source_checksum != preflight["source_checksum"]:
         raise ValueError("Apply Perubahan Terjadwal wajib memakai checksum preflight yang sama.")
     conn.commit()
+    baseline_violations = {
+        tuple(row) for row in conn.execute("PRAGMA foreign_key_check").fetchall()
+    }
     try:
         conn.execute("BEGIN IMMEDIATE")
         _create_shift_scheduled_change_schema_with_conn(conn)
-        violations = [tuple(row) for row in conn.execute("PRAGMA foreign_key_check").fetchall()]
-        if violations:
-            raise ValueError(f"Foreign-key check Perubahan Terjadwal gagal: {violations[:5]}")
+        current_violations = {
+            tuple(row) for row in conn.execute("PRAGMA foreign_key_check").fetchall()
+        }
+        new_violations = sorted(current_violations - baseline_violations)
+        if new_violations:
+            raise ValueError(
+                "Foreign-key check Perubahan Terjadwal menambah violation: "
+                f"{new_violations[:5]}"
+            )
         conn.commit()
     except Exception:
         conn.rollback()
@@ -56556,6 +56565,8 @@ def _shift_scheduled_change_apply_migration_with_conn(
         "idempotent_replay": False,
         "schema_after": _shift_scheduled_change_schema_snapshot_with_conn(conn),
         "foreign_key_violations": [],
+        "foreign_key_violation_count_before": len(baseline_violations),
+        "foreign_key_violation_count_after": len(current_violations),
     }
 
 
