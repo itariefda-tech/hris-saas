@@ -345,12 +345,11 @@
             <div class="employee-column-selector-panel" id="employee-column-selector-panel" hidden data-column-selector-panel role="menu" aria-label="Column Visibility Selector">
               {% set column_selector_options = [
                 ("nip", "NIP"),
-                ("name", "Nama"),
-                ("department", "Departemen"),
+                ("name", "Nama employee / email"),
+                ("department", "Department"),
                 ("position", "Position"),
-                ("status", "Status"),
-                ("account-state", "Status Akun"),
-                ("join-date", "Tgl gabung")
+                ("account-state", "Status akun"),
+                ("status", "Status")
               ] %}
               {% for column_key, column_label in column_selector_options %}
               <label class="employee-column-option">
@@ -431,14 +430,13 @@
           <thead>
             <tr>
               <th data-column-key="nip">NIP</th>
-              <th data-column-key="name">Nama</th>
-              <th data-column-key="department">Departemen</th>
+              <th data-column-key="name">Nama employee / email</th>
+              <th data-column-key="department">Department</th>
               <th data-column-key="position">Position</th>
+              <th data-column-key="account-state">Status akun</th>
               <th data-column-key="status">Status</th>
-              <th data-column-key="account-state">Status Akun</th>
-              <th data-column-key="join-date">Tgl gabung</th>
               <th>
-                <span data-employee-bulk-normal>Action</span>
+                <span data-employee-bulk-normal>Aksi</span>
                 <label class="employee-bulk-selection-label" data-employee-bulk-hidden hidden>
                   <span>All</span>
                   <input type="checkbox" data-employee-bulk-select-all aria-label="Pilih semua Employee pada halaman ini" />
@@ -465,9 +463,8 @@
               </td>
               <td data-column-key="department">{{ employee.directory_department_name or employee.department_name or employee.department or employee.directory_department_id or employee.department_id or "-" }}</td>
               <td data-column-key="position">{{ employee.directory_position_name or employee.position_name or employee.position or employee.directory_position_id or employee.position_id or "-" }}</td>
-              <td data-column-key="status"><span class="employee-status-badge is-{{ employee_status }}">{{ employee_status|replace("_", " ")|title }}</span></td>
               <td data-column-key="account-state"><span class="employee-account-state">{{ employee_account_labels.get(employee_account_state, employee_account_state|replace("_", " ")|title) }}</span></td>
-              <td data-column-key="join-date">{{ employee.directory_join_date or employee.join_date or employee.hire_date or employee.created_at or "-" }}</td>
+              <td data-column-key="status"><span class="employee-status-badge is-{{ employee_status }}">{{ employee_status|replace("_", " ")|title }}</span></td>
               <td>
                 <div class="employee-actions" data-employee-bulk-normal>
                   <div class="employee-row-action" data-employee-row-action>
