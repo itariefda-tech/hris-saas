@@ -26,10 +26,42 @@ def test_roster_list_compacts_status_and_source_metadata():
     assert ".roster-status { display:inline; padding:0;" in template
     assert ".roster-source-extra,\n  .roster-source-audit { display:none; }" in template
     assert 'class="attendance-cell-sub roster-source"' in template
-    assert ".roster-list-table table { table-layout:fixed; min-width:1240px; }" in template
-    assert ".roster-list-table th:nth-child(1), .roster-list-table td:nth-child(1) { width:25%; }" in template
-    assert ".roster-list-table th:nth-child(4), .roster-list-table td:nth-child(4) { width:45%; }" in template
+    assert ".roster-list-table table { width:100%; table-layout:fixed; min-width:0; }" in template
+    assert ".roster-list-table col:nth-child(1) { width:19%; }" in template
+    assert ".roster-list-table col:nth-child(2) { width:31%; }" in template
+    assert ".roster-list-table col:nth-child(3) { width:18%; }" in template
+    assert ".roster-list-table col:nth-child(5) { width:88px; }" in template
+    assert "<colgroup>" in template
     assert ".roster-proof { display:flex; flex-wrap:wrap;" in template
+
+
+def test_roster_copy_form_prioritizes_employee_and_groups_target_below_source_dates():
+    root = Path(presensi.__file__).resolve().parent
+    template = (root / "templates/dashboard/admin_rosters.html").read_text(encoding="utf-8")
+
+    assert ".roster-copy-form-grid { grid-template-columns:minmax(0, 2fr) repeat(2, minmax(0, 1fr)); }" in template
+    assert ".roster-copy-employee { grid-row:span 2; }" in template
+    assert ".roster-copy-target { grid-column:2 / -1; }" in template
+    assert 'class="roster-holiday-form-grid roster-copy-form-grid"' in template
+    assert 'class="form-row roster-copy-employee"' in template
+    assert 'class="form-row roster-copy-target"' in template
+
+
+def test_bulk_shift_groups_dates_and_mode_status_around_a_wide_pattern_field():
+    root = Path(presensi.__file__).resolve().parent
+    template = (root / "templates/dashboard/admin_rosters.html").read_text(encoding="utf-8")
+
+    assert ".roster-bulk-schedule-grid { grid-template-columns:minmax(160px, 1fr) minmax(0, 2fr) minmax(160px, 1fr); }" in template
+    assert ".roster-bulk-date-from { grid-column:1; grid-row:1; }" in template
+    assert ".roster-bulk-date-to { grid-column:1; grid-row:2; }" in template
+    assert ".roster-bulk-pattern { grid-column:2; grid-row:1 / span 2; }" in template
+    assert ".roster-bulk-work-mode { grid-column:3; grid-row:1; }" in template
+    assert ".roster-bulk-status { grid-column:3; grid-row:2; }" in template
+    assert 'class="form-row roster-bulk-date-from"' in template
+    assert 'class="form-row roster-bulk-date-to"' in template
+    assert 'class="form-row roster-bulk-pattern"' in template
+    assert 'class="form-row roster-bulk-work-mode"' in template
+    assert 'class="form-row roster-bulk-status"' in template
 
 
 def test_roster_copy_async_success_returns_notification_and_list_redirect(

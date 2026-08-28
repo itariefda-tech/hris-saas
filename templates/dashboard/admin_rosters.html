@@ -25,22 +25,32 @@
   .roster-list-filter-grid { grid-template-columns:repeat(3, minmax(0, 1fr)) max-content; padding-bottom:14px; border-bottom:1px solid rgba(148,163,184,.22); }
   .roster-list-filter-grid .btn-row { align-self:end; flex-wrap:nowrap; gap:6px; width:max-content; }
   .roster-list-filter-grid .btn-row > .btn { display:inline-flex; align-items:center; justify-content:center; flex:0 0 auto; width:auto; min-width:0; padding-inline:12px; text-align:center; }
-  .roster-list-table table { table-layout:fixed; min-width:1240px; }
-  .roster-list-table th:nth-child(1), .roster-list-table td:nth-child(1) { width:25%; }
-  .roster-list-table th:nth-child(2), .roster-list-table td:nth-child(2) { width:14%; }
-  .roster-list-table th:nth-child(3), .roster-list-table td:nth-child(3) { width:9%; }
-  .roster-list-table th:nth-child(4), .roster-list-table td:nth-child(4) { width:45%; }
-  .roster-list-table th:last-child, .roster-list-table td:last-child { width:7%; min-width:78px; padding-inline:8px; text-align:center; }
+  /* Fit the list to its panel; the fixed table layout keeps each field readable without a desktop-only horizontal scroll. */
+  .roster-list-table table { width:100%; table-layout:fixed; min-width:0; }
+  .roster-list-table col:nth-child(1) { width:19%; } /* Tanggal, status, dan lock */
+  .roster-list-table col:nth-child(2) { width:31%; } /* Nama employee dan site */
+  .roster-list-table col:nth-child(3) { width:18%; } /* Shift dan jam */
+  .roster-list-table col:nth-child(5) { width:88px; } /* Dua tombol aksi */
+  .roster-list-table th:last-child, .roster-list-table td:last-child { padding-inline:8px; text-align:center; }
   .roster-row-actions { display:flex; align-items:center; justify-content:center; gap:6px; }
   .roster-row-actions form { margin:0; display:contents; }
   .roster-action-btn.btn { display:inline-flex; align-items:center; justify-content:center; flex:0 0 32px; width:32px; min-width:32px; height:32px; padding:0; border-radius:8px; }
   .roster-action-btn svg { width:16px; height:16px; }
-  .roster-bulk-schedule-grid { grid-template-columns:repeat(5, minmax(0, 1fr)); }
+  .roster-bulk-schedule-grid { grid-template-columns:minmax(160px, 1fr) minmax(0, 2fr) minmax(160px, 1fr); }
+  .roster-bulk-date-from { grid-column:1; grid-row:1; }
+  .roster-bulk-date-to { grid-column:1; grid-row:2; }
+  .roster-bulk-pattern { grid-column:2; grid-row:1 / span 2; }
+  .roster-bulk-pattern select[multiple] { min-height:132px; height:100%; }
+  .roster-bulk-work-mode { grid-column:3; grid-row:1; }
+  .roster-bulk-status { grid-column:3; grid-row:2; }
   .roster-holiday-form-grid .btn-row > .btn,
   .roster-tool-card > .btn-row > .btn { flex:0 0 auto; width:auto; min-width:140px; }
   .roster-tools-grid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:12px; }
   .roster-tool-card { display:grid; gap:10px; }
   .roster-tool-card select[multiple] { min-height:112px; }
+  .roster-copy-form-grid { grid-template-columns:minmax(0, 2fr) repeat(2, minmax(0, 1fr)); }
+  .roster-copy-employee { grid-row:span 2; }
+  .roster-copy-target { grid-column:2 / -1; }
   .roster-copy-progress-card { width:min(420px, calc(100vw - 32px)); display:grid; gap:16px; text-align:center; }
   .roster-copy-progress-icon { width:54px; height:54px; margin:0 auto; border-radius:50%; display:grid; place-items:center; background:rgba(59,130,246,.16); color:#93c5fd; font-size:18px; font-weight:800; box-shadow:0 0 0 8px rgba(59,130,246,.07); }
   .roster-copy-progress-card h3 { margin:0; }
@@ -104,6 +114,11 @@
     .roster-bulk-summary { grid-template-columns:1fr; }
     .roster-daily-form-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); }
     .roster-bulk-schedule-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); }
+    .roster-bulk-date-from { grid-column:1; grid-row:1; }
+    .roster-bulk-date-to { grid-column:2; grid-row:1; }
+    .roster-bulk-pattern { grid-column:1 / -1; grid-row:2; }
+    .roster-bulk-work-mode { grid-column:1; grid-row:3; }
+    .roster-bulk-status { grid-column:2; grid-row:3; }
     .roster-bulk-filter-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); }
     .roster-list-filter-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); }
   }
@@ -115,6 +130,15 @@
     .roster-list-head { align-items:stretch; flex-direction:column; }
     .roster-list-count { align-self:flex-start; }
     .roster-readiness-blocker { grid-template-columns:1fr; gap:14px; }
+    .roster-copy-form-grid { grid-template-columns:1fr; }
+    .roster-copy-employee,
+    .roster-copy-target { grid-column:auto; grid-row:auto; }
+    .roster-bulk-date-from,
+    .roster-bulk-date-to,
+    .roster-bulk-pattern,
+    .roster-bulk-work-mode,
+    .roster-bulk-status { grid-column:auto; grid-row:auto; }
+    .roster-bulk-pattern select[multiple] { height:auto; }
   }
 </style>
 
@@ -259,6 +283,13 @@
     </form>
     <div class="table-wrap roster-list-table">
       <table class="table table-wide" aria-label="Roster list">
+        <colgroup>
+          <col />
+          <col />
+          <col />
+          <col />
+          <col />
+        </colgroup>
         <thead>
           <tr>
             <th>Tanggal<br><span class="attendance-head-sub">Status &amp; lock</span></th>
@@ -415,8 +446,8 @@
       <input type="hidden" name="month" value="{{ month_key }}" />
       <div style="font-weight:700;">Salin Roster</div>
       <div class="muted">Gunakan roster periode sebelumnya sebagai pola untuk periode tujuan pada employee yang dipilih.</div>
-      <div class="roster-holiday-form-grid">
-        <div class="form-row">
+      <div class="roster-holiday-form-grid roster-copy-form-grid">
+        <div class="form-row roster-copy-employee">
           <label class="label" for="copy-employee-ids">Employee</label>
           <select class="input" id="copy-employee-ids" name="employee_ids" multiple required>
             {% for item in bulk_employees %}
@@ -426,7 +457,7 @@
         </div>
         <div class="form-row"><label class="label" for="copy-source-from">Source From</label><input class="input" id="copy-source-from" type="date" name="source_from" required /></div>
         <div class="form-row"><label class="label" for="copy-source-to">Source To</label><input class="input" id="copy-source-to" type="date" name="source_to" required /></div>
-        <div class="form-row"><label class="label" for="copy-target-from">Target From</label><input class="input" id="copy-target-from" type="date" name="target_from" required /></div>
+        <div class="form-row roster-copy-target"><label class="label" for="copy-target-from">Target From</label><input class="input" id="copy-target-from" type="date" name="target_from" required /></div>
       </div>
       <div class="btn-row"><button class="btn secondary" type="submit">Salin Roster</button></div>
     </form>
@@ -515,15 +546,15 @@
         {% endfor %}
       </div>
       <div class="roster-form-grid roster-holiday-form-grid roster-bulk-schedule-grid">
-        <div class="form-row">
+        <div class="form-row roster-bulk-date-from">
           <label class="label" for="bulk-date-from">Mulai</label>
           <input class="input" id="bulk-date-from" type="date" name="date_from" value="{{ date_from }}" required />
         </div>
-        <div class="form-row">
+        <div class="form-row roster-bulk-date-to">
           <label class="label" for="bulk-date-to">Sampai</label>
           <input class="input" id="bulk-date-to" type="date" name="date_to" value="{{ date_to }}" required />
         </div>
-        <div class="form-row">
+        <div class="form-row roster-bulk-pattern">
           <label class="label" for="bulk-pattern">Pattern Shift</label>
           <select class="input" id="bulk-pattern" name="shift_pattern_ids" multiple required>
             {% for sh in shift_options %}
@@ -531,7 +562,7 @@
             {% endfor %}
           </select>
         </div>
-        <div class="form-row">
+        <div class="form-row roster-bulk-work-mode">
           <label class="label" for="bulk-work-mode">Work Mode</label>
           <select class="input" id="bulk-work-mode" name="work_mode_policy_id" required>
             <option value="">Pilih Work Mode</option>
@@ -540,7 +571,7 @@
             {% endfor %}
           </select>
         </div>
-        <div class="form-row">
+        <div class="form-row roster-bulk-status">
           <label class="label" for="bulk-status">Status</label>
           <select class="input" id="bulk-status" name="status">
             <option value="scheduled">Scheduled</option>
