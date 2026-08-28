@@ -13,15 +13,19 @@
 {% block body %}
 <div class="hr-settings-shell">
   <div class="card hr-binder">
-    {% set hr_management_active = "pkwt" %}
+    {% set hr_management_active = "assignment" %}
     {% include "dashboard/_hr_management_tabs.html" %}
     <div class="hr-binder-panel pkwt-shell" data-pkwt-root>
-  <nav class="tabs hr-management-child-tabs hr-management-child-tabs--compact" aria-label="PKWT child tabs">
+  <nav class="tabs hr-management-child-tabs hr-management-child-tabs--compact" aria-label="Assignment Tabs">
+    <a class="tab-btn hr-management-child-tab" href="{{ url_for('admin.assignments', tab='assignment') }}"><span>Assignment</span></a>
+    <a class="tab-btn hr-management-child-tab active" href="{{ url_for('admin.assignments', tab='pkwt') }}" aria-current="page"><span>PKWT</span></a>
+  </nav>
+  <nav class="tabs hr-management-child-tabs hr-management-child-tabs--compact" aria-label="PKWT legacy view" hidden>
     <button class="tab-btn hr-management-child-tab active" type="button" data-pkwt-tab="list" aria-selected="true"><span>Daftar PKWT</span></button>
     <button class="tab-btn hr-management-child-tab" type="button" data-pkwt-tab="create" aria-selected="false"><span>Create PKWT</span></button>
   </nav>
   <div class="pkwt-note" data-pkwt-note aria-live="polite"></div>
-  <section class="pkwt-panel" data-pkwt-panel="create" hidden>
+  <section class="pkwt-panel" data-pkwt-panel="create">
     <article class="pkwt-card">
       <h3>Buat draft PKWT</h3>
       <form class="pkwt-form pkwt-create-form" data-pkwt-form>
@@ -44,7 +48,7 @@
   const root=document.querySelector('[data-pkwt-root]'); if(!root)return;
   const rows=root.querySelector('[data-pkwt-rows]'),detail=root.querySelector('[data-pkwt-detail]'),note=root.querySelector('[data-pkwt-note]'); let items=[];
   const esc=v=>String(v??'-').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  function selectTab(name){root.querySelectorAll('[data-pkwt-tab]').forEach(button=>{const active=button.dataset.pkwtTab===name;button.classList.toggle('active',active);button.setAttribute('aria-selected',String(active))});root.querySelectorAll('[data-pkwt-panel]').forEach(panel=>{panel.hidden=panel.dataset.pkwtPanel!==name})}
+  function selectTab(name){root.querySelectorAll('[data-pkwt-tab]').forEach(button=>{const active=button.dataset.pkwtTab===name;button.classList.toggle('active',active);button.setAttribute('aria-selected',String(active))});root.querySelectorAll('[data-pkwt-panel]').forEach(panel=>{panel.hidden=false})}
   async function api(url,opt={}){const response=await fetch(url,{headers:{'Content-Type':'application/json',...(opt.headers||{})},...opt});const payload=await response.json();if(!response.ok||payload.ok===false)throw new Error([payload.code,...(payload.missing||[])].filter(Boolean).join(': '));return payload.data}
   const columnStorageKey='hris:pkwt:list-columns';
   const defaultColumns=['employee','project','period','status','document'];

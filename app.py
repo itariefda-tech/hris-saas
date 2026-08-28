@@ -74604,6 +74604,8 @@ def admin_bp() -> Blueprint:
     def assignments():
         user = _current_user()
         _require_hr_or_client_admin(user)
+        if (request.args.get("tab") or "").strip().lower() == "pkwt" and not _effective_permissions_for(user).get("pkwt_view"):
+            abort(403)
         client_scope = _client_admin_client_id(user)
         tenant_id = _resolve_tenant_id_for_user(user)
         sites = _list_sites_for_user_scope(user, client_scope=client_scope)
@@ -74672,6 +74674,8 @@ def admin_bp() -> Blueprint:
             period_end=period_end,
         ) if can_list_assignments else []
         employee_readiness = _assignment_employee_candidates(user, tenant_id=tenant_id)
+        pkwt_employees = _list_employees(tenant_id=tenant_id) if tenant_id else _list_employees()
+        pkwt_assignments = _list_assignments(tenant_id=tenant_id)
         return render_template(
             "dashboard/admin_assignments.html",
             user=user,
@@ -74689,6 +74693,8 @@ def admin_bp() -> Blueprint:
             clients=clients,
             sites=sites,
             assignments=assignments,
+            pkwt_employees=pkwt_employees,
+            pkwt_assignments=pkwt_assignments,
             assignment_filters={
                 "scope": list_scope,
                 "client_id": selected_client_id,

@@ -13,6 +13,8 @@
   .assignment-filter-actions { justify-content:flex-start; flex-wrap:nowrap; width:max-content; margin-top:0; }
   .assignment-filter-actions > .btn { flex:0 0 auto; width:auto; min-width:76px; padding-inline:14px; }
   .assignment-filter-empty { padding:12px 0; }
+  .assignment-workspace { display:grid; gap:18px; }
+  .assignment-workspace > .card { margin:0; }
   @media (max-width: 900px) { .assignment-filter-row { grid-template-columns:minmax(220px, .8fr) minmax(0, 1fr); } }
   @media (max-width: 620px) {
     .assignment-filter-row { grid-template-columns:1fr; }
@@ -21,17 +23,21 @@
 {% endblock %}
 
 {% block body %}
-{% set assignment_tab = request.args.get('tab') or 'list' %}
+{% set requested_assignment_tab = request.args.get('tab') or 'assignment' %}
+{% set assignment_tab = 'pkwt' if requested_assignment_tab == 'pkwt' else 'assignment' %}
 <div class="hr-settings-shell">
 <div class="card hr-binder">
   {% set hr_management_active = "assignment" %}
   {% include "dashboard/_hr_management_tabs.html" %}
   <div class="hr-binder-panel">
 <nav class="tabs hr-management-child-tabs hr-management-child-tabs--compact" aria-label="Assignment Tabs">
-  <a class="tab-btn hr-management-child-tab {% if assignment_tab == 'create' %}active{% endif %}" href="{{ url_for('admin.assignments', tab='create') }}" {% if assignment_tab == 'create' %}aria-current="page"{% endif %}><span>Tambah Assignment</span></a>
-  <a class="tab-btn hr-management-child-tab {% if assignment_tab == 'list' %}active{% endif %}" href="{{ url_for('admin.assignments', tab='list') }}" {% if assignment_tab == 'list' %}aria-current="page"{% endif %}><span>Daftar Assignment</span></a>
+  <a class="tab-btn hr-management-child-tab {% if assignment_tab == 'assignment' %}active{% endif %}" href="{{ url_for('admin.assignments', tab='assignment') }}" {% if assignment_tab == 'assignment' %}aria-current="page"{% endif %}><span>Assignment</span></a>
+  {% if permissions.get('pkwt_view', false) %}
+  <a class="tab-btn hr-management-child-tab {% if assignment_tab == 'pkwt' %}active{% endif %}" href="{{ url_for('admin.assignments', tab='pkwt') }}" {% if assignment_tab == 'pkwt' %}aria-current="page"{% endif %}><span>PKWT</span></a>
+  {% endif %}
 </nav>
-{% if assignment_tab == "create" %}
+{% if assignment_tab == "assignment" %}
+<div class="assignment-workspace">
 <div class="card" id="add-assignment">
     <form class="form-grid" id="assignment-create-form" style="grid-template-columns: repeat(2, minmax(260px, 1fr));" method="post" action="{{ url_for('admin.assignments_create') }}">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
@@ -107,7 +113,6 @@
     </details>
     {% endif %}
 </div>
-{% else %}
 <div class="card" id="assignment-list">
   <form class="assignment-list-filter" method="get" action="{{ url_for('admin.assignments') }}" data-assignment-list-filter>
     <input type="hidden" name="tab" value="list" />
@@ -162,9 +167,7 @@
       </div>
     </div>
   </form>
-  {% if not assignment_filters.client_id %}
-  <div class="muted assignment-filter-empty">Pilih client untuk menampilkan assignment.</div>
-  {% elif assignment_filters.scope == 'site' and not assignment_filters.site_id %}
+  {% if assignment_filters.scope == 'site' and not assignment_filters.site_id %}
   <div class="muted assignment-filter-empty">Pilih site setelah client untuk menampilkan assignment pada scope site.</div>
   {% endif %}
   <table class="table table-wide assignment-table" aria-label="Daftar assignment">
@@ -239,12 +242,15 @@
     </tbody>
   </table>
 </div>
+</div>
+{% else %}
+{% include "dashboard/_pkwt_assignment_workspace.html" %}
 {% endif %}
   </div>
 </div>
 </div>
 
-{% if assignment_tab == "list" %}
+{% if assignment_tab == "assignment" %}
 {% for a in assignments %}
 <div class="modal" id="assignment-edit-{{ a.id }}" aria-hidden="true">
   <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="assignment-edit-title-{{ a.id }}">
