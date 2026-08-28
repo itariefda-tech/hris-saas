@@ -103,7 +103,11 @@ master tenant aktif dan menyimpan otomatis setiap pilihan melalui endpoint Emplo
 Employment canonical. Position wajib berada pada Department terpilih; perubahan
 menulis employment history dan audit. Endpoint menolak Employee operasional agar
 perubahan struktur setelah aktivasi tetap melalui Movement. Flow ini hanya memperbaiki
-readiness Draft dan tidak mengaktifkan Employee secara otomatis.
+readiness Draft dan tidak mengaktifkan Employee secara otomatis. Ketika kedua nilai
+terisi, aksi `Aktifkan Kesiapan` tersedia pada menu baris Draft. Aksi ini selalu
+mengambil readiness terbaru, meminta konfirmasi, lalu memakai activation endpoint
+canonical dengan readiness version (CAS); bila ada blocker, Employee tidak dimutasi.
+Setelah aktivasi sukses, aksi tersebut dan editor posisi hilang dari baris.
 
 Bulk selection Phase H tersedia sebagai current-page `Pilih` mode dengan checkbox,
 selected count, collective action menu, mobile fixed action bar, serta tenant/RBAC-safe

@@ -52,6 +52,7 @@ def test_inline_placement_ui_is_draft_only_and_auto_saves_without_apply_button()
 
     action_menu = template.split('data-employee-action-menu role="menu"', 1)[1]
     assert action_menu.index(">Edit</a>") < action_menu.index(">Editabel posisi</button>")
+    assert action_menu.index(">Editabel posisi</button>") < action_menu.index(">Aktifkan Kesiapan</button>")
     assert 'employee_status|lower == "draft"' in template
     assert "data-inline-placement-department" in template
     assert "data-inline-placement-position" in template
@@ -59,6 +60,9 @@ def test_inline_placement_ui_is_draft_only_and_auto_saves_without_apply_button()
     assert 'department?.addEventListener("change"' in script
     assert 'position?.addEventListener("change"' in script
     assert 'fetch(row.dataset.inlinePlacementEndpoint' in script
+    assert "data-inline-activation-trigger" in template
+    assert "activationReadinessEndpoint" in script
+    assert "expected_readiness_version: readiness.readiness_version" in script
     assert "data-inline-placement-apply" not in template
     assert "Apply" not in script
 
@@ -131,6 +135,52 @@ def test_inline_placement_rejects_active_and_cross_tenant_position(
     assert foreign_response.get_json()["details"]["field"] == "position_id"
 
 
+def test_inline_placement_activation_uses_fresh_readiness_and_hides_after_success(
+    employee_readiness_phase_b_db,
+):
+    _seed_organization_masters(employee_readiness_phase_b_db)
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+
+    with flask_app.test_client() as client:
+        _login(client)
+        placement = client.post(
+            "/dashboard/admin/employees/80101/placement",
+            json={"department_id": 9011, "position_id": 9012},
+            headers={"X-CSRF-Token": "csrf-phase-b"},
+        )
+        readiness = client.get("/dashboard/admin/employees/80101/activation-readiness")
+        activation = client.post(
+            "/dashboard/admin/employees/80101/activate",
+            json={
+                "target_status": "active",
+                "expected_readiness_version": readiness.get_json()["data"]["readiness_version"],
+            },
+            headers={"X-CSRF-Token": "csrf-phase-b"},
+        )
+        listing = client.get("/dashboard/admin/employees")
+
+    assert placement.status_code == 200
+    assert placement.get_json()["data"]["ready_for_activation"] is True
+    assert readiness.status_code == 200
+    assert readiness.get_json()["data"]["ready_for_activation"] is True
+    assert activation.status_code == 200
+    assert activation.get_json()["data"]["status"] == "activated"
+    row_html = listing.get_data(as_text=True).split('data-employee-id="80101"', 1)[1].split("</tr>", 1)[0]
+    assert "data-inline-activation-trigger" not in row_html
+    assert "data-inline-placement-open" not in row_html
+    conn = sqlite3.connect(employee_readiness_phase_b_db)
+    row = conn.execute(
+        "SELECT is_active FROM employees WHERE id = 80101"
+    ).fetchone()
+    employment = conn.execute(
+        "SELECT employment_status FROM employee_employments WHERE employee_id = 80101"
+    ).fetchone()
+    conn.close()
+    assert row == (1,)
+    assert employment == ("active",)
+
+
 @pytest.mark.skipif(sync_playwright is None, reason="Playwright is not installed")
 def test_inline_placement_browser_auto_saves_department_then_position(
     employee_bulk_phase_h_browser,
@@ -156,9 +206,13 @@ def test_inline_placement_browser_auto_saves_department_then_position(
         row.locator("[data-inline-placement-status].is-success").wait_for()
         position.select_option("9012")
         row.locator("[data-inline-placement-status].is-success").wait_for()
+        row.locator("[data-employee-action-toggle]").click()
+        assert row.get_by_role("menuitem", name="Aktifkan Kesiapan").is_visible()
         page.reload(wait_until="networkidle")
         refreshed = page.locator("[data-inline-placement-row]").filter(has_text="Bulk Draft")
         assert refreshed.locator('[data-inline-placement-display="department"]').inner_text() == "Operations"
         assert refreshed.locator('[data-inline-placement-display="position"]').inner_text() == "Operator"
+        refreshed.locator("[data-employee-action-toggle]").click()
+        assert refreshed.get_by_role("menuitem", name="Aktifkan Kesiapan").is_visible()
         context.close()
         browser.close()

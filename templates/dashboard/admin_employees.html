@@ -464,7 +464,7 @@
             } %}
             {% set employee_department_id = employee.directory_department_id or employee.department_id %}
             {% set employee_position_id = employee.directory_position_id or employee.position_id %}
-            <tr data-employee-bulk-row data-employee-id="{{ employee.id }}" data-employee-number="{{ employee.directory_employee_number or employee.employee_number or employee.nik or '-' }}" data-employee-name="{{ employee_name }}" data-inline-placement-row data-inline-placement-endpoint="{{ url_for('admin.employees_inline_placement_update', employee_id=employee.id) }}">
+            <tr data-employee-bulk-row data-employee-id="{{ employee.id }}" data-employee-number="{{ employee.directory_employee_number or employee.employee_number or employee.nik or '-' }}" data-employee-name="{{ employee_name }}" data-inline-placement-row data-inline-placement-endpoint="{{ url_for('admin.employees_inline_placement_update', employee_id=employee.id) }}" data-activation-readiness-endpoint="{{ url_for('admin.employees_activation_readiness', employee_id=employee.id) }}" data-activation-endpoint="{{ url_for('admin.employees_activate', employee_id=employee.id) }}">
               <td data-column-key="nip">{{ employee.directory_employee_number or employee.employee_number or employee.nik or "-" }}</td>
               <td data-column-key="name">
                 <div>{{ employee_name }}</div>
@@ -485,7 +485,7 @@
                 </select>
               </td>
               <td data-column-key="account-state"><span class="employee-account-state">{{ employee_account_labels.get(employee_account_state, employee_account_state|replace("_", " ")|title) }}</span></td>
-              <td data-column-key="status"><span class="employee-status-badge is-{{ employee_status }}">{{ employee_status|replace("_", " ")|title }}</span></td>
+              <td data-column-key="status"><span class="employee-status-badge is-{{ employee_status }}" data-employee-employment-status>{{ employee_status|replace("_", " ")|title }}</span></td>
               <td>
                 <span class="employee-inline-placement-status" data-inline-placement-status hidden aria-live="polite"></span>
                 <div class="employee-actions" data-employee-bulk-normal>
@@ -506,6 +506,7 @@
                       <a href="{{ url_for('admin.employees_detail', employee_id=employee.id) }}" role="menuitem">Detail</a>
                       <a href="{{ url_for('admin.employees_edit', employee_id=employee.id) }}" role="menuitem">Edit</a>
                       {% if employee_status|lower == "draft" %}<button type="button" role="menuitem" data-inline-placement-open>Editabel posisi</button>{% endif %}
+                      {% if employee_status|lower == "draft" %}<button type="button" role="menuitem" data-inline-activation-trigger {% if not (employee_department_id and employee_position_id) %}hidden{% endif %}>Aktifkan Kesiapan</button>{% endif %}
                       <a href="{{ url_for('admin.employees_movement_status_page', employee_id=employee.id) }}" role="menuitem">Create Movement</a>
                       <button
                         type="button"

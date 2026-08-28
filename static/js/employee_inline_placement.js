@@ -14,6 +14,9 @@
     departmentDisplay: row?.querySelector('[data-inline-placement-display="department"]'),
     positionDisplay: row?.querySelector('[data-inline-placement-display="position"]'),
     status: row?.querySelector("[data-inline-placement-status]"),
+    activation: row?.querySelector("[data-inline-activation-trigger]"),
+    placementOpen: row?.querySelector("[data-inline-placement-open]"),
+    employmentStatus: row?.querySelector("[data-employee-employment-status]"),
   });
 
   const selectedLabel = (select) => select?.selectedOptions?.[0]?.textContent?.trim() || "-";
@@ -48,6 +51,12 @@
     });
     if (!selectedStillValid) position.value = "";
     position.disabled = !departmentId;
+  };
+
+  const syncActivationTrigger = (row) => {
+    const { department, position, activation } = controls(row);
+    if (!activation) return;
+    activation.hidden = !(department?.value && position?.value);
   };
 
   const closeEditor = (row) => {
@@ -115,6 +124,7 @@
       row.dataset.savedPositionId = position.value;
       departmentDisplay.textContent = department.value ? (data.department_name || selectedLabel(department)) : "-";
       positionDisplay.textContent = position.value ? (data.position_name || selectedLabel(position)) : "-";
+      syncActivationTrigger(row);
       setStatus(
         row,
         "success",
@@ -134,11 +144,82 @@
     }
   };
 
+  const blockerMessage = (readiness) => {
+    const blockers = Array.isArray(readiness?.blockers) ? readiness.blockers : [];
+    const details = blockers.slice(0, 3).map((item) => item.message).filter(Boolean);
+    return details.length
+      ? `Employee belum siap diaktifkan. ${details.join(" ")}`
+      : "Employee belum siap diaktifkan. Lengkapi data yang masih diperlukan.";
+  };
+
+  const activateEmployee = async (row) => {
+    const { activation, placementOpen, employmentStatus } = controls(row);
+    if (!activation || !row.dataset.activationReadinessEndpoint || !row.dataset.activationEndpoint) return;
+    activation.disabled = true;
+    setStatus(row, "saving", "Memeriksa kesiapan aktivasi Employee…");
+    try {
+      const readinessResponse = await fetch(row.dataset.activationReadinessEndpoint, {
+        headers: { Accept: "application/json" },
+      });
+      const readinessPayload = await readinessResponse.json().catch(() => ({}));
+      if (!readinessResponse.ok || readinessPayload.ok === false) {
+        throw new Error(readinessPayload.message || "Kesiapan aktivasi tidak dapat diperiksa.");
+      }
+      const readiness = readinessPayload.data || {};
+      if (!readiness.ready_for_activation) {
+        throw new Error(blockerMessage(readiness));
+      }
+      const employeeName = row.dataset.employeeName || "Employee ini";
+      if (!window.confirm(`Aktifkan ${employeeName}? Employee akan menjadi aktif.`)) {
+        setStatus(row, "success", "Aktivasi dibatalkan.");
+        return;
+      }
+      setStatus(row, "saving", "Mengaktifkan Employee…");
+      const response = await fetch(row.dataset.activationEndpoint, {
+        method: "POST",
+        headers: {
+          Accept: "application/json",
+          "Content-Type": "application/json",
+          "X-CSRF-Token": csrfToken,
+        },
+        body: JSON.stringify({
+          target_status: "active",
+          expected_readiness_version: readiness.readiness_version,
+        }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || payload.ok === false) {
+        throw new Error(payload.message || "Employee gagal diaktifkan.");
+      }
+      if (employmentStatus) {
+        employmentStatus.className = "employee-status-badge is-active";
+        employmentStatus.textContent = "Active";
+      }
+      activation.hidden = true;
+      placementOpen?.setAttribute("hidden", "");
+      row.dataset.employeeStatus = "active";
+      setStatus(row, "success", "Employee berhasil diaktifkan.");
+    } catch (error) {
+      setStatus(row, "error", error.message || "Aktivasi Employee gagal.");
+      window.alert(error.message || "Aktivasi Employee gagal.");
+    } finally {
+      activation.disabled = false;
+    }
+  };
+
   root.querySelectorAll("[data-inline-placement-open]").forEach((button) => {
     button.addEventListener("click", (event) => {
       event.preventDefault();
       event.stopPropagation();
       openEditor(button.closest("[data-inline-placement-row]"));
+    });
+  });
+
+  root.querySelectorAll("[data-inline-activation-trigger]").forEach((button) => {
+    button.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      activateEmployee(button.closest("[data-inline-placement-row]"));
     });
   });
 
@@ -149,6 +230,7 @@
       savePlacement(row);
     });
     position?.addEventListener("change", () => savePlacement(row));
+    syncActivationTrigger(row);
   });
 
   document.addEventListener("click", (event) => {
