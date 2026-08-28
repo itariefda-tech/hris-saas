@@ -26,6 +26,10 @@ def test_roster_list_compacts_status_and_source_metadata():
     assert ".roster-status { display:inline; padding:0;" in template
     assert ".roster-source-extra,\n  .roster-source-audit { display:none; }" in template
     assert 'class="attendance-cell-sub roster-source"' in template
+    assert ".roster-list-table table { table-layout:fixed; min-width:1240px; }" in template
+    assert ".roster-list-table th:nth-child(1), .roster-list-table td:nth-child(1) { width:25%; }" in template
+    assert ".roster-list-table th:nth-child(4), .roster-list-table td:nth-child(4) { width:45%; }" in template
+    assert ".roster-proof { display:flex; flex-wrap:wrap;" in template
 
 
 def test_roster_copy_async_success_returns_notification_and_list_redirect(
