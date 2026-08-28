@@ -74816,6 +74816,7 @@ def admin_bp() -> Blueprint:
             work_mode_options=_list_operational_work_mode_policies(tenant_id, include_global=True) if tenant_id else _list_operational_work_mode_policies(),
             site_shift_availability=site_shift_availability,
             publish_readiness=publish_readiness,
+            readiness_detail_visible=bool(user and user.role == "hr_superadmin"),
             roster_publications=roster_publications,
             active_roster_publication=active_roster_publication,
             attendance_coverage=attendance_coverage,
@@ -75300,11 +75301,12 @@ def admin_bp() -> Blueprint:
                 date_to=request.form.get("date_to") or "",
             )
             if not publish_readiness.get("ready"):
-                blocker = (publish_readiness.get("blockers") or [{}])[0]
+                if user and user.role == "hr_superadmin":
+                    raise ValueError(
+                        "Finalisasi belum siap. Buka status kesiapan untuk melihat detailnya."
+                    )
                 raise ValueError(
-                    f"[{blocker.get('code') or 'roster_publish_blocked'}] "
-                    f"{blocker.get('message') or 'Roster belum siap dikunci.'} "
-                    f"{blocker.get('action') or ''}".strip()
+                    "Finalisasi belum dapat diproses. Hubungi pemilik Work Schedule untuk memeriksa kesiapan roster."
                 )
             publication = _publish_employee_rosters(
                 tenant_id=tenant_id,
