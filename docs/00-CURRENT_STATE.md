@@ -145,7 +145,10 @@ Current active concerns are limited to:
   approved membership plus eligible `rotation_template` roster changes to
   `employee_rosters`. Separate requester/approver, checksum/revision, tenant/site,
   future-date, Assignment, Final/publication, Attendance, and exception-source guards
-  are enforced. Target migration, rollout, and operational sign-off are not implied.
+  are enforced. Production code and the additive workflow schema were activated at release
+  `06487b285a14` on 2026-08-29. Migration kept the historical FK baseline unchanged
+  at 878 and both workflow tables started empty; first real two-actor operator UAT
+  remains pending.
 - Duty Coverage Phase 0–9 and the Phase 10 controlled local tenant-19 rollout are
   complete through atomic planned
   and emergency apply into canonical `employee_rosters`, controlled retained-lock

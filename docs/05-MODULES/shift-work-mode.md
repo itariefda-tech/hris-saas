@@ -14,6 +14,7 @@ code_references:
   - migrations/20260829_shift_scheduled_change_v1.sql
   - tests/test_shift_scheduled_change_v1.py
   - docs/07-EVIDENCE/regression-reports/20260829-shift-scheduled-change-local-uat.md
+  - docs/07-EVIDENCE/migration-verification/20260829-shift-scheduled-change-production-activation.md
   - services/duty_coverage.py
   - migrations/20260816_duty_coverage_phase1.sql
   - tests/test_duty_coverage_phase1_foundation.py
@@ -111,6 +112,11 @@ Migration additive Perubahan Terjadwal mencatat FK baseline sebelum transaksi da
 menolak apply bila schema baru menambah violation. Baseline historis yang sudah ada
 tidak dibersihkan atau dianggap milik migration ini; pola guard sama dengan deployment
 database validation dan tetap melaporkan jumlah sebelum/sesudah.
+
+Production release `06487b285a14` dan schema additive aktif pada 2026-08-29. Apply
+mempertahankan baseline 878 FK violation historis tanpa menambah violation baru;
+kedua tabel workflow mulai dari zero row. First real two-actor operator UAT tetap
+belum dilakukan.
 
 Crew identity dapat dikoreksi melalui menu aksi `⋮` yang hanya mengubah nama dan
 kode tanpa mengubah template, scope, phase offset, atau periode efektif. Hapus Crew
