@@ -68,9 +68,11 @@ def test_rcr4a_client_admin_enters_only_rotation_admin_and_uses_schedule_permiss
         assignments = client.get("/dashboard/admin/assignments")
 
     assert rotation.status_code == 200
-    assert "Rotasi &amp; Regu" in rotation.get_data(as_text=True)
-    assert "Daftar Roster" not in rotation.get_data(as_text=True)
-    assert "Lock Roster" not in rotation.get_data(as_text=True)
+    rotation_html = rotation.get_data(as_text=True)
+    assert "Rotasi &amp; Regu" in rotation_html
+    assert 'data-roster-form' not in rotation_html
+    assert 'class="tabs rotation-binder-tabs roster-daily-binder-tabs"' not in rotation_html
+    assert 'data-roster-lock' not in rotation_html
     assert daily.status_code == 302
     assert "/dashboard/pegawai" in daily.headers["Location"]
     assert assignments.status_code == 302

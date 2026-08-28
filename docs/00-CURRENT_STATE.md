@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: repository
 owner: platform
-last_verified: 2026-08-25
+last_verified: 2026-08-29
 verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/legacy-documentation/root-architecture.md
@@ -139,6 +139,13 @@ Current active concerns are limited to:
   concern terpisah. Tidak ada migration non-disposable, deployment, atau external
   account mutation yang dilakukan untuk Phase L.
 - Rotation & Crew external pilot evidence; RCR-0 through RCR-5 and local disposable rehearsal are complete.
+- Rotation & Crew now has a local additive `Perubahan Terjadwal` workflow for future
+  Client/SO-requested Crew membership moves and swaps. It preserves ADR-004 by using
+  workflow tables only for preview/approval/audit evidence and atomically applying
+  approved membership plus eligible `rotation_template` roster changes to
+  `employee_rosters`. Separate requester/approver, checksum/revision, tenant/site,
+  future-date, Assignment, Final/publication, Attendance, and exception-source guards
+  are enforced. Target migration, rollout, and operational sign-off are not implied.
 - Duty Coverage Phase 0–9 and the Phase 10 controlled local tenant-19 rollout are
   complete through atomic planned
   and emergency apply into canonical `employee_rosters`, controlled retained-lock

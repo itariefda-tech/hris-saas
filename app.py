@@ -718,6 +718,35 @@ def create_app() -> Flask:
             click.echo(f"Applied: {payload.get('applied')}")
             click.echo(f"Source checksum: {payload.get('source_checksum')}")
 
+    @app.cli.command("shift-scheduled-change-schema-migrate")
+    @click.option("--apply", "apply_changes", is_flag=True, help="Apply additive schema dengan checksum preflight.")
+    @click.option("--expected-checksum", default=None, help="Source checksum dari preflight; wajib untuk apply.")
+    @click.option("--json-output", is_flag=True, help="Cetak payload JSON penuh.")
+    def shift_scheduled_change_schema_migrate_command(
+        apply_changes: bool,
+        expected_checksum: str | None,
+        json_output: bool,
+    ) -> None:
+        """Rehearse or apply additive scheduled Crew-change workflow schema."""
+        conn = _db_connect()
+        try:
+            payload = _shift_scheduled_change_apply_migration_with_conn(
+                conn,
+                apply_changes=apply_changes,
+                expected_source_checksum=expected_checksum,
+            )
+        except ValueError as exc:
+            raise click.ClickException(str(exc)) from exc
+        finally:
+            conn.close()
+        if json_output:
+            click.echo(json.dumps(payload, ensure_ascii=True, indent=2))
+        else:
+            click.echo(f"Migration: {payload.get('migration_key')}")
+            click.echo(f"Rehearsed: {payload.get('rehearsed')}")
+            click.echo(f"Applied: {payload.get('applied')}")
+            click.echo(f"Source checksum: {payload.get('source_checksum')}")
+
     @app.cli.command("attendance-event-data-quality-report")
     @click.option("--sample-limit", type=int, default=25, show_default=True, help="Maksimum sample rows per check.")
     @click.option("--json-output", is_flag=True, help="Cetak payload JSON penuh.")
@@ -11234,6 +11263,9 @@ CLIENT_ADMIN_ROTATION_ENDPOINTS = {
     "admin.roster_rotation_membership_end",
     "admin.roster_rotation_preview",
     "admin.roster_rotation_apply",
+    "admin.roster_scheduled_change_preview",
+    "admin.roster_scheduled_change_approve",
+    "admin.roster_scheduled_change_apply",
 }
 EMPLOYEE_ROLES = {"employee"}
 APPROVER_ROLES = {"hr_superadmin", "manager_operational", "supervisor"}
@@ -13144,6 +13176,9 @@ def _permission_for_admin_endpoint(endpoint: str | None) -> str | None:
         "admin.roster_rotation_membership_end": "manage_schedule",
         "admin.roster_rotation_preview": "manage_schedule",
         "admin.roster_rotation_apply": "manage_schedule",
+        "admin.roster_scheduled_change_preview": "manage_schedule",
+        "admin.roster_scheduled_change_approve": "manage_schedule",
+        "admin.roster_scheduled_change_apply": "manage_schedule",
         "admin.duty_coverage_cases_list": "duty_coverage.view",
         "admin.duty_coverage_case_create": "duty_coverage.coordinate",
         "admin.duty_coverage_case_detail": "duty_coverage.view",
@@ -15673,6 +15708,9 @@ def _admin_endpoint_menu_key(endpoint: str | None) -> str | None:
         "admin.roster_rotation_membership_end": "rosters",
         "admin.roster_rotation_preview": "rosters",
         "admin.roster_rotation_apply": "rosters",
+        "admin.roster_scheduled_change_preview": "rosters",
+        "admin.roster_scheduled_change_approve": "rosters",
+        "admin.roster_scheduled_change_apply": "rosters",
         "admin.duty_coverage_cases_list": "rosters",
         "admin.duty_coverage_case_create": "rosters",
         "admin.duty_coverage_case_detail": "rosters",
@@ -56364,12 +56402,167 @@ def _ensure_shift_r1g_bulk_schema(conn: sqlite3.Connection) -> None:
 
 
 SHIFT_ROTATION_MIGRATION_KEY = "shift-rotation-crew-rcr1-v1"
+SHIFT_SCHEDULED_CHANGE_MIGRATION_KEY = "shift-scheduled-change-v1"
 SHIFT_ROTATION_DOMAIN_TABLES = (
     "shift_rotation_templates",
     "shift_rotation_template_days",
     "shift_crews",
     "shift_crew_memberships",
 )
+SHIFT_SCHEDULED_CHANGE_TABLES = (
+    "shift_scheduled_changes",
+    "shift_scheduled_change_events",
+)
+
+
+def _shift_scheduled_change_schema_snapshot_with_conn(conn: sqlite3.Connection) -> dict:
+    return {
+        table_name: {
+            "exists": _table_exists(conn, table_name),
+            "columns": (
+                sorted(_table_columns(conn, table_name))
+                if _table_exists(conn, table_name)
+                else []
+            ),
+        }
+        for table_name in SHIFT_SCHEDULED_CHANGE_TABLES
+    }
+
+
+def _create_shift_scheduled_change_schema_with_conn(conn: sqlite3.Connection) -> None:
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS shift_scheduled_changes (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            change_key TEXT NOT NULL UNIQUE,
+            tenant_id INTEGER NOT NULL,
+            client_id INTEGER NOT NULL,
+            site_id INTEGER NOT NULL,
+            status TEXT NOT NULL CHECK(status IN (
+                'preview_ready', 'approved', 'applied', 'rejected', 'cancelled', 'blocked'
+            )),
+            reason_source TEXT NOT NULL CHECK(reason_source IN (
+                'client_request', 'so_request', 'operational_refresh'
+            )),
+            reason_note TEXT NOT NULL,
+            effective_from TEXT NOT NULL,
+            revision_to TEXT NOT NULL,
+            work_mode_policy_id INTEGER NOT NULL,
+            request_json TEXT NOT NULL,
+            preview_json TEXT NOT NULL,
+            source_checksum TEXT NOT NULL,
+            result_json TEXT,
+            revision INTEGER NOT NULL DEFAULT 1,
+            requested_by_user_id INTEGER NOT NULL,
+            approved_by_user_id INTEGER,
+            applied_by_user_id INTEGER,
+            requested_at TEXT NOT NULL,
+            approved_at TEXT,
+            applied_at TEXT,
+            updated_at TEXT NOT NULL,
+            FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE RESTRICT,
+            FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE RESTRICT,
+            FOREIGN KEY (site_id) REFERENCES sites(id) ON DELETE RESTRICT,
+            FOREIGN KEY (work_mode_policy_id) REFERENCES work_mode_policies(id) ON DELETE RESTRICT,
+            FOREIGN KEY (requested_by_user_id) REFERENCES users(id) ON DELETE RESTRICT,
+            FOREIGN KEY (approved_by_user_id) REFERENCES users(id) ON DELETE RESTRICT,
+            FOREIGN KEY (applied_by_user_id) REFERENCES users(id) ON DELETE RESTRICT
+        )
+        """
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_shift_scheduled_changes_scope_status "
+        "ON shift_scheduled_changes(tenant_id, client_id, site_id, status, effective_from)"
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS shift_scheduled_change_events (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            change_id INTEGER NOT NULL,
+            tenant_id INTEGER NOT NULL,
+            event_type TEXT NOT NULL CHECK(event_type IN ('PREVIEW', 'APPROVE', 'APPLY')),
+            revision INTEGER NOT NULL,
+            actor_user_id INTEGER NOT NULL,
+            details_json TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            FOREIGN KEY (change_id) REFERENCES shift_scheduled_changes(id) ON DELETE RESTRICT,
+            FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE RESTRICT,
+            FOREIGN KEY (actor_user_id) REFERENCES users(id) ON DELETE RESTRICT
+        )
+        """
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_shift_scheduled_change_events_change "
+        "ON shift_scheduled_change_events(change_id, id)"
+    )
+
+
+def _shift_scheduled_change_migration_preflight_with_conn(conn: sqlite3.Connection) -> dict:
+    snapshot = _shift_scheduled_change_schema_snapshot_with_conn(conn)
+    partial = any(item["exists"] for item in snapshot.values()) and not all(
+        item["exists"] for item in snapshot.values()
+    )
+    checksum = hashlib.sha256(
+        json.dumps(snapshot, ensure_ascii=True, sort_keys=True).encode("utf-8")
+    ).hexdigest()
+    return {
+        "migration_key": SHIFT_SCHEDULED_CHANGE_MIGRATION_KEY,
+        "ready": not partial,
+        "partial_schema": partial,
+        "schema_snapshot": snapshot,
+        "source_checksum": checksum,
+    }
+
+
+def _shift_scheduled_change_apply_migration_with_conn(
+    conn: sqlite3.Connection,
+    *,
+    apply_changes: bool = False,
+    expected_source_checksum: str | None = None,
+) -> dict:
+    preflight = _shift_scheduled_change_migration_preflight_with_conn(conn)
+    if not preflight["ready"]:
+        raise ValueError("Schema Perubahan Terjadwal parsial. Pulihkan schema sebelum apply.")
+    already_applied = all(
+        item["exists"] for item in preflight["schema_snapshot"].values()
+    )
+    if already_applied:
+        return {**preflight, "applied": True, "rehearsed": False, "idempotent_replay": True}
+    if not apply_changes:
+        return {
+            **preflight,
+            "applied": False,
+            "rehearsed": True,
+            "idempotent_replay": False,
+            "planned_tables": list(SHIFT_SCHEDULED_CHANGE_TABLES),
+        }
+    if expected_source_checksum != preflight["source_checksum"]:
+        raise ValueError("Apply Perubahan Terjadwal wajib memakai checksum preflight yang sama.")
+    conn.commit()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        _create_shift_scheduled_change_schema_with_conn(conn)
+        violations = [tuple(row) for row in conn.execute("PRAGMA foreign_key_check").fetchall()]
+        if violations:
+            raise ValueError(f"Foreign-key check Perubahan Terjadwal gagal: {violations[:5]}")
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    return {
+        **preflight,
+        "applied": True,
+        "rehearsed": False,
+        "idempotent_replay": False,
+        "schema_after": _shift_scheduled_change_schema_snapshot_with_conn(conn),
+        "foreign_key_violations": [],
+    }
+
+
+def _shift_scheduled_change_require_schema_with_conn(conn: sqlite3.Connection) -> None:
+    missing = [name for name in SHIFT_SCHEDULED_CHANGE_TABLES if not _table_exists(conn, name)]
+    if missing:
+        raise ValueError("Schema Perubahan Terjadwal belum di-apply.")
 
 
 def _shift_rotation_schema_snapshot_with_conn(conn: sqlite3.Connection) -> dict:
@@ -58468,6 +58661,7 @@ def _shift_rotation_ui_context(
     actor: User | None,
     *,
     batch_key: str | None = None,
+    change_key: str | None = None,
 ) -> dict:
     tenant_id = int(_resolve_tenant_id_for_user(actor) or 0) or None
     client_scope_id = _shift_rotation_actor_client_scope(actor) if actor else None
@@ -58481,6 +58675,9 @@ def _shift_rotation_ui_context(
         "assignment_options": [],
         "batches": [],
         "selected_batch": None,
+        "scheduled_change_schema_ready": False,
+        "scheduled_changes": [],
+        "selected_scheduled_change": None,
     }
     if not tenant_id:
         return context
@@ -58651,10 +58848,801 @@ def _shift_rotation_ui_context(
                 item["summary"] = preview.get("summary") or {}
                 batches.append(item)
             context["batches"] = batches
+        if all(_table_exists(conn, table) for table in SHIFT_SCHEDULED_CHANGE_TABLES):
+            context["scheduled_change_schema_ready"] = True
+            change_rows = conn.execute(
+                """
+                SELECT c.*, requester.name AS requester_name, approver.name AS approver_name
+                FROM shift_scheduled_changes c
+                LEFT JOIN users requester ON requester.id = c.requested_by_user_id
+                LEFT JOIN users approver ON approver.id = c.approved_by_user_id
+                WHERE c.tenant_id = ?
+                ORDER BY c.requested_at DESC, c.id DESC
+                LIMIT 50
+                """,
+                (tenant_id,),
+            ).fetchall()
+            context["scheduled_changes"] = [
+                {
+                    **dict(row),
+                    "request": json.loads(row["request_json"]),
+                    "preview": json.loads(row["preview_json"]),
+                }
+                for row in change_rows
+                if client_scope_id is None or int(row["client_id"] or 0) == client_scope_id
+            ]
     finally:
         conn.close()
     context["selected_batch"] = _shift_rotation_get_batch(batch_key or "", actor)
+    context["selected_scheduled_change"] = _shift_scheduled_change_get(
+        change_key or "", actor
+    )
     return context
+
+
+def _shift_scheduled_change_request(payload: dict, actor: User | None) -> dict:
+    tenant_id = int(_resolve_tenant_id_for_user(actor) or 0) or None
+    if not tenant_id:
+        raise ValueError("Tenant actor Perubahan Terjadwal tidak ditemukan.")
+    effective_from = _normalize_date_input((payload or {}).get("effective_from"))
+    revision_to = _normalize_date_input((payload or {}).get("revision_to"))
+    if not effective_from or not revision_to:
+        raise ValueError("Tanggal efektif dan batas revisi roster wajib valid.")
+    if effective_from <= _today_key():
+        raise ValueError("Perubahan Terjadwal hanya boleh efektif setelah hari ini.")
+    _date_keys_between(effective_from, revision_to, limit_days=31)
+    reason_source = str((payload or {}).get("reason_source") or "").strip().lower()
+    if reason_source not in {"client_request", "so_request", "operational_refresh"}:
+        raise ValueError("Sumber alasan wajib Client, SO, atau refresh operasional.")
+    reason_note = _clean_company_profile_text((payload or {}).get("reason_note"), 500)
+    if not reason_note:
+        raise ValueError("Alasan perubahan wajib diisi.")
+    policy_id = _shift_rotation_positive_int(
+        (payload or {}).get("work_mode_policy_id"), "Work Mode Policy"
+    )
+    raw_moves = list((payload or {}).get("moves") or [])
+    if not raw_moves:
+        for index in range(1, 101):
+            membership_id = (payload or {}).get(f"membership_id_{index}")
+            target_crew_id = (payload or {}).get(f"target_crew_id_{index}")
+            if membership_id or target_crew_id:
+                raw_moves.append(
+                    {"membership_id": membership_id, "target_crew_id": target_crew_id}
+                )
+    moves = []
+    for raw in raw_moves:
+        membership_id = _shift_rotation_positive_int(
+            raw.get("membership_id"), "Membership sumber"
+        )
+        target_crew_id = _shift_rotation_positive_int(
+            raw.get("target_crew_id"), "Crew tujuan"
+        )
+        moves.append(
+            {"membership_id": membership_id, "target_crew_id": target_crew_id}
+        )
+    if not moves:
+        raise ValueError("Pilih minimal satu perpindahan anggota Crew.")
+    if len(moves) > 100:
+        raise ValueError("Maksimal 100 perpindahan anggota per request.")
+    if len({item["membership_id"] for item in moves}) != len(moves):
+        raise ValueError("Membership sumber tidak boleh duplikat.")
+    return {
+        "tenant_id": tenant_id,
+        "client_scope_id": _shift_rotation_actor_client_scope(actor),
+        "effective_from": effective_from,
+        "revision_to": revision_to,
+        "work_mode_policy_id": policy_id,
+        "reason_source": reason_source,
+        "reason_note": reason_note,
+        "moves": moves,
+    }
+
+
+def _shift_scheduled_change_collect_source_with_conn(
+    conn: sqlite3.Connection,
+    request_payload: dict,
+) -> dict:
+    _shift_rotation_require_schema_with_conn(conn)
+    _shift_scheduled_change_require_schema_with_conn(conn)
+    tenant_id = int(request_payload["tenant_id"])
+    effective_from = request_payload["effective_from"]
+    revision_to = request_payload["revision_to"]
+    source_ids = [int(item["membership_id"]) for item in request_payload["moves"]]
+    target_ids = sorted({int(item["target_crew_id"]) for item in request_payload["moves"]})
+    memberships = [
+        dict(row)
+        for row in conn.execute(
+            "SELECT * FROM shift_crew_memberships WHERE id IN ({}) ORDER BY id".format(
+                ",".join("?" for _ in source_ids)
+            ),
+            tuple(source_ids),
+        ).fetchall()
+    ]
+    if {int(row["id"]) for row in memberships} != set(source_ids):
+        raise ValueError("Sebagian membership sumber tidak ditemukan.")
+    source_crew_ids = sorted({int(row["crew_id"]) for row in memberships})
+    crew_ids = sorted(set(source_crew_ids + target_ids))
+    crews = [
+        dict(row)
+        for row in conn.execute(
+            "SELECT * FROM shift_crews WHERE id IN ({}) ORDER BY id".format(
+                ",".join("?" for _ in crew_ids)
+            ),
+            tuple(crew_ids),
+        ).fetchall()
+    ]
+    crew_map = {int(row["id"]): row for row in crews}
+    if set(crew_map) != set(crew_ids):
+        raise ValueError("Sebagian Crew sumber/tujuan tidak ditemukan.")
+    client_scope_id = int(request_payload.get("client_scope_id") or 0) or None
+    scope_pairs = set()
+    membership_map = {int(row["id"]): row for row in memberships}
+    employee_ids = []
+    assignments = []
+    assignment_ids = []
+    for move in request_payload["moves"]:
+        membership = membership_map[int(move["membership_id"])]
+        source_crew = crew_map[int(membership["crew_id"])]
+        target_crew = crew_map[int(move["target_crew_id"])]
+        if int(membership["tenant_id"] or 0) != tenant_id:
+            raise ValueError("Membership sumber berada di luar tenant actor.")
+        if membership["status"] != "active":
+            raise ValueError("Membership sumber wajib masih aktif.")
+        if int(source_crew["id"]) == int(target_crew["id"]):
+            raise ValueError("Crew tujuan harus berbeda dari Crew sumber.")
+        if any(int(crew["tenant_id"] or 0) != tenant_id for crew in (source_crew, target_crew)):
+            raise ValueError("Crew sumber/tujuan berada di luar tenant actor.")
+        if target_crew["status"] != "active":
+            raise ValueError("Crew tujuan wajib aktif.")
+        source_scope = (int(source_crew["client_id"]), int(source_crew["site_id"]))
+        target_scope = (int(target_crew["client_id"]), int(target_crew["site_id"]))
+        if source_scope != target_scope:
+            raise ValueError("Perubahan Crew tidak boleh memindahkan Client/Site; ubah Assignment lebih dahulu.")
+        if client_scope_id is not None and source_scope[0] != client_scope_id:
+            raise ValueError("Perubahan Terjadwal berada di luar Client scope actor.")
+        scope_pairs.add(source_scope)
+        if membership["effective_from"] >= effective_from:
+            raise ValueError("Tanggal efektif baru harus setelah awal membership sumber.")
+        if membership["effective_to"] and membership["effective_to"] < revision_to:
+            raise ValueError("Membership sumber berakhir sebelum batas revisi roster.")
+        if target_crew["effective_from"] > effective_from or (
+            target_crew["effective_to"] and target_crew["effective_to"] < revision_to
+        ):
+            raise ValueError("Periode Crew tujuan tidak mencakup seluruh rentang perubahan.")
+        employee_ids.append(int(membership["employee_id"]))
+        assignment_ids.append(int(membership["assignment_id"]))
+    if len(scope_pairs) != 1:
+        raise ValueError("Satu request Perubahan Terjadwal wajib berada pada satu Client/Site.")
+    if len(set(employee_ids)) != len(employee_ids):
+        raise ValueError("Satu Employee hanya boleh dipindahkan sekali dalam request.")
+    assignments = [
+        dict(row)
+        for row in conn.execute(
+            """
+            SELECT a.*, s.tenant_id AS site_tenant_id,
+                   COALESCE(a.client_id, s.client_id) AS effective_client_id
+            FROM assignments a JOIN sites s ON s.id = a.site_id
+            WHERE a.id IN ({}) ORDER BY a.id
+            """.format(",".join("?" for _ in assignment_ids)),
+            tuple(assignment_ids),
+        ).fetchall()
+    ]
+    assignment_map = {int(row["id"]): row for row in assignments}
+    if set(assignment_map) != set(assignment_ids):
+        raise ValueError("Assignment membership tidak ditemukan.")
+    client_id, site_id = next(iter(scope_pairs))
+    for membership in memberships:
+        assignment = assignment_map[int(membership["assignment_id"])]
+        if (
+            int(assignment.get("employee_id") or 0) != int(membership["employee_id"])
+            or str(assignment.get("status") or "").upper() != "ACTIVE"
+            or int(assignment.get("tenant_id") or assignment.get("site_tenant_id") or 0) != tenant_id
+            or int(assignment.get("effective_client_id") or 0) != client_id
+            or int(assignment.get("site_id") or 0) != site_id
+            or (assignment.get("start_date") or "1900-01-01") > effective_from
+            or (assignment.get("end_date") or "9999-12-31") < revision_to
+        ):
+            raise ValueError("Assignment Employee tidak aktif atau tidak mencakup rentang perubahan.")
+    source_id_set = set(source_ids)
+    for membership in memberships:
+        conflict = conn.execute(
+            """
+            SELECT id FROM shift_crew_memberships
+            WHERE tenant_id = ? AND employee_id = ? AND id NOT IN ({})
+              AND status IN ('active', 'ended')
+              AND date(effective_from) <= date(?)
+              AND date(COALESCE(effective_to, '9999-12-31')) >= date(?)
+            LIMIT 1
+            """.format(",".join("?" for _ in source_id_set)),
+            tuple(
+                [tenant_id, int(membership["employee_id"])]
+                + sorted(source_id_set)
+                + [membership["effective_to"], effective_from]
+            ),
+        ).fetchone()
+        if conflict:
+            raise ValueError("Employee memiliki membership lain yang overlap setelah tanggal efektif.")
+    identities = []
+    for employee_id in employee_ids:
+        identity = _resolve_roster_employee_identity_with_conn(
+            conn,
+            tenant_id=tenant_id,
+            employee_id=employee_id,
+            require_active_employee=True,
+        )
+        identities.append(identity)
+    policy_result = _resolve_work_mode_policy_strict_with_conn(
+        conn,
+        tenant_id=tenant_id,
+        policy_id=int(request_payload["work_mode_policy_id"]),
+    )
+    if not policy_result.get("ok"):
+        raise ValueError(policy_result.get("message") or "Work Mode Policy tidak valid.")
+    policy = dict(policy_result["policy"])
+    target_template_ids = sorted({int(crew_map[target_id]["template_id"]) for target_id in target_ids})
+    templates = [
+        dict(row)
+        for row in conn.execute(
+            "SELECT * FROM shift_rotation_templates WHERE id IN ({}) ORDER BY id".format(
+                ",".join("?" for _ in target_template_ids)
+            ),
+            tuple(target_template_ids),
+        ).fetchall()
+    ]
+    template_map = {int(row["id"]): row for row in templates}
+    if set(template_map) != set(target_template_ids):
+        raise ValueError("Template Crew tujuan tidak ditemukan.")
+    for template in templates:
+        if (
+            int(template["tenant_id"] or 0) != tenant_id
+            or template["status"] != "active"
+            or template["effective_from"] > effective_from
+            or (template["effective_to"] and template["effective_to"] < revision_to)
+        ):
+            raise ValueError("Template Crew tujuan tidak aktif atau tidak mencakup rentang perubahan.")
+    template_days = [
+        dict(row)
+        for row in conn.execute(
+            "SELECT * FROM shift_rotation_template_days WHERE template_id IN ({}) ORDER BY template_id, day_index".format(
+                ",".join("?" for _ in target_template_ids)
+            ),
+            tuple(target_template_ids),
+        ).fetchall()
+    ]
+    shift_ids = sorted({int(row["shift_id"]) for row in template_days})
+    shifts = [
+        dict(row)
+        for row in conn.execute(
+            "SELECT * FROM shifts WHERE id IN ({}) ORDER BY id".format(",".join("?" for _ in shift_ids)),
+            tuple(shift_ids),
+        ).fetchall()
+    ]
+    shift_map = {int(row["id"]): row for row in shifts}
+    days_by_template = {template_id: [] for template_id in target_template_ids}
+    for day in template_days:
+        days_by_template[int(day["template_id"])].append(day)
+    for template_id, days in days_by_template.items():
+        template = template_map[template_id]
+        if [int(day["day_index"]) for day in days] != list(range(int(template["cycle_length_days"]))):
+            raise ValueError("Day slot template Crew tujuan tidak lengkap.")
+        if any(
+            int(shift_map.get(int(day["shift_id"]), {}).get("is_active") or 0) != 1
+            for day in days
+        ):
+            raise ValueError("Shift pada template Crew tujuan inactive atau hilang.")
+    rosters = [
+        dict(row)
+        for row in conn.execute(
+            """
+            SELECT * FROM employee_rosters
+            WHERE tenant_id = ? AND employee_id IN ({})
+              AND roster_date BETWEEN ? AND ?
+            ORDER BY employee_id, roster_date, id
+            """.format(",".join("?" for _ in employee_ids)),
+            tuple([tenant_id] + employee_ids + [effective_from, revision_to]),
+        ).fetchall()
+    ]
+    publication_roster_ids = set()
+    if rosters and _table_exists(conn, "roster_publication_items"):
+        ids = [int(row["id"]) for row in rosters]
+        publication_roster_ids = {
+            int(row["roster_id"])
+            for row in conn.execute(
+                "SELECT DISTINCT roster_id FROM roster_publication_items WHERE roster_id IN ({})".format(
+                    ",".join("?" for _ in ids)
+                ),
+                tuple(ids),
+            ).fetchall()
+        }
+    return {
+        "client_id": client_id,
+        "site_id": site_id,
+        "memberships": memberships,
+        "crews": crews,
+        "assignments": assignments,
+        "identities": identities,
+        "templates": templates,
+        "template_days": template_days,
+        "shifts": shifts,
+        "work_mode_policy": {
+            "policy_id": int(policy.get("id") or request_payload["work_mode_policy_id"]),
+            "version_id": int(policy.get("version_id") or 0) or None,
+            "key": policy.get("key"),
+            "snapshot": _work_mode_policy_snapshot(policy),
+        },
+        "rosters": rosters,
+        "publication_roster_ids": sorted(publication_roster_ids),
+    }
+
+
+def _shift_scheduled_change_plan_with_conn(
+    conn: sqlite3.Connection,
+    request_payload: dict,
+    source_state: dict,
+) -> dict:
+    date_keys = _date_keys_between(
+        request_payload["effective_from"], request_payload["revision_to"], limit_days=31
+    )
+    membership_map = {int(row["id"]): row for row in source_state["memberships"]}
+    crew_map = {int(row["id"]): row for row in source_state["crews"]}
+    assignment_map = {int(row["id"]): row for row in source_state["assignments"]}
+    identity_map = {int(row["employee_id"]): row for row in source_state["identities"]}
+    template_map = {int(row["id"]): row for row in source_state["templates"]}
+    shifts = {int(row["id"]): row for row in source_state["shifts"]}
+    days = {}
+    for row in source_state["template_days"]:
+        days[(int(row["template_id"]), int(row["day_index"]))] = int(row["shift_id"])
+    rosters = {
+        (int(row["employee_id"]), row["roster_date"]): row
+        for row in source_state["rosters"]
+    }
+    publication_ids = set(source_state["publication_roster_ids"])
+    policy = source_state["work_mode_policy"]
+    rows = []
+    summary = {
+        "move_count": len(request_payload["moves"]),
+        "candidate_count": len(request_payload["moves"]) * len(date_keys),
+        "would_create": 0,
+        "would_update": 0,
+        "unchanged": 0,
+        "blocked": 0,
+    }
+    for move in request_payload["moves"]:
+        membership = membership_map[int(move["membership_id"])]
+        source_crew = crew_map[int(membership["crew_id"])]
+        target_crew = crew_map[int(move["target_crew_id"])]
+        assignment = assignment_map[int(membership["assignment_id"])]
+        identity = identity_map[int(membership["employee_id"])]
+        template = template_map[int(target_crew["template_id"])]
+        anchor = datetime.strptime(template["effective_from"], "%Y-%m-%d").date()
+        employee = conn.execute(
+            "SELECT name, nik FROM employees WHERE id = ?", (membership["employee_id"],)
+        ).fetchone()
+        for roster_date in date_keys:
+            work_date = datetime.strptime(roster_date, "%Y-%m-%d").date()
+            cycle_index = (
+                (work_date - anchor).days + int(target_crew["phase_offset_days"])
+            ) % int(template["cycle_length_days"])
+            shift_id = days[(int(template["id"]), cycle_index)]
+            payload = {
+                "tenant_id": int(request_payload["tenant_id"]),
+                "employee_id": int(membership["employee_id"]),
+                "employee_user_id": int(identity["employee_user_id"]),
+                "assignment_id": int(assignment["id"]),
+                "client_id": int(source_state["client_id"]),
+                "site_id": int(source_state["site_id"]),
+                "roster_date": roster_date,
+                "shift_id": shift_id,
+                "work_mode_policy_id": int(policy["policy_id"]),
+                "work_mode": policy["key"],
+                "status": "scheduled",
+                "source": "rotation_template",
+                "notes": request_payload["reason_note"],
+            }
+            normalized = _validate_employee_roster_payload_with_conn(conn, payload)
+            current = rosters.get((int(membership["employee_id"]), roster_date))
+            action = "would_create"
+            message = "Roster Rotation akan dibuat."
+            blockers = []
+            if current:
+                same = all(
+                    current.get(field) == normalized.get(field)
+                    for field in (
+                        "assignment_id", "client_id", "site_id", "shift_id",
+                        "work_mode_policy_id", "work_mode", "status",
+                    )
+                )
+                if same:
+                    action, message = "unchanged", "Roster existing sudah sesuai Crew tujuan."
+                else:
+                    if current.get("locked_at"):
+                        blockers.append("Roster sudah Final/locked.")
+                    # `employee_rosters.published_at` is legacy-populated by payload
+                    # validation for every roster. Canonical publication evidence is
+                    # the immutable publication item (or the roster lock itself).
+                    if int(current["id"]) in publication_ids:
+                        blockers.append("Roster sudah dipublikasikan.")
+                    if str(current.get("source") or "").lower() != "rotation_template":
+                        blockers.append("Roster bukan output rotation_template.")
+                    if _roster_has_attendance_snapshot_with_conn(conn, current):
+                        blockers.append("Roster sudah digunakan Attendance snapshot.")
+                    if blockers:
+                        action, message = "blocked", " ".join(blockers)
+                    else:
+                        action, message = "would_update", "Roster Rotation akan direvisi."
+            summary[action] += 1
+            rows.append(
+                {
+                    "membership_id": int(membership["id"]),
+                    "employee_id": int(membership["employee_id"]),
+                    "employee_name": _row_get(employee, "name") or f"Employee #{membership['employee_id']}",
+                    "source_crew_id": int(source_crew["id"]),
+                    "source_crew_name": source_crew["name"],
+                    "target_crew_id": int(target_crew["id"]),
+                    "target_crew_name": target_crew["name"],
+                    "roster_date": roster_date,
+                    "old_shift_id": int(current["shift_id"]) if current and current.get("shift_id") else None,
+                    "new_shift_id": shift_id,
+                    "new_shift_name": shifts[shift_id]["name"],
+                    "roster_id": int(current["id"]) if current else None,
+                    "action": action,
+                    "message": message,
+                    "before": current,
+                    "payload": normalized if action in {"would_create", "would_update"} else None,
+                }
+            )
+    return {
+        "status": "blocked" if summary["blocked"] else "preview_ready",
+        "summary": summary,
+        "rows": rows,
+        "request": request_payload,
+    }
+
+
+def _shift_scheduled_change_preview_with_conn(
+    conn: sqlite3.Connection,
+    request_payload: dict,
+) -> dict:
+    source_state = _shift_scheduled_change_collect_source_with_conn(conn, request_payload)
+    source_checksum = hashlib.sha256(
+        json.dumps(
+            {"request": request_payload, "source_state": source_state},
+            ensure_ascii=True,
+            sort_keys=True,
+        ).encode("utf-8")
+    ).hexdigest()
+    preview = _shift_scheduled_change_plan_with_conn(conn, request_payload, source_state)
+    preview["source_checksum"] = source_checksum
+    return preview
+
+
+def _shift_scheduled_change_event_with_conn(
+    conn: sqlite3.Connection,
+    *,
+    change_id: int,
+    tenant_id: int,
+    event_type: str,
+    revision: int,
+    actor: User,
+    details: dict,
+) -> None:
+    conn.execute(
+        """
+        INSERT INTO shift_scheduled_change_events (
+            change_id, tenant_id, event_type, revision, actor_user_id, details_json, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            change_id, tenant_id, event_type, revision, actor.id,
+            json.dumps(details, ensure_ascii=True, sort_keys=True), _now_ts(),
+        ),
+    )
+
+
+def _shift_scheduled_change_create_preview(payload: dict, actor: User) -> dict:
+    request_payload = _shift_scheduled_change_request(payload, actor)
+    conn = _db_connect()
+    try:
+        source_state = _shift_scheduled_change_collect_source_with_conn(conn, request_payload)
+        source_checksum = hashlib.sha256(
+            json.dumps(
+                {"request": request_payload, "source_state": source_state},
+                ensure_ascii=True,
+                sort_keys=True,
+            ).encode("utf-8")
+        ).hexdigest()
+        preview = _shift_scheduled_change_plan_with_conn(conn, request_payload, source_state)
+        preview["source_checksum"] = source_checksum
+        change_key = f"schg-{secrets.token_hex(12)}"
+        now = _now_ts()
+        cur = conn.execute(
+            """
+            INSERT INTO shift_scheduled_changes (
+                change_key, tenant_id, client_id, site_id, status, reason_source,
+                reason_note, effective_from, revision_to, work_mode_policy_id,
+                request_json, preview_json, source_checksum, revision,
+                requested_by_user_id, requested_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)
+            """,
+            (
+                change_key, request_payload["tenant_id"], source_state["client_id"],
+                source_state["site_id"],
+                preview["status"], request_payload["reason_source"], request_payload["reason_note"],
+                request_payload["effective_from"], request_payload["revision_to"],
+                request_payload["work_mode_policy_id"],
+                json.dumps(request_payload, ensure_ascii=True, sort_keys=True),
+                json.dumps(preview, ensure_ascii=True, sort_keys=True), preview["source_checksum"],
+                actor.id, now, now,
+            ),
+        )
+        change_id = int(cur.lastrowid)
+        _shift_scheduled_change_event_with_conn(
+            conn, change_id=change_id, tenant_id=request_payload["tenant_id"],
+            event_type="PREVIEW", revision=1, actor=actor,
+            details={"change_key": change_key, "summary": preview["summary"], "source_checksum": preview["source_checksum"]},
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    _log_audit_event(
+        entity_type="shift_scheduled_change", entity_id=change_id, action="PREVIEW",
+        actor=actor, summary="Preview Perubahan Terjadwal dibuat.",
+        details={"tenant_id": request_payload["tenant_id"], "change_key": change_key, "summary": preview["summary"]},
+    )
+    return {"change_key": change_key, "status": preview["status"], "preview": preview, "revision": 1}
+
+
+def _shift_scheduled_change_get(change_key: str, actor: User | None) -> dict | None:
+    tenant_id = int(_resolve_tenant_id_for_user(actor) or 0) or None
+    if not tenant_id or not str(change_key or "").strip():
+        return None
+    conn = _db_connect()
+    try:
+        if not all(_table_exists(conn, table) for table in SHIFT_SCHEDULED_CHANGE_TABLES):
+            return None
+        row = conn.execute(
+            """
+            SELECT c.*, requester.name AS requester_name, approver.name AS approver_name,
+                   applier.name AS applier_name
+            FROM shift_scheduled_changes c
+            LEFT JOIN users requester ON requester.id = c.requested_by_user_id
+            LEFT JOIN users approver ON approver.id = c.approved_by_user_id
+            LEFT JOIN users applier ON applier.id = c.applied_by_user_id
+            WHERE c.change_key = ? AND c.tenant_id = ?
+            """,
+            (str(change_key).strip(), tenant_id),
+        ).fetchone()
+        if not row:
+            return None
+        result = dict(row)
+        client_scope_id = _shift_rotation_actor_client_scope(actor)
+        if client_scope_id is not None and int(result["client_id"]) != client_scope_id:
+            return None
+        result["request"] = json.loads(result["request_json"])
+        result["preview"] = json.loads(result["preview_json"])
+        result["result"] = json.loads(result["result_json"]) if result["result_json"] else None
+        result["events"] = [
+            {**dict(event), "details": json.loads(event["details_json"])}
+            for event in conn.execute(
+                "SELECT * FROM shift_scheduled_change_events WHERE change_id = ? ORDER BY id",
+                (result["id"],),
+            ).fetchall()
+        ]
+        return result
+    finally:
+        conn.close()
+
+
+def _shift_scheduled_change_approve(
+    change_key: str,
+    *,
+    expected_revision: int,
+    expected_source_checksum: str,
+    actor: User,
+) -> dict:
+    change = _shift_scheduled_change_get(change_key, actor)
+    if not change:
+        raise ValueError("Perubahan Terjadwal tidak ditemukan.")
+    if change["status"] != "preview_ready":
+        raise ValueError("Hanya preview tanpa blocker yang dapat disetujui.")
+    if int(change["requested_by_user_id"]) == int(actor.id):
+        raise ValueError("Pembuat request tidak boleh menyetujui request sendiri.")
+    if int(expected_revision or 0) != int(change["revision"]):
+        raise ValueError("Request berubah. Muat ulang sebelum menyetujui.")
+    if expected_source_checksum != change["source_checksum"]:
+        raise ValueError("Checksum preview tidak cocok.")
+    conn = _db_connect()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        current = conn.execute(
+            "SELECT * FROM shift_scheduled_changes WHERE id = ?", (change["id"],)
+        ).fetchone()
+        if not current or current["status"] != "preview_ready" or int(current["revision"]) != int(expected_revision):
+            raise ValueError("Request berubah saat approval. Muat ulang.")
+        fresh_preview = _shift_scheduled_change_preview_with_conn(conn, change["request"])
+        if fresh_preview["source_checksum"] != change["source_checksum"] or fresh_preview["status"] != "preview_ready":
+            raise ValueError("Source berubah atau memiliki blocker. Buat preview baru.")
+        next_revision = int(change["revision"]) + 1
+        now = _now_ts()
+        conn.execute(
+            """
+            UPDATE shift_scheduled_changes
+            SET status = 'approved', approved_by_user_id = ?, approved_at = ?,
+                revision = ?, updated_at = ?
+            WHERE id = ?
+            """,
+            (actor.id, now, next_revision, now, change["id"]),
+        )
+        _shift_scheduled_change_event_with_conn(
+            conn, change_id=change["id"], tenant_id=change["tenant_id"],
+            event_type="APPROVE", revision=next_revision, actor=actor,
+            details={"change_key": change_key, "source_checksum": change["source_checksum"]},
+        )
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+    _log_audit_event(
+        entity_type="shift_scheduled_change", entity_id=change["id"], action="APPROVE",
+        actor=actor, summary="Perubahan Terjadwal disetujui oleh actor berbeda.",
+        details={"tenant_id": change["tenant_id"], "change_key": change_key},
+    )
+    return {"change_key": change_key, "status": "approved", "revision": next_revision}
+
+
+def _shift_scheduled_change_apply(
+    change_key: str,
+    *,
+    expected_revision: int,
+    expected_source_checksum: str,
+    actor: User,
+) -> dict:
+    change = _shift_scheduled_change_get(change_key, actor)
+    if not change:
+        raise ValueError("Perubahan Terjadwal tidak ditemukan.")
+    if change["status"] == "applied" and change.get("result"):
+        return {**change["result"], "idempotent_replay": True}
+    if change["status"] != "approved":
+        raise ValueError("Perubahan Terjadwal wajib disetujui sebelum apply.")
+    if int(change.get("approved_by_user_id") or 0) != int(actor.id):
+        raise ValueError("Apply wajib dilakukan oleh approver request ini.")
+    if int(expected_revision or 0) != int(change["revision"]):
+        raise ValueError("Request berubah. Muat ulang sebelum apply.")
+    if expected_source_checksum != change["source_checksum"]:
+        raise ValueError("Checksum preview tidak cocok.")
+    conn = _db_connect()
+    created_ids = []
+    updated_ids = []
+    membership_ids = []
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        locked = conn.execute(
+            "SELECT * FROM shift_scheduled_changes WHERE id = ?", (change["id"],)
+        ).fetchone()
+        if locked and locked["status"] == "applied" and locked["result_json"]:
+            conn.commit()
+            return {**json.loads(locked["result_json"]), "idempotent_replay": True}
+        if not locked or locked["status"] != "approved" or int(locked["revision"]) != int(expected_revision):
+            raise ValueError("Request berubah saat apply. Muat ulang.")
+        fresh_preview = _shift_scheduled_change_preview_with_conn(conn, change["request"])
+        if fresh_preview["source_checksum"] != change["source_checksum"] or fresh_preview["status"] != "preview_ready":
+            raise ValueError("Source berubah atau memiliki blocker. Buat preview baru.")
+        now = _now_ts()
+        end_date = (
+            datetime.strptime(change["effective_from"], "%Y-%m-%d").date()
+            - timedelta(days=1)
+        ).strftime("%Y-%m-%d")
+        source_memberships = {
+            int(row["id"]): row
+            for row in _shift_scheduled_change_collect_source_with_conn(conn, change["request"])["memberships"]
+        }
+        for move in change["request"]["moves"]:
+            source = source_memberships[int(move["membership_id"])]
+            conn.execute(
+                """
+                UPDATE shift_crew_memberships
+                SET effective_to = ?, status = 'ended', updated_by_user_id = ?, updated_at = ?
+                WHERE id = ?
+                """,
+                (end_date, actor.id, now, source["id"]),
+            )
+            cur = conn.execute(
+                """
+                INSERT INTO shift_crew_memberships (
+                    tenant_id, crew_id, employee_id, assignment_id, role,
+                    effective_from, effective_to, status, created_by_user_id,
+                    updated_by_user_id, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?)
+                """,
+                (
+                    source["tenant_id"], move["target_crew_id"], source["employee_id"],
+                    source["assignment_id"], source["role"], change["effective_from"],
+                    source["effective_to"], actor.id, actor.id, now, now,
+                ),
+            )
+            membership_ids.append(int(cur.lastrowid))
+        for row in fresh_preview["rows"]:
+            if row["action"] == "would_create":
+                payload = dict(row["payload"])
+                payload["source"] = "rotation_template"
+                payload["source_reference"] = change_key
+                created_ids.append(_insert_shift_rotation_roster_with_conn(conn, payload, actor))
+            elif row["action"] == "would_update":
+                payload = dict(row["payload"])
+                conn.execute(
+                    """
+                    UPDATE employee_rosters
+                    SET assignment_id = ?, client_id = ?, site_id = ?, shift_id = ?,
+                        work_mode_policy_id = ?, work_mode_policy_version_id = ?,
+                        work_mode = ?, work_mode_policy_snapshot = ?,
+                        work_mode_resolution_provenance = ?, status = ?, source = 'rotation_template',
+                        source_reference = ?, notes = ?, updated_by_user_id = ?, updated_at = ?
+                    WHERE id = ?
+                    """,
+                    (
+                        payload.get("assignment_id"), payload.get("client_id"), payload.get("site_id"),
+                        payload.get("shift_id"), payload.get("work_mode_policy_id"),
+                        payload.get("work_mode_policy_version_id"), payload.get("work_mode"),
+                        payload.get("work_mode_policy_snapshot"),
+                        payload.get("work_mode_resolution_provenance"), payload.get("status"),
+                        change_key, payload.get("notes"), actor.id, now, row["roster_id"],
+                    ),
+                )
+                updated_ids.append(int(row["roster_id"]))
+        next_revision = int(change["revision"]) + 1
+        created_id_iter = iter(created_ids)
+        exact_changes = []
+        for row in fresh_preview["rows"]:
+            if row["action"] not in {"would_create", "would_update"}:
+                continue
+            exact_changes.append(
+                {
+                    "roster_id": (
+                        next(created_id_iter)
+                        if row["action"] == "would_create"
+                        else int(row["roster_id"])
+                    ),
+                    "action": row["action"],
+                    "before": row.get("before"),
+                    "after": row.get("payload"),
+                }
+            )
+        result = {
+            "change_key": change_key,
+            "membership_ids": membership_ids,
+            "created_roster_ids": created_ids,
+            "updated_roster_ids": updated_ids,
+            "changes": exact_changes,
+            "summary": fresh_preview["summary"],
+            "source_checksum": change["source_checksum"],
+            "idempotent_replay": False,
+        }
+        conn.execute(
+            """
+            UPDATE shift_scheduled_changes
+            SET status = 'applied', result_json = ?, applied_by_user_id = ?, applied_at = ?,
+                revision = ?, updated_at = ? WHERE id = ?
+            """,
+            (json.dumps(result, ensure_ascii=True, sort_keys=True), actor.id, now, next_revision, now, change["id"]),
+        )
+        _shift_scheduled_change_event_with_conn(
+            conn, change_id=change["id"], tenant_id=change["tenant_id"],
+            event_type="APPLY", revision=next_revision, actor=actor, details=result,
+        )
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+    _log_audit_event(
+        entity_type="shift_scheduled_change", entity_id=change["id"], action="APPLY",
+        actor=actor, summary="Perubahan Crew dan roster Rotation diterapkan secara atomic.",
+        details={"tenant_id": change["tenant_id"], **result},
+    )
+    return result
 
 
 def _shift_r1g_request_from_form(form: dict, actor: User | None) -> dict:
@@ -74708,6 +75696,7 @@ def admin_bp() -> Blueprint:
             _shift_rotation_ui_context(
                 user,
                 batch_key=request.args.get("batch_key") or "",
+                change_key=request.args.get("change_key") or "",
             )
             if roster_tab == "rotation"
             else None
@@ -74822,6 +75811,10 @@ def admin_bp() -> Blueprint:
             attendance_coverage=attendance_coverage,
             roster_publication_gate_enabled=_roster_publication_gate_enabled(tenant_id),
             duty_coverage_ui=duty_coverage_ui,
+            today=_today_key(),
+            scheduled_change_min_date=(
+                datetime.strptime(_today_key(), "%Y-%m-%d").date() + timedelta(days=1)
+            ).strftime("%Y-%m-%d"),
         )
 
     @bp.route("/rosters/publications/<publication_key>", methods=["GET"])
@@ -75169,6 +76162,78 @@ def admin_bp() -> Blueprint:
                 roster_tab="rotation",
                 rotation_view="generate",
                 batch_key=batch_key,
+            )
+        )
+
+    @bp.route("/rosters/rotations/scheduled-changes/preview", methods=["POST"])
+    def roster_scheduled_change_preview():
+        user = _current_user()
+        _require_hr_or_client_admin(user)
+        try:
+            result = _shift_scheduled_change_create_preview(request.form, user)
+            summary = result["preview"]["summary"]
+            flash(
+                "Preview Perubahan Terjadwal selesai: "
+                f"{summary['move_count']} anggota, {summary['would_create']} roster baru, "
+                f"{summary['would_update']} revisi, {summary['blocked']} blocker."
+            )
+            return redirect(
+                url_for(
+                    "admin.rosters", roster_tab="rotation",
+                    rotation_view="scheduled_changes", change_key=result["change_key"],
+                )
+            )
+        except ValueError as err:
+            flash(str(err))
+        return redirect(
+            url_for("admin.rosters", roster_tab="rotation", rotation_view="scheduled_changes")
+        )
+
+    @bp.route("/rosters/rotations/scheduled-changes/<change_key>/approve", methods=["POST"])
+    def roster_scheduled_change_approve(change_key: str):
+        user = _current_user()
+        _require_hr_or_client_admin(user)
+        try:
+            _shift_scheduled_change_approve(
+                change_key,
+                expected_revision=int(request.form.get("expected_revision") or 0),
+                expected_source_checksum=(request.form.get("source_checksum") or "").strip(),
+                actor=user,
+            )
+            flash("Perubahan Terjadwal berhasil disetujui.")
+        except (TypeError, ValueError) as err:
+            flash(str(err))
+        return redirect(
+            url_for(
+                "admin.rosters", roster_tab="rotation",
+                rotation_view="scheduled_changes", change_key=change_key,
+            )
+        )
+
+    @bp.route("/rosters/rotations/scheduled-changes/<change_key>/apply", methods=["POST"])
+    def roster_scheduled_change_apply(change_key: str):
+        user = _current_user()
+        _require_hr_or_client_admin(user)
+        try:
+            result = _shift_scheduled_change_apply(
+                change_key,
+                expected_revision=int(request.form.get("expected_revision") or 0),
+                expected_source_checksum=(request.form.get("source_checksum") or "").strip(),
+                actor=user,
+            )
+            replay = " (idempotent replay)" if result.get("idempotent_replay") else ""
+            flash(
+                "Perubahan Terjadwal diterapkan: "
+                f"{len(result['membership_ids'])} membership, "
+                f"{len(result['created_roster_ids'])} roster baru, "
+                f"{len(result['updated_roster_ids'])} roster direvisi{replay}."
+            )
+        except (TypeError, ValueError) as err:
+            flash(str(err))
+        return redirect(
+            url_for(
+                "admin.rosters", roster_tab="rotation",
+                rotation_view="scheduled_changes", change_key=change_key,
             )
         )
 

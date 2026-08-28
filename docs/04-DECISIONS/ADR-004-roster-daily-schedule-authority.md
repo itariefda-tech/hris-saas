@@ -3,13 +3,15 @@ title: ADR-004 Roster is the daily schedule authority
 document_type: decision
 status: ACTIVE
 module: shift-work-mode
-last_verified: 2026-08-27
+last_verified: 2026-08-29
 verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/legacy-documentation/work-mode/WORK_MODE_R3_ROSTER_SNAPSHOT.md
   - docs/90-ARCHIVE/completed-roadmaps/shift/SHIFT_ROTATION_CREW_OUTSOURCE_IMPLEMENTATION_DESIGN.md
 code_references:
   - app.py
+  - migrations/20260829_shift_scheduled_change_v1.sql
+  - tests/test_shift_scheduled_change_v1.py
   - tests/test_shift_rotation_crew_rcr1.py
   - tests/test_shift_rotation_preview_rcr2.py
 ---
@@ -38,6 +40,13 @@ Roster lama memperoleh publication backfill terkontrol.
 
 Existing roster precedence, snapshot/checksum, tenant/site scope, overnight shifts, and idempotent apply are mandatory. Template/member changes do not rewrite already applied rosters implicitly.
 
+Perubahan Crew yang direncanakan dapat memakai workflow request/preview/approval
+additive, tetapi tabel workflow hanya menyimpan lifecycle dan evidence. Apply yang
+sah tetap menulis perubahan akhir ke `shift_crew_memberships` dan
+`employee_rosters` dalam satu transaksi. Hanya roster Rotation yang belum Final,
+belum memiliki publication item, dan belum dikonsumsi Attendance yang dapat direvisi;
+exception source lain harus dipertahankan dan menjadi blocker.
+
 Finalisasi baru harus atomik: completeness validation, lock/approval Roster,
 publication record, immutable item snapshot, dan checksum tersimpan dalam satu
 transaksi. Publication drift membuat Work Plan tidak ready ketika gate tenant aktif.
@@ -52,6 +61,7 @@ Republication membuat record baru dan menandai publication sebelumnya
 
 - a parallel rotation schedule table used directly by Attendance;
 - silent overwrite of existing roster rows;
+- direct recurring Crew mutation tanpa preview, separate approver, checksum, dan audit;
 - global or tenant-unsafe work-mode fallback.
 
 ## Supersedes

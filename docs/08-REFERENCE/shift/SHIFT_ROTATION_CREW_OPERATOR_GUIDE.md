@@ -3,7 +3,7 @@ title: "Rotation & Crew Operator Guide"
 document_type: reference
 status: ACTIVE
 module: shift-work-mode
-last_verified: 2026-08-10
+last_verified: 2026-08-29
 verified_against_commit: 92ddc03
 supersedes: []
 code_references: []
@@ -134,7 +134,29 @@ Setelah Apply:
 4. lakukan proses review operasional;
 5. gunakan lock roster existing setelah jadwal dinyatakan final.
 
-Rotation tidak membuat approval workflow baru.
+Generate Roster biasa tidak membuat approval workflow; approval terpisah hanya
+berlaku pada Perubahan Terjadwal di bawah ini.
+
+## Perubahan Terjadwal untuk Tukar/Refresh Regu
+
+Gunakan `Rotasi & Regu -> Perubahan Terjadwal` ketika perubahan membership berlaku
+rutin ke depan, bukan hanya menggantikan Employee yang absen pada satu kejadian.
+
+1. Pilih sumber permintaan Client, SO, atau refresh operasional dan tulis referensinya.
+2. Tentukan tanggal efektif setelah hari ini dan horizon roster yang perlu direvisi
+   (maksimal 31 hari).
+3. Tambahkan satu atau banyak pasangan Anggota Sumber -> Regu Tujuan. Untuk tukar
+   dua arah, masukkan kedua Employee sebagai dua baris.
+4. Buat preview dan selesaikan semua blocker. Preview tidak mengubah data.
+5. Actor lain berizin `manage_schedule` menyetujui request.
+6. Approver yang sama menjalankan Apply. Retry aman dan tidak menggandakan membership
+   atau roster.
+
+Workflow ini tidak boleh dipakai untuk transfer Site/Client; ubah Assignment efektif
+lebih dahulu. Roster manual, import, bulk, Penggantian, Final/published, atau yang
+sudah dipakai Attendance dipertahankan dan memblokir apply atomik. Perubahan pola
+atau fase seluruh Crew tetap memakai versi Template/Crew yang sesuai, bukan mutation
+historis.
 
 ## Batch History and Audit Evidence
 

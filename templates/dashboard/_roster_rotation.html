@@ -17,8 +17,11 @@
     <a class="tab-btn rotation-binder-tab {% if rotation_view == 'generate' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='rotation', rotation_view='generate') }}" {% if rotation_view == 'generate' %}aria-current="page"{% endif %}>
       <span class="hr-binder-tab__index">03</span><span>Generate Roster</span>
     </a>
+    <a class="tab-btn rotation-binder-tab {% if rotation_view == 'scheduled_changes' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='rotation', rotation_view='scheduled_changes') }}" {% if rotation_view == 'scheduled_changes' %}aria-current="page"{% endif %}>
+      <span class="hr-binder-tab__index">04</span><span>Perubahan Terjadwal</span>
+    </a>
     <a class="tab-btn rotation-binder-tab {% if rotation_view == 'history' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='rotation', rotation_view='history') }}" {% if rotation_view == 'history' %}aria-current="page"{% endif %}>
-      <span class="hr-binder-tab__index">04</span><span>Batch History</span>
+      <span class="hr-binder-tab__index">05</span><span>Batch History</span>
     </a>
   </nav>
 
@@ -242,10 +245,59 @@
       <form method="post" action="{{ url_for('admin.roster_rotation_apply') }}" data-rotation-apply data-confirm="Terapkan preview ini menjadi roster individual?">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}" /><input type="hidden" name="batch_key" value="{{ batch.batch_key }}" /><input type="hidden" name="source_checksum" value="{{ batch.source_checksum }}" /><button class="btn primary" type="submit">Apply Preview</button>
       </form>
-      {% elif batch.status == 'applied' %}<div class="alert success" role="status">Batch sudah diterapkan. Reload tidak membuat roster duplikat.</div>{% else %}<div class="rotation-retry-state" data-rotation-blocked><div class="alert error" role="alert">Preview blocked dengan {{ preview.summary.error }} error. Perbaiki Assignment, Crew, Membership, atau scope lalu buat preview baru.</div><a class="btn secondary" data-rotation-retry href="{{ url_for('admin.rosters', roster_tab='rotation', rotation_view='generate') }}">Buat Preview Baru</a></div>{% endif %}
+      {% elif batch.status == 'applied' %}<div class="alert success" role="status">Batch sudah diterapkan. Reload tidak membuat roster duplikat.</div>{% else %}<div class="rotation-retry-state" data-rotation-blocked><div class="alert error" role="alert" tabindex="-1">Preview blocked dengan {{ preview.summary.error }} error. Perbaiki Assignment, Crew, Membership, atau scope lalu buat preview baru.</div><a class="btn secondary" data-rotation-retry href="{{ url_for('admin.rosters', roster_tab='rotation', rotation_view='generate') }}">Buat Preview Baru</a></div>{% endif %}
     </section>
     {% else %}
     <section class="card rotation-empty" role="status"><strong>Belum ada preview dipilih.</strong><span class="muted">Isi scope dan Crew, lalu jalankan Preview Dry-run.</span></section>
+    {% endif %}
+  </div>
+
+  {% elif rotation_view == 'scheduled_changes' %}
+  <div class="rotation-generate-layout scheduled-change-layout" data-scheduled-change-workspace>
+    {% if not rotation.scheduled_change_schema_ready %}
+    <section class="card rotation-card"><div class="alert error" role="alert">Schema Perubahan Terjadwal belum siap. Jalankan migration additive <code>shift-scheduled-change-schema-migrate</code> sebelum menggunakan workflow ini.</div></section>
+    {% else %}
+    <section class="card rotation-card">
+      <div class="section-head"><div><h3>Request Perubahan Regu Efektif</h3><p>Untuk pertukaran/perpindahan rutin ke depan. Transfer Client/Site harus diselesaikan melalui Assignment terlebih dahulu.</p></div></div>
+      <form method="post" action="{{ url_for('admin.roster_scheduled_change_preview') }}" class="rotation-form-grid scheduled-change-form" data-scheduled-change-preview>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <div class="form-row"><label class="label" for="scheduled-change-reason-source">Sumber Permintaan</label><select class="input" id="scheduled-change-reason-source" name="reason_source" required><option value="">Pilih sumber</option><option value="client_request">Permintaan Client</option><option value="so_request">Permintaan SO</option><option value="operational_refresh">Refresh Operasional</option></select></div>
+        <div class="form-row"><label class="label" for="scheduled-change-effective">Efektif Mulai</label><input class="input" id="scheduled-change-effective" type="date" name="effective_from" min="{{ scheduled_change_min_date }}" required /></div>
+        <div class="form-row"><label class="label" for="scheduled-change-revision-to">Revisi Roster Sampai</label><input class="input" id="scheduled-change-revision-to" type="date" name="revision_to" min="{{ scheduled_change_min_date }}" required /><small class="muted">Maksimal 31 hari dari tanggal efektif.</small></div>
+        <div class="form-row"><label class="label" for="scheduled-change-work-mode">Work Mode</label><select class="input" id="scheduled-change-work-mode" name="work_mode_policy_id" required><option value="">Pilih Work Mode</option>{% for wm in work_mode_options %}<option value="{{ wm.id }}">{{ wm.name }}</option>{% endfor %}</select></div>
+        <div class="form-row rotation-form-full"><label class="label" for="scheduled-change-reason-note">Alasan / Referensi Permintaan</label><textarea class="input" id="scheduled-change-reason-note" name="reason_note" maxlength="500" placeholder="Contoh: permintaan refresh Regu dari Client pada briefing 28 Agustus" required></textarea></div>
+        <fieldset class="rotation-form-full scheduled-change-moves" data-scheduled-change-moves><legend>Perpindahan Anggota</legend>
+          <div class="scheduled-change-move-row" data-scheduled-change-move-row data-move-index="1">
+            <div class="form-row"><label class="label" for="scheduled-change-membership-1">Anggota Sumber</label><select class="input" id="scheduled-change-membership-1" name="membership_id_1" required><option value="">Pilih anggota</option>{% for membership in rotation.memberships if membership.status == 'active' %}<option value="{{ membership.id }}">{{ membership.employee_name }} · {{ membership.crew_name }} · {{ membership.site_name }}</option>{% endfor %}</select></div>
+            <div class="form-row"><label class="label" for="scheduled-change-target-1">Regu Tujuan</label><select class="input" id="scheduled-change-target-1" name="target_crew_id_1" required><option value="">Pilih regu tujuan</option>{% for crew in rotation.active_crews %}<option value="{{ crew.id }}">{{ crew.name }} · {{ crew.site_name }} · {{ crew.start_position_label }}</option>{% endfor %}</select></div>
+          </div>
+          <div class="scheduled-change-move-row" data-scheduled-change-move-row data-move-index="2">
+            <div class="form-row"><label class="label" for="scheduled-change-membership-2">Anggota Kedua <span class="muted">(opsional untuk tukar)</span></label><select class="input" id="scheduled-change-membership-2" name="membership_id_2"><option value="">Tidak ada</option>{% for membership in rotation.memberships if membership.status == 'active' %}<option value="{{ membership.id }}">{{ membership.employee_name }} · {{ membership.crew_name }} · {{ membership.site_name }}</option>{% endfor %}</select></div>
+            <div class="form-row"><label class="label" for="scheduled-change-target-2">Regu Tujuan Kedua</label><select class="input" id="scheduled-change-target-2" name="target_crew_id_2"><option value="">Tidak ada</option>{% for crew in rotation.active_crews %}<option value="{{ crew.id }}">{{ crew.name }} · {{ crew.site_name }} · {{ crew.start_position_label }}</option>{% endfor %}</select></div>
+          </div>
+          <div class="btn-row"><button class="btn secondary" type="button" data-scheduled-change-add>+ Tambah Anggota</button><span class="muted">Maksimal 100 anggota dalam satu request dan satu Client/Site.</span></div>
+        </fieldset>
+        <div class="alert info rotation-form-full">Preview tidak mengubah membership atau roster. Requester dan approver wajib berbeda; employee acknowledgement tidak menjadi blocker.</div>
+        <div class="btn-row rotation-form-actions"><button class="btn primary" type="submit">Buat Preview Request</button></div>
+      </form>
+    </section>
+
+    {% if rotation.selected_scheduled_change %}
+    {% set change = rotation.selected_scheduled_change %}{% set change_preview = change.preview %}
+    <section class="card rotation-card" data-scheduled-change-detail data-change-key="{{ change.change_key }}">
+      <div class="rotation-card-head"><div><h3>Preview {{ change.change_key }}</h3><p class="muted">{{ change.reason_source|replace('_', ' ') }} · {{ change.effective_from|ddmmyyyy }} – {{ change.revision_to|ddmmyyyy }} · rev {{ change.revision }}</p></div><span class="badge {% if change.status == 'applied' %}success{% elif change.status == 'approved' %}info{% elif change.status == 'preview_ready' %}warning{% else %}rejected{% endif %}">{{ change.status }}</span></div>
+      <div class="rotation-summary-grid" aria-live="polite"><div><strong>{{ change_preview.summary.move_count }}</strong><span>Anggota</span></div><div><strong>{{ change_preview.summary.would_create }}</strong><span>Roster baru</span></div><div><strong>{{ change_preview.summary.would_update }}</strong><span>Revisi</span></div><div><strong>{{ change_preview.summary.blocked }}</strong><span>Blocker</span></div></div>
+      <div class="alert {% if change_preview.summary.blocked %}error{% else %}info{% endif %}"><strong>Alasan:</strong> {{ change.reason_note }}<br><span class="muted">Requester: {{ change.requester_name or '-' }}{% if change.approver_name %} · Approver: {{ change.approver_name }}{% endif %} · checksum {{ change.source_checksum[:12] }}…</span></div>
+      <div class="table-wrap"><table class="table table-wide scheduled-change-preview-table" aria-label="Preview Perubahan Terjadwal"><thead><tr><th>Employee</th><th>Perubahan Regu</th><th>Tanggal</th><th>Shift Baru</th><th>Hasil</th></tr></thead><tbody>{% for row in change_preview.rows[:300] %}<tr><td><strong>{{ row.employee_name }}</strong></td><td>{{ row.source_crew_name }} → {{ row.target_crew_name }}</td><td>{{ row.roster_date|ddmmyyyy }}</td><td>{{ row.new_shift_name }}</td><td><span class="badge {% if row.action in ['would_create', 'would_update'] %}success{% elif row.action == 'blocked' %}rejected{% else %}secondary{% endif %}">{{ row.action }}</span><br><span class="muted">{{ row.message }}</span></td></tr>{% endfor %}</tbody></table></div>
+      {% if change_preview.rows|length > 300 %}<p class="muted">Menampilkan 300 dari {{ change_preview.rows|length }} row.</p>{% endif %}
+      <div class="btn-row scheduled-change-actions">
+        {% if change.status == 'preview_ready' and change.requested_by_user_id != user.id %}<form method="post" action="{{ url_for('admin.roster_scheduled_change_approve', change_key=change.change_key) }}" data-confirm="Setujui perubahan terjadwal ini?"><input type="hidden" name="csrf_token" value="{{ csrf_token }}" /><input type="hidden" name="expected_revision" value="{{ change.revision }}" /><input type="hidden" name="source_checksum" value="{{ change.source_checksum }}" /><button class="btn primary" type="submit">Setujui Request</button></form>{% elif change.status == 'preview_ready' %}<span class="muted">Requester tidak dapat menyetujui request sendiri.</span>{% endif %}
+        {% if change.status == 'approved' and change.approved_by_user_id == user.id %}<form method="post" action="{{ url_for('admin.roster_scheduled_change_apply', change_key=change.change_key) }}" data-confirm="Apply perubahan membership dan roster secara atomik?"><input type="hidden" name="csrf_token" value="{{ csrf_token }}" /><input type="hidden" name="expected_revision" value="{{ change.revision }}" /><input type="hidden" name="source_checksum" value="{{ change.source_checksum }}" /><button class="btn primary" type="submit">Apply Perubahan</button></form>{% endif %}
+      </div>
+    </section>
+    {% endif %}
+
+    <section class="card rotation-card"><div class="section-head"><div><h3>Riwayat Request</h3><p>Preview blocked tetap dipertahankan sebagai evidence.</p></div></div><div class="table-wrap"><table class="table table-wide" aria-label="Riwayat Perubahan Terjadwal"><thead><tr><th>Request</th><th>Efektif</th><th>Ringkasan</th><th>Requester / Approver</th><th>Status</th></tr></thead><tbody>{% for item in rotation.scheduled_changes %}<tr><td><a href="{{ url_for('admin.rosters', roster_tab='rotation', rotation_view='scheduled_changes', change_key=item.change_key) }}"><strong>{{ item.change_key }}</strong></a><br><span class="muted">{{ item.reason_source|replace('_', ' ') }}</span></td><td>{{ item.effective_from|ddmmyyyy }} – {{ item.revision_to|ddmmyyyy }}</td><td>{{ item.preview.summary.move_count }} anggota · {{ item.preview.summary.would_update }} revisi · {{ item.preview.summary.blocked }} blocker</td><td>{{ item.requester_name or '-' }}<br><span class="muted">{{ item.approver_name or 'Belum disetujui' }}</span></td><td><span class="badge {% if item.status == 'applied' %}success{% elif item.status == 'approved' %}info{% elif item.status == 'blocked' %}rejected{% else %}warning{% endif %}">{{ item.status }}</span></td></tr>{% else %}<tr><td colspan="5" class="muted">Belum ada request Perubahan Terjadwal.</td></tr>{% endfor %}</tbody></table></div></section>
     {% endif %}
   </div>
 

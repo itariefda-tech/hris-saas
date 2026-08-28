@@ -48,11 +48,68 @@
     updatePositions();
   }
 
+  function bindScheduledChangeMoves(shell) {
+    var fieldset = shell.querySelector("[data-scheduled-change-moves]");
+    var addButton = shell.querySelector("[data-scheduled-change-add]");
+    if (!fieldset || !addButton || addButton.dataset.bound === "true") return;
+    addButton.dataset.bound = "true";
+
+    function syncPair(row) {
+      var membership = row.querySelector('select[name^="membership_id_"]');
+      var target = row.querySelector('select[name^="target_crew_id_"]');
+      if (!membership || !target) return;
+      membership.addEventListener("change", function () {
+        target.required = Boolean(membership.value);
+      });
+      target.addEventListener("change", function () {
+        membership.required = Boolean(target.value);
+      });
+    }
+
+    fieldset.querySelectorAll("[data-scheduled-change-move-row]").forEach(syncPair);
+    addButton.addEventListener("click", function () {
+      var rows = fieldset.querySelectorAll("[data-scheduled-change-move-row]");
+      if (rows.length >= 100) return;
+      var used = {};
+      rows.forEach(function (existingRow) {
+        used[String(existingRow.dataset.moveIndex || "")] = true;
+      });
+      var index = 1;
+      while (used[String(index)] && index <= 100) index += 1;
+      if (index > 100) return;
+      var row = rows[rows.length - 1].cloneNode(true);
+      row.dataset.moveIndex = String(index);
+      row.querySelectorAll("select").forEach(function (select) {
+        var prefix = select.name.indexOf("membership_id_") === 0
+          ? "membership_id_"
+          : "target_crew_id_";
+        select.name = prefix + index;
+        select.id = "scheduled-change-" + (prefix === "membership_id_" ? "membership-" : "target-") + index;
+        select.value = "";
+        select.required = false;
+        var label = row.querySelector('label[for^="scheduled-change-' + (prefix === "membership_id_" ? "membership" : "target") + '"]');
+        if (label) {
+          label.htmlFor = select.id;
+          label.textContent = prefix === "membership_id_" ? "Anggota " + index : "Regu Tujuan " + index;
+        }
+      });
+      var remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "btn secondary scheduled-change-remove";
+      remove.textContent = "Hapus Baris";
+      remove.addEventListener("click", function () { row.remove(); });
+      row.appendChild(remove);
+      fieldset.insertBefore(row, addButton.parentElement);
+      syncPair(row);
+    });
+  }
+
   function bindRotationForms() {
     var shell = document.querySelector("[data-rotation-ui]");
     if (!shell || shell.dataset.rotationBound === "true") return;
     shell.dataset.rotationBound = "true";
     bindCrewStartPosition(shell);
+    bindScheduledChangeMoves(shell);
 
     shell.querySelectorAll("form").forEach(function (form) {
       form.addEventListener("submit", function (event) {

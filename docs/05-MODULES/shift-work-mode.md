@@ -4,13 +4,16 @@ document_type: canonical
 status: ACTIVE
 module: shift-work-mode
 owner: scheduling
-last_verified: 2026-08-24
+last_verified: 2026-08-29
 verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/completed-roadmaps/workforce-saas-core/79-shift-workmode-payroll-roadmap.md
   - docs/90-ARCHIVE/superseded-audits/work-mode/WORK_MODE_CURRENT_STATE_AUDIT.md
 code_references:
   - app.py
+  - migrations/20260829_shift_scheduled_change_v1.sql
+  - tests/test_shift_scheduled_change_v1.py
+  - docs/07-EVIDENCE/regression-reports/20260829-shift-scheduled-change-local-uat.md
   - services/duty_coverage.py
   - migrations/20260816_duty_coverage_phase1.sql
   - tests/test_duty_coverage_phase1_foundation.py
@@ -83,6 +86,26 @@ membuktikan Admin dapat membuka dashboard Finalisasi, detail, dan export evidenc
 Owner tetap ditolak dari route Roster tenant. Check-in fisik belum tersedia.
 
 Rotation/Crew is a deterministic planning tool: template and effective membership produce preview/checksum/batch output, which applies into the canonical roster with existing-data precedence and tenant/site scope. It cannot become a second schedule authority.
+
+Perubahan rutin anggota/regu ke depan dimiliki oleh child workflow
+`Rotasi & Regu -> Perubahan Terjadwal`, bukan oleh Penggantian insidental dan bukan
+oleh schedule table paralel. Release pertama menangani satu atau banyak perpindahan
+membership pada satu Client/Site, termasuk pertukaran dua arah. Request menyimpan
+sumber alasan Client/SO/refresh operasional, tanggal efektif, horizon revisi roster
+maksimal 31 hari, preview before/after, checksum, revision, requester, approver, dan
+append-only event. Requester dan approver wajib berbeda; employee acknowledgement
+opsional dan bukan blocker.
+
+Apply wajib approval lebih dahulu dan dilakukan atomik: membership lama berakhir
+pada D-1, membership tujuan mulai pada D, lalu roster kosong dibuat atau roster
+`source=rotation_template` yang belum Final direvisi. Roster masa lalu, locked,
+memiliki `roster_publication_items`, sudah dipakai Attendance snapshot, atau berasal
+dari manual/import/bulk/Penggantian memblokir seluruh apply. Bukti publication
+canonical adalah publication item/lock; kolom legacy `employee_rosters.published_at`
+tidak cukup karena masih diisi oleh validator umum. Assignment tetap menjadi owner
+deployment Client/Site, sehingga perpindahan lintas Site ditolak sampai Assignment
+efektif diperbarui lebih dahulu. Attendance tetap hanya membaca hasil akhirnya dari
+`employee_rosters`.
 
 Crew identity dapat dikoreksi melalui menu aksi `⋮` yang hanya mengubah nama dan
 kode tanpa mengubah template, scope, phase offset, atau periode efektif. Hapus Crew
