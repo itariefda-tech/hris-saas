@@ -183,7 +183,7 @@ def test_r1g_apply_rejects_source_drift_after_preview(r1b_db):
         _actor(),
     )
 
-    with pytest.raises(ValueError, match="berubah setelah dry-run"):
+    with pytest.raises(ValueError, match="berubah setelah preview"):
         presensi._shift_r1g_apply_batch(
             dry_run["batch_key"],
             dry_run["source_checksum"],
@@ -346,7 +346,7 @@ def test_r1g_ui_is_employee_centric_with_preview_and_apply():
         "data-r1g-employee-selection",
         'name="employee_ids"',
         "data-r1g-bulk-preview",
-        "Preview Dry-run",
+        "Lihat Preview",
         "data-r1g-bulk-apply",
         "admin.rosters_bulk_apply",
     ):

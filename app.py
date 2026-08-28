@@ -58940,7 +58940,7 @@ def _shift_r1g_create_dry_run(form: dict, actor: User | None) -> dict:
         entity_id=None,
         action="DRY_RUN",
         actor=actor,
-        summary="Dry-run bulk Employee Shift dibuat.",
+        summary="Preview bulk Employee Shift dibuat.",
         details={
             "batch_key": batch_key,
             "tenant_id": request_payload["tenant_id"],
@@ -58984,16 +58984,16 @@ def _shift_r1g_apply_batch(
 ) -> dict:
     batch = _shift_r1g_get_batch(batch_key, actor)
     if not batch:
-        raise ValueError("Batch dry-run R1G tidak ditemukan.")
+        raise ValueError("Batch preview tidak ditemukan.")
     if batch["status"] == "applied" and batch.get("result"):
         return {**batch["result"], "idempotent_replay": True}
     if batch["status"] != "dry_run_completed":
-        raise ValueError("Batch dry-run blocked atau tidak siap di-apply.")
+        raise ValueError("Batch preview belum siap diterapkan.")
     if not expected_source_checksum or expected_source_checksum != batch["source_checksum"]:
-        raise ValueError("Checksum dry-run tidak cocok.")
+        raise ValueError("Checksum preview tidak cocok.")
     current_preview = _shift_r1g_preview(batch["request"], actor)
     if current_preview["source_checksum"] != batch["source_checksum"]:
-        raise ValueError("Roster atau scope Employee berubah setelah dry-run. Buat preview baru.")
+        raise ValueError("Roster atau scope Employee berubah setelah preview. Buat preview baru.")
     processed = 0
     errors: list[str] = []
     roster_ids: list[int] = []
@@ -74941,7 +74941,7 @@ def admin_bp() -> Blueprint:
             result = _roster_bulk_generate_from_form(request.form, user)
             summary = result["summary"]
             flash(
-                "Dry-run selesai: "
+                "Preview selesai: "
                 f"{summary['would_create']} akan dibuat, "
                 f"{summary['existing_preserved'] + summary['unchanged']} dipertahankan, "
                 f"{summary['error']} error."
