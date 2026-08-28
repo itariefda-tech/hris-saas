@@ -19,6 +19,15 @@ def test_roster_copy_progress_ui_waits_for_server_confirmation():
     assert 'modal.dataset.modalLocked = "true"' in template
 
 
+def test_roster_list_compacts_status_and_source_metadata():
+    root = Path(presensi.__file__).resolve().parent
+    template = (root / "templates/dashboard/admin_rosters.html").read_text(encoding="utf-8")
+
+    assert ".roster-status { display:inline; padding:0;" in template
+    assert ".roster-source-extra,\n  .roster-source-audit { display:none; }" in template
+    assert 'class="attendance-cell-sub roster-source"' in template
+
+
 def test_roster_copy_async_success_returns_notification_and_list_redirect(
     duty_coverage_app, monkeypatch
 ):
