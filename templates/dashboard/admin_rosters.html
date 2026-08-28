@@ -41,6 +41,16 @@
   .roster-tools-grid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:12px; }
   .roster-tool-card { display:grid; gap:10px; }
   .roster-tool-card select[multiple] { min-height:112px; }
+  .roster-copy-progress-card { width:min(420px, calc(100vw - 32px)); display:grid; gap:16px; text-align:center; }
+  .roster-copy-progress-icon { width:54px; height:54px; margin:0 auto; border-radius:50%; display:grid; place-items:center; background:rgba(59,130,246,.16); color:#93c5fd; font-size:18px; font-weight:800; box-shadow:0 0 0 8px rgba(59,130,246,.07); }
+  .roster-copy-progress-card h3 { margin:0; }
+  .roster-copy-progress-card p { margin:6px 0 0; }
+  .roster-copy-progress-track { height:12px; overflow:hidden; border-radius:999px; background:rgba(148,163,184,.2); box-shadow:inset 0 1px 2px rgba(15,23,42,.22); }
+  .roster-copy-progress-fill { display:block; width:0; height:100%; border-radius:inherit; background:linear-gradient(90deg, #2563eb, #38bdf8); transition:width .22s ease-out; }
+  .roster-copy-progress-value { font-size:28px; line-height:1; letter-spacing:-.04em; }
+  .roster-copy-progress-status { min-height:20px; color:var(--muted); }
+  .roster-copy-progress-card.is-error .roster-copy-progress-icon { background:rgba(239,68,68,.16); color:#fca5a5; box-shadow:0 0 0 8px rgba(239,68,68,.07); }
+  .roster-copy-progress-card.is-error .roster-copy-progress-fill { background:linear-gradient(90deg, #dc2626, #f97316); }
   .roster-bulk-selection { max-height:320px; overflow:auto; border:1px solid rgba(255,255,255,.08); border-radius:10px; }
   .roster-bulk-option { display:grid; grid-template-columns:auto 1fr auto; gap:10px; align-items:center; padding:9px 10px; border-bottom:1px solid rgba(255,255,255,.06); }
   .roster-bulk-option:last-child { border-bottom:0; }
@@ -383,6 +393,21 @@
       </div>
       <div class="btn-row"><button class="btn secondary" type="submit">Salin Roster</button></div>
     </form>
+    <div class="modal" id="rosterCopyProgressModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="rosterCopyProgressTitle">
+      <div class="modal-card roster-copy-progress-card" data-roster-copy-progress-card>
+        <div class="roster-copy-progress-icon" aria-hidden="true" data-roster-copy-progress-icon>↻</div>
+        <div>
+          <h3 id="rosterCopyProgressTitle">Menyalin Roster</h3>
+          <p class="muted">Mohon tunggu, roster sedang disalin dengan aman.</p>
+        </div>
+        <div class="roster-copy-progress-track" role="progressbar" aria-label="Progres penyalinan roster" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-roster-copy-progress-track>
+          <span class="roster-copy-progress-fill" data-roster-copy-progress-fill></span>
+        </div>
+        <strong class="roster-copy-progress-value" data-roster-copy-progress-value>0%</strong>
+        <p class="roster-copy-progress-status" role="status" aria-live="polite" data-roster-copy-progress-status>Menyiapkan penyalinan...</p>
+        <div class="btn-row" data-roster-copy-progress-actions hidden><button class="btn secondary" type="button" data-roster-copy-progress-close>Tutup</button></div>
+      </div>
+    </div>
 
   {% elif daily_view == "import" %}
     <form class="card roster-tool-card" method="post" action="{{ url_for('admin.rosters_import') }}" enctype="multipart/form-data" data-roster-import>
@@ -698,14 +723,14 @@
     document.querySelectorAll("[data-modal-close]").forEach((button) => {
       button.addEventListener("click", () => {
         const modal = button.closest(".modal");
-        if (!modal) return;
+        if (!modal || modal.dataset.modalLocked === "true") return;
         modal.setAttribute("aria-hidden", "true");
         modal.classList.remove("show");
       });
     });
     modals.forEach((modal) => {
       modal.addEventListener("click", (event) => {
-        if (event.target !== modal) return;
+        if (event.target !== modal || modal.dataset.modalLocked === "true") return;
         modal.setAttribute("aria-hidden", "true");
         modal.classList.remove("show");
       });
@@ -743,6 +768,87 @@
         modal.setAttribute("aria-hidden", "false");
         modal.classList.add("show");
       });
+    });
+  })();
+  (function () {
+    const form = document.querySelector("[data-roster-copy]");
+    const modal = document.getElementById("rosterCopyProgressModal");
+    if (!form || !modal) return;
+
+    const card = modal.querySelector("[data-roster-copy-progress-card]");
+    const icon = modal.querySelector("[data-roster-copy-progress-icon]");
+    const track = modal.querySelector("[data-roster-copy-progress-track]");
+    const fill = modal.querySelector("[data-roster-copy-progress-fill]");
+    const value = modal.querySelector("[data-roster-copy-progress-value]");
+    const status = modal.querySelector("[data-roster-copy-progress-status]");
+    const actions = modal.querySelector("[data-roster-copy-progress-actions]");
+    const closeButton = modal.querySelector("[data-roster-copy-progress-close]");
+    const submit = form.querySelector('button[type="submit"]');
+    let running = false;
+
+    const setProgress = (percent, message) => {
+      const safePercent = Math.max(0, Math.min(100, Math.round(percent)));
+      fill.style.width = `${safePercent}%`;
+      value.textContent = `${safePercent}%`;
+      track.setAttribute("aria-valuenow", String(safePercent));
+      if (message) status.textContent = message;
+    };
+    const open = () => {
+      modal.setAttribute("aria-hidden", "false");
+      modal.classList.add("show");
+    };
+    const close = () => {
+      modal.setAttribute("aria-hidden", "true");
+      modal.classList.remove("show");
+    };
+    closeButton.addEventListener("click", close);
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (running || !form.reportValidity()) return;
+      running = true;
+      submit.disabled = true;
+      card.classList.remove("is-error");
+      icon.textContent = "↻";
+      actions.hidden = true;
+      modal.dataset.modalLocked = "true";
+      setProgress(1, "Memeriksa data roster...");
+      open();
+
+      let progress = 1;
+      const timer = window.setInterval(() => {
+        if (progress >= 94) return;
+        progress = Math.min(94, progress + (progress < 72 ? 3 : 1));
+        setProgress(progress, "Menyalin roster...");
+      }, 110);
+
+      try {
+        const response = await window.fetch(form.action, {
+          method: "POST",
+          body: new FormData(form),
+          credentials: "same-origin",
+          headers: { "X-Requested-With": "XMLHttpRequest" },
+        });
+        const payload = await response.json();
+        if (!response.ok || !payload.ok) {
+          throw new Error(payload.message || "Penyalinan roster belum dapat diselesaikan.");
+        }
+        window.clearInterval(timer);
+        setProgress(100, "Penyalinan roster berhasil. Membuka Daftar Roster...");
+        icon.textContent = "✓";
+        window.setTimeout(() => {
+          window.location.assign(payload.redirect_url);
+        }, 550);
+      } catch (error) {
+        window.clearInterval(timer);
+        card.classList.add("is-error");
+        icon.textContent = "!";
+        setProgress(progress, error.message || "Penyalinan roster belum dapat diselesaikan.");
+        delete modal.dataset.modalLocked;
+        actions.hidden = false;
+        submit.disabled = false;
+        running = false;
+      }
     });
   })();
 </script>

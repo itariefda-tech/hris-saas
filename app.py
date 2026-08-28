@@ -75176,20 +75176,37 @@ def admin_bp() -> Blueprint:
         user = _current_user()
         _require_hr_or_client_admin(user)
         month_key = (request.form.get("month") or _today_key()[:7]).strip()
+        is_async_request = request.headers.get("X-Requested-With") == "XMLHttpRequest"
         try:
             result = _roster_copy_from_form(request.form, user)
-            message = f"Salin roster selesai: {result['processed']} jadwal diproses."
+            redirect_url = url_for(
+                "admin.rosters",
+                roster_tab="daily",
+                daily_view="list",
+                month=result["target_from"][:7],
+            )
+            message = "Penyalinan roster berhasil. Silakan cek di Daftar Roster."
             if result["error_count"]:
-                message += f" {result['error_count']} gagal. " + "; ".join(result["errors"])
-            flash(message)
-            return redirect(
-                url_for(
-                    "admin.rosters",
-                    roster_tab="daily",
-                    month=result["target_from"][:7],
+                message = (
+                    f"Penyalinan roster selesai sebagian: {result['processed']} jadwal diproses, "
+                    f"{result['error_count']} gagal. " + "; ".join(result["errors"])
                 )
+                if is_async_request:
+                    return jsonify(ok=False, message=message, redirect_url=redirect_url), 409
+            flash(message)
+            if is_async_request:
+                return jsonify(
+                    ok=True,
+                    message=message,
+                    processed=result["processed"],
+                    redirect_url=redirect_url,
+                )
+            return redirect(
+                redirect_url
             )
         except ValueError as err:
+            if is_async_request:
+                return jsonify(ok=False, message=str(err)), 400
             flash(str(err))
         return redirect(
             url_for(
