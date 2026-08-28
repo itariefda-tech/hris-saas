@@ -97,6 +97,14 @@ pagination, dan export CSV/XLSX. Menu aksi per baris memakai tombol ikon tiga ti
 vertikal dengan accessible name yang menyebut Employee terkait; ikon gear tidak
 digunakan karena menu tersebut berisi aksi record, bukan pengaturan.
 
+List Employee juga menyediakan aksi `Editabel posisi` khusus Employee berstatus
+`Draft`. Aksi tersebut mengubah hanya sel Department dan Position menjadi dropdown
+master tenant aktif dan menyimpan otomatis setiap pilihan melalui endpoint Employee
+Employment canonical. Position wajib berada pada Department terpilih; perubahan
+menulis employment history dan audit. Endpoint menolak Employee operasional agar
+perubahan struktur setelah aktivasi tetap melalui Movement. Flow ini hanya memperbaiki
+readiness Draft dan tidak mengaktifkan Employee secara otomatis.
+
 Bulk selection Phase H tersedia sebagai current-page `Pilih` mode dengan checkbox,
 selected count, collective action menu, mobile fixed action bar, serta tenant/RBAC-safe
 preview untuk Movement, Resign, archive, dan assisted account. Phase I menambahkan

@@ -118,6 +118,13 @@
   .employee-status-badge.is-inactive, .employee-status-badge.is-resigned, .employee-status-badge.is-terminated { background: rgba(239,68,68,.14); color: #ef4444; }
   .employee-status-badge.is-probation, .employee-status-badge.is-contract { background: rgba(245,158,11,.16); color: #d97706; }
   .employee-account-state { display: inline-block; max-width: 16ch; color: var(--text); font-size: 12px; font-weight: 600; line-height: 1.35; white-space: normal; overflow-wrap: break-word; }
+  .employee-inline-placement-select { width: 100%; min-width: 118px; min-height: 32px; padding: 5px 28px 5px 8px; font-size: 12px; }
+  .employee-inline-placement-select[hidden], .employee-inline-placement-display[hidden] { display: none !important; }
+  .employee-inline-placement-status { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; margin-right: 4px; border-radius: 999px; color: var(--muted); font-size: 13px; font-weight: 900; vertical-align: middle; }
+  .employee-inline-placement-status.is-saving { color: #0284c7; animation: employee-inline-spin .8s linear infinite; }
+  .employee-inline-placement-status.is-success { color: #15803d; }
+  .employee-inline-placement-status.is-error { color: #dc2626; }
+  @keyframes employee-inline-spin { to { transform: rotate(360deg); } }
   .employee-actions { display: flex; justify-content: flex-end; }
   .employee-row-action { position: relative; display: inline-flex; }
   .employee-action-trigger { width: 34px; min-width: 34px; height: 34px; min-height: 34px; justify-content: center; padding: 0; color: var(--accent); }
@@ -455,17 +462,32 @@
               "registered_ready": "Registered - Ready",
               "registered_disabled": "Registered - Disabled"
             } %}
-            <tr data-employee-bulk-row data-employee-id="{{ employee.id }}" data-employee-number="{{ employee.directory_employee_number or employee.employee_number or employee.nik or '-' }}" data-employee-name="{{ employee_name }}">
+            {% set employee_department_id = employee.directory_department_id or employee.department_id %}
+            {% set employee_position_id = employee.directory_position_id or employee.position_id %}
+            <tr data-employee-bulk-row data-employee-id="{{ employee.id }}" data-employee-number="{{ employee.directory_employee_number or employee.employee_number or employee.nik or '-' }}" data-employee-name="{{ employee_name }}" data-inline-placement-row data-inline-placement-endpoint="{{ url_for('admin.employees_inline_placement_update', employee_id=employee.id) }}">
               <td data-column-key="nip">{{ employee.directory_employee_number or employee.employee_number or employee.nik or "-" }}</td>
               <td data-column-key="name">
                 <div>{{ employee_name }}</div>
                 <div class="muted">{{ employee.directory_work_email or employee.work_email or employee.email or employee.directory_phone or "-" }}</div>
               </td>
-              <td data-column-key="department">{{ employee.directory_department_name or employee.department_name or employee.department or employee.directory_department_id or employee.department_id or "-" }}</td>
-              <td data-column-key="position">{{ employee.directory_position_name or employee.position_name or employee.position or employee.directory_position_id or employee.position_id or "-" }}</td>
+              <td data-column-key="department">
+                <span class="employee-inline-placement-display" data-inline-placement-display="department">{{ employee.directory_department_name or employee.department_name or employee.department or employee_department_id or "-" }}</span>
+                <select class="input employee-inline-placement-select" data-inline-placement-department aria-label="Department {{ employee_name }}" hidden>
+                  <option value="">Pilih Department</option>
+                  {% for department in departments %}<option value="{{ department.id }}" {% if employee_department_id and employee_department_id|int == department.id|int %}selected{% endif %}>{{ department.name }}</option>{% endfor %}
+                </select>
+              </td>
+              <td data-column-key="position">
+                <span class="employee-inline-placement-display" data-inline-placement-display="position">{{ employee.directory_position_name or employee.position_name or employee.position or employee_position_id or "-" }}</span>
+                <select class="input employee-inline-placement-select" data-inline-placement-position aria-label="Position {{ employee_name }}" hidden>
+                  <option value="">Pilih Position</option>
+                  {% for position in positions %}<option value="{{ position.id }}" data-department-id="{{ position.department_id or '' }}" {% if employee_position_id and employee_position_id|int == position.id|int %}selected{% endif %}>{{ position.name }}</option>{% endfor %}
+                </select>
+              </td>
               <td data-column-key="account-state"><span class="employee-account-state">{{ employee_account_labels.get(employee_account_state, employee_account_state|replace("_", " ")|title) }}</span></td>
               <td data-column-key="status"><span class="employee-status-badge is-{{ employee_status }}">{{ employee_status|replace("_", " ")|title }}</span></td>
               <td>
+                <span class="employee-inline-placement-status" data-inline-placement-status hidden aria-live="polite"></span>
                 <div class="employee-actions" data-employee-bulk-normal>
                   <div class="employee-row-action" data-employee-row-action>
                     <button
@@ -483,6 +505,7 @@
                     <div class="employee-action-menu" id="employee-action-menu-{{ employee.id }}" data-employee-action-menu role="menu" hidden>
                       <a href="{{ url_for('admin.employees_detail', employee_id=employee.id) }}" role="menuitem">Detail</a>
                       <a href="{{ url_for('admin.employees_edit', employee_id=employee.id) }}" role="menuitem">Edit</a>
+                      {% if employee_status|lower == "draft" %}<button type="button" role="menuitem" data-inline-placement-open>Editabel posisi</button>{% endif %}
                       <a href="{{ url_for('admin.employees_movement_status_page', employee_id=employee.id) }}" role="menuitem">Create Movement</a>
                       <button
                         type="button"
@@ -1277,5 +1300,6 @@
     });
   })();
 </script>
+<script src="{{ url_for('static', filename='js/employee_inline_placement.js') }}"></script>
 <script src="{{ url_for('static', filename='js/employee_bulk_phase_h.js') }}"></script>
 {% endblock %}

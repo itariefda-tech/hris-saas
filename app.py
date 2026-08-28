@@ -76221,11 +76221,11 @@ def admin_bp() -> Blueprint:
             master_scope_sql = "AND COALESCE(tenant_id, ?) = ?" if tenant_id is not None else ""
             master_scope_params = (tenant_id, tenant_id) if tenant_id is not None else ()
             departments = conn.execute(
-                f"SELECT id, name FROM departments WHERE deleted_at IS NULL {master_scope_sql} ORDER BY name",
+                f"SELECT id, name FROM departments WHERE deleted_at IS NULL AND COALESCE(is_active, 1) = 1 {master_scope_sql} ORDER BY name",
                 master_scope_params,
             ).fetchall()
             positions = conn.execute(
-                f"SELECT id, name FROM positions WHERE deleted_at IS NULL {master_scope_sql} ORDER BY name",
+                f"SELECT id, name, department_id, organization_unit_id FROM positions WHERE deleted_at IS NULL AND COALESCE(is_active, 1) = 1 {master_scope_sql} ORDER BY name",
                 master_scope_params,
             ).fetchall()
             job_levels = conn.execute(
@@ -76406,7 +76406,11 @@ def admin_bp() -> Blueprint:
             employee_pagination=directory,
             employee_overview=employee_overview,
             departments=[{"id": row["id"], "name": row["name"]} for row in departments],
-            positions=[{"id": row["id"], "name": row["name"]} for row in positions],
+            positions=[{
+                "id": row["id"],
+                "name": row["name"],
+                "department_id": row["organization_unit_id"] or row["department_id"],
+            } for row in positions],
             job_levels=[{"id": row["id"], "name": row["name"]} for row in job_levels],
             employee_import_enabled=_employee_import_feature_enabled(tenant_id),
             employee_bulk_capabilities=employee_bulk_capabilities,
@@ -79063,6 +79067,151 @@ def admin_bp() -> Blueprint:
             for event in audit_events:
                 audit_hook(event)
             return jsonify(ok=True, data=row), 200
+        except Exception as exc:
+            conn.rollback()
+            return _employee_core7_error_response(exc)
+        finally:
+            conn.close()
+
+    @bp.route("/employees/<int:employee_id>/placement", methods=["POST"])
+    def employees_inline_placement_update(employee_id: int):
+        from services.employee import (
+            EmployeeReadinessService,
+            EmployeeValidationError,
+            EmploymentService,
+        )
+
+        user = _current_user()
+        _require_admin(user)
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_EMPLOYEE,
+            permission_keys=["manage_employees", "manage_employees_actions"],
+        )
+        if denied:
+            return denied
+        payload = request.get_json(silent=True) or {}
+        unsupported_fields = sorted(set(payload) - {"department_id", "position_id"})
+        if unsupported_fields:
+            return _employee_core7_error_response(
+                EmployeeValidationError(
+                    "Edit posisi hanya menerima Department dan Position.",
+                    details={"field": unsupported_fields[0], "unsupported_fields": unsupported_fields},
+                )
+            )
+        permissions = _effective_permissions_for(user)
+        actor = _employee_core7_actor_payload(user, permissions)
+        tenant_id = _resolve_tenant_id_for_user(user)
+        conn = _db_connect()
+        audit_events: list[dict] = []
+        try:
+            _ensure_employee_core7_phase10_schema(conn)
+            service = EmploymentService(conn, audit_hook=audit_events.append)
+            current = service.get_employment_detail(actor, employee_id).get("employment") or {}
+            current_status = str(current.get("employment_status") or "").strip().lower()
+            if current_status != "draft":
+                raise EmployeeValidationError(
+                    "Edit posisi langsung hanya tersedia untuk Employee Draft. Gunakan Movement untuk Employee operasional.",
+                    details={
+                        "field": "employment_status",
+                        "current_status": current_status or None,
+                        "required_flow": "employee_movement",
+                    },
+                )
+
+            def optional_id(field: str) -> int | None:
+                raw = payload.get(field)
+                if raw in (None, ""):
+                    return None
+                try:
+                    value = int(raw)
+                except (TypeError, ValueError) as exc:
+                    raise EmployeeValidationError(
+                        f"{field} tidak valid.", details={"field": field}
+                    ) from exc
+                if value <= 0:
+                    raise EmployeeValidationError(
+                        f"{field} tidak valid.", details={"field": field}
+                    )
+                return value
+
+            department_id = optional_id("department_id")
+            position_id = optional_id("position_id")
+            department = None
+            position = None
+            tenant_clause = "AND COALESCE(tenant_id, ?) = ?" if tenant_id is not None else ""
+            tenant_params = (tenant_id, tenant_id) if tenant_id is not None else ()
+            if department_id is not None:
+                department = conn.execute(
+                    f"""
+                    SELECT id, name
+                    FROM departments
+                    WHERE id = ? AND deleted_at IS NULL
+                      AND COALESCE(is_active, 1) = 1 {tenant_clause}
+                    LIMIT 1
+                    """,
+                    (department_id, *tenant_params),
+                ).fetchone()
+                if not department:
+                    raise EmployeeValidationError(
+                        "Department tidak tersedia pada tenant ini.",
+                        details={"field": "department_id"},
+                    )
+            if position_id is not None:
+                if department_id is None:
+                    raise EmployeeValidationError(
+                        "Pilih Department sebelum Position.",
+                        details={"field": "department_id"},
+                    )
+                position = conn.execute(
+                    f"""
+                    SELECT id, name, department_id, organization_unit_id
+                    FROM positions
+                    WHERE id = ? AND deleted_at IS NULL
+                      AND COALESCE(is_active, 1) = 1 {tenant_clause}
+                    LIMIT 1
+                    """,
+                    (position_id, *tenant_params),
+                ).fetchone()
+                if not position:
+                    raise EmployeeValidationError(
+                        "Position tidak tersedia pada tenant ini.",
+                        details={"field": "position_id"},
+                    )
+                position_department_id = position["organization_unit_id"] or position["department_id"]
+                if not position_department_id or int(position_department_id) != department_id:
+                    raise EmployeeValidationError(
+                        "Position tidak berada pada Department yang dipilih.",
+                        details={"field": "position_id", "department_id": department_id},
+                    )
+
+            merged = dict(current)
+            merged.update({
+                "department_id": department_id,
+                "organization_unit_id": department_id,
+                "department_name": department["name"] if department else None,
+                "position_id": position_id,
+                "position_name": position["name"] if position else None,
+            })
+            row = service.update_employment(actor, employee_id, merged)
+            readiness = EmployeeReadinessService(conn).evaluate(actor, employee_id)
+            conn.commit()
+            audit_hook = _employee_core7_audit_hook(user)
+            for event in audit_events:
+                audit_hook(event)
+            return jsonify(
+                ok=True,
+                data={
+                    "employee_id": employee_id,
+                    "department_id": row.get("department_id"),
+                    "department_name": row.get("department_name"),
+                    "position_id": row.get("position_id"),
+                    "position_name": row.get("position_name"),
+                    "ready_for_activation": readiness.get("ready_for_activation"),
+                    "blocker_count": len(readiness.get("blockers") or []),
+                },
+            ), 200
         except Exception as exc:
             conn.rollback()
             return _employee_core7_error_response(exc)

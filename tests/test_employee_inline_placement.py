@@ -1,0 +1,164 @@
+import sqlite3
+from pathlib import Path
+
+import app as presensi
+import pytest
+from tests.test_employee_bulk_phase_h import (
+    employee_bulk_phase_h_browser,
+    employee_bulk_phase_h_db,
+)
+from tests.test_employee_import_phase10_playwright_e2e import (
+    _launch_chromium,
+    _login as browser_login,
+    sync_playwright,
+)
+from tests.test_employee_readiness_phase_b import (
+    _login,
+    employee_readiness_phase_b_db,
+)
+
+
+def _seed_organization_masters(db_path, tenant_id=1, foreign_tenant_id=2):
+    conn = sqlite3.connect(db_path)
+    conn.execute(
+        """
+        INSERT INTO departments (
+            id, tenant_id, name, is_active, status, created_at
+        ) VALUES (9011, ?, 'Operations', 1, 'ACTIVE', CURRENT_TIMESTAMP),
+                 (9013, ?, 'Finance', 1, 'ACTIVE', CURRENT_TIMESTAMP),
+                 (9021, ?, 'Foreign Tenant', 1, 'ACTIVE', CURRENT_TIMESTAMP)
+        """
+        , (tenant_id, tenant_id, foreign_tenant_id)
+    )
+    conn.execute(
+        """
+        INSERT INTO positions (
+            id, tenant_id, name, department_id, organization_unit_id,
+            is_active, status, created_at
+        ) VALUES (9012, ?, 'Operator', 9011, 9011, 1, 'ACTIVE', CURRENT_TIMESTAMP),
+                 (9014, ?, 'Finance Officer', 9013, 9013, 1, 'ACTIVE', CURRENT_TIMESTAMP),
+                 (9022, ?, 'Foreign Position', 9021, 9021, 1, 'ACTIVE', CURRENT_TIMESTAMP)
+        """
+        , (tenant_id, tenant_id, foreign_tenant_id)
+    )
+    conn.commit()
+    conn.close()
+
+
+def test_inline_placement_ui_is_draft_only_and_auto_saves_without_apply_button():
+    root = Path(presensi.__file__).resolve().parent
+    template = (root / "templates/dashboard/admin_employees.html").read_text(encoding="utf-8")
+    script = (root / "static/js/employee_inline_placement.js").read_text(encoding="utf-8")
+
+    action_menu = template.split('data-employee-action-menu role="menu"', 1)[1]
+    assert action_menu.index(">Edit</a>") < action_menu.index(">Editabel posisi</button>")
+    assert 'employee_status|lower == "draft"' in template
+    assert "data-inline-placement-department" in template
+    assert "data-inline-placement-position" in template
+    assert "data-inline-placement-status" in template
+    assert 'department?.addEventListener("change"' in script
+    assert 'position?.addEventListener("change"' in script
+    assert 'fetch(row.dataset.inlinePlacementEndpoint' in script
+    assert "data-inline-placement-apply" not in template
+    assert "Apply" not in script
+
+
+def test_inline_placement_updates_canonical_draft_employment_and_history(
+    employee_readiness_phase_b_db,
+):
+    _seed_organization_masters(employee_readiness_phase_b_db)
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+
+    with flask_app.test_client() as client:
+        _login(client)
+        response = client.post(
+            "/dashboard/admin/employees/80102/placement",
+            json={"department_id": 9011, "position_id": 9012},
+            headers={"X-CSRF-Token": "csrf-phase-b"},
+        )
+
+    assert response.status_code == 200
+    assert response.get_json()["data"] | {
+        "department_id": 9011,
+        "department_name": "Operations",
+        "position_id": 9012,
+        "position_name": "Operator",
+    } == response.get_json()["data"]
+    conn = sqlite3.connect(employee_readiness_phase_b_db)
+    row = conn.execute(
+        """SELECT employment_status, department_id, organization_unit_id,
+                  department_name, position_id, position_name
+           FROM employee_employments WHERE employee_id = 80102"""
+    ).fetchone()
+    history_count = conn.execute(
+        "SELECT COUNT(*) FROM employee_employment_histories WHERE employee_id = 80102 AND change_type = 'employment_update'"
+    ).fetchone()[0]
+    conn.close()
+    assert row == ("draft", 9011, 9011, "Operations", 9012, "Operator")
+    assert history_count == 1
+
+
+def test_inline_placement_rejects_active_and_cross_tenant_position(
+    employee_readiness_phase_b_db,
+):
+    _seed_organization_masters(employee_readiness_phase_b_db)
+    conn = sqlite3.connect(employee_readiness_phase_b_db)
+    conn.execute(
+        "UPDATE employee_employments SET employment_status='active' WHERE employee_id=80101"
+    )
+    conn.commit()
+    conn.close()
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+
+    with flask_app.test_client() as client:
+        _login(client)
+        active_response = client.post(
+            "/dashboard/admin/employees/80101/placement",
+            json={"department_id": 9011, "position_id": 9012},
+            headers={"X-CSRF-Token": "csrf-phase-b"},
+        )
+        foreign_response = client.post(
+            "/dashboard/admin/employees/80102/placement",
+            json={"department_id": 9011, "position_id": 9022},
+            headers={"X-CSRF-Token": "csrf-phase-b"},
+        )
+
+    assert active_response.status_code == 422
+    assert active_response.get_json()["details"]["required_flow"] == "employee_movement"
+    assert foreign_response.status_code == 422
+    assert foreign_response.get_json()["details"]["field"] == "position_id"
+
+
+@pytest.mark.skipif(sync_playwright is None, reason="Playwright is not installed")
+def test_inline_placement_browser_auto_saves_department_then_position(
+    employee_bulk_phase_h_browser,
+):
+    base_url = employee_bulk_phase_h_browser["base_url"]
+    db = employee_bulk_phase_h_browser["db"]
+    _seed_organization_masters(db["path"], db["tenant_a"], db["tenant_b"])
+
+    with sync_playwright() as playwright:
+        browser = _launch_chromium(playwright)
+        context = browser.new_context(viewport={"width": 1366, "height": 900})
+        browser_login(context, base_url, "bulk-h-admin@test.local")
+        page = context.new_page()
+        page.goto(f"{base_url}/dashboard/admin/employees", wait_until="networkidle")
+        row = page.locator("[data-inline-placement-row]").filter(has_text="Bulk Draft")
+        row.locator("[data-employee-action-toggle]").click()
+        row.get_by_role("menuitem", name="Editabel posisi").click()
+        department = row.locator("[data-inline-placement-department]")
+        position = row.locator("[data-inline-placement-position]")
+        assert department.is_visible()
+        assert position.is_visible()
+        department.select_option("9011")
+        row.locator("[data-inline-placement-status].is-success").wait_for()
+        position.select_option("9012")
+        row.locator("[data-inline-placement-status].is-success").wait_for()
+        page.reload(wait_until="networkidle")
+        refreshed = page.locator("[data-inline-placement-row]").filter(has_text="Bulk Draft")
+        assert refreshed.locator('[data-inline-placement-display="department"]').inner_text() == "Operations"
+        assert refreshed.locator('[data-inline-placement-display="position"]').inner_text() == "Operator"
+        context.close()
+        browser.close()
