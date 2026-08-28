@@ -136,8 +136,8 @@
     {% endif %}
     <a class="tab-btn hr-management-child-tab {% if roster_tab == 'rotation' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='rotation', rotation_view='templates') }}" title="Generate roster dari pola shift dan pembagian regu" {% if roster_tab == 'rotation' %}aria-current="page"{% endif %}><span>Rotasi &amp; Regu</span></a>
     {% if user.role != 'client_admin' %}
-    <a class="tab-btn hr-management-child-tab {% if roster_tab == 'bulk' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='bulk', month=month_key) }}" title="Atur shift banyak employee sekaligus" {% if roster_tab == 'bulk' %}aria-current="page"{% endif %}><span>Shift Massal</span></a>
-    <a class="tab-btn hr-management-child-tab {% if roster_tab == 'lock' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='lock', month=month_key, site_id=filters.site_id or '', employee_user_id=filters.employee_user_id or '') }}" title="Periksa kesiapan lalu kunci roster untuk operasional" {% if roster_tab == 'lock' %}aria-current="page"{% endif %}><span>Finalisasi</span></a>
+    <a class="tab-btn hr-management-child-tab {% if roster_tab == 'bulk' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='bulk', month=month_key) }}" title="Atur shift banyak employee sekaligus" {% if roster_tab == 'bulk' %}aria-current="page"{% endif %}><span>Bulk Shift</span></a>
+    <a class="tab-btn hr-management-child-tab {% if roster_tab == 'lock' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='lock', month=month_key, site_id=filters.site_id or '', employee_user_id=filters.employee_user_id or '') }}" title="Periksa kesiapan lalu lock roster untuk operasional" {% if roster_tab == 'lock' %}aria-current="page"{% endif %}><span>Lock Roster</span></a>
     {% if duty_coverage_ui.feature.enabled and duty_coverage_ui.permissions.view %}
     <a class="tab-btn hr-management-child-tab {% if roster_tab == 'duty-coverage' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='duty-coverage', month=month_key) }}" title="Kelola employee pengganti saat roster tidak dapat dijalankan" {% if roster_tab == 'duty-coverage' %}aria-current="page"{% endif %}><span>Penggantian</span></a>
     {% endif %}
@@ -213,7 +213,7 @@
   {% if daily_view == "list" %}
   {% if active_roster_publication %}
   <section class="alert {{ 'success' if active_roster_publication.consistency.ok else 'danger' }}" data-roster-publication-banner>
-    <strong>Work Schedule {{ month_key }} {{ 'sudah aktif' if active_roster_publication.consistency.ok else 'perlu Finalisasi Ulang' }}</strong><br />
+    <strong>Work Schedule {{ month_key }} {{ 'sudah aktif' if active_roster_publication.consistency.ok else 'perlu Lock Roster Ulang' }}</strong><br />
     {{ active_roster_publication.employee_count }} employee · {{ active_roster_publication.roster_count }} roster · berlaku {{ active_roster_publication.date_from|ddmmyyyy }}–{{ active_roster_publication.date_to|ddmmyyyy }}.
     <a href="{{ url_for('admin.roster_publication_detail', publication_key=active_roster_publication.publication_key) }}">Lihat data tersimpan</a>
   </section>
@@ -261,7 +261,7 @@
       <table class="table table-wide" aria-label="Roster list">
         <thead>
           <tr>
-            <th>Tanggal<br><span class="attendance-head-sub">Status &amp; finalisasi</span></th>
+            <th>Tanggal<br><span class="attendance-head-sub">Status &amp; lock</span></th>
             <th>Employee<br><span class="attendance-head-sub">Site</span></th>
             <th>Shift<br><span class="attendance-head-sub">Jam</span></th>
             <th>Work Mode<br><span class="attendance-head-sub">Source</span></th>
@@ -280,10 +280,10 @@
                 <div class="attendance-cell-sub roster-proof">
                   <span class="roster-status {% if row.status == 'cancelled' %}is-cancelled{% endif %}">{{ row.status|title }}</span>
                   {% if row.locked_at %}
-                  <span class="roster-status is-locked">Final · Locked</span>
+                  <span class="roster-status is-locked">Locked</span>
                   <span>Dikunci {{ row.locked_at }}{% if row.approved_by_name or row.approved_by_email %} · {{ row.approved_by_name or row.approved_by_email }}{% endif %}</span>
                   {% else %}
-                  <span>Belum difinalisasi</span>
+                  <span>Belum di-lock</span>
                   {% endif %}
                 </div>
               </div>
@@ -303,13 +303,13 @@
             <td>
               <div class="attendance-cell-pair">
                 <div class="attendance-cell-main roster-mode-label">{% if (row.work_mode or row.work_mode_key) == "CLIENT_VISIT" %}Visit{% elif (row.work_mode or row.work_mode_key) == "REMOTE" %}Remote{% else %}Office{% endif %}</div>
-                <div class="attendance-cell-sub roster-source" title="Policy v{{ row.work_mode_policy_version or '-' }} · #{{ row.work_mode_policy_version_id or '-' }}"><strong>Sumber · {% if row.source == "copy" %}Salin Roster{% elif row.source == "import" %}Import Roster{% elif row.source == "rotation_template" %}Rotasi &amp; Regu{% elif row.source == "bulk_employee_shift" %}Shift Massal{% elif row.source == "duty_coverage" %}Penggantian{% else %}Roster Harian{% endif %}</strong><span class="roster-source-extra"> · v{{ row.work_mode_policy_version or "-" }} · #{{ row.work_mode_policy_version_id or "-" }}</span></div>
+                <div class="attendance-cell-sub roster-source" title="Policy v{{ row.work_mode_policy_version or '-' }} · #{{ row.work_mode_policy_version_id or '-' }}"><strong>Sumber · {% if row.source == "copy" %}Salin Roster{% elif row.source == "import" %}Import Roster{% elif row.source == "rotation_template" %}Rotasi &amp; Regu{% elif row.source == "bulk_employee_shift" %}Bulk Shift{% elif row.source == "duty_coverage" %}Penggantian{% else %}Roster Harian{% endif %}</strong><span class="roster-source-extra"> · v{{ row.work_mode_policy_version or "-" }} · #{{ row.work_mode_policy_version_id or "-" }}</span></div>
                 <div class="attendance-cell-sub roster-source-audit">Dicatat {{ row.updated_at or row.created_at }}{% if row.updated_by_name or row.updated_by_email %} · {{ row.updated_by_name or row.updated_by_email }}{% endif %}</div>
               </div>
             </td>
             <td>
               {% if row.locked_at %}
-              <span class="muted">Final<br />Gunakan Finalisasi Ulang</span>
+                  <span class="muted">Locked<br />Gunakan Lock Roster Ulang</span>
               {% elif row.source == "duty_coverage" %}
               <span class="muted">Kelola dari<br />Penggantian</span>
               {% else %}
@@ -351,7 +351,7 @@
       <div class="modal-head">
         <div>
           <h3 id="rosterEditModalTitle">Edit Roster Harian</h3>
-          <div class="panel-sub">Perubahan hanya tersedia sebelum roster difinalisasi atau dipakai Attendance.</div>
+          <div class="panel-sub">Perubahan hanya tersedia sebelum roster di-lock atau dipakai Attendance.</div>
         </div>
         <button class="mini-btn" type="button" data-modal-close aria-label="Tutup">×</button>
       </div>
@@ -496,7 +496,7 @@
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
       <input type="hidden" name="month" value="{{ month_key }}" />
       <input type="hidden" name="site_filter_id" value="{{ bulk_filters.site_id or '' }}" />
-      <div style="font-weight:700;">Shift Massal · Preview</div>
+      <div style="font-weight:700;">Bulk Shift · Preview</div>
       <div class="muted">Site hanya digunakan untuk filter dan konteks lokasi. Setiap hasil tetap dibuat sebagai record Employee/tanggal individual.</div>
       <label class="roster-bulk-option">
         <input type="checkbox" data-r1g-select-all />
@@ -607,20 +607,20 @@
       <div class="modal-card roster-readiness-modal-card" data-work-mode-publish-readiness aria-live="polite">
         <div class="modal-head">
           <div>
-            <h3 id="rosterReadinessTitle">Kesiapan Finalisasi</h3>
+            <h3 id="rosterReadinessTitle">Kesiapan Lock Roster</h3>
             <div class="panel-sub">Informasi internal untuk pemilik Work Schedule.</div>
           </div>
           <button class="mini-btn" type="button" data-modal-close aria-label="Tutup">×</button>
         </div>
         {% if publish_readiness.ready %}
         <section class="roster-readiness-summary is-ready" role="status">
-          <strong>Siap difinalisasi</strong>
+          <strong>Siap di-lock</strong>
           <p>{{ publish_readiness.target_count }} roster aktif pada periode ini sudah memiliki Work Mode yang valid dan dapat dikunci.</p>
           <span class="muted">Sudah dikunci {{ publish_readiness.locked_count or 0 }} · Belum dikunci {{ publish_readiness.unlocked_count or 0 }}</span>
         </section>
         {% else %}
         <section class="roster-readiness-summary is-blocked" role="status">
-          <strong>Belum siap untuk difinalisasi</strong>
+          <strong>Belum siap di-lock</strong>
           <p>{{ publish_readiness.blocker_count }} hal perlu diselesaikan sebelum roster dapat dikunci dan dipublikasikan.</p>
           <span class="muted">Saat ini ada {{ publish_readiness.target_count }} roster aktif pada scope dan periode yang dipilih.</span>
         </section>
@@ -629,7 +629,7 @@
           <div>
             <span class="roster-readiness-kicker">Mengapa belum siap</span>
             {% if blocker.code == "roster_publish_target_empty" %}
-            <h4>Belum ada roster yang dapat difinalisasi</h4>
+            <h4>Belum ada roster yang dapat di-lock</h4>
             <p>Artinya, sistem tidak menemukan roster berstatus Scheduled pada periode, Site, dan Employee yang saat ini dipilih.</p>
             {% else %}
             <h4>Roster perlu diperbaiki</h4>
@@ -639,7 +639,7 @@
           <div class="roster-readiness-action">
             <span class="roster-readiness-kicker">Agar status menjadi siap</span>
             {% if blocker.code == "roster_publish_target_empty" %}
-            <p>Buat minimal satu roster Scheduled untuk periode yang sama, lalu kembali ke Finalisasi dan gunakan Site serta Employee yang sesuai.</p>
+            <p>Buat minimal satu roster Scheduled untuk periode yang sama, lalu kembali ke Lock Roster dan gunakan Site serta Employee yang sesuai.</p>
             <a class="btn primary" href="{{ url_for('admin.rosters', roster_tab='daily', daily_view='list', month=month_key, site_id=filters.site_id or '', employee_user_id=filters.employee_user_id or '') }}">Buka Roster Harian</a>
             {% else %}
             <p>{{ blocker.action }}</p>
@@ -649,7 +649,7 @@
         </section>
         {% endfor %}
         {% endif %}
-        <div class="muted">Kesiapan dihitung ulang saat tombol Finalisasi diklik berdasarkan Site, Employee, dan tanggal pada form.</div>
+        <div class="muted">Kesiapan dihitung ulang saat tombol Submit Roster diklik berdasarkan Site, Employee, dan tanggal pada form.</div>
         <div class="muted">Roster locked tanpa publication record belum tercatat sebagai Work Schedule aktif dan harus melalui backfill terkontrol.</div>
       </div>
     </div>
@@ -659,11 +659,11 @@
       <input type="hidden" name="month" value="{{ month_key }}" />
       <div class="card-header-actions roster-panel-header">
         <div>
-          <div style="font-weight:700;">Finalisasi Roster</div>
+          <div style="font-weight:700;">Lock Roster</div>
           <div class="muted">Kunci roster yang sudah siap agar menjadi jadwal operasional dan tidak berubah tanpa proses yang sesuai.</div>
         </div>
         {% if readiness_detail_visible %}
-        <button class="btn secondary roster-readiness-trigger {{ 'is-ready' if publish_readiness.ready else 'is-blocked' }}" type="button" data-modal-open="rosterReadinessModal" aria-label="Buka kesiapan finalisasi: {{ 'siap dikunci' if publish_readiness.ready else publish_readiness.blocker_count ~ ' blocker' }}" title="Kesiapan finalisasi: {{ 'siap dikunci' if publish_readiness.ready else publish_readiness.blocker_count ~ ' blocker' }}" aria-haspopup="dialog">{{ '✓' if publish_readiness.ready else '!' }}</button>
+        <button class="btn secondary roster-readiness-trigger {{ 'is-ready' if publish_readiness.ready else 'is-blocked' }}" type="button" data-modal-open="rosterReadinessModal" aria-label="Buka kesiapan Lock Roster: {{ 'siap di-lock' if publish_readiness.ready else publish_readiness.blocker_count ~ ' blocker' }}" title="Kesiapan Lock Roster: {{ 'siap di-lock' if publish_readiness.ready else publish_readiness.blocker_count ~ ' blocker' }}" aria-haspopup="dialog">{{ '✓' if publish_readiness.ready else '!' }}</button>
         {% endif %}
       </div>
       <div class="roster-form-grid roster-holiday-form-grid">
@@ -695,7 +695,7 @@
         </div>
       </div>
       <div class="btn-row">
-        <button class="btn danger" type="submit">Finalisasi</button>
+        <button class="btn danger" type="submit">Submit Roster</button>
       </div>
     </form>
     <section class="card roster-tool-card" data-roster-attendance-coverage>
@@ -747,7 +747,7 @@
               <td>{{ item.client_name or "Semua client" }}<br><span class="muted">{{ item.site_name or "Semua site" }}</span></td>
               <td><strong>{{ item.employee_count }} employee · {{ item.roster_count }} roster</strong><br><span class="muted">{{ item.workday_count }} kerja · {{ item.offday_count }} off</span></td>
               <td><span class="roster-attendance-status {{ 'is-superseded' if item.status != 'PUBLISHED' else '' }}">{{ 'Siap Attendance' if item.status == 'PUBLISHED' else 'Digantikan' }}</span><br><span class="muted">{{ item.locked_count }} locked · {{ item.approved_count }} approved</span></td>
-              <td>{{ item.published_at }}<br><span class="muted">{{ item.published_by_name or item.published_by_email or "System" }}</span>{% if not item.consistency.ok %}<br><a href="{{ url_for('admin.rosters', roster_tab='lock', month=item.date_from[:7], site_id=item.site_id or '') }}">Finalisasi Ulang</a>{% endif %}</td>
+              <td>{{ item.published_at }}<br><span class="muted">{{ item.published_by_name or item.published_by_email or "System" }}</span>{% if not item.consistency.ok %}<br><a href="{{ url_for('admin.rosters', roster_tab='lock', month=item.date_from[:7], site_id=item.site_id or '') }}">Lock Roster Ulang</a>{% endif %}</td>
               <td class="roster-publication-actions"><a href="{{ url_for('admin.roster_publication_detail', publication_key=item.publication_key) }}">Detail</a><br><a href="{{ url_for('admin.roster_publication_export', publication_key=item.publication_key) }}">Export</a></td>
             </tr>
             {% else %}

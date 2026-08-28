@@ -54960,7 +54960,7 @@ def _resolve_employee_work_plan_with_conn(
             if not _row_get(roster, "locked_at") or not publication_item:
                 blockers.append({
                     "code": "roster_not_published",
-                    "message": "Jadwal tersedia tetapi belum difinalisasi untuk Attendance.",
+                    "message": "Jadwal tersedia tetapi belum di-lock untuk Attendance.",
                 })
             elif publication_item["roster_checksum"] != _roster_publication_checksum(dict(roster)):
                 blockers.append({
@@ -59668,7 +59668,7 @@ def _process_roster_publication_monitor(
                     parts.append(f"{missing_days} hari/site belum memiliki publication")
             message = (
                 "Work Schedule perlu ditangani: " + "; ".join(parts) + ". "
-                "Buka Finalisasi dan periksa dashboard coverage sebelum Attendance dilanjutkan."
+                "Buka Lock Roster dan periksa dashboard coverage sebelum Attendance dilanjutkan."
             )
             now = _now_ts()
             for recipient in recipients:
@@ -75303,10 +75303,10 @@ def admin_bp() -> Blueprint:
             if not publish_readiness.get("ready"):
                 if user and user.role == "hr_superadmin":
                     raise ValueError(
-                        "Finalisasi belum siap. Buka status kesiapan untuk melihat detailnya."
+                        "Lock Roster belum siap. Buka status kesiapan untuk melihat detailnya."
                     )
                 raise ValueError(
-                    "Finalisasi belum dapat diproses. Hubungi pemilik Work Schedule untuk memeriksa kesiapan roster."
+                    "Lock Roster belum dapat diproses. Hubungi pemilik Work Schedule untuk memeriksa kesiapan roster."
                 )
             publication = _publish_employee_rosters(
                 tenant_id=tenant_id,
@@ -75318,7 +75318,7 @@ def admin_bp() -> Blueprint:
             )
             replay = " · publication sudah ada" if publication.get("idempotent_replay") else ""
             flash(
-                f"Finalisasi selesai: {publication['roster_count']} roster dipublikasikan "
+                f"Lock Roster selesai: {publication['roster_count']} roster dipublikasikan "
                 f"({publication['publication_key']}){replay}."
             )
         except ValueError as err:

@@ -70,8 +70,8 @@ def test_roster_child_tabs_and_global_replacement_label_follow_workspace_contrac
     parent_tabs = [
         ">Roster Harian</span>",
         ">Rotasi &amp; Regu</span>",
-        ">Shift Massal</span>",
-        ">Finalisasi</span>",
+        ">Bulk Shift</span>",
+        ">Lock Roster</span>",
         ">Penggantian</span>",
     ]
     assert [parent_nav.index(label) for label in parent_tabs] == sorted(
@@ -102,8 +102,8 @@ def test_roster_child_tabs_and_global_replacement_label_follow_workspace_contrac
     assert " roster</span>" in body
     assert ">Apply</button>" in body
     assert "Daftar Roster" in body
-    assert "Periksa kesiapan lalu kunci roster untuk operasional" in body
-    assert "Belum difinalisasi" in body
+    assert "Periksa kesiapan lalu lock roster untuk operasional" in body
+    assert "Belum di-lock" in body
     assert "Sumber · Roster Harian" in body
 
     legacy_body = legacy.get_data(as_text=True)

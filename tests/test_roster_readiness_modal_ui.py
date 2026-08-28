@@ -16,8 +16,8 @@ def test_roster_readiness_details_are_restricted_to_owner_modal():
     assert 'Informasi internal untuk pemilik Work Schedule.' in template
     assert "Hubungi pemilik Work Schedule untuk memeriksa kesiapan roster." in source
     assert ".roster-readiness-modal-card { width:min(1040px, calc(100vw - 32px)); }" in template
-    assert "Belum siap untuk difinalisasi" in template
-    assert "Belum ada roster yang dapat difinalisasi" in template
+    assert "Belum siap di-lock" in template
+    assert "Belum ada roster yang dapat di-lock" in template
     assert "Artinya, sistem tidak menemukan roster berstatus Scheduled" in template
     assert "Buka Roster Harian" in template
 

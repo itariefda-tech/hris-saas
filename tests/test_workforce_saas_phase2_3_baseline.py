@@ -1454,8 +1454,8 @@ def test_shift_workmode_phase7_roster_ui_markers():
     assert "Create / Update" not in roster_template
     parent_nav = roster_template.split('aria-label="Work Schedule Tabs"', 1)[1].split("</nav>", 1)[0]
     assert parent_nav.index(">Roster Harian</span>") < parent_nav.index(">Rotasi &amp; Regu</span>")
-    assert parent_nav.index(">Rotasi &amp; Regu</span>") < parent_nav.index(">Shift Massal</span>")
-    assert parent_nav.index(">Shift Massal</span>") < parent_nav.index(">Finalisasi</span>")
+    assert parent_nav.index(">Rotasi &amp; Regu</span>") < parent_nav.index(">Bulk Shift</span>")
+    assert parent_nav.index(">Bulk Shift</span>") < parent_nav.index(">Lock Roster</span>")
     assert ">Salin Roster</span>" not in parent_nav
     assert ">Import Roster</span>" not in parent_nav
     daily_nav = roster_template.split('aria-label="Roster Harian"', 1)[1].split("</nav>", 1)[0]
@@ -1467,13 +1467,13 @@ def test_shift_workmode_phase7_roster_ui_markers():
     assert "Gunakan roster periode sebelumnya sebagai pola" in roster_template
     assert "roster sudah disiapkan di luar sistem" in roster_template
     assert "Kunci roster yang sudah siap" in roster_template
-    assert "Kesiapan Finalisasi" in roster_template
+    assert "Kesiapan Lock Roster" in roster_template
     assert "Sudah dikunci" in roster_template
-    assert "tombol Finalisasi diklik" in roster_template
+    assert "tombol Submit Roster diklik" in roster_template
     assert ">Copy Roster</span>" not in roster_template
-    assert ">Bulk Shift</span>" not in roster_template
+    assert ">Shift Massal</span>" not in roster_template
     assert ">Import CSV</span>" not in roster_template
-    assert ">Lock Roster</span>" not in roster_template
+    assert ">Finalisasi</span>" not in roster_template
 
 
 def test_shift_workmode_phase7b_bulk_copy_import_and_lock_helpers(workforce_saas_baseline_db):
@@ -1782,10 +1782,10 @@ def test_shift_workmode_phase7b_bulk_ui_markers():
     assert "admin.rosters_import" in roster_template
     assert "admin.rosters_import_template" in roster_template
     assert "admin.rosters_lock" in roster_template
-    assert "Kesiapan dihitung ulang saat tombol Finalisasi diklik" in roster_template
+    assert "Kesiapan dihitung ulang saat tombol Submit Roster diklik" in roster_template
     assert "Download Template CSV" in roster_template
-    assert "Final · Locked" in roster_template
-    assert "Belum difinalisasi" in roster_template
+    assert "Locked" in roster_template
+    assert "Belum di-lock" in roster_template
     assert "approved_by_name" in roster_template
     assert "updated_by_name" in roster_template
     assert "Riwayat Publikasi Work Schedule" in roster_template
