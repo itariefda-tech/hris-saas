@@ -2856,6 +2856,7 @@ def create_app() -> Flask:
             active_page="tenants",
             tenant=dict(tenant),
             payload=_tenant_console_payload(tenant_id),
+            tenant_wipe_containment_message=TENANT_WIPE_CONTAINMENT_MESSAGE,
         )
 
     @app.route("/platform/tenants/<int:tenant_id>/wipe", methods=["POST"])
@@ -17227,79 +17228,6 @@ def _sqlite_identifier(name: str) -> str:
     return '"' + str(name).replace('"', '""') + '"'
 
 
-def _ids_for_tenant(conn: sqlite3.Connection, table: str, tenant_id: int) -> list[int]:
-    if not _table_exists(conn, table):
-        return []
-    columns = _table_columns(conn, table)
-    if "id" not in columns or "tenant_id" not in columns:
-        return []
-    return [
-        int(row["id"])
-        for row in conn.execute(
-            f"SELECT id FROM {_sqlite_identifier(table)} WHERE tenant_id = ?",
-            (tenant_id,),
-        ).fetchall()
-    ]
-
-
-def _scoped_ids(
-    conn: sqlite3.Connection,
-    table: str,
-    *,
-    tenant_id: int | None = None,
-    user_ids: list[int] | None = None,
-    client_ids: list[int] | None = None,
-    site_ids: list[int] | None = None,
-    employee_emails: list[str] | None = None,
-) -> list[int]:
-    if not _table_exists(conn, table):
-        return []
-    columns = _table_columns(conn, table)
-    if "id" not in columns:
-        return []
-    clauses = []
-    params: list[object] = []
-    if tenant_id and "tenant_id" in columns:
-        clauses.append("tenant_id = ?")
-        params.append(tenant_id)
-    if client_ids and "client_id" in columns:
-        clauses.append(f"client_id IN ({','.join('?' for _ in client_ids)})")
-        params.extend(client_ids)
-    for site_column in ("site_id", "branch_id"):
-        if site_ids and site_column in columns:
-            clauses.append(f"{site_column} IN ({','.join('?' for _ in site_ids)})")
-            params.extend(site_ids)
-    for user_column in ("user_id", "employee_user_id", "created_by_user_id", "updated_by_user_id", "owner_user_id"):
-        if user_ids and user_column in columns:
-            clauses.append(f"{user_column} IN ({','.join('?' for _ in user_ids)})")
-            params.extend(user_ids)
-    for email_column in ("email", "employee_email"):
-        if employee_emails and email_column in columns:
-            lowered = [email.lower() for email in employee_emails if email]
-            if lowered:
-                clauses.append(f"lower({email_column}) IN ({','.join('?' for _ in lowered)})")
-                params.extend(lowered)
-    if not clauses:
-        return []
-    rows = conn.execute(
-        f"SELECT id FROM {_sqlite_identifier(table)} WHERE {' OR '.join(f'({clause})' for clause in clauses)}",
-        tuple(params),
-    ).fetchall()
-    return sorted({int(row["id"]) for row in rows})
-
-
-def _emails_for_user_ids(conn: sqlite3.Connection, user_ids: list[int]) -> list[str]:
-    if not user_ids or not _table_exists(conn, "users") or "email" not in _table_columns(conn, "users"):
-        return []
-    emails: set[str] = set()
-    for start in range(0, len(user_ids), 500):
-        batch = user_ids[start : start + 500]
-        placeholders = ",".join("?" for _ in batch)
-        rows = conn.execute(f"SELECT email FROM users WHERE id IN ({placeholders})", tuple(batch)).fetchall()
-        emails.update(str(row["email"] or "").strip().lower() for row in rows if row["email"])
-    return sorted(emails)
-
-
 def _delete_where_in(conn: sqlite3.Connection, table: str, column: str, values: list[int], counts: dict[str, int]) -> None:
     if not values or not _table_exists(conn, table) or column not in _table_columns(conn, table):
         return
@@ -17315,167 +17243,30 @@ def _delete_where_in(conn: sqlite3.Connection, table: str, column: str, values: 
     counts[table] = counts.get(table, 0) + total
 
 
-def _delete_where_text_in(conn: sqlite3.Connection, table: str, column: str, values: list[str], counts: dict[str, int]) -> None:
-    clean_values = sorted({str(value or "").strip().lower() for value in values if str(value or "").strip()})
-    if not clean_values or not _table_exists(conn, table) or column not in _table_columns(conn, table):
-        return
-    total = 0
-    for start in range(0, len(clean_values), 500):
-        batch = clean_values[start : start + 500]
-        placeholders = ",".join("?" for _ in batch)
-        cursor = conn.execute(
-            f"DELETE FROM {_sqlite_identifier(table)} WHERE lower({_sqlite_identifier(column)}) IN ({placeholders})",
-            tuple(batch),
-        )
-        total += int(cursor.rowcount if cursor.rowcount is not None else 0)
-    counts[table] = counts.get(table, 0) + total
-
-
-def _delete_by_tenant_id(conn: sqlite3.Connection, table: str, tenant_id: int, counts: dict[str, int]) -> None:
-    if not _table_exists(conn, table) or "tenant_id" not in _table_columns(conn, table):
-        return
-    cursor = conn.execute(
-        f"DELETE FROM {_sqlite_identifier(table)} WHERE tenant_id = ?",
-        (tenant_id,),
-    )
-    counts[table] = counts.get(table, 0) + int(cursor.rowcount if cursor.rowcount is not None else 0)
-
-
-def _tenant_scoped_tables(conn: sqlite3.Connection) -> list[str]:
-    rows = conn.execute("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").fetchall()
-    tables = []
-    for row in rows:
-        table = str(row["name"])
-        if table == "tenants" or table.startswith("sqlite_"):
-            continue
-        if "tenant_id" in _table_columns(conn, table):
-            tables.append(table)
-    return tables
+TENANT_WIPE_CONTAINMENT_CODE = "TENANT_WIPE_CONTAINED"
+TENANT_WIPE_CONTAINMENT_MESSAGE = (
+    "Pembersihan tenant dinonaktifkan sementara untuk melindungi integritas data. "
+    "Gunakan prosedur dependency-aware dengan preview, backup, recovery, dan pemeriksaan foreign key."
+)
 
 
 def _wipe_tenant_completely(tenant_id: int, actor: User | None = None) -> dict:
+    """Fail closed while the legacy tenant deletion graph is unsafe.
+
+    Keep this compatibility boundary non-mutating until a separately reviewed
+    implementation proves complete dependency discovery, recovery, and FK postflight.
+    """
     tenant = _get_tenant_by_id(tenant_id)
     if not tenant:
         return {"ok": False, "message": "Tenant tidak ditemukan."}
     if tenant["slug"] == TENANT_DEFAULT_SLUG:
         return {"ok": False, "message": "Default tenant tidak boleh dihapus bersih."}
-
-    conn = _db_connect()
-    counts: dict[str, int] = {}
-    try:
-        tenant_snapshot = dict(tenant)
-        client_ids = _ids_for_tenant(conn, "clients", tenant_id)
-        branch_ids = _ids_for_tenant(conn, "branches", tenant_id)
-        site_ids = _ids_for_tenant(conn, "sites", tenant_id)
-        assignment_ids = _ids_for_tenant(conn, "assignments", tenant_id)
-        user_ids = _scoped_ids(
-            conn,
-            "users",
-            tenant_id=tenant_id,
-            client_ids=client_ids,
-            site_ids=site_ids,
-        )
-        assignment_user_ids = _scoped_ids(
-            conn,
-            "assignments",
-            tenant_id=tenant_id,
-            client_ids=client_ids,
-            site_ids=site_ids + branch_ids,
-        )
-        assignment_ids = sorted({*assignment_ids, *assignment_user_ids})
-        if assignment_ids and _table_exists(conn, "assignments") and "employee_user_id" in _table_columns(conn, "assignments"):
-            for start in range(0, len(assignment_ids), 500):
-                batch = assignment_ids[start : start + 500]
-                placeholders = ",".join("?" for _ in batch)
-                rows = conn.execute(
-                    f"SELECT employee_user_id FROM assignments WHERE id IN ({placeholders})",
-                    tuple(batch),
-                ).fetchall()
-                user_ids.extend(int(row["employee_user_id"]) for row in rows if row["employee_user_id"])
-        user_ids = sorted({int(user_id) for user_id in user_ids if int(user_id or 0) > 0})
-        employee_emails = _emails_for_user_ids(conn, user_ids)
-        employee_ids = _scoped_ids(
-            conn,
-            "employees",
-            tenant_id=tenant_id,
-            user_ids=user_ids,
-            client_ids=client_ids,
-            site_ids=site_ids + branch_ids,
-            employee_emails=employee_emails,
-        )
-
-        conn.execute("PRAGMA foreign_keys = OFF")
-        conn.execute("BEGIN")
-
-        for table, column, values in (
-            ("password_reset_tokens", "user_id", user_ids),
-            ("notifications", "user_id", user_ids),
-            ("user_sessions", "user_id", user_ids),
-            ("employee_site", "employee_user_id", user_ids),
-            ("supervisor_sites", "supervisor_user_id", user_ids),
-            ("employee_site", "site_id", site_ids),
-            ("supervisor_sites", "site_id", site_ids),
-            ("api_client_tokens", "client_id", client_ids),
-            ("api_access_logs", "client_id", client_ids),
-            ("billing_configs", "client_id", client_ids),
-            ("client_packages", "client_id", client_ids),
-            ("client_addons", "client_id", client_ids),
-            ("client_contracts", "client_id", client_ids),
-            ("client_contacts", "client_id", client_ids),
-            ("payroll", "employee_id", employee_ids),
-            ("payroll_employee_profiles", "employee_id", employee_ids),
-            ("report_schedules", "created_by_user_id", user_ids),
-            ("report_templates", "created_by_user_id", user_ids),
-            ("leave_requests", "assignment_id", assignment_ids),
-        ):
-            _delete_where_in(conn, table, column, values, counts)
-        for table, column in (
-            ("attendance", "employee_email"),
-            ("payroll", "employee_email"),
-            ("leave_requests", "employee_email"),
-            ("manual_attendance_requests", "employee_email"),
-            ("employees", "email"),
-        ):
-            _delete_where_text_in(conn, table, column, employee_emails, counts)
-        _delete_where_in(conn, "employees", "id", employee_ids, counts)
-        _delete_where_in(conn, "users", "id", user_ids, counts)
-
-        for table in _tenant_scoped_tables(conn):
-            _delete_by_tenant_id(conn, table, tenant_id, counts)
-
-        if _table_exists(conn, "tenant_registration_requests") and "converted_tenant_id" in _table_columns(conn, "tenant_registration_requests"):
-            cursor = conn.execute(
-                "DELETE FROM tenant_registration_requests WHERE converted_tenant_id = ?",
-                (tenant_id,),
-            )
-            counts["tenant_registration_requests"] = int(cursor.rowcount if cursor.rowcount is not None else 0)
-
-        if _table_exists(conn, "app_settings"):
-            cursor = conn.execute("DELETE FROM app_settings WHERE key LIKE ?", (f"tenant:{tenant_id}:%",))
-            counts["app_settings"] = counts.get("app_settings", 0) + int(cursor.rowcount if cursor.rowcount is not None else 0)
-
-        cursor = conn.execute("DELETE FROM tenants WHERE id = ?", (tenant_id,))
-        counts["tenants"] = int(cursor.rowcount if cursor.rowcount is not None else 0)
-        conn.commit()
-        conn.execute("PRAGMA foreign_keys = ON")
-
-        _log_audit_event(
-            entity_type="tenant",
-            entity_id=tenant_id,
-            action="TENANT_WIPED",
-            actor=actor,
-            summary=f"Tenant {tenant_snapshot.get('name')} dihapus bersih dari Platform Tenants.",
-            details={"tenant": tenant_snapshot, "deleted_counts": counts, "tenant_id": None},
-        )
-        return {"ok": True, "deleted_counts": counts}
-    except Exception as exc:
-        conn.rollback()
-        return {"ok": False, "message": f"Gagal menghapus tenant: {exc}"}
-    finally:
-        try:
-            conn.execute("PRAGMA foreign_keys = ON")
-        finally:
-            conn.close()
+    return {
+        "ok": False,
+        "code": TENANT_WIPE_CONTAINMENT_CODE,
+        "contained": True,
+        "message": TENANT_WIPE_CONTAINMENT_MESSAGE,
+    }
 
 
 def _platform_console_payload() -> dict:

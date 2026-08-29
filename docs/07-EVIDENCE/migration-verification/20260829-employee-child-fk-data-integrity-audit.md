@@ -186,3 +186,13 @@ historical debt is bounded to the fingerprint above, but the producer remains ac
    smoke Employee read/reload, and retain a tested restore path.
 
 Production cleanup is intentionally not part of this audit.
+
+## P0 containment follow-up
+
+The local implementation now makes `_wipe_tenant_completely` fail closed with
+`TENANT_WIPE_CONTAINED`, keeps both routes permission-guarded and non-mutating, and
+removes the destructive form from the Platform tenant-detail UI. Disposable regression
+is green at 14 PASS. This does not change the historical production data; until the
+code-only containment release is deployed, the production runtime must still be treated
+as carrying the unsafe legacy producer. See the
+[containment evidence](20260829-tenant-wipe-p0-containment.md).

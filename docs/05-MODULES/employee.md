@@ -104,6 +104,9 @@ Employee readers scope by current `employee_id`, these rows are hidden from norm
 but still retain sensitive data. No cleanup has been authorized or executed. The
 [audit evidence](../07-EVIDENCE/migration-verification/20260829-employee-child-fk-data-integrity-audit.md)
 requires Platform wipe containment before conflict-aware recovery rehearsal.
+The fail-closed producer containment is now locally implemented and verified; it does
+not modify the historical orphan rows. Production deployment of containment must occur
+before any recovery rehearsal can advance toward a real-data mutation plan.
 
 Compatibility form Edit Employee tidak boleh mengubah root `employees.is_active`
 ke arah mana pun. Aktivasi tetap hanya melalui readiness/`Aktifkan Employee`, dan

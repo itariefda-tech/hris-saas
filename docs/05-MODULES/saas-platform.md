@@ -39,7 +39,13 @@ postflight. Three historical wipe events explain the current 878 Employee-child 
 violations across 811 rows. The danger-zone UI's complete-cleanup claim therefore does
 not match runtime behavior. See the
 [read-only integrity audit](../07-EVIDENCE/migration-verification/20260829-employee-child-fk-data-integrity-audit.md).
-No production cleanup or endpoint change has yet been performed.
+No production cleanup has been performed. P0 containment is now complete locally:
+the shared function returns `TENANT_WIPE_CONTAINED` without a write transaction, both
+POST routes remain permission-guarded but non-mutating, and the detail UI exposes no
+destructive form. Fourteen disposable Employee-child/FK and Platform access tests are
+green. Production still requires the code-only deployment and unchanged-FK postflight.
+See the
+[containment evidence](../07-EVIDENCE/migration-verification/20260829-tenant-wipe-p0-containment.md).
 
 Admin Overview connectivity hardening on 2026-08-29 removes implicit global reads for
 tenant admins. Client, Site, Employee, Attendance check-in count, operational

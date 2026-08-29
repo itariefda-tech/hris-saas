@@ -529,6 +529,8 @@ governance, serta [Employee Import Phase 18](import_data_emplyee.md#phase-18--te
   P0 containment serta conflict-aware recovery kini dimiliki sebagai concern Employee /
   SaaS Platform terpisah; lihat
   [audit evidence](../../07-EVIDENCE/migration-verification/20260829-employee-child-fk-data-integrity-audit.md).
+  Fail-closed containment is complete locally with 14 PASS and no destructive form;
+  production code-only rollout remains the next gate before recovery work.
 - Roster read consumer sudah Employee-first, tetapi persistence schema existing masih
   mempunyai account compatibility constraint. Rebuild constraint tidak dilakukan
   pada Phase E dan memerlukan keputusan product serta migration rehearsal terpisah
