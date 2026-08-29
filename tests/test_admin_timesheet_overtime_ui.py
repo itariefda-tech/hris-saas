@@ -28,10 +28,10 @@ def test_admin_timesheet_overtime_ui_is_available_in_hr_management(tmp_path, mon
     overtime_html = overtime_response.get_data(as_text=True)
     assert 'data-workspace-mode="timesheet"' in timesheet_html
     assert 'data-workspace-mode="overtime"' in overtime_html
-    assert 'aria-label="Waktu Kerja Tabs"' in timesheet_html
-    assert 'aria-label="Waktu Kerja Tabs"' in overtime_html
-    assert "Waktu Kerja" in timesheet_html
-    assert "Waktu Kerja" in overtime_html
+    assert 'aria-label="Work Time Tabs"' in timesheet_html
+    assert 'aria-label="Work Time Tabs"' in overtime_html
+    assert "Work Time" in timesheet_html
+    assert "Work Time" in overtime_html
     assert "data-tso-generate-form" in timesheet_html
     assert 'grid-template-columns:minmax(220px,1.4fr) repeat(2,minmax(150px,.7fr)) repeat(2,max-content)' in timesheet_html
     assert '<button class="btn secondary" type="button" data-tso-refresh>Refresh</button>' in timesheet_html
@@ -57,9 +57,9 @@ def test_admin_timesheet_overtime_tab_and_contract_markers_exist():
 
     assert "admin.timesheets" in tabs
     assert "admin.overtime" not in tabs
-    assert ">Waktu Kerja</span>" in tabs
+    assert ">Work Time</span>" in tabs
     assert "hr_management_active in ['timesheet', 'overtime', 'work_time']" in tabs
-    assert 'aria-label="Waktu Kerja Tabs"' in page
+    assert 'aria-label="Work Time Tabs"' in page
     assert 'href="{{ url_for(\'admin.timesheets\') }}"' in page
     assert 'href="{{ url_for(\'admin.overtime\') }}"' in page
     assert "Canonical Timesheet" in page
@@ -80,7 +80,7 @@ def test_hr_management_tabs_follow_operational_lifecycle_order():
         ">Assignment</span>",
         ">Work Rules</span>",
         ">Work Schedule</span>",
-        ">Waktu Kerja</span>",
+        ">Work Time</span>",
     ]
     assert [tabs.index(label) for label in labels] == sorted(
         tabs.index(label) for label in labels

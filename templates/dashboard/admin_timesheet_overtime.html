@@ -58,7 +58,7 @@
     {% set hr_management_active = workspace_mode %}
     {% include "dashboard/_hr_management_tabs.html" %}
     <div class="hr-binder-panel tso-shell" data-tso-root data-workspace-mode="{{ workspace_mode }}">
-      <nav class="tabs hr-management-child-tabs" aria-label="Waktu Kerja Tabs">
+      <nav class="tabs hr-management-child-tabs" aria-label="Work Time Tabs">
         <a class="tab-btn hr-management-child-tab {% if workspace_mode == 'timesheet' %}active{% endif %}" href="{{ url_for('admin.timesheets') }}" {% if workspace_mode == 'timesheet' %}aria-current="page"{% endif %}><span>Timesheet</span></a>
         <a class="tab-btn hr-management-child-tab {% if workspace_mode == 'overtime' %}active{% endif %}" href="{{ url_for('admin.overtime') }}" {% if workspace_mode == 'overtime' %}aria-current="page"{% endif %}><span>Overtime</span></a>
       </nav>
