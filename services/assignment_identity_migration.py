@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import hashlib
+import json
 import sqlite3
 from datetime import datetime
 from typing import Any
@@ -21,6 +23,16 @@ def _table_exists(conn: sqlite3.Connection, table: str) -> bool:
 
 def _columns(conn: sqlite3.Connection, table: str) -> set[str]:
     return {str(row[1]) for row in conn.execute(f"PRAGMA table_info({table})")}
+
+
+def _foreign_key_violations(conn: sqlite3.Connection) -> set[tuple[Any, ...]]:
+    return {tuple(row) for row in conn.execute("PRAGMA foreign_key_check").fetchall()}
+
+
+def _digest(payload: Any) -> str:
+    return hashlib.sha256(
+        json.dumps(payload, ensure_ascii=True, sort_keys=True, default=str).encode("utf-8")
+    ).hexdigest()
 
 
 class AssignmentIdentityMigration:
@@ -162,9 +174,172 @@ class AssignmentIdentityMigration:
             "blockers": deduplicated,
         }
 
-    def apply(self) -> dict:
+    def cutover_preview(self) -> dict:
+        inventory = self.inventory()
+        assignment_columns = (
+            {
+                str(row[1]): {
+                    "type": str(row[2]),
+                    "notnull": int(row[3]),
+                    "pk": int(row[5]),
+                }
+                for row in self.conn.execute("PRAGMA table_info(assignments)")
+            }
+            if _table_exists(self.conn, "assignments")
+            else {}
+        )
+        triggers = {
+            str(row[0])
+            for row in self.conn.execute(
+                """
+                SELECT name
+                FROM sqlite_master
+                WHERE type = 'trigger' AND tbl_name = 'assignments'
+                """
+            ).fetchall()
+        }
+        target_schema_ready = bool(
+            assignment_columns.get("employee_id", {}).get("notnull") == 1
+            and assignment_columns.get("employee_user_id", {}).get("notnull") == 0
+            and assignment_columns.get("tenant_id", {}).get("notnull") == 1
+            and {
+                "assignments_phase_c_tenant_insert",
+                "assignments_phase_c_tenant_update",
+            }.issubset(triggers)
+        )
+        violations = _foreign_key_violations(self.conn)
+        assignment_violations = {
+            row
+            for row in violations
+            if str(row[0]) == "assignments" or str(row[2]) == "assignments"
+        }
+        grouped: dict[tuple[str, str, int], int] = {}
+        for table, _row_id, parent, foreign_key_id in violations:
+            key = (str(table), str(parent), int(foreign_key_id))
+            grouped[key] = grouped.get(key, 0) + 1
+
+        assignment_rows = []
+        if _table_exists(self.conn, "assignments"):
+            assignment_rows = [
+                list(row)
+                for row in self.conn.execute(
+                    """
+                    SELECT id, employee_user_id, employee_id, client_id, site_id,
+                           branch_id, start_date, end_date, status, tenant_id,
+                           archived_at, project_id, work_mode_policy_id,
+                           default_work_mode, roster_required
+                    FROM assignments
+                    ORDER BY id
+                    """
+                ).fetchall()
+            ]
+        pending_rows = []
+        if _table_exists(self.conn, "pending_employee_assignments"):
+            pending_columns = _columns(self.conn, "pending_employee_assignments")
+            employee_expression = "employee_id" if "employee_id" in pending_columns else "NULL"
+            resolution_expression = (
+                "identity_resolution_status"
+                if "identity_resolution_status" in pending_columns
+                else "NULL"
+            )
+            pending_rows = [
+                list(row)
+                for row in self.conn.execute(
+                    f"""
+                    SELECT id, employee_email, site_id, start_date, status, source,
+                           consumed_at, assignment_id, {employee_expression},
+                           {resolution_expression}
+                    FROM pending_employee_assignments
+                    ORDER BY id
+                    """
+                ).fetchall()
+            ]
+        schema_sql = {
+            str(row[0]): str(row[1] or "")
+            for row in self.conn.execute(
+                """
+                SELECT name, sql
+                FROM sqlite_master
+                WHERE name IN ('assignments', 'pending_employee_assignments')
+                   OR (type = 'trigger' AND tbl_name = 'assignments')
+                ORDER BY type, name
+                """
+            ).fetchall()
+        }
+        source_checksum = _digest(
+            {
+                "schema": schema_sql,
+                "assignments": assignment_rows,
+                "pending_assignments": pending_rows,
+                "foreign_key_violations": sorted(violations, key=str),
+            }
+        )
+        return {
+            "schema_version": PHASE_C_SCHEMA_VERSION,
+            "generated_at": _now_ts(),
+            "ready": bool(inventory["ready"] and not assignment_violations),
+            "already_applied": target_schema_ready,
+            "source_checksum": source_checksum,
+            "inventory": inventory,
+            "assignment_columns": {
+                key: assignment_columns.get(key)
+                for key in ("tenant_id", "employee_id", "employee_user_id")
+            },
+            "foreign_key_violation_count": len(violations),
+            "assignment_foreign_key_violation_count": len(assignment_violations),
+            "foreign_key_baseline_fingerprint": _digest(
+                sorted(violations, key=str)
+            ),
+            "foreign_key_groups": [
+                {
+                    "table": key[0],
+                    "parent": key[1],
+                    "foreign_key_id": key[2],
+                    "count": count,
+                }
+                for key, count in sorted(
+                    grouped.items(), key=lambda item: (-item[1], item[0])
+                )
+            ],
+        }
+
+    def apply(
+        self,
+        *,
+        expected_source_checksum: str | None = None,
+        preserve_existing_foreign_key_baseline: bool = False,
+    ) -> dict:
         if self.conn.in_transaction:
             raise RuntimeError("Phase C migration harus dimulai di luar transaction aktif.")
+        cutover_preview = self.cutover_preview()
+        if expected_source_checksum is not None and (
+            expected_source_checksum != cutover_preview["source_checksum"]
+        ):
+            raise ValueError(
+                "Phase C source checksum berubah sejak preview; ulangi preview.",
+                {
+                    "expected_source_checksum": expected_source_checksum,
+                    "actual_source_checksum": cutover_preview["source_checksum"],
+                },
+            )
+        if not cutover_preview["ready"]:
+            inventory = cutover_preview["inventory"]
+            if inventory["blocker_count"]:
+                raise ValueError(
+                    f"Phase C migration diblokir oleh {inventory['blocker_count']} remediation item.",
+                    inventory,
+                )
+            raise ValueError("Phase C cutover preview belum ready.", cutover_preview)
+        if cutover_preview["already_applied"]:
+            return {
+                "schema_version": PHASE_C_SCHEMA_VERSION,
+                "status": "ALREADY_APPLIED",
+                "idempotent_replay": True,
+                "postflight": cutover_preview["inventory"],
+                "cutover_preview": cutover_preview,
+                "recovery": "No mutation performed.",
+            }
+        baseline_violations = _foreign_key_violations(self.conn)
         foreign_keys_before = int(self.conn.execute("PRAGMA foreign_keys").fetchone()[0])
         self.conn.execute("PRAGMA foreign_keys = OFF")
         try:
@@ -179,17 +354,32 @@ class AssignmentIdentityMigration:
                 )
             self._rebuild_assignments()
             self._create_guards()
-            foreign_key_errors = [
-                tuple(row) for row in self.conn.execute("PRAGMA foreign_key_check").fetchall()
-            ]
-            if foreign_key_errors:
+            current_violations = _foreign_key_violations(self.conn)
+            introduced_violations = current_violations - baseline_violations
+            removed_violations = baseline_violations - current_violations
+            if preserve_existing_foreign_key_baseline and (
+                introduced_violations or removed_violations
+            ):
+                raise ValueError(
+                    "Phase C mengubah baseline foreign-key violation existing.",
+                    {
+                        "before": len(baseline_violations),
+                        "after": len(current_violations),
+                        "introduced": len(introduced_violations),
+                        "removed": len(removed_violations),
+                    },
+                )
+            if not preserve_existing_foreign_key_baseline and current_violations:
                 raise ValueError(
                     "Phase C foreign-key validation gagal.",
-                    {"foreign_key_errors": foreign_key_errors[:25]},
+                    {"foreign_key_errors": sorted(current_violations, key=str)[:25]},
                 )
             postflight = self.inventory()
             if not postflight["ready"]:
                 raise ValueError("Phase C postflight gagal.", postflight)
+            post_cutover_preview = self.cutover_preview()
+            if not post_cutover_preview["already_applied"]:
+                raise ValueError("Phase C target schema belum lengkap.", post_cutover_preview)
             self.conn.commit()
         except Exception:
             self.conn.rollback()
@@ -200,8 +390,13 @@ class AssignmentIdentityMigration:
         return {
             "schema_version": PHASE_C_SCHEMA_VERSION,
             "status": "APPLIED",
+            "idempotent_replay": False,
             "backfill": backfill,
             "postflight": postflight,
+            "source_checksum": cutover_preview["source_checksum"],
+            "foreign_key_violation_count_before": len(baseline_violations),
+            "foreign_key_violation_count_after": len(current_violations),
+            "foreign_key_baseline_preserved": baseline_violations == current_violations,
             "recovery": "Restore verified pre-cutover backup; SQLite DDL is committed atomically.",
         }
 

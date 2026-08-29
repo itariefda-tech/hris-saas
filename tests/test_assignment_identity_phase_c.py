@@ -1,8 +1,14 @@
 import sqlite3
+from types import SimpleNamespace
 
 import pytest
 
 import app as presensi
+from scripts.assignment_identity_phase_c_cutover import (
+    ACKNOWLEDGEMENT,
+    _apply as apply_phase_c_cutover,
+    _preview as preview_phase_c_cutover,
+)
 from services.assignment import AssignmentService
 from services.assignment_identity_migration import AssignmentIdentityMigration
 from services.employee.errors import EmployeeValidationError
@@ -285,3 +291,116 @@ def test_unmigrated_schema_rejects_employee_without_user_with_actionable_error(p
         assert exc_info.value.details["migration_required"] is True
     finally:
         conn.close()
+
+
+def test_phase_c_cutover_preserves_explicit_preexisting_foreign_key_baseline(phase_c_db):
+    conn = presensi._db_connect()
+    try:
+        _insert_employee(conn, 90108, "baseline.phase-c@example.test")
+        conn.commit()
+        conn.execute("PRAGMA foreign_keys = OFF")
+        conn.execute(
+            """
+            CREATE TABLE legacy_phase_c_fk_fixture (
+                id INTEGER PRIMARY KEY,
+                tenant_id INTEGER NOT NULL,
+                FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE RESTRICT
+            )
+            """
+        )
+        conn.execute(
+            "INSERT INTO legacy_phase_c_fk_fixture (id, tenant_id) VALUES (1, 99999999)"
+        )
+        conn.commit()
+        conn.execute("PRAGMA foreign_keys = ON")
+        migration = AssignmentIdentityMigration(conn)
+        preview = migration.cutover_preview()
+
+        assert preview["ready"] is True
+        assert preview["foreign_key_violation_count"] == 1
+        assert preview["assignment_foreign_key_violation_count"] == 0
+        result = migration.apply(
+            expected_source_checksum=preview["source_checksum"],
+            preserve_existing_foreign_key_baseline=True,
+        )
+
+        assert result["status"] == "APPLIED"
+        assert result["foreign_key_violation_count_before"] == 1
+        assert result["foreign_key_violation_count_after"] == 1
+        assert result["foreign_key_baseline_preserved"] is True
+        assert len(conn.execute("PRAGMA foreign_key_check").fetchall()) == 1
+    finally:
+        conn.close()
+
+
+def test_phase_c_cutover_rejects_stale_preview_checksum(phase_c_db):
+    conn = presensi._db_connect()
+    try:
+        _insert_employee(conn, 90109, "stale.phase-c@example.test")
+        _insert_user(conn, 909, "stale.phase-c@example.test")
+        conn.execute(
+            """
+            INSERT INTO assignments (
+                id, employee_user_id, employee_id, client_id, site_id,
+                start_date, status, tenant_id, created_at
+            ) VALUES (9019, 909, 90109, 901, 901, '2026-08-01',
+                      'ACTIVE', 901, CURRENT_TIMESTAMP)
+            """
+        )
+        conn.commit()
+        migration = AssignmentIdentityMigration(conn)
+        preview = migration.cutover_preview()
+        conn.execute(
+            "UPDATE assignments SET start_date='2026-08-02' WHERE id=9019"
+        )
+        conn.commit()
+
+        with pytest.raises(ValueError, match="checksum berubah"):
+            migration.apply(
+                expected_source_checksum=preview["source_checksum"],
+                preserve_existing_foreign_key_baseline=True,
+            )
+
+        columns = {row[1]: row for row in conn.execute("PRAGMA table_info(assignments)")}
+        assert columns["employee_user_id"][3] == 1
+    finally:
+        conn.close()
+
+
+def test_phase_c_cutover_cli_creates_verified_backup_and_preserves_counts(
+    phase_c_db,
+    tmp_path,
+):
+    conn = presensi._db_connect()
+    try:
+        _insert_employee(conn, 90110, "cli.phase-c@example.test")
+        conn.commit()
+    finally:
+        conn.close()
+    preview = preview_phase_c_cutover(phase_c_db)
+    backup_path = tmp_path / "backups" / "phase-c-pre-cutover.db"
+
+    result = apply_phase_c_cutover(
+        SimpleNamespace(
+            database=str(phase_c_db),
+            backup_file=str(backup_path),
+            expected_checksum=preview["cutover"]["source_checksum"],
+            application_stopped=True,
+            acknowledge_non_disposable=ACKNOWLEDGEMENT,
+        )
+    )
+
+    assert result["status"] == "APPLIED"
+    assert result["before"]["operational_counts"] == result["after"]["operational_counts"]
+    assert result["after"]["cutover"]["already_applied"] is True
+    assert result["backup"]["integrity"] == "ok"
+    assert result["backup"]["mode"] == "0o600"
+    assert backup_path.is_file()
+    backup_conn = sqlite3.connect(backup_path)
+    try:
+        columns = {
+            row[1]: row for row in backup_conn.execute("PRAGMA table_info(assignments)")
+        }
+        assert columns["employee_user_id"][3] == 1
+    finally:
+        backup_conn.close()
