@@ -524,6 +524,11 @@ governance, serta [Employee Import Phase 18](import_data_emplyee.md#phase-18--te
 - Historical 878 Employee-child foreign-key violations tetap menjadi data-quality debt
   terpisah. Phase C hanya membuktikan zero Assignment FK violation dan mempertahankan
   exact baseline fingerprint; tidak memperbaiki atau menyembunyikan debt tersebut.
+  Follow-up read-only audit pada 2026-08-29 mengonfirmasi 811 orphan rows dari dua
+  tenant-wipe cycle atas 32 logical Employees dan menemukan producer defect masih aktif.
+  P0 containment serta conflict-aware recovery kini dimiliki sebagai concern Employee /
+  SaaS Platform terpisah; lihat
+  [audit evidence](../../07-EVIDENCE/migration-verification/20260829-employee-child-fk-data-integrity-audit.md).
 - Roster read consumer sudah Employee-first, tetapi persistence schema existing masih
   mempunyai account compatibility constraint. Rebuild constraint tidak dilakukan
   pada Phase E dan memerlukan keputusan product serta migration rehearsal terpisah

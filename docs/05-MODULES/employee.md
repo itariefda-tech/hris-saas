@@ -94,6 +94,17 @@ The Admin/Employee V2 connectivity release and Assignment Phase C schema are onl
 at runtime `820a6ae0d8c6`. Target postflight preserved 35 Assignment rows, zero
 Assignment blocker/FK violation, and the exact historical Employee-child FK baseline.
 
+The 2026-08-29 read-only integrity audit traced that baseline to 811 orphan rows and
+two tenant-wipe cycles over the same 32 logical Employees. Sixty-four historical
+Employee IDs map two-to-one to 32 current Employees without exposing identity values.
+Of 744 non-history rows, 308 are exact duplicates, 359 have the same natural key with
+different content, 74 have an orphan-only key, and 3 are ambiguous; 67 Employment
+history rows separately violate both Employee and Employment FKs. Because normal
+Employee readers scope by current `employee_id`, these rows are hidden from normal UI
+but still retain sensitive data. No cleanup has been authorized or executed. The
+[audit evidence](../07-EVIDENCE/migration-verification/20260829-employee-child-fk-data-integrity-audit.md)
+requires Platform wipe containment before conflict-aware recovery rehearsal.
+
 Compatibility form Edit Employee tidak boleh mengubah root `employees.is_active`
 ke arah mana pun. Aktivasi tetap hanya melalui readiness/`Aktifkan Employee`, dan
 penonaktifan wajib melalui lifecycle Employee yang sesuai. Guard ini mencegah status

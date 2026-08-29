@@ -30,6 +30,17 @@ Company Profile completion can gate tenant admin workflows. Tests must establish
 
 Status is `PARTIAL`: local runtime foundations are broad, while production billing/provider orchestration, hosted workers/schedulers, PostgreSQL equivalence, and deployment observability require external evidence.
 
+The Platform Owner tenant-wipe operation is currently unsafe and must be treated as
+fail-closed operationally. Both `/wipe` and `/clean-records` call
+`_wipe_tenant_completely`, which disables SQLite foreign keys, deletes Employee parents,
+and relies on physical `tenant_id` columns for remaining cleanup. Employee child tables
+scoped only through `employee_id` survive, and the function commits without an FK
+postflight. Three historical wipe events explain the current 878 Employee-child FK
+violations across 811 rows. The danger-zone UI's complete-cleanup claim therefore does
+not match runtime behavior. See the
+[read-only integrity audit](../07-EVIDENCE/migration-verification/20260829-employee-child-fk-data-integrity-audit.md).
+No production cleanup or endpoint change has yet been performed.
+
 Admin Overview connectivity hardening on 2026-08-29 removes implicit global reads for
 tenant admins. Client, Site, Employee, Attendance check-in count, operational
 summary/alerts, audit log, and Calendar schedule/task/event/alert projections now

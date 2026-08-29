@@ -118,6 +118,15 @@ Current active concerns are limited to:
   classified 878 pre-existing violations across 12 Employee-child FK groups and found
   zero Assignment FK violation. The cutover preserved that exact fingerprint rather
   than repairing or hiding unrelated data-quality debt.
+- The follow-up Employee-child integrity audit confirms that the 878 violations are
+  811 orphan rows left by two Platform Owner tenant-wipe cycles affecting the same 32
+  logical Employees. The active wipe path disables foreign keys, removes Employee
+  parents before child tables that lack `tenant_id`, and commits without an FK
+  postflight. Normal Employee UI does not render these old-ID rows, but sensitive data
+  remains retained. No production data was changed. Immediate containment of both
+  tenant wipe endpoints is the next P0 prerequisite; conflict-aware recovery remains a
+  separately approved data operation. See the
+  [read-only audit evidence](07-EVIDENCE/migration-verification/20260829-employee-child-fk-data-integrity-audit.md).
 - Employee bulk selection Phase H, Movement Phase I, Resign/Archive Phase J,
   assisted account provisioning Phase K, dan first-login onboarding gate Phase L
   selesai secara lokal. Runtime mempunyai
