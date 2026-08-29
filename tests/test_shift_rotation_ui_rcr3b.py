@@ -44,11 +44,15 @@ def test_rcr3b_read_model_and_page_are_tenant_scoped_and_server_rendered(r1b_db)
     assert "RCR2 3 Shift 4 Regu" in html
     assert "R1B Tenant B" not in html
     assert "roster_rotation.js" in html
+    assert "Susun pola berulang, anggota regu efektif" not in html
+    assert "Maks. 31 hari per batch" not in html
     crews_html = crews_response.get_data(as_text=True)
     assert "Jadwal pada Tanggal Mulai" in crews_html
     assert "Phase Offset" not in crews_html
     assert "Pilih template terlebih dahulu" in crews_html
     assert "Mulai R1B Day · urutan 1" in crews_html
+    assert "Susun pola berulang, anggota regu efektif" in crews_html
+    assert "Maks. 31 hari per batch" in crews_html
 
     partial = Path("templates/dashboard/_roster_rotation.html").read_text(encoding="utf-8")
     assert 'style="' not in partial
@@ -61,7 +65,8 @@ def test_rcr3b_read_model_and_page_are_tenant_scoped_and_server_rendered(r1b_db)
     assert 'class="rotation-form-grid rotation-crew-form-grid"' in partial
     assert 'class="rotation-form-grid rotation-membership-form-grid"' in partial
     assert 'class="rotation-form-grid rotation-generate-form-grid"' in partial
-    assert partial.index('aria-label="Rotasi dan Regu Child Tabs"') < partial.index('class="rotation-intro"')
+    assert partial.index("{% elif rotation_view == 'crews' %}") < partial.index('class="rotation-intro"')
+    assert partial.count('class="rotation-intro"') == 1
     assert 'class="form-row rotation-form-span-2"' not in partial
     assert "data-rotation-crew-template" in partial
     assert "data-rotation-start-position" in partial

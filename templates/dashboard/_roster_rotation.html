@@ -18,13 +18,6 @@
     </a>
   </nav>
 
-  <div class="rotation-intro">
-    <div>
-      <p class="muted">Susun pola berulang, anggota regu efektif, lalu preview sebelum membuat roster individual.</p>
-    </div>
-    <span class="badge info">Maks. 31 hari per batch</span>
-  </div>
-
   {% if not rotation or not rotation.schema_ready %}
   <div class="alert error" role="alert">
     Schema Rotation &amp; Crew belum siap. Jalankan migration ledger RCR-1 sebelum memakai UI ini.
@@ -152,6 +145,12 @@
   </div>
 
   {% elif rotation_view == 'crews' %}
+  <div class="rotation-intro">
+    <div>
+      <p class="muted">Susun pola berulang, anggota regu efektif, lalu preview sebelum membuat roster individual.</p>
+    </div>
+    <span class="badge info">Maks. 31 hari per batch</span>
+  </div>
   <div class="rotation-layout rotation-crews-layout">
     <div class="rotation-stack">
       <section class="card rotation-card rotation-crew-form-card">
