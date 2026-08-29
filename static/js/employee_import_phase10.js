@@ -80,6 +80,7 @@
   const batchUrl = (batchId) => `/dashboard/admin/employees/import/batches/${encodeURIComponent(batchId)}`;
   const updateUrl = (mode = 'replace') => {
     const url = new URL(window.location.href);
+    if (root.dataset.embeddedModal === 'true') url.searchParams.set('import', '1');
     if (state.batch?.batch_id) url.searchParams.set('batch_id', state.batch.batch_id);
     else url.searchParams.delete('batch_id');
     if (state.view === 'buffer') url.searchParams.set('view', 'buffer');

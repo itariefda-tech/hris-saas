@@ -420,7 +420,27 @@ html[data-theme="light"] .employee-document-upload-badge {
 }
 
 .employee-create-parent-tabs {
+  flex: 1 1 auto;
+  min-width: 0;
   margin-bottom: 0;
+}
+
+.employee-create-binder-toolbar {
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+}
+
+.employee-create-binder-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  padding: 10px 16px 10px 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.employee-create-binder-actions .btn {
+  white-space: nowrap;
 }
 
 .employee-create-binder {
@@ -689,6 +709,19 @@ html[data-theme="light"] .employee-create-child-tab.is-active::after {
 
   .employee-create-parent-tabs {
     flex-wrap: nowrap;
+  }
+
+  .employee-create-binder-toolbar {
+    flex-direction: column;
+  }
+
+  .employee-create-binder-actions {
+    justify-content: flex-end;
+    padding: 10px 12px 12px;
+  }
+
+  .employee-create-binder-actions .btn {
+    width: 100%;
   }
 
   .employee-create-card {

@@ -147,17 +147,29 @@ def test_phase10_list_toolbar_and_workspace_are_separate_accessible_and_single_i
     with application.test_client() as client:
         _login(client)
         employee_list = client.get("/dashboard/admin/employees")
-        workspace = client.get("/dashboard/admin/employees/import")
-        restored = client.get("/dashboard/admin/employees/import?batch_id=opaque-batch")
-    assert employee_list.status_code == workspace.status_code == restored.status_code == 200
+        add_employee = client.get("/dashboard/admin/employees/create")
+        legacy_workspace = client.get("/dashboard/admin/employees/import")
+        workspace = client.get("/dashboard/admin/employees/import?embed=1")
+        restored = client.get("/dashboard/admin/employees/import?embed=1&batch_id=opaque-batch")
+    assert employee_list.status_code == add_employee.status_code == workspace.status_code == restored.status_code == 200
+    assert legacy_workspace.status_code == 302
+    assert "/dashboard/admin/employees/create?import=1" in legacy_workspace.headers["Location"]
     list_html = employee_list.get_data(as_text=True)
     assert "employee-toolbar--actions" in list_html
     assert "Add Employee" in list_html
     assert "Unduh Template Import" not in list_html
+    assert ">Import XLSX<" not in list_html
     assert list_html.index("employee-toolbar--actions") < list_html.index("data-employee-filter")
+    add_html = add_employee.get_data(as_text=True)
+    assert 'data-employee-import-open' in add_html and ">Import<" in add_html
+    assert 'data-employee-import-modal' in add_html
+    assert "employee_import_modal.js" in add_html
+    assert "data-employee-import-root" not in add_html
+    assert add_html.index('class="tabs hr-binder-tabs employee-create-parent-tabs"') < add_html.index('data-employee-import-open')
     html = workspace.get_data(as_text=True)
-    assert html.count("employee_import_phase10.js") == 1
+    assert "employee_import_phase10.js" not in html
     assert "data-employee-import-root" in html
+    assert 'data-embedded-modal="true"' in html
     assert 'role="status"' in html and 'role="alert"' in html
     assert 'aria-label="Employee import workspace"' in html
     assert "Import Employee dari XLSX" not in html
@@ -165,7 +177,6 @@ def test_phase10_list_toolbar_and_workspace_are_separate_accessible_and_single_i
     assert ">Unduh Template<" in html and "Unduh Template v3" not in html
     assert 'class="employee-import-hero card"' not in html
     assert "Employee · Create-only · Review buffer" not in html
-    assert "employee_import_phase10.css" in html
     assert 'class="card hr-binder employee-import-binder"' in html
     assert 'class="employee-import-binder-toolbar"' in html
     assert 'class="employee-import-binder-actions"' in html

@@ -78346,13 +78346,22 @@ def admin_bp() -> Blueprint:
         user, tenant_id, denied = _employee_import_phase4_context()
         if denied:
             return denied
+        initial_batch_id = str(request.args.get("batch_id") or "").strip()
+        if str(request.args.get("embed") or "").strip() != "1":
+            redirect_args = {"import": "1"}
+            for key in ("batch_id", "view", "selected"):
+                value = str(request.args.get(key) or "").strip()
+                if value:
+                    redirect_args[key] = value
+            return redirect(url_for("admin.employees_create_form", **redirect_args))
         return render_template(
             "dashboard/admin_employee_import.html",
             user=user,
             permissions=_effective_permissions_for(user),
             tenant_id=tenant_id,
-            initial_batch_id=str(request.args.get("batch_id") or "").strip(),
+            initial_batch_id=initial_batch_id,
             employee_import_enabled=_employee_import_feature_enabled(tenant_id),
+            employee_import_embedded=True,
         )
 
     @bp.route("/employees/import/batches", methods=["POST"])
@@ -81074,6 +81083,11 @@ def admin_bp() -> Blueprint:
             sites = _list_sites_for_user_scope(user)
             
             permissions = _effective_permissions_for(user)
+            tenant_id = _resolve_tenant_id_for_user(user)
+            employee_import_enabled = bool(
+                tenant_id and _employee_import_feature_enabled(int(tenant_id))
+            )
+            employee_import_requested = str(request.args.get("import") or "").strip() == "1"
             
             # Render template create employee
             return render_template(
@@ -81090,7 +81104,10 @@ def admin_bp() -> Blueprint:
                 internal_ho_ready=_internal_ho_scope_status(_resolve_tenant_id_for_user(user), create=False).get("ready", False),
                 employee=None,
                 employee_nip_groups=_employee_nip_group_options(),
-                can_add=True
+                can_add=True,
+                employee_import_enabled=employee_import_enabled,
+                employee_import_modal_available=employee_import_enabled or employee_import_requested,
+                employee_import_initial_batch_id=str(request.args.get("batch_id") or "").strip(),
             )
         except Exception as exc:
             return _employee_core7_error_response(exc)

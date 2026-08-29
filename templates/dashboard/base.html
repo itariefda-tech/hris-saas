@@ -97,9 +97,6 @@
             <a class="nav-child-link{% if employee_endpoint == 'admin.employees' %} active{% endif %}" href="{{ url_for('admin.employees') }}"{% if employee_endpoint == 'admin.employees' %} aria-current="page"{% endif %}>List Employee</a>
             {% if permissions.get("manage_employees_add") %}
             <a class="nav-child-link{% if employee_endpoint == 'admin.employees_create_form' %} active{% endif %}" href="{{ url_for('admin.employees_create_form') }}"{% if employee_endpoint == 'admin.employees_create_form' %} aria-current="page"{% endif %}>Add Employee</a>
-            {% if employee_import_enabled|default(false) %}
-            <a class="nav-child-link{% if employee_endpoint == 'admin.employees_import_workspace' %} active{% endif %}" href="{{ url_for('admin.employees_import_workspace') }}"{% if employee_endpoint == 'admin.employees_import_workspace' %} aria-current="page"{% endif %}>Import XLSX</a>
-            {% endif %}
             {% endif %}
             <a class="nav-child-link{% if employee_endpoint == 'admin.employees_movement_status_page' %} active{% endif %}" href="{{ url_for('admin.employees_movement_status_page') }}"{% if employee_endpoint == 'admin.employees_movement_status_page' %} aria-current="page"{% endif %}>Movement &amp; Status</a>
           </div>

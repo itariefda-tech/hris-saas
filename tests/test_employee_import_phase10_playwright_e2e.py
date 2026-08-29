@@ -166,6 +166,10 @@ def test_review_buffer_browser_upload_select_approve_reload_and_persistence(phas
         page = context.new_page(); page_errors = []
         page.on("pageerror", lambda error: page_errors.append(str(error)))
         page.goto(f"{base_url}/dashboard/admin/employees/import", wait_until="networkidle")
+        assert "/dashboard/admin/employees/create" in page.url
+        assert page.locator("[data-employee-import-modal]").evaluate("dialog => dialog.open")
+        assert page.locator('[data-import-view-tab="upload"]').is_visible()
+        assert page.locator('[data-import-view-tab="buffer"]').is_visible()
 
         template_path = tmp_path / "review-buffer-template.xlsx"
         template_response = context.request.get(
@@ -388,10 +392,13 @@ def test_phase10_browser_download_blocker_retry_review_reload_mobile_and_cross_t
         assert "PW-P10-001" in page.locator("body").inner_text()
 
         page.goto(batch_url, wait_until="networkidle")
+        page.locator("[data-employee-import-close]").click()
+        assert not page.locator("[data-employee-import-modal]").evaluate("el => el.open")
         with page.expect_response("**/api/user/theme") as theme_response:
             page.locator("[data-theme-toggle]").click()
         assert theme_response.value.status == 200
         assert page.locator("html").get_attribute("data-theme") == "light"
+        page.goto(batch_url, wait_until="networkidle")
         page.set_viewport_size({"width": 390, "height": 844})
         page.reload(wait_until="networkidle")
         assert page.locator("html").get_attribute("data-theme") == "light"

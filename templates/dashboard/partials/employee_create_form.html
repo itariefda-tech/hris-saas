@@ -2,6 +2,7 @@
 <form id="employee-create-form" method="post" action="{{ form_action or url_for('admin.employees_create') }}" enctype="multipart/form-data">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
   <div class="alert error employee-submit-alert" data-employee-submit-alert role="alert" tabindex="-1" hidden></div>
+  <div class="employee-create-binder-toolbar">
   <nav class="tabs hr-binder-tabs employee-create-parent-tabs" role="tablist" aria-label="Add Employee Parent Tabs">
     <button class="tab-btn hr-binder-tab employee-create-parent-tab active is-active" type="button" role="tab" aria-selected="true" data-employee-create-parent-tab="personal" aria-controls="employee-create-parent-panel-personal"><span class="hr-binder-tab__index">01</span><span class="hr-binder-tab__label">Personal</span></button>
     <button class="tab-btn hr-binder-tab employee-create-parent-tab" type="button" role="tab" aria-selected="false" data-employee-create-parent-tab="employment" aria-controls="employee-create-parent-panel-employment"><span class="hr-binder-tab__index">02</span><span class="hr-binder-tab__label">Employment</span></button>
@@ -10,6 +11,12 @@
     <button class="tab-btn hr-binder-tab employee-create-parent-tab" type="button" role="tab" aria-selected="false" data-employee-create-parent-tab="legal-compliance" aria-controls="employee-create-parent-panel-legal-compliance"><span class="hr-binder-tab__index">05</span><span class="hr-binder-tab__label">Legal</span></button>
     <button class="tab-btn hr-binder-tab employee-create-parent-tab" type="button" role="tab" aria-selected="false" data-employee-create-parent-tab="additional-information" aria-controls="employee-create-parent-panel-additional-information"><span class="hr-binder-tab__index">06</span><span class="hr-binder-tab__label">Additional</span></button>
   </nav>
+  {% if employee_import_enabled|default(false) %}
+  <div class="employee-create-binder-actions">
+    <button class="btn" type="button" data-employee-import-open aria-haspopup="dialog" aria-controls="employee-import-modal">Import</button>
+  </div>
+  {% endif %}
+  </div>
 
   <div class="hr-binder-panel employee-create-binder-panel">
   <section id="employee-create-parent-panel-personal" class="employee-create-parent-panel is-active" role="tabpanel" data-employee-create-parent-panel="personal">

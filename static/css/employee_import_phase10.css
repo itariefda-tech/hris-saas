@@ -1,4 +1,16 @@
 .employee-import-workspace { display: grid; gap: 16px; min-width: 0; }
+.employee-import-modal { width:min(96vw, 1500px); max-width:none; height:min(92vh, 980px); max-height:none; padding:0; overflow:hidden; border:1px solid var(--border); border-radius:14px; background:var(--panel); color:var(--text); box-shadow:0 30px 100px rgba(0,0,0,.5); }
+.employee-import-modal::backdrop { background:rgba(15,23,42,.72); backdrop-filter:blur(2px); }
+.employee-import-modal__frame { display:grid; grid-template-rows:auto minmax(0,1fr); height:100%; min-width:0; }
+.employee-import-modal__header { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; padding:16px 18px; border-bottom:1px solid var(--border); }
+.employee-import-modal__header h2,.employee-import-modal__header p { margin:0; }
+.employee-import-modal__header h2 { font-size:19px; }
+.employee-import-modal__header p { margin-top:4px; color:var(--muted); font-size:12px; }
+.employee-import-modal__close { display:inline-flex; align-items:center; justify-content:center; width:36px; height:36px; flex:0 0 36px; padding:0; border:0; border-radius:50%; background:transparent; color:var(--muted); font:inherit; font-size:26px; line-height:1; cursor:pointer; }
+.employee-import-modal__close:hover,.employee-import-modal__close:focus-visible { background:rgba(148,163,184,.14); color:var(--text); outline:none; }
+.employee-import-modal__content { min-width:0; overflow:auto; padding:16px; }
+.employee-import-modal__loading { display:grid; min-height:240px; place-items:center; color:var(--muted); }
+.employee-import-modal .employee-import-binder { margin:0; }
 .employee-import-binder { min-width: 0; }
 .employee-import-binder-toolbar { display: flex; align-items: stretch; min-width: 0; }
 .employee-import-binder-toolbar .employee-import-tabs { flex: 1 1 auto; min-width: 0; }
@@ -70,10 +82,12 @@
 .employee-import-dialog__body h3, .employee-import-dialog__body p { margin: 0; }
 .employee-import-dialog__actions { display: flex; justify-content: flex-end; gap: 8px; padding: 14px 20px 20px; }
 html[data-theme="light"] .employee-import-steps, html[data-theme="light"] .employee-import-dialog { background: var(--card-light); }
+html[data-theme="light"] .employee-import-modal { background:var(--card-light); }
 html[data-theme="light"] .employee-import-section-head h3, html[data-theme="light"] .employee-import-status-card h3, html[data-theme="light"] .employee-import-dropzone strong, html[data-theme="light"] .employee-import-metrics dd { color: var(--ink); }
 @media (max-width: 800px) { .employee-import-layout, .employee-import-validation-summary { grid-template-columns: 1fr; } .employee-import-section-head { align-items: stretch; flex-direction: column; } .employee-import-upload-actions .btn, .employee-import-report-actions .btn { flex: 1 1 auto; } }
 @media (max-width: 900px) { main.content .employee-import-workspace .card, main.content .employee-import-workspace .table-wrap { min-width: 0; } main.content .employee-import-workspace .card { overflow: visible; } main.content .employee-import-workspace .employee-import-table-wrap { overflow-x: auto; } }
 @media (max-width: 560px) { .employee-import-steps { grid-template-columns: repeat(2, 1fr); } .employee-import-step:nth-child(2) { border-right: 0; } .employee-import-step:nth-child(-n+2) { border-bottom: 1px solid var(--border); } .employee-import-metrics { grid-template-columns: 1fr 1fr; } .employee-import-pagination { align-items: stretch; flex-direction: column; } .employee-import-pagination div, .employee-import-pagination .btn { width: 100%; } .employee-import-dialog__actions { flex-direction: column-reverse; } .employee-import-dialog__actions .btn { width: 100%; } }
+@media (max-width: 640px) { .employee-import-modal { width:100vw; height:100dvh; border:0; border-radius:0; } .employee-import-modal__content { padding:10px; } }
 @media (max-width: 680px) { .employee-import-binder-toolbar { flex-direction: column; } .employee-import-binder-actions { justify-content: flex-end; padding: 10px 12px 12px; } .employee-import-binder-actions .btn { width: 100%; } }
 @media (prefers-reduced-motion: reduce) { .employee-import-workspace * { scroll-behavior: auto !important; transition: none !important; } }
 

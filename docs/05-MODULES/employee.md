@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: employee
 owner: employee
-last_verified: 2026-08-27
+last_verified: 2026-08-29
 verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/completed-roadmaps/workforce-saas-core/82-EMPLOYEE_DATA_ROADMAP.md
@@ -28,6 +28,9 @@ code_references:
   - services/account_provisioning.py
   - services/employee/validation.py
   - services/employee/permissions.py
+  - templates/dashboard/admin_employee_create.html
+  - templates/dashboard/partials/employee_import_workspace.html
+  - static/js/employee_import_modal.js
   - migrations/20260710_employee_core7_phase2.sql
   - migrations/20260822_employee_import_review_buffer.sql
   - migrations/20260824_employee_import_phase15.sql
@@ -82,11 +85,16 @@ Employment yang tampak aktif tetapi root identity nonaktif, yang dapat memblokir
 provisioning akun secara tepat namun membingungkan operator.
 
 The Employee sidebar owns top-level navigation to List Employee, Add Employee,
-Import XLSX, and Movement & Status. Those child links are the only parent navigation;
+and Movement & Status. Those child links are the only parent navigation;
 the List, Add, and Lookup workspaces do not repeat an Employee Management header or
 parent tab strip. Internal tabs that organize a single form or workflow remain owned
 by that workspace. The Add Employee parent tabs use the shared `hr-binder` shell;
-its child tabs remain local to the form section they organize.
+its child tabs remain local to the form section they organize. Import XLSX is a
+create-only alternative entry owned by Add Employee: an `Import` action sits at the
+right edge of the Add Employee parent-tab row and lazy-loads the existing Upload &
+Validasi / Review Buffer parent binder inside an accessible modal. The former import
+workspace URL remains a guarded compatibility redirect into that modal; import API,
+tenant isolation, feature gate, review buffer, and Employee Draft ownership are unchanged.
 
 List Employee menyediakan filter `Status Akun` dengan pilihan `Registered` dan
 `Unregistered`. `Registered` berarti terdapat User ber-role `employee` dengan tenant

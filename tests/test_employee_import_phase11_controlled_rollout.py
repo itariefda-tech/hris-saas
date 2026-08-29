@@ -155,7 +155,7 @@ def test_phase11_feature_flag_defaults_off_and_requires_exact_tenant_toggle(phas
     with application.test_client() as client:
         _login(client, 1)
         employee_list = client.get("/dashboard/admin/employees")
-        workspace = client.get("/dashboard/admin/employees/import")
+        workspace = client.get("/dashboard/admin/employees/import?embed=1")
         template = client.get("/dashboard/admin/employees/import/template.xlsx")
         upload = client.post(
             "/dashboard/admin/employees/import/batches",
@@ -179,8 +179,10 @@ def test_phase11_feature_flag_defaults_off_and_requires_exact_tenant_toggle(phas
         _login(client, 1)
         assert client.get("/dashboard/admin/employees/import/template.xlsx").status_code == 200
         enabled_list = client.get("/dashboard/admin/employees").get_data(as_text=True)
+        enabled_add = client.get("/dashboard/admin/employees/create").get_data(as_text=True)
         assert "Unduh Template Import" not in enabled_list
-        assert ">Import XLSX<" in enabled_list
+        assert ">Import XLSX<" not in enabled_list
+        assert 'data-employee-import-open' in enabled_add and ">Import<" in enabled_add
         _login(client, 2)
         denied_other_tenant = client.get("/dashboard/admin/employees/import/template.xlsx")
     assert denied_other_tenant.status_code == 404
@@ -198,6 +200,9 @@ def test_phase11_kill_switch_blocks_new_mutation_but_preserves_history(phase11_a
         workspace = client.get(
             f"/dashboard/admin/employees/import?batch_id={batch['batch_id']}"
         )
+        embedded_workspace = client.get(
+            f"/dashboard/admin/employees/import?embed=1&batch_id={batch['batch_id']}"
+        )
         detail = client.get(
             f"/dashboard/admin/employees/import/batches/{batch['batch_id']}"
         )
@@ -209,8 +214,10 @@ def test_phase11_kill_switch_blocks_new_mutation_but_preserves_history(phase11_a
             json={"confirmed": True, "warnings_acknowledged": True},
             headers={"X-CSRF-Token": "phase11-csrf", "Idempotency-Key": "phase11-1-pilot"},
         )
-    assert workspace.status_code == detail.status_code == restored.status_code == 200
-    assert 'data-mutations-enabled="false"' in workspace.get_data(as_text=True)
+    assert workspace.status_code == 302
+    assert "/dashboard/admin/employees/create?import=1" in workspace.headers["Location"]
+    assert embedded_workspace.status_code == detail.status_code == restored.status_code == 200
+    assert 'data-mutations-enabled="false"' in embedded_workspace.get_data(as_text=True)
     assert detail.get_json()["commit_status"] == "COMMITTED"
     assert restored.get_json()["created_count"] == result["created_count"] == 1
     assert replay_blocked.status_code == 404

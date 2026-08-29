@@ -92,7 +92,7 @@ def test_phase16_actionable_issue_contract_reports_and_acknowledgement_are_safe(
 
 
 def test_phase16_workspace_declares_safe_repair_controls_and_reload_state_contract():
-    template = Path("templates/dashboard/admin_employee_import.html").read_text()
+    template = Path("templates/dashboard/partials/employee_import_workspace.html").read_text()
     script = Path("static/js/employee_import_phase10.js").read_text()
 
     for token in (

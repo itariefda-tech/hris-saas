@@ -5,6 +5,9 @@
 
 {% block head_extra %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_data_tab6_detail.css') }}?v={{ boot_id|default('') }}" />
+{% if employee_import_modal_available|default(false) %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/employee_import_phase10.css') }}?v={{ boot_id|default('') }}" />
+{% endif %}
 {% endblock %}
 
 {% block body %}
@@ -13,4 +16,21 @@
     {% include "dashboard/partials/employee_create_form.html" %}
   </div>
 </div>
+{% if employee_import_modal_available|default(false) %}
+<dialog class="employee-import-modal" id="employee-import-modal" data-employee-import-modal data-dashboard-history-managed
+  data-content-url="{{ url_for('admin.employees_import_workspace', embed='1', batch_id=employee_import_initial_batch_id|default('')) }}"
+  data-runtime-url="{{ url_for('static', filename='js/employee_import_phase10.js') }}?v={{ boot_id|default('') }}"
+  aria-labelledby="employee-import-modal-title">
+  <div class="employee-import-modal__frame">
+    <header class="employee-import-modal__header">
+      <div><h2 id="employee-import-modal-title">Import Employee</h2><p>Upload, validasi, dan review Employee Draft dari workbook XLSX.</p></div>
+      <button class="employee-import-modal__close" type="button" data-employee-import-close aria-label="Tutup Import Employee">&times;</button>
+    </header>
+    <div class="employee-import-modal__content" data-employee-import-modal-content>
+      <div class="employee-import-modal__loading" role="status">Menyiapkan workspace Import...</div>
+    </div>
+  </div>
+</dialog>
+<script src="{{ url_for('static', filename='js/employee_import_modal.js') }}?v={{ boot_id|default('') }}" defer></script>
+{% endif %}
 {% endblock %}
