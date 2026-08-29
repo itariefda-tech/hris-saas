@@ -58,6 +58,17 @@ Current active concerns are limited to:
   activation -> Assignment handoff are proven in a final 122-pass gate. The remaining
   boundary is non-disposable migration, target-environment smoke/sign-off, and deploy,
   which require separate explicit authorization.
+- Admin Overview and Employee Dashboard V2 connectivity hardening is complete locally.
+  A tenant admin Overview now scopes Client, Site, Employee, Attendance, operational
+  summary/alerts, audit log, and Calendar widget reads to the authenticated tenant;
+  platform-global reads remain explicit to the Platform Owner, and Calendar helpers
+  can additionally enforce Client scope. Employee V2 active Assignment resolution now
+  follows the canonical assisted-account relation
+  `employee_account_provisionings.user_id -> employee_id -> assignments.employee_id`
+  when an Employee-first Assignment has no `employee_user_id`. It does not mutate
+  Assignment history or fall back to email identity. This path requires the already
+  rehearsed Phase C schema where `employee_user_id` is optional; no non-disposable
+  migration or deployment was performed.
 - Employee import XLSX remains create-only, but validated rows now enter a 30-day
   tenant-scoped review buffer. Upload never creates Employee rows; an authorized
   reviewer filters/selects candidates, may discard an entire unpromoted batch to

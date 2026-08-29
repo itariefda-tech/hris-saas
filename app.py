@@ -7304,10 +7304,29 @@ def create_app() -> Flask:
         if addon_block:
             return addon_block
 
-        schedule_summary = _calendar_today_schedule_summary()
-        tasks_summary = _calendar_today_tasks_summary()
-        upcoming_events = _calendar_upcoming_events(days_ahead=7)
-        alerts = _calendar_alerts()
+        tenant_scope_id = (
+            None
+            if user and user.role in OWNER_ROLES
+            else int(_resolve_tenant_id_for_user(user) or -1)
+        )
+        client_scope = _client_admin_client_id(user)
+        schedule_summary = _calendar_today_schedule_summary(
+            tenant_id=tenant_scope_id,
+            client_id=client_scope,
+        )
+        tasks_summary = _calendar_today_tasks_summary(
+            tenant_id=tenant_scope_id,
+            client_id=client_scope,
+        )
+        upcoming_events = _calendar_upcoming_events(
+            days_ahead=7,
+            tenant_id=tenant_scope_id,
+            client_id=client_scope,
+        )
+        alerts = _calendar_alerts(
+            tenant_id=tenant_scope_id,
+            client_id=client_scope,
+        )
 
         return jsonify(
             ok=True,
@@ -13364,21 +13383,59 @@ def _get_employee_attendance_status(
     }
 
 
-def _calendar_today_schedule_summary() -> dict:
+def _calendar_today_schedule_summary(
+    tenant_id: int | None = None,
+    client_id: int | None = None,
+) -> dict:
     today = _today_key()
     conn = _db_connect()
     try:
         if not _table_exists(conn, "employee_schedules"):
             return {"total_scheduled": 0, "present": 0, "late": 0, "absent": 0}
+        tenant_clause = ""
+        params: list[object] = [today]
+        if tenant_id is not None:
+            tenant_clause = """
+                AND (
+                    (
+                        es.client_id IS NOT NULL
+                        AND es.client_id IN (SELECT id FROM clients WHERE tenant_id = ?)
+                    )
+                    OR (
+                        es.client_id IS NULL
+                        AND es.site_id IS NOT NULL
+                        AND es.site_id IN (SELECT id FROM sites WHERE tenant_id = ?)
+                    )
+                    OR (
+                        es.client_id IS NULL
+                        AND es.site_id IS NULL
+                        AND es.employee_id IN (SELECT id FROM users WHERE tenant_id = ?)
+                    )
+                )
+            """
+            params.extend([int(tenant_id), int(tenant_id), int(tenant_id)])
+        if client_id is not None:
+            tenant_clause += """
+                AND (
+                    es.client_id = ?
+                    OR (
+                        es.client_id IS NULL
+                        AND es.site_id IN (SELECT id FROM sites WHERE client_id = ?)
+                    )
+                )
+            """
+            params.extend([int(client_id), int(client_id)])
         schedules = [
             dict(row)
             for row in conn.execute(
-                """
-                SELECT id, employee_id, start_time, end_time
-                FROM employee_schedules
-                WHERE schedule_date = ? AND status IN ('scheduled', 'present', 'late', 'absent')
+                f"""
+                SELECT es.id, es.employee_id, es.start_time, es.end_time
+                FROM employee_schedules es
+                WHERE es.schedule_date = ?
+                  AND es.status IN ('scheduled', 'present', 'late', 'absent')
+                  {tenant_clause}
                 """,
-                (today,),
+                tuple(params),
             ).fetchall()
         ]
     finally:
@@ -13397,21 +13454,65 @@ def _calendar_today_schedule_summary() -> dict:
     return summary
 
 
-def _calendar_today_tasks_summary() -> dict:
+def _calendar_today_tasks_summary(
+    tenant_id: int | None = None,
+    client_id: int | None = None,
+) -> dict:
     today = _today_key()
     conn = _db_connect()
     try:
         if not _table_exists(conn, "calendar_tasks"):
             return {"pending": 0, "in_progress": 0, "done": 0, "urgent": 0}
+        tenant_clause = ""
+        params: list[object] = [today]
+        if tenant_id is not None:
+            tenant_clause = """
+                AND (
+                    (
+                        ct.client_id IS NOT NULL
+                        AND ct.client_id IN (SELECT id FROM clients WHERE tenant_id = ?)
+                    )
+                    OR (
+                        ct.client_id IS NULL
+                        AND ct.site_id IS NOT NULL
+                        AND ct.site_id IN (SELECT id FROM sites WHERE tenant_id = ?)
+                    )
+                    OR (
+                        ct.client_id IS NULL
+                        AND ct.site_id IS NULL
+                        AND ct.assigned_to IS NOT NULL
+                        AND ct.assigned_to IN (SELECT id FROM users WHERE tenant_id = ?)
+                    )
+                    OR (
+                        ct.client_id IS NULL
+                        AND ct.site_id IS NULL
+                        AND ct.assigned_to IS NULL
+                        AND ct.assigned_by IN (SELECT id FROM users WHERE tenant_id = ?)
+                    )
+                )
+            """
+            params.extend([int(tenant_id)] * 4)
+        if client_id is not None:
+            tenant_clause += """
+                AND (
+                    ct.client_id = ?
+                    OR (
+                        ct.client_id IS NULL
+                        AND ct.site_id IN (SELECT id FROM sites WHERE client_id = ?)
+                    )
+                )
+            """
+            params.extend([int(client_id), int(client_id)])
         tasks = [
             dict(row)
             for row in conn.execute(
-                """
-                SELECT priority, status
-                FROM calendar_tasks
-                WHERE due_date = ?
+                f"""
+                SELECT ct.priority, ct.status
+                FROM calendar_tasks ct
+                WHERE ct.due_date = ?
+                  {tenant_clause}
                 """,
-                (today,),
+                tuple(params),
             ).fetchall()
         ]
     finally:
@@ -13424,45 +13525,108 @@ def _calendar_today_tasks_summary() -> dict:
     }
 
 
-def _calendar_upcoming_events(days_ahead: int = 7) -> list[dict]:
+def _calendar_upcoming_events(
+    days_ahead: int = 7,
+    tenant_id: int | None = None,
+    client_id: int | None = None,
+) -> list[dict]:
     today = _today_key()
     end_date = (datetime.strptime(today, "%Y-%m-%d") + timedelta(days=days_ahead)).strftime("%Y-%m-%d")
     conn = _db_connect()
     try:
         if not _table_exists(conn, "calendar_events"):
             return []
+        tenant_clause = ""
+        params: list[object] = [today, end_date]
+        if tenant_id is not None:
+            tenant_clause = """
+                AND (
+                    (
+                        ce.client_id IS NOT NULL
+                        AND ce.client_id IN (SELECT id FROM clients WHERE tenant_id = ?)
+                    )
+                    OR (
+                        ce.client_id IS NULL
+                        AND ce.created_by IN (SELECT id FROM users WHERE tenant_id = ?)
+                    )
+                )
+            """
+            params.extend([int(tenant_id), int(tenant_id)])
+        if client_id is not None:
+            tenant_clause += " AND ce.client_id = ?"
+            params.append(int(client_id))
+        params.append(5)
         return [
             dict(row)
             for row in conn.execute(
-                """
-                SELECT id, title, event_type, start_datetime, end_datetime
-                FROM calendar_events
-                WHERE date(start_datetime) BETWEEN ? AND ? AND status = 'scheduled'
-                ORDER BY start_datetime ASC
-                LIMIT 5
+                f"""
+                SELECT ce.id, ce.title, ce.event_type, ce.start_datetime, ce.end_datetime
+                FROM calendar_events ce
+                WHERE date(ce.start_datetime) BETWEEN ? AND ?
+                  AND ce.status = 'scheduled'
+                  {tenant_clause}
+                ORDER BY ce.start_datetime ASC
+                LIMIT ?
                 """,
-                (today, end_date),
+                tuple(params),
             ).fetchall()
         ]
     finally:
         conn.close()
 
 
-def _calendar_alerts() -> list[dict]:
+def _calendar_alerts(
+    tenant_id: int | None = None,
+    client_id: int | None = None,
+) -> list[dict]:
     today = _today_key()
     alerts: list[dict] = []
     conn = _db_connect()
     try:
         if _table_exists(conn, "employee_schedules"):
+            tenant_clause = ""
+            params: list[object] = [today]
+            if tenant_id is not None:
+                tenant_clause = """
+                    AND (
+                        (
+                            es.client_id IS NOT NULL
+                            AND es.client_id IN (SELECT id FROM clients WHERE tenant_id = ?)
+                        )
+                        OR (
+                            es.client_id IS NULL
+                            AND es.site_id IS NOT NULL
+                            AND es.site_id IN (SELECT id FROM sites WHERE tenant_id = ?)
+                        )
+                        OR (
+                            es.client_id IS NULL
+                            AND es.site_id IS NULL
+                            AND es.employee_id IN (SELECT id FROM users WHERE tenant_id = ?)
+                        )
+                    )
+                """
+                params.extend([int(tenant_id)] * 3)
+            if client_id is not None:
+                tenant_clause += """
+                    AND (
+                        es.client_id = ?
+                        OR (
+                            es.client_id IS NULL
+                            AND es.site_id IN (SELECT id FROM sites WHERE client_id = ?)
+                        )
+                    )
+                """
+                params.extend([int(client_id), int(client_id)])
             schedules = [
                 dict(row)
                 for row in conn.execute(
-                    """
-                    SELECT id, employee_id, shift_name, start_time, end_time
-                    FROM employee_schedules
-                    WHERE schedule_date = ? AND status = 'scheduled'
+                    f"""
+                    SELECT es.id, es.employee_id, es.shift_name, es.start_time, es.end_time
+                    FROM employee_schedules es
+                    WHERE es.schedule_date = ? AND es.status = 'scheduled'
+                      {tenant_clause}
                     """,
-                    (today,),
+                    tuple(params),
                 ).fetchall()
             ]
             for sched in schedules:
@@ -13487,16 +13651,59 @@ def _calendar_alerts() -> list[dict]:
                         "schedule_id": sched["id"],
                     })
         if _table_exists(conn, "calendar_tasks"):
+            tenant_clause = ""
+            params = [today]
+            if tenant_id is not None:
+                tenant_clause = """
+                    AND (
+                        (
+                            ct.client_id IS NOT NULL
+                            AND ct.client_id IN (SELECT id FROM clients WHERE tenant_id = ?)
+                        )
+                        OR (
+                            ct.client_id IS NULL
+                            AND ct.site_id IS NOT NULL
+                            AND ct.site_id IN (SELECT id FROM sites WHERE tenant_id = ?)
+                        )
+                        OR (
+                            ct.client_id IS NULL
+                            AND ct.site_id IS NULL
+                            AND ct.assigned_to IS NOT NULL
+                            AND ct.assigned_to IN (SELECT id FROM users WHERE tenant_id = ?)
+                        )
+                        OR (
+                            ct.client_id IS NULL
+                            AND ct.site_id IS NULL
+                            AND ct.assigned_to IS NULL
+                            AND ct.assigned_by IN (SELECT id FROM users WHERE tenant_id = ?)
+                        )
+                    )
+                """
+                params.extend([int(tenant_id)] * 4)
+            if client_id is not None:
+                tenant_clause += """
+                    AND (
+                        ct.client_id = ?
+                        OR (
+                            ct.client_id IS NULL
+                            AND ct.site_id IN (SELECT id FROM sites WHERE client_id = ?)
+                        )
+                    )
+                """
+                params.extend([int(client_id), int(client_id)])
+            params.append(10)
             overdue = [
                 dict(row)
                 for row in conn.execute(
-                    """
-                    SELECT id, title, due_date
-                    FROM calendar_tasks
-                    WHERE priority = 'urgent' AND due_date < ? AND status NOT IN ('done', 'cancelled')
-                    LIMIT 10
+                    f"""
+                    SELECT ct.id, ct.title, ct.due_date
+                    FROM calendar_tasks ct
+                    WHERE ct.priority = 'urgent' AND ct.due_date < ?
+                      AND ct.status NOT IN ('done', 'cancelled')
+                      {tenant_clause}
+                    LIMIT ?
                     """,
-                    (today,),
+                    tuple(params),
                 ).fetchall()
             ]
             for task in overdue:
@@ -14387,13 +14594,18 @@ def _policy_active_for_date(policy: dict, today: str) -> bool:
     return True
 
 
-def _list_active_assignments(today: str) -> list[dict]:
+def _list_active_assignments(today: str, tenant_id: int | None = None) -> list[dict]:
     conn = _db_connect()
     try:
         if not _table_exists(conn, "assignments"):
             return []
+        tenant_clause = ""
+        params: list[object] = [today, today, today]
+        if tenant_id is not None:
+            tenant_clause = "AND a.tenant_id = ?"
+            params.append(int(tenant_id))
         cur = conn.execute(
-            """
+            f"""
             SELECT
                 a.employee_user_id,
                 u.email AS employee_email,
@@ -14411,8 +14623,9 @@ def _list_active_assignments(today: str) -> list[dict]:
             WHERE upper(COALESCE(a.status, 'ACTIVE')) = 'ACTIVE'
               AND a.start_date <= ?
               AND (a.end_date IS NULL OR a.end_date = '' OR a.end_date >= ?)
+              {tenant_clause}
             """,
-            (today, today, today),
+            tuple(params),
         )
         users = []
         for row in cur.fetchall():
@@ -14681,13 +14894,16 @@ def _leave_type_counts_for_employee_period(
 
 
 def _client_operational_summary(
-    today: str, user: User | None, clients: list[dict] | None = None
+    today: str,
+    user: User | None,
+    clients: list[dict] | None = None,
+    tenant_id: int | None = None,
 ) -> list[dict]:
     start = time.perf_counter()
-    clients = clients or _clients()
+    clients = _clients() if clients is None else clients
     if not clients:
         return []
-    assignments = _list_active_assignments(today)
+    assignments = _list_active_assignments(today, tenant_id=tenant_id)
     assignment_by_employee: dict[int, dict] = {}
     email_to_user_id: dict[str, int] = {}
     client_employees: dict[int, set[int]] = {}
@@ -14923,8 +15139,15 @@ def _ensure_client_superadmin_user(
     return True, "User koordinator site dibuat."
 
 
-def _active_policy_sets(today: str) -> tuple[set[int], set[int]]:
-    policies = _list_policies()
+def _active_policy_sets(
+    today: str,
+    tenant_id: int | None = None,
+) -> tuple[set[int], set[int]]:
+    policies = (
+        _list_policies_for_tenant(tenant_id)
+        if tenant_id is not None
+        else _list_policies()
+    )
     site_policy_ids: set[int] = set()
     client_policy_ids: set[int] = set()
     for policy in policies:
@@ -14991,13 +15214,18 @@ def _client_active_site_count(client_id: int | None) -> int:
         conn.close()
 
 
-def _list_expired_assignments(today: str) -> list[dict]:
+def _list_expired_assignments(today: str, tenant_id: int | None = None) -> list[dict]:
     conn = _db_connect()
     try:
         if not _table_exists(conn, "assignments"):
             return []
+        tenant_clause = ""
+        params: list[object] = [today]
+        if tenant_id is not None:
+            tenant_clause = "AND a.tenant_id = ?"
+            params.append(int(tenant_id))
         cur = conn.execute(
-            """
+            f"""
             SELECT
                 a.id,
                 a.employee_user_id,
@@ -15026,9 +15254,10 @@ def _list_expired_assignments(today: str) -> list[dict]:
               AND a.end_date IS NOT NULL
               AND a.end_date != ''
               AND a.end_date < ?
+              {tenant_clause}
             ORDER BY a.end_date DESC
             """,
-            (today,),
+            tuple(params),
         )
         return [dict(row) for row in cur.fetchall()]
     finally:
@@ -15050,13 +15279,20 @@ def _limit_alert_items(items: list[str], max_items: int = 6) -> dict:
     }
 
 
-def _build_admin_alerts(today: str, client_id: int | None = None) -> dict:
+def _build_admin_alerts(
+    today: str,
+    client_id: int | None = None,
+    tenant_id: int | None = None,
+) -> dict:
     if client_id:
         site_policy_ids, client_policy_ids = _active_policy_sets_for_client(today, client_id)
         sites = _list_sites_by_client(client_id)
     else:
-        site_policy_ids, client_policy_ids = _active_policy_sets(today)
-        sites = _list_sites()
+        site_policy_ids, client_policy_ids = _active_policy_sets(
+            today,
+            tenant_id=tenant_id,
+        )
+        sites = _list_sites_for_tenant(tenant_id) if tenant_id is not None else _list_sites()
     sites_without_policy = []
     for site in sites:
         site_id = int(site.get("id") or 0)
@@ -15073,9 +15309,11 @@ def _build_admin_alerts(today: str, client_id: int | None = None) -> dict:
     employees_without_assignment = []
     if not client_id:
         employee_users = [
-            e for e in _list_employee_users() if int(e.get("is_active") or 0) == 1
+            e
+            for e in _list_employee_users(tenant_id=tenant_id)
+            if int(e.get("is_active") or 0) == 1
         ]
-        active_assignments = _list_active_assignments(today)
+        active_assignments = _list_active_assignments(today, tenant_id=tenant_id)
         active_user_ids = {int(a.get("employee_user_id") or 0) for a in active_assignments}
         for employee in employee_users:
             user_id = int(employee.get("id") or 0)
@@ -15083,7 +15321,7 @@ def _build_admin_alerts(today: str, client_id: int | None = None) -> dict:
                 label = employee.get("name") or employee.get("email") or "-"
                 employees_without_assignment.append(label)
 
-    expired_assignments = _list_expired_assignments(today)
+    expired_assignments = _list_expired_assignments(today, tenant_id=tenant_id)
     expired_labels = []
     for row in expired_assignments:
         if client_id and int(_row_get(row, "client_id") or 0) != client_id:
@@ -15200,19 +15438,28 @@ def _log_audit_event(
         conn.close()
 
 
-def _fetch_audit_logs(limit: int = 50) -> list[dict]:
+def _fetch_audit_logs(limit: int = 50, tenant_id: int | None = None) -> list[dict]:
     conn = _db_connect()
     try:
         if not _table_exists(conn, "audit_logs"):
             return []
+        if tenant_id is not None and "tenant_id" not in _table_columns(conn, "audit_logs"):
+            return []
+        tenant_clause = ""
+        params: list[object] = []
+        if tenant_id is not None:
+            tenant_clause = "WHERE tenant_id = ?"
+            params.append(int(tenant_id))
+        params.append(max(1, int(limit)))
         cur = conn.execute(
-            """
+            f"""
             SELECT *
             FROM audit_logs
+            {tenant_clause}
             ORDER BY created_at DESC
             LIMIT ?
             """,
-            (limit,),
+            tuple(params),
         )
         return [dict(row) for row in cur.fetchall()]
     finally:
@@ -24992,15 +25239,57 @@ def _get_active_assignment(user_id: int) -> dict | None:
     try:
         if not _table_exists(conn, "assignments"):
             return None
-        cur = conn.execute(
+        user_row = conn.execute(
+            "SELECT id, tenant_id FROM users WHERE id = ?",
+            (int(user_id),),
+        ).fetchone()
+        if not user_row:
+            return None
+        user_tenant_id = int(user_row["tenant_id"] or 0) or None
+        provisioning_join = ""
+        identity_clause = "a.employee_user_id = ?"
+        params: list[object] = [int(user_id)]
+        if _table_exists(conn, "employee_account_provisionings"):
+            provisioning_join = """
+                LEFT JOIN employee_account_provisionings eap
+                  ON eap.employee_id = a.employee_id
+                 AND eap.user_id = ?
+                 AND (a.tenant_id IS NULL OR eap.tenant_id = a.tenant_id)
             """
-            SELECT *
-            FROM assignments
-            WHERE employee_user_id = ?
-              AND upper(COALESCE(status, 'ACTIVE')) = 'ACTIVE'
-            ORDER BY start_date DESC, created_at DESC, id DESC
+            identity_clause = """
+                (
+                    eap.user_id = ?
+                    OR (
+                        a.employee_user_id = ?
+                        AND NOT EXISTS (
+                            SELECT 1
+                            FROM employee_account_provisionings canonical_eap
+                            WHERE canonical_eap.user_id = ?
+                        )
+                    )
+                )
+            """
+            params = [int(user_id), int(user_id), int(user_id), int(user_id)]
+        tenant_clause = ""
+        if user_tenant_id is not None:
+            tenant_clause = """
+              AND COALESCE(a.tenant_id, e.tenant_id, s.tenant_id, c.tenant_id) = ?
+            """
+            params.append(user_tenant_id)
+        cur = conn.execute(
+            f"""
+            SELECT a.*
+            FROM assignments a
+            LEFT JOIN employees e ON e.id = a.employee_id
+            LEFT JOIN sites s ON s.id = a.site_id
+            LEFT JOIN clients c ON c.id = COALESCE(a.client_id, s.client_id)
+            {provisioning_join}
+            WHERE {identity_clause}
+              AND upper(COALESCE(a.status, 'ACTIVE')) = 'ACTIVE'
+              {tenant_clause}
+            ORDER BY a.start_date DESC, a.created_at DESC, a.id DESC
             """,
-            (user_id,),
+            tuple(params),
         )
         rows = [dict(row) for row in cur.fetchall()]
         if not rows:
@@ -29163,12 +29452,14 @@ def _list_policies_for_tenant(tenant_id: int | None) -> list[dict]:
     filtered = []
     for policy in policies:
         policy_tenant_id = policy.get("tenant_id")
-        if policy_tenant_id and int(policy_tenant_id) == int(tenant_id):
-            filtered.append(policy)
+        if policy_tenant_id:
+            if int(policy_tenant_id) == int(tenant_id):
+                filtered.append(policy)
             continue
         client_id = policy.get("client_id")
-        if client_id and _resolve_tenant_id_for_client(client_id) == int(tenant_id):
-            filtered.append(policy)
+        if client_id:
+            if _resolve_tenant_id_for_client(client_id) == int(tenant_id):
+                filtered.append(policy)
             continue
         site_id = policy.get("site_id")
         if site_id and _resolve_tenant_id_for_site(site_id) == int(tenant_id):
@@ -69975,18 +70266,26 @@ def _attendance_action_exists(
         conn.close()
 
 
-def _attendance_today_count(today: str) -> int:
+def _attendance_today_count(today: str, tenant_id: int | None = None) -> int:
     conn = _db_connect()
     try:
         if not _table_exists(conn, "attendance"):
             return 0
+        if tenant_id is not None and "tenant_id" not in _table_columns(conn, "attendance"):
+            return 0
+        tenant_clause = ""
+        params: list[object] = [today]
+        if tenant_id is not None:
+            tenant_clause = "AND tenant_id = ?"
+            params.append(int(tenant_id))
         cur = conn.execute(
-            """
+            f"""
             SELECT COUNT(1) AS total
             FROM attendance
             WHERE date = ? AND lower(action) = 'checkin'
+              {tenant_clause}
             """,
-            (today,),
+            tuple(params),
         )
         row = cur.fetchone()
         return int(row["total"]) if row else 0
@@ -73714,6 +74013,9 @@ def admin_bp() -> Blueprint:
         user = _current_user()
         today = _today_key()
         client_scope = _client_admin_client_id(user)
+        is_platform_owner = bool(user and user.role in OWNER_ROLES)
+        tenant_id = None if is_platform_owner else _resolve_tenant_id_for_user(user)
+        tenant_scope_id = None if is_platform_owner else int(tenant_id or -1)
         if client_scope:
             client_row = _get_client_by_id(client_scope)
             clients = [dict(client_row)] if client_row else []
@@ -73739,13 +74041,27 @@ def admin_bp() -> Blueprint:
                 "attendance_today": _attendance_today_count_for_emails(today, employee_emails),
             }
         else:
-            clients = _clients()
+            if is_platform_owner:
+                clients = _clients()
+                employees = _employees()
+                sites = _list_sites()
+            elif tenant_id:
+                clients = _list_clients_for_tenant(tenant_id)
+                employees = _list_employees(tenant_id=tenant_id)
+                sites = _list_sites_for_tenant(tenant_id)
+            else:
+                clients = []
+                employees = []
+                sites = []
             stats = {
                 "clients": len(clients),
-                "employees": len(_employees()),
-                "attendance_today": _attendance_today_count(today),
+                "employees": len(employees),
+                "attendance_today": (
+                    _attendance_today_count(today, tenant_id=tenant_scope_id)
+                    if (is_platform_owner or tenant_id)
+                    else 0
+                ),
             }
-            sites = _list_sites()
         primary_site = next((s for s in sites if s.get("is_active")), sites[0] if sites else None)
         site_name = primary_site["name"] if primary_site else "Belum ada site"
         site_client = primary_site.get("client_name") if primary_site else None
@@ -73810,15 +74126,32 @@ def admin_bp() -> Blueprint:
                 "theme": "rose",
             },
         ]
-        client_summaries = _client_operational_summary(today, user, clients=clients)
-        alerts = _build_admin_alerts(today, client_id=client_scope)
-        audit_logs = [] if client_scope else _fetch_audit_logs(5)
+        client_summaries = _client_operational_summary(
+            today,
+            user,
+            clients=clients,
+            tenant_id=tenant_scope_id,
+        )
+        alerts = _build_admin_alerts(today, client_id=client_scope, tenant_id=tenant_scope_id)
+        audit_logs = [] if client_scope else _fetch_audit_logs(5, tenant_id=tenant_scope_id)
         calendar_enabled = _calendar_feature_enabled(user)
-        calendar_schedule_summary = _calendar_today_schedule_summary() if calendar_enabled else {}
-        calendar_tasks_summary = _calendar_today_tasks_summary() if calendar_enabled else {}
-        calendar_upcoming_events = _calendar_upcoming_events(days_ahead=7) if calendar_enabled else []
-        calendar_alerts = _calendar_alerts() if calendar_enabled else []
-        tenant_id = _resolve_tenant_id_for_user(user) if user and user.role not in OWNER_ROLES else None
+        calendar_schedule_summary = _calendar_today_schedule_summary(
+            tenant_id=tenant_scope_id,
+            client_id=client_scope,
+        ) if calendar_enabled else {}
+        calendar_tasks_summary = _calendar_today_tasks_summary(
+            tenant_id=tenant_scope_id,
+            client_id=client_scope,
+        ) if calendar_enabled else {}
+        calendar_upcoming_events = _calendar_upcoming_events(
+            days_ahead=7,
+            tenant_id=tenant_scope_id,
+            client_id=client_scope,
+        ) if calendar_enabled else []
+        calendar_alerts = _calendar_alerts(
+            tenant_id=tenant_scope_id,
+            client_id=client_scope,
+        ) if calendar_enabled else []
         return render_template(
             "dashboard/admin_overview.html",
             user=user,

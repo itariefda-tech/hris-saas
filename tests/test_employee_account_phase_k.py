@@ -15,6 +15,7 @@ from services.account_provisioning import (
     EmployeeBulkAccountCoordinator,
     ensure_employee_account_phase_k_schema,
 )
+from services.assignment_identity_migration import AssignmentIdentityMigration
 from services.employee import EmployeeBulkConflict, EmployeeServiceForbidden, EmployeeServiceNotFound
 from services.employee.errors import EmployeeValidationError
 from tests.test_employee_bulk_phase_h import _login, employee_bulk_phase_h_db
@@ -188,6 +189,72 @@ def test_phase_k_bulk_create_one_time_credentials_and_no_domain_side_effect(empl
         assert replay["credentials_one_time"] is False
     finally:
         conn.close()
+
+
+def test_phase_k_provisioned_user_resolves_preexisting_employee_first_assignment(
+    employee_account_phase_k_db,
+):
+    data = employee_account_phase_k_db
+    conn = _connect(data)
+    try:
+        AssignmentIdentityMigration(conn).apply()
+        site = conn.execute(
+            """
+            SELECT s.id,s.client_id
+            FROM sites s
+            WHERE s.tenant_id=? AND s.client_id IS NOT NULL
+            ORDER BY s.id
+            LIMIT 1
+            """,
+            (data["tenant_a"],),
+        ).fetchone()
+        assert site is not None
+        assignment_id = int(
+            conn.execute(
+                """
+                INSERT INTO assignments (
+                    tenant_id,employee_id,employee_user_id,client_id,site_id,
+                    job_title,start_date,status,created_at,updated_at
+                ) VALUES (?,?,NULL,?,?,?,'2025-01-01','ACTIVE',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)
+                """,
+                (
+                    data["tenant_a"],
+                    81005,
+                    site["client_id"],
+                    site["id"],
+                    "Employee First Operator",
+                ),
+            ).lastrowid
+        )
+        coordinator = _coordinator(conn)
+        preview = coordinator.preview(
+            _actor(data),
+            tenant_id=data["tenant_a"],
+            employee_ids=[81005],
+            private_delivery_acknowledged=True,
+        )
+        result = coordinator.execute(
+            _actor(data),
+            tenant_id=data["tenant_a"],
+            preview_token=preview["preview_token"],
+            preview_digest=preview["preview_digest"],
+            idempotency_key="phase-k-employee-first-assignment-001",
+        )
+        conn.commit()
+        user_id = int(result["credentials"][0]["user_id"])
+        stored = conn.execute(
+            "SELECT employee_user_id FROM assignments WHERE id=?",
+            (assignment_id,),
+        ).fetchone()
+        assert stored["employee_user_id"] is None
+    finally:
+        conn.close()
+
+    resolved = presensi._get_active_assignment(user_id)
+    assert resolved is not None
+    assert int(resolved["id"]) == assignment_id
+    assert int(resolved["employee_id"]) == 81005
+    assert resolved["job_title"] == "Employee First Operator"
 
 
 def test_phase_k_two_account_atomic_rollback_on_second_failure(employee_account_phase_k_db, monkeypatch):

@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: assignment
 owner: assignment
-last_verified: 2026-08-26
+last_verified: 2026-08-29
 verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/superseded-audits/assignment/ASSIGNMENT_DEPLOYMENT_CURRENT_STATE_AUDIT.md
@@ -20,6 +20,8 @@ code_references:
   - tests/test_assignment_phase_f_regression.py
   - tests/test_assignment_phase_f_browser_e2e.py
   - tests/test_assignment_data_quality_report.py
+  - tests/test_employee_dashboard_v2.py
+  - tests/test_employee_account_phase_k.py
 ---
 
 # Assignment and Deployment
@@ -80,3 +82,13 @@ Evidence:
 [Phase D](../08-REFERENCE/assignment/ASSIGNMENT_UI_PHASE_D.md), dan
 [Phase E](../08-REFERENCE/assignment/ASSIGNMENT_DOWNSTREAM_PHASE_E.md), dan
 [Phase F](../08-REFERENCE/assignment/ASSIGNMENT_PHASE_F_COMPLETION.md).
+
+Employee Dashboard V2 convergence on 2026-08-29 closes the Employee-first account
+boundary after assisted provisioning. Active Assignment lookup first accepts the
+canonical link from `employee_account_provisionings.user_id` to `employee_id`, then
+reads `assignments.employee_id`; direct `employee_user_id` remains a compatibility
+path only when that User has no canonical provisioning relation. The resolver enforces
+tenant equality, does not use email as identity, and does not back-write
+`employee_user_id` into Assignment history. Disposable tests run the Phase C migration
+before proving a Userless Assignment because the non-disposable cutover remains
+separately authorized work.

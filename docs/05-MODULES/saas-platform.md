@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: saas-platform
 owner: platform
-last_verified: 2026-08-25
+last_verified: 2026-08-29
 verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/completed-roadmaps/SAAS_TRANSFORMATION_ROADMAP.md
@@ -17,6 +17,7 @@ code_references:
   - migrations/20260817_approval_routing_phase2.sql
   - tests/test_approval_routing_phase2_foundation.py
   - tests/test_workforce_saas_phase2_3_baseline.py
+  - tests/test_admin_employee_v2_connectivity.py
 ---
 
 # SaaS Platform
@@ -28,6 +29,14 @@ Active persistence includes tenants, clients, sites, package/subscription/module
 Company Profile completion can gate tenant admin workflows. Tests must establish it before interpreting a redirect as a module failure. Package/module enablement never replaces permission and tenant-resource checks.
 
 Status is `PARTIAL`: local runtime foundations are broad, while production billing/provider orchestration, hosted workers/schedulers, PostgreSQL equivalence, and deployment observability require external evidence.
+
+Admin Overview connectivity hardening on 2026-08-29 removes implicit global reads for
+tenant admins. Client, Site, Employee, Attendance check-in count, operational
+summary/alerts, audit log, and Calendar schedule/task/event/alert projections now
+carry the resolved tenant scope. Calendar helpers can additionally enforce Client
+scope. Platform-global Overview behavior remains available only when the authenticated
+role is Platform Owner. Regression includes cross-tenant HTTP assertions and Chromium
+mobile proof with no foreign labels, JavaScript error, or horizontal overflow.
 
 Employee assisted-account Phase K kini mempunyai Platform/Auth credential owner secara
 lokal. Service membuat exact-tenant User Employee melalui atomic batch dengan password

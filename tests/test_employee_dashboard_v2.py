@@ -7,6 +7,8 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import app as presensi
+from services.account_provisioning import ensure_employee_account_phase_k_schema
+from services.assignment_identity_migration import AssignmentIdentityMigration
 from tests.test_attendance_calculation_stage5 import _seed_stage5_base
 
 
@@ -163,6 +165,72 @@ def _login_employee(client):
             "login_type": "email",
         },
     )
+
+
+def test_employee_v2_resolves_employee_first_assignment_after_account_link(
+    employee_v2_db,
+):
+    _seed_employee_v2_data(employee_v2_db)
+    tenant_id = _attach_seed_employee_to_tenant(
+        employee_v2_db,
+        organization_type=presensi.TENANT_ORG_OUTSOURCING,
+        tenant_name="Employee First Dashboard Tenant",
+    )
+    conn = sqlite3.connect(employee_v2_db)
+    conn.row_factory = sqlite3.Row
+    try:
+        ensure_employee_account_phase_k_schema(conn)
+        conn.commit()
+        AssignmentIdentityMigration(conn).apply()
+        assignment_id = int(
+            conn.execute(
+                "SELECT id FROM assignments WHERE employee_user_id=10"
+            ).fetchone()["id"]
+        )
+        conn.execute(
+            """
+            UPDATE assignments
+            SET employee_id=10, employee_user_id=NULL, tenant_id=?
+            WHERE id=?
+            """,
+            (tenant_id, assignment_id),
+        )
+        conn.execute(
+            """
+            INSERT INTO employee_account_provisionings (
+                tenant_id,employee_id,user_id,status,credential_version,
+                credential_issued_at,credential_expires_at,created_by_user_id,
+                updated_by_user_id,created_at,updated_at
+            ) VALUES (?,10,10,'READY',1,CURRENT_TIMESTAMP,'2099-01-01T00:00:00+00:00',
+                      10,10,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)
+            """,
+            (tenant_id,),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    _enable_employee_dashboard_v2_for_client()
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    employee_user = presensi.User(
+        id=10,
+        email="guard@acme.test",
+        role="employee",
+        name="Guard Acme",
+        tier="basic",
+        tenant_id=tenant_id,
+        client_id=1,
+        site_id=1,
+    )
+    with flask_app.test_request_context("/api/employee/dashboard-v2"):
+        payload = presensi._employee_dashboard_v2_payload(employee_user)
+    assert payload["profile"]["job_title"] == "Security Guard"
+    assert payload["profile"]["site"] == "Gate Barat"
+    assert payload["assignment"]["site_id"] == 1
+    resolved = presensi._get_active_assignment(10)
+    assert resolved is not None
+    assert int(resolved["id"]) == assignment_id
+    assert resolved["employee_user_id"] is None
 
 
 def _enable_employee_dashboard_v2_for_client(client_id: int = 1) -> None:

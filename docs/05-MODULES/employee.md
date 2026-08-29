@@ -53,6 +53,8 @@ code_references:
   - tests/test_employee_bulk_phase_j.py
   - tests/test_employee_bulk_phase_h.py
   - tests/test_employee_bulk_phase_i.py
+  - tests/test_employee_dashboard_v2.py
+  - tests/test_admin_employee_v2_connectivity.py
 ---
 
 # Employee
@@ -77,6 +79,15 @@ single-transition, dan Import Review -> Draft -> activation -> Assignment handof
 Combined gate 122 passed tanpa auto User/credential/Attendance/Payroll side effect.
 Directory incomplete filter, legacy Admin Create provisioning behavior, serta
 non-disposable migration/deployment tetap menjadi boundary terpisah.
+
+Employee V2 connectivity hardening on 2026-08-29 now projects the active Assignment
+of an assisted-account User through the canonical provisioning relation to Employee
+ID. Consequently an Employee-first Assignment with no `employee_user_id` supplies the
+real job title and Site/Client context after account provisioning. The resolver does
+not infer identity from email and does not mutate Assignment. This closes the profile
+projection gap only; static/misleading UI states such as biometric/sync/asset claims,
+the derived Document Vault, and the legacy personal schedule reader remain separate
+follow-up concerns.
 
 Compatibility form Edit Employee tidak boleh mengubah root `employees.is_active`
 ke arah mana pun. Aktivasi tetap hanya melalui readiness/`Aktifkan Employee`, dan
