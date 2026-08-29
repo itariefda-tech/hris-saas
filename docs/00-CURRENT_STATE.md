@@ -147,6 +147,16 @@ Current active concerns are limited to:
   the 74 orphan-only rows collapse to 62 groups because 12 Education pairs are identical.
   Production cleanup remains HOLD pending data-owner decisions. See
   [rehearsal evidence](07-EVIDENCE/migration-verification/20260830-employee-child-fk-recovery-rehearsal.md).
+- P1-A controlled data-owner decision-pack engineering is complete locally against the
+  freshly synchronized repository mirror. A private mode-`0600` workbook exposes only
+  the review evidence needed for 212 modified groups, 62 orphan-only groups, 3
+  ambiguous cases, and one class policy covering 67 history events. Its PII-safe
+  companion manifest binds every displayed row to source/recovery/evidence digests;
+  validation rejects edited evidence, invalid candidate selection, formulas, missing
+  metadata, and incomplete approval when strict mode is requested. The untouched
+  template correctly reports 278 pending decisions and explicitly grants no production
+  mutation authority. See the
+  [P1-A evidence](07-EVIDENCE/migration-verification/20260830-employee-child-data-owner-decision-pack.md).
 - Employee bulk selection Phase H, Movement Phase I, Resign/Archive Phase J,
   assisted account provisioning Phase K, dan first-login onboarding gate Phase L
   selesai secara lokal. Runtime mempunyai

@@ -56,6 +56,7 @@ code_references:
   - tests/test_employee_dashboard_v2.py
   - tests/test_admin_employee_v2_connectivity.py
   - scripts/employee_child_fk_recovery.py
+  - scripts/employee_child_data_owner_decision_pack.py
   - tests/test_employee_child_fk_recovery.py
 ---
 
@@ -114,6 +115,18 @@ The 359 modified rows form 212 decision groups; 74 orphan-only rows form 62 grou
 while 3 rows remain ambiguous and all 67 history events are unique. Production mutation
 remains HOLD pending class-by-class data-owner approval. See the
 [P1 rehearsal evidence](../07-EVIDENCE/migration-verification/20260830-employee-child-fk-recovery-rehearsal.md).
+
+P1-A now provides the controlled handoff for those approvals. The generator reads the
+checksum-bound recovery manifest and database with immutable/query-only semantics,
+then creates a private mode-`0600` workbook plus a PII-safe companion manifest. The
+workbook contains 212 modified decisions, 62 orphan-only decisions, 3 row-level
+ambiguous decisions, one history policy decision, and a read-only 67-event history
+inventory. Evidence cells, allowed choices, historical variant digests, ambiguous
+current-row candidates, rationale, reviewer, and ISO decision date are validated before
+a decision manifest can be accepted. The current untouched template is correctly
+`IN_REVIEW` with 278 pending inputs. It performs no cleanup and cannot authorize a
+production mutation. See the
+[P1-A decision-pack evidence](../07-EVIDENCE/migration-verification/20260830-employee-child-data-owner-decision-pack.md).
 
 Compatibility form Edit Employee tidak boleh mengubah root `employees.is_active`
 ke arah mana pun. Aktivasi tetap hanya melalui readiness/`Aktifkan Employee`, dan

@@ -1,4 +1,5 @@
 import json
+import os
 import shutil
 import sqlite3
 import stat
@@ -18,6 +19,16 @@ from scripts.employee_child_fk_recovery import (
     validate_expected,
     validate_disposable_target,
     write_private_json,
+)
+from scripts.employee_child_data_owner_decision_pack import (
+    DecisionPackError,
+    SHEET_HISTORY_POLICY,
+    SHEET_MODIFIED,
+    SHEET_ORPHAN,
+    build_pack_model,
+    load_pack_manifest,
+    validate_workbook,
+    write_private_workbook,
 )
 
 
@@ -306,3 +317,99 @@ def test_rehearsal_rejects_source_database_as_mutation_target(recovery_source):
 
     with pytest.raises(RecoveryError, match="confirmation is required"):
         rehearse_exact_duplicates(recovery_source, manifest, rollback=True)
+
+
+def test_data_owner_pack_is_private_bound_and_contains_no_raw_values_in_manifest(
+    recovery_source, tmp_path
+):
+    recovery_manifest = build_manifest(recovery_source)
+    model = build_pack_model(recovery_source, recovery_manifest)
+    pack_path = tmp_path / "private" / "pack-manifest.json"
+    workbook_path = tmp_path / "private" / "decision-pack.xlsx"
+    write_private_json(pack_path, model["manifest"])
+    write_private_workbook(workbook_path, model)
+
+    assert model["manifest"]["counts"] == {
+        "modified_source_rows": 1,
+        "modified_decision_groups": 1,
+        "orphan_source_rows": 1,
+        "orphan_decision_groups": 1,
+        "ambiguous_cases": 0,
+        "history_rows": 1,
+        "history_policy_decisions": 1,
+    }
+    serialized = json.dumps(model["manifest"], sort_keys=True)
+    for raw_value in (
+        "Current Person",
+        "current.person@test.local",
+        "old.contact@test.local",
+        "081200000100",
+        "Historical Mailing Address",
+    ):
+        assert raw_value not in serialized
+    assert stat.S_IMODE(pack_path.stat().st_mode) == 0o600
+    assert stat.S_IMODE(workbook_path.stat().st_mode) == 0o600
+    assert load_pack_manifest(pack_path)["pack_sha256"] == model["manifest"]["pack_sha256"]
+
+    result = validate_workbook(workbook_path, model["manifest"])
+    assert result["status"] == "IN_REVIEW"
+    assert result["summary"] == {"approved": 0, "deferred": 0, "pending": 3}
+    assert result["production_mutation_authorized"] is False
+
+
+def test_data_owner_pack_accepts_complete_controlled_choices(recovery_source, tmp_path):
+    recovery_manifest = build_manifest(recovery_source)
+    model = build_pack_model(recovery_source, recovery_manifest)
+    workbook_path = tmp_path / "decision-pack.xlsx"
+    write_private_workbook(workbook_path, model)
+
+    from openpyxl import load_workbook
+
+    workbook = load_workbook(workbook_path)
+    for sheet_name, decision in (
+        (SHEET_MODIFIED, "KEEP_CURRENT"),
+        (SHEET_ORPHAN, "RESTORE"),
+        (SHEET_HISTORY_POLICY, "PRESERVE_REKEY_AND_REWRITE_SNAPSHOT"),
+    ):
+        sheet = workbook[sheet_name]
+        headers = {cell.value: cell.column for cell in sheet[1]}
+        sheet.cell(2, headers["decision"], decision)
+        sheet.cell(2, headers["rationale"], "Approved synthetic fixture policy")
+        sheet.cell(2, headers["reviewer"], "Fixture Owner")
+        sheet.cell(2, headers["decision_date"], "2026-08-30")
+    workbook.save(workbook_path)
+    os.chmod(workbook_path, 0o600)
+
+    result = validate_workbook(workbook_path, model["manifest"], require_complete=True)
+    assert result["status"] == "COMPLETE"
+    assert result["summary"] == {"approved": 3, "deferred": 0, "pending": 0}
+
+
+def test_data_owner_pack_rejects_edited_evidence_and_invalid_variant(recovery_source, tmp_path):
+    recovery_manifest = build_manifest(recovery_source)
+    model = build_pack_model(recovery_source, recovery_manifest)
+    workbook_path = tmp_path / "decision-pack.xlsx"
+    write_private_workbook(workbook_path, model)
+
+    from openpyxl import load_workbook
+
+    workbook = load_workbook(workbook_path)
+    sheet = workbook[SHEET_MODIFIED]
+    headers = {cell.value: cell.column for cell in sheet[1]}
+    sheet.cell(2, headers["employee_name"], "Tampered")
+    workbook.save(workbook_path)
+    with pytest.raises(DecisionPackError, match="displayed evidence was edited"):
+        validate_workbook(workbook_path, model["manifest"])
+
+    write_private_workbook(workbook_path, model)
+    workbook = load_workbook(workbook_path)
+    sheet = workbook[SHEET_MODIFIED]
+    headers = {cell.value: cell.column for cell in sheet[1]}
+    sheet.cell(2, headers["decision"], "RESTORE_HISTORICAL_VARIANT")
+    sheet.cell(2, headers["selected_variant_digest"], "not-a-generated-variant")
+    sheet.cell(2, headers["rationale"], "Synthetic invalid choice")
+    sheet.cell(2, headers["reviewer"], "Fixture Owner")
+    sheet.cell(2, headers["decision_date"], "2026-08-30")
+    workbook.save(workbook_path)
+    with pytest.raises(DecisionPackError, match="variant selection is invalid"):
+        validate_workbook(workbook_path, model["manifest"])
