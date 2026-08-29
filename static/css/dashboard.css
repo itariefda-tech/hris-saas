@@ -4095,6 +4095,21 @@ html[data-theme="light"] .admin-theme-pill input:checked + .admin-theme-pill__la
   max-width:100%;
   flex:0 0 220px !important;
 }
+.hr-settings-shell .hr-management-child-tabs--compact.work-rules-child-tabs{
+  display:grid;
+  grid-template-columns:repeat(6, minmax(140px, 1fr));
+  flex-wrap:nowrap;
+  width:100%;
+  overflow-x:auto;
+  overscroll-behavior-x:contain;
+  scrollbar-width:thin;
+}
+.hr-settings-shell .hr-management-child-tabs--compact.work-rules-child-tabs .hr-management-child-tab{
+  width:auto !important;
+  min-width:0 !important;
+  max-width:none;
+  flex:0 0 auto !important;
+}
 .hr-settings-shell .tab-btn.organization-setup-child-tab,
 .hr-settings-shell .tab-btn.hr-management-child-tab,
 .hr-settings-shell .tab-btn.live-report-child-tab{

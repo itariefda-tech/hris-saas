@@ -128,7 +128,7 @@
   {% include "dashboard/_hr_management_tabs.html" %}
   <div class="hr-binder-panel">
 
-<nav class="tabs hr-management-child-tabs hr-management-child-tabs--compact" aria-label="Work Rules Tabs" data-legacy-route-label="Schedule Rules">
+<nav class="tabs hr-management-child-tabs hr-management-child-tabs--compact work-rules-child-tabs" aria-label="Work Rules Tabs" data-legacy-route-label="Schedule Rules">
   <a class="tab-btn hr-management-child-tab {% if policy_tab != 'shift' and policy_child_tab in ['create', 'list'] %}active{% endif %}" href="{{ url_for('admin.policies', tab='policies', policy_child_tab='list') }}" {% if policy_tab != 'shift' and policy_child_tab in ['create', 'list'] %}aria-current="page"{% endif %}><span>Policies</span></a>
   {% if user.role == "hr_superadmin" %}
   <a class="tab-btn hr-management-child-tab {% if policy_tab == 'shift' and shift_child_tab == 'shift-setup' %}active{% endif %}" href="{{ url_for('admin.policies', tab='shift', shift_tab='shift-setup') }}" {% if policy_tab == 'shift' and shift_child_tab == 'shift-setup' %}aria-current="page"{% endif %}><span>Shift</span></a>
@@ -136,7 +136,7 @@
   <a class="tab-btn hr-management-child-tab {% if policy_tab == 'shift' and shift_child_tab == 'holiday-calendar' %}active{% endif %}" href="{{ url_for('admin.policies', tab='shift', shift_tab='holiday-calendar') }}" {% if policy_tab == 'shift' and shift_child_tab == 'holiday-calendar' %}aria-current="page"{% endif %}><span>Holiday Calendar</span></a>
   {% endif %}
   <a class="tab-btn hr-management-child-tab {% if policy_tab != 'shift' and policy_child_tab == 'leave-policy' %}active{% endif %}" href="{{ url_for('admin.policies', tab='policies', policy_child_tab='leave-policy') }}" {% if policy_tab != 'shift' and policy_child_tab == 'leave-policy' %}aria-current="page"{% endif %}><span>Leave Policy</span></a>
-  <a class="tab-btn hr-management-child-tab {% if policy_tab != 'shift' and policy_child_tab == 'break-management' %}active{% endif %}" href="{{ url_for('admin.policies', tab='policies', policy_child_tab='break-management') }}" {% if policy_tab != 'shift' and policy_child_tab == 'break-management' %}aria-current="page"{% endif %}><span>Break Management</span></a>
+  <a class="tab-btn hr-management-child-tab {% if policy_tab != 'shift' and policy_child_tab == 'break-management' %}active{% endif %}" href="{{ url_for('admin.policies', tab='policies', policy_child_tab='break-management') }}" {% if policy_tab != 'shift' and policy_child_tab == 'break-management' %}aria-current="page"{% endif %}><span>Break Time</span></a>
 </nav>
 
 {% if user.role == "hr_superadmin" and policy_tab == "shift" %}
