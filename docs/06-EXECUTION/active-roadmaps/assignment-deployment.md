@@ -531,7 +531,11 @@ governance, serta [Employee Import Phase 18](import_data_emplyee.md#phase-18--te
   [audit evidence](../../07-EVIDENCE/migration-verification/20260829-employee-child-fk-data-integrity-audit.md).
   Fail-closed containment is deployed at `df4637a8616f` with 14 targeted PASS, 3
   deployment-contract PASS, no destructive form, and unchanged target FK fingerprint.
-  Conflict-aware backup-copy recovery rehearsal remains separate.
+  Conflict-aware backup-copy recovery rehearsal completed on 2026-08-30: exact cleanup,
+  deduplicated 62-group orphan restore, and 67-history rewrite are technically proven
+  with rollback; 212 modified-key decisions and 3 ambiguous cases remain data-owner
+  gates. See
+  [P1 recovery evidence](../../07-EVIDENCE/migration-verification/20260830-employee-child-fk-recovery-rehearsal.md).
 - Roster read consumer sudah Employee-first, tetapi persistence schema existing masih
   mempunyai account compatibility constraint. Rebuild constraint tidak dilakukan
   pada Phase E dan memerlukan keputusan product serta migration rehearsal terpisah

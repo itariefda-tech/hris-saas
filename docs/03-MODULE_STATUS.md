@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: repository
 owner: platform
-last_verified: 2026-08-29
+last_verified: 2026-08-30
 verified_against_commit: worktree
 supersedes:
   - docs/07-EVIDENCE/regression-reports/progress_updated_moudul_HRIS_Enterprise_outsource.md
@@ -24,7 +24,7 @@ Statuses are conservative and evidence-based. `PARTIAL` means active runtime cap
 |---|---|---|---|---|---|---|
 | SaaS Platform | PARTIAL | [saas-platform.md](05-MODULES/saas-platform.md) | 2026-08-29 | database, auth | P0 fail-closed tenant-wipe containment is deployed at `df4637a8616f`; route/UI producer is closed and live/backup preserve the exact historical 878-FK fingerprint | Design dependency-safe preview/recovery/deletion separately; do not weaken containment. |
 | Organization | PARTIAL | [organization.md](05-MODULES/organization.md) | 2026-08-10 | SaaS Platform | none | Validate full tenant-isolated UI persistence when next changed. |
-| Employee | PARTIAL | [employee.md](05-MODULES/employee.md) | 2026-08-29 | Organization, SaaS Platform | Read-only audit traced 878 FK violations to 811 orphan child/history rows from two wipe cycles over the same 32 logical Employees; the producer is contained online but 436 non-history rows remain non-automatic recovery cases | Rehearse conflict-aware recovery on a restored backup copy; production cleanup still requires data-owner decisions and explicit approval. |
+| Employee | PARTIAL | [employee.md](05-MODULES/employee.md) | 2026-08-30 | Organization, SaaS Platform | P1 backup-copy rehearsal is green: exact cleanup, 62-group orphan merge, and 67-history rewrite are technically proven; 359 modified rows require 212 data-owner decisions and 3 rows remain ambiguous | Prepare a controlled data-owner decision pack; keep production cleanup on HOLD until class-by-class approval and fresh recovery proof. |
 | Assignment & Deployment | PARTIAL | [assignment.md](05-MODULES/assignment.md) | 2026-08-29 | Employee, Organization, PKWT | Phase A–F, Employee V2 projection, guarded production Phase C cutover, recovery backup, and target smoke are complete; 35 Assignments are canonical and the unrelated historical 878 Employee-child FK baseline is unchanged | Run permission-aware operator UAT for Employee-without-User create/list/reload, then address Employee-child FK debt as a separate data-quality project. |
 | Shift & Work Mode | PARTIAL | [shift-work-mode.md](05-MODULES/shift-work-mode.md) | 2026-08-29 | Assignment | Publication P0–P2 remains deployed. Perubahan Terjadwal code and additive schema are active online at `06487b285a14`; migration preserved the historical FK baseline at 878 and started both workflow tables empty. Local UAT is green at 75 unique PASS; first real two-actor UAT and external Rotation/Crew pilot remain | Run one controlled future-dated request with separate authorized requester/approver and capture operator sign-off. |
 | Attendance | PARTIAL | [attendance.md](05-MODULES/attendance.md) | 2026-08-27 | Shift & Work Mode | Publication key persistence and off-day-safe site coverage are deployed; target publication has no real Attendance event yet, so verifier correctly reports `WAITING_ATTENDANCE` and physical-device evidence remains absent | Run one physical-device check-in during the published schedule window and verify its exact publication key. |

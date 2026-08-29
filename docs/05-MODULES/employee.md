@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: employee
 owner: employee
-last_verified: 2026-08-29
+last_verified: 2026-08-30
 verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/completed-roadmaps/workforce-saas-core/82-EMPLOYEE_DATA_ROADMAP.md
@@ -55,6 +55,8 @@ code_references:
   - tests/test_employee_bulk_phase_i.py
   - tests/test_employee_dashboard_v2.py
   - tests/test_admin_employee_v2_connectivity.py
+  - scripts/employee_child_fk_recovery.py
+  - tests/test_employee_child_fk_recovery.py
 ---
 
 # Employee
@@ -106,7 +108,12 @@ but still retain sensitive data. No cleanup has been authorized or executed. The
 requires Platform wipe containment before conflict-aware recovery rehearsal.
 The fail-closed producer containment is now deployed and verified at `df4637a8616f`;
 it does not modify the historical orphan rows. Conflict-aware backup-copy rehearsal is
-the next prerequisite before any real-data mutation plan.
+now complete with deterministic PII-safe manifest, bounded exact-delete commit-copy,
+orphan-only deduplicated merge rollback, and history parent/snapshot rewrite rollback.
+The 359 modified rows form 212 decision groups; 74 orphan-only rows form 62 groups,
+while 3 rows remain ambiguous and all 67 history events are unique. Production mutation
+remains HOLD pending class-by-class data-owner approval. See the
+[P1 rehearsal evidence](../07-EVIDENCE/migration-verification/20260830-employee-child-fk-recovery-rehearsal.md).
 
 Compatibility form Edit Employee tidak boleh mengubah root `employees.is_active`
 ke arah mana pun. Aktivasi tetap hanya melalui readiness/`Aktifkan Employee`, dan

@@ -198,3 +198,13 @@ is green at 14 PASS plus 3 deployment-contract PASS. Target backup/live integrit
 HTTP/log postflight is green. This containment does not change historical production
 data. See the
 [containment evidence](20260829-tenant-wipe-p0-containment.md).
+
+## P1 recovery rehearsal follow-up
+
+The 2026-08-30 restricted backup-copy rehearsal generated a deterministic PII-safe
+mapping manifest and proved bounded exact deletion, deduplicated orphan-only rekey, and
+Employment-history parent/snapshot rewrite with full rollback. It reduces the 359
+modified rows to 212 data-owner decision groups, the 74 orphan-only rows to 62 groups,
+and confirms all 67 history events are unique. Production data remains unchanged and
+cleanup remains HOLD. See the
+[P1 recovery evidence](20260830-employee-child-fk-recovery-rehearsal.md).

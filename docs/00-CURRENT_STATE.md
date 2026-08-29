@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: repository
 owner: platform
-last_verified: 2026-08-29
+last_verified: 2026-08-30
 verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/legacy-documentation/root-architecture.md
@@ -123,9 +123,9 @@ Current active concerns are limited to:
   logical Employees. The active wipe path disables foreign keys, removes Employee
   parents before child tables that lack `tenant_id`, and commits without an FK
   postflight. Normal Employee UI does not render these old-ID rows, but sensitive data
-  remains retained. No production data was changed. Immediate containment of both
-  tenant wipe endpoints is the next P0 prerequisite; conflict-aware recovery remains a
-  separately approved data operation. See the
+  remains retained. No production data was changed by the audit. Both tenant wipe
+  endpoints are now contained online; conflict-aware recovery remains a separately
+  approved data operation. See the
   [read-only audit evidence](07-EVIDENCE/migration-verification/20260829-employee-child-fk-data-integrity-audit.md).
 - P0 tenant-wipe containment is deployed online at immutable image `df4637a8616f`.
   The shared wipe boundary now returns
@@ -136,6 +136,17 @@ Current active concerns are limited to:
   preserve the exact 878-FK fingerprint and three historical wipe events. Historical
   FK remediation remains separate. See
   [containment evidence](07-EVIDENCE/migration-verification/20260829-tenant-wipe-p0-containment.md).
+- P1 Employee-child conflict-aware recovery rehearsal is complete on a restricted local
+  copy of the verified production backup. The deterministic PII-safe manifest preserves
+  the 64-old-ID -> 32-current-Employee mapping and exact 308/359/74/3 plus 67-history
+  classification. Exact-delete commit-copy, exact rollback, deduplicated orphan-only
+  merge rollback, and history parent/snapshot rewrite rollback all passed with source
+  checksum/fingerprint unchanged. The utility also rejects source/hardlink/symlink,
+  production-root, and unconfirmed mutation targets. The 359 modified rows collapse to
+  212 decision groups;
+  the 74 orphan-only rows collapse to 62 groups because 12 Education pairs are identical.
+  Production cleanup remains HOLD pending data-owner decisions. See
+  [rehearsal evidence](07-EVIDENCE/migration-verification/20260830-employee-child-fk-recovery-rehearsal.md).
 - Employee bulk selection Phase H, Movement Phase I, Resign/Archive Phase J,
   assisted account provisioning Phase K, dan first-login onboarding gate Phase L
   selesai secara lokal. Runtime mempunyai
