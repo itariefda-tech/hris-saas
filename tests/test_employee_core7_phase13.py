@@ -571,8 +571,8 @@ def test_employee_sidebar_defaults_to_list_without_duplicate_parent_navigation(p
     assert '<div>Tambah Pegawai</div>' not in create_html
     assert 'card-collapsible is-collapsed" id="add-employee"' not in create_html
     assert all(label in create_html for label in (
-        "Personal", "Employment", "Education &amp; Experience",
-        "Payroll &amp; Finance", "Legal &amp; Compliance", "Additional",
+        "Personal", "Employment", "Experience",
+        "Payroll", "Legal", "Additional",
     ))
     assert "Basic Information" in create_html
     assert "Employment Detail" in create_html

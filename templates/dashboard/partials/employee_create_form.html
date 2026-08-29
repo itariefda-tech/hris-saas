@@ -5,9 +5,9 @@
   <nav class="tabs hr-binder-tabs employee-create-parent-tabs" role="tablist" aria-label="Add Employee Parent Tabs">
     <button class="tab-btn hr-binder-tab employee-create-parent-tab active is-active" type="button" role="tab" aria-selected="true" data-employee-create-parent-tab="personal" aria-controls="employee-create-parent-panel-personal"><span class="hr-binder-tab__index">01</span><span class="hr-binder-tab__label">Personal</span></button>
     <button class="tab-btn hr-binder-tab employee-create-parent-tab" type="button" role="tab" aria-selected="false" data-employee-create-parent-tab="employment" aria-controls="employee-create-parent-panel-employment"><span class="hr-binder-tab__index">02</span><span class="hr-binder-tab__label">Employment</span></button>
-    <button class="tab-btn hr-binder-tab employee-create-parent-tab" type="button" role="tab" aria-selected="false" data-employee-create-parent-tab="education-experience" aria-controls="employee-create-parent-panel-education-experience"><span class="hr-binder-tab__index">03</span><span class="hr-binder-tab__label">Education &amp; Experience</span></button>
-    <button class="tab-btn hr-binder-tab employee-create-parent-tab" type="button" role="tab" aria-selected="false" data-employee-create-parent-tab="payroll-finance" aria-controls="employee-create-parent-panel-payroll-finance"><span class="hr-binder-tab__index">04</span><span class="hr-binder-tab__label">Payroll &amp; Finance</span></button>
-    <button class="tab-btn hr-binder-tab employee-create-parent-tab" type="button" role="tab" aria-selected="false" data-employee-create-parent-tab="legal-compliance" aria-controls="employee-create-parent-panel-legal-compliance"><span class="hr-binder-tab__index">05</span><span class="hr-binder-tab__label">Legal &amp; Compliance</span></button>
+    <button class="tab-btn hr-binder-tab employee-create-parent-tab" type="button" role="tab" aria-selected="false" data-employee-create-parent-tab="education-experience" aria-controls="employee-create-parent-panel-education-experience"><span class="hr-binder-tab__index">03</span><span class="hr-binder-tab__label">Experience</span></button>
+    <button class="tab-btn hr-binder-tab employee-create-parent-tab" type="button" role="tab" aria-selected="false" data-employee-create-parent-tab="payroll-finance" aria-controls="employee-create-parent-panel-payroll-finance"><span class="hr-binder-tab__index">04</span><span class="hr-binder-tab__label">Payroll</span></button>
+    <button class="tab-btn hr-binder-tab employee-create-parent-tab" type="button" role="tab" aria-selected="false" data-employee-create-parent-tab="legal-compliance" aria-controls="employee-create-parent-panel-legal-compliance"><span class="hr-binder-tab__index">05</span><span class="hr-binder-tab__label">Legal</span></button>
     <button class="tab-btn hr-binder-tab employee-create-parent-tab" type="button" role="tab" aria-selected="false" data-employee-create-parent-tab="additional-information" aria-controls="employee-create-parent-panel-additional-information"><span class="hr-binder-tab__index">06</span><span class="hr-binder-tab__label">Additional</span></button>
   </nav>
 
@@ -205,7 +205,7 @@
   <section id="employee-create-parent-panel-payroll-finance" class="employee-create-parent-panel" role="tabpanel" data-employee-create-parent-panel="payroll-finance" hidden>
     <div class="employee-create-card">
       <div class="employee-create-child-panel">
-        <h4>Payroll &amp; Finance</h4>
+        <h4>Payroll</h4>
         <div class="employee-create-grid">
           <div class="form-row"><label class="label" for="employee-bank-name">Nama Bank</label><input class="input" id="employee-bank-name" type="text" name="bank_name" placeholder="Nama bank utama" value="{{ employee.bank_name if employee and employee.bank_name else '' }}" {% if not can_add %}disabled{% endif %} /></div>
           <div class="form-row"><label class="label" for="employee-bank-branch">Cabang Bank</label><input class="input" id="employee-bank-branch" type="text" name="bank_branch" placeholder="Cabang bank" value="{{ employee.bank_branch if employee and employee.bank_branch else '' }}" {% if not can_add %}disabled{% endif %} /></div>
@@ -220,7 +220,7 @@
   <section id="employee-create-parent-panel-legal-compliance" class="employee-create-parent-panel" role="tabpanel" data-employee-create-parent-panel="legal-compliance" hidden>
     <div class="employee-create-card">
       <div class="employee-create-child-panel">
-        <h4>Legal &amp; Compliance</h4>
+        <h4>Legal</h4>
         <div class="employee-create-grid">
           <div class="form-row"><label class="label" for="employee-national-id-number">Nomor KTP</label><input class="input" id="employee-national-id-number" type="text" name="national_id_number" placeholder="Nomor KTP" value="{{ employee.national_id_number if employee and employee.national_id_number else '' }}" {% if not can_add %}disabled{% endif %} /></div>
           <div class="form-row"><label class="label" for="employee-tax-number">Nomor NPWP</label><input class="input" id="employee-tax-number" type="text" name="tax_number" placeholder="Nomor NPWP" value="{{ employee.tax_number if employee and employee.tax_number else '' }}" {% if not can_add %}disabled{% endif %} /></div>
