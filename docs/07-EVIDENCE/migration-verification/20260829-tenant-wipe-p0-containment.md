@@ -4,9 +4,10 @@ document_type: evidence
 status: ACTIVE
 module: saas-platform
 concern: tenant-wipe-fail-closed-containment
-environment: local-disposable
+environment: production
 verified_at: 2026-08-29
-verified_against_commit: worktree
+verified_against_commit: df4637a8616f
+release_commit: df4637a8616f
 canonical_references:
   - ../../05-MODULES/saas-platform.md
   - ../../04-DECISIONS/ADR-001-tenant-scoped-saas-authority.md
@@ -72,12 +73,28 @@ Syntax compilation and repository diff checks also passed.
 
 ## Deployment boundary
 
-At this evidence checkpoint the implementation is local only. Until the code is
-deployed, the production runtime still contains the unsafe legacy function and both
-operations must remain operationally prohibited. Deployment is code-only: it requires
-no schema migration and must preserve the exact 878-violation baseline. Production
-postflight must verify source/image identity, HTTP health, unchanged FK fingerprint,
-and the contained route/UI behavior without executing a destructive operation.
+The code-only containment was deployed as immutable image
+`hris-saas-app:df4637a8616f`. The deployment created the mode-`0600` SQLite backup
+`/opt/hris-saas-data/backups/presensi-df4637a8616f-20260829-212005.db` before replacing
+the container and did not run a migration, cutover, restore, or business-data command.
+
+Production postflight proved:
+
+- server source and container image both resolve to `df4637a8616f`;
+- local and public HTTP returned 200;
+- unauthenticated POST to the legacy wipe path was rejected with 403;
+- runtime source contains the `TENANT_WIPE_CONTAINED` marker;
+- the runtime detail template contains zero `platform_tenant_clean_records` form
+  markers;
+- live and backup integrity are both `ok`;
+- live and backup both retain exactly 878 FK violations with fingerprint
+  `4cdc02525aa9b08e722051af885c87582baecb9a1c807b0537f8ab5524b37719`;
+- `TENANT_WIPED` audit event count remained three;
+- recent runtime error markers were zero.
+
+No authenticated destructive POST was executed during postflight. Containment behavior
+for a Platform Owner is proven by the disposable route regression, while production
+verification remains non-mutating.
 
 ## Next phase
 

@@ -189,10 +189,12 @@ Production cleanup is intentionally not part of this audit.
 
 ## P0 containment follow-up
 
-The local implementation now makes `_wipe_tenant_completely` fail closed with
+The deployed implementation at `df4637a8616f` now makes
+`_wipe_tenant_completely` fail closed with
 `TENANT_WIPE_CONTAINED`, keeps both routes permission-guarded and non-mutating, and
 removes the destructive form from the Platform tenant-detail UI. Disposable regression
-is green at 14 PASS. This does not change the historical production data; until the
-code-only containment release is deployed, the production runtime must still be treated
-as carrying the unsafe legacy producer. See the
+is green at 14 PASS plus 3 deployment-contract PASS. Target backup/live integrity are
+`ok`, the exact 878-FK fingerprint and three historical wipe events are unchanged, and
+HTTP/log postflight is green. This containment does not change historical production
+data. See the
 [containment evidence](20260829-tenant-wipe-p0-containment.md).

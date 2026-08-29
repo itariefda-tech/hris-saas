@@ -127,12 +127,14 @@ Current active concerns are limited to:
   tenant wipe endpoints is the next P0 prerequisite; conflict-aware recovery remains a
   separately approved data operation. See the
   [read-only audit evidence](07-EVIDENCE/migration-verification/20260829-employee-child-fk-data-integrity-audit.md).
-- P0 tenant-wipe containment is complete locally. The shared wipe boundary now returns
+- P0 tenant-wipe containment is deployed online at immutable image `df4637a8616f`.
+  The shared wipe boundary now returns
   a non-mutating `TENANT_WIPE_CONTAINED` result, both legacy POST routes remain
   permission-guarded but cannot delete, and the Platform detail UI has no destructive
   form. Disposable Employee-child/FK and Platform access regression is green at 14
-  PASS. Production remains exposed to the legacy implementation until this code-only
-  containment release is deployed; historical FK remediation remains separate. See
+  PASS plus 3 deployment-contract PASS. Target backup/live integrity are `ok`; both
+  preserve the exact 878-FK fingerprint and three historical wipe events. Historical
+  FK remediation remains separate. See
   [containment evidence](07-EVIDENCE/migration-verification/20260829-tenant-wipe-p0-containment.md).
 - Employee bulk selection Phase H, Movement Phase I, Resign/Archive Phase J,
   assisted account provisioning Phase K, dan first-login onboarding gate Phase L
