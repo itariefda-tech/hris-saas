@@ -396,6 +396,8 @@ def test_phase_c_cutover_cli_creates_verified_backup_and_preserves_counts(
     assert result["backup"]["integrity"] == "ok"
     assert result["backup"]["mode"] == "0o600"
     assert backup_path.is_file()
+    assert backup_path.stat().st_uid == phase_c_db.stat().st_uid
+    assert backup_path.stat().st_gid == phase_c_db.stat().st_gid
     backup_conn = sqlite3.connect(backup_path)
     try:
         columns = {

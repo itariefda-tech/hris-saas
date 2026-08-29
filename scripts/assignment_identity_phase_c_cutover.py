@@ -102,6 +102,7 @@ def _preview(database: Path) -> dict[str, Any]:
 def _create_verified_backup(
     source: sqlite3.Connection,
     *,
+    source_path: Path,
     backup_path: Path,
     expected_source_checksum: str,
 ) -> dict[str, Any]:
@@ -122,8 +123,10 @@ def _create_verified_backup(
         raise ValueError(f"Backup integrity_check gagal: {report['integrity']}")
     if report["cutover"]["source_checksum"] != expected_source_checksum:
         raise ValueError("Checksum backup tidak sama dengan preview live database.")
-    os.chmod(partial_path, 0o600)
     partial_path.rename(backup_path)
+    source_stat = source_path.stat()
+    os.chown(backup_path, source_stat.st_uid, source_stat.st_gid)
+    os.chmod(backup_path, 0o600)
     return {
         "path": str(backup_path),
         "sha256": _sha256_file(backup_path),
@@ -162,6 +165,7 @@ def _apply(args: argparse.Namespace) -> dict[str, Any]:
             raise ValueError("Checksum live database berubah sejak preview; apply dibatalkan.")
         backup = _create_verified_backup(
             conn,
+            source_path=database,
             backup_path=backup_path,
             expected_source_checksum=args.expected_checksum,
         )
