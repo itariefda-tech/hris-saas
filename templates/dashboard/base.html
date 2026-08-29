@@ -74,14 +74,28 @@
           <span class="nav-label">Organization</span>
         </a>
         {% endif %}
-        {% if permissions.get("manage_policies") and menu_visibility.get("policies", true) %}
-        {# admin.rosters route marker: roster management remains under HR Management routes. #}
-        <a href="{{ url_for('admin.assignments', tab='list') }}" class="{% if active in ['policies', 'assignments', 'rosters'] %}active{% endif %}" title="HR Management">
-          <span class="nav-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none"><path d="M4 6h16v4H4V6Zm0 6h10v6H4v-6Zm12 0h4v6h-4v-6Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
-          </span>
-          <span class="nav-label">HR Management</span>
-        </a>
+        {% set hr_management_visible = ((permissions.get("manage_assignments") or permissions.get("pkwt_view")) and menu_visibility.get("assignments", true)) or (permissions.get("manage_policies") and menu_visibility.get("policies", true)) %}
+        {% if hr_management_visible %}
+        {% set hr_management_endpoint = request.endpoint if request is defined else "" %}
+        {% set hr_management_is_active = active in ['policies', 'assignments', 'rosters'] %}
+        {% if (permissions.get("manage_assignments") or permissions.get("pkwt_view")) and menu_visibility.get("assignments", true) %}
+          {% set hr_management_href = url_for('admin.assignments', tab='assignment') %}
+        {% elif permissions.get("manage_policies") and menu_visibility.get("policies", true) %}
+          {% set hr_management_href = url_for('admin.policies', tab='policies', policy_child_tab='list') %}
+        {% else %}
+          {% set hr_management_href = url_for('admin.timesheets') %}
+        {% endif %}
+        <div class="nav-disclosure{% if hr_management_is_active %} active{% endif %}">
+          <a href="{{ hr_management_href }}" class="nav-parent-button{% if hr_management_is_active %} active{% endif %}" title="HR Management">
+            <span class="nav-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none"><path d="M4 6h16v4H4V6Zm0 6h10v6H4v-6Zm12 0h4v6h-4v-6Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+            </span>
+            <span class="nav-label">HR Management</span>
+          </a>
+          {% if hr_management_is_active %}
+          {% include "dashboard/_hr_management_sidebar_children.html" %}
+          {% endif %}
+        </div>
         {% endif %}
         {% if permissions.get("manage_employees_view") and menu_visibility.get("employees", true) %}
         {% set employee_endpoint = request.endpoint or "" %}

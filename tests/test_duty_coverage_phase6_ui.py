@@ -66,7 +66,7 @@ def test_roster_child_tabs_and_global_replacement_label_follow_workspace_contrac
     assert response.status_code == 200
     body = response.get_data(as_text=True)
     assert ">Roster Harian</span>" in body
-    parent_nav = body.split('aria-label="Work Schedule Tabs"', 1)[1].split("</nav>", 1)[0]
+    parent_nav = body.split('aria-label="Work Schedule Workspace Tabs"', 1)[1].split("</nav>", 1)[0]
     parent_tabs = [
         ">Roster Harian</span>",
         ">Rotasi &amp; Regu</span>",
@@ -79,7 +79,7 @@ def test_roster_child_tabs_and_global_replacement_label_follow_workspace_contrac
     )
     assert ">Salin Roster</span>" not in parent_nav
     assert ">Import Roster</span>" not in parent_nav
-    daily_nav = body.split('aria-label="Roster Harian"', 1)[1].split("</nav>", 1)[0]
+    daily_nav = body.split('aria-label="Roster Harian Child Tabs"', 1)[1].split("</nav>", 1)[0]
     daily_tabs = [">Daftar Roster</span>", ">Salin Roster</span>", ">Import Roster</span>"]
     assert [daily_nav.index(label) for label in daily_tabs] == sorted(
         daily_nav.index(label) for label in daily_tabs
@@ -90,8 +90,11 @@ def test_roster_child_tabs_and_global_replacement_label_follow_workspace_contrac
     assert daily_nav.index("active") < daily_nav.index(">Daftar Roster</span>")
     assert ">Penggantian</span>" in body
     assert "roster_tab=duty-coverage" in body
-    assert body.index('<section class="card" data-roster-form>') < body.index(
+    assert body.index('aria-label="Roster Harian Child Tabs"') < body.index(
         '<section class="card roster-list-panel">'
+    )
+    assert body.index('<section class="card roster-list-panel">') < body.index(
+        '<section class="roster-daily-editor" data-roster-form'
     )
     assert body.count('<section class="card roster-list-panel">') == 1
     assert '<div class="table-wrap roster-list-table">' in body
@@ -112,11 +115,11 @@ def test_roster_child_tabs_and_global_replacement_label_follow_workspace_contrac
     assert "roster-list-panel" in legacy_body
     assert "roster-list-table" in legacy_body
     assert copy_child.status_code == 200
-    assert "data-roster-form" in copy_child.get_data(as_text=True)
+    assert "data-roster-form" not in copy_child.get_data(as_text=True)
     assert "data-roster-copy" in copy_child.get_data(as_text=True)
     assert '<section class="card roster-list-panel">' not in copy_child.get_data(as_text=True)
     assert import_legacy.status_code == 200
-    assert "data-roster-form" in import_legacy.get_data(as_text=True)
+    assert "data-roster-form" not in import_legacy.get_data(as_text=True)
     assert "data-roster-import" in import_legacy.get_data(as_text=True)
 
 

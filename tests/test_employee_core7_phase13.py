@@ -335,18 +335,19 @@ def test_assignment_workspace_is_tenant_scoped_and_hides_foreign_records(phase13
     assert foreign_count == 1
 
 
-def test_hr_management_navigation_defaults_to_assignment_list_and_keeps_roster_in_binder(phase13_db):
+def test_hr_management_navigation_defaults_to_assignment_form_and_exposes_workspace_children(phase13_db):
     root = Path(__file__).resolve().parents[1]
     base = (root / "templates/dashboard/base.html").read_text(encoding="utf-8")
-    binder = (root / "templates/dashboard/_hr_management_tabs.html").read_text(encoding="utf-8")
+    binder = (root / "templates/dashboard/_hr_management_sidebar_children.html").read_text(encoding="utf-8")
     employees = (root / "templates/dashboard/admin_employees.html").read_text(encoding="utf-8")
 
-    assert "url_for('admin.assignments', tab='list')" in base
-    assert "url_for('admin.rosters')" not in base
+    assert "url_for('admin.assignments', tab='assignment')" in base
     assert "url_for('admin.employees')" not in binder
-    assert "url_for('admin.assignments')" in binder
+    assert "url_for('admin.assignments', tab='assignment')" in binder
     assert "url_for('admin.rosters')" in binder
-    assert '_hr_management_tabs.html' not in employees
+    assert 'aria-label="HR Management submenu"' in binder
+    assert binder.count('class="nav-child-link') == 4
+    assert '_hr_management_sidebar_children.html' not in employees
 
 
 def test_employee_data_tab6_dedicated_detail_has_six_binder_tabs_and_lazy_state(phase13_db):

@@ -20,9 +20,9 @@ Timesheet owns reviewed/approved/locked attendance periods and entries. Overtime
 
 Payroll must not bypass required approvals or locks. Status is `PARTIAL` until target-environment operational handling of review, approval, lock, retry, and rollback is evidenced.
 
-Within HR Management, Timesheet and Overtime are grouped under the `Work Time`
-parent binder. Each remains a separate child workflow and retains its existing route,
-authorization, and domain ownership.
+HR Management exposes `Work Time` as a permission-aware sidebar child. Within that
+workspace, Timesheet and Overtime are parent binder tabs. Each retains its existing
+route, authorization, lifecycle, and domain ownership.
 
 Assignment Phase E membuktikan Timesheet key dan lookup memakai canonical
 `employee_id`; `employee_user_id`/email yang tersimpan hanya snapshot/account

@@ -28,8 +28,10 @@ def test_admin_timesheet_overtime_ui_is_available_in_hr_management(tmp_path, mon
     overtime_html = overtime_response.get_data(as_text=True)
     assert 'data-workspace-mode="timesheet"' in timesheet_html
     assert 'data-workspace-mode="overtime"' in overtime_html
-    assert 'aria-label="Work Time Tabs"' in timesheet_html
-    assert 'aria-label="Work Time Tabs"' in overtime_html
+    assert 'aria-label="Work Time Workspace Tabs"' in timesheet_html
+    assert 'aria-label="Work Time Workspace Tabs"' in overtime_html
+    assert 'aria-label="HR Management submenu"' in timesheet_html
+    assert 'class="nav-child-link active" href="/dashboard/admin/timesheets" aria-current="page">Work Time</a>' in timesheet_html
     assert "Work Time" in timesheet_html
     assert "Work Time" in overtime_html
     assert "data-tso-generate-form" in timesheet_html
@@ -52,14 +54,15 @@ def test_admin_timesheet_overtime_ui_is_available_in_hr_management(tmp_path, mon
 
 def test_admin_timesheet_overtime_tab_and_contract_markers_exist():
     root = Path(presensi.__file__).resolve().parent
-    tabs = (root / "templates/dashboard/_hr_management_tabs.html").read_text(encoding="utf-8")
+    tabs = (root / "templates/dashboard/_hr_management_sidebar_children.html").read_text(encoding="utf-8")
     page = (root / "templates/dashboard/admin_timesheet_overtime.html").read_text(encoding="utf-8")
 
     assert "admin.timesheets" in tabs
-    assert "admin.overtime" not in tabs
-    assert ">Work Time</span>" in tabs
-    assert "hr_management_active in ['timesheet', 'overtime', 'work_time']" in tabs
-    assert 'aria-label="Work Time Tabs"' in page
+    assert "admin.overtime" in tabs
+    assert ">Work Time</a>" in tabs
+    assert "hr_management_endpoint in ['admin.timesheets', 'admin.overtime']" in tabs
+    assert 'aria-label="Work Time Workspace Tabs"' in page
+    assert page.count('class="tab-btn hr-binder-tab') == 2
     assert 'href="{{ url_for(\'admin.timesheets\') }}"' in page
     assert 'href="{{ url_for(\'admin.overtime\') }}"' in page
     assert "Canonical Timesheet" in page
@@ -70,19 +73,19 @@ def test_admin_timesheet_overtime_tab_and_contract_markers_exist():
     assert "detail.hidden = false" in page
 
 
-def test_hr_management_tabs_follow_operational_lifecycle_order():
+def test_hr_management_sidebar_children_follow_operational_lifecycle_order():
     root = Path(presensi.__file__).resolve().parent
-    tabs = (root / "templates/dashboard/_hr_management_tabs.html").read_text(
+    tabs = (root / "templates/dashboard/_hr_management_sidebar_children.html").read_text(
         encoding="utf-8"
     )
 
     labels = [
-        ">Assignment</span>",
-        ">Work Rules</span>",
-        ">Work Schedule</span>",
-        ">Work Time</span>",
+        ">Assignment</a>",
+        ">Work Rules</a>",
+        ">Work Schedule</a>",
+        ">Work Time</a>",
     ]
     assert [tabs.index(label) for label in labels] == sorted(
         tabs.index(label) for label in labels
     )
-    assert tabs.count("{% set hr_tab.index = hr_tab.index + 1 %}") == len(labels)
+    assert tabs.count('class="nav-child-link') == len(labels)

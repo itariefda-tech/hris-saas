@@ -1194,7 +1194,6 @@ def test_shift_workmode_phase5_admin_settings_ui_markers():
     settings_template = (root / "templates" / "dashboard" / "admin_settings.html").read_text(encoding="utf-8")
     policies_template = (root / "templates" / "dashboard" / "admin_policies.html").read_text(encoding="utf-8")
     base_template = (root / "templates" / "dashboard" / "base.html").read_text(encoding="utf-8")
-
     assert "Shift & Work Mode" not in settings_template
     assert "data-shift-master-ui" not in settings_template
     assert "data-work-mode-policy-ui" not in settings_template
@@ -1433,9 +1432,12 @@ def test_shift_workmode_phase7_roster_upsert_overrides_assignment(workforce_saas
 def test_shift_workmode_phase7_roster_ui_markers():
     root = Path(presensi.__file__).resolve().parent
     base_template = (root / "templates" / "dashboard" / "base.html").read_text(encoding="utf-8")
+    hr_sidebar = (root / "templates" / "dashboard" / "_hr_management_sidebar_children.html").read_text(encoding="utf-8")
     roster_template = (root / "templates" / "dashboard" / "admin_rosters.html").read_text(encoding="utf-8")
+    dashboard_css = (root / "static" / "css" / "dashboard.css").read_text(encoding="utf-8")
 
-    assert "admin.rosters" in base_template
+    assert '_hr_management_sidebar_children.html' in base_template
+    assert "admin.rosters" in hr_sidebar
     assert "data-roster-ui" in roster_template
     assert "data-roster-form" in roster_template
     assert "admin.rosters_save" in roster_template
@@ -1455,17 +1457,25 @@ def test_shift_workmode_phase7_roster_ui_markers():
     assert ">Roster Harian</span>" in roster_template
     assert ">Atur Roster Harian<" in roster_template
     assert 'class="card roster-list-panel"' in roster_template
+    assert roster_template.index('aria-label="Roster Harian Child Tabs"') < roster_template.index(
+        'class="card roster-list-panel"'
+    )
+    assert roster_template.index('class="card roster-list-panel"') < roster_template.index(
+        'class="roster-daily-editor" data-roster-form'
+    )
+    assert ".hr-settings-shell .roster-daily-binder-tabs" in dashboard_css
+    assert "width:180px;" in dashboard_css
     assert '{{ rosters|length }} roster' in roster_template
     assert ">Apply</button>" in roster_template
     assert "Belum ada roster pada filter yang dipilih." in roster_template
     assert "Create / Update" not in roster_template
-    parent_nav = roster_template.split('aria-label="Work Schedule Tabs"', 1)[1].split("</nav>", 1)[0]
+    parent_nav = roster_template.split('aria-label="Work Schedule Workspace Tabs"', 1)[1].split("</nav>", 1)[0]
     assert parent_nav.index(">Roster Harian</span>") < parent_nav.index(">Rotasi &amp; Regu</span>")
     assert parent_nav.index(">Rotasi &amp; Regu</span>") < parent_nav.index(">Bulk Shift</span>")
     assert parent_nav.index(">Bulk Shift</span>") < parent_nav.index(">Lock Roster</span>")
     assert ">Salin Roster</span>" not in parent_nav
     assert ">Import Roster</span>" not in parent_nav
-    daily_nav = roster_template.split('aria-label="Roster Harian"', 1)[1].split("</nav>", 1)[0]
+    daily_nav = roster_template.split('aria-label="Roster Harian Child Tabs"', 1)[1].split("</nav>", 1)[0]
     assert daily_nav.index(">Daftar Roster</span>") < daily_nav.index(">Salin Roster</span>")
     assert daily_nav.index(">Salin Roster</span>") < daily_nav.index(">Import Roster</span>")
     assert "daily_view == 'list'" in daily_nav

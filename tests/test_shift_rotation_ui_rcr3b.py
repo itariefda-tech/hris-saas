@@ -38,7 +38,7 @@ def test_rcr3b_read_model_and_page_are_tenant_scoped_and_server_rendered(r1b_db)
     assert response.status_code == 200
     html = response.get_data(as_text=True)
     assert 'data-rotation-ui' in html
-    assert 'aria-label="Rotasi dan Regu"' in html
+    assert 'aria-label="Rotasi dan Regu Child Tabs"' in html
     assert 'aria-current="page"' in html
     assert setup["template_id"]
     assert "RCR2 3 Shift 4 Regu" in html
@@ -79,8 +79,9 @@ def test_rcr3b_read_model_and_page_are_tenant_scoped_and_server_rendered(r1b_db)
     assert ".rotation-generate-form-grid {\n  grid-template-columns: repeat(4, minmax(0, 1fr));\n}" in styles
     assert ".rotation-template-form-grid {\n  grid-template-columns: repeat(4, minmax(0, 1fr));\n}" in styles
     assert ".rotation-form-grid > .form-row {\n  grid-template-columns: 1fr;\n  gap: 6px;" in styles
-    assert ".tab-btn.rotation-binder-tab.active" in styles
-    assert "html[data-theme=\"light\"] .tab-btn.rotation-binder-tab.active" in styles
+    assert 'class="tabs hr-management-child-tabs rotation-child-tabs"' in partial
+    assert ".tab-btn.hr-management-child-tab.active" in styles
+    assert "html[data-theme=\"light\"] .hr-settings-shell .tab-btn.hr-management-child-tab.active" in styles
     assert "rgba(14,165,233,.16), rgba(34,197,94,.1) 52%, rgba(250,204,21,.12)" in styles
     assert "rgba(246, 211, 139, .72)" not in styles
     assert "rgba(222, 169, 82, .56)" not in styles
@@ -254,7 +255,7 @@ def test_rcr3b_browser_wizard_previews_applies_reloads_and_stays_responsive(r1b_
             assert page.get_by_text("Batch sudah diterapkan").is_visible()
             assert page.locator("[data-rotation-apply]").count() == 0
             page.set_viewport_size({"width": 390, "height": 844})
-            assert page.locator(".rotation-binder-tabs").is_visible()
+            assert page.locator(".rotation-child-tabs").is_visible()
             body_widths = page.evaluate(
                 "() => ({ scroll: document.body.scrollWidth, client: document.documentElement.clientWidth })"
             )

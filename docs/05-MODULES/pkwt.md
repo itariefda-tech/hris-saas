@@ -19,9 +19,9 @@ code_references:
 
 PKWT owns fixed-term employment contract data, validation, audit trail, document-related contract fields, and its Employee relationship. The active service is `services/pkwt.py`; explicit persistence is defined by `migrations/20260721_pkwt_domain.sql`.
 
-The PKWT create form and list are presented together in the `PKWT` child workspace under
-the HR Management `Assignment` parent tab. This navigation placement does not merge PKWT
-with Assignment at the domain or persistence layer.
+The PKWT create form and list are presented together in the `PKWT` parent binder inside
+the HR Management sidebar child `Assignment`. This navigation placement does not merge
+PKWT with Assignment at the domain or persistence layer.
 
 Status is `PARTIAL`: service/migration/test foundations exist; import, notification, document, and UI claims must be verified against runtime consumers before expansion.
 

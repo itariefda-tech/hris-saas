@@ -4080,6 +4080,20 @@ html[data-theme="light"] .admin-theme-pill input:checked + .admin-theme-pill__la
   gap:8px;
   margin-bottom:12px;
 }
+.hr-settings-shell .roster-daily-binder-tabs,
+.hr-settings-shell .rotation-child-tabs{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:stretch;
+  justify-content:flex-start;
+}
+.hr-settings-shell .roster-daily-binder-tabs .hr-management-child-tab,
+.hr-settings-shell .rotation-child-tabs .hr-management-child-tab{
+  width:180px;
+  min-width:180px;
+  max-width:180px;
+  flex:0 0 180px;
+}
 .hr-settings-shell .organization-setup-child-tabs--compact,
 .hr-settings-shell .hr-management-child-tabs--compact,
 .hr-settings-shell .live-report-child-tabs--compact{
@@ -4094,21 +4108,6 @@ html[data-theme="light"] .admin-theme-pill input:checked + .admin-theme-pill__la
   min-width:220px !important;
   max-width:100%;
   flex:0 0 220px !important;
-}
-.hr-settings-shell .hr-management-child-tabs--compact.work-rules-child-tabs{
-  display:grid;
-  grid-template-columns:repeat(6, minmax(140px, 1fr));
-  flex-wrap:nowrap;
-  width:100%;
-  overflow-x:auto;
-  overscroll-behavior-x:contain;
-  scrollbar-width:thin;
-}
-.hr-settings-shell .hr-management-child-tabs--compact.work-rules-child-tabs .hr-management-child-tab{
-  width:auto !important;
-  min-width:0 !important;
-  max-width:none;
-  flex:0 0 auto !important;
 }
 .hr-settings-shell .tab-btn.organization-setup-child-tab,
 .hr-settings-shell .tab-btn.hr-management-child-tab,
@@ -4321,50 +4320,6 @@ html[data-theme="light"] .hr-settings-shell .tab-btn.live-report-child-tab.activ
 
 .rotation-intro > div > p {
   margin: 0;
-}
-
-.tabs.rotation-binder-tabs {
-  display: flex;
-  gap: 8px;
-  overflow-x: auto;
-  padding-bottom: 4px;
-  scrollbar-width: thin;
-}
-
-.tab-btn.rotation-binder-tab {
-  display: inline-flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 8px;
-  min-height: 42px;
-}
-
-.tab-btn.rotation-binder-tab.active,
-.tab-btn.rotation-binder-tab[aria-current="page"] {
-  border-color: var(--primary);
-  background: linear-gradient(135deg, rgba(56,189,248,.22), rgba(34,197,94,.14));
-  box-shadow: none;
-  color: var(--text);
-}
-
-.rotation-binder-tab.active .hr-binder-tab__index,
-.rotation-binder-tab[aria-current="page"] .hr-binder-tab__index {
-  background: linear-gradient(135deg, rgba(56,189,248,.26), rgba(34,197,94,.18));
-  color: var(--text);
-}
-
-html[data-theme="light"] .tab-btn.rotation-binder-tab.active,
-html[data-theme="light"] .tab-btn.rotation-binder-tab[aria-current="page"] {
-  border-color: rgba(14,165,233,.46);
-  background: linear-gradient(135deg, rgba(14,165,233,.16), rgba(34,197,94,.1) 52%, rgba(250,204,21,.12));
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.75), 0 10px 24px rgba(14,165,233,.1);
-  color: var(--text);
-}
-
-html[data-theme="light"] .rotation-binder-tab.active .hr-binder-tab__index,
-html[data-theme="light"] .rotation-binder-tab[aria-current="page"] .hr-binder-tab__index {
-  background: linear-gradient(135deg, rgba(37,99,235,.16), rgba(22,163,74,.12));
-  color: var(--text);
 }
 
 .rotation-layout {

@@ -26,9 +26,11 @@ code_references:
 
 Assignment owns tenant-scoped, dated deployment of an employee to client/site/project/operational context, including readiness and history. `services/assignment.py` contains the active repository/service boundary; `assignments` and `pending_employee_assignments` are the current persistence surfaces.
 
-Navigation groups the Assignment workspace and PKWT workspace under the HR Management
-parent tab `Assignment`. This is a UI/navigation grouping only: PKWT remains a separate
-contract domain, service, permission set, persistence model, and audit boundary.
+HR Management exposes `Assignment` as a permission-aware sidebar child. Its landing
+route defaults to the Assignment workspace with the create form first. Within that
+workspace, `Assignment` and `PKWT` are parent binder tabs. This is a UI/navigation
+grouping only: PKWT remains a separate contract domain, service, permission set,
+persistence model, and audit boundary.
 
 Employee owns identity/lifecycle and Organization owns structure. Movement may initiate assignment effects but does not replace the canonical assignment record. Work-plan and Attendance consumers must resolve through the governed assignment/roster contract.
 

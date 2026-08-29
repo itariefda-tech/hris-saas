@@ -55,13 +55,11 @@
 {% block body %}
 <div class="hr-settings-shell">
   <div class="card hr-binder">
-    {% set hr_management_active = workspace_mode %}
-    {% include "dashboard/_hr_management_tabs.html" %}
+    <nav class="tabs hr-binder-tabs" aria-label="Work Time Workspace Tabs">
+      <a class="tab-btn hr-binder-tab {% if workspace_mode == 'timesheet' %}active{% endif %}" href="{{ url_for('admin.timesheets') }}" {% if workspace_mode == 'timesheet' %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">01</span><span class="hr-binder-tab__label">Timesheet</span></a>
+      <a class="tab-btn hr-binder-tab {% if workspace_mode == 'overtime' %}active{% endif %}" href="{{ url_for('admin.overtime') }}" {% if workspace_mode == 'overtime' %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">02</span><span class="hr-binder-tab__label">Overtime</span></a>
+    </nav>
     <div class="hr-binder-panel tso-shell" data-tso-root data-workspace-mode="{{ workspace_mode }}">
-      <nav class="tabs hr-management-child-tabs" aria-label="Work Time Tabs">
-        <a class="tab-btn hr-management-child-tab {% if workspace_mode == 'timesheet' %}active{% endif %}" href="{{ url_for('admin.timesheets') }}" {% if workspace_mode == 'timesheet' %}aria-current="page"{% endif %}><span>Timesheet</span></a>
-        <a class="tab-btn hr-management-child-tab {% if workspace_mode == 'overtime' %}active{% endif %}" href="{{ url_for('admin.overtime') }}" {% if workspace_mode == 'overtime' %}aria-current="page"{% endif %}><span>Overtime</span></a>
-      </nav>
       {% if workspace_mode == "timesheet" %}
       <section class="tso-card">
         <div class="tso-card-head">

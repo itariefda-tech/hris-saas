@@ -13,13 +13,11 @@
 {% block body %}
 <div class="hr-settings-shell">
   <div class="card hr-binder">
-    {% set hr_management_active = "assignment" %}
-    {% include "dashboard/_hr_management_tabs.html" %}
+    <nav class="tabs hr-binder-tabs" aria-label="Assignment Workspace Tabs">
+      <a class="tab-btn hr-binder-tab" href="{{ url_for('admin.assignments', tab='assignment') }}"><span class="hr-binder-tab__index">01</span><span class="hr-binder-tab__label">Assignment</span></a>
+      <a class="tab-btn hr-binder-tab active" href="{{ url_for('admin.assignments', tab='pkwt') }}" aria-current="page"><span class="hr-binder-tab__index">02</span><span class="hr-binder-tab__label">PKWT</span></a>
+    </nav>
     <div class="hr-binder-panel pkwt-shell" data-pkwt-root>
-  <nav class="tabs hr-management-child-tabs hr-management-child-tabs--compact" aria-label="Assignment Tabs">
-    <a class="tab-btn hr-management-child-tab" href="{{ url_for('admin.assignments', tab='assignment') }}"><span>Assignment</span></a>
-    <a class="tab-btn hr-management-child-tab active" href="{{ url_for('admin.assignments', tab='pkwt') }}" aria-current="page"><span>PKWT</span></a>
-  </nav>
   <nav class="tabs hr-management-child-tabs hr-management-child-tabs--compact" aria-label="PKWT legacy view" hidden>
     <button class="tab-btn hr-management-child-tab active" type="button" data-pkwt-tab="list" aria-selected="true"><span>Daftar PKWT</span></button>
     <button class="tab-btn hr-management-child-tab" type="button" data-pkwt-tab="create" aria-selected="false"><span>Create PKWT</span></button>

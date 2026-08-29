@@ -18,6 +18,7 @@
   .roster-bulk-filter-grid .btn-row { align-self:end; flex-wrap:nowrap; gap:8px; width:max-content; }
   .roster-bulk-filter-grid .btn-row > .btn { display:inline-flex; align-items:center; justify-content:center; flex:0 0 auto; width:auto; min-width:0; text-align:center; }
   .roster-list-panel { display:grid; gap:14px; }
+  .roster-daily-editor { display:grid; gap:12px; padding-bottom:18px; border-bottom:1px solid var(--border); }
   .roster-list-head { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
   .roster-list-head h3 { margin:0 0 3px; }
   .roster-list-head p { margin:0; }
@@ -146,93 +147,40 @@
 
 <div class="hr-settings-shell">
 <div class="card hr-binder">
-  {% if user.role != 'client_admin' %}
-  {% set hr_management_active = "work_schedule" %}
-  {% include "dashboard/_hr_management_tabs.html" %}
-  {% endif %}
+  {% set work_schedule_tab = namespace(index=1) %}
+  <nav class="tabs hr-binder-tabs" aria-label="Work Schedule Workspace Tabs">
+    {% if user.role != 'client_admin' %}
+    <a class="tab-btn hr-binder-tab {% if roster_tab == 'daily' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='daily', month=month_key) }}" title="Atur dan periksa roster per employee dan tanggal" {% if roster_tab == 'daily' %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">{{ "%02d"|format(work_schedule_tab.index) }}</span><span class="hr-binder-tab__label">Roster Harian</span></a>
+    {% set work_schedule_tab.index = work_schedule_tab.index + 1 %}
+    {% endif %}
+    <a class="tab-btn hr-binder-tab {% if roster_tab == 'rotation' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='rotation', rotation_view='templates') }}" title="Generate roster dari pola shift dan pembagian regu" {% if roster_tab == 'rotation' %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">{{ "%02d"|format(work_schedule_tab.index) }}</span><span class="hr-binder-tab__label">Rotasi &amp; Regu</span></a>
+    {% set work_schedule_tab.index = work_schedule_tab.index + 1 %}
+    {% if user.role != 'client_admin' %}
+    <a class="tab-btn hr-binder-tab {% if roster_tab == 'bulk' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='bulk', month=month_key) }}" title="Atur shift banyak employee sekaligus" {% if roster_tab == 'bulk' %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">{{ "%02d"|format(work_schedule_tab.index) }}</span><span class="hr-binder-tab__label">Bulk Shift</span></a>
+    {% set work_schedule_tab.index = work_schedule_tab.index + 1 %}
+    <a class="tab-btn hr-binder-tab {% if roster_tab == 'lock' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='lock', month=month_key, site_id=filters.site_id or '', employee_user_id=filters.employee_user_id or '') }}" title="Periksa kesiapan lalu lock roster untuk operasional" {% if roster_tab == 'lock' %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">{{ "%02d"|format(work_schedule_tab.index) }}</span><span class="hr-binder-tab__label">Lock Roster</span></a>
+    {% set work_schedule_tab.index = work_schedule_tab.index + 1 %}
+    {% if duty_coverage_ui.feature.enabled and duty_coverage_ui.permissions.view %}
+    <a class="tab-btn hr-binder-tab {% if roster_tab == 'duty-coverage' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='duty-coverage', month=month_key) }}" title="Kelola employee pengganti saat roster tidak dapat dijalankan" {% if roster_tab == 'duty-coverage' %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">{{ "%02d"|format(work_schedule_tab.index) }}</span><span class="hr-binder-tab__label">Penggantian</span></a>
+    {% endif %}
+    {% endif %}
+  </nav>
   <div class="hr-binder-panel">
 <div class="roster-shell" data-roster-ui>
   {% for msg in get_flashed_messages() %}
   <div class="alert info" role="status" aria-live="polite">{{ msg }}</div>
   {% endfor %}
 
-  <nav class="tabs hr-management-child-tabs" aria-label="Work Schedule Tabs">
-    {% if user.role != 'client_admin' %}
-    <a class="tab-btn hr-management-child-tab {% if roster_tab == 'daily' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='daily', month=month_key) }}" title="Atur dan periksa roster per employee dan tanggal" {% if roster_tab == 'daily' %}aria-current="page"{% endif %}><span>Roster Harian</span></a>
-    {% endif %}
-    <a class="tab-btn hr-management-child-tab {% if roster_tab == 'rotation' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='rotation', rotation_view='templates') }}" title="Generate roster dari pola shift dan pembagian regu" {% if roster_tab == 'rotation' %}aria-current="page"{% endif %}><span>Rotasi &amp; Regu</span></a>
-    {% if user.role != 'client_admin' %}
-    <a class="tab-btn hr-management-child-tab {% if roster_tab == 'bulk' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='bulk', month=month_key) }}" title="Atur shift banyak employee sekaligus" {% if roster_tab == 'bulk' %}aria-current="page"{% endif %}><span>Bulk Shift</span></a>
-    <a class="tab-btn hr-management-child-tab {% if roster_tab == 'lock' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='lock', month=month_key, site_id=filters.site_id or '', employee_user_id=filters.employee_user_id or '') }}" title="Periksa kesiapan lalu lock roster untuk operasional" {% if roster_tab == 'lock' %}aria-current="page"{% endif %}><span>Lock Roster</span></a>
-    {% if duty_coverage_ui.feature.enabled and duty_coverage_ui.permissions.view %}
-    <a class="tab-btn hr-management-child-tab {% if roster_tab == 'duty-coverage' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='duty-coverage', month=month_key) }}" title="Kelola employee pengganti saat roster tidak dapat dijalankan" {% if roster_tab == 'duty-coverage' %}aria-current="page"{% endif %}><span>Penggantian</span></a>
-    {% endif %}
-    {% endif %}
-  </nav>
-
   {% if roster_tab == "daily" %}
-  <section class="card" data-roster-form>
-    <div style="font-weight:700; margin-bottom:8px;">Atur Roster Harian</div>
-    <form class="roster-form-grid roster-daily-form-grid" method="post" action="{{ url_for('admin.rosters_save') }}">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-      <input type="hidden" name="month" value="{{ month_key }}" />
-      <div class="form-row">
-        <label class="label" for="roster-assignment">Assignment</label>
-        <select class="input" id="roster-assignment" name="assignment_id" required>
-          <option value="">Pilih assignment aktif</option>
-          {% for item in assignments %}
-          <option value="{{ item.assignment_id }}">{{ item.employee_name or item.employee_email }} · {{ item.site_name or "-" }}</option>
-          {% endfor %}
-        </select>
-      </div>
-      <div class="form-row">
-        <label class="label" for="roster-date">Tanggal</label>
-        <input class="input" id="roster-date" type="date" name="roster_date" min="{{ date_from }}" max="{{ date_to }}" required />
-      </div>
-      <div class="form-row" data-roster-shift-ui>
-        <label class="label" for="roster-shift">Shift</label>
-        <select class="input" id="roster-shift" name="shift_id">
-          <option value="">Pilih Shift</option>
-          {% for sh in shift_options %}
-          <option value="{{ sh.id }}">{{ sh.name }}{% if sh.code %} · {{ sh.code }}{% endif %}{% if sh.is_off_day %} · Off Day{% endif %}</option>
-          {% endfor %}
-        </select>
-      </div>
-      <div class="form-row" data-roster-workmode-ui>
-        <label class="label" for="roster-work-mode">Work Mode</label>
-        <select class="input" id="roster-work-mode" name="work_mode_policy_id" required>
-          <option value="">Pilih Work Mode</option>
-          {% for wm in work_mode_options %}
-          <option value="{{ wm.id }}">{% if wm.key == "ONSITE" %}Office{% elif wm.key == "CLIENT_VISIT" %}Visit{% elif wm.key == "REMOTE" %}Remote{% else %}{{ wm.name }}{% endif %}</option>
-          {% endfor %}
-        </select>
-      </div>
-      <div class="form-row">
-        <label class="label" for="roster-status">Status</label>
-        <select class="input" id="roster-status" name="status">
-          <option value="scheduled">Scheduled</option>
-          <option value="cancelled">Cancelled</option>
-        </select>
-      </div>
-      <div class="form-row full">
-        <label class="label" for="roster-notes">Notes</label>
-        <input class="input" id="roster-notes" name="notes" placeholder="Opsional" />
-      </div>
-      <div class="btn-row full">
-        <button class="btn primary" type="submit">Simpan Roster</button>
-      </div>
-    </form>
-  </section>
-
-  <nav class="tabs rotation-binder-tabs roster-daily-binder-tabs" aria-label="Roster Harian">
-    <a class="tab-btn rotation-binder-tab {% if daily_view == 'list' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='daily', daily_view='list', month=month_key, site_id=filters.site_id or '', employee_user_id=filters.employee_user_id or '') }}" {% if daily_view == 'list' %}aria-current="page"{% endif %}>
-      <span class="hr-binder-tab__index">01</span><span>Daftar Roster</span>
+  <nav class="tabs hr-management-child-tabs roster-daily-binder-tabs" aria-label="Roster Harian Child Tabs">
+    <a class="tab-btn hr-management-child-tab {% if daily_view == 'list' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='daily', daily_view='list', month=month_key, site_id=filters.site_id or '', employee_user_id=filters.employee_user_id or '') }}" {% if daily_view == 'list' %}aria-current="page"{% endif %}>
+      <span>Daftar Roster</span>
     </a>
-    <a class="tab-btn rotation-binder-tab {% if daily_view == 'copy' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='daily', daily_view='copy', month=month_key) }}" {% if daily_view == 'copy' %}aria-current="page"{% endif %}>
-      <span class="hr-binder-tab__index">02</span><span>Salin Roster</span>
+    <a class="tab-btn hr-management-child-tab {% if daily_view == 'copy' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='daily', daily_view='copy', month=month_key) }}" {% if daily_view == 'copy' %}aria-current="page"{% endif %}>
+      <span>Salin Roster</span>
     </a>
-    <a class="tab-btn rotation-binder-tab {% if daily_view == 'import' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='daily', daily_view='import', month=month_key) }}" {% if daily_view == 'import' %}aria-current="page"{% endif %}>
-      <span class="hr-binder-tab__index">03</span><span>Import Roster</span>
+    <a class="tab-btn hr-management-child-tab {% if daily_view == 'import' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='daily', daily_view='import', month=month_key) }}" {% if daily_view == 'import' %}aria-current="page"{% endif %}>
+      <span>Import Roster</span>
     </a>
   </nav>
 
@@ -250,10 +198,67 @@
     <header class="roster-list-head">
       <div>
         <h3>Daftar Roster</h3>
-        <p class="muted">Cari dan lihat roster berdasarkan bulan, site, dan employee.</p>
+        <p class="muted">Atur, cari, dan lihat roster berdasarkan bulan, site, dan employee.</p>
       </div>
       <span class="roster-list-count">{{ rosters|length }} roster</span>
     </header>
+    <section class="roster-daily-editor" data-roster-form aria-labelledby="roster-daily-editor-title">
+      <header class="roster-list-head">
+        <div>
+          <h3 id="roster-daily-editor-title">Atur Roster Harian</h3>
+          <p class="muted">Tambahkan assignment ke roster pada tanggal dan pola kerja yang dipilih.</p>
+        </div>
+      </header>
+      <form class="roster-form-grid roster-daily-form-grid" method="post" action="{{ url_for('admin.rosters_save') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <input type="hidden" name="month" value="{{ month_key }}" />
+        <div class="form-row">
+          <label class="label" for="roster-assignment">Assignment</label>
+          <select class="input" id="roster-assignment" name="assignment_id" required>
+            <option value="">Pilih assignment aktif</option>
+            {% for item in assignments %}
+            <option value="{{ item.assignment_id }}">{{ item.employee_name or item.employee_email }} · {{ item.site_name or "-" }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-row">
+          <label class="label" for="roster-date">Tanggal</label>
+          <input class="input" id="roster-date" type="date" name="roster_date" min="{{ date_from }}" max="{{ date_to }}" required />
+        </div>
+        <div class="form-row" data-roster-shift-ui>
+          <label class="label" for="roster-shift">Shift</label>
+          <select class="input" id="roster-shift" name="shift_id">
+            <option value="">Pilih Shift</option>
+            {% for sh in shift_options %}
+            <option value="{{ sh.id }}">{{ sh.name }}{% if sh.code %} · {{ sh.code }}{% endif %}{% if sh.is_off_day %} · Off Day{% endif %}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-row" data-roster-workmode-ui>
+          <label class="label" for="roster-work-mode">Work Mode</label>
+          <select class="input" id="roster-work-mode" name="work_mode_policy_id" required>
+            <option value="">Pilih Work Mode</option>
+            {% for wm in work_mode_options %}
+            <option value="{{ wm.id }}">{% if wm.key == "ONSITE" %}Office{% elif wm.key == "CLIENT_VISIT" %}Visit{% elif wm.key == "REMOTE" %}Remote{% else %}{{ wm.name }}{% endif %}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-row">
+          <label class="label" for="roster-status">Status</label>
+          <select class="input" id="roster-status" name="status">
+            <option value="scheduled">Scheduled</option>
+            <option value="cancelled">Cancelled</option>
+          </select>
+        </div>
+        <div class="form-row full">
+          <label class="label" for="roster-notes">Notes</label>
+          <input class="input" id="roster-notes" name="notes" placeholder="Opsional" />
+        </div>
+        <div class="btn-row full">
+          <button class="btn primary" type="submit">Simpan Roster</button>
+        </div>
+      </form>
+    </section>
     <form class="roster-filter-grid roster-holiday-form-grid roster-list-filter-grid" method="get" action="{{ url_for('admin.rosters') }}">
       <input type="hidden" name="roster_tab" value="daily" />
       <div class="form-row">

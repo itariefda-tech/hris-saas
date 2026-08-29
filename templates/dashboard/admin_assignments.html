@@ -27,15 +27,19 @@
 {% set assignment_tab = 'pkwt' if requested_assignment_tab == 'pkwt' else 'assignment' %}
 <div class="hr-settings-shell">
 <div class="card hr-binder">
-  {% set hr_management_active = "assignment" %}
-  {% include "dashboard/_hr_management_tabs.html" %}
+  {% set assignment_parent_index = namespace(value=1) %}
+  <nav class="tabs hr-binder-tabs" aria-label="Assignment Workspace Tabs">
+    <a class="tab-btn hr-binder-tab {% if assignment_tab == 'assignment' %}active{% endif %}" href="{{ url_for('admin.assignments', tab='assignment') }}" {% if assignment_tab == 'assignment' %}aria-current="page"{% endif %}>
+      <span class="hr-binder-tab__index">{{ "%02d"|format(assignment_parent_index.value) }}</span><span class="hr-binder-tab__label">Assignment</span>
+    </a>
+    {% set assignment_parent_index.value = assignment_parent_index.value + 1 %}
+    {% if permissions.get('pkwt_view', false) %}
+    <a class="tab-btn hr-binder-tab {% if assignment_tab == 'pkwt' %}active{% endif %}" href="{{ url_for('admin.assignments', tab='pkwt') }}" {% if assignment_tab == 'pkwt' %}aria-current="page"{% endif %}>
+      <span class="hr-binder-tab__index">{{ "%02d"|format(assignment_parent_index.value) }}</span><span class="hr-binder-tab__label">PKWT</span>
+    </a>
+    {% endif %}
+  </nav>
   <div class="hr-binder-panel">
-<nav class="tabs hr-management-child-tabs hr-management-child-tabs--compact" aria-label="Assignment Tabs">
-  <a class="tab-btn hr-management-child-tab {% if assignment_tab == 'assignment' %}active{% endif %}" href="{{ url_for('admin.assignments', tab='assignment') }}" {% if assignment_tab == 'assignment' %}aria-current="page"{% endif %}><span>Assignment</span></a>
-  {% if permissions.get('pkwt_view', false) %}
-  <a class="tab-btn hr-management-child-tab {% if assignment_tab == 'pkwt' %}active{% endif %}" href="{{ url_for('admin.assignments', tab='pkwt') }}" {% if assignment_tab == 'pkwt' %}aria-current="page"{% endif %}><span>PKWT</span></a>
-  {% endif %}
-</nav>
 {% if assignment_tab == "assignment" %}
 <div class="assignment-workspace">
 <div class="card" id="add-assignment">

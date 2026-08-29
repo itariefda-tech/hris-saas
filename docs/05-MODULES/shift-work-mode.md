@@ -49,10 +49,13 @@ schedule authority. Runtime resolution is roster-only: Assignment and legacy Sit
 Shift availability are not schedule fallbacks. Dated Assignment remains a separate
 eligibility/context owner for authoring workflows.
 
-HR Management groups Attendance Policies, Shift, Work Mode, Holiday Calendar, Leave
-Policy, and Break Management under the `Work Rules` parent workspace. This is a UI
-grouping for setup and regulation only; it does not change the canonical Roster,
-policy, or Work Mode ownership contracts.
+HR Management exposes `Work Rules` and `Work Schedule` as permission-aware sidebar
+children. Attendance Policies, Shift, Work Mode, Holiday Calendar, Leave Policy, and
+Break Time are parent binder tabs inside Work Rules. Roster Harian, Rotasi & Regu,
+Bulk Shift, Lock Roster, and feature-gated Penggantian are parent binder tabs inside
+Work Schedule. Existing third-level navigation under Roster Harian and Rotasi & Regu
+uses child binders. This grouping is presentation-only and does not change canonical
+Roster, policy, Work Mode, Assignment, or Attendance ownership contracts.
 
 Daftar Roster menyediakan Edit dan Hapus hanya untuk roster yang belum Final,
 belum dipakai oleh snapshot Attendance, dan bukan hasil flow `Penggantian`.

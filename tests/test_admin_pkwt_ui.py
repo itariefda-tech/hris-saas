@@ -33,8 +33,8 @@ def test_pkwt_template_renders_workspace_and_api_loader():
     assert 'class="hr-settings-shell"' in html
     assert 'class="card hr-binder"' in html
     assert 'class="hr-binder-panel pkwt-shell"' in html
-    assert 'class="tabs hr-management-child-tabs hr-management-child-tabs--compact"' in html
-    assert 'class="tab-btn hr-management-child-tab active"' in html
+    assert 'aria-label="Assignment Workspace Tabs"' in html
+    assert 'class="tab-btn hr-binder-tab active"' in html
     assert 'data-pkwt-panel="list"' in html and 'data-pkwt-panel="list" hidden' not in html
     assert 'class="pkwt-filter-row"' in html
     assert "min-width:300px" in html

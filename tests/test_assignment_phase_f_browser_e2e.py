@@ -81,6 +81,14 @@ def test_phase_f_browser_activation_hard_reload_and_optional_account_contract(
             f"{base_url}/dashboard/admin/assignments?tab=create",
             wait_until="networkidle",
         )
+        assert page.get_by_role("navigation", name="Assignment Workspace Tabs").is_visible()
+        assert page.get_by_role("link", name="HR Management", exact=True).get_attribute(
+            "href"
+        ).endswith("/dashboard/admin/assignments?tab=assignment")
+        assert page.locator('[aria-label="HR Management submenu"]').get_by_role(
+            "link", name="Assignment", exact=True
+        ).get_attribute("aria-current") == "page"
+        assert page.locator("#add-assignment").is_visible()
         assert page.locator("#assignment-employee option[value='81101']").count() == 1
         assert page.locator("#assignment-employee option[value='81102']").count() == 1
         assert page.locator("#assignment-employee option[value='81103']").count() == 0

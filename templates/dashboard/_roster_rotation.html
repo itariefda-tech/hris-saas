@@ -7,21 +7,21 @@
     <span class="badge info">Maks. 31 hari per batch</span>
   </div>
 
-  <nav class="tabs rotation-binder-tabs" aria-label="Rotasi dan Regu">
-    <a class="tab-btn rotation-binder-tab {% if rotation_view == 'templates' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='rotation', rotation_view='templates') }}" {% if rotation_view == 'templates' %}aria-current="page"{% endif %}>
-      <span class="hr-binder-tab__index">01</span><span>Template Rotasi</span>
+  <nav class="tabs hr-management-child-tabs rotation-child-tabs" aria-label="Rotasi dan Regu Child Tabs">
+    <a class="tab-btn hr-management-child-tab {% if rotation_view == 'templates' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='rotation', rotation_view='templates') }}" {% if rotation_view == 'templates' %}aria-current="page"{% endif %}>
+      <span>Template Rotasi</span>
     </a>
-    <a class="tab-btn rotation-binder-tab {% if rotation_view == 'crews' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='rotation', rotation_view='crews') }}" {% if rotation_view == 'crews' %}aria-current="page"{% endif %}>
-      <span class="hr-binder-tab__index">02</span><span>Crew &amp; Membership</span>
+    <a class="tab-btn hr-management-child-tab {% if rotation_view == 'crews' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='rotation', rotation_view='crews') }}" {% if rotation_view == 'crews' %}aria-current="page"{% endif %}>
+      <span>Crew &amp; Membership</span>
     </a>
-    <a class="tab-btn rotation-binder-tab {% if rotation_view == 'generate' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='rotation', rotation_view='generate') }}" {% if rotation_view == 'generate' %}aria-current="page"{% endif %}>
-      <span class="hr-binder-tab__index">03</span><span>Generate Roster</span>
+    <a class="tab-btn hr-management-child-tab {% if rotation_view == 'generate' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='rotation', rotation_view='generate') }}" {% if rotation_view == 'generate' %}aria-current="page"{% endif %}>
+      <span>Generate Roster</span>
     </a>
-    <a class="tab-btn rotation-binder-tab {% if rotation_view == 'scheduled_changes' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='rotation', rotation_view='scheduled_changes') }}" {% if rotation_view == 'scheduled_changes' %}aria-current="page"{% endif %}>
-      <span class="hr-binder-tab__index">04</span><span>Perubahan Terjadwal</span>
+    <a class="tab-btn hr-management-child-tab {% if rotation_view == 'scheduled_changes' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='rotation', rotation_view='scheduled_changes') }}" {% if rotation_view == 'scheduled_changes' %}aria-current="page"{% endif %}>
+      <span>Perubahan Terjadwal</span>
     </a>
-    <a class="tab-btn rotation-binder-tab {% if rotation_view == 'history' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='rotation', rotation_view='history') }}" {% if rotation_view == 'history' %}aria-current="page"{% endif %}>
-      <span class="hr-binder-tab__index">05</span><span>Batch History</span>
+    <a class="tab-btn hr-management-child-tab {% if rotation_view == 'history' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='rotation', rotation_view='history') }}" {% if rotation_view == 'history' %}aria-current="page"{% endif %}>
+      <span>Batch History</span>
     </a>
   </nav>
 
