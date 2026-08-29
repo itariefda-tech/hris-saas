@@ -1,7 +1,7 @@
 ---
 title: Admin and Employee V2 Connectivity Hardening
 document_type: evidence
-status: COMPLETE
+status: ACTIVE
 module: cross-module
 last_verified: 2026-08-29
 verified_against_commit: worktree
@@ -87,8 +87,8 @@ were not modified.
 
 ## Remaining boundaries
 
-- Employee-first Userless Assignment requires the separately controlled Phase C
-  database cutover on non-disposable environments.
+- Employee-first Userless Assignment schema is active online after the guarded Phase C
+  production cutover; permission-aware operator UAT remains.
 - Employee V2 personal Schedule still reads legacy `employee_schedules` rather than
   the ADR-004 canonical roster projection.
 - Several Employee V2 biometric/sync/asset/document labels remain static or derived
@@ -96,9 +96,7 @@ were not modified.
 
 ## Next priority
 
-The release blocker is the controlled Phase C Assignment identity cutover on the
-target non-disposable environment. Prepare backup, preview, recovery ownership,
-target smoke, and sign-off, then request explicit approval before migration or
-deployment. Until that approval exists, the next safe local UI task is Employee V2
-truthfulness: replace static biometric/sync/asset/document claims with canonical data
-or explicit unavailable/unverified states.
+Prioritize Employee V2 truthfulness: replace static biometric/sync/asset/document
+claims with canonical data or explicit unavailable/unverified states. The Phase C
+release blocker is closed; misleading operational state is now the highest remaining
+UI risk in this dashboard scope.

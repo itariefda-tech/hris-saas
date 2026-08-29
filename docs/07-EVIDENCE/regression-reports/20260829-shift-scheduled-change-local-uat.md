@@ -1,7 +1,7 @@
 ---
 title: Shift Scheduled Change Local Controlled UAT
 document_type: evidence
-status: COMPLETE
+status: ACTIVE
 module: shift-work-mode
 concern: scheduled-crew-change
 environment: disposable-local-sqlite

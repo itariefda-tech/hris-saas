@@ -5,7 +5,7 @@ status: ACTIVE
 module: assignment
 concern: assignment-canonical-employee-identity
 owner: assignment
-last_verified: 2026-08-24
+last_verified: 2026-08-29
 verified_against_commit: worktree
 supersedes: []
 code_references:
@@ -22,12 +22,12 @@ code_references:
 Tanggal implementasi: 2026-08-24
 Roadmap: [Assignment and Deployment](../../06-EXECUTION/active-roadmaps/assignment-deployment.md)
 Baseline commit: `407a464` plus Phase A–B worktree
-Status: **COMPLETE — local implementation and disposable migration rehearsal**
+Status: **COMPLETE — local rehearsal and guarded production cutover**
 
-Tidak ada database development/production, credential, external service, deployment,
-atau real employee data yang dimutasi. Seluruh mutation test memakai SQLite sementara
-pytest. Migration runner belum dipanggil otomatis oleh `_init_db()`; non-disposable
-cutover tetap membutuhkan backup terverifikasi, preview, change window, dan persetujuan.
+Implementasi awal 2026-08-24 hanya memakai SQLite disposable. Setelah explicit
+authorization, guarded production cutover selesai pada 2026-08-29 menggunakan preview
+checksum, backup terverifikasi, application stop, atomic apply, dan postflight. Runner
+tetap tidak dipanggil otomatis oleh `_init_db()`.
 
 ## 1. Hasil utama
 
@@ -152,9 +152,9 @@ bukan dianggap PASS dan dicatat sebagai gap environment.
 
 ## 6. Exit dan rekomendasi
 
-Phase C complete secara lokal. Schema migration telah direhearse tetapi belum diterapkan
-ke database development/production. Rekomendasi berikutnya: **Phase D — Assignment
-UI/API integration**, priority **blocker**, karena UI masih memilih User sehingga
-Employee eligible tanpa akun belum terlihat meskipun service/schema contract sudah
-siap. Phase D aman dikerjakan lokal; deployment atau migration non-disposable tetap
-membutuhkan persetujuan terpisah.
+Phase C complete secara lokal dan production. Cutover mempertahankan 35 Assignment,
+memiliki zero blocker/Assignment FK violation, dan menjaga fingerprint 878 violation
+historis pada Employee-child tetap identik. Backup schema lama tetap berizin `0600`,
+integrity `ok`, dan dapat digunakan hanya melalui keputusan recovery eksplisit.
+Detail operasional berada pada
+[production cutover evidence](../../07-EVIDENCE/migration-verification/20260829-assignment-identity-phase-c-production-cutover.md).

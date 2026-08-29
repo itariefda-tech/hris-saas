@@ -47,18 +47,20 @@ Current active concerns are limited to:
   and explicit atomic activation; Assignment service/repository are Employee-first,
   legacy User input is a measured adapter, and a tenant-safe schema runner has rehearsed
   mandatory `employee_id`, optional User relation, FK/tenant/overlap guards, atomic
-  ambiguity rollback, and pending bridge preservation on disposable data. No
-  non-disposable migration was run. Assignment selector/form/create/update/list/reload
+  ambiguity rollback, and pending bridge preservation on disposable data. The guarded
+  non-disposable cutover completed on 2026-08-29 with 35 canonical Assignments,
+  zero Assignment blocker/FK violation, unchanged operational row counts, and the
+  exact 878-violation historical Employee-child baseline preserved. Assignment selector/form/create/update/list/reload
   now use Employee ID, expose safe eligibility corrections, and retain Employee without
   User. PKWT now requires exact Assignment Employee ID and contained Assignment/
   employment periods. Attendance account linkage, Work Plan, Organization reporting,
   and coordinator routing are Employee-first; Timesheet/Overtime/Payroll retain the
   ADR-005 authority chain. Chromium hard-reload, concurrent activation, migration/
   history preservation, Employee with/without User, and Import Review -> Draft ->
-  activation -> Assignment handoff are proven in a final 122-pass gate. The remaining
-  boundary is non-disposable migration, target-environment smoke/sign-off, and deploy,
-  which require separate explicit authorization.
-- Admin Overview and Employee Dashboard V2 connectivity hardening is complete locally.
+  activation -> Assignment handoff are proven in a final 122-pass gate. Target schema,
+  backup/recovery evidence, HTTP smoke, and deployment are complete; operator business
+  UAT and remediation of the unrelated historical Employee-child FK baseline remain.
+- Admin Overview and Employee Dashboard V2 connectivity hardening is deployed online.
   A tenant admin Overview now scopes Client, Site, Employee, Attendance, operational
   summary/alerts, audit log, and Calendar widget reads to the authenticated tenant;
   platform-global reads remain explicit to the Platform Owner, and Calendar helpers
@@ -67,8 +69,8 @@ Current active concerns are limited to:
   `employee_account_provisionings.user_id -> employee_id -> assignments.employee_id`
   when an Employee-first Assignment has no `employee_user_id`. It does not mutate
   Assignment history or fall back to email identity. This path requires the already
-  rehearsed Phase C schema where `employee_user_id` is optional; no non-disposable
-  migration or deployment was performed.
+  deployed Phase C schema where `employee_user_id` is optional. Runtime image
+  `820a6ae0d8c6` passed local/public HTTP and database postflight.
 - Employee import XLSX remains create-only, but validated rows now enter a 30-day
   tenant-scoped review buffer. Upload never creates Employee rows; an authorized
   reviewer filters/selects candidates, may discard an entire unpromoted batch to
@@ -112,10 +114,10 @@ Current active concerns are limited to:
   backup/restore, kill switch, and the Import Draft -> explicit activation ->
   Assignment handoff. Target UAT and external rollout remain HOLD pending a named
   non-production target, owners, target-native recovery proof, and sign-off.
-  Code commit `04f2401` is online and passed HTTP/database smoke, but production
-  Assignment identity cutover is intentionally held: 430 pre-existing Employee-child
-  foreign-key violations must be audited before the global-FK-validated migration can
-  make the User relation optional.
+  Production Assignment identity cutover is now complete. Its read-only audit
+  classified 878 pre-existing violations across 12 Employee-child FK groups and found
+  zero Assignment FK violation. The cutover preserved that exact fingerprint rather
+  than repairing or hiding unrelated data-quality debt.
 - Employee bulk selection Phase H, Movement Phase I, Resign/Archive Phase J,
   assisted account provisioning Phase K, dan first-login onboarding gate Phase L
   selesai secara lokal. Runtime mempunyai

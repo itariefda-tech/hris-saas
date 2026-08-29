@@ -37,6 +37,9 @@ carry the resolved tenant scope. Calendar helpers can additionally enforce Clien
 scope. Platform-global Overview behavior remains available only when the authenticated
 role is Platform Owner. Regression includes cross-tenant HTTP assertions and Chromium
 mobile proof with no foreign labels, JavaScript error, or horizontal overflow.
+The connectivity code and guarded Assignment Phase C cutover are online at immutable
+runtime `820a6ae0d8c6`; local/public HTTP returned 200, unauthenticated Admin/Employee
+boundaries returned 302/403, and recent runtime error markers were zero.
 
 Employee assisted-account Phase K kini mempunyai Platform/Auth credential owner secara
 lokal. Service membuat exact-tenant User Employee melalui atomic batch dengan password

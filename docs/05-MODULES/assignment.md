@@ -36,9 +36,9 @@ persistence model, and audit boundary.
 
 Employee owns identity/lifecycle and Organization owns structure. Movement may initiate assignment effects but does not replace the canonical assignment record. Work-plan and Attendance consumers must resolve through the governed assignment/roster contract.
 
-Status is `PARTIAL`. Phase A–F implementation and local UAT are complete; the remaining
-boundary is non-disposable migration, target-environment smoke, operator sign-off, and
-deployment evidence.
+Status is `PARTIAL`. Phase A–F, non-disposable Phase C cutover, recovery backup,
+deployment, and target HTTP/database smoke are complete. Permission-aware operator UAT
+and remediation of unrelated historical Employee-child foreign-key debt remain.
 
 Selector Tambah Assignment hanya menampilkan Employee yang memenuhi readiness dan belum
 memiliki Assignment `ACTIVE` yang masih berlaku atau terjadwal. Validasi yang sama
@@ -89,6 +89,7 @@ canonical link from `employee_account_provisionings.user_id` to `employee_id`, t
 reads `assignments.employee_id`; direct `employee_user_id` remains a compatibility
 path only when that User has no canonical provisioning relation. The resolver enforces
 tenant equality, does not use email as identity, and does not back-write
-`employee_user_id` into Assignment history. Disposable tests run the Phase C migration
-before proving a Userless Assignment because the non-disposable cutover remains
-separately authorized work.
+`employee_user_id` into Assignment history. Production Phase C activated this schema
+on 2026-08-29 with 35 unchanged Assignment rows, zero blocker, zero Assignment FK
+violation, and the exact pre-existing 878-violation Employee-child baseline preserved.
+Evidence: [production cutover](../07-EVIDENCE/migration-verification/20260829-assignment-identity-phase-c-production-cutover.md).

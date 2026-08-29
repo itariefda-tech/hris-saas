@@ -77,8 +77,9 @@ didukung. Phase E mengonvergensikan PKWT dan downstream utama; Phase F membuktik
 Draft 100% tetap hidden, explicit activation setelah hard reload, concurrent
 single-transition, dan Import Review -> Draft -> activation -> Assignment handoff.
 Combined gate 122 passed tanpa auto User/credential/Attendance/Payroll side effect.
-Directory incomplete filter, legacy Admin Create provisioning behavior, serta
-non-disposable migration/deployment tetap menjadi boundary terpisah.
+Directory incomplete filter dan legacy Admin Create provisioning behavior tetap
+menjadi boundary terpisah. Assignment Phase C non-disposable migration/deployment
+selesai pada 2026-08-29; permission-aware operator UAT masih diperlukan.
 
 Employee V2 connectivity hardening on 2026-08-29 now projects the active Assignment
 of an assisted-account User through the canonical provisioning relation to Employee
@@ -88,6 +89,10 @@ not infer identity from email and does not mutate Assignment. This closes the pr
 projection gap only; static/misleading UI states such as biometric/sync/asset claims,
 the derived Document Vault, and the legacy personal schedule reader remain separate
 follow-up concerns.
+
+The Admin/Employee V2 connectivity release and Assignment Phase C schema are online
+at runtime `820a6ae0d8c6`. Target postflight preserved 35 Assignment rows, zero
+Assignment blocker/FK violation, and the exact historical Employee-child FK baseline.
 
 Compatibility form Edit Employee tidak boleh mengubah root `employees.is_active`
 ke arah mana pun. Aktivasi tetap hanya melalui readiness/`Aktifkan Employee`, dan

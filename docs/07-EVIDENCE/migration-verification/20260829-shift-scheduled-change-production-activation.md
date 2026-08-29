@@ -1,7 +1,7 @@
 ---
 title: Shift Scheduled Change Production Activation
 document_type: evidence
-status: COMPLETE
+status: ACTIVE
 module: shift-work-mode
 concern: scheduled-crew-change-production-schema
 environment: production

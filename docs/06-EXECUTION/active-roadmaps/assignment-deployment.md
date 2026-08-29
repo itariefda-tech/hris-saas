@@ -473,9 +473,10 @@ First-login flow untuk assisted account:
 
 ## Remaining work
 
-- [ ] Rehearse dan jalankan cutover migration pada target non-disposable hanya setelah
+- [x] Rehearse dan jalankan cutover migration pada target non-disposable hanya setelah
       backup terverifikasi, preview inventory bersih, change window, recovery owner,
-      dan persetujuan eksplisit tersedia.
+      dan persetujuan eksplisit tersedia. Selesai 2026-08-29 dengan exact FK-baseline
+      preservation dan evidence target.
 - [x] Code deployment dan HTTP/database smoke pada target online selesai untuk commit
       `04f2401`; operator sign-off tetap terpisah.
 - [ ] Tutup dead-end remediation aktivasi Employee Draft yang dikonfirmasi pada target
@@ -515,13 +516,14 @@ governance, serta [Employee Import Phase 18](import_data_emplyee.md#phase-18--te
   account bersifat informasional dan bukan activation gate. UI Employment saat ini
   meminta raw numeric ID tanpa master selector/link remediation, sehingga workflow
   operator menjadi dead-end walaupun backend readiness bekerja sesuai policy.
-- Employee activation, Employee-first service/schema, dan selector/create/list/reload
-  sudah satu contract lokal; cutover database non-disposable belum dilakukan.
+- Employee activation, Employee-first service/schema, selector/create/list/reload,
+  dan production Phase C cutover sudah satu contract; permission-aware operator UAT
+  Employee tanpa User tetap perlu dicatat.
 - Legacy Admin Create meneruskan Employee ID canonical, tetapi behavior auto-provision
   existing belum dihapus karena itu merupakan lifecycle/product change terpisah.
-- Migration `employee_user_id` mandatory -> optional sudah lulus rehearsal disposable,
-  tetapi belum diterapkan ke database non-disposable dan tetap memerlukan backup,
-  preview, change window, serta persetujuan.
+- Historical 878 Employee-child foreign-key violations tetap menjadi data-quality debt
+  terpisah. Phase C hanya membuktikan zero Assignment FK violation dan mempertahankan
+  exact baseline fingerprint; tidak memperbaiki atau menyembunyikan debt tersebut.
 - Roster read consumer sudah Employee-first, tetapi persistence schema existing masih
   mempunyai account compatibility constraint. Rebuild constraint tidak dilakukan
   pada Phase E dan memerlukan keputusan product serta migration rehearsal terpisah
@@ -558,3 +560,4 @@ governance, serta [Employee Import Phase 18](import_data_emplyee.md#phase-18--te
 | 2026-08-26 | EMPLOYEE_BULK_ASSISTED_ACCOUNT_PHASE_M_TECHNICAL_CLOSEOUT_LOCAL | Satu run unik Phase H–M + Assignment Phase F + PKWT + Attendance downstream + Attendance/Payroll integration + Payroll source menghasilkan 83 PASS, 0 FAIL, 0 SKIP. Chromium desktop/mobile membuktikan upload, hard reload, forced password, session rotation, dan dashboard handoff. Disposable rehearsal membuktikan pre-migration backup, migration K/L repeatable, unchanged operational snapshot, integrity/FK bersih, dan restore. Dynamic scan membuktikan temporary/final password tidak masuk dump, audit/event, atau log. | Technical local closeout only. Tidak ada non-disposable migration, external User/account mutation, controlled target UAT, push `main`, deployment, atau infrastructure change. UAT/rollout tetap HOLD sampai target, recovery owner, Product/HR/Security/Operations sign-off, dan explicit approval tersedia. |
 | 2026-08-26 | EMPLOYEE_BULK_ASSISTED_ACCOUNT_DEPLOYED_ONLINE | Commit `c03bfe0` dipromosikan fast-forward `dev -> main` lalu dideploy sebagai immutable image `hris-saas-app:c03bfe073df8`. `deploy.sh` membuat backup SQLite konsisten `presensi-c03bfe073df8-20260826-051738.db`, health lokal/publik 200, source server/origin main sama, integrity `ok`, dan FK violation tetap baseline 878. Log pascadeploy tidak mempunyai marker traceback/exception/critical/fatal. | Code deployment only; script tidak menjalankan migration/cutover atau restore database. Tabel Phase K/L belum dibuat sebelum first use sesuai additive/lazy design. Tidak ada User/Employee/Assignment/PKWT/Attendance/Payroll mutation. Controlled operator UAT onboarding menjadi langkah berikutnya. |
 | 2026-08-26 | EMPLOYEE_BULK_UI_LABELS_DEPLOYED_ONLINE | Follow-up commit `e521c4d` dipromosikan fast-forward `dev -> main` dan dideploy sebagai immutable image `hris-saas-app:e521c4d477ef`. `deploy.sh` membuat backup SQLite konsisten `presensi-e521c4d477ef-20260826-054119.db`; health lokal/publik 200, integrity `ok`, FK violation tetap baseline 878, dan log pascadeploy tidak mempunyai marker traceback/exception/critical/fatal. | UI copy-only deployment: `Tanggal Bergabung` → `Tgl gabung`, `Pilih semua` → `Semua`, serta penghilangan kata `Preview` dari item menu bulk. Tidak ada mutation data bisnis. |
+| 2026-08-29 | ASSIGNMENT_PHASE_C_PRODUCTION_CUTOVER | Release `e66809e0f49e` membawa Admin–Employee V2 connectivity dan guarded Phase C utility. Read-only preview menemukan 35 canonical Assignment, zero blocker/pending/Assignment FK violation, serta 878 violation historis pada 12 Employee-child groups. Rehearsal backup-copy, dedicated `0600` backup, checksum-bound application-stop apply, and postflight all passed. Final runtime/hotfix image is `820a6ae0d8c6`. | Production schema now requires `assignments.employee_id` and `tenant_id`, allows null `employee_user_id`, and has Phase C tenant/overlap triggers. Assignment/operational row counts and exact historical FK fingerprint stayed unchanged; local/public HTTP 200, unauth boundaries 302/403, and recent error markers zero. |
